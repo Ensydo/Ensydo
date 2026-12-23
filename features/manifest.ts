@@ -252,7 +252,7 @@ export const FEATURES: Feature[] = [
   { id: 'search.pull-hint', title: 'A list briefly shows the pull-down-to-search hint until it is learned', web: 'done', android: 'gap:N9Q2ikU0' },
   { id: 'search.recent', title: 'Recently changed tasks and recent searches when nothing is typed', web: 'done', android: 'done' },
   { id: 'search.search', title: 'Search tasks by title, description, checklist, tags, comments and files with context per result', web: 'done', android: 'done' },
-  { id: 'sections.jump-outline', title: 'Jump to a section with the outline in the margin or the phone jump menu', web: 'done', android: 'gap:YAFjltcK' },
+  { id: 'sections.jump-outline', title: 'Jump to a section with the outline in the margin or the phone jump menu', web: 'done', android: 'done' },
   { id: 'sections.manage', title: 'Add, rename, move, collapse and delete sections; drag tasks between them', web: 'done', android: 'partial:YAFjltcK' },
   { id: 'settings.about', title: 'About: version, website, guide, source code, rate, open-source licenses', web: 'done', android: 'done' },
   { id: 'settings.accent', title: 'Choose an accent colour that syncs across devices', web: 'done', android: 'done' },

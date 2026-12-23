@@ -316,16 +316,16 @@ fun Page(
             item(key = "header") { Column {
                 if (flat != null && pin == null) {
                     FlatHeader(flat, head, onView, viewMenu) { ui.headerMenu = HeaderMenu.More }
-                    underHead?.invoke()
-                    return@Column
+                } else {
+                    // (A stand-in for the pinned one, so the rows' indices stay; an empty item would never be the first visible.)
+                    if (pin == null) header() else Spacer(Modifier.height(1.dp))
                 }
-                // (A stand-in for the pinned one, so the rows' indices stay; an empty item would never be the first visible.)
-                if (pin == null) header() else Spacer(Modifier.height(1.dp))
                 underHead?.invoke()
+                // A sync a limit held back says so under the title, until it's closed or a sync gets through
+                // (in the header's item: an item of its own moved every row's index, and a jump landed one early).
+                notice?.let { n -> SyncBanner(n, Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) }
             } }
 
-            // A sync a limit held back says so under the title, until it's closed or a sync gets through.
-            notice?.let { n -> item(key = "sync-notice") { SyncBanner(n, Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) } }
             // A new device's first sync stands in for the rows until it's through (sync.first-sync).
             if (first == null) content() else item(key = "first-sync") { FirstSync(first, retry, Modifier.fillParentMaxHeight(0.7f)) }
         }
