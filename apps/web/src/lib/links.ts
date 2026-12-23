@@ -1,4 +1,5 @@
 /** Links in task titles: Markdown links (`[text](url)`) and plain URLs. */
+import { addressLike, findLinks, type LinkForm } from './text-marks.js';
 
 /** A link part also says where it is in the title (`from` to `to`, as written). */
 export type TitlePart = { text: string; href?: string; from?: number; to?: number };
@@ -32,22 +33,23 @@ export function safeHref(url: string): string | null {
 }
 
 // A Markdown link, or a URL starting with a scheme or "www.". Trailing punctuation isn't part of a
-// plain URL ("see https://x.org." ends before the dot). (A label is at most
-// 2,000 characters, so a long title is read in one pass.)
-const LINK =
-  /\[([^\]\n]{1,2000})\]\(((?:[^()\s]|\([^()\s]*\))+)\)|\b((?:https?:\/\/|mailto:|www\.)[^\s<>]*[^\s<>.,;:!?'")\]])/gi;
+// plain URL ("see https://x.org." ends before the dot).
+const LINK: LinkForm = {
+  address: addressLike(/((?:[^()\s]|\([^()\s]*\))+)\)/y),
+  other: /\b(?:https?:\/\/|mailto:|www\.)[^\s<>]*[^\s<>.,;:!?'")\]]/gi,
+};
 
 /** Splits a title into text and links, for showing it. */
 export function titleParts(title: string): TitlePart[] {
   const parts: TitlePart[] = [];
   let last = 0;
-  for (const match of title.matchAll(LINK)) {
-    const [whole, label, url, plain] = match;
-    const href = safeHref((url ?? plain)!);
+  for (const { index, end, label, url, other } of findLinks(title, LINK)) {
+    const address = url ?? other![0];
+    const href = safeHref(address);
     if (!href) continue;
-    if (match.index > last) parts.push({ text: title.slice(last, match.index) });
-    parts.push({ text: label ?? plain!, href, from: match.index, to: match.index + whole.length });
-    last = match.index + whole.length;
+    if (index > last) parts.push({ text: title.slice(last, index) });
+    parts.push({ text: label ?? address, href, from: index, to: end });
+    last = end;
   }
   if (last < title.length) parts.push({ text: title.slice(last) });
   return parts;

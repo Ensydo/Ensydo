@@ -7,7 +7,7 @@
 /** One line, as typed or pasted: line breaks and tabs become spaces, other control characters go */
 export const oneLine = (s: string) =>
   s
-    .replace(/\s*[\r\n]+\s*/g, ' ')
+    .replace(/\s+/g, (space) => (/[\r\n]/.test(space) ? ' ' : space))
     .replace(/\t/g, ' ')
     // eslint-disable-next-line no-control-regex -- control characters are what goes
     .replace(/[\u0000-\u001f\u007f]/g, '')

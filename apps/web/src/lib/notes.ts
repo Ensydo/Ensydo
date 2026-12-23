@@ -1,4 +1,7 @@
 import { plainTitle } from './links';
+import { anyAddress, replaceLinks, replaceMarks } from './text-marks';
+
+const SIGNS = ['**', '__', '*', '_', '~~', '`'];
 
 /**
  * The first lines of a note's Markdown as plain text, for its row: without heading, list, quote
@@ -10,12 +13,16 @@ export function notePreview(body: string, lines = 2): string[] {
     if (out.length >= lines) break;
     // Code fences and rules: no text of their own.
     if (/^\s*(---+|\*\*\*+|```.*)\s*$/.test(raw)) continue;
+    const text = raw
+      .replace(/^\s*(#{1,6}\s+|>\s*)+/, '')
+      .replace(/^\s*([-*+]|\d+[.)])\s+(\[[ xX]\]\s+)?/, '');
+    const pictures = replaceLinks(
+      text,
+      { loose: true, pictures: 'only', address: anyAddress() },
+      (label) => label,
+    );
     const line = plainTitle(
-      raw
-        .replace(/^\s*(#{1,6}\s+|>\s*)+/, '')
-        .replace(/^\s*([-*+]|\d+[.)])\s+(\[[ xX]\]\s+)?/, '')
-        .replace(/!\[([^\]]{0,2000})\]\([^)]{0,2000}\)/g, '$1')
-        .replace(/(\*\*|__|\*|_|~~|`)(\S(?:.{0,2000}?\S)?)\1/g, '$2'),
+      replaceMarks(pictures, { signs: SIGNS, long: true }, (inside) => inside),
     ).trim();
     if (line) out.push(line);
   }

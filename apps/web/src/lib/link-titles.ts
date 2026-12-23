@@ -2,6 +2,7 @@ import { CapacitorHttp } from '@capacitor/core';
 import { pageTitle } from '@ensydo/kernel/page-title';
 import { fetchLinkTitle } from './api';
 import { isNative } from './native/platform';
+import { addressLike, findLinks, type LinkForm } from './text-marks';
 
 /**
  * A link typed or pasted into what's being written (a new task's title, a description) becomes
@@ -15,8 +16,10 @@ import { isNative } from './native/platform';
 
 // A Markdown link, an autolink (`<url>`), inline code (left alone), or a plain web address.
 // Trailing punctuation isn't part of a plain one, as in links.ts.
-const FORMS =
-  /\[([^\]\n]{1,2000})\]\((https?:\/\/[^\s()]+)\)|<(https?:\/\/[^\s<>]+)>|(`[^`\n]*`)|\b(https?:\/\/[^\s<>`]*[^\s<>`.,;:!?'")\]])/gi;
+const FORMS: LinkForm = {
+  address: addressLike(/(https?:\/\/[^\s()]+)\)/iy),
+  other: /<(https?:\/\/[^\s<>]+)>|(`[^`\n]*`)|\b(https?:\/\/[^\s<>`]*[^\s<>`.,;:!?'")\]])/gi,
+};
 
 const strip = (s: string) => s.replace(/^https?:\/\//i, '').replace(/\/$/, '');
 
@@ -25,12 +28,12 @@ type Bare = { url: string; from: number; to: number };
 /** The links in `text` still written as their address: plain, `<url>` or `[url](url)`. */
 function bareLinks(text: string): Bare[] {
   const found: Bare[] = [];
-  for (const match of text.matchAll(FORMS)) {
-    const [whole, label, href, auto, code, plain] = match;
+  for (const { index, end, label, url: href, other } of findLinks(text, FORMS)) {
+    const [, auto, code, plain] = other ?? [];
     if (code) continue;
     const url = href ?? auto ?? plain;
     if (!url || (label !== undefined && strip(label.trim()) !== strip(url))) continue;
-    found.push({ url, from: match.index, to: match.index + whole.length });
+    found.push({ url, from: index, to: end });
   }
   return found;
 }

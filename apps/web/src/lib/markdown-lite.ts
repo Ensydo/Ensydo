@@ -7,6 +7,8 @@
  * no href (they work once the editor is there, a moment later).
  */
 
+import { anyAddress, replaceLinks, replaceMarks, type LinkForm } from './text-marks';
+
 const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ESC[c]!);
 /** Text, where Markdown keeps entities (&nbsp;, &#39;) as they are */
@@ -19,6 +21,25 @@ const para = (text: string) => {
   return /^(\s|&nbsp;)*$/.test(html) ? '<p><br></p>' : `<p>${html}</p>`;
 };
 
+const notInWord = (char: string) => !/[*\w]/.test(char);
+
+/** A link's address in escaped text, maybe with a title (`(address "title")`) */
+function escapedAddress(): LinkForm['address'] {
+  const toClose = anyAddress();
+  const url = /(?:[^()\s]|\([^()\s]*\))*/y;
+  const title = /\s+&quot;/y;
+  return (text, at) => {
+    url.lastIndex = at;
+    const address = url.exec(text)![0];
+    const end = at + address.length;
+    if (text[end] === ')') return { end: end + 1, url: address };
+    title.lastIndex = end;
+    if (!title.test(text)) return null;
+    const rest = toClose(text, title.lastIndex);
+    return rest?.url.endsWith('&quot;') ? { end: rest.end, url: address } : null;
+  };
+}
+
 /** Whether the tags in `html` close in the order they open */
 function balanced(html: string): boolean {
   const open: string[] = [];
@@ -30,8 +51,7 @@ function balanced(html: string): boolean {
 }
 
 /**
- * Inline marks of one block's text: code, links, bold, italic, strikethrough. Each around at most
- * 2,000 characters, so a long text is read in time.
+ * Inline marks of one block's text: code, links, bold, italic, strikethrough
  */
 export function inline(text: string): string {
   // Code spans first: nothing inside them is a mark.
@@ -40,19 +60,19 @@ export function inline(text: string): string {
     codes.push(`<code>${esc(c)}</code>`);
     return `\u0000${codes.length - 1}\u0000`;
   });
-  s = escText(s)
-    // (A picture is shown as a link to it, markdown-schema.ts.)
-    .replace(
-      /!?\[([^\]]{0,2000})\]\((?:[^()\s]|\([^()\s]*\))*(?:\s+&quot;[^)]{0,2000}&quot;)?\)/g,
-      '<a>$1</a>',
-    )
+  // Each mark only around text whose tags close inside it ("***x***" was
+  // <strong><em>x</strong></em>, u6vvre0Z); bold italic as the editor nests it.
+  const around = (open: string, close: string) => (t: string) =>
+    balanced(t) ? open + t + close : null;
+  // (A picture is shown as a link to it, markdown-schema.ts.)
+  s = replaceLinks(
+    escText(s),
+    { loose: true, pictures: 'too', address: escapedAddress() },
+    (label) => `<a>${label}</a>`,
+  )
     .replace(/&lt;((?:https?:\/\/|mailto:)[^\s&]+)&gt;/g, '<a>$1</a>')
-    .replace(/(^|[\s(])((?:https?:\/\/|www\.)[^\s<]*[^\s<.,;:!?)])/g, '$1<a>$2</a>')
-    // Each mark only around text whose tags close inside it ("***x***" was
-    // <strong><em>x</strong></em>, u6vvre0Z); bold italic as the editor nests it.
-    .replace(/(\*\*\*|___)(?=\S)(.{1,2000}?)(?<=\S)\1/g, (m, _, t: string) =>
-      balanced(t) ? `<strong><em>${t}</em></strong>` : m,
-    )
+    .replace(/(^|[\s(])((?:https?:\/\/|www\.)[^\s<]*[^\s<.,;:!?)])/g, '$1<a>$2</a>');
+  s = replaceMarks(s, { signs: ['***', '___'] }, around('<strong><em>', '</em></strong>'))
     // A run of three split between them, as the editor writes bold inside italic ("***a** b*")
     // and italic at the end of bold ("**bold *it***").
     .replace(
@@ -61,15 +81,14 @@ export function inline(text: string): string {
     )
     .replace(/\*\*(?=\S)([^*]+?)\*(?=\S)([^*]+?)(?<=\S)\*\*\*/g, (m, a: string, b: string) =>
       balanced(a + b) ? `<strong>${a}<em>${b}</em></strong>` : m,
-    )
-    .replace(/(\*\*|__)(?=\S)(.{1,2000}?)(?<=\S)\1/g, (m, _, t: string) =>
-      balanced(t) ? `<strong>${t}</strong>` : m,
-    )
-    .replace(
-      /(^|[^*\w])([*_])(?=\S)(.{1,2000}?)(?<=\S)\2(?![*\w])/g,
-      (m, before: string, _, t: string) => (balanced(t) ? `${before}<em>${t}</em>` : m),
-    )
-    .replace(/~~(?=\S)(.{1,2000}?)(?<=\S)~~/g, (m, t: string) => (balanced(t) ? `<s>${t}</s>` : m));
+    );
+  s = replaceMarks(s, { signs: ['**', '__'] }, around('<strong>', '</strong>'));
+  s = replaceMarks(
+    s,
+    { signs: ['*', '_'], after: notInWord, before: notInWord },
+    around('<em>', '</em>'),
+  );
+  s = replaceMarks(s, { signs: ['~~'] }, around('<s>', '</s>'));
   // eslint-disable-next-line no-control-regex -- the placeholders put in above
   return s.replace(/\u0000(\d+)\u0000/g, (_, i: string) => codes[Number(i)]!);
 }
