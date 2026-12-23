@@ -141,7 +141,13 @@ public final class NewTask {
   public func restore(_ taken: JSON) {
     next {
       if case .object(let old) = taken, case .object(let new) = $0.picks {
-        $0.picks = .object(old.merging(new) { $1 })
+        var both = old.merging(new) { $1 }
+        // Several can be on: the new ones join the old.
+        if let was = old["tags"]?.array, let tags = new["tags"]?.array {
+          let there = Set(was.map { $0.string?.lowercased() })
+          both["tags"] = .array(was + tags.filter { !there.contains($0.string?.lowercased()) })
+        }
+        $0.picks = .object(both)
       }
       await $0.ask(nil)
     }
