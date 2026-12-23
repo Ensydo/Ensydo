@@ -36,14 +36,17 @@ class CommentCaptureTest {
     private val got = mutableListOf<Triple<String, List<PickedFile>, String?>>()
     private val hub = FilesHub()
 
-    private fun actions() = AttachActions(
+    private fun actions(
+        share: (File) -> Uri = { f -> Uri.fromFile(f) },
+        forComment: (String, List<PickedFile>, String?) -> Unit = { task, files, problem -> got += Triple(task, files, problem) },
+    ) = AttachActions(
         androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>().contentResolver,
         hub,
         CoroutineScope(Dispatchers.Unconfined),
         TakenFiles(dir),
-        { f -> Uri.fromFile(f) },
+        share,
         io = Dispatchers.Unconfined,
-        forComment = { task, files, problem -> got += Triple(task, files, problem) },
+        forComment = forComment,
     ) { e -> core += e(); true }
 
     private val item = CommentFiles.itemOf("task-1")
@@ -100,6 +103,39 @@ class CommentCaptureTest {
         assertEquals(file.path, files.single().path)
         assertTrue(core.isEmpty())
         assertTrue(hub.kept.value.isEmpty())
+    }
+
+    @Test
+    fun aPhotoComesOnceWhenTheStartsSweepFindsItAfterTheCamerasResult() {
+        // The app was closed behind the camera: the new run gets the camera's result, then sweeps.
+        val gone = mutableListOf<PickedFile>()
+        val comments = CommentFiles({ "t1" }, gone = { gone += it }) { true }
+        val a = actions(forComment = comments::add)
+        assertNotNull(runBlocking { a.expect(item, Kind.Photo, 1_793_282_700_000L) })
+        val file = File(TakenFiles(dir).pending()!!.path!!).apply { writeText("jpeg") }
+        a.photoTaken(true, 2)
+        a.sweep(System.currentTimeMillis())
+        assertEquals(listOf(file.path), comments.pending.value["task-1"]!!.files.map { it.path })
+        // Found again while it's being sent: it isn't thrown away under the send.
+        assertTrue(comments.send("task-1", "", 3))
+        actions(forComment = comments::add).sweep(System.currentTimeMillis())
+        assertTrue(gone.isEmpty())
+        assertTrue(file.isFile)
+    }
+
+    @Test
+    fun aPhotoThatCantBeSharedGoesAndSaysSoOnce() {
+        // The camera's file is shared; the photo it wrote then can't be.
+        var shares = 0
+        val a = actions(share = { f -> if (shares++ == 0) Uri.fromFile(f) else error("no provider") })
+        assertNotNull(runBlocking { a.expect(item, Kind.Photo, 1) })
+        val file = File(TakenFiles(dir).pending()!!.path!!).apply { writeText("jpeg") }
+        a.photoTaken(true, 2)
+        assertEquals(Triple("task-1", emptyList<PickedFile>(), "file_io"), got.single())
+        assertFalse(file.exists())
+        // Nothing comes back at the next start.
+        actions().sweep(System.currentTimeMillis())
+        assertEquals(1, got.size)
     }
 
     @Test
