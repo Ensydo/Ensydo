@@ -8,8 +8,13 @@
 //! [`groups::Event::Load`] itself (each time it's shown, after each change a groups flow made
 //! and after every sync that reached the server) and keeps what it brought ([`follow`]). The
 //! changes are the groups feature's events, which the shell sends.
+//!
+//! The share sheet's groups (feature `share.groups`, the web's `ShareGroups.svelte`) are
+//! [`super::ScreenKey::ShareGroups`], from the same answers ([`build_share`]): while one is shown
+//! the groups are followed as for the Groups screen.
 
 use ensydo_kernel::view::ViewData;
+use ensydo_types::protocol::SpaceRole;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -236,6 +241,114 @@ pub(super) fn build(view: &ViewData, cx: &Cx, slot: &GroupsSlot) -> GroupsScreen
     }
 }
 
+/// A group a list is shared with, as the share sheet's "Everyone in {group}" row shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkedGroup {
+    /// Its id ([`groups::Event::Unshare`]).
+    pub id: String,
+    /// Its name; none when it can't be opened here ("Unnamed group").
+    pub name: Option<String>,
+    /// Its members' names, in the server's order (`peopleOf`): a name, else the address, else
+    /// "?"; empty for the user's own ("You").
+    pub people: Vec<String>,
+    /// The first two other members' circles.
+    pub faces: Vec<Avatar>,
+}
+
+/// A group of the user's the list isn't shared with: the sheet's "Add {group}".
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AddableGroup {
+    /// Its id ([`groups::Event::Share`]).
+    pub id: String,
+    /// Its name; none when it can't be opened here ("Unnamed group").
+    pub name: Option<String>,
+}
+
+/// [`super::ScreenKey::ShareGroups`]' model: the share sheet's groups (`ShareGroups.svelte`,
+/// feature `share.groups`). Nothing to show for someone in no group.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShareGroupsScreen {
+    /// How far the groups are.
+    pub fetch: Fetch,
+    /// The user owns the list: each linked group's menu has Remove ("Member" otherwise).
+    pub owner: bool,
+    /// The groups the list is shared with, in the server's order.
+    pub linked: Vec<LinkedGroup>,
+    /// The user's groups it isn't shared with, for an owner or editor (who may invite).
+    pub addable: Vec<AddableGroup>,
+}
+
+/// The share sheet's groups for list `list`, as this user's role in it allows (`roleOf`: a
+/// list the stored spaces don't name is the user's own, not pushed yet).
+pub(super) fn build_share(
+    view: &ViewData,
+    cx: &Cx,
+    slot: &GroupsSlot,
+    role: SpaceRole,
+    list: &str,
+) -> ShareGroupsScreen {
+    let me = cx.me.as_deref().unwrap_or_default();
+    let all = slot.data.as_deref().unwrap_or_default();
+    let (linked, rest): (Vec<&Group>, Vec<&Group>) = all
+        .iter()
+        .partition(|g| g.spaces.iter().any(|s| s.id == list));
+    let can_invite = matches!(role, SpaceRole::Owner | SpaceRole::Editor);
+    ShareGroupsScreen {
+        fetch: slot.fetch(),
+        owner: role == SpaceRole::Owner,
+        linked: linked
+            .into_iter()
+            .map(|g| LinkedGroup {
+                id: g.id.clone(),
+                name: g.name.clone().filter(|n| !n.is_empty()),
+                people: g
+                    .members
+                    .iter()
+                    .map(|p| {
+                        if p.id == me {
+                            return String::new();
+                        }
+                        let (name, _, _) = members::person_named(view, &p.id, p.email.as_deref());
+                        if !name.is_empty() {
+                            name
+                        } else {
+                            p.email
+                                .clone()
+                                .filter(|e| !e.is_empty())
+                                .unwrap_or_else(|| "?".to_owned())
+                        }
+                    })
+                    .collect(),
+                faces: g
+                    .members
+                    .iter()
+                    .filter(|p| p.id != me)
+                    .take(2)
+                    .map(|p| members::person_named(view, &p.id, p.email.as_deref()).2)
+                    .collect(),
+            })
+            .collect(),
+        addable: if can_invite {
+            rest.into_iter()
+                .map(|g| AddableGroup {
+                    id: g.id.clone(),
+                    name: g.name.clone().filter(|n| !n.is_empty()),
+                })
+                .collect()
+        } else {
+            Vec::new()
+        },
+    }
+}
+
+/// The keys [`follow`] serves: the Groups screen and the share sheets' groups.
+fn follows(key: &ScreenKey) -> bool {
+    matches!(key, ScreenKey::Groups | ScreenKey::ShareGroups { .. })
+}
+
 /// After a step: the shown Groups screen takes what a `Load` brought, and asks again where the
 /// groups are stale (shown again, a change went through, a sync reached the server). `ask`
 /// sends the `Load` with the screen's generation.
@@ -244,8 +357,7 @@ pub(crate) fn follow(
     fx: &mut Effects<'_>,
     mut ask: impl FnMut(u32, &mut Effects<'_>),
 ) {
-    let key = ScreenKey::Groups;
-    let shown = s.shown.contains_key(&key);
+    let shown = s.shown.keys().any(follows);
     let mut seen = 0;
     let mut changed = false;
     loop {
@@ -287,10 +399,17 @@ pub(crate) fn follow(
         ask(s.groups.generation, fx);
     }
     if changed && shown {
-        let next = s.compute(&key);
-        if s.shown.get(&key) != Some(&next) {
-            s.shown.insert(key.clone(), next);
-            fx.tell(Effect::Screens { changed: vec![key] });
+        let keys: Vec<ScreenKey> = s.shown.keys().filter(|k| follows(k)).cloned().collect();
+        let mut moved = Vec::new();
+        for key in keys {
+            let next = s.compute(&key);
+            if s.shown.get(&key) != Some(&next) {
+                s.shown.insert(key.clone(), next);
+                moved.push(key);
+            }
+        }
+        if !moved.is_empty() {
+            fx.tell(Effect::Screens { changed: moved });
         }
     }
 }

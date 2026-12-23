@@ -248,6 +248,17 @@ pub(crate) fn people(
                 }
                 continue;
             }
+            // Shared with a group, or not any more: its people again (`ShareGroups`' `onchange`).
+            if let Effect::Groups(crate::features::groups::GroupsOp::Done { call, .. }) = &r.effect
+            {
+                if let Some(list) = &call.list
+                    && let Some(slot) = s.people.get_mut(list)
+                {
+                    slot.stale = true;
+                    fetched.insert(list.clone());
+                }
+                continue;
+            }
             // The server refused a delete over the shared lists (their people changed meanwhile):
             // the lists again, as they are now, as the web's `open()` after `shared_lists`.
             if let Effect::Account(account::AccountOp::Done {

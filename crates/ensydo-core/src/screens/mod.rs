@@ -426,6 +426,12 @@ pub enum ScreenKey {
         /// The list.
         list: String,
     },
+    /// A list's or area's share sheet's groups ([`groups::ShareGroupsScreen`]): the core asks the
+    /// server for the groups while it's shown. Show it only with an account.
+    ShareGroups {
+        /// The list or area.
+        list: String,
+    },
     /// The calendar's month (phones): tasks, deadlines, repeats and events by day.
     Calendar {
         /// The month, `YYYY-MM`; none: today's.
@@ -758,6 +764,8 @@ pub enum Screen {
     Groups(Box<groups::GroupsScreen>),
     /// [`ScreenKey::ShareLink`].
     ShareLink(Box<share_link::ShareLinkScreen>),
+    /// [`ScreenKey::ShareGroups`].
+    ShareGroups(Box<groups::ShareGroupsScreen>),
     /// [`ScreenKey::DeleteAccount`].
     DeleteAccount(Box<delete_account::DeleteAccount>),
     /// [`ScreenKey::Calendars`].
@@ -1413,6 +1421,13 @@ impl Screens {
                 self.spaces(),
                 self.links.get(list),
             ))),
+            ScreenKey::ShareGroups { list } => Screen::ShareGroups(Box::new(groups::build_share(
+                v,
+                cx,
+                &self.groups,
+                routine_move::role_in(&self.spaces, list),
+                list,
+            ))),
             ScreenKey::Start { device } => Screen::Start(Box::new(start::build(
                 v,
                 self.settings_fields(),
@@ -1868,6 +1883,8 @@ fn needs_spaces(key: &ScreenKey) -> bool {
             // Its people are asked again when a pull says they changed (`people_moved`).
             | ScreenKey::Members { .. }
             | ScreenKey::ShareLink { .. }
+            // The user's role in the list: Remove for its owner, Add for who may invite.
+            | ScreenKey::ShareGroups { .. }
             | ScreenKey::Settings
             | ScreenKey::Updates { .. }
             | ScreenKey::Activity { .. }
