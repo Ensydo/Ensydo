@@ -152,6 +152,8 @@ fun ViewPageScreen(
     /** Under the page the back gesture takes away: it leaves only once it's on top. */
     below: Boolean = false,
     smart: Boolean = false,
+    /** A card let go in another column of the view's board: the core's batch `dropColumn` (id, from, to). */
+    onDropColumn: ((id: String, from: String, to: String) -> Unit)? = null,
 ) {
     val state by vm.state.collectAsState()
     LaunchedEffect(state, below) { if (!below && state is ScreenState.Missing) onMissing() }
@@ -178,6 +180,7 @@ fun ViewPageScreen(
                 empty = { EmptyState(empty) },
                 onView = { ui.headerMenu = HeaderMenu.View },
                 pageFilter = pageFilter,
+                onDropColumn = onDropColumn,
             )
         } else ViewPageContent(
             state, head, empty, tag, ui, rememberLazyListState(), onOpenTask, onCheck, vm::window, onDescribe, notesCore,

@@ -37,6 +37,7 @@ fun RouteScope.tagRoutes() {
             ui = ui,
             onOpenTask = onOpenTask,
             onCheck = onCheck,
+            onDropColumn = vm::dropColumn,
             // (Behind the developer switch with the board, views.smart-board.)
             smart = devOn(DevSwitches.SmartBoard),
         )
