@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.MenuItemColors
 import androidx.compose.material3.OutlinedButton as M3OutlinedButton
+import androidx.compose.material3.OutlinedIconButton as M3OutlinedIconButton
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Switch as M3Switch
 import androidx.compose.material3.SwitchColors
@@ -32,6 +33,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
@@ -273,6 +276,21 @@ internal fun OutlinedButton(onClick: () -> Unit, modifier: Modifier = Modifier, 
         colors = ButtonDefaults.outlinedButtonColors(contentColor = LocalColors.current.foreground),
         content = content,
     )
+
+/**
+ * The stock round outlined icon button with [OutlinedButton]'s outline (the web's `outline` icon Button): M3 draws
+ * it in the icon's own colour, a hard black ring. [label] is what TalkBack says. Use this one, never M3's own.
+ */
+@Composable
+internal fun OutlinedIconButton(icon: List<String>, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    val c = LocalColors.current
+    M3OutlinedIconButton(
+        onClick,
+        modifier.semantics { contentDescription = label },
+        enabled = enabled,
+        border = ButtonDefaults.outlinedButtonBorder(enabled),
+    ) { Ico(icon, if (enabled) c.foreground else c.foreground.copy(alpha = 0.38f), 18.dp) }
+}
 
 /**
  * The stock text button with its label in `primary-text` (the web's `link` colour): M3 takes

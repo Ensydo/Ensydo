@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -45,6 +44,7 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.EnsydoColors
 import com.ensydo.nativeapp.ui.OutlinedButton
+import com.ensydo.nativeapp.ui.OutlinedIconButton
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
@@ -251,9 +251,7 @@ private fun Amount(d: RoutineDayModel, onTap: (Tap) -> Unit) {
     Column(Modifier.testTag("routine-amount"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             val less = stepWords?.let { stringResource(R.string.routine_card_less, it) } ?: stringResource(R.string.habit_remove_one)
-            OutlinedIconButton({ onTap(Taps.by(-d.step)) }, Modifier.semantics { contentDescription = less }, enabled = d.less) {
-                Ico(LucidePaths.Minus, c.foreground, 18.dp)
-            }
+            OutlinedIconButton(LucidePaths.Minus, less, { onTap(Taps.by(-d.step)) }, enabled = d.less)
             val shown = when {
                 d.kind == "avoid" -> amountText(d.amount, d.unit)
                 !d.field -> num(d.amount) + "/" + num(d.need)
@@ -263,9 +261,7 @@ private fun Amount(d: RoutineDayModel, onTap: (Tap) -> Unit) {
                 Txt(shown, RoutineType.lead, c.foreground, Modifier.testTag("habit-day-count"))
             }
             val more = stepWords?.let { stringResource(R.string.routine_card_more, it) } ?: stringResource(R.string.habit_one_more)
-            OutlinedIconButton({ onTap(Taps.by(d.step)) }, Modifier.semantics { contentDescription = more }, enabled = d.more) {
-                Ico(LucidePaths.Plus, c.foreground, 18.dp)
-            }
+            OutlinedIconButton(LucidePaths.Plus, more, { onTap(Taps.by(d.step)) }, enabled = d.more)
         }
         if (d.field) {
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
