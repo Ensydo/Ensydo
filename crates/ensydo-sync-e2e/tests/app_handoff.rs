@@ -82,9 +82,25 @@ fn start(app: &mut Phone, server: &Server) -> (String, String, String) {
 }
 
 /// The browser's yes (`handOff`, passing on the page's `t=native`): the redirect back into the
-/// app, and the link's id.
+/// app as Android delivers it, and the link's id.
 fn hand_off(server: &Server, browser: &Phone, challenge: &str, state: &str) -> (String, String) {
-    hand_off_to(server, browser, challenge, state, Some("native"))
+    let (redirect, link) = hand_off_to(server, browser, challenge, state, Some("native"));
+    (delivered(&redirect), link)
+}
+
+/// What Android hands the native app for the server's intent: the scheme's URL. The intent is
+/// bound to the native app's package, never a bare `com.ensydo.app://` any app could take.
+fn delivered(intent: &str) -> String {
+    assert!(!intent.starts_with("com.ensydo.app:"), "{intent}");
+    let (query, extras) = intent
+        .strip_prefix("intent://auth?")
+        .and_then(|rest| rest.split_once("#Intent;"))
+        .unwrap_or_else(|| panic!("not an intent: {intent}"));
+    let extras: Vec<&str> = extras.split(';').collect();
+    assert!(extras.contains(&"scheme=com.ensydo.app"), "{intent}");
+    assert!(extras.contains(&"package=com.ensydo.nativeapp"), "{intent}");
+    assert_eq!(extras.last(), Some(&"end"), "{intent}");
+    format!("com.ensydo.app://auth?{query}")
 }
 
 fn hand_off_to(
@@ -154,7 +170,6 @@ fn the_app_signs_in_with_the_browser_s_session_unlocked() {
     let mut app = Phone::new(&clock, "handoff-app");
     let (challenge, state, key) = start(&mut app, &server);
     let (redirect, link) = hand_off(&server, &web, &challenge, &state);
-    assert!(redirect.starts_with("com.ensydo.app://auth?"), "{redirect}");
     seal(&server, &web, &master, &link, &key);
 
     // A redirect for another sign-in (another state): not this one's, which keeps waiting.
@@ -272,12 +287,13 @@ fn a_redirect_without_a_code_fails() {
     assert_eq!(failed(&finish(&mut app, &server, &back)), "failed");
 }
 
-/// On a server whose App Links the Capacitor app verifies (app.ensydo.com), the native app still
-/// comes back by the scheme, which reaches it; the Capacitor app's own request keeps the App Link.
-/// An App Link redirect counts only on the server the sign-in went to, at its callback path.
+/// On a server whose App Links the Capacitor app verifies (app.ensydo.com), the native app comes
+/// back by the scheme in an intent for its own package, never by a bare scheme URL; the Capacitor
+/// app's own request keeps the App Link. An App Link redirect counts only on the server the
+/// sign-in went to, at its callback path.
 // @feature:account.app-handoff
 #[test]
-fn with_app_link_login_the_native_app_comes_back_by_its_scheme() {
+fn with_app_link_login_the_native_app_comes_back_only_to_itself() {
     let Some(server) = Server::start_with(&[("ENSYDO_ANDROID_APP_LINK_LOGIN", "true")]) else {
         return;
     };
@@ -289,8 +305,15 @@ fn with_app_link_login_the_native_app_comes_back_by_its_scheme() {
 
     let mut app = Phone::new(&clock, "handoff-applink-app");
     let (challenge, state, key) = start(&mut app, &server);
-    let (redirect, link) = hand_off(&server, &web, &challenge, &state);
-    assert!(redirect.starts_with("com.ensydo.app://auth?"), "{redirect}");
+    let (intent, link) = hand_off_to(&server, &web, &challenge, &state, Some("native"));
+    let redirect = delivered(&intent);
+    // Where the browser can't open the app: this server's page, with the same answer.
+    let query = redirect.split_once('?').unwrap().1;
+    let fallback = url_encode(&format!("/api/auth/app-native?{query}"));
+    let (_, extra) = intent
+        .split_once(";S.browser_fallback_url=")
+        .expect(&intent);
+    assert!(extra.ends_with(&format!("{fallback};end")), "{intent}");
     seal(&server, &web, &master, &link, &key);
     let query = redirect.split_once('?').unwrap().1;
     // The same answer as an App Link: on another host, or another path, it isn't this sign-in's.
@@ -326,4 +349,45 @@ fn the_callback_page_passes_the_link_on() {
     assert_eq!(status, 200);
     let page = String::from_utf8(body).unwrap();
     assert!(page.contains("code=c1&amp;link=L1&amp;state=s1"), "{page}");
+}
+
+/// The native app's page, for when the browser didn't open the app, hands the whole answer on to
+/// the native app's package only.
+// @feature:account.app-handoff
+#[test]
+fn the_native_page_passes_the_answer_to_the_native_app_only() {
+    let Some(server) = Server::start() else {
+        return;
+    };
+    let (status, body) = server
+        .send(
+            "GET",
+            "/api/auth/app-native?code=c1&link=L1&state=s1",
+            &[],
+            Vec::new(),
+        )
+        .unwrap();
+    assert_eq!(status, 200);
+    let page = String::from_utf8(body).unwrap();
+    assert!(
+        page.contains(
+            "intent://auth?code=c1&amp;link=L1&amp;state=s1#Intent;scheme=com.ensydo.app;package=com.ensydo.nativeapp;end"
+        ),
+        "{page}"
+    );
+    assert!(!page.contains("\"com.ensydo.app:"), "{page}");
+}
+
+/// `application/x-www-form-urlencoded`, as the intent's extras carry a URL.
+fn url_encode(value: &str) -> String {
+    value
+        .bytes()
+        .map(|b| match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'*' => {
+                (b as char).to_string()
+            }
+            b' ' => "+".to_owned(),
+            b => format!("%{b:02X}"),
+        })
+        .collect()
 }

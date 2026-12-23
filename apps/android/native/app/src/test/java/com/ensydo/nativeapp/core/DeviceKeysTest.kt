@@ -104,6 +104,65 @@ class DeviceKeysTest {
         assertEquals(sealed, file.readText())
     }
 
+    /** Nor a sign-in with the browser or a passkey (m6z6i52m's review). */
+    // @feature:account.app-handoff
+    @Test
+    fun noBrowserOrPasskeySignInOverAProfileThatCantBeReadForNow() {
+        DeviceKeys(app).localProfile()
+        Vault.testKey = null
+        val vm = AppViewModel(app)
+        until("signed out") { vm.states.value.phase == Phase.SignedOut }
+        assertTrue(vm.states.value.keptLocal)
+
+        vm.signInWithBrowser("https://ensydo.example.org")
+        assertFalse(vm.states.value.signingIn)
+        vm.signInWithPasskey("https://ensydo.example.org")
+        assertFalse(vm.states.value.signingIn)
+    }
+
+    /** A browser's sign-in coming back with none waiting: no sign-in sheet over the kept profile. */
+    // @feature:account.app-handoff
+    @Test
+    fun anExpiredBrowserSignInAsksNothingOverAProfileThatCantBeReadForNow() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        DeviceKeys(app).localProfile()
+        Vault.testKey = null
+        val vm = AppViewModel(app)
+        until("signed out") { vm.states.value.phase == Phase.SignedOut }
+        val said = vm.states.value.signInError // why the profile can't be read (App.kt)
+
+        vm.openLink("com.ensydo.app://auth?code=c1&state=s1")
+        settle()
+        assertEquals(said, vm.states.value.signInError)
+        assertTrue(vm.states.value.keptLocal)
+    }
+
+    /**
+     * At a cold start, a browser's sign-in coming back waits for the kept profile to open: then it
+     * finds a session, so it's a toast, not the sign-in sheet's "expired" over it.
+     */
+    // @feature:account.app-handoff
+    @Test
+    fun aBrowserSignInAtAColdStartWaitsForTheKeptProfile() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        DeviceKeys(app).localProfile()
+        val vm = AppViewModel(app)
+        assertEquals(Phase.Starting, vm.states.value.phase)
+        vm.openLink("com.ensydo.app://auth?code=c1&state=s1", fresh = true)
+        until("opened") { vm.states.value.phase == Phase.Ready }
+        until("told") { vm.undoToast.value?.kind == "handoffExpired" }
+        assertEquals(null, vm.states.value.signInError)
+        assertFalse(vm.states.value.signingIn)
+    }
+
+    /** Lets what was started run its course. */
+    private fun settle() {
+        repeat(25) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(20)
+        }
+    }
+
     /** Nor an invitation or a reset link (they're read by the core, on the JVM only with -PrustLib). */
     // @feature:onboarding.local-mode
     @Test

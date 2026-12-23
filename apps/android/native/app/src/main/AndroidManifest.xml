@@ -67,10 +67,10 @@
             </intent-filter>
             <!-- "Continue with the browser" coming back (the core's handoff::login_redirect,
                  account.app-handoff): the server's App Link redirect, verified as /join is, and
-                 the scheme's, which the server always sends this app (`t=native`) until it takes
-                 over com.ensydo.app: the Capacitor app claims the scheme too, so with both
-                 installed Android asks. Only the code, the login's state and the link's ID are in
-                 it; the code is useless without the secret the core keeps. -->
+                 the scheme's, which the server sends this app (`t=native`) in an intent bound to
+                 this package, so it comes back only to this app. Only the code, the login's
+                 state and the link's ID are in it; the code is useless without the secret the
+                 core keeps. -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
