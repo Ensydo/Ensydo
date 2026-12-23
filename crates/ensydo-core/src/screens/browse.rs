@@ -143,6 +143,13 @@ impl ListIcon {
             _ => lucide("list"),
         }
     }
+
+    /// The icon of a saved filter whose stored icon is `stored`: `list-filter` for none.
+    #[must_use]
+    pub fn of_filter(stored: Option<&str>) -> Self {
+        let stored = stored.filter(|i| !i.is_empty());
+        Self::of(Some(stored.unwrap_or("lucide:list-filter")), false)
+    }
 }
 
 /// A smart view the Places card shows.
@@ -175,6 +182,8 @@ pub struct FilterEntry {
     pub id: String,
     /// Its name.
     pub name: String,
+    /// Its icon ([`ListIcon::of_filter`]).
+    pub icon: ListIcon,
 }
 
 /// A template a new list can be made from (New list's Template, `ListEditor.svelte`).
@@ -550,6 +559,7 @@ pub fn build_with(view: &ViewData, cx: &Cx, spaces: &[SpaceInfo]) -> Browse {
             .map(|f| FilterEntry {
                 id: text(f, "id"),
                 name: text(f, "name"),
+                icon: ListIcon::of_filter(f.get("icon").and_then(Value::as_str)),
             })
             .collect(),
         areas,

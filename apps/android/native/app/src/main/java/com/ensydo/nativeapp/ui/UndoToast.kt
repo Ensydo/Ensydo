@@ -94,6 +94,8 @@ fun undoText(t: UndoToast): String? {
         "linkUnknown" -> stringResource(R.string.link_no_access)
         // @feature:areas.page
         "dragDisabled" -> stringResource(R.string.drag_disabled, stringResource(R.string.drag_reason_sublist, t.name.ifEmpty { stringResource(R.string.untitled) }))
+        // @feature:views.saved-filters
+        "filterDeleted" -> stringResource(R.string.toast_filter_deleted, t.name.ifEmpty { stringResource(R.string.untitled) })
         "listTrashed" -> stringResource(
             if (t.inside) R.string.toast_list_trashed_inside else R.string.toast_list_trashed,
             t.name.ifEmpty { stringResource(R.string.untitled) },

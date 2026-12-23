@@ -460,6 +460,9 @@ add's parser for nothing).
   often, or a task's `repeat`, which the core turns into how often as far as a routine can say it).
   The shell keeps the draft while the editor is open (the name and
   description as typed) and draws what comes back: every row's words, the presets, Custom…'s panel.
+- The saved filter editor works the same way (`Core::filter_editor`, `screens/filter_editor.rs`):
+  a start, a change per tap, and the draft goes to the lists feature's `saveFilter`, which keeps
+  the rules a newer version wrote.
 - Search reads typed words as the dialog's chips (`#tag`, `in:list`, `@me`, `is:open`); with
   nothing typed it shows recent tasks and the tags, with counts of what's hidden. Its matches are
   UTF-16 ranges, as Kotlin and JS strings count. Each letter typed is a new key (a new screen):

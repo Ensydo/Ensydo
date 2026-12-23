@@ -59,6 +59,7 @@ import com.ensydo.nativeapp.ui.Ease
 import com.ensydo.nativeapp.ui.EmptyState
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.EnsydoTokens
+import com.ensydo.nativeapp.ui.ListGlyph
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LocalMotion
 import com.ensydo.nativeapp.ui.LucidePaths
@@ -84,6 +85,7 @@ import com.ensydo.nativeapp.ui.RowRoom
 import com.ensydo.nativeapp.ui.groupGlide
 import com.ensydo.nativeapp.ui.groupPlace
 import com.ensydo.nativeapp.ui.headerLook
+import com.ensydo.nativeapp.ui.listHead
 import com.ensydo.nativeapp.ui.pageLine
 import com.ensydo.nativeapp.ui.pageTone
 import com.ensydo.nativeapp.ui.rememberPageGroups
@@ -112,16 +114,14 @@ fun viewHead(kind: Route.ViewKind): PageHead {
 }
 
 /**
- * A saved filter's page head: its name as the core's model has it (`ViewScreen.name`) by the
- * filter icon (the web's `lucide:list-filter`); "Untitled" for a filter without one, nothing
+ * A saved filter's page head: its name as the core's model has it (`ViewScreen.name`) by its [icon]
+ * (null: the filter icon, the web's `lucide:list-filter`); "Untitled" for a filter without one, nothing
  * until the core's model is there ([name] null).
  */
 @Composable
-fun filterHead(name: String?): PageHead = PageHead(
-    if (name == null) "" else name.ifEmpty { stringResource(R.string.untitled) },
-    LucidePaths.ListFilter,
-    LocalColors.current.mutedForeground,
-)
+fun filterHead(name: String?, icon: ListGlyph? = null): PageHead =
+    listHead(if (name == null) "" else name.ifEmpty { stringResource(R.string.untitled) }, icon ?: ListGlyph.Lucide(LucidePaths.ListFilter), null)
+        .copy(color = LocalColors.current.mutedForeground)
 
 /** A saved filter's empty state (the web's SmartEmpty for a saved filter). */
 @Composable
@@ -176,7 +176,7 @@ fun ViewPageScreen(
     // @feature:board.column-width
     val columnWidth by vm.columnWidth.collectAsState()
     // A saved filter deleted elsewhere while it shows as a board: the page leaves too.
-    LaunchedEffect(boardState, asBoard, below) { if (asBoard && !below && boardState is ScreenState.Missing) onMissing() }
+    LeaveWhenGone(boardState, below || !asBoard, onMissing)
     Box(Modifier.fillMaxSize()) {
         if (asBoard) {
             SmartBoardPage(

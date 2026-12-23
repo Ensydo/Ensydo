@@ -18,6 +18,12 @@ class DriverSyncNoteTest {
         assertEquals(SyncNote.ListsDone("l1"), note("""{"call":"lists","made":"l1","ids":["l1"]}"""))
     }
 
+    // @feature:views.saved-filters
+    @Test
+    fun aMadeFilterIsSaidToBeOne() {
+        assertEquals(SyncNote.ListsDone("f1", filter = true), note("""{"call":"lists","made":"f1","madeFilter":true,"ids":["f1"]}"""))
+    }
+
     // @feature:onboarding.local-mode
     @Test
     fun theInboxAStartMadeIsTakenAsTheInboxNotOpened() {

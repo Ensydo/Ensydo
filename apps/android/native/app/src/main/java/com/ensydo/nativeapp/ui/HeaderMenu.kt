@@ -60,6 +60,15 @@ internal fun HeaderMenuLayer(ui: Chrome, state: UiState, vm: AppViewModel) {
                 ui.sheet = SheetKind.EditList
             }
         }
+        // A saved filter's own entries, as its ⋯ on the web: Edit first, Delete below.
+        // @feature:views.saved-filters
+        val filter = ui.filterShown
+        if (filter != null) {
+            MenuRow(LucidePaths.Pencil, stringResource(R.string.filter_edit), tag = "filter-menu-edit") {
+                ui.headerMenu = null
+                ui.openFilterEditor(filter)
+            }
+        }
         ui.listDescribed?.let { described ->
             MenuRow(
                 LucidePaths.NotebookText,
@@ -134,6 +143,12 @@ internal fun HeaderMenuLayer(ui: Chrome, state: UiState, vm: AppViewModel) {
             MenuRow(LucidePaths.Trash2, stringResource(R.string.action_delete), tag = "list-menu-delete", ink = c.destructive) {
                 ui.headerMenu = null
                 vm.trashList(list.id)
+            }
+        }
+        if (filter != null) {
+            MenuRow(LucidePaths.Trash2, stringResource(R.string.action_delete), tag = "filter-menu-delete", ink = c.destructive) {
+                ui.headerMenu = null
+                vm.trashFilter(filter)
             }
         }
         MenuRow(

@@ -46,6 +46,7 @@ mod cx;
 pub mod delete_account;
 pub mod draft_card;
 pub mod event_text;
+pub mod filter_editor;
 mod held;
 pub mod invitations;
 mod kept;
@@ -1240,9 +1241,7 @@ impl Screens {
                 many,
                 draft,
             } => {
-                let known = std::rc::Rc::clone(self.tags.borrow_mut().get_or_insert_with(|| {
-                    std::rc::Rc::new(settings::tag_rows(v, self.settings_fields()))
-                }));
+                let known = self.known_tags();
                 if let Some(draft) = draft {
                     return Screen::TagPicker(Box::new(tag_picker::build_draft(
                         self.settings_fields(),

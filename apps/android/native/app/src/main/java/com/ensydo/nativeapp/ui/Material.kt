@@ -192,7 +192,16 @@ internal fun filterChipColors(): SelectableChipColors {
  * state ink, or the destructive one with [red] (a deadline's).
  */
 @Composable
-internal fun ChoiceChip(label: String, on: Boolean, tag: String, red: Boolean = false, enabled: Boolean = true, onClick: () -> Unit) {
+internal fun ChoiceChip(
+    label: String,
+    on: Boolean,
+    tag: String,
+    red: Boolean = false,
+    enabled: Boolean = true,
+    /** Before its words, told whether it's chosen (its ink on the state's fill). */
+    icon: (@Composable (Boolean) -> Unit)? = null,
+    onClick: () -> Unit,
+) {
     val c = LocalColors.current
     FilterChip(
         selected = on,
@@ -202,6 +211,7 @@ internal fun ChoiceChip(label: String, on: Boolean, tag: String, red: Boolean = 
             val ink = if (on) (if (red) c.onDestructive else c.stateForeground) else c.foreground
             Txt(label, Type.row, if (enabled) ink else ink.copy(alpha = 0.4f))
         },
+        leadingIcon = icon?.let { { it(on) } },
         modifier = Modifier.testTag(tag),
         shape = RoundedCornerShape(Radii.radiusControl),
         border = null,

@@ -86,6 +86,12 @@ class Chrome {
     var openRoutines: (() -> Unit)? = null
     /** Opens the routine editor's sheet: a new routine, or one to edit. */
     var openRoutineEditor: (RoutineEditing) -> Unit = {}
+
+    /** Opens the saved filter editor (App.kt), on a filter's id or a new one (null). */
+    var openFilterEditor: (String?) -> Unit = {}
+
+    /** The saved filter whose page is on screen, for its ⋮ (Edit, Delete). */
+    var filterShown by mutableStateOf<String?>(null)
     /** Opens a new task's card for a day (and an hour) tapped on the calendar. */
     var newTaskAt: (CalendarSpot) -> Unit = {}
     /** Opens a new task's card, as the + does (an empty Today's New task). */

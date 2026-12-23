@@ -592,6 +592,7 @@ mod tests {
             filters: vec![FilterEntry {
                 id: "f1".into(),
                 name: "Urgent".into(),
+                icon: ListIcon::of_filter(None),
             }],
             areas: vec![
                 AreaEntry {

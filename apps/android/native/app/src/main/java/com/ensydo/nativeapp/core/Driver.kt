@@ -58,9 +58,9 @@ sealed interface SyncNote {
     /** A routine write ended: a check-in (`{"call":"checkin",…}`, its outcome: a toast or an ask), the ⋯ menu's (`{"call":"routineSet",…}`, its toast), the editor's (`{"call":"routineSaved",…}`), a Move's (`{"call":"routineMoved",…}`), Share's (`{"call":"routineShared",…}`), a category's (`{"call":"routineCategory",…}`) or Leave's (`{"call":"routineLeft",…}`), as the core's JSON. */
     @Immutable
     data class Checkin(val call: String) : SyncNote
-    /** A lists Create ended without an error; [made] is the list it made, an area when [area] (`madeArea`). */
+    /** A lists Create ended without an error; [made] is the list it made, an area when [area] (`madeArea`), a saved filter when [filter] (`madeFilter`). */
     @Immutable
-    data class ListsDone(val made: String, val area: Boolean = false) : SyncNote
+    data class ListsDone(val made: String, val area: Boolean = false, val filter: Boolean = false) : SyncNote
     /** A lists ensureInbox ended: [id] is the Inbox, made now or there already (`madeInbox`). */
     data class InboxMade(val id: String) : SyncNote
     /** A lists addSection ended without an error; [id] is the section it made (opened for renaming). */
@@ -816,7 +816,7 @@ internal fun syncNote(op: JSONObject): SyncNote = when (op.optString("op")) {
                 c.optJSONObject("exported")?.let { SyncNote.Exported(it.getString("kind"), it.getString("name"), it.getString("text")) }
                     ?: c.optString("made").takeIf { c.optBoolean("madeInbox") && it.isNotEmpty() }?.let(SyncNote::InboxMade)
                     ?: UndoToast.parse(c.optJSONObject("undo"), call)?.let { SyncNote.Undoable(it, c.optString("made").ifEmpty { null }) }
-                    ?: c.optString("made").ifEmpty { null }?.let { SyncNote.ListsDone(it, c.optBoolean("madeArea")) }
+                    ?: c.optString("made").ifEmpty { null }?.let { SyncNote.ListsDone(it, c.optBoolean("madeArea"), c.optBoolean("madeFilter")) }
                     ?: c.optString("added").ifEmpty { null }?.let(SyncNote::SectionAdded)
                     ?: SyncNote.Ended(call, undid)
             }

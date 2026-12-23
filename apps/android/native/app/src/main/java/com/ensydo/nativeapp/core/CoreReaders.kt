@@ -54,6 +54,12 @@ interface CoreReaders {
     fun routineEditor(input: String): String? = reading("core.routineEditor", "the routine editor couldn't be read") { it.routineEditor(input) }
 
     /**
+     * The saved filter editor (`{"op":"start","id":…}` or `{"op":"change","draft":…,
+     * "change":…}`); none for a filter that isn't there.
+     */
+    fun filterEditor(input: String): String? = reading("core.filterEditor", "the filter editor couldn't be read") { it.filterEditor(input) }
+
+    /**
      * A task as a calendar app takes it (`{"id":…,"now":…}`, Add to calendar):
      * the event's title, notes, start and end, and its .ics file and name; none
      * for a task without a date.
@@ -89,6 +95,12 @@ interface ScreenReaders {
      * only watches.
      */
     fun routineEditor(input: String): String? = readers?.routineEditor(input)
+
+    /**
+     * The saved filter editor (`{"op":"start","id":…}` or `{"op":"change","draft":…,
+     * "change":…}`); none for a filter that isn't there.
+     */
+    fun filterEditor(input: String): String? = readers?.filterEditor(input)
 
     /**
      * A task as a calendar app takes it (`{"id":…,"now":…}`, Add to calendar):

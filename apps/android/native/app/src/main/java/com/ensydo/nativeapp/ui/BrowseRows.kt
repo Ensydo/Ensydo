@@ -202,7 +202,7 @@ private val filterRows: BrowseRows = {
                 ui,
                 "filter:${f.id}",
                 f.name.ifEmpty { stringResource(R.string.untitled) },
-                { mono -> GlyphMark(ListGlyph.Lucide(LucidePaths.ListFilter), mono ?: c.mutedForeground) },
+                { mono -> GlyphMark(f.icon ?: ListGlyph.Lucide(LucidePaths.ListFilter), mono ?: c.mutedForeground) },
                 0,
                 openFilter == f.id,
                 tag = "filter:${f.id}",
@@ -282,7 +282,7 @@ private val areaRows: BrowseRows = {
 /** New ▾ (list, area) with Arrange, the Archive and the Trash. */
 private val toolRows: BrowseRows = {
     val c = LocalColors.current
-    // New ▾ (a list or an area, the web's New menu) and Arrange beside it, as the web's
+    // New ▾ (a list, an area or a saved filter, the web's New menu) and Arrange beside it, as the web's
     // phone Browse ends its lists with them.
     // @feature:lists.create
     // @feature:areas.manage
@@ -302,8 +302,7 @@ private val toolRows: BrowseRows = {
                     tag = "browse-new",
                 ) { newOpen = true }
                 DropdownMenu(newOpen, { newOpen = false }) {
-                    // The web's order: Area, then List (zmhqYSSn; its Filter waits for saved filters,
-                    // views.saved-filters).
+                    // The web's order: Area, List, Filter (zmhqYSSn).
                     for ((label, icon, sheet) in listOf(
                         Triple(R.string.new_menu_area, LucidePaths.Layers, SheetKind.NewArea),
                         Triple(R.string.new_menu_list, LucidePaths.List, SheetKind.NewList),
@@ -319,6 +318,17 @@ private val toolRows: BrowseRows = {
                             modifier = Modifier.testTag(if (sheet == SheetKind.NewList) "new-list" else "new-area"),
                         )
                     }
+                    // @feature:views.saved-filters
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.new_menu_filter)) },
+                        leadingIcon = { Ico(LucidePaths.ListFilter, c.mutedForeground, 18.dp) },
+                        onClick = {
+                            newOpen = false
+                            ui.barCard = null
+                            ui.openFilterEditor(null)
+                        },
+                        modifier = Modifier.testTag("new-filter"),
+                    )
                 }
             }
             val arrange = stringResource(R.string.places_arrange)

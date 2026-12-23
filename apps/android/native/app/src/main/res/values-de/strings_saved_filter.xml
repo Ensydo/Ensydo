@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The saved filter editor (FilterEditor.svelte): the web's messages of the same names. -->
+<resources>
+    <string name="new_menu_filter">Filter</string>
+    <string name="new_filter">Neuer Filter</string>
+    <string name="filter_edit">Filter bearbeiten</string>
+    <string name="filter_name_placeholder">Name des Filters</string>
+    <string name="filter_create">Filter erstellen</string>
+    <string name="toast_filter_deleted">Filter „%1$s“ gelöscht</string>
+    <string name="filter_rules_hint">Alles Gewählte muss zutreffen; innerhalb einer Zeile genügt eine Auswahl. Leere Zeilen schränken nicht ein.</string>
+    <string name="filter_rule_tags">Tags</string>
+    <string name="filter_rule_lists">Listen</string>
+    <string name="filter_rule_priority">Priorität</string>
+    <string name="filter_rule_start">Startdatum</string>
+    <string name="filter_rule_deadline">Frist</string>
+    <string name="filter_rule_assignee">Zugewiesen an</string>
+    <string name="filter_rule_status">Status</string>
+    <string name="filter_tags_any">Irgendeiner</string>
+    <string name="filter_tags_all">Alle</string>
+    <string name="filter_tags_none">Noch keine Tags</string>
+    <string name="filter_date_overdue">Überfällig</string>
+    <string name="filter_date_next7">Nächste 7 Tage</string>
+    <string name="filter_date_later">Später</string>
+    <string name="filter_date_any">Irgendein Datum</string>
+    <string name="filter_date_none">Ohne Datum</string>
+    <string name="filter_assignee_me">Ich</string>
+    <string name="filter_assignee_not_me">Nicht mir</string>
+    <string name="filter_status_open">Offen</string>
+    <string name="filter_status_done">Erledigt</string>
+    <string name="filter_status_wontdo">Verworfen</string>
+    <string name="filter_status_all">Alle</string>
+</resources>
