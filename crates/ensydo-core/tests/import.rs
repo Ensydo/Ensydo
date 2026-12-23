@@ -14,6 +14,7 @@ use std::collections::BTreeMap;
 
 use ensydo_core::features::import::Event as ImportEvent;
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
+use ensydo_core::features::when::{Edit as WhenEdit, Event as WhenEvent};
 use ensydo_core::screens::{Event as ScreensEvent, Language};
 use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, StorageOp, SyncOp};
 use ensydo_kernel::encoding::to_base64;
@@ -141,21 +142,26 @@ impl World {
     /// Answers what's asked, the first asked first; or, `last_first`, the last asked first.
     fn settle_from(&mut self, last_first: bool) {
         while !self.open.is_empty() {
-            let r = if last_first {
-                self.open.pop().unwrap()
-            } else {
-                self.open.remove(0)
-            };
-            let answer = match &r.effect {
-                Effect::Storage(op) => self.store(op),
-                other => panic!("not a storage request: {other:?}"),
-            };
-            let requests = self
-                .core
-                .resolve_at(r.id.unwrap(), self.now, answer)
-                .unwrap();
-            self.take(requests);
+            self.answer_one(last_first);
         }
+    }
+
+    /// Answers one request: the first asked; or, `last_first`, the last asked.
+    fn answer_one(&mut self, last_first: bool) {
+        let r = if last_first {
+            self.open.pop().unwrap()
+        } else {
+            self.open.remove(0)
+        };
+        let answer = match &r.effect {
+            Effect::Storage(op) => self.store(op),
+            other => panic!("not a storage request: {other:?}"),
+        };
+        let requests = self
+            .core
+            .resolve_at(r.id.unwrap(), self.now, answer)
+            .unwrap();
+        self.take(requests);
     }
 
     /// The store: each op in one transaction.
@@ -429,6 +435,61 @@ fn pasted_text_goes_after_the_tasks_of_a_list_here() {
             ("Call Anna".into(), false),
         ]
     );
+}
+
+/// A date set while a large import runs is stored at once, not when the import ends (the
+/// edits' queue would hold it, only in memory, until then).
+#[test]
+fn a_date_set_during_an_import_is_stored_before_the_import_ends() {
+    let records = [
+        record(
+            "l1",
+            "l1",
+            "list",
+            &json!({ "name": "Home", "order": "a0" }),
+        ),
+        record(
+            "t1",
+            "l1",
+            "item",
+            &json!({ "title": "Shop", "list": "l1", "order": "a0", "body": "", "deletedAt": null }),
+        ),
+    ];
+    let mut w = World::new("u1", NOON, &records, &json!("unset"), Some(&start()));
+    let text: String = (0..40).map(|i| format!("Task {i}\n")).collect();
+    w.notes.clear();
+    w.event(Event::Import(ImportEvent::Pasted {
+        now: NOON,
+        text,
+        target: None,
+        name: "Big".into(),
+    }));
+    w.event(Event::When(WhenEvent::Edit {
+        now: NOON,
+        id: "t1".into(),
+        edit: WhenEdit::Start {
+            date: "2026-12-20".into(),
+        },
+    }));
+    let imported = |notes: &[SyncOp]| {
+        notes.iter().any(|n| {
+            matches!(
+                n,
+                SyncOp::Done {
+                    call: Call::Import { .. },
+                    ..
+                }
+            )
+        })
+    };
+    while w.fields("t1")["start"].is_null() {
+        assert!(!w.open.is_empty(), "the date was never stored");
+        w.answer_one(false);
+    }
+    assert_eq!(w.fields("t1")["start"]["date"], json!("2026-12-20"));
+    assert!(!imported(&w.notes), "the date waited for the import");
+    w.settle();
+    assert_eq!(made(&w.notes), (1, 40));
 }
 
 /// The web's todoist.test.ts `now`: 2026-11-02 12:00 UTC.
