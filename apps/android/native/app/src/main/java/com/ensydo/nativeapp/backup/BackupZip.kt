@@ -23,7 +23,8 @@ import java.util.zip.ZipOutputStream
  *
  * Reading is strict, as the web's `readBackup`: the central directory must end the file (no
  * comment, nothing after it, nothing before the first entry, no zip64), its first entry is the
- * manifest and its second the records, every entry is stored and under its cap. Entries other
+ * manifest and its second the records, every entry is stored and under its cap, and an entry
+ * taken out must match its CRC. Entries other
  * than those and the attachments (`files/` and three UUIDs) are skipped.
  */
 object BackupZip {
@@ -198,10 +199,25 @@ object BackupZip {
         if (dirAt + dirSize != length - END_SIZE) throw NotABackup("directory")
     }
 
+    /**
+     * [entry] into [to], its length and its CRC checked: a stored entry's stream doesn't check
+     * the CRC itself, and a damaged or altered entry mustn't pass for a good one.
+     */
     private fun extract(zip: ZipFile, entry: ZipEntry, to: File) {
         to.parentFile?.mkdirs()
-        zip.getInputStream(entry).use { input -> to.outputStream().use { out -> copyCapped(input, out, entry.size) } }
+        val crc = CRC32()
+        zip.getInputStream(entry).use { input ->
+            to.outputStream().use { out ->
+                copyCapped(input, object : FilterOutputStream(out) {
+                    override fun write(b: ByteArray, off: Int, len: Int) {
+                        crc.update(b, off, len)
+                        out.write(b, off, len)
+                    }
+                }, entry.size)
+            }
+        }
         if (to.length() != entry.size) throw NotABackup("short")
+        if (entry.crc != -1L && crc.value != entry.crc) throw NotABackup("crc")
     }
 
     /** Copies [input] into [out]; more than [cap] bytes is [NotABackup] (a file that grew while it was zipped, too). */
