@@ -38,6 +38,13 @@ sealed interface EditOp {
     }
 
     /**
+     * A mark's shortcut (`bold`, `italic`, `strike` or `code`; the core's `toggleMark`): on the text from
+     * [anchor] to the caret at [offset], without one for what is typed next; on a range of cells, or a
+     * picture selected as a node, the core's selection.
+     */
+    data class ToggleMark(val mark: String, override val offset: Int = 0, val anchor: Int? = null) : EditOp
+
+    /**
      * An edit of a range of table cells (`crates/ensydo-core/src/markdown/edit/cells.rs`): made where
      * the core's caret is (the range's head cell), never moved to another row.
      */
@@ -58,11 +65,6 @@ sealed interface EditOp {
 
     /** An arrow without Shift on a range of cells, or at a cell's edge with the caret at [offset] (the core's `arrow`). */
     data class Arrow(val dir: CellDir, override val offset: Int = 0) : Cells
-
-    /** A mark's shortcut on a range of cells: `bold`, `italic`, `strike` or `code` (the core's `toggleMark`). */
-    data class ToggleMark(val mark: String) : Cells {
-        override val offset get() = 0
-    }
 
     /** A cut of a range of cells, after their text was copied (the core's `cut`). */
     data object Cut : Cells {
@@ -98,6 +100,8 @@ private fun EditOp.atCaretIn(offset: Int, rowText: String): EditOp = when (this)
     is EditOp.Paste -> EditOp.Paste(text, offset, html)
     is EditOp.Tab -> EditOp.Tab(offset)
     is EditOp.ShiftTab -> EditOp.ShiftTab(offset)
+    // (The text it was for is in another row now: the mark is for what is typed next.)
+    is EditOp.ToggleMark -> copy(offset = offset, anchor = null)
     // Backspace is for a row's start only; further in, it deletes the character before the caret.
     EditOp.Backspace -> if (offset > 0) EditOp.Replace(backBy(rowText, offset, 1), offset, "") else this
     EditOp.ToggleCheck, is EditOp.SetLink, is EditOp.Unlink, is EditOp.Cells -> this

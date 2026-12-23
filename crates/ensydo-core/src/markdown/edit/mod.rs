@@ -12,7 +12,8 @@
 //!
 //! A range of table cells (Shift and the arrows, a drag) and what typing, Enter, Tab, Backspace, a
 //! paste, a cut, a copy and the marks' shortcuts do on it are in `cells.rs`; an image selected as
-//! a node (an arrow onto it) and what the keys do on it in `nodes.rs`.
+//! a node (an arrow onto it) and what the keys do on it in `nodes.rs`; the marks' shortcuts in a text
+//! in `marks.rs`.
 //!
 //! Backspace right after an input rule undoes it, as the web's editor does (`undoInputRule`): the
 //! answer's caret carries what to restore ([`Caret::undo`]), the shell hands it back.
@@ -22,7 +23,7 @@
 //! which leaves the Markdown an empty header: here the header keeps the text) and of a list over a
 //! range (the web keeps its text, here each cell gets the list), and what a table-wide
 //! selection does (a paste of cells, typing over it), a block node selected (an arrow onto a
-//! horizontal rule), the marks' shortcuts, Tab and the link menu on an image selected as a node, a
+//! horizontal rule), Tab and the link menu on an image selected as a node, a
 //! plain-text list with letters or roman numerals as markers (the web makes a list with a
 //! `type`), the autolink of what linkify takes beyond http(s) addresses, domains with an
 //! ASCII top-level domain and plain email addresses (internationalised domains, credentials in an
@@ -37,6 +38,7 @@ mod inline;
 mod keys;
 mod link_edit;
 mod lists;
+mod marks;
 mod nodes;
 mod paste;
 mod rules;
@@ -237,11 +239,16 @@ pub enum Edit {
         /// Which arrow.
         dir: Dir,
     },
-    /// A mark's shortcut (`Mod-b`, `Mod-i`, `Mod-Shift-s`, `Mod-e`) on a range of cells: the mark
-    /// off when all their text has it, else on for all of it.
+    /// A mark's shortcut (`Mod-b`, `Mod-i`, `Mod-Shift-s`, `Mod-e`): on a range of cells, a
+    /// selected text or an image selected as a node, the mark off when all of it has it, else on for
+    /// all of it; at a caret, on or off for what is typed next ([`Caret::stored`]).
     ToggleMark {
         /// `bold`, `italic`, `strike` or `code`.
         mark: String,
+        /// The selection's other end in the caret's textblock (the caret is its head); `None` for a
+        /// plain caret.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        anchor: Option<usize>,
     },
     /// A cut of a range of cells, after the shell copied them ([`copy_cells`]): their content
     /// goes, the table stays, and the caret goes to the last one. Of an image selected as a node,
@@ -418,7 +425,8 @@ pub fn apply(doc: &Node, caret: &Caret, edit: &Edit) -> Result<(Node, Caret), Ed
         } => ed.drag_cells(table, *anchor, *head),
         Edit::ExtendCells { table, head } => ed.extend_cells(table, *head),
         Edit::Arrow { dir } => ed.arrow(*dir),
-        Edit::ToggleMark { mark } => ed.toggle_cell_mark(mark),
+        Edit::ToggleMark { mark, .. } if ed.cells_in.is_some() => ed.toggle_cell_mark(mark),
+        Edit::ToggleMark { mark, anchor } => ed.toggle_mark(mark, *anchor),
         Edit::Cut => ed.cut_cells(),
     }
     ed.doc.content = tree::ensure_trailing(std::mem::take(&mut ed.doc.content));
@@ -451,6 +459,15 @@ pub fn apply(doc: &Node, caret: &Caret, edit: &Edit) -> Result<(Node, Caret), Ed
             after: ed.offset,
             past: ed.past,
         }
+    });
+    // (A mark for what is typed next changes neither the document nor the selection: the web keeps
+    // the rule.)
+    let undo = undo.or_else(|| {
+        let next_only = matches!(edit, Edit::ToggleMark { .. }) && ed.anchor.is_none();
+        caret
+            .undo
+            .clone()
+            .filter(|_| next_only && ed.cells.is_none())
     });
     let caret = ed.caret(undo);
     Ok((ed.doc, caret))

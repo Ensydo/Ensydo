@@ -779,7 +779,10 @@ private fun NoteField(
         tapped?.let { tap ->
             NoteLinkMenu(
                 tap,
+                        val mark = markKey(e)
                 onOpen = { links.open(tap.link) },
+                            // On the selected text, else for what is typed next.
+                            mark != null -> { onEdit(EditOp.ToggleMark(mark, sel.end, sel.start.takeIf { !sel.collapsed }), basis); true }
                 onSave = { text, href -> onEdit(EditOp.SetLink(tap.link.from, tap.link.to, text, href), basis) },
                 onRemove = { onEdit(EditOp.Unlink(tap.link.from, tap.link.to), basis) },
                 onDismiss = { tapped = null },
@@ -874,11 +877,7 @@ private fun cellKey(e: KeyEvent, inCells: Boolean, edges: Map<CellDir, Boolean>,
         e.key == Key.C && !e.isShiftPressed -> CellKey.Copy
         e.key == Key.X && !e.isShiftPressed -> CellKey.Cut
         e.key == Key.V && !e.isShiftPressed -> CellKey.Paste
-        e.key == Key.B && !e.isShiftPressed -> CellKey.Edit(EditOp.ToggleMark("bold"))
-        e.key == Key.I && !e.isShiftPressed -> CellKey.Edit(EditOp.ToggleMark("italic"))
-        e.key == Key.E && !e.isShiftPressed -> CellKey.Edit(EditOp.ToggleMark("code"))
-        e.key == Key.S && e.isShiftPressed -> CellKey.Edit(EditOp.ToggleMark("strike"))
-        else -> null
+        else -> markKey(e)?.let { CellKey.Edit(EditOp.ToggleMark(it)) }
     }
 }
 
@@ -896,6 +895,16 @@ private const val PICTURE = '\uFFFC'
 internal fun pictureKey(e: KeyEvent, node: Boolean, text: String, selection: TextRange): CellKey? {
     val dir = ARROWS[e.key]
     if (dir == CellDir.Left || dir == CellDir.Right) {
+/** The mark a key [e] is the shortcut of, as the web's (Ctrl and B, I, E or Shift-S); null: none's. */
+internal fun markKey(e: KeyEvent): String? = when {
+    !e.isCtrlPressed || e.isAltPressed -> null
+    e.key == Key.B && !e.isShiftPressed -> "bold"
+    e.key == Key.I && !e.isShiftPressed -> "italic"
+    e.key == Key.E && !e.isShiftPressed -> "code"
+    e.key == Key.S && e.isShiftPressed -> "strike"
+    else -> null
+}
+
         if (e.isCtrlPressed || e.isAltPressed || e.isShiftPressed) return null
         if (node) return CellKey.Edit(EditOp.Arrow(dir, selection.end))
         if (!selection.collapsed) return null

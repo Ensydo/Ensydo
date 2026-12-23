@@ -127,7 +127,7 @@ class NotesEditorState(
             var edit = op
             var refused = false
             // A range of cells is the core's: its keys are made at its head, wherever the focus has got to.
-            val inRange = caret?.cells != null && (op is EditOp.Cells && op !is EditOp.DragCells || op == EditOp.Backspace)
+            val inRange = caret?.cells != null && (op is EditOp.Cells && op !is EditOp.DragCells || op == EditOp.Backspace || op is EditOp.ToggleMark)
             if (inRange && caret != null) {
                 at = caret.path
                 if (op is EditOp.SelectCells) edit = op.copy(offset = caret.offset)
@@ -195,15 +195,15 @@ class NotesEditorState(
     /**
      * The range of table cells (or the picture selected as a node) is left without an edit (the user
      * put the caret somewhere else): it isn't drawn any more, and the next keys are the text's. An
-     * input rule the last edit ran is no longer undone by Backspace (the web forgets it when the
-     * selection changes).
+     * input rule the last edit ran is no longer undone by Backspace, and the marks for what is typed
+     * next go (the web forgets both when the selection changes).
      */
     fun dropCells() {
         val seq = sent.get()
         executor.execute {
             val m = last ?: return@execute
-            if (m.cells == null && m.caret?.cells == null && m.caret?.node != true && m.caret?.undo == null) return@execute
-            val dropped = m.copy(caret = m.caret?.copy(cells = null, node = false, undo = null), cells = null)
+            if (m.cells == null && m.caret?.cells == null && m.caret?.node != true && m.caret?.undo == null && m.caret?.stored == null) return@execute
+            val dropped = m.copy(caret = m.caret?.copy(cells = null, node = false, undo = null, stored = null), cells = null)
             last = dropped
             publish(dropped, seq, edited = false)
         }

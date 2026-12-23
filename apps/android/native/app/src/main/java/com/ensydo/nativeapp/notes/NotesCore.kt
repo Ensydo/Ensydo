@@ -92,7 +92,7 @@ fun EditOp.toJson(): String = JSONObject().apply {
         is EditOp.DragCells -> put("op", "dragCells").put("table", JSONArray(op.table)).put("anchor", JSONArray(op.anchor)).put("head", JSONArray(op.head))
         is EditOp.ExtendCells -> put("op", "extendCells").put("table", JSONArray(op.table)).put("head", JSONArray(op.head))
         is EditOp.Arrow -> put("op", "arrow").put("dir", op.dir.json)
-        is EditOp.ToggleMark -> put("op", "toggleMark").put("mark", op.mark)
+        is EditOp.ToggleMark -> put("op", "toggleMark").put("mark", op.mark).also { if (op.anchor != null) put("anchor", op.anchor) }
         EditOp.Cut -> put("op", "cut")
     }
 }.toString()
