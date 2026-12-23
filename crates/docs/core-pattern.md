@@ -509,6 +509,12 @@ add's parser for nothing).
   taken from the looked marks once per `opened`, so the dots stay while it's read; the shell sends
   the `updates` feature's `look` with the model's `look` (the spaces of what's new), which moves the
   looked and seen marks to where the device synced each (the engine's cursors).
+- Activity (`{"screen":"activity","people":[…],"lists":[…],"kinds":[…],"query":…,"limit":…}`,
+  `screens/activity.rs`) is every event of the same kept history (the user's own too), filtered by
+  the key's people, lists (`area:<key>` takes in an area's lists), kinds (`filterKind`) and title
+  words, as the feed's cards, a step of 60 events at a time; the model names the people and lists
+  to choose from (the areas as the sidebar has them, `usedAreaGroups`) and which are chosen.
+  Choosing a filter is a new key, as the web keeps them as the page's own state.
 - The Routines page (`{"screen":"routines","look":{…}}`, `screens/routines_page.rs`) groups by
   category or by list as the web's page (`routine-groups.ts`), after the sidebar's switches,
   solos, kinds and Relevant today, which the shell keeps and passes in `look` with the lists the

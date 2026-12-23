@@ -869,11 +869,12 @@ impl Screens {
         {
             return false;
         }
-        // For you's history, while it shows: brought up to date with what's read (let go else).
+        // For you's and Activity's history, while one shows: brought up to date with what's read
+        // (let go else).
         if self
             .shown
             .keys()
-            .any(|k| matches!(k, ScreenKey::Updates { .. }))
+            .any(|k| matches!(k, ScreenKey::Updates { .. } | ScreenKey::Activity { .. }))
         {
             let kept = record
                 .as_ref()
