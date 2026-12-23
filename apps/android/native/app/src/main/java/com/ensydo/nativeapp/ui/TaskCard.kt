@@ -51,6 +51,7 @@ import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -423,6 +424,10 @@ fun TaskCardOverlay(
      * as text; with it, a tap on a mark keeps that word as text and [onSaveNew] adds the task.
      */
     quickMarks: (suspend (text: String, kept: List<String>) -> List<QuickMark>)? = null,
+    /** Asked to close from outside the card: it saves and closes as on Back. */
+    shut: Boolean = false,
+    /** What else [quickMarks] goes by (a date picked by hand, a note): the title is read again when it changes. */
+    marksBy: Any? = null,
     /** Adds the new task with the words kept as text (lower-cased, as the core reads them). */
     onSaveNew: (suspend (title: String, kept: List<String>, draft: NewTaskDraft) -> Unit)? = null,
     /**
@@ -530,6 +535,7 @@ fun TaskCardOverlay(
     LaunchedEffect(facts.unread) { if (facts.unread) hadUnread = true }
     var title by remember { mutableStateOf(task?.title ?: "") }
     val keep = remember { if (task == null && quickMarks != null) QuickKeep(quickMarks) else null }
+    SideEffect { keep?.by = marksBy }
     // A new task's checklist, written on its card before it's added (the web's draft `lines`).
     var draftMode by remember { mutableStateOf(false) }
     // Its open lines and its ticked ones: a tick moves a line from one to the other.
@@ -667,6 +673,7 @@ fun TaskCardOverlay(
     // @feature:tasks.voice-add
     // A new task's mic, in place of ✓ while nothing's written (the device has a recognizer).
     val voice = if (task == null) rememberVoiceInput() else null
+    LaunchedEffect(shut) { if (shut) close() }
     LaunchedEffect(voice) { if (req.listen) voice?.asked = true }
     var bodyBlank by remember { mutableStateOf(true) }
 
@@ -1524,7 +1531,7 @@ private fun TitleField(
     var read by remember { mutableStateOf(QuickRead("", emptyList(), emptyList())) }
     val kept = keep?.kept?.toList().orEmpty()
     if (keep != null) {
-        LaunchedEffect(title, kept) {
+        LaunchedEffect(title, kept, keep.by) {
             read = QuickRead(title, kept, if (title.isBlank()) emptyList() else keep.read(title, kept))
         }
     }
@@ -1542,9 +1549,9 @@ private fun TitleField(
         }
     }
     val chips = remember(pieces, links, c) { ChipTransformation(pieces, links, c, null) }
+    val markedChips = remember(marked, chips) { MarkedChips(marked, chips) }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
-    // Not while links show as chips: the layout's offsets are then the chips', not the title's.
-    val markFinder = rememberUpdatedState { p: Offset -> if (pieces.isEmpty()) markAt(layout, p, marks) else null }
+    val markFinder = rememberUpdatedState { p: Offset -> if (pieces.isEmpty()) markAt(layout, p, marks) else markAt(layout, p, marks, chips::originalChar) }
     val finder = rememberUpdatedState { p: Offset -> linkAt(layout, p, pieces, chips::originalChar) }
     var tapped by remember { mutableStateOf<LinkTap?>(null) }
     fun rewrite(link: NoteLink, text: String, href: String?) {
@@ -1591,7 +1598,7 @@ private fun TitleField(
         BasicTextField(
             value = value,
             onValueChange = { typed ->
-                val (next, moved) = editTitle(title, typed.text.replace("\n", " "), pieces)
+                val (next, moved) = editTitle(title, oneLine(title, typed.text), pieces)
                 pieces = moved
                 field = typed.copy(text = next)
                 onTitle(next)
@@ -1601,7 +1608,7 @@ private fun TitleField(
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { onSave() }),
             visualTransformation = when {
-                pieces.isNotEmpty() -> chips
+                pieces.isNotEmpty() -> if (marks.isEmpty()) chips else markedChips
                 marks.isNotEmpty() -> marked
                 else -> VisualTransformation.None
             },
@@ -1641,6 +1648,20 @@ private fun TitleField(
             )
         }
     }
+}
+
+/** A break in pasted text with the space around it. */
+private val TITLE_BREAK = Regex("\\s*\\n\\s*")
+
+/**
+ * What's [typed] over the title [old] as one line: a break pasted is one space (`RichTitle.svelte`'s
+ * paste). Pasted before other words each of its characters is a space instead: the field keeps the
+ * cursor by its count, so it stays right after what was pasted.
+ */
+internal fun oneLine(old: String, typed: String): String = when {
+    typed.none { it == '\n' || it == '\r' } -> typed
+    typed.startsWith(old) -> typed.replace(TITLE_BREAK, " ")
+    else -> typed.replace('\n', ' ').replace('\r', ' ')
 }
 
 /** A new task's checklist as its card shows it: its open lines, then its ticked ones. */

@@ -2,7 +2,9 @@
 //! draft's chips show for the title being typed, read by the kernel's port of
 //! the TS core's `quickadd.ts`.
 
-use ensydo_kernel::quickadd::{self, Due, ListName, date_spans, parse_note_marks, parse_quick_add};
+use ensydo_kernel::quickadd::{
+    self, Due, ListName, Span, date_spans, parse_marks, parse_note_marks, parse_quick_add,
+};
 use ensydo_kernel::view::ViewData;
 use serde::{Deserialize, Serialize};
 
@@ -20,6 +22,19 @@ pub struct QuickAddInput {
     pub now: i64,
     /// The draft is a note: no dates, priority or deadline are read, only "#tag" and "~list".
     pub note: bool,
+    /// A date was picked by hand (`picked` of `NewTaskDraft.svelte`): the title's date words stay
+    /// its words; tags, the priority, "~list" and a "{fri}" deadline are still read.
+    #[serde(default)]
+    pub picked: bool,
+}
+
+/// What a date picked by hand sets, taken as a whole (`NewTaskDraft.svelte` `picked`). A deadline
+/// or a length alone isn't one.
+pub(crate) const PICKED_WHEN: [&str; 5] = ["start", "someday", "evening", "repeat", "reminders"];
+
+/// Whether a date is among what's picked by hand on a new task's card ([`QuickAddInput::picked`]).
+pub(crate) fn picked_when(picks: &ensydo_kernel::merge::Obj) -> bool {
+    PICKED_WHEN.iter().any(|k| picks.contains_key(*k))
 }
 
 /// A local date and maybe a time (`Due` of `quickadd.ts`).
@@ -70,6 +85,14 @@ pub struct QuickAddPreview {
     pub matched: Option<String>,
     /// The words to mark in the field, in UTF-16 code units.
     pub spans: Vec<PreviewSpan>,
+}
+
+fn span(s: Span) -> PreviewSpan {
+    PreviewSpan {
+        start: s.start,
+        end: s.end,
+        deadline: s.deadline,
+    }
 }
 
 fn due(d: Due) -> PreviewDue {
@@ -137,14 +160,27 @@ pub(crate) fn preview_in(lists: &[ListName], cx: &Cx, input: &QuickAddInput) -> 
         };
     }
     let locale = cx.reading();
+    if input.picked {
+        let m = parse_marks(&input.text, lists, &input.ignored, now, &zone, &locale);
+        let words = m.rest.split_whitespace().collect::<Vec<_>>().join(" ");
+        return QuickAddPreview {
+            title: words.clone(),
+            text: words,
+            start: None,
+            deadline: m.deadline.map(due),
+            repeat: None,
+            evening: false,
+            priority: m.priority,
+            tags: m.tags,
+            list_id: m.list_id,
+            matched: None,
+            spans: m.deadline_span.into_iter().map(span).collect(),
+        };
+    }
     let q = parse_quick_add(&input.text, now, &zone, &locale, lists, &input.ignored);
     let spans = date_spans(&input.text, now, &zone, &locale, lists, &input.ignored)
         .into_iter()
-        .map(|s| PreviewSpan {
-            start: s.start,
-            end: s.end,
-            deadline: s.deadline,
-        })
+        .map(span)
         .collect();
     QuickAddPreview {
         title: q.title,

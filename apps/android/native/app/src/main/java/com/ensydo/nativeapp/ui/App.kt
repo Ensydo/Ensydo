@@ -761,13 +761,14 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     onSave = { title -> vm.addTask(title, req.section, req.at, pinned = req.pinned, inbox = req.inbox) },
                     quickMarks = { text, kept ->
                         picks?.retitle(text, kept)
-                        vm.quickMarks(text, kept, req.note)
+                        vm.quickMarks(text, kept, picks?.note ?: req.note, picks?.dated == true)
                     },
                     onSaveNew = { title, kept, draft ->
                         if (picks == null) {
                             vm.addTask(title, req.section, req.at, kept, draft, req.note, req.beside, req.pinned, req.inbox)
                         } else {
                             // (In the app's scope: the task is added even if the card goes first.)
+                    marksBy = picks?.let { it.note to it.dated },
                             scope.launch { vm.addTask(title, req.section, req.at, kept, draft.copy(picks = picks.settled()), req.note, req.beside, req.pinned, req.inbox) }.join()
                         }
                     },
