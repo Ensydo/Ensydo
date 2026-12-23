@@ -11,7 +11,7 @@ leave() {
 # One cold start; sets `line` to its steps ("listPainted=<ms> activity=… cpu=…").
 start() {
   local pid log
-  device am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n "$PKG/.MainActivity" > "$OUT/am-start.txt"
+  device am start -W -n "$PKG/.MainActivity" > "$OUT/am-start.txt"
   pid=$(adb shell pidof "$PKG" | tr -d '\r')
   [ -n "$pid" ] || { echo "the app isn't running" >&2; return 1; }
   line=
