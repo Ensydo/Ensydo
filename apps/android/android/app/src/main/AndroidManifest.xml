@@ -16,9 +16,6 @@
              with the app. -->
         <meta-data android:name="asset_statements" android:resource="@string/asset_statements" />
 
-        <!-- enableOnBackInvokedCallback: Back reaches @capacitor/app's handler the same way on
-             Android 14 and 15 as from 16 on, where it's the default. It shows no preview: that
-             handler is always on. -->
         <activity
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|navigation|density"
             android:name=".MainActivity"

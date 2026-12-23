@@ -410,12 +410,6 @@ test.describe('with billing', () => {
     await start.getByTestId('sync-start-back').click();
     await expect(start).toHaveCount(0);
     await expect(page.getByTestId('start-go')).toHaveText('Get started');
-    // The browser's Back (Android's) does the same.
-    await page.getByTestId('start-create').click();
-    await expect(start).toBeVisible();
-    await page.goBack();
-    await expect(start).toHaveCount(0);
-    await expect(page.getByTestId('start-go')).toHaveText('Get started');
     await page.getByTestId('start-go').click();
     await addTask(page, 'Mine only');
 

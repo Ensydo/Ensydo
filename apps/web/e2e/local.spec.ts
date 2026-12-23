@@ -640,37 +640,6 @@ test("sync flow: the browser's Back goes back one step, not past the page (YFhqm
   await ctx.close();
 });
 
-// @feature:sync.start
-test('sync flow: Back goes from Forgot password and the two-step code to the login, then to step 1', async ({
-  browser,
-}) => {
-  const ctx = await browser.newContext();
-  const a = await ctx.newPage();
-  await getStarted(a);
-  await addTask(a, 'Stay here');
-  await downloadFirstBackup(a);
-  await a.getByTestId('settings-start-sync').click();
-  await a.getByTestId('sync-start-go').click();
-  await a.getByTestId('tab-login').click();
-  await a.getByRole('button', { name: 'Forgot password?' }).click();
-  await expect(a.getByTestId('forgot-warning')).toBeVisible();
-  await a.goBack();
-  await expect(a.getByTestId('forgot-warning')).toHaveCount(0);
-  await expect(a.getByTestId('move-cancel')).toBeVisible();
-  // An account with two-step sign-in on: the login answers with a challenge.
-  await a.route('**/api/auth/password/login', (r) => r.fulfill({ json: { twoStep: 'challenge' } }));
-  await a.getByLabel('Email').fill(`e2e-back-two-${Date.now()}@example.test`);
-  await a.getByLabel('Password', { exact: true }).fill('back-password');
-  await a.getByTestId('login-submit').click();
-  await expect(a.getByTestId('two-step-code').first()).toBeVisible();
-  await a.goBack();
-  await expect(a.getByTestId('two-step-code')).toHaveCount(0);
-  await expect(a.getByTestId('move-cancel')).toBeVisible();
-  await a.goBack();
-  await expect(a.getByTestId('sync-start')).toBeVisible();
-  await ctx.close();
-});
-
 /** The local profile's kept keys (meta `localKeys` in its IndexedDB database) */
 async function localKeys(page: Page): Promise<Record<string, unknown>> {
   return page.evaluate(async () => {

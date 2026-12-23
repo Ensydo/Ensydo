@@ -1,10 +1,13 @@
 import { Capacitor, registerPlugin, SystemBars, SystemBarsStyle } from '@capacitor/core';
 import { imeStarted, setOverlayHost } from '#lib/keyboard.svelte.js';
 import type { app as App } from '../app.svelte';
+import { backAtStart, goBack } from '../back.svelte';
+import { predictiveBackFlag } from '../dev-flags.svelte.js';
+/** predictive-back.svelte.ts's HANDLER_OFF (not imported: that module loads only with its flag) */
+const PREDICTIVE_BACK_HANDLER_OFF = 'ensydo:predictive-back-handler-off';
 import { reportError } from '../report';
 import { setSharedFileSource, stashShare, type Shared, type SharedFiles } from '../share';
 import { openFromOutside } from '../task-links.svelte';
-import { onBackButton } from './back-button';
 import { isLoginRedirect } from './login';
 import { loginRedirect as finishRedirect } from './redirect';
 import { native } from './bridge';
@@ -164,11 +167,30 @@ export async function startNative(app: typeof App) {
       else openedLink(url);
     }),
   );
-  await step('back button', async () =>
-    CapApp?.addListener('backButton', ({ canGoBack }) =>
-      onBackButton(canGoBack, () => void CapApp.minimizeApp()),
-    ),
-  );
+  await step('back button', async () => {
+    // Android's predictive Back, behind its developer flag (hYNd0mag): it takes Back over and keeps
+    // @capacitor/app's handler out of the way. Without it (or an APK that can't), as before.
+    if (
+      CapApp &&
+      predictiveBackFlag.on() &&
+      (await import('./predictive-back.svelte.js')
+        .then((m) => m.startPredictiveBack(CapApp))
+        .catch(() => false))
+    )
+      return;
+    // Its handler turned off by the page before a reload (the flag since turned off): on again.
+    if (CapApp && sessionStorage.getItem(PREDICTIVE_BACK_HANDLER_OFF)) {
+      await CapApp.toggleBackButtonHandler({ enabled: true }).catch(() => {});
+      sessionStorage.removeItem(PREDICTIVE_BACK_HANDLER_OFF);
+    }
+    // Back goes back, as without a listener; with nothing to go back to, a layer still open closes
+    // (lib/back.svelte.ts), else the app goes to the background, as Android's own Back at an app's
+    // start does since Android 12 (no drawer: j1GfkxSY), and comes back warm.
+    return CapApp?.addListener('backButton', ({ canGoBack }) => {
+      if (canGoBack) void goBack();
+      else if (!backAtStart()) void CapApp.minimizeApp();
+    });
+  });
   await step('share listener', () =>
     // Text is taken here; files wait in the app until saveShared attaches them.
     ShareIntent.addListener('shared', (e) => {
