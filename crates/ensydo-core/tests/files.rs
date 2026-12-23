@@ -2941,13 +2941,20 @@ fn a_backup_without_a_server_or_an_answer_takes_what_is_kept() {
 }
 
 #[cfg(feature = "screens")]
-fn restore_file(w: &mut World, space: &str, item: &str, upload: bool, spaces: &[(&str, &str)]) {
+fn restore_file(
+    w: &mut World,
+    id: &str,
+    space: &str,
+    item: &str,
+    upload: bool,
+    spaces: &[(&str, &str)],
+) {
     w.disk.insert("r1.sealed".into(), b"sealed".to_vec());
     w.files_event(FilesEvent::RestoreBackupFile {
         now: w.now,
         transfer: "r1".into(),
         space: space.into(),
-        id: "f1".into(),
+        id: id.into(),
         item: item.into(),
         upload,
         spaces: spaces
@@ -2956,6 +2963,16 @@ fn restore_file(w: &mut World, space: &str, item: &str, upload: bool, spaces: &[
             .collect(),
         items: BTreeMap::new(),
     });
+}
+
+/// A task with an attachment this device doesn't keep (as after a restore's records): its id.
+#[cfg(feature = "screens")]
+fn with_file() -> (World, String) {
+    let mut w = World::with_task();
+    let id = stored(&mut w, b"one");
+    w.disk.remove(&format!("{id}.kept"));
+    w.uploads.clear();
+    (w, id)
 }
 
 #[cfg(feature = "screens")]
@@ -2970,45 +2987,74 @@ fn file_restored(outcome: &Outcome) -> (bool, bool) {
 #[cfg(feature = "screens")]
 #[test]
 fn a_restored_file_is_kept_and_goes_up_to_the_list_it_became() {
-    let mut w = World::with_task();
+    let (mut w, id) = with_file();
     // The backup's list "old" became this user's.
-    restore_file(&mut w, "old", TASK, true, &[("old", USER)]);
+    restore_file(&mut w, &id, "old", TASK, true, &[("old", USER)]);
     w.upload(200, b"");
     assert_eq!(file_restored(w.flow_outcome()), (true, true));
-    assert_eq!(w.disk["f1.kept"], b"sealed");
+    assert_eq!(w.disk[&format!("{id}.kept")], b"sealed");
     assert_eq!(w.uploads, vec![b"sealed".to_vec()]);
     assert!(w.temps().is_empty());
     // The server has it already: a 409 is fine.
-    let mut w = World::with_task();
-    restore_file(&mut w, USER, TASK, true, &[]);
+    let (mut w, id) = with_file();
+    restore_file(&mut w, &id, USER, TASK, true, &[]);
     w.upload(409, b"");
     assert_eq!(file_restored(w.flow_outcome()), (true, true));
     // A local profile only keeps it.
-    let mut w = World::with_task();
-    restore_file(&mut w, USER, TASK, false, &[]);
+    let (mut w, id) = with_file();
+    restore_file(&mut w, &id, USER, TASK, false, &[]);
     assert!(w.open.is_empty(), "{:?}", w.open);
     assert_eq!(file_restored(w.flow_outcome()), (true, false));
-    assert_eq!(w.disk["f1.kept"], b"sealed");
+    assert_eq!(w.disk[&format!("{id}.kept")], b"sealed");
+}
+
+// @feature:backup.include-attachments
+#[cfg(feature = "screens")]
+#[test]
+fn a_restore_leaves_the_copy_kept_here_and_uploads_that_one() {
+    // A damaged or altered zip must not replace the good copy: in a local profile it's the
+    // only one.
+    for upload in [false, true] {
+        let mut w = World::with_task();
+        let id = stored(&mut w, b"one");
+        let kept = format!("{id}.kept");
+        let good = w.disk[&kept].clone();
+        w.uploads.clear();
+        restore_file(&mut w, &id, USER, TASK, upload, &[]);
+        if upload {
+            w.upload(409, b"");
+            assert_eq!(w.uploads, vec![good.clone()]);
+        }
+        assert!(w.open.is_empty(), "{:?}", w.open);
+        assert_eq!(file_restored(w.flow_outcome()), (true, upload));
+        assert_eq!(w.disk[&kept], good);
+        assert!(w.temps().is_empty(), "{:?}", w.temps());
+    }
 }
 
 // @feature:backup.include-attachments
 #[cfg(feature = "screens")]
 #[test]
 fn a_file_of_no_restored_task_is_discarded_and_a_refused_one_fails_kept() {
-    for (space, item) in [
-        ("other", TASK),
-        (USER, "00000000-0000-4000-8000-0000000000ff"),
-    ] {
-        let mut w = World::with_task();
-        restore_file(&mut w, space, item, true, &[]);
+    let other = "00000000-0000-4000-8000-0000000000ff";
+    // Not that list, not a task here, and a task here that has no such file.
+    for case in 0..3 {
+        let (mut w, real) = with_file();
+        let unknown = "00000000-0000-4000-8000-0000000000fe".to_owned();
+        let (id, space, item) = match case {
+            0 => (real, "other", TASK),
+            1 => (real, USER, other),
+            _ => (unknown, USER, TASK),
+        };
+        restore_file(&mut w, &id, space, item, true, &[]);
         assert!(w.open.is_empty(), "{:?}", w.open);
         assert_eq!(file_restored(w.flow_outcome()), (false, false));
-        assert!(w.disk.is_empty() || !w.disk.contains_key("f1.kept"));
+        assert!(!w.disk.contains_key(&format!("{id}.kept")));
         assert!(w.temps().is_empty());
     }
-    let mut w = World::with_task();
-    restore_file(&mut w, USER, TASK, true, &[]);
+    let (mut w, id) = with_file();
+    restore_file(&mut w, &id, USER, TASK, true, &[]);
     w.upload(413, br#"{"error":"quota"}"#);
     assert_eq!(failed(w.flow_outcome()).code, "quota");
-    assert_eq!(w.disk["f1.kept"], b"sealed");
+    assert_eq!(w.disk[&format!("{id}.kept")], b"sealed");
 }

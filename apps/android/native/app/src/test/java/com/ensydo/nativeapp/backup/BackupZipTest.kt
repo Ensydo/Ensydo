@@ -111,6 +111,25 @@ class BackupZipTest {
 
     // @feature:backup.include-attachments
     @Test
+    fun anAttachmentWhoseBytesDontMatchItsCrcIsRefused() {
+        val good = BackupZip.FileEntry(U1, U2, U3)
+        val bad = BackupZip.FileEntry(U1, U3, U2)
+        zip.writeBytes(
+            Zip().add("backup.json", m).add("records.msgpack", r)
+                .add(good.name, byteArrayOf(1, 2, 3))
+                .add(bad.name, byteArrayOf(4, 5, 6), badCrc = true)
+                .bytes(),
+        )
+        read()
+        val to = File(dir, "x.sealed")
+        BackupZip.extractFile(zip, good, to)
+        assertArrayEquals(byteArrayOf(1, 2, 3), to.readBytes())
+        // Damaged or altered: not taken (the restore skips and counts it).
+        assertThrows(BackupZip.NotABackup::class.java) { BackupZip.extractFile(zip, bad, to) }
+    }
+
+    // @feature:backup.include-attachments
+    @Test
     fun onlyFilesWithThreeIdsAreAttachments() {
         zip.writeBytes(
             Zip().add("backup.json", m).add("records.msgpack", r)
@@ -182,8 +201,8 @@ class BackupZipTest {
         private val dir = ByteArrayOutputStream()
         private var count = 0
 
-        fun add(name: String, data: ByteArray, method: Int = 0, descriptor: Boolean = false, claim: Long? = null): Zip {
-            val crc = CRC32().apply { update(data) }.value
+        fun add(name: String, data: ByteArray, method: Int = 0, descriptor: Boolean = false, claim: Long? = null, badCrc: Boolean = false): Zip {
+            val crc = CRC32().apply { update(data) }.value xor (if (badCrc) 1L else 0L)
             val at = body.size()
             val n = name.toByteArray()
             val flag = if (descriptor) 8 else 0
