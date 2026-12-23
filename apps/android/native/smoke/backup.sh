@@ -25,8 +25,12 @@ FOLDER=/sdcard/Download/EnsydoBackups
 
 finish() {
   local code=$?
-  adb logcat -d -b main,system,crash > "$OUT/logcat.txt" 2>/dev/null || true
-  shot zz-last 2>/dev/null || true
+  # A device that never came up: adb would wait for it for ever.
+  if timeout 10 adb get-state > /dev/null 2>&1; then
+    timeout 60 adb logcat -d -b main,system,crash > "$OUT/logcat.txt" 2>/dev/null || true
+    shot zz-last 2>/dev/null || true
+  fi
+  touch "$OUT/logcat.txt"
   if [ "$code" -ne 0 ]; then
     local last="$OUT/ui-missing.xml"
     [ -s "$last" ] || last="$OUT/ui.xml"
@@ -42,7 +46,7 @@ finish() {
     grep -A 30 "FATAL EXCEPTION" "$OUT/logcat.txt" | head -60
     code=1
   fi
-  adb emu kill > /dev/null 2>&1 || true
+  timeout 20 adb emu kill > /dev/null 2>&1 || true
   exit $code
 }
 trap finish EXIT
@@ -150,7 +154,7 @@ python3 - "$files" <<'PY'
 import os, struct, sys, zlib
 d = sys.argv[1]
 def png(w, h):
-    raw = b"".join(b"\0" + bytes(((x * 7 + y * 3) % 256, (x * y) % 256, (y * 5) % 256) for x in range(w)) for y in range(h))
+    raw = b"".join(b"\0" + bytes(v for x in range(w) for v in ((x * 7 + y * 3) % 256, (x * y) % 256, (y * 5) % 256)) for y in range(h))
     chunk = lambda t, b: struct.pack(">I", len(b)) + t + b + struct.pack(">I", zlib.crc32(t + b) & 0xffffffff)
     return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
 open(os.path.join(d, "backup-photo.png"), "wb").write(png(400, 300))
