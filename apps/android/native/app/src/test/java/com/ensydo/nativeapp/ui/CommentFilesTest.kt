@@ -305,9 +305,8 @@ class CommentFilesTest : NotesComposeTest() {
     fun pickedFilesWaitUnderTheFieldAndSendWithoutText() {
         val taken = mutableListOf<String>()
         show(CommentFilesState(listOf(a, b)), taking = AttachTaking({ taken += "photo" }, { taken += "photos" }, { taken += "files" }, { taken += "scan" }))
-        await { count("comment-composer") == 1 }
-        assertEquals(2, count("comment-file"))
-        assertEquals(1, typable())
+        // The editor's field comes a frame after the composer: wait for it rather than look at once.
+        await { count("comment-composer") == 1 && count("comment-file") == 2 && typable() == 1 }
         rule.onNode(hasTestTag("comment-file") and hasAnyDescendant(hasText("Map.png"))).assertExists()
         // Photos or files from the paperclip (no camera or scanner for a comment).
         rule.onNodeWithTag("comment-attach").performClick()
@@ -327,7 +326,8 @@ class CommentFilesTest : NotesComposeTest() {
         await { count("comment-composer") == 1 }
         rule.onNodeWithTag("comment-upload-progress").assertExists()
         rule.onNode(hasText("25%")).assertExists()
-        // The text goes with the files: nothing typed now could be lost.
+        // The text goes with the files: nothing typed now could be lost. The read-only field shows it.
+        await { count("comment-field") == 1 && rule.onAllNodes(hasText("Look", substring = true)).fetchSemanticsNodes().isNotEmpty() }
         assertEquals(0, typable())
         rule.onNodeWithTag("comment-file-remove").assertDoesNotExist()
         rule.onNodeWithTag("comment-attach").assertDoesNotExist()
