@@ -269,7 +269,8 @@ private fun rememberListRoutineTaps(
                 check = { r -> if (today.isNotEmpty()) layer.checkin(r.id, today, Taps.ring()) },
                 open = { open(it) },
                 join = { layer.join(it) },
-                add = { ui.openRoutineEditor(RoutineEditing.New(list = listId)) },
+                // (Not in an area: a routine can't go there.)
+                add = { ui.openRoutineEditor(RoutineEditing.New(list = listId)) }.takeUnless { model?.area == true },
                 screens = layer.screens,
             )
         }
@@ -501,6 +502,8 @@ fun ListContent(
                 glide = glide,
                 rest = { if (gone) null else gap.rest.value?.second?.toFloat() ?: 0f },
                 waits = { landing != null },
+                // @feature:areas.page
+                tried = { id -> shownModel?.let { com.ensydo.nativeapp.screens.area.sublistOf(it, id) }?.let(ui.dragOff) },
             )
         }
     }
@@ -531,7 +534,7 @@ fun ListContent(
 
     // The list's ⋮ (Edit, Archive, Delete) works on the model on screen.
     DisposableEffect(ui, model) {
-        ui.listShown = model
+        ui.listShown = model?.takeUnless { it.area }
         onDispose { if (ui.listShown === model) ui.listShown = null }
     }
 
@@ -893,7 +896,7 @@ internal fun partStarts(model: ListModel, folded: Set<String>): List<Pair<Int, S
     return out
 }
 
-private fun isEmpty(model: ListModel) = model.parts.all { it.rows.isEmpty() && it.head !is PartHead.Section }
+private fun isEmpty(model: ListModel) = model.parts.all { it.rows.isEmpty() && it.head !is PartHead.Section && it.head !is PartHead.Sublist }
 
 /**
  * The core's items (`ListPart.at` on) the rows among list items [first] to [last] are, as [list]
@@ -951,6 +954,8 @@ private fun PartHeading(
     editable: Boolean = true,
 ) {
     val head = part.head ?: return
+    // @feature:areas.page
+    if (head is PartHead.Sublist) return com.ensydo.nativeapp.screens.area.SublistHeading(head, modifier)
     val key = foldKey(model, part)
     val isFolded = key != null && key in folded
     val section = (head as? PartHead.Section)?.takeIf { menus != null }
@@ -1139,7 +1144,8 @@ internal fun HeadingRow(
 internal fun headIsland(key: String, head: PartHead, tone: Color? = null, lead: (@Composable () -> Unit)? = null): IslandSection {
     val look = groupLook(head)
     val name = headingText(head).ifEmpty { stringResource(R.string.untitled) }
-    return IslandSection(key, name, look.tone ?: tone ?: LocalColors.current.foreground, look.icon, look.iconColor, look.fill, lead)
+    val mark = lead ?: (head as? PartHead.Sublist)?.let { h -> { com.ensydo.nativeapp.screens.area.SublistMark(h) } }
+    return IslandSection(key, name, look.tone ?: tone ?: LocalColors.current.foreground, look.icon, look.iconColor, look.fill, mark)
 }
 
 /** A heading's icon and colours (group-look.ts `groupLook`). */
@@ -1184,6 +1190,7 @@ internal fun headingText(head: PartHead): String = when (head) {
     PartHead.Pinned -> stringResource(R.string.group_pinned)
     is PartHead.Section -> head.name
     PartHead.Completed -> stringResource(R.string.view_completed)
+    is PartHead.Sublist -> com.ensydo.nativeapp.screens.area.sublistName(head)
     is PartHead.Group -> when (head.kind) {
         "overdue" -> stringResource(R.string.overdue)
         "day" -> when (head.days) {

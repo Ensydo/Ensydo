@@ -66,10 +66,12 @@ import kotlinx.coroutines.launch
 @Immutable
 data class JumpSection(val key: String, val name: String?, val count: Int)
 
-/** The jump menu's rows: the list's sections, then Completed while it shows as a section (the web's `sections`, from the core's parts). */
+/** The jump menu's rows: the list's sections (an area's: its lists), then Completed while it shows as a section (the web's `sections`, from the core's parts). */
 internal fun jumpSections(model: ListModel): List<JumpSection> = model.parts.mapNotNull { p ->
     when (val h = p.head) {
         is PartHead.Section -> JumpSection(p.key, h.name, p.open)
+        // An area's lists (@feature:areas.page).
+        is PartHead.Sublist -> JumpSection(p.key, h.name, p.open)
         PartHead.Completed -> JumpSection(p.key, null, p.open)
         else -> null
     }

@@ -46,7 +46,8 @@ data class PlusGroup(val kind: String, val date: String? = null, val listId: Str
 
 /** The group a view's rows under [head] are in; null: one that takes no new task (Completed, notes changed long ago). */
 internal fun plusGroupOf(head: PartHead?): PlusGroup? = when (head) {
-    null, is PartHead.Section -> PlusGroup("all")
+    // (An area's list: into that list, beside the row.)
+    null, is PartHead.Section, is PartHead.Sublist -> PlusGroup("all")
     PartHead.Pinned -> PlusGroup("pinned")
     PartHead.Completed -> null
     is PartHead.Group -> if (head.kind == "earlier") null else PlusGroup(head.kind, head.date, head.listId, head.priority, head.tag)

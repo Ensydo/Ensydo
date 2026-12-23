@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.area
 
+import com.ensydo.nativeapp.screens.list.ListModel
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -59,11 +60,10 @@ class AreaBoardModelTest {
     // @feature:areas.board
     @Test
     fun theAreasPageSaysWhetherItsABoard() {
-        val list = AreaModel.parse(JSONObject(areaWhole))
-        assertFalse(list.board)
-        val board = AreaModel.parse(JSONObject(areaWhole.replaceFirst("\"lists\":[", "\"layout\":\"board\",\"options\":$areaOptions,\"lists\":[")))
+        assertFalse(ListModel.parse(JSONObject(areaList())).board)
+        val board = ListModel.parse(JSONObject(areaList(board = true)))
         assertTrue(board.board)
-        assertEquals("manual", board.options?.sort)
+        assertEquals("manual", board.options.sort)
     }
 }
 

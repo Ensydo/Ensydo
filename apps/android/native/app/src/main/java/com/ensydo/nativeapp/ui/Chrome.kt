@@ -77,6 +77,8 @@ class Chrome {
     var newTaskAt: (CalendarSpot) -> Unit = {}
     /** Opens a new task's card, as the + does (an empty Today's New task). */
     var newTask: () -> Unit = {}
+    /** Says why a held row can't be dragged: it's list [name]'s, on its area's page (the web's `drag_disabled`). */
+    var dragOff: (name: String) -> Unit = {}
     var listDragging by mutableStateOf(false)
 
     /** Get started atop the Inbox and Today (one for the app); null in previews. */
