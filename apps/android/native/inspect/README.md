@@ -81,13 +81,14 @@ four lists (sections, a list long enough to scroll, an empty one, German names),
 subtasks and a comment. No routines or calendar events yet. Add what a screen needs there, and a
 script worth keeping to `steps/`.
 
-`--tasks 20000` adds that many (`apps/cli/dev/seed.ts`): half in one long list, "Load 20000", the
+`--tasks 18000` adds that many (`apps/cli/dev/seed.ts`): half in one long list, "Load 18000", the
 rest in 39 more, in 12 areas; a quarter have a date around today.
+More than 18,000 don't go: the server takes 20,000 writes an hour from an account.
 
 ## Smoothness
 
 ```sh
-apps/android/native/inspect/run --script smooth --tasks 20000
+apps/android/native/inspect/run --script smooth --tasks 18000
 ```
 
 `frames.txt` has a line for each `frames start <name>` … `frames stop`: how long the **main thread** took
