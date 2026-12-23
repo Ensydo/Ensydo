@@ -1,0 +1,56 @@
+<!doctype html>
+<!-- Shown by app.html in place of the web app in a browser without CSS round() (Chromium before 125);
+     it sets the language and handles "open it anyway". The Android app's sibling is
+     webview-outdated.html. Keep it plain: no Tailwind, and no script (none runs that way). -->
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Ensydo</title>
+    <style>
+      html { color-scheme: light dark; }
+      body {
+        margin: 0;
+        padding: 48px 24px;
+        font-family: system-ui, -apple-system, Roboto, sans-serif;
+        font-size: 17px;
+        line-height: 1.5;
+        background: #fff;
+        color: #1c1c1e;
+      }
+      main { max-width: 28em; margin: 0 auto; }
+      h1 { font-size: 22px; margin: 0 0 12px; }
+      p { margin: 0 0 16px; }
+      p a { color: inherit; }
+      .small { font-size: 14px; opacity: 0.7; }
+      [lang='de'] { display: none; }
+      .de [lang='de'] { display: block; }
+      .de [lang='en'] { display: none; }
+      @media (prefers-color-scheme: dark) {
+        body { background: #121214; color: #ececf0; }
+      }
+    </style>
+  </head>
+  <body>
+    <main lang="de">
+      <h1>Bitte aktualisiere deinen Browser</h1>
+      <p>Ensydo braucht eine neuere Version dieses Browsers. Aktualisiere ihn und öffne Ensydo dann erneut.</p>
+      <p class="small">Benötigt: Chrome oder Edge 125, Firefox 128, Safari 16.4 oder neuer.</p>
+      <p>
+        Was Ensydo auf diesem Gerät gespeichert hat, ist noch da. Ohne das Update sieht
+        Ensydo nicht richtig aus und funktioniert vielleicht nicht, aber du kannst es
+        <a class="open" href="/">trotzdem öffnen</a>, zum Beispiel um ein Backup zu exportieren.
+      </p>
+    </main>
+    <main lang="en">
+      <h1>Please update your browser</h1>
+      <p>Ensydo needs a newer version of this browser. Update it, then open Ensydo again.</p>
+      <p class="small">Required: Chrome or Edge 125, Firefox 128, Safari 16.4, or newer.</p>
+      <p>
+        Whatever Ensydo saved on this device is still here. Without the update
+        Ensydo doesn't look right and may not work, but you can <a class="open" href="/">open it anyway</a>,
+        for example to export a backup.
+      </p>
+    </main>
+  </body>
+</html>
