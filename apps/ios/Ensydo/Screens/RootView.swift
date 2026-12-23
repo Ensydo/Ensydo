@@ -55,13 +55,19 @@ enum MainTab: Hashable {
   }
 }
 
+/// What Browse opens.
+enum Place: Hashable {
+  case list(Browse.Place), routines
+}
+
 private struct Tabs: View {
   @Environment(Session.self) private var session
   @State private var tab = MainTab.first
-  @State private var path: [Browse.Place] = []
+  @State private var path: [Place] = []
   /// `Launch.list` was opened.
   @State private var placed = false
   @State private var card = OpenCard()
+  @State private var routine = OpenRoutine()
   @State private var stack = Stack()
 
   var body: some View {
@@ -91,7 +97,12 @@ private struct Tabs: View {
       Tab(value: MainTab.browse) {
         NavigationStack(path: $path) {
           BrowseView(tab: $tab, path: $path)
-            .navigationDestination(for: Browse.Place.self) { ListPage(place: $0, hub: session.hub) }
+            .navigationDestination(for: Place.self) { place in
+              switch place {
+              case .list(let list): ListPage(place: list, hub: session.hub)
+              case .routines: RoutinesView(hub: session.hub)
+              }
+            }
         }
         .tint(Tone.primaryText)
       } label: {
@@ -107,9 +118,13 @@ private struct Tabs: View {
     // The bar alone: what's on the pages keeps the app's tint.
     .tint(Tone.foreground)
     .environment(card)
+    .environment(routine)
     .sheet(item: $card.task) {
       TaskCardView(id: $0.id, hub: session.hub).environment(card).says(above: 72)
         .tint(Tone.primaryText)
+    }
+    .sheet(item: $routine.routine) {
+      RoutineSheet(id: $0.id, hub: session.hub).says().tint(Tone.primaryText)
     }
     .says(above: 130)
     .environment(stack)
@@ -120,7 +135,12 @@ private struct Tabs: View {
       else { return }
       placed = true
       tab = .browse
-      path = [place]
+      path = [.list(place)]
+    }
+    .onAppear {
+      guard Launch.tab == "routines" else { return }
+      tab = .browse
+      path = [.routines]
     }
   }
 
@@ -146,6 +166,8 @@ private struct Says: ViewModifier {
   @Environment(Stack.self) private var stack
   let bottom: CGFloat
   @State private var id = UUID()
+  /// What a tap on a routine asks, while its sheet is open: that sheet is then the one in front.
+  @State private var asked: RoutineAsk?
 
   private var here: Bool { stack.open.last == id }
 
@@ -160,6 +182,14 @@ private struct Says: ViewModifier {
     // Again after a page above it in the same sheet went: the place in the stack stays.
     .onAppear { if !stack.open.contains(id) { stack.open.append(id) } }
     .onDisappear { stack.open.removeAll { $0 == id } }
+    .onChange(of: session.routineAsk) {
+      guard here, let ask = session.routineAsk else { return }
+      asked = ask
+      session.routineAsk = nil
+    }
+    .sheet(item: $asked) {
+      RoutineAskSheet(ask: $0, hub: session.hub).says().tint(Tone.primaryText)
+    }
     .alert(
       "That didn’t work",
       isPresented: .init(
@@ -193,6 +223,14 @@ private struct UndoToast: View {
       if let done = session.undoable, let words = Words.undone(done) {
         HStack(spacing: 16) {
           Text(words).foregroundStyle(Tone.stateForeground)
+          if done.kind == "doneByYou", case .day(let id, let date, _) = done.routine {
+            Button("Change") {
+              session.forget(done)
+              session.routineAsk = RoutineAsk(id, date, .credit)
+            }
+            .fontWeight(.semibold)
+            .foregroundStyle(Tone.stateForeground)
+          }
           Button("Undo") { session.undo(done) }
             .fontWeight(.semibold)
             .foregroundStyle(Tone.stateForeground)
@@ -203,8 +241,8 @@ private struct UndoToast: View {
         .padding(.vertical, 12)
         .background(Tone.state, in: .rect(cornerRadius: Corner.item, style: .continuous))
         .transition(.move(edge: .bottom).combined(with: .opacity))
-        .id(done.undo)
-        .task(id: done.undo) {
+        .id(done)
+        .task(id: done) {
           AccessibilityNotification.Announcement("\(words). Undo").post()
           try? await Task.sleep(for: .seconds(voiceOver ? 20 : 6))
           if !Task.isCancelled { session.forget(done) }
