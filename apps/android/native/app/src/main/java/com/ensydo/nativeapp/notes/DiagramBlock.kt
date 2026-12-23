@@ -97,6 +97,7 @@ private const val TYPING_MS = 250L
  * that can't be drawn shows a short note and the code (the web's `DiagramView` and `diagram-node-view`).
  * An edit that moves the caret into the block ([opened], from a later [seq] than the block was first shown at:
  * Backspace or Enter next to it, a paste) shows its code too, so the field there can take the focus.
+ * Without the button when it's only shown (not [editable]).
  */
 // @feature:tasks.description-diagrams
 @Composable
@@ -106,6 +107,7 @@ internal fun DiagramBlock(
     path: List<Int>,
     opened: Boolean = false,
     seq: Int = 0,
+    editable: Boolean = true,
     code: @Composable () -> Unit,
 ) {
     val c = LocalColors.current
@@ -148,8 +150,10 @@ internal fun DiagramBlock(
         } else {
             Box(Modifier.fillMaxWidth()) {
                 Picture(shown, source, drawer, index)
-                Box(Modifier.align(Alignment.TopEnd).padding(Spacing.spacing * 2)) {
-                    SmallButton(stringResource(R.string.diagram_edit), "diagram-edit-$index", stringResource(R.string.diagram_edit_label)) { editing = true }
+                if (editable) {
+                    Box(Modifier.align(Alignment.TopEnd).padding(Spacing.spacing * 2)) {
+                        SmallButton(stringResource(R.string.diagram_edit), "diagram-edit-$index", stringResource(R.string.diagram_edit_label)) { editing = true }
+                    }
                 }
             }
         }
