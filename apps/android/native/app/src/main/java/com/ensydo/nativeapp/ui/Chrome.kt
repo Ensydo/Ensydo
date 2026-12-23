@@ -105,6 +105,8 @@ class Chrome {
     var newTaskAt: (CalendarSpot) -> Unit = {}
     /** Opens a new task's card, as the + does (an empty Today's New task). */
     var newTask: () -> Unit = {}
+    /** Opens a new task's card with this as its title (the guide's examples on an empty Inbox). */
+    var newTaskWith: (text: String) -> Unit = {}
     /** Says why a held row can't be dragged: it's list [name]'s, on its area's page (the web's `drag_disabled`). */
     var dragOff: (name: String) -> Unit = {}
     var listDragging by mutableStateOf(false)
@@ -112,6 +114,9 @@ class Chrome {
     /** A tour's banner's End the tour, on its first list's id; Help's Take the tour. */
     var endTour: (String) -> Unit = {}
     var takeTour: () -> Unit = {}
+
+    /** Help's The guide: the first steps again. */
+    var restartGuide: () -> Unit = {}
 
     /** Get started atop the Inbox and Today (one for the app); null in previews. */
     var start: GetStartedViewModel? = null

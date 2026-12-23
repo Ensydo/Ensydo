@@ -31,6 +31,8 @@ import androidx.compose.ui.unit.sp
 import com.ensydo.nativeapp.CardFacts
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.WhenChip
+import com.ensydo.nativeapp.guide.Guide
+import com.ensydo.nativeapp.guide.guideAnchor
 import com.ensydo.nativeapp.ui.lucide.Bell
 import com.ensydo.nativeapp.ui.lucide.CalendarDays
 import com.ensydo.nativeapp.ui.lucide.Flag
@@ -94,7 +96,7 @@ fun CardChips(
                 "now" -> c.info to c.info.copy(alpha = 0.10f)
                 else -> c.mutedForeground to c.fillQuiet
             }
-            Chip(bg, "when-chip", onWhen) { WhenParts(w, fg, words, icon) }
+            Chip(bg, "when-chip", onWhen, modifier = Modifier.guideAnchor(Guide.WHEN)) { WhenParts(w, fg, words, icon) }
         }
         if (facts.pinned) {
             Chip(c.fillQuiet, "detail-pinned") {
@@ -171,10 +173,10 @@ private fun Said(glyph: List<String>, said: String, fg: Color, icon: Dp, tag: St
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Chip(bg: Color, tag: String, onClick: (() -> Unit)? = null, label: String? = null, clickLabel: String? = null, content: @Composable FlowRowScope.() -> Unit) {
+private fun Chip(bg: Color, tag: String, onClick: (() -> Unit)? = null, label: String? = null, clickLabel: String? = null, modifier: Modifier = Modifier, content: @Composable FlowRowScope.() -> Unit) {
     val shape = RoundedCornerShape(Radii.radiusPill)
     FlowRow(
-        Modifier
+        modifier
             .heightIn(min = 32.dp)
             .then(if (onClick != null) Modifier.clip(shape).clickable(onClick = onClick) else Modifier)
             .background(bg, shape)

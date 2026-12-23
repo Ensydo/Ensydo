@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The guided first steps (onboarding.guide), as the web words them (guide_*). -->
+<resources>
+    <string name="guide_empty_title">Leg deine erste Aufgabe an</string>
+    <string name="guide_empty_desc">Schreib sie, wie du sie sagen würdest, oder nimm ein Beispiel:</string>
+    <string name="guide_example_1">Anna anrufen morgen 17 Uhr</string>
+    <string name="guide_example_2">Pflanzen gießen jeden Sonntag</string>
+    <string name="guide_example_3">Milch kaufen #einkaufen</string>
+    <string name="guide_empty_own">Oder tippe auf + und schreib deine eigene.</string>
+    <string name="guide_welcome">Willkommen! Was geht dir durch den Kopf? Schreib es hier auf.</string>
+    <string name="guide_add">Schreib hier auf, was dir durch den Kopf geht.</string>
+    <string name="guide_add_typing">Gern mit Datum, falls sie eins hat.</string>
+    <string name="guide_open">Tippe deine Aufgabe an, um sie zu öffnen.</string>
+    <string name="guide_when">Hier änderst du Datum, Uhrzeit, Wiederholung oder Erinnerung.</string>
+    <string name="guide_when_undated">Hier gibst du ihr ein Datum, auf Wunsch mit Uhrzeit, Wiederholung oder Erinnerung.</string>
+    <string name="guide_more">Hier ist mehr: in eine Liste verschieben, Frist oder Priorität setzen, löschen.</string>
+    <string name="guide_finish">Erledigt? Hak den Kreis ab.</string>
+    <string name="guide_finish_repeat">Erledigt? Hak den Kreis ab. Die nächste erscheint an ihrem Tag.</string>
+    <string name="guide_finish_later">Noch nicht</string>
+    <string name="guide_save_beside">Dann speichere sie mit dem Knopf unten rechts.</string>
+    <string name="guide_routines">Willst du eine Routine durchhalten, etwa jeden Tag lesen? Probier Routinen.</string>
+    <string name="guide_calendar">Oder sieh deine Aufgaben im Kalender.</string>
+    <string name="guide_browse">Deine Listen, ein Kalender und mehr: alles in der Übersicht. Tippe darauf und sieh dich um.</string>
+    <string name="guide_skip">Überspringen</string>
+    <string name="guide_done">Das sind die Grundlagen. Den Rest findest du unter Erste Schritte.</string>
+    <string name="guide_done_away">Das sind die Grundlagen. Den Rest findest du unter Erste Schritte in deinem Eingang.</string>
+    <string name="guide_done_go">Öffnen</string>
+    <string name="guide_skipped">Anleitung übersprungen. Einstellungen › Hilfe startet sie wieder.</string>
+    <string name="guide_typed_undated">Ohne Datum bleibt sie hier im Eingang. Eins hinzufügen?</string>
+    <string name="guide_typed_dated">Sie hat ein Datum und erscheint an dem Tag in Heute.</string>
+    <string name="guide_typed_repeats">Sie wiederholt sich: Sobald du sie abhakst, erscheint die nächste.</string>
+    <string name="guide_try_1">morgen</string>
+    <string name="guide_try_2">Fr 17 Uhr</string>
+    <string name="guide_try_3">jeden Tag</string>
+    <string name="guide_lost">Deine Aufgabe ist in %1$s.</string>
+    <string name="guide_show">Zeigen</string>
+    <string name="guide_where_tap">Deine Aufgabe ist in der Liste „%1$s“. Tippe hier, um sie zu sehen.</string>
+    <string name="settings_guide">Die Einführung</string>
+    <string name="settings_guide_desc">Die ersten Schritte noch einmal, an einer eigenen Aufgabe.</string>
+</resources>

@@ -16,11 +16,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.guide.Beat
+import com.ensydo.nativeapp.guide.Guide
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PrimaryButton
+import com.ensydo.nativeapp.ui.SecondaryButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.CircleCheck
@@ -57,10 +60,12 @@ internal fun emptySplit(text: String): Pair<String, String> {
 /**
  * A list without tasks (the web's EmptyList at phone width): the Inbox asks what's up next, any
  * other list says it has nothing yet (a notebook: no notes), and a line says where the + is.
+ * While the guide waits for a first task, the Inbox offers three ([onExample] opens a new one with it).
  */
 // @feature:onboarding.empty-states
 @Composable
-fun ListEmpty(inbox: Boolean, notebook: Boolean = false) {
+fun ListEmpty(inbox: Boolean, notebook: Boolean = false, onExample: ((String) -> Unit)? = null) {
+    if (inbox && onExample != null && Guide.state?.beat == Beat.Add) return GuideEmpty(onExample)
     // A notebook (notes.notebook): no notes yet, + adds one.
     val words = when {
         inbox -> R.string.empty_list_inbox
@@ -76,6 +81,26 @@ fun ListEmpty(inbox: Boolean, notebook: Boolean = false) {
             maxLines = 3,
             align = TextAlign.Center,
         )
+    }
+}
+
+/** The guide's first step (EmptyGuide.svelte): how adding works, with examples that write themselves into a new task. */
+// @feature:onboarding.guide
+@Composable
+private fun GuideEmpty(onExample: (String) -> Unit) {
+    val c = LocalColors.current
+    Column(
+        Modifier.fillMaxWidth().padding(top = 80.dp, bottom = 32.dp, start = 24.dp, end = 24.dp).testTag("empty-guide"),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Txt(stringResource(R.string.guide_empty_title), Type.rowSemibold, c.foreground, maxLines = 2, align = TextAlign.Center)
+        Txt(stringResource(R.string.guide_empty_desc), Type.body, c.mutedForeground, maxLines = 3, align = TextAlign.Center)
+        listOf(R.string.guide_example_1, R.string.guide_example_2, R.string.guide_example_3).forEachIndexed { i, id ->
+            val text = stringResource(id)
+            SecondaryButton(text, "guide-example-$i", modifier = Modifier) { onExample(text) }
+        }
+        Txt(stringResource(R.string.guide_empty_own), Type.body, c.mutedForeground, maxLines = 3, align = TextAlign.Center)
     }
 }
 

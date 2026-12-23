@@ -35,6 +35,8 @@ class ForgetFilesTest {
         File(dir, "Pay rent.ics").writeText("BEGIN:VCALENDAR Pay rent")
         val prefs = app.getSharedPreferences("forget-test", 0)
         prefs.edit().putString(com.ensydo.nativeapp.core.ColdStart.LAST_SPACE, "list:1").commit()
+        val start = app.getSharedPreferences("ensydo-start", 0)
+        start.edit().putBoolean("synced", true).commit()
         var left: Int? = null
         var place: String? = "unset"
         Thread {
@@ -45,6 +47,7 @@ class ForgetFilesTest {
         }.apply { start() }.join()
         assertEquals(0, left)
         assertEquals(null, place)
+        assertEquals("the next account's guide waits for its own sync", false, start.contains("synced"))
     }
 
     // Delete everything takes a local profile's attachments with it (F5Jo95EE).

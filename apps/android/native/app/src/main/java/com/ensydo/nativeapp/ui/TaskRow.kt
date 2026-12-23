@@ -75,6 +75,8 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.RowArea
 import com.ensydo.nativeapp.RowMark
 import com.ensydo.nativeapp.TaskRow as Task
+import com.ensydo.nativeapp.guide.Guide
+import com.ensydo.nativeapp.guide.guideAnchor
 import com.ensydo.nativeapp.ui.lucide.Bell
 import com.ensydo.nativeapp.ui.lucide.CalendarDays
 import com.ensydo.nativeapp.ui.lucide.File
@@ -244,6 +246,7 @@ fun TaskRow(
     Box(
         modifier
             .tipAnchor(Tips.TASK)
+            .guideAnchor(Guide.ROW, task.id)
             .fillMaxWidth()
             .then(if (ground != null) Modifier.padding(horizontal = GROUP_MARGIN) else Modifier.padding(start = 8.dp + 24.dp * depth, end = 8.dp).then(bounds))
             .graphicsLayer { alpha = if (ui.cardTaskId == task.id) 0f else 1f }
@@ -314,7 +317,8 @@ fun TaskRow(
                         contentDescription = checkLabel
                         toggleableState = ToggleableState(task.done || checking)
                     }
-                    .testTag("check-${task.id}"),
+                    .testTag("check-${task.id}")
+                    .guideAnchor(Guide.CHECK, task.id),
                 contentAlignment = Alignment.CenterStart,
             ) {
                 TaskBox(

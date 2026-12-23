@@ -103,10 +103,12 @@ class OpenCardTest : NotesComposeTest() {
     @Test
     fun aNewTasksCardStaysAndAClosedOneDoesnt() {
         show()
-        open(CardRequest(null, CardOrigin.None, section = "s1", note = true, listen = true))
+        open(CardRequest(null, CardOrigin.None, section = "s1", note = true, listen = true, text = "Call Anna tomorrow"))
         turn()
         assertEquals("s1" to true, ui.card?.let { it.section to it.note })
         assertEquals(false, ui.card?.listen)
+        // The example it began with doesn't come over what was typed since.
+        assertEquals("", ui.card?.text)
         open(null)
         turn()
         assertNull(ui.card)

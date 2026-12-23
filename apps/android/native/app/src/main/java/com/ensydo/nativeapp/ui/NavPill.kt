@@ -64,6 +64,9 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import com.ensydo.nativeapp.guide.Guide
+import com.ensydo.nativeapp.guide.GuideTask
+import com.ensydo.nativeapp.guide.guideAnchor
 import com.ensydo.nativeapp.tips.Tips
 import com.ensydo.nativeapp.tips.tipAnchor
 import androidx.compose.ui.res.stringResource
@@ -713,7 +716,8 @@ private fun BarButtons(
                     .graphicsLayer { alpha = dim }
                     .then(
                         if (place == null) Modifier.onGloballyPositioned { listDrop.browseSlot = it.boundsInRoot() }.tipAnchor(Tips.BROWSE) else Modifier,
-                    ),
+                    )
+                    .guideAnchor(if (place == null) Guide.BROWSE else Guide.slot(if (place.kind == ChoiceKind.Inbox) GuideTask.INBOX else place.value)),
                 onTap = {
                     when {
                         place == null -> ui.barCard = if (ui.barCard == BarCard.Browse) null else BarCard.Browse
@@ -1106,6 +1110,7 @@ private fun PlusButton(
             .size(Bar.plus)
             .onGloballyPositioned { coords[0] = it }
             .tipAnchor(Tips.PLUS)
+            .guideAnchor(Guide.PLUS)
             .testTag("new-task")
             .semantics {
                 role = Role.Button
