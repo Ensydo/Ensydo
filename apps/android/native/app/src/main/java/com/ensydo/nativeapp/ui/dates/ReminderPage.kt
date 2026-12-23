@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.ui.dates
 
+import com.ensydo.nativeapp.ui.ChoiceChip
 import com.ensydo.nativeapp.ui.lucide.Bell
 import com.ensydo.nativeapp.ui.lucide.Plus
 import com.ensydo.nativeapp.ui.lucide.X
@@ -28,8 +29,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -128,20 +127,9 @@ internal fun ReminderPage(m: WhenModel, deadline: Boolean, onEdit: (WhenEdit) ->
                 Txt(label, Type.meta, c.mutedForeground, Modifier.padding(start = 2.dp, top = 4.dp))
                 FlowRow(Modifier.testTag("reminder-chips"), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     r.chips.forEach { chip ->
-                        val on = chip.on
-                        FilterChip(
-                            selected = on,
-                            enabled = on || !r.full,
-                            onClick = { onEdit(WhenEdit.Reminder(deadline, chip.minutes, on = !on)) },
-                            label = { Txt(chipLabel(chip.word, words), Type.bodyMedium, if (!on) c.foreground else if (red) c.onDestructive else c.stateForeground) },
-                            modifier = Modifier.testTag("reminder-chip-${chip.minutes}"),
-                            shape = RoundedCornerShape(EnsydoTokens.radius.island),
-                            border = null,
-                            colors = FilterChipDefaults.filterChipColors(
-                                containerColor = c.fillQuiet,
-                                selectedContainerColor = if (red) c.destructive else c.state,
-                            ),
-                        )
+                        ChoiceChip(chipLabel(chip.word, words), chip.on, "reminder-chip-${chip.minutes}", red = red, enabled = chip.on || !r.full) {
+                            onEdit(WhenEdit.Reminder(deadline, chip.minutes, on = !chip.on))
+                        }
                     }
                 }
             }

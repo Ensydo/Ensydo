@@ -1,0 +1,53 @@
+# Every row of choices to pick from: Repeat and reminders in When, a routine's days and unit, and
+# the icon picker's categories.
+tap "row:Call the dentist"
+wait 1000
+tap when-chip
+wait 1000
+tap tile-repeat
+wait 800
+tap repeat-unit-week
+wait 900
+shot repeat-week
+tap repeat-day-3
+tap repeat-day-5
+wait 900
+shot repeat-days
+tap page-done
+wait 800
+tap tile-reminder
+wait 900
+shot reminders
+tap page-done
+wait 700
+back
+wait 700
+back
+wait 1000
+tap nav-browse
+wait 800
+swipe 50%,70% 50%,15%
+wait 800
+tap browse-routines
+wait 1200
+tap new-task
+wait 1200
+fill routine-editor-name "Read twenty pages"
+wait 600
+tap routine-editor-often
+wait 800
+tap routine-editor-preset-custom
+wait 800
+tap routine-editor-shape-days
+wait 900
+shot routine-days
+tap routine-editor-back
+wait 800
+tap routine-editor-amount
+wait 900
+shot routine-units
+tap routine-editor-back
+wait 800
+tap routine-editor-icon
+wait 1000
+shot icon-categories

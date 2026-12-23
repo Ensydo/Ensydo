@@ -1,5 +1,7 @@
 package com.ensydo.nativeapp.ui.dates
 
+import com.ensydo.nativeapp.ui.Connected
+import com.ensydo.nativeapp.ui.ConnectedRow
 import com.ensydo.nativeapp.ui.LocalMotion
 import com.ensydo.nativeapp.ui.SwitchRow
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
@@ -12,22 +14,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,7 +40,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.expand
@@ -62,8 +57,6 @@ import com.ensydo.nativeapp.ui.PressBox
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.currentRowWords
-import com.ensydo.nativeapp.ui.SegmentRow
-import com.ensydo.nativeapp.ui.segmentColors
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.TextStyle
@@ -147,52 +140,18 @@ internal fun RepeatPage(m: WhenModel, onEdit: (WhenEdit) -> Unit, back: () -> Un
     }
 }
 
-/** A row of choices, the stock M3 segmented buttons without their tick (the web's segments). */
+/** A row of choices, one of them picked. */
 @Composable
-private fun Segments(tag: String, options: List<Pair<String, String>>, current: String, onPick: (String) -> Unit) {
-    SegmentRow(options.map { it.second }, MaterialTheme.typography.labelLarge, tag) { style, padding ->
-        options.forEachIndexed { i, (value, label) ->
-            SegmentedButton(
-                selected = value == current,
-                onClick = { if (value != current) onPick(value) },
-                shape = SegmentedButtonDefaults.itemShape(i, options.size),
-                icon = {},
-                modifier = Modifier.testTag("$tag-$value"),
-                colors = segmentColors(),
-                contentPadding = padding,
-            ) { Text(label, style = style, maxLines = 1) }
-        }
-    }
-}
+private fun Segments(tag: String, options: List<Pair<String, String>>, current: String, onPick: (String) -> Unit) =
+    ConnectedRow(options.map { (value, label) -> Connected(label, value == current, "$tag-$value") }, tag) { onPick(options[it].first) }
 
-/** The week's days as round toggles, in the order the user's week runs. */
+/** The week's days, any of them picked, in the order the user's week runs. */
 @Composable
 private fun WeekDays(week: List<Int>, on: List<Int>, onToggle: (Int) -> Unit) {
-    val c = LocalColors.current
     val locale = locale()
     val label = stringResource(R.string.repeat_on_these_days)
-    Row(Modifier.fillMaxWidth().semantics { contentDescription = label }.testTag("repeat-days"), horizontalArrangement = Arrangement.SpaceBetween) {
-        week.forEach { d ->
-            val picked = d in on
-            val name = dayName(d, TextStyle.FULL, locale)
-            PressBox(
-                onClick = { onToggle(d) },
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 2.dp)
-                    .widthIn(max = 44.dp)
-                    .aspectRatio(1f)
-                    .semantics {
-                        contentDescription = name
-                        selected = picked
-                    }
-                    .testTag("repeat-day-$d"),
-                shape = CircleShape,
-                fill = if (picked) c.state else c.fillQuiet,
-                pressed = if (picked) c.state else c.accent,
-            ) { Txt(twoLetters(d, locale), Type.bodyMedium, if (picked) c.stateForeground else c.foreground) }
-        }
-    }
+    val days = week.map { Connected(twoLetters(it, locale), it in on, "repeat-day-$it", dayName(it, TextStyle.FULL, locale)) }
+    ConnectedRow(days, "repeat-days", Modifier.semantics { contentDescription = label }, many = true) { onToggle(week[it]) }
 }
 
 /** Every [n] [units], with − and + (1 to 999). */
