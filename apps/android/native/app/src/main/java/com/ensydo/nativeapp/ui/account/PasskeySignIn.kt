@@ -7,7 +7,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
-import com.ensydo.nativeapp.ui.OutlineAction
+import com.ensydo.nativeapp.ui.QuietAction
 
 /**
  * The sign-in sheet's "Log in with a passkey" (the web's LoginScreen): no address needed, the
@@ -18,7 +18,7 @@ import com.ensydo.nativeapp.ui.OutlineAction
 // @feature:account.unlock-passkey
 @Composable
 internal fun PasskeySignInButton(enabled: Boolean, onClick: () -> Unit) {
-    OutlineAction(
+    QuietAction(
         stringResource(R.string.login_passkey),
         "signin-passkey",
         enabled = enabled,
