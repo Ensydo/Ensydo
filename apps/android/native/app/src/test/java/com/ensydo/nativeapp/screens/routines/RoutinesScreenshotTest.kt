@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -169,6 +171,27 @@ class RoutinesScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun layersDark() = layers("routine-layers-dark")
+
+    /** A tablet: the Layers beside the page ([RoutinesPanel]), the page at its side. */
+    // @feature:habits.sidebar
+    private fun tablet(name: String) = captureRoboImage("screenshots/$name.png") {
+        EnsydoTheme {
+            Row(Modifier.fillMaxSize().background(LocalColors.current.background)) {
+                RoutinesPanel(sampleLayers, emptySet(), {}, {}, {}, {}, {})
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    RoutinesContent(ScreenState.Ready(sampleRoutines), remember { Chrome() }, rememberLazyListState(), onView = {}, onLegend = {}, categories = remember { CategoryMenus {} }) {}
+                }
+            }
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w900dp-h700dp-xhdpi")
+    fun tabletLight() = tablet("routines-tablet-light")
+
+    @Test
+    @Config(qualifiers = "w900dp-h700dp-night-xhdpi")
+    fun tabletDark() = tablet("routines-tablet-dark")
 
     /** What the marks mean, as its sheet holds it ([details]). */
     // @feature:habits.sidebar

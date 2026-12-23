@@ -124,10 +124,10 @@ fun ScreenSource.setRoutine(id: String, set: RoutineSet) {
 }
 
 /**
- * Files routine [id], one the user only watches, in [category] (null: back under Shared with me),
- * last there (the core's `routine::Event::File`).
+ * Files routine [id] in [category] (null: out of its own, under No category or, shared with the
+ * user, Shared with me), last there (the core's `routine::Event::File`).
  */
-// @feature:habits.watch
+// @feature:habits.watch @feature:habits.categories
 fun ScreenSource.fileRoutine(id: String, category: String?) {
     val now = System.currentTimeMillis()
     send { JSONObject().put("feature", "routine").put("event", "file").put("id", id).put("category", category ?: JSONObject.NULL).put("now", now) }

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A routine dragged onto a category on the Routines page (habits.categories). habit_drop_no_category is the web's message; Move to category… is TalkBack's way, which can't drag. -->
+<resources>
+    <string name="habit_drop_no_category">No category</string>
+    <string name="habit_move_to_category">Move to category…</string>
+</resources>
