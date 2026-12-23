@@ -81,6 +81,10 @@ fn bucket(t: &Obj) -> Option<bool> {
 /// List `id`'s [`Tally`], as its tasks are now.
 pub(super) fn tally(view: &ViewData, id: &str) -> Option<Tally> {
     let list = view.all_lists.get(id)?;
+    // An area's page holds its lists' tasks too ([`super::area::add_lists`]): laid out again.
+    if list.fields.get("kind").and_then(Value::as_str) == Some("area") {
+        return None;
+    }
     let mut tally = Tally {
         finished: 0,
         total: 0,

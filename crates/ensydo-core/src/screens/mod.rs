@@ -1063,6 +1063,8 @@ impl Screens {
             ScreenKey::List { id, look } => {
                 list::build_with(&rows, v, cx, id, look).map_or(Screen::Missing, |mut l| {
                     l.move_targets = browse::move_targets(v, &self.spaces, id);
+                    // An area's page: its lists after its own tasks.
+                    area::add_lists(&mut l, &rows, v, &self.spaces, look, cx.me.as_deref());
                     Screen::List(Box::new(l))
                 })
             }
@@ -1256,10 +1258,16 @@ impl Screens {
         let v = self.builder.view();
         let any = |f: &dyn Fn(&Obj) -> bool| touched.tasks.iter().any(f);
         match key {
-            ScreenKey::List { id, .. } | ScreenKey::Board { id, .. } => {
+            ScreenKey::Board { id, .. } => {
                 any(&|t| t.get("listId").and_then(serde_json::Value::as_str) == Some(id.as_str()))
             }
-            ScreenKey::Area { id, .. } | ScreenKey::AreaBoard { id, .. } => {
+            // (An area's list screen shows its lists' tasks too: `area::add_lists`.)
+            ScreenKey::List { id, .. } if !area::is_area(v, id) => {
+                any(&|t| t.get("listId").and_then(serde_json::Value::as_str) == Some(id.as_str()))
+            }
+            ScreenKey::List { id, .. }
+            | ScreenKey::Area { id, .. }
+            | ScreenKey::AreaBoard { id, .. } => {
                 // Its lists and its own completed tasks (a list moved into or out of it is a list change: every screen is
                 // worked out again; a task moved out is touched as it was too).
                 let lists = area::lists_of(v, &self.spaces, id).unwrap_or_default();

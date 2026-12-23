@@ -3400,3 +3400,52 @@ fn reschedule_on_a_day_and_today_and_its_event_as_json() {
         })
     );
 }
+
+/// An area: a list of kind `area`.
+fn area_list(id: &str) -> LocalRecord {
+    let mut r = list(id);
+    let p = r.payload.as_mut().unwrap();
+    p["fields"]["kind"] = json!("area");
+    r
+}
+
+// On an area's page, its own tasks are dragged as a list's are; its lists' rows take no drop.
+// @feature:areas.page
+#[test]
+fn drop_on_an_areas_page_moves_its_own_tasks_alone() {
+    let mut inner = list("l2");
+    inner.payload.as_mut().unwrap()["fields"]["parent"] = json!("home");
+    let mut w = world(
+        &[
+            area_list("home"),
+            inner,
+            item("a", "home", &json!({ "order": "a0" })),
+            item("b", "home", &json!({ "order": "a1" })),
+            item("o", "l2", &json!({ "order": "a0" })),
+        ],
+        &json!("unset"),
+    );
+    let key = ScreenKey::List {
+        id: "home".into(),
+        look: ensydo_core::screens::list::ListLook::default(),
+    };
+    w.event(Event::Screens(ScreensEvent::Show { key }));
+    w.settle();
+    let notes = w.batch(BatchEvent::Drop {
+        now: NOON,
+        id: "b".into(),
+        list_id: "home".into(),
+        part: "none".into(),
+        place: Place::Before("a".into()),
+    });
+    done_well(&notes);
+    assert!(order_of(&w, "b") < order_of(&w, "a"));
+    let notes = w.batch(BatchEvent::Drop {
+        now: NOON,
+        id: "o".into(),
+        list_id: "home".into(),
+        part: "list:l2".into(),
+        place: Place::Start,
+    });
+    assert!(wrote(&notes).is_empty());
+}
