@@ -52,6 +52,7 @@ import com.ensydo.nativeapp.ui.QuietAction
 import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.SheetForm
+import com.ensydo.nativeapp.ui.largestLetters
 import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.TextAction
 import com.ensydo.nativeapp.ui.Txt
@@ -152,7 +153,7 @@ fun TwoStepRow(state: TwoStepState, on: TwoStepActions) {
     val secret = sheet == TwoStepSheet.Setup || sheet == TwoStepSheet.Codes
     // While a change is on the core the sheet stays: its end decides what shows next.
     EnsydoSheet(visible = sheet != null, onDismiss = on.close, dismissible = !secret && !state.busy) {
-        SheetForm {
+        SheetForm(step = sheet) {
             when (sheet) {
                 TwoStepSheet.Reauth -> ReauthBody(state, on)
                 TwoStepSheet.Setup -> state.setup?.let { SetupBody(it, state, on) }
@@ -236,7 +237,7 @@ private fun KeyBox(text: String, tag: String) {
             .padding(horizontal = 12.dp, vertical = 12.dp)
             .testTag(tag),
         align = TextAlign.Center,
-        maxLines = 12,
+        maxLines = Int.MAX_VALUE,
     )
 }
 
@@ -318,22 +319,23 @@ internal fun ColumnScope.CodesBody(codes: TwoStepEnd.Codes, onDone: () -> Unit) 
     val scope = rememberCoroutineScope()
     var copied by remember { mutableStateOf(false) }
     Row(
-        Modifier.align(Alignment.CenterHorizontally).padding(bottom = 4.dp),
+        Modifier.align(Alignment.CenterHorizontally).padding(start = 16.dp, end = 16.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Ico(LucidePaths.ShieldCheck, c.success, 18.dp)
-        Txt(stringResource(R.string.two_step_codes_title), Type.sheetTitle, c.foreground)
+        Txt(stringResource(R.string.two_step_codes_title), Type.sheetTitle, c.foreground, maxLines = Int.MAX_VALUE)
     }
     Txt(stringResource(R.string.two_step_codes_desc), Type.body, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), maxLines = 6)
-    // Two to a line, as the web's grid.
+    // Two to a line, as the web's grid; one with the largest letters, else a code is cut.
+    val across = if (largestLetters()) 1 else 2
     Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp).testTag("two-step-codes")) {
-        codes.codes.chunked(2).forEach { pair ->
+        codes.codes.chunked(across).forEach { pair ->
             Row(Modifier.fillMaxWidth()) {
                 pair.forEach { code ->
                     Txt(code, Type.input.copy(fontFamily = FontFamily.Monospace), c.foreground, Modifier.weight(1f).padding(vertical = 2.dp), align = TextAlign.Center)
                 }
-                if (pair.size == 1) Txt("", Type.input, c.foreground, Modifier.weight(1f))
+                if (pair.size < across) Txt("", Type.input, c.foreground, Modifier.weight(1f))
             }
         }
     }

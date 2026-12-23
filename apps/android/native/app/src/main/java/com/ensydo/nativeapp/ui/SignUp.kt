@@ -62,7 +62,7 @@ internal fun ColumnScope.SignUpCodeBody(state: UiState, onSubmit: (String) -> Un
     )
     // The two-step's "isn't right" is about an authenticator; this one is the email's.
     if (state.signInError == "wrong_code") {
-        Txt(stringResource(R.string.email_code_wrong), Type.xs, LocalColors.current.destructive, Modifier.padding(horizontal = 20.dp, vertical = 4.dp).testTag("signin-error"), maxLines = 2)
+        Txt(stringResource(R.string.email_code_wrong), Type.xs, LocalColors.current.destructive, Modifier.padding(horizontal = 20.dp, vertical = 4.dp).testTag("signin-error"), maxLines = Int.MAX_VALUE)
     } else {
         SignInError(state.signInError, signUp = true)
     }

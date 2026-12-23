@@ -55,6 +55,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -255,10 +256,11 @@ private fun SheetWindow(onDismiss: () -> Unit, dismissible: Boolean, secure: Boo
     }
 }
 
-/** A form in a sheet: it scrolls when it's taller than the room above the keyboard. */
+/** A form in a sheet: it scrolls when it's taller than the room above the keyboard. Each [step] of it starts at its top. */
 @Composable
-internal fun ColumnScope.SheetForm(content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()), content = content)
+internal fun ColumnScope.SheetForm(step: Any? = null, content: @Composable ColumnScope.() -> Unit) {
+    val scroll = key(step) { rememberScrollState() }
+    Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(scroll), content = content)
 }
 
 /**
