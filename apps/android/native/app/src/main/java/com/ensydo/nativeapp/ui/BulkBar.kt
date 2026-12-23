@@ -73,6 +73,8 @@ fun BulkBar(
     /** Assign (the member picker), offered when their one list is shared; null: not offered. */
     onAssign: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    /** Counts asks to open More from elsewhere (a right-click on a picked row); each new one opens it. */
+    moreAsked: Int = 0,
 ) {
     val c = LocalColors.current
     var moving by remember { mutableStateOf(false) }
@@ -81,6 +83,7 @@ fun BulkBar(
         LaunchedEffect(moveKey) { moveKey.collect { moving = true } }
     }
     var more by remember { mutableStateOf(false) }
+    LaunchedEffect(moreAsked) { if (moreAsked > 0) more = true }
     val count = stringResource(R.string.batch_count, selection.ids.size)
     val edge = c.border
     val line = Modifier.drawWithContent {

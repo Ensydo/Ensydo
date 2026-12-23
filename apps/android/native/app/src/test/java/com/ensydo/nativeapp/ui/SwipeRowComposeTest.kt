@@ -87,6 +87,20 @@ class SwipeRowComposeTest : NotesComposeTest() {
         assertTrue(checked.isEmpty())
     }
 
+    // @feature:tasks.context-menu
+    @Test
+    fun a_right_click_on_a_picked_row_opens_the_selections_menu() {
+        var selectionMenus = 0
+        show(RowSelection(picked = setOf("t1"), toggle = { picked += it }, menu = { selectionMenus++ }, hold = { picked += it }))
+        rule.onNodeWithTag("swipe").performMouseInput { rightClick(center) }
+        await { selectionMenus > 0 }
+        rule.waitForIdle()
+        assertEquals(1, selectionMenus)
+        assertTrue("not the one task's menu", menus.isEmpty())
+        assertEquals(0, opened)
+        assertTrue("the selection stays as it is", picked.isEmpty())
+    }
+
     // @feature:settings.swipe-actions
     @Test
     fun each_direction_does_what_the_synced_settings_set() {
