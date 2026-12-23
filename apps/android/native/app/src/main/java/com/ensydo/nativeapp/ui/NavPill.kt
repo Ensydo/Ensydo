@@ -515,6 +515,7 @@ fun BarLayer(
             if (plus) PlusButton(
                 ui = ui,
                 hidden = cardOpen,
+                calm = !cardOpen && barAlpha == 1f,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .padding(end = Bar.edge(barShape), bottom = barBottom + Bar.plusRise(barShape)),
@@ -1056,6 +1057,7 @@ private fun BarButton(
 private fun PlusButton(
     ui: Chrome,
     hidden: Boolean,
+    calm: Boolean,
     modifier: Modifier,
     onTap: () -> Unit,
     onHoldPick: (String) -> Unit,
@@ -1064,7 +1066,8 @@ private fun PlusButton(
     val c = LocalColors.current
     val haptics = rememberHaptics()
     var pressed by remember { mutableStateOf(false) }
-    val p by animateFloatAsState(if (pressed) 1f else 0f, motion.tween(if (pressed) EnsydoTokens.duration.sink else EnsydoTokens.duration.move, easing = Ease.Out), label = "plus")
+    val up = pressed || ui.plusDemo.playing
+    val p by animateFloatAsState(if (up) 1f else 0f, motion.tween(if (up) EnsydoTokens.duration.sink else EnsydoTokens.duration.move, easing = Ease.Out), label = "plus")
     val shadow by animateFloatAsState(if (hidden || ui.holdMenu) 0f else 1f, motion.tween(EnsydoTokens.duration.move), label = "plusShadow")
     val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val tap by rememberUpdatedState(onTap)
@@ -1075,8 +1078,9 @@ private fun PlusButton(
     val holdLabel = stringResource(R.string.header_add)
     LaunchedEffect(ui, haptics) {
         // A tick at each new place while it's dragged.
-        snapshotFlow { ui.plus.drop to ui.plus.over }.collect { (drop, over) -> if (drop != null || over != null) haptics.tick() }
+        snapshotFlow { ui.plus.drop to ui.plus.over }.collect { (drop, over) -> if ((drop != null || over != null) && !ui.plusDemo.playing) haptics.tick() }
     }
+    PlusDemoPlays(ui, calm && !ui.holdMenu && ui.card == null && ui.sheet == null && ui.headerMenu == null && !ui.searchLifted, LocalDensity.current.density) { coords[0]?.takeIf { it.isAttached }?.boundsInRoot() }
     Box(
         modifier
             .size(Bar.plus)
@@ -1128,11 +1132,14 @@ private fun PlusButton(
                             if (!ch.pressed) {
                                 // @feature:tasks.add-drag-plus
                                 val dragged = ui.plus.at != null
+                                val inList = ui.plus.drop != null
                                 // The system took the touch (its up comes consumed): nothing is added.
                                 if (dragged && ch.isConsumed) break
                                 if (ui.plusLetGo()) {
                                     // (Added where it was dropped, or cancelled: PlusDrop.kt.)
+                                    if (inList) ui.plusDemo.done()
                                 } else if (!held && (!moved || dragged)) {
+                                    if (ui.plusDrops) ui.plusDemo.tapped()
                                     tap()
                                 } else if (held) {
                                     val key = ui.picks.lit

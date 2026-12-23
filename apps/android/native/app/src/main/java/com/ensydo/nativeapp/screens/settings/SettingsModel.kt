@@ -42,6 +42,8 @@ data class SettingsModel(
     val notifyOwnDevices: Boolean = true,
     /** One-time tips show (Settings › Help). */
     val tips: Boolean = true,
+    /** + was dragged into a list on one of the user's devices (the web's tip `add-drag`, seen). */
+    val plusDragKnown: Boolean = false,
     /** Times on a 12- or 24-hour clock (Settings › General): `auto` (the phone's), `12`, `24`. */
     val timeFormat: String = "auto",
     /** Dates in numbers: `auto` (the language's order), `dmy`, `mdy`, `ymd`. */
@@ -83,6 +85,7 @@ data class SettingsModel(
                 notifyAll = p.getBoolean("notifyAll"),
                 notifyOwnDevices = p.getBoolean("notifyOwnDevices"),
                 tips = p.getBoolean("tips"),
+                plusDragKnown = p.optJSONObject("tipsSeen")?.optString("add-drag").orEmpty().isNotEmpty(),
                 timeFormat = json.optString("timeFormat", "auto"),
                 dateFormat = json.optString("dateFormat", "auto"),
                 weekStart = json.optString("weekStart", "auto"),
