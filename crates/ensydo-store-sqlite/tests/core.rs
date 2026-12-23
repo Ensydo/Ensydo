@@ -155,6 +155,25 @@ impl Shell {
                 }
                 Answer::Done
             }
+            // A local profile's stored files (the core's files `local`).
+            TransferOp::Store { file, to } => match self.disk.remove(&file) {
+                Some(data) => {
+                    self.disk.insert(to, data);
+                    Answer::Done
+                }
+                None => Answer::Failed {
+                    message: "no such file".into(),
+                },
+            },
+            TransferOp::Copy { file, to } => match self.disk.get(&file).cloned() {
+                Some(data) => {
+                    self.disk.insert(to, data);
+                    Answer::Done
+                }
+                None => Answer::Failed {
+                    message: "no such file".into(),
+                },
+            },
             TransferOp::Upload { file, path, .. } => {
                 let Some(body) = self.disk.get(&file).cloned() else {
                     return Answer::FileFailed {

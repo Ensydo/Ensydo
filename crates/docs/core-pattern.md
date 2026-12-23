@@ -1490,6 +1490,20 @@ thread, through `Effect::Transfer(TransferOp)`, and the core seals or opens one 
   web's `read` finding nothing is. A 5xx keeps the file for the next round, a 402 stops this
   one, no answer ends it `unreachable` with the mark and the list kept. It ends with
   `Outcome::FilesRestored { uploaded, failed }`, and is cancelled like a transfer.
+- **Local mode** (`Local`, F5Jo95EE; native only, behind `screens`): a profile without a server
+  (the web's `noServer` and `localFiles`) is one the account's `StartLocal` or `OpenBackup`
+  started (they set it; the files event `Local` does the same).
+  From then on the files are kept on the device as their only copy, sealed as they would go up:
+  `Attach` and `Comment` seal into `"<transfer>.sealed"` as always and then `Store` it as
+  `"<id>.local"` (`TransferOp::Store`, a move the shell keeps out of any cache, in the app's
+  files) instead of uploading it, and refuse a file over 100 MiB (`too_large`, the web's
+  `LOCAL_FILES`) before reading it; `Open` opens `"<id>.local"` in place, with no download; the
+  engine's file calls (`HostFiles`) discard it for `delete` (`Tidy`), copy it for a `copy` under a
+  new id (`TransferOp::Copy`; a move keeps its ids, so its files stay where they are) and find
+  nothing `missing`, so `RestoreFiles` has nothing to do. The shell deletes the store with the
+  profile (Delete everything). Start syncing (moving a local profile into an account, the web's
+  `moveFilesLeft`) isn't on Android yet (a1jkqT0O): it will upload these files from
+  `"<id>.local"`.
 - **`Cancel { transfer }`** ends at once with `Outcome::Cancelled` (idempotent; an unknown
   transfer is fine). The transfer's own flow checks a flag, kept in `files::State` while the
   flow runs, before every request and after every answer; it discards its temporaries and ends

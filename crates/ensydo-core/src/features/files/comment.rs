@@ -85,7 +85,7 @@ pub(super) async fn send(
             }
         };
         // This device's sealed copy, for `RestoreFiles`, as for an attachment.
-        io.keep(&sealed, &file_id).await;
+        io.keep_sent(&sealed, &file_id).await;
         let entry = file_entry(&file.name.0, &file.kind, counted, &key, &added_at);
         uploaded.push((file_id, entry));
         before += file.size;
@@ -133,7 +133,7 @@ async fn stored_comment(engine: &Engine, id: &str) -> bool {
 /// device's copies of them go: the comment they were for isn't written.
 async fn take_back(engine: &Engine, io: &Io, space: &str, uploaded: &[(String, Obj)]) {
     for (id, _) in uploaded {
-        io.discard(&format!("{id}.kept")).await;
+        io.discard(&io.copy_of(id)).await;
         if let Ok(files) = engine.files() {
             let _ = files.delete(space, id).await;
         }
