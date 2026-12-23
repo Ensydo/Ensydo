@@ -6,7 +6,8 @@ use indexmap::IndexMap;
 use serde_json::{Value, json};
 
 use super::{
-    Record, ViewBuilder, ViewData, ViewOptions, project, reference, whole_task, whole_task_json,
+    Record, ViewBuilder, ViewData, ViewOptions, compact, project, reference, whole_task,
+    whole_task_json,
 };
 
 /// A small deterministic random source (xorshift64*), so a failing seed replays.
@@ -589,7 +590,7 @@ fn a_tree_that_loops_and_unloops_patches_as_built() {
 }
 
 #[test]
-fn keeps_a_task_without_its_fields_times_and_nulls() {
+fn compacts_a_task_to_what_the_view_reads() {
     let record = |kind: &str| Record {
         id: "r".into(),
         space_id: "l".into(),
@@ -601,33 +602,47 @@ fn keeps_a_task_without_its_fields_times_and_nulls() {
         .as_object()
         .cloned(),
     };
-    let mut b = ViewBuilder::new();
-    b.add(record("item"));
     assert_eq!(
-        b.get("r")
-            .and_then(|r| r.payload.clone())
-            .map(Value::Object),
+        compact(record("item")).payload.map(Value::Object),
         Some(json!({
             "type": "item", "schema": 4, "t": "5",
             "fields": { "title": null, "order": "a", "body": "notes" },
         }))
     );
-    let touched = |b: &ViewBuilder| Some(b.view().tasks.get("r")?.get("touched")?.clone());
-    b.update(&ViewOptions {
-        inbox_name: "Inbox",
-        me: None,
-        watched: &IndexMap::new(),
-    });
-    assert_eq!(touched(&b), Some(json!("5")));
-    // Settings and the like are read by others too: whole.
-    b.add(record("settings"));
-    assert_eq!(b.get("r"), Some(&record("settings")));
-    // History isn't in the view: only that it's there.
-    b.add(record("log"));
-    assert_eq!(
-        b.get("r")
-            .and_then(|r| r.payload.clone())
-            .map(Value::Object),
-        Some(json!({ "type": "log" }))
-    );
+    // (Its view is the whole record's.)
+    let view = |r: Record| {
+        let mut b = ViewBuilder::new();
+        b.add(r);
+        b.update(&ViewOptions {
+            inbox_name: "Inbox",
+            me: None,
+            watched: &IndexMap::new(),
+        });
+        b.view().tasks.get("r").cloned()
+    };
+    assert_eq!(view(compact(record("item"))), view(record("item")));
+    // Anything else stays whole.
+    for kind in ["settings", "log"] {
+        assert_eq!(compact(record(kind)), record(kind));
+    }
+}
+
+#[test]
+fn hands_back_every_record_whole() {
+    // (The native apps' screens read them back: history its entries, Updates a task's field times.)
+    let mut b = ViewBuilder::new();
+    for kind in ["item", "log"] {
+        let r = Record {
+            id: kind.into(),
+            space_id: "l".into(),
+            payload: json!({
+                "type": kind, "t": "1", "fields": { "due": null }, "ts": { "due": "5" },
+                "entries": [{ "at": 1, "item": "t", "k": "created" }],
+            })
+            .as_object()
+            .cloned(),
+        };
+        b.add(r.clone());
+        assert_eq!(b.get(kind), Some(&r));
+    }
 }

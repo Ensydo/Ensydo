@@ -18,6 +18,7 @@ use ensydo_core::screens::updates::UpdatesScreen;
 use ensydo_core::screens::{Event as ScreensEvent, Language, Screen, ScreenKey};
 use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, StorageOp, SyncOp};
 use ensydo_kernel::encoding::to_base64;
+use ensydo_kernel::hlc::{HlcParts, format_hlc};
 use ensydo_kernel::keys::{derive_id_key, record_ids};
 use ensydo_kernel::sync::storage::LocalRecord;
 use serde_json::{Value, json};
@@ -437,4 +438,71 @@ fn the_look_reads_as_the_shell_writes_it() {
     );
     let k: ScreenKey = serde_json::from_value(json!({ "screen": "updates", "opened": 9 })).unwrap();
     assert_eq!(k, key(9));
+}
+
+/// The history and when a task was made come from the records as they're stored (a log's entries,
+/// a task's field times), also once every record was read anew.
+#[test]
+fn history_and_when_a_task_was_made_show_after_every_record_is_read_again() {
+    const DAY: u64 = 86_400_000;
+    let mut w = world();
+    let noon = u64::try_from(NOON).unwrap();
+    let hlc = |ago: u64| {
+        format_hlc(&HlcParts {
+            wall: noon - ago,
+            counter: 0,
+            device: "dev1".into(),
+        })
+    };
+    let mut log = record("h1", "l1", "log", &json!({}), 6);
+    log.payload = json!({
+        "type": "log", "schema": 4, "by": "bob", "t": hlc(DAY),
+        "entries": [{ "at": noon - DAY, "item": "t1", "k": "completed", "title": "Shop" }],
+    })
+    .as_object()
+    .cloned();
+    // Made by bob two days ago, its notes written just now.
+    let mut made = record("t2", "l1", "item", &json!({}), 6);
+    made.payload = json!({
+        "type": "item", "schema": 4, "t": hlc(2 * DAY),
+        "fields": { "title": "Paint", "list": "l1", "order": "a1", "createdBy": "bob",
+            "body": "Blue", "deletedAt": null },
+        "ts": { "body": hlc(1000) },
+    })
+    .as_object()
+    .cloned();
+    for r in [log, made] {
+        w.records.insert(r.id.clone(), r);
+    }
+    let start = |w: &mut World| {
+        w.run(Event::Screens(ScreensEvent::Start {
+            now: NOON,
+            zone: "Europe/Berlin".into(),
+            me: Some("u1".into()),
+            email: None,
+            inbox_name: "Inbox".into(),
+            language: serde_json::from_value(json!({ "language": "en", "dayFirst": true }))
+                .unwrap(),
+            week_starts_on: None,
+            server: None,
+        }));
+    };
+    let days = |s: &UpdatesScreen, said: &Said| -> Vec<String> {
+        s.cards
+            .iter()
+            .filter(|c| {
+                c.lines
+                    .iter()
+                    .any(|l| l.says.iter().any(|x| x.said == *said))
+            })
+            .map(|c| c.key.clone())
+            .collect()
+    };
+    for opened in [NOON, NOON + 1] {
+        start(&mut w);
+        let s = show(&mut w, opened);
+        assert_eq!(days(&s, &Said::Completed), ["2026-12-15|task|t1"]);
+        assert_eq!(days(&s, &Said::Created), ["2026-12-14|task|t2"]);
+        w.run(Event::Screens(ScreensEvent::Hide { key: key(opened) }));
+    }
 }
