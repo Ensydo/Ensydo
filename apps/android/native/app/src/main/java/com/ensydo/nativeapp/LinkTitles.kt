@@ -1,20 +1,37 @@
 package com.ensydo.nativeapp
 
-import java.io.ByteArrayOutputStream
-import java.net.HttpURLConnection
+import java.io.IOException
+import java.net.ConnectException
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
-import java.net.URL
+import java.net.InetSocketAddress
+import java.net.Proxy
+import java.net.Socket
+import java.net.SocketAddress
+import java.net.UnknownHostException
+import java.util.concurrent.TimeUnit
+import javax.net.SocketFactory
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import okhttp3.Call
+import okhttp3.Callback
+import okhttp3.Dns
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.Response
 import com.ensydo.nativeapp.core.rust
 import uniffi.ensydo_core_uniffi.pageTitle
 
@@ -30,12 +47,12 @@ import uniffi.ensydo_core_uniffi.pageTitle
 class LinkTitles(
     /** Titles for links is on on this phone ([LinkTitlesStore]); off, no page is read. */
     private val on: () -> Boolean = { false },
-    /** A page's HTML (its first megabyte), or null: not a page, not found, offline. Blocking. */
-    private val fetch: (String) -> String? = ::page,
-    /** The page's title in its HTML (the core's). */
-    private val title: (String) -> String? = { rust { pageTitle(it) } },
     /** The whole read of one page at most, its redirects included (ms). */
     private val totalMs: Long = TOTAL_MS,
+    /** A page's HTML (its first megabyte), or null: not a page, not found, offline, switched off. */
+    private val fetch: suspend (String) -> String? = { PAGES.page(it, on, totalMs) },
+    /** The page's title in its HTML (the core's). */
+    private val title: (String) -> String? = { rust { pageTitle(it) } },
 ) {
     /** Titles found this session, by address (null: none), so a link typed twice is read once. */
     private val known = LinkedHashMap<String, Deferred<String?>>()
@@ -43,9 +60,11 @@ class LinkTitles(
     /** The titles of [urls] that have one. */
     suspend fun titles(urls: List<String>): Map<String, String> = coroutineScope {
         if (!on()) return@coroutineScope emptyMap()
-        urls.map { url -> async { url to of(url) } }.awaitAll()
+        val found = urls.map { url -> async { url to of(url) } }.awaitAll()
             .mapNotNull { (url, t) -> t?.let { url to it } }
             .toMap()
+        // Switched off while the pages were read: none of it is used.
+        if (on()) found else emptyMap()
     }
 
     private suspend fun of(url: String): String? {
@@ -58,13 +77,149 @@ class LinkTitles(
             }
         }
         if (had != null) return had.await()
-        // At most [totalMs] for the whole read, its redirects included.
-        val html = withTimeoutOrNull(totalMs) { runInterruptible(Dispatchers.IO) { runCatching { fetch(url) }.getOrNull() } }
-        // Offline or unreachable: asked again the next time it's typed.
+        // At most [totalMs] for the whole read, its redirects included; the read itself is
+        // cancelled (its socket closed) when that's up, and holds the same limit on its own.
+        val read = try {
+            withTimeoutOrNull(totalMs) { fetch(url) }
+        } catch (e: CancellationException) {
+            synchronized(known) { known.remove(url) }
+            mine.complete(null)
+            throw e
+        } catch (_: Exception) {
+            null
+        }
+        // Switched off while it was read: the page isn't used.
+        val html = read?.takeIf { on() }
+        // Offline, unreachable or switched off: asked again the next time it's typed.
         if (html == null) synchronized(known) { known.remove(url) }
         val found = html?.let { withContext(Dispatchers.Default) { title(it) } }
         mine.complete(found)
         return found
+    }
+
+    /**
+     * Reads pages from the internet only: every address a name resolves to must be public
+     * ([PublicDns]), every socket connects only to a public address ([PublicSockets], so neither
+     * a second lookup nor an address in the link itself reaches the local network), no proxy (it
+     * would resolve the name itself), no cookies, no credentials, no cache. Redirects are followed
+     * here, each hop checked ([hop]); http never follows https.
+     */
+    class Pages(
+        resolve: (String) -> Array<InetAddress> = InetAddress::getAllByName,
+        private val public: (InetAddress) -> Boolean = ::isPublic,
+    ) {
+        private val client = OkHttpClient.Builder()
+            .dns(PublicDns(resolve, public))
+            .socketFactory(PublicSockets(public))
+            .proxy(Proxy.NO_PROXY)
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .retryOnConnectionFailure(false)
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(8, TimeUnit.SECONDS)
+            .build()
+
+        /**
+         * The page at [url]: an HTML answer of 200 only, at most [totalMs] in all (enforced on the
+         * socket: the call's timeout, and the call is cancelled with the coroutine). [on] is asked
+         * before each hop: switched off, no further page is asked.
+         */
+        suspend fun page(url: String, on: () -> Boolean = { true }, totalMs: Long = TOTAL_MS): String? {
+            val until = System.nanoTime() + totalMs * 1_000_000
+            var at = url.toHttpUrlOrNull() ?: return null
+            repeat(MAX_HOPS + 1) {
+                if (!on() || !hop(at)) return null
+                val left = (until - System.nanoTime()) / 1_000_000
+                if (left <= 0) return null
+                val call = client.newCall(
+                    Request.Builder().url(at)
+                        .header("User-Agent", USER_AGENT)
+                        .header("Accept", "text/html, application/xhtml+xml;q=0.9, */*;q=0.1")
+                        .build(),
+                )
+                call.timeout().timeout(left, TimeUnit.MILLISECONDS)
+                when (val answer = ask(call)) {
+                    is Answer.Page -> return answer.html
+                    is Answer.Moved -> at = next(at, answer.location) ?: return null
+                }
+            }
+            return null
+        }
+
+        companion object {
+            /** Where a redirect from [at] to [location] goes; null for https to http (never followed). */
+            fun next(at: HttpUrl, location: String): HttpUrl? =
+                at.resolve(location)?.takeIf { it.isHttps || !at.isHttps }
+        }
+
+        private sealed interface Answer {
+            data class Page(val html: String?) : Answer
+            data class Moved(val location: String) : Answer
+        }
+
+        /** [call], its answer read on OkHttp's thread; cancelling the coroutine cancels the call. */
+        private suspend fun ask(call: Call): Answer = suspendCancellableCoroutine { cont ->
+            cont.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) = cont.resumeWithException(e)
+                override fun onResponse(call: Call, response: Response) {
+                    val answer = try {
+                        response.use { answer(it) }
+                    } catch (e: IOException) {
+                        cont.resumeWithException(e)
+                        return
+                    }
+                    cont.resume(answer)
+                }
+            })
+        }
+
+        /** A redirect's Location, or the answer's HTML (its first [MAX_BYTES]; null when it isn't HTML or not 200). */
+        private fun answer(response: Response): Answer {
+            if (response.code in 300..399) return response.header("Location")?.let { Answer.Moved(it) } ?: Answer.Page(null)
+            if (response.code != 200) return Answer.Page(null)
+            val body = response.body ?: return Answer.Page(null)
+            val type = body.contentType()
+            if (type != null && !type.toString().contains("html", ignoreCase = true)) return Answer.Page(null)
+            val source = body.source()
+            source.request(MAX_BYTES.toLong())
+            val bytes = source.buffer.readByteArray(minOf(source.buffer.size, MAX_BYTES.toLong()))
+            return Answer.Page(String(bytes, runCatching { type?.charset() }.getOrNull() ?: Charsets.UTF_8))
+        }
+    }
+
+    /** A name resolved to its addresses, all of them public, or refused (none is used). */
+    private class PublicDns(private val resolve: (String) -> Array<InetAddress>, private val public: (InetAddress) -> Boolean) : Dns {
+        override fun lookup(hostname: String): List<InetAddress> {
+            val addresses = try {
+                resolve(hostname).toList()
+            } catch (e: Exception) {
+                throw (e as? UnknownHostException ?: UnknownHostException(hostname).apply { initCause(e) })
+            }
+            if (addresses.isEmpty() || !addresses.all(public)) throw UnknownHostException("not on the internet")
+            return addresses
+        }
+    }
+
+    /** Sockets that connect only to a public address: the one actually connected to is checked. */
+    class PublicSockets(private val public: (InetAddress) -> Boolean) : SocketFactory() {
+        private inner class Checked : Socket() {
+            override fun connect(endpoint: SocketAddress?, timeout: Int) {
+                val address = (endpoint as? InetSocketAddress)?.address
+                if (address == null || !public(address)) throw ConnectException("not on the internet")
+                super.connect(endpoint, timeout)
+            }
+        }
+
+        override fun createSocket(): Socket = Checked()
+        override fun createSocket(host: String, port: Int): Socket =
+            Checked().apply { connect(InetSocketAddress(host, port)) }
+        override fun createSocket(host: String, port: Int, localHost: InetAddress?, localPort: Int): Socket =
+            Checked().apply { bind(InetSocketAddress(localHost, localPort)); connect(InetSocketAddress(host, port)) }
+        override fun createSocket(host: InetAddress, port: Int): Socket =
+            Checked().apply { connect(InetSocketAddress(host, port)) }
+        override fun createSocket(address: InetAddress, port: Int, localAddress: InetAddress?, localPort: Int): Socket =
+            Checked().apply { bind(InetSocketAddress(localAddress, localPort)); connect(InetSocketAddress(address, port)) }
     }
 
     companion object {
@@ -80,91 +235,65 @@ class LinkTitles(
         /** Who reads the page, as the site sees it: the app's name only (no device, no version). */
         const val USER_AGENT = "Ensydo"
 
+        /** The app's reader (one connection pool for all reads). */
+        private val PAGES by lazy { Pages() }
+
+        /** Names only a local network answers: never resolved. */
+        private val LOCAL_SUFFIXES = listOf(".local", ".lan", ".home.arpa", ".internal")
+
+        /**
+         * A hop may be asked: http or https, and a host name that can be on the internet (not a
+         * single label such as `router` or `localhost`, not `.local`, `.lan`, `.home.arpa`,
+         * `.internal`). Its addresses are checked when it's resolved and connected to ([Pages]).
+         */
+        fun hop(url: HttpUrl): Boolean {
+            if (url.scheme != "http" && url.scheme != "https") return false
+            val host = url.host.lowercase().trimEnd('.')
+            if (host.isEmpty()) return false
+            if (host.contains(':') || host.all { it.isDigit() || it == '.' }) return true
+            if (!host.contains('.')) return false
+            return LOCAL_SUFFIXES.none { host.endsWith(it) || host == it.drop(1) }
+        }
+
         /**
          * An address on the internet: not this phone (loopback, any), the network it's on (private,
-         * link-local, IPv6's unique local, the carrier's shared 100.64/10) or a multicast group. A
-         * link typed into a task never makes the phone read a page on the local network.
+         * link-local, IPv6's unique local, the carrier's shared 100.64/10), a benchmark (198.18/15) or
+         * a multicast group. An IPv6 address that carries an IPv4 one (mapped ::ffff:a.b.c.d,
+         * compatible ::a.b.c.d, NAT64 64:ff9b::/96, 6to4 2002::/16) is judged by that IPv4 address.
+         * A link typed into a task never makes the phone read a page on the local network.
          */
         fun isPublic(address: InetAddress): Boolean {
             if (address.isLoopbackAddress || address.isAnyLocalAddress || address.isLinkLocalAddress ||
                 address.isSiteLocalAddress || address.isMulticastAddress
             ) return false
             val b = address.address
+            fun u(i: Int) = b[i].toInt() and 0xff
             return when (address) {
                 is Inet4Address -> {
-                    val first = b[0].toInt() and 0xff
-                    val second = b[1].toInt() and 0xff
-                    // 0/8 ("this network"), 100.64/10 (shared), 192.0.0/24, and 240/4 (reserved, broadcast).
-                    !(first == 0 || (first == 100 && second in 64..127) || (first == 192 && second == 0 && b[2].toInt() == 0) || first >= 240)
+                    val first = u(0)
+                    val second = u(1)
+                    // 0/8 ("this network"), 100.64/10 (shared), 192.0.0/24, 198.18/15 (benchmarks) and 240/4 (reserved, broadcast).
+                    !(first == 0 || (first == 100 && second in 64..127) || (first == 192 && second == 0 && u(2) == 0) ||
+                        (first == 198 && second in 18..19) || first >= 240)
                 }
                 is Inet6Address -> {
-                    val first = b[0].toInt() and 0xff
-                    // fc00::/7 (unique local); an IPv4-mapped address as its IPv4 one.
-                    if (first and 0xfe == 0xfc) return false
-                    val mapped = (0 until 10).all { b[it].toInt() == 0 } && (b[10].toInt() and 0xff) == 0xff && (b[11].toInt() and 0xff) == 0xff
-                    !mapped || isPublic(InetAddress.getByAddress(b.copyOfRange(12, 16)))
+                    // fc00::/7 (unique local).
+                    if (u(0) and 0xfe == 0xfc) return false
+                    fun v4(from: Int) = isPublic(InetAddress.getByAddress(b.copyOfRange(from, from + 4)))
+                    val zeros = (0 until 10).all { b[it].toInt() == 0 }
+                    when {
+                        // ::ffff:a.b.c.d (mapped) and ::a.b.c.d (compatible).
+                        zeros && u(10) == 0xff && u(11) == 0xff -> v4(12)
+                        zeros && u(10) == 0 && u(11) == 0 -> v4(12)
+                        // 64:ff9b::/96 (NAT64).
+                        u(0) == 0 && u(1) == 0x64 && u(2) == 0xff && u(3) == 0x9b && (4 until 12).all { b[it].toInt() == 0 } -> v4(12)
+                        // 2002::/16 (6to4).
+                        u(0) == 0x20 && u(1) == 0x02 -> v4(2)
+                        else -> true
+                    }
                 }
                 else -> false
             }
-        }
-
-        /** [url] can be read: http or https, to a host all of whose addresses are public ([isPublic]). */
-        fun allowed(url: URL, resolve: (String) -> Array<InetAddress>): Boolean {
-            if (url.protocol != "http" && url.protocol != "https") return false
-            val host = url.host?.takeIf { it.isNotEmpty() } ?: return false
-            val addresses = runCatching { resolve(host) }.getOrNull() ?: return false
-            return addresses.isNotEmpty() && addresses.all(::isPublic)
-        }
-
-        /**
-         * The page at [url] over the phone's own HTTP: an HTML answer of 200 only, 8 s to connect and
-         * to read. Redirects are followed here, each hop's host checked ([allowed]) before it's asked.
-         */
-        fun page(
-            url: String,
-            resolve: (String) -> Array<InetAddress> = InetAddress::getAllByName,
-            open: (URL) -> HttpURLConnection? = { it.openConnection() as? HttpURLConnection },
-        ): String? {
-            var at = URL(url)
-            repeat(MAX_HOPS + 1) {
-                if (!allowed(at, resolve)) return null
-                val conn = open(at) ?: return null
-                try {
-                    conn.instanceFollowRedirects = false
-                    conn.connectTimeout = 8_000
-                    conn.readTimeout = 8_000
-                    conn.setRequestProperty("User-Agent", USER_AGENT)
-                    conn.setRequestProperty("Accept", "text/html, application/xhtml+xml;q=0.9, */*;q=0.1")
-                    val code = conn.responseCode
-                    if (code in 300..399) {
-                        val next = conn.getHeaderField("Location") ?: return null
-                        at = runCatching { URL(at, next) }.getOrNull() ?: return null
-                        return@repeat
-                    }
-                    if (code != 200) return null
-                    return read(conn)
-                } finally {
-                    conn.disconnect()
-                }
-            }
-            return null
-        }
-
-        /** The answer's HTML, its first [MAX_BYTES]; null when it isn't HTML. */
-        private fun read(conn: HttpURLConnection): String? {
-            val type = conn.contentType
-            if (type != null && !type.contains("html", ignoreCase = true)) return null
-            val out = ByteArrayOutputStream()
-            conn.inputStream.use { input ->
-                val buf = ByteArray(16 * 1024)
-                while (out.size() < MAX_BYTES) {
-                    val n = input.read(buf)
-                    if (n < 0) break
-                    out.write(buf, 0, minOf(n, MAX_BYTES - out.size()))
-                }
-            }
-            val charset = Regex("charset=([\\w-]+)", RegexOption.IGNORE_CASE).find(type.orEmpty())?.groupValues?.get(1)
-            return String(out.toByteArray(), runCatching { charset?.let { charset(it) } }.getOrNull() ?: Charsets.UTF_8)
         }
     }
 }

@@ -137,6 +137,9 @@ dependencies {
     // Scan a document (Scanner.kt): ML Kit's scanner, its screens and models in Play services, offered
     // only where they're there (docs/decisions/native-app-document-scanner-with-a-runtime-check.md).
     implementation "com.google.android.gms:play-services-mlkit-document-scanner:$documentScannerVersion"
+    // Titles for links (LinkTitles.kt, hkuvXXNi): reads a page through a checked resolver and checked
+    // sockets, so only the public addresses it checked are connected to (Apache-2.0).
+    implementation 'com.squareup.okhttp3:okhttp:4.12.0'
     // Previews in the IDE (@Preview); the tooling only in debug builds.
     implementation "androidx.compose.ui:ui-tooling-preview:$composeUiTestVersion"
     debugImplementation "androidx.compose.ui:ui-tooling:$composeUiTestVersion"
