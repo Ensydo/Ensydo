@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import com.ensydo.nativeapp.core.BrowseFilter
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.screens.bar.BarChoice
 import com.ensydo.nativeapp.screens.bar.BarModel
@@ -37,6 +38,9 @@ class BrowseFavouritesTest : NotesComposeTest() {
 
     private val choices = listOf("today" to false, "garden" to true, "trip" to true, "work" to true).map { (v, can) -> BarRow(choice(v), null, "lists", 0, can) }
 
+    /** The sample with a saved filter. */
+    private val sample = BrowseSheetScreenshotTest.SAMPLE.let { it.copy(browse = it.browse!!.copy(filters = listOf(BrowseFilter("f1", "This week")))) }
+
     private fun choice(v: String) = BarChoice(v, ChoiceKind.List, v)
 
     private fun show(on: Boolean = true) = rule.setContent {
@@ -46,7 +50,7 @@ class BrowseFavouritesTest : NotesComposeTest() {
                 val scope = rememberCoroutineScope()
                 val cards = remember { BarCardState(scope).apply { browseH = 2400f } }
                 BrowseCard(
-                    BrowseSheetScreenshotTest.SAMPLE, remember { Chrome() }, cards, Place.Inbox, onOpenInbox = {}, onOpenList = {},
+                    sample, remember { Chrome() }, cards, Place.Inbox, onOpenInbox = {}, onOpenList = {},
                     favourites = if (!on) null else BrowseFavourites(
                         stored.map(::choice), choices, current = "work", open = { did += "open ${it.value}" },
                         set = { was, value -> stored = BarModel.withFavourite(stored, was, value) },
@@ -74,6 +78,18 @@ class BrowseFavouritesTest : NotesComposeTest() {
         hold("list:garden")
         rule.onNodeWithTag("favourite-remove").performClick()
         assertEquals(listOf("work"), stored)
+    }
+
+    // @feature:views.browse-favourites
+    @Test
+    fun holdingASavedFilterAddsIt() {
+        show()
+        hold("filter:f1")
+        rule.onNodeWithTag("favourite-add").performClick()
+        assertEquals(listOf("filter:f1"), stored)
+        hold("filter:f1")
+        rule.onNodeWithTag("favourite-remove").performClick()
+        assertEquals(emptyList<String>(), stored)
     }
 
     // @feature:views.browse-favourites

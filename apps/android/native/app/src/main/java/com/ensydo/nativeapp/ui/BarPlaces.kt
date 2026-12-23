@@ -33,6 +33,9 @@ import com.ensydo.nativeapp.ui.lucide.Repeat
 import com.ensydo.nativeapp.ui.lucide.Rows3
 import com.ensydo.nativeapp.ui.lucide.Search
 
+/** What a saved filter's place starts with, before its id (the core's, as the web's). */
+private const val FILTER = "filter:"
+
 /**
  * The route a bar place opens (feature `views.phone-bar`); null for Search (its card) and for
  * what the app can't open yet. Today's place tapped again on Today is the bar's (Upcoming).
@@ -51,12 +54,14 @@ fun barRoute(choice: BarChoice): Route? = when (choice.kind) {
     }
     ChoiceKind.List -> Route.List(choice.value)
     ChoiceKind.Area -> Route.Area(choice.value)
-    ChoiceKind.Search, ChoiceKind.Filter, ChoiceKind.Section -> null
+    // @feature:views.saved-filters
+    ChoiceKind.Filter -> Route.Filter(choice.value.removePrefix(FILTER))
+    ChoiceKind.Search, ChoiceKind.Section -> null
 }
 
 /**
  * The place value [view] (the one on screen, [shown]) shows, as the bar's places name it: a list's
- * or an area's id, a view's, a tool's; [inboxId] is the Inbox list's (its page is the Inbox's).
+ * or an area's id, a view's, a tool's, `filter:<id>`; [inboxId] is the Inbox list's (its page is the Inbox's).
  */
 fun shownPlace(view: Route, inboxId: String?): String? = when (view) {
     Route.Inbox -> "inbox"
@@ -67,15 +72,16 @@ fun shownPlace(view: Route, inboxId: String?): String? = when (view) {
     is Route.View -> view.kind.key
     is Route.List -> if (view.id == inboxId) "inbox" else view.id
     is Route.Area -> view.id
+    is Route.Filter -> FILTER + view.id
     else -> null
 }
 
 /**
  * The place [view] shows as the recent places keep it (the web's `rememberList`: lists with the
- * Inbox, smart views; not a tool or an area), else null.
+ * Inbox, smart views, saved filters; not a tool or an area), else null.
  */
 fun recentPlace(view: Route, inboxId: String?): String? = when (view) {
-    Route.Inbox, Route.Today, Route.Upcoming, is Route.View, is Route.List -> shownPlace(view, inboxId)
+    Route.Inbox, Route.Today, Route.Upcoming, is Route.View, is Route.List, is Route.Filter -> shownPlace(view, inboxId)
     else -> null
 }
 
@@ -137,14 +143,14 @@ fun placeGlyph(choice: BarChoice): ListGlyph = when (choice.kind) {
     ChoiceKind.Section -> ListGlyph.Lucide(LucidePaths.Rows3)
 }
 
-/** A place's mark in the picker, as Browse draws its rows (the smart views' icons grey). */
+/** A place's mark in the picker, as Browse draws its rows (the smart views' and saved filters' icons grey). */
 @Composable
 internal fun PlaceMark(choice: BarChoice, mono: Color?) {
     val c = LocalColors.current
     when (choice.kind) {
         ChoiceKind.Inbox -> ListMark(inbox = true, color = null, mono = mono)
         ChoiceKind.List -> ListMark(false, choice.color, choice.icon, mono = mono)
-        ChoiceKind.View -> GlyphMark(placeGlyph(choice), mono ?: c.mutedForeground)
+        ChoiceKind.View, ChoiceKind.Filter -> GlyphMark(placeGlyph(choice), mono ?: c.mutedForeground)
         else -> GlyphMark(placeGlyph(choice), mono ?: c.foreground)
     }
 }
