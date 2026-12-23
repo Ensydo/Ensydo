@@ -573,15 +573,16 @@ pub fn update(screens: &Screens, host: &mut sync::Host, event: Event, fx: &mut E
                     personal_name,
                 ))
             };
-            host.run_edit(now, fx, move |engine| async move {
+            run_import(host, now, fx, move |engine| async move {
+                let mut made = Made::default();
                 let result = match (engine, plan) {
                     (_, Err(e)) => Err(e.to_string()),
                     (None, _) => Err("the engine isn't open".to_owned()),
                     (Some(engine), Ok(plan)) => {
-                        file::import_file(&engine, plan, now, &bridge).await
+                        file::import_file(&engine, plan, now, &bridge, &mut made).await
                     }
                 };
-                ended(result)
+                ended(made, result)
             });
         }
     }
@@ -874,6 +875,24 @@ async fn fill(
     Ok(())
 }
 
+/// A new task's checklist value: `lines` in their order, the ticked ones done now.
+fn checklist_of(engine: &Engine, lines: &[ChecklistLine]) -> Result<Value, String> {
+    let orders = orders_between(None, None, lines.len()).map_err(|e| e.to_string())?;
+    let stamp = iso_string(ms(engine.shell.wall())).map_err(|e| e.to_string())?;
+    let mut checklist = IndexMap::new();
+    for (line, order) in lines.iter().zip(orders) {
+        let mut c = Obj::new();
+        c.insert("text".into(), json!(line.text));
+        c.insert(
+            "done".into(),
+            if line.done { json!(stamp) } else { Value::Null },
+        );
+        c.insert("order".into(), json!(order));
+        checklist.insert(new_id(&mut ShellRandom(&engine.shell)), c);
+    }
+    Ok(new_checklist(&checklist, &engine.now()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -892,22 +911,4 @@ mod tests {
             })) if e == "disk full"
         ));
     }
-}
-
-/// A new task's checklist value: `lines` in their order, the ticked ones done now.
-fn checklist_of(engine: &Engine, lines: &[ChecklistLine]) -> Result<Value, String> {
-    let orders = orders_between(None, None, lines.len()).map_err(|e| e.to_string())?;
-    let stamp = iso_string(ms(engine.shell.wall())).map_err(|e| e.to_string())?;
-    let mut checklist = IndexMap::new();
-    for (line, order) in lines.iter().zip(orders) {
-        let mut c = Obj::new();
-        c.insert("text".into(), json!(line.text));
-        c.insert(
-            "done".into(),
-            if line.done { json!(stamp) } else { Value::Null },
-        );
-        c.insert("order".into(), json!(order));
-        checklist.insert(new_id(&mut ShellRandom(&engine.shell)), c);
-    }
-    Ok(new_checklist(&checklist, &engine.now()))
 }
