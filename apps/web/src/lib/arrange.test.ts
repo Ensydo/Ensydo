@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatHlc } from '@ensydo/kernel';
+import { compareDue, formatHlc, whenOf } from '@ensydo/kernel';
 import {
   arrange,
   arrangeNotes,
@@ -125,6 +125,40 @@ describe('sortTasks', () => {
       'zebra',
       'cherry',
     ]);
+  });
+  it('orders dates as the kernel does, each task looked at once (kqIAHkga)', () => {
+    const days = ['2026-01-02', '2099-10-14', '2099-10-20'];
+    const times = [null, '09:00', '17:30'];
+    let reads = 0;
+    const many = days.flatMap((a, i) =>
+      [null, ...days].flatMap((b, j) =>
+        times.map((time, k) => {
+          const t = task(`${i}${j}${k}`, {
+            priority: ((i + j + k) % 4) as Task['priority'],
+            start: b ? { date: b, time } : null,
+            deadline: (i + k) % 3 ? { date: a, time: times[j % 3]! } : null,
+          });
+          // What a task holds besides its dates isn't read: it can be long, and it's every task.
+          return Object.defineProperty(t, 'comments', {
+            enumerable: true,
+            get: () => (reads++, []),
+          });
+        }),
+      ),
+    );
+    const order = (dir: 1 | -1) =>
+      [...many].sort((a, b) => {
+        const [x, y] = [whenOf(a), whenOf(b)];
+        if (!x !== !y) return x ? -1 : 1;
+        return dir * (compareDue(x, y) || b.priority - a.priority) || (a.order < b.order ? -1 : 1);
+      });
+    const [asc, desc] = [titles(order(1)), titles(order(-1))];
+    reads = 0;
+    expect(titles(sortTasks(many, 'due', 'asc', lists))).toEqual(asc);
+    expect(titles(sortTasks(many, 'due', 'desc', lists))).toEqual(desc);
+    for (const group of ['due', 'priority', 'tag', 'list'] as const)
+      arrange(many, { group, sort: 'due', dir: 'asc' }, { lists, today });
+    expect(reads).toBe(0);
   });
   it('sorts manually by list first', () => {
     const mixed = [task('x', { listId: 'b', order: 'a' }), task('y', { order: 'z' })];

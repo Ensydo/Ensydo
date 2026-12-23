@@ -7,7 +7,8 @@
   import * as Popover from '#lib/components/ui/popover/index.js';
   import { addDays, nextMonday } from '#lib/dates.js';
   import { m } from '#lib/i18n.js';
-  import { overdueTask, type Task } from '#lib/tasks.js';
+  import { isLate } from '#lib/arrange.js';
+  import type { Task } from '#lib/tasks.js';
   import { menuRow } from '#lib/utils.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
   import DueCalendar from './DueCalendar.svelte';
@@ -19,7 +20,7 @@
   const { nav, model, act, shell } = getWorkspace();
   const today = $derived(nav.today);
   const overdue = $derived(
-    model.dueToday.filter((t: Task) => t.kind === 'task' && overdueTask(t, today)),
+    model.dueToday.filter((t: Task) => t.kind === 'task' && isLate(t, today)),
   );
 
   let open = $state(false);
