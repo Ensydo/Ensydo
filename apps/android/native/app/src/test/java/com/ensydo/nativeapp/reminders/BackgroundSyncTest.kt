@@ -10,11 +10,16 @@ import androidx.work.WorkManager
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.ensydo.nativeapp.core.Session
+import com.ensydo.nativeapp.core.StoreClosed
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicBoolean
+import org.junit.Assert.assertFalse
 import com.ensydo.nativeapp.ui.DevStore
 import com.ensydo.nativeapp.ui.DevSwitches
 import com.ensydo.shared.Alarms
 import com.ensydo.shared.Vault
 import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import javax.crypto.KeyGenerator
 import org.json.JSONArray
 import org.json.JSONObject
@@ -75,6 +80,7 @@ class BackgroundSyncTest {
         BackgroundSync.session = { com.ensydo.nativeapp.core.DeviceKeys(it).session() }
         ReminderActions.live = null
         ReminderActions.appWaiting.set(0)
+        ReminderActions.actionWaiting.set(0)
     }
 
     private fun switch(on: Boolean) {
@@ -185,5 +191,110 @@ class BackgroundSyncTest {
         synced = false
         assertEquals(BackgroundSync.Outcome.Skipped, offMain { BackgroundSync.run(c) { "sync" in asked } })
         assertEquals(listOf("open", "sync", "close"), asked)
+    }
+
+    /** Steps whose sync waits for a note that never comes, on the core's own [ReminderActions.Notes] (its stop included). */
+    private inner class WaitingSteps(private val notes: ReminderActions.Notes, private val syncing: CountDownLatch) : BackgroundSync.Steps {
+        override fun sync(): Boolean {
+            asked += "sync"
+            syncing.countDown()
+            return notes.await(60_000) { null } != null
+        }
+
+        override fun upload() {
+            asked += "upload"
+        }
+
+        override fun alarms(): String? = null.also { asked += "alarms" }
+
+        override fun close() {
+            asked += "close"
+        }
+    }
+
+    /** Starts a run whose sync waits; returns its outcome's holder and thread once the sync waits. */
+    private fun waitingRun(): Pair<Array<BackgroundSync.Outcome?>, Thread> {
+        val syncing = CountDownLatch(1)
+        BackgroundSync.open = { _, _, deadline, stop -> WaitingSteps(ReminderActions.Notes(deadline, stop), syncing).also { asked += "open" } }
+        val out = arrayOfNulls<BackgroundSync.Outcome>(1)
+        val run = thread { out[0] = BackgroundSync.run(c) { false } }
+        assertTrue("the sync waits", syncing.await(5, TimeUnit.SECONDS))
+        return out to run
+    }
+
+    @Test
+    fun theAppOpeningMidPullEndsTheWaitAndLetsTheGateGo() {
+        val (out, run) = waitingRun()
+        assertTrue(ReminderActions.gate.isLocked)
+        // The app's start: it raises appWaiting, then waits for the gate.
+        val started = System.nanoTime()
+        ReminderActions.appWaiting.incrementAndGet()
+        run.join(5_000)
+        assertFalse("the run ended", run.isAlive)
+        assertTrue("well before the sync's minute", System.nanoTime() - started < TimeUnit.SECONDS.toNanos(2))
+        assertEquals(BackgroundSync.Outcome.Skipped, out[0])
+        assertEquals(listOf("open", "sync", "close"), asked)
+        assertFalse("the gate is free for the app", ReminderActions.gate.isLocked)
+    }
+
+    @Test
+    fun aReminderActionWaitingForTheGateEndsTheRunToo() {
+        val (out, run) = waitingRun()
+        ReminderActions.actionWaiting.incrementAndGet()
+        run.join(5_000)
+        assertFalse(run.isAlive)
+        assertEquals(BackgroundSync.Outcome.Skipped, out[0])
+        assertFalse(ReminderActions.gate.isLocked)
+    }
+
+    @Test
+    fun theGateIsHeldUntilTheStoreIsClosed() {
+        // As Driver.closeAndWait: the store closes on the core's thread a moment after close is asked.
+        val storeOpen = AtomicBoolean(false)
+        val closing = CountDownLatch(1)
+        BackgroundSync.open = { _, _, _, _ ->
+            storeOpen.set(true)
+            object : BackgroundSync.Steps {
+                override fun sync() = true
+
+                override fun upload() = Unit
+
+                override fun alarms(): String? = null
+
+                override fun close() {
+                    val closed = StoreClosed()
+                    thread {
+                        Thread.sleep(300)
+                        storeOpen.set(false)
+                        closed.done()
+                    }
+                    closing.countDown()
+                    assertTrue(closed.await(5_000))
+                }
+            }
+        }
+        val openWhenTaken = AtomicBoolean(true)
+        val app = thread {
+            closing.await(5, TimeUnit.SECONDS)
+            // The app's start takes the gate as soon as it's free, and opens the store.
+            ReminderActions.gate.lock()
+            openWhenTaken.set(storeOpen.get())
+            ReminderActions.gate.unlock()
+        }
+        assertEquals(BackgroundSync.Outcome.Synced, offMain { BackgroundSync.run(c) { false } })
+        app.join(5_000)
+        assertFalse("the store was closed before the app took the gate", openWhenTaken.get())
+    }
+
+    @Test
+    fun aStoresCloseIsWaitedForAndTheWaitEnds() {
+        val closed = StoreClosed()
+        // Not closed: the wait ends when its time is up.
+        assertFalse(offMain { closed.await(50) })
+        thread {
+            Thread.sleep(100)
+            closed.done()
+        }
+        assertTrue(offMain { closed.await(5_000) })
     }
 }
