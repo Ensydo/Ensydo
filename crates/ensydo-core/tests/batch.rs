@@ -16,6 +16,7 @@ use ensydo_core::features::batch::{
     DropDay, Event as BatchEvent, ItemKind, Place, Toast, TodayDrop, Undoable,
 };
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
+use ensydo_core::screens::board::ColumnKey;
 use ensydo_core::screens::{Event as ScreensEvent, Language, Screen, ScreenKey};
 use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, ServerOp, StorageOp, SyncOp};
 use ensydo_kernel::encoding::to_base64;
@@ -2561,6 +2562,170 @@ fn drop_on_today_evening_or_a_list_sets_the_evening_today_or_moves_it() {
     ));
     // Another list's group: moved there, as a Move.
     let u = undoable(&w.batch(on("m", TodayDrop::List("l2".into()))));
+    assert!(matches!(u.toast, Toast::Moved { count: 1, .. }));
+    assert_eq!(in_list(&w, "l2").len(), 1);
+    done_well(&undo(&mut w, &u));
+    assert!(in_list(&w, "l2").is_empty());
+}
+
+/// A card let go in another column of a smart view's board (`groupChanges`): the column's
+/// field, with the toast that says it and its Undo.
+// @feature:views.smart-board
+#[test]
+fn drop_in_a_smart_boards_column_sets_the_columns_field() {
+    let mut w = world(
+        &[
+            list("l1"),
+            list("l2"),
+            item(
+                "a",
+                "l1",
+                &json!({ "start": { "date": "2026-12-18", "time": "09:30" }, "tags": ["Work", "home"] }),
+            ),
+            item(
+                "e",
+                "l1",
+                &json!({ "evening": true, "start": { "date": "2026-12-16", "time": null } }),
+            ),
+            item(
+                "late",
+                "l1",
+                &json!({ "deadline": { "date": "2026-12-10", "time": null } }),
+            ),
+            item("n", "l1", &json!({ "kind": "note" })),
+        ],
+        &json!("unset"),
+    );
+    let g = |group: Value| -> ColumnKey {
+        serde_json::from_value(json!({ "kind": "group", "group": group })).unwrap()
+    };
+    let drop = |id: &str, from: ColumnKey, to: ColumnKey| BatchEvent::DropColumn {
+        now: NOON,
+        id: id.into(),
+        from,
+        to,
+    };
+    let day = |date: &str| g(json!({ "kind": "day", "date": date, "days": 1 }));
+    // The shell sends the columns' keys as the board has them: onto tomorrow, keeping its time.
+    let sent: BatchEvent = serde_json::from_value(json!({
+        "event": "dropColumn", "now": NOON, "id": "a",
+        "from": { "kind": "group", "group": { "kind": "day", "date": "2026-12-18", "days": 2 } },
+        "to": { "kind": "group", "group": { "kind": "day", "date": "2026-12-17", "days": 1 } }
+    }))
+    .expect("dropColumn");
+    let u = undoable(&w.batch(sent));
+    assert_eq!(
+        field(&w, "a", "start"),
+        json!({ "date": "2026-12-17", "time": "09:30" })
+    );
+    assert!(matches!(
+        u.toast,
+        Toast::DroppedColumn {
+            day: Some(_),
+            no_date: false,
+            evening: None,
+            ..
+        }
+    ));
+    done_well(&undo(&mut w, &u));
+    assert_eq!(
+        field(&w, "a", "start"),
+        json!({ "date": "2026-12-18", "time": "09:30" })
+    );
+    // No date: its dates go.
+    let none = g(json!({ "kind": "noDate" }));
+    let u = undoable(&w.batch(drop("a", day("2026-12-18"), none.clone())));
+    assert_eq!(field(&w, "a", "start"), json!(null));
+    assert!(matches!(
+        u.toast,
+        Toast::DroppedColumn { no_date: true, .. }
+    ));
+    done_well(&undo(&mut w, &u));
+    // A priority's column sets it.
+    let u = undoable(&w.batch(drop(
+        "a",
+        g(json!({ "kind": "priority", "priority": 0 })),
+        g(json!({ "kind": "priority", "priority": 3 })),
+    )));
+    assert_eq!(field(&w, "a", "priority"), json!(3));
+    assert!(matches!(
+        u.toast,
+        Toast::DroppedColumn { level: Some(3), .. }
+    ));
+    // A tag's swaps its first tag for that one (spelled as it has it); No tag takes the first off.
+    let work = g(json!({ "kind": "tag", "tag": "Work" }));
+    let u = undoable(&w.batch(drop(
+        "a",
+        work.clone(),
+        g(json!({ "kind": "tag", "tag": "HOME" })),
+    )));
+    assert_eq!(field(&w, "a", "tags"), json!(["home"]));
+    assert_eq!(
+        u.toast,
+        Toast::DroppedColumn {
+            evening: None,
+            day: None,
+            no_date: false,
+            level: None,
+            tag: Some("home".into()),
+            untag: None
+        }
+    );
+    done_well(&undo(&mut w, &u));
+    let u = undoable(&w.batch(drop("a", work.clone(), g(json!({ "kind": "noTag" })))));
+    assert_eq!(field(&w, "a", "tags"), json!(["home"]));
+    assert!(matches!(u.toast, Toast::DroppedColumn { untag: Some(ref t), .. } if t == "Work"));
+    done_well(&undo(&mut w, &u));
+    // This Evening: the evening's, on today; out of it, no longer the evening's.
+    let l1 = g(json!({ "kind": "list", "id": "l1" }));
+    let u = undoable(&w.batch(drop("a", l1.clone(), ColumnKey::Evening)));
+    assert_eq!(field(&w, "a", "evening"), json!(true));
+    assert_eq!(
+        field(&w, "a", "start"),
+        json!({ "date": "2026-12-16", "time": "09:30" })
+    );
+    done_well(&undo(&mut w, &u));
+    assert!(undoable_none(&w.batch(drop(
+        "n",
+        l1.clone(),
+        ColumnKey::Evening
+    ))));
+    let u = undoable(&w.batch(drop("e", ColumnKey::Evening, l1.clone())));
+    assert_eq!(field(&w, "e", "evening"), json!(false));
+    assert!(matches!(
+        u.toast,
+        Toast::DroppedColumn {
+            evening: Some(false),
+            ..
+        }
+    ));
+    // Out of Overdue onto a priority: today's too; onto a day only that day.
+    let overdue = g(json!({ "kind": "overdue" }));
+    undoable(&w.batch(drop(
+        "late",
+        overdue.clone(),
+        g(json!({ "kind": "priority", "priority": 2 })),
+    )));
+    assert_eq!(
+        field(&w, "late", "deadline"),
+        json!({ "date": "2026-12-16", "time": null })
+    );
+    assert_eq!(field(&w, "late", "priority"), json!(2));
+    // Pinned and Overdue take no drop, nor its own column; a note takes no date.
+    assert!(undoable_none(&w.batch(drop("a", l1.clone(), overdue))));
+    assert!(undoable_none(&w.batch(drop(
+        "a",
+        l1.clone(),
+        g(json!({ "kind": "pinned" }))
+    ))));
+    assert!(undoable_none(&w.batch(drop("a", l1.clone(), l1.clone()))));
+    assert!(undoable_none(&w.batch(drop(
+        "n",
+        none.clone(),
+        day("2026-12-17")
+    ))));
+    // Another list's column: moved there, as a Move.
+    let u = undoable(&w.batch(drop("a", l1, g(json!({ "kind": "list", "id": "l2" })))));
     assert!(matches!(u.toast, Toast::Moved { count: 1, .. }));
     assert_eq!(in_list(&w, "l2").len(), 1);
     done_well(&undo(&mut w, &u));

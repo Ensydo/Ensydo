@@ -378,7 +378,8 @@
         }
       ],
       "count": 2,
-      "listName": "Work"
+      "listName": "Work",
+      "drops": true
     },
     {
       "key": {
@@ -440,7 +441,8 @@
         }
       ],
       "count": 1,
-      "listName": "Home"
+      "listName": "Home",
+      "drops": true
     },
     {
       "key": {
@@ -497,7 +499,8 @@
           }
         }
       ],
-      "count": 1
+      "count": 1,
+      "drops": true
     }
   ],
   "doneCount": 0,
