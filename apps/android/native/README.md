@@ -80,7 +80,12 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
   reminders fire (`reminder` `upload`: times and tokens, as the web's `uploadReminders`), so
   Settings › Notifications' "Email me when a reminder is due" (`ReminderEmails.kt`, `ReminderEmailsModel.kt`, the core's
   `reminderEmails` and `setReminderEmails`) follows changes made on the phone (a1jkqT0O). Not
-  yet: the Capacitor app's richer body lines (due label, routine progress).
+  yet: the Capacitor app's richer body lines (due label, routine progress). Behind the developer
+  switch "Sync in the background" (`BackgroundSync`, a1jkqT0O step 1), a unique periodic job
+  (`SyncWork`: 15 min, a network required, exponential backoff) syncs an account while the app
+  is closed with a core of its own (the app's own core when it's open; the app's start cuts it
+  short), uploads the schedule and keeps and arms the alarms the pull changed; nothing for a local
+  profile.
 - Upcoming (`screens/upcoming/`): the core's Upcoming, read by windows as a list is, its groups
   (pinned, overdue, each day of the week ahead, later, no date) with the list's headings and rows.
   With the new bottom bar (developer switch `BarTrial`) it's `UpcomingPlace`: a switch in its header,

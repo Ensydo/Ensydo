@@ -22,6 +22,7 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ensydo.nativeapp.reminders.NotifyExplain
+import com.ensydo.nativeapp.reminders.SyncWork
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.routines.RoutineEditing
 import com.ensydo.nativeapp.screens.routines.RoutineGiven
@@ -33,6 +34,7 @@ import com.ensydo.nativeapp.ui.Appearance
 import com.ensydo.nativeapp.ui.AppearanceStore
 import com.ensydo.nativeapp.ui.DevState
 import com.ensydo.nativeapp.ui.DevStore
+import com.ensydo.nativeapp.ui.DevSwitches
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.LocalDev
 import com.ensydo.nativeapp.ui.dates.LocalMakeRoutine
@@ -40,7 +42,9 @@ import com.ensydo.nativeapp.ui.isDark
 import com.ensydo.nativeapp.ui.isUndoKey
 import com.ensydo.nativeapp.core.ColdStart
 import com.ensydo.nativeapp.core.StartMarks
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     // @feature:attachments.camera-scan
@@ -81,6 +85,13 @@ class MainActivity : ComponentActivity() {
             val loaded = appearance.state.collectAsState().value
             val dev = developer.state.collectAsState().value
             if (loaded != null && dev != null) SideEffect { lookApplied = true }
+            // Sync in the background (a1jkqT0O, step 1): the job is set while the switch is on, taken away when it's off.
+            val backgroundSync = dev?.isOn(DevSwitches.BackgroundSync)
+            LaunchedEffect(backgroundSync) {
+                val on = backgroundSync ?: return@LaunchedEffect
+                val app = applicationContext
+                withContext(Dispatchers.IO) { if (on) SyncWork.schedule(app) else SyncWork.cancel(app) }
+            }
             val look = loaded ?: Appearance()
             // The system bars' icons follow the picked theme, not only the system's night mode.
             val dark = isDark(look.theme)
