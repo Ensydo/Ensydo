@@ -56,6 +56,7 @@ class CardKeysTest {
         entry("pin"), entry("tags"), entry("assign"), entry("checklist", enabled = false), entry("comment"),
         entry("attach", sub = listOf(entry("attach-photo"), entry("attach-files"))), entry("copy-link"), entry("to-task"),
         entry("follow"), entry("delete"),
+        entry("subtask"), entry("drawing", enabled = false), entry("activity"),
     )
 
     // @feature:keys.task-menu-keys
@@ -67,6 +68,9 @@ class CardKeysTest {
         assertEquals("copy-link", cardEntryFor("link", menu)?.id)
         assertEquals("to-task", cardEntryFor("convert", menu)?.id)
         assertEquals("delete", cardEntryFor("delete", menu)?.id)
+        assertEquals("subtask", cardEntryFor("subtask", menu)?.id)
+        assertEquals("activity", cardEntryFor("activity", menu)?.id)
+        assertEquals("drawing", cardEntryFor("draw", listOf(entry("drawing")))?.id)
         // Greyed out, or not on this card: nothing.
         assertNull(cardEntryFor("checklist", menu))
         assertNull(cardEntryFor("draw", menu))
@@ -85,11 +89,11 @@ class CardKeysTest {
                 CardKeyPick(keyed, if (keyed.value == null) emptyList() else menu, { pages += it }, quick, { days += it.kind }) { it.onClick() }
             }
         }
-        for (k in listOf("pin", "follow", "when", "deadline", "evening", "draw")) {
+        for (k in listOf("pin", "follow", "subtask", "activity", "when", "deadline", "evening", "draw")) {
             compose.runOnIdle { assertTrue(keys.tryEmit(k)) }
             compose.waitForIdle()
         }
-        assertEquals(listOf("pin", "follow"), picked)
+        assertEquals(listOf("pin", "follow", "subtask", "activity"), picked)
         assertEquals(listOf(WhenPage.Main, WhenPage.Deadline), pages)
         assertEquals(listOf("evening"), days)
     }

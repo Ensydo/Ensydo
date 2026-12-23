@@ -37,11 +37,11 @@ enum class KeyAct(val menu: String? = null) {
     // The open task (keys.complete-date-priority): its commands (the core's), Move to
     Complete, WontDo, Today, Tomorrow, Duplicate, Priority0, Priority1, Priority2, Priority3, Move,
 
-    // The open task's menu (keys.task-menu-keys): its entry, as if picked. (A subtask, a drawing
-    // and the activity aren't in this app's card: A, Shift+U and Shift+A aren't here.)
-    Checklist("checklist"), Tag("tag"), Comment("comment"), Attach("attach"), Evening("evening"),
-    When("when"), Deadline("deadline"), Assignee("assignee"), Pin("pin"), Link("link"),
-    Follow("follow"), Convert("convert"), Delete("delete"),
+    // The open task's menu (keys.task-menu-keys): its entry, as if picked. (A drawing's is greyed
+    // out until this app can draw, Dm6amjU1: Shift+U does nothing yet, and the overview leaves it out.)
+    Subtask("subtask"), Checklist("checklist"), Tag("tag"), Comment("comment"), Attach("attach"),
+    Draw("draw"), Evening("evening"), When("when"), Deadline("deadline"), Assignee("assignee"),
+    Pin("pin"), Link("link"), Follow("follow"), Activity("activity"), Convert("convert"), Delete("delete"),
 }
 
 /** Where a key does it: what's on screen. Looked up in this order; the first that applies wins. */
@@ -136,10 +136,12 @@ object KeyMap {
         typed('3', KeyAct.Priority3, KeyWhere.TaskOpen),
         typed('m', KeyAct.Move),
         // @feature:keys.task-menu-keys
+        typed('a', KeyAct.Subtask, KeyWhere.TaskOpen),
         typed('x', KeyAct.Checklist, KeyWhere.TaskOpen),
         typed('#', KeyAct.Tag, KeyWhere.TaskOpen),
         typed('r', KeyAct.Comment, KeyWhere.TaskOpen),
         typed('u', KeyAct.Attach, KeyWhere.TaskOpen),
+        typed('U', KeyAct.Draw, KeyWhere.TaskOpen),
         typed('e', KeyAct.Evening, KeyWhere.TaskOpen),
         typed('w', KeyAct.When, KeyWhere.TaskOpen),
         typed('W', KeyAct.Deadline, KeyWhere.TaskOpen),
@@ -147,6 +149,7 @@ object KeyMap {
         typed('p', KeyAct.Pin, KeyWhere.TaskOpen),
         typed('L', KeyAct.Link, KeyWhere.TaskOpen),
         typed('F', KeyAct.Follow, KeyWhere.TaskOpen),
+        typed('A', KeyAct.Activity, KeyWhere.TaskOpen),
         typed('N', KeyAct.Convert, KeyWhere.TaskOpen),
         // (Only Delete deletes: Backspace was too easy to press by accident.)
         code(KeyEvent.KEYCODE_FORWARD_DEL, KeyAct.Delete, KeyWhere.TaskOpen),
@@ -198,6 +201,7 @@ object KeyMap {
         KeyGroup(
             R.string.shortcuts_task_menu,
             listOf(
+                KeyRow(R.string.add_subtask, listOf("A")),
                 KeyRow(R.string.checklist_on, listOf("X")),
                 KeyRow(R.string.add_tag, listOf("#")),
                 KeyRow(R.string.comment_add, listOf("R")),
@@ -210,6 +214,7 @@ object KeyMap {
                 KeyRow(R.string.duplicate, listOf("D")),
                 KeyRow(R.string.wontdo_action, listOf("Shift", "C")),
                 KeyRow(R.string.follow_task, listOf("Shift", "F")),
+                KeyRow(R.string.history_tab, listOf("Shift", "A")),
                 KeyRow(R.string.convert_to_note, listOf("Shift", "N")),
                 KeyRow(R.string.delete_task, listOf(DEL)),
             ),
