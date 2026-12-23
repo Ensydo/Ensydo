@@ -41,9 +41,8 @@ import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.LocalColors
-import com.ensydo.nativeapp.ui.OutlineAction
+import com.ensydo.nativeapp.ui.QuietAction
 import com.ensydo.nativeapp.ui.PrimaryButton
-import com.ensydo.nativeapp.ui.Rule
 import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.TextAction
@@ -81,7 +80,7 @@ internal fun DeleteAccountGroup(onStart: () -> Unit, modifier: Modifier = Modifi
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Txt(stringResource(R.string.delete_account_desc), Type.meta, c.mutedForeground, Modifier.weight(1f), maxLines = 3)
-            OutlineAction(stringResource(R.string.local_delete_go), "delete-account-start", destructive = true, onClick = onStart)
+            QuietAction(stringResource(R.string.local_delete_go), "delete-account-start", destructive = true, onClick = onStart)
         }
     }
 }
@@ -150,8 +149,7 @@ internal fun ColumnScope.DeleteAccountBody(
         val lists = model?.lists.orEmpty()
         if (lists.isNotEmpty()) {
             Column(Modifier.padding(vertical = 8.dp)) {
-                lists.forEachIndexed { i, l ->
-                    if (i > 0) Rule()
+                lists.forEach { l ->
                     HandoverPick(l, enabled = !busy, onPick = { to -> onPick(l.id, to) })
                 }
             }
@@ -218,7 +216,7 @@ private fun HandoverPick(row: HandoverRow, enabled: Boolean, onPick: (to: String
             )
         }
         Box {
-            OutlineAction(label, "delete-account-pick", enabled = enabled) { open = true }
+            QuietAction(label, "delete-account-pick", enabled = enabled) { open = true }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = RoundedCornerShape(Radii.radiusXl), containerColor = c.popover) {
                 row.heirs.forEach { h ->
                     DropdownMenuItem(

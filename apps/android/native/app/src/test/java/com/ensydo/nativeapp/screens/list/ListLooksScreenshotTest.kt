@@ -10,6 +10,7 @@ import androidx.compose.ui.Modifier
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.DevState
+import com.ensydo.nativeapp.ui.DevSwitches
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LocalDev
@@ -48,7 +49,7 @@ class ListLooksScreenshotTest {
         }
 
     private fun all(theme: String) {
-        for (switch in listOf("list-header", "list-groups")) for (look in listOf("A", "B", "C")) capture(switch, look, theme)
+        for (switch in listOf(DevSwitches.ListHeader, DevSwitches.ListGroups)) for (look in switch.options) capture(switch.name, look, theme)
     }
 
     // @feature:sections.manage

@@ -144,17 +144,39 @@ private val DARK_INK = LightColors.foreground
  * (priorities), never a hand-copied value.
  */
 @Immutable
-class EnsydoColors(val dark: Boolean, private val page: String? = null, private val ground: Color? = null) {
+class EnsydoColors(val dark: Boolean, private val page: String? = null, private val ground: Color? = null, private val under: Under? = null) {
     private val t = pageTokens(dark, page)
+
+    /** What items with a surface of their own lie on: they are a step lighter than it, white on grey in the light and a lighter grey in the dark (docs/design.md). */
+    enum class Under { Page, Sheet }
+
+    /** These colours on a page of [item]s: in the light it's grey, so white items show without an outline. */
+    val greyPage by lazy(LazyThreadSafetyMode.NONE) { EnsydoColors(dark, page, ground = if (dark) t.background else t.cardsColumn, under = Under.Page) }
+
+    /** The same for a sheet of [item]s. */
+    val greySheet by lazy(LazyThreadSafetyMode.NONE) { EnsydoColors(dark, page, ground = if (dark) t.popover else t.cardsColumn, under = Under.Sheet) }
+
+    /** These colours on the plain page or sheet. */
+    val plain by lazy(LazyThreadSafetyMode.NONE) { if (under == null) this else EnsydoColors(dark, page) }
+
+    /** Whether this is [greyPage] or [greySheet]. */
+    val onGrey get() = under != null
+
+    /** An item's surface on [greyPage] or [greySheet]; on a plain sheet the quiet fill. */
+    val item = when (under) {
+        null -> t.fillQuiet
+        Under.Page -> t.cardsCard
+        Under.Sheet -> if (dark) Ok.mix(t.foreground, t.popover, 0.07f) else t.cardsCard
+    }
 
     /** These colours on the tinted surface [fill] (ListGroups): the quiet and coloured texts as much stronger as they need to read there. */
     fun onTint(fill: Color) = EnsydoColors(dark, page, ground = fill)
 
     private fun quiet(ink: Color) = if (ground == null) ink else Ok.mix(t.foreground, ink, TINT_QUIET).readOn(ground, t.foreground)
 
-    val background = t.background
+    val background = if (under == Under.Page && !dark) t.cardsColumn else t.background
     val foreground = t.foreground
-    val popover = t.popover
+    val popover = if (under == Under.Sheet && !dark) t.cardsColumn else t.popover
     val taskCard = t.card
     /** A board's cards and columns with View options › Cards (`--cards-card`, `--cards-column`). */
     val cardsCard = t.cardsCard
@@ -210,7 +232,7 @@ class EnsydoColors(val dark: Boolean, private val page: String? = null, private 
 
     // Native-only: the phone's nav pill and header pill have no CSS token with the default look
     // (islands are a data-islands variant), so they are composed from the generated colours.
-    val island = if (dark) Ok.mix(foreground, popover, 0.03f) else background
+    val island = if (dark) Ok.mix(foreground, popover, 0.03f) else t.background
     val islandEdge = if (dark) Ok.mix(Color.White, island, 0.07f) else foreground.copy(alpha = 0.06f)
     val ppLine = foreground.copy(alpha = 0.06f)
 

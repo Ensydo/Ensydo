@@ -32,8 +32,7 @@ import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.LanguageChoice
 import com.ensydo.nativeapp.ui.LocalColors
-import com.ensydo.nativeapp.ui.OutlineAction
-import com.ensydo.nativeapp.ui.Rule
+import com.ensydo.nativeapp.ui.QuietAction
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
@@ -74,7 +73,6 @@ internal fun LazyListScope.general(
                 ) { onLanguage(it) }
             }
             if (synced != null) {
-                if (language != null) Rule()
                 Formats(synced, onSync)
             }
         }
@@ -109,7 +107,6 @@ private fun ColumnScope.Formats(synced: SettingsModel, onSync: (String, Any) -> 
             }
         },
     ) { onSync("timeFormat", it) }
-    Rule()
     // @feature:settings.formats
     SelectRow(
         stringResource(R.string.settings_date_format),
@@ -118,7 +115,6 @@ private fun ColumnScope.Formats(synced: SettingsModel, onSync: (String, Any) -> 
         "settings-date-format",
         label = { k -> DATE_FORMATS.firstOrNull { it.first == k }?.second ?: auto },
     ) { onSync("dateFormat", it) }
-    Rule()
     // @feature:settings.formats
     SelectRow(
         stringResource(R.string.settings_week_start),
@@ -163,7 +159,7 @@ internal fun LazyListScope.data(onDelete: () -> Unit) {
             ) {
                 Txt(stringResource(R.string.local_delete_row), Type.row, c.foreground, Modifier.weight(1f), maxLines = 2)
                 // @feature:settings.local-delete
-                OutlineAction(stringResource(R.string.local_delete_go), "settings-local-delete-button", destructive = true) { asking = true }
+                QuietAction(stringResource(R.string.local_delete_go), "settings-local-delete-button", destructive = true) { asking = true }
             }
         }
         if (asking) {

@@ -22,8 +22,7 @@ import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
-import com.ensydo.nativeapp.ui.OutlineAction
-import com.ensydo.nativeapp.ui.Rule
+import com.ensydo.nativeapp.ui.QuietAction
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.BellRing
@@ -43,21 +42,15 @@ internal fun LazyListScope.deviceHealth(device: DeviceNotify, onFix: (HealthFix)
         // @feature:reminders.device-health
         Group(stringResource(R.string.native_check), modifier = Modifier.padding(top = 24.dp).testTag("native-health")) {
             Check(h.notifications, R.string.native_check_notifications, R.string.native_check_notifications_off, "health-notifications") { onFix(HealthFix.Notifications) }
-            Rule()
             Check(h.exactAlarms, R.string.native_check_exact, R.string.native_check_exact_off, "health-exact") { onFix(HealthFix.ExactAlarms) }
-            Rule()
             Check(h.unrestricted, R.string.native_check_battery, R.string.native_check_battery_off, "health-battery") { onFix(HealthFix.Battery) }
             if (h.keptIfUnused != null) {
-                Rule()
                 Check(h.keptIfUnused, R.string.native_check_unused, R.string.native_check_unused_off, "health-unused") { onFix(HealthFix.Unused) }
             }
             if (h.restricted) {
-                Rule()
                 Check(false, R.string.native_check_restricted, R.string.native_check_restricted, "health-restricted") { onFix(HealthFix.Battery) }
             }
-            Rule()
             Txt(nextLine(h), Type.meta, LocalColors.current.mutedForeground, Modifier.padding(horizontal = 16.dp, vertical = 10.dp).testTag("health-next"), maxLines = 3)
-            Rule()
             TestLater(device.testSent, onTestLater)
         }
     }
@@ -84,7 +77,7 @@ private fun Check(ok: Boolean, okText: Int, offText: Int, tag: String, onFix: ()
     ) {
         Ico(if (ok) LucidePaths.Check else LucidePaths.TriangleAlert, if (ok) c.success else c.warning, 16.dp)
         Txt(stringResource(if (ok) okText else offText), Type.row, c.foreground, Modifier.weight(1f), maxLines = Int.MAX_VALUE)
-        if (!ok) OutlineAction(stringResource(R.string.native_check_fix), "$tag-fix", onClick = onFix)
+        if (!ok) QuietAction(stringResource(R.string.native_check_fix), "$tag-fix", onClick = onFix)
     }
 }
 

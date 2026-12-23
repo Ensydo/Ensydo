@@ -53,9 +53,8 @@ import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
-import com.ensydo.nativeapp.ui.OutlineAction
+import com.ensydo.nativeapp.ui.QuietAction
 import com.ensydo.nativeapp.ui.PrimaryButton
-import com.ensydo.nativeapp.ui.Rule
 import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.Txt
@@ -200,8 +199,7 @@ private fun AgentsGroup(state: AccessState, actions: AccessActions, onAsk: (Name
             if (agents.isEmpty()) {
                 Txt(stringResource(R.string.agents_none), Type.row, c.mutedForeground, Modifier.padding(horizontal = 16.dp, vertical = 12.dp).testTag("agents-none"))
             }
-            agents.forEachIndexed { i, a ->
-                if (i > 0) Rule()
+            agents.forEach { a ->
                 val name = a.name.ifEmpty { stringResource(R.string.agents_unnamed) }
                 Column(Modifier.fillMaxWidth().testTag("agent").padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -224,19 +222,18 @@ private fun AgentsGroup(state: AccessState, actions: AccessActions, onAsk: (Name
                         }
                     }
                     FlowRow(Modifier.padding(start = 48.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlineAction(stringResource(R.string.agents_connect), "agent-connect", enabled = !state.busy) { actions.connect(a.id) }
-                        OutlineAction(stringResource(R.string.agents_keys), "agent-keys", enabled = !state.busy) { actions.toggleKeys(a.id) }
-                        OutlineAction(stringResource(R.string.agents_rename), "agent-rename", enabled = !state.busy) { onAsk(NameAsk.Rename(a.id, a.name)) }
+                        QuietAction(stringResource(R.string.agents_connect), "agent-connect", enabled = !state.busy) { actions.connect(a.id) }
+                        QuietAction(stringResource(R.string.agents_keys), "agent-keys", enabled = !state.busy) { actions.toggleKeys(a.id) }
+                        QuietAction(stringResource(R.string.agents_rename), "agent-rename", enabled = !state.busy) { onAsk(NameAsk.Rename(a.id, a.name)) }
                         if (a.sessions.size > 1) {
-                            OutlineAction(stringResource(R.string.agents_sign_out_all), "agent-sign-out-all", enabled = !state.busy) { actions.signOut(a.id, null) }
+                            QuietAction(stringResource(R.string.agents_sign_out_all), "agent-sign-out-all", enabled = !state.busy) { actions.signOut(a.id, null) }
                         }
-                        OutlineAction(stringResource(R.string.agents_remove), "agent-remove", enabled = !state.busy, destructive = true) {
+                        QuietAction(stringResource(R.string.agents_remove), "agent-remove", enabled = !state.busy, destructive = true) {
                             onRemove(Confirm.Remove(a.id, name))
                         }
                     }
                 }
             }
-            Rule()
             ActionRow(stringResource(R.string.agents_add), "agent-add", enabled = !state.busy) { onAsk(NameAsk.Agent) }
         }
     }
@@ -252,7 +249,7 @@ private fun PairingGroup(pairing: Pairing, onCancel: () -> Unit) {
             Secret(pairing.command, "agent-command")
             Txt(stringResource(R.string.agents_code_hint), Type.xs, c.mutedForeground, maxLines = 5)
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                OutlineAction(stringResource(R.string.action_cancel), "agent-code-cancel", onClick = onCancel)
+                QuietAction(stringResource(R.string.action_cancel), "agent-code-cancel", onClick = onCancel)
             }
         }
     }
@@ -281,8 +278,7 @@ private fun KeysGroup(part: AccessPart, state: AccessState, agentName: String?, 
                 Txt(stringResource(none), Type.row, c.mutedForeground, Modifier.padding(horizontal = 16.dp, vertical = 12.dp).testTag("$prefix-none"))
             }
             val unnamed = stringResource(if (agentName == null) R.string.api_keys_unnamed else R.string.agent_keys_unnamed)
-            keys.forEachIndexed { i, k ->
-                if (i > 0) Rule()
+            keys.forEach { k ->
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("api-key").padding(horizontal = 16.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -298,12 +294,11 @@ private fun KeysGroup(part: AccessPart, state: AccessState, agentName: String?, 
                         }
                         Txt(used, Type.xs, c.mutedForeground, maxLines = 2)
                     }
-                    OutlineAction(stringResource(R.string.api_keys_revoke), "api-key-revoke", enabled = !state.busy, destructive = true) {
+                    QuietAction(stringResource(R.string.api_keys_revoke), "api-key-revoke", enabled = !state.busy, destructive = true) {
                         onRevoke(k.copy(name = k.name ?: unnamed))
                     }
                 }
             }
-            Rule()
             val add = if (agentName == null) R.string.api_keys_add else R.string.agent_keys_add
             ActionRow(stringResource(add), "$prefix-add", enabled = !state.busy, onClick = onAdd)
         }
@@ -452,7 +447,7 @@ private fun Secret(text: String, tag: String, sensitive: Boolean = true) {
                 maxLines = 6,
             )
         }
-        OutlineAction(stringResource(if (copied) R.string.action_copied else R.string.action_copy), "$tag-copy") {
+        QuietAction(stringResource(if (copied) R.string.action_copied else R.string.action_copy), "$tag-copy") {
             val clip = ClipData.newPlainText("", text).apply {
                 if (sensitive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     description.extras = PersistableBundle().apply { putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true) }

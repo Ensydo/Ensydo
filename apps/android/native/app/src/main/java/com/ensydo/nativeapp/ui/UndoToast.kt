@@ -81,6 +81,9 @@ fun undoText(t: UndoToast): String? {
         // A list's Export that failed (the core's or the file's), the web's warning.
         "exportFailed" -> stringResource(R.string.export_failed)
         "startHidden" -> stringResource(R.string.start_hidden)
+        // English only, as Developer is.
+        "devShown" -> "Developer is on: it's the last row in Settings"
+        "devHidden" -> "Developer is hidden"
         "startDone" -> stringResource(R.string.start_all_done)
         "calendarRemoved" -> stringResource(R.string.calendars_removed)
         // @feature:views.url-links

@@ -31,13 +31,13 @@ import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.LanguageChoice
 import com.ensydo.nativeapp.ui.SearchField
 import com.ensydo.nativeapp.ui.ThemeChoice
+import com.ensydo.nativeapp.ui.GreyPage
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
-import com.ensydo.nativeapp.ui.Rule
 import com.ensydo.nativeapp.ui.TitleAndValue
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
@@ -160,13 +160,13 @@ fun SettingsHome(
     }
     val found by rememberCoreScreen(screens, key, "settingsSearch", SettingsHits::parse)
     val head = PageHead(stringResource(R.string.settings_title), LucidePaths.Settings, c.foreground)
-    Page(head, ui, rememberLazyListState(), Modifier.testTag(Route.Settings.tag)) {
+    GreyPage { Page(head, ui, rememberLazyListState(), Modifier.testTag(Route.Settings.tag)) {
         item(key = "search", contentType = "search") {
             // @feature:settings.sections-nav
             SearchField(query, { query = it }, stringResource(R.string.settings_search), "settings-search", Modifier.padding(start = 8.dp, end = 8.dp, bottom = 16.dp))
         }
         if (query.isNotBlank()) results(query, found, onOpen) else sectionList(sections, values, developer, onOpen)
-    }
+    } }
 }
 
 /** The sections, the profile's card first, then each group's under its name. */
@@ -176,12 +176,9 @@ private fun LazyListScope.sectionList(sections: List<SettingsSection>, values: M
         item(key = "group-${group ?: "top"}", contentType = "group") {
             val title = group?.let { g -> groupLabel(g)?.let { stringResource(it) } }
             Group(title, modifier = Modifier.padding(bottom = 24.dp).testTag("settings-group-${group ?: "top"}")) {
-                var first = true
                 for (s in sections) {
                     if (s.group != group) continue
                     val look = sectionLook(s.id) ?: continue
-                    if (!first) Rule()
-                    first = false
                     // @feature:settings.sections-nav
                     SectionRow(look.icon, stringResource(look.label), values[s.id], "settings-section-${s.id}") { onOpen(s.id) }
                 }
@@ -217,7 +214,6 @@ private fun LazyListScope.results(query: String, found: SettingsHits?, onOpen: (
         } else {
             Group(null, modifier = Modifier.padding(bottom = 24.dp).testTag("settings-results")) {
                 hits.forEachIndexed { i, hit ->
-                    if (i > 0) Rule()
                     val look = sectionLook(hit.page)
                     val where = if (hit.setting) look?.let { stringResource(it.label) } else null
                     // @feature:settings.sections-nav

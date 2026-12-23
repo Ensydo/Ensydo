@@ -77,7 +77,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import com.ensydo.nativeapp.screens.list.partTone
 import com.ensydo.nativeapp.ui.Grounded
 import com.ensydo.nativeapp.ui.GroupHead
-import com.ensydo.nativeapp.ui.LocalGroupLook
+import com.ensydo.nativeapp.ui.GroupedPage
 import com.ensydo.nativeapp.ui.PageGroups
 import com.ensydo.nativeapp.ui.RowRoom
 import com.ensydo.nativeapp.ui.groupGlide
@@ -250,7 +250,7 @@ fun ViewPageContent(
         }.collect { range -> if (range != null) onWindow(range.first, range.last + 1) }
     }
 
-    CompositionLocalProvider(LocalGroupLook provides groups?.look) { Page(
+    GroupedPage(groups) { Page(
         head,
         ui,
         listState,

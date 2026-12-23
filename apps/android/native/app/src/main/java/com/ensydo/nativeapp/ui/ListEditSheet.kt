@@ -10,9 +10,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -130,13 +130,13 @@ fun ListEditBody(
             )
         }
         if (creating && !area) {
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).segmentTrack()) {
                 val kinds = listOf(false to R.string.layout_list, true to R.string.layout_board)
                 kinds.forEachIndexed { i, (isBoard, label) ->
                     SegmentedButton(
                         selected = board == isBoard,
                         onClick = { board = isBoard },
-                        shape = SegmentedButtonDefaults.itemShape(i, kinds.size),
+                        shape = CircleShape,
                         modifier = Modifier.testTag(if (isBoard) "list-kind-board" else "list-kind-list"),
                         colors = segmentColors(),
                     ) { Text(stringResource(label)) }
