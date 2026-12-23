@@ -87,7 +87,7 @@ fun QuickEdit(drop: ListDrop, screens: ScreenSource, modifier: Modifier = Modifi
         val bottom = with(density) { drop.barTop?.let { (constraints.maxHeight - it).toDp() + 12.dp } } ?: 112.dp
         AnimatedVisibility(
             visible = shown,
-            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottom),
+            modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottom).shadowRoom(),
             enter = fadeIn(motion.tween(EnsydoTokens.duration.fade, easing = Ease.Out)),
             exit = fadeOut(motion.tween(EnsydoTokens.duration.fade, easing = Ease.Out)),
         ) {
@@ -104,6 +104,7 @@ fun QuickEdit(drop: ListDrop, screens: ScreenSource, modifier: Modifier = Modifi
                 maxWidth = maxWidth - 32.dp,
                 place = { id, r -> if (id == null) quick.bounds = r else quick.options[id] = r },
                 forget = { id -> quick.options.remove(id) },
+                modifier = Modifier.padding(SHADOW_ROOM),
             )
         }
     }
@@ -125,6 +126,7 @@ internal fun QuickEditSurface(
     place: (id: String?, r: androidx.compose.ui.geometry.Rect) -> Unit = { _, _ -> },
     /** An option [id] left the screen: its place is no longer where it was. */
     forget: (id: String) -> Unit = {},
+    modifier: Modifier = Modifier,
 ) {
     val c = LocalColors.current
     val motion = LocalMotion.current
@@ -137,7 +139,7 @@ internal fun QuickEditSurface(
     )
     val label = stringResource(R.string.quick_edit)
     Box(
-        Modifier
+        modifier
             .onGloballyPositioned { place(null, it.boundsInRoot()) }
             .drawShadowBehind(c, radius)
             .background(fill, RoundedCornerShape(radius))
