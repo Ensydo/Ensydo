@@ -39,7 +39,7 @@ object Push {
     private const val FCM_TOKEN = "fcmToken"
     private const val LAST_WAKE = "lastWake"
 
-    /** When the distributor was last asked for an endpoint ([register]). */
+    /** When the distributor was last asked for an endpoint ([register]) or refused it ([upFailed]). */
     private const val UP_TRIED = "upTried"
 
     /** A refused registration is asked again by itself at most this often. */
@@ -201,7 +201,8 @@ object Push {
     }
 
     fun upFailed(c: Context, reason: String) {
-        prefs(c).edit().remove(UP_ENDPOINT).putString(UP_ERROR, reason).apply()
+        // The hour [register] waits counts from the refusal, not from the ask (maybe days ago).
+        prefs(c).edit().remove(UP_ENDPOINT).putString(UP_ERROR, reason).putLong(UP_TRIED, clock()).apply()
         changed(c)
     }
 
