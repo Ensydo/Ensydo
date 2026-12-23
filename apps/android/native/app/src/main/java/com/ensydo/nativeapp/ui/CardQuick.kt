@@ -12,7 +12,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.CardChecklist
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.ui.dates.WhenModel
+import com.ensydo.nativeapp.ui.dates.WhenPage
+import com.ensydo.nativeapp.ui.lucide.CalendarDays
 import com.ensydo.nativeapp.ui.lucide.Flag
+import com.ensydo.nativeapp.ui.lucide.Hourglass
 import com.ensydo.nativeapp.ui.lucide.ListChecks
 import com.ensydo.nativeapp.ui.lucide.Paperclip
 import com.ensydo.nativeapp.ui.lucide.Tag
@@ -95,17 +99,24 @@ fun cardQuick(
 
 /**
  * The card's ⋯ entries for its band's own buttons not chosen for the band (Settings ›
- * Appearance): the checklist's switch and Attach.
+ * Appearance): When and Deadline open the date picker on their page (the web's ⋯ When and
+ * Deadline, `openFooterDate`), then the checklist's switch and Attach.
  */
 // @feature:tasks.detail-actions
 @Composable
 fun cardMoreDetail(
     shown: List<String>,
+    /** The task's dates; null: none to set here. */
+    dates: WhenModel?,
+    onWhen: (WhenPage) -> Unit,
     checklist: CardChecklist,
     onChecklist: (on: Boolean) -> Unit,
     /** Attaching; null: not here. */
     attach: CardAttachOpen?,
 ): List<CardMenuEntry> = buildList {
+    if (dates != null && "due" !in shown) add(CardMenuEntry("when", stringResource(R.string.`when`), LucidePaths.CalendarDays) { onWhen(WhenPage.Main) })
+    // @feature:tasks.deadline
+    if (dates != null && "deadline" !in shown) add(CardMenuEntry("deadline", stringResource(R.string.deadline), LucidePaths.Hourglass) { onWhen(WhenPage.Deadline) })
     if (checklist.allowed && "checklist" !in shown) {
         add(CardMenuEntry("checklist", stringResource(if (checklist.on) R.string.checklist_off else R.string.checklist_on), LucidePaths.ListChecks) { onChecklist(!checklist.on) })
     }
