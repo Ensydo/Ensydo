@@ -16,6 +16,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.notes.inSight
+import androidx.compose.ui.test.hasTestTag
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
@@ -80,7 +82,7 @@ class RoutinesViewsComposeTest : NotesComposeTest() {
         }
         rule.onNodeWithTag("routine-check").performClick()
         rule.onNodeWithTag("routine-check").performTouchInput { longClick() }
-        rule.onAllNodesWithTag("routine-day")[0].performClick()
+        rule.onAllNodes(hasTestTag("routine-day") and inSight)[0].performClick()
         rule.onNodeWithTag("routine-card").performClick()
         assertEquals(listOf("ring", "hold", "day " + r.week[0].date, "open"), sent)
     }
