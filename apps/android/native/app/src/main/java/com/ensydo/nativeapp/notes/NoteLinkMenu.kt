@@ -164,7 +164,7 @@ private fun EditForm(text: String, href: String, onCancel: () -> Unit, onSave: (
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Spacing.spacing, androidx.compose.ui.Alignment.End)) {
-            TextButton(onCancel, Modifier.testTag("link-menu-cancel")) { Text(stringResource(R.string.action_cancel)) }
+            TextButton(onCancel, Modifier.testTag("link-menu-cancel")) { Text(stringResource(R.string.action_cancel), color = LocalColors.current.foreground) }
             Button({ onSave(newText.trim(), newHref.trim()) }, Modifier.testTag("link-menu-save"), enabled = newHref.isNotBlank()) {
                 Text(stringResource(R.string.action_save))
             }

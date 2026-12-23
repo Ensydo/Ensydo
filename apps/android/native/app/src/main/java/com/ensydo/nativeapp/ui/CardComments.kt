@@ -155,7 +155,7 @@ private fun CommentRow(comment: CardComment, new: Boolean, actions: CommentActio
             } else {
                 NotesEditor(markdown = edit, onChange = { editing = it }, core = notesCore, autofocus = true, modifier = Modifier.testTag("comment-editor-${comment.id}"))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton({ editing = null }, Modifier.testTag("comment-cancel-${comment.id}")) { Text(stringResource(R.string.action_cancel)) }
+                    TextButton({ editing = null }, Modifier.testTag("comment-cancel-${comment.id}")) { Text(stringResource(R.string.action_cancel), color = c.foreground) }
                     TextButton(
                         {
                             actions.onEdit(comment.id, edit)
