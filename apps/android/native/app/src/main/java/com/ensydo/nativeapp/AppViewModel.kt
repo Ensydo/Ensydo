@@ -2988,6 +2988,7 @@ internal fun addedFromJson(route: Route, space: String?, section: String?, spot:
         .put("beside", JSONObject().put("id", beside.id).put("before", beside.before))
     // A day tapped on the calendar: the core picks the hour from the finger's minute.
     spot != null -> JSONObject().put("from", "calendar").put("date", spot.date).put("minute", spot.minute ?: JSONObject.NULL)
+        .apply { if (spot.end != null) put("end", spot.end) }
     space != null -> JSONObject().put("from", "list").put("id", space).apply {
         // A board's column: at its end; right above or below a task (+ dragged in, Shift+Enter's
         // next task), in its section (the core's `Place`; "" is no section); in its Pinned.

@@ -1576,6 +1576,48 @@
       ]
     },
     {
+      "name": "calendar-dragged",
+      "zone": "Europe/Berlin",
+      "language": {
+        "language": "en",
+        "dayFirst": true
+      },
+      "now": 1791705600000,
+      "defaultReminder": "unset",
+      "from": {
+        "from": "calendar",
+        "date": "2026-11-04",
+        "minute": 550,
+        "end": 620
+      },
+      "notebooks": [],
+      "filter": null,
+      "adds": [
+        {
+          "text": "Workshop",
+          "ignored": [],
+          "note": false
+        }
+      ],
+      "made": [
+        {
+          "listId": "00000000-0000-4000-8000-00000000000a",
+          "order": "a5",
+          "fields": {
+            "title": "Workshop",
+            "start": {
+              "date": "2026-11-04",
+              "time": "09:00"
+            },
+            "reminders": [0],
+            "duration": 90,
+            "order": "a5",
+            "createdBy": "00000000-0000-4000-8000-000000000001"
+          }
+        }
+      ]
+    },
+    {
       "name": "calendar-typed-date",
       "zone": "Europe/Berlin",
       "language": {
