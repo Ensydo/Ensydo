@@ -46,39 +46,40 @@ they move, not how smooth it is. Don't judge frame rates, jank or durations from
 One per line (or separated by `;;`, with its spaces), `#` starts a comment, quotes keep words
 together: a target with a space needs them. The list is checked before the emulator boots.
 
-| Step                                                 | What it does                                                                |
-| ---------------------------------------------------- | --------------------------------------------------------------------------- |
-| `tap <where> [times]`, `hold <where> [ms]`           | a tap (or several, quickly), a long press                                   |
-| `aim <where>`                                        | finds it without touching: then `tap +0%,+0%` taps it at once               |
-| `swipe <from> <to> [ms]`                             | a flick (250 ms)                                                            |
-| `finger down <where>`                                | puts a finger down and leaves it there: `shot` and `wait` work meanwhile    |
-| `finger move <where> [ms]`, `finger up`              | moves it slowly (400 ms), lifts it                                          |
-| `back-start [left\|right] [percent]`                 | Back's gesture from that edge, held after this much of the width (40)       |
-| `back-end release\|cancel`                           | lets it go, or takes it back to the edge first                              |
-| `pinch <where> <from> <to> [ms]`                     | two fingers, from so much of the height apart to so much (percent; 600 ms)  |
-| `actions <name>`                                     | every action the app offers TalkBack, by node, into `actions-<name>.txt`    |
-| `act "<label>"`                                      | runs the first one with this label (`"~Free"`: containing it)               |
-| `talkback on\|off\|next\|previous\|up\|down`         | TalkBack itself, and its flicks (see "TalkBack")                            |
-| `talkback activate\|menu`                            | its double tap; its menu (up, then right)                                   |
-| `talkback touch <where>`                             | one tap: its focus goes to what's under it                                  |
-| `tasks <name>`                                       | the open tasks as the other device has them, into `tasks-<name>.json`       |
-| `back`, `key <NAME>`                                 | the Back button; a key (`ENTER`, `DEL`, …)                                  |
-| `type "<text>"`, `fill <tag> "<text>"`               | types where the focus is; empties a field and fills it. Plain ASCII only    |
-| `see "<text>" [s]`, `wait <ms>`                      | waits for a text; waits                                                     |
-| `shot <name>`                                        | a screenshot, with the UI tree unless a finger is down or a recording runs  |
-| `record start <name>`, `record stop`                 | a video, 3 minutes at most                                                  |
-| `theme light\|dark`, `font <scale>`, `language <xx>` | changes them while the app runs                                             |
-| `screen <width>x<height>`, `screen phone`            | another screen, in dp (`915x411` on its side, `1280x800` a tablet); back    |
-| `turn side\|upright`                                 | the phone turned, a camera hole and the three buttons at its sides; back    |
-| `app start\|stop\|home`                              | opens it, kills it (the next start is cold), goes to the home screen        |
-| `app compile`                                        | compiles its baseline profile's code, as after a night on a phone           |
-| `frames start <name>`, `frames stop`                 | what this stretch costs the app's threads (see "Smoothness")                |
-| `profile start <name>`, `profile stop`               | which functions its busiest threads run meanwhile                           |
-| `starts <name> [n]`                                  | that many cold starts (5), timed: `start.md` has a column for each name     |
-| `seed <tasks> [lists]`                               | the account's other device adds that many tasks, in 40 lists                |
-| `include <script> <word>`                            | another file's steps, with `{}` in them standing for the word               |
-| `other <CLI command>`                                | the account's other device: `other add "Käse" --list Groceries` (see below) |
-| `account invited`, `account new`                     | someone shares a list with it; signed out, signs in to an empty account     |
+| Step                                                 | What it does                                                                  |
+| ---------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `tap <where> [times]`, `hold <where> [ms]`           | a tap (or several, quickly), a long press                                     |
+| `aim <where>`                                        | finds it without touching: then `tap +0%,+0%` taps it at once                 |
+| `swipe <from> <to> [ms]`                             | a flick (250 ms)                                                              |
+| `finger down <where>`                                | puts a finger down and leaves it there: `shot` and `wait` work meanwhile      |
+| `finger move <where> [ms]`, `finger up`              | moves it slowly (400 ms), lifts it                                            |
+| `back-start [left\|right] [percent]`                 | Back's gesture from that edge, held after this much of the width (40)         |
+| `back-end release\|cancel`                           | lets it go, or takes it back to the edge first                                |
+| `pinch <where> <from> <to> [ms]`                     | two fingers, from so much of the height apart to so much (percent; 600 ms)    |
+| `actions <name>`                                     | every action the app offers TalkBack, by node, into `actions-<name>.txt`      |
+| `act "<label>"`                                      | runs the first one with this label (`"~Free"`: containing it)                 |
+| `talkback on\|off\|next\|previous\|up\|down`         | TalkBack itself, and its flicks (see "TalkBack")                              |
+| `talkback activate\|menu`                            | its double tap; its menu (up, then right)                                     |
+| `talkback find <where>`                              | a finger there: fails unless its frame is around it, and not the whole screen |
+| `talkback to <where>`                                | flicks on until its green frame is around it                                  |
+| `tasks <name>`                                       | the open tasks as the other device has them, into `tasks-<name>.json`         |
+| `back`, `key <NAME>`                                 | the Back button; a key (`ENTER`, `DEL`, …)                                    |
+| `type "<text>"`, `fill <tag> "<text>"`               | types where the focus is; empties a field and fills it. Plain ASCII only      |
+| `see "<text>" [s]`, `wait <ms>`                      | waits for a text; waits                                                       |
+| `shot <name>`                                        | a screenshot, with the UI tree unless a finger is down or a recording runs    |
+| `record start <name>`, `record stop`                 | a video, 3 minutes at most                                                    |
+| `theme light\|dark`, `font <scale>`, `language <xx>` | changes them while the app runs                                               |
+| `screen <width>x<height>`, `screen phone`            | another screen, in dp (`915x411` on its side, `1280x800` a tablet); back      |
+| `turn side\|upright`                                 | the phone turned, a camera hole and the three buttons at its sides; back      |
+| `app start\|stop\|home`                              | opens it, kills it (the next start is cold), goes to the home screen          |
+| `app compile`                                        | compiles its baseline profile's code, as after a night on a phone             |
+| `frames start <name>`, `frames stop`                 | what this stretch costs the app's threads (see "Smoothness")                  |
+| `profile start <name>`, `profile stop`               | which functions its busiest threads run meanwhile                             |
+| `starts <name> [n]`                                  | that many cold starts (5), timed: `start.md` has a column for each name       |
+| `seed <tasks> [lists]`                               | the account's other device adds that many tasks, in 40 lists                  |
+| `include <script> <word>`                            | another file's steps, with `{}` in them standing for the word                 |
+| `other <CLI command>`                                | the account's other device: `other add "Käse" --list Groceries` (see below)   |
+| `account invited`, `account new`                     | someone shares a list with it; signed out, signs in to an empty account       |
 
 `<where>` is a testTag, a text or a content description in full (`nav-browse`), a part of one
 (`~Website`), a task by its title (`"row:Call the dentist"`, `"check:Call the dentist"` for its box), a

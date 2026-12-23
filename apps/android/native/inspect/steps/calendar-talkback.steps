@@ -31,80 +31,42 @@ tap tray-task
 wait 1500
 shot placed
 actions placed
-# TalkBack goes through the screen: the bar's five, the header, then the day's head.
+# TalkBack goes through the screen: the bar's five, the header with Plan, the day's head, its chips, the hours.
 talkback on
-talkback next
-wait 1500
-shot focus-01
-talkback next
-wait 1500
-shot focus-02
-talkback next
-wait 1500
-shot focus-03
-talkback next
-wait 1500
-shot focus-04
-talkback next
-wait 1500
-shot focus-05
-talkback next
-wait 1500
-shot focus-06
-talkback next
-wait 1500
-shot focus-07
-talkback next
-wait 1500
-shot focus-08
-talkback next
-wait 1500
-shot focus-09
-# From the day's head, TalkBack's menu has the free stretches under Actions; a task picked there goes to its start.
+talkback to 88%,9%
+shot at-plan
+talkback to 55%,15%
+shot at-head
+# From an hour, its menu has the zoom under Actions.
+talkback to 5%,64%
+shot at-hour
 talkback menu
 wait 2000
-shot head-menu
-talkback touch 40%,29%
-wait 700
-talkback activate
-wait 1500
-shot head-actions
-talkback activate
-wait 2000
-shot head-done
-talkback next
-wait 1500
-shot tray-1
-talkback next
-wait 1500
-shot tray-2
-talkback next
-wait 1500
-shot tray-3
-talkback activate
-wait 2000
-shot head-placed
-# A finger finds the same: the bar, the day's head, an hour; from the hour, the zoom.
-talkback touch 33%,92%
-wait 1500
-shot touch-bar
-talkback touch 84%,9%
-wait 1500
-shot touch-plan
-talkback touch 55%,15%
-wait 1500
-shot touch-head
-talkback touch 5%,57%
-wait 1500
-shot hour
-talkback menu
-wait 2000
-shot hour-menu
-talkback touch 40%,29%
-wait 700
+talkback to 40%,29%
 talkback activate
 wait 1500
 shot hour-actions
 talkback activate
 wait 2000
 shot hour-zoomed
+# From the day's head, the free stretches; a task picked there goes to its start.
+talkback to 55%,15%
+talkback menu
+wait 2000
+talkback to 40%,29%
+shot head-menu
+talkback activate
+wait 1500
+shot head-actions
+talkback activate
+wait 2500
+shot head-done
+talkback to 50%,43%
+shot at-task
+talkback activate
+wait 2500
+shot head-placed
+talkback activate
+wait 2500
+shot head-again
+tasks placed
