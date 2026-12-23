@@ -292,6 +292,20 @@ class EnsydoColors(val dark: Boolean, private val page: String? = null, private 
         else -> Ok.lch(0.552f, 0.016f, 285.938f) // zinc-500
     }
     val onAttachmentTint = Color.White
+
+    /** A document's page on its card, white in both themes (AttachmentList.svelte's `bg-white text-zinc-800`, its drawn lines zinc-700/300, a sheet's cells emerald; data, as the web's eslint exception says). */
+    val paper = Color.White
+    val paperInk = Ok.lch(0.274f, 0.006f, 286.033f) // zinc-800
+    val paperTitle = Ok.lch(0.37f, 0.013f, 285.885f) // zinc-700
+    val paperLine = Ok.lch(0.871f, 0.006f, 286.286f) // zinc-300
+    val paperGrid = Ok.lch(0.905f, 0.093f, 164.15f) // emerald-200
+    val paperHead = Ok.lch(0.95f, 0.052f, 163.051f) // emerald-100
+
+    /** A video tile's play button and length (`bg-scrim`). */
+    val mediaScrim = t.scrim
+
+    /** What's drawn on [mediaScrim] and over a picture (`text-white`): white in both themes. */
+    val mediaInk = Color.White
     val pinnedName = if (dark) Ok.lch(0.702f, 0.183f, 293.541f) else Ok.lch(0.541f, 0.281f, 293.009f)
 
     /** layout.css `--shadow-float`. */

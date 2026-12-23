@@ -30,4 +30,8 @@
     <string name="attachment_downloaded_open">Öffnen</string>
     <string name="attachment_drop">Zum Anhängen loslassen</string>
     <string name="attachment_drop_comment">Zum Anhängen an deinen Kommentar loslassen</string>
+    <plurals name="attachment_pages">
+        <item quantity="one">%d Seite</item>
+        <item quantity="other">%d Seiten</item>
+    </plurals>
 </resources>

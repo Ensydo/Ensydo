@@ -25,6 +25,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import com.ensydo.nativeapp.PreviewSource
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
@@ -58,9 +60,10 @@ import java.text.NumberFormat
 
 /**
  * A task's files on its card (the web's TaskAttachments.svelte and AttachmentList.svelte): a
- * heading, the core's attachments as rows with their type badge, name and size, and the files on
- * their way ([uploads]: a spinner, how far, a bar). A row's name opens it ([onOpen]); its ✕
- * removes it ([onRemove]). The photos and scans whose upload didn't succeed ([kept]) stay on this
+ * heading, the core's attachments (pictures and videos as tiles with their previews, documents as
+ * pages, the others as rows with their type badge, name and size: CardTiles.kt), and the files on
+ * their way ([uploads]: a picture as its tile from its own bytes, the others a spinner, how far,
+ * a bar). A tile or a row's name opens it ([onOpen]); its ✕ removes it ([onRemove]). The photos and scans whose upload didn't succeed ([kept]) stay on this
  * device, with Try again ([onRetry]) and Save ([onSave], a copy in Downloads). Nothing shows when
  * there's none of these.
  */
@@ -82,9 +85,22 @@ fun CardAttachments(
     onSave: ((KeptFile) -> Unit)? = null,
     /** Deletes a kept file without uploading it, once the user confirmed. */
     onDiscard: ((KeptFile) -> Unit)? = null,
+    /** The task (or a new task's card) the files are on, for their previews. */
+    item: String = "",
+    /** Where the tiles' previews come from; none: their placeholders only. */
+    previews: PreviewSource? = null,
 ) {
     if (attachments.isEmpty() && uploads.isEmpty() && errors.isEmpty() && kept.isEmpty()) return
     val c = LocalColors.current
+    // Each kind shown the way it's used (AttachmentList.svelte): pictures and videos as tiles,
+    // documents as pages, the others as rows; pictures on their way as tiles from their own bytes.
+    // No previews (a new task's card): every file keeps its row, with its name and size.
+    val source = previews ?: LocalPreviews.current
+    val tiles = if (source == null) emptyList() else attachments.filter(::isTile)
+    val pages = if (source == null) emptyList() else attachments.filter(::isPage)
+    val rows = if (source == null) attachments else attachments.filter { !isTile(it) && !isPage(it) }
+    val comingPictures = if (source == null) emptyList() else uploads.filter { it.source != null }
+    val comingFiles = if (source == null) uploads else uploads.filter { it.source == null }
     Column(modifier.fillMaxWidth().testTag("attachments"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Txt(
             stringResource(R.string.attachments),
@@ -92,8 +108,14 @@ fun CardAttachments(
             c.mutedForeground,
             Modifier.padding(start = 4.dp, bottom = 2.dp),
         )
-        attachments.forEach { a -> AttachmentRow(a, a.id in opening, onOpen, onRemove) }
-        uploads.forEach { u -> UploadRow(u) }
+        CompositionLocalProvider(LocalPreviews provides source) {
+            if (tiles.isNotEmpty() || comingPictures.isNotEmpty()) {
+                Box(Modifier.padding(bottom = 4.dp)) { MediaGrid(item, tiles, comingPictures, opening, onOpen, onRemove) }
+            }
+            if (pages.isNotEmpty()) Box(Modifier.padding(bottom = 4.dp)) { PageStrip(item, pages, opening, onOpen, onRemove) }
+        }
+        rows.forEach { a -> AttachmentRow(a, a.id in opening, onOpen, onRemove) }
+        comingFiles.forEach { u -> UploadRow(u) }
         kept.forEach { k -> KeptRow(k, onRetry, onSave, onDiscard) }
         errors.forEach { e -> Txt(e, Type.body, c.destructive, Modifier.padding(start = 4.dp).testTag("attach-error"), maxLines = 3) }
     }
@@ -140,7 +162,7 @@ private fun Badge(a: CardAttachment) {
 }
 
 @Composable
-private fun sizeText(a: CardAttachment): String? {
+internal fun sizeText(a: CardAttachment): String? {
     val n = a.sizeN ?: return null
     return when (a.sizeUnit) {
         "bytes" -> stringResource(R.string.size_bytes, n)
