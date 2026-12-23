@@ -82,6 +82,7 @@ class KeptDraftCardTest : NotesComposeTest() {
     private val added = mutableListOf<Pair<String, NewTaskDraft>>()
     private val again = mutableListOf<String>()
     private var closed = 0
+    private var unlocked = true
     private var card by mutableIntStateOf(0)
     private lateinit var back: OnBackPressedDispatcher
 
@@ -108,8 +109,8 @@ class KeptDraftCardTest : NotesComposeTest() {
                         inInbox = true,
                         rowRect = { null },
                         onSave = {},
-                        onSaveNew = { title, _, draft -> added += title to draft },
-                        onAddAgain = { title, _, _ -> again += title },
+                        onSaveNew = { title, _, draft -> unlocked && added.add(title to draft) },
+                        onAddAgain = { title, _, _, sent -> if (unlocked) { again += title; sent() } else card++ },
                         onRename = { _, _ -> },
                         notesCore = FakeNotesCore(),
                         onDone = { closed++ },
@@ -241,6 +242,51 @@ class KeptDraftCardTest : NotesComposeTest() {
         await { closed == 1 }
         await { store.value.value?.title == "Buy stamps" }
         assertEquals(emptyList<Pair<String, NewTaskDraft>>(), added)
+    }
+
+    // ✓ before the app is unlocked (it opens with its lists first): nothing is sent, so what's written is kept, as is the restored one.
+    // @feature:tasks.draft-kept
+    @Test
+    fun notSentItsKeptForTheNextCard() {
+        unlocked = false
+        val store = memory()
+        show(store)
+        rule.onNode(hasTestTag("new-task-input") and inSight).performTextInput("Buy stamps")
+        rule.onNode(hasTestTag("new-task-save") and inSight).performClick()
+        await { closed == 1 }
+        await { store.value.value?.title == "Buy stamps" }
+
+        next()
+        titleIs("Buy stamps")
+        rule.onNode(hasTestTag("new-task-save") and inSight).performClick()
+        await { closed == 2 }
+        await { store.value.value?.title == "Buy stamps" }
+
+        unlocked = true
+        next()
+        titleIs("Buy stamps")
+        rule.onNode(hasTestTag("new-task-save") and inSight).performClick()
+        await { store.value.value == null }
+        assertEquals("Buy stamps", added.single().first)
+    }
+
+    // Shift+Enter before the app is unlocked: nothing is sent, so it's kept too.
+    // @feature:tasks.draft-kept
+    @Test
+    fun shiftEnterNotSentKeepsIt() {
+        unlocked = false
+        val store = memory()
+        show(store)
+        rule.onNode(hasTestTag("new-task-input") and inSight).performTextInput("Buy stamps")
+        title().performKeyInput {
+            keyDown(Key.ShiftLeft)
+            pressKey(Key.Enter)
+            keyUp(Key.ShiftLeft)
+        }
+        rule.waitForIdle()
+        await { store.value.value?.title == "Buy stamps" }
+        titleIs("Buy stamps")
+        assertEquals(emptyList<String>(), again)
     }
 
     // Only notes written: kept, and back in the next card's notes, added with it.

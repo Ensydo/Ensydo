@@ -3483,7 +3483,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     /** Opens a new task's card for files ([DraftFiles.open]), for the account signed in (a cold start's card opens before it's unlocked). */
     fun openDraftFiles(): String = draftFiles.open((state.session ?: unlockedAs)?.userId.orEmpty())
 
-    /** Sends a new task's [add] ([addTask]); the files on its card ([key]) attach once the core has added it. False when nothing was sent: they get a task of their own. */
+    /** Sends a new task's [add] ([addTask]); the files on its card ([key]) attach once the core has added it. False when nothing was sent: they stay on the card, kept with its draft. */
     fun addWithFiles(key: String?, add: () -> Boolean): Boolean {
         if (key == null) return add()
         val account = DraftFiles.accountOf(key)
@@ -3491,11 +3491,13 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         // Listened for before it's sent, so its end can't be missed.
         val id = viewModelScope.async(start = CoroutineStart.UNDISPATCHED) { addEnds.next()?.takeIf { unlockedAs?.userId == account } }
         val sent = add()
-        if (!sent) id.cancel()
-        val task = if (sent) id else CompletableDeferred<String?>(null)
-        val files = draftFiles.close(key, DraftFiles.Closed.Adding(task))
+        if (!sent) {
+            id.cancel()
+            return false
+        }
+        val files = draftFiles.close(key, DraftFiles.Closed.Adding(id))
         if (files.isNotEmpty()) viewModelScope.launch {
-            val added = task.await()
+            val added = id.await()
             if (added != null) attachments.attachStaged(added, files, at) else attachments.rehome(key, files, at)
         }
         return sent
