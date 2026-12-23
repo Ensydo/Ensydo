@@ -119,7 +119,7 @@ struct Heading<Mark: View, End: View>: View {
       end
     }
     .frame(minHeight: 40)
-    .padding(.top, 28)
+    .padding(.top, 32)
     .padding(.horizontal, 16)
     .pageRow()
   }

@@ -61,7 +61,8 @@ struct TodayView: View {
       Heading(title: String(localized: "Overdue"), color: Tone.destructive) {
         Glyph(.overdue, 18).foregroundStyle(Tone.destructive)
       } end: {
-        if today.reschedule > 0 { reschedule }
+        // It moves every overdue task, so not while the filter hides some.
+        if today.reschedule > 0, today.filters.chosen == nil { reschedule }
       }
       rows(today.overdue)
     }
