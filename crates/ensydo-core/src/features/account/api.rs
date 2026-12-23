@@ -454,6 +454,32 @@ impl AccountApi for Api {
     }
 }
 
+/// `answerShareRequest` (`packages/client`): `POST /shares/requests/:id/:answer`, false when the
+/// request is gone (404). Native only: the web answers through its own client.
+#[cfg(feature = "screens")]
+impl ensydo_kernel::share_requests::ShareRequestApi for Api {
+    async fn answer_share_request(
+        &self,
+        id: &str,
+        answer: ensydo_kernel::share_requests::Answer,
+    ) -> Result<bool, EngineError> {
+        let path = format!(
+            "/shares/requests/{}/{}",
+            encode_uri_component(id),
+            answer.as_str()
+        );
+        let (status, json) = self
+            .fetch(Method::Post, &path, None)
+            .await
+            .map_err(Failure::into_engine)?;
+        match status {
+            200..300 => Ok(true),
+            404 => Ok(false),
+            _ => Err(Failure::of(status, &json).into_engine()),
+        }
+    }
+}
+
 /// The device's meta values ([`Meta`]) through the store's requests.
 #[derive(Debug)]
 pub struct DeviceMeta(pub HostStorage);

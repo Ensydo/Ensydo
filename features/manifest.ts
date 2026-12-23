@@ -437,7 +437,7 @@ export const FEATURES: Feature[] = [
 // prettier-ignore
 export const KERNEL_WRITES: Record<string, KernelWrite> = {
   'SyncEngine.restoreBackup': { pending: 'fYlVvK8D', feature: 'backup.restore' },
-  acceptShareRequest: { pending: 'm6z6i52m', feature: 'share.admin-invite' },
+  acceptShareRequest: { core: ['sharing::AcceptRequest'] },
   addAgent: { core: ['access::AddAgent'] },
   addAgentKey: { core: ['access::AddAgentKey'] },
   addApiKey: { core: ['access::AddApiKey'] },
