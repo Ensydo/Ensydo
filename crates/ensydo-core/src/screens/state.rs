@@ -123,11 +123,19 @@ impl Screens {
                 }
                 Some(serde_json::to_string(model))
             })?;
-        let json = match self.cx.as_ref().filter(|_| row_people::has(model)) {
+        let keys = row_people::keys(model);
+        let json = match self.cx.as_ref().filter(|_| !keys.is_empty()) {
             Some(cx) => json.and_then(|json| {
                 let v = self.builder.view();
-                let (json, said) =
-                    row_people::with_people(json, v, cx, self.loaded, || self.own_profile(v, cx))?;
+                let (json, said) = row_people::with_people(
+                    json,
+                    keys,
+                    v,
+                    cx,
+                    self.loaded,
+                    || self.own_profile(v, cx),
+                    &|list, user| self.gone_from(list, user),
+                )?;
                 let mut all = self.row_people.borrow_mut();
                 match said {
                     Some(s) => all.insert(key.clone(), s),
@@ -262,6 +270,30 @@ impl Screens {
     /// A list's people as the screens know them (`None` while not known).
     pub(crate) fn list_members(&self, list: &str) -> Option<&members::People> {
         self.people.get(list)?.data.as_ref()
+    }
+
+    /// Whether `user` is known not to be in `list` now (`people.ts` `formerMember`, and as
+    /// `assigneeOf` nobody is in a list no longer shared): they left or were taken out. `false`
+    /// while that isn't known.
+    pub(super) fn gone_from(&self, list: &str, user: &str) -> bool {
+        let Some(space) = self.spaces.iter().find(|s| s.id == list) else {
+            return false;
+        };
+        // (Just asked, for the assign menu say, and newer than the spaces of the last pull.)
+        let fresh = |slot: &PeopleSlot| {
+            let people = slot.data.as_ref().filter(|_| !slot.stale);
+            people.is_some_and(|p| p.members.iter().any(|m| m.id == user))
+        };
+        if !self.asking.contains(list) && self.people.get(list).is_some_and(fresh) {
+            return false;
+        }
+        if space.members < 2 {
+            return true;
+        }
+        self.cx.as_ref().and_then(|cx| cx.me.as_deref()) != Some(user)
+            && self.were_in.get(list).is_some_and(|all| {
+                u32::try_from(all.len()) == Ok(space.members) && !all.contains(user)
+            })
     }
 
     /// A list's people for turns (`listPeople`), `None` while not known.
@@ -442,26 +474,33 @@ impl Screens {
             }
         }
         // (Tasks alone change no profile.)
-        if let (None, Some(cx)) = (touched, self.cx.as_ref()) {
-            let v = self.builder.view();
-            let all = self.row_people.borrow();
-            let own = if all.is_empty() {
-                None
-            } else {
-                self.own_profile(v, cx)
-            };
-            for (key, said) in all.iter() {
-                if self.shown.contains_key(key)
-                    && !changed.contains(key)
-                    && said.is_old(v, cx, own.as_ref())
-                {
-                    changed.push(key.clone());
+        if touched.is_none() {
+            for key in self.people_old() {
+                if !changed.contains(&key) {
+                    changed.push(key);
                 }
             }
         }
         if !changed.is_empty() {
             fx.tell(Effect::Screens { changed });
         }
+    }
+
+    /// The shown screens that say of their rows' people what no longer holds ([`row_people`]).
+    pub(super) fn people_old(&self) -> Vec<ScreenKey> {
+        let all = self.row_people.borrow();
+        let Some(cx) = self.cx.as_ref().filter(|_| !all.is_empty()) else {
+            return Vec::new();
+        };
+        let v = self.builder.view();
+        let own = self.own_profile(v, cx);
+        let gone = |list: &str, user: &str| self.gone_from(list, user);
+        all.iter()
+            .filter(|(key, said)| {
+                self.shown.contains_key(key) && said.is_old(v, cx, own.as_ref(), &gone)
+            })
+            .map(|(key, _)| key.clone())
+            .collect()
     }
 
     /// Works out only the shown screens `keys` again, for a change that isn't the records' (the
@@ -758,7 +797,43 @@ impl Screens {
 
     /// The lists [`people`] keeps the people of.
     pub(super) fn wanted_people(&self) -> BTreeSet<String> {
-        self.wanted_by(&self.shown.keys().collect::<Vec<_>>())
+        let mut out = self.wanted_by(&self.shown.keys().collect::<Vec<_>>());
+        out.extend(self.assigned_in.iter().cloned());
+        out
+    }
+
+    /// Works out [`Screens::assigned_in`] from every task: once they and the spaces were read,
+    /// and when more than tasks changed (someone joined or left). A change to tasks adds only
+    /// theirs ([`Screens::assigned_now`]).
+    pub(super) fn find_assigned(&mut self) {
+        if !self.loaded || !self.spaces_read {
+            return;
+        }
+        self.assigned_in = self.assigned_among(self.builder.view().tasks.values());
+    }
+
+    /// Adds the lists of the changed `tasks` to [`Screens::assigned_in`].
+    fn assigned_now(&mut self, tasks: &[Obj]) {
+        let more = self.assigned_among(tasks);
+        self.assigned_in.extend(more);
+    }
+
+    /// The shared lists of those `tasks` that are assigned to someone else.
+    fn assigned_among<'a>(&self, tasks: impl IntoIterator<Item = &'a Obj>) -> BTreeSet<String> {
+        let me = self.cx.as_ref().and_then(|cx| cx.me.as_deref());
+        let shared = self.shared_spaces();
+        let mut out = BTreeSet::new();
+        if shared.is_empty() {
+            return out;
+        }
+        for t in tasks {
+            let who = text(t.get("assignee")).filter(|a| !a.is_empty() && Some(*a) != me);
+            let list = text(t.get("listId")).filter(|l| who.is_some() && shared.contains(*l));
+            if let Some(list) = list.filter(|l| !out.contains(*l)) {
+                out.insert(list.to_owned());
+            }
+        }
+        out
     }
 
     /// The lists whose people screens `keys` read.
@@ -914,6 +989,10 @@ impl Screens {
             before.retain(|id, _| shows.contains(id));
         }
         let touched = self.rebuild(before);
+        match &touched {
+            Some(t) => self.assigned_now(&t.tasks),
+            None => self.find_assigned(),
+        }
         // (The calendars changing what shows is more than tasks.)
         let calendars = self.calendars_step(fx);
         self.refresh_telling(fx, BTreeSet::new(), touched.as_ref().filter(|_| !calendars));

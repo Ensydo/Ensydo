@@ -46,6 +46,18 @@ class SearchModelTest {
         assertEquals(listOf("milk"), m.tags)
     }
 
+    /** Who wrote a found comment and the people to filter by come once for the results (the core's `rowPeople`). */
+    @Test
+    fun hasTheFacesOfTheirPeople() {
+        val json = """{"screen":"search","query":"@b","rowPeople":{"u2":{"id":"u2","name":"Bob","you":false,"avatar":{"picture":null,"color":"teal","letters":"B"}}},
+            "tasks":[{"row":${row("c", "Call")},"title":[],"context":{"source":{"kind":"comment","author":"u2","at":"","name":"Bob"},"text":"milk","ranges":[]},"more":0}],
+            "lists":[],"tags":[],"recent":false,"typing":"person",
+            "options":[{"kind":"person","token":"@u2","name":"Bob"},{"kind":"person","token":"@u3","name":"Eve"}]}"""
+        val m = SearchModel.parse(JSONObject(json))
+        assertEquals("B", (m.tasks.single().context?.source as Source.Comment).face?.letters)
+        assertEquals(listOf("teal", null), m.options.map { it.face?.color })
+    }
+
     // @feature:search.recent
     @Test
     fun readsTheRecentTasksWithNothingTyped() {
