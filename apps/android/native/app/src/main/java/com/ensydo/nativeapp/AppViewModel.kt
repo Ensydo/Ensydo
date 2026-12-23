@@ -1782,6 +1782,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         screens.attach(null)
         // The account's opened files go with it: nothing of it stays on screen or on disk.
         viewer.reset()
+        // An open editor goes too: its draft names the account's lists, tags and people.
+        routineEditor.close()
+        filterEditor.close()
         firstList?.close()
         firstList = null
         val d = driver
@@ -3369,8 +3372,6 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         runCatching { connectivity?.unregisterNetworkCallback(network) }
         cleared = true
         closeUnclaimed()
-        routineEditor.close()
-        filterEditor.close()
         closeDriver()
         alarmsWatch.close()
         todayCountWatch.close()

@@ -7,8 +7,10 @@ import androidx.lifecycle.viewModelScope
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.ui.ColorPanel
 import com.ensydo.nativeapp.ui.dates.RepeatFacts
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -367,6 +369,16 @@ class RoutineEditorViewModel(private val screens: ScreenSource, editing: Routine
     @OptIn(ExperimentalCoroutinesApi::class)
     private val one = Dispatchers.Default.limitedParallelism(1)
 
+    /** The changes and the save, in that line. Not the view model's own scope: a save tapped goes through though the sheet closes first. */
+    private val work = CoroutineScope(one)
+
+    /** Save was tapped: once is enough (a second tap would make a second routine). On the main thread. */
+    private var saving = false
+
+    override fun onCleared() {
+        if (!saving) work.cancel()
+    }
+
     init {
         val now = System.currentTimeMillis()
         val id = (editing as? RoutineEditing.Edit)?.id
@@ -417,8 +429,10 @@ class RoutineEditorViewModel(private val screens: ScreenSource, editing: Routine
      * it (in line behind them), then runs [then] on the main thread.
      */
     fun save(name: String, description: String, then: () -> Unit = {}) {
+        if (saving) return
+        saving = true
         val now = System.currentTimeMillis()
-        viewModelScope.launch(one) {
+        work.launch {
             val draft = _state.value?.draft
             if (draft != null) {
                 screens.send {
@@ -430,7 +444,7 @@ class RoutineEditorViewModel(private val screens: ScreenSource, editing: Routine
     }
 
     private fun ask(input: () -> JSONObject?) {
-        viewModelScope.launch(one) {
+        work.launch {
             val json = input() ?: return@launch
             val out = screens.routineEditor(json.toString())
             if (out == null) {
