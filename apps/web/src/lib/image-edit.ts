@@ -6,7 +6,7 @@
 
 export type Pt = [number, number];
 export type DrawTool = 'pen' | 'arrow' | 'box' | 'blur';
-/** A mark, in the original picture's pixels; `size` is its line width there */
+/** A mark, in the original picture's pixels; `size` is its line width there (blur: its squares, `blurSize`) */
 export interface Op {
   tool: DrawTool;
   color: string;
@@ -174,12 +174,24 @@ export function dragged(
 /** A mark's first and last point */
 export const ends = (op: Op): [Pt, Pt] => [op.pts[0]!, op.pts[op.pts.length - 1]!];
 
-/** A mark too small to mean anything (a tap with the arrow, box or blur) */
-export function tiny(op: Op): boolean {
+/**
+ * A mark too small to mean anything (a tap with the arrow, box or blur); `scale`: how big the
+ * picture is on screen. A blur drawn zoomed in may well be smaller than one of its squares, so
+ * only what's a tap on screen is dropped.
+ */
+export function tiny(op: Op, scale = 1): boolean {
   if (op.tool === 'pen') return false;
   const [a, b] = ends(op);
-  return Math.hypot(b[0] - a[0], b[1] - a[1]) < op.size * 2;
+  const length = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  return op.tool === 'blur' ? length * scale < 8 : length < op.size * 2;
 }
+
+/**
+ * Blur's squares in a W×H picture, by the picture's size and not by the zoom: zooming in on a
+ * number to cover it doesn't make them small enough to read it (the Android app's `blurSquare`).
+ */
+export const blurSize = (W: number, H: number) =>
+  Math.max(8, Math.min(Math.max(W, H) / 50, Math.min(W, H) / 20));
 
 /**
  * What the edited picture is saved as: PNG stays PNG (screenshots: sharp text), the rest becomes
@@ -263,7 +275,7 @@ function pixelate(g: CanvasRenderingContext2D, op: Op, M: Matrix) {
   const w = Math.round(Math.min(g.canvas.width, Math.max(p1[0], p2[0])) - x);
   const h = Math.round(Math.min(g.canvas.height, Math.max(p1[1], p2[1])) - y);
   if (w < 2 || h < 2) return;
-  const cell = Math.max(4, op.size * 1.2 * Math.hypot(M[0], M[1]));
+  const cell = Math.max(4, op.size * scaleOf(M));
   const tmp = document.createElement('canvas');
   tmp.width = Math.max(1, Math.round(w / cell));
   tmp.height = Math.max(1, Math.round(h / cell));
@@ -274,6 +286,8 @@ function pixelate(g: CanvasRenderingContext2D, op: Op, M: Matrix) {
   g.save();
   g.setTransform(1, 0, 0, 1, 0, 0);
   g.imageSmoothingEnabled = false;
+  // In place of what was there: over a see-through picture, blending would leave the text readable
+  g.clearRect(x, y, w, h);
   g.drawImage(tmp, 0, 0, tmp.width, tmp.height, x, y, w, h);
   g.restore();
 }

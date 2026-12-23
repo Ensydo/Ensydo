@@ -284,6 +284,99 @@ test('a picture in my comment: Edit from the viewer, the edited copy takes its p
 });
 
 // @feature:attachments.edit-picture
+test('blur leaves no text to read in the saved picture, however far zoomed in, on a see-through one too', async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext();
+  const a = await ctx.newPage();
+  await setUp(a, `e2e-picedit-blur-${Date.now()}-${test.info().repeatEachIndex}`, (s) =>
+    s.tasks(s.inbox, ['Zoom 1', 'Zoom 3', 'Zoom 8']),
+  );
+  const detail = a.getByTestId('task-detail');
+  // Black digits on nothing, in the middle, as in a screenshot with its ground cut away.
+  const digits = await a.evaluate(async () => {
+    const canvas = new OffscreenCanvas(800, 600);
+    const g = canvas.getContext('2d')!;
+    g.font = '28px sans-serif';
+    g.textAlign = 'center';
+    for (let y = 40; y < 600; y += 34) g.fillText('4711 0815 2389 5560 9174', 400, y);
+    const bytes = new Uint8Array(await (await canvas.convertToBlob()).arrayBuffer());
+    return btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(''));
+  });
+  const viewer = a.locator('.pswp');
+  const editor = a.getByTestId('image-editor');
+
+  /** What the shown picture has where it differs from the original: how wide, and its narrowest patch of one colour (not at the edges, which are cut). */
+  const blurred = () =>
+    viewer.getByRole('img', { name: 'sign.png' }).evaluate(async (img: HTMLImageElement, b64) => {
+      await img.decode();
+      const pixels = (from: CanvasImageSource) => {
+        const g = new OffscreenCanvas(800, 600).getContext('2d')!;
+        g.drawImage(from, 0, 0);
+        return g.getImageData(0, 0, 800, 600).data;
+      };
+      const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      const before = pixels(await createImageBitmap(new Blob([bytes])));
+      const now = pixels(img);
+      const alpha = (x: number, y: number) => now[(y * 800 + x) * 4 + 3]!;
+      let [l, t, r, b] = [800, 600, -1, -1];
+      for (let y = 0; y < 600; y++)
+        for (let x = 0; x < 800; x++)
+          if (Math.abs(alpha(x, y) - before[(y * 800 + x) * 4 + 3]!) > 8)
+            [l, t, r, b] = [Math.min(l, x), Math.min(t, y), Math.max(r, x), Math.max(b, y)];
+      let narrowest = 800;
+      const run = (from: number, to: number, at: (i: number) => number) => {
+        const cuts: number[] = [];
+        for (let i = from + 1; i <= to; i++) if (Math.abs(at(i) - at(i - 1)) > 2) cuts.push(i);
+        for (let i = 1; i < cuts.length; i++)
+          narrowest = Math.min(narrowest, cuts[i]! - cuts[i - 1]!);
+      };
+      for (let y = t; y <= b; y++) run(l, r, (x) => alpha(x, y));
+      for (let x = l; x <= r; x++) run(t, b, (y) => alpha(x, y));
+      return { width: r - l + 1, narrowest };
+    }, digits);
+
+  for (const zoom of [1, 3, 8]) {
+    await tasks(a)
+      .filter({ hasText: `Zoom ${zoom}` })
+      .getByTestId('task-title')
+      .click();
+    await detail.getByTestId('attach-input').setInputFiles({
+      name: 'sign.png',
+      mimeType: 'image/png',
+      buffer: Buffer.from(digits, 'base64'),
+    });
+    await detail.getByRole('button', { name: 'Open sign.png' }).click();
+    await viewer.getByRole('button', { name: 'Edit picture' }).click();
+    await editor.getByRole('button', { name: 'Draw' }).click();
+    await editor.getByRole('button', { name: 'Blur' }).click();
+    const box = (await a.getByTestId('image-editor-canvas').boundingBox())!;
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    await a.mouse.move(x, y);
+    if (zoom > 1) await a.mouse.wheel(0, -400 * Math.log(zoom));
+    await a.mouse.move(x - 80, y - 40);
+    await a.mouse.down();
+    await a.mouse.move(x + 80, y + 40, { steps: 8 });
+    await a.mouse.up();
+    await editor.getByTestId('image-editor-save').click();
+    await expect(toast(a, 'Picture edited')).toBeVisible({ timeout: 10_000 });
+
+    // The row shows the edited copy a moment after the toast.
+    await expect(async () => {
+      if (await viewer.count()) await a.keyboard.press('Escape');
+      await expect(viewer).toHaveCount(0);
+      await detail.getByRole('button', { name: 'Open sign.png' }).click();
+      expect((await blurred()).width, `zoomed in ${zoom} times`).toBeGreaterThan(8);
+    }).toPass();
+    // A digit is about 16 wide and its strokes 3: patches this big show neither.
+    expect((await blurred()).narrowest, `zoomed in ${zoom} times`).toBeGreaterThanOrEqual(10);
+    await a.keyboard.press('Escape');
+    await expect(viewer).toHaveCount(0);
+  }
+  await ctx.close();
+});
+
+// @feature:attachments.edit-picture
 test('Save closes the editor at once, the picture is encoded behind it (mtklRd0X)', async ({
   browser,
 }) => {
