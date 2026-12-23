@@ -2,8 +2,6 @@ package com.ensydo.nativeapp.screens.view
 
 import com.ensydo.nativeapp.screens.smart.ColumnDrop
 import com.ensydo.nativeapp.ui.plusGroupOf
-import com.ensydo.nativeapp.ui.devOn
-import com.ensydo.nativeapp.ui.DevSwitches
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
@@ -170,9 +168,6 @@ fun ViewPageScreen(
     // The view as a board (View options' Layout, Sk7dTdLv): the core's columns in place of the list.
     // @feature:views.smart-board
     val boardState by vm.board.collectAsState()
-    // (Behind the developer switch while it's made: off, a look kept as a board is the list.)
-    val boardOn = smart && devOn(DevSwitches.SmartBoard)
-    LaunchedEffect(vm, boardOn) { vm.allowBoard(boardOn) }
     val asBoard = vm.showsBoard.collectAsState().value
     // @feature:board.column-width
     val columnWidth by vm.columnWidth.collectAsState()
@@ -202,7 +197,7 @@ fun ViewPageScreen(
                 options,
                 vm::setView,
                 board = asBoard,
-                onLayout = if (boardOn) vm::setLayout else null,
+                onLayout = vm::setLayout,
                 columnWidth = columnWidth,
                 onColumnWidth = vm::setColumnWidth,
                 onColumnWidthDrag = vm::dragColumnWidth,

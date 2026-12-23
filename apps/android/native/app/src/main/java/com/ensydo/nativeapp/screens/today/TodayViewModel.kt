@@ -63,12 +63,10 @@ class TodayViewModel(
     // @feature:views.smart-board
     val board: StateFlow<ScreenState<SmartBoardModel>> = screen.board
 
-    /** The board's shown, not the list (a look kept as one, while boards are offered). */
+    /** The board's shown, not the list (a look kept as one). */
     // @feature:views.smart-board
     val showsBoard: StateFlow<Boolean> = screen.showsBoard
 
-    /** Whether boards are offered (DevSwitches.SmartBoard), from the screen. */
-    fun allowBoard(on: Boolean) = screen.allowBoard(on)
 
     /** View options' Layout: `list` or `board`, kept on this device. */
     // @feature:views.smart-board

@@ -229,11 +229,6 @@ class SmartLooksTest {
         val screens = Fake { key -> if (key.getString("screen") == "smartBoard") board else today(key) }
         val store = Mem(mutableMapOf(SmartView.Today to ListLook(layout = "board")))
         val vm = TodayViewModel(screens, looks = store, io = Dispatchers.Default)
-        // Boards not offered (the developer switch off): the list's key, though the look says board.
-        wait { if (screens.watched.contains(SmartView.Today.key(ListLook(layout = "board")))) true else null }
-        assertFalse(vm.showsBoard.value)
-        screens.watched.clear()
-        vm.allowBoard(true)
         // Kept as a board: the board's key is watched, not the list's.
         val first = runBlocking { withTimeout(5_000) { vm.board.first { it is ScreenState.Ready } } } as ScreenState.Ready
         assertEquals(3, first.model.doneCount)
