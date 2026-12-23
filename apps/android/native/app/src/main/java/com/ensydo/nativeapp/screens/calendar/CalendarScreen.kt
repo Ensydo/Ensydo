@@ -145,6 +145,9 @@ fun CalendarScreen(
     // The view chosen last (kept on the device); known at once but for the first open after the
     // app started, when nothing is drawn until it's read.
     val kept = vm.range.collectAsState().value ?: return
+    // @feature:calendar.pinch-zoom
+    // The hours' zoom as pinched on this device (read with the view, kept when a pinch ends).
+    val zoom = remember { CalendarZoom(vm.zoom.value, vm::keepZoom) }
     // One a host's switch doesn't offer (Day or Schedule, chosen before): its first.
     val chosen = if (switcher == null || kept in switcher.views) kept else switcher.views.first()
     var anchor by rememberSaveable { mutableStateOf(openAt) }
@@ -182,7 +185,7 @@ fun CalendarScreen(
         placingIn = false
         scope.launch { pager.scrollToPage(CENTRE) }
     }
-    CalendarContent(
+    CompositionLocalProvider(LocalCalendarZoom provides zoom) { CalendarContent(
         pager,
         monthOf = { month -> heldMonth(vm, month) },
         range = range,
@@ -210,7 +213,7 @@ fun CalendarScreen(
         plan = plan,
         planOf = { heldPlan(vm, planState.on || planState.sheet || planState.placing != null) },
         onPlanBar = onPlanBar,
-    )
+    ) }
 }
 
 /** What the calendar shows, while its sheet is open. */
