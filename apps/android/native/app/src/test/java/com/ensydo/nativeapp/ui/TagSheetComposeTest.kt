@@ -6,6 +6,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import com.ensydo.nativeapp.notes.await
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import org.json.JSONArray
@@ -67,13 +68,13 @@ class TagSheetComposeTest : NotesComposeTest() {
         rule.setContent {
             EnsydoTheme { TagSheet(screens, listOf("a", "b"), visible = true, onDismiss = {}, onPick = { t, add -> picks.add(t to add) }, many = true) }
         }
-        rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("tag-option"), useUnmergedTree = true).fetchSemanticsNodes().size == 2 }
+        rule.await { rule.onAllNodes(hasTestTag("tag-option"), useUnmergedTree = true).fetchSemanticsNodes().size == 2 }
         rule.onAllNodesWithTag("tag-option", useUnmergedTree = true)[0].performClick()
         rule.onAllNodesWithTag("tag-option", useUnmergedTree = true)[1].performClick()
         assertEquals(listOf("work" to false, "home" to true), picks)
         // The next keys carry the tags on at the start, and the selection's flag.
         rule.onNodeWithTag("tag-field", useUnmergedTree = true).performTextInput("errand")
-        rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("tag-new"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.await { rule.onAllNodes(hasTestTag("tag-new"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         val last = screens.keys.last { it.getString("screen") == "tagPicker" }
         assertEquals("errand", last.getString("query"))
         assertEquals(2, last.getJSONArray("first").length())
@@ -89,7 +90,7 @@ class TagSheetComposeTest : NotesComposeTest() {
         rule.setContent {
             EnsydoTheme { MemberPicker(screens, "l1", visible = true, onDismiss = {}, onAssign = { assigned.add(it) }, current = "u2") }
         }
-        rule.waitUntil(5_000) { rule.onAllNodes(hasTestTag("assign-u2"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.await { rule.onAllNodes(hasTestTag("assign-u2"), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
         assertEquals(1, rule.onAllNodes(hasText("Alice (you)"), useUnmergedTree = true).fetchSemanticsNodes().size)
         rule.onNodeWithTag("assign-u2", useUnmergedTree = true).performClick()
         rule.onNodeWithTag("unassign", useUnmergedTree = true).performClick()
