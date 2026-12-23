@@ -7,6 +7,8 @@ import com.ensydo.nativeapp.screens.linkedTasks
 import com.ensydo.nativeapp.screens.list.ListModel
 import com.ensydo.nativeapp.screens.list.PartHead
 import com.ensydo.nativeapp.screens.routines.ListRoutine
+import com.ensydo.nativeapp.screens.today.TodayEvents
+import com.ensydo.nativeapp.screens.upcoming.UpcomingEvents
 import com.ensydo.nativeapp.screens.view.groupHeadOf
 import org.json.JSONObject
 
@@ -15,7 +17,8 @@ import org.json.JSONObject
  * (crates/ensydo-core/src/screens/smart_board.rs `SmartBoard`): [board] holds its columns (the
  * view's groups, Today's Pinned, Overdue and This Evening among them) and Today's routines, drawn
  * by the list board's columns; there's no Completed column, shown completed tasks are in the
- * columns. [doneCount] and [offersDone] are the Completed chip's. Nothing is grouped here.
+ * columns. [doneCount] and [offersDone] are the Completed chip's; Today's [dayEvents] and Upcoming's
+ * [weekEvents] go above the columns. Nothing is grouped here.
  */
 // @feature:views.smart-board
 @Immutable
@@ -29,7 +32,14 @@ data class SmartBoardModel(
     val today: String = "",
     /** When the day changes (ms): the core is sent a `tick` then. */
     val nextDayAt: Long? = null,
+    /** Today's: the calendars' events of the day, above the columns (the web's `ScheduleBlock`). */
+    val dayEvents: TodayEvents? = null,
+    /** Upcoming's: the calendars' events of the week by day, above the columns. */
+    val weekEvents: UpcomingEvents? = null,
 ) {
+    /** When the core wants a `tick` (ms): the day's end, or sooner when one of the events ends. */
+    val nextTickAt: Long? get() = listOfNotNull(nextDayAt, dayEvents?.nextChangeAt, weekEvents?.nextChangeAt).minOrNull()
+
     companion object {
         fun parse(json: JSONObject): SmartBoardModel {
             val linked = linkedTasks(json)
@@ -64,6 +74,8 @@ data class SmartBoardModel(
                 name = if (json.isNull("name")) null else json.optString("name"),
                 today = json.optString("today"),
                 nextDayAt = if (json.isNull("nextDayAt")) null else json.optLong("nextDayAt"),
+                dayEvents = json.optJSONObject("dayEvents")?.let(TodayEvents::parse),
+                weekEvents = json.optJSONObject("weekEvents")?.let(UpcomingEvents::parse),
             )
         }
     }

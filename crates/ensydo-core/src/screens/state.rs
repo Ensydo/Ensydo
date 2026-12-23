@@ -395,7 +395,7 @@ impl Screens {
         }
     }
 
-    /// Works out again only the events of shown Today, Upcoming and Browse's tiles (an event ended, nothing else
+    /// Works out again only the events of shown Today, Upcoming (as lists or boards) and Browse's tiles (an event ended, nothing else
     /// moved), telling those that changed; their tasks are kept as they are.
     pub(super) fn refresh_events(&mut self, fx: &mut Effects<'_>) {
         let Some(cx) = self.cx.as_ref() else {
@@ -421,6 +421,24 @@ impl Screens {
                     if u.events != *events {
                         u.events = events.clone();
                         changed.push(key.clone());
+                    }
+                }
+                Screen::SmartBoard(b) => {
+                    if let Some(had) = &mut b.day_events {
+                        let events = today
+                            .get_or_insert_with(|| calendars::today(&self.calendars, view, cx));
+                        if had != events {
+                            had.clone_from(events);
+                            changed.push(key.clone());
+                        }
+                    }
+                    if let Some(had) = &mut b.week_events {
+                        let events = week
+                            .get_or_insert_with(|| calendars::upcoming(&self.calendars, view, cx));
+                        if had != events {
+                            had.clone_from(events);
+                            changed.push(key.clone());
+                        }
                     }
                 }
                 Screen::Tiles(t) => {

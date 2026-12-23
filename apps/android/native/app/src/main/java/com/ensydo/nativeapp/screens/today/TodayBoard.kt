@@ -32,6 +32,8 @@ fun TodayBoard(
     routineTaps: RoutineTaps = RoutineTaps(),
     pageFilter: PageFilter? = null,
     listState: LazyListState = rememberLazyListState(),
+    /** A calendar event's tap (the day's, above the columns): its details. */
+    onOpenEvent: (String) -> Unit = {},
 ) {
     val c = LocalColors.current
     val today = (state as? ScreenState.Ready)?.model?.today
@@ -43,5 +45,6 @@ fun TodayBoard(
         onView = { ui.headerMenu = HeaderMenu.View },
         routineTaps = routineTaps,
         pageFilter = pageFilter,
+        onOpenEvent = onOpenEvent,
     )
 }
