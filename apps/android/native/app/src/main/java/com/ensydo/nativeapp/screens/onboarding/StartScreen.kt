@@ -67,9 +67,16 @@ fun StartScreen(busy: Boolean, error: String?, actions: StartActions, local: Boo
             Spacer(Modifier.height(6.dp))
             Txt(stringResource(R.string.start_tagline), Type.body, c.mutedForeground, maxLines = 2)
             Spacer(Modifier.height(28.dp))
-            if (error == "local_keys") {
+            // "device": the session kept here (a local profile's or an account's) or a new one
+            // couldn't be read or written for now (the Keystore); Get started tries it again.
+            val said = when (error) {
+                "local_keys" -> R.string.local_keys_missing
+                "device" -> R.string.start_kept_unreadable
+                else -> null
+            }
+            if (said != null) {
                 Txt(
-                    stringResource(R.string.local_keys_missing),
+                    stringResource(said),
                     Type.xs,
                     c.destructive,
                     Modifier.padding(horizontal = 20.dp, vertical = 4.dp).testTag("start-error"),

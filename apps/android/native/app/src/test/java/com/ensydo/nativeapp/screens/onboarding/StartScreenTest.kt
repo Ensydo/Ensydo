@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.screens.onboarding
 
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -51,6 +52,17 @@ class StartScreenTest : NotesComposeTest() {
         rule.setContent { EnsydoTheme { StartScreen(busy = false, error = "local_keys", actions = actions, local = true, accounts = false) } }
         assertEquals(0, rule.onAllNodesWithTag("start-create").fetchSemanticsNodes().size)
         assertEquals(0, rule.onAllNodesWithTag("start-login").fetchSemanticsNodes().size)
+        rule.onNodeWithTag("start-go").performClick()
+        assertEquals(listOf("start"), taps)
+    }
+
+    // A session kept here that the Keystore couldn't read for now, a local profile's or an
+    // account's: the start says so without calling it a local profile, and Get started tries again.
+    // @feature:onboarding.local-mode
+    @Test
+    fun aKeptSessionThatDidntOpenSaysTryAgain() {
+        rule.setContent { EnsydoTheme { StartScreen(busy = false, error = "device", actions = actions, local = true, accounts = false) } }
+        rule.onNodeWithTag("start-error").assertTextEquals("This phone's secure storage didn't open just now. Try again: nothing kept here was changed.")
         rule.onNodeWithTag("start-go").performClick()
         assertEquals(listOf("start"), taps)
     }
