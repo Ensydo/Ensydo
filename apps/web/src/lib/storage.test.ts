@@ -741,6 +741,44 @@ describe('the start read by index (version 13, 6XlCkb0G)', () => {
     db.close();
   });
 
+  it('opens the rows while the whole account is still being counted (zQK6zDIE)', async () => {
+    const db = new EnsydoDb(`counting-${Math.random()}`);
+    const storage = new DexieStorage(db);
+    const now = Date.now();
+    const cutoff = coldCutoff(now);
+    const all = realShaped(now);
+    await storage.modify(
+      all.map((r) => r.id),
+      (_, id) => all.find((r) => r.id === id),
+    );
+    const ids = (rs: LocalRecord[]) => rs.map((r) => r.id).sort();
+    const hot = ids(await storage.hot(cutoff, true));
+    const count = db.records.count.bind(db.records);
+    let counted!: (off: number) => void;
+    const counting = new Promise<number>((ok) => (counted = ok));
+    // Keeps the transaction open until the count is answered, `off` rows out.
+    vi.spyOn(db.records, 'count').mockImplementation((() =>
+      Dexie.waitFor(counting).then((off) =>
+        count().then((n) => n + off),
+      )) as unknown as typeof db.records.count);
+    const { looked, stop } = looking();
+    storage.openMs = 0;
+    let done = false;
+    const read = storage.hot(cutoff, true).then((rs) => ((done = true), rs));
+    await vi.waitFor(() => expect(storage.openMs).toBeGreaterThan(0));
+    expect(done).toBe(false);
+    // They don't add up (a row without a key): all rows are read, and none comes twice.
+    counted(1);
+    expect(ids(await read)).toEqual(hot);
+    expect(looked).toEqual([all.length]);
+    stop();
+    // A read that fails while counting fails the start's read, it doesn't hang.
+    vi.spyOn(db.records, 'count').mockImplementation((() =>
+      Dexie.Promise.reject(new Error('no count'))) as unknown as typeof db.records.count);
+    await expect(storage.hot(cutoff, true)).rejects.toThrow('no count');
+    db.close();
+  });
+
   it('reads plain rows from before sealing at start, until sealAll sealed them', async () => {
     const name = `plain13-${Math.random()}`;
     const now = Date.now();

@@ -171,11 +171,22 @@ function restoreBuild() {
   if (existsSync(ASIDE)) renameSync(ASIDE, WEB_BUILD);
 }
 
-/** The build's entry file, which the page loads only when it runs that build */
-const entryOf = (dir: string) =>
-  /_app\/immutable\/entry\/start\.[\w-]+\.js/.exec(
-    readFileSync(join(dir, 'index.html'), 'utf8'),
-  )?.[0] ?? /_app\/immutable\/[^"]+\.js/.exec(readFileSync(join(dir, 'index.html'), 'utf8'))![0];
+const scripts = (dir: string) =>
+  readdirSync(join(dir, '_app/immutable'), { recursive: true, encoding: 'utf8' }).filter((f) =>
+    f.endsWith('.js'),
+  );
+/**
+ * The scripts only this build has, and those only the others have: what the page loads says which
+ * build it runs. (The entry file doesn't: its name can be the same in two builds.)
+ */
+function toldApartBy(dir: string) {
+  const others = new Set(builds.filter((b) => b !== dir).flatMap(scripts));
+  const mine = scripts(dir);
+  return {
+    own: mine.filter((f) => !others.has(f)),
+    foreign: [...others].filter((f) => !mine.includes(f)),
+  };
+}
 
 type Marks = Record<string, number | undefined>;
 
@@ -362,21 +373,23 @@ async function main() {
         }
         // The first start of this build: the service worker brings it (one load may still run
         // the one before), then it runs.
-        const entry = entryOf(dir);
+        const files = toldApartBy(dir);
         let first: Marks | null = null;
         for (let i = 0; i < 6; i++) {
           const m = await start(page, 'goto');
-          const runs = await page.evaluate(
-            (e) => performance.getEntriesByType('resource').some((r) => r.name.includes(e)),
-            entry,
-          );
+          const runs = await page.evaluate(({ own, foreign }) => {
+            const loaded = performance.getEntriesByType('resource').map((r) => r.name);
+            const any = (files: string[]) => loaded.some((l) => files.some((f) => l.endsWith(f)));
+            // (The same build twice, to see the noise: none of its own.)
+            return !any(foreign) && (!own.length || any(own));
+          }, files);
           if (runs) {
             first = m;
             break;
           }
           await sleep(2000);
         }
-        if (!first) throw new Error(`${name} never ran (entry ${entry})`);
+        if (!first) throw new Error(`${name} never ran`);
         updates.get(name)!.push(deltas(first));
         await sleep(3000);
         for (let i = 0; i < 3; i++) await start(page);
