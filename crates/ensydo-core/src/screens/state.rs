@@ -79,6 +79,10 @@ pub(super) fn touched(
     })
 }
 
+/// How many of the calendar's pages keep what they picked from the lists while they aren't shown:
+/// the month's and the days' own, each with the page before and after it.
+const KEPT_PAGES: usize = 6;
+
 impl Screens {
     /// The model of a shown screen.
     #[must_use]
@@ -658,7 +662,9 @@ impl Screens {
 
     /// Brings [`Screens::view_picks`] up to the view for the shown views and Upcoming, and
     /// `opening` (a screen about to be shown), as [`Screens::pick_today`]; forgets those of
-    /// screens not shown, but Upcoming's: a tab, opened again and again.
+    /// screens not shown, but Upcoming's: a tab, opened again and again. The calendar's are that
+    /// tab's too, with the pages beside the one seen: kept until there are more than
+    /// [`KEPT_PAGES`] (days gone through).
     pub(super) fn pick_views(&mut self, opening: Option<Picker>) {
         let Some(cx) = self.cx.as_ref().filter(|_| self.loaded) else {
             return;
@@ -670,8 +676,17 @@ impl Screens {
         }
         let mut pickers: BTreeSet<Picker> = self.shown.keys().filter_map(Picker::of).collect();
         pickers.extend(opening);
+        let pages = |p: &Picker| matches!(p, Picker::Calendar(_) | Picker::CalendarDays(..));
+        let kept: BTreeSet<&Picker> = self
+            .view_picks
+            .keys()
+            .map(|(p, _)| p)
+            .chain(&pickers)
+            .filter(|p| pages(p))
+            .collect();
+        let few = kept.len() <= KEPT_PAGES;
         self.view_picks
-            .retain(|(p, _), _| *p == Picker::Upcoming || pickers.contains(p));
+            .retain(|(p, _), _| *p == Picker::Upcoming || (few && pages(p)) || pickers.contains(p));
         let view = self.builder.view();
         for picker in pickers {
             for id in &view.lists {
