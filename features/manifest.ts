@@ -296,7 +296,7 @@ export const FEATURES: Feature[] = [
   { id: 'share.invite', title: 'Share a list or area by email; invited people accept or decline', web: 'done', android: 'partial:m6z6i52m' },
   { id: 'share.invite-by-email', title: 'Email an invitation link to someone without an account', web: 'done', android: 'partial:m6z6i52m' },
   { id: 'share.leave', title: 'Leave a shared list', web: 'done', android: 'done' },
-  { id: 'share.live', title: 'Changes by others appear live', web: 'done', android: 'gap:m6z6i52m' },
+  { id: 'share.live', title: 'Changes by others appear live', web: 'done', android: 'done' },
   { id: 'share.members', title: 'Owner removes members or hands over ownership; members leave a list', web: 'done', android: 'done' },
   // Android (m6z6i52m): asked only when the account has a profile the web made: the core and Android don't make the profile space (`POST /profile/space`, the web's `Profiles.sync`), so an account only used on Android is never asked (see account.profile).
   { id: 'share.name-prompt', title: 'Asked for a name before accepting an invitation if I have none', web: 'done', android: 'partial:m6z6i52m' },
