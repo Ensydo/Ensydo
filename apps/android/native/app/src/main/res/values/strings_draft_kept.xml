@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A new task given up and kept for the next one (tasks.draft-kept): the web's messages of the same name. -->
+<resources>
+    <string name="draft_restored">Draft restored</string>
+    <string name="draft_restored_drop">Start empty: drop the task kept from last time</string>
+</resources>
