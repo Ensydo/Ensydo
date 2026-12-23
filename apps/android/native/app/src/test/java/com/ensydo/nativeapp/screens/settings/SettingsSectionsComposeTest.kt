@@ -10,6 +10,7 @@ import com.ensydo.nativeapp.notes.inSight
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertTextEquals
@@ -50,6 +51,8 @@ internal fun sectionsSample(): SettingsModel {
             SearchEntry("general", "settings_language", "locale"),
             SearchEntry("appearance", "settings_theme", "dark mode light night"),
             SearchEntry("appearance", "settings_text_size", "font bigger zoom"),
+            SearchEntry("appearance", "settings_notes_view", "sidebar"),
+            SearchEntry("data", "settings_backup", "restore copy"),
             SearchEntry("notifications", "default_reminder", "alarm alert"),
             SearchEntry("about", "settings_get_apps", "android desktop download"),
         ),
@@ -95,17 +98,21 @@ internal fun licensesSample(): Libs = Libs.Builder().withJson(
 /** Settings' sections: the list, search, and the pages built here (About, Help) and their stubs. */
 class SettingsSectionsComposeTest : NotesComposeTest() {
     private val opened = mutableListOf<String>()
+    private val scrolledTo = mutableListOf<String?>()
     private val links = mutableListOf<SettingsLink>()
     private val sent = mutableListOf<Pair<String, Any>>()
     private var resets = 0
 
     private fun home(values: Map<String, String> = emptyMap(), core: ScreenSource = SearchCore()) {
         rule.setContent {
-            EnsydoTheme { SettingsHome(core, sectionsSample(), remember { Chrome() }, values) { opened += it } }
+            EnsydoTheme { SettingsHome(core, sectionsSample(), remember { Chrome() }, values) { id, setting ->
+                opened += id
+                scrolledTo += setting
+            } }
         }
     }
 
-    private fun page(id: String, synced: SettingsModel? = SettingsModel(), back: () -> Unit = {}) {
+    private fun page(id: String, synced: SettingsModel? = SettingsModel(), back: () -> Unit = {}, setting: String? = null) {
         rule.setContent {
             EnsydoTheme {
                 SettingsContent(
@@ -119,6 +126,7 @@ class SettingsSectionsComposeTest : NotesComposeTest() {
                     version = "1.42.0",
                     onLink = { links += it },
                     onResetTips = { resets++ },
+                    setting = setting,
                 )
             }
         }
@@ -135,7 +143,7 @@ class SettingsSectionsComposeTest : NotesComposeTest() {
         rule.setContent {
             EnsydoTheme {
                 CompositionLocalProvider(LocalNoAccount provides local) {
-                    SettingsHome(SearchCore(), sectionsSample(), remember { Chrome() }) { opened += it }
+                    SettingsHome(SearchCore(), sectionsSample(), remember { Chrome() }) { id, _ -> opened += id }
                 }
             }
         }
@@ -169,7 +177,7 @@ class SettingsSectionsComposeTest : NotesComposeTest() {
             EnsydoTheme {
                 PhoneTouch {
                     CompositionLocalProvider(LocalPullSearch provides { searches++ }) {
-                        SettingsHome(SearchCore(), sectionsSample(), remember { Chrome() }) {}
+                        SettingsHome(SearchCore(), sectionsSample(), remember { Chrome() }) { _, _ -> }
                     }
                 }
             }
@@ -193,6 +201,27 @@ class SettingsSectionsComposeTest : NotesComposeTest() {
         assertEquals("Appearance", key.getJSONObject("sections").getJSONObject("appearance").getString("label"))
         rule.onNodeWithTag("settings-hit-0").performClick()
         assertEquals(listOf("appearance"), opened)
+        // A setting opens its page at its group (search.ts flashRow).
+        assertEquals(listOf<String?>("theme"), scrolledTo)
+    }
+
+    // @feature:settings.sections-nav
+    @Test
+    fun aFoundSettingFurtherDownOpensItsPageScrolledToIt() {
+        page("appearance", setting = "gestures")
+        await { runCatching { rule.onNodeWithTag("settings-swipe-left").assertIsDisplayed() }.isSuccess }
+    }
+
+    // @feature:settings.sections-nav
+    @Test
+    fun searchFindsTheNotesViewAndBackup() {
+        val core = SearchCore()
+        home(core = core)
+        rule.onNodeWithTag("settings-search").performTextInput("notes")
+        await { core.keys.isNotEmpty() }
+        val labels = core.keys.last().getJSONObject("labels")
+        assertEquals("Notes view", labels.getString("settings_notes_view"))
+        assertEquals("Backup", labels.getString("settings_backup"))
     }
 
     // @feature:settings.sections-nav

@@ -119,7 +119,7 @@ class SettingsDeveloperTest : NotesComposeTest() {
         val opened = mutableListOf<String>()
         var shown by mutableStateOf(false)
         rule.setContent {
-            EnsydoTheme { SettingsHome(SearchCore(), sectionsSample(), remember { Chrome() }, developer = shown) { opened += it } }
+            EnsydoTheme { SettingsHome(SearchCore(), sectionsSample(), remember { Chrome() }, developer = shown) { id, _ -> opened += id } }
         }
         rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("settings-section-about"))
         rule.onAllNodes(hasTestTag("settings-section-developer")).assertCountEquals(0)

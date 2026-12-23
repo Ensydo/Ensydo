@@ -126,6 +126,8 @@ fun SettingsScreen(
     onProfileName: ((String) -> Unit)? = null,
     safetyCode: (@Composable () -> Unit)? = null,
     backup: (@Composable () -> Unit)? = null,
+    /** The item a search result opens the page scrolled to (SettingsFocus.kt). */
+    setting: String? = null,
 ) {
     val developer = dev?.state?.collectAsState()?.value
     val look by store.state.collectAsState()
@@ -165,6 +167,7 @@ fun SettingsScreen(
         onWake = device::chooseWake,
         onDetailAction = synced::detailAction,
         page = page,
+        setting = setting,
         onBack = onBack,
         version = BuildConfig.VERSION_NAME,
         onLink = onLink,
@@ -249,10 +252,15 @@ fun SettingsContent(
     backup: (@Composable () -> Unit)? = null,
     /** Appearance's buttons in task details: one switched on or off. */
     onDetailAction: (String, Boolean) -> Unit = { _, _ -> },
+    /** The item a search result opens the page scrolled to (SettingsFocus.kt). */
+    setting: String? = null,
     /** Signed in: the Account (ui/account/AccountSettingsSection), on Privacy & security as on the web. */
     account: (@Composable () -> Unit)? = null,
 ) {
-    SettingsFrame { Page(sectionHead(page), ui, rememberLazyListState(), Modifier.testTag(Route.SettingsPage(page).tag)) {
+    val list = rememberLazyListState()
+    // @feature:settings.sections-nav
+    ScrollToSetting(list, setting)
+    SettingsFrame { Page(sectionHead(page), ui, list, Modifier.testTag(Route.SettingsPage(page).tag)) {
         backToSettings(onBack)
         sectionDesc(page)
         val args = SettingsPageArgs(look, synced, onChange, onSync, onSyncAll, language, onLanguage, device, onDevice, onTest, version, onLink, onResetTips, onDeleteLocal, account, tags, bar, onBarPick, dev, onDev, onDeveloper, onFix, onTestLater, access, emails, onEmails, onProfileName, onQuickAdd, templates, safetyCode, onWake, backup, onDetailAction)
