@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.media.ExifInterface
 import android.net.Uri
+import android.os.Looper
 import android.util.Base64
 import androidx.test.core.app.ApplicationProvider
 import com.ensydo.nativeapp.picture.Area
@@ -19,6 +20,7 @@ import com.ensydo.nativeapp.screens.settings.AvatarPicture
 import java.io.File
 import java.util.Random
 import kotlin.math.abs
+import org.junit.After
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -27,6 +29,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.GraphicsMode
 
 /** Send feedback's screenshot: the file that goes has what was blacked out as black pixels, and nothing but pixels. */
@@ -36,6 +39,14 @@ import org.robolectric.annotation.GraphicsMode
 class FeedbackShotTest {
     private val app = ApplicationProvider.getApplicationContext<Application>()
     private val kept get() = File(app.cacheDir, "feedback").list().orEmpty().size
+
+    /**
+     * [PictureEdit] is Compose state: telling Compose it changed waits in the main looper. Robolectric
+     * throws the looper's queue away after a test, and then no later test in this process hears of a
+     * state change any more, so its pictures miss whatever a change brings.
+     */
+    @After
+    fun composeHearsOfTheLastChange() = shadowOf(Looper.getMainLooper()).idle()
 
     private fun picture(w: Int = 200, h: Int = 100, format: Bitmap.CompressFormat = Bitmap.CompressFormat.PNG): File {
         val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.RED) }
