@@ -1,12 +1,14 @@
 package com.ensydo.nativeapp.ui.account
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.screens.search.Ago
@@ -43,7 +45,7 @@ class PasskeysComposeTest : NotesComposeTest() {
         var asked: String? = null
         rule.setContent { EnsydoTheme { Column { SignInBody(UiState(), onPasskey = { asked = it }) { _, _, _ -> } } } }
         rule.onNodeWithText("Log in with a passkey").assertIsDisplayed()
-        rule.onNodeWithTag("signin-passkey").performClick()
+        rule.onNodeWithTag("signin-passkey").assertHeightIsAtLeast(48.dp).performClick()
         assertEquals("https://app.ensydo.com", asked)
     }
 
