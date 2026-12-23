@@ -73,6 +73,7 @@ export function mount(
   let api: ExcalidrawImperativeAPI | null = null;
   let theme = opts.theme;
   let start = -1;
+  let paper: string | undefined;
   const version = () =>
     (api?.getSceneElementsIncludingDeleted() ?? []).reduce((n, e) => n + e.version, 0);
 
@@ -85,7 +86,10 @@ export function mount(
             api = a;
             // e2e tests read and change the scene through this.
             (globalThis as { drawingApi?: ExcalidrawImperativeAPI }).drawingApi = a;
-            requestAnimationFrame(() => (start = version()));
+            requestAnimationFrame(() => {
+              start = version();
+              paper = a.getAppState().viewBackgroundColor;
+            });
           },
           initialData: initial
             ? {
@@ -143,7 +147,8 @@ export function mount(
       theme = t;
       render();
     },
-    changed: () => start >= 0 && version() !== start,
+    changed: () =>
+      start >= 0 && (version() !== start || api?.getAppState().viewBackgroundColor !== paper),
     escape() {
       const s = api?.getAppState();
       if (!s || !api) return 'close';

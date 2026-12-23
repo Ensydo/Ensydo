@@ -11,6 +11,9 @@ import './page.css';
 /** How long the hand rests before the app gets the scene to keep */
 const DRAFT_MS = 1500;
 
+/** How long it waits at most while the hand never rests */
+const DRAFT_MAX_MS = 4000;
+
 const el = document.getElementById('drawing')!;
 
 function start(port: MessagePort) {
@@ -18,13 +21,15 @@ function start(port: MessagePort) {
   let island: Island | null = null;
   let told = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
+  /** By when what's drawn goes over (`performance.now()`); 0: it's there. */
+  let due = 0;
   /** The last scene the app was given: the same one isn't sent twice. */
   let sent: string | null = null;
 
   /** Gives the app the scene when it changed and it doesn't have it yet. */
   function draft() {
     clearTimeout(timer);
-    timer = undefined;
+    due = 0;
     if (!island?.changed()) return;
     const { json } = island.scene();
     if (json === sent) return;
@@ -37,6 +42,7 @@ function start(port: MessagePort) {
     if (!m) return;
     if (m.t === 'ask') {
       clearTimeout(timer);
+      due = 0;
       // Changed and undone: the app has the change ([draft]), so it gets what's there now too.
       const json = island && (sent !== null || island.changed()) ? island.scene().json : null;
       return say({ t: 'scene', id: m.id, json });
@@ -58,7 +64,9 @@ function start(port: MessagePort) {
             say({ t: 'changed' });
           }
           clearTimeout(timer);
-          timer = setTimeout(draft, DRAFT_MS);
+          const at = performance.now();
+          due ||= at + DRAFT_MAX_MS;
+          timer = setTimeout(draft, Math.min(DRAFT_MS, due - at));
         },
       });
       say({ t: 'opened' });

@@ -147,6 +147,129 @@ test('a drawing opens, is drawn on and comes back to the app, with nothing asked
   expect(types((await said(page, 'scene'))[0]!.json)).toEqual(['rectangle', 'rectangle']);
 });
 
+/** A drawing with a rectangle in it, and whatever else is `put` into it */
+const drawing = (put: { elements?: object[]; files?: object } = {}) =>
+  JSON.stringify({
+    type: 'excalidraw',
+    version: 2,
+    elements: [shape('r1', 'rectangle'), ...(put.elements ?? [])],
+    appState: { viewBackgroundColor: '#ffffff' },
+    files: put.files ?? {},
+  });
+const shape = (id: string, type: string, more: object = {}) => ({
+  ...{ id, type, x: 0, y: 0, width: 100, height: 80, angle: 0, seed: 1, version: 3 },
+  ...{ versionNonce: 1, isDeleted: false, groupIds: [], boundElements: null, link: null },
+  ...{ strokeColor: '#1e1e1e', backgroundColor: 'transparent', fillStyle: 'solid', opacity: 100 },
+  ...{ strokeWidth: 2, strokeStyle: 'solid', roughness: 1, roundness: null, locked: false },
+  ...more,
+});
+
+// @feature:attachments.drawing
+test('a drawing opened and closed again is nothing to save, a new background is', async ({
+  page,
+}) => {
+  await open(page, { ...opening, json: drawing() });
+  await expect.poll(() => said(page, 'opened')).toHaveLength(1);
+  await expect(page.locator('canvas.interactive')).toBeVisible();
+  // Moved over and tapped on: Excalidraw says "changed" for these too.
+  await page.mouse.move(200, 400);
+  await page.mouse.click(60, 700);
+  await say(page, { t: 'ask', id: 1 });
+  await expect.poll(() => said(page, 'scene')).toEqual([{ t: 'scene', id: 1, json: null }]);
+  expect(await said(page, 'changed')).toEqual([]);
+
+  await page.evaluate(() =>
+    (
+      window as unknown as { drawingApi: { updateScene: (s: object) => void } }
+    ).drawingApi.updateScene({ appState: { viewBackgroundColor: '#ffc9c9' } }),
+  );
+  await expect.poll(() => said(page, 'changed')).toHaveLength(1);
+  await expect.poll(() => said(page, 'draft')).toHaveLength(1);
+  expect((await said(page, 'draft'))[0]!.json).toContain('#ffc9c9');
+});
+
+// @feature:attachments.drawing
+test('a hand that never rests still gives the app the drawing', async ({ page }) => {
+  await open(page, opening);
+  await expect.poll(() => said(page, 'opened')).toHaveLength(1);
+  const box = (await page.locator('canvas.interactive').boundingBox())!;
+  await page.keyboard.press('p');
+  // Stroke after stroke, with no pause as long as the page waits for a rest.
+  await expect(async () => {
+    const [x, y] = [box.x + box.width * 0.5 + Math.random() * 90, box.y + 300 + Math.random() * 90];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x + 40, y + 20, { steps: 3 });
+    await page.mouse.up();
+    expect(await said(page, 'draft')).toHaveLength(1);
+  }).toPass({ intervals: [200], timeout: 10_000 });
+});
+
+// @feature:attachments.drawing
+test('a crafted drawing reaches nothing outside, nor does a script in the page', async ({
+  page,
+}) => {
+  const asked = await open(page, {
+    ...opening,
+    json: drawing({
+      elements: [
+        shape('i1', 'image', { fileId: 'f1', status: 'saved', scale: [1, 1] }),
+        shape('f1', 'iframe', {
+          customData: {
+            generationData: {
+              status: 'done',
+              html: '<script>parent.framed = 1; fetch("https://out.example/frame")</script>',
+            },
+          },
+        }),
+        shape('e1', 'embeddable', { link: 'https://out.example/embed' }),
+      ],
+      files: {
+        f1: { id: 'f1', mimeType: 'image/png', dataURL: 'https://out.example/a.png', created: 1 },
+      },
+    }),
+  });
+  await expect.poll(() => said(page, 'opened')).toHaveLength(1);
+  await expect(page.locator('canvas.interactive')).toBeVisible();
+  await expect(page.locator('iframe')).toHaveCount(0);
+
+  // Its policy holds whatever gets into the page: no request, no code from a text, no frame.
+  const tried = await page.evaluate(async () => {
+    const w = window as unknown as { ran?: boolean };
+    const inline = document.createElement('script');
+    inline.textContent = 'window.ran = true';
+    document.body.append(inline);
+    const frame = document.createElement('iframe');
+    frame.src = 'https://out.example/frame';
+    document.body.append(frame);
+    const image = (src: string) =>
+      new Promise((done) => {
+        const i = new Image();
+        i.onload = () => done('loaded');
+        i.onerror = () => done('refused');
+        i.src = src;
+      });
+    const text = 'return 1';
+    return {
+      fetch: await fetch('https://out.example/f').then(
+        () => 'loaded',
+        () => 'refused',
+      ),
+      image: await image('https://out.example/i.png'),
+      inline: w.ran ?? false,
+      eval: (() => {
+        try {
+          return new Function(text)() as unknown;
+        } catch {
+          return 'refused';
+        }
+      })(),
+    };
+  });
+  expect(tried).toEqual({ fetch: 'refused', image: 'refused', inline: false, eval: 'refused' });
+  expect(asked).toEqual([]);
+});
+
 // @feature:attachments.drawing
 test('a drawing only to look at gives nothing back, and a file that is none says so', async ({
   page,
