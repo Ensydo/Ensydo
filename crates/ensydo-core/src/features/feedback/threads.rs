@@ -70,6 +70,9 @@ pub struct Outgoing {
     pub thread: Option<String>,
     /// The request's body.
     pub body: Value,
+    /// A screenshot goes with it, kept on its own.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub screenshot: bool,
 }
 
 /// All of it.
@@ -121,8 +124,12 @@ impl Kept {
         }
     }
 
-    /// A new thread, waiting to go.
-    pub fn start(&mut self, id: &str, text: &str, at: &str, body: Value) {
+    /// A new thread, waiting to go, with a `screenshot` or without.
+    pub fn start(&mut self, id: &str, text: &str, at: &str, body: Value, screenshot: bool) {
+        let first = Message {
+            screenshot,
+            ..waiting(id, text, at)
+        };
         self.threads.insert(
             0,
             Thread {
@@ -130,13 +137,14 @@ impl Kept {
                 status: "waiting".to_owned(),
                 fixed_in: None,
                 created_at: at.to_owned(),
-                messages: vec![waiting(id, text, at)],
+                messages: vec![first],
             },
         );
         self.outbox.push(Outgoing {
             id: id.to_owned(),
             thread: None,
             body,
+            screenshot,
         });
     }
 
@@ -150,6 +158,7 @@ impl Kept {
             id: id.to_owned(),
             thread: Some(thread.to_owned()),
             body,
+            screenshot: false,
         });
         true
     }
