@@ -57,6 +57,8 @@ edge=       # the side a held Back gesture came from
 recording=  # the running recording's name
 measuring=  # the name of the stretch `frames` measures
 profiling=  # and of the one `profile` records
+talking=    # set while TalkBack is on
+access_ready=
 
 set_theme() { device cmd uimode night "$([ "$1" = dark ] && echo yes || echo no)" > /dev/null; }
 set_font() { device settings put system font_scale "$1"; }
@@ -99,7 +101,7 @@ look() {
   shots=$((shots + 1))
   file=$(printf '%02d-%s' "$shots" "$1")
   shot "$file"
-  [ -z "$down$recording" ] || return 0
+  [ -z "$down$recording$talking" ] || return 0
   dump > "$OUT/$file.xml"
   if [ -s "$OUT/$file.xml" ]; then
     python3 "$INSPECT/tree.py" "$OUT/$file.xml" "$dpi" > "$OUT/$file.txt"
@@ -133,6 +135,60 @@ record() {
           -vf "fps=10,scale=270:-2,mpdecimate=hi=512:lo=200:frac=0.02,setpts=N/10/TB,tile=8x4:padding=6:color=gray" "$OUT/$name-frames-%02d.png" || return 1
       fi
       ;;
+  esac
+}
+
+# Fingers on the touch screen itself (fingers.py): $1 ms, then a path for each.
+fingers() { python3 "$INSPECT/fingers.py" "$width" "$height" "$@"; }
+# Two fingers above and below $1, from $2 to $3 percent of the height apart, over $4 ms.
+pinch() {
+  local a=$((height * $2 / 200)) b=$((height * $3 / 200))
+  locate "$1" && fingers "$4" "$px,$((py - a)):$px,$((py - b))" "$px,$((py + a)):$px,$((py + b))"
+}
+# TalkBack's actions of the app's nodes, read and run as TalkBack does (Access.java).
+access() {
+  if [ -z "$access_ready" ]; then
+    local tools android
+    tools=$(printf '%s\n' "$SDK"/build-tools/* | sort -V | tail -1)
+    android=$(printf '%s\n' "$SDK"/platforms/android-*/android.jar | sort -V | tail -1)
+    mkdir -p "$OUT/access" &&
+      javac --release 17 -cp "$android" -d "$OUT/access" "$INSPECT/Access.java" &&
+      "$tools/d8" --min-api 34 --lib "$android" --output "$OUT/access" "$OUT/access/Access.class" &&
+      adb push "$OUT/access/classes.dex" /data/local/tmp/access.dex > /dev/null || return 1
+    rm -r "$OUT/access"
+    access_ready=1
+  fi
+  local words=() word
+  for word in "$@"; do words+=("'${word//\'/\'\\\'\'}'"); done
+  device "CLASSPATH=/data/local/tmp/access.dex:/system/framework/uiautomator.jar app_process /system/bin Access ${words[*]}"
+}
+TALKBACK=com.google.android.marvin.talkback
+# TalkBack itself, by its own gestures. `uiautomator` switches it off while it reads the tree, so
+# `shot` leaves the tree out while it's on.
+talkback() {
+  local mid=$((height / 2)) l=$((width / 4)) r=$((width * 3 / 4))
+  case $1 in
+    on)
+      device pm path "$TALKBACK" > /dev/null || { echo "this emulator has no TalkBack"; return 1; }
+      device pm grant "$TALKBACK" android.permission.POST_NOTIFICATIONS || true
+      device settings put secure enabled_accessibility_services "$TALKBACK/.TalkBackService"
+      device settings put secure accessibility_enabled 1
+      talking=1
+      sleep 5
+      ;;
+    off)
+      device settings put secure enabled_accessibility_services '""'
+      device settings put secure accessibility_enabled 0
+      talking=
+      sleep 1
+      ;;
+    next) fingers 120 "$l,$mid:$r,$mid" ;;
+    previous) fingers 120 "$r,$mid:$l,$mid" ;;
+    down) fingers 120 "$((width / 2)),$((height / 3)):$((width / 2)),$((height * 2 / 3))" ;;
+    up) fingers 120 "$((width / 2)),$((height * 2 / 3)):$((width / 2)),$((height / 3))" ;;
+    menu) fingers 300 "$l,$((height * 2 / 3)):$l,$((height / 3)):$((r + width / 8)),$((height / 3))" ;; # up, then right
+    touch) locate "$2" && fingers 60 "$px,$py:$px,$py" ;; # one tap: its focus goes there
+    activate) fingers 40 "$l,$mid:$l,$mid" again ;;
   esac
 }
 
@@ -225,6 +281,11 @@ step() {
       local from
       locate "$1" && from="$px $py" && x=$px y=$py && locate "$2" &&
         device input swipe "${from% *}" "${from#* }" "$px" "$py" "${3:-250}" && x=$px y=$py ;;
+    pinch) pinch "$1" "$2" "$3" "${4:-600}" ;;
+    actions) access list | tee "$OUT/actions-$1.txt" ;;
+    act) access run "$1" ;;
+    talkback) talkback "$@" ;;
+    tasks) "${cli[@]}" ls --json > "$OUT/tasks-$1.json" ;; # as the account's other device has them
     back-start) # Back's gesture, held there for a look
       edge=${1:-left}
       local to=${2:-40}
@@ -319,6 +380,8 @@ new_account
 seed > "$OUT/seed.log" 2>&1 &
 seeding=$!
 boot_emulator
+# Once, before anything runs over adb: it restarts adb's side of the device, which would end a recording.
+as_root
 # Animations at their real length (smoke.sh turns them off), gesture navigation, and the on-screen
 # keyboard although the emulator has a hardware one.
 for scale in window_animation_scale transition_animation_scale animator_duration_scale; do

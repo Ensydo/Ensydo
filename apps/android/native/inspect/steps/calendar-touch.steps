@@ -1,0 +1,111 @@
+# The calendar's hours by touch: pinched, a task held (nothing may change), dragged and resized, a new
+# one dragged out, and the zoom the same in Upcoming's calendar. And what each wrote (tasks-*.json).
+# (The view menu is a window of its own, its tags not in the tree: by its words, in English.)
+other add "Write the report" --start "today 10:10"
+other add "Lunch" --start "today 13:00"
+tap nav-browse
+wait 800
+tap browse-calendar
+wait 1500
+shot month
+tap calendar-view
+wait 700
+tap "Day"
+wait 1500
+shot day
+record start pinch
+pinch calendar-days 60 10 900
+wait 800
+record stop
+shot day-all-hours
+tasks before
+hold "~Write the report@50%,30%" 1200
+wait 1500
+tasks held
+shot held
+pinch calendar-days 20 34 700
+wait 800
+shot day-zoomed
+swipe 50%,40% 50%,90%
+wait 900
+shot day-morning
+record start drag
+finger down "~Write the report@50%,30%"
+wait 800
+finger move +0%,+12% 900
+wait 300
+shot dragging
+finger up
+record stop
+wait 1500
+tasks dragged
+shot dragged
+finger down "~Lunch@50%,90%"
+wait 800
+finger move +0%,+8% 900
+wait 300
+shot resizing
+finger up
+wait 1500
+tasks resized
+shot resized
+finger down 60%,35%
+wait 800
+shot new-held
+finger move +0%,+10% 900
+wait 300
+shot new-dragged
+finger up
+wait 1800
+shot new-task
+# The first closes the keyboard, the second the card.
+back
+wait 800
+back
+wait 1000
+shot after
+tap calendar-view
+wait 700
+tap "3 days"
+wait 1500
+shot three-days
+pinch calendar-days 40 55 600
+wait 800
+shot three-days-zoomed
+# Upcoming's calendar (behind the bar trial's developer switch) has the same zoom.
+back
+wait 800
+tap nav-browse
+wait 800
+tap account-open
+wait 900
+tap open-settings
+wait 1200
+swipe 50%,80% 50%,20%
+wait 700
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-about
+wait 1200
+tap about-version 5
+wait 900
+back
+wait 900
+swipe 50%,80% 50%,20%
+wait 700
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-developer
+wait 1200
+tap dev-bar-trial
+wait 800
+app stop
+app start
+wait 2500
+tap nav-browse
+wait 1000
+tap "Upcoming"
+wait 1500
+tap upcoming-part-3day
+wait 1500
+shot upcoming-three-days
