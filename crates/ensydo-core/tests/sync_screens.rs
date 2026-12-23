@@ -86,6 +86,30 @@ fn incoming_record(
     fields: &[(String, Option<Value>)],
     seq: u64,
 ) -> ServerRecord {
+    let at = Sealed {
+        space: USER,
+        key_id: "master",
+        key: &MASTER,
+    };
+    incoming_in(&at, id, kind, stamp, fields, seq)
+}
+
+/// Where a record comes from and the key it's sealed with.
+struct Sealed<'a> {
+    space: &'a str,
+    key_id: &'a str,
+    key: &'a [u8; 32],
+}
+
+/// [`incoming_record`] in space `at`.
+fn incoming_in(
+    at: &Sealed<'_>,
+    id: &str,
+    kind: &str,
+    stamp: &str,
+    fields: &[(String, Option<Value>)],
+    seq: u64,
+) -> ServerRecord {
     struct Counter(u8);
     impl Random for Counter {
         fn fill(&mut self, dest: &mut [u8]) {
@@ -98,16 +122,16 @@ fn incoming_record(
     let base = obj(json!({"type": kind, "schema": 4, "t": stamp, "fields": {}}));
     let payload = set_fields(&base, fields, &mut |_| stamp.to_owned()).unwrap();
     let address = RecordAddress {
-        space_id: USER,
+        space_id: at.space,
         id,
-        key_id: "master",
+        key_id: at.key_id,
     };
     ServerRecord {
-        space_id: USER.into(),
+        space_id: at.space.into(),
         id: id.to_owned(),
-        key_id: "master".into(),
+        key_id: at.key_id.into(),
         seq,
-        ciphertext: encrypt_json(&mut Counter(0), &address, &*MASTER, &Value::Object(payload))
+        ciphertext: encrypt_json(&mut Counter(0), &address, at.key, &Value::Object(payload))
             .unwrap(),
         trashed: None,
     }
@@ -157,6 +181,12 @@ struct Shell {
     /// Each `Screens` notification that named Today: its tasks then, and whether the sync was
     /// done.
     today_told: Vec<(usize, bool)>,
+    /// The spaces a pull lists besides the personal one.
+    lists: Vec<Value>,
+    /// What `GET /spaces/<list>/members` answers.
+    members: Value,
+    /// The lists whose people were asked for, in order.
+    asked: Vec<String>,
 }
 
 impl Shell {
@@ -179,6 +209,9 @@ impl Shell {
             open: Vec::new(),
             notes: Vec::new(),
             today_told: Vec::new(),
+            lists: Vec::new(),
+            members: json!({ "members": [], "invited": [] }),
+            asked: Vec::new(),
         };
         s.update(Event::Sync(SyncEvent::Open {
             now: T0,
@@ -258,6 +291,14 @@ impl Shell {
             .filter_map(|r| r.id)
             .filter(|id| self.is_screens(*id))
             .collect()
+    }
+
+    /// Answers everything but who's in a list (on its way still), oldest first.
+    fn settle_but_members(&mut self) {
+        let members = |r: &Request| matches!(&r.effect, Effect::Server(ServerOp::Fetch { path, .. }) if path.ends_with("/members"));
+        while let Some(id) = self.open.iter().find(|r| !members(r)).and_then(|r| r.id) {
+            self.answer(id);
+        }
     }
 
     /// Answers everything, oldest first, until nothing is open.
@@ -367,19 +408,33 @@ impl Shell {
                 body: Vec::new(),
             };
         }
+        if let Some(list) = path
+            .strip_suffix("/members")
+            .and_then(|p| p.rsplit('/').next())
+        {
+            self.asked.push(list.to_owned());
+            return Answer::Response {
+                status: 200,
+                body: serde_json::to_vec(&self.members).unwrap(),
+            };
+        }
         assert_eq!(path, "/sync/pull");
         let records = std::mem::take(&mut self.incoming);
         let seq = u64::try_from(records.len()).unwrap();
+        let personal = json!({"id": USER, "kind": "personal", "role": "owner", "members": 1});
         let page = PullResponse {
-            spaces: vec![
-                serde_json::from_value(
-                    json!({"id": USER, "kind": "personal", "role": "owner", "members": 1}),
-                )
-                .unwrap(),
-            ],
+            spaces: std::iter::once(&personal)
+                .chain(&self.lists)
+                .map(|s| serde_json::from_value(s.clone()).unwrap())
+                .collect(),
             records,
             purged: vec![],
-            cursors: Record(vec![(USER.into(), seq)]),
+            cursors: Record(
+                std::iter::once(USER)
+                    .chain(self.lists.iter().filter_map(|s| s["id"].as_str()))
+                    .map(|s| (s.to_owned(), seq))
+                    .collect(),
+            ),
             more: false,
             epoch: Some("e1".into()),
             restart: None,
@@ -808,4 +863,109 @@ fn no_own_card_when_turned_off() {
     r.seq = 20;
     s.pull(at, vec![r]);
     assert_eq!(notices(&s.core).own, None);
+}
+
+/// The key of list `l1`, which the user shares.
+const L1_KEY: [u8; 32] = [7; 32];
+
+/// List `l1` and its key, stored already.
+fn shared_list() -> Vec<LocalRecord> {
+    let id_key = ensydo_kernel::keys::derive_id_key(&*MASTER).unwrap();
+    let key_id = ensydo_kernel::keys::record_ids::key(id_key.as_slice(), "l1", 1).unwrap();
+    let key = stored(
+        &key_id,
+        json!({
+            "type": "key", "schema": 4, "spaceId": "l1", "version": 1,
+            "key": ensydo_kernel::encoding::to_base64(&L1_KEY), "t": "0000000070000dev1",
+        }),
+    );
+    let list = LocalRecord {
+        space_id: "l1".into(),
+        key_id: "l1:1".into(),
+        ..stored(
+            "l1",
+            json!({
+                "type": "list", "schema": 4, "t": "0000000070000dev1",
+                "fields": { "name": "Home", "order": "a1" },
+            }),
+        )
+    };
+    vec![key, list]
+}
+
+/// 0mn7OSZk: Dana, who shares no profile name, assigns the user a task in `l1`, which they
+/// share. As Android's background sync does, a core syncs, then shows Notices and tells the
+/// first model it has: the notice is in it at once ("Someone" while her address isn't known, not
+/// held back for it). `l1`'s people are asked for (once), and the next notice names Dana by her
+/// address, as the web does.
+// @feature:updates.shared-notices
+#[test]
+fn a_notice_names_someone_without_a_profile_name_by_their_address() {
+    let mut s = Shell::with(shared_list());
+    let l1 = json!({"id": "l1", "kind": "list", "role": "owner", "members": 2});
+    s.lists = vec![l1];
+    s.members = json!({
+        "members": [
+            { "id": USER, "email": "me@example.com", "publicKey": "", "role": "owner" },
+            { "id": "dana", "email": "dana.lee@example.com", "publicKey": "", "role": "editor" },
+        ],
+        "invited": [],
+    });
+    s.past_first_sync();
+    assert_eq!(notices(&s.core).events, []);
+    s.update(Event::Screens(screens::Event::Hide {
+        key: ScreenKey::Notices,
+    }));
+    let sealed = Sealed {
+        space: "l1",
+        key_id: "l1:1",
+        key: &L1_KEY,
+    };
+    let assigned = |n: u32, at: i64| {
+        let fields = [
+            (
+                "title".to_owned(),
+                Some(json!(format!("Call the plumber {n}"))),
+            ),
+            ("order".to_owned(), Some(json!("a1"))),
+            ("listId".to_owned(), Some(json!("l1"))),
+            ("assignee".to_owned(), Some(json!(USER))),
+            ("assignedBy".to_owned(), Some(json!("dana"))),
+        ];
+        let stamp = stamp_at("danadevice", at);
+        incoming_in(
+            &sealed,
+            &format!("t{n}"),
+            "item",
+            &stamp,
+            &fields,
+            9 + u64::from(n),
+        )
+    };
+    let at = T0 + 60_000;
+    s.incoming = vec![assigned(1, at)];
+    s.update(Event::Sync(SyncEvent::Sync { now: at }));
+    s.settle_but_members();
+    assert!(s.synced(&Call::Sync));
+    s.update(Event::Screens(screens::Event::Show {
+        key: ScreenKey::Notices,
+    }));
+    s.settle_but_members();
+    // The first model has it, though who's in `l1` is on its way still.
+    let n = notices(&s.core);
+    assert_eq!(n.events.len(), 1, "{n:?}");
+    assert_eq!(n.events[0].by.as_ref().unwrap().id, "dana");
+    s.update(Event::Screens(screens::Event::NoticesTold {
+        keys: vec![n.events[0].key.clone()],
+    }));
+    s.settle();
+    assert_eq!(s.asked, ["l1"]);
+
+    let later = T0 + 120_000;
+    s.pull(later, vec![assigned(2, later)]);
+    let n = notices(&s.core);
+    assert_eq!(n.events.len(), 1, "{n:?}");
+    let by = n.events[0].by.as_ref().unwrap();
+    assert_eq!((by.id.as_str(), by.name.as_str()), ("dana", "dana.lee"));
+    assert_eq!(s.asked, ["l1"]);
 }

@@ -17,7 +17,7 @@ use ensydo_core::screens::feed::Said;
 use ensydo_core::screens::notices::Told;
 use ensydo_core::screens::updates::UpdatesScreen;
 use ensydo_core::screens::{Event as ScreensEvent, Language, Screen, ScreenKey};
-use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, StorageOp, SyncOp};
+use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, ServerOp, StorageOp, SyncOp};
 use ensydo_kernel::encoding::to_base64;
 use ensydo_kernel::hlc::{HlcParts, format_hlc};
 use ensydo_kernel::keys::{derive_id_key, record_ids};
@@ -151,6 +151,13 @@ impl World {
             };
             let answer = match &r.effect {
                 Effect::Storage(op) => self.store(op),
+                // Who's in a list whose people the feed can't name (0mn7OSZk): nobody known.
+                Effect::Server(ServerOp::Fetch { path, .. }) if path.ends_with("/members") => {
+                    Answer::Response {
+                        status: 200,
+                        body: br#"{"members":[],"invited":[]}"#.to_vec(),
+                    }
+                }
                 other => panic!("not a storage request: {other:?}"),
             };
             let requests = self
