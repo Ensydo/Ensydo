@@ -377,12 +377,12 @@ async function main() {
         let first: Marks | null = null;
         for (let i = 0; i < 6; i++) {
           const m = await start(page, 'goto');
-          const runs = await page.evaluate(({ own, foreign }) => {
-            const loaded = performance.getEntriesByType('resource').map((r) => r.name);
-            const any = (files: string[]) => loaded.some((l) => files.some((f) => l.endsWith(f)));
-            // (The same build twice, to see the noise: none of its own.)
-            return !any(foreign) && (!own.length || any(own));
-          }, files);
+          const loaded = await page.evaluate(() =>
+            performance.getEntriesByType('resource').map((r) => r.name),
+          );
+          const any = (files: string[]) => loaded.some((l) => files.some((f) => l.endsWith(f)));
+          // (The same build twice, to see the noise: none of its own.)
+          const runs = !any(files.foreign) && (!files.own.length || any(files.own));
           if (runs) {
             first = m;
             break;
