@@ -33,4 +33,6 @@ pub mod sync;
 #[cfg(feature = "screens")]
 pub mod updates;
 #[cfg(feature = "screens")]
+pub mod usage;
+#[cfg(feature = "screens")]
 pub mod when;

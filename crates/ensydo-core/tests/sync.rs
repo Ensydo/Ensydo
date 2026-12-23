@@ -344,6 +344,7 @@ impl World {
             path,
             headers,
             body,
+            ..
         } = op
         else {
             panic!("no file uploads here: {op:?}")
