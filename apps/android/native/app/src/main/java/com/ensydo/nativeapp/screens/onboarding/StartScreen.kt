@@ -26,6 +26,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -35,6 +36,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -45,6 +47,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.core.Http
+import com.ensydo.nativeapp.core.HttpResponse
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
@@ -58,6 +62,7 @@ import com.ensydo.nativeapp.ui.tap
 import com.ensydo.nativeapp.ui.tokens.FontWeights
 import com.ensydo.nativeapp.ui.tokens.Radii
 import com.ensydo.nativeapp.ui.tokens.TextSizes
+import org.json.JSONObject
 
 /** The start screen's taps. */
 class StartActions(
@@ -80,13 +85,15 @@ class StartActions(
  * account are a row of quiet links, Sync my devices · Log in; without it (behind the developer
  * switch, VGdZPQAR) Sync my devices is the big button, Log in the link under it. [accounts]: the
  * ways with an account are offered (not over a local profile kept here: a log-in would replace its
- * key). [busy]: a start was tapped (a moment). [error]: why the last start didn't open.
+ * key). [ways]: which ways with an account the server offers ([StartWays], the web's rule); null
+ * while that isn't decided yet: their place is kept empty, so nothing moves when they appear.
+ * [busy]: a start was tapped (a moment). [error]: why the last start didn't open.
  * Restore from backup, the quietest link at the foot, makes a local profile from a backup file
  * (with Get started; not over a profile kept here, whose Settings restore into it).
  */
 // @feature:onboarding.start-choice
 @Composable
-fun StartScreen(busy: Boolean, error: String?, actions: StartActions, local: Boolean = true, accounts: Boolean = true) {
+fun StartScreen(busy: Boolean, error: String?, actions: StartActions, local: Boolean = true, accounts: Boolean = true, ways: StartWays? = StartWays.SyncAndLogIn) {
     val c = LocalColors.current
     BoxWithConstraints(Modifier.fillMaxSize().background(c.background).testTag("start-screen")) {
         // The web's on phones: Engraving at 240 px, 64 px past the right edge and 40 px above the top.
@@ -156,20 +163,39 @@ fun StartScreen(busy: Boolean, error: String?, actions: StartActions, local: Boo
                         Txt(stringResource(R.string.start_caption), Type.xs, c.mutedForeground, maxLines = 2)
                     }
                 } else if (accounts) {
-                    // Without Get started, Sync my devices is the one big button.
-                    PrimaryButton(stringResource(R.string.start_sync_link), "start-create", !busy, modifier = button, shape = BUTTON, style = BUTTON_TEXT, onClick = actions.onSync)
-                }
-                // The ways with an account as one row of quiet links.
-                if (accounts) Row(
-                    Modifier.padding(top = 26.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    if (local) {
-                        QuietLink(stringResource(R.string.start_sync_link), "start-create", !busy, actions.onSync)
-                        Txt("·", Type.body, c.mutedForeground)
+                    // Without Get started, the first way with an account is the one big button:
+                    // Sync my devices where it's for sale, else Log in (or sign up). Not decided
+                    // yet: its place kept, empty and untouchable.
+                    when (ways) {
+                        StartWays.SyncAndLogIn -> PrimaryButton(stringResource(R.string.start_sync_link), "start-create", !busy, modifier = button, shape = BUTTON, style = BUTTON_TEXT, onClick = actions.onSync)
+                        StartWays.LogInOrSignUp -> PrimaryButton(stringResource(R.string.start_have_account), "start-login", !busy, modifier = button, shape = BUTTON, style = BUTTON_TEXT, onClick = actions.onLogin)
+                        StartWays.LogIn -> PrimaryButton(stringResource(R.string.action_login), "start-login", !busy, modifier = button, shape = BUTTON, style = BUTTON_TEXT, onClick = actions.onLogin)
+                        null -> Box(Modifier.alpha(0f).clearAndSetSemantics {}) {
+                            PrimaryButton(stringResource(R.string.action_login), "start-pending", false, modifier = button, shape = BUTTON, style = BUTTON_TEXT, onClick = {})
+                        }
                     }
-                    QuietLink(stringResource(R.string.action_login), "start-login", !busy, actions.onLogin)
+                }
+                // The ways with an account as one row of quiet links (the web's), always as tall
+                // as one: what the server's answer puts in it moves nothing.
+                if (accounts) Row(
+                    Modifier.padding(top = 26.dp).fillMaxWidth().heightIn(min = 44.dp).testTag("start-ways"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                ) {
+                    when {
+                        // The big button says it already.
+                        !local && ways != StartWays.SyncAndLogIn -> Unit
+                        ways == StartWays.SyncAndLogIn -> {
+                            if (local) {
+                                QuietLink(stringResource(R.string.start_sync_link), "start-create", !busy, actions.onSync)
+                                Txt("·", Type.body, c.mutedForeground)
+                            }
+                            QuietLink(stringResource(R.string.action_login), "start-login", !busy, actions.onLogin)
+                        }
+                        ways == StartWays.LogInOrSignUp -> QuietLink(stringResource(R.string.start_have_account), "start-login", !busy, actions.onLogin)
+                        ways == StartWays.LogIn -> QuietLink(stringResource(R.string.action_login), "start-login", !busy, actions.onLogin)
+                        else -> Unit
+                    }
                 }
                 // @feature:backup.restore
                 if (local && accounts) Box(Modifier.padding(top = 8.dp)) {
@@ -178,6 +204,35 @@ fun StartScreen(busy: Boolean, error: String?, actions: StartActions, local: Boo
             }
         }
     }
+}
+
+/**
+ * The ways with an account the start screen offers, the web's rule (StartScreen.svelte): new
+ * accounts taken and sync for sale ([SyncAndLogIn]): Sync my devices, and Log in; new accounts
+ * taken and nothing for sale ([LogInOrSignUp]): "Log in or sign up"; no new accounts (only with an
+ * invitation, or none) or no answer ([LogIn]): Log in.
+ */
+enum class StartWays { SyncAndLogIn, LogInOrSignUp, LogIn }
+
+/**
+ * [StartWays] from the server's answers, the calls the web's start screen makes: `GET
+ * /api/auth/methods` (`signup`: new accounts taken) and `GET /api/instance` (`billing`: sync is for
+ * sale, the web's `syncOffered`, where there's a monthly price and a free trial; this app names no
+ * price, as the web's Play build doesn't). Either unanswered (offline, an error): [StartWays.LogIn].
+ */
+internal fun startWays(methods: JSONObject?, instance: JSONObject?): StartWays {
+    if (methods == null || instance == null) return StartWays.LogIn
+    if (!methods.optBoolean("signup")) return StartWays.LogIn
+    val billing = instance.optJSONObject("billing") ?: return StartWays.LogInOrSignUp
+    val prices = billing.optJSONArray("prices")
+    val month = prices != null && (0 until prices.length()).any { prices.optJSONObject(it)?.optString("id") == "month" }
+    return if (month && billing.optInt("trialDays") > 0) StartWays.SyncAndLogIn else StartWays.LogInOrSignUp
+}
+
+/** Asks [server] for [startWays] (`ask`: method and path to its answer). Blocking: off the main thread. */
+internal fun fetchStartWays(server: String, ask: (String) -> HttpResponse = { Http(server).send("GET", it, session = false) }): StartWays {
+    fun json(path: String) = runCatching { ask(path).takeIf { it.status == 200 }?.let { JSONObject(it.text) } }.getOrNull()
+    return startWays(json("/auth/methods"), json("/instance"))
 }
 
 /** The web's `text-3xl font-title title-xl` at `leading-[1.1]`. */

@@ -50,6 +50,8 @@ import com.ensydo.nativeapp.core.TakenFiles
 import com.ensydo.nativeapp.core.Transfers
 import com.ensydo.nativeapp.core.Http
 import com.ensydo.nativeapp.core.OffMain
+import com.ensydo.nativeapp.screens.onboarding.StartWays
+import com.ensydo.nativeapp.screens.onboarding.fetchStartWays
 import com.ensydo.nativeapp.core.PasskeyHost
 import com.ensydo.nativeapp.core.Revoked
 import com.ensydo.nativeapp.core.Session
@@ -110,6 +112,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.NonCancellable
 import com.ensydo.nativeapp.screens.bins.Purges
 import com.ensydo.nativeapp.screens.share.SharingDone
@@ -188,6 +191,8 @@ data class UiState(
      * to an account's key over the profile's, and its tasks would be lost (VGdZPQAR's review).
      */
     val keptLocal: Boolean = false,
+    /** The ways with an account the start screen offers, once decided ([AppViewModel.askStartWays]); null until then. */
+    val startWays: StartWays? = null,
     /** The Inbox's list (its space id) once the core's Browse named it; until then the account's id. */
     val inboxId: String? = null,
     /** The sign-in asks for its second step's code. */
@@ -3033,6 +3038,26 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         state = state.copy(joinSignedIn = false)
     }
 
+    /** [askStartWays] was called: the start screen's ways are being decided, or are. */
+    private var startAsked = false
+
+    /**
+     * Decides the start screen's ways with an account ([StartWays], V2tb0rPV) from [server]'s
+     * answers, as the web's start screen asks them. Once: what the start screen shows doesn't change
+     * under a finger later. An answer that takes longer than [START_WAYS_WAIT] (or none) decides
+     * Log in, and what comes later is dropped; their place stays empty until then.
+     */
+    // @feature:onboarding.start-choice
+    fun askStartWays(server: String, ask: (String) -> StartWays = ::fetchStartWays) {
+        if (startAsked) return
+        startAsked = true
+        val asked = viewModelScope.async(Dispatchers.IO) { ask(server) }
+        viewModelScope.launch {
+            val ways = withTimeoutOrNull(START_WAYS_WAIT) { asked.await() } ?: StartWays.LogIn
+            state = state.copy(startWays = ways)
+        }
+    }
+
     /** Back from creating an account to signing in. */
     fun toSignIn() {
         if (state.signingIn) return
@@ -4198,6 +4223,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
         /** The back stack in the saved state. */
         private const val NAV = "nav"
+
+        /** How long the start screen waits for its server's answer before it offers Log in alone ([askStartWays]). */
+        const val START_WAYS_WAIT = 1_500L
 
         /** How long a capture's result waits for the core after a new start (then it's kept, with Try again). */
         private const val START_WAIT = 60_000L

@@ -1,16 +1,25 @@
 package com.ensydo.nativeapp.screens.onboarding
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.DpRect
+import com.ensydo.nativeapp.core.HttpResponse
 import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.notes.inSight
 import com.ensydo.nativeapp.ui.EnsydoTheme
+import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -94,5 +103,109 @@ class StartScreenTest : NotesComposeTest() {
         val lines = mutableListOf<TextLayoutResult>()
         rule.onNodeWithTag("start-tagline").performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(lines) }
         assertEquals(2, lines.single().lineCount)
+    }
+
+    /** The ways with an account on screen: each one's tag and words. */
+    private fun waysShown(): List<String> {
+        val shown = mutableListOf<String>()
+        for (tag in listOf("start-create", "start-login")) {
+            rule.onAllNodes(hasTestTag(tag) and inSight).fetchSemanticsNodes().forEach { node ->
+                shown += "$tag:" + node.config.getOrElse(SemanticsProperties.Text) { emptyList() }.joinToString()
+            }
+        }
+        return shown
+    }
+
+    // The web's rule (StartScreen.svelte, V2tb0rPV), in its four states, with Get started behind
+    // its switch: new accounts and sync for sale: Sync my devices big, Log in under it; new accounts
+    // and nothing for sale: Log in or sign up; no new accounts (invitation only): Log in; the answer
+    // not known yet: nothing to tap, its place kept.
+    // @feature:onboarding.start-choice
+    @Test
+    fun theWaysWithAnAccountFollowTheServer() {
+        var ways by mutableStateOf<StartWays?>(null)
+        rule.setContent { EnsydoTheme { StartScreen(busy = false, error = null, actions = actions, local = false, ways = ways) } }
+        assertEquals(emptyList<String>(), waysShown())
+        ways = StartWays.SyncAndLogIn
+        assertEquals(listOf("start-create:Sync my devices", "start-login:Log in"), waysShown())
+        ways = StartWays.LogInOrSignUp
+        assertEquals(listOf("start-login:Log in or sign up"), waysShown())
+        ways = StartWays.LogIn
+        assertEquals(listOf("start-login:Log in"), waysShown())
+        rule.onNode(hasTestTag("start-login") and inSight).performClick()
+        assertEquals(listOf("login"), taps)
+    }
+
+    // The same with Get started: the quiet row says it.
+    // @feature:onboarding.local-mode
+    @Test
+    fun withGetStartedTheRowFollowsTheServer() {
+        var ways by mutableStateOf<StartWays?>(null)
+        rule.setContent { EnsydoTheme { StartScreen(busy = false, error = null, actions = actions, local = true, ways = ways) } }
+        assertEquals(emptyList<String>(), waysShown())
+        ways = StartWays.SyncAndLogIn
+        assertEquals(listOf("start-create:Sync my devices", "start-login:Log in"), waysShown())
+        ways = StartWays.LogInOrSignUp
+        assertEquals(listOf("start-login:Log in or sign up"), waysShown())
+        rule.onNode(hasTestTag("start-login") and inSight).performClick()
+        ways = StartWays.LogIn
+        assertEquals(listOf("start-login:Log in"), waysShown())
+        assertEquals(listOf("login"), taps)
+    }
+
+    /** Shows the start screen with no answer yet, then each; asserts what doesn't move. */
+    private fun answersMoveNothing(local: Boolean) {
+        var ways by mutableStateOf<StartWays?>(null)
+        rule.setContent { EnsydoTheme { StartScreen(busy = false, error = null, actions = actions, local = local, ways = ways) } }
+        val line = rule.onNodeWithTag("start-tagline").getBoundsInRoot()
+        val row = rule.onNodeWithTag("start-ways").getBoundsInRoot()
+        val go = if (local) rule.onNodeWithTag("start-go").getBoundsInRoot() else null
+        var big: DpRect? = null
+        for (w in StartWays.entries) {
+            ways = w
+            assertEquals("the tagline ($w)", line, rule.onNodeWithTag("start-tagline").getBoundsInRoot())
+            assertEquals("the row ($w)", row, rule.onNodeWithTag("start-ways").getBoundsInRoot())
+            if (go != null) assertEquals("Get started ($w)", go, rule.onNodeWithTag("start-go").getBoundsInRoot())
+            if (!local) {
+                val first = rule.onNode(hasTestTag(if (w == StartWays.SyncAndLogIn) "start-create" else "start-login") and inSight).getBoundsInRoot()
+                if (big != null) assertEquals("the big button ($w)", big, first)
+                big = first
+            }
+        }
+    }
+
+    // The server's answer arriving moves nothing (V2tb0rPV): the tagline, the big button and the
+    // row stay where they were.
+    // @feature:onboarding.start-choice
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun theAnswerArrivingMovesNothing() = answersMoveNothing(local = false)
+
+    // @feature:onboarding.local-mode
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun withGetStartedTheAnswerArrivingMovesNothing() = answersMoveNothing(local = true)
+
+    // The server's answers (GET /api/auth/methods and /api/instance, the web start screen's) in
+    // the web's rule; no answer offers Log in alone.
+    @Test
+    fun theServersAnswersDecideTheWays() {
+        val open = JSONObject("""{"password":true,"signup":true}""")
+        val invite = JSONObject("""{"password":true,"signup":false,"inviteOnly":true}""")
+        val selling = JSONObject("""{"billing":{"prices":[{"id":"month","amount":4,"currency":"EUR"}],"trialDays":14}}""")
+        val noTrial = JSONObject("""{"billing":{"prices":[{"id":"month","amount":4,"currency":"EUR"}],"trialDays":0}}""")
+        val free = JSONObject("""{"version":"1"}""")
+        assertEquals(StartWays.SyncAndLogIn, startWays(open, selling))
+        assertEquals(StartWays.LogInOrSignUp, startWays(open, free))
+        assertEquals(StartWays.LogInOrSignUp, startWays(open, noTrial))
+        assertEquals(StartWays.LogIn, startWays(invite, selling))
+        assertEquals(StartWays.LogIn, startWays(null, selling))
+        assertEquals(StartWays.LogIn, startWays(open, null))
+        val asked = mutableListOf<String>()
+        val answers = mapOf("/auth/methods" to """{"signup":true}""", "/instance" to "{}")
+        assertEquals(StartWays.LogInOrSignUp, fetchStartWays("https://example.org") { asked += it; HttpResponse(200, answers.getValue(it).toByteArray()) })
+        assertEquals(listOf("/auth/methods", "/instance"), asked)
+        assertEquals(StartWays.LogIn, fetchStartWays("https://example.org") { HttpResponse(502, ByteArray(0)) })
+        assertEquals(StartWays.LogIn, fetchStartWays("https://example.org") { throw java.io.IOException("offline") })
     }
 }

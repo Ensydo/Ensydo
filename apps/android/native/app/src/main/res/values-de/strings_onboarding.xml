@@ -4,6 +4,7 @@
     <string name="start_get_started">Loslegen</string>
     <string name="start_caption">Kostenlos, alle Funktionen, privat auf diesem Gerät</string>
     <string name="start_sync_link">Geräte synchronisieren</string>
+    <string name="start_have_account">Anmelden oder registrieren</string>
     <string name="local_keys_missing">Die Schlüssel dieses Geräts fehlen. Fang neu an oder stelle eine Sicherung wieder her.</string>
     <string name="local_only_here">Nur auf diesem Gerät</string>
     <string name="local_this_device">Dieses Gerät</string>
