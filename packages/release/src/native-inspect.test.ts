@@ -150,6 +150,34 @@ describe('what a stretch cost', () => {
   });
 });
 
+describe("TalkBack's frame in a picture", () => {
+  // A 60 by 60 picture, white but for the frame's lines, 3 px wide.
+  const framed = (x: number, y: number, [left, top, right, bottom]: number[]) => {
+    const raw = Buffer.alloc(16 + 60 * 60 * 4, 255);
+    raw.writeUInt32LE(60, 0);
+    raw.writeUInt32LE(60, 4);
+    for (let row = top!; row <= bottom!; row++)
+      for (let column = left!; column <= right!; column++)
+        if (Math.min(row - top!, bottom! - row, column - left!, right! - column) < 3)
+          raw.set([107, 200, 64], 16 + (row * 60 + column) * 4);
+    return spawnSync('python3', [join(inspect, 'framed.py'), String(x), String(y)], {
+      input: raw,
+      encoding: 'utf8',
+    });
+  };
+
+  it('says whether it is around a place', () => {
+    expect(framed(20, 20, [5, 10, 54, 40])).toMatchObject({ status: 0, stdout: '5 10 54 40\n' });
+    expect(framed(20, 50, [5, 10, 54, 40])).toMatchObject({ status: 1, stdout: '5 10 54 40\n' });
+    expect(framed(20, 20, [0, 0, 5, 5])).toMatchObject({ status: 1, stdout: 'no frame\n' });
+  });
+
+  it("doesn't take the whole screen for something under the finger", () => {
+    expect(framed(20, 20, [0, 0, 59, 59])).toMatchObject({ status: 1, stdout: '0 0 59 59\n' });
+    expect(framed(20, 20, [0, 0, 59, 40])).toMatchObject({ status: 0 });
+  });
+});
+
 describe('fingers on the touch screen', () => {
   const run = (code: string) => {
     const { status, stdout, stderr } = spawnSync(

@@ -1,0 +1,46 @@
+# TalkBack finds what's under a finger, on each kind of screen: nothing invisible lies over it.
+# (Compose makes an accessibility node of every graphicsLayer and background; ui/OverLayer.kt.)
+talkback on
+talkback find 33%,92%
+shot bar
+talkback find 50%,30%
+shot row
+talkback find 25%,9%
+shot title
+talkback find 87%,84%
+shot plus
+talkback off
+tap nav-slot-1
+wait 1500
+talkback on
+talkback find 50%,25%
+shot today
+talkback off
+tap "Call the dentist"
+wait 1500
+shot card-open
+talkback on
+talkback find 40%,37%
+shot card
+talkback find 40%,50%
+shot card-comment
+talkback off
+back
+wait 1000
+tap nav-browse
+wait 1000
+talkback on
+talkback find 40%,70%
+shot browse
+talkback off
+tap browse-calendar
+wait 1500
+talkback on
+talkback find 5%,54%
+shot calendar
+talkback off
+tap nav-slot-3
+wait 1500
+talkback on
+talkback find 40%,30%
+shot routines
