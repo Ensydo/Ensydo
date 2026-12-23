@@ -1191,10 +1191,17 @@ export function settled(
         .some((a) => a.playState === 'running' && !scrollDriven(a));
       same = now === last && !running ? same + 1 : 0;
       last = now;
-      if (same >= still || performance.now() - start > timeout) resolve();
-      else requestAnimationFrame(tick);
+      if (same >= still || performance.now() - start > timeout) done();
+      else frame = requestAnimationFrame(tick);
     };
-    requestAnimationFrame(tick);
+    let frame = requestAnimationFrame(tick);
+    // (By the clock too: a browser that draws no frames calls no tick, and it waited for good.)
+    const limit = setTimeout(() => done(), timeout);
+    const done = () => {
+      clearTimeout(limit);
+      cancelAnimationFrame(frame);
+      resolve();
+    };
   });
 }
 
