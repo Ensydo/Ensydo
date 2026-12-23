@@ -42,7 +42,7 @@ object Push {
     /** When the distributor was last asked for an endpoint ([register]). */
     private const val UP_TRIED = "upTried"
 
-    /** A refused registration is asked again by itself at most this often (not UNREGISTERED). */
+    /** A refused registration is asked again by itself at most this often. */
     private const val UP_RETRY_MS = 3_600_000L
 
     /** The time (a test moves it). */
@@ -120,11 +120,10 @@ object Push {
                     UnifiedPush.saveDistributor(c, pkg)
                     p.edit().remove(UP_ENDPOINT).remove(UP_ERROR).apply()
                 }
-                // After a refusal, not again by itself (each refusal starts a run whose syncWake
-                // comes here: it would ask without end): Ensydo taken out of the distributor waits
-                // for the user's pick ([choose]), another refusal an hour.
-                val error = p.getString(UP_ERROR, null)
-                val waits = error != null && (error == "UNREGISTERED" || clock() - p.getLong(UP_TRIED, 0L) < UP_RETRY_MS)
+                // After a refusal or an UNREGISTERED (the user, or the distributor reset or updated),
+                // again by itself only an hour on (each refusal starts a run whose syncWake comes
+                // here: it would ask without end); at once on the user's pick ([choose]).
+                val waits = p.getString(UP_ERROR, null) != null && clock() - p.getLong(UP_TRIED, 0L) < UP_RETRY_MS
                 // Again only when there's no endpoint yet or the server's key changed (another
                 // server): the distributor keeps the registration.
                 if (!waits && (p.getString(UP_ENDPOINT, null) == null || p.getString(UP_VAPID, null) != s.vapidKey)) {

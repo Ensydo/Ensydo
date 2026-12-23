@@ -148,23 +148,30 @@ class PushTest : AppTest() {
         }
     }
 
+    /**
+     * UNREGISTERED (Ensydo taken out of the distributor, or the distributor reset or updated):
+     * shown, not asked again by the run it starts, tried again an hour on so a reset doesn't end
+     * instant updates for good, and at once when the user picks in Settings.
+     */
     @Test
-    fun ensydoTakenOutOfTheDistributorStaysOutUntilTheUserPicksAgain() {
+    fun anUnregisteredDistributorIsAskedAgainAnHourOnOrWhenTheUserPicks() {
         installDistributor("io.heckel.ntfy")
         state()
         Push.upEndpoint(c, "https://ntfy.sh/upABC", "BPkey", "authsecret")
         Push.upFailed(c, "UNREGISTERED")
-        Push.clock = { System.currentTimeMillis() + 48 * 3_600_000L }
+        state()
+        assertEquals(1, registrations())
+        assertEquals("UNREGISTERED", Push.state(c).getString("error"))
+        Push.clock = { System.currentTimeMillis() + 61 * 60_000L }
         try {
             state()
-            assertEquals(1, registrations())
-            assertEquals("UNREGISTERED", Push.state(c).getString("error"))
+            assertEquals(2, registrations())
         } finally {
             Push.clock = System::currentTimeMillis
         }
-        // The user's pick in Settings asks again.
+        // The user's pick in Settings asks again at once.
         Push.choose(c, "io.heckel.ntfy")
-        assertEquals(2, registrations())
+        assertEquals(3, registrations())
         assertFalse(Push.state(c).has("error"))
     }
 
