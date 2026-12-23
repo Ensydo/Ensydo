@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.ui.account
 
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -22,7 +23,8 @@ internal fun PasskeySignInButton(enabled: Boolean, onClick: () -> Unit) {
         stringResource(R.string.login_passkey),
         "signin-passkey",
         enabled = enabled,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth(),
+        // As tall as Log in above it (the web's AuthButton).
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).fillMaxWidth().heightIn(min = 48.dp),
         onClick = onClick,
     )
 }

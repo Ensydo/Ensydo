@@ -59,6 +59,8 @@ class SignUpComposeTest : NotesComposeTest() {
     fun inviteOnlyServerSaysSo() {
         rule.setContent { EnsydoTheme { Column { SignInBody(signedOut.copy(signInError = "invite_only")) { _, _, _ -> } } } }
         rule.onNodeWithText("New accounts need an invitation").assertIsDisplayed()
+        // How the server is, not a mistake: no error in red.
+        rule.onNodeWithTag("signin-error").assertDoesNotExist()
     }
 
     // @feature:account.sign-up
