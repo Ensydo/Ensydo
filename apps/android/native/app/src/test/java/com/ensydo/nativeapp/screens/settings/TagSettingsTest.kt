@@ -91,6 +91,15 @@ class TagSettingsTest {
     }
 
     // @feature:tags.settings
+    /** Each tag shows its colour as a small dot before its name, as on the web, not a tag icon. */
+    @Test
+    fun everyTagHasItsColourAsADot() {
+        show()
+        compose.waitForIdle()
+        assertEquals(3, compose.onAllNodesWithTag("settings-tag-dot", useUnmergedTree = true).fetchSemanticsNodes().size)
+    }
+
+    // @feature:tags.settings
     @Test
     fun aTagOpensToBeRenamedOrRemoved() {
         show()
