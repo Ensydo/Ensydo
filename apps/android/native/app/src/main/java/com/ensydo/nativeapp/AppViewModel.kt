@@ -2390,7 +2390,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         if (state.backup.running || state.phase != Phase.Ready || driver == null) return
         val id = java.util.UUID.randomUUID().toString()
         val f = Flow.WriteBackup(uri.toString(), "backup-$id.json", "backup-$id.msgpack")
-        state = state.copy(backup = state.backup.copy(running = true, failed = false, done = null))
+        state = state.copy(backup = state.backup.copy(running = true, failed = false, done = null, skipped = 0))
         accountFlow(f, { it }) { at ->
             event("account", "writeBackup").put("now", at).put("local", session.local).put("manifest", f.manifest).put("records", f.records)
         }
@@ -2422,7 +2422,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 manifest.delete()
                 records.delete()
             }
-            state = state.copy(backup = state.backup.copy(running = false, failed = size == null, done = size))
+            val skipped = (note as? AccountNote.BackupWritten)?.skipped ?: 0
+            state = state.copy(backup = state.backup.copy(running = false, failed = size == null, done = size, skipped = skipped))
         }
     }
 
@@ -2459,7 +2460,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     // @feature:backup.restore
     fun restorePicked(uri: android.net.Uri) {
         if (state.restore.busy || !state.restore.open) return
-        state = state.copy(restore = state.restore.copy(busy = true, error = null, result = null, createdAt = null, picked = false))
+        state = state.copy(restore = state.restore.copy(busy = true, error = null, result = null, createdAt = null, picked = false, filesLeft = 0))
         val app = getApplication<Application>()
         viewModelScope.launch {
             val read = withContext(Dispatchers.IO) {
@@ -2467,20 +2468,20 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 runCatching {
                     val input = app.contentResolver.openInputStream(uri) ?: throw java.io.IOException("gone")
                     input.use { BackupZip.copyIn(it, zip) }
-                    BackupZip.read(zip, restoreFile(RESTORE_MANIFEST), restoreFile(RESTORE_RECORDS))
+                    val files = BackupZip.read(zip, restoreFile(RESTORE_MANIFEST), restoreFile(RESTORE_RECORDS))
                     val manifest = try {
                         JSONObject(restoreFile(RESTORE_MANIFEST).readText())
                     } catch (e: org.json.JSONException) {
                         throw BackupZip.NotABackup("manifest")
                     }
-                    manifest.optString("createdAt")
+                    manifest.optString("createdAt") to files
                 }.also { zip.delete() }
             }
             val r = state.restore
             if (!r.open) return@launch dropRestoreFiles()
             state = state.copy(
                 restore = read.fold(
-                    { r.copy(busy = false, picked = true, createdAt = it) },
+                    { (at, files) -> r.copy(busy = false, picked = true, createdAt = at, filesLeft = files) },
                     {
                         Log.w(TAG, "restore: the file ${it::class.simpleName}")
                         r.copy(busy = false, error = if (it is BackupZip.NotABackup) "not_a_backup" else "failed")

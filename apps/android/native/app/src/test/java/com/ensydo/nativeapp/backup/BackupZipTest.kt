@@ -40,7 +40,7 @@ class BackupZipTest {
         val size = BackupZip.write(out, manifest, records, 1_797_332_400_000L)
         assertEquals(out.size().toLong(), size)
         BackupZip.copyIn(ByteArrayInputStream(out.toByteArray()), zip)
-        read()
+        assertEquals(0, read())
         assertArrayEquals(m, File(dir, "out-m").readBytes())
         assertArrayEquals(r, File(dir, "out-r").readBytes())
     }
@@ -48,7 +48,8 @@ class BackupZipTest {
     @Test
     fun theWebsZipWithItsSizesAfterEachEntryAndAttachmentsAfterTheRecordsReads() {
         zip.writeBytes(Zip().add("backup.json", m, descriptor = true).add("records.msgpack", r, descriptor = true).add("files/s/i/a", byteArrayOf(1, 2), descriptor = true).bytes())
-        read()
+        // Its attachments are counted: this app doesn't restore them yet, and says so.
+        assertEquals(1, read())
         assertArrayEquals(m, File(dir, "out-m").readBytes())
         assertArrayEquals(r, File(dir, "out-r").readBytes())
     }
