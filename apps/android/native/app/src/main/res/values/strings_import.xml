@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings › Import (fYlVvK8D): the web's import_* messages (apps/web/messages/en.json). -->
+<resources>
+    <string name="import_pasted">Text or Markdown</string>
+    <string name="import_pasted_desc">Paste a list from Notes, Notion, Obsidian, an email…: one task per line. Indent for subtasks, - [ ] and - [x] for open and done, # headings for sections. Dates, #tags and !priority work as in quick add.</string>
+    <string name="import_pasted_placeholder">Paste here</string>
+    <plurals name="import_pasted_found">
+        <item quantity="one">%d task</item>
+        <item quantity="other">%d tasks</item>
+    </plurals>
+    <plurals name="import_pasted_sections">
+        <item quantity="one">%d section</item>
+        <item quantity="other">%d sections</item>
+    </plurals>
+    <string name="import_pasted_none">No tasks in this text yet.</string>
+    <plurals name="import_pasted_start">
+        <item quantity="one">Add %d task</item>
+        <item quantity="other">Add %d tasks</item>
+    </plurals>
+    <string name="import_pasted_into">Add to</string>
+    <string name="import_pasted_name">Name</string>
+    <string name="import_pasted_default_name">Imported</string>
+    <plurals name="import_pasted_done">
+        <item quantity="one">Added %1$d task to %2$s.</item>
+        <item quantity="other">Added %1$d tasks to %2$s.</item>
+    </plurals>
+    <string name="import_running">Importing…</string>
+    <plurals name="import_progress">
+        <item quantity="one">%1$d of %2$d task</item>
+        <item quantity="other">%1$d of %2$d tasks</item>
+    </plurals>
+    <string name="import_failed">The import stopped: %1$s. What was imported so far stays.</string>
+    <string name="import_todoist_desc">In Todoist, open Settings → Integrations → Developer, copy your API token and paste it here. This device reads your projects, tasks and comments straight from Todoist; the token is used for this one read and not saved anywhere.</string>
+    <string name="import_todoist_token">API token</string>
+    <string name="import_todoist_read">Read from Todoist</string>
+    <string name="import_todoist_reading">Reading…</string>
+    <string name="import_todoist_token_refused">Todoist didn\'t accept this token. Copy it again from Settings → Integrations → Developer.</string>
+    <string name="import_todoist_unreachable">Couldn\'t read from Todoist: %1$s.</string>
+    <!-- import_found: "Found {lists} lists with {tasks} tasks.", made of the two counts below. -->
+    <string name="import_found">Found %1$s with %2$s.</string>
+    <plurals name="import_lists">
+        <item quantity="one">%d list</item>
+        <item quantity="other">%d lists</item>
+    </plurals>
+    <plurals name="import_tasks">
+        <item quantity="one">%d task</item>
+        <item quantity="other">%d tasks</item>
+    </plurals>
+    <string name="import_start">Import</string>
+    <!-- import_done: "Imported: {lists} new lists, {tasks} tasks.", made of the counts. -->
+    <string name="import_done">Imported: %1$s, %2$s.</string>
+    <plurals name="import_new_lists">
+        <item quantity="one">%d new list</item>
+        <item quantity="other">%d new lists</item>
+    </plurals>
+</resources>

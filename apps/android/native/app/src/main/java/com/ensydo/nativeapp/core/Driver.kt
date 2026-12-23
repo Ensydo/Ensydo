@@ -104,6 +104,14 @@ sealed interface SyncNote {
     @Immutable
     data class Ended(val call: String, val undid: Long? = null, val ids: List<String> = emptyList()) : SyncNote
 
+    /** An import made another task: [done] of [total] (the core's `importProgress`). */
+    @Immutable
+    data class ImportProgress(val count: Int, val total: Int) : SyncNote
+
+    /** An import ended (the core's `import` call): the [lists] and [tasks] it made; [error] why it stopped (what it made stays). */
+    @Immutable
+    data class Imported(val lists: Int, val tasks: Int, val error: String? = null) : SyncNote
+
     data object Other : SyncNote
 }
 
@@ -860,7 +868,9 @@ internal fun syncNote(op: JSONObject): SyncNote = when (op.optString("op")) {
             // A Stop sharing that failed: the list moved, its people stay.
             error != null && call == "lists" && op.getJSONObject("call").optString("unshare").isNotEmpty() ->
                 SyncNote.UnshareFailed(op.getJSONObject("call").getString("unshare"), error)
+            error != null && call == "import" -> op.getJSONObject("call").let { c -> SyncNote.Imported(c.optInt("lists"), c.optInt("tasks"), error) }
             error != null -> SyncNote.Failed(call, error, undid, batchIds(op))
+            call == "import" -> op.getJSONObject("call").let { c -> SyncNote.Imported(c.optInt("lists"), c.optInt("tasks")) }
             call == "add" -> op.getJSONObject("call").let { c -> if (c.isNull("id")) SyncNote.WriteDone else SyncNote.Added(c.getString("id")) }
             call == "write" -> SyncNote.WriteDone
             call == "sync" -> SyncNote.Synced
@@ -885,6 +895,7 @@ internal fun syncNote(op: JSONObject): SyncNote = when (op.optString("op")) {
     }
     "pushSoon" -> SyncNote.PushSoon
     "firstSync" -> SyncNote.FirstSync(op.optBoolean("on"), op.optLong("pulled"))
+    "importProgress" -> SyncNote.ImportProgress(op.optInt("count"), op.optInt("total"))
     "leftOut" -> SyncNote.LeftOut(op.optString("code"))
     "warn" -> SyncNote.Warn(op.optString("message"))
     else -> SyncNote.Other

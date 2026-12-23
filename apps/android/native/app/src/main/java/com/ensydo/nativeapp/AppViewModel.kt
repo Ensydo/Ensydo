@@ -541,6 +541,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
     /** Settings › Templates' buttons: the core's lists events; a new list from one opens once written. */
     // @feature:settings.templates
+    /** Settings › Import's running import and how the last ended (the core's `import` events), kept while Settings is closed. */
+    val imports = com.ensydo.nativeapp.screens.settings.ImportRun()
+
     val templateActions: com.ensydo.nativeapp.screens.settings.TemplateActions = object : com.ensydo.nativeapp.screens.settings.TemplateActions {
         // New list with the template's name, icon and colour, as the web's Use.
         override fun use(t: com.ensydo.nativeapp.screens.settings.TemplateRow) =
@@ -2571,6 +2574,12 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                         }
                         // (a lists call that made no section: an Add section on the Inbox, say)
                         if (note.call == "lists") screens.sectionAdded(null)
+                    }
+                    // @feature:import.progress
+                    is SyncNote.ImportProgress -> imports.progress(note.count, note.total)
+                    is SyncNote.Imported -> {
+                        if (note.error != null) Log.w(TAG, "an import stopped: ${note.error}")
+                        imports.end(note.lists, note.tasks, note.error)
                     }
                     SyncNote.Other -> Unit
                 }
