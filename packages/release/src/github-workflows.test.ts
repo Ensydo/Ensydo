@@ -240,10 +240,7 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
       .flatMap((code) => code.split('\n'))
       .filter((l) => /\/gradlew (?:-p|--)/.test(l));
     expect(builds.length).toBeGreaterThan(8);
-    // (next-quick.yml passes the script in `args`, from its matrix.)
-    expect(
-      builds.filter((l) => !/maven-central-mirror\.gradle/.test(l) && !l.includes('"${args[@]}"')),
-    ).toEqual([]);
+    expect(builds.filter((l) => !/maven-central-mirror\.gradle/.test(l))).toEqual([]);
   });
 
   it('the native unit tests get the real core, else the tests that use it are skipped', () => {

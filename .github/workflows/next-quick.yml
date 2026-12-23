@@ -30,7 +30,8 @@ jobs:
   # pins Gradle reports depends on what its cache holds, so this asks twice: with main's cache, as
   # native-app.yml's `unit`, and with none, as the release. Only the tasks that read the
   # dependencies run, not the app's own code, so an empty folder stands in for the Rust core and an
-  # empty file for Mermaid.
+  # empty file for Mermaid. Both fetch as `unit` does, through Google's copy of Maven Central: Gradle
+  # keeps its cache per repository address, so without it main's cache would hardly be used.
   pins:
     name: pins (${{ matrix.cache }} cache)
     strategy:
@@ -39,10 +40,8 @@ jobs:
         include:
           - cache: main's
             tasks: ':shared:testDebugUnitTest'
-            mirror: false
           - cache: empty
             tasks: ':shared:generateDebugUnitTestConfig'
-            mirror: true
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -76,11 +75,8 @@ jobs:
         working-directory: apps/android/native
         env:
           TASKS: ${{ matrix.tasks }}
-          MIRROR: ${{ matrix.mirror }}
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
           mkdir -p "$RUNNER_TEMP/no-core/kotlin" "$RUNNER_TEMP/no-core/jniLibs"
           touch "$RUNNER_TEMP/no-mermaid.js"
-          args=()
-          if [ "$MIRROR" = true ]; then args+=(--init-script ../maven-central-mirror.gradle); fi
-          ./gradlew --no-daemon --continue "${args[@]}" --dependency-verification=strict -PensydoCore="$RUNNER_TEMP/no-core" -PmermaidJs="$RUNNER_TEMP/no-mermaid.js" "$TASKS" :app:checkReleaseDuplicateClasses :app:mergeReleaseResources :app:generateReleaseUnitTestConfig :app:prepareLibraryDefinitionsRelease
+          ./gradlew --no-daemon --continue --init-script ../maven-central-mirror.gradle --dependency-verification=strict -PensydoCore="$RUNNER_TEMP/no-core" -PmermaidJs="$RUNNER_TEMP/no-mermaid.js" "$TASKS" :app:checkReleaseDuplicateClasses :app:mergeReleaseResources :app:generateReleaseUnitTestConfig :app:prepareLibraryDefinitionsRelease
