@@ -683,6 +683,8 @@ pub const APP_CALLBACK: &str = "com.ensydo.app://auth";
 pub const APP_LINK_CALLBACK: &str = "/api/auth/app-callback";
 /// The browser extension's sign-in redirect, a page of the server's own: `APP_DONE`.
 pub const APP_DONE: &str = "/api/auth/app-done";
+/// The native Android app's sign-in page, where the browser goes when it can't open the app.
+pub const APP_NATIVE: &str = "/api/auth/app-native";
 /// The Android app's package: config.ts `ANDROID_PACKAGE`.
 pub const ANDROID_PACKAGE: &str = "com.ensydo.app";
 /// The native Android app's package (`apps/android/native`), which installs beside the
@@ -889,6 +891,11 @@ pub(super) async fn app_callback(State(state): State<AppRef>, uri: Uri) -> Respo
         "intent://{host}{APP_LINK_CALLBACK}?{}#Intent;scheme=https;package={ANDROID_PACKAGE};end",
         q.finish()
     );
+    back_to_app_page(has_code, &intent)
+}
+
+/// The page with a "Back to the app" button that opens `intent`.
+fn back_to_app_page(has_code: bool, intent: &str) -> Response {
     let done = if has_code {
         "Logged in."
     } else {
@@ -910,7 +917,7 @@ pub(super) async fn app_callback(State(state): State<AppRef>, uri: Uri) -> Respo
               </p>
             </div>"#,
         done = escape_html(done),
-        intent = escape_html(&intent),
+        intent = escape_html(intent),
     );
     let mut res = Html(page).into_response();
     let headers = res.headers_mut();
@@ -920,6 +927,36 @@ pub(super) async fn app_callback(State(state): State<AppRef>, uri: Uri) -> Respo
         HeaderValue::from_static("no-referrer"),
     );
     res
+}
+
+/// The native Android app's sign-in answer (`q`, the query): an intent for `APP_CALLBACK` that
+/// Android hands to `NATIVE_ANDROID_PACKAGE` only, never to another app. Where the browser can't
+/// open it, it goes to `fallback` (a page of this server's) instead.
+fn native_intent(q: &str, fallback: Option<&str>) -> String {
+    let scheme = APP_CALLBACK
+        .split_once("://")
+        .map_or(APP_CALLBACK, |(s, _)| s);
+    let fallback = fallback.map_or_else(String::new, |url| {
+        let url: String = url::form_urlencoded::byte_serialize(url.as_bytes()).collect();
+        format!("S.browser_fallback_url={url};")
+    });
+    format!(
+        "intent://auth?{q}#Intent;scheme={scheme};package={NATIVE_ANDROID_PACKAGE};{fallback}end"
+    )
+}
+
+/// GET /api/auth/app-native: the native Android app's sign-in page, where the browser goes when
+/// it can't open the app (`login_done`): a button hands the answer to the app by its package name.
+pub(super) async fn app_native(uri: Uri) -> Response {
+    let mut q = url::form_urlencoded::Serializer::new(String::new());
+    let mut has_code = false;
+    for name in ["code", "link", "state", "login_error"] {
+        if let Some(value) = query_param(&uri, name) {
+            has_code |= name == "code";
+            q.append_pair(name, &value);
+        }
+    }
+    back_to_app_page(has_code, &native_intent(&q.finish(), None))
 }
 
 /// A browser on a phone or tablet: the desktop app can't have opened it, so a desktop sign-in
@@ -952,8 +989,8 @@ async fn create_link(db: &impl GenericClient, user_id: Uuid) -> Result<String, A
 
 /// Where an app's sign-in through the browser goes afterwards (`loginDone`): the Android app,
 /// the browser extension or the desktop app (its loopback port), with the app's state. The native
-/// Android app (`native`) always comes back by the scheme: until it takes over the Capacitor
-/// app's package, the App Link isn't verified for it (assetlinks.json names it for passkeys only).
+/// Android app (`native`) comes back by the scheme in an intent bound to its package
+/// (`native_intent`), on every server, with `APP_NATIVE` for when the browser can't open it.
 fn login_done(
     state: &AppRef,
     query: &str,
@@ -965,7 +1002,14 @@ fn login_done(
     match (to, port) {
         (Some("extension"), _) => format!("{APP_DONE}?{q}"),
         (Some("desktop"), Some(port)) => format!("http://127.0.0.1:{port}/auth?{q}"),
-        (Some("native"), _) => format!("{APP_CALLBACK}?{q}"),
+        (Some("native"), _) => {
+            let page = state
+                .config
+                .app_url
+                .join(APP_NATIVE)
+                .map_or_else(|_| APP_NATIVE.to_owned(), String::from);
+            native_intent(&q, Some(&format!("{page}?{q}")))
+        }
         _ if state.config.app_link_login => {
             let callback = state
                 .config
@@ -1310,6 +1354,7 @@ pub(super) fn add(api: Api) -> Result<Api, BuildError> {
         .route_with_limit("POST /api/auth/password/params", 4096, password_params)?
         .route("GET /api/auth/app-done", app_done)?
         .route("GET /api/auth/app-callback", app_callback)?
+        .route("GET /api/auth/app-native", app_native)?
         .route("POST /api/auth/app-handoff", app_handoff)?
         .route("POST /api/auth/app-token", app_token)?
         .route_with_limit("POST /api/auth/two-step", 1024, two_step)?
