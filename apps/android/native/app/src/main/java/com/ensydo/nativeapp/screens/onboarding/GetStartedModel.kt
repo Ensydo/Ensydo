@@ -52,7 +52,7 @@ data class StartModel(
 
 /**
  * What this phone is and has, for the core's Get started (its `StartDevice`). The steps this app
- * has a way to yet are [OFFERS]: the tour, backups and import come with their features.
+ * has a way to yet are [OFFERS]: backups and import come with their features.
  */
 @Immutable
 data class StartDevice(
@@ -71,6 +71,6 @@ data class StartDevice(
         .toString()
 
     companion object {
-        val OFFERS = listOf("reminders", "date")
+        val OFFERS = listOf("showcase", "reminders", "date")
     }
 }

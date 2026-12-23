@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -88,7 +90,7 @@ fun SyncBanner(view: SyncNoticeView, modifier: Modifier = Modifier) {
 fun Banner(
     title: String,
     detail: String?,
-    onClose: () -> Unit,
+    onClose: (() -> Unit)?,
     modifier: Modifier = Modifier,
     action: Pair<String, () -> Unit>? = null,
     offer: Boolean = false,
@@ -130,8 +132,13 @@ fun Banner(
                 ) { Text(action.first) }
             }
         }
-        IconButton(onClick = onClose, modifier = Modifier.testTag("banner-close").semantics { contentDescription = close }) {
-            Ico(LucidePaths.X, c.mutedForeground, size = 16.dp)
+        // (None: a banner that only its action puts away, the tour's.)
+        if (onClose != null) {
+            IconButton(onClick = onClose, modifier = Modifier.testTag("banner-close").semantics { contentDescription = close }) {
+                Ico(LucidePaths.X, c.mutedForeground, size = 16.dp)
+            }
+        } else {
+            Spacer(Modifier.width(6.dp))
         }
     }
 }

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="help_showcase">Rundgang starten</string>
+    <string name="help_showcase_desc">Beispiellisten, um jede Funktion auszuprobieren. Oben mit einem Tipp beenden.</string>
+    <string name="help_showcase_go">Starten</string>
+    <string name="showcase_remove_desc">Das ist der Rundgang. Fertig mit Ausprobieren?</string>
+    <string name="showcase_remove">Rundgang beenden</string>
+    <string name="toast_showcase_removed">Rundgang beendet</string>
+    <string name="start_step_showcase">Mach einen Rundgang</string>
+    <string name="start_step_showcase_desc">Beispiellisten, um alles auszuprobieren. Mit einem Tipp wieder weg.</string>
+    <string name="start_step_showcase_go">Rundgang starten</string>
+</resources>

@@ -114,13 +114,13 @@ class SettingsSectionsComposeTest : NotesComposeTest() {
         }
     }
 
-    private fun page(id: String, synced: SettingsModel? = SettingsModel(), back: () -> Unit = {}, setting: String? = null) {
+    private fun page(id: String, synced: SettingsModel? = SettingsModel(), back: () -> Unit = {}, setting: String? = null, chrome: Chrome = Chrome()) {
         rule.setContent {
             EnsydoTheme {
                 SettingsContent(
                     Appearance(),
                     synced,
-                    remember { Chrome() },
+                    remember { chrome },
                     {},
                     onSync = { k, v -> sent += k to v },
                     page = id,
@@ -303,6 +303,16 @@ class SettingsSectionsComposeTest : NotesComposeTest() {
         assertTrue(rule.onAllNodes(androidx.compose.ui.test.hasText("Java Native Access")).fetchSemanticsNodes().isNotEmpty())
         rule.onNodeWithTag("settings-back").performClick()
         assertEquals(1, back)
+    }
+
+    // @feature:onboarding.tour
+    @Test
+    fun helpTakesTheTour() {
+        var taken = 0
+        page("help", chrome = Chrome().apply { takeTour = { taken++ } })
+        scrollTo("settings-add-showcase")
+        rule.onNodeWithTag("settings-add-showcase").performClick()
+        assertEquals(1, taken)
     }
 
     // @feature:settings.help
