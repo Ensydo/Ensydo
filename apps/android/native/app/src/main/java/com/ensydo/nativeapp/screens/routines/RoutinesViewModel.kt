@@ -150,8 +150,10 @@ class RoutinesViewModel(
      * synced rows to the core (`habitsHidden`), the solos and kinds into this device's look.
      */
     fun act(act: LayerAct) {
-        synchronized(queued) { queued.clear() }
-        send(act)
+        synchronized(queued) {
+            queued.clear()
+            send(act)
+        }
         // Show only this, Show all, Hide all: every row the model's again.
         sets.value = emptyMap()
     }
@@ -181,30 +183,30 @@ class RoutinesViewModel(
      * shown row changes nothing).
      */
     private fun tap(key: String, set: RowSet, run: (RoutineLayerRow) -> LayerAct?) {
-        val now = synchronized(queued) {
+        // Checked and sent under the queue's lock, as [settle] sends the waiting ones: a tap can't
+        // get ahead of one that waited before it.
+        synchronized(queued) {
             if (queued.isEmpty() && !waiting()) {
-                true
+                val row = (_state.value as? ScreenState.Ready)?.model?.layers?.row(key) ?: return
+                sent(key, set, run(row))
             } else {
                 queued.addLast(key to run)
-                false
+                sets.update { it + (key to Drawn(set, null)) }
             }
         }
-        if (!now) {
-            sets.update { it + (key to Drawn(set, null)) }
-            return
-        }
-        val row = (_state.value as? ScreenState.Ready)?.model?.layers?.row(key) ?: return
-        sent(key, set, run(row))
     }
 
+    /** Sends [key]'s [act] (under the queue's lock). */
     private fun sent(key: String, set: RowSet, act: LayerAct?) {
         if (act == null) {
-            sets.update { it - key }
+            // Drawn as tapped while a later tap on it still waits.
+            if (queued.none { it.first == key }) sets.update { it - key }
             return
         }
         send(act)
         val look = key(_look.value ?: PageLook())
-        sets.update { it + (key to Drawn(set, look, act.writes, System.currentTimeMillis())) }
+        // A later tap on it that waits keeps its drawing.
+        if (queued.none { it.first == key }) sets.update { it + (key to Drawn(set, look, act.writes, System.currentTimeMillis())) }
     }
 
     /**
@@ -220,14 +222,13 @@ class RoutinesViewModel(
             }
         }
         if (l == null) return
-        while (true) {
-            val (row, run) = synchronized(queued) {
-                if (queued.isEmpty() || waiting()) return
-                queued.removeFirst()
+        // Each sent under the lock it's taken off the queue under, so a new tap waits for it.
+        synchronized(queued) {
+            while (queued.isNotEmpty() && !waiting()) {
+                val (row, run) = queued.removeFirst()
+                val set = sets.value[row]?.set ?: RowSet()
+                sent(row, set, l.row(row)?.let(run))
             }
-            val r = l.row(row)
-            val set = sets.value[row]?.set ?: RowSet()
-            sent(row, set, r?.let(run))
         }
     }
 

@@ -249,8 +249,8 @@ private fun ColumnScope.Main(
     SheetField(
         null,
         description,
-        // One line, as the core saves it.
-        { onDescription(it.replace('\n', ' ').take(model.descriptionMax)) },
+        // One line, as the core saves it; typing stops at the limit, a longer one isn't cut.
+        { onDescription(typedUpTo(description, it.replace('\n', ' '), model.descriptionMax)) },
         tag = "routine-editor-description",
         ime = ImeAction.Done,
         capitals = KeyboardCapitalization.Sentences,

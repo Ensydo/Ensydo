@@ -187,7 +187,7 @@ private fun Description(text: String, describing: Boolean, onDescribing: (Boolea
         Row(Modifier.fillMaxWidth().background(c.foreground.copy(alpha = 0.06f), RoundedCornerShape(EnsydoTokens.radius.control)).padding(horizontal = 4.dp, vertical = 2.dp)) {
             HeadingNameField(
                 draft,
-                { draft = it.copy(text = it.text.replace('\n', ' ').take(DESCRIPTION_MAX)) },
+                { draft = typedUpTo(draft, it.copy(text = it.text.replace('\n', ' ')), DESCRIPTION_MAX) },
                 stringResource(R.string.view_description),
                 "routine-description-input",
                 Type.body,
@@ -212,8 +212,35 @@ private fun Description(text: String, describing: Boolean, onDescribing: (Boolea
     )
 }
 
-/** The longest description (the core cuts it there too: `routine_editor.rs` `DESCRIPTION_MAX`). */
+/** The longest description one can type (`routine_editor.rs` `DESCRIPTION_MAX`); a longer one stays. */
 private const val DESCRIPTION_MAX = 500
+
+/**
+ * [new] as typed over [old] in a field of at most [max] UTF-16 units, as the web's `maxlength`:
+ * what's typed or pasted past it is left off, but text already longer isn't cut (deleting works).
+ */
+internal fun typedUpTo(old: String, new: String, max: Int): String {
+    if (new.length <= max || new.length <= old.length) return new
+    val start = old.commonPrefixWith(new).length
+    val end = old.substring(start).commonSuffixWith(new.substring(start)).length
+    val removed = old.length - start - end
+    val room = (max - (old.length - removed)).coerceAtLeast(0)
+    var put = new.substring(start, new.length - end).take(room)
+    // Not half a surrogate pair.
+    if (put.isNotEmpty() && put.last().isHighSurrogate()) put = put.dropLast(1)
+    return old.substring(0, start) + put + old.substring(old.length - end)
+}
+
+/** The same for a field's value: the cursor after what went in. */
+internal fun typedUpTo(old: TextFieldValue, new: TextFieldValue, max: Int): TextFieldValue {
+    val text = typedUpTo(old.text, new.text, max)
+    if (text == new.text) return new
+    if (text == old.text) return old
+    // After what went in: before the old text's tail that stayed.
+    val start = old.text.commonPrefixWith(new.text).length
+    val end = old.text.substring(start).commonSuffixWith(new.text.substring(start)).length
+    return TextFieldValue(text, TextRange(text.length - end))
+}
 
 /** The streak, days without or due day, and today's ring. */
 // @feature:habits.check-in
