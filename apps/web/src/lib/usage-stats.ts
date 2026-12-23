@@ -1,4 +1,5 @@
 import type { UsageEvent, UsageReport } from '@ensydo/kernel';
+import { randomUuid } from '@ensydo/kernel/uuid';
 
 /**
  * Anonymous usage statistics on this device (pYYOGHqD), the part without the app: what was
@@ -29,11 +30,7 @@ export function choice(store: Store): Choice {
 }
 
 /** Yes: a new random ID unless there is one. No: the ID and the unsent days go. */
-export function choose(
-  store: Store,
-  yes: boolean,
-  newId: () => string = () => crypto.randomUUID(),
-) {
+export function choose(store: Store, yes: boolean, newId: () => string = randomUuid) {
   store.setItem(CHOICE_KEY, yes ? 'yes' : 'no');
   if (yes) {
     if (!store.getItem(DEVICE_KEY)) store.setItem(DEVICE_KEY, newId());
