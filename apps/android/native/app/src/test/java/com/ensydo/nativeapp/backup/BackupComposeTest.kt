@@ -27,7 +27,7 @@ import org.junit.Test
 /** Settings › Your data's backup and restoring one: what each state shows and what a tap sends. */
 class BackupComposeTest : NotesComposeTest() {
     private val sent = mutableListOf<String>()
-    private val keyActions = RecoveryKeyActionsVm(onNew = {}, onSave = { sent += "save:$it" }, onClose = { sent += "close" })
+    private val keyActions = RecoveryKeyActionsVm(onNew = {}, onSave = { sent += "save:$it" }, onClose = { sent += "close" }, onDrafts = { sent += "drafts" })
     private val actions = BackupActions(
         onShown = { sent += "shown" },
         onNewKey = { sent += "key:$it" },
@@ -202,7 +202,25 @@ class BackupComposeTest : NotesComposeTest() {
         rule.onNodeWithText("Restored: 4 new or newer than here.").assertIsDisplayed()
         rule.onNodeWithText("Left out (unreadable, or lists you can't edit): 1.").assertIsDisplayed()
         assertEquals(0, count("restore-run"))
+        // Nothing the server had deleted for good: no word of Drafts.
+        assertEquals(0, count("restore-drafts"))
+        assertEquals(0, count("restore-show-drafts"))
         tap("restore-close")
         assertEquals(listOf("close"), sent)
+    }
+
+    // fYlVvK8D: what the server had deleted for good is in Drafts, not counted as restored, with a way there.
+    // @feature:backup.restore
+    @Test
+    fun whatWasDeletedForGoodIsSaidToBeInDrafts() {
+        rule.setContent {
+            EnsydoTheme {
+                Column { RestoreBody(RestoreUi(open = true, merge = true, result = AccountNote.Restored(restored = 0, unchanged = 5, skipped = 0, inDrafts = 1)), restoreActions) }
+            }
+        }
+        rule.onNodeWithText("Restored: 0 new or newer than here.").assertIsDisplayed()
+        rule.onNodeWithText("Kept in Drafts: 1 you had deleted for good.").assertIsDisplayed()
+        tap("restore-show-drafts")
+        assertEquals(listOf("drafts"), sent)
     }
 }

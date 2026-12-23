@@ -107,5 +107,9 @@ class AccountResultTest {
             AccountNote.Restored(restored = 1, unchanged = 0, skipped = 0, spaces = mapOf("a" to "b"), items = mapOf("c" to "d")),
             read("""{"outcome":"restored","restored":1,"unchanged":0,"skipped":0,"spaces":{"a":"b"},"items":{"c":"d"}}"""),
         )
+        assertEquals(
+            AccountNote.Restored(restored = 0, unchanged = 2, skipped = 0, inDrafts = 1),
+            read("""{"outcome":"restored","restored":0,"inDrafts":1,"unchanged":2,"skipped":0}"""),
+        )
     }
 }
