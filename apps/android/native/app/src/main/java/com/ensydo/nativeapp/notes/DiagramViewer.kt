@@ -19,6 +19,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.ViewerFrame
+import com.ensydo.nativeapp.ui.rememberViewerSwipe
 import com.ensydo.nativeapp.ui.zoomable
 
 /** A diagram full size over everything, in the attachments' viewer (the web's `DiagramView` opens its pictures' viewer). */
@@ -38,8 +39,10 @@ internal fun DiagramViewer(drawn: DiagramResult.Drawn, onClose: () -> Unit) {
 internal fun DiagramViewerContent(drawn: DiagramResult.Drawn, onClose: () -> Unit) {
     val card = LocalColors.current.taskCard
     val name = stringResource(R.string.diagram)
-    ViewerFrame(name, onClose, actions = null) {
-        Box(Modifier.fillMaxSize().zoomable().safeDrawingPadding(), contentAlignment = Alignment.Center) {
+    // Swiped up or down to close, as a picture is.
+    val swipe = rememberViewerSwipe()
+    ViewerFrame(name, onClose, actions = null, swipe, fades = true) {
+        Box(Modifier.fillMaxSize().zoomable(swipe, onClose).safeDrawingPadding(), contentAlignment = Alignment.Center) {
             Image(
                 drawn.image,
                 contentDescription = name,

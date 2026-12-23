@@ -16,8 +16,12 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -31,6 +35,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Snackbar
@@ -53,16 +58,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
@@ -78,8 +89,8 @@ import androidx.compose.ui.window.Popup
 import androidx.core.content.FileProvider
 import com.ensydo.nativeapp.AttachmentViewer
 import com.ensydo.nativeapp.Hand
-import com.ensydo.nativeapp.Notice
 import com.ensydo.nativeapp.HandOff
+import com.ensydo.nativeapp.Notice
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.Viewing
 import com.ensydo.nativeapp.core.Downloads
@@ -94,6 +105,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 
 /** The viewer's backdrop: a photo's, black whatever the theme (the web's viewer). */
 private val Backdrop = Color.Black
@@ -258,13 +270,15 @@ internal sealed interface Loaded<out T> {
 /** The picture viewer, drawn: its bar and the picture (or why there's none). */
 @Composable
 internal fun ImageViewerContent(name: String, image: Loaded<ImageBitmap>, onClose: () -> Unit, actions: ViewerActions? = null) {
-    ViewerFrame(name, onClose, actions) {
+    val swipe = rememberViewerSwipe()
+    ViewerFrame(name, onClose, actions, swipe, fades = true) {
         when (image) {
+            // @feature:attachments.viewer-swipe-close
             is Loaded.Ok -> Image(
                 image.value,
                 contentDescription = name,
                 contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize().zoomable().testTag("viewer-image"),
+                modifier = Modifier.fillMaxSize().zoomable(swipe, onClose).closeAction(stringResource(R.string.viewer_close), onClose).testTag("viewer-image"),
             )
             Loaded.Failed -> LoadFailed()
             Loaded.Loading -> Unit
@@ -282,17 +296,27 @@ private fun PdfViewer(v: Viewing.Pdf, work: CoroutineScope, onClose: () -> Unit,
     }
     // One the platform's renderer can't open (encrypted, broken): another app may.
     LaunchedEffect(count) { if (count == Loaded.Failed) onCannotShow() }
-    ViewerFrame(v.name, onClose, actions) {
+    PdfViewerContent(v.name, count, onClose, actions) { i, width -> PdfPage(doc, i, width) }
+}
+
+/** The PDF viewer, drawn: its bar and the pages ([page] draws one at a width), or why there are none. */
+@Composable
+internal fun PdfViewerContent(name: String, count: Loaded<Int>, onClose: () -> Unit, actions: ViewerActions? = null, page: @Composable (index: Int, width: Int) -> Unit) {
+    val swipe = rememberViewerSwipe()
+    ViewerFrame(name, onClose, actions, swipe, fades = false) {
         when (val n = count) {
             is Loaded.Ok -> BoxWithConstraints(Modifier.fillMaxSize()) {
                 val width = constraints.maxWidth
                 val insets = WindowInsets.safeDrawing.asPaddingValues()
+                val list = rememberLazyListState()
+                // @feature:attachments.viewer-swipe-close
                 LazyColumn(
-                    Modifier.fillMaxSize().testTag("viewer-pdf"),
+                    Modifier.fillMaxSize().pdfSwipe(swipe, list, onClose).closeAction(stringResource(R.string.viewer_close), onClose).testTag("viewer-pdf"),
+                    state = list,
                     contentPadding = PaddingValues(top = insets.calculateTopPadding() + 64.dp, bottom = insets.calculateBottomPadding() + 16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    items(n.value) { i -> PdfPage(doc, i, width) }
+                    items(n.value) { i -> Box(Modifier.graphicsLayer { translationY = swipe.y }) { page(i, width) } }
                 }
             }
             Loaded.Failed -> LoadFailed()
@@ -319,11 +343,18 @@ private fun PdfPage(doc: PdfPages, index: Int, width: Int) {
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun ViewerFrame(name: String, onClose: () -> Unit, actions: ViewerActions?, content: @Composable () -> Unit) {
+internal fun ViewerFrame(name: String, onClose: () -> Unit, actions: ViewerActions?, swipe: ViewerSwipe, fades: Boolean, content: @Composable () -> Unit) {
     val dark = remember { EnsydoColors(true) }
     CompositionLocalProvider(LocalColors provides dark) {
         EnsydoMaterial(true) {
-            Box(Modifier.fillMaxSize().background(Backdrop).testTag("attachment-viewer")) {
+            // Pulled to close, a picture's backdrop fades (read while drawing, no recomposition). What's shown
+            // moves in its own layer, inside the node the finger drags, so the drag isn't moved under the finger.
+            Box(
+                Modifier.fillMaxSize()
+                    .drawBehind { drawRect(Backdrop, alpha = if (fades) swipe.backdrop else 1f) }
+                    .onSizeChanged { swipe.height = it.height.toFloat() }
+                    .testTag("attachment-viewer"),
+            ) {
                 content()
                 val close = stringResource(R.string.viewer_close)
                 TopAppBar(
@@ -371,12 +402,19 @@ private fun LoadFailed() {
     }
 }
 
-/** Pinch and drag to zoom and pan (1× to 5×, kept on screen); a double tap zooms in at the tap, or back out. */
+/**
+ * Pinch and drag to zoom and pan (1× to 5×, kept on screen); a double tap zooms in at the tap, or
+ * back out. Not zoomed, one finger pulled up or down closes it ([PictureSwipe], [swipe]); zoomed,
+ * a drag pans and never closes.
+ */
 @Composable
-internal fun Modifier.zoomable(): Modifier {
+internal fun Modifier.zoomable(swipe: ViewerSwipe, onClose: () -> Unit): Modifier {
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     var size by remember { mutableStateOf(IntSize.Zero) }
+    val close by rememberUpdatedState(onClose)
+    // Read fresh: the gesture's loop outlives a change of the Animations setting.
+    val motion by rememberUpdatedState(LocalMotion.current)
     fun clamp(o: Offset, s: Float): Offset {
         val maxX = size.width * (s - 1) / 2
         val maxY = size.height * (s - 1) / 2
@@ -398,20 +436,68 @@ internal fun Modifier.zoomable(): Modifier {
         }
         .pointerInput(Unit) {
             size = this.size
-            detectTransformGestures { centroid, pan, zoom, _ ->
-                val center = Offset(this.size.width / 2f, this.size.height / 2f)
-                val s = (scale * zoom).coerceIn(1f, MAX_ZOOM)
-                // The point under the fingers stays under them.
-                val o = (offset - (centroid - center)) * (s / scale) + (centroid - center) + pan
-                scale = s
-                offset = clamp(o, s)
+            awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false)
+                // Taken mid-way back, not zoomed: the finger has it at once.
+                var pulling: Boolean? = if (swipe.y != 0f && scale <= 1f) true else null
+                var transforming = false
+                // Taken from the system (its Back gesture) or by another handler: it goes back, never closes.
+                var cancelled = false
+                swipe.grab()
+                val tracker = VelocityTracker()
+                tracker.addPointerInputChange(down)
+                var moved = Offset.Zero
+                do {
+                    val event = awaitPointerEvent()
+                    if (event.changes.any { it.isConsumed }) {
+                        cancelled = true
+                        break
+                    }
+                    val fingers = event.changes.count { it.pressed }
+                    // A second finger, or zoomed meanwhile (a double tap): no longer a pull.
+                    if ((fingers > 1 || scale > 1f) && pulling == true) swipe.goBack(PictureSwipe.back(motion))
+                    if (fingers > 1 || (pulling == true && scale > 1f)) pulling = false
+                    if (pulling == null) {
+                        moved += event.calculatePan()
+                        if (moved.getDistance() > viewConfiguration.touchSlop) {
+                            pulling = scale <= 1f && abs(moved.y) > abs(moved.x)
+                        }
+                    }
+                    val finger = event.changes.firstOrNull { it.id == down.id }
+                    // Every point, the lift and the batched ones too: held still before letting go is no flick.
+                    finger?.let { tracker.addPointerInputChange(it) }
+                    if (pulling == true && finger != null && finger.pressed) {
+                        swipe.pull((finger.position.y - finger.previousPosition.y) * PictureSwipe.FOLLOW)
+                        finger.consume()
+                    } else if (pulling == false) {
+                        val zoom = event.calculateZoom()
+                        val pan = event.calculatePan()
+                        if (zoom != 1f || pan != Offset.Zero) {
+                            transforming = true
+                            val centroid = event.calculateCentroid(useCurrent = false)
+                            val center = Offset(this.size.width / 2f, this.size.height / 2f)
+                            val s = (scale * zoom).coerceIn(1f, MAX_ZOOM)
+                            // The point under the fingers stays under them.
+                            val o = (offset - (centroid - center)) * (s / scale) + (centroid - center) + pan
+                            scale = s
+                            offset = clamp(o, s)
+                        }
+                        if (transforming) event.changes.forEach { if (it.positionChanged()) it.consume() }
+                    }
+                } while (event.changes.any { it.pressed })
+                if (pulling == true && !cancelled && scale <= 1f) {
+                    val v = tracker.calculateVelocity().y
+                    if (PictureSwipe.closes(swipe.y, v / 1000f, swipe.height)) close() else swipe.goBack(PictureSwipe.back(motion), v)
+                } else if (swipe.y != 0f) {
+                    swipe.goBack(PictureSwipe.back(motion))
+                }
             }
         }
         .graphicsLayer {
             scaleX = scale
             scaleY = scale
             translationX = offset.x
-            translationY = offset.y
+            translationY = offset.y + swipe.y
         }
 }
 
