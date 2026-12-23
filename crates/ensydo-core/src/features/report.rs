@@ -57,9 +57,12 @@ pub struct Crash {
     /// The error's name (its class), none when unknown.
     #[serde(default)]
     pub name: String,
-    /// Its message, as thrown (cleaned here).
+    /// Its message, as thrown: sent only for [`MESSAGE_SAFE`] errors without a cause.
     #[serde(default)]
     pub message: String,
+    /// It wraps another error (its message would carry that one's).
+    #[serde(default)]
+    pub cause: bool,
     /// Its stack's frames, `at …` each.
     #[serde(default)]
     pub frames: Vec<String>,
@@ -68,6 +71,27 @@ pub struct Crash {
     /// How long the app had been open (ms).
     #[serde(default)]
     pub uptime: i64,
+}
+
+/// The errors whose message can't hold what a person wrote: the runtime's own words about our
+/// code (a null, an index, a cast, a sum). Every other error's message is left out: a JVM
+/// message often carries content without quotes (a JSON value, a file's name), which
+/// [`clean_message`] can't find.
+pub const MESSAGE_SAFE: &[&str] = &[
+    "java.lang.NullPointerException",
+    "kotlin.KotlinNullPointerException",
+    "java.lang.IndexOutOfBoundsException",
+    "java.lang.ArrayIndexOutOfBoundsException",
+    "java.lang.StringIndexOutOfBoundsException",
+    "java.lang.ClassCastException",
+    "java.lang.ArithmeticException",
+    "java.util.ConcurrentModificationException",
+];
+
+/// Whether a crash's message may go: a [`MESSAGE_SAFE`] error that wraps none.
+#[must_use]
+pub fn message_safe(name: &str, cause: bool) -> bool {
+    !cause && MESSAGE_SAFE.contains(&name)
 }
 
 /// A name of ours: only `[a-z0-9 :._-]`, so nothing a person typed can pass whole (`ourName`).
@@ -233,12 +257,13 @@ pub fn kind(place: &str, name: &str, frames: &[String]) -> String {
 }
 
 /// The report of a crash (`buildReport` for a `crash`): exactly `AskedReport`'s fields, each
-/// cleaned, as the web sends them.
+/// cleaned, as the web sends them; the message only for [`MESSAGE_SAFE`] errors (else just the
+/// error's name).
 #[must_use]
 pub fn build(crash: &Crash, version: &str) -> Value {
     let place = our_name(&crash.place, 60);
     let stack = clean_stack(&crash.frames);
-    let named = if crash.message.is_empty() {
+    let named = if crash.message.is_empty() || !message_safe(&crash.name, crash.cause) {
         crash.name.clone()
     } else {
         format!("{}: {}", crash.name, crash.message)
