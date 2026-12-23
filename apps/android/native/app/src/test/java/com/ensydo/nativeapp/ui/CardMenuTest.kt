@@ -205,6 +205,8 @@ open class CardMenuTest {
         task = task.copy(kind = "note")
         show(actions = true)
         compose.onNodeWithTag("detail-more").performClick()
+        // (And it has no Done.)
+        compose.onNodeWithTag("menu-done", useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithTag("menu-to-task", useUnmergedTree = true).performClick()
         compose.waitForIdle()
         assertEquals(listOf("convert:t1:false"), calls)

@@ -53,7 +53,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.lucide.Inbox
-import com.ensydo.nativeapp.ui.lucide.StickyNote
 import com.ensydo.nativeapp.ui.lucide.X
 import kotlinx.coroutines.flow.collectLatest
 
@@ -211,8 +210,8 @@ internal fun PlusOutline(ui: Chrome, room: PlusRoom) {
                     .testTag(if (isNote) "add-drop-note" else "add-drop-task"),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.width(if (isNote) 26.dp else 30.dp)) {
-                    if (isNote) Ico(LucidePaths.StickyNote, ink, 18.dp) else TaskBox(filled = false, priority = 0)
+                Box(Modifier.width(30.dp)) {
+                    if (isNote) NoteMark(priority = 0) else TaskBox(filled = false, priority = 0)
                 }
                 Txt(stringResource(if (isNote) R.string.add_kind_note else R.string.new_task), Type.rowTitle, ink)
             }

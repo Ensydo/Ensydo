@@ -675,7 +675,8 @@ fun TaskCardOverlay(
         if (canPriority) add(CardMenuEntry("priority", stringResource(R.string.batch_priority), LucidePaths.Flag, sub = priorities) { priorityOpen = true })
     }
     val menu = if (!moreOpen) emptyList() else if (task == null) draftMenu else buildList {
-        add(
+        // (A note has no Done, as on the web.)
+        if (task.kind != "note" || task.done) add(
             CardMenuEntry("done", stringResource(if (!task.done) R.string.tile_done else if (task.cancelled) R.string.wontdo_reopen else R.string.tile_undone), if (task.done) LucidePaths.Undo2 else LucidePaths.Check, closesCard = true) {
                 if (!task.done) onCheckOff(task.id) else onUncheck(task.id)
             },
@@ -1111,6 +1112,7 @@ private fun CardContent(
     val bodyAlpha = Modifier.graphicsLayer { alpha = geo.body }
     val moreLabel = stringResource(R.string.more)
     val saveLabel = stringResource(R.string.action_save)
+    val noteLabel = stringResource(R.string.note)
     val checkLabel = stringResource(if (done) R.string.mark_not_done else R.string.mark_done)
     val jump = remember(scroll) { CommentsJump { scroll.value } }
     val chips = !facts.isEmpty
@@ -1174,30 +1176,33 @@ private fun CardContent(
                                 .width((TITLE_X - BOX_X).dp)
                                 // The title line's height, so the note is 16 below a one-line title.
                                 .height(TITLE_LINE.dp)
-                                .tap(role = Role.Checkbox, onClick = onCheck)
-                                .testTag("card-check")
-                                .semantics {
-                                    contentDescription = checkLabel
-                                    toggleableState = ToggleableState(done)
-                                }
+                                // A note has its mark there, and nothing to tick.
+                                .then(
+                                    if (isNote) {
+                                        Modifier.testTag("card-note").semantics { contentDescription = noteLabel }
+                                    } else {
+                                        Modifier.tap(role = Role.Checkbox, onClick = onCheck)
+                                            .testTag("card-check")
+                                            .semantics {
+                                                contentDescription = checkLabel
+                                                toggleableState = ToggleableState(done)
+                                            }
+                                    },
+                                )
                                 .padding(top = (BOX_TOP - TITLE_TOP).dp),
                             contentAlignment = Alignment.TopStart,
                         ) {
-                            TaskBox(
-                                filled = done,
-                                priority = facts.priority,
-                                size = 20.dp,
-                                modifier = Modifier.graphicsLayer {
-                                    if (rowRide) {
-                                        val k = 1f - geo.ride
-                                        translationX = boxDx * k
-                                        val s = lerpF(19f / 20f, 1f, geo.ride)
-                                        scaleX = s
-                                        scaleY = s
-                                        transformOrigin = TransformOrigin(0f, 0f)
-                                    }
-                                },
-                            )
+                            val ride = Modifier.graphicsLayer {
+                                if (rowRide) {
+                                    val k = 1f - geo.ride
+                                    translationX = boxDx * k
+                                    val s = lerpF(19f / 20f, 1f, geo.ride)
+                                    scaleX = s
+                                    scaleY = s
+                                    transformOrigin = TransformOrigin(0f, 0f)
+                                }
+                            }
+                            if (isNote) NoteMark(facts.priority, ride, size = 20.dp) else TaskBox(filled = done, priority = facts.priority, size = 20.dp, modifier = ride)
                         }
                         val titleMod = Modifier
                             .weight(1f)
@@ -1220,6 +1225,7 @@ private fun CardContent(
                             links = links,
                             done = done,
                             isNew = isNew,
+                            isNote = isNote,
                             focus = focus,
                             onSave = onSave,
                             onSaveAgain = onSaveAgain,
@@ -1430,6 +1436,7 @@ private fun TitleField(
     links: NoteLinkContext,
     done: Boolean,
     isNew: Boolean,
+    isNote: Boolean,
     focus: FocusRequester,
     onSave: () -> Unit,
     /** Shift+Enter in a new task's title (AddAgain.kt). */
@@ -1546,7 +1553,7 @@ private fun TitleField(
                 .testTag(if (isNew) "new-task-input" else "card-title"),
             decorationBox = { inner ->
                 Box {
-                    if (title.isEmpty()) Txt(stringResource(R.string.new_task), Type.cardTitle, c.mutedForeground)
+                    if (title.isEmpty()) Txt(stringResource(if (isNote) R.string.new_note else R.string.new_task), Type.cardTitle, c.mutedForeground)
                     inner()
                 }
             },
