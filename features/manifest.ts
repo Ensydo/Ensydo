@@ -339,7 +339,7 @@ export const FEATURES: Feature[] = [
   { id: 'tasks.checklist-swipe', title: 'Swipe a checklist line away to delete it, with Undo', web: 'done', android: 'done' },
   { id: 'tasks.clear-dates', title: 'Clear the dates of one or several tasks', web: 'done', android: 'done', ios: 'done' },
   { id: 'tasks.complete', title: 'Tick a task done; it moves to Completed, with Undo', web: 'done', android: 'done', ios: 'done' },
-  { id: 'tasks.context-menu', title: 'Right-click or ⋯ a task row for its menu with Add tiles and key hints', web: 'done', android: 'partial:6y2Ot1Oc' },
+  { id: 'tasks.context-menu', title: 'Right-click or ⋯ a task row for its menu with Add tiles and key hints', web: 'done', android: 'done' }, // Android: all six Add actions are in the ⋯ sheet; the web shows key hints only in its desktop dropdown, never in the phone sheet
   { id: 'tasks.convert-note', title: 'Turn a task into a note and back', web: 'done', android: 'done' },
   { id: 'tasks.copy-link', title: 'Copy a link to a task and open it later', web: 'done', android: 'done' },
   { id: 'tasks.date-picker-swipe', title: 'Swipe the date picker sideways to change the month', web: 'done', android: 'done' },
