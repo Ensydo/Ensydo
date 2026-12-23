@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.ui
 
 import androidx.compose.runtime.CompositionLocalProvider
 import kotlinx.coroutines.flow.MutableSharedFlow
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
@@ -12,6 +13,7 @@ import com.ensydo.nativeapp.core.BrowsePlace
 import com.ensydo.nativeapp.core.BrowseSection
 import com.ensydo.nativeapp.notes.FakeNotesCore
 import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.notes.inSight
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -70,6 +72,21 @@ class TaskCardMoveTest : NotesComposeTest() {
         moveKey.tryEmit(Unit)
         rule.waitForIdle()
         rule.onNodeWithTag("move-menu").assertExists()
+    }
+
+    // ⋯ has Move after Pin, as the web's Task group: it opens the place's Move to.
+    // @feature:tasks.context-menu
+    @Test
+    fun theMoreMenusMoveOpensMoveTo() {
+        show()
+        rule.onAllNodes(hasTestTag("detail-more") and inSight, useUnmergedTree = true)[0].performClick()
+        rule.onAllNodes(hasTestTag("menu-move") and inSight, useUnmergedTree = true)[0].performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("move-menu").assertExists()
+        rule.onAllNodes(hasTestTag("move-to-work") and inSight, useUnmergedTree = true)[0].performClick()
+        rule.mainClock.advanceTimeBy(2_000)
+        rule.waitForIdle()
+        assertEquals(listOf(Triple("t1", "work", null)), moved)
     }
 
     // @feature:tasks.move
