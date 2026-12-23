@@ -4570,6 +4570,38 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
     for (const e of [a, b]) expect(await e.rescued()).toEqual([]);
   });
 
+  it('keeps apart two comments written in the same millisecond', async () => {
+    const { engines, from, to } = await devices();
+    const [a, b] = engines as [SyncEngine, SyncEngine];
+    const x = await createItem(a, from, { title: 'x', order: 'a0' });
+    // As an import or an agent writes them: one author, one time.
+    const createdAt = '2026-12-01T09:00:00.000Z';
+    const ids = new Map<string, string>();
+    for (const body of ['one', 'two', 'three'])
+      ids.set(body, await createComment(a, x, { body, author: userId, createdAt }));
+    await a.sync();
+    await b.sync();
+    // B, offline, edits each of them and adds another of that time; A moves the task meanwhile.
+    for (const [body, id] of ids) await editComment(b, id, `${body}, edited`);
+    await createComment(b, x, { body: 'four', author: userId, createdAt });
+    const copy = await moveTree(a, x, to);
+    await a.sync();
+    await b.sync();
+    await a.sync();
+    for (const e of [a, b]) {
+      const comments = (await contents(e)).filter((r) => (r as unknown[])[0] === 'comment');
+      expect(comments).toEqual(
+        ['four', 'one, edited', 'three, edited', 'two, edited'].map((x) => [
+          'comment',
+          to,
+          x,
+          copy,
+        ]),
+      );
+      expect(await e.rescued()).toEqual([]);
+    }
+  });
+
   it('one copy when several devices bring the same comment and subtask over at once', async () => {
     const { server, engines, from, to } = await devices(3);
     const [a, b, c] = engines as [SyncEngine, SyncEngine, SyncEngine];
