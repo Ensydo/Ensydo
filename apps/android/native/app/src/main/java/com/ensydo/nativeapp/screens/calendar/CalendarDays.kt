@@ -146,7 +146,7 @@ internal fun DaysGrid(
     val add by rememberUpdatedState(onAdd)
     // @feature:calendar.plan-mode
     val plan by rememberUpdatedState(LocalPlan.current)
-    val free = c.success.copy(alpha = 0.4f)
+    val free = c.success.copy(alpha = 0.08f) // Green, not grey: grey hours read as blocked.
     val move by rememberUpdatedState(onMove)
     val days by rememberUpdatedState(model.days)
     val haptic = LocalHapticFeedback.current
@@ -264,7 +264,7 @@ internal fun DaysGrid(
                                         val x = col.toPx() * i + w / 2
                                         drawLine(line, Offset(x, 0f), Offset(x, size.height), w)
                                     }
-                                    // Plan mode: each day's free stretches, dashed.
+                                    // Plan mode: each day's free stretches.
                                     if (plan?.showing == true) {
                                         model.days.forEachIndexed { i, day ->
                                             day.plan?.let { freeStretches(it.gaps, col.toPx() * i, col.toPx(), HOUR.toPx(), free) }

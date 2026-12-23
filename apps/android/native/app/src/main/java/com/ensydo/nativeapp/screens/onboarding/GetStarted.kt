@@ -17,11 +17,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -44,12 +46,13 @@ import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PressBox
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.drawShadowLayers
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
 import com.ensydo.nativeapp.ui.lucide.ChevronUp
 import com.ensydo.nativeapp.ui.lucide.Rocket
-import com.ensydo.nativeapp.ui.tokens.Radii
 import com.ensydo.nativeapp.ui.tokens.ControlsTouch
+import com.ensydo.nativeapp.ui.tokens.Radii
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -261,9 +264,9 @@ fun GetStartedView(m: StartModel, folded: Boolean, expanded: Boolean, actions: S
         Column(
             Modifier
                 .fillMaxWidth()
+                .drawBehind { drawShadowLayers(c.shadowIsland, Offset.Zero, size, Radii.radiusPage.toPx()) }
                 .clip(RoundedCornerShape(Radii.radiusPage))
                 .background(c.island)
-                .border(1.dp, c.islandEdge, RoundedCornerShape(Radii.radiusPage))
                 .testTag(if (card != null) "start-card" else "start-row"),
         ) {
             if (card != null) {
@@ -272,7 +275,7 @@ fun GetStartedView(m: StartModel, folded: Boolean, expanded: Boolean, actions: S
                     PressBox(actions.fold, Modifier.fillMaxWidth().heightIn(min = 36.dp).testTag("start-fold").semantics { contentDescription = fold }, shape = RoundedCornerShape(Radii.radiusControl)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Txt(stringResource(R.string.start_title), Type.label, c.mutedForeground, Modifier.weight(1f))
-                            Txt(progress, Type.label, c.primaryText, Modifier.testTag("start-progress"))
+                            Txt(progress, Type.label, c.mutedForeground, Modifier.testTag("start-progress"))
                             Ico(LucidePaths.ChevronUp, c.mutedForeground, size = 16.dp)
                         }
                     }
@@ -297,7 +300,10 @@ fun GetStartedView(m: StartModel, folded: Boolean, expanded: Boolean, actions: S
                         Column(Modifier.testTag("start-steps"), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                             for (s in m.steps) StepItem(s, actions)
                         }
-                        StartButton(stringResource(R.string.start_hide), "start-hide", StartButtonKind.Ghost, actions.hide)
+                        // Its text in line with the steps' (their mark and the gap, less the button's own room).
+                        Box(Modifier.padding(start = 16.dp)) {
+                            StartButton(stringResource(R.string.start_hide), "start-hide", StartButtonKind.Ghost, actions.hide)
+                        }
                     }
                 }
             }
@@ -338,29 +344,29 @@ private fun StepItem(s: StartStep, actions: StepActions) {
 private fun StepButtons(id: String, w: StepWords, primary: Boolean, actions: StepActions, open: Boolean = true) {
     if (w.go == null && !(w.skip && open)) return
     FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (w.go != null) StartButton(w.go, "start-go", if (primary) StartButtonKind.Primary else StartButtonKind.Outline) { actions.go(id) }
+        if (w.go != null) StartButton(w.go, "start-go", if (primary) StartButtonKind.Primary else StartButtonKind.Quiet) { actions.go(id) }
         if (w.skip && open) StartButton(stringResource(R.string.start_skip), "start-skip", StartButtonKind.Ghost) { actions.skip(id) }
     }
 }
 
-private enum class StartButtonKind { Primary, Outline, Ghost }
+private enum class StartButtonKind { Primary, Quiet, Ghost }
 
-/** The steps' buttons (the web's Button at phone size: default, outline, ghost). */
+/** The steps' buttons (the web's Button at phone size: default, its outline one as a quiet fill, ghost). */
 @Composable
 private fun StartButton(text: String, tag: String, kind: StartButtonKind, onClick: () -> Unit) {
     val c = LocalColors.current
     val shape = RoundedCornerShape(EnsydoTokens.radius.item)
     val fill = when (kind) {
         StartButtonKind.Primary -> c.primary
+        StartButtonKind.Quiet -> c.fillQuiet
         else -> Color.Transparent
     }
     val ink = when (kind) {
         StartButtonKind.Primary -> c.onPrimary
-        StartButtonKind.Outline -> c.foreground
+        StartButtonKind.Quiet -> c.foreground
         StartButtonKind.Ghost -> c.mutedForeground
     }
-    val edge = if (kind == StartButtonKind.Outline) Modifier.border(1.dp, c.border, shape) else Modifier
-    PressBox(onClick, Modifier.heightIn(min = ControlsTouch.control).then(edge).testTag(tag), shape = shape, fill = fill) {
+    PressBox(onClick, Modifier.heightIn(min = ControlsTouch.control).testTag(tag), shape = shape, fill = fill) {
         Txt(text, Type.bodyMedium, ink, Modifier.padding(horizontal = 16.dp))
     }
 }
