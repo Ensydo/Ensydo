@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -179,15 +179,16 @@ internal fun MenuRow(
     val c = LocalColors.current
     PressBox(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth().height(if (sub != null) 56.dp else 44.dp).testTag(tag),
+        modifier = Modifier.fillMaxWidth().heightIn(min = if (sub != null) 56.dp else 44.dp).testTag(tag),
         shape = RoundedCornerShape(EnsydoTokens.radius.control),
         contentAlignment = Alignment.CenterStart,
     ) {
-        Row(Modifier.padding(horizontal = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Ico(icon, ink ?: c.foreground, 18.dp)
             Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
-                Txt(label, Type.row, ink ?: c.foreground)
+                // German at large text takes a second line.
+                Txt(label, Type.row, ink ?: c.foreground, maxLines = 2)
                 if (sub != null) {
                     Txt(sub, Type.xs, c.mutedForeground, if (subTag != null) Modifier.testTag(subTag) else Modifier)
                 }

@@ -221,7 +221,7 @@ private fun SectionMenuItems(count: Int, first: Boolean, last: Boolean, sideways
 @Composable
 internal fun MenuItemRow(icon: List<String>, label: String, ink: Color, tag: String, onClick: () -> Unit) {
     DropdownMenuItem(
-        text = { Txt(label, Type.row, ink) },
+        text = { Txt(label, Type.row, ink, maxLines = 2) },
         onClick = onClick,
         modifier = Modifier.testTag(tag),
         leadingIcon = { Ico(icon, ink, 18.dp) },
