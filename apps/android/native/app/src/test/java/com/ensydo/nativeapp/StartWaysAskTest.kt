@@ -47,6 +47,19 @@ class StartWaysAskTest {
         assertEquals(StartWays.LogInOrSignUp, vm.states.value.startWays)
     }
 
+    /** Logged in and out again without the app closing: Log in is still there, though nothing asks again. */
+    // @feature:onboarding.start-choice @feature:account.logout
+    @Test
+    fun theWaysAreStillOfferedAfterALogOut() {
+        val vm = AppViewModel(app)
+        vm.askStartWays("https://example.org") { StartWays.LogIn }
+        until { vm.states.value.startWays != null }
+        vm.forgetHere()
+        vm.askStartWays("https://example.org") { StartWays.LogIn }
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
+        assertEquals(StartWays.LogIn, vm.states.value.startWays)
+    }
+
     // @feature:onboarding.start-choice
     @Test
     fun aLateAnswerLeavesLogInAlone() {

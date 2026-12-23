@@ -9,6 +9,7 @@ import com.ensydo.nativeapp.ui.CalendarSpot
 import com.ensydo.nativeapp.ui.CardCalendar
 import com.ensydo.nativeapp.ui.ChecklistTap
 import android.app.Application
+import androidx.annotation.VisibleForTesting
 import androidx.core.content.FileProvider
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -1672,7 +1673,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             session.local -> {
                 Log.w(TAG, "the local profile didn't open: $note")
                 closeDriver()
-                state = UiState(phase = Phase.SignedOut, signInError = "local_keys", keptLocal = true)
+                state = UiState(phase = Phase.SignedOut, signInError = "local_keys", keptLocal = true, startWays = state.startWays)
             }
             // The master key can't be opened here (no device copy, the session refused): the
             // session goes and the password is asked for again.
@@ -1689,7 +1690,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                     runCatching { Notices.clear(app) }
                     runCatching { QuickAddNotice.refresh(app) }
                 }
-                state = UiState(phase = Phase.SignedOut, signInError = "locked")
+                state = UiState(phase = Phase.SignedOut, signInError = "locked", startWays = state.startWays)
             }
             // Offline, or the server failed for now: the local list stays, and the next sync
             // tries the unlock again.
@@ -1723,7 +1724,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
      * web's `forget`). [local]: a local profile deleted (Delete everything), whose store, storage key
      * and profile go once the store is closed; until then nothing can start on this phone.
      */
-    private fun forgetHere(local: Boolean = false) {
+    @VisibleForTesting
+    internal fun forgetHere(local: Boolean = false) {
         queuedFlows.clear()
         wakeKept = null
         accountSettingsAsked = false
@@ -1752,7 +1754,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             signedOutHere(app, prefs)
         }
         // Signing in or Get started waits for a deleted profile's files (signingIn).
-        state = UiState(phase = Phase.SignedOut, signingIn = local)
+        // The start screen's ways, once decided, stay: they aren't asked again ([askStartWays]).
+        state = UiState(phase = Phase.SignedOut, signingIn = local, startWays = state.startWays)
     }
 
     /**
