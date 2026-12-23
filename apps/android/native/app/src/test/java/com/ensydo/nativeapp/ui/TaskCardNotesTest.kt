@@ -382,7 +382,7 @@ class TaskCardNotesTest : NotesComposeTest() {
         assertEquals(emptyList<String>(), renamed)
         shut.value = true
         await { rule.mainClock.advanceTimeBy(100); done }
-        assertEquals(listOf("!Write"), renamed)
+        assertEquals(listOf("Write!"), renamed)
     }
 
     /** A break pasted is one space; before other words nothing gets shorter, so the cursor stays after it. */

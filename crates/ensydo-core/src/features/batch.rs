@@ -26,7 +26,6 @@ use ensydo_kernel::js::truthy;
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::order::order_between;
 use ensydo_kernel::repo::complete::{complete_item, undo_complete};
-use ensydo_kernel::repo::iso_string;
 use ensydo_kernel::repo::items::{
     Moved, RandomIds, descendant_ids, duplicate_item, item_changes, move_tree, trash_tree,
     update_items, with_subtasks_along,
@@ -35,6 +34,7 @@ use ensydo_kernel::repo::settings::{
     default_reminder, settings_fields, settings_record_id, update_settings, with_default_reminder,
 };
 use ensydo_kernel::repo::trash::purge_items;
+use ensydo_kernel::repo::{iso_string, parse_date};
 use ensydo_kernel::sync::shell::Shell as _;
 use ensydo_kernel::sync::storage::StorageAdapter as _;
 use ensydo_kernel::tags::{MAX_TAGS, clean_tag_name, rename_colors, rename_tags, tag_key};
@@ -164,9 +164,14 @@ pub enum Event {
     /// neighbour's date (never a past one) or priority, the one above it, else below (the web's
     /// `adoptChanges`), with a toast saying so and its Undo. Into another section only the
     /// section changes, and it goes with its subtasks; out of Pinned it's unpinned; a completed
-    /// one opens again. Pinned, Completed and the parts of other groupings take no drop. No
-    /// other toast, as on the web. A subtask shown under its parent, let go among the tasks of
-    /// the part it shows in, becomes a task of its own there (toast `toast_unnested`, Undo).
+    /// one opens again. Into Pinned (part `pinned`, while it shows) or within it, a task is
+    /// pinned between the ones beside it there (`pinnedBetween`; Pinned is in the order they were
+    /// pinned). Completed and the parts of other groupings take no drop. No other toast, as on
+    /// the web. A subtask shown under its parent, let go among the tasks of the part it shows in
+    /// or of Pinned, becomes a task of its own there (toast `toast_unnested`, Undo); in another
+    /// section it stays a subtask, shown there (toast `moved`, Undo; the web's
+    /// `#droppedApart`). Dragged with others selected (`with`, the web's `#droppedMany`): each
+    /// open one that's a row of its own goes there too, in the order they were shown in.
     Drop {
         /// The time (ms).
         now: i64,
@@ -179,6 +184,9 @@ pub enum Event {
         /// Its place among that part's top-level tasks: on a board (its board screen shown),
         /// among the column's cards, pinned ones too.
         place: Place,
+        /// The other selected tasks dragged along with it.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        with: Vec<String>,
     },
     /// Drop on a day: task `id`, dragged onto Today (or Tomorrow) in Browse or onto a group of
     /// Upcoming, goes to that day keeping its time (`dayChanges`, the web's `#quickDropped` and
@@ -894,6 +902,14 @@ pub fn update(
             list_id,
             section.as_deref(),
         )),
+        Event::Drop {
+            id, list_id, part, ..
+        } if part != PINNED => Some(move_target(
+            screens.view(),
+            std::slice::from_ref(id),
+            list_id,
+            part.strip_prefix("sec:"),
+        )),
         _ => None,
     };
     let shown = match &event {
@@ -1263,17 +1279,18 @@ fn unnest_plan(view: &ViewData, ids: &[String]) -> Unnest {
 }
 
 /// [`Event::Drop`] of subtask `id` (`task`, shown under its parent) at index `to` among the
-/// top-level tasks of part `part` of list `list_id` (`shown`): in the part its top ancestor shows in, a task of its
-/// own there (`parent`, `pinnedAt` cleared, in manual order between its new neighbours; sorted,
-/// the sorting places it), toast `toast_unnested` with its Undo. Another part, or a completed
-/// one, or one under a completed task or a task of another list (the web's `canDragOut`):
-/// nothing (the web keeps it a subtask shown apart there; not offered yet).
+/// top-level tasks of part `part` of list `list_id` (`shown`). In the part its top ancestor shows
+/// in, or the section a pinned one is in: a task of its own there (`parent`, `pinnedAt` cleared,
+/// in manual order between its new neighbours; sorted, the sorting places it). In Pinned: a task
+/// of its own, pinned there. Both with the toast `toast_unnested` and its Undo. In another
+/// section it's [`dropped_apart`]. A completed one, or one under a completed task or a task of
+/// another list (the web's `canDragOut`): nothing.
 async fn dropped_out(
     engine: &Engine,
     id: &str,
     task: &Obj,
-    (list_id, part): (&str, &str),
-    shown: &Shown,
+    (list_id, part, now): (&str, &str, i64),
+    (shown, target): (&Shown, Option<&MoveTarget>),
     to: u32,
     wrote: &mut Vec<String>,
 ) -> Result<Option<(Back, Toast)>, String> {
@@ -1304,36 +1321,40 @@ async fn dropped_out(
     if top_list != list_id || truthy(top.get("completedAt")) {
         return Ok(None);
     }
-    // Its top shown in this part (a pinned one shows under Pinned).
     let section = part.strip_prefix("sec:");
-    if text(&top, "section") != section || !shown.tops.contains(&at) {
-        return Ok(None);
-    }
     let mut updates: Vec<(String, Obj)> = Vec::new();
     let mut changes = Obj::new();
     changes.insert("parent".into(), Value::Null);
-    if text(task, "section") != section {
-        changes.insert("section".into(), section.map_or(Value::Null, Value::from));
-    }
-    if truthy(task.get("pinnedAt")) {
-        changes.insert("pinnedAt".into(), Value::Null);
-    }
-    if shown.sort == Sorting::Manual {
-        let mut orders = Vec::new();
-        for t in &shown.tops {
-            if let Some(f) = fields(engine, t).await? {
-                orders.push((t.clone(), text(&f, "order").unwrap_or_default().to_owned()));
-            }
+    if part == PINNED {
+        let at = pinned_places(engine, &shown.tops, &[id.to_owned()], to, now).await?;
+        changes.extend(at.into_iter().flat_map(|(_, c)| c));
+    } else {
+        // Its top shows in this part, or is in this section and shows under Pinned.
+        if text(&top, "section") != section && !shown.tops.contains(&at) {
+            return dropped_apart(
+                engine,
+                (id, task),
+                (list_id, section),
+                shown,
+                target,
+                to,
+                wrote,
+            )
+            .await;
         }
-        let pairs: Vec<(&str, &str)> = orders
-            .iter()
-            .map(|(t, o)| (t.as_str(), o.as_str()))
-            .collect();
-        for (t, order) in reorder(&pairs, id, f64::from(to)).map_err(|e| e.to_string())? {
-            if t == id {
-                changes.insert("order".into(), Value::String(order));
-            } else {
-                updates.push((t, one("order", Value::String(order))));
+        if text(task, "section") != section {
+            changes.insert("section".into(), section.map_or(Value::Null, Value::from));
+        }
+        if truthy(task.get("pinnedAt")) {
+            changes.insert("pinnedAt".into(), Value::Null);
+        }
+        if shown.sort == Sorting::Manual {
+            for (t, order) in placed(engine, &shown.tops, &[id.to_owned()], to).await? {
+                if t == id {
+                    changes.insert("order".into(), Value::String(order));
+                } else {
+                    updates.push((t, one("order", Value::String(order))));
+                }
             }
         }
     }
@@ -1348,6 +1369,188 @@ async fn dropped_out(
             under: Some(plain_title(title)),
         },
     )))
+}
+
+/// The web's `#droppedApart`: subtask `id` (`task`) let go at index `to` among the top-level tasks
+/// (`shown`) of another section of its list than its parent's: still its subtask, a row of its
+/// own there (in manual order between its new neighbours), its own subtasks along. Toast `moved`
+/// (`target`), whose Undo puts back the sections and its order.
+async fn dropped_apart(
+    engine: &Engine,
+    (id, task): (&str, &Obj),
+    (list_id, section): (&str, Option<&str>),
+    shown: &Shown,
+    target: Option<&MoveTarget>,
+    to: u32,
+    wrote: &mut Vec<String>,
+) -> Result<Option<(Back, Toast)>, String> {
+    let (mut others, mut changes) = (Vec::new(), Obj::new());
+    changes.insert("section".into(), section.map_or(Value::Null, Value::from));
+    if truthy(task.get("pinnedAt")) {
+        changes.insert("pinnedAt".into(), Value::Null);
+    }
+    if shown.sort == Sorting::Manual {
+        for (t, order) in placed(engine, &shown.tops, &[id.to_owned()], to).await? {
+            if t == id {
+                changes.insert("order".into(), Value::String(order));
+            } else {
+                others.push((t, one("order", Value::String(order))));
+            }
+        }
+    }
+    let own = with_subtasks_along(engine, vec![(id.to_owned(), changes)])
+        .await
+        .map_err(|e| e.to_string())?;
+    let mut back = Vec::new();
+    for (t, c) in &own {
+        if let Some(f) = fields(engine, t).await? {
+            back.push((t.clone(), as_was(&f, c.keys())));
+        }
+    }
+    others.extend(own);
+    wrote.extend(others.iter().map(|(t, _)| t.clone()));
+    update_items(engine, others, false)
+        .await
+        .map_err(|e| e.to_string())?;
+    let target = target.cloned().unwrap_or_default();
+    Ok(Some((
+        Back::Fields(back),
+        Toast::Moved {
+            count: 1,
+            list: target.name,
+            inbox: target.inbox,
+            task: Some(id.to_owned()),
+            within: Some(MovedWithin {
+                name: target.section,
+                apart: target.apart,
+            }),
+            to: list_id.to_owned(),
+        },
+    )))
+}
+
+/// The order keys that put `block` (one after the other) at index `to` among the other tasks of
+/// `tops`, one at a time as [`reorder`] does: theirs, and those of others it had to renumber.
+async fn placed(
+    engine: &Engine,
+    tops: &[String],
+    block: &[String],
+    to: u32,
+) -> Result<Vec<(String, String)>, String> {
+    let mut row: Vec<(String, String)> = Vec::new();
+    for t in tops {
+        if let Some(f) = fields(engine, t).await? {
+            row.push((t.clone(), text(&f, "order").unwrap_or_default().to_owned()));
+        }
+    }
+    // Several: out of the row first, so each is placed between the ones beside it then.
+    if block.len() > 1 {
+        row.retain(|(t, _)| !block.contains(t));
+    }
+    let mut out: BTreeMap<String, String> = BTreeMap::new();
+    for (i, id) in (to..).zip(block) {
+        let pairs: Vec<(&str, &str)> = row.iter().map(|(t, o)| (t.as_str(), o.as_str())).collect();
+        let changed = reorder(&pairs, id, f64::from(i)).map_err(|e| e.to_string())?;
+        for (t, order) in changed {
+            match row.iter_mut().find(|(r, _)| *r == t) {
+                Some((_, o)) => o.clone_from(&order),
+                None => row.insert(row.len().min(i as usize), (t.clone(), order.clone())),
+            }
+            out.insert(t, order);
+        }
+    }
+    Ok(out.into_iter().collect())
+}
+
+/// When each of `block` was pinned, dropped at index `to` among the other tasks `tops` of Pinned,
+/// so they sort there one after the other (`#droppedManyPinned`; one: [`pinned_between`]).
+async fn pinned_places(
+    engine: &Engine,
+    tops: &[String],
+    block: &[String],
+    to: u32,
+    now: i64,
+) -> Result<Vec<(String, Obj)>, String> {
+    let rest: Vec<&String> = tops.iter().filter(|t| !block.contains(t)).collect();
+    let mut beside = [None, None];
+    let to = to as usize;
+    for (at, i) in beside.iter_mut().zip([to.checked_sub(1), Some(to)]) {
+        if let Some(t) = i.and_then(|i| rest.get(i))
+            && let Some(f) = fields(engine, t).await?
+        {
+            *at = text(&f, "pinnedAt")
+                .map(parse_date)
+                .filter(|ms| ms.is_finite());
+        }
+    }
+    let [before, after] = beside;
+    #[expect(clippy::cast_precision_loss, reason = "a time in ms, a count")]
+    let (now, len) = (now as f64, block.len() as f64);
+    let first = pinned_between(before, after, now);
+    let step = after.map_or(1.0, |a| ((a - first) / len).max(1.0));
+    let mut at = first;
+    let mut out = Vec::new();
+    for id in block {
+        let stamp = iso_string(at.round()).map_err(|e| e.to_string())?;
+        out.push((id.clone(), one("pinnedAt", Value::String(stamp))));
+        at += step;
+    }
+    Ok(out)
+}
+
+/// `pinnedBetween`: when a task dropped between two pinned ones (when they were, none: none on
+/// that side) was pinned, so it sorts there. Last or alone: now, unless that's before the one
+/// above it.
+fn pinned_between(before: Option<f64>, after: Option<f64>, now: f64) -> f64 {
+    match (before, after) {
+        (None, None) => now,
+        (Some(b), None) => now.max(b + 1.0),
+        (None, Some(a)) => a - 1000.0,
+        (Some(b), Some(a)) => b + (a - b) / 2.0,
+    }
+}
+
+/// [`Event::Drop`] of the selected tasks `block` (in the order shown) at index `to` among the
+/// other top-level tasks of part `part` (`#droppedMany`, `#droppedManyPinned`): each into the
+/// section, unpinned; in manual order one after the other there, sorted only the section.
+async fn dropped_many(
+    engine: &Engine,
+    block: &[String],
+    part: &str,
+    shown: &Shown,
+    to: u32,
+    now: i64,
+) -> Result<Vec<(String, Obj)>, String> {
+    if part == PINNED {
+        return pinned_places(engine, &shown.tops, block, to, now).await;
+    }
+    let section = part.strip_prefix("sec:");
+    let mut updates = Vec::new();
+    if shown.sort == Sorting::Manual {
+        for (t, order) in placed(engine, &shown.tops, block, to).await? {
+            updates.push((t, one("order", Value::String(order))));
+        }
+    }
+    for id in block {
+        let Some(task) = fields(engine, id).await? else {
+            continue;
+        };
+        let mut changes = Obj::new();
+        if text(&task, "section") != section {
+            changes.insert("section".into(), section.map_or(Value::Null, Value::from));
+        }
+        if truthy(task.get("pinnedAt")) {
+            changes.insert("pinnedAt".into(), Value::Null);
+        }
+        if changes.is_empty() {
+            continue;
+        }
+        match updates.iter_mut().find(|(t, _)| t == id) {
+            Some((_, own)) => own.extend(changes),
+            None => updates.push((id.clone(), changes)),
+        }
+    }
+    Ok(updates)
 }
 
 /// A [`Event::Reschedule`]'s changes to `task` (as stored) moving to `date`: its start and
@@ -1379,9 +1582,14 @@ fn rescheduled(task: &Obj, date: &str, today: &str) -> Option<Obj> {
 struct Shown {
     tops: Vec<String>,
     sort: Sorting,
-    /// The list's subtasks shown away from their parent, as top-level rows of a part.
+    /// The list's subtasks shown away from their parent, as top-level rows of a part (Completed too).
     apart: Vec<String>,
+    /// The page's open top-level rows, in the order shown (the order several dragged keep).
+    open: Vec<String>,
 }
+
+/// The key of a list's Pinned part.
+const PINNED: &str = "pinned";
 
 /// Where a [`Event::DropColumn`] lets a card go among its column's cards on the board as shown:
 /// its neighbours there (it not counted), whether that's a new place, and how the board is
@@ -1444,10 +1652,10 @@ fn column_place(
 }
 
 /// Part `part` of list `list_id`'s screen as shown, when it takes a drop (a section's, or the
-/// tasks without one, grouped by section): its board's column while the list shows as a board
-/// (its pinned cards stay in it), else its list's part.
+/// tasks without one, grouped by section; Pinned while it shows): its board's column while the
+/// list shows as a board (its pinned cards stay in it), else its list's part.
 fn shown_part(screens: &Screens, list_id: &str, part: &str) -> Option<Shown> {
-    if part != "none" && !part.starts_with("sec:") {
+    if part != "none" && part != PINNED && !part.starts_with("sec:") {
         return None;
     }
     let column = screens.shown().values().find_map(|s| match s {
@@ -1475,6 +1683,13 @@ fn shown_part(screens: &Screens, list_id: &str, part: &str) -> Option<Shown> {
                     .filter(|r| r.depth == 0 && r.apart.is_some())
                     .map(|r| r.task.id.clone())
                     .collect(),
+                open: b
+                    .columns
+                    .iter()
+                    .flat_map(|c| &c.rows)
+                    .filter(|r| r.depth == 0 && !r.task.done)
+                    .map(|r| r.task.id.clone())
+                    .collect(),
             })
         }
         _ => None,
@@ -1484,7 +1699,12 @@ fn shown_part(screens: &Screens, list_id: &str, part: &str) -> Option<Shown> {
     }
     screens.shown().values().find_map(|s| match s {
         Screen::List(l) if l.id == list_id && l.options.group == Grouping::Section => {
-            let rows = &l.parts.iter().find(|p| p.key == part)?.rows;
+            // (The tasks without a section have no part while there are none: they still take one.)
+            let rows = match l.parts.iter().find(|p| p.key == part) {
+                Some(p) => p.rows.as_slice(),
+                None if part == "none" => &[],
+                None => return None,
+            };
             Some(Shown {
                 tops: rows
                     .iter()
@@ -1492,11 +1712,20 @@ fn shown_part(screens: &Screens, list_id: &str, part: &str) -> Option<Shown> {
                     .map(|r| r.task.id.clone())
                     .collect(),
                 sort: l.options.sort,
+                // (A completed one of a completed task is a row of its own under Completed.)
                 apart: l
                     .parts
                     .iter()
+                    .flat_map(|p| p.rows.iter().map(move |r| (p.key == "done", r)))
+                    .filter(|(done, r)| r.depth == 0 && (*done || r.apart.is_some()))
+                    .map(|(_, r)| r)
+                    .map(|r| r.task.id.clone())
+                    .collect(),
+                open: l
+                    .parts
+                    .iter()
                     .flat_map(|p| &p.rows)
-                    .filter(|r| r.depth == 0 && r.apart.is_some())
+                    .filter(|r| r.depth == 0 && !r.task.done)
                     .map(|r| r.task.id.clone())
                     .collect(),
             })
@@ -2116,11 +2345,12 @@ async fn run(
             }
         }
         Event::Drop {
+            now,
             id,
             list_id,
             part,
             place,
-            ..
+            with,
         } => {
             let (Some(shown), Some((list, task))) = (&at.shown, stored(engine, &id).await?) else {
                 return Ok(None);
@@ -2134,22 +2364,50 @@ async fn run(
             // A subtask under its parent, let go among the tasks of the part it shows in: a task
             // of its own there (the web's `#droppedOut`).
             if text(&task, "parent").is_some() && !shown.apart.contains(&id) {
-                return dropped_out(engine, &id, &task, (&list_id, &part), shown, to, wrote).await;
+                let into = (shown, at.target.as_ref());
+                let on = (list_id.as_str(), part.as_str(), now);
+                return dropped_out(engine, &id, &task, on, into, to, wrote).await;
+            }
+            // Several selected: with it those of this list that are open rows of their own (the
+            // web's `block`; an area's page shows other lists' tasks too, which stay). A subtask
+            // shown apart goes alone (`#withOthers`), and into Pinned none goes along.
+            let mut block: Vec<String> = Vec::new();
+            if !with.is_empty() && text(&task, "parent").is_none() {
+                for t in &shown.open {
+                    if *t == id {
+                        block.push(id.clone());
+                    } else if with.contains(t)
+                        && let Some((list, f)) = stored(engine, t).await?
+                        && list == list_id
+                        && (part != PINNED || text(&f, "parent").is_none())
+                    {
+                        block.push(t.clone());
+                    }
+                }
+            }
+            if block.len() > 1 && block.contains(&id) {
+                let before = shown.tops.iter().filter(|t| **t != id).take(to as usize);
+                let gone = before.filter(|t| block.contains(t)).count();
+                let to = to.saturating_sub(u32::try_from(gone).unwrap_or(0));
+                let updates = dropped_many(engine, &block, &part, shown, to, now).await?;
+                write(engine, updates, wrote).await?;
+                return Ok(None);
+            }
+            if part == PINNED {
+                // Where it is already, or a completed one: nothing.
+                let same = shown.tops.iter().position(|t| *t == id) == usize::try_from(to).ok();
+                if same || truthy(task.get("completedAt")) {
+                    return Ok(None);
+                }
+                let updates = pinned_places(engine, &shown.tops, &[id], to, now).await?;
+                write(engine, updates, wrote).await?;
+                return Ok(None);
             }
             let mut updates: Vec<(String, Obj)> = Vec::new();
             // A completed one takes its place even sorted, as the web's: it has it in manual order.
             if shown.sort == Sorting::Manual || truthy(task.get("completedAt")) {
-                let mut orders = Vec::new();
-                for t in &shown.tops {
-                    if let Some(f) = fields(engine, t).await? {
-                        orders.push((t.clone(), text(&f, "order").unwrap_or_default().to_owned()));
-                    }
-                }
-                let pairs: Vec<(&str, &str)> = orders
-                    .iter()
-                    .map(|(t, o)| (t.as_str(), o.as_str()))
-                    .collect();
-                for (t, order) in reorder(&pairs, &id, f64::from(to)).map_err(|e| e.to_string())? {
+                for (t, order) in placed(engine, &shown.tops, std::slice::from_ref(&id), to).await?
+                {
                     updates.push((t, one("order", Value::String(order))));
                 }
             }

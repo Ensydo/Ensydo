@@ -3069,7 +3069,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     /**
      * Drops task [id], dragged on list [listId]'s page, at place [to] among the top-level rows of
      * part [part] there (the core's batch `drop`: it reads the part from the list's screen, and
-     * orders, moves into the section, unpins and reopens as the web's drag does).
+     * orders, moves into the section, pins or unpins and reopens as the web's drag does, the
+     * others selected with it: [DropSlot.with]).
      */
     fun dropTask(id: String, listId: String, slot: DropSlot) {
         if (unlockedAs == null) return
@@ -3078,6 +3079,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             // The core's `Place`: "start", "end", or {"before": id}.
             val place: Any = slot.before?.let { JSONObject().put("before", it) } ?: if (slot.end) "end" else "start"
             event("batch", "drop").put("now", at).put("id", id).put("listId", listId).put("part", slot.part).put("place", place)
+                .apply { if (slot.with.isNotEmpty()) put("with", JSONArray(slot.with)) }
         }
     }
 
