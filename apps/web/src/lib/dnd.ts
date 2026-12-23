@@ -1,11 +1,13 @@
 import {
   Accessibility,
+  Cursor,
   KeyboardSensor,
   PointerActivationConstraints,
   PointerSensor,
+  PreventSelection,
 } from '@dnd-kit/dom';
-import type { Draggable } from '@dnd-kit/dom';
-import { configurator } from '@dnd-kit/abstract';
+import type { DragDropManager, Draggable } from '@dnd-kit/dom';
+import { configurator, Plugin } from '@dnd-kit/abstract';
 import type { DragDropProvider } from '@dnd-kit/svelte';
 import type { ComponentProps } from 'svelte';
 
@@ -111,8 +113,46 @@ export function draggableAttrs(
   };
 }
 
-/** The drag area of a list or a board: dnd-kit's plugins without Accessibility (see above). */
-export const lightPlugins: PluginsFn = (defaults) => defaults.filter((p) => p !== Accessibility);
+/**
+ * The grabbing cursor and no text selection while dragging, without dnd-kit's `* { cursor }` and
+ * `* { user-select }` sheets: adding them at the start of a drag and removing them after it
+ * restyled every element of the page, twice (zQK6zDIE). dnd-kit captures the pointer on `<body>`,
+ * and Chrome then shows the body's cursor wherever the pointer is; `body > *` has its own
+ * (layout.css), so the page doesn't inherit it.
+ */
+class CalmDrag extends Plugin<DragDropManager> {
+  constructor(manager: DragDropManager) {
+    super(manager);
+    this.registerEffect(() => {
+      if (!manager.dragOperation.status.initialized) return;
+      const { style } = document.body;
+      const controller = new AbortController();
+      const options = { capture: true, signal: controller.signal };
+      const deselect = () => document.getSelection()?.removeAllRanges();
+      deselect();
+      style.cursor = 'grabbing';
+      document.addEventListener('selectstart', (e) => e.preventDefault(), options);
+      document.addEventListener('selectionchange', deselect, options);
+      return () => {
+        controller.abort();
+        style.cursor = '';
+      };
+    });
+  }
+}
+
+/** Only Chromium is known to take the cursor from the element that captured the pointer. */
+const chromium = () => typeof navigator !== 'undefined' && 'userAgentData' in navigator;
+
+/** dnd-kit's plugins, with nothing that restyles the whole page (CalmDrag). */
+export const calmPlugins: PluginsFn = (defaults) =>
+  chromium()
+    ? [...defaults.filter((p) => p !== Cursor && p !== PreventSelection), CalmDrag]
+    : defaults;
+
+/** The drag area of a list or a board: those without Accessibility (see above). */
+export const lightPlugins: PluginsFn = (defaults) =>
+  calmPlugins(defaults).filter((p) => p !== Accessibility);
 type PluginsFn = Extract<
   NonNullable<ComponentProps<typeof DragDropProvider>['plugins']>,
   (defaults: never) => unknown
