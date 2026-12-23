@@ -28,6 +28,20 @@ extension View {
   }
 }
 
+extension View {
+  /// A box in front of a field: in the middle of its first line. (By the baseline it would slip:
+  /// an empty field that grows has its baseline elsewhere.)
+  func onFirstLine(of style: TypeStyle) -> some View { modifier(FirstLine(style: style)) }
+}
+
+private struct FirstLine: ViewModifier {
+  @ScaledMetric private var line: CGFloat
+  init(style: TypeStyle) {
+    _line = ScaledMetric(wrappedValue: style.line, relativeTo: style.relative)
+  }
+  func body(content: Content) -> some View { content.frame(height: line) }
+}
+
 private struct TypeModifier: ViewModifier {
   let style: TypeStyle
   @ScaledMetric private var scale: CGFloat
