@@ -49,14 +49,14 @@ fun RouteScope.settingsRoutes() {
         val spoken = language.state.collectAsState().value
         // A local profile's Settings name and show no account (LocalNoAccount).
         CompositionLocalProvider(LocalNoAccount provides state.localProfile) {
-            SettingsHome(vm.screens, (settings as? ScreenState.Ready)?.model, ui, sectionValues(look, spoken), LocalDev.current.shown) { id ->
+            SettingsHome(vm.screens, (settings as? ScreenState.Ready)?.model, ui, sectionValues(look, spoken), LocalDev.current.shown) { id, setting ->
                 // Calendars and Groups are pages of their own (CalendarsScreen, GroupsScreen), the
-                // others the core's sections.
+                // others the core's sections, scrolled to a found [setting].
                 vm.nav.go(
                     when (id) {
                         "calendars" -> Route.Calendars
                         "groups" -> Route.Groups
-                        else -> Route.SettingsPage(id)
+                        else -> Route.SettingsPage(id, setting)
                     },
                 )
             }
@@ -95,6 +95,7 @@ fun RouteScope.settingsRoutes() {
             onDevShown = vm::devToast,
             onBack = { vm.nav.back() },
             onLink = { followLink(context, it, vm.nav) },
+            setting = route.setting,
             // A local profile's goes at once (the web's deleteLocal); signed in, the core syncs first
             // and changes still unsent ask again (LogoutDialog).
             // @feature:settings.local-delete

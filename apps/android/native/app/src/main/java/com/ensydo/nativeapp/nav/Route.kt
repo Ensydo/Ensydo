@@ -138,9 +138,10 @@ sealed interface Route {
     /**
      * A section of Settings, opened from its list on top of it: [id] is the web's section id
      * (section-ids.ts, `/settings/<id>`), so a link names the same page. The core's Settings screen
-     * draws it, as it draws the list.
+     * draws it, as it draws the list. [setting]: the item a search result opens it scrolled to
+     * (SettingsFocus.kt), not part of its link.
      */
-    data class SettingsPage(val id: String) : Route {
+    data class SettingsPage(val id: String, val setting: String? = null) : Route {
         override val coreKey get() = Settings.coreKey
         override val tag get() = "route-settings-$id"
     }

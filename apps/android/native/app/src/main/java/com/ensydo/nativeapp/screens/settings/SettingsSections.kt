@@ -130,11 +130,13 @@ private fun searchLabel(name: String): Int? = when (name) {
     "settings_animations" -> R.string.settings_animations
     "settings_counts" -> R.string.settings_counts
     "settings_progress" -> R.string.settings_progress
+    "settings_notes_view" -> R.string.settings_notes_view
     "settings_swipe_right" -> R.string.settings_swipe_right
     "settings_swipe_left" -> R.string.settings_swipe_left
     "default_reminder" -> R.string.default_reminder
     "nudge_setting" -> R.string.nudge_setting
     "settings_activity" -> R.string.settings_activity
+    "settings_backup" -> R.string.settings_backup
     "ai_meaning" -> R.string.ai_meaning
     "local_delete_group" -> R.string.local_delete_group
     "settings_get_apps" -> R.string.settings_get_apps
@@ -144,7 +146,8 @@ private fun searchLabel(name: String): Int? = when (name) {
 /**
  * Settings (the web's phone layout): the search box, the profile's card on top, then the sections
  * in their groups, as the core lists them; a section opens its page ([onOpen], its id). Typing
- * shows what matches instead: settings and sections.
+ * shows what matches instead: settings and sections; a setting opens its page scrolled to it
+ * ([onOpen]'s second argument, its item: SettingsFocus.kt).
  */
 @Composable
 fun SettingsHome(
@@ -154,7 +157,7 @@ fun SettingsHome(
     values: Map<String, String> = emptyMap(),
     /** Developer is shown on this device: its row comes last. */
     developer: Boolean = false,
-    onOpen: (String) -> Unit,
+    onOpen: (String, String?) -> Unit,
 ) {
     val c = LocalColors.current
     val noAccount = LocalNoAccount.current
@@ -180,7 +183,13 @@ fun SettingsHome(
             // @feature:settings.sections-nav
             SearchField(query, { query = it }, stringResource(R.string.settings_search), "settings-search", Modifier.padding(start = 8.dp, end = 8.dp, bottom = 16.dp))
         }
-        if (query.isNotBlank()) results(query, found, onOpen) else sectionList(sections, values, developer, onOpen)
+        if (query.isNotBlank()) {
+            // A hit's title is its label in the app's words: back to the message name, then its item.
+            val items = labels.entries.associate { (name, text) -> text to settingItem(name) }
+            results(query, found) { hit -> onOpen(hit.page, if (hit.setting) items[hit.title] else null) }
+        } else {
+            sectionList(sections, values, developer) { onOpen(it, null) }
+        }
     } }
 }
 
@@ -213,7 +222,7 @@ private fun LazyListScope.sectionList(sections: List<SettingsSection>, values: M
  * What matches ([found], the core's last answer): each setting under its section's name, then the
  * sections; or that nothing does, once the core has answered for this [query].
  */
-private fun LazyListScope.results(query: String, found: SettingsHits?, onOpen: (String) -> Unit) {
+private fun LazyListScope.results(query: String, found: SettingsHits?, onOpen: (SettingsHit) -> Unit) {
     val hits = found?.hits.orEmpty()
     item(key = "results", contentType = "group") {
         val c = LocalColors.current
@@ -232,7 +241,7 @@ private fun LazyListScope.results(query: String, found: SettingsHits?, onOpen: (
                     val look = sectionLook(hit.page, LocalNoAccount.current)
                     val where = if (hit.setting) look?.let { stringResource(it.label) } else null
                     // @feature:settings.sections-nav
-                    SectionRow(look?.icon ?: LucidePaths.Settings, hit.title, where, "settings-hit-$i") { onOpen(hit.page) }
+                    SectionRow(look?.icon ?: LucidePaths.Settings, hit.title, where, "settings-hit-$i") { onOpen(hit) }
                 }
             }
         }
