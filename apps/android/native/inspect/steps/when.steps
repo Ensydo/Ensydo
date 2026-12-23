@@ -1,0 +1,24 @@
+# The When sheet's months: start and deadline, the next month by its button and by a swipe, and a
+# day picked. By tag, so it runs in any language.
+tap "~Call the dentist"
+wait 1200
+tap when-chip
+wait 1200
+shot when
+tap when-calendar-next
+wait 900
+shot when-next-month
+swipe 25%,60% 85%,60%
+wait 900
+shot when-swiped-back
+tap tile-deadline
+wait 1200
+shot deadline
+tap deadline-calendar-next
+wait 900
+shot deadline-next-month
+tap page-back
+wait 900
+tap tile-repeat
+wait 1200
+shot repeat

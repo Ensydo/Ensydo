@@ -11,6 +11,13 @@ wait 800
 shot settings-end
 swipe 50%,30% 50%,80%
 wait 700
+tap settings-section-profile
+wait 1500
+shot profile
+back
+wait 900
+swipe 50%,30% 50%,80%
+wait 700
 tap settings-section-appearance
 wait 1200
 shot appearance
