@@ -66,11 +66,13 @@ private fun sublistHead(id: String, name: String, color: String?) =
 
 /**
  * Area Home's list screen as the core writes it whole (screens/area.rs `add_lists`): its own task
- * o1, then Chores (a subtask under c2) and Garden; laid out as a board when [board].
+ * o1, then Chores (a subtask under c2) and Garden; laid out as a board when [board]; with
+ * [description] when there's one.
  */
-internal fun areaList(board: Boolean = false, id: String = "home", name: String = "Home") =
+internal fun areaList(board: Boolean = false, id: String = "home", name: String = "Home", description: String? = null) =
     """{"screen":"list","id":"$id","name":"$name","area":true,"icon":{"kind":"lucide","name":"house"},"color":"green",""" +
         (if (board) "\"layout\":\"board\"," else "") +
+        (description?.let { "\"description\":${org.json.JSONObject.quote(it)}," } ?: "") +
         """"options":$areaOptions,"parts":[""" +
         """{"key":"none","head":null,"open":1,"rows":[${areaRow("o1", id, name)}]},""" +
         """{"key":"list:chores","head":${sublistHead("chores", "Chores", "blue")},"open":2,"rows":[${areaRow("c1", "chores", "Chores")},${areaRow("c2", "chores", "Chores")},${areaRow("c3", "chores", "Chores", 1)}]},""" +
