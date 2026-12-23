@@ -118,6 +118,7 @@
       }
     },
     "description": "",
+    "descriptionMax": 500,
     "category": null,
     "archived": false,
     "period": null,
@@ -1864,6 +1865,7 @@
       }
     },
     "description": "",
+    "descriptionMax": 500,
     "category": null,
     "archived": false,
     "period": null,

@@ -15,6 +15,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use ensydo_types::protocol::SpaceInfo;
+
 use super::{Cx, Language, Screen, ScreenKey};
 
 /// The meta key the kept screens are written under.
@@ -60,6 +62,24 @@ impl Context {
 struct Kept {
     context: Context,
     screens: Vec<(ScreenKey, Screen)>,
+    /// The spaces of the last read of them that worked (M1): a start whose read fails still
+    /// knows which lists the user only watches.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    spaces: Option<Vec<SpaceInfo>>,
+}
+
+/// The kept spaces alone: they're taken whatever the day or the models' shape, for the same user.
+#[derive(Deserialize)]
+struct KeptSpaces {
+    context: KeptMe,
+    #[serde(default)]
+    spaces: Option<Vec<SpaceInfo>>,
+}
+
+/// Whose they are.
+#[derive(Deserialize)]
+struct KeptMe {
+    me: Option<String>,
 }
 
 /// Whether a screen's model is kept: not a loading or missing one, nor the members dialog or
@@ -75,12 +95,13 @@ const fn keeps(screen: &Screen) -> bool {
     )
 }
 
-/// The value to write for `screens`, worked out in `cx` (the zone as the start named it); `None`
-/// when there's nothing to keep.
+/// The value to write for `screens`, worked out in `cx` (the zone as the start named it), and the
+/// last spaces read (`None`: no read worked yet); `None` when there's nothing to keep.
 pub(super) fn write<'a>(
     cx: &Cx,
     zone: &str,
     screens: impl IntoIterator<Item = (&'a ScreenKey, &'a Screen)>,
+    spaces: Option<&[SpaceInfo]>,
 ) -> Option<String> {
     let screens: Vec<(ScreenKey, Screen)> = screens
         .into_iter()
@@ -94,6 +115,7 @@ pub(super) fn write<'a>(
     serde_json::to_string(&Kept {
         context: Context::of(cx, zone),
         screens,
+        spaces: spaces.map(<[SpaceInfo]>::to_vec),
     })
     .ok()
 }
@@ -117,4 +139,13 @@ pub(super) fn read(value: &str, cx: &Cx, zone: &str) -> Vec<(ScreenKey, Screen)>
         Ok(kept) if kept.context == Context::of(cx, zone) => kept.screens,
         _ => Vec::new(),
     }
+}
+
+/// The spaces kept in `value` for `cx`'s user ([`Kept::spaces`]); none when they weren't kept,
+/// are another user's, or `value` doesn't read.
+pub(super) fn spaces(value: &str, cx: &Cx) -> Option<Vec<SpaceInfo>> {
+    serde_json::from_str::<KeptSpaces>(value)
+        .ok()
+        .filter(|k| k.context.me == cx.me)
+        .and_then(|k| k.spaces)
 }

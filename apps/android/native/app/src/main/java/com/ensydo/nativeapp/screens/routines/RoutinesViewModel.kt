@@ -25,8 +25,9 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -96,11 +97,38 @@ class RoutinesViewModel(
     // @feature:habits.sidebar
     val folded: StateFlow<Set<String>> = _folded.asStateFlow()
 
+    /** Folds tapped before the stored ones were read, laid over them once they are (null: read). Guarded by [_folded]. */
+    private var foldsBeforeRead: MutableList<String>? = mutableListOf()
+
+    /** Writes the folds one at a time, the newest last. */
+    private val folding = Mutex()
+
     /** Folds area heading [key]'s lists away, or opens them again. */
     fun fold(key: String) {
-        val next = _folded.updateAndGet { if (key in it) it - key else it + key }
-        viewModelScope.launch(Dispatchers.IO) { runCatching { looks.saveFolded(next) } }
+        val read = synchronized(_folded) {
+            _folded.update { it.toggled(key) }
+            foldsBeforeRead?.let { it += key } == null
+        }
+        // Before the stored ones are read, kept once they're laid over them ([foldsRead]).
+        if (read) saveFolds()
     }
+
+    private fun saveFolds() {
+        viewModelScope.launch(Dispatchers.IO) { folding.withLock { runCatching { looks.saveFolded(_folded.value) } } }
+    }
+
+    /** The stored folds read: the taps made meanwhile are laid over them, not lost. */
+    private fun foldsRead(stored: Set<String>?) {
+        val merged = synchronized(_folded) {
+            val taps = foldsBeforeRead ?: return
+            foldsBeforeRead = null
+            if (stored != null) _folded.value = taps.fold(stored) { s, k -> s.toggled(k) }
+            taps.isNotEmpty()
+        }
+        if (merged) saveFolds()
+    }
+
+    private fun Set<String>.toggled(key: String) = if (key in this) this - key else this + key
 
     /** The Layers sheet's model: the page's, with the rows its last taps set. */
     val layers: StateFlow<RoutineLayersModel?> = combine(_state, sets) { st, set -> (st as? ScreenState.Ready)?.model?.layers?.with(set.mapValues { it.value.set }) }
@@ -111,7 +139,7 @@ class RoutinesViewModel(
         viewModelScope.launch(Dispatchers.Default) {
             // Read off the main thread; a look picked meanwhile wins.
             _look.compareAndSet(null, runCatching { looks.load() }.getOrDefault(PageLook()))
-            runCatching { looks.folded() }.getOrNull()?.let { f -> _folded.update { if (it.isEmpty()) f else it } }
+            foldsRead(runCatching { looks.folded() }.getOrNull())
             _look.filterNotNull().distinctUntilChanged().collectLatest { show(key(it)) }
         }
     }
@@ -201,7 +229,10 @@ class RoutinesViewModel(
      */
     private fun tap(key: String, set: RowSet, run: (RoutineLayerRow) -> LayerAct?) {
         // Checked and sent under the queue's lock, as [settle] sends the waiting ones: a tap can't
-        // get ahead of one that waited before it.
+        // get ahead of one that waited before it. The lock is held across send() on purpose: it
+        // only hands the event to the core (and changes the look), and a tap that took the lock
+        // between a waiting tap's dequeue and its send would be sent first (hide, then show, sent
+        // as show, then hide).
         synchronized(queued) {
             if (queued.isEmpty() && !waiting()) {
                 val row = (_state.value as? ScreenState.Ready)?.model?.layers?.row(key) ?: return

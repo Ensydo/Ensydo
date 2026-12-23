@@ -64,6 +64,21 @@ class RoutineDescriptionTest : NotesComposeTest() {
 
     // @feature:habits.description
     @Test
+    fun theDetailsFieldStopsAtTheCoresLimit() {
+        val model = peopleSample("together").copy(descriptionMax = 5)
+        val typed = mutableListOf<String>()
+        rule.setContent {
+            EnsydoTheme {
+                RoutineDetails(ScreenState.Ready(model), describing = true, onDescribing = {}, onDescribe = { typed += it })
+            }
+        }
+        rule.onNodeWithTag("routine-description-input").performTextInput("Before breakfast")
+        rule.onNodeWithTag("routine-description-input").performImeAction()
+        assertEquals(listOf("Befor"), typed)
+    }
+
+    // @feature:habits.description
+    @Test
     fun describeSendsTheCoresEvent() {
         val sent = mutableListOf<JSONObject>()
         val screens = object : ScreenSource {

@@ -252,4 +252,7 @@
     <string name="routines_legend_streak">Times in a row</string>
     <string name="routines_legend_check">Tap to check off today; hold to add an amount</string>
     <string name="routines_legend_tap">Tap a past day to change it</string>
+    <!-- The Layers sheet's chevron on an area heading: folds its lists away, or opens them. -->
+    <string name="routine_layer_fold">Fold %1$s</string>
+    <string name="routine_layer_unfold">Unfold %1$s</string>
 </resources>

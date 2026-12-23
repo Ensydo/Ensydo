@@ -252,4 +252,7 @@
     <string name="routines_legend_streak">Mal in Folge</string>
     <string name="routines_legend_check">Tippen hakt heute ab; halten trägt eine Menge ein</string>
     <string name="routines_legend_tap">Tippe auf einen vergangenen Tag, um ihn zu ändern</string>
+    <!-- The Layers sheet's chevron on an area heading: folds its lists away, or opens them. -->
+    <string name="routine_layer_fold">%1$s zuklappen</string>
+    <string name="routine_layer_unfold">%1$s aufklappen</string>
 </resources>

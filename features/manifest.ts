@@ -168,7 +168,7 @@ export const FEATURES: Feature[] = [
   { id: 'habits.past-days', title: 'Change a past day\'s check-in', web: 'done', android: 'done' },
   { id: 'habits.reminders', title: 'Routine reminders at chosen times on due days', web: 'done', android: 'done' },
   { id: 'habits.share', title: 'Share a routine with people or put it in a list, with Together or Each of us', web: 'done', android: 'done' },
-  // Android has the filters, All routines and Layers' show and hide; still missing: the tablet side panel, area headings with folding in Layers, and the ? legend.
+  // Android has the filters, All routines, Layers' show and hide, its area headings that fold, and the ? legend; still missing: dragging a routine onto a category (TalkBack: Move to category…) and the tablet side panel.
   { id: 'habits.sidebar', title: 'Routines sidebar filters by kind, today and category; show and hide rows', web: 'done', android: 'partial:VxPdxWHB' },
   { id: 'habits.skip', title: 'Skip a day without breaking the streak', web: 'done', android: 'done' },
   { id: 'habits.slips', title: 'Avoid routines: log a slip and undo it', web: 'done', android: 'done' },

@@ -105,11 +105,13 @@ class RoutinesModelTest {
         val json = JSONObject(
             """{"screen":"routine","card":${card("a")},"description":"Before bed","category":null,"archived":false,""" +
                 """"period":null,"month":{"done":5,"due":15,"slips":0},"todayAmount":5,"todayNeed":20,"skipped":false,""" +
-                """"canSkip":true,"year":${days(14)},"daysDone":9,"per":"week"}""",
+                """"canSkip":true,"year":${days(14)},"daysDone":9,"per":"week","descriptionMax":300}""",
         )
         val d = RoutineDetailsModel.parse(json)
         assertEquals("a", d.routine.id)
         assertEquals("Before bed", d.description)
+        // The core's limit, not one of the app's own.
+        assertEquals(300, d.descriptionMax)
         assertEquals(5, d.monthDone)
         assertEquals(15, d.monthDue)
         assertEquals(20.0, d.todayNeed, 0.0)
