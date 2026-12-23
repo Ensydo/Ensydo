@@ -44,7 +44,7 @@ struct SessionTests {
   }
 
   /// Up to five seconds; what isn't there by then fails the check after it.
-  private func until(_ what: () -> Bool) async {
+  func until(_ what: () -> Bool) async {
     for _ in 0..<500 where !what() { try? await Task.sleep(for: .milliseconds(10)) }
   }
 
