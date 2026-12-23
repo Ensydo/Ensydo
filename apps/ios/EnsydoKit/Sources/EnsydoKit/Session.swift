@@ -37,6 +37,8 @@ public struct Undoable: Hashable, Sendable {
   public let name: String?
   /// To the archive, not out of it.
   public let archived: Bool
+  /// What a list's copy came without: `done`, `comments`, `files`, `assignees`.
+  public let left: [String]
 
   init?(call: JSON) {
     guard let u = call["undo"]?.present, let undo = u["undo"]?.int, let toast = u["toast"],
@@ -51,6 +53,7 @@ public struct Undoable: Hashable, Sendable {
     inbox = toast["inbox"]?.bool ?? false
     name = toast["name"]?.string
     archived = toast["archived"]?.bool ?? false
+    left = toast["left"]?.array?.compactMap(\.string) ?? []
   }
 }
 
@@ -215,6 +218,14 @@ public final class Session {
   public private(set) var undoable: Undoable?
   /// A write that failed, for the user to read.
   public var problem: String?
+  /// A list that moved out of a shared area but couldn't be taken from its people: they have it
+  /// still.
+  public var stillShared: StillShared?
+  public struct StillShared: Hashable, Sendable {
+    public let list: String
+    /// Some of them are in a list inside it; else the server wasn't reached.
+    public let inside: Bool
+  }
 
   @ObservationIgnored public let hub: ScreenHub
   /// The places, on show for as long as the session: the core adds a task to a list it has read.
@@ -258,6 +269,8 @@ public final class Session {
   @ObservationIgnored private var waiting: [String: [Waiter]] = [:]
   private struct Waiter {
     let id = UUID()
+    /// Whether an answer can be its own: the core names the call, not the event.
+    let fits: (JSON) -> Bool
     let continuation: CheckedContinuation<Note, Never>
   }
   /// The Keychain couldn't be read at the start.
@@ -717,7 +730,8 @@ public final class Session {
     let mine = opened
     let making = Task {
       if case .done(_, nil) = await run(
-        ["feature": "lists", "event": "ensureInbox", "now": now], call: "lists"), opened == mine
+        ["feature": "lists", "event": "ensureInbox", "now": now], call: "lists",
+        fits: { $0["made"]?.string == nil || $0["madeInbox"]?.bool == true }), opened == mine
       { hasInbox = true }
     }
     makingInbox = making
@@ -952,13 +966,19 @@ public final class Session {
       [
         "feature": "lists", "event": "create", "now": now, "name": .string(name), "icon": JSON(icon),
         "color": JSON(color),
-      ], call: "lists")
+      ], call: "lists", fits: Self.madeList)
     guard case .done(let call, nil) = end, let made = call["made"]?.string else { return nil }
     await shown { $0.areas.contains { $0.lists.contains { $0.id == made } } }
     return made
   }
 
-  public func editList(_ id: String, name: String, color: String?) {
+  private static func madeList(_ end: JSON) -> Bool {
+    end["made"]?.string != nil && end["madeInbox"]?.bool != true
+  }
+
+  /// `color` is sent only when it's another: one set on another device meanwhile stays.
+  public func editList(_ id: String, name: String, color: String?, was: String?) {
+    if color == was { return send("lists", "edit", ["id": .string(id), "name": .string(name)]) }
     send("lists", "edit", ["id": .string(id), "name": .string(name), "color": JSON(color)])
   }
   /// To the archive, or out of it.
@@ -980,7 +1000,7 @@ public final class Session {
       [
         "feature": "lists", "event": "duplicate", "now": now, "id": .string(id),
         "name": .string(name),
-      ], call: "lists")
+      ], call: "lists", fits: Self.madeList)
     guard case .done(let call, nil) = end else { return nil }
     return call["made"]?.string
   }
@@ -994,12 +1014,15 @@ public final class Session {
 
   // MARK: The core's answers
 
-  private func run(_ event: JSON, call: String) async -> Note {
+  private func run(_ event: JSON, call: String, fits: @escaping (JSON) -> Bool = { _ in true })
+    async -> Note
+  {
     guard let driver else { return Self.closed }
     return await withCheckedContinuation { continuation in
-      let waiter = Waiter(continuation: continuation)
+      let waiter = Waiter(fits: fits, continuation: continuation)
+      let id = waiter.id
       waiting[call, default: []].append(waiter)
-      driver.send(event) { Task { @MainActor [weak self] in self?.refused(call, waiter.id) } }
+      driver.send(event) { Task { @MainActor [weak self] in self?.refused(call, id) } }
     }
   }
 
@@ -1020,7 +1043,9 @@ public final class Session {
     switch note {
     case .done(let call, let error):
       let name = call["call"]?.string ?? ""
-      if let error { problem = error } else if let done = Undoable(call: call) { undoable = done }
+      if let error, let list = call["unshare"]?.string {
+        stillShared = .init(list: list, inside: error == "still_in_lists")
+      } else if let error { problem = error } else if let done = Undoable(call: call) { undoable = done }
       answer(name, note)
     case .account(let call, _): answer(call, note)
     case .status(let status, _, let code):
@@ -1043,8 +1068,12 @@ public final class Session {
   }
 
   private func answer(_ call: String, _ note: Note) {
-    guard waiting[call]?.isEmpty == false else { return }
-    waiting[call]?.removeFirst().continuation.resume(returning: note)
+    guard
+      let i = waiting[call]?.firstIndex(where: {
+        if case .done(let end, let error) = note { error != nil || $0.fits(end) } else { true }
+      })
+    else { return }
+    waiting[call]?.remove(at: i).continuation.resume(returning: note)
   }
 
   private func log(_ message: String) {

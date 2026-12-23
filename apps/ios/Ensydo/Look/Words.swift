@@ -164,9 +164,28 @@ enum Words {
       done.archived
         ? String(localized: "“\(listName(done))” archived")
         : String(localized: "“\(listName(done))” is back from the archive")
+    case "listDuplicated":
+      ([String(localized: "\(done.count) open tasks copied")] + stayed(done.left))
+        .joined(separator: "\n")
     case "listTrashed": String(localized: "“\(listName(done))” moved to the trash")
     default: nil
     }
+  }
+
+  /// What a list's copy came without, if anything.
+  private static func stayed(_ left: [String]) -> [String] {
+    let what = left.compactMap {
+      switch $0 {
+      case "done": String(localized: "done tasks")
+      case "comments": String(localized: "comments")
+      case "files": String(localized: "files")
+      case "assignees": String(localized: "assignees")
+      default: nil
+      }
+    }
+    if what.isEmpty { return [] }
+    let all = what.formatted(.list(type: .and))
+    return [String(localized: "\(all.prefix(1).uppercased() + all.dropFirst()) stay in the original.")]
   }
 
   private static func listName(_ done: Undoable) -> String {
