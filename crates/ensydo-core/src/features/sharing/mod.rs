@@ -2273,12 +2273,19 @@ async fn requests_of(
     requests: &[ensydo_kernel::share_requests::ShareRequest],
 ) -> Result<Vec<Request>, Failure> {
     let mut out = Vec::with_capacity(requests.len());
+    // The app-wide generation of identity keys: a contact kept from an older one isn't warned of.
+    let epoch = f64::from(
+        s.engine
+            .identity_epoch()
+            .await
+            .map_err(|e| Failure::from_engine(&e))?,
+    );
     for r in requests {
         let key_status = if r.accepted || r.from.public_key.is_empty() {
             KeyState::Known
         } else {
             match ensydo_kernel::sharing::get_contact(&s.engine, &r.from.id).await {
-                Ok(contact) => shown_key_state(contact.as_ref(), &r.from),
+                Ok(contact) => shown_key_state(contact.as_ref(), &r.from, epoch),
                 // Not checked: left out (no Accept that would trust a key unseen), and the
                 // others and the invitations still shown; asked again with the next ask.
                 Err(_) => continue,
@@ -2303,18 +2310,23 @@ async fn requests_of(
 
 /// A share request's keys against the contact this user's devices keep for its sender, without
 /// writing anything: a listed request mustn't pin or repin a contact's key (the server lists what
-/// it likes, untapped), so unlike `checkKey` any other X25519 key is `Changed`, even one from
-/// before an identity reset, and a first post-quantum key is taken only by the Accept
-/// (`acceptShareRequest`'s `checkKey`). A KEM key other than the one kept, or not one, is
+/// it likes, untapped), so another X25519 key is `Changed`, and a first post-quantum key is taken
+/// only by the Accept (`acceptShareRequest`'s `checkKey`). A contact kept from before the app-wide
+/// identity reset (its `key_epoch` older than [epoch]) is `New`, as `checkKey` sees it: no warning,
+/// and nothing repinned until the Accept. A KEM key other than the one kept, or not one, is
 /// `Changed`, as `checkKey` says.
 #[cfg(feature = "screens")]
 fn shown_key_state(
     contact: Option<&ensydo_kernel::sharing::Contact>,
     user: &ensydo_kernel::sharing::UserInfo,
+    epoch: f64,
 ) -> KeyState {
     let Some(c) = contact else {
         return KeyState::New;
     };
+    if c.key_epoch < epoch && c.public_key != user.public_key {
+        return KeyState::New;
+    }
     if c.public_key != user.public_key {
         return KeyState::Changed;
     }

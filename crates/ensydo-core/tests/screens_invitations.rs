@@ -997,7 +997,8 @@ fn kem_key(seed: u8) -> String {
 
 /// Listing a request never writes a key: one "from" a contact from before an identity reset,
 /// with another key, would make `checkKey` take that key in its place, untapped. It's shown as
-/// changed, and the contact keeps its key until an Accept.
+/// new (that contact's key is from an older generation: no false warning), and the contact keeps
+/// its key until an Accept. One from this generation with another key is shown as changed.
 // @feature:share.admin-invite
 #[test]
 fn listing_a_share_request_writes_no_key() {
@@ -1010,11 +1011,32 @@ fn listing_a_share_request_writes_no_key() {
     s.show(ScreenKey::Invitations);
     let rows = s.screen().requests;
     assert_eq!(rows.len(), 1);
-    assert!(rows[0].key_changed, "another key than the one kept");
+    assert!(
+        !rows[0].key_changed,
+        "a key from before the reset: new, not changed"
+    );
     assert_eq!(s.records, before, "nothing written");
     let kept = contact_of(&s, "u3").unwrap();
     assert_eq!(kept["fields"]["publicKey"], KEY);
     assert_eq!(kept["fields"]["verified"], json!(true));
+
+    // The same from a contact of this generation: warned of, and still nothing written.
+    let mut s = Shell::with(vec![contact("u3", "carol@example.com", 2)]);
+    s.shares = json!({ "shares": [], "requests": [s_req_carol()] });
+    let before = s.records.clone();
+    s.show(ScreenKey::Invitations);
+    assert!(
+        s.screen().requests[0].key_changed,
+        "another key than the one kept"
+    );
+    assert_eq!(s.records, before, "nothing written");
+}
+
+fn s_req_carol() -> Value {
+    let mut carol = share_request("r1", "l1", "ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA=");
+    carol["from"]["id"] = json!("u3");
+    carol["from"]["email"] = json!("carol@example.com");
+    carol
 }
 
 /// Shown with the warning (Dave's key changed), then the same key "from" Carol: her id is not
