@@ -124,7 +124,7 @@ fun SettingsScreen(
     /** Signed in: the reminder emails (Notifications), and turning them on or off. */
     emails: ReminderEmails? = null,
     onEmails: (Boolean) -> Unit = {},
-    onProfileName: ((String) -> Unit)? = null,
+    onProfile: ((ProfileChange) -> Unit)? = null,
     safetyCode: (@Composable () -> Unit)? = null,
     backup: (@Composable () -> Unit)? = null,
     /** The item a search result opens the page scrolled to (SettingsFocus.kt). */
@@ -194,7 +194,7 @@ fun SettingsScreen(
             dev?.toggleShown()
             dev?.state?.value?.let { onDevShown(it.shown) }
         },
-        onProfileName = onProfileName,
+        onProfile = onProfile,
         safetyCode = safetyCode,
         backup = backup,
         onExport = onExport,
@@ -253,8 +253,8 @@ fun SettingsContent(
     /** Signed in: the reminder emails (Notifications); null until the core said, or no account. */
     emails: ReminderEmails? = null,
     onEmails: (Boolean) -> Unit = {},
-    /** Signed in: saves the user's name (Settings › Profile, the core's sharing `updateProfile`). */
-    onProfileName: ((String) -> Unit)? = null,
+    /** Signed in: changes the user's profile (Settings › Profile, the core's sharing `updateProfile`). */
+    onProfile: ((ProfileChange) -> Unit)? = null,
     /** Settings › Templates (TemplateSettings). */
     templates: (@Composable () -> Unit)? = null,
     /** Settings › Import (ImportSettings). */
@@ -281,7 +281,7 @@ fun SettingsContent(
     SettingsFrame { Page(sectionHead(page), ui, list, Modifier.testTag(Route.SettingsPage(page).tag)) {
         backToSettings(onBack)
         sectionDesc(page)
-        val args = SettingsPageArgs(look, synced, onChange, onSync, onSyncAll, language, onLanguage, device, onDevice, onTest, version, onLink, onResetTips, onDeleteLocal, account, tags, bar, onBarPick, dev, onDev, onDeveloper, onFix, onTestLater, access, emails, onEmails, onProfileName, onQuickAdd, templates, safetyCode, onWake, backup, onDetailAction, onExport, profileHint, imports, feedback)
+        val args = SettingsPageArgs(look, synced, onChange, onSync, onSyncAll, language, onLanguage, device, onDevice, onTest, version, onLink, onResetTips, onDeleteLocal, account, tags, bar, onBarPick, dev, onDev, onDeveloper, onFix, onTestLater, access, emails, onEmails, onProfile, onQuickAdd, templates, safetyCode, onWake, backup, onDetailAction, onExport, profileHint, imports, feedback)
         // Sections not built in this app yet show NotYet.
         settingsPages[page]?.invoke(this, args) ?: item(key = "not-yet", contentType = "stub") { NotYet() }
     } }
