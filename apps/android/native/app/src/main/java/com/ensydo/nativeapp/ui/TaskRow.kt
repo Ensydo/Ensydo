@@ -265,7 +265,7 @@ fun TaskRow(
         }
         // As tall as the title's first line with its 4 dp above and below, so the boxes stand level with it at any font size.
         // (Large sizes don't grow evenly: Compose scales the line with its text's size, not on its own.)
-        val firstLine = with(LocalDensity.current) { Type.rowTitle.run { fontSize.toDp() * (lineHeight.value / fontSize.value) } } + 8.dp
+        val firstLine = lineOf(Type.rowTitle) + 8.dp
         Row(verticalAlignment = Alignment.Top) {
             // A note has its mark there, and nothing to tick.
             if (task.kind == "note") Box(

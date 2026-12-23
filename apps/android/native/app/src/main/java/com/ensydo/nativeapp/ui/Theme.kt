@@ -472,6 +472,21 @@ fun rememberHaptics(): Haptics {
 }
 
 /** Type scale (16 px root on phones). Inter isn't bundled (only woff2 exists): the system sans stands in. */
+/**
+ * How tall a line of [style] is at the text size: from its font's size, as Compose sets it (Android
+ * grows small sizes more than large ones, so a line height scaled by itself would come out lower).
+ */
+@Composable
+fun lineOf(style: TextStyle): Dp = with(LocalDensity.current) { style.fontSize.toDp() } * (style.lineHeight.value / style.fontSize.value)
+
+/**
+ * How much taller a line of [style] is at the phone's (and the app's) text size than at the normal
+ * one: what stands beside a first line (a check box, a chevron) grows its room by it, so it stays
+ * at the line's middle at any text size. 0 at the normal size.
+ */
+@Composable
+fun lineGrowth(style: TextStyle): Dp = lineOf(style) - style.lineHeight.value.dp
+
 object Type {
     private val centred = LineHeightStyle(LineHeightStyle.Alignment.Center, LineHeightStyle.Trim.None)
     private fun s(size: TextUnit, line: TextUnit, weight: FontWeight = FontWeights.fontNormal, spacing: Float = 0f) = TextStyle(

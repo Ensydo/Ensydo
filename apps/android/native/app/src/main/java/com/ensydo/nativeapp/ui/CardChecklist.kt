@@ -305,7 +305,7 @@ private fun Grip(
     val cancel by rememberUpdatedState(onCancel)
     Box(
         modifier
-            .size(width = 36.dp, height = 36.dp)
+            .size(width = 36.dp, height = 36.dp + lineGrowth(Type.row))
             .pointerInput(Unit) {
                 detectDragGestures(
                     onDragStart = { start() },
@@ -384,7 +384,7 @@ private fun Line(
             // The box's tap fills the line's height and reaches the text (the web's gap-2.5).
             Box(
                 Modifier
-                    .size(width = 29.dp, height = 36.dp)
+                    .size(width = 29.dp, height = 36.dp + lineGrowth(Type.row))
                     .tap(role = Role.Checkbox) {
                         // A line being typed in keeps its text first (the blur's Edit), then ticks.
                         if (focused) focus.clearFocus()
