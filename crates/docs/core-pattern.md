@@ -880,6 +880,19 @@ again. Fixtures: `ensydo-core/fixtures/add.fixture.json`, from the real `addTask
 `UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-add` in `apps/web`, then `pnpm format`), checked by
 `tests/add.rs`.
 
+A task card's "Add a subtask" is the same feature's `subtask` event:
+`{"feature":"add","event":"subtask","now":…,"parent":<task id>,"text":…}`. It is the web's
+`TaskActions.addSubtask`: the text is read as quick add reads it, silently and with no lists (its
+dates, repeat, deadline, tags and priority), and the new task goes under `parent`, in its list and
+section, after its open subtasks (done ones don't count), with the automatic reminder. A parent
+that isn't in the screens' view (gone, in the trash) or is a note, or a text that leaves no title,
+adds nothing: `Done { call: batch, ids: [] }` at once. Otherwise it runs in the adds' queue; one
+subtask after another goes after the last one added under that parent, though the view hasn't read
+it yet. Then `Done { call: batch, ids: [<new id>] }` (the screens read it again, so the parent's
+row shows its progress) and `Sync(PushSoon)`. Fixtures: `ensydo-core/fixtures/subtask.fixture.json`,
+from the real `addSubtask` (`apps/web/src/lib/workspace/rust-subtask-fixtures.test.ts`;
+`UPDATE_RUST_FIXTURES=1 pnpm vitest run rust-subtask`), checked by `tests/add.rs`.
+
 ### Checking a routine in
 
 A check-in is an event too (`features/routine.rs`, behind `screens`):
