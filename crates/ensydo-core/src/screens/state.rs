@@ -821,15 +821,23 @@ impl Screens {
         touched_only: bool,
         fx: &mut Effects<'_>,
     ) {
-        let before = touched_only.then(|| {
+        let mut before = touched_only.then(|| {
             let view = self.builder.view();
             records
                 .iter()
                 .map(|(id, _)| (id.clone(), view.tasks.get(id).cloned()))
                 .collect::<BTreeMap<String, Option<Obj>>>()
         });
+        // What the view doesn't show touched nothing: after each sync of a change here, its
+        // history's new record is read, and the change's own again with the server's `seq`.
+        let mut shows: BTreeSet<String> = BTreeSet::new();
         for (id, r) in records {
-            self.take(&id, r);
+            if self.take(&id, r) {
+                shows.insert(id);
+            }
+        }
+        if let Some(before) = &mut before {
+            before.retain(|id, _| shows.contains(id));
         }
         let touched = self.rebuild(before);
         // (The calendars changing what shows is more than tasks.)
@@ -838,12 +846,13 @@ impl Screens {
     }
 
     /// Takes a record as read: added or replaced unless what's there is newer; removed when it's
-    /// gone or has no payload (one the device can't read yet).
-    pub(super) fn take(&mut self, id: &str, record: Option<LocalRecord>) {
+    /// gone or has no payload (one the device can't read yet). Whether what the view can show of
+    /// it changed.
+    pub(super) fn take(&mut self, id: &str, record: Option<LocalRecord>) -> bool {
         if let Some(r) = &record
             && self.revs.get(id).is_some_and(|&known| older(r, known))
         {
-            return;
+            return false;
         }
         // For you's history, while it shows: brought up to date with what's read (let go else).
         if self
@@ -859,21 +868,22 @@ impl Screens {
         } else {
             self.history.drop_it();
         }
-        match record {
+        let shows = match record {
             Some(r) if r.payload.is_some() => {
                 self.revs.insert(r.id.clone(), (r.rev, r.seq));
                 self.builder.add(Record {
                     id: r.id,
                     space_id: r.space_id,
                     payload: r.payload,
-                });
+                })
             }
             _ => {
                 self.revs.remove(id);
-                self.builder.remove(id);
+                self.builder.remove(id)
             }
-        }
+        };
         self.note(id);
+        shows
     }
 
     /// Keeps [`Screens::reminder_ids`] and [`Screens::settings_ids`] up to date for `id`, as

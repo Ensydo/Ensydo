@@ -157,6 +157,70 @@ fn settings_is_worked_out_again_only_when_its_tags_can_change() {
     assert_eq!(set.prefs.swipe_right, "delete");
 }
 
+/// After each sync of a change made here, the history it wrote is read, and the changed task again
+/// with the server's `seq`: neither works the shown screens out again (OvkL21nz: with 10,000 tasks
+/// that was most of what saving one cost). What does show still does.
+#[test]
+fn history_and_a_record_as_it_was_work_no_screen_out_again() {
+    use ensydo_kernel::sync::storage::LocalRecord;
+    use serde_json::json;
+
+    use super::{Screen, ScreenKey, Screens, fallback_cx};
+    use crate::feature::Effects;
+
+    let record = |id: &str, seq: u64, payload: serde_json::Value| {
+        let r = LocalRecord {
+            id: id.into(),
+            space_id: "me".into(),
+            key_id: "master".into(),
+            payload: payload.as_object().cloned(),
+            seq,
+            dirty: seq == 0,
+            rev: 1,
+            synced: None,
+            pending: None,
+        };
+        (id.to_owned(), Some(r))
+    };
+    let task = |seq| {
+        let fields = json!({ "kind": "task", "title": "t", "tags": ["work"] });
+        record("t", seq, json!({ "type": "item", "fields": fields }))
+    };
+    let set = |swipe: &str| {
+        let fields = json!({ "swipeRight": swipe });
+        record("set", 0, json!({ "type": "settings", "fields": fields }))
+    };
+    let log = |seq, n: u32| {
+        let entries = json!([{ "n": n }]);
+        record("log", seq, json!({ "type": "log", "entries": entries }))
+    };
+    let mut s = Screens {
+        cx: Some(fallback_cx(0)),
+        loaded: true,
+        ..Screens::default()
+    };
+    let open = std::collections::BTreeMap::new();
+    s.apply(
+        vec![task(0), set("delete")],
+        false,
+        &mut Effects::new(&open, 1),
+    );
+    let mut again = |records| {
+        s.shown.insert(ScreenKey::Settings, Screen::Loading);
+        s.apply(records, true, &mut Effects::new(&open, 1));
+        matches!(s.shown.get(&ScreenKey::Settings), Some(Screen::Settings(_)))
+    };
+    assert!(!again(vec![log(0, 1)]), "new history");
+    assert!(!again(vec![task(5), log(6, 1)]), "as pushed");
+    assert!(!again(vec![log(6, 2)]), "history that grew");
+    assert!(!again(vec![set("delete")]), "the settings as they were");
+    assert!(!again(vec![("none".into(), None)]), "one never readable");
+    assert!(again(vec![set("done"), log(7, 2)]), "the settings changed");
+    let twice = vec![set("archive"), set("archive")];
+    assert!(again(twice), "changed, and named twice in one read");
+    assert!(again(vec![("set".into(), None)]), "the settings gone");
+}
+
 /// A routine's details ask for its own list's people (archived or not), the Routines page
 /// for every chore taking turns, Today only for the user's own.
 #[test]
