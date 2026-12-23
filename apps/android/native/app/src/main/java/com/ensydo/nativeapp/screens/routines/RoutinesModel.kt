@@ -137,6 +137,8 @@ data class Routine(
     val takesPart: Boolean = true,
     /** Today: 0–1, for the check's fill. */
     val fraction: Double = 0.0,
+    /** A check-in adds one more rather than finishing the day (the check says Add one, else Check). */
+    val more: Boolean = false,
     /** The card's small label: its list grouped by category, its category grouped by list (empty: untitled). */
     val label: String? = null,
     /** Week: the 7 days ending today. */
@@ -333,6 +335,7 @@ internal fun routine(c: JSONObject): Routine {
         often = often(c.optJSONObject("often")),
         takesPart = c.optBoolean("takesPart", true),
         fraction = c.optDouble("fraction", 0.0),
+        more = c.optBoolean("more"),
         label = c.optJSONObject("label")?.optString("name"),
         week = days(c.optJSONArray("week")),
         month = days(c.optJSONArray("month")),

@@ -154,7 +154,7 @@ internal fun RoutineCheck(r: Routine, ink: RoutineInk, c: EnsydoColors, size: Dp
     val name = r.name.ifEmpty { stringResource(R.string.untitled) }
     val said = when {
         avoid -> stringResource(R.string.routine_card_slip_log_for, name)
-        r.progress != null -> stringResource(R.string.habit_add_one, name)
+        r.more -> stringResource(R.string.habit_add_one, name)
         else -> stringResource(R.string.habit_check, name)
     }
     Box(

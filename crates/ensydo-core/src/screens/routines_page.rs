@@ -277,6 +277,10 @@ pub struct RoutineCard {
     pub fraction: f64,
     /// Beside the name; `None`: nothing (once a day).
     pub progress: Option<Progress>,
+    /// A check-in adds one more rather than finishing the day: more than once a day, or in a unit
+    /// (the check says Add one, else Check; as [`super::routines::RoutineRow::more`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub more: bool,
     /// Its numbers.
     pub stats: Stats,
     /// A chore: days until it's due (0 today, negative overdue); `None` for the others or
@@ -983,6 +987,8 @@ fn card(
         None
     };
     let together = list_id.is_some() && text(h, "mode") == Some("together");
+    let unit = unit_of(h);
+    let day = day_progress(&t, today);
     let checked_by = if together {
         h.get("byPerson")
             .and_then(Value::as_object)
@@ -1011,8 +1017,9 @@ fn card(
         watching: truthy(h.get("watching")),
         takes_part: truthy(h.get("takesPart")),
         done: done_on(&t, today),
-        fraction: day_progress(&t, today).fraction,
-        progress: progress(&t, &unit_of(h), today, ws),
+        fraction: day.fraction,
+        progress: progress(&t, &unit, today, ws),
+        more: day.need > 1.0 || unit != "times",
         stats: Stats {
             streak: stats.as_ref().and_then(|s| s.streak),
             best: stats.as_ref().and_then(|s| s.best),

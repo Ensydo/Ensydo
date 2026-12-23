@@ -1009,3 +1009,31 @@ fn the_native_apps_layers_sample_is_the_cores() {
         "the native app's sample is out of date: run with UPDATE_FIXTURES=1"
     );
 }
+
+/// The card's check says Add one only when a check-in doesn't finish the day (`HabitCheck.svelte`:
+/// a day's target past one, or a unit), as the list's row; a goal per week is done a day at a time.
+// @feature:habits.check-in
+#[test]
+fn a_cards_check_adds_one_only_when_a_check_in_doesnt_finish_the_day() {
+    let fx = fixture();
+    let v = view(&fx);
+    let today = fx["today"].as_str().unwrap();
+    let cx = cx(today, &fx["cases"][0]);
+    let p = page(&v, &cx, &RoutinesLook::default(), &|_| None, None, &[]);
+    let more: std::collections::BTreeMap<&str, bool> = p
+        .groups
+        .iter()
+        .flat_map(|g| &g.routines)
+        .map(|c| (c.id.as_str(), c.more))
+        .collect();
+    for (id, want) in [
+        ("twice", true),
+        ("pages", true),
+        ("minutes", true),
+        ("open", false),
+        ("fresh week", false),
+        ("month", false),
+    ] {
+        assert_eq!(more.get(id), Some(&want), "{id}");
+    }
+}
