@@ -62,6 +62,9 @@ together: a target with a space needs them. The list is checked before the emula
 | `app compile`                                        | compiles its baseline profile's code, as after a night on a phone           |
 | `frames start <name>`, `frames stop`                 | what this stretch costs the app's threads (see "Smoothness")                |
 | `profile start <name>`, `profile stop`               | which functions its busiest threads run meanwhile                           |
+| `starts <name> [n]`                                  | that many cold starts (5), timed: `start.md` has a column for each name     |
+| `seed <tasks> [lists]`                               | the account's other device adds that many tasks, in 40 lists                |
+| `include <script> <word>`                            | another file's steps, with `{}` in them standing for the word               |
 | `other <CLI command>`                                | the account's other device: `other add "Käse" --list Groceries` (see below) |
 | `account invited`, `account new`                     | someone shares a list with it; signed out, signs in to an empty account     |
 
@@ -91,6 +94,9 @@ More than 18,000 don't go: the server takes 20,000 writes an hour from an accoun
 ```sh
 apps/android/native/inspect/run --script smooth --tasks 18000
 ```
+
+`large` measures one account twice in one run, small and then with 10,000 tasks and 100 lists more:
+the runner's own slowness is in both, so what differs is what the account's size costs.
 
 `frames.txt` has a line for each `frames start <name>` … `frames stop`: how long the **main thread** took
 for each frame (input to handing it over: composing, layout, recording), and the processor time of the

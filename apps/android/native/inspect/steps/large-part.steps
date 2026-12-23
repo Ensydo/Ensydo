@@ -1,0 +1,139 @@
+# One round of `large`, {}: how many tasks its long list is named after.
+starts {}
+wait 4000
+shot start-{}
+
+# The five places, one after the other: the first time since the start, then again.
+aim nav-slot-1
+frames start today-first-{}
+tap +0%,+0%
+wait 2000
+frames stop
+aim nav-slot-2
+frames start upcoming-first-{}
+tap +0%,+0%
+wait 2000
+frames stop
+aim nav-slot-3
+frames start routines-first-{}
+tap +0%,+0%
+wait 2000
+frames stop
+aim nav-slot-0
+frames start inbox-first-{}
+tap +0%,+0%
+wait 2000
+frames stop
+aim nav-slot-1
+frames start today-again-{}
+tap +0%,+0%
+wait 1500
+frames stop
+aim nav-slot-2
+frames start upcoming-again-{}
+tap +0%,+0%
+wait 1500
+frames stop
+aim nav-browse
+frames start browse-{}
+tap +0%,+0%
+wait 2000
+frames stop
+shot browse-{}
+frames start browse-scroll-{}
+swipe 50%,75% 50%,45%
+wait 1000
+frames stop
+
+# The long list
+aim "~Load {}"
+wait 1000
+frames start list-open-{}
+tap +0%,+0%
+wait 2500
+frames stop
+shot list-{}
+frames start list-scroll-{}
+swipe 50%,75% 50%,25%
+wait 700
+swipe 50%,75% 50%,25% 120
+wait 700
+swipe 50%,75% 50%,25% 120
+wait 1000
+frames stop
+frames start card-{}
+tap 40%,45%
+wait 2000
+frames stop
+shot card-{}
+back
+wait 1500
+
+# A new task there: opened, typed letter by letter, saved
+aim new-task
+frames start add-open-{}
+tap +0%,+0%
+wait 1500
+frames stop
+frames start add-type-{}
+type "A"
+type "sk"
+type " f"
+type "or"
+type " t"
+type "he"
+type " d"
+type "ra"
+type "ft"
+wait 800
+frames stop
+shot add-{}
+aim new-task-save
+frames start add-save-{}
+tap +0%,+0%
+wait 2000
+frames stop
+shot added-{}
+
+# + dragged over the rows, to the edge, and to Cancel
+aim new-task
+frames start plus-drag-{}
+finger down +0%,+0%
+finger move 35%,56% 900
+finger move 35%,35% 900
+finger move 35%,60% 900
+frames stop
+frames start plus-edge-{}
+finger move 40%,82% 500
+wait 1500
+frames stop
+finger move 87%,85% 500
+wait 300
+shot plus-{}
+finger up
+wait 1000
+
+# Where the time goes
+aim nav-slot-1
+profile start today-{}
+tap +0%,+0%
+wait 2000
+profile stop
+aim nav-slot-2
+profile start upcoming-{}
+tap +0%,+0%
+wait 2000
+profile stop
+aim new-task
+profile start add-{}
+tap +0%,+0%
+wait 1200
+type "Ask for"
+type " three"
+wait 800
+profile stop
+back
+wait 600
+back
+wait 1000
+shot end-{}
