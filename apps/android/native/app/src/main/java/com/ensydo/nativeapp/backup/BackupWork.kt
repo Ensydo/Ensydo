@@ -61,14 +61,14 @@ object BackupRun {
                 null
             } ?: return if (stop()) Outcome.Skipped else Outcome.Failed
             try {
-                write(c, s, notes) { e -> d.send { e } }
+                write(c, s, notes, stop) { e -> d.send { e } }
             } finally {
                 d.closeAndWait(ReminderActions.closing)
             }
         }
     }
 
-    private fun write(c: Context, s: Session, notes: ReminderActions.Notes, send: (org.json.JSONObject) -> Boolean): Outcome {
+    private fun write(c: Context, s: Session, notes: ReminderActions.Notes, stop: () -> Boolean, send: (org.json.JSONObject) -> Boolean): Outcome {
         val now = System.currentTimeMillis()
         if (s.local) {
             // A local profile's backups open with its recovery key: none until it's noted.
@@ -100,8 +100,12 @@ object BackupRun {
             }
             val kept = Transfers.keptOf(c)
             val entries = files?.backupFiles.orEmpty().map { it to File(kept, it.id + ".kept") }
-            val zip = BackupFolder.write(c, backupName(), written.skipped) { BackupZip.write(it, manifest, records, System.currentTimeMillis(), entries) }
-            return if (zip != null) Outcome.Written else Outcome.Failed
+            // Under the gate: a stop (the app or a reminder's button waiting, WorkManager's) ends it,
+            // and the unfinished file is deleted.
+            val zip = BackupFolder.write(c, backupName(), written.skipped) {
+                BackupZip.write(it, manifest, records, System.currentTimeMillis(), entries, stop)
+            }
+            return if (zip != null) Outcome.Written else if (stop()) Outcome.Skipped else Outcome.Failed
         } finally {
             manifest.delete()
             records.delete()
