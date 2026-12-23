@@ -458,7 +458,8 @@ describe('SyncEngine', () => {
         ...inner,
         push: async (req) => {
           tries++;
-          if ([...req.records, ...req.purges].some((r) => bad.has(r.id))) {
+          const ids = [...req.records, ...req.purges].map((r) => r.id);
+          if ([...ids, ...req.delete_spaces].some((id) => bad.has(id))) {
             refusals++;
             throw new HttpError(400, 'invalid push');
           }
@@ -592,6 +593,57 @@ describe('SyncEngine', () => {
       await expect(engine.sync()).rejects.toMatchObject({ status: 400 });
       const queued = await storage.getMeta('purges');
       for (const id of ids) expect(queued).toContain(id);
+    });
+
+    it('a list’s deletion it refuses doesn’t stop the others, nor purges, nor new changes', async () => {
+      const bad = new Set<string>();
+      const { server, storage, engine, time, told, tries } = await refusing(bad);
+      const list = await createList(engine, { name: 'L', order: 'a' });
+      const old = await createItem(engine, list, { title: 'old', order: 'a' });
+      const gone: string[] = [];
+      for (let i = 0; i < 5; i++)
+        gone.push(await createList(engine, { name: `G${i}`, order: `b${i}` }));
+      const refused = gone[2]!;
+      const inside = await createItem(engine, refused, { title: 'inside', order: 'a' });
+      await engine.sync();
+      const there = (id: string) => server.records.has(`${id}/${id}`);
+      bad.add(refused);
+      for (const id of gone) await purgeList(engine, id);
+      await engine.purge([old]);
+      const added = await createItem(engine, list, { title: 'new', order: 'b' });
+      await engine.sync();
+      expect(gone.filter(there)).toEqual([refused]);
+      expect(server.records.get(`${list}/${old}`)!.ciphertext).toBeNull();
+      expect(server.records.has(`${list}/${added}`)).toBe(true);
+      // Still queued and gone here, but not tried again on every sync.
+      expect(await storage.getMeta('spaceDeletes')).toBe(JSON.stringify([refused]));
+      const before = tries();
+      await engine.sync();
+      expect(tries()).toBe(before);
+      expect(await storage.get(refused)).toBeUndefined();
+      expect(await storage.get(inside)).toBeUndefined();
+      expect(told).toEqual([0, 1, 1]);
+
+      bad.clear();
+      time.ahead = 61 * 60 * 1000;
+      await engine.sync();
+      expect(there(refused)).toBe(false);
+      expect(await storage.getMeta('spaceDeletes')).toBe('[]');
+      expect(told.at(-1)).toBe(0);
+    });
+
+    it('a server that refuses every list’s deletion fails the sync, and they stay queued', async () => {
+      const bad = new Set<string>();
+      const { storage, engine } = await refusing(bad);
+      const lists: string[] = [];
+      for (let i = 0; i < 20; i++)
+        lists.push(await createList(engine, { name: `L${i}`, order: `a${i}` }));
+      await engine.sync();
+      for (const id of lists) bad.add(id);
+      for (const id of lists) await purgeList(engine, id);
+      await expect(engine.sync()).rejects.toMatchObject({ status: 400 });
+      const queued = await storage.getMeta('spaceDeletes');
+      for (const id of lists) expect(queued).toContain(id);
     });
 
     it('a server that refuses everything fails the sync', async () => {

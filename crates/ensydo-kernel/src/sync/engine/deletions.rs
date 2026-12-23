@@ -601,18 +601,24 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     }
 
     /// `pushDeletions`: sends queued purges and space deletions. Where the server refuses them as
-    /// malformed (400), fewer at a time, down to the purge it refuses, which is set aside
-    /// (`State::refused_purges`): one of them would stop every change on this device from syncing
-    /// (z5Xz05bv). Past `MAX_REFUSED` of them it isn't about single purges: the refusal fails the
-    /// sync. A purge that comes back as a conflict `MAX_PUSH_ROUNDS` times waits for the next sync.
+    /// malformed (400), fewer at a time, down to the one it refuses, which is set aside
+    /// (`State::refused_purges`, `State::refused_spaces`): one of them would stop every change on
+    /// this device from syncing (z5Xz05bv). Past `MAX_REFUSED` of them it isn't about single
+    /// ones: the refusal fails the sync. A purge that comes back as a conflict `MAX_PUSH_ROUNDS` times waits for the next sync.
     pub(crate) async fn push_deletions(&self) -> Result<()> {
         let mut conflicts: BTreeMap<String, usize> = BTreeMap::new();
         let mut at_most = MAX_PUSH_RECORDS;
+        let mut spaces_at_most = MAX_PUSH_SPACE_DELETES;
         let mut split = false;
         let now = self.wall();
         self.st()
             .refused_purges
             .retain(|_, at| (0..REFUSED_MS).contains(&now.saturating_sub(*at)));
+        // (Nor one no longer queued: the list was deleted elsewhere meanwhile.)
+        let deleting = self.queue::<String>(meta::SPACE_DELETES).await?;
+        self.st().refused_spaces.retain(|id, at| {
+            deleting.contains(id) && (0..REFUSED_MS).contains(&now.saturating_sub(*at))
+        });
         loop {
             let queued = self.queue::<QueuedPurge>(meta::PURGES).await?;
             let waiting = self.copies_not_pushed(&queued).await?;
@@ -633,10 +639,12 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             let spaces: Vec<String> = if split && !purges.is_empty() {
                 Vec::new()
             } else {
-                self.queue::<String>(meta::SPACE_DELETES)
-                    .await?
+                let queued = self.queue::<String>(meta::SPACE_DELETES).await?;
+                let st = self.st();
+                queued
                     .into_iter()
-                    .take(MAX_PUSH_SPACE_DELETES)
+                    .filter(|id| !st.refused_spaces.contains_key(id))
+                    .take(spaces_at_most)
                     .collect()
             };
             if purges.is_empty() && spaces.is_empty() {
@@ -654,6 +662,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             let res = match (sent, purges.as_slice()) {
                 (Ok(res), _) => {
                     at_most = (at_most * 2).min(MAX_PUSH_RECORDS);
+                    spaces_at_most = (spaces_at_most * 2).min(MAX_PUSH_SPACE_DELETES);
                     res
                 }
                 // (With a space's deletion beside it, it may be that one: the purge goes alone.)
@@ -677,6 +686,25 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 (Err(TransportError::Http { status: 400, .. }), [_, ..]) => {
                     at_most = (purges.len() / 2).max(1);
                     split = true;
+                    continue;
+                }
+                // Only lists' deletions.
+                (Err(err @ TransportError::Http { status: 400, .. }), []) => {
+                    if let [one] = spaces.as_slice() {
+                        {
+                            let mut st = self.st();
+                            if st.refused_spaces.len() >= MAX_REFUSED {
+                                return Err(err.into());
+                            }
+                            st.refused_spaces.insert(one.clone(), now);
+                        }
+                        self.shell.warn(&format!(
+                            "the server refused the deletion of list {one}: {err}"
+                        ));
+                        spaces_at_most = MAX_PUSH_SPACE_DELETES;
+                    } else {
+                        spaces_at_most = (spaces.len() / 2).max(1);
+                    }
                     continue;
                 }
                 (Err(err), _) => return Err(err.into()),

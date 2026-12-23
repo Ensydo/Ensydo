@@ -212,7 +212,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             (
                 st.paused_spaces.iter().cloned().collect::<Vec<_>>(),
                 st.full_spaces.iter().cloned().collect::<Vec<_>>(),
-                st.refused.len() + st.refused_purges.len(),
+                st.refused.len() + st.refused_purges.len() + st.refused_spaces.len(),
             )
         };
         self.shell.on_paused(&paused);
