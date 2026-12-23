@@ -320,8 +320,12 @@ updated, pnpm stops on the patch: drop it if the new version has the fix, else m
   on every drag; the rule is in `routes/layout.css` for good instead. Chrome rebuilds its
   `@font-face` set whenever a sheet with an `@layer` is added or removed, and for a frame every
   title was laid out in fallback metrics (motion:check `drag*`). **Never inject or
-  remove a stylesheet with an `@layer` at runtime.** Drop the patch if the injected styles lost
-  their layer.
+  remove a stylesheet with an `@layer` at runtime.** It also clears what its Accessibility
+  plugin queued for the next frame when the plugin is destroyed: our lists go without that plugin
+  (`lib/dnd.ts`), but `DragDropProvider` makes the manager with it first, and two hidden elements
+  stayed in the page for a view left, so layout got slower the longer a tab was open
+  (`lib/dnd-leftovers.test.ts`). Drop the patch once the injected styles lost their layer and
+  `Accessibility`'s `destroy` clears its `mutations`.
 - **`bits-ui@2.21.0`** changes bits-ui's floating layer (every popover, dropdown, select,
   tooltip): `flip` first, with the sides as fallbacks (`fallbackAxisSideDirection`), then `shift`
   on both axes, so a menu that fits neither above nor below goes beside its trigger and, as a last
