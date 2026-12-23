@@ -32,6 +32,7 @@ CLI = r"add|edit|done|reopen|cancel|rm|comment|list|area|section"
 VERBS = {
     "tap": [(WHERE, [r"[2-9]"])],
     "aim": [(WHERE,)],
+    "reach": [(WHERE,)],
     "hold": [(WHERE, [MS])],
     "finger": [("down", WHERE), ("move", WHERE, [MS]), ("up",)],
     "swipe": [(WHERE, WHERE, [MS])],
