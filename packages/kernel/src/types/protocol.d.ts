@@ -589,6 +589,11 @@ export interface Me {
   /** This session was made with that API key (it can't manage keys, agents, sign-in) */
   apiKey?: string | null;
   /**
+   * The account's identity public key (PUT /api/identity; null before one is set). A passkey's
+   * unlock checks the master key it opens against it. Missing from older servers.
+   */
+  publicKey?: string | null;
+  /**
    * The plan on a server with billing (null: none, so the lists this account
    * owns don't sync). Missing: the server has no billing and everything syncs.
    */
