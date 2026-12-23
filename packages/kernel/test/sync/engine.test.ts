@@ -4630,6 +4630,82 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
     }
   });
 
+  it('keeps a line added to a description two devices brought over to a moved task (PRGjCC2M)', async () => {
+    const ahead = [60_000, 0];
+    const { server, engines, from, to } = await devices(2, ahead);
+    const [a, b] = engines as [SyncEngine, SyncEngine];
+    const x = await createItem(a, from, { title: 'x', order: 'a0' });
+    await a.sync();
+    await b.sync();
+    const copy = await moveTree(b, x, to);
+    await updateItem(a, x, { body: 'one' });
+    let atPush = () => {};
+    const aAtPush = new Promise<void>((done) => (atPush = done));
+    let release = () => {};
+    const bDone = new Promise<void>((done) => (release = done));
+    let first = true;
+    let syncing: Promise<unknown> | undefined;
+    (b as unknown as { transport: Transport }).transport = server.transport({
+      beforePush: async () => {
+        // A's description reaches the server just before B's move, its new title doesn't.
+        if (first) {
+          first = false;
+          await a.sync();
+          await updateItem(a, x, { title: 'y' });
+        }
+        if (syncing || (await fieldsOf(b, copy)).body !== 'one') return;
+        // B is about to push what it brought over to the copy: A brings it over too, a minute
+        // later by its clock, and pushes that after B's.
+        ahead[0] = 120_000;
+        (a as unknown as { transport: Transport }).transport = server.transport({
+          beforePush: () => (atPush(), bDone),
+        });
+        syncing = a.sync();
+        await aAtPush;
+      },
+    });
+    await b.sync();
+    release();
+    await syncing;
+    expect(syncing).toBeDefined();
+    expect((await fieldsOf(a, copy)).body).toBe('one');
+    expect((await fieldsOf(b, copy)).body).toBe('one');
+    // A's clock is ahead: B's next line has an older time than when A brought the first one over.
+    await updateItem(b, copy, { body: 'one\ntwo' });
+    await updateItem(a, copy, { priority: 1 });
+    for (const e of [a, b, a, b]) await e.sync();
+    for (const e of [a, b])
+      expect(await fieldsOf(e, copy)).toMatchObject({
+        title: 'y',
+        body: 'one\ntwo',
+        priority: 1,
+      });
+  });
+
+  it('an undo stays when the answer to the push of what it undid was lost', async () => {
+    const { server, engines, from } = await devices();
+    const [a, b] = engines as [SyncEngine, SyncEngine];
+    const x = await createItem(a, from, { title: 'x', body: 'a long text', order: 'a0' });
+    await a.sync();
+    await b.sync();
+    await updateItem(a, x, { body: '' });
+    // Stored on the server, but A never hears so.
+    const real = server.transport();
+    const net = (a as unknown as { transport: Transport }).transport;
+    (a as unknown as { transport: Transport }).transport = {
+      ...real,
+      push: async (...args: Parameters<Transport['push']>) => {
+        await real.push(...args);
+        throw new Error('offline');
+      },
+    };
+    await a.sync().catch(() => undefined);
+    (a as unknown as { transport: Transport }).transport = net;
+    await updateItem(a, x, { body: 'a long text' });
+    for (const e of [a, b, a, b]) await e.sync();
+    for (const e of [a, b]) expect((await fieldsOf(e, x)).body).toBe('a long text');
+  });
+
   it('one copy when several devices bring the same comment and subtask over at once', async () => {
     const { server, engines, from, to } = await devices(3);
     const [a, b, c] = engines as [SyncEngine, SyncEngine, SyncEngine];
