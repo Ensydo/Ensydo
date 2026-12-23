@@ -404,13 +404,13 @@ class ListDragComposeTest : NotesComposeTest() {
     }
 
     /** One of several selected takes them along (App asks for the picks); a subtask goes alone. */
-    // @feature:tasks.multiselect
+    // @feature:tasks.selection
     @Test
     fun oneOfTheSelectedDroppedOnCompletedTakesTheOthersASubtaskNone() {
         assertFalse(ontoCompleted("a3", picked = setOf("a1", "a3")))
     }
 
-    // @feature:tasks.multiselect
+    // @feature:tasks.selection
     @Test
     fun aSelectedSubtaskDroppedOnCompletedGoesAlone() {
         assertTrue(ontoCompleted("a2", picked = setOf("a1", "a2")))
