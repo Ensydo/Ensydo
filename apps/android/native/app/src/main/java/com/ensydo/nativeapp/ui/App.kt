@@ -801,6 +801,13 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 val stage = remember { if (req.task == null) vm.openDraftFiles() else null }
                 val staged = stage?.let { key -> remember(key) { vm.draftFiles.of(key) }.collectAsState(emptyList()).value }.orEmpty()
                 LaunchedEffect(staged) { picks?.files(staged) }
+                // @feature:attachments.drawing
+                // A new drawing, for the task or the one being added; not on a list that's only looked at.
+                val drawingName = stringResource(R.string.drawing_name)
+                val drawn = rememberUpdatedState(card?.attachments.orEmpty().map { it.name } + staged.map { it.name })
+                val draw: (() -> Unit)? = remember(req.task?.id, stage, drawingName, card?.viewOnly) {
+                    (req.task?.id ?: stage)?.takeIf { req.task == null || card?.viewOnly == false }?.let { item -> { vm.newDrawing(item, drawingName, drawn.value) } }
+                }
                 // @feature:tasks.draft-kept
                 val kept = remember { if (req.task == null) KeptDraftCard(vm.keptDrafts, cardList, picks, ownStart = req.listen, files = stage?.let { CardFiles(it, vm.draftFiles, vm.attachments) }) else null }
                 // @feature:tasks.quick-add-parsing
@@ -925,6 +932,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     onChecklist = { task, tap -> vm.checklist(task.id, tap) },
                     onQuickDay = req.task?.let { task -> { d -> vm.editWhen(task.id, WhenEdit.Quick(d.date, d.kind == "evening")) } },
                     draftFiles = staged.size,
+                    onDraw = draw,
                     attachFrom = (req.task?.id ?: stage)?.let { item ->
                         val launchers = LocalAttachLaunchers.current
                         val taking = remember(item, launchers) { launchers?.taking(item) }
@@ -937,7 +945,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                             // @feature:attachments.camera-scan
                             // The activity's launchers: their results come back even when the card is gone (AttachLaunchers).
                             val launchers = LocalAttachLaunchers.current
-                            val taking = remember(item, launchers) { launchers?.taking(item) }
+                            val taking = remember(item, launchers, draw) { launchers?.taking(item, draw) }
                             val sources by vm.attachSources.collectAsState()
                             if (taking != null) CardAttachButton(taking, sources = sources)
                         }
@@ -1001,7 +1009,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                                     onRead = { vm.markCommentsRead(task.id, it) },
                                     onCopyLink = { code -> vm.copyCommentLink(cardList.orEmpty(), task.id, code) },
                                     onAimed = vm.links::aimed,
-                                    files = commentFileActions(vm, task.id, launchers, sources, editable = card?.viewOnly != true),
+                                    files = commentFileActions(vm, task.id, launchers, sources, drawingName, editable = card?.viewOnly != true),
                                 )
                             }
                             val comments = card?.comments ?: CardComments()

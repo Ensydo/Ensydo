@@ -46,7 +46,8 @@ class CardAttachMenuTest {
     @get:Rule
     val chain: RuleChain = RuleChain.outerRule(activity).around(compose)
 
-    private val taking = AttachTaking(takePhoto = {}, choosePhotos = {}, chooseFiles = {}, scan = {})
+    private var drew = 0
+    private val taking = AttachTaking(takePhoto = {}, choosePhotos = {}, chooseFiles = {}, scan = {}, draw = { drew++ })
 
     // Animations off: the menu is open at once, still.
     private fun open(sources: AttachSources) {
@@ -71,14 +72,24 @@ class CardAttachMenuTest {
     @Test
     fun offersTheCameraAndTheScannerWhereThePhoneHasThem() {
         open(AttachSources(camera = true, scan = true))
-        assertEquals(listOf("attach-camera", "attach-photos", "attach-files", "attach-scan"), entries())
+        assertEquals(listOf("attach-camera", "attach-photos", "attach-files", "attach-scan", "attach-drawing"), entries())
     }
 
     // @feature:attachments.camera-scan
     @Test
     fun withoutACameraAppOrPlayServicesOnlyThePickers() {
         open(AttachSources())
-        assertEquals(listOf("attach-photos", "attach-files"), entries())
+        assertEquals(listOf("attach-photos", "attach-files", "attach-drawing"), entries())
+    }
+
+    // @feature:attachments.drawing
+    @Test
+    fun drawingOpensANewOne() {
+        open(AttachSources())
+        compose.onNodeWithTag("attach-drawing").performClick()
+        compose.waitForIdle()
+        assertEquals(1, drew)
+        assertEquals(emptyList<String>(), entries())
     }
 
     // @feature:attachments.camera-scan

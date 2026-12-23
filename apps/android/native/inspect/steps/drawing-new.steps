@@ -1,0 +1,79 @@
+# New drawings (Dm6amjU1): on a task, closed with nothing drawn, in a comment, on a new task.
+tap "row:Renew passport"
+wait 1500
+# Attach sits in ⋯ unless it was chosen for the card.
+# (Its menu is a window of its own, without tags: by the words.)
+tap detail-more
+wait 1200
+tap menu-attach
+wait 1200
+shot attach-menu
+tap "Drawing"
+wait 12000
+shot new-empty
+back
+wait 3000
+shot nothing-drawn
+tap detail-more
+wait 1200
+tap menu-attach
+wait 1200
+tap "Drawing"
+wait 6000
+tap "~Rectangle"
+wait 500
+swipe 30%,35% 65%,50% 600
+wait 2500
+back
+wait 4000
+shot attached
+finger down card-grip
+finger move +0%,-45% 300
+finger up
+wait 1500
+tap comment-field
+wait 1200
+type "The plan"
+wait 600
+tap comment-attach
+wait 1000
+tap "Drawing"
+wait 6000
+tap "~Ellipse"
+wait 500
+swipe 30%,35% 65%,50% 600
+wait 2500
+back
+wait 4000
+shot in-comment
+tap comment-send
+wait 5000
+shot comment-sent
+back
+wait 2000
+tap new-task
+wait 1500
+fill new-task-input "Move the shelf"
+wait 600
+tap detail-more
+wait 1200
+tap menu-attach
+wait 1200
+tap "Drawing"
+wait 6000
+tap "~Diamond"
+wait 500
+swipe 30%,35% 65%,50% 600
+wait 2500
+back
+wait 4000
+shot on-new-task
+tap new-task-save
+wait 5000
+shot added
+# Out from behind the bar.
+swipe 50%,65% 50%,30% 500
+wait 1500
+tap "row:Move the shelf"
+wait 2500
+shot its-card

@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The drawing editor: the web's messages of the same name; drawing_not_saved is the app's own. -->
 <resources>
+    <string name="drawing_name">Zeichnung</string>
     <string name="drawing_saved">Zeichnung gespeichert</string>
     <string name="drawing_not_saved">Die Zeichnung konnte nicht gespeichert werden. Geh noch einmal zurück, um ohne deine Änderungen zu schließen.</string>
     <string name="drawing_close">Schließen</string>
