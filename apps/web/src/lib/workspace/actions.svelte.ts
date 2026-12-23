@@ -647,6 +647,8 @@ export class TaskActions {
     // What Undo puts back if it moves on (the deadline, snooze and checklist move on too).
     const before = await this.#fields(task.id).catch((e) => {
       clearTimeout(buzz);
+      // (Left marked, its row stayed faded out in its place: an empty space in the list.)
+      checking.delete(task.id);
       throw e;
     });
     // Unchecked again only once the list shows it done (or a repeating one moved on): at once,

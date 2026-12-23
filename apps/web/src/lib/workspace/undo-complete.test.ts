@@ -37,6 +37,7 @@ import {
   type Task,
   type Transport,
 } from '@ensydo/kernel';
+import { checking } from '#lib/motion.svelte.js';
 import { TaskActions } from './actions.svelte.js';
 import type { Workspace } from './workspace.svelte.js';
 
@@ -138,5 +139,15 @@ describe('Undo after a repeating task moved on', () => {
       (r) => r.payload?.type === 'item' && r.payload.fields.title === 'report',
     );
     expect(items).toHaveLength(1);
+  });
+});
+
+// Left marked, its row stayed faded out but kept its room in the list: an empty space (found on BES7HQXD).
+describe('a check-off that fails', () => {
+  it("doesn't leave the row marked as being checked off", async () => {
+    const { engine, task, actions } = await setUp();
+    vi.spyOn(engine.storage, 'get').mockRejectedValueOnce(new Error('storage closed'));
+    await expect(actions.toggle(task, true, { undo: false })).rejects.toThrow('storage closed');
+    await vi.waitFor(() => expect(checking.has(task.id)).toBe(false));
   });
 });
