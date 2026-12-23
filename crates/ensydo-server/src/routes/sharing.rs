@@ -598,9 +598,27 @@ pub(super) async fn make_owner(
     }
     let users = {
         let mut db = state.pool.get().await?;
-        lists::make_owner(&mut db, space, caller.session.user.id, to).await?
+        let by = caller.session.user.id;
+        let handover = lists::Handover { space, by, to };
+        lists::make_owner(&mut db, state.files.as_deref(), handover, false).await?
     };
     notify(&state, &users, Some(caller.session.id)).await;
+    Ok(no_content())
+}
+
+/// GET /api/spaces/:id/owner?to=: whether the owner could hand the list to that member now (204,
+/// else the refusal POST would give). Apps ask before they tell the members of the next owner.
+pub(super) async fn check_owner(
+    State(state): State<AppRef>,
+    caller: Caller,
+    Path(id): Path<String>,
+    Query(query): Query<BTreeMap<String, String>>,
+) -> Result<Response, ApiError> {
+    let to = checks::body_uuid(query.get("to").map_or("", String::as_str), "to")?;
+    let (space, by) = (path_id(&id)?, caller.session.user.id);
+    let mut db = state.pool.get().await?;
+    let handover = lists::Handover { space, by, to };
+    lists::make_owner(&mut db, state.files.as_deref(), handover, true).await?;
     Ok(no_content())
 }
 
@@ -739,6 +757,7 @@ pub(crate) fn add(api: Api) -> Result<Api, BuildError> {
             remove_member,
         )?
         .route_with_limit("PUT /api/spaces/:id/members/:user", 1024, set_role)?
+        .route("GET /api/spaces/:id/owner", check_owner)?
         .route_with_limit("POST /api/spaces/:id/owner", 1024, make_owner)?
         .route("DELETE /api/spaces/:id/rekey", rekeyed)?
         .route("GET /api/shares", shares)?

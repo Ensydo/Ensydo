@@ -161,6 +161,10 @@
     "access": "signedIn",
     "scope": "owner"
   },
+  "GET /api/spaces/:id/owner": {
+    "access": "signedIn",
+    "scope": "owner"
+  },
   "POST /api/spaces/:id/owner": {
     "access": "signedIn",
     "scope": "owner"

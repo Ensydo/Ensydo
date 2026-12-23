@@ -32,6 +32,11 @@ export interface SharingApi {
    * client without viewers.
    */
   setRole?(spaceId: string, userId: string, role: MemberRole): Promise<void>;
+  /**
+   * Whether the server would let `makeOwner` go through: rejects as it would (413: that person's
+   * account has no room for the list). Missing: `makeOwner` alone says.
+   */
+  checkOwner?(spaceId: string, userId: string): Promise<void>;
   /** Makes another member the owner; this user becomes an editor. */
   makeOwner(spaceId: string, userId: string): Promise<void>;
   /** Clears a list's rekey mark (`SpaceInfo.rekey`, the value seen) after a new key version. */

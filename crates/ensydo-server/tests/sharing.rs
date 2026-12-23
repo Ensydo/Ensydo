@@ -21,6 +21,7 @@ use ensydo_server::auth::{create_password_user, create_session, new_token};
 use ensydo_server::config::{Env, load_config};
 use ensydo_server::http::AppState;
 use ensydo_server::mail::{MailSender, Outbox};
+use ensydo_server::sync::limits;
 use ensydo_server::{db, routes};
 use ensydo_types::protocol::SYNC_PROTOCOL;
 use http::{Request, StatusCode};
@@ -1621,3 +1622,131 @@ with_db!(
         assert_eq!(role, "viewer");
     }
 );
+
+with_db!(a_full_account_is_not_handed_a_list, async |url: String| {
+    let w = world(&url);
+    let (ann, bob) = (w.user("ann").await, w.user("bob").await);
+    let db = w.pool.get().await.unwrap();
+    let (list, big) = (w.list(&ann).await, w.list(&bob).await);
+    db.execute(
+        "insert into space_members (space_id, user_id, role) values ($1, $2, 'editor')",
+        &[&list, &bob.id],
+    )
+    .await
+    .unwrap();
+    let holds = async |space: Uuid, [records, bytes, markers]: [u64; 3]| {
+        let [records, bytes, markers] =
+            [records, bytes, markers].map(|n| i64::try_from(n).unwrap());
+        db.execute(
+            "insert into space_usage (space_id, records, bytes, markers) values ($1, $2, $3, $4)
+             on conflict (space_id) do update
+               set records = $2, bytes = $3, markers = $4",
+            &[&space, &records, &bytes, &markers],
+        )
+        .await
+        .unwrap();
+    };
+    let role = async |user: &User| -> String {
+        db.query_one(
+            "select role from space_members where space_id = $1 and user_id = $2",
+            &[&list, &user.id],
+        )
+        .await
+        .unwrap()
+        .get(0)
+    };
+    let path = format!("/api/spaces/{list}/owner");
+    let check = async || w.get(&ann, &format!("{path}?to={}", bob.sid)).await;
+    let hand = async || {
+        let to = json!({ "to": bob.sid });
+        w.call(&ann, "POST", &path, Some(to)).await
+    };
+    let refused = async |why: &str| {
+        for a in [check().await, hand().await] {
+            assert_eq!(
+                (a.status, a.body.as_str()),
+                (StatusCode::PAYLOAD_TOO_LARGE, r#"{"error":"no_room"}"#),
+                "{why}"
+            );
+        }
+        // Nothing changed.
+        assert_eq!(role(&ann).await, "owner", "{why}");
+        assert_eq!(role(&bob).await, "editor", "{why}");
+    };
+
+    holds(list, [10, 1000, 5]).await;
+    holds(big, [limits::RECORDS - 10, 0, 0]).await;
+    refused("records").await;
+    holds(big, [0, limits::RECORD_BYTES - 1000, 0]).await;
+    refused("bytes").await;
+    holds(big, [0, 0, limits::MARKERS - 5]).await;
+    refused("markers").await;
+    // Full already: nothing new in the list would sync, whatever it brings itself.
+    holds(list, [0, 0, 0]).await;
+    holds(big, [0, 0, limits::MARKERS]).await;
+    refused("an empty list").await;
+    holds(list, [10, 1000, 5]).await;
+
+    // Files: the server's quota for their owner.
+    holds(big, [1, 1, 0]).await;
+    let quota = i64::try_from(w.state.files.as_ref().unwrap().cfg.quota_bytes).unwrap();
+    for (space, size) in [(big, quota - 10), (list, 11)] {
+        db.execute(
+            "insert into files (space_id, id, item_id, size) values ($1, $2, $3, $4)",
+            &[&space, &new_id(), &new_id(), &size],
+        )
+        .await
+        .unwrap();
+    }
+    refused("files").await;
+    db.execute("delete from files where space_id = $1", &[&list])
+        .await
+        .unwrap();
+
+    // One more list than an account may own.
+    let more = i64::try_from(limits::LISTS).unwrap() - 1;
+    db.execute(
+        "with made as (insert into spaces (id, kind)
+           select gen_random_uuid(), 'list' from generate_series(1, $1::bigint) returning id)
+         insert into space_members (space_id, user_id, role) select id, $2, 'owner' from made",
+        &[&more, &bob.id],
+    )
+    .await
+    .unwrap();
+    refused("lists").await;
+    db.execute(
+        "delete from spaces where id in (select space_id from space_members
+           where user_id = $1 and role = 'owner' and space_id <> $2) and kind = 'list'",
+        &[&bob.id, &big],
+    )
+    .await
+    .unwrap();
+
+    // The check says what the handover would, to the owner alone.
+    let a = w.get(&bob, &format!("{path}?to={}", ann.sid)).await;
+    assert_eq!(a.status, StatusCode::FORBIDDEN, "{}", a.body);
+    let a = w.get(&ann, &format!("{path}?to=x")).await;
+    assert_eq!(a.status, StatusCode::BAD_REQUEST, "{}", a.body);
+
+    // What leaves room for one more goes, and asking alone changes nothing. (Files over the quota are no
+    // reason against a list without any.)
+    holds(
+        big,
+        [
+            limits::RECORDS - 11,
+            limits::RECORD_BYTES - 1001,
+            limits::MARKERS - 6,
+        ],
+    )
+    .await;
+    db.execute("update files set size = $1", &[&(quota + 1)])
+        .await
+        .unwrap();
+    let a = check().await;
+    assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+    assert_eq!(role(&ann).await, "owner");
+    let a = hand().await;
+    assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
+    assert_eq!(role(&bob).await, "owner");
+    assert_eq!(role(&ann).await, "editor");
+});

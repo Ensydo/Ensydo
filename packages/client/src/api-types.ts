@@ -2789,6 +2789,37 @@ export type AppType = HonoBase<
         };
       } & {
         '/spaces/:id/owner': {
+          $get:
+            | {
+                input: {
+                  param: {
+                    id: string;
+                  };
+                } & {
+                  query: {
+                    to: string;
+                  };
+                };
+                output: null;
+                outputFormat: 'body';
+                status: 204;
+              }
+            | {
+                input: {
+                  param: {
+                    id: string;
+                  };
+                } & {
+                  query: {
+                    to: string;
+                  };
+                };
+                output: {
+                  error: string;
+                };
+                outputFormat: 'json';
+                status: 413;
+              };
           $post:
             | {
                 input: {

@@ -348,8 +348,9 @@
       await makeOwner(view, list!, p.id);
       await app.syncNow();
       await load();
-    } catch {
-      error = m.settings_offline();
+    } catch (err) {
+      const full = err instanceof api.ApiError && err.status === 413;
+      error = full ? m.share_make_owner_no_room() : m.settings_offline();
     } finally {
       busy = false;
     }
