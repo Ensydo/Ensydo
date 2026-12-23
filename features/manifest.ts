@@ -157,7 +157,7 @@ export const FEATURES: Feature[] = [
   { id: 'feedback.offline-queue', title: 'Feedback written offline is sent when online', web: 'done', android: 'done' },
   { id: 'feedback.screenshot-redact', title: 'Send a screenshot with feedback and black out private parts', web: 'done', android: 'done' },
   { id: 'feedback.send', title: 'Send feedback with optional screenshot, device info and email', web: 'done', android: 'done' },
-  { id: 'feedback.screenshot-take', title: 'Feedback takes the screenshot itself, with own text greyed', web: 'done', android: "n/a:the phone's own screenshot is picked" },
+  { id: 'feedback.screenshot-take', title: 'Feedback takes the screenshot itself, with own text greyed', web: 'done', android: 'gap:h9UFBinY' },
   { id: 'feedback.thread', title: 'See my earlier feedback and the team\'s replies and fix status', web: 'done', android: 'done' },
   { id: 'groups.manage', title: 'Create, rename, end and leave groups; invite and remove members', web: 'done', android: 'done' },
   { id: 'habits.archive-delete', title: 'Archive, restore or delete a routine', web: 'done', android: 'done' },
