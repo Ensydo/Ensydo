@@ -125,6 +125,20 @@ fun undoText(t: UndoToast): String? {
             },
             t.day?.let { stringResource(R.string.drop_day, currentRowWords().due(it)) },
         ).joinToString(" · ")
+        // A drop in a smart view's board's column: what changed (the web's labels, joined).
+        // @feature:views.smart-board
+        "droppedColumn" -> listOfNotNull(
+            when (t.evening) {
+                true -> stringResource(R.string.drop_evening)
+                false -> stringResource(R.string.drop_not_evening)
+                null -> null
+            },
+            t.day?.let { stringResource(R.string.drop_day, currentRowWords().due(it)) },
+            if (t.noDate) stringResource(R.string.drop_no_date) else null,
+            if (t.leveled) stringResource(R.string.drop_priority, priorityName(t.level)) else null,
+            t.tag.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.drop_tag, it) },
+            t.untag.takeIf { it.isNotEmpty() }?.let { stringResource(R.string.drop_untag, it) },
+        ).joinToString(" · ")
         // A toast this version doesn't know (a newer core's): none, rather than wrong words.
         else -> null
     }

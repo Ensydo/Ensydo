@@ -61,6 +61,8 @@ fun UpcomingPlace(
     onAdd: (CalendarSpot) -> Unit = {},
     /** A tap on a day's ring, or on one of its routines, in the calendar. */
     onRoutine: (id: String, date: String, ring: Boolean) -> Unit,
+    /** A card let go in another column of the view's board: the core's batch `dropColumn` (id, from, to). */
+    onDropColumn: ((id: String, from: String, to: String) -> Unit)? = null,
 ) {
     LaunchedEffect(parts) { parts.load() }
     // Held here, so the list comes back from the calendar where it was.
@@ -88,7 +90,7 @@ fun UpcomingPlace(
     // Not read yet (a moment): neither, rather than the wrong one.
     when (parts.part.collectAsState().value) {
         null -> Box(Modifier.fillMaxSize().testTag(Route.Upcoming.tag))
-        UpcomingPart.Tasks -> UpcomingScreen(vm, ui, onOpenTask, onCheck, onDropDay, listState, switcher = { ViewSwitch(null) { if (it != null) open(it) } }, strip = strip)
+        UpcomingPart.Tasks -> UpcomingScreen(vm, ui, onOpenTask, onCheck, onDropDay, listState, switcher = { ViewSwitch(null) { if (it != null) open(it) } }, strip = strip, onDropColumn = onDropColumn)
         UpcomingPart.Calendar -> Box(Modifier.fillMaxSize().testTag(Route.Upcoming.tag)) {
             val switcher = remember(calendar, parts) {
                 ViewSwitcher(VIEWS) { shown, onPick ->

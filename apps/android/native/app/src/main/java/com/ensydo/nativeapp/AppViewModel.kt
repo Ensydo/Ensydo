@@ -2253,6 +2253,17 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         driver?.send { event("batch", "dropToday").put("now", at).put("id", id).put("to", to) }
     }
 
+    /**
+     * Task [id] let go in another column of a smart view's board: the core's batch `dropColumn`
+     * out of column [from] into [to] (the board's column keys, as JSON) sets that column's field.
+     */
+    // @feature:views.smart-board
+    fun dropColumn(id: String, from: String, to: String) {
+        if (unlockedAs == null) return
+        val at = now()
+        driver?.send { event("batch", "dropColumn").put("now", at).put("id", id).put("from", JSONObject(from)).put("to", JSONObject(to)) }
+    }
+
     /** Renames a task (its card's title); [listId] is its list's, else the open list's. */
     fun setTitle(id: String, title: String, listId: String? = null) {
         val clean = title.trim()

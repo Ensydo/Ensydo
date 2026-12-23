@@ -13,7 +13,7 @@ import org.json.JSONObject
 @Immutable
 data class UndoToast(
     val undo: Long,
-    /** `done`, `wontDo`, `trashed`, `moved`, `dated`, `pinned`, `prioritized`, `kinded`, `duplicated`, `listArchived`, `listTrashed`, `listDuplicated`, `droppedDay`, `droppedPriority`, `tagRenamed`, `tagRemoved`, `taskMade` or the shell's `commentDeleted`, `checklistDeleted`, `exportFailed`, `calendarRemoved`, `attachmentRemoved`, `linkCopied`, `linkUnknown`, `startHidden` and `startDone`. */
+    /** `done`, `wontDo`, `trashed`, `moved`, `dated`, `pinned`, `prioritized`, `kinded`, `duplicated`, `listArchived`, `listTrashed`, `listDuplicated`, `droppedDay`, `droppedPriority`, `droppedColumn`, `tagRenamed`, `tagRemoved`, `taskMade` or the shell's `commentDeleted`, `checklistDeleted`, `exportFailed`, `calendarRemoved`, `attachmentRemoved`, `linkCopied`, `linkUnknown`, `startHidden` and `startDone`. */
     val kind: String,
     val count: Int,
     /** A repeating task alone that moved on to its next occurrence. */
@@ -43,6 +43,11 @@ data class UndoToast(
     val level: Int = 0,
     /** A drop on Today (kind `droppedToday`, with [day] when it's on today now): into This Evening (true), out of it (false), neither (null). */
     val evening: Boolean? = null,
+    /** A drop in a board's column (`droppedColumn`): its dates taken off, it got the priority [level], the tag it got or lost. */
+    val noDate: Boolean = false,
+    val leveled: Boolean = false,
+    val tag: String = "",
+    val untag: String = "",
     /** The call whose Undo it is: `batch`, `lists` (a list's Archive or Delete), or `files` (an attachment's Remove, undone by its `restore`). */
     val call: String = "batch",
     /** A deleted comment's or removed calendar's id, or a deleted checklist line's task: its Undo restores it ([call]'s `restore`), the shell's own toast. */
@@ -87,6 +92,10 @@ data class UndoToast(
                 day = t.optJSONObject("day")?.let(TaskRow::date),
                 level = t.optInt("level"),
                 evening = if (t.has("evening") && !t.isNull("evening")) t.getBoolean("evening") else null,
+                noDate = t.optBoolean("noDate"),
+                leveled = t.has("level") && !t.isNull("level"),
+                tag = if (t.isNull("tag")) "" else t.optString("tag"),
+                untag = if (t.isNull("untag")) "" else t.optString("untag"),
                 show = t.optString("of"),
                 left = t.optJSONArray("left")?.let { a -> List(a.length()) { a.optString(it) } }.orEmpty(),
             )
