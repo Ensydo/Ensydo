@@ -165,6 +165,7 @@ fn patchable<'a>(
         || o.sort != Sorting::Manual
         || o.done_mode != DoneMode::Off
         || o.notes
+        || model.notebook
     {
         return None;
     }

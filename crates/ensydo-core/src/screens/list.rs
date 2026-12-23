@@ -92,6 +92,11 @@ pub struct ListLook {
     /// which Use for new lists sets); else [`COLUMN_WIDTH`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub default_column_width: Option<u16>,
+    /// The list is a notebook on this device (View options' Notebook, the web's
+    /// `ListLook.notebook`, 1Gbh2nbZ): its notes' rows show their first lines
+    /// ([`ListScreen::notebook`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notebook: Option<bool>,
 }
 
 /// A board column's width when nothing chose one (`board-column-width.ts` `COLUMN_WIDTH`), px.
@@ -397,6 +402,19 @@ pub(super) fn describe<'a>(rows: impl IntoIterator<Item = &'a mut ListRow>, view
     }
 }
 
+/// Each of `rows` that is a note with its first lines as a notebook shows them (`TaskRow.svelte`'s
+/// `noteLines` in a notebook: [`super::notes::PREVIEW_LINES`], one per line), where it has any.
+fn preview_notes<'a>(rows: impl IntoIterator<Item = &'a mut ListRow>, view: &ViewData) {
+    for r in rows {
+        let Some(t) = view.tasks.get(&r.task.id).filter(|t| tasks::is_note(t)) else {
+            continue;
+        };
+        let body = t.get("body").and_then(Value::as_str).unwrap_or_default();
+        let lines = super::notes::note_preview(body, super::notes::PREVIEW_LINES);
+        r.description = (!lines.is_empty()).then(|| lines.join("\n"));
+    }
+}
+
 /// A group of a list that isn't grouped by section.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -552,6 +570,10 @@ pub struct ListScreen {
     /// Delete (`ListMenuItems.svelte`'s `owner`).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub member: bool,
+    /// It's a notebook on this device ([`ListLook::notebook`]): only notes are made in it, a new
+    /// one at once (`notebooks.ts`), and its notes' rows carry their first lines.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub notebook: bool,
 }
 
 /// How a shared list's activity is told ([`ListScreen::notify`]): `None` unless others are in
@@ -882,6 +904,13 @@ pub(super) fn build_with(
         describe(groups.iter_mut().flat_map(|g| &mut g.rows), view);
         describe(parts.iter_mut().flat_map(|p| &mut p.rows), view);
     }
+    // (1Gbh2nbZ) A notebook's notes show their first lines, whatever the option.
+    let notebook = look.notebook == Some(true);
+    if notebook {
+        preview_notes(&mut rows, view);
+        preview_notes(groups.iter_mut().flat_map(|g| &mut g.rows), view);
+        preview_notes(parts.iter_mut().flat_map(|p| &mut p.rows), view);
+    }
     let layout = look
         .layout
         .unwrap_or_else(|| Layout::of_record(f.get("layout")));
@@ -920,6 +949,7 @@ pub(super) fn build_with(
         area: false,
         notify: None,
         member: false,
+        notebook,
     })
 }
 

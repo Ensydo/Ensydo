@@ -472,6 +472,7 @@ pub fn json(screen: &Screen, window: (u32, u32)) -> Option<serde_json::Result<St
             move_targets: l.move_targets.clone(),
             notify: l.notify.clone(),
             member: l.member,
+            notebook: l.notebook,
         })),
         Screen::View(v) => Screen::View(Box::new(ViewScreen {
             groups: Vec::new(),
