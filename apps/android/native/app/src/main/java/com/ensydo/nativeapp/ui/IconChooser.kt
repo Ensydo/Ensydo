@@ -61,16 +61,22 @@ import kotlinx.coroutines.withContext
  * `emoji:<emoji>`, null for the default.
  */
 
+/**
+ * [write] on the main thread. An effect goes on there by itself in the app, but in a compose test
+ * on the thread its work ran on, where writing state recomposed beside the main thread (a flaky test).
+ */
+private suspend fun onMain(write: () -> Unit) = withContext(Dispatchers.Main.immediate) { write() }
+
 @Composable
 fun lucideSet(): LucideSet? {
     val context = LocalContext.current.applicationContext
-    return produceState(Icons.lucideNow(), context) { value = Icons.lucide(context) }.value
+    return produceState(Icons.lucideNow(), context) { Icons.lucide(context).let { onMain { value = it } } }.value
 }
 
 @Composable
 private fun emojiSet(): EmojiSet? {
     val context = LocalContext.current.applicationContext
-    return produceState<EmojiSet?>(null, context) { value = Icons.emoji(context) }.value
+    return produceState<EmojiSet?>(null, context) { Icons.emoji(context).let { onMain { value = it } } }.value
 }
 
 /**
@@ -151,7 +157,10 @@ private fun IconPicker(value: String?, ink: Color, onPick: (String) -> Unit) {
         query = ""
     }
     // A search walks every icon: off the main thread, the last results shown until it's done.
-    val found by produceState(Found<String>(), set, query) { this.value = Found(query, withContext(Dispatchers.Default) { set.search(query) }) }
+    val found by produceState(Found<String>(), set, query) {
+        val list = withContext(Dispatchers.Default) { set.search(query) }
+        onMain { this@produceState.value = Found(query, list) }
+    }
     val shown = when {
         query.isNotBlank() -> found.list
         chip == RECENT -> recent
@@ -241,7 +250,8 @@ private fun EmojiPicker(value: String?, onPick: (String) -> Unit) {
     }
     // A search walks every emoji: off the main thread, the last results shown until it's done.
     val found by produceState(Found<String>(), set, query, skin) {
-        this.value = Found(query, withContext(Dispatchers.Default) { set.search(query).map { it.tone(skin) } })
+        val list = withContext(Dispatchers.Default) { set.search(query).map { it.tone(skin) } }
+        onMain { this@produceState.value = Found(query, list) }
     }
     if (query.isNotBlank() && found.query == query && found.list.isEmpty()) {
         Txt(stringResource(R.string.emoji_none), Type.row, c.mutedForeground, Modifier.padding(vertical = 32.dp))
