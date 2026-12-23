@@ -245,7 +245,7 @@ export const FEATURES: Feature[] = [
   { id: 'reminders.set', title: 'Add reminders to a task (at time, before, on the day, custom), with deadline reminders in red', web: 'done', android: 'done' },
   { id: 'reminders.snooze', title: 'Snooze a reminder or mark Done from the notification', web: 'done', android: 'done' },
   { id: 'reminders.streak', title: 'Reminder on the last day to keep a routine streak', web: 'done', android: 'done' },
-  { id: 'reminders.swipe', title: 'Swipe a reminder row for Seen and Snooze', web: 'done', android: 'gap:bv8xor1a' },
+  { id: 'reminders.swipe', title: 'Swipe a reminder row for Seen and Snooze', web: 'done', android: 'done' },
   { id: 'search.by-meaning', title: 'Search also finds related tasks by meaning, on a model on this device', web: 'done', android: 'gap:YAFjltcK' },
   { id: 'search.events', title: 'Search finds calendar events', web: 'done', android: 'gap:YAFjltcK' },
   { id: 'search.filters', title: 'Filter search with chips: tag, list, person, status (#tag in:list @person is:done)', web: 'done', android: 'done' },

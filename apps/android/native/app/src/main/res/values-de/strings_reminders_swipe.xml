@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A missed reminder's swipe (reminders.swipe): the web's messages of the same name. -->
+<resources>
+    <string name="reminders_snooze">Schlummern</string>
+</resources>
