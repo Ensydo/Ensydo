@@ -18,6 +18,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.screens.list.DoneMode
+import com.ensydo.nativeapp.screens.list.ListModel
+import com.ensydo.nativeapp.screens.list.ListOptions
 import com.ensydo.nativeapp.screens.search.CommandsModel
 import com.ensydo.nativeapp.screens.search.CoreCommand
 import org.junit.Assert.assertEquals
@@ -300,6 +303,25 @@ class KeyShortcutsTest {
         assertTrue(press(KeyEvent.KEYCODE_T))
         assertTrue(press(KeyEvent.KEYCODE_N))
         assertEquals(listOf("new task", "new note"), calls)
+    }
+
+    // @feature:keys.new-task @feature:keys.new-note-habit-section
+    @Test
+    fun tWithNothingOpenInAListGoesToItsTop() {
+        val list = ListModel("l1", "Errands", ListOptions("section", "manual", "asc", DoneMode.Off, emptyList(), emptyList()), emptyList(), doneCount = 0)
+        ui.listShown = list
+        show()
+        // At the end of its tasks without a section (the core's place, section none), as on the web.
+        assertTrue(press(KeyEvent.KEYCODE_T))
+        assertEquals(CardRequest(null, CardOrigin.None, ui.card!!.nonce, section = ""), ui.card)
+        ui.card = null
+        assertTrue(press(KeyEvent.KEYCODE_N))
+        assertEquals("" to true, ui.card?.section to ui.card?.note)
+        // A board: as the + does (its column in view).
+        ui.card = null
+        ui.listShown = list.copy(board = true)
+        assertTrue(press(KeyEvent.KEYCODE_T))
+        assertEquals(listOf("new task"), calls)
     }
 
     // @feature:keys.new-note-habit-section
