@@ -98,7 +98,11 @@ try:
         back('input command')
     check('no hang after adding a task', not hung())
     for k in range(1, 7):
-        ok = tap(r'^Stamps$', wait=10); time.sleep(2.5)
+        n = find(r'Stamps', last=True)
+        if k == 1: say('note the row:', {x: n[x] for x in ('text', 'content-desc', 'bounds')} if n else 'by its place')
+        x, y = mid(n) if n else (int(W * 0.3), int(H * 0.363))
+        touch([(max(x, int(W * 0.25)), y)]); time.sleep(3.5)
+        ok = hung() or not find(r'^Browse$')
         if k == 1: shot('card open')
         for _ in range(3):
             back('input command')
