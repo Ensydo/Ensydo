@@ -88,6 +88,8 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.ensydo.nativeapp.tips.Tips
+import com.ensydo.nativeapp.tips.tipAnchor
 
 /** Rows under it are on a page that mixes lists (a smart view's board): [TaskRow]'s `tinted` (the web's `model.mixed`). */
 val LocalMixedLists = staticCompositionLocalOf { false }
@@ -231,6 +233,7 @@ fun TaskRow(
     }
     Box(
         modifier
+            .tipAnchor(Tips.TASK)
             .fillMaxWidth()
             .then(if (ground != null) Modifier.padding(horizontal = GROUP_MARGIN) else Modifier.padding(start = 8.dp + 24.dp * depth, end = 8.dp).then(bounds))
             .graphicsLayer { alpha = if (ui.cardTaskId == task.id) 0f else 1f }

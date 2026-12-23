@@ -61,6 +61,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.snapshotFlow
+import com.ensydo.nativeapp.tips.Tips
 
 /** The side a row is swiped to. */
 enum class SwipeSide { Left, Right }
@@ -281,7 +282,9 @@ fun rowSwipeActions(task: Task, ui: Chrome, onCheck: (Task, Boolean) -> Unit): S
             "menu" -> writes.menu?.let { open -> SwipeAction(label, c.slate500) { open(task) } }
             else -> null
         }
-        SwipeActions(right = action(right, rightLabel), left = action(left, leftLabel))
+        // A swipe is the fast way of selecting (tips).
+        fun learns(a: SwipeAction?) = a?.let { SwipeAction(it.label, it.color) { Tips.learned("swipe"); it.run() } }
+        SwipeActions(right = learns(action(right, rightLabel)), left = learns(action(left, leftLabel)))
     }
 }
 

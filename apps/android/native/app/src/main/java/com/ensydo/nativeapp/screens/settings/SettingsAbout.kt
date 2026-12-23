@@ -30,6 +30,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.tips.helpTips
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.LinkRow
 import com.ensydo.nativeapp.ui.LocalColors
@@ -144,7 +145,7 @@ internal fun LazyListScope.help(synced: SettingsModel?, onSync: (String, Any) ->
             LinkRow(stringResource(R.string.about_guide), "ensydo.com/guide", "help-guide", LucidePaths.BookOpen) { onLink(SettingsLink.Guide) }
         }
     }
-    if (synced == null) return
+    if (synced == null) return helpTips()
     item(key = "help-tips", contentType = "group") {
         val c = LocalColors.current
         // Pressed: it says so until the page goes (the web's until Settings close).
@@ -169,4 +170,6 @@ internal fun LazyListScope.help(synced: SettingsModel?, onSync: (String, Any) ->
             }
         }
     }
+    // The cards after the switch and Show all tips again (the web's before them): on a phone they'd push those off the screen.
+    helpTips()
 }

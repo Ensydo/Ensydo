@@ -64,6 +64,8 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import com.ensydo.nativeapp.tips.Tips
+import com.ensydo.nativeapp.tips.tipAnchor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -708,7 +710,7 @@ private fun BarButtons(
                     .height(buttonH)
                     .graphicsLayer { alpha = dim }
                     .then(
-                        if (place == null) Modifier.onGloballyPositioned { listDrop.browseSlot = it.boundsInRoot() } else Modifier,
+                        if (place == null) Modifier.onGloballyPositioned { listDrop.browseSlot = it.boundsInRoot() }.tipAnchor(Tips.BROWSE) else Modifier,
                     ),
                 onTap = {
                     when {
@@ -734,7 +736,10 @@ private fun BarButtons(
                 },
                 // What a hold does, for TalkBack (Browse's hold opens what a tap does).
                 holdLabel = if (place != null && !fixed) stringResource(R.string.nav_slot_choose) else null,
-                onSlidePick = { key -> ui.onPick(key) },
+                onSlidePick = { key ->
+                    Tips.learned("bar-slide")
+                    ui.onPick(key)
+                },
                 onSlideOff = { if (ui.barCard == BarCard.Places) ui.barCard = null },
                 // Search and Browse slid left take their strip even once held or with their own
                 // card open (it closes); another card open keeps its own gestures.
@@ -1098,6 +1103,7 @@ private fun PlusButton(
         modifier
             .size(Bar.plus)
             .onGloballyPositioned { coords[0] = it }
+            .tipAnchor(Tips.PLUS)
             .testTag("new-task")
             .semantics {
                 role = Role.Button
@@ -1145,8 +1151,10 @@ private fun PlusButton(
                                 if (ui.plusLetGo()) {
                                     // (Added where it was dropped, or cancelled: PlusDrop.kt.)
                                     if (inList) ui.plusDemo.done()
+                                    if (inList) Tips.learned("add-drag")
                                 } else if (!held && (!moved || dragged)) {
                                     if (ui.plusDrops) ui.plusDemo.tapped()
+                                    if (ui.plusDrops) Tips.slow("add-drag")
                                     tap()
                                 } else if (held) {
                                     val key = ui.picks.lit
