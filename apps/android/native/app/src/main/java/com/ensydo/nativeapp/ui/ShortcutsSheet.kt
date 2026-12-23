@@ -47,7 +47,8 @@ fun ShortcutsSheet(visible: Boolean, onDismiss: () -> Unit, groups: List<KeyGrou
             for (g in groups) {
                 Column {
                     Txt(stringResource(g.title), Type.label, c.mutedForeground, Modifier.padding(bottom = 4.dp).semantics { heading() })
-                    for (r in g.rows) ShortcutRow(stringResource(r.label), r.keys)
+                    val del = stringResource(R.string.key_delete)
+                    for (r in g.rows) ShortcutRow(stringResource(r.label), r.keys.map { if (it == KeyMap.DEL) del else it })
                 }
             }
         }

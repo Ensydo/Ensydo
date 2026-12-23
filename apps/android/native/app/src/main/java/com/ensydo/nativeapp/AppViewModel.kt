@@ -370,6 +370,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
      */
     val moveKey = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
+    /** The open task's menu keys (KeyShortcuts): the entry's web id, for the open card (CardKeys.kt). */
+    val cardKey = MutableSharedFlow<String>(extraBufferCapacity = 1)
+
     /** The ends of [addTask]'s adds, each with its new task's id: a new task's card closes into its row. */
     val addEnds = AddEnds()
 

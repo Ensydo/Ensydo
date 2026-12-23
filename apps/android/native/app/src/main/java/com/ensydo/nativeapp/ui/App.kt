@@ -142,6 +142,7 @@ fun EnsydoApp(vm: AppViewModel) {
         // Starting: the empty chrome, until the keys say whether there is an account.
         if (state.phase != Phase.Starting) CompositionLocalProvider(
             LocalMoveKey provides vm.moveKey,
+            LocalCardKey provides vm.cardKey,
             LocalInvitations provides invitations,
             LocalBarShape provides if (devOn(DevSwitches.BarTrial)) BarShape.Five else BarShape.Own,
         ) { Screens(vm, state) }

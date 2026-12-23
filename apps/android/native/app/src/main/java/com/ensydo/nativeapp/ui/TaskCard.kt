@@ -63,6 +63,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -678,6 +679,9 @@ fun TaskCardOverlay(
     }
 
     var moreOpen by remember { mutableStateOf(startMore) }
+    // @feature:keys.task-menu-keys
+    // A menu key on the open task (CardKeys.kt): its entry, as if picked in the ⋯ menu.
+    val keyed = rememberCardKey(task != null)
     var wontDoAsking by remember { mutableStateOf(false) }
     var priorityOpen by remember { mutableStateOf(false) }
     val asked = remember { CardAsked() }
@@ -696,7 +700,7 @@ fun TaskCardOverlay(
         if (onTags != null) add(CardMenuEntry("tags", stringResource(R.string.add_tag), LucidePaths.Tag) { onTags() })
         if (canPriority) add(CardMenuEntry("priority", stringResource(R.string.batch_priority), LucidePaths.Flag, sub = priorities) { priorityOpen = true })
     }
-    val menu = if (!moreOpen) emptyList() else if (task == null) draftMenu else buildList {
+    val menu = if (!moreOpen && keyed.value == null) emptyList() else if (task == null) draftMenu else buildList {
         // (A note has no Done, as on the web.)
         if (task.kind != "note" || task.done) add(
             CardMenuEntry("done", stringResource(if (!task.done) R.string.tile_done else if (task.cancelled) R.string.wontdo_reopen else R.string.tile_undone), if (task.done) LucidePaths.Undo2 else LucidePaths.Check, closesCard = true) {
@@ -707,8 +711,8 @@ fun TaskCardOverlay(
         add(CardMenuEntry("pin", stringResource(if (pinned) R.string.unpin_task else R.string.pin_task), if (pinned) LucidePaths.PinOff else LucidePaths.Pin) { onPin(task, !pinned) })
         // With nobody assigned or no tags there's no chip to tap: ⋯ offers them instead.
         if ((facts.assignee == null || order != null) && onAssignee != null) add(CardMenuEntry("assign", stringResource(R.string.assign), LucidePaths.User) { onAssignee() })
-        if ((facts.tags.isEmpty() || order != null) && onTags != null) add(CardMenuEntry("tags", stringResource(R.string.add_tag), LucidePaths.Tag) { onTags() })
-        if (order != null) {
+        if ((facts.tags.isEmpty() || order != null || keyed.value != null) && onTags != null) add(CardMenuEntry("tags", stringResource(R.string.add_tag), LucidePaths.Tag) { onTags() })
+        if (order != null || keyed.value != null) {
             // A subtask and a drawing can't be added in this app yet (6y2Ot1Oc, Dm6amjU1): in their places, greyed out.
             add(CardMenuEntry("subtask", stringResource(R.string.tile_subtask), LucidePaths.ListTree, enabled = false) {})
             add(CardMenuEntry("checklist", stringResource(R.string.tile_checklist), LucidePaths.ListChecks, enabled = checklist.allowed) { asked.checklist++ })
@@ -739,6 +743,8 @@ fun TaskCardOverlay(
         }
         add(CardMenuEntry("delete", stringResource(R.string.delete_task), LucidePaths.Trash2, destructive = true, closesCard = true) { onDelete(task) })
     }
+
+    CardKeyPick(keyed, menu, dates?.let { { p: WhenPage -> onWhen(p) } }, dates?.quick.orEmpty(), onQuickDay) { e -> if (e.closesCard) close(leaving = e.destructive) { e.onClick() } else e.onClick() }
 
     val openThroughClose = rememberUpdatedState { id: String -> close { onOpenTask(id) } }
     val appThroughClose = rememberUpdatedState { url: String -> close { links.openApp(url) } }
@@ -1274,6 +1280,7 @@ private fun CardContent(
                             focus = focus,
                             onSave = onSave,
                             onSaveAgain = onSaveAgain,
+                            onTab = if (body != null) { { focusManager.moveFocus(FocusDirection.Next) } } else null,
                             modifier = titleMod,
                             keep = keep,
                             geo = geo,
@@ -1304,7 +1311,7 @@ private fun CardContent(
                                 },
                             ),
                             // Under the box, 2 in from it (the web's note at 14 in the card), 16 below the title.
-                            modifier = bodyAlpha.padding(start = 2.dp, top = 16.dp),
+                            modifier = bodyAlpha.padding(start = 2.dp, top = 16.dp).finishKey(onSave),
                         )
                     }
                     // Its checklist, 16 under the notes (the web's heading's mt-4).
@@ -1496,6 +1503,8 @@ private fun TitleField(
     onSave: () -> Unit,
     /** Shift+Enter in a new task's title (AddAgain.kt). */
     onSaveAgain: () -> Unit,
+    /** Tab: on to the description; null: there's none. */
+    onTab: (() -> Unit)?,
     modifier: Modifier,
     keep: QuickKeep? = null,
     geo: CardGeo,
@@ -1604,7 +1613,8 @@ private fun TitleField(
                 .linkTaps(markFinder) { m, _ -> keep?.keepAsText(title.substring(m.start, m.end)) }
                 .focusRequester(focus)
                 // A hardware keyboard's Enter saves as the keyboard's Done does; Shift+Enter in a new task's adds it and the next.
-                .enterKeys(isNew, onSave, onSaveAgain)
+                // Alt+Enter keeps the last mark as text (the web's at the cursor: here it's where one types on).
+                .enterKeys(isNew, onSave, onSaveAgain, onTab, marks.lastOrNull()?.let { m -> { keep?.keepAsText(title.substring(m.start, m.end)) } })
                 .testTag(if (isNew) "new-task-input" else "card-title"),
             decorationBox = { inner ->
                 Box {
