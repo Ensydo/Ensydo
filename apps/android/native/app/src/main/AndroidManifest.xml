@@ -158,7 +158,8 @@
         </receiver>
         <!-- An opened attachment the app doesn't show itself goes to another app (ACTION_VIEW), as a
              content: URI with a one-off read grant, and the camera app writes a photo to attach
-             into transfers/taken/ (TakePicture); only the cache's transfers/ is shared. -->
+             into transfers/taken/ (TakePicture). Of the cache, only transfers/ and pasted/ (the app's
+             own copies of pasted and dropped files, PastedCopies, read by the app alone) are shared. -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"
