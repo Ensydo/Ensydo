@@ -72,6 +72,7 @@ class BackgroundSyncTest {
         BackgroundSync.session = { account }
         BackgroundSync.open = { _, _, _, _ -> FakeSteps().also { asked += "open" } }
         BackgroundSync.wake = { _, s -> wakes += s.userId }
+        BackgroundSync.queue = java.util.concurrent.Executor { it.run() }
         switch(true)
         offMain {
             Notices.clear(c)
@@ -83,6 +84,8 @@ class BackgroundSyncTest {
     fun tearDown() {
         BackgroundSync.session = { com.ensydo.nativeapp.core.DeviceKeys(it).session() }
         BackgroundSync.wake = { c, s -> com.ensydo.nativeapp.push.Wake.sync(c, s) }
+        BackgroundSync.queue = java.util.concurrent.Executors.newSingleThreadExecutor()
+        BackgroundSync.open = { c, s, d, stop -> realOpen(c, s, d, stop) }
         ReminderActions.live = null
         ReminderActions.appWaiting.set(0)
         ReminderActions.actionWaiting.set(0)
@@ -97,6 +100,23 @@ class BackgroundSyncTest {
         var out: Result<T>? = null
         Thread { out = runCatching(work) }.apply { start() }.join()
         return out!!.getOrThrow()
+    }
+
+    private val realOpen = BackgroundSync.open
+
+    /** The wakes' one-off runs in each state. */
+    private fun nowRuns() = WorkManager.getInstance(c).getWorkInfosForUniqueWork(SyncWork.NOW).get().groupingBy { it.state }.eachCount()
+
+    /** Runs the wake's run that waits, through WorkManager (as Android would once there's a network), to its end. */
+    private fun runWaiting() {
+        val wm = WorkManager.getInstance(c)
+        val id = wm.getWorkInfosForUniqueWork(SyncWork.NOW).get().single { it.state == WorkInfo.State.ENQUEUED }.id
+        offMain { WorkManagerTestInitHelper.getTestDriver(c)!!.setAllConstraintsMet(id) }
+        val end = System.nanoTime() + 10_000_000_000L
+        while (wm.getWorkInfoById(id).get()?.state?.isFinished != true) {
+            check(System.nanoTime() < end) { "the run didn't end" }
+            Thread.sleep(10)
+        }
     }
 
     private fun work() = offMain { TestListenableWorkerBuilder<SyncWork>(c).build().startWork().get() }
@@ -134,16 +154,62 @@ class BackgroundSyncTest {
         assertEquals(WorkInfo.State.ENQUEUED, now.state)
         assertEquals(null, now.periodicityInfo)
         assertEquals(NetworkType.CONNECTED, now.constraints.requiredNetworkType)
-        // A second wake while one waits: one more after it, never a run beside it.
+        // More wakes while one waits: nothing more queued (it hasn't started: it'll see them).
         com.ensydo.nativeapp.push.Wake.received(c, "unifiedpush", null)
-        assertEquals(1, WorkManager.getInstance(c).getWorkInfosForUniqueWork(SyncWork.NOW).get().count { it.state == WorkInfo.State.ENQUEUED })
-        // The run it starts syncs, sets the alarms and keeps the wake subscription up.
-        assertEquals(ListenableWorker.Result.success(), work())
+        com.ensydo.nativeapp.push.Wake.received(c, "unifiedpush", null)
+        assertEquals(mapOf(WorkInfo.State.ENQUEUED to 1), nowRuns())
+        // The run it starts, through WorkManager: syncs, sets the alarms, keeps the wake subscription up.
+        runWaiting()
         assertEquals(listOf("open", "sync", "upload", "alarms", "close"), asked)
         assertEquals(listOf("u1"), wakes)
+        assertEquals(mapOf(WorkInfo.State.SUCCEEDED to 1), nowRuns())
+        com.ensydo.nativeapp.push.Wake.received(c, "unifiedpush", null)
         // The switch off takes the waiting one away too.
         offMain { SyncWork.cancel(c) }
         assertTrue(WorkManager.getInstance(c).getWorkInfosForUniqueWork(SyncWork.NOW).get().all { it.state.isFinished })
+    }
+
+    // @feature:reminders.push-choice
+    @Test
+    fun wakesDuringARunQueueOneMoreAfterItNeverMore() {
+        // The run on a thread of its own, as on a phone: the wakes come while WorkManager has it running.
+        WorkManagerTestInitHelper.initializeTestWorkManager(c, androidx.work.Configuration.Builder().setExecutor(java.util.concurrent.Executors.newSingleThreadExecutor()).build())
+        var during = 2
+        BackgroundSync.open = { _, _, _, _ ->
+            object : BackgroundSync.Steps by FakeSteps() {
+                override fun sync(): Boolean {
+                    // Wakes while it runs: it may have missed what they're for.
+                    repeat(during) { com.ensydo.nativeapp.push.Wake.received(c, "unifiedpush", null) }
+                    during = 0
+                    asked += "sync"
+                    return true
+                }
+            }
+        }
+        com.ensydo.nativeapp.push.Wake.received(c, "unifiedpush", null)
+        runWaiting()
+        // One more after it, none blocked behind that one.
+        assertEquals(mapOf(WorkInfo.State.SUCCEEDED to 1, WorkInfo.State.ENQUEUED to 1), nowRuns())
+        runWaiting()
+        assertEquals(2, asked.count { it == "sync" })
+        assertEquals(mapOf(WorkInfo.State.SUCCEEDED to 2), nowRuns())
+    }
+
+    // @feature:reminders.push-choice
+    @Test
+    fun aWakesRunThatFailedIsNotRetriedAndHoldsUpNoLaterWake() {
+        synced = false
+        com.ensydo.nativeapp.push.Wake.received(c, "unifiedpush", null)
+        runWaiting()
+        assertEquals(listOf("open", "sync", "close"), asked)
+        // Done, not waiting out a backoff (the periodic job tries again).
+        assertEquals(mapOf(WorkInfo.State.SUCCEEDED to 1), nowRuns())
+        // The next wake runs at once, not behind it.
+        synced = true
+        com.ensydo.nativeapp.push.Wake.received(c, "unifiedpush", null)
+        assertEquals(0, nowRuns()[WorkInfo.State.BLOCKED] ?: 0)
+        runWaiting()
+        assertEquals(listOf("open", "sync", "close", "open", "sync", "upload", "alarms", "close"), asked)
     }
 
     // @feature:reminders.push-choice

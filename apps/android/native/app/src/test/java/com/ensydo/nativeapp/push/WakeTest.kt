@@ -42,6 +42,8 @@ class WakeTest {
     private var installed = listOf(ntfy)
     private var saved: String? = null
     private var soon = 0
+    private var now = 1_800_000_000_000L
+    private val hour = 3_600_000L
 
     private val api = object : Wake.Api {
         override fun info(): Wake.Info? {
@@ -90,6 +92,8 @@ class WakeTest {
         Wake.api = { api }
         Wake.up = fake
         Wake.soon = { soon++ }
+        Wake.session = { account }
+        Wake.clock = { now }
         switch(true)
         c.getSharedPreferences("ensydo-wake", Context.MODE_PRIVATE).edit().clear().commit()
     }
@@ -97,7 +101,17 @@ class WakeTest {
     @After
     fun tearDown() {
         Wake.soon = BackgroundSync::runSoon
+        Wake.session = { com.ensydo.nativeapp.core.DeviceKeys(it).session() }
+        Wake.clock = System::currentTimeMillis
+        Wake.api = real.first
+        Wake.up = real.second
     }
+
+    /** Wake's own, as the app has them. */
+    private val real = Wake.api to Wake.up
+
+    /** What the distributor was asked to register. */
+    private fun registrations() = connector.count { it.startsWith("register") }
 
     private fun switch(on: Boolean) {
         val set = if (on) setOf(DevSwitches.BackgroundSync.name) else emptySet()
@@ -188,8 +202,8 @@ class WakeTest {
         assertNull(state()!!.transport)
         assertEquals(listOf("auto", ntfy, sunup, "off"), state()!!.options)
         offMain { Wake.choose(c, sunup, account) }
-        // Saved once; asked again for an endpoint while it has none (the distributor keeps one registration).
-        assertEquals(listOf("save $sunup", "register BVapid"), connector.distinct())
+        // Saved and asked once: the sync after the pick doesn't ask again while the answer comes.
+        assertEquals(listOf("save $sunup", "register BVapid"), connector)
         assertEquals("Sunup", state()!!.distributor!!.name)
         // A distributor taken away: the choice gives nothing until another is picked.
         installed = listOf(ntfy)
@@ -277,4 +291,142 @@ class WakeTest {
         sync()
         assertEquals(listOf("info"), server)
     }
+
+    @Test
+    fun aRefusalIsNotAskedAgainByTheRunsItStartsOnlyAnHourOn() {
+        sync()
+        endpoint("https://push.example/up/1")
+        sync()
+        // Days later the distributor refuses (ACTION_REQUIRED, its own server down).
+        now += 48 * hour
+        Wake.upFailed(c, "ACTION_REQUIRED")
+        // The server has a subscription from here: one run to keep it in step.
+        assertEquals(2, soon)
+        repeat(3) { sync() }
+        assertEquals(1, registrations())
+        assertEquals("ACTION_REQUIRED", state()!!.error)
+        now += 61 * 60_000L
+        sync()
+        assertEquals(2, registrations())
+        sync()
+        assertEquals(2, registrations())
+    }
+
+    @Test
+    fun unregisteredIsAskedAgainAnHourOnOrAtOnceOnTheUsersPick() {
+        sync()
+        endpoint("https://push.example/up/1")
+        sync()
+        now += 48 * hour
+        // Ensydo taken out of the distributor, or the distributor reset or updated.
+        Wake.upFailed(c, "UNREGISTERED")
+        sync()
+        assertEquals(1, registrations())
+        assertEquals("UNREGISTERED", state()!!.error)
+        offMain { Wake.choose(c, "auto", account) }
+        assertEquals(2, registrations())
+        assertNull(state()!!.error)
+        // Refused again: an hour on, by itself.
+        Wake.upFailed(c, "UNREGISTERED")
+        sync()
+        assertEquals(2, registrations())
+        now += 61 * 60_000L
+        sync()
+        assertEquals(3, registrations())
+    }
+
+    @Test
+    fun theSwitchFlippedAsksAgainAtOnce() {
+        sync()
+        Wake.upFailed(c, "NETWORK")
+        switch(false)
+        offMain { Wake.switched(c) { account } }
+        switch(true)
+        offMain { Wake.switched(c) { account } }
+        assertEquals(2, registrations())
+    }
+
+    @Test
+    fun aRefusalBeforeAnythingWasSentStartsNoRun() {
+        sync()
+        Wake.upFailed(c, "VAPID_REQUIRED")
+        Wake.upFailed(c, "UNREGISTERED")
+        assertEquals(0, soon)
+    }
+
+    @Test
+    fun aLocalProfileOrSignedOutRegistersNothingAndShowsNothing() {
+        val local = Session.local()
+        Wake.session = { local }
+        offMain { Wake.choose(c, ntfy, local) }
+        offMain { Wake.switched(c) { local } }
+        offMain { Wake.sync(c, local) }
+        assertTrue(connector.isEmpty())
+        assertTrue(server.isEmpty())
+        assertNull(state())
+        Wake.session = { null }
+        offMain { Wake.choose(c, "auto", null) }
+        assertTrue(connector.isEmpty())
+        assertNull(state())
+        // A registration from an account goes once only a local profile is left.
+        Wake.session = { account }
+        sync()
+        assertEquals(1, registrations())
+        offMain { Wake.sync(c, local) }
+        assertEquals("unregister", connector.last())
+    }
+
+    /**
+     * The whole round with the real background queue (no stubbed run): a refusal starts one run,
+     * whose sync doesn't ask the distributor again, so nothing more is queued.
+     */
+    @Test
+    fun aRefusalEndsAfterOneRunWithTheRealQueue() {
+        androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(c)
+        Wake.soon = BackgroundSync::runSoon
+        val queue = BackgroundSync.queue
+        BackgroundSync.queue = java.util.concurrent.Executor { it.run() }
+        BackgroundSync.session = { account }
+        BackgroundSync.open = { _, _, _, _ ->
+            object : BackgroundSync.Steps {
+                override fun sync() = true
+
+                override fun upload() = Unit
+
+                override fun alarms(): String? = null
+
+                override fun close() = Unit
+            }
+        }
+        val wm = androidx.work.WorkManager.getInstance(c)
+        fun waiting() = wm.getWorkInfosForUniqueWork(com.ensydo.nativeapp.reminders.SyncWork.NOW).get().filter { !it.state.isFinished }
+        fun runAll(): Int {
+            var runs = 0
+            while (runs < 10) {
+                val w = waiting().firstOrNull { it.state == androidx.work.WorkInfo.State.ENQUEUED } ?: break
+                offMain { androidx.work.testing.WorkManagerTestInitHelper.getTestDriver(c)!!.setAllConstraintsMet(w.id) }
+                runs++
+            }
+            return runs
+        }
+        try {
+            sync()
+            endpoint("https://push.example/up/1")
+            // The run the endpoint started sends it.
+            assertEquals(1, runAll())
+            assertEquals("put https://push.example/up/1 p256", server.last())
+            // The distributor refuses: one run, which asks it nothing, and nothing after it.
+            now += 48 * hour
+            Wake.upFailed(c, "ACTION_REQUIRED")
+            assertEquals(1, runAll())
+            assertTrue(waiting().isEmpty())
+            assertEquals(1, registrations())
+        } finally {
+            BackgroundSync.queue = queue
+            BackgroundSync.session = { com.ensydo.nativeapp.core.DeviceKeys(it).session() }
+            BackgroundSync.open = realOpen
+        }
+    }
+
+    private val realOpen = BackgroundSync.open
 }

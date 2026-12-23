@@ -12,6 +12,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.OutOfQuotaPolicy
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
+import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
@@ -23,6 +24,8 @@ import com.ensydo.nativeapp.core.SyncNote
 import com.ensydo.nativeapp.push.Wake
 import com.ensydo.nativeapp.ui.DevStore
 import com.ensydo.nativeapp.ui.DevSwitches
+import java.util.concurrent.Executor
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.withLock
 
@@ -64,7 +67,7 @@ object BackgroundSync {
         /** Synced, the schedule sent (or left for the next sync) and the alarms set. */
         Synced,
 
-        /** It couldn't sync (not unlocked, no engine, the sync failed): tried again with a backoff. */
+        /** It couldn't sync (not unlocked, no engine, the sync failed): the periodic job tries again with a backoff. */
         Failed,
     }
 
@@ -109,21 +112,37 @@ object BackgroundSync {
     @Volatile
     var wake: (Context, Session) -> Unit = { c, s -> Wake.sync(c, s) }
 
+    /** Where [runSoon] looks at the queue and enqueues, one at a time (a test runs it in place). */
+    @VisibleForTesting
+    @Volatile
+    var queue: Executor = Executors.newSingleThreadExecutor { Thread(it, "EnsydoSyncSoon").apply { isDaemon = true } }
+
     /**
      * A run now, besides the periodic one (a wake: [Wake.received], or a new endpoint for the
-     * server): one at a time, a wake during a run queues one more after it. Expedited from Android
-     * 12 on (where it needs no foreground notification); before, a plain one-off run, which Android
-     * starts soon unless Doze holds it. Only enqueues: fine on a receiver's thread.
+     * server). Coalesced: nothing more while one waits to start; while one runs, one more after it
+     * (it may have missed what the wake was for), never a second one behind it. A failed one isn't
+     * retried (the periodic job is), so it never holds up the next. Expedited from Android 12 on
+     * (where it needs no foreground notification); before, a plain one-off run, which Android
+     * starts soon unless Doze holds it. Returns at once: fine on a receiver's thread.
      */
     fun runSoon(c: Context) {
-        try {
-            val req = OneTimeWorkRequestBuilder<SyncWork>()
-                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
-                .apply { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST) }
-                .build()
-            WorkManager.getInstance(c).enqueueUniqueWork(SyncWork.NOW, ExistingWorkPolicy.APPEND_OR_REPLACE, req)
-        } catch (e: Exception) {
-            Log.w(TAG, "the background sync couldn't be started: ${e::class.simpleName}")
+        val app = c.applicationContext ?: c
+        queue.execute {
+            try {
+                val wm = WorkManager.getInstance(app)
+                val waiting = wm.getWorkInfosForUniqueWork(SyncWork.NOW).get()
+                    .any { it.state == WorkInfo.State.ENQUEUED || it.state == WorkInfo.State.BLOCKED }
+                if (waiting) return@execute
+                val req = OneTimeWorkRequestBuilder<SyncWork>()
+                    .addTag(SyncWork.NOW)
+                    .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                    .apply { if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST) }
+                    .build()
+                // Waited for, so the next look at the queue sees it.
+                wm.enqueueUniqueWork(SyncWork.NOW, ExistingWorkPolicy.APPEND_OR_REPLACE, req).result.get()
+            } catch (e: Exception) {
+                Log.w(TAG, "the background sync couldn't be started: ${e::class.simpleName}")
+            }
         }
     }
 
@@ -205,11 +224,13 @@ object BackgroundSync {
 
 /**
  * The periodic job ([BackgroundSync]): unique ([schedule] keeps the one there), every 15 minutes
- * (Android's shortest), only with a network, retried with an exponential backoff when it couldn't sync.
+ * (Android's shortest), only with a network, retried with an exponential backoff when it couldn't
+ * sync. A wake's run ([NOW]) isn't retried: the periodic job is, and a retried one would hold up
+ * every wake queued behind it for as long as its backoff.
  */
 class SyncWork(c: Context, params: WorkerParameters) : Worker(c, params) {
     override fun doWork(): Result = when (BackgroundSync.run(applicationContext) { isStopped }) {
-        BackgroundSync.Outcome.Failed -> Result.retry()
+        BackgroundSync.Outcome.Failed -> if (NOW in tags) Result.success() else Result.retry()
         else -> Result.success()
     }
 

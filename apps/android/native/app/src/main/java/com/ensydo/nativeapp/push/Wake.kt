@@ -5,6 +5,7 @@ import android.content.pm.PackageManager
 import android.util.Log
 import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.Immutable
+import com.ensydo.nativeapp.core.DeviceKeys
 import com.ensydo.nativeapp.core.Http
 import com.ensydo.nativeapp.core.OffMain
 import com.ensydo.nativeapp.core.Session
@@ -44,6 +45,17 @@ object Wake {
     private const val UP_AUTH = "upAuth"
     private const val UP_ERROR = "upError"
     private const val UP_VAPID = "upVapid"
+
+    /** When the distributor was last asked for an endpoint, or refused it ([register]). */
+    private const val UP_TRIED = "upTried"
+
+    /**
+     * Without an endpoint (asked, refused, or UNREGISTERED: the user, or the distributor reset or
+     * updated), the distributor is asked again by itself at most this often; at once on the user's
+     * pick or the switch flipped. A refusal starts a run whose [sync] comes back to [register]:
+     * without this it would ask, be refused and start a run without end.
+     */
+    private const val UP_RETRY_MS = 3_600_000L
 
     /** The subscription last sent to the server from this device (JSON). */
     private const val SENT = "sent"
@@ -96,6 +108,16 @@ object Wake {
     @Volatile
     var soon: (Context) -> Unit = BackgroundSync::runSoon
 
+    /** The session kept on this device, for [state] (a test sets its own). */
+    @VisibleForTesting
+    @Volatile
+    var session: (Context) -> Session? = { DeviceKeys(it).session() }
+
+    /** The time (a test moves it). */
+    @VisibleForTesting
+    @Volatile
+    var clock: () -> Long = System::currentTimeMillis
+
     private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     private fun on(c: Context) = DevStore.onNow(c, DevSwitches.BackgroundSync)
@@ -109,9 +131,9 @@ object Wake {
         emptyList()
     }
 
-    /** The distributor to use now, or null (none, off, or the switch off). */
-    private fun pick(c: Context): String? {
-        if (!on(c)) return null
+    /** The distributor to use now, or null (none, off, the switch off, signed out or a local profile: no server to wake it). */
+    private fun pick(c: Context, s: Session?): String? {
+        if (!on(c) || s == null || s.local) return null
         val all = distributors(c)
         return when (val ch = choice(c)) {
             "off", "fcm" -> null
@@ -120,23 +142,30 @@ object Wake {
         }
     }
 
-    /** (Re)registers with the picked distributor, or lets go of the one there was. Off the main thread. */
+    /**
+     * (Re)registers with the picked distributor for [s], or lets go of the one there was. Asks it
+     * for an endpoint once (again for another server's key); without one, again only after
+     * [UP_RETRY_MS] or when [now] (the user's pick, the switch flipped). Off the main thread.
+     */
     @Synchronized
-    fun register(c: Context) {
+    private fun register(c: Context, s: Session?, now: Boolean = false) {
         OffMain.check("Wake.register")
         val p = prefs(c)
-        val pkg = pick(c)
+        val pkg = pick(c, s)
         val saved = runCatching { up.saved(c) }.getOrNull()
         if (pkg != null) {
             try {
                 if (saved != pkg) {
                     up.save(c, pkg)
-                    p.edit().remove(UP_ENDPOINT).remove(UP_ERROR).commit()
+                    p.edit().remove(UP_ENDPOINT).remove(UP_ERROR).remove(UP_TRIED).commit()
                 }
-                // Again only without an endpoint or for another server's key: the distributor keeps it.
+                // The distributor keeps the registration: again for another server's key, or without
+                // an endpoint when it's time (or the user asked).
                 val vapid = p.getString(VAPID, null)
-                if (p.getString(UP_ENDPOINT, null) == null || p.getString(UP_VAPID, null) != vapid) {
-                    p.edit().putString(UP_VAPID, vapid).commit()
+                val asked = p.contains(UP_TRIED) && p.getString(UP_VAPID, null) == vapid
+                val due = now || clock() - p.getLong(UP_TRIED, 0L) >= UP_RETRY_MS
+                if (!asked || p.getString(UP_ENDPOINT, null) == null && due) {
+                    p.edit().putString(UP_VAPID, vapid).putLong(UP_TRIED, clock()).apply { if (now) remove(UP_ERROR) }.commit()
                     up.register(c, vapid)
                 }
             } catch (e: Exception) {
@@ -145,16 +174,20 @@ object Wake {
             }
         } else if (saved != null) {
             runCatching { up.unregister(c) }.onFailure { Log.w(TAG, "UnifiedPush unregister: ${it::class.simpleName}") }
-            p.edit().remove(UP_ENDPOINT).remove(UP_ERROR).remove(UP_VAPID).commit()
+            p.edit().remove(UP_ENDPOINT).remove(UP_ERROR).remove(UP_VAPID).remove(UP_TRIED).commit()
         }
     }
 
-    /** What Settings shows; null while the switch is off. Off the main thread. */
+    /** What Settings shows; null while the switch is off, signed out or for a local profile. Off the main thread. */
     fun state(c: Context): WakeState? {
         OffMain.check("Wake.state")
-        if (!on(c)) return null
+        return state(c, session(c))
+    }
+
+    private fun state(c: Context, s: Session?): WakeState? {
+        if (!on(c) || s == null || s.local) return null
         val p = prefs(c)
-        val pkg = pick(c)
+        val pkg = pick(c, s)
         val names = distributors(c).map { Distributor(it, label(c, it)) }
         val endpoint = p.getString(UP_ENDPOINT, null).takeIf { pkg != null }
         return WakeState(
@@ -180,9 +213,13 @@ object Wake {
      * registering. Network: off the main thread. False when it couldn't reach the server.
      */
     @Synchronized
-    fun sync(c: Context, s: Session): Boolean {
+    fun sync(c: Context, s: Session): Boolean = sync(c, s, now = false)
+
+    @Synchronized
+    private fun sync(c: Context, s: Session, now: Boolean): Boolean {
         OffMain.check("Wake.sync")
-        if (s.local) return true
+        // No server to wake a local profile: what may be registered goes.
+        if (s.local) return true.also { register(c, s) }
         // Off, and nothing registered or sent to let go of: no request.
         if (!on(c) && prefs(c).getString(SENT, null) == null && runCatching { up.saved(c) }.getOrNull() == null) return true
         return try {
@@ -190,8 +227,8 @@ object Wake {
             // A server from before instant sync: the 15-minute background sync only.
             val info = a.info() ?: return true
             prefs(c).edit().putString(VAPID, info.vapidKey).commit()
-            register(c)
-            val st = state(c)
+            register(c, s, now)
+            val st = state(c, s)
             val sub = st?.subscription()
             val want = sub?.toString()
             val p = prefs(c)
@@ -220,15 +257,16 @@ object Wake {
         if (p.contains(ON) && p.getBoolean(ON, false) == on) return
         p.edit().putBoolean(ON, on).commit()
         val s = session()
-        if (s != null) sync(c, s) else register(c)
+        if (s != null && !s.local) sync(c, s, now = true) else register(c, s)
     }
 
     /** Settings: "auto", "off" or a distributor's package; then the server is told. Off the main thread. */
     @Synchronized
     fun choose(c: Context, choice: String, s: Session?) {
+        OffMain.check("Wake.choose")
         prefs(c).edit().putString(CHOICE, choice).commit()
-        register(c)
-        if (s != null) sync(c, s)
+        register(c, s, now = true)
+        if (s != null && !s.local) sync(c, s)
     }
 
     /** The distributor's endpoint (UnifiedPushService): a new one goes to the server from a background run. */
@@ -239,10 +277,14 @@ object Wake {
         soon(c)
     }
 
-    /** The distributor refused or dropped the registration: the server's subscription goes with the next run. */
+    /**
+     * The distributor refused or dropped the registration: shown in Settings, asked again an hour
+     * on ([register]). A run only when the server has a subscription from here to keep in step.
+     */
     fun upFailed(c: Context, reason: String) {
-        prefs(c).edit().remove(UP_ENDPOINT).putString(UP_ERROR, reason).apply()
-        soon(c)
+        val p = prefs(c)
+        p.edit().remove(UP_ENDPOINT).putString(UP_ERROR, reason).putLong(UP_TRIED, clock()).apply()
+        if (p.getString(SENT, null) != null) soon(c)
     }
 
     /**
@@ -270,7 +312,7 @@ object Wake {
 
     /** Signed out: nothing was sent for the next session yet. */
     fun loggedOut(c: Context) {
-        prefs(c).edit().remove(SENT).remove(LAST_WAKE).commit()
+        prefs(c).edit().remove(SENT).remove(LAST_WAKE).remove(VAPID).commit()
     }
 
     /** GET/PUT/DELETE /api/push/wake with the session's token. */
