@@ -5,6 +5,7 @@
  * addresses only, never cleartext beyond this network), and "Find on your Wi-Fi" asks it which
  * computers on the Wi-Fi answer on Ollama's and LM Studio's ports.
  */
+import { randomUuid } from '@ensydo/kernel/uuid';
 import { isBackground, isNative } from '../native/platform';
 import { provider, type Provider } from './providers';
 
@@ -98,7 +99,7 @@ export async function lanFetch(url: string, init: RequestInit): Promise<Response
   const { plugin: p } = await plugin();
   const signal = init.signal;
   if (signal?.aborted) throw signal.reason;
-  const id = crypto.randomUUID();
+  const id = randomUuid();
   const sent = p.request({
     id,
     url,
