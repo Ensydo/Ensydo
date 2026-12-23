@@ -238,7 +238,9 @@ impl Shell {
             records: self.records.values().filter(|r| f(r)).cloned().collect(),
         };
         match op {
-            StorageOp::All | StorageOp::Tagged { .. } => all(&|_| true),
+            StorageOp::All | StorageOp::Tagged { .. } | StorageOp::HabitLogs { .. } => {
+                all(&|_| true)
+            }
             StorageOp::BySpace { space_id } => all(&|r| r.space_id == *space_id),
             StorageOp::Dirty => all(&|r| r.dirty && r.payload.is_some()),
             StorageOp::GetMany { ids } => Answer::Many {

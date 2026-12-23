@@ -84,6 +84,15 @@ pub trait StorageAdapter {
     async fn tagged(&self, _tag: &str) -> Result<Vec<LocalRecord>, StorageError> {
         self.all().await
     }
+    /// The habitLogs of `habit` in space `space_id`, or more: the caller checks each record. The
+    /// whole space unless the store keeps an index of them.
+    async fn habit_logs(
+        &self,
+        space_id: &str,
+        _habit: &str,
+    ) -> Result<Vec<LocalRecord>, StorageError> {
+        self.by_space(space_id).await
+    }
     /// `dirty`: records with local changes (and a payload).
     async fn dirty(&self) -> Result<Vec<LocalRecord>, StorageError>;
     /// `pending`: records with a server version waiting.

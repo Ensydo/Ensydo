@@ -91,8 +91,9 @@ const SCHEMA: &str = "
   create index if not exists records_list_root on records (id) where id = space_id;
   -- Items by their tags (`tagged`, zQK6zDIE): a keyed hash ([`tag_hash`]) of each tag and of
   -- each tag it's inside (`work/meeting` is under `work` too), in any spelling, so a tag's rename
-  -- or removal reads only its tasks. The row with the empty tag and id says the index is
-  -- complete (a file from before has none until it's built on open). Added within version 2.
+  -- or removal reads only its tasks. A habit's logs by the habit in the same way
+  -- ([`habit_hash`]). The row with the empty tag and [`INDEXED`] says the index is complete (a
+  -- file from before has none until it's built on open). Added within version 2.
   create table if not exists record_tags (tag text not null, id text not null,
     primary key (tag, id)) without rowid;
   create index if not exists record_tags_id on record_tags (id);
@@ -104,6 +105,25 @@ const SCHEMA: &str = "
 /// hash ([`LocalKey::parent_tag`]) of `"tag\0" + tag`, which no record id has.
 fn tag_hash(key: &LocalKey, tag: &str) -> Result<String> {
     key.parent_tag(&format!("tag\0{tag}")).map_err(failed)
+}
+
+/// The id of the row that says `record_tags` is complete. Counted up when the table holds more
+/// than it did, so a file's index is built again on its next open: the first ('') had no
+/// habitLogs.
+const INDEXED: &str = "2";
+
+/// The keyed hash a habit's logs are indexed by in `record_tags`, as [`tag_hash`]'s.
+fn habit_hash(key: &LocalKey, habit: &str) -> Result<String> {
+    key.parent_tag(&format!("habit\0{habit}")).map_err(failed)
+}
+
+/// The habit a habitLog is of; none for any other record.
+fn log_habit(r: &LocalRecord) -> Option<&str> {
+    if !is_type(r, "habitLog") {
+        return None;
+    }
+    let fields = r.payload.as_ref()?.get("fields")?;
+    fields.get("habit")?.as_str()
 }
 
 /// What item `r` is indexed by in `record_tags`: each of its tags and each tag it's inside, as
@@ -370,11 +390,28 @@ impl SqliteReader {
         )
     }
 
-    /// Whether the tag index is complete (its row with the empty tag is there).
+    /// The habitLogs of `habit`, by the same index; the whole space while it isn't complete. A
+    /// superset: the core checks each record ([`StorageOp::HabitLogs`]).
+    ///
+    /// # Errors
+    /// As [`SqliteReader::get`].
+    pub fn habit_logs(&self, space_id: &str, habit: &str) -> Result<Vec<LocalRecord>> {
+        let _tx = self.read()?;
+        if !self.tags_indexed()? {
+            return self.by_space(space_id);
+        }
+        let hash = habit_hash(&self.key, habit)?;
+        self.records(
+            &format!("{SELECT} where id in (select id from record_tags where tag = ?)"),
+            [hash],
+        )
+    }
+
+    /// Whether `record_tags` is complete ([`INDEXED`]).
     fn tags_indexed(&self) -> Result<bool> {
         self.db
-            .prepare_cached("select 1 from record_tags where tag = '' and id = ''")
-            .and_then(|mut s| s.exists([]))
+            .prepare_cached("select 1 from record_tags where tag = '' and id = ?")
+            .and_then(|mut s| s.exists([INDEXED]))
             .map_err(failed)
     }
 
@@ -616,6 +653,7 @@ impl SqliteReader {
             StorageOp::ListRecords => records(self.list_records()),
             StorageOp::ChildrenOf { parents } => records(self.children_of(&parents)),
             StorageOp::Tagged { tag } => records(self.tagged(&tag)),
+            StorageOp::HabitLogs { space_id, habit } => records(self.habit_logs(&space_id, &habit)),
             StorageOp::Dirty => records(self.dirty()),
             StorageOp::Pending => records(self.pending()),
             StorageOp::GetMeta { key } => self.get_meta(&key).map(|value| Answer::Meta { value }),
@@ -776,14 +814,20 @@ impl SqliteStore {
         self.index_tags(r)
     }
 
-    /// Writes `r`'s rows of the tag index (in the caller's transaction).
+    /// Writes `r`'s rows of `record_tags` (in the caller's transaction).
     fn index_tags(&self, r: &LocalRecord) -> Result<()> {
         self.db
             .prepare_cached("delete from record_tags where id = ?")
             .and_then(|mut s| s.execute([&r.id]))
             .map_err(failed)?;
+        let mut hashes = Vec::new();
         for path in tag_paths(r) {
-            let hash = tag_hash(&self.key, &path)?;
+            hashes.push(tag_hash(&self.key, &path)?);
+        }
+        if let Some(habit) = log_habit(r) {
+            hashes.push(habit_hash(&self.key, habit)?);
+        }
+        for hash in hashes {
             self.db
                 .prepare_cached("insert or ignore into record_tags (tag, id) values (?, ?)")
                 .and_then(|mut s| s.execute([hash.as_str(), r.id.as_str()]))
@@ -792,8 +836,8 @@ impl SqliteStore {
         Ok(())
     }
 
-    /// Builds the tag index of a file from before it, once: every record's tags, then the row
-    /// that says it's complete. A new file is complete at once.
+    /// Builds `record_tags` for a file from before it (or before [`INDEXED`]), once: every
+    /// record's rows, then the one that says it's complete. A new file is complete at once.
     fn build_tag_index(&self) -> Result<()> {
         if self.tags_indexed()? {
             return Ok(());
@@ -804,8 +848,8 @@ impl SqliteStore {
         }
         self.db
             .execute(
-                "insert or ignore into record_tags (tag, id) values ('', '')",
-                [],
+                "insert or ignore into record_tags (tag, id) values ('', ?)",
+                [INDEXED],
             )
             .map_err(failed)?;
         tx.commit().map_err(failed)
@@ -1108,6 +1152,7 @@ impl SqliteStore {
             | StorageOp::ListRecords
             | StorageOp::ChildrenOf { .. }
             | StorageOp::Tagged { .. }
+            | StorageOp::HabitLogs { .. }
             | StorageOp::Dirty
             | StorageOp::Pending
             | StorageOp::GetMeta { .. }
@@ -1140,6 +1185,9 @@ impl StorageAdapter for SqliteStore {
     }
     async fn tagged(&self, tag: &str) -> Result<Vec<LocalRecord>> {
         SqliteReader::tagged(self, tag)
+    }
+    async fn habit_logs(&self, space_id: &str, habit: &str) -> Result<Vec<LocalRecord>> {
+        SqliteReader::habit_logs(self, space_id, habit)
     }
     async fn dirty(&self) -> Result<Vec<LocalRecord>> {
         SqliteReader::dirty(self)

@@ -174,7 +174,9 @@ impl World {
                 records: ids.iter().map(|id| self.records.get(id).cloned()).collect(),
             },
             StorageOp::BySpace { space_id } => records(&|r| r.space_id == *space_id),
-            StorageOp::All | StorageOp::Tagged { .. } => records(&|_| true),
+            StorageOp::All | StorageOp::Tagged { .. } | StorageOp::HabitLogs { .. } => {
+                records(&|_| true)
+            }
             StorageOp::Versions => Answer::Versions {
                 versions: self
                     .records

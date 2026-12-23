@@ -575,9 +575,11 @@ pub async fn habit_of<St: StorageAdapter, T: Transport, Sh: Shell>(
         .await?
         .and_then(|r| r.payload)
         .filter(|p| type_of(p) == "habitPrefs");
-    let records = engine.storage.by_space(&record.space_id).await?;
+    // By index where the store has one: a check-in reads its habit's logs, not the whole space.
+    let records = engine.storage.habit_logs(&record.space_id, id).await?;
     let logs: Vec<&Obj> = records
         .iter()
+        .filter(|r| r.space_id == record.space_id)
         .filter_map(|r| r.payload.as_ref())
         .filter(|p| type_of(p) == "habitLog" && str_field(fields_of(p), "habit") == Some(id))
         .map(fields_of)

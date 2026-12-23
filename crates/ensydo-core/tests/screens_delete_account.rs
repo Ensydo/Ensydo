@@ -241,7 +241,9 @@ impl Shell {
             records: self.records.iter().filter(|r| f(r)).cloned().collect(),
         };
         match op {
-            StorageOp::All | StorageOp::Tagged { .. } => all(&|_| true),
+            StorageOp::All | StorageOp::Tagged { .. } | StorageOp::HabitLogs { .. } => {
+                all(&|_| true)
+            }
             StorageOp::Versions => Answer::Versions {
                 versions: self
                     .records
