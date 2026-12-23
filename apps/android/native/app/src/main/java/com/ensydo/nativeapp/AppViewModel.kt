@@ -48,6 +48,7 @@ import com.ensydo.nativeapp.core.SyncNote
 import com.ensydo.nativeapp.core.SyncPoll
 import com.ensydo.nativeapp.core.SyncStream
 import com.ensydo.nativeapp.core.UndoToast
+import com.ensydo.nativeapp.links.HeldLink
 import com.ensydo.nativeapp.links.LinkOpener
 import com.ensydo.nativeapp.links.linkServer
 import com.ensydo.nativeapp.links.putOnClipboard
@@ -495,6 +496,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     val links = LinkOpener(screens, nav) {
         _undo.value = UndoToast(undo = 0, kind = "linkUnknown", count = 0, call = "links", note = true)
     }
+
+    /** A link to a view or task that came while signed out: it opens once signed in, over the first page. */
+    // @feature:views.url-links
+    private val heldLink = HeldLink(viewModelScope, _states.map { it.phase == Phase.Ready && !it.signingIn }) { links.open(it, fresh = false) }
 
     /**
      * Copies the link of list [list], or of its task [task] (the ⋯ menus' Copy link): on the
@@ -1690,7 +1695,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             // @feature:views.url-links
             if (link == null) {
                 val ready = _states.first { it.phase != Phase.Starting && !it.signingIn }
-                if (ready.phase == Phase.Ready) links.open(url, fresh)
+                if (ready.phase == Phase.Ready) links.open(url, fresh) else heldLink.hold(url)
                 return@launch
             }
             val ready = _states.first { it.phase != Phase.Starting && !it.signingIn }
