@@ -110,6 +110,29 @@ class PickRegistry {
      */
     var guard: Rect = Rect.Zero
 
+    /** Where the sliding finger is (root), null while none slides: at a card's edge it scrolls ([edgeScroll]). */
+    var finger by mutableStateOf<Offset?>(null)
+        private set
+    private var light: (Offset) -> Unit = {}
+
+    /** A sliding finger is at [p]: [light] lights what's under it, now and as the card scrolls below it. */
+    fun slide(p: Offset, light: (Offset) -> Unit) {
+        this.light = light
+        finger = p
+        light(p)
+    }
+
+    /** Lights what's under the resting finger after its card scrolled. */
+    fun relight() {
+        finger?.let(light)
+    }
+
+    /** The finger is gone, or no longer picks. */
+    fun rest() {
+        finger = null
+        light = {}
+    }
+
     fun at(p: Offset): String? =
         if (guard.contains(p)) null else rects.entries.firstOrNull { it.value.contains(p) }?.key
 
@@ -979,15 +1002,23 @@ private fun BarButton(
                             }
                             if (mode == 1 || mode == 3) {
                                 ch.consume()
-                                val key = if (mode == 3) picks.atX(root.x, STRIP) else picks.at(root)
                                 if (held && (ch.position - down.position).getDistance() > slop) moved = true
-                                if (key != picks.lit) {
-                                    picks.lit = key
-                                    if (key != null) haptics.tick()
+                                val light = { key: String? ->
+                                    if (key != picks.lit) {
+                                        picks.lit = key
+                                        if (key != null) haptics.tick()
+                                    }
+                                }
+                                if (mode == 3) {
+                                    picks.rest()
+                                    light(picks.atX(root.x, STRIP))
+                                } else {
+                                    picks.slide(root) { light(picks.at(it)) }
                                 }
                             }
                         }
                     } finally {
+                        picks.rest()
                         // (A gesture taken away mid-strip, or cancelled, closes it without a pick.)
                         if (mode == 3) {
                             picks.lit = null
