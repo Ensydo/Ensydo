@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.screens.settings
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -74,6 +75,32 @@ class CalendarsComposeTest : NotesComposeTest() {
         assertEquals("webcal://cal.example/new.ics", e.getString("url"))
         // The colour no calendar uses yet.
         assertEquals("red", e.getString("color"))
+    }
+
+    // @feature:calendars.manage
+    @Test
+    fun a_calendar_that_notifies_says_when_in_its_row() {
+        open()
+        // Home notifies 30 minutes before; Work, Off, says nothing more; the list shows one.
+        await { shown("calendar-row-notify") }
+        assertEquals(1, rule.onAllNodes(hasTestTag("calendar-row-notify"), useUnmergedTree = true).fetchSemanticsNodes().size)
+        rule.onNodeWithTag("calendar-row-notify", useUnmergedTree = true).assertTextEquals("30 minutes before")
+    }
+
+    // @feature:calendars.manage
+    @Test
+    fun changing_a_link_can_be_cancelled() {
+        val screens = open()
+        tap("calendar-home")
+        await { shown("calendar-link") }
+        rule.onNodeWithTag("calendar-link", useUnmergedTree = true).performScrollTo().performClick()
+        await { shown("calendar-link-input") }
+        rule.onNodeWithTag("calendar-link-input", useUnmergedTree = true).performTextReplacement("webcal://cal.example/other.ics")
+        rule.onNodeWithTag("calendar-link-cancel", useUnmergedTree = true).performScrollTo().performClick()
+        await { shown("calendar-link") && !shown("calendar-link-input") }
+        // Nothing was tried, and a tried link's error is forgotten.
+        assertFalse(screens.sent.any { it.optString("event") == "tryCalendar" })
+        await { screens.sent.any { it.optString("event") == "forgetCalendarCheck" } }
     }
 
     // @feature:calendars.manage

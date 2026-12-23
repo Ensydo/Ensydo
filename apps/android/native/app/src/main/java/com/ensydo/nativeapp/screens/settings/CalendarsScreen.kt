@@ -47,6 +47,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -75,6 +76,7 @@ import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PrimaryButton
+import com.ensydo.nativeapp.ui.TextAction
 import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.SwitchRow
@@ -82,6 +84,7 @@ import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.dates.ReminderWord
+import com.ensydo.nativeapp.ui.lucide.Bell
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
 import com.ensydo.nativeapp.ui.menuItemColors
@@ -222,7 +225,7 @@ fun CalendarsContent(
                 item(key = "calendars", contentType = "group") {
                     Group(null) {
                         model.calendars.forEach { cal ->
-                            CalendarRow(cal) { onOpen(cal.id) }
+                            CalendarRow(cal, model.notifyChoices) { onOpen(cal.id) }
                         }
                     }
                 }
@@ -251,7 +254,7 @@ private fun DirectNote() {
 
 /** A calendar: its colour, its name (quiet while hidden) and how its fetching goes; a tap opens it. */
 @Composable
-private fun CalendarRow(cal: CalendarItem, onOpen: () -> Unit) {
+private fun CalendarRow(cal: CalendarItem, notifyChoices: List<NotifyChoice>, onOpen: () -> Unit) {
     val c = LocalColors.current
     Row(
         Modifier
@@ -266,13 +269,21 @@ private fun CalendarRow(cal: CalendarItem, onOpen: () -> Unit) {
         Box(Modifier.size(12.dp).background(eventLook(c, cal.color, false).fill, RoundedCornerShape(EnsydoTokens.radius.swatch)).testTag("calendar-dot"))
         Column(Modifier.weight(1f)) {
             Txt(cal.name, Type.rowMedium, if (cal.hidden) c.mutedForeground else c.foreground, maxLines = 1)
-            Txt(
-                calendarStatus(cal),
-                Type.meta,
-                if (cal.error != null && !cal.loading) c.destructive else c.mutedForeground,
-                Modifier.testTag("calendar-status"),
-                maxLines = 3,
-            )
+            val failed = cal.error != null && !cal.loading
+            Row(
+                Modifier.testTag("calendar-status").semantics(mergeDescendants = true) {},
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Txt(calendarStatus(cal), Type.meta, if (failed) c.destructive else c.mutedForeground, Modifier.weight(1f, fill = false), maxLines = 3)
+                // Like the web: a calendar that notifies says when, after a bell.
+                val notify = notifyChoices.find { it.value == cal.notify }?.takeIf { it.value != "off" }
+                if (!failed && notify != null) {
+                    Txt("·", Type.meta, c.mutedForeground, Modifier.clearAndSetSemantics {})
+                    Ico(LucidePaths.Bell, c.mutedForeground, 12.dp)
+                    Txt(notifyLabel(notify), Type.meta, c.mutedForeground, Modifier.testTag("calendar-row-notify"), maxLines = 1)
+                }
+            }
         }
         Ico(LucidePaths.ChevronRight, c.mutedForeground, 16.dp)
     }
@@ -439,6 +450,12 @@ fun CalendarBody(
                 "calendar-link-save",
                 enabled = link.isNotBlank() && !checking,
             ) { onRelink(link) }
+            // As the web's Cancel: the saved link stays, and the tried one's error goes.
+            TextAction(stringResource(R.string.action_cancel), "calendar-link-cancel", Modifier.align(Alignment.CenterHorizontally)) {
+                linking = false
+                link = cal.url
+                onLinked()
+            }
         } else {
             Row(
                 Modifier
