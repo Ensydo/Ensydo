@@ -118,13 +118,13 @@ class SettingsSectionsComposeTest : NotesComposeTest() {
         }
     }
 
-    private fun page(id: String, synced: SettingsModel? = SettingsModel(), back: () -> Unit = {}, setting: String? = null) {
+    private fun page(id: String, synced: SettingsModel? = SettingsModel(), back: () -> Unit = {}, setting: String? = null, chrome: Chrome = Chrome()) {
         rule.setContent {
             EnsydoTheme {
                 SettingsContent(
                     Appearance(),
                     synced,
-                    remember { Chrome() },
+                    remember { chrome },
                     {},
                     onSync = { k, v -> sent += k to v },
                     page = id,
@@ -352,6 +352,16 @@ class SettingsSectionsComposeTest : NotesComposeTest() {
         for (bad in listOf("not json", """{"libraries":[{"uniqueId":"x"}]}""")) {
             assertEquals(listOf("net.java.dev.jna:jna"), mergedLibraries(java) { bad }.libraries.map { it.uniqueId })
         }
+    }
+
+    // @feature:onboarding.tour
+    @Test
+    fun helpTakesTheTour() {
+        var taken = 0
+        page("help", chrome = Chrome().apply { takeTour = { taken++ } })
+        scrollTo("settings-add-showcase")
+        rule.onNodeWithTag("settings-add-showcase").performClick()
+        assertEquals(1, taken)
     }
 
     // @feature:settings.help

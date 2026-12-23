@@ -590,7 +590,7 @@ fun ListContent(
                 if (model != null) {
                     // Always an item (an empty one without a description), so the rows' indices stay put.
                     item(key = "description", contentType = "description") {
-                        androidx.compose.foundation.layout.Column { if (model.inbox) com.ensydo.nativeapp.screens.onboarding.GetStartedSlot(ui.start); PageFilterAbove(pageFilter) { ListNotes(model.id, model.description, ui.describe, onDescribe, notesCore, model.linked, onOpenTask) } }
+                        androidx.compose.foundation.layout.Column { if (model.inbox) com.ensydo.nativeapp.screens.onboarding.GetStartedSlot(ui.start); if (model.tour) com.ensydo.nativeapp.screens.onboarding.TourBanner { ui.endTour(model.id) }; PageFilterAbove(pageFilter) { ListNotes(model.id, model.description, ui.describe, onDescribe, notesCore, model.linked, onOpenTask) } }
                     }
                     item(key = "filters", contentType = "filters") {
                         FilterBar(model.chips, ChipTaps(filter, onCycleDone, onReset, onFilter, onTags))

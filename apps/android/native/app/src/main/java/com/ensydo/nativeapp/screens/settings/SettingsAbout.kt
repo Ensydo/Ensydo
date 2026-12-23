@@ -44,6 +44,7 @@ import com.ensydo.nativeapp.ui.lucide.Code
 import com.ensydo.nativeapp.ui.lucide.Globe
 import com.ensydo.nativeapp.ui.lucide.MonitorSmartphone
 import com.ensydo.nativeapp.ui.lucide.Scale
+import com.ensydo.nativeapp.ui.lucide.Sparkles
 import com.ensydo.nativeapp.ui.lucide.Star
 import com.ensydo.nativeapp.ui.tap
 import com.ensydo.nativeapp.ui.tokens.FontWeights
@@ -130,11 +131,24 @@ internal fun LazyListScope.about(version: String, onLink: (SettingsLink) -> Unit
 }
 
 /** Settings › Help. */
-internal val helpPage: SettingsPage = { a -> help(a.synced, a.onSync, a.onResetTips, a.onLink) }
+internal val helpPage: SettingsPage = { a ->
+    tour(a.onTour)
+    help(a.synced, a.onSync, a.onResetTips, a.onLink)
+}
+
+/** Help's Take the tour first, as the page's one big action (HelpPage.svelte's showcase card). */
+internal fun LazyListScope.tour(onTour: () -> Unit) {
+    item(key = "help-tour", contentType = "group") {
+        Group(null, modifier = Modifier.padding(bottom = 24.dp)) {
+            // @feature:onboarding.tour
+            LinkRow(stringResource(R.string.help_showcase), stringResource(R.string.help_showcase_desc), "settings-add-showcase", LucidePaths.Sparkles, out = false, onClick = onTour)
+        }
+    }
+}
 
 /**
  * Settings › Help (HelpPage.svelte), what this app has of it: the guide (the website's: this app
- * has no in-app guide or tour yet), whether tips show, and Show all tips again, both synced
+ * has no in-app guide yet), whether tips show, and Show all tips again, both synced
  * ([synced]: they wait for the core).
  */
 internal fun LazyListScope.help(synced: SettingsModel?, onSync: (String, Any) -> Unit, onResetTips: () -> Unit, onLink: (SettingsLink) -> Unit) {

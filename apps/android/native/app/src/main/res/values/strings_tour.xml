@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The tour (onboarding.tour): the web's help_showcase*, showcase_remove* and toast_showcase_removed. -->
+    <string name="help_showcase">Take the tour</string>
+    <string name="help_showcase_desc">Sample lists to try every feature on. End the tour with one tap at its top.</string>
+    <string name="help_showcase_go">Start</string>
+    <string name="showcase_remove_desc">This is the tour. Done trying things out?</string>
+    <string name="showcase_remove">End the tour</string>
+    <string name="toast_showcase_removed">Tour ended</string>
+    <string name="start_step_showcase">Take the tour</string>
+    <string name="start_step_showcase_desc">Sample lists to try every feature on. End the tour with one tap.</string>
+    <string name="start_step_showcase_go">Start the tour</string>
+</resources>
