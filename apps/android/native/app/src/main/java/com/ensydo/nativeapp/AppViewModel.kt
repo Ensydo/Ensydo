@@ -1741,7 +1741,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         closeDriver(
             then = if (!local) null else {
                 {
-                    runCatching { keys.deleteLocal(File(dbPath())) }.onFailure { Log.w(TAG, "the local profile's files: ${it::class.simpleName}") }
+                    deletedLocally(getApplication(), keys, File(dbPath()))
                     viewModelScope.launch(Dispatchers.Main) { state = state.copy(signingIn = false) }
                 }
             },
@@ -4389,6 +4389,13 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
         /** How long the app's start waits for a store still closing before it opens all the same. */
         private const val CLOSING_WAIT_MS = 15_000L
+
+        /** Delete everything of a local profile: its store, its keys and its attachments. Blocking, off the main thread. */
+        internal fun deletedLocally(app: Application, keys: DeviceKeys, db: File) {
+            runCatching { keys.deleteLocal(db) }.onFailure { Log.w(TAG, "the local profile's files: ${it::class.simpleName}") }
+            // Its attachments, kept on this phone (sealed).
+            runCatching { Transfers.localOf(app).deleteRecursively() }
+        }
 
         /**
          * At log-out, the account's plaintext copies left in the cache: the shared .ics files (a
