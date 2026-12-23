@@ -56,7 +56,8 @@ class AccountSettingsScreenshotTest {
 
     // @feature:account.privacy-note
     @Test
-    @Config(qualifiers = "w412dp-h2600dp-xxhdpi")
+    // (All of it, tall: at this density its difference still fits in a test's memory.)
+    @Config(qualifiers = "w412dp-h2900dp-xhdpi")
     fun privacyNote() = capture("account-privacy-note-light", sheet = true) {
         PrivacyNote(sampleInstance, Modifier.padding(horizontal = 16.dp))
     }
