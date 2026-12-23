@@ -11,7 +11,9 @@ reach view-more
 tap view-more
 wait 1200
 shot view-more
-swipe 50%,80% 50%,30%
+swipe 50%,65% 50%,20%
+wait 900
+swipe 50%,65% 50%,20%
 wait 900
 shot view-more-end
 app stop
