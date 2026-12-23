@@ -6,27 +6,27 @@
   "entries": {
     "cold_start/100000/loaded": {
       "us": 3551058.2,
-      "bytes": 20002
+      "bytes": 20184
     },
     "cold_start/100000/longest": {
       "us": 1413650,
-      "bytes": 20002
+      "bytes": 20184
     },
     "cold_start/100000/today": {
       "us": 3366.6,
-      "bytes": 20002
+      "bytes": 20184
     },
     "cold_start/20000/loaded": {
       "us": 598544.3,
-      "bytes": 20002
+      "bytes": 20184
     },
     "cold_start/20000/longest": {
       "us": 242219.6,
-      "bytes": 20002
+      "bytes": 20184
     },
     "cold_start/20000/today": {
       "us": 3511.8,
-      "bytes": 20002
+      "bytes": 20184
     },
     "memory/100000/core": {
       "us": 1090857.7,
@@ -46,15 +46,15 @@
     },
     "screens_scale/100000/anytime/change": {
       "us": 3617.7,
-      "bytes": 35443
+      "bytes": 35560
     },
     "screens_scale/100000/anytime/publish": {
       "us": 812.4,
-      "bytes": 35443
+      "bytes": 35560
     },
     "screens_scale/100000/anytime/reload": {
       "us": 707252,
-      "bytes": 35443
+      "bytes": 35560
     },
     "screens_scale/100000/browse/change": {
       "us": 24.8,
@@ -82,15 +82,15 @@
     },
     "screens_scale/100000/filter/change": {
       "us": 45.8,
-      "bytes": 25280
+      "bytes": 25397
     },
     "screens_scale/100000/filter/publish": {
       "us": 331.5,
-      "bytes": 25280
+      "bytes": 25397
     },
     "screens_scale/100000/filter/reload": {
       "us": 227524.9,
-      "bytes": 25280
+      "bytes": 25397
     },
     "screens_scale/100000/list/change": {
       "us": 30.5,
@@ -118,15 +118,15 @@
     },
     "screens_scale/100000/notes/change": {
       "us": 24.2,
-      "bytes": 410
+      "bytes": 527
     },
     "screens_scale/100000/notes/publish": {
       "us": 0,
-      "bytes": 410
+      "bytes": 527
     },
     "screens_scale/100000/notes/reload": {
       "us": 175579.2,
-      "bytes": 410
+      "bytes": 527
     },
     "screens_scale/100000/search/change": {
       "us": 26.8,
@@ -142,15 +142,15 @@
     },
     "screens_scale/100000/someday/change": {
       "us": 29.5,
-      "bytes": 460
+      "bytes": 577
     },
     "screens_scale/100000/someday/publish": {
       "us": 0,
-      "bytes": 460
+      "bytes": 577
     },
     "screens_scale/100000/someday/reload": {
       "us": 170961.3,
-      "bytes": 460
+      "bytes": 577
     },
     "screens_scale/100000/task/change": {
       "us": 33.5,
@@ -178,39 +178,39 @@
     },
     "screens_scale/100000/today/change": {
       "us": 97.1,
-      "bytes": 19021
+      "bytes": 19138
     },
     "screens_scale/100000/today/publish": {
       "us": 0,
-      "bytes": 19021
+      "bytes": 19138
     },
     "screens_scale/100000/today/reload": {
       "us": 203913.9,
-      "bytes": 19021
+      "bytes": 19138
     },
     "screens_scale/100000/upcoming/change": {
       "us": 29.8,
-      "bytes": 42503
+      "bytes": 42620
     },
     "screens_scale/100000/upcoming/publish": {
       "us": 0,
-      "bytes": 42503
+      "bytes": 42620
     },
     "screens_scale/100000/upcoming/reload": {
       "us": 452035.7,
-      "bytes": 42503
+      "bytes": 42620
     },
     "screens_scale/20000/anytime/change": {
       "us": 729.8,
-      "bytes": 35357
+      "bytes": 35474
     },
     "screens_scale/20000/anytime/publish": {
       "us": 483.6,
-      "bytes": 35357
+      "bytes": 35474
     },
     "screens_scale/20000/anytime/reload": {
       "us": 119928.3,
-      "bytes": 35357
+      "bytes": 35474
     },
     "screens_scale/20000/browse/change": {
       "us": 23.7,
@@ -238,15 +238,15 @@
     },
     "screens_scale/20000/filter/change": {
       "us": 44.1,
-      "bytes": 25280
+      "bytes": 25397
     },
     "screens_scale/20000/filter/publish": {
       "us": 296.4,
-      "bytes": 25280
+      "bytes": 25397
     },
     "screens_scale/20000/filter/reload": {
       "us": 43803.7,
-      "bytes": 25280
+      "bytes": 25397
     },
     "screens_scale/20000/list/change": {
       "us": 28.4,
@@ -274,15 +274,15 @@
     },
     "screens_scale/20000/notes/change": {
       "us": 22.2,
-      "bytes": 410
+      "bytes": 527
     },
     "screens_scale/20000/notes/publish": {
       "us": 0,
-      "bytes": 410
+      "bytes": 527
     },
     "screens_scale/20000/notes/reload": {
       "us": 33986.4,
-      "bytes": 410
+      "bytes": 527
     },
     "screens_scale/20000/search/change": {
       "us": 26.3,
@@ -298,15 +298,15 @@
     },
     "screens_scale/20000/someday/change": {
       "us": 28.2,
-      "bytes": 460
+      "bytes": 577
     },
     "screens_scale/20000/someday/publish": {
       "us": 0,
-      "bytes": 460
+      "bytes": 577
     },
     "screens_scale/20000/someday/reload": {
       "us": 32308.6,
-      "bytes": 460
+      "bytes": 577
     },
     "screens_scale/20000/task/change": {
       "us": 33.1,
@@ -334,27 +334,27 @@
     },
     "screens_scale/20000/today/change": {
       "us": 93.4,
-      "bytes": 19021
+      "bytes": 19138
     },
     "screens_scale/20000/today/publish": {
       "us": 0,
-      "bytes": 19021
+      "bytes": 19138
     },
     "screens_scale/20000/today/reload": {
       "us": 38118.1,
-      "bytes": 19021
+      "bytes": 19138
     },
     "screens_scale/20000/upcoming/change": {
       "us": 27.7,
-      "bytes": 42528
+      "bytes": 42645
     },
     "screens_scale/20000/upcoming/publish": {
       "us": 0,
-      "bytes": 42528
+      "bytes": 42645
     },
     "screens_scale/20000/upcoming/reload": {
       "us": 74801.5,
-      "bytes": 42528
+      "bytes": 42645
     },
     "view_scale/100000/build": {
       "us": 729032,
