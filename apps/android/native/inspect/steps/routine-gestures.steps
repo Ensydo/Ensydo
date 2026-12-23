@@ -49,7 +49,7 @@ finger up
 wait 1200
 shot skipped
 # From the edges it's Back's, not the row's.
-back-start left 45
+back-start left 21
 wait 400
 shot today-edge
 back-end cancel
@@ -79,6 +79,12 @@ wait 900
 record stop
 shot table-earlier
 actions table
+back-start right 20
+wait 400
+shot table-edge
+back-end cancel
+wait 900
+shot table-edge-after
 # A tap on the name opens the routine; no past day gets a check.
 tap routine-name
 wait 1500
@@ -119,7 +125,7 @@ finger move -45%,+0% 500
 finger up
 wait 900
 shot reminder-open-again
-back-start right 45
+back-start right 26
 wait 400
 shot reminder-edge
 back-end cancel
