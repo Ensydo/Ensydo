@@ -21,6 +21,9 @@ apps/android/native/inspect/run --script back --run <run ID>  # with the app tha
 ones take that APK (and server) with `--run`, for 14 days, whatever the branch holds by then. Or press Run workflow
 in GitHub's Actions.
 
+For every main screen and sheet at once, light and dark side by side (what another platform's look is
+built from): `apps/android/native/inspect/looks --ref next --out <folder>`, then open its `index.html`.
+
 `--run` takes the app from that run, but the steps and the seed from the branch: so a round that only
 changes steps needs no build.
 
