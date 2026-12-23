@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Share sheet's groups (share.groups), from apps/web/messages/en.json. -->
+<resources>
+    <string name="share_your_groups">Your groups</string>
+    <string name="share_add_group">Add %1$s</string>
+    <string name="share_group_everyone">Everyone in %1$s</string>
+    <string name="share_group_remove">Remove %1$s</string>
+    <string name="share_group_remove_title">Stop sharing “%1$s” with %2$s?</string>
+    <string name="share_group_remove_desc">Who has it only through %1$s leaves it; it gets a new key.</string>
+</resources>
