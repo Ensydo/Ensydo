@@ -12,4 +12,7 @@
     <string name="start_step_date">Give a task a date</string>
     <string name="start_step_date_desc">Dated tasks show up in Today on their day.</string>
     <string name="start_step_date_go">Pick a date</string>
+    <string name="start_step_import">Bring your tasks along</string>
+    <string name="start_step_import_desc">From another app, lists and all.</string>
+    <string name="start_step_import_go">Import</string>
 </resources>

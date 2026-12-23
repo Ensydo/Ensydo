@@ -12,4 +12,7 @@
     <string name="start_step_date">Gib einer Aufgabe ein Datum</string>
     <string name="start_step_date_desc">Aufgaben mit Datum stehen an ihrem Tag in Heute.</string>
     <string name="start_step_date_go">Datum wählen</string>
+    <string name="start_step_import">Bring deine Aufgaben mit</string>
+    <string name="start_step_import_desc">Aus einer anderen App, samt Listen.</string>
+    <string name="start_step_import_go">Importieren</string>
 </resources>

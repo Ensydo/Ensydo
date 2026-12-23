@@ -78,6 +78,8 @@ class StartHost(
     val openTask: (String) -> Unit,
     /** Makes the tour's sample lists and opens them (the tour step's Start the tour). */
     val takeTour: () -> Unit = {},
+    /** Opens Settings › Import (the import step's Import; its run ticks the step off: AppViewModel). */
+    val openImport: () -> Unit = {},
 )
 
 /**
@@ -201,6 +203,8 @@ class GetStartedViewModel(
     // @feature:onboarding.tour
     fun takeTour() = host.takeTour()
 
+    fun openImport() = host.openImport()
+
     fun pickDate() {
         _model.value?.dateTask?.let(host.openTask)
     }
@@ -231,6 +235,7 @@ private fun words(id: String): StepWords = when (id) {
     "showcase" -> StepWords(stringResource(R.string.start_step_showcase), stringResource(R.string.start_step_showcase_desc), stringResource(R.string.start_step_showcase_go), true)
     "reminders" -> StepWords(stringResource(R.string.start_step_reminders), stringResource(R.string.start_step_reminders_desc), stringResource(R.string.start_step_reminders_go), true)
     "date" -> StepWords(stringResource(R.string.start_step_date), stringResource(R.string.start_step_date_desc), stringResource(R.string.start_step_date_go), true)
+    "import" -> StepWords(stringResource(R.string.start_step_import), stringResource(R.string.start_step_import_desc), stringResource(R.string.start_step_import_go), true)
     else -> StepWords(stringResource(R.string.start_step_task), "", null, false)
 }
 
@@ -274,6 +279,7 @@ fun GetStartedSlot(vm: GetStartedViewModel?) {
                     "showcase" -> vm.takeTour()
                     "reminders" -> turnOn()
                     "date" -> vm.pickDate()
+                    "import" -> vm.openImport()
                 }
             },
             skip = vm::skip,
