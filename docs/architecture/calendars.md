@@ -40,10 +40,13 @@ logging or reading them, and only for calendars the user agreed to
   have a stable `key`, epoch ms (timed) or local dates (all-day, end exclusive), and a `joinUrl`
   found in the conference properties, URL, location or description (Meet, Zoom, Teams, Webex).
   At most 5,000 occurrences are kept, the earliest. An event's
-  occurrences share its texts and details. The expansion of a file's rules and time zones shares
-  one work limit (`MAX_WORK`), far above ordinary calendars: past it, later events keep only the
-  dates they list. The web binding shortens the long texts (title, location, description, links)
-  of later occurrences once a file's repeats pass 32 MB of them; nothing else is left out.
+  occurrences share its texts and details, in the kernel, in JS and on the way out of the worker
+  (`calendar-pack.ts`), so none is shortened. A host zone's offsets are asked for at the ends of
+  two-day spans and remembered (`host_zone.rs`): what's between two equal ones needs no question.
+  The expansion of a file's rules and time zones, those questions included, shares one work limit
+  (`MAX_WORK`), far above ordinary calendars. Past it, later events keep only the dates they list,
+  and an event whose time would need a zone's offset that isn't known yet is left out: a time that
+  is shown is always right.
 - **Web** (`#lib/workspace/calendars.svelte.ts`): each shown calendar is fetched when added, when
   its link changes, every 1–2 hours while the app is visible (jittered per check; 15 minutes after
   a failure, 6 hours after the host's 429 or 403), and with Refresh (per calendar in Settings; all

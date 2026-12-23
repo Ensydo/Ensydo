@@ -14,7 +14,7 @@ use ensydo_kernel::quickadd::Zone;
 use serde::Deserialize;
 use wasm_bindgen::prelude::*;
 
-use crate::convert::{error, from_js, get, int, to_js};
+use crate::convert::{error, from_js, int, to_js};
 use crate::host;
 
 /// The zones `Intl` knows, and the host's own
@@ -72,55 +72,27 @@ pub fn parse_calendar(ics: &str, window: JsValue, opts: JsValue) -> Result<JsVal
     Ok(out)
 }
 
-/// How many bytes of texts a file's repeats may carry, next to their first occurrences: a string
-/// is copied for each when the result is sent on from a worker
-const MAX_REPEATED_TEXT: usize = 32 << 20;
-
-/// The occurrences as JS objects. Those of one event hold the same values (arrays and objects
-/// too, as in calendar.ts), so its details are there once. Past [`MAX_REPEATED_TEXT`], long
-/// texts of repeats are cut short; nothing else is.
+/// The occurrences as JS objects. Those of one event hold the same values (strings, arrays and
+/// objects, as in calendar.ts), so its texts and details are there once.
 fn shared(list: &[CalendarOccurrence]) -> Result<js_sys::Array, JsValue> {
-    /// The first occurrence of an event in JS, and the texts of a repeat once they're short
-    struct First {
-        js: js_sys::Object,
-        brief: Option<js_sys::Object>,
-    }
-    const TEXTS: [&str; 5] = ["title", "location", "description", "url", "joinUrl"];
     let out = js_sys::Array::new();
-    let mut events: BTreeMap<*const calendar::CalendarEvent, First> = BTreeMap::new();
-    let mut repeated = 0_usize;
+    // The first occurrence of each event in JS
+    let mut events: BTreeMap<*const calendar::CalendarEvent, js_sys::Object> = BTreeMap::new();
     for o in list {
         let event = Arc::as_ptr(&o.event);
-        let Some(first) = events.get_mut(&event) else {
+        let Some(first) = events.get(&event) else {
             let js = js_sys::Object::from(to_js(o)?);
             out.push(&js);
-            events.insert(event, First { js, brief: None });
+            events.insert(event, js);
             continue;
         };
-        let js = js_sys::Object::assign(&js_sys::Object::new(), &first.js);
+        let js = js_sys::Object::assign(&js_sys::Object::new(), first);
         for (name, value) in [
             ("key", JsValue::from_str(&o.key)),
             ("start", to_js(&o.start)?),
             ("end", to_js(&o.end)?),
         ] {
             js_sys::Reflect::set(&js, &name.into(), &value)?;
-        }
-        repeated = repeated.saturating_add(o.event.text_len());
-        if repeated > MAX_REPEATED_TEXT {
-            if first.brief.is_none() {
-                let short = to_js(&CalendarOccurrence {
-                    event: Arc::new(o.event.brief()),
-                    ..o.clone()
-                })?;
-                let texts = js_sys::Object::new();
-                for name in TEXTS {
-                    js_sys::Reflect::set(&texts, &name.into(), &get(&short, name)?)?;
-                }
-                first.brief = Some(texts);
-            }
-            if let Some(texts) = &first.brief {
-                js_sys::Object::assign(&js, texts);
-            }
         }
         out.push(&js);
     }

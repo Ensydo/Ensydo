@@ -566,6 +566,45 @@ describe('event details (Rv6Ratd8)', () => {
     expect(cal.occurrences).toHaveLength(3);
     expect(cal.occurrences[2]!.attendees).toBe(cal.occurrences[0]!.attendees);
   });
+
+  it('keeps the whole texts of every occurrence, however much they add up to', () => {
+    const join = `https://zoom.us/j/123456789?pwd=${'x'.repeat(250)}`;
+    const notes = `Agenda ${'words '.repeat(2_000)} ${join}`;
+    const { occurrences } = parseCalendar(
+      ics(
+        'BEGIN:VEVENT',
+        'UID:s',
+        'DTSTART:20100101T090000Z',
+        'DURATION:PT30M',
+        'RRULE:FREQ=DAILY',
+        `SUMMARY:${'Standup '.repeat(50)}`,
+        `LOCATION:${join}`,
+        `DESCRIPTION:${notes}`,
+        'ORGANIZER:mailto:o@x.org',
+        'ATTENDEE;PARTSTAT=DECLINED:mailto:a@x.org',
+        'GEO:52.5;13.4',
+        'ATTACH:https://example.com/a.pdf',
+        'END:VEVENT',
+      ),
+      { from: utc(2020, 1, 1), to: utc(2030, 1, 1) },
+    );
+    expect(occurrences.length).toBeGreaterThan(3_600);
+    // 40 MB of notes in all, were they not one event's
+    expect(occurrences.length * notes.length).toBeGreaterThan(40_000_000);
+    const [first, last] = [occurrences[0]!, occurrences.at(-1)!];
+    expect(last).toEqual({ ...first, key: last.key, start: last.start, end: last.end });
+    expect(last.start).toBe((first.start as number) + (occurrences.length - 1) * 86_400_000);
+    expect([last.description, last.location, last.joinUrl]).toEqual([notes, join, join]);
+    for (const k of [
+      'declinedBy',
+      'organizer',
+      'attendees',
+      'geo',
+      'attachments',
+      'alarms',
+    ] as const)
+      expect(last[k]).toBe(first[k]);
+  });
 });
 
 describe('toIcs (Rv6Ratd8)', () => {

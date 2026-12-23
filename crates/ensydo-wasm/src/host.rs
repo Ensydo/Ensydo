@@ -104,16 +104,17 @@ pub fn zone() -> Zone {
 }
 
 thread_local! {
-    /// Zones asked for by name (`named_zone`), None for names `Intl` doesn't know.
+    /// Zones asked for by name in lower case (`named_zone`), None for names `Intl` doesn't know.
     static NAMED: RefCell<BTreeMap<String, Option<Zone>>> = const { RefCell::new(BTreeMap::new()) };
 }
 
 /// The IANA zone `name` as `Intl` knows it (any case), None when it doesn't: a calendar file's
 /// TZID (`calendar.ts`).
 pub fn named_zone(name: &str) -> Option<Zone> {
+    let key = name.to_ascii_lowercase();
     NAMED.with(|n| {
         let mut named = n.borrow_mut();
-        if let Some(zone) = named.get(name) {
+        if let Some(zone) = named.get(&key) {
             return zone.clone();
         }
         let zone = IntlZone::formatter(name).map(|format| {
@@ -126,7 +127,7 @@ pub fn named_zone(name: &str) -> Option<Zone> {
         if named.len() > 256 {
             named.clear();
         }
-        named.insert(name.to_owned(), zone.clone());
+        named.insert(key, zone.clone());
         zone
     })
 }

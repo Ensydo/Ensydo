@@ -394,31 +394,6 @@ mod hostile {
     }
 
     #[test]
-    fn a_brief_event_keeps_everything_but_its_long_texts() {
-        let guests: Vec<String> = (0..100)
-            .map(|i| format!("ATTENDEE;PARTSTAT=DECLINED:mailto:{i}@example.com"))
-            .collect();
-        let long = format!("DESCRIPTION:{}", "é".repeat(50_000));
-        let link = format!("URL:https://example.com/{}", "x".repeat(5_000));
-        let lines = ["SUMMARY:Standup", "LOCATION:Room 1", &long, &link];
-        let found = read(&ics(&[&minutely(
-            "m",
-            &[&lines[..], &[&guests.join("\r\n")]].concat(),
-        )]));
-        let event = &found.unwrap().occurrences[0].event;
-        assert_eq!(event.declined_by.len(), 100);
-        let brief = event.brief();
-        assert!(event.text_len() > 100_000 && brief.text_len() < 1_000);
-        assert_eq!(brief.description, Some("é".repeat(200)));
-        let whole = CalendarEvent {
-            description: event.description.clone(),
-            url: event.url.clone(),
-            ..brief
-        };
-        assert_eq!(whole, **event);
-    }
-
-    #[test]
     fn busy_weeks_keep_every_answer() {
         let days = ["MO", "TU", "WE", "TH", "FR"];
         let mut events = vec![];
@@ -530,9 +505,253 @@ mod hostile {
                 "BEGIN:VEVENT\r\nUID:{year}\r\nDTSTART;TZID=Own:{year}0701T100000\r\nEND:VEVENT"
             ));
         }
-        let found = read_in_time(ics(&[&lines.join("\r\n")])).expect("too slow");
+        let (found, spent) = read_with(&ics(&[&lines.join("\r\n")]), &BERLIN, MAX_WORK);
         let start = 1_782_892_800_000.0;
-        assert_eq!(found.occurrences[0].start, When::Ms(start));
+        assert_eq!(found[0].start, When::Ms(start));
+        // Year by year it's hundreds of times as much
+        assert!(spent < 60_000_000, "{spent}");
+    }
+
+    /// Reads a calendar with `units` of work: its occurrences, and the work that took
+    fn read_with(text: &str, host: &dyn ZoneHost, units: u64) -> (Vec<CalendarOccurrence>, u64) {
+        let work = Rc::new(Work::new(units));
+        let found = parse_within(text, WIDE.0, WIDE.1, 5000, host, &work).unwrap();
+        (found.occurrences, units - work.left.get())
+    }
+
+    /// The zones of `BERLIN`, each question they're asked counted
+    struct Asked(Rc<Cell<u64>>);
+
+    struct Counting(Zone, Rc<Cell<u64>>);
+
+    impl crate::quickadd::Offsets for Counting {
+        fn offset_ms(&self, t: f64) -> f64 {
+            self.1.set(self.1.get() + 1);
+            self.0.offset_at(t)
+        }
+    }
+
+    impl ZoneHost for Asked {
+        fn named(&self, name: &str) -> Option<Zone> {
+            let zone = BERLIN.named(name)?;
+            Some(Zone::new(Counting(zone, Rc::clone(&self.0))))
+        }
+        fn local(&self) -> Zone {
+            Zone::new(Counting(BERLIN.local(), Rc::clone(&self.0)))
+        }
+    }
+
+    fn event(lines: &[&str]) -> String {
+        format!("BEGIN:VEVENT\r\n{}\r\nEND:VEVENT", lines.join("\r\n"))
+    }
+
+    #[test]
+    fn events_all_over_a_few_years_ask_for_few_offsets() {
+        // Every one in Berlin at a time of its own, over ten years
+        let events: Vec<String> = (0..40_000)
+            .map(|i| {
+                let (y, m, d) = civil_from_days(days_from_civil(2020, 1, 1) + i % 3_650);
+                let time = format!("{:02}{:02}{:02}", i % 24, i % 60, i / 3_650);
+                let start = format!("DTSTART;TZID=Europe/Berlin:{y}{m:02}{d:02}T{time}");
+                event(&[&format!("UID:{i}"), &start])
+            })
+            .collect();
+        let events: Vec<&str> = events.iter().map(String::as_str).collect();
+        let asked = Rc::new(Cell::new(0));
+        let work = Rc::new(Work::new(MAX_WORK));
+        let host = Asked(Rc::clone(&asked));
+        let to = WIDE.1;
+        let found = parse_within(&ics(&events), 0.0, to, 50_000, &host, &work).unwrap();
+        assert_eq!(found.occurrences.len(), 40_000);
+        // Two or so a day apart, and some twenty for each time the clocks change
+        assert!((1_000..3_000).contains(&asked.get()), "{}", asked.get());
+        assert!(work.left.get() > MAX_WORK / 2);
+        for o in found.occurrences.iter().step_by(37) {
+            let i: i64 = o.uid.parse().unwrap();
+            let (y, m, d) = civil_from_days(days_from_civil(2020, 1, 1) + i % 3_650);
+            let zone = tzdb::named("Europe/Berlin");
+            let start = zone_ms(&zone, y, m, d, i % 24, i % 60, i / 3_650);
+            assert_eq!(o.start, When::Ms(start), "{i}");
+        }
+    }
+
+    #[test]
+    fn one_file_asks_the_host_so_many_times_at_most() {
+        // Days over three hundred years, in more zones than there is work for
+        let mut events = vec![event(&[
+            "UID:first",
+            "DTSTART;TZID=Europe/Berlin:20260601T100000",
+        ])];
+        for zone in ["Asia/Tokyo", "America/New_York", "Europe/Paris"] {
+            let days = (0..110_000).step_by(2).map(|i| {
+                let (y, m, d) = civil_from_days(days_from_civil(1810, 1, 1) + i);
+                format!("{y}{m:02}{d:02}T100000")
+            });
+            let days = days.collect::<Vec<_>>().join(",");
+            let start = format!("DTSTART;TZID={zone}:20260601T100000");
+            events.push(event(&[
+                &format!("UID:{zone}"),
+                &start,
+                &format!("RDATE;TZID={zone}:{days}"),
+            ]));
+        }
+        // Known already, UTC, and a day that would need another question
+        for start in [
+            ";TZID=Europe/Berlin:20260601T120000",
+            ":20260601T130000Z",
+            ";TZID=Europe/Berlin:20270601T100000",
+        ] {
+            events.push(event(&["UID:last", &format!("DTSTART{start}")]));
+        }
+        let events: Vec<&str> = events.iter().map(String::as_str).collect();
+        let asked = Rc::new(Cell::new(0));
+        let host = Asked(Rc::clone(&asked));
+        let found = parse_calendar(&ics(&events), WIDE.0, WIDE.1, 50_000, &host).unwrap();
+        assert!((40_000..50_000).contains(&asked.get()), "{}", asked.get());
+        let last = found.occurrences.iter().filter(|o| o.uid == "last");
+        let last: Vec<&When> = last.map(|o| &o.start).collect();
+        let hours = |h: f64| When::Ms(1_780_308_000_000.0 + h * 3_600_000.0);
+        assert_eq!(last, [&hours(0.0), &hours(3.0)]);
+        let first = found.occurrences.iter().find(|o| o.uid == "first");
+        assert_eq!(first.unwrap().start, hours(-2.0));
+    }
+
+    #[test]
+    fn names_of_zones_count_as_work_and_are_asked_for_once() {
+        let named = |name: &str| {
+            let start = format!("DTSTART;TZID={name}:20260601T100000");
+            event(&[&format!("UID:{name}"), &start])
+        };
+        let (_, one) = read_with(&ics(&[&named("Europe/Berlin")]), &BERLIN, MAX_WORK);
+        let two = [named("Europe/Berlin"), named("x/EUROPE/berlin")];
+        let (found, same) = read_with(&ics(&[&two[0], &two[1]]), &BERLIN, MAX_WORK);
+        assert_eq!(found[0].start, found[1].start);
+        // Only `x/EUROPE/berlin` itself is new
+        assert_eq!(same, one + NAME_WORK);
+    }
+
+    #[test]
+    fn a_time_that_cant_be_worked_out_is_left_out() {
+        let zone = |id: &str| {
+            let lines = [
+                "BEGIN:VTIMEZONE",
+                &format!("TZID:{id}"),
+                "BEGIN:STANDARD",
+                "DTSTART:19700101T000000",
+                "TZOFFSETFROM:+0300",
+                "TZOFFSETTO:+0300",
+                "END:STANDARD",
+                "BEGIN:STANDARD",
+                "DTSTART:20250101T000000",
+                "RRULE:FREQ=YEARLY",
+                "TZOFFSETFROM:+0300",
+                "TZOFFSETTO:+0500",
+                "END:STANDARD",
+                "END:VTIMEZONE",
+            ];
+            lines.join("\r\n")
+        };
+        let at = |uid: &str, zone: &str, day: &str| {
+            let start = format!("DTSTART;TZID={zone}:{day}T100000");
+            event(&[&format!("UID:{uid}"), &start])
+        };
+        let rule = [
+            "UID:r",
+            "DTSTART:20200101T000000Z",
+            "RRULE:FREQ=MINUTELY;COUNT=1000",
+        ];
+        let text = ics(&[
+            &zone("One"),
+            &zone("Two"),
+            &at("before", "One", "20260601"),
+            &event(&rule),
+            &at("known", "One", "20260602"),
+            &at("later year", "One", "20280601"),
+            &at("other zone", "Two", "20260601"),
+            &at("unasked", "Asia/Tokyo", "20260601"),
+            &at("floating", "", "20260601"),
+        ]);
+        let all = [
+            "before",
+            "floating",
+            "known",
+            "later year",
+            "other zone",
+            "unasked",
+        ];
+        // However much work there is, an event has its one time or isn't there
+        let mut starts: BTreeMap<String, Vec<When>> = BTreeMap::new();
+        for units in (0..1_500_000).step_by(5_000) {
+            for o in read_with(&text, &BERLIN, units).0 {
+                if o.uid != "r" {
+                    starts.entry(o.uid.clone()).or_default().push(o.start);
+                }
+            }
+        }
+        assert!(starts.keys().eq(all.iter()));
+        for (uid, starts) in &starts {
+            assert!(starts.iter().all(|s| *s == starts[0]), "{uid}: {starts:?}");
+        }
+        assert!(starts["known"].len() > starts["other zone"].len());
+    }
+
+    #[test]
+    fn a_rule_that_began_long_ago_starts_at_the_window() {
+        let since = |year: &str| {
+            let start = format!("DTSTART:{year}0101T100000Z");
+            let text = ics(&[&event(&["UID:a", &start, "RRULE:FREQ=DAILY"])]);
+            let (found, spent) = read_with(&text, &BERLIN, MAX_WORK);
+            assert!(found.len() > 3_000, "{}", found.len());
+            spent
+        };
+        let (old, new) = (since("1800"), since("2019"));
+        assert!(old < new + new / 10, "{old} {new}");
+    }
+
+    #[test]
+    fn onsets_at_the_same_time_count_as_work() {
+        let onset = "BEGIN:STANDARD\r\nDTSTART:20260101T000000\r\nTZOFFSETFROM:+9900\r\n\
+                     TZOFFSETTO:-9900\r\nEND:STANDARD\r\n";
+        let zone = format!(
+            "BEGIN:VTIMEZONE\r\nTZID:Own\r\n{}END:VTIMEZONE",
+            onset.repeat(1_000)
+        );
+        let root = parse_text(&ics(&[&zone])).unwrap().unwrap();
+        let zone = VTimezone::new(root.comps_named("vtimezone").next().unwrap().clone());
+        let work = Work::new(MAX_WORK);
+        // Between the time they happen and the one they show
+        let at = days_from_civil(2026, 1, 1) * 86_400 - 150 * 3_600;
+        zone.offset(at, 2026, &work).unwrap();
+        let before = work.left.get();
+        zone.offset(at, 2026, &work).unwrap();
+        let spent = before - work.left.get();
+        assert!(spent >= 900 * 3, "{spent}");
+    }
+
+    #[test]
+    fn what_comes_after_a_full_result_isnt_kept() {
+        let root = parse_text(&ics(&[&minutely("a", &[])])).unwrap().unwrap();
+        let zones = Zones::new(&root, &BERLIN, Rc::new(Work::new(MAX_WORK)));
+        let vevent = root.comps_named("vevent").next().unwrap();
+        let mut event = raw_event(vevent).unwrap().unwrap();
+        event.repeats = true;
+        let mut kept = Kept {
+            max: 1_000,
+            found: Vec::new(),
+            used: BTreeMap::new(),
+            full: false,
+        };
+        for i in 0..10_000 {
+            let at = Instance {
+                date: (2026, 6, 1),
+                start_ms: f64::from(i),
+            };
+            let o = event.found(0.0, &at, format!("a/{i}"), &zones).unwrap();
+            kept.push(o, true);
+            // Once it was cut to a thousand, it stays there
+            let most = if i < 1_999 { 2_000 } else { 1_000 };
+            assert!(kept.found.len() <= most && kept.used.len() <= most);
+        }
     }
 
     #[test]
@@ -546,7 +765,7 @@ mod hostile {
     fn many_repeats_keep_the_first_occurrences_only() {
         let zones_of = ics(&[]);
         let root = parse_text(&zones_of).unwrap().unwrap();
-        let zones = Zones::new(&root, &BERLIN);
+        let zones = Zones::new(&root, &BERLIN, Rc::new(Work::new(MAX_WORK)));
         let calendar = ics(&[&minutely("a", &[])]);
         let root = parse_text(&calendar).unwrap().unwrap();
         let mut event = raw_event(root.comps_named("vevent").next().unwrap())
@@ -581,8 +800,7 @@ mod hostile {
     fn the_repeats_of_a_file_share_its_work() {
         let calendar = ics(&[&minutely("a", &[])]);
         let root = parse_text(&calendar).unwrap().unwrap();
-        let mut zones = Zones::new(&root, &BERLIN);
-        zones.work = Work(Cell::new(200 * OCCURRENCE_WORK));
+        let zones = Zones::new(&root, &BERLIN, Rc::new(Work::new(200 * OCCURRENCE_WORK)));
         let event = raw_event(root.comps_named("vevent").next().unwrap())
             .unwrap()
             .unwrap();
