@@ -134,6 +134,7 @@ pub(super) async fn confirm(
         &mut db,
         &state.data_key,
         user_id,
+        caller.session.id,
         &body.code,
         two_step::now_ms(),
     )
@@ -153,7 +154,8 @@ pub(super) async fn backup_codes(
     caller: Caller,
 ) -> Result<Json<Value>, ApiError> {
     let mut db = state.pool.get().await?;
-    match two_step::renew_backup_codes(&mut db, &state.data_key, caller.session.user.id).await? {
+    let (user, session) = (caller.session.user.id, caller.session.id);
+    match two_step::renew_backup_codes(&mut db, &state.data_key, user, session).await? {
         Some(codes) => Ok(Json(json!({ "codes": codes }))),
         None => Err(ApiError::refused(StatusCode::CONFLICT, "not_on")),
     }

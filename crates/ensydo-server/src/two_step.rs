@@ -285,6 +285,7 @@ pub async fn confirm_setup(
     client: &mut deadpool_postgres::Client,
     key: &DataKey,
     user_id: Uuid,
+    session: Uuid,
     code: &str,
     now: i64,
 ) -> Result<Option<Vec<String>>, ApiError> {
@@ -306,6 +307,7 @@ pub async fn confirm_setup(
         return Ok(None);
     };
     let tx = tokio_postgres::Client::transaction(&mut *client).await?;
+    crate::logins::hold_session(&tx, user_id, session).await?;
     let rows = tx
         .query(
             "update totp_factors set confirmed_at = now(), last_step = $2
@@ -330,11 +332,13 @@ pub async fn renew_backup_codes(
     client: &mut deadpool_postgres::Client,
     key: &DataKey,
     user_id: Uuid,
+    session: Uuid,
 ) -> Result<Option<Vec<String>>, ApiError> {
-    if !is_on(&***client, user_id).await? {
+    let tx = tokio_postgres::Client::transaction(&mut *client).await?;
+    crate::logins::hold_session(&tx, user_id, session).await?;
+    if !is_on(&tx, user_id).await? {
         return Ok(None);
     }
-    let tx = tokio_postgres::Client::transaction(&mut *client).await?;
     let codes = store_backup_codes(&tx, key, user_id).await?;
     tx.commit().await?;
     Ok(Some(codes))
