@@ -167,6 +167,46 @@ class ListDragComposeTest : NotesComposeTest() {
         parts = listOf(ListPart("none", null, (0 until n).map { PartRow(com.ensydo.nativeapp.TaskRow("r$it", "Row $it", false, "work"), 0) }, n)),
     )
 
+    /** Completed, offered while a task is dragged, closes its room after the drop: at the list's end nothing jumps down by it (1SXsBHPp). */
+    // @feature:tasks.move
+    @Test
+    fun aDropAtTheEndOfAListDoesNotJump() {
+        shown = long(40)
+        show()
+        rule.waitForIdle()
+        rule.runOnUiThread { state.dispatchRawDelta(10_000f) }
+        rule.waitForIdle()
+        rule.onNodeWithTag("task-r32").performTouchInput {
+            down(Offset(300f, 20f))
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 50)
+            moveBy(Offset(0f, 40f))
+            moveBy(Offset(0f, 40f))
+        }
+        rule.waitForIdle()
+        rule.runOnUiThread { state.dispatchRawDelta(10_000f) }
+        rule.waitForIdle()
+        rule.onNodeWithTag("complete-drop").assertExists()
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("task-r32").performTouchInput { up() }
+        val slot = drops.single().second
+        val path = mutableListOf(place("task-r30"))
+        repeat(60) { at ->
+            if (at == 4) {
+                val all = long(40).parts.single()
+                val row = all.rows[32]
+                val rest = all.rows - row
+                val to = if (slot.end) rest.size else rest.indexOfFirst { it.task.id == slot.before }
+                shown = long(40).copy(parts = listOf(all.copy(rows = rest.take(to) + row + rest.drop(to))))
+            }
+            frame()
+            path += place("task-r30")
+        }
+        rule.onNodeWithTag("complete-drop").assertDoesNotExist()
+        val way = path.last() - path.first()
+        assertTrue("the room closed: $path", way > 20f)
+        assertTrue("in steps: $path", path.zipWithNext { x, y -> y - x }.max() < way / 2)
+    }
+
     /** A frame, and what the main thread has queued (the paused clock doesn't run it). */
     private fun frame() {
         rule.mainClock.advanceTimeByFrame()
