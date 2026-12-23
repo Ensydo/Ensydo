@@ -170,6 +170,8 @@ data class ListModel(
     val notify: String? = null,
     /** Someone else's, shared with the user (the core's `member`): no Archive or Delete. */
     val member: Boolean = false,
+    /** A tour's first list (the core's `tour`): its banner ends the tour. */
+    val tour: Boolean = false,
     /** A notebook on this device (the core's `notebook`, from the look): + makes a note at once, its notes show their first lines. */
     // @feature:notes.notebook
     val notebook: Boolean = false,
@@ -201,6 +203,7 @@ data class ListModel(
                 moveTargets = moveTargetsOf(json),
                 notify = if (json.isNull("notify")) null else json.optString("notify").ifEmpty { null },
                 member = json.optBoolean("member"),
+                tour = json.optBoolean("tour"),
                 notebook = json.optBoolean("notebook"),
                 board = json.optString("layout") == "board",
                 routines = ListRoutine.parseAll(json.optJSONArray("routines")),
@@ -270,6 +273,7 @@ data class ListModel(
                 moveTargets = moveTargetsOf(json),
                 notify = if (json.isNull("notify")) null else json.optString("notify").ifEmpty { null },
                 member = json.optBoolean("member"),
+                tour = json.optBoolean("tour"),
                 notebook = json.optBoolean("notebook"),
                 board = json.optString("layout") == "board",
                 routines = ListRoutine.parseAll(json.optJSONArray("routines")),

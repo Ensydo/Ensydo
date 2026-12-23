@@ -114,6 +114,8 @@ fun undoText(t: UndoToast): String? {
         "usageClosed" -> stringResource(R.string.usage_offer_closed)
         // @feature:areas.page
         "dragDisabled" -> stringResource(R.string.drag_disabled, stringResource(R.string.drag_reason_sublist, t.name.ifEmpty { stringResource(R.string.untitled) }))
+        // @feature:onboarding.tour
+        "tourEnded" -> stringResource(R.string.toast_showcase_removed)
         // @feature:views.saved-filters
         "filterDeleted" -> stringResource(R.string.toast_filter_deleted, t.name.ifEmpty { stringResource(R.string.untitled) })
         "listTrashed" -> stringResource(
