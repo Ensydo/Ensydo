@@ -1059,11 +1059,15 @@ fn google_tasks() -> String {
 #[test]
 fn a_google_takeout_reads_its_first_tasks_export_and_imports_lists_subtasks_and_dates() {
     let mut w = World::new("u1", NOON, &here(), &json!("unset"), Some(&start()));
-    // The zip's JSON entries, each named by the zip: an archive index first.
+    // The zip's JSON entries, each named `<zip>/<entry>`: an archive index first. The ones
+    // that aren't Tasks are skipped without an error.
     let files = vec![
-        file("takeout.zip", r#"{"title":"not tasks"}"#),
-        file("takeout.zip", "{broken"),
-        file("takeout.zip", &google_tasks()),
+        file(
+            "takeout.zip/Takeout/archive_browser.json",
+            r#"{"title":"not tasks"}"#,
+        ),
+        file("takeout.zip/Takeout/Fit/broken.json", "{broken"),
+        file("takeout.zip/Takeout/Tasks/Tasks.json", &google_tasks()),
     ];
     let p = w.core.import_file(FileInput {
         source: Source::Google,
@@ -1073,16 +1077,19 @@ fn a_google_takeout_reads_its_first_tasks_export_and_imports_lists_subtasks_and_
     assert_eq!(p.errors, []);
     let names: Vec<_> = p.lists.iter().map(|l| (l.name.as_str(), l.tasks)).collect();
     assert_eq!(names, [("My Tasks", 4), ("Shopping", 0)]);
-    // Nothing in it that's a Tasks export: one error, naming the zip.
+    // Nothing in it that's a Tasks export: one error for the whole pick, naming its first file.
     let none = w.core.import_file(FileInput {
         source: Source::Google,
-        files: vec![file("takeout.zip", "{}"), file("takeout.zip", "[]")],
+        files: vec![
+            file("takeout.zip/Takeout/a.json", "{}"),
+            file("takeout.zip/Takeout/b.json", "[]"),
+        ],
         now: NOON,
     });
     assert_eq!(
         none.errors,
         [FileProblem {
-            file: "takeout.zip".into(),
+            file: "takeout.zip/Takeout/a.json".into(),
             error: FileError::NotIt
         }]
     );
@@ -1122,4 +1129,95 @@ fn a_google_takeout_reads_its_first_tasks_export_and_imports_lists_subtasks_and_
         flights["body"],
         "[Your trip](https://mail.google.com/mail/#all/18f0c)"
     );
+}
+
+/// vtodo.test.ts's fixtures: Nextcloud Tasks (named by X-WR-CALNAME) and Thunderbird (by the file).
+const NEXTCLOUD: &str = include_str!("../../../apps/web/src/lib/test-fixtures/nextcloud-tasks.ics");
+const THUNDERBIRD: &str = include_str!("../../../apps/web/src/lib/test-fixtures/thunderbird.ics");
+
+#[test]
+fn icalendar_files_are_a_list_each_with_dates_reminders_repeats_and_subtasks() {
+    let mut w = World::new("u1", NOON, &here(), &json!("unset"), Some(&start()));
+    let files = vec![
+        file("personal.ics", NEXTCLOUD),
+        file("notes.txt", "Title,List Name\nfoo,bar"),
+        file(
+            "events.ics",
+            "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:e\r\nEND:VEVENT\r\nEND:VCALENDAR",
+        ),
+        file("Aufgaben.ics", THUNDERBIRD),
+    ];
+    let p = w.core.import_file(FileInput {
+        source: Source::Ics,
+        files: files.clone(),
+        now: NOON,
+    });
+    assert_eq!(
+        p.errors,
+        [
+            FileProblem {
+                file: "notes.txt".into(),
+                error: FileError::NotIt
+            },
+            FileProblem {
+                file: "events.ics".into(),
+                error: FileError::NoTasks
+            },
+        ]
+    );
+    let names: Vec<_> = p.lists.iter().map(|l| (l.name.as_str(), l.tasks)).collect();
+    assert_eq!(names, [("Haushalt", 5), ("Aufgaben", 2)]);
+
+    let notes = w.import(ImportEvent::File {
+        now: NOON,
+        source: Source::Ics,
+        files,
+        choices: Vec::new(),
+        merge: Vec::new(),
+        personal_name: "Personal".into(),
+    });
+    assert_eq!(made(&notes), (2, 7));
+    let haushalt = w.list("Haushalt");
+    assert_eq!(
+        w.tasks(&haushalt),
+        [
+            ("Müll rausbringen".to_owned(), false),
+            ("Steuererklärung abgeben".to_owned(), false),
+            ("Belege sortieren".to_owned(), true),
+            ("Elternabend".to_owned(), false),
+            ("Alte Fahrradreifen entsorgen".to_owned(), true),
+        ]
+    );
+    assert_eq!(w.tasks(&w.list("Aufgaben")).len(), 2);
+    let (tax, f) = w.task("Steuererklärung abgeben");
+    assert_eq!(f["start"], json!({ "date": "2026-11-10", "time": "09:00" }));
+    assert_eq!(
+        f["deadline"],
+        json!({ "date": "2026-11-15", "time": "18:00" })
+    );
+    assert_eq!(f["reminders"], json!([-30]));
+    assert_eq!(f["deadlineReminders"], json!([-1440]));
+    assert_eq!(f["priority"], 3);
+    assert_eq!(f["tags"], json!(["Finanzen", "Papierkram"]));
+    let sub = w.task("Belege sortieren").1;
+    assert_eq!(sub["parent"], json!(tax));
+    assert_eq!(sub["completedAt"], "2026-10-27T16:30:00.000Z");
+    let trash = w.task("Müll rausbringen").1;
+    assert_eq!(
+        trash["start"],
+        json!({ "date": "2026-11-04", "time": null })
+    );
+    assert_eq!(trash["repeat"]["freq"], "weekly");
+    assert_eq!(trash["repeat"]["days"], json!([3]));
+    let meeting = w.task("Elternabend").1;
+    // COUNT and UNTIL are stored as the repeat's end.
+    assert_eq!(meeting["repeat"]["freq"], "monthly");
+    assert_eq!(meeting["repeatEnd"], json!({ "left": 6 }));
+    assert_eq!(
+        meeting["body"],
+        "Repeats: RRULE:FREQ=MONTHLY;COUNT=6;BYDAY=2TH"
+    );
+    let oil = w.task("Ölwechsel").1;
+    assert_eq!(oil["repeat"]["freq"], "yearly");
+    assert_eq!(oil["repeatEnd"], json!({ "until": "2030-01-15" }));
 }
