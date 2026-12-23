@@ -12,8 +12,13 @@ class UnifiedPushService : PushService() {
         Wake.upEndpoint(this, endpoint.url, endpoint.pubKeySet?.pubKey, endpoint.pubKeySet?.auth)
     }
 
-    /** The content is always the same wake ({"t":"wake"}): nothing in it to read, the background sync starts. */
+    /**
+     * The content is always the same wake ({"t":"wake"}): nothing in it to read, the background
+     * sync starts. Only one the connector could decrypt with this registration's keys: the
+     * server's (anything else on the endpoint isn't from it).
+     */
     override fun onMessage(message: PushMessage, instance: String) {
+        if (!message.decrypted) return
         Wake.received(this, "unifiedpush", null)
     }
 

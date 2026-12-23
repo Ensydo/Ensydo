@@ -36,6 +36,7 @@ class WakeTest {
     private var serverTransport: String? = null
     private var serverHasWake = true
     private var reachable = true
+    private var vapid = "BVapid"
 
     /** What the fake connector was asked. */
     private val connector = mutableListOf<String>()
@@ -49,7 +50,7 @@ class WakeTest {
         override fun info(): Wake.Info? {
             if (!reachable) throw java.io.IOException("offline")
             server += "info"
-            return if (serverHasWake) Wake.Info("BVapid", null, serverTransport) else null
+            return if (serverHasWake) Wake.Info(vapid, null, serverTransport) else null
         }
 
         override fun put(subscription: JSONObject) {
@@ -166,14 +167,35 @@ class WakeTest {
     }
 
     @Test
-    fun aSubscriptionTheServerLostIsSentAgain() {
+    fun aSubscriptionTheServerDroppedIsRegisteredAnewNotSentAgain() {
         sync()
         endpoint("https://push.example/up/1")
         sync()
-        // A 404 or 410 from the push service: the server dropped it.
+        connector.clear()
+        server.clear()
+        // A 404 or 410 from the push service: the server dropped it. The same endpoint would
+        // only be dropped again: the distributor is asked for a new one.
         serverTransport = null
         sync()
-        assertEquals(listOf("info", "info", "put https://push.example/up/1 p256", "info", "put https://push.example/up/1 p256"), server)
+        assertEquals(listOf("unregister", "save $ntfy", "register BVapid"), connector)
+        assertEquals(listOf("info"), server)
+        endpoint("https://push.example/up/2", key = "p256b")
+        sync()
+        assertEquals("put https://push.example/up/2 p256b", server.last())
+    }
+
+    @Test
+    fun anotherServersKeyDoesntGetTheOldEndpoint() {
+        sync()
+        endpoint("https://push.example/up/1")
+        sync()
+        server.clear()
+        vapid = "BOther"
+        sync()
+        // Asked again for the new key; nothing sent until its endpoint comes.
+        assertEquals("register BOther", connector.last())
+        assertEquals(listOf("info"), server)
+        assertFalse(state()!!.ready)
     }
 
     @Test
@@ -205,9 +227,9 @@ class WakeTest {
         // Saved and asked once: the sync after the pick doesn't ask again while the answer comes.
         assertEquals(listOf("save $sunup", "register BVapid"), connector)
         assertEquals("Sunup", state()!!.distributor!!.name)
-        // A distributor taken away: the choice gives nothing until another is picked.
+        // A distributor taken away: Automatic's, as Settings shows it (the only one left).
         installed = listOf(ntfy)
-        assertNull(state()!!.transport)
+        assertEquals(ntfy, state()!!.distributor!!.id)
     }
 
     @Test
@@ -242,16 +264,67 @@ class WakeTest {
     }
 
     @Test
-    fun loggingOutUnsubscribesAndTheNextAccountSendsAgain() {
+    fun loggingOutUnsubscribesAndTheNextAccountRegistersAnew() {
         sync()
         endpoint("https://push.example/up/1")
         sync()
         offMain { Wake.unsubscribe(c, account) }
         assertEquals("delete", server.last())
-        // The registration stays: the next account sends the same endpoint at once.
+        offMain { Wake.loggedOut(c) }
+        // The registration goes: the old endpoint wakes nothing any more.
+        assertEquals("unregister", connector.last())
         val next = account.copy(userId = "u2", token = "token2")
+        Wake.session = { next }
         offMain { Wake.sync(c, next) }
-        assertEquals("put https://push.example/up/1 p256", server.last())
+        assertEquals(listOf("save $ntfy", "register BVapid"), connector.takeLast(2))
+        endpoint("https://push.example/up/2", key = "p256b")
+        offMain { Wake.sync(c, next) }
+        assertEquals("put https://push.example/up/2 p256b", server.last())
+    }
+
+    @Test
+    fun loggingOutOfflineStillEndsTheOldAccountsWakes() {
+        sync()
+        endpoint("https://push.example/up/1")
+        sync()
+        reachable = false
+        offMain { Wake.unsubscribe(c, account) }
+        offMain { Wake.loggedOut(c) }
+        // The server kept the subscription, but its endpoint is gone: 404/410, and it drops it.
+        assertEquals("unregister", connector.last())
+    }
+
+    @Test
+    fun unsubscribingWithNothingSentAsksNothing() {
+        sync()
+        server.clear()
+        offMain { Wake.unsubscribe(c, account) }
+        assertTrue(server.isEmpty())
+    }
+
+    @Test
+    fun aWakeWhileTheAppIsOnScreenStartsNoRun() {
+        com.ensydo.nativeapp.reminders.ReminderActions.live = object : com.ensydo.nativeapp.reminders.ReminderActions.Live {
+            override fun reminder(event: JSONObject) = Unit
+
+            override fun shown() = true
+        }
+        try {
+            Wake.received(c, "unifiedpush", null)
+            assertEquals(0, soon)
+            assertEquals("unifiedpush", state()!!.lastWake!!.transport)
+        } finally {
+            com.ensydo.nativeapp.reminders.ReminderActions.live = null
+        }
+    }
+
+    @Test
+    fun onlyAMessageDecryptedWithThisRegistrationsKeysIsAWake() {
+        val service = org.robolectric.Robolectric.buildService(UnifiedPushService::class.java).create().get()
+        service.onMessage(org.unifiedpush.android.connector.data.PushMessage("{}".toByteArray(), false), "default")
+        assertEquals(0, soon)
+        service.onMessage(org.unifiedpush.android.connector.data.PushMessage("{\"t\":\"wake\"}".toByteArray(), true), "default")
+        assertEquals(1, soon)
     }
 
     @Test

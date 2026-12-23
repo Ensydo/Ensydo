@@ -10,6 +10,7 @@ import com.ensydo.nativeapp.core.Http
 import com.ensydo.nativeapp.core.OffMain
 import com.ensydo.nativeapp.core.Session
 import com.ensydo.nativeapp.reminders.BackgroundSync
+import com.ensydo.nativeapp.reminders.ReminderActions
 import com.ensydo.nativeapp.ui.DevStore
 import com.ensydo.nativeapp.ui.DevSwitches
 import org.json.JSONObject
@@ -137,9 +138,24 @@ object Wake {
         val all = distributors(c)
         return when (val ch = choice(c)) {
             "off", "fcm" -> null
-            "auto" -> all.singleOrNull() ?: runCatching { up.saved(c) }.getOrNull()?.takeIf { it in all }
-            else -> ch.takeIf { it in all }
+            "auto" -> auto(c, all)
+            // A distributor picked once and since removed: Automatic's, as Settings shows it.
+            else -> ch.takeIf { it in all } ?: auto(c, all)
         }
+    }
+
+    /** Automatic: the only distributor installed, else the one saved. */
+    private fun auto(c: Context, all: List<String>) = all.singleOrNull() ?: runCatching { up.saved(c) }.getOrNull()?.takeIf { it in all }
+
+    /**
+     * Lets the distributor's registration go, so the next one gets a new endpoint and the old one
+     * answers the server 404/410 (which drops it). Off the main thread.
+     */
+    private fun anew(c: Context) {
+        if (runCatching { up.saved(c) }.getOrNull() != null) {
+            runCatching { up.unregister(c) }.onFailure { Log.w(TAG, "UnifiedPush unregister: ${it::class.simpleName}") }
+        }
+        prefs(c).edit().remove(UP_ENDPOINT).remove(UP_P256DH).remove(UP_AUTH).remove(UP_ERROR).remove(UP_VAPID).remove(UP_TRIED).commit()
     }
 
     /**
@@ -226,12 +242,21 @@ object Wake {
             val a = api(s)
             // A server from before instant sync: the 15-minute background sync only.
             val info = a.info() ?: return true
-            prefs(c).edit().putString(VAPID, info.vapidKey).commit()
-            register(c, s, now)
+            val p = prefs(c)
+            // Another server's key: the endpoint the distributor gave for the old one isn't sent to it.
+            val keyChanged = p.getString(VAPID, null) != info.vapidKey
+            p.edit().putString(VAPID, info.vapidKey).apply { if (keyChanged) remove(UP_ENDPOINT).remove(UP_P256DH).remove(UP_AUTH) }.commit()
+            // Sent, and the server has none: a push service called it gone (404/410). Sending the
+            // same endpoint again would only be dropped again: the distributor gives a new one.
+            val dropped = on(c) && p.getString(SENT, null) != null && info.transport == null
+            if (dropped) {
+                anew(c)
+                p.edit().remove(SENT).commit()
+            }
+            register(c, s, now || dropped)
             val st = state(c, s)
             val sub = st?.subscription()
             val want = sub?.toString()
-            val p = prefs(c)
             // Unchanged, and the server still has it (it drops one a push service calls gone).
             if (want == p.getString(SENT, null) && sub?.optString("transport") == info.transport) return true
             // Registering, not done yet: what the server has stays until the endpoint is known.
@@ -288,30 +313,41 @@ object Wake {
     }
 
     /**
-     * A wake arrived: noted for Settings and the background sync started. Nothing else on the
-     * receiver's thread (the preference is written in the background, the work only enqueued).
+     * A wake arrived: noted for Settings and the background sync started, unless the app is on
+     * screen: its event stream brings the change (as the Capacitor app's run does nothing then).
+     * Nothing else on the receiver's thread (the preference is written in the background, the
+     * work only enqueued).
      */
     fun received(c: Context, transport: String, urgency: String?) {
         val w = JSONObject().put("at", System.currentTimeMillis()).put("transport", transport)
         if (urgency != null) w.put("urgency", urgency)
         prefs(c).edit().putString(LAST_WAKE, w.toString()).apply()
+        if (ReminderActions.live?.shown() == true) return
         soon(c)
     }
 
     /**
-     * Logging out: the server's subscription for [s] is taken away while the session still
-     * holds (the server drops it with the session too, so a failure here costs nothing). The
-     * distributor's registration stays for the next account. Off the main thread.
+     * Logging out: the server's subscription for [s], if one was sent, is taken away while the
+     * session still holds (the server drops it with the session too, so a failure here costs
+     * nothing: [loggedOut] follows). Off the main thread.
      */
+    @Synchronized
     fun unsubscribe(c: Context, s: Session) {
         OffMain.check("Wake.unsubscribe")
-        if (s.local) return
+        if (s.local || prefs(c).getString(SENT, null) == null) return
         runCatching { api(s).delete() }.onFailure { Log.w(TAG, "wake unsubscribe: ${it::class.simpleName}") }
-        loggedOut(c)
+        prefs(c).edit().remove(SENT).commit()
     }
 
-    /** Signed out: nothing was sent for the next session yet. */
+    /**
+     * Signed out: the distributor's registration goes too, so the old account's subscription,
+     * if the server kept it (logged out offline), wakes nothing: its endpoint answers 404/410 and
+     * the server drops it. The next account registers anew. Off the main thread.
+     */
+    @Synchronized
     fun loggedOut(c: Context) {
+        OffMain.check("Wake.loggedOut")
+        anew(c)
         prefs(c).edit().remove(SENT).remove(LAST_WAKE).remove(VAPID).commit()
     }
 
