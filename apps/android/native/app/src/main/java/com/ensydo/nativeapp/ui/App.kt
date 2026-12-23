@@ -110,6 +110,7 @@ import com.ensydo.nativeapp.screens.routines.RoutineEditing
 import com.ensydo.nativeapp.screens.filters.FilterEditorSheet
 import com.ensydo.nativeapp.screens.routines.RoutineEditorSheet
 import com.ensydo.nativeapp.screens.share.ListShareHost
+import com.ensydo.nativeapp.screens.share.rememberShareConfirm
 import com.ensydo.nativeapp.screens.share.SyncNeededHost
 import com.ensydo.nativeapp.screens.share.PeopleDone
 import androidx.lifecycle.ViewModelStore
@@ -1109,10 +1110,10 @@ private fun Screens(vm: AppViewModel, state: UiState) {
 
         // Share… (the list's ⋮): inviting people to it.
         val sharing = ui.listShown.takeIf { ui.sheet == SheetKind.ShareList }
-        ListShareHost(sharing?.id, sharing?.name.orEmpty(), vm.screens, state.session?.server, onPeople = { if (it == PeopleDone.Left) vm.leftList() else vm.sync() }) { ui.sheet = null }
+        ListShareHost(sharing?.id, sharing?.name.orEmpty(), vm.screens, state.session?.server, confirm = rememberShareConfirm(vm, state), onPeople = { if (it == PeopleDone.Left) vm.leftList() else vm.sync() }) { ui.sheet = null }
         // An area's Share… (its ⋯ in Browse): its lists go along.
         val areaShared = areaMenus.sharing
-        ListShareHost(areaShared?.id, areaShared?.name.orEmpty(), vm.screens, state.session?.server, area = true, onPeople = { if (it == PeopleDone.Left) vm.leftList() else vm.sync() }) { areaMenus.sharing = null }
+        ListShareHost(areaShared?.id, areaShared?.name.orEmpty(), vm.screens, state.session?.server, area = true, confirm = rememberShareConfirm(vm, state), onPeople = { if (it == PeopleDone.Left) vm.leftList() else vm.sync() }) { areaMenus.sharing = null }
         // A Share in a local profile: sharing needs sync, and Start syncing.
         SyncNeededHost(ui.syncNeeded, vm.canStartSyncing, onStart = { vm.startSyncing("share") }) { ui.syncNeeded = null }
 

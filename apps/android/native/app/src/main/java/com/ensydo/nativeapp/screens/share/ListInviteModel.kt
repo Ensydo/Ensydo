@@ -4,9 +4,27 @@ import androidx.compose.runtime.Immutable
 import org.json.JSONException
 import org.json.JSONObject
 
-/** A contact of this user's (the core's sharing `ContactInfo`): whom they shared with or were invited by. */
+/**
+ * A contact of this user's (the core's sharing `ContactInfo`): whom they shared with or were
+ * invited by; [name] is the core's (`app.nameOf`: their profile's name, else their address's).
+ */
 @Immutable
-data class Contact(val userId: String, val email: String)
+data class Contact(val userId: String, val email: String, val name: String = email)
+
+/** How the server invites someone without an account (the core's `InviteMode`, ShareInviteNew.svelte's `mode`). */
+enum class InviteMode {
+    /** A link to sign up goes to them. */
+    Email,
+
+    /** Invite-only: its admin is asked to invite them. */
+    Admin,
+
+    /** It can't send email: its address is passed on. */
+    NoMail,
+
+    /** Not said (an older server): it can't hold an invitation. */
+    Unknown,
+}
 
 /** How an invitation went out: to an account ([Account]), by email ([Email]), or as a request to the server's admins ([Admin]). */
 enum class SentVia { Account, Email, Admin }
@@ -30,7 +48,8 @@ data class SharingDone(val call: String, val list: String?, val email: String?, 
     sealed interface Outcome {
         data object Invited : Outcome
 
-        data class NoAccount(val email: String) : Outcome
+        /** Nobody here has [email]: the server finds people by email ([discovery]) and [invites] them as it said for this address. */
+        data class NoAccount(val email: String, val discovery: Boolean = true, val invites: InviteMode = InviteMode.Unknown) : Outcome
 
         data class KeyChanged(val fingerprint: String) : Outcome
 
@@ -38,7 +57,8 @@ data class SharingDone(val call: String, val list: String?, val email: String?, 
 
         data object NoMail : Outcome
 
-        data class Contacts(val contacts: List<Contact>) : Outcome
+        /** This user's [contacts]; whether the server finds people by email ([discovery]) and how it [invites] someone new. */
+        data class Contacts(val contacts: List<Contact>, val discovery: Boolean = true, val invites: InviteMode = InviteMode.Unknown) : Outcome
 
         data class Failed(val code: String, val status: Int?) : Outcome
 
@@ -63,7 +83,7 @@ data class SharingDone(val call: String, val list: String?, val email: String?, 
 
         private fun outcome(r: JSONObject): Outcome = when (r.optString("outcome")) {
             "invited" -> Outcome.Invited
-            "noAccount" -> Outcome.NoAccount(r.getString("email"))
+            "noAccount" -> Outcome.NoAccount(r.getString("email"), r.optBoolean("discovery", true), mode(r.optString("invites")))
             "keyChanged" -> Outcome.KeyChanged(r.getString("fingerprint"))
             "invitedByEmail" -> Outcome.InvitedByEmail(str(r, "via"))
             "noMail" -> Outcome.NoMail
@@ -73,12 +93,24 @@ data class SharingDone(val call: String, val list: String?, val email: String?, 
                     if (all == null) {
                         emptyList()
                     } else {
-                        List(all.length()) { all.getJSONObject(it) }.map { Contact(it.getString("userId"), it.getString("email")) }
+                        List(all.length()) { all.getJSONObject(it) }.map {
+                            val email = it.getString("email")
+                            Contact(it.getString("userId"), email, it.optString("name").ifEmpty { email })
+                        }
                     },
+                    discovery = r.optBoolean("discovery", true),
+                    invites = mode(r.optString("invites")),
                 )
             }
             "failed" -> Outcome.Failed(r.optString("code"), if (r.has("status") && !r.isNull("status")) r.getInt("status") else null)
             else -> Outcome.Other
+        }
+
+        private fun mode(m: String): InviteMode = when (m) {
+            "email" -> InviteMode.Email
+            "admin" -> InviteMode.Admin
+            "noMail" -> InviteMode.NoMail
+            else -> InviteMode.Unknown
         }
 
         private fun str(o: JSONObject, key: String): String? = if (o.has(key) && !o.isNull(key)) o.getString(key) else null
@@ -116,7 +148,8 @@ data class ListPeople(val canInvite: Boolean = true, val ids: Set<String> = empt
  * What the invite sheet shows: [busy] while an invitation to [inFlight] is on its way (Add waits);
  * the [ask] about it (a changed key, no account); [noMail] the address the server can't email;
  * [sent] what went out from here, in order; [error] why the last one didn't; [contacts] and the
- * [suggestions] for what's typed; the list's [people].
+ * [suggestions] for what's typed; the list's [people]; whether the server finds people by email
+ * ([discovery]) and how it [invites] someone without an account (the core's, once asked).
  */
 @Immutable
 data class ListInviteState(
@@ -129,8 +162,16 @@ data class ListInviteState(
     val typed: String = "",
     val suggestions: List<Contact> = emptyList(),
     val people: ListPeople = ListPeople(),
+    val discovery: Boolean = true,
+    val invites: InviteMode = InviteMode.Unknown,
 ) {
     val busy: Boolean get() = inFlight != null
+
+    /** The server refused an invitation until this account's email is confirmed (ShareDialog's `mustConfirm`). */
+    val mustConfirm: Boolean get() = error == InviteError.Unconfirmed
+
+    /** The email is confirmed now: what it refused can be sent again. */
+    fun confirmed(): ListInviteState = if (mustConfirm) copy(error = null) else this
 
     /** An invitation to [address] starts: what the last one left goes. */
     fun adding(address: String): ListInviteState = copy(inFlight = address, ask = null, noMail = null, error = null).fresh()
@@ -154,7 +195,7 @@ data class ListInviteState(
     fun after(done: SharingDone, list: String): Pair<ListInviteState, Sent?> {
         val o = done.outcome
         if (o is SharingDone.Outcome.Contacts) {
-            return copy(contacts = o.contacts).fresh() to null
+            return copy(contacts = o.contacts, discovery = o.discovery, invites = o.invites).fresh() to null
         }
         val address = inFlight
         val ours = (done.call == "invite" || done.call == "inviteByEmail") && done.list == list &&
@@ -163,7 +204,15 @@ data class ListInviteState(
         return when (o) {
             SharingDone.Outcome.Invited -> went(Sent(address, SentVia.Account))
             is SharingDone.Outcome.InvitedByEmail -> went(Sent(address, if (o.via == "admin") SentVia.Admin else SentVia.Email))
-            is SharingDone.Outcome.NoAccount -> copy(ask = InviteAsk.NoAccount(o.email)) to null
+            // As the server said for this address; one that can't email: its address to pass on,
+            // nothing to ask (ShareInviteNew.svelte).
+            is SharingDone.Outcome.NoAccount -> with(copy(discovery = o.discovery, invites = o.invites)) {
+                if (o.invites == InviteMode.NoMail) {
+                    copy(inFlight = null, noMail = o.email).fresh() to null
+                } else {
+                    copy(ask = InviteAsk.NoAccount(o.email, o.invites, o.discovery)) to null
+                }
+            }
             is SharingDone.Outcome.KeyChanged -> copy(ask = InviteAsk.KeyChanged(address, o.fingerprint)) to null
             SharingDone.Outcome.NoMail -> copy(inFlight = null, noMail = address).fresh() to null
             is SharingDone.Outcome.Failed -> copy(inFlight = null, error = errorOf(o)).fresh() to null
@@ -181,15 +230,16 @@ data class ListInviteState(
         const val SUGGESTIONS = 5
 
         /**
-         * The web's suggestions (ShareDialog.svelte `suggestions`): nothing while an invitation is
-         * on its way; else the contacts whose address holds what's typed (not exactly it), who
-         * aren't in the list, invited to it, or invited from here, in the core's order.
+         * The web's suggestions (ShareDialog.svelte `suggestions`): only on a server without user
+         * discovery, nothing while an invitation is on its way; else the contacts whose address or
+         * name holds what's typed (not exactly the address), who aren't in the list, invited to it,
+         * or invited from here, in the core's order.
          */
         internal fun suggest(s: ListInviteState): List<Contact> {
             val t = s.typed.trim().lowercase()
-            if (t.isEmpty() || s.busy) return emptyList()
+            if (s.discovery || t.isEmpty() || s.busy) return emptyList()
             return s.contacts.asSequence()
-                .filter { c -> c.email.contains(t, ignoreCase = true) && !c.email.equals(t, ignoreCase = true) }
+                .filter { c -> (c.email.contains(t, ignoreCase = true) || c.name.contains(t, ignoreCase = true)) && !c.email.equals(t, ignoreCase = true) }
                 .filter { c -> c.userId !in s.people.ids && c.email.lowercase() !in s.people.emails }
                 .filter { c -> s.sent.none { it.email.equals(c.email, ignoreCase = true) } }
                 .take(SUGGESTIONS)

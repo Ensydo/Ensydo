@@ -38,6 +38,18 @@ class ListInviteModelTest {
         assertEquals(SharingDone.Outcome.Failed("not_open", null), parse(done("invite", """{"outcome":"failed","code":"not_open"}""")).outcome)
         val contacts = parse(done("contacts", """{"outcome":"contacts","contacts":[{"userId":"u2","email":"bo@example.com","keyEpoch":1}]}""", list = null, email = null))
         assertEquals(SharingDone("contacts", null, null, SharingDone.Outcome.Contacts(listOf(Contact("u2", "bo@example.com")))), contacts)
+        // The core's names, whether the server finds people and how it invites.
+        val named = parse(
+            done(
+                "contacts",
+                """{"outcome":"contacts","contacts":[{"userId":"u2","email":"bo@example.com","keyEpoch":1,"name":"Bo"}],"discovery":false,"invites":"admin"}""",
+                list = null,
+                email = null,
+            ),
+        ).outcome
+        assertEquals(SharingDone.Outcome.Contacts(listOf(Contact("u2", "bo@example.com", "Bo")), discovery = false, invites = InviteMode.Admin), named)
+        val noMail = parse(done("contacts", """{"outcome":"contacts","contacts":[],"discovery":true,"invites":"noMail"}""", list = null, email = null)).outcome
+        assertEquals(SharingDone.Outcome.Contacts(emptyList(), invites = InviteMode.NoMail), noMail)
         assertEquals(SharingDone.Outcome.Other, parse(done("leave", """{"outcome":"left"}""")).outcome)
     }
 
@@ -72,7 +84,8 @@ class ListInviteModelTest {
     fun noAccountAsksThenGoesByEmail() {
         val asked = ListInviteState().adding("Ada@Example.com")
             .after(parse(done("invite", """{"outcome":"noAccount","email":"ada@example.com"}""", email = "Ada@Example.com")), "l1").first
-        assertEquals(InviteAsk.NoAccount("ada@example.com"), asked.ask)
+        // How the server invites isn't known yet (an older server's answer).
+        assertEquals(InviteAsk.NoAccount("ada@example.com", InviteMode.Unknown), asked.ask)
         val yes = asked.answered(yes = true)
         assertNull(yes.ask)
         assertTrue(yes.busy)
@@ -81,6 +94,32 @@ class ListInviteModelTest {
         assertEquals(listOf(SentVia.Admin), byAdmin.sent.map { it.via })
         // No: nothing more happens.
         assertFalse(asked.answered(yes = false).busy)
+    }
+
+    /** ShareInviteNew.svelte: the question by how the server invites; a server without mail asks nothing. */
+    @Test
+    fun noAccountAsksAsTheServerInvites() {
+        // The answer's own modes, whatever the sheet's first ask got (it may have failed offline).
+        val opened = ListInviteState()
+        fun noAccount(s: ListInviteState, discovery: Boolean, mode: String) = s.adding("ada@example.com")
+            .after(parse(done("invite", """{"outcome":"noAccount","email":"ada@example.com","discovery":$discovery,"invites":"$mode"}""")), "l1").first
+        assertEquals(InviteAsk.NoAccount("ada@example.com", InviteMode.Admin, true), noAccount(opened, true, "admin").ask)
+        val noDiscovery = noAccount(opened, false, "email")
+        assertEquals(InviteAsk.NoAccount("ada@example.com", InviteMode.Email, false), noDiscovery.ask)
+        assertFalse(noDiscovery.discovery)
+        val noMail = noAccount(opened, true, "noMail")
+        assertNull(noMail.ask)
+        assertEquals("ada@example.com", noMail.noMail)
+        assertFalse(noMail.busy)
+    }
+
+    @Test
+    fun anUnconfirmedEmailIsConfirmedFirst() {
+        val refused = ListInviteState().adding("ada@example.com")
+            .after(parse(done("invite", """{"outcome":"failed","code":"email_unconfirmed","status":403}""")), "l1").first
+        assertTrue(refused.mustConfirm)
+        assertFalse(refused.confirmed().mustConfirm)
+        assertNull(refused.confirmed().error)
     }
 
     @Test
@@ -109,12 +148,21 @@ class ListInviteModelTest {
     @Test
     fun suggestsTheContactsThatMatchWhatsTyped() {
         val contacts = (1..7).map { Contact("u$it", "p$it@example.com") }
-        val got = ListInviteState().after(SharingDone("contacts", null, null, SharingDone.Outcome.Contacts(contacts)), "l1").first
+        val got = ListInviteState().after(SharingDone("contacts", null, null, SharingDone.Outcome.Contacts(contacts, discovery = false)), "l1").first
         assertEquals(emptyList<Contact>(), got.suggestions)
         // At most five, in the core's order; not the very address typed.
         assertEquals(contacts.take(5), got.typing("EXAMPLE").suggestions)
         assertEquals(emptyList<Contact>(), got.typing("p1@example.com").suggestions)
         assertEquals(listOf(contacts[2]), got.typing("p3").suggestions)
+        // Not on a server that finds people by email (the web suggests only without).
+        assertEquals(
+            emptyList<Contact>(),
+            ListInviteState().after(SharingDone("contacts", null, null, SharingDone.Outcome.Contacts(contacts)), "l1").first.typing("p3").suggestions,
+        )
+        // By name too.
+        val named = listOf(Contact("u8", "zz@example.com", "Ada Lovelace"))
+        val byName = ListInviteState().after(SharingDone("contacts", null, null, SharingDone.Outcome.Contacts(named, discovery = false)), "l1").first
+        assertEquals(named, byName.typing("love").suggestions)
         // Not someone just invited.
         val invited = got.typing("p3").adding("p3@example.com")
             .after(SharingDone("invite", "l1", "p3@example.com", SharingDone.Outcome.Invited), "l1").first
@@ -132,7 +180,7 @@ class ListInviteModelTest {
             ),
         )
         assertEquals(ListPeople(true, setOf("u1", "u9"), setOf("bob@example.com", "cat@example.com")), people)
-        val got = ListInviteState().after(SharingDone("contacts", null, null, SharingDone.Outcome.Contacts(contacts)), "l1").first
+        val got = ListInviteState().after(SharingDone("contacts", null, null, SharingDone.Outcome.Contacts(contacts, discovery = false)), "l1").first
             .with(people).typing("example")
         assertEquals(listOf(contacts[1]), got.suggestions)
         assertEquals(emptyList<Contact>(), got.adding("x@y.z").suggestions)
