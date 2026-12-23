@@ -31,9 +31,9 @@ sealed interface CheckinEnd {
     data object Failed : CheckinEnd
 
     /**
-     * A check-in that can't be saved right now (the core's `nothing` with an error: whose list the
-     * routine is in isn't known yet, while the stored lists can't be read): "Can't save this right
-     * now. Try again in a moment."
+     * A routine's write that can't be saved right now (the core's error `not_known`, on any routine
+     * call: whose list the routine is in isn't known yet, while the stored lists can't be read;
+     * nothing was written): "Can't save this right now. Try again in a moment."
      */
     data object NotYet : CheckinEnd
 
@@ -62,6 +62,9 @@ sealed interface CheckinEnd {
     data class CategoryDeleted(val undo: CategoryAct) : CheckinEnd
 
     companion object {
+        /** The core's error on a routine write refused while whose list it's in isn't known (`routine.rs` `UNKNOWN`). */
+        private const val NOT_KNOWN = "not_known"
+
         /**
          * The core's `{"call":"checkin","id","date","outcome":…}` or `{"call":"routineSet","id","set","name","undo"?}`, `{"call":"routineMoved",…}`, `{"call":"routineLeft",…}`
          * (with `"error"` when it failed: the shell adds the call's error); null when there's nothing to show.
@@ -70,8 +73,8 @@ sealed interface CheckinEnd {
             val c = JSONObject(call)
             if (c.has("error")) {
                 return when {
+                    c.optString("error") == NOT_KNOWN -> NotYet
                     c.optString("call") == "routineLeft" -> LeaveFailed
-                    c.optString("call") == "checkin" && c.optJSONObject("outcome")?.optString("outcome") == "nothing" -> NotYet
                     else -> Failed
                 }
             }

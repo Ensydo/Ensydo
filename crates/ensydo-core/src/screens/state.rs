@@ -355,6 +355,13 @@ impl Screens {
     /// read works ([`Self::retry_spaces`]); the user's own routines, in no list, never are.
     /// (The list record alone is looked at, not every record of its space, so a tap walks no
     /// space: a list shared with the user came with its list record from the server.)
+    ///
+    /// A window this lets through: the engine's `restart` (the server's database went back in
+    /// time) sets every local record to `seq` 0, `synced` cleared too, until the pull after it
+    /// merges the server's versions back in. A list shared with the user since the good copy,
+    /// read in that window while the spaces can't be read, counts as made here; the kernel's
+    /// `push_targets` takes it as `fresh` too then. `synced` can't tell them apart (`restart`
+    /// clears it as well), so it isn't looked at; the window ends with that pull.
     pub(crate) fn watch_unknown(&self, h: &Obj) -> bool {
         if !self.spaces_failed {
             return false;
