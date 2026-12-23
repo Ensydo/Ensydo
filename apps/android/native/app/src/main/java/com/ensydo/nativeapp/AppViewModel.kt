@@ -1562,14 +1562,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         viewModelScope.launch(Dispatchers.IO) {
             // A local profile's goes with its store (above), after it.
             if (!local) runCatching { keys.forget() }
-            runCatching { Wake.loggedOut(app) }
-            runCatching { Notices.clear(app) }
-            runCatching { QuickAddNotice.refresh(app) }
-            // The places of this account: the next one's start opens its own (the web's `forgetPlaces`).
-            runCatching { prefs.edit().remove(LAST_SPACE).remove(INBOX).apply() }
-            // And what was searched for (the web's `recentSearches` in `PLACE_KEYS`).
-            runCatching { SearchStore.forget(app) }
-            forgetFiles(app)
+            signedOutHere(app, prefs)
         }
         // Signing in or Get started waits for a deleted profile's files (signingIn).
         state = UiState(phase = Phase.SignedOut, signingIn = local)
@@ -3855,6 +3848,22 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
          */
         internal fun forgetFiles(app: Application) {
             runCatching { CardCalendar.sweep(CardCalendar.dirOf(app), Long.MAX_VALUE) }
+        }
+
+        /**
+         * After a log-out, what the account left on this phone goes, and then the push app's
+         * registration ([wake]: Wake.loggedOut), last: it may wait behind a wake sync's network
+         * calls, and the process may die meanwhile. Blocking, off the main thread.
+         */
+        internal fun signedOutHere(app: Application, prefs: android.content.SharedPreferences, wake: (Application) -> Unit = { Wake.loggedOut(it) }) {
+            runCatching { Notices.clear(app) }
+            runCatching { QuickAddNotice.refresh(app) }
+            // The places of this account: the next one's start opens its own (the web's `forgetPlaces`).
+            runCatching { prefs.edit().remove(LAST_SPACE).remove(INBOX).apply() }
+            // And what was searched for (the web's `recentSearches` in `PLACE_KEYS`).
+            runCatching { SearchStore.forget(app) }
+            forgetFiles(app)
+            runCatching { wake(app) }
         }
 
         /** The screens' start: the time, the phone's zone, language and region, the account, the Inbox's name in its language. */
