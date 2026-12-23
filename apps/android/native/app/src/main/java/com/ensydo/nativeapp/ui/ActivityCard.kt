@@ -58,6 +58,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.CardAssignee
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.screens.updates.FeedList
 import com.ensydo.nativeapp.screens.updates.NoticeWords
 import com.ensydo.nativeapp.screens.updates.OthersCard
 import com.ensydo.nativeapp.screens.updates.OwnCard
@@ -324,6 +325,30 @@ fun OthersActivityCard(card: OthersCard, onOpen: () -> Unit, onClose: () -> Unit
             Modifier.testTag("activity-body"),
             style = Type.row.copy(color = c.mutedForeground),
             maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        val list = if (summary != null) summary.list else one?.list
+        if (list != null) ActivityList(list)
+    }
+}
+
+/** Which list the news is in: its mark and name (ActivityCard.svelte's `list`). */
+@Composable
+private fun ActivityList(list: FeedList) {
+    val c = LocalColors.current
+    val m = list.mark
+    val name = if (m?.inbox == true) stringResource(R.string.list_inbox) else list.name.ifEmpty { stringResource(R.string.untitled) }
+    Row(
+        Modifier.padding(top = 2.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ListMark(m?.inbox ?: false, m?.color, m?.glyph, size = 14.dp, mono = c.mutedForeground.takeIf { m?.color == null && m?.inbox != true })
+        BasicText(
+            name,
+            Modifier.testTag("activity-list"),
+            style = Type.xs.copy(color = c.mutedForeground),
+            maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
     }
