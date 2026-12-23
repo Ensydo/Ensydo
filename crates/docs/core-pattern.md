@@ -500,6 +500,15 @@ add's parser for nothing).
   `weekStart` says ("mon", "sun"), else ("auto") as the shell's `weekStartsOn` (its region's;
   Monday when not given), as `format.svelte.ts` `weekStartsOn`. Checked against `fixtures/routines.fixture.json`, which
   `apps/web/src/lib/rust-routines-fixtures.test.ts` writes.
+- Updates › For you (`{"screen":"updates","opened":…,"limit":…}`, `screens/updates.rs`) lists
+  others' changes in the shared lists (spaces with more than one member) over the last week as
+  the feed's cards (`screens/feed.rs`: a card per task or list and day, lines of one person's
+  changes within an hour, what each says as a `said` the shell words), with the missed reminders
+  above them. The kernel's `HistoryIndex` is built from every record when it's first shown and
+  brought up to date with each record read while it shows (let go when it doesn't). What's seen is
+  taken from the looked marks once per `opened`, so the dots stay while it's read; the shell sends
+  the `updates` feature's `look` with the model's `look` (the spaces of what's new), which moves the
+  looked and seen marks to where the device synced each (the engine's cursors).
 - The Routines page (`{"screen":"routines","look":{…}}`, `screens/routines_page.rs`) groups by
   category or by list as the web's page (`routine-groups.ts`), after the sidebar's switches,
   solos, kinds and Relevant today, which the shell keeps and passes in `look` with the lists the
