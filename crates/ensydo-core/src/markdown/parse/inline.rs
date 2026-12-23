@@ -475,8 +475,9 @@ fn flush_run(run: &mut Vec<(String, Range<usize>)>, out: &mut Vec<Inl>) {
     run.clear();
     let mut at = 0;
     let mut plain_from = 0;
+    let mut word = Word::default();
     while at < whole.len() {
-        let Some(found) = url_at(&whole, at) else {
+        let Some(found) = url_at(&whole, at, &mut word) else {
             at += whole
                 .get(at..)
                 .and_then(|t| t.chars().next())
@@ -508,7 +509,7 @@ fn flush_run(run: &mut Vec<(String, Range<usize>)>, out: &mut Vec<Inl>) {
 
 /// An address that starts at `at` in `text` (a place where `marked`'s text rule stops): its text
 /// and its `href`.
-fn url_at(text: &str, at: usize) -> Option<(String, String)> {
+fn url_at(text: &str, at: usize, word: &mut Word) -> Option<(String, String)> {
     let rest = text.get(at..)?;
     let lower = rest
         .get(..rest.len().min(8))
@@ -525,11 +526,7 @@ fn url_at(text: &str, at: usize) -> Option<(String, String)> {
         if !after.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '-') {
             return None;
         }
-        let stop = after
-            .find(|c: char| c.is_whitespace() || c == '<')
-            .unwrap_or(after.len());
-        let whole = rest.get(..head + stop)?;
-        let trimmed = backpedal(whole);
+        let trimmed = rest.get(..word.address(text, at))?.to_owned();
         let href = if www {
             format!("http://{trimmed}")
         } else {
@@ -545,8 +542,54 @@ fn url_at(text: &str, at: usize) -> Option<(String, String)> {
     if !boundary {
         return None;
     }
+    if !word.may_be_mail(text, at) {
+        return None;
+    }
     let found = email_at(rest)?;
     Some((found.to_owned(), format!("mailto:{found}")))
+}
+
+/// What's known of the word being read: looked for once, not from every sign in it that an address
+/// can start at.
+#[derive(Default)]
+struct Word {
+    /// Up to where an address goes, at most, and the last `)` in there.
+    end: usize,
+    close: Option<usize>,
+    /// Up to where the name of a mail address goes, and whether there's an `@`.
+    name: usize,
+    at_sign: bool,
+}
+
+impl Word {
+    /// How long the address (`http://…`, `www.…`) at `at` in `text` is.
+    fn address(&mut self, text: &str, at: usize) -> usize {
+        let rest = text.get(at..).unwrap_or("");
+        if at >= self.end {
+            let len = rest
+                .find(|c: char| c.is_whitespace() || c == '<')
+                .unwrap_or(rest.len());
+            self.end = at + len;
+            self.close = slice(text, at..self.end).rfind(')').map(|close| at + close);
+        }
+        backpedal(
+            slice(text, at..self.end),
+            self.close.and_then(|close| close.checked_sub(at)),
+        )
+    }
+
+    /// Whether a mail address can start at `at` in `text`.
+    fn may_be_mail(&mut self, text: &str, at: usize) -> bool {
+        if at >= self.name {
+            let rest = text.get(at..).unwrap_or("");
+            let len = rest
+                .find(|c: char| !(c.is_ascii_alphanumeric() || "._+-".contains(c)))
+                .unwrap_or(rest.len());
+            self.name = at + len;
+            self.at_sign = rest.get(len..).is_some_and(|t| t.starts_with('@'));
+        }
+        self.at_sign && self.name - at < ADDRESS_AHEAD
+    }
 }
 
 /// How far a sign looks ahead for a mail address (the web's `markdown-parser.ts` has the same).
@@ -610,48 +653,47 @@ enum Piece {
     Run,
 }
 
-/// `_backpedal`: the address without the punctuation that ends a sentence. `marked` applies the
-/// expression again until nothing changes (and that takes a pass for each character of a run of
-/// punctuation); the pieces are cut once and the passes only look at the end of them.
-fn backpedal(url: &str) -> String {
-    const PUNCT: &str = "?!.,:;*_'\"~)";
-    let chars: Vec<char> = url.chars().collect();
+/// `_backpedal`: how long the address is without the punctuation that ends a sentence. `marked`
+/// applies the expression again until nothing changes (and that takes a pass for each character of
+/// a run of punctuation); the pieces are cut once and the passes only look at the end of them.
+/// `last_close` is where the last `)` in `url` is.
+fn backpedal(url: &str, last_close: Option<usize>) -> usize {
+    const PUNCT: &[u8] = b"?!.,:;*_'\"~)";
+    let bytes = url.as_bytes();
     // (piece, where it starts, where it ends)
     let mut pieces: Vec<(Piece, usize, usize)> = vec![];
     let mut at = 0;
-    while let Some(&c) = chars.get(at) {
-        if c == '(' {
-            let close = chars.iter().skip(at + 1).position(|c| *c == ')');
-            match close {
-                Some(len) => {
-                    pieces.push((Piece::Group, at, at + len + 2));
-                    at += len + 2;
-                }
-                None => break,
+    while let Some(&c) = bytes.get(at) {
+        let mut end = at;
+        if c == b'(' {
+            if last_close.is_none_or(|close| close < at) {
+                break;
             }
-        } else if c == '&' {
-            pieces.push((Piece::Amp, at, at + 1));
-            at += 1;
-        } else if PUNCT.contains(c) {
-            let mut end = at;
-            while chars.get(end).is_some_and(|c| PUNCT.contains(*c)) {
+            while bytes.get(end).is_some_and(|c| *c != b')') {
+                end += 1;
+            }
+            end += 1;
+            pieces.push((Piece::Group, at, end));
+        } else if c == b'&' {
+            end += 1;
+            pieces.push((Piece::Amp, at, end));
+        } else if PUNCT.contains(&c) {
+            while bytes.get(end).is_some_and(|c| PUNCT.contains(c)) {
                 end += 1;
             }
             pieces.push((Piece::Run, at, end));
-            at = end;
         } else {
-            let mut end = at;
             let mut plain = true;
-            while let Some(&c) = chars.get(end) {
-                if PUNCT.contains(c) || matches!(c, '(' | '&') {
+            while let Some(c) = bytes.get(end) {
+                if PUNCT.contains(c) || matches!(c, b'(' | b'&') {
                     break;
                 }
                 plain &= c.is_ascii_alphanumeric();
                 end += 1;
             }
             pieces.push((Piece::Plain(plain), at, end));
-            at = end;
         }
+        at = end;
     }
     let mut keep = at;
     while let Some(&(last, start, end)) = pieces.last() {
@@ -664,7 +706,7 @@ fn backpedal(url: &str) -> String {
                 matches!(
                     tail,
                     [(Piece::Amp, ..), (Piece::Plain(true), ..), (Piece::Run, a, b)]
-                        if *b == a + 1 && chars.get(*a) == Some(&';')
+                        if *b == a + 1 && bytes.get(*a) == Some(&b';')
                 )
             });
         if entity {
@@ -688,11 +730,33 @@ fn backpedal(url: &str) -> String {
         keep = end;
         break;
     }
-    chars.iter().take(keep).collect()
+    keep
 }
 
 /// The characters that stand in for `_`, `*` and `~` inside a bare address while it is read.
-const PLACEHOLDERS: [(char, char); 3] = [('_', '\u{1}'), ('*', '\u{2}'), ('~', '\u{3}')];
+pub(super) const PLACEHOLDERS: [(char, char); 3] = [('_', '\u{1}'), ('*', '\u{2}'), ('~', '\u{3}')];
+
+/// The ones for the marker of a container that isn't opened (`without_excess`).
+pub(super) const MARKER_PLACEHOLDERS: [(char, char); 6] = [
+    ('-', '\u{4}'),
+    ('*', '\u{5}'),
+    ('+', '\u{6}'),
+    ('>', '\u{7}'),
+    ('.', '\u{8}'),
+    (')', '\u{e}'),
+];
+
+/// Writes the character of `placeholders` that stands in for `byte`, if there's one.
+pub(super) fn put_placeholder(byte: &mut u8, placeholders: &[(char, char)]) -> bool {
+    let found = placeholders
+        .iter()
+        .find(|(from, _)| *from == char::from(*byte))
+        .and_then(|(_, to)| u8::try_from(u32::from(*to)).ok());
+    if let Some(to) = found {
+        *byte = to;
+    }
+    found.is_some()
+}
 
 /// A bare address (`marked`'s `url` rule, which reads it before any emphasis) with the `_`, `*`
 /// and `~` inside it written as characters that `pulldown-cmark` doesn't take for emphasis;
@@ -737,6 +801,7 @@ pub(super) fn protect_urls(src: &str, options: pulldown_cmark::Options) -> Optio
     starts.sort_unstable();
     let mut bytes = src.as_bytes().to_vec();
     let mut changed = false;
+    let mut word = Word::default();
     let mut until = 0;
     for (at, head) in starts {
         if at < until {
@@ -754,19 +819,9 @@ pub(super) fn protect_urls(src: &str, options: pulldown_cmark::Options) -> Optio
         if !after.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '-') {
             continue;
         }
-        let stop = after
-            .find(|c: char| c.is_whitespace() || c == '<')
-            .unwrap_or(after.len());
-        let kept = backpedal(slice(src, at..at + head + stop)).len();
-        until = at + kept;
+        until = at + word.address(src, at);
         for byte in bytes.get_mut(at..until).unwrap_or_default() {
-            if let Some((_, to)) = PLACEHOLDERS
-                .iter()
-                .find(|(from, _)| *from == char::from(*byte))
-            {
-                *byte = u8::try_from(u32::from(*to)).unwrap_or(*byte);
-                changed = true;
-            }
+            changed |= put_placeholder(byte, &PLACEHOLDERS);
         }
     }
     if changed {
@@ -776,20 +831,13 @@ pub(super) fn protect_urls(src: &str, options: pulldown_cmark::Options) -> Optio
     }
 }
 
-/// Puts back what [`protect_urls`] changed, in all the text of a node and its children.
-pub(super) fn restore(node: &mut Node) {
-    fn fix(text: &str) -> Option<String> {
-        text.contains(['\u{1}', '\u{2}', '\u{3}']).then(|| {
-            text.chars()
-                .map(|c| {
-                    PLACEHOLDERS
-                        .iter()
-                        .find(|(_, to)| *to == c)
-                        .map_or(c, |(from, _)| *from)
-                })
-                .collect()
-        })
-    }
+/// Puts back what the `placeholders` stand in for, in all the text of a node and its children.
+pub(super) fn restore(node: &mut Node, placeholders: &[(char, char)]) {
+    let original = |c: char| placeholders.iter().find(|(_, to)| *to == c).map(|p| p.0);
+    let fix = |text: &str| {
+        text.contains(|c| original(c).is_some())
+            .then(|| text.chars().map(|c| original(c).unwrap_or(c)).collect())
+    };
     if let Some(fixed) = node.text.as_deref().and_then(fix) {
         node.text = Some(fixed);
     }
@@ -805,7 +853,7 @@ pub(super) fn restore(node: &mut Node) {
         }
     }
     for child in &mut node.content {
-        restore(child);
+        restore(child, placeholders);
     }
 }
 
@@ -868,7 +916,7 @@ pub(super) fn with_blanks(
         out.push(inl);
     }
     if let (true, Some(end)) = (trailing, last_end) {
-        let stop = trim_end_of(src, paragraph.end, true);
+        let stop = trim_end_of(src, paragraph, true);
         let blanks = slice(src, end..stop);
         if only_blanks(blanks) {
             out.push(Inl::Text(blanks.to_owned(), end..stop));

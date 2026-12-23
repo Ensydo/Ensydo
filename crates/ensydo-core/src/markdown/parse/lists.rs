@@ -8,7 +8,7 @@ use pulldown_cmark::{Event, Parser, Tag};
 use serde_json::Value;
 
 use super::super::Node;
-use super::{MAX_DEPTH, block_nodes, inline_text, options};
+use super::{MAX_DEPTH, Nest, block_nodes, inline_text, options};
 
 /// A list that one of the tokenizers took from a block start.
 pub(super) struct Region {
@@ -20,8 +20,8 @@ pub(super) struct Region {
 
 /// The list that starts at `at` (the start of a line): the checklist's tokenizer first, then
 /// the ordered list's. `None` where `marked` reads the lines.
-pub(super) fn claim(src: &str, at: usize, nest: usize) -> Option<Region> {
-    if nest >= MAX_DEPTH {
+pub(super) fn claim(src: &str, at: usize, nest: Nest<'_>) -> Option<Region> {
+    if nest.full() {
         return None;
     }
     let rest = src.get(at..)?;
@@ -36,8 +36,8 @@ pub(super) fn claim(src: &str, at: usize, nest: usize) -> Option<Region> {
 }
 
 /// The checklist that starts at `at`.
-pub(super) fn claim_task(src: &str, at: usize, nest: usize) -> Option<Region> {
-    if nest >= MAX_DEPTH {
+pub(super) fn claim_task(src: &str, at: usize, nest: Nest<'_>) -> Option<Region> {
+    if nest.full() {
         return None;
     }
     let rest = src.get(at..)?;
@@ -209,8 +209,8 @@ fn continuation(main: &str, nested: &str) -> (String, String) {
 }
 
 /// `parseTaskListContent`: what's nested under a checklist item, checklists and the rest.
-fn task_content(content: &str, nest: usize) -> Vec<Node> {
-    if nest >= MAX_DEPTH {
+fn task_content(content: &str, nest: Nest<'_>) -> Vec<Node> {
+    if nest.full() {
         return plain(content);
     }
     match task_items(content, nest) {
@@ -218,17 +218,17 @@ fn task_content(content: &str, nest: usize) -> Vec<Node> {
             let mut nodes = vec![Node::new("taskList").with_content(items)];
             let remainder = content.get(raw..).unwrap_or("");
             if !remainder.trim().is_empty() {
-                nodes.extend(block_nodes(remainder, nest + 1));
+                nodes.extend(block_nodes(remainder, nest.deeper(1)));
             }
             nodes
         }
-        None => block_nodes(content, nest + 1),
+        None => block_nodes(content, nest.deeper(1)),
     }
 }
 
 /// `parseIndentedBlocks` with the checklist's pattern: the items and how many bytes of `text`
 /// they took.
-fn task_items(text: &str, nest: usize) -> Option<(Vec<Node>, usize)> {
+fn task_items(text: &str, nest: Nest<'_>) -> Option<(Vec<Node>, usize)> {
     let mut lines = Lines::new(text);
     let mut items: Vec<Node> = vec![];
     let mut taken = 0;
@@ -302,7 +302,7 @@ fn task_items(text: &str, nest: usize) -> Option<(Vec<Node>, usize)> {
             let (joined, rest) = continuation(&main, &dedented.join("\n"));
             main = joined;
             if !rest.trim().is_empty() {
-                under = task_content(&rest, nest + 1);
+                under = task_content(&rest, nest.deeper(1));
             }
         }
         let mut content = vec![paragraph(inline_text(&main, nest, false))];
@@ -688,7 +688,7 @@ fn ordered_node(first: &OrderedItem<'_>, items: Vec<Node>) -> Node {
 
 /// `buildNestedStructure` and `parseListItems`: the `listItem` nodes at `base` indentation (or
 /// less, after an indented first one), the deeper items nested under them.
-fn build_items(items: &[OrderedItem<'_>], base: usize, level: usize, nest: usize) -> Vec<Node> {
+fn build_items(items: &[OrderedItem<'_>], base: usize, level: usize, nest: Nest<'_>) -> Vec<Node> {
     let mut result = vec![];
     let mut index = 0;
     while let Some(item) = items.get(index) {
@@ -703,7 +703,7 @@ fn build_items(items: &[OrderedItem<'_>], base: usize, level: usize, nest: usize
         }
         let more = blocks.join("\n");
         if !more.trim().is_empty() {
-            content.extend(block_nodes(more.trim(), nest + 1));
+            content.extend(block_nodes(more.trim(), nest.deeper(1)));
         }
         let mut end = index + 1;
         while items.get(end).is_some_and(|n| n.indent > own) {
@@ -731,7 +731,7 @@ fn build_items(items: &[OrderedItem<'_>], base: usize, level: usize, nest: usize
 }
 
 /// The ordered list that starts at `at`.
-fn claim_ordered(src: &str, at: usize, nest: usize) -> Option<Region> {
+fn claim_ordered(src: &str, at: usize, nest: Nest<'_>) -> Option<Region> {
     let mut lines = Lines::new(src.get(at..)?);
     let (items, consumed) = collect_ordered(&mut lines);
     let first = items.first()?;
