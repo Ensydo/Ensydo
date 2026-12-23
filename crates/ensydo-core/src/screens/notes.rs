@@ -13,7 +13,8 @@ use serde::{Deserialize, Serialize};
 
 use super::Cx;
 use super::arrange::{
-    Dir, GroupKey, Grouping, Sorting, ViewConfig, arrange, last_activity, plain_title, sort_tasks,
+    Dir, GroupKey, Grouping, Sorting, ViewConfig, arrange, as_read, hide_escapes, last_activity,
+    plain_title, sort_tasks,
 };
 use super::list::{DoneMode, ListLook, ListOptions};
 use super::list_chips::Chips;
@@ -335,8 +336,11 @@ pub fn note_preview(body: &str, lines: usize) -> Vec<String> {
         if fence_or_rule(raw) {
             continue;
         }
-        let line = strip_emphasis(&labels_only(strip_item(strip_marks(raw)), "!["));
-        let line = plain_title(&line);
+        let line = strip_emphasis(&labels_only(
+            strip_item(strip_marks(&hide_escapes(raw))),
+            "![",
+        ));
+        let line = as_read(&plain_title(&line));
         let line = trim_ws(&line);
         if !line.is_empty() {
             out.push(line.to_owned());

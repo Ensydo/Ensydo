@@ -32,6 +32,8 @@ import { SafeCodeBlock } from './safe-markdown.js';
 const file = `${cwd()}/../../crates/ensydo-core/fixtures/markdown/edits.json`;
 /** Marks the caret in a description */
 const CARET = '‸';
+/** The caret while it's written: no sign, which a mark's edge treats in its own way */
+const PLACED = '\uE000';
 
 /** One step, as the Rust side takes it (`Edit`, serde `{"op":"replace",…}`) */
 type Step =
@@ -197,8 +199,8 @@ function caretAfterPastedCells(editor: Editor) {
 function written(editor: Editor): string {
   const { state } = editor;
   const at = afterSelectedTable(editor) ?? cellCaret(editor) ?? state.selection.head;
-  const tr = state.tr.insertText(CARET, at);
-  return editor.markdown!.serialize(tr.doc.toJSON());
+  const tr = state.tr.insertText(PLACED, at);
+  return editor.markdown!.serialize(tr.doc.toJSON()).replaceAll(PLACED, CARET);
 }
 
 /** The selection's other end in the caret's textblock, null for a caret (or a selection across textblocks, which the native editor has no place for) */

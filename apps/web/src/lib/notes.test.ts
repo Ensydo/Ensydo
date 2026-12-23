@@ -12,5 +12,7 @@ describe('notePreview', () => {
     ]);
     expect(notePreview('```\nlet a = 1;\n```')).toEqual(['let a = 1;']);
     expect(notePreview('')).toEqual([]);
+    // What the editor escapes (6oMzaW6t).
+    expect(notePreview('Milk &amp; eggs\na\\_b\\_c')).toEqual(['Milk & eggs', 'a_b_c']);
   });
 });

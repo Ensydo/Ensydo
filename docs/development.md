@@ -347,7 +347,10 @@ updated, pnpm stops on the patch: drop it if the new version has the fix, else m
   next edit of a description then deleted or moved text (EAlziNGt, `markdown-schema.test.ts`):
   items further left than the first one were dropped, an item's lines were cut one column short,
   so code in it moved with every write, a numbered line in that code was the next item, a table
-  right below was text, and a quote right below the last item went into it. The Rust port
+  right below was text, and a quote right below the last item went into it. "Dr. Who" and other
+  words that are no numeral started a list too, and names under each other ("A. Smith", "M. Jones")
+  were one, so the word or the initials were lost (6oMzaW6t); a letter or numeral now goes on a
+  list only when it's the next one. The Rust port
   (`crates/ensydo-core/src/markdown/parse/lists.rs`) reads them the same way. Drop it if upstream's
   `ordered-list/utils.ts` does all of it (3.35.3 doesn't).
   Its numbered lists and checklists also ask the lexer before they read a list inside a list
@@ -362,5 +365,6 @@ updated, pnpm stops on the patch: drop it if the new version has the fix, else m
   makes the schema HTML is read with once instead of for every tag, joins neighbouring texts in one
   pass, finds the spaces at the end of marked text without trying from every one, and never passes
   a whole list as a call's arguments (the stack holds only so many). `markdown-parser.test.ts`
-  fails without them.
+  fails without them. It also writes what was typed so it reads the same (no backslash in a bare
+  address, `**Note**:this` for bold up to a letter); `markdown-typed.test.ts` fails without that.
 - **`playwright-core`**: see e2e tests above.
