@@ -1,11 +1,14 @@
 package com.ensydo.nativeapp.screens.invitations
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextClearance
@@ -16,14 +19,20 @@ import com.ensydo.nativeapp.core.BrowsePlace
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.screens.settings.ProfileName
+import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.Page
+import com.ensydo.nativeapp.ui.PageHead
+import com.ensydo.nativeapp.ui.lucide.List
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.util.concurrent.CopyOnWriteArrayList
 
 /**
  * The invitations' banner and name sheet over the core's invitations screen (invitations.json,
@@ -83,6 +92,24 @@ class InvitationsComposeTest : NotesComposeTest() {
             "updateProfile" -> JSONObject().put("outcome", "profileUpdated").put("spaceId", "p-me")
             else -> null
         }
+    }
+
+    // @feature:share.invitations
+    @Test
+    fun under_a_pages_title_the_banner_stands_in_the_middle() {
+        val vm = InvitationsViewModel(Fake(sample(1, askName = false), joined)) {}
+        vm.active(true)
+        rule.setContent {
+            EnsydoTheme {
+                CompositionLocalProvider(LocalInvitations provides vm) {
+                    Page(PageHead("Inbox", LucidePaths.List, LocalColors.current.foreground), Chrome(), rememberLazyListState()) {}
+                }
+            }
+        }
+        await { count("invitation-banner") > 0 }
+        val card = rule.onNodeWithTag("invitation-banner", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val page = rule.onRoot().fetchSemanticsNode().boundsInRoot
+        assertEquals(card.left, page.right - card.right, 1f)
     }
 
     @Test
