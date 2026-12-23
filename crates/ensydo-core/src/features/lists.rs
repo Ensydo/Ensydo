@@ -31,15 +31,18 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use ensydo_kernel::js::{cmp_text, truthy};
+use ensydo_kernel::keys::record_ids;
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::order::order_between;
 use ensydo_kernel::repo::lists::{
     create_list, create_section, delete_list, delete_section, update_list, update_section,
 };
+use ensydo_kernel::repo::marks::set_notify_level;
 use ensydo_kernel::repo::templates::{create_list_from, duplicate_list};
 use ensydo_kernel::repo::write::update_fields;
 use ensydo_kernel::sync::storage::StorageAdapter as _;
 use ensydo_kernel::view::{Record, inbox_id_of};
+use ensydo_types::payload::NotifyLevel;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -304,6 +307,17 @@ pub enum Event {
         #[serde(default)]
         before: bool,
     },
+    /// A shared list's Notifications (`ListMenuItems.svelte`'s `list-notify`, the kernel's
+    /// `setNotifyLevel`): how much of what others do in it this user is told; this user's own
+    /// choice, kept in their personal records.
+    Notify {
+        /// The time (ms).
+        now: i64,
+        /// The list.
+        id: String,
+        /// The level.
+        level: NotifyLevel,
+    },
     /// A section's Delete (`removeSection`): to the trash; its tasks stay in the list.
     DeleteSection {
         /// The time (ms).
@@ -461,6 +475,7 @@ impl Event {
             | Self::CreateArea { now, .. }
             | Self::MoveArea { now, .. }
             | Self::MoveToArea { now, .. }
+            | Self::Notify { now, .. }
             | Self::Undo { now, .. } => *now,
         }
     }
@@ -1096,6 +1111,12 @@ async fn run(
                 vec![(Target::Section(id), one("deletedAt", Value::Null))],
                 Toast::SectionDeleted,
             ));
+        }
+        Event::Notify { id, level, .. } => {
+            let level = serde_json::to_value(level).map_err(|e| e.to_string())?;
+            set_notify_level(engine, &id, &level).await.map_err(err)?;
+            let key = engine.id_key().await.map_err(err)?;
+            wrote.push(record_ids::notify(key.as_slice(), &id).map_err(|e| e.to_string())?);
         }
         // Handled by `update`.
         Event::Undo { .. } => {}
