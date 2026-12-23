@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.screens.board
 
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -67,6 +68,7 @@ class BoardComposeTest : NotesComposeTest() {
         list: ListModel = sampleList.copy(board = true),
         columnWidth: Int? = null,
         routineTaps: RoutineTaps = RoutineTaps(),
+        boardNow: (() -> BoardModel)? = null,
     ) = rule.setContent {
         EnsydoTheme {
             ListContent(
@@ -77,7 +79,7 @@ class BoardComposeTest : NotesComposeTest() {
                 "route-list",
                 rememberLazyListState(),
                 { opened += it.id }, { _, _ -> }, {}, {}, {}, {}, {},
-                board = ScreenState.Ready(board),
+                board = ScreenState.Ready(boardNow?.invoke() ?: board),
                 onDrop = { id, s -> dropped += "$id ${s.part} ${s.before} ${s.end}" },
                 sections = sections,
                 viewMoreOpen = true,
@@ -129,6 +131,26 @@ class BoardComposeTest : NotesComposeTest() {
         rule.waitForIdle()
         rule.onNodeWithTag("jump-menu-button").performClick()
         rule.onNodeWithTag("jump-first").assertIsNotEnabled()
+    }
+
+    // A tap on a column's row in the jump menu that lands after the column has gone (the board
+    // changed under the open menu) does nothing: it doesn't jump to whatever is at its old place.
+    // @feature:views.jump-menu
+    @Test
+    fun theJumpMenuDoesNothingForAColumnThatIsGone() {
+        val shown = mutableStateOf(threeColumns)
+        page(boardNow = { shown.value })
+        rule.waitForIdle()
+        val first = threeColumns.columns.first().key
+        val before = rule.onNodeWithTag("column-$first").getBoundsInRoot()
+        rule.onNodeWithTag("jump-menu-button").performClick()
+        val gone = threeColumns.columns.last().key
+        val tap = rule.onNodeWithTag("jump-column-$gone").fetchSemanticsNode().config[SemanticsActions.OnClick].action!!
+        shown.value = threeColumns.copy(columns = threeColumns.columns.dropLast(1))
+        rule.waitForIdle()
+        rule.runOnIdle { tap() }
+        rule.waitForIdle()
+        assertEquals("the board stays where it was", before, rule.onNodeWithTag("column-$first").getBoundsInRoot())
     }
 
     // @feature:board.open-card
