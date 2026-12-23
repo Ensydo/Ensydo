@@ -14,7 +14,6 @@ import kotlinx.coroutines.test.runTest
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -72,7 +71,7 @@ class DrawingSessionTest {
         val ask = t.heard.last()
         assertEquals("ask", ask.getString("t"))
         t.say("scene", "id" to ask.getInt("id"), "json" to file(2))
-        assertEquals(file(2), scene.await())
+        assertEquals(file(2) to true, scene.await().let { it.json to it.sure })
         assertTrue(t.session.changed.value)
     }
 
@@ -82,19 +81,38 @@ class DrawingSessionTest {
         val scene = async { t.session.scene() }
         runCurrent()
         t.say("scene", "id" to t.heard.last().getInt("id"), "json" to null)
-        assertNull(scene.await())
+        assertEquals(null to true, scene.await().let { it.json to it.sure })
         assertFalse(t.session.changed.value)
         assertTrue(t.kept.isEmpty())
     }
 
     @Test
-    fun aPageThatHangsGivesWhatItGaveLast() = talk { t ->
+    fun aPageThatHangsGivesWhatItGaveLastAndSaysItMayBeOlder() = talk { t ->
         t.open()
         t.say("draft", "json" to file(1))
         runCurrent()
         assertEquals(listOf(file(1)), t.kept)
-        assertEquals(file(1), t.session.scene())
+        assertEquals(file(1) to false, t.session.scene().let { it.json to it.sure })
         assertEquals(DrawingSession.ASK_MS, testScheduler.currentTime)
+    }
+
+    @Test
+    fun drawnOnButNeverGivenIsNotTakenForNothingDrawn() = talk { t ->
+        t.open()
+        t.say("changed")
+        runCurrent()
+        assertEquals(null to false, t.session.scene().let { it.json to it.sure })
+        // Nor when the page dies while it's asked.
+        val scene = async { t.session.scene() }
+        runCurrent()
+        t.session.gone()
+        assertEquals(null to false, scene.await().let { it.json to it.sure })
+    }
+
+    @Test
+    fun aPageThatHangsWithNothingDrawnLosesNothing() = talk { t ->
+        t.open()
+        assertEquals(null to true, t.session.scene().let { it.json to it.sure })
     }
 
     @Test
@@ -118,7 +136,7 @@ class DrawingSessionTest {
         repeat(2) { t.session.gone() }
         runCurrent()
         assertEquals(State.Failed, t.session.state.value)
-        assertEquals(file(1), t.session.scene())
+        assertEquals(file(1) to true, t.session.scene().let { it.json to it.sure })
     }
 
     @Test
@@ -172,7 +190,7 @@ class DrawingSessionTest {
         assertTrue(t.heard.first().getBoolean("readOnly"))
         assertFalse(t.session.changed.value)
         assertTrue(t.kept.isEmpty())
-        assertNull(t.session.scene())
+        assertEquals(null to true, t.session.scene().let { it.json to it.sure })
     }
 
     @Test

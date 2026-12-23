@@ -274,7 +274,7 @@ class AttachmentViewer(
         }
         gone.keys.forEach(cancel)
         val v = showing.value?.takeIf { it.id == id } ?: return
-        if (v is Viewing.Drawing) drafts()?.drop(v.draft)
+        if (v is Viewing.Drawing) drafts()?.remove(v.draft)
         close()
     }
 
@@ -319,24 +319,21 @@ class AttachmentViewer(
         val session = DrawingSession(
             readOnly,
             scope,
-            read = {
-                // One that couldn't be uploaded is the newer one.
-                val from = (if (readOnly) null else drafts.resume(draft)) ?: file
-                withContext(Dispatchers.IO) { runCatching { from.takeIf { it.length() <= DRAWING_MAX }?.readText() }.getOrNull() }
-            },
+            read = { if (readOnly) withContext(Dispatchers.IO) { drawingText(file) } else drafts.read(draft, file) },
             keep = { drafts.keep(draft, it) },
         )
         return Viewing.Drawing(item, id, plain, file, name, mime, session, draft, scope)
     }
 
     // @feature:attachments.drawing
-    /** Closes the drawing [v], whose changes take the attachment's place; it stays, saying so, when they can't be written (the next time it closes without them). */
+    /** Closes the drawing [v], whose changes take the attachment's place; it stays, saying so, when the page doesn't give them or they can't be written (the next time it closes with what there is). */
     fun leaveDrawing(v: Viewing.Drawing, now: Long) {
         if (showing.value !== v || !v.leaving.compareAndSet(false, true)) return
         val drafts = drafts() ?: return
         work.launch {
-            val json = v.session.scene()
-            if (json != null && !drafts.keep(v.draft, json) && !v.warned && showing.value === v) {
+            val scene = v.session.scene()
+            val kept = scene.json == null || drafts.keep(v.draft, scene.json)
+            if (!(kept && scene.sure) && !v.warned && showing.value === v) {
                 v.warned = true
                 v.leaving.set(false)
                 noticing.trySend(Notice.DrawingNotSaved)
@@ -444,13 +441,18 @@ class AttachmentViewer(
         if (v is Viewing.Drawing) {
             // As it is now, not as it was opened. (Written beside it, then in its place: another app may still read the one before.)
             hold(v.plain)
+            val account = resets.get()
             work.launch {
-                val json = v.session.scene()
-                val written = json == null || withContext(Dispatchers.IO) {
+                val scene = v.session.scene()
+                val json = scene.json
+                val written = scene.sure && (json == null || withContext(Dispatchers.IO) {
                     val next = File(v.file.parentFile, "next-" + v.file.name)
                     runCatching { next.writeText(json); check(next.renameTo(v.file)) }.onFailure { next.delete() }.isSuccess
-                }
+                })
+                // Locked or signed out meanwhile: nothing goes anywhere, nor stays here.
+                if (resets.get() != account) return@launch discard(v.plain)
                 val sent = written && handing.trySend(HandOff(v.item, v.plain, v.file, v.name, v.mime, hand, chosen = true)).isSuccess
+                if (resets.get() != account) return@launch discard(v.plain)
                 if (!sent) {
                     noticing.trySend(if (hand == Hand.Share) Notice.ShareFailed(v.name) else Notice.SaveFailed(v.item, v.name, fallback = false))
                     release(v.plain)
@@ -521,6 +523,9 @@ class AttachmentViewer(
         release(h.plain)
     }
 
+    /** How often the account went ([reset]). */
+    private val resets = java.util.concurrent.atomic.AtomicInteger()
+
     private val waiting = AtomicReference<HandOff?>(null)
 
     /** Before Android 10 a save asks where ("Save as"): [h] waits for the answer; false when another already does (then [h] ends here). */
@@ -560,6 +565,7 @@ class AttachmentViewer(
 
     /** The account went (signed out, locked, the app closing): nothing opening, nothing shown, every opened file discarded. */
     fun reset() {
+        resets.incrementAndGet()
         pending.value = emptyMap()
         close()
         galleries.clear()
@@ -576,9 +582,6 @@ class AttachmentViewer(
     companion object {
         /** The web's `TEXT_VIEW_MAX`. */
         const val TEXT_VIEW_MAX = 1024L * 1024
-
-        /** A bigger drawing isn't handed to its page. */
-        private const val DRAWING_MAX = 48L * 1024 * 1024
     }
 
     private fun show(v: Viewing) {

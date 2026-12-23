@@ -69,11 +69,11 @@ class FilesHub {
     /** How saving the kept file at [path] to Downloads went. */
     fun keptSaved(path: String, ok: Boolean) = keeping.update { list -> list.map { if (it.path == path) it.copy(saved = ok) else it } }
 
-    /** What runs once a transfer's attach has ended (a taken file's delete or keep), by transfer name: given whether it was attached. */
-    private val afterEnd = ConcurrentHashMap<String, (attached: Boolean) -> Unit>()
+    /** What runs once a transfer's attach has ended (a taken file's delete or keep), by transfer name: given its end when it was attached, else null. */
+    private val afterEnd = ConcurrentHashMap<String, (attached: FilesNote.Done?) -> Unit>()
 
-    /** Runs [then] once [transfer]'s attach ends, however it ends (or no core took it): with whether the file was attached. */
-    fun whenEnded(transfer: String, then: (attached: Boolean) -> Unit) {
+    /** Runs [then] once [transfer]'s attach ends, however it ends (or no core took it): with its end when the file was attached, else null. */
+    fun whenEnded(transfer: String, then: (attached: FilesNote.Done?) -> Unit) {
         afterEnd[transfer] = then
     }
 
@@ -116,7 +116,7 @@ class FilesHub {
     /** An upload no core took: its placeholder goes. */
     fun dropped(transfer: String) {
         running.update { list -> list.filterNot { it.transfer == transfer } }
-        afterEnd.remove(transfer)?.invoke(false)
+        afterEnd.remove(transfer)?.invoke(null)
     }
 
     fun note(note: FilesNote) {
@@ -129,7 +129,7 @@ class FilesHub {
                 if (note.call == "open") note.transfer?.let(quiet::remove)?.let { return it(note) }
                 if (note.call == "attach" || note.call == "replace") {
                     running.update { list -> list.filterNot { it.transfer == note.transfer } }
-                    note.transfer?.let { afterEnd.remove(it)?.invoke(note.outcome == "attached" || note.outcome == "replaced") }
+                    note.transfer?.let { afterEnd.remove(it)?.invoke(note.takeIf { it.outcome == "attached" || it.outcome == "replaced" }) }
                 }
                 ends.tryEmit(note)
             }
