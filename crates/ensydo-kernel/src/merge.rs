@@ -1078,7 +1078,8 @@ pub fn set_entry(
 
 /// `mergeBase`: what a record keeps of its last synced version (its `text` and `set` fields, `t` the
 /// newest time in it). A `set` field it doesn't have is kept as empty, so that one missing from a
-/// base says the base is from before sets.
+/// base says the base is from before sets. Of the fields' times it keeps the `deletedAt`'s, unless
+/// it's `t`: whether the record was trashed or restored since (`deleted_at_set_here`).
 ///
 /// # Errors
 /// An unknown record type or a malformed `entries` field.
@@ -1100,7 +1101,13 @@ pub fn merge_base(p: &Obj) -> Result<Obj, MergeError> {
     }
     let mut out = p.clone();
     out.shift_remove("ts");
-    out.insert("t".to_owned(), Value::String(max_t(p)?));
+    let newest = max_t(p)?;
+    let deleted_at = time_of(p, "deletedAt");
+    if !deleted_at.is_empty() && deleted_at != newest {
+        let ts = Obj::from_iter([("deletedAt".to_owned(), Value::String(deleted_at))]);
+        out.insert("ts".to_owned(), Value::Object(ts));
+    }
+    out.insert("t".to_owned(), Value::String(newest));
     out.insert("fields".to_owned(), Value::Object(fields));
     Ok(out)
 }

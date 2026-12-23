@@ -189,6 +189,10 @@ pub struct PushRecord {
     /// The record is in the trash.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub trashed: Option<bool>,
+    /// It went into the trash after the version this one was merged on top of: its time there
+    /// starts anew (restored and trashed again between two syncs, the server saw neither).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trashed_anew: Option<bool>,
 }
 
 /// `PurgeSchema`: a record to delete for good.

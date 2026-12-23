@@ -645,6 +645,7 @@ mod tests {
                 base_seq: 0,
                 create_only: None,
                 trashed: None,
+                trashed_anew: None,
             }],
             purges: vec![],
             delete_spaces: vec![],

@@ -27,6 +27,7 @@ use crate::sync::open::{OpenJob, OpenResult};
 use crate::sync::shell::{Received, Shell};
 use crate::sync::storage::{Abort, LocalRecord, Steps, StorageAdapter, StorageError};
 use crate::sync::transport::Transport;
+use crate::sync::trash_mark::trash_parent_id;
 
 /// What `mergeStored` takes: the server's record by ID, with its payload (`None`: can't be
 /// merged yet).
@@ -1004,7 +1005,12 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     keep_moved_on(merge_payloads(cp, payload, base)?, cp, payload, || {
                         self.edit_clock()
                     })?;
-                let dirty = !payloads_equal(&merged, payload);
+                // One the server has in the trash with its task or habit, waiting here to be sent,
+                // may be so only for that mark (`trashed_anew`), which the payload doesn't show.
+                let marked = r.trashed == Some(true)
+                    && cur.is_some_and(|c| c.dirty)
+                    && trash_parent_id(Some(cp)).is_some();
+                let dirty = marked || !payloads_equal(&merged, payload);
                 // Too large together, though neither is alone: no device would read it. The
                 // server's version stays, and what was written here is kept as a draft. (Other
                 // types stay merged here, and unsent: encrypt_for_push.)

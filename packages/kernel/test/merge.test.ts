@@ -390,6 +390,13 @@ describe('parsePayload', () => {
       expect(mergePayloads(here, newer, synced).fields.body).toBe('# Shopping');
     });
 
+    it('a base says when the record was trashed or restored, if not last of all', () => {
+      const deleted = setFields(base, { deletedAt: 5 }, () => at(2000));
+      expect(mergeBase(deleted)).not.toHaveProperty('ts');
+      const edited = setFields(deleted, { title: 'Later' }, () => at(3000));
+      expect(mergeBase(edited)).toMatchObject({ t: at(3000), ts: { deletedAt: at(2000) } });
+    });
+
     it('is the same in either order', () => {
       const a = withBody('x\nmilk\neggs', at(2000));
       const b = withBody('# Shopping\nmilk\nham', at(3000, 'bb'));

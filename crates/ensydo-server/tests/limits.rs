@@ -172,6 +172,7 @@ impl Pusher<'_> {
             base_seq,
             create_only: None,
             trashed: None,
+            trashed_anew: None,
         }
     }
 

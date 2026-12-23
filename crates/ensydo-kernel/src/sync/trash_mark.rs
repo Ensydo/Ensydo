@@ -3,7 +3,8 @@
 
 use serde_json::Value;
 
-use crate::merge::Obj;
+use crate::js::cmp_utf16;
+use crate::merge::{Obj, time_of};
 use crate::sync::storage::LocalRecord;
 
 /// `OWN_TRASH`: types with a trash of their own (`deletedAt`).
@@ -64,18 +65,45 @@ pub fn trash_parent_id(payload: Option<&Obj>) -> Option<&str> {
 /// `trashMark`: whether the record goes out marked trashed; `parent` is its parent's record.
 #[must_use]
 pub fn trash_mark(r: &LocalRecord, parent: Option<&LocalRecord>) -> bool {
+    trashed_by(r, parent).is_some()
+}
+
+/// The record whose `deletedAt` has this one in the trash: itself, or its parent.
+fn trashed_by<'r>(r: &'r LocalRecord, parent: Option<&'r LocalRecord>) -> Option<&'r LocalRecord> {
     if in_trash(&r.id, &r.space_id, r.payload.as_ref()) {
-        return true;
+        return Some(r);
     }
     // TS's `!!of`: an empty parent ID is none.
-    let Some(of) = trash_parent_id(r.payload.as_ref()).filter(|of| !of.is_empty()) else {
-        return false;
-    };
-    parent.is_some_and(|parent| {
+    let of = trash_parent_id(r.payload.as_ref()).filter(|of| !of.is_empty())?;
+    parent.filter(|parent| {
         parent.id == of
             && parent.space_id == r.space_id
             && in_trash(&parent.id, &parent.space_id, parent.payload.as_ref())
     })
+}
+
+/// Whether a record the server has goes out as trashed anew (`PushRecord.trashed_anew`): it (or
+/// its parent) went into the trash here after the last version synced.
+#[must_use]
+pub fn trashed_anew(r: &LocalRecord, parent: Option<&LocalRecord>) -> bool {
+    r.seq > 0 && trashed_by(r, parent).is_some_and(deleted_at_set_here)
+}
+
+/// Whether a record's `deletedAt` was set here after the last version synced, which is known: by
+/// that version's own time for it, which its base keeps (`merge_base`) unless it's the newest one
+/// in it. A base from before that has only the newest, so an edit elsewhere can hide a change.
+#[must_use]
+pub fn deleted_at_set_here(r: &LocalRecord) -> bool {
+    let (Some(p), Some(synced)) = (r.payload.as_ref().filter(|_| r.dirty), &r.synced) else {
+        return false;
+    };
+    let synced = synced
+        .get("ts")
+        .and_then(|ts| ts.get("deletedAt"))
+        .or_else(|| synced.get("t"))
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    cmp_utf16(&time_of(p, "deletedAt"), synced).is_gt()
 }
 
 /// `trashFlipped`: a write that takes a task or habit into the trash or out of it.

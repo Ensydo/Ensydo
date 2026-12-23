@@ -1501,8 +1501,9 @@ async fn push_in(
             conflicts.push(key);
             continue;
         }
-        // The trash mark: set (keeping the time it first went), or cleared. Deleting a list is
-        // its owner's: anyone else's mark on its own record leaves the owner's as it was.
+        // The trash mark: set (keeping the time it first went, unless it went anew), or cleared.
+        // Deleting a list is its owner's: anyone else's mark on its own record leaves the owner's
+        // as it was.
         let mark = if r.trashed != Some(true) {
             "clear"
         } else if r.id == r.space_id
@@ -1510,6 +1511,8 @@ async fn push_in(
             && space.role.as_deref() != Some("owner")
         {
             "keep"
+        } else if r.trashed_anew == Some(true) {
+            "anew"
         } else {
             "set"
         };
@@ -1518,11 +1521,12 @@ async fn push_in(
         let written = tx
             .query_one(
                 "insert into records (space_id, id, key_id, seq, ciphertext, fixed, trashed_at, shadowed)
-                 values ($1, $2, $3, $4, $5, $6, case when $7::text = 'set' then now() end, $8)
+                 values ($1, $2, $3, $4, $5, $6, case when $7::text in ('set', 'anew') then now() end, $8)
                  on conflict (space_id, id) do update
                    set key_id = excluded.key_id, seq = excluded.seq, ciphertext = excluded.ciphertext,
                      trashed_at = case $7::text
                        when 'set' then coalesce(records.trashed_at, now())
+                       when 'anew' then now()
                        when 'keep' then records.trashed_at end
                  returning seq",
                 &[

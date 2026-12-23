@@ -532,6 +532,7 @@ with_db!(a_lapsed_trial_loses_its_server_copy, async |url: String| {
         base_seq: 0,
         create_only: None,
         trashed: None,
+        trashed_anew: None,
     };
     let push = PushRequest {
         protocol: None,

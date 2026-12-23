@@ -1323,6 +1323,7 @@ with_db!(
             base_seq: 0,
             create_only: None,
             trashed: None,
+            trashed_anew: None,
         };
         let request = |records: Vec<PushRecord>, purges: &[Uuid]| PushRequest {
             protocol: None,
@@ -1350,6 +1351,80 @@ with_db!(
         assert_eq!(res.refused, Some(vec![list.to_string()]));
         let res = sent(ann.id, request(vec![], &[list])).await;
         assert_eq!(res.purged.len(), 1);
+    }
+);
+
+with_db!(
+    trashed_again_the_time_in_the_trash_starts_anew,
+    async |url: String| {
+        use ensydo_server::sync::push;
+        use ensydo_types::protocol::{PushRecord, PushRequest};
+        let w = world(&url);
+        let (ann, bob) = (w.user("ann").await, w.user("bob").await);
+        let list = w.list(&ann).await;
+        let mut db = w.pool.get().await.unwrap();
+        db.execute(
+            "insert into space_members (space_id, user_id, role) values ($1, $2, 'editor')",
+            &[&list, &bob.id],
+        )
+        .await
+        .unwrap();
+        let task = new_id();
+        // Pushes both on top of `base`, then the days each has been in the trash.
+        let mut sent = async |user: Uuid, base: [u64; 2], anew: Option<bool>| {
+            let records = [list, task]
+                .iter()
+                .zip(base)
+                .map(|(id, base_seq)| PushRecord {
+                    space_id: list.to_string(),
+                    id: id.to_string(),
+                    key_id: format!("{list}:1"),
+                    ciphertext: vec![3, 1, 2],
+                    base_seq,
+                    create_only: None,
+                    trashed: Some(true),
+                    trashed_anew: anew,
+                })
+                .collect();
+            let req = PushRequest {
+                protocol: None,
+                records,
+                purges: vec![],
+                delete_spaces: vec![],
+            };
+            let res = push(&mut db, user, &req, &Default::default(), 100)
+                .await
+                .unwrap_or_else(|_| panic!("push"));
+            let mut days = [0; 2];
+            for (day, id) in days.iter_mut().zip([list, task]) {
+                *day = db
+                    .query_one(
+                        "select extract(day from now() - trashed_at)::int from records where id = $1",
+                        &[&id],
+                    )
+                    .await
+                    .unwrap()
+                    .get::<_, i32>(0);
+            }
+            // As if 29 days went by.
+            db.execute(
+                "update records set trashed_at = now() - interval '29 days' where space_id = $1",
+                &[&list],
+            )
+            .await
+            .unwrap();
+            ([res.accepted[0].seq, res.accepted[1].seq], days)
+        };
+        let (seqs, days) = sent(ann.id, [0, 0], None).await;
+        assert_eq!(days, [0, 0]);
+        // Edited in the trash: since when it's there stays.
+        let (seqs, days) = sent(ann.id, seqs, None).await;
+        assert_eq!(days, [29, 29]);
+        // The list's own is its owner's to move.
+        let (seqs, days) = sent(bob.id, seqs, Some(true)).await;
+        assert_eq!(days, [29, 0]);
+        let (_, days) = sent(ann.id, seqs, Some(true)).await;
+        assert_eq!(days, [0, 0]);
     }
 );
 

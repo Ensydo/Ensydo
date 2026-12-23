@@ -31,6 +31,7 @@ mod pull;
 pub(crate) use pull::parse_iso_ms;
 mod push;
 mod receive;
+mod restored;
 mod trash;
 mod write;
 
