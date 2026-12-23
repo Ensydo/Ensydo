@@ -117,6 +117,7 @@ fun SettingsScreen(
     account: (@Composable () -> Unit)? = null,
     access: (@Composable () -> Unit)? = null,
     templates: (@Composable () -> Unit)? = null,
+    imports: (@Composable () -> Unit)? = null,
     tags: TagSettingsActions = noTagActions,
     bar: BarModel? = null,
     onBarPick: (Int, String) -> Unit = { _, _ -> },
@@ -179,6 +180,7 @@ fun SettingsScreen(
         account = account,
         access = access,
         templates = templates,
+        imports = imports,
         tags = tags,
         bar = bar,
         onBarPick = onBarPick,
@@ -252,6 +254,8 @@ fun SettingsContent(
     onProfileName: ((String) -> Unit)? = null,
     /** Settings › Templates (TemplateSettings). */
     templates: (@Composable () -> Unit)? = null,
+    /** Settings › Import (ImportSettings). */
+    imports: (@Composable () -> Unit)? = null,
     safetyCode: (@Composable () -> Unit)? = null,
     /** Your data's backup and restore (backup/BackupSettings.kt). */
     backup: (@Composable () -> Unit)? = null,
@@ -272,7 +276,7 @@ fun SettingsContent(
     SettingsFrame { Page(sectionHead(page), ui, list, Modifier.testTag(Route.SettingsPage(page).tag)) {
         backToSettings(onBack)
         sectionDesc(page)
-        val args = SettingsPageArgs(look, synced, onChange, onSync, onSyncAll, language, onLanguage, device, onDevice, onTest, version, onLink, onResetTips, onDeleteLocal, account, tags, bar, onBarPick, dev, onDev, onDeveloper, onFix, onTestLater, access, emails, onEmails, onProfileName, onQuickAdd, templates, safetyCode, onWake, backup, onDetailAction, onExport, profileHint)
+        val args = SettingsPageArgs(look, synced, onChange, onSync, onSyncAll, language, onLanguage, device, onDevice, onTest, version, onLink, onResetTips, onDeleteLocal, account, tags, bar, onBarPick, dev, onDev, onDeveloper, onFix, onTestLater, access, emails, onEmails, onProfileName, onQuickAdd, templates, safetyCode, onWake, backup, onDetailAction, onExport, profileHint, imports)
         // Sections not built in this app yet show NotYet.
         settingsPages[page]?.invoke(this, args) ?: item(key = "not-yet", contentType = "stub") { NotYet() }
     } }

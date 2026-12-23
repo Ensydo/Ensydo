@@ -57,6 +57,8 @@ class SettingsPageArgs(
     val onExport: () -> Unit = {},
     /** The name's placeholder (Settings › Profile, the web's): the email's part before the @. */
     val profileHint: String? = null,
+    /** Settings › Import (ImportSettings.kt); null: none here (a preview). */
+    val imports: (@Composable () -> Unit)? = null,
 )
 
 /** A Settings page's rows, added to the page's list. */
@@ -74,6 +76,7 @@ val settingsPages: Map<String, SettingsPage> = mapOf(
     "developer" to developerPage,
     "general" to generalPage,
     "help" to helpPage,
+    "import" to importPage,
     "notifications" to notificationsPage,
     "privacy" to privacyPage,
     "profile" to profilePage,

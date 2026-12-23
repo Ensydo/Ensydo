@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Settings › Import (fYlVvK8D): the web's import_* messages (apps/web/messages/de.json). -->
+<resources>
+    <string name="import_pasted">Text oder Markdown</string>
+    <string name="import_pasted_desc">Füge eine Liste aus Notizen, Notion, Obsidian, einer E-Mail… ein: eine Aufgabe pro Zeile. Einrücken für Unteraufgaben, - [ ] und - [x] für offen und erledigt, # Überschriften für Abschnitte. Daten, #Tags und !Priorität gehen wie beim schnellen Hinzufügen.</string>
+    <string name="import_pasted_placeholder">Hier einfügen</string>
+    <plurals name="import_pasted_found">
+        <item quantity="one">%d Aufgabe</item>
+        <item quantity="other">%d Aufgaben</item>
+    </plurals>
+    <plurals name="import_pasted_sections">
+        <item quantity="one">%d Abschnitt</item>
+        <item quantity="other">%d Abschnitte</item>
+    </plurals>
+    <string name="import_pasted_none">In diesem Text sind noch keine Aufgaben.</string>
+    <plurals name="import_pasted_start">
+        <item quantity="one">%d Aufgabe hinzufügen</item>
+        <item quantity="other">%d Aufgaben hinzufügen</item>
+    </plurals>
+    <string name="import_pasted_into">Hinzufügen zu</string>
+    <string name="import_pasted_name">Name</string>
+    <string name="import_pasted_default_name">Importiert</string>
+    <plurals name="import_pasted_done">
+        <item quantity="one">%1$d Aufgabe zu %2$s hinzugefügt.</item>
+        <item quantity="other">%1$d Aufgaben zu %2$s hinzugefügt.</item>
+    </plurals>
+    <string name="import_running">Wird importiert…</string>
+    <plurals name="import_progress">
+        <item quantity="one">%1$d von %2$d Aufgabe</item>
+        <item quantity="other">%1$d von %2$d Aufgaben</item>
+    </plurals>
+    <string name="import_failed">Der Import hat abgebrochen: %1$s. Was schon importiert ist, bleibt.</string>
+    <string name="import_todoist_desc">In Todoist unter Einstellungen → Integrationen → Entwickler dein API-Token kopieren und hier einfügen. Dieses Gerät liest deine Projekte, Aufgaben und Kommentare direkt von Todoist; das Token wird nur für dieses eine Lesen verwendet und nirgends gespeichert.</string>
+    <string name="import_todoist_token">API-Token</string>
+    <string name="import_todoist_read">Von Todoist lesen</string>
+    <string name="import_todoist_reading">Wird gelesen…</string>
+    <string name="import_todoist_token_refused">Todoist hat dieses Token nicht angenommen. Kopiere es noch einmal aus Einstellungen → Integrationen → Entwickler.</string>
+    <string name="import_todoist_unreachable">Todoist konnte nicht gelesen werden: %1$s.</string>
+    <string name="import_found">%1$s mit %2$s gefunden.</string>
+    <plurals name="import_lists">
+        <item quantity="one">%d Liste</item>
+        <item quantity="other">%d Listen</item>
+    </plurals>
+    <plurals name="import_tasks">
+        <item quantity="one">%d Aufgabe</item>
+        <item quantity="other">%d Aufgaben</item>
+    </plurals>
+    <string name="import_start">Importieren</string>
+    <string name="import_done">Importiert: %1$s, %2$s.</string>
+    <plurals name="import_new_lists">
+        <item quantity="one">%d neue Liste</item>
+        <item quantity="other">%d neue Listen</item>
+    </plurals>
+</resources>
