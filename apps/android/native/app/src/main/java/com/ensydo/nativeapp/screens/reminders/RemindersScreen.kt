@@ -29,6 +29,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -265,7 +266,8 @@ private fun MissedSection(missed: List<MissedReminder>, actions: ReminderActions
                     }
                 }
             }
-            for (m in missed) MissedRow(m, actions)
+            // Keyed: a row that leaves doesn't hand its swipe to the next.
+            for (m in missed) key(m.last.id) { MissedRow(m, actions) }
         }
     }
 }

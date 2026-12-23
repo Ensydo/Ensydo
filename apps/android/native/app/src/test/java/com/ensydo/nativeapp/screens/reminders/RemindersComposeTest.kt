@@ -14,6 +14,8 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.down
 import androidx.compose.ui.test.moveBy
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.up
 import androidx.compose.ui.test.onRoot
@@ -40,23 +42,33 @@ class RemindersComposeTest : NotesComposeTest() {
     private class Fake : ScreenSource {
         val sent = CopyOnWriteArrayList<JSONObject>()
         val keys = CopyOnWriteArrayList<String>()
+        private val watchers = CopyOnWriteArrayList<() -> Unit>()
+
+        /** The screen's model now. */
+        @Volatile var model = MODEL
+
+        /** The model an event leaves, if it changes it. */
+        var after: (JSONObject) -> String? = { null }
 
         override fun watch(key: String, onChange: () -> Unit): AutoCloseable {
             keys.add(key)
+            watchers.add(onChange)
             onChange()
-            return AutoCloseable {}
+            return AutoCloseable { watchers.remove(onChange) }
         }
 
-        override fun read(key: String): String = MODEL
+        override fun read(key: String): String = model
 
         override fun send(event: () -> JSONObject) {
-            sent.add(event())
+            val e = event()
+            sent.add(e)
+            after(e)?.let { m -> model = m; watchers.forEach { it() } }
         }
     }
 
     private val core = Fake()
 
-    private fun show() {
+    private fun show(missed: Int = 3) {
         val vm = RemindersViewModel(core)
         rule.setContent {
             EnsydoTheme {
@@ -71,7 +83,7 @@ class RemindersComposeTest : NotesComposeTest() {
                 ) }
             }
         }
-        await { count("reminder-missed") == 3 }
+        await { count("reminder-missed") == missed }
     }
 
     private fun seen() = core.sent.filter { it.optString("feature") == "reminder" && it.optString("event") == "seen" }
@@ -140,23 +152,44 @@ class RemindersComposeTest : NotesComposeTest() {
         rule.waitForIdle()
         // As tall as the row, not only as its icon and word.
         rule.onAllNodesWithTag("reminder-swipe-seen")[0].assertHeightIsAtLeast(44.dp)
+        val left = rule.onNodeWithTag("reminder-open-t1").getBoundsInRoot().left
         rule.onAllNodesWithTag("reminder-swipe-seen")[0].assertIsDisplayed().performClick()
         await { seen().size == 1 }
         assertEquals("t1", seen().single().getJSONArray("ids").getString(0))
-        // Acting closes it; open again, Snooze snoozes.
+        // Acting closes it: the row is back in place, its actions gone from TalkBack.
+        rule.waitForIdle()
+        assertTrue(rule.onNodeWithTag("reminder-open-t1").getBoundsInRoot().left > left)
+        rule.onAllNodesWithTag("reminder-swipe-seen").assertCountEquals(0)
+        // Open again, Snooze snoozes.
         swipe("t1", -600f)
         rule.waitForIdle()
         rule.onAllNodesWithTag("reminder-swipe-snooze")[0].performClick()
         await { core.sent.any { it.optString("event") == "snooze" && it.optString("id") == "t1" } }
-        // Open, a swipe to the right closes it: its buttons don't act.
+        // Open, a swipe to the right closes it: its buttons are out of reach, TalkBack's too.
         swipe("t1", -600f)
         rule.waitForIdle()
+        rule.onAllNodesWithTag("reminder-swipe-seen").assertCountEquals(1)
         swipe("t1", 600f)
         rule.waitForIdle()
-        val before = core.sent.size
-        rule.onAllNodesWithTag("reminder-swipe-seen")[0].performClick()
+        rule.onAllNodesWithTag("reminder-swipe-seen").assertCountEquals(0)
+        rule.onAllNodesWithTag("reminder-swipe-snooze").assertCountEquals(0)
+    }
+
+    // @feature:reminders.swipe
+    @Test
+    fun theNextRowSwipesOnceTheOneAboveIsGone() {
+        core.model = missed(row("t1", 1797325200000L, false), row("t2", 1797321600000L, false))
+        core.after = { e -> if (e.optString("event") == "snooze") missed(row("t2", 1797321600000L, false)) else null }
+        show(missed = 2)
+        swipe("t1", -600f)
         rule.waitForIdle()
-        assertEquals(before, core.sent.size)
+        rule.onAllNodesWithTag("reminder-swipe-snooze")[0].performClick()
+        await { count("reminder-missed") == 1 }
+        // t2 now where t1 was: its own swipe still lays its actions open.
+        swipe("t2", -600f)
+        rule.waitForIdle()
+        rule.onAllNodesWithTag("reminder-swipe-snooze")[0].assertIsDisplayed().performClick()
+        await { core.sent.any { it.optString("event") == "snooze" && it.optString("id") == "t2" } }
     }
 
     // @feature:reminders.swipe
@@ -195,6 +228,12 @@ class RemindersComposeTest : NotesComposeTest() {
     fun swipeOpenDark() = laidOpen("reminder-swipe-dark")
 
     private companion object {
+        /** The screen with these new missed reminders. */
+        private fun missed(vararg rows: String) = """
+            {"screen":"reminders","missed":[${rows.joinToString(",") { """{"last":$it,"occs":["2026-12-15"],"seen":false,"today":true}""" }}],
+             "unseen":${rows.size},"days":[],"kinds":[{"kind":"task","count":${rows.size},"on":false}],"nextChangeAt":null}
+        """.trimIndent()
+
         private fun row(id: String, at: Long, habit: Boolean) = """
             {"id":"$id","at":$at,"source":"${if (habit) "habit" else "start"}","occ":"2026-12-15",
              "subject":{"title":"$id","icon":null,"color":null,"habit":$habit,"listId":${if (habit) "null" else "\"u1\""},

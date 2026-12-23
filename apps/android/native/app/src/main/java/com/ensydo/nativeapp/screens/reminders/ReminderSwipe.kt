@@ -35,6 +35,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
@@ -73,11 +74,10 @@ internal fun MissedSwipe(m: MissedReminder, actions: ReminderActions, content: @
     val scope = rememberCoroutineScope()
     val state = remember(r.id) { AnchoredDraggableState(Laid.Closed) }
     var width by remember { mutableIntStateOf(0) }
-    LaunchedEffect(width) {
+    // A new state (another reminder's) gets its anchors too, though the width stays.
+    LaunchedEffect(state, width) {
         state.updateAnchors(DraggableAnchors { Laid.Closed at 0f; Laid.Open at -width.toFloat() })
     }
-    // Nothing left behind it (seen elsewhere and not a task's): the row goes back (`$effect` on canSeen).
-    LaunchedEffect(canSeen, canSnooze) { if (!canSeen && !canSnooze) state.animateTo(Laid.Closed) }
     val close: () -> Unit = { scope.launch { state.animateTo(Laid.Closed) } }
     val seen = stringResource(R.string.reminders_mark_seen)
     val snooze = stringResource(R.string.reminders_snooze)
@@ -99,6 +99,8 @@ internal fun MissedSwipe(m: MissedReminder, actions: ReminderActions, content: @
                     .onSizeChanged { width = it.width }
                     // Not seen while the row covers it.
                     .alpha(if (moved) 1f else 0f)
+                    // Nor heard: TalkBack has them as the opener's actions.
+                    .then(if (moved) Modifier else Modifier.clearAndSetSemantics {})
                     .testTag("reminder-swipe-actions"),
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
