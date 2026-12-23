@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Send feedback (apps/web/messages feedback_*). Without the threads, which this app has no page for yet: no "We reply here". -->
+    <!-- Send feedback (apps/web/messages feedback_*). -->
     <string name="feedback_send">Send feedback</string>
-    <string name="feedback_card_desc">Something broken, missing or odd? Tell us here: a person reads every message.</string>
+    <string name="feedback_card_desc">Something broken, missing or odd? Tell us here: a person reads every message and replies in the app.</string>
     <string name="feedback_card_go">Write</string>
     <string name="feedback_placeholder">What happened, or what’s missing?</string>
     <string name="feedback_device">Include device info</string>
@@ -19,9 +19,27 @@
     <string name="feedback_only_message">Only your message. No device info.</string>
     <string name="feedback_never_sent">Never sent: tasks, list names, tags, comments, files or keys.</string>
     <string name="feedback_goes_to">Goes to the Ensydo team at ensydo.com. Not shared with anyone else.</string>
-    <string name="feedback_reply_email">We reply by email to %1$s.</string>
-    <string name="feedback_email_placeholder">Email, if you’d like a reply</string>
+    <string name="feedback_goes_to_local">Local mode sends only this, when you tap Send, and then checks for our reply.</string>
+    <string name="feedback_reply_email">We reply here, and by email to %1$s.</string>
+    <string name="feedback_email_placeholder">Email, if you’d like a reply there too</string>
     <string name="feedback_send_go">Send</string>
-    <string name="feedback_thanks">Thanks!</string>
+    <string name="feedback_thanks">Thanks! We’ll reply here.</string>
     <string name="feedback_refused">The server didn’t take this. Check the email address, or try again later.</string>
+    <string name="feedback_reply_app">We reply here in the app.</string>
+    <string name="feedback_thanks_where">Settings › Feedback has the thread.</string>
+    <string name="feedback_saved">Saved. It sends when you’re online.</string>
+    <string name="feedback_saved_where">Settings › Feedback shows it as “Waiting to send”.</string>
+    <string name="feedback_yours">Your feedback</string>
+    <string name="feedback_new_reply">New reply</string>
+    <string name="feedback_status_failed">Not sent</string>
+    <string name="feedback_status_waiting">Waiting to send</string>
+    <string name="feedback_status_sent">Sent</string>
+    <string name="feedback_status_replied">Replied</string>
+    <string name="feedback_status_fixed">Fixed in %1$s</string>
+    <string name="feedback_started">Started %1$s</string>
+    <string name="feedback_you">You</string>
+    <string name="feedback_team">Ensydo team</string>
+    <string name="feedback_attached_error">Error</string>
+    <string name="feedback_screenshot">Screenshot</string>
+    <string name="feedback_answer">Answer</string>
 </resources>
