@@ -635,7 +635,7 @@ impl FilesOp {
             #[cfg(feature = "screens")]
             (Call::Comment { .. }, Outcome::Commented { id }) => vec![id.clone()],
             #[cfg(feature = "screens")]
-            (Call::Replace { item, .. }, Outcome::Replaced { .. })
+            (Call::Replace { item, .. }, Outcome::Replaced { .. } | Outcome::Attached { .. })
             | (Call::PutBack { item, .. }, Outcome::Restored) => vec![item.clone()],
             // Each task is gone under its old id and there under its new one.
             (Call::MoveItem { .. }, Outcome::Moved { moved, .. }) => moved
@@ -1229,7 +1229,7 @@ async fn attach(engine: Rc<Engine>, io: Io, file: Upload, now: i64) -> Result<Ou
 
 /// `editAttached` (`edit-attached.ts`): [`attach`]es the edited `file` with the `addedAt` of
 /// `old`, then marks `old` removed. The edited one is in once this answers `Replaced`: if marking
-/// the old one fails, both show and none is lost.
+/// the old one fails, it answers `Attached`: both show and none is lost.
 #[cfg(feature = "screens")]
 async fn replace(
     engine: Rc<Engine>,
@@ -1248,8 +1248,11 @@ async fn replace(
     let Outcome::Attached { id } = attach(Rc::clone(&engine), io, file, now).await? else {
         return Err(Failure::code("failed"));
     };
-    let _ = set_attachment_deleted(&engine, &item, &old, Some(&at), millis(now)).await;
-    Ok(Outcome::Replaced { id })
+    let removed = set_attachment_deleted(&engine, &item, &old, Some(&at), millis(now)).await;
+    Ok(match removed {
+        Ok(_) => Outcome::Replaced { id },
+        Err(_) => Outcome::Attached { id },
+    })
 }
 
 /// The new file's id, its space, its key and the plaintext bytes counted.

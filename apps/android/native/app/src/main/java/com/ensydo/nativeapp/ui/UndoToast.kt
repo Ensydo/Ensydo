@@ -148,6 +148,7 @@ fun undoText(t: UndoToast): String? {
         "droppedDay" -> t.day?.let { stringResource(R.string.drop_day, currentRowWords().due(it)) } ?: stringResource(R.string.drop_no_date)
         "droppedPriority" -> stringResource(R.string.drop_priority, priorityName(t.level))
         // @feature:attachments.remove
+        "pictureEdited" -> stringResource(R.string.picture_edited)
         "attachmentRemoved" -> stringResource(R.string.attachment_removed)
         // A drop on Today: into or out of This Evening, and on today (the web's labels, joined).
         "droppedToday" -> listOfNotNull(

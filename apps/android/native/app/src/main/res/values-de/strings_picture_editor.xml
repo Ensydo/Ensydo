@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The picture editor: the web's messages of the same name. -->
+<resources>
+    <string name="picture_edit">Bild bearbeiten</string>
+    <string name="picture_edited">Bild bearbeitet</string>
+    <string name="picture_cant_edit">Dieses Bild lässt sich nicht bearbeiten.</string>
+    <string name="picture_save_failed">Das bearbeitete Bild konnte nicht gespeichert werden.</string>
+    <string name="editor_canvas">Bild in Bearbeitung</string>
+    <string name="editor_crop">Zuschneiden</string>
+    <string name="editor_draw">Zeichnen</string>
+    <string name="editor_pen">Stift</string>
+    <string name="editor_arrow">Pfeil</string>
+    <string name="editor_box">Rahmen</string>
+    <string name="editor_blur">Verpixeln</string>
+    <string name="editor_blur_hint">Über das ziehen, was verborgen werden soll</string>
+    <string name="editor_free">Frei</string>
+    <string name="editor_square">Quadrat</string>
+    <string name="editor_rotate">Nach links drehen</string>
+    <string name="editor_reset">Zurücksetzen</string>
+    <string name="editor_redo">Wiederholen</string>
+    <string name="editor_colour">Farbe</string>
+    <string name="editor_width">Strichstärke</string>
+    <string name="editor_white">Weiß</string>
+    <string name="editor_black">Schwarz</string>
+    <string name="editor_discard_title">Änderungen verwerfen?</string>
+    <string name="editor_keep">Weiter bearbeiten</string>
+    <string name="editor_discard">Verwerfen</string>
+</resources>

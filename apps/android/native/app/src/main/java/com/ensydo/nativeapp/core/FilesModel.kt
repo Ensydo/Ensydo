@@ -24,7 +24,7 @@ sealed interface FilesNote {
         val call: String,
         val item: String?,
         val transfer: String?,
-        /** The attachment (the call's, or the new one's for `attached`). */
+        /** The attachment (the call's, or the new one's for `attached` and `replaced`). */
         val id: String?,
         val outcome: String,
         /** For `failed`: the core's code (`quota`, `too_large`, `unreachable`, `cancelled`, …). */
@@ -34,6 +34,8 @@ sealed interface FilesNote {
         val name: String?,
         val kind: String?,
         val size: Long?,
+        /** For `replaced`: the attachment whose place the edited one ([id]) took. */
+        val old: String? = null,
     ) : FilesNote {
         override fun toString() = "Done($call, $outcome, $code)"
     }
@@ -55,6 +57,7 @@ sealed interface FilesNote {
                     name = result.optString("name").ifEmpty { null },
                     kind = result.optString("kind").ifEmpty { null },
                     size = if (result.has("size")) result.getLong("size") else null,
+                    old = call.optString("id").takeIf { result.getString("outcome") == "replaced" },
                 )
             }
             else -> null

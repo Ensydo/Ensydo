@@ -5,6 +5,11 @@ import androidx.compose.runtime.Immutable
 import com.ensydo.nativeapp.core.FilesNote
 import java.io.File
 import java.util.concurrent.atomic.AtomicReference
+import com.ensydo.nativeapp.picture.PictureDoc
+import com.ensydo.nativeapp.picture.PictureEdit
+import com.ensydo.nativeapp.picture.PictureFormat
+import com.ensydo.nativeapp.picture.PicturePaint
+import com.ensydo.nativeapp.picture.PictureSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -99,7 +104,18 @@ sealed interface Notice {
 
     /** "Open with" found no app. */
     data object NoApp : Notice
+
+    /** The picture couldn't be read for the editor. */
+    data object CantEdit : Notice
 }
+
+/** The shown picture [of] in the editor, with its edits so far. */
+class Editing(val of: Viewing.Image, val source: PictureSource, val edit: PictureEdit) {
+    val paint = PicturePaint(source)
+}
+
+/** The edits to picture [of], to be saved; its file is held until [done]. */
+class Edited(val of: Viewing.Image, val doc: PictureDoc, val done: () -> Unit)
 
 /**
  * The attachments' viewer (the web's AttachmentViewer, its state): which attachments are being
@@ -220,7 +236,7 @@ class AttachmentViewer(
         val name = e.file
         if (e.outcome != "opened" || name == null) return
         // Not one this is waiting for (cancelled, or a view model that went in between): nobody shows it.
-        if (opening == null) return discard(name)
+        if (opening == null || editor.value != null) return discard(name)
         val file = resolve(name) ?: return
         val mime = e.kind?.ifEmpty { null } ?: "application/octet-stream"
         val item = opening.item
@@ -242,15 +258,72 @@ class AttachmentViewer(
     /** Closes the viewer: its file is discarded, unless a share or a save still needs it, or another app was given it (then at the next open). */
     fun close() {
         val v = showing.getAndUpdate { null } ?: return
+        editor.value = null
         // A page on its way never pops up after the close.
+        stopPages(v)
+        drop(v.plain)
+    }
+
+    /** The pictures on their way to be paged to from [v] are cancelled. */
+    private fun stopPages(v: Viewing) {
         val among = galleries[v.id].orEmpty()
+        stopOpens { o -> among.any { it.id == o.id } }
+    }
+
+    /** The opens under way that are [which] are cancelled. */
+    private fun stopOpens(which: (Opening) -> Boolean) {
         var gone: Map<String, Opening> = emptyMap()
         pending.update { m ->
-            gone = m.filterValues { o -> among.any { it.id == o.id } }
+            gone = m.filterValues(which)
             m - gone.keys
         }
         gone.keys.forEach(cancel)
-        drop(v.plain)
+    }
+
+    private val editor = MutableStateFlow<Editing?>(null)
+
+    /** The shown picture in the editor, or null. Here so the edits outlive a rotation. */
+    val editing: StateFlow<Editing?> = editor.asStateFlow()
+
+    /** Whether the shown [v] can be edited: a picture type the editor saves, on a task (a comment's files aren't changed from here). */
+    fun editable(v: Viewing): Boolean = v is Viewing.Image && removable(v.id) && PictureFormat.editable(v.mime)
+
+    // @feature:attachments.edit-picture
+    /** Opens the shown [v] in the editor, read off the main thread at about [width]×[height] (the screen's); [v] shows until then. */
+    fun edit(v: Viewing.Image, width: Int, height: Int) {
+        if (showing.value !== v || editor.value != null || !editable(v)) return
+        // Another file never takes its place under the editor.
+        stopOpens { true }
+        work.launch {
+            val source = withContext(Dispatchers.IO) {
+                runCatching { PictureSource.decode(v.file) { w, h -> PictureSource.sample(w, h, width, height) } }.getOrNull()
+            }
+            when {
+                showing.value !== v -> Unit
+                source == null -> noticing.trySend(Notice.CantEdit)
+                // (Only the first of two taps.)
+                editor.compareAndSet(null, Editing(v, source, PictureEdit(source.width, source.height))) -> {
+                    stopOpens { true }
+                    // Closed in between.
+                    if (showing.value !== v) editor.value = null
+                }
+            }
+        }
+    }
+
+    /** Leaves the editor for the picture as it was. */
+    fun leaveEditor() {
+        editor.value = null
+    }
+
+    // @feature:attachments.edit-picture
+    /** Save in the editor: closes it and the viewer, and gives what to save; null when nothing was changed (then the picture shows again). */
+    fun saveEdits(): Edited? {
+        val e = editor.getAndUpdate { null } ?: return null
+        if (!e.edit.changed || showing.value !== e.of) return null
+        hold(e.of.plain)
+        close()
+        return Edited(e.of, e.edit.doc) { release(e.of.plain) }
     }
 
     // @feature:attachments.download-share
@@ -387,6 +460,7 @@ class AttachmentViewer(
     }
 
     private fun show(v: Viewing) {
+        editor.value = null
         showing.getAndUpdate { v }?.let { drop(it.plain) }
     }
 }
