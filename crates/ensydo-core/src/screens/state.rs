@@ -824,6 +824,9 @@ impl Screens {
 
     /// The lists [`people`] keeps the people of.
     pub(super) fn wanted_people(&self) -> BTreeSet<String> {
+        self.unnamed_in
+            .borrow_mut()
+            .retain(|key, _| self.shown.contains_key(key));
         let mut out = self.wanted_by(&self.shown.keys().collect::<Vec<_>>());
         out.extend(self.assigned_in.iter().cloned());
         out
@@ -865,7 +868,15 @@ impl Screens {
 
     /// The lists whose people screens `keys` read.
     pub(super) fn wanted_by(&self, keys: &[&ScreenKey]) -> BTreeSet<String> {
-        wanted_people(keys, self.cx.as_ref(), self.builder.view(), &self.spaces)
+        let mut out = wanted_people(keys, self.cx.as_ref(), self.builder.view(), &self.spaces);
+        // The news screens: the lists in which they'd call someone "Someone".
+        let unnamed = self.unnamed_in.borrow();
+        for key in keys {
+            if let Some(lists) = unnamed.get(*key) {
+                out.extend(lists.iter().cloned());
+            }
+        }
+        out
     }
 
     /// Keeps the calendars in step with the records and the clock (once every record was read);

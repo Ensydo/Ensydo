@@ -210,6 +210,8 @@ pub struct Inputs<'a> {
     pub filters: &'a Filters,
     /// How many events to show.
     pub limit: u32,
+    /// The addresses known of people ([`Say::emails`]).
+    pub emails: &'a super::members::Emails,
 }
 
 fn s<'a>(e: &'a HistoryEvent, k: &str) -> Option<&'a str> {
@@ -353,7 +355,7 @@ pub(super) fn build(view: &ViewData, cx: &Cx, rows: &Rows<'_>, i: &Inputs<'_>) -
             .filter(|e| !feed::area_made(view, e))
             .collect()
     };
-    let say = Say::new(view, cx);
+    let say = Say::new(view, cx, i.emails);
 
     // Who and where, from every event.
     let mut people: Vec<&str> = Vec::new();
@@ -589,6 +591,7 @@ mod tests {
                 spaces: &spaces(),
                 filters,
                 limit,
+                emails: &super::super::members::Emails::new(),
             },
         )
     }

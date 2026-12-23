@@ -19,7 +19,7 @@ use serde_json::Value;
 use super::Cx;
 use super::arrange::plain_title;
 use super::list::sections_of;
-use super::members::{Avatar, person_of};
+use super::members::{Avatar, Emails, person_known, unnamed};
 use super::notes::note_preview;
 use super::row::{DateFact, Row, Rows, fact_on};
 use super::search::ListMark;
@@ -326,6 +326,37 @@ fn on_list(e: &HistoryEvent) -> bool {
     s(e, "on") == Some("list")
 }
 
+/// The shared lists (`shared`) of `events` in which the feed would name someone "Someone" (no
+/// profile name, no known address): who did it, or whom a task was assigned to. Their people
+/// are asked for, so the feed names them by their address (the web's `activity.ts`, 0mn7OSZk).
+pub(super) fn unnamed_lists<'e>(
+    view: &ViewData,
+    cx: &Cx,
+    emails: &Emails,
+    shared: &BTreeSet<String>,
+    events: impl IntoIterator<Item = &'e HistoryEvent>,
+) -> BTreeSet<String> {
+    let me = cx.me.as_deref();
+    let mut out = BTreeSet::new();
+    for e in events {
+        let Some(list) = s(e, "list").filter(|l| shared.contains(*l) && !out.contains(*l)) else {
+            continue;
+        };
+        let to = (s(e, "kind") == Some("assigned"))
+            .then(|| s(e, "new"))
+            .flatten();
+        let by = s(e, "by");
+        if [by, to]
+            .into_iter()
+            .flatten()
+            .any(|p| unnamed(view, emails, me, p))
+        {
+            out.insert(list.to_owned());
+        }
+    }
+    out
+}
+
 /// `withoutAreasMade`: whether `e` is an area being made (left out of the feed).
 #[must_use]
 pub fn area_made(view: &ViewData, e: &HistoryEvent) -> bool {
@@ -411,19 +442,26 @@ pub struct Say<'a> {
     pub cx: &'a Cx,
     /// Every section's name by id.
     pub sections: BTreeMap<String, String>,
+    /// The addresses known of people: who has no profile name is named by theirs.
+    pub emails: &'a Emails,
 }
 
 impl<'a> Say<'a> {
-    /// For this view and context.
+    /// For this view and context, with the addresses known of people.
     #[must_use]
-    pub fn new(view: &'a ViewData, cx: &'a Cx) -> Self {
+    pub fn new(view: &'a ViewData, cx: &'a Cx, emails: &'a Emails) -> Self {
         let mut sections = BTreeMap::new();
         for l in view.all_lists.values() {
             for s in sections_of(&l.fields) {
                 sections.insert(s.id, s.name);
             }
         }
-        Self { view, cx, sections }
+        Self {
+            view,
+            cx,
+            sections,
+            emails,
+        }
     }
 
     /// `describe`: what an event says, and the values it changed.
@@ -459,7 +497,7 @@ impl<'a> Say<'a> {
                 None => Said::Unassigned,
                 Some(to) if Some(to) == self.cx.me.as_deref() => Said::AssignedYou,
                 Some(to) => Said::Assigned {
-                    name: person_of(view, to).0,
+                    name: person_known(view, self.emails, to).0,
                 },
             },
             "edited" => return self.edited(e),
@@ -571,7 +609,7 @@ impl<'a> Say<'a> {
 
     /// Who did it: their name and circle.
     pub(super) fn person(&self, id: &str) -> FeedPerson {
-        let (name, avatar) = person_of(self.view, id);
+        let (name, avatar) = person_known(self.view, self.emails, id);
         FeedPerson {
             id: id.to_owned(),
             name,

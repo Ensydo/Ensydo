@@ -26,7 +26,7 @@ use serde_json::Value;
 use super::Cx;
 use super::arrange::plain_title;
 use super::feed::{Detail, FeedList, FeedPerson, Said, Say, list_said};
-use super::members::person_of;
+use super::members::{Emails, person_known, unnamed};
 use super::search::ListMark;
 use crate::features::account::devices::{DeviceName, device_name};
 
@@ -71,9 +71,9 @@ pub(super) struct NoticeState {
     retract: Vec<String>,
 }
 
-/// Who did it, as the feed names them.
-fn person(view: &ViewData, cx: &Cx, id: &str) -> FeedPerson {
-    let (name, avatar) = person_of(view, id);
+/// Who did it, as the feed names them: by their address when they have no profile name.
+fn person(view: &ViewData, cx: &Cx, emails: &Emails, id: &str) -> FeedPerson {
+    let (name, avatar) = person_known(view, emails, id);
     FeedPerson {
         id: id.to_owned(),
         name,
@@ -451,13 +451,34 @@ impl NoticeState {
         };
     }
 
-    /// The model, as of `view`.
-    pub(super) fn build(&self, view: &ViewData, cx: &Cx) -> Notices {
+    /// The shared lists (`shared`) of the events to tell whose doer the notice would call
+    /// "Someone" (no profile name, no known address in `emails`): their people are asked for, so
+    /// the notices after them name them (0mn7OSZk). Unlike the web's `drain`, the notices don't
+    /// wait for them: a shell may tell only the first model (Android's background sync).
+    pub(super) fn unnamed_lists(
+        &self,
+        view: &ViewData,
+        cx: &Cx,
+        emails: &Emails,
+        shared: &BTreeSet<String>,
+    ) -> BTreeSet<String> {
+        let me = cx.me.as_deref();
+        self.events
+            .iter()
+            .filter(|e| str_of(e, "by").is_some_and(|by| unnamed(view, emails, me, by)))
+            .filter_map(|e| str_of(e, "listId").filter(|l| shared.contains(*l)))
+            .map(str::to_owned)
+            .collect()
+    }
+
+    /// The model, as of `view`, naming people by their address when they have no profile name
+    /// (`emails`).
+    pub(super) fn build(&self, view: &ViewData, cx: &Cx, emails: &Emails) -> Notices {
         let now = self.now;
         let events: Vec<Notice> = self
             .events
             .iter()
-            .map(|e| notice(view, cx, e, now))
+            .map(|e| notice(view, cx, emails, e, now))
             .collect();
         let summary = if events.len() > 1 {
             summarize(&events)
@@ -467,14 +488,14 @@ impl NoticeState {
         Notices {
             events,
             summary,
-            own: own_card(view, cx, &self.own, self.own_round),
+            own: own_card(view, cx, emails, &self.own, self.own_round),
             retract: self.retract.clone(),
         }
     }
 }
 
 /// An event as a notice (`describe`'s facts).
-fn notice(view: &ViewData, cx: &Cx, e: &Value, now: f64) -> Notice {
+fn notice(view: &ViewData, cx: &Cx, emails: &Emails, e: &Value, now: f64) -> Notice {
     let kind = str_of(e, "kind").unwrap_or("").to_owned();
     let task_id = str_of(e, "itemId").unwrap_or("").to_owned();
     let task = view.tasks.get(&task_id);
@@ -515,7 +536,7 @@ fn notice(view: &ViewData, cx: &Cx, e: &Value, now: f64) -> Notice {
         cancelled: truthy(e.get("cancelled")),
         list_id: str_of(e, "listId").unwrap_or("").to_owned(),
         list: str_of(e, "listId").and_then(|id| list_of(view, id)),
-        by: str_of(e, "by").map(|id| person(view, cx, id)),
+        by: str_of(e, "by").map(|id| person(view, cx, emails, id)),
         subject,
         line,
         live: now - at < LIVE_MS,
@@ -570,7 +591,13 @@ fn icon_of(ua: Option<&str>) -> DeviceIcon {
 }
 
 /// `ownCard`: the device, then a line per task.
-fn own_card(view: &ViewData, cx: &Cx, edits: &[Value], round: u32) -> Option<OwnCard> {
+fn own_card(
+    view: &ViewData,
+    cx: &Cx,
+    emails: &Emails,
+    edits: &[Value],
+    round: u32,
+) -> Option<OwnCard> {
     let first = edits.first()?;
     let at = |e: &Value| e.get("at").and_then(Value::as_f64).unwrap_or(f64::NAN);
     let last = edits
@@ -579,7 +606,7 @@ fn own_card(view: &ViewData, cx: &Cx, edits: &[Value], round: u32) -> Option<Own
     let ua = str_of(last, "device")
         .and_then(|d| view.devices.get(d))
         .and_then(Value::as_str);
-    let say = Say::new(view, cx);
+    let say = Say::new(view, cx, emails);
     let lines = edits
         .iter()
         .take(OWN_LINES)

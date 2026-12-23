@@ -132,6 +132,8 @@ pub struct Inputs<'a> {
     pub missed: Vec<Missed>,
     /// How many events to show.
     pub limit: u32,
+    /// The addresses known of people ([`Say::emails`]).
+    pub emails: &'a super::members::Emails,
 }
 
 /// For you's model.
@@ -190,7 +192,7 @@ pub(super) fn build(view: &ViewData, cx: &Cx, rows: &Rows<'_>, i: Inputs<'_>) ->
     }
     let limit = usize::try_from(i.limit.max(STEP)).unwrap_or(usize::MAX);
     let shown = others.get(..others.len().min(limit)).unwrap_or_default();
-    let say = Say::new(view, cx);
+    let say = Say::new(view, cx, i.emails);
     let cards = feed::cards(&say, rows, shown, &fresh);
     let seen_at = feed::seen_line_at(&cards);
     let empty = others.is_empty() && i.missed.is_empty();
@@ -342,6 +344,7 @@ mod tests {
                 shared,
                 missed: Vec::new(),
                 limit: 0,
+                emails: &super::super::members::Emails::new(),
             },
         )
     }

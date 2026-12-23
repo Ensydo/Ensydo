@@ -4,6 +4,8 @@
 //! the records (comments left on it, its list's history); [`crate::features::history`] restores
 //! one or lets it go.
 
+use std::collections::BTreeSet;
+
 use ensydo_kernel::repo::drafts::{Draft, draft_fate, drafts};
 use ensydo_kernel::sync::engine::Rescued;
 use ensydo_kernel::sync::storage::LocalRecord;
@@ -14,7 +16,7 @@ use serde_json::Value;
 
 use super::Cx;
 use super::arrange::plain_title;
-use super::members::person_of;
+use super::members::{Emails, person_known, unnamed};
 use super::row::days_between;
 
 /// A list as a draft names it.
@@ -141,28 +143,42 @@ pub(super) fn reads(payload: &serde_json::Map<String, Value>) -> bool {
     payload.get("type").and_then(Value::as_str) == Some("comment")
 }
 
-/// The drafts in `rescued`, with `records` (comments: [`reads`], and the lists' history).
+/// Whom the drafts name, and how.
+pub(super) struct Names<'a> {
+    /// The addresses known of people: who has no profile name is named by theirs.
+    pub(super) emails: &'a Emails,
+    /// The lists others are in.
+    pub(super) shared: &'a BTreeSet<String>,
+}
+
+/// The drafts in `rescued`, with `records` (comments: [`reads`], and the lists' history); and
+/// the shared lists in which a draft says "Someone" (no profile name, no known address), whose
+/// people are asked for (0mn7OSZk).
 pub(super) fn build(
     view: &ViewData,
     cx: &Cx,
     rescued: &[Rescued],
+    names: &Names<'_>,
     records: impl FnOnce() -> Vec<LocalRecord>,
-) -> Drafts {
+) -> (Drafts, BTreeSet<String>) {
+    let mut lists = BTreeSet::new();
     if rescued.iter().all(|k| k.partial.unwrap_or(false)) {
-        return Drafts {
+        let none = Drafts {
             inbox: view.inbox.clone(),
             drafts: Vec::new(),
         };
+        return (none, lists);
     }
     let records = records();
     let drafts = drafts(rescued, &records)
         .into_iter()
-        .map(|d| row(view, cx, &records, &d))
+        .map(|d| row(view, cx, names, &mut lists, &records, &d))
         .collect();
-    Drafts {
+    let drafts = Drafts {
         inbox: view.inbox.clone(),
         drafts,
-    }
+    };
+    (drafts, lists)
 }
 
 fn list_of(view: &ViewData, id: &str) -> Option<DraftList> {
@@ -178,7 +194,14 @@ fn list_of(view: &ViewData, id: &str) -> Option<DraftList> {
     Some(DraftList { inbox, name })
 }
 
-fn row(view: &ViewData, cx: &Cx, records: &[LocalRecord], d: &Draft) -> DraftRow {
+fn row(
+    view: &ViewData,
+    cx: &Cx,
+    names: &Names<'_>,
+    unnamed_in: &mut BTreeSet<String>,
+    records: &[LocalRecord],
+    d: &Draft,
+) -> DraftRow {
     let comment = d.kind == "comment";
     let item = d.item.as_ref().and_then(Value::as_str);
     let title = if comment {
@@ -198,8 +221,13 @@ fn row(view: &ViewData, cx: &Cx, records: &[LocalRecord], d: &Draft) -> DraftRow
     let by = fate
         .get("by")
         .and_then(Value::as_str)
-        .filter(|by| cx.me.as_deref() != Some(*by))
-        .map(|by| person_of(view, by).0);
+        .filter(|by| cx.me.as_deref() != Some(*by));
+    if by.is_some_and(|by| unnamed(view, names.emails, cx.me.as_deref(), by))
+        && names.shared.contains(&d.space_id)
+    {
+        unnamed_in.insert(d.space_id.clone());
+    }
+    let by = by.map(|by| person_known(view, names.emails, by).0);
     let fate = DraftFate {
         moved: fate.get("how").and_then(Value::as_str) == Some("moved"),
         by,

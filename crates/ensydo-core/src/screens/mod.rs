@@ -1019,6 +1019,19 @@ pub struct Screens {
     /// Who was in each list when last asked, kept with the shown screens ([`kept`]) for a start
     /// without a server and while an ask fails.
     were_in: BTreeMap<String, BTreeSet<String>>,
+    /// The addresses of the people of the lists asked ([`people`]), by user id: the news, the
+    /// feed and Drafts name someone without a profile name by theirs (0mn7OSZk). Kept while the
+    /// lists' people are let go, so a list is asked for this once.
+    emails: members::Emails,
+    /// The shared lists in which each shown news screen (Notices, For you, Activity, Drafts)
+    /// would call someone "Someone", as last worked out: their people are asked for
+    /// ([`Screens::wanted_by`]), and the screen is worked out again once they come.
+    unnamed_in: std::cell::RefCell<BTreeMap<ScreenKey, BTreeSet<String>>>,
+    /// The lists whose people came (`false`) or couldn't be had (`true`, offline) in this run:
+    /// the news screens don't ask for them again to name someone, who stays unnamed when they
+    /// left or have no address. Let go when a pull says the list's people changed
+    /// ([`people_moved`]), the failed ones after a sync ([`people`]), all on another account.
+    named: BTreeMap<String, bool>,
     /// The lists whose people are asked and not answered yet (kept when the screen is hidden,
     /// so showing it again doesn't ask twice).
     asking: BTreeSet<String>,
@@ -1084,6 +1097,7 @@ impl Screens {
     /// For you ([`updates`]): the history kept while it shows, what was seen as it opened.
     fn updates(
         &self,
+        key: &ScreenKey,
         v: &ViewData,
         cx: &Cx,
         rows: &row::Rows<'_>,
@@ -1132,6 +1146,14 @@ impl Screens {
             &shared,
             || self.history_records(),
             |events| {
+                // (Newest first: For you lists only those of its days.)
+                let since = cx.now - updates::NEWS_DAYS * 86_400_000.0;
+                let recent = events.iter().take_while(|e| {
+                    e.get("at")
+                        .and_then(serde_json::Value::as_f64)
+                        .is_some_and(|at| at >= since)
+                });
+                self.note_unnamed(key, v, cx, &shared, recent);
                 Screen::Updates(Box::new(updates::build(
                     v,
                     cx,
@@ -1143,6 +1165,7 @@ impl Screens {
                         shared: &shared,
                         missed,
                         limit,
+                        emails: &self.emails,
                     },
                 )))
             },
@@ -1176,9 +1199,32 @@ impl Screens {
             .collect()
     }
 
+    /// Keeps the shared lists in which `key`'s `events` would call someone "Someone"
+    /// ([`feed::unnamed_lists`]), whose people are asked for.
+    fn note_unnamed<'e>(
+        &self,
+        key: &ScreenKey,
+        v: &ViewData,
+        cx: &Cx,
+        shared: &BTreeSet<String>,
+        events: impl IntoIterator<Item = &'e ensydo_kernel::history::HistoryEvent>,
+    ) {
+        let lists = feed::unnamed_lists(v, cx, &self.emails, shared, events);
+        self.note_lists(key, lists);
+    }
+
+    /// Keeps `lists` as those in which `key` would call someone "Someone", but for the lists
+    /// already asked for that ([`Screens::named`]): each is asked once a run, again only when its
+    /// people changed (or after a sync, when the ask failed).
+    fn note_lists(&self, key: &ScreenKey, mut lists: BTreeSet<String>) {
+        lists.retain(|l| !self.named.contains_key(l));
+        self.unnamed_in.borrow_mut().insert(key.clone(), lists);
+    }
+
     /// Activity ([`activity`]): the history kept while it shows, filtered.
     fn activity(
         &self,
+        key: &ScreenKey,
         v: &ViewData,
         cx: &Cx,
         rows: &row::Rows<'_>,
@@ -1193,6 +1239,7 @@ impl Screens {
             &shared,
             || self.history_records(),
             |events| {
+                self.note_unnamed(key, v, cx, &shared, events);
                 Screen::Activity(Box::new(activity::build(
                     v,
                     cx,
@@ -1202,6 +1249,7 @@ impl Screens {
                         spaces: &self.spaces,
                         filters,
                         limit,
+                        emails: &self.emails,
                     },
                 )))
             },
@@ -1321,11 +1369,15 @@ impl Screens {
             ScreenKey::Updates { .. } if !self.spaces_read => {
                 self.kept.get(key).cloned().unwrap_or(Screen::Loading)
             }
-            ScreenKey::Updates { opened, limit } => self.updates(v, cx, &rows, *opened, *limit),
+            ScreenKey::Updates { opened, limit } => {
+                self.updates(key, v, cx, &rows, *opened, *limit)
+            }
             ScreenKey::Activity { .. } if !self.spaces_read => {
                 self.kept.get(key).cloned().unwrap_or(Screen::Loading)
             }
-            ScreenKey::Activity { filters, limit } => self.activity(v, cx, &rows, filters, *limit),
+            ScreenKey::Activity { filters, limit } => {
+                self.activity(key, v, cx, &rows, filters, *limit)
+            }
             ScreenKey::Notes { look } => Screen::Notes(Box::new(notes::build(v, cx, look))),
             ScreenKey::Settings => {
                 let mut s = settings::build(v, self.settings_fields());
@@ -1452,7 +1504,12 @@ impl Screens {
                 Screen::TodayCount(today::count(v, cx, &self.today_picks_of(v, cx)))
             }
             ScreenKey::Notices => {
-                let mut n = self.notices.build(v, cx);
+                let shared = self.shared_spaces();
+                // (Told at once, "Someone" while no address is known: a shell may tell only this
+                // model, as Android's background sync does. Later notices name them.)
+                let unnamed = self.notices.unnamed_lists(v, cx, &self.emails, &shared);
+                self.note_lists(key, unnamed);
+                let mut n = self.notices.build(v, cx, &self.emails);
                 for e in &mut n.events {
                     e.link = self
                         .share_link(link::ShareInput {
@@ -1500,7 +1557,12 @@ impl Screens {
                 limit.unwrap_or(completed::PAGE),
             ))),
             ScreenKey::Drafts => {
-                Screen::Drafts(Box::new(drafts::build(v, cx, &self.rescued, || {
+                let shared = self.shared_spaces();
+                let names = drafts::Names {
+                    emails: &self.emails,
+                    shared: &shared,
+                };
+                let (d, unnamed) = drafts::build(v, cx, &self.rescued, &names, || {
                     self.builder
                         .ids()
                         .filter_map(|id| {
@@ -1517,7 +1579,9 @@ impl Screens {
                         })
                         .chain(self.draft_logs.values().flatten().cloned())
                         .collect()
-                })))
+                });
+                self.note_lists(key, unnamed);
+                Screen::Drafts(Box::new(d))
             }
             ScreenKey::Trash => Screen::Trash(Box::new(bins::build(
                 v,
@@ -1782,6 +1846,9 @@ fn needs_spaces(key: &ScreenKey) -> bool {
             | ScreenKey::Updates { .. }
             | ScreenKey::Activity { .. }
             | ScreenKey::Trash
+            // Whose people to ask for, to name someone without a profile name (0mn7OSZk).
+            | ScreenKey::Notices
+            | ScreenKey::Drafts
     )
 }
 

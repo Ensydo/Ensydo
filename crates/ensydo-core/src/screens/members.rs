@@ -352,6 +352,29 @@ pub fn person_of(view: &ViewData, user: &str) -> (String, Avatar) {
     (name_of(profile, false, None), avatar(profile, user, None))
 }
 
+/// The addresses of the people the screens know, by user id (from the lists' people asked,
+/// [`super::Screens`]' `emails`): what names someone without a profile name.
+pub type Emails = std::collections::BTreeMap<String, String>;
+
+/// A person as the news and the feed name them (the web's `activity.ts` `nameOf`): their profile
+/// name, else their address's name when it's known (`emails`), else nothing (the shell's
+/// "Someone"); and their circle.
+#[must_use]
+pub fn person_known(view: &ViewData, emails: &Emails, user: &str) -> (String, Avatar) {
+    let (name, _, avatar) = person_named(view, user, emails.get(user).map(String::as_str));
+    (name, avatar)
+}
+
+/// Whether the news would call `user` "Someone": not the user (`me`), no profile name and no
+/// known address. Their list's people are asked for then (0mn7OSZk).
+#[must_use]
+pub fn unnamed(view: &ViewData, emails: &Emails, me: Option<&str>, user: &str) -> bool {
+    !user.is_empty()
+        && me != Some(user)
+        && text(profile_of(view, user), "name").is_empty()
+        && !emails.contains_key(user)
+}
+
 /// A person as a row names them (`nameOf`, `MemberAvatar.svelte`): their name, their address
 /// when it isn't the name, and their circle.
 pub(crate) fn person_named(
