@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.drawing
 
 import android.content.Context
 import android.net.Uri
+import android.view.ViewGroup
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -83,5 +84,22 @@ class DrawingPageTest {
         page.destroy()
         assertTrue(shadow.wasDestroyCalled())
         assertTrue(page.over)
+    }
+
+    /** With no size said, its parent gives it WRAP_CONTENT, and Chromium lays the page out 0 high: a blank editor. */
+    @Test
+    fun thePageFillsItsPlace() {
+        val page = DrawingPage(app, DrawingSession(false, CoroutineScope(Dispatchers.Unconfined), { null }, {}), "en", dark = false)
+        // As Compose's AndroidView adds it; again after a rotation.
+        repeat(2) {
+            ViewGroupHolder(app).addView(page.attach(app))
+            assertEquals(ViewGroup.LayoutParams.MATCH_PARENT, page.view.layoutParams.width)
+            assertEquals(ViewGroup.LayoutParams.MATCH_PARENT, page.view.layoutParams.height)
+        }
+        page.destroy()
+    }
+
+    private class ViewGroupHolder(context: Context) : ViewGroup(context) {
+        override fun onLayout(changed: Boolean, l: Int, t: Int, r: Int, b: Int) = Unit
     }
 }
