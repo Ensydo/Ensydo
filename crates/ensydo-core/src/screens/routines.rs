@@ -60,6 +60,8 @@ pub struct RoutineRow {
     pub kind: String,
     /// The day's goal is reached.
     pub done: bool,
+    /// Today is skipped (the row's swipe says Don't skip, `ListHabitRow.svelte` `shown`).
+    pub skipped: bool,
     /// 0–1, for the ring.
     pub fraction: f64,
     /// Beside the name; `None`: nothing (once a day).
@@ -275,6 +277,7 @@ fn row_of(view: &ViewData, cx: &Cx, h: &Obj, t: &Track, takes_part: bool) -> Rou
             .unwrap_or("build")
             .to_owned(),
         done,
+        skipped: t.data.checkins.get(today).is_some_and(|d| d.skipped),
         fraction: day_progress(t, today).fraction,
         progress: progress(t, &unit, today, cx.week_start),
         list_id: list_id.map(str::to_owned),

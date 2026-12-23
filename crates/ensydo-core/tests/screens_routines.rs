@@ -5,7 +5,7 @@
 #![expect(clippy::unwrap_used, reason = "tests")]
 
 use ensydo_core::screens::Cx;
-use ensydo_core::screens::routines::{Progress, RoutineRow, today_routines};
+use ensydo_core::screens::routines::{Progress, RoutineRow, list_routines, today_routines};
 use ensydo_core::screens::zone::Tz;
 use ensydo_kernel::view::ViewData;
 use serde_json::Value;
@@ -139,4 +139,30 @@ fn together_names_everyone_with_a_count_today_the_user_too() {
     let rows = today_routines(&view, &cx(today, Some("robin"), 1), &|_| None);
     // `ListHabitRow.svelte` `by`: the user too.
     assert_eq!(rows[0].checked_by, ["robin", "sam"]);
+}
+
+#[test]
+fn a_list_row_says_whether_today_is_skipped() {
+    let fx = fixture();
+    let today = fx["today"].as_str().unwrap();
+    let mut h = fx["habits"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|h| h["id"] == "pages")
+        .unwrap()
+        .clone();
+    h["listId"] = Value::from("l");
+    h["takesPart"] = Value::Bool(true);
+    let row = |h: &Value| {
+        let view = ViewData {
+            habits: vec![h.as_object().unwrap().clone()],
+            ..ViewData::default()
+        };
+        list_routines(&view, &cx(today, Some("robin"), 1), "l").remove(0)
+    };
+    // `ListHabitRow.svelte`: the swipe skips today, or says Don't skip once it is.
+    assert!(!row(&h).skipped);
+    h["data"]["checkins"][today] = serde_json::json!({ "count": 0, "skipped": true });
+    assert!(row(&h).skipped);
 }
