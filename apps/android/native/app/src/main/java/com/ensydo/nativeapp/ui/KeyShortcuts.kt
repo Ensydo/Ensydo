@@ -11,6 +11,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalConfiguration
+import android.content.res.Configuration
+import com.ensydo.nativeapp.screens.rememberCoreScreen
+import com.ensydo.nativeapp.screens.routines.RoutineEditing
+import com.ensydo.nativeapp.screens.search.CommandsModel
+import com.ensydo.nativeapp.screens.search.CoreCommand
+import com.ensydo.nativeapp.screens.search.sendTaskCommand
 import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.nav.Route
 
@@ -41,20 +48,44 @@ interface KeyApp {
 
     /** M: the open card's Move to, or the bulk bar's while tasks are picked. */
     fun move()
+
+    /** One of the open task's commands (the core's, as search's palette sends it). */
+    fun task(id: String, command: CoreCommand)
+
+    /** A new task's or note's card, as the + opens it. */
+    fun newTask(note: Boolean)
+
+    /** The routine editor for a new routine, going into list [list] (null: none). */
+    fun newRoutine(list: String?)
 }
 
 /** The app's [KeyApp]. */
-private class AppKeys(private val vm: AppViewModel) : KeyApp {
+private class AppKeys(private val vm: AppViewModel, private val plus: (note: Boolean) -> Unit) : KeyApp {
     override fun settings() = vm.nav.go(Route.Settings)
     override fun undo() = vm.undoLatest()
     override fun move() {
         vm.moveKey.tryEmit(Unit)
     }
+
+    override fun task(id: String, command: CoreCommand) = sendTaskCommand(vm.screens, id, command)
+    override fun newTask(note: Boolean) = plus(note)
+    override fun newRoutine(list: String?) = vm.routineEditor.open(RoutineEditing.New(list = list))
 }
 
-/** The hardware keyboard's shortcuts on the app's screens ([KeyShortcuts]). */
+/**
+ * The hardware keyboard's shortcuts on the app's screens ([KeyShortcuts]); [newTask] opens a new
+ * task's or note's card as the + does. The open task's commands are the core's `commands` screen,
+ * watched while a task is open and a keyboard is attached.
+ */
 @Composable
-internal fun KeyShortcuts(vm: AppViewModel, ui: Chrome) = KeyShortcuts(ui, remember(vm) { AppKeys(vm) })
+internal fun KeyShortcuts(vm: AppViewModel, ui: Chrome, newTask: (note: Boolean) -> Unit) {
+    val plus by rememberUpdatedState(newTask)
+    val app = remember(vm) { AppKeys(vm) { plus(it) } }
+    val keyboard = LocalConfiguration.current.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_NO
+    val open = ui.card?.task?.id?.takeIf { keyboard }
+    val commands = rememberCoreScreen(vm.screens, open?.let { CommandsModel.key(it) }, "commands", CommandsModel::parse).value
+    KeyShortcuts(ui, app, commands?.takeIf { open != null })
+}
 
 /**
  * What the hardware keyboard's shortcuts do ([KeyMap]), as the web's WindowShortcuts: each
@@ -63,7 +94,7 @@ internal fun KeyShortcuts(vm: AppViewModel, ui: Chrome) = KeyShortcuts(ui, remem
  */
 // @feature:keys.global
 @Composable
-internal fun KeyShortcuts(ui: Chrome, app: KeyApp) {
+internal fun KeyShortcuts(ui: Chrome, app: KeyApp, commands: CommandsModel? = null) {
     val router = LocalKeyRouter.current
     val back = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
     // @feature:keys.shortcuts-dialog
@@ -71,8 +102,34 @@ internal fun KeyShortcuts(ui: Chrome, app: KeyApp) {
 
     val targets = ui.keys
 
+    val open = ui.card?.task
+
+    // @feature:keys.complete-date-priority
+    // The open task's command a key sends: the core's, as the palette lists it (none for a note).
+    fun commandOf(act: KeyAct): CoreCommand? = commands?.commands?.firstOrNull { c ->
+        when (act) {
+            KeyAct.Complete -> c is CoreCommand.Complete
+            KeyAct.WontDo -> c is CoreCommand.WontDo
+            KeyAct.Today -> c is CoreCommand.Date && c.day == "today"
+            KeyAct.Tomorrow -> c is CoreCommand.Date && c.day == "tomorrow"
+            KeyAct.Duplicate -> c is CoreCommand.Duplicate
+            KeyAct.Priority0 -> c is CoreCommand.Priority && c.level == 0
+            KeyAct.Priority1 -> c is CoreCommand.Priority && c.level == 1
+            KeyAct.Priority2 -> c is CoreCommand.Priority && c.level == 2
+            KeyAct.Priority3 -> c is CoreCommand.Priority && c.level == 3
+            else -> false
+        }
+    }
+
     fun can(act: KeyAct): Boolean = when (act) {
         KeyAct.Search, KeyAct.Palette, KeyAct.Settings, KeyAct.Undo, KeyAct.Close, KeyAct.Help, KeyAct.Move -> true
+        // @feature:keys.new-task @feature:keys.new-note-habit-section
+        KeyAct.NewTask, KeyAct.NewNote, KeyAct.NewInInbox, KeyAct.NewRoutine -> true
+        // (Where + held offers Section: a list by its sections.)
+        KeyAct.NewSection -> ui.addSection != null
+        KeyAct.Complete, KeyAct.WontDo, KeyAct.Today, KeyAct.Tomorrow, KeyAct.Duplicate,
+        KeyAct.Priority0, KeyAct.Priority1, KeyAct.Priority2, KeyAct.Priority3,
+        -> open != null && commandOf(act) != null
         // @feature:keys.layout
         KeyAct.Filter -> ui.pageFilter != null
         KeyAct.ListLayout, KeyAct.BoardLayout -> targets.layout != null
@@ -102,6 +159,35 @@ internal fun KeyShortcuts(ui: Chrome, app: KeyApp) {
             KeyAct.Close -> if (back?.hasEnabledCallbacks() == true) back.onBackPressed()
             KeyAct.Help -> overview = true
             KeyAct.Move -> app.move()
+            // T and N: below the open task (its top task's, for a subtask), where + could be
+            // dropped there; else as the + does. (The web's hovered row is the open task here.)
+            KeyAct.NewTask, KeyAct.NewNote -> {
+                val note = act == KeyAct.NewNote
+                val below = open?.let { it.parent ?: it.id }
+                if (below != null && ui.plusDrops) {
+                    ui.barCard = null
+                    ui.cardTaskId = null
+                    ui.card = cardAt(PlusSpot.Next(Beside(below, before = false)), note, ui.plusGroups)
+                } else {
+                    app.newTask(note)
+                }
+            }
+            // A new task for the Inbox, wherever this is (the + dropped on the Inbox).
+            KeyAct.NewInInbox -> {
+                ui.barCard = null
+                ui.cardTaskId = null
+                ui.card = CardRequest(null, CardOrigin.None, inbox = true)
+            }
+            // Into the list shown when it can have routines (not the Inbox or an archived one).
+            KeyAct.NewRoutine -> app.newRoutine(ui.listShown?.takeIf { !it.inbox && !it.archived }?.id)
+            KeyAct.NewSection -> ui.addSection?.invoke()
+            KeyAct.Complete, KeyAct.WontDo, KeyAct.Today, KeyAct.Tomorrow, KeyAct.Duplicate,
+            KeyAct.Priority0, KeyAct.Priority1, KeyAct.Priority2, KeyAct.Priority3,
+            -> {
+                val id = open?.id ?: return false
+                val command = commandOf(act) ?: return false
+                app.task(id, command)
+            }
             KeyAct.Filter -> ui.pageFilter?.invoke()
             KeyAct.ListLayout -> targets.layout?.invoke("list")
             KeyAct.BoardLayout -> targets.layout?.invoke("board")

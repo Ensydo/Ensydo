@@ -17,6 +17,9 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.screens.search.CommandsModel
+import com.ensydo.nativeapp.screens.search.CoreCommand
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -66,7 +69,32 @@ class KeyShortcutsTest {
         override fun move() {
             calls += "move"
         }
+
+        override fun task(id: String, command: CoreCommand) {
+            calls += "$id: $command"
+        }
+
+        override fun newTask(note: Boolean) {
+            calls += if (note) "new note" else "new task"
+        }
+
+        override fun newRoutine(list: String?) {
+            calls += "new routine in $list"
+        }
     }
+
+    /** The core's commands for an open task (as the `commands` screen lists them). */
+    private val commands = CommandsModel(
+        listOf(
+            CoreCommand.Complete(done = false, words = emptyList()),
+            CoreCommand.WontDo(emptyList()),
+            CoreCommand.Date("today", "{\"date\":\"2026-12-23\"}"),
+            CoreCommand.Date("tomorrow", "{\"date\":\"2026-12-24\"}"),
+            CoreCommand.Duplicate(emptyList()),
+            CoreCommand.Priority(3), CoreCommand.Priority(2), CoreCommand.Priority(1), CoreCommand.Priority(0),
+        ),
+    )
+    private val task = TaskRow("t1", "Send the invoice", done = false, listId = "l1")
 
     private val layouts = mutableListOf<String>()
     private val calendar = object : CalendarKeys {
@@ -76,7 +104,7 @@ class KeyShortcutsTest {
         }
     }
 
-    private fun show(backOpen: Boolean = false, layout: Boolean = false, onCalendar: Boolean = false) = compose.setContent {
+    private fun show(backOpen: Boolean = false, layout: Boolean = false, onCalendar: Boolean = false, cmds: CommandsModel? = null) = compose.setContent {
         CompositionLocalProvider(LocalKeyRouter provides router) {
             EnsydoTheme {
                 var text by remember { mutableStateOf("") }
@@ -84,7 +112,7 @@ class KeyShortcutsTest {
                 BackHandler(enabled = backOpen) { closed++ }
                 if (layout) LayoutKeys(ui) { layouts += it }
                 if (onCalendar) CalendarKeysOn(ui.keys, calendar)
-                KeyShortcuts(ui, app)
+                KeyShortcuts(ui, app, cmds)
             }
         }
     }
@@ -202,5 +230,94 @@ class KeyShortcutsTest {
         // A view its host's switch doesn't offer: not taken.
         assertFalse(press(KeyEvent.KEYCODE_A))
         assertEquals(listOf("CalWeek", "CalMonth", "CalPlan", "CalLater"), calls)
+    }
+
+    // @feature:keys.complete-date-priority
+    @Test
+    fun theOpenTasksKeysSendItsCommands() {
+        ui.card = CardRequest(task, CardOrigin.None)
+        show(cmds = commands)
+        for ((code, meta) in listOf(
+            KeyEvent.KEYCODE_C to 0, KeyEvent.KEYCODE_S to 0, KeyEvent.KEYCODE_S to KeyEvent.META_SHIFT_ON,
+            KeyEvent.KEYCODE_3 to 0, KeyEvent.KEYCODE_0 to 0, KeyEvent.KEYCODE_D to 0, KeyEvent.KEYCODE_C to KeyEvent.META_SHIFT_ON,
+        )) assertTrue(press(code, meta))
+        assertEquals(
+            listOf(
+                "t1: ${commands.commands[0]}", "t1: ${commands.commands[2]}", "t1: ${commands.commands[3]}",
+                "t1: ${commands.commands[5]}", "t1: ${commands.commands[8]}", "t1: ${commands.commands[4]}", "t1: ${commands.commands[1]}",
+            ),
+            calls,
+        )
+    }
+
+    // @feature:keys.complete-date-priority
+    @Test
+    fun noCommandsNoKeys() {
+        // A note (the core lists no commands for one), or none read yet: the keys go on.
+        ui.card = CardRequest(task.copy(kind = "note"), CardOrigin.None)
+        show(cmds = CommandsModel(emptyList()))
+        assertFalse(press(KeyEvent.KEYCODE_C))
+        assertFalse(press(KeyEvent.KEYCODE_2))
+        assertEquals(emptyList<String>(), calls)
+    }
+
+    // @feature:keys.new-task
+    @Test
+    fun tOpensANewTaskBelowTheOpenOne() {
+        ui.plusDrops = true
+        ui.card = CardRequest(task, CardOrigin.None)
+        show()
+        assertTrue(press(KeyEvent.KEYCODE_T))
+        assertEquals(null, ui.card?.task)
+        assertEquals(Beside("t1", before = false), ui.card?.beside)
+    }
+
+    // @feature:keys.new-task @feature:keys.new-note-habit-section
+    @Test
+    fun tAndNWithNothingOpenAsThePlusDoes() {
+        show()
+        assertTrue(press(KeyEvent.KEYCODE_T))
+        assertTrue(press(KeyEvent.KEYCODE_N))
+        assertEquals(listOf("new task", "new note"), calls)
+    }
+
+    // @feature:keys.new-note-habit-section
+    @Test
+    fun iHAndS() {
+        var sections = 0
+        ui.addSection = { sections++ }
+        show()
+        assertTrue(press(KeyEvent.KEYCODE_I))
+        assertTrue(ui.card?.inbox == true)
+        ui.card = null
+        assertTrue(press(KeyEvent.KEYCODE_H))
+        assertTrue(press(KeyEvent.KEYCODE_S))
+        assertEquals(listOf("new routine in null"), calls)
+        assertEquals(1, sections)
+    }
+
+    // @feature:keys.new-note-habit-section
+    @Test
+    fun sWithATaskOpenIsTodayNotASection() {
+        var sections = 0
+        ui.addSection = { sections++ }
+        ui.card = CardRequest(task, CardOrigin.None)
+        show(cmds = commands)
+        assertTrue(press(KeyEvent.KEYCODE_S))
+        assertEquals(0, sections)
+        assertEquals(listOf("t1: ${commands.commands[2]}"), calls)
+    }
+
+    // @feature:keys.complete-date-priority @feature:keys.new-task
+    @Test
+    fun aFieldKeepsTheTaskKeysToo() {
+        ui.card = CardRequest(task, CardOrigin.None)
+        show(cmds = commands)
+        compose.onNodeWithTag("field").performClick()
+        compose.waitForIdle()
+        for (code in listOf(KeyEvent.KEYCODE_C, KeyEvent.KEYCODE_T, KeyEvent.KEYCODE_S, KeyEvent.KEYCODE_2)) assertTrue(press(code))
+        compose.onNodeWithText("cts2").assertExists()
+        assertEquals(emptyList<String>(), calls)
+        assertEquals(task, ui.card?.task)
     }
 }
