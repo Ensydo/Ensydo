@@ -307,7 +307,8 @@ fun RoutinesContent(
         },
     ) {
         val model = (state as? ScreenState.Ready)?.model
-        val grid = cardGrid(model?.view ?: RoutinesView.Table, maxWidth - 16.dp, fontScale)
+        // (a phone by the window's width, as the web's viewport: beside a tablet's panel the page is narrower)
+        val grid = cardGrid(model?.view ?: RoutinesView.Table, maxWidth - 16.dp, fontScale, LocalConfiguration.current.screenWidthDp.dp)
         // @feature:habits.table-swipe-days
         // Table: its days and how many fit; the rest pan, header and rows together (another choice starts at today).
         val table = model?.takeIf { it.view == RoutinesView.Table }?.let { tableDays(it.daysChoice, it.days.size, maxWidth - 16.dp) }
@@ -348,12 +349,13 @@ internal val PHONE = 600.dp
 private val CARD_GAP = 8.dp
 
 /**
- * The cards' grid in [width] for [view], as `HabitsPage.svelte`'s: on a phone Month's cards two
- * side by side and dense (one a row past 1.3× the font size, so names aren't cut: sxMMh4jY);
- * otherwise as many as fit at least 16 rem wide (growing with the font), Year's 22 rem.
+ * The cards' grid in [width] for [view], as `HabitsPage.svelte`'s: on a phone (a [window] narrower
+ * than [PHONE]) Month's cards two side by side and dense (one a row past 1.3× the font size, so
+ * names aren't cut: sxMMh4jY); otherwise as many as fit at least 16 rem wide (growing with the
+ * font), Year's 22 rem.
  */
-internal fun cardGrid(view: RoutinesView, width: Dp, fontScale: Float): CardGrid {
-    if (view == RoutinesView.Month && width < PHONE) return CardGrid(if (fontScale > 1.3f) 1 else 2, dense = true)
+internal fun cardGrid(view: RoutinesView, width: Dp, fontScale: Float, window: Dp = width): CardGrid {
+    if (view == RoutinesView.Month && window < PHONE) return CardGrid(if (fontScale > 1.3f) 1 else 2, dense = true)
     val least = if (view == RoutinesView.Year) 352.dp else 256.dp * fontScale
     val n = ((width + CARD_GAP) / (least + CARD_GAP)).toInt().coerceAtLeast(1)
     return CardGrid(n, dense = false)

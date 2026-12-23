@@ -1503,6 +1503,7 @@ pub fn details<'a>(
             })
         })
         .collect();
+    // Not owned from `spaces` alone: `look.not_owned` (in `page`) is a test-only stand-in for them.
     let page = Facts::of(view, cx, &[], spaces);
     let shared = page.shared_with_me(h);
     let rows = vec![page.list_key(h), format!("cat:{}", page.category_key(h))];

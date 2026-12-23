@@ -83,6 +83,8 @@ class RoutinesModelTest {
         assertEquals(CardGrid(1, dense = true), cardGrid(RoutinesView.Month, dp(396f), 1.5f))
         // A tablet's month: not dense, as many as fit.
         assertEquals(CardGrid(3, dense = false), cardGrid(RoutinesView.Month, dp(800f), 1f))
+        // A 700 dp tablet with Layers beside the page: a narrow page, still the tablet's grid (the web's phone is the viewport's).
+        assertEquals(CardGrid(1, dense = false), cardGrid(RoutinesView.Month, dp(428f), 1f, window = dp(700f)))
         assertEquals(CardGrid(1, dense = false), cardGrid(RoutinesView.Week, dp(396f), 1f))
         assertEquals(CardGrid(3, dense = false), cardGrid(RoutinesView.Week, dp(800f), 1f))
         assertEquals(CardGrid(2, dense = false), cardGrid(RoutinesView.Week, dp(800f), 1.5f))
