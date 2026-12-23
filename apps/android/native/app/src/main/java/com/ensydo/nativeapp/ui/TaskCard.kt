@@ -100,7 +100,6 @@ import com.ensydo.nativeapp.CardChecklist
 import com.ensydo.nativeapp.CheckLine
 import com.ensydo.nativeapp.DraftLine
 import com.ensydo.nativeapp.NewTaskDraft
-import com.ensydo.nativeapp.KeptDraft
 import com.ensydo.nativeapp.CardFacts
 import com.ensydo.nativeapp.Progress
 import com.ensydo.nativeapp.R
@@ -569,27 +568,9 @@ fun TaskCardOverlay(
     val saveNotes = { md: String -> if (task != null) onBody(task, md) }
     SaveNotes(notes, saveNotes)
     var bodyBlank by remember { mutableStateOf(true) }
-
     // @feature:tasks.draft-kept
-    // What's written, kept as it's written and when the card is given up (KeptDraftCard.kt).
-    val keptNow = { KeptDraft(title, keep?.kept?.toList().orEmpty(), notes.pending ?: notes.latest ?: "", draftMode, draftOpen + draftDone) }
-    fun keptFill(d: KeptDraft?) {
-        title = d?.title.orEmpty()
-        keep?.kept?.run { clear(); addAll(d?.ignored.orEmpty()) }
-        draftMode = d?.checklistMode == true
-        draftOpen.clear()
-        draftDone.clear()
-        d?.lines?.forEach { (if (it.done) draftDone else draftOpen) += it.copy(id = "d${draftCount++}") }
-        // (Shown at once, whatever the editor holds.)
-        notes.handOver()
-        notes.take(d?.body.orEmpty(), Any())
-        bodyBlank = d?.body.isNullOrBlank()
-    }
-    KeptDraftEffects(kept, keptNow, ::keptFill)
-    suspend fun keptGiveUp() {
-        notesSettled[0]?.invoke()
-        kept?.giveUp(keptNow())
-    }
+    val keptFields = remember { KeptFields({ title }, keep?.kept, notes, { draftMode }, draftOpen, draftDone) { t, m -> title = t; draftMode = m; bodyBlank = notes.latest.isNullOrBlank() } }
+    KeptDraftEffects(kept, keptFields)
 
     // An existing task keeps a changed title (an emptied one keeps its old).
     fun commit() {
@@ -628,7 +609,7 @@ fun TaskCardOverlay(
         scope.launch {
             launch { animate(geo.veil, 0f, animationSpec = motion.tween(EnsydoTokens.duration.ride, easing = Ease.InOut)) { v, _ -> geo.veil = v } }
             if (task == null && !leaving) addNew()
-            if (task == null) keptGiveUp()
+            if (task == null) kept?.closed(notesSettled[0])
             // Its row: there once the list has the task (a frame or two after the add) and between
             // the app bar and the + or the bar (not under one), else the card goes back into the +.
             val top = statusInsets.getTop(density) + 56f * px
@@ -1043,7 +1024,7 @@ fun TaskCardOverlay(
                     },
                     comments = if (isNew) null else comments,
                     asked = asked,
-                    onRestart = kept?.takeIf { it.restoredAs != null }?.let { k -> { k.startEmpty(::keptFill) } },
+                    onRestart = kept?.takeIf { it.restoredAs != null }?.let { k -> k::startEmpty },
                 )
             },
         ) { ms, cons ->
