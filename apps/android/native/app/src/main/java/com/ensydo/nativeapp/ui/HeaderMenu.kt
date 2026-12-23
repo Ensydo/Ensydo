@@ -94,9 +94,9 @@ internal fun HeaderMenuLayer(ui: Chrome, state: UiState, vm: AppViewModel) {
                 ui.headerMenu = null
                 ui.sheet = SheetKind.EditList
             }
-            // Share… (the web's list ⋯): inviting people to it.
+            // Share… (the web's list ⋯): inviting people to it; an account's (a local profile has no one to invite).
             // @feature:share.invite-by-email
-            if (state.session != null) {
+            if (state.session?.local == false) {
                 ShareListRow {
                     ui.headerMenu = null
                     ui.sheet = SheetKind.ShareList

@@ -937,7 +937,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         val areaOpen = areaMenus.open?.let { id -> state.browse?.areas?.firstOrNull { it.id == id } }
         LaunchedEffect(areaMenus.open != null && areaOpen == null) { if (areaOpen == null) areaMenus.open = null }
         EnsydoSheet(visible = areaOpen != null, onDismiss = { areaMenus.open = null }) {
-            if (areaOpen != null) AreaMenu(areaOpen, canShare = state.session != null) { areaMenus.pick(areaOpen, it) }
+            if (areaOpen != null) AreaMenu(areaOpen, canShare = state.session?.local == false) { areaMenus.pick(areaOpen, it) }
         }
         // @feature:areas.archive-delete
         areaMenus.ask?.let { ask -> AreaListsDialog(ask, { areaMenus.answer(it) }, { areaMenus.answer(null) }) }
@@ -1046,12 +1046,12 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         // @feature:account.sign-up-invite-only
         // An invitation the app was opened with opens its sign-up.
         LaunchedEffect(state.join?.token) { if (state.join != null) ui.sheet = SheetKind.SignIn }
-        if (state.joinSignedIn) JoinSignedInDialog(onDone = vm::joinSignedInSeen)
+        if (state.joinSignedIn) JoinSignedInDialog(onDone = vm::joinSignedInSeen, text = if (state.localProfile) R.string.join_local else R.string.join_signed_in)
         state.linkAsk?.let { ask -> LinkAskDialog(ask, onAnswer = vm::answerLink) }
         // @feature:account.forgot-password
         // A reset link the app was opened with opens its steps.
         LaunchedEffect(state.reset?.token) { if (state.reset != null) ui.sheet = SheetKind.SignIn }
-        if (state.resetSignedIn) JoinSignedInDialog(onDone = vm::resetSignedInSeen, text = R.string.reset_signed_in, tag = "reset-signed-in")
+        if (state.resetSignedIn) JoinSignedInDialog(onDone = vm::resetSignedInSeen, text = if (state.localProfile) R.string.reset_local else R.string.reset_signed_in, tag = "reset-signed-in")
         // @feature:account.logout
         state.logoutUnsynced?.let { n -> LogoutDialog(n, onLogout = { vm.logout(force = true) }, onCancel = vm::keepLoggedIn) }
 

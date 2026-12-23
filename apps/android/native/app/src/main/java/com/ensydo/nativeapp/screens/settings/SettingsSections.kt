@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -69,8 +70,17 @@ import kotlinx.coroutines.withContext
 @Immutable
 internal data class SectionLook(@param:StringRes val label: Int, @param:StringRes val desc: Int?, val icon: List<String>)
 
-/** A section's name, description and icon, by its id (the web's words; `null`: an id this version doesn't know). */
-internal fun sectionLook(id: String): SectionLook? = when (id) {
+/**
+ * A profile on this device only (local mode): Settings leaves out what needs an account, and
+ * Privacy & security is Privacy (sections.ts' `app.local`). Provided by the settings routes.
+ */
+val LocalNoAccount = staticCompositionLocalOf { false }
+
+/**
+ * A section's name, description and icon, by its id (the web's words; `null`: an id this version
+ * doesn't know); [noAccount]: as a local profile names it ([LocalNoAccount]).
+ */
+internal fun sectionLook(id: String, noAccount: Boolean = false): SectionLook? = when (id) {
     "profile" -> SectionLook(R.string.settings_profile, R.string.profile_desc, LucidePaths.UserRound)
     "appearance" -> SectionLook(R.string.settings_appearance, R.string.settings_appearance_desc, LucidePaths.Palette)
     "notifications" -> SectionLook(R.string.settings_notifications, R.string.settings_notifications_desc, LucidePaths.Bell)
@@ -82,7 +92,8 @@ internal fun sectionLook(id: String): SectionLook? = when (id) {
     "tags" -> SectionLook(R.string.settings_tags, R.string.settings_tags_desc, LucidePaths.Tag)
     "data" -> SectionLook(R.string.settings_data, R.string.settings_data_desc, LucidePaths.Archive)
     "import" -> SectionLook(R.string.settings_import, R.string.import_desc, LucidePaths.Download)
-    "privacy" -> SectionLook(R.string.settings_privacy_security, R.string.settings_privacy_security_desc, LucidePaths.Shield)
+    "privacy" -> if (noAccount) SectionLook(R.string.privacy, R.string.privacy_desc, LucidePaths.Shield)
+    else SectionLook(R.string.settings_privacy_security, R.string.settings_privacy_security_desc, LucidePaths.Shield)
     "yourfeedback" -> SectionLook(R.string.settings_feedback, R.string.feedback_page_desc, LucidePaths.MessageSquareText)
     "help" -> SectionLook(R.string.help, null, LucidePaths.CircleQuestionMark)
     "about" -> SectionLook(R.string.settings_about, null, LucidePaths.Info)
@@ -143,6 +154,7 @@ fun SettingsHome(
     onOpen: (String) -> Unit,
 ) {
     val c = LocalColors.current
+    val noAccount = LocalNoAccount.current
     var query by rememberSaveable { mutableStateOf("") }
     val sections = synced?.sections.orEmpty()
     // The app's words for what the core searches; the core matches and orders them.
@@ -151,7 +163,7 @@ fun SettingsHome(
     }
     val words = buildMap {
         for (s in sections) {
-            val look = sectionLook(s.id) ?: continue
+            val look = sectionLook(s.id, noAccount) ?: continue
             put(s.id, SectionWords(stringResource(look.label), look.desc?.let { stringResource(it) }.orEmpty()))
         }
     }
@@ -178,7 +190,7 @@ private fun LazyListScope.sectionList(sections: List<SettingsSection>, values: M
             Group(title, modifier = Modifier.padding(bottom = 24.dp).testTag("settings-group-${group ?: "top"}")) {
                 for (s in sections) {
                     if (s.group != group) continue
-                    val look = sectionLook(s.id) ?: continue
+                    val look = sectionLook(s.id, LocalNoAccount.current) ?: continue
                     // @feature:settings.sections-nav
                     SectionRow(look.icon, stringResource(look.label), values[s.id], "settings-section-${s.id}") { onOpen(s.id) }
                 }
@@ -214,7 +226,7 @@ private fun LazyListScope.results(query: String, found: SettingsHits?, onOpen: (
         } else {
             Group(null, modifier = Modifier.padding(bottom = 24.dp).testTag("settings-results")) {
                 hits.forEachIndexed { i, hit ->
-                    val look = sectionLook(hit.page)
+                    val look = sectionLook(hit.page, LocalNoAccount.current)
                     val where = if (hit.setting) look?.let { stringResource(it.label) } else null
                     // @feature:settings.sections-nav
                     SectionRow(look?.icon ?: LucidePaths.Settings, hit.title, where, "settings-hit-$i") { onOpen(hit.page) }
@@ -281,14 +293,15 @@ internal fun LazyListScope.backToSettings(onBack: () -> Unit, @StringRes label: 
 /** A section's page head: its name and icon. */
 @Composable
 internal fun sectionHead(id: String): PageHead {
-    val look = sectionLook(id)
+    val look = sectionLook(id, LocalNoAccount.current)
     return PageHead(look?.let { stringResource(it.label) } ?: id, look?.icon ?: LucidePaths.Settings, LocalColors.current.foreground)
 }
 
 /** A section's description under its head (sections.ts `desc`), where it has one. */
 internal fun LazyListScope.sectionDesc(id: String) {
-    val desc = sectionLook(id)?.desc ?: return
+    if (sectionLook(id)?.desc == null) return
     item(key = "desc", contentType = "desc") {
+        val desc = sectionLook(id, LocalNoAccount.current)?.desc ?: return@item
         Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
             Txt(stringResource(desc), Type.meta, LocalColors.current.mutedForeground, Modifier.testTag("settings-desc"), maxLines = 6)
         }
