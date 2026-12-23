@@ -142,6 +142,15 @@ class CalendarViewModel(
         }
     }
 
+    /** Plan mode: task [id] placed on [date] at [minute] as it is (a free stretch's start, not snapped), or all day. */
+    fun place(id: String, date: String, minute: Int?) {
+        val now = System.currentTimeMillis()
+        screens.send {
+            JSONObject().put("feature", "calendar").put("event", "move").put("now", now)
+                .put("id", id).put("date", date).put("minute", minute ?: JSONObject.NULL).put("exact", true)
+        }
+    }
+
     /** Task [id]'s bottom edge let go at [end] minutes from midnight (unsnapped). */
     fun resize(id: String, end: Int) {
         val now = System.currentTimeMillis()

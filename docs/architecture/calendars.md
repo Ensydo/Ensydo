@@ -116,11 +116,14 @@ logging or reading them, and only for calendars the user agreed to
   routines' layer as on Today. Plan mode (`calendar_plan.rs`) is the web's phone one: each day
   from today carries its `plan` (minutes booked by timed items not marked free, the free
   stretches of 45 min or more within its planning hours, from the next half hour today, and
-  `soon` for Schedule's first three days), the run its `planMovesAt` (the next half hour, a
-  `tick` then); `{"screen":"calendarPlan"}` is To schedule (the shown lists' overdue tasks, then
-  those without a date and not Someday, by priority then title, 200 at most, and the count). The
-  shell keeps Plan on, the task picked and the free stretch tapped, and places with the
-  `calendar` `move` event at the half hour tapped, a day's head for all day.
+  `soon` for Schedule's first three days), the run its `planMovesAt` while To schedule is shown
+  (the minute after the next half hour, a `tick` then; Plan off, the clock wakes nothing for it);
+  `{"screen":"calendarPlan"}` is To schedule (the shown lists' overdue tasks, then those without
+  a date and not Someday, by priority then title, 200 at most, the count, and the core's today).
+  The shell holds To schedule while Plan is on, its sheet open or a task waits, keeps the task
+  picked and the free stretch tapped, and places with the `calendar` `move` event and `exact`
+  (the minute as it is: a stretch's start, or the half hour tapped), a day's head for all day;
+  TalkBack has the free stretches as the hours' custom actions.
 - **Calendar view** (`/calendar`, `CalendarPage.svelte`; layout maths in `#lib/calendar-layout.ts`):
   a tool next to Tasks and Habits (the sidebar's head on desktop, the tool switcher on phones). Desktop:
   Day, Week or Month (remembered per device), the hours at 48 px each, scrolled to just before

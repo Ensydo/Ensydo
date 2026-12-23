@@ -51,6 +51,8 @@ pub struct CalendarPlan {
     pub tasks: Vec<PlanTask>,
     /// How many there are in all (the plan bar's count).
     pub count: u32,
+    /// Today, `YYYY-MM-DD` (overdue days and the slot's day are named from it).
+    pub today: String,
 }
 
 /// A free stretch of a day (minutes from midnight).
@@ -127,7 +129,11 @@ pub(super) fn build(view: &ViewData, cx: &Cx, layers: &Layers<'_>) -> CalendarPl
                 .map(minutes),
         })
         .collect();
-    CalendarPlan { tasks, count }
+    CalendarPlan {
+        tasks,
+        count,
+        today: today.to_owned(),
+    }
 }
 
 /// A task's duration as whole minutes.
@@ -254,26 +260,29 @@ pub(super) fn day(cx: &Cx, hours: Option<&Value>, date: &str, timed: &[Timed]) -
     })
 }
 
-/// When today's free stretches next move (epoch ms): the next half hour while today's planning
-/// hours are still ahead; none when the run doesn't show today.
+/// When today's free stretches next move (epoch ms): the minute after the next half hour, when
+/// "from now" rounds up to the half hour after it (at 10:31 they start at 11:00, the web's
+/// `Math.ceil(nowMin / 30) * 30` read each minute); none once today's planning hours are behind,
+/// or when the run doesn't show today.
 #[must_use]
 pub(super) fn moves_at(cx: &Cx, hours: Option<&Value>, days: &[String]) -> Option<i64> {
     if !days.contains(&cx.today) {
         return None;
     }
     let (_, to) = window(hours, &cx.today)?;
-    let next = (now_minute(cx) / 30 + 1) * 30;
+    let next = next_move(now_minute(cx));
+    // From then on the stretches start at `next + 29`: past the planning hours, nothing moves.
     if next > to {
         return None;
     }
     let time = format!("{:02}:{:02}", next / 60, next % 60);
-    let at = if next >= 24 * 60 {
-        cx.tz.local_ms(&add_days(&cx.today, 1.0), "00:00")
-    } else {
-        cx.tz.local_ms(&cx.today, &time)
-    };
     #[expect(clippy::cast_possible_truncation, reason = "ms, < 2^53")]
-    Some(at as i64)
+    Some(cx.tz.local_ms(&cx.today, &time) as i64)
+}
+
+/// The next minute after `now` where `ceil(minute / 30)` grows: one past a half hour.
+fn next_move(now: i64) -> i64 {
+    ((now - 1).div_euclid(30) + 1) * 30 + 1
 }
 
 #[cfg(test)]
@@ -294,6 +303,18 @@ mod tests {
             vec![(480, 540), (600, 660), (660, 720)]
         );
         assert_eq!(free_gaps(&[(500, 700)], 480, 720), Vec::<(i64, i64)>::new());
+    }
+
+    #[test]
+    fn the_stretches_move_the_minute_after_each_half_hour() {
+        assert_eq!(next_move(0), 1);
+        assert_eq!(next_move(1), 31);
+        assert_eq!(next_move(629), 631);
+        // 10:30 still starts at 10:30; 10:31 starts at 11:00, so the next move is 11:01.
+        assert_eq!(next_move(630), 631);
+        assert_eq!(next_move(631), 661);
+        assert_eq!(next_move(659), 661);
+        assert_eq!(next_move(660), 661);
     }
 
     #[test]

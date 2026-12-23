@@ -1061,7 +1061,10 @@ impl Screens {
                     &layers,
                     (from.as_deref(), *count),
                     &picks,
-                    self.settings_fields().and_then(|f| f.get("planHours")),
+                    (
+                        self.settings_fields().and_then(|f| f.get("planHours")),
+                        self.shown.contains_key(&ScreenKey::CalendarPlan),
+                    ),
                 )))
             }
             ScreenKey::List { id, look } => {
