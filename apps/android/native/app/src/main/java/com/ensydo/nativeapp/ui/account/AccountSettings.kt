@@ -141,6 +141,8 @@ fun AccountSettingsSection(
     twoStep: (@Composable () -> Unit)? = null,
     /** The Passkeys group ([PasskeysGroup]), under Sign-in; null: none. */
     passkeys: (@Composable (Modifier) -> Unit)? = null,
+    /** "Unlock another device" ([UnlockOtherGroup]), under the signed-in devices; null: none. */
+    unlockOther: (@Composable (Modifier) -> Unit)? = null,
 ) {
     val c = LocalColors.current
     val shown by rememberUpdatedState(onShown)
@@ -212,6 +214,8 @@ fun AccountSettingsSection(
         if (recovery != null) RecoveryKeyGroup(state.recovery, email, recovery, Modifier.padding(top = 24.dp))
         // @feature:account.logout-others
         DevicesGroup(state, onLogOutDevice, onLogOutOthers, Modifier.padding(top = 24.dp))
+        // @feature:account.unlock-other-device
+        unlockOther?.invoke(Modifier.padding(top = 24.dp))
         privacy?.invoke()
         // @feature:account.privacy-note
         PrivacyGroup(state.instance, onPrivacyOpened, Modifier.padding(top = 24.dp))

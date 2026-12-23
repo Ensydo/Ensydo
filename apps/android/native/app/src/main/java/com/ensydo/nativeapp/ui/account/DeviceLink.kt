@@ -45,6 +45,8 @@ import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.tap
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import kotlinx.coroutines.launch
+import uniffi.ensydo_core_uniffi.DeviceLink
+import uniffi.ensydo_core_uniffi.ScannedLink
 
 /**
  * A device link this phone was opened with (the core's `device_link`): asking before the master
@@ -70,8 +72,21 @@ data class DeviceLinkAsk(
 }
 
 /**
- * How handing the key over went (the web's `link_done`, `link_gone`, `settings_offline`; `link_wrong`
- * for a link on another server than this account's, whose device can't be one of its own;
+ * The ask for a device link the app was opened with ([link]), as the core read it for this
+ * account's server ([scan]; null while signed out): for another server it says so at once (its
+ * secret dropped), else it asks.
+ */
+internal fun openedLinkAsk(link: DeviceLink, scan: ScannedLink?): DeviceLinkAsk =
+    if (scan is ScannedLink.OtherServer) {
+        DeviceLinkAsk(link.server, link.id, link.keyHash, null, result = LinkResult.Wrong)
+    } else {
+        DeviceLinkAsk(link.server, link.id, link.keyHash, link.secret)
+    }
+
+/**
+ * How handing the key over went (the web's `link_done`, `link_gone`, `settings_offline`;
+ * `link_other_server_short` for a link on another server than this account's, whose device can't
+ * be one of its own;
  * `link_locked` while this device is locked itself).
  */
 enum class LinkResult { Done, Gone, Failed, Wrong, Locked }
@@ -111,16 +126,19 @@ internal fun DeviceLinkAskDialog(ask: DeviceLinkAsk, onApprove: () -> Unit, onDo
         title = if (result == null) ({ Text(stringResource(R.string.link_ask_title)) }) else null,
         text = {
             Text(
-                stringResource(
-                    when (result) {
-                        null -> R.string.link_ask_desc
-                        LinkResult.Done -> R.string.link_done
-                        LinkResult.Gone -> R.string.link_gone
-                        LinkResult.Failed -> R.string.settings_offline
-                        LinkResult.Wrong -> R.string.link_wrong
-                        LinkResult.Locked -> R.string.link_locked
-                    },
-                ),
+                when (result) {
+                    // Said plainly: which server the code is for (an App Link is always the default one's).
+                    LinkResult.Wrong -> stringResource(R.string.link_other_server_short, ask.server.substringAfter("://"))
+                    else -> stringResource(
+                        when (result) {
+                            null -> R.string.link_ask_desc
+                            LinkResult.Done -> R.string.link_done
+                            LinkResult.Gone -> R.string.link_gone
+                            LinkResult.Locked -> R.string.link_locked
+                            else -> R.string.settings_offline
+                        },
+                    )
+                },
                 modifier = Modifier.testTag("device-link-text"),
             )
         },

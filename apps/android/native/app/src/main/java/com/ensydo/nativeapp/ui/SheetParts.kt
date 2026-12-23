@@ -95,6 +95,8 @@ internal fun SheetField(
     style: TextStyle = Type.input,
     /** What TalkBack calls it when no [label] is shown. */
     description: String? = null,
+    /** Off: the keyboard neither corrects nor suggests (a pasted link with a secret in it). */
+    autoCorrect: Boolean = true,
 ) {
     val c = LocalColors.current
     // A password shows what's typed on request (the web's PasswordInput): a typo can be seen.
@@ -111,6 +113,7 @@ internal fun SheetField(
                 keyboardType = keyboard,
                 imeAction = ime,
                 capitalization = capitals,
+                autoCorrectEnabled = autoCorrect,
             ),
             keyboardActions = if (onDone == null) KeyboardActions.Default else KeyboardActions(onDone = { onDone() }),
             visualTransformation = if (secret && !shown) PasswordVisualTransformation() else VisualTransformation.None,

@@ -156,9 +156,11 @@
                 <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
             </intent-filter>
         </receiver>
-        <!-- An opened attachment the app doesn't show itself goes to another app (ACTION_VIEW), as a
-             content: URI with a one-off read grant, and the camera app writes a photo to attach
-             into transfers/taken/ (TakePicture); only the cache's transfers/ is shared. -->
+        <!-- What the app shares (res/xml/file_paths.xml), each as a content: URI with a one-off grant:
+             an opened attachment the app doesn't show itself (ACTION_VIEW) and Add to calendar's .ics
+             (ACTION_SEND) go to another app from the cache's transfers/; the camera app writes a photo
+             to attach into the files' taken/, and the photo of a new device's QR code into the
+             cache's scan/ (TakePicture, both). Nothing else of the app's storage is shared. -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"

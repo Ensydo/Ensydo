@@ -21,7 +21,10 @@ import com.ensydo.nativeapp.ui.account.LinkPhase
 import com.ensydo.nativeapp.ui.account.LinkResult
 import com.ensydo.nativeapp.ui.account.LinkShown
 import com.ensydo.nativeapp.ui.account.Qr
+import com.ensydo.nativeapp.ui.account.openedLinkAsk
 import org.junit.Assert.assertEquals
+import uniffi.ensydo_core_uniffi.DeviceLink
+import uniffi.ensydo_core_uniffi.ScannedLink
 import org.junit.Assert.assertFalse
 import org.junit.Test
 
@@ -89,6 +92,31 @@ class DeviceLinkComposeTest : NotesComposeTest() {
     fun aLockedPhoneSaysToUnlockFirst() {
         rule.setContent { EnsydoTheme { DeviceLinkAskDialog(DeviceLinkAsk("https://app.ensydo.com", "id", "hash", null, result = LinkResult.Locked), {}, {}) } }
         rule.onNodeWithTag("device-link-text").assertTextContains("Unlock Ensydo on this device first", substring = true)
+    }
+
+    // @feature:account.unlock-other-device
+    @Test
+    fun aLinkOfAnotherServerSaysWhichServerItIsFor() {
+        rule.setContent { EnsydoTheme { DeviceLinkAskDialog(DeviceLinkAsk("https://app.ensydo.com", "id", "hash", null, result = LinkResult.Wrong), {}, {}) } }
+        rule.onNodeWithTag("device-link-text").assertTextContains("This code is for app.ensydo.com, not the server this phone is signed in to.", substring = true)
+    }
+
+    // @feature:account.unlock-other-device
+    @Test
+    fun anOpenedLinkOfAnotherServerSaysSoInsteadOfAsking() {
+        val link = DeviceLink("https://app.ensydo.com", "id", "hash", "s3cret")
+        val other = openedLinkAsk(link, ScannedLink.OtherServer("app.ensydo.com"))
+        assertEquals(LinkResult.Wrong, other.result)
+        assertEquals(null, other.secret)
+        rule.setContent { EnsydoTheme { DeviceLinkAskDialog(other, onApprove = { taps += "ok" }, onDone = { taps += "done" }) } }
+        rule.onNodeWithTag("device-link-text").assertTextContains("This code is for app.ensydo.com", substring = true)
+        assertEquals(0, rule.onAllNodes(androidx.compose.ui.test.hasTestTag("device-link-ok")).fetchSemanticsNodes().size)
+        // This account's: asked first, with its secret for the approval.
+        val own = openedLinkAsk(link, ScannedLink.Link(link))
+        assertEquals(null, own.result)
+        assertEquals("s3cret", own.secret)
+        // Signed out (no server to compare yet): asked once signed in, as before.
+        assertEquals(null, openedLinkAsk(link, null).result)
     }
 
     @Test

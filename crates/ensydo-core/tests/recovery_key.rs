@@ -92,3 +92,142 @@ fn a_device_link_is_read_as_the_web_reads_it() {
         assert_eq!(device_link(&refused), None, "{refused}");
     }
 }
+
+/// A code the unlocked phone scanned or had pasted: taken only for its own account's server.
+// @feature:account.unlock-other-device
+#[test]
+fn a_scanned_code_is_taken_only_for_this_accounts_server() {
+    use ensydo_core::features::account::device_link::{Scanned, scan};
+    let id = "A".repeat(22);
+    let key = "b".repeat(43);
+    let secret = "c".repeat(22);
+    let link = format!("https://tasks.example.org/link#{id}.{key}.{secret}");
+    for home in [
+        "https://tasks.example.org",
+        "https://tasks.example.org/",
+        "https://Tasks.Example.org:443",
+        " https://tasks.example.org ",
+    ] {
+        let Scanned::Link(got) = scan(&format!("  {link}\n"), home) else {
+            panic!("{home}");
+        };
+        assert_eq!(
+            (got.id.as_str(), got.secret.as_deref()),
+            (id.as_str(), Some(secret.as_str()))
+        );
+    }
+    for home in [
+        "https://app.ensydo.com",
+        "https://tasks.example.org:8443",
+        "http://tasks.example.org",
+        "",
+    ] {
+        assert_eq!(
+            scan(&link, home),
+            Scanned::OtherServer {
+                host: "tasks.example.org".into()
+            },
+            "{home}"
+        );
+    }
+    assert_eq!(
+        scan(
+            &format!("https://nas.example:8443/link#{id}.{key}"),
+            "https://app.ensydo.com"
+        ),
+        Scanned::OtherServer {
+            host: "nas.example:8443".into()
+        }
+    );
+    for other in [
+        "",
+        "hello",
+        "https://tasks.example.org/join#token=abc",
+        "WIFI:S:home;T:WPA;P:secret;;",
+    ] {
+        assert_eq!(
+            scan(other, "https://tasks.example.org"),
+            Scanned::NotALink,
+            "{other}"
+        );
+    }
+    // A name before `@` isn't the host: the link is the other host's.
+    assert_eq!(
+        scan(
+            &format!("https://tasks.example.org@evil.example/link#{id}.{key}.{secret}"),
+            "https://tasks.example.org"
+        ),
+        Scanned::OtherServer {
+            host: "evil.example".into()
+        }
+    );
+    // An international name, typed in Unicode at sign-in, is the link's punycode host.
+    assert!(matches!(
+        scan(
+            &format!("https://xn--bcher-kva.example/link#{id}.{key}.{secret}"),
+            "https://bücher.example"
+        ),
+        Scanned::Link(_)
+    ));
+    // A host in capitals is the same host.
+    assert!(matches!(
+        scan(
+            &format!("https://TASKS.Example.ORG/link#{id}.{key}.{secret}"),
+            "https://tasks.example.org"
+        ),
+        Scanned::Link(_)
+    ));
+    // A trailing dot is another name to the URL parser: refused, not guessed at.
+    assert_eq!(
+        scan(
+            &format!("https://tasks.example.org./link#{id}.{key}.{secret}"),
+            "https://tasks.example.org"
+        ),
+        Scanned::OtherServer {
+            host: "tasks.example.org.".into()
+        }
+    );
+    // Only https links are device links.
+    assert_eq!(
+        scan(
+            &format!("http://tasks.example.org/link#{id}.{key}.{secret}"),
+            "http://tasks.example.org"
+        ),
+        Scanned::NotALink
+    );
+    // The secret stays out of what a log could show.
+    assert!(!format!("{:?}", scan(&link, "https://tasks.example.org")).contains(&secret));
+}
+
+/// `approveLink`'s own check: origins as the URL parser reads them, failing closed.
+// @feature:account.unlock-other-device
+#[test]
+fn the_approval_checks_the_server_by_its_origin() {
+    use ensydo_core::features::account::device_link::same_server;
+    for (link, home) in [
+        ("https://tasks.example.org", "https://tasks.example.org/"),
+        ("https://TASKS.example.org", "https://tasks.example.org"),
+        ("https://tasks.example.org", "https://tasks.example.org:443"),
+        ("https://xn--bcher-kva.example", "https://bücher.example"),
+    ] {
+        assert!(same_server(link, home), "{link} {home}");
+    }
+    for (link, home) in [
+        (
+            "https://tasks.example.org@evil.example",
+            "https://tasks.example.org",
+        ),
+        (
+            "https://tasks.example.org:8443",
+            "https://tasks.example.org",
+        ),
+        ("http://tasks.example.org", "https://tasks.example.org"),
+        ("https://tasks.example.org.", "https://tasks.example.org"),
+        ("https://tasks.example.org", ""),
+        ("", ""),
+        ("not a url", "not a url"),
+        ("data:text/plain,x", "data:text/plain,x"),
+    ] {
+        assert!(!same_server(link, home), "{link} {home}");
+    }
+}
