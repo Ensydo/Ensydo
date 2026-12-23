@@ -156,11 +156,11 @@ fun ListScreen(
 }
 
 /**
- * A header that stays put over the page's rows (Upcoming with the new bottom bar): [actions] in it,
- * left of search, and what's [under] it. The rows start below, and no pill comes.
+ * A header that stays put over the page's rows (Upcoming with the new bottom bar), with what's
+ * [under] it. The rows start below, and no pill comes.
  */
 @Immutable
-class PagePin(val actions: @Composable () -> Unit, val under: @Composable () -> Unit = {})
+class PagePin(val under: @Composable () -> Unit)
 
 /**
  * A page ([flat]: with one of ListHeader.kt's headers instead): the large title (24/650) with ⋮ over [content] (44 dp task rows with no lines); past
@@ -281,7 +281,6 @@ fun Page(
                         .graphicsLayer { alpha = if (pillT > 0f) 0f else 1f },
                     Modifier.testTag("list-title").clearAndSetSemantics { if (!pill) { text = AnnotatedString(head.title); heading() } },
                 )
-                pin?.actions?.invoke()
                 if (onSearch != null) HeaderButton(LucidePaths.Search, searchLabel, "page-search", onClick = onSearch)
                 if (onLayers != null) HeaderButton(LucidePaths.Layers, stringResource(R.string.habits_shown_title), "habits-layers-button", onClick = onLayers)
                 if (onView != null) HeaderButton(LucidePaths.Settings2, stringResource(R.string.view_options), "view-options", if (pill) null else viewMenu, onView)
