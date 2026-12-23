@@ -1,7 +1,6 @@
 package com.ensydo.nativeapp.screens.invitations
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -137,7 +136,6 @@ fun InvitationBannerContent(state: InvitationsState, actions: InvitationActions,
             .padding(horizontal = 12.dp, vertical = 4.dp)
             .drawBehind { drawShadowLayers(c.shadowIsland, Offset.Zero, size, r.toPx()) }
             .background(c.island, RoundedCornerShape(r))
-            .border(1.dp, c.islandEdge, RoundedCornerShape(r))
             .padding(start = 10.dp, end = 12.dp, top = 10.dp, bottom = 8.dp)
             .testTag("invitation-banner"),
         verticalArrangement = Arrangement.spacedBy(6.dp),
