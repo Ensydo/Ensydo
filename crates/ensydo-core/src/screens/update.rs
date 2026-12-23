@@ -298,10 +298,10 @@ pub fn notices(
     let settings = s.settings_fields().cloned();
     let loaded = s.loaded;
     let v = s.builder.view();
-    if s.notices
-        .follow(arrived, here, now, v, &cx, settings.as_ref())
-        && loaded
-    {
+    let followed = s
+        .notices
+        .follow(arrived, here, now, v, &cx, settings.as_ref());
+    if (s.notices.retract_seen(v) | followed) && loaded {
         s.refresh_only(fx, BTreeSet::new(), vec![ScreenKey::Notices]);
     }
 }

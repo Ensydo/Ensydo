@@ -3,6 +3,8 @@
 //! (For you's dots) and the seen marks (the notifications, `lib/seen.ts`) of the spaces of what
 //! showed as new move to where this device has synced each (the engine's cursors), so cards and
 //! notifications elsewhere go at the same moment. A mark that wouldn't move writes nothing.
+//! Updates › a notification swiped away (the web's `markNotificationSeen`): the seen marks alone
+//! move to its events, so it goes on the other devices too.
 //!
 //! Runs as a task on the engine and ends in one [`SyncOp::Done`] for [`Call::Batch`] with the
 //! marks' records, so the screens read them again, then [`SyncOp::PushSoon`].
@@ -18,6 +20,7 @@ use serde::{Deserialize, Serialize};
 use crate::boundary::{Effect, SyncOp};
 use crate::feature::Effects;
 use crate::features::sync::{self, Call, Engine};
+use crate::screens::notices::Told;
 
 /// What the shell asks of this feature.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -35,17 +38,32 @@ pub enum Event {
         /// The spaces (For you's `look`).
         spaces: Vec<String>,
     },
+    /// A notification of others' news was swiped away (the web's `notificationclose`,
+    /// `markNotificationSeen`): its events are seen, each space up to the furthest of them, on
+    /// every device.
+    Seen {
+        /// The time (ms).
+        now: i64,
+        /// Where its events' records are (each notice's `told`).
+        told: Vec<Told>,
+    },
 }
 
 /// Handles an [`Event`]: starts the write on the engine.
 pub fn update(host: &mut sync::Host, event: Event, fx: &mut Effects<'_>) {
-    let Event::Look { now, spaces } = event;
-    if spaces.is_empty() {
+    let (now, write) = match event {
+        Event::Look { now, spaces } => (now, Write::Look(spaces)),
+        Event::Seen { now, told } => (now, Write::Seen(furthest(told))),
+    };
+    if write.is_empty() {
         return;
     }
     host.run_task(now, fx, move |engine| async move {
         let done = match engine {
-            Some(engine) => look(&engine, &spaces).await,
+            Some(engine) => match write {
+                Write::Look(spaces) => look(&engine, &spaces).await,
+                Write::Seen(marks) => seen(&engine, &marks).await,
+            },
             None => Err("the engine isn't open".to_owned()),
         };
         let (wrote, error) = match done {
@@ -68,6 +86,38 @@ pub fn update(host: &mut sync::Host, event: Event, fx: &mut Effects<'_>) {
     });
 }
 
+/// Each space's furthest seq of `told` (`markNotificationSeen`'s marks).
+fn furthest(told: Vec<Told>) -> Obj {
+    let mut most = std::collections::BTreeMap::<String, u64>::new();
+    for t in told.into_iter().filter(|t| t.seq > 0) {
+        let seq = most.entry(t.space).or_default();
+        *seq = (*seq).max(t.seq);
+    }
+    most.into_iter()
+        .map(|(space, seq)| (space, serde_json::Value::from(seq)))
+        .collect()
+}
+
+/// What an [`Event`] writes.
+enum Write {
+    Look(Vec<String>),
+    Seen(Obj),
+}
+
+impl Write {
+    fn is_empty(&self) -> bool {
+        match self {
+            Self::Look(spaces) => spaces.is_empty(),
+            Self::Seen(marks) => marks.is_empty(),
+        }
+    }
+}
+
+/// `markSeen` alone: the seen marks' records that moved (to read again).
+async fn seen(engine: &Rc<Engine>, marks: &Obj) -> Result<Vec<String>, String> {
+    write(engine.as_ref(), marks, &[SpaceMark::Seen]).await
+}
+
 /// `lookedMarks` then `markLooked` and `markSeen`: the marks' records (to read again).
 async fn look(engine: &Rc<Engine>, spaces: &[String]) -> Result<Vec<String>, String> {
     let engine = engine.as_ref();
@@ -83,6 +133,12 @@ async fn look(engine: &Rc<Engine>, spaces: &[String]) -> Result<Vec<String>, Str
             marks.insert(space.clone(), seq.clone());
         }
     }
+    write(engine, &marks, &[SpaceMark::Looked, SpaceMark::Seen]).await
+}
+
+/// Moves `kinds` of marks of the spaces to `marks`: the records that moved.
+async fn write(engine: &Engine, marks: &Obj, kinds: &[SpaceMark]) -> Result<Vec<String>, String> {
+    let err = |e: ensydo_kernel::sync::engine::EngineError| e.to_string();
     if marks.is_empty() {
         return Ok(Vec::new());
     }
@@ -90,10 +146,11 @@ async fn look(engine: &Rc<Engine>, spaces: &[String]) -> Result<Vec<String>, Str
     let epoch = engine.epoch().await.map_err(err)?;
     let mut ids = Vec::new();
     for space in marks.keys() {
-        for id in [
-            record_ids::looked(key.as_slice(), space, epoch.as_deref()),
-            record_ids::seen(key.as_slice(), space, epoch.as_deref()),
-        ] {
+        for kind in kinds {
+            let id = match kind {
+                SpaceMark::Looked => record_ids::looked(key.as_slice(), space, epoch.as_deref()),
+                SpaceMark::Seen => record_ids::seen(key.as_slice(), space, epoch.as_deref()),
+            };
             ids.push(id.map_err(|e| e.to_string())?);
         }
     }
@@ -112,12 +169,9 @@ async fn look(engine: &Rc<Engine>, spaces: &[String]) -> Result<Vec<String>, Str
         Ok(out)
     };
     let before = revs(&ids).await?;
-    mark_spaces(engine, SpaceMark::Looked, &marks)
-        .await
-        .map_err(err)?;
-    mark_spaces(engine, SpaceMark::Seen, &marks)
-        .await
-        .map_err(err)?;
+    for kind in kinds {
+        mark_spaces(engine, *kind, marks).await.map_err(err)?;
+    }
     let after = revs(&ids).await?;
     // (Only the marks that moved: one already that far wrote nothing.)
     let ids = ids

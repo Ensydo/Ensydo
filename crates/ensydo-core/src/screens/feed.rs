@@ -342,7 +342,7 @@ fn is_area(view: &ViewData, id: &str) -> bool {
 }
 
 /// A list's name as a move says it, and whether it's the Inbox; `None`: not known.
-fn list_said(view: &ViewData, id: Option<&str>) -> (Option<String>, bool) {
+pub(super) fn list_said(view: &ViewData, id: Option<&str>) -> (Option<String>, bool) {
     let Some(l) = id.and_then(|id| view.all_lists.get(id)) else {
         return (None, false);
     };
