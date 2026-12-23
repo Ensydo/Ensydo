@@ -132,7 +132,7 @@ fun RoutinesScreen(vm: RoutinesViewModel, layer: RoutineLayerViewModel, ui: Chro
             onView = remember { { viewMenu = true } },
             onLayers = remember { { layers = true } },
             viewMenu = {
-                RoutinesViewMenu(viewMenu, look?.view ?: RoutinesView.Table, onDismiss = { viewMenu = false }) { v ->
+                RoutinesViewMenu(viewMenu, look?.view ?: RoutinesView.Table, onDismiss = { viewMenu = false }, look?.days ?: RoutinesDays.Auto, vm::setDays) { v ->
                     viewMenu = false
                     vm.setView(v)
                 }
@@ -207,7 +207,15 @@ fun RoutinesContent(
     val ideas: ((RoutineGiven) -> Unit)? = if (devOn(DevSwitches.BarTrial)) ({ ui.openRoutineEditor(RoutineEditing.New(given = it)) }) else null
     val none = ideas != null && (state as? ScreenState.Ready)?.model?.any == false
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val grid = cardGrid((state as? ScreenState.Ready)?.model?.view ?: RoutinesView.Table, maxWidth - 16.dp, fontScale)
+        val model = (state as? ScreenState.Ready)?.model
+        val grid = cardGrid(model?.view ?: RoutinesView.Table, maxWidth - 16.dp, fontScale)
+        // @feature:habits.table-swipe-days
+        // Table: its days and how many fit; the rest pan, header and rows together (another choice starts at today).
+        val table = model?.takeIf { it.view == RoutinesView.Table }?.let { tableDays(it.daysChoice, it.days.size, maxWidth - 16.dp) }
+        val pan = remember { DaysPan() }
+        val reach = with(LocalDensity.current) { COLUMN.toPx() } * ((table?.days ?: 0) - (table?.shown ?: 0))
+        LaunchedEffect(model?.daysChoice) { pan.reach(reach, restart = true) }
+        LaunchedEffect(reach) { pan.reach(reach, restart = false) }
         Page(head, ui, listState, Modifier.testTag(Route.Routines.tag), onView = onView, viewMenu = viewMenu, onLayers = onLayers) {
             if (!none) item(key = "subtitle", contentType = "subtitle") {
                 Txt(
@@ -221,7 +229,7 @@ fun RoutinesContent(
                 ScreenState.Loading, ScreenState.Missing -> Unit
                 // Not a blank page that looks like it's still loading.
                 ScreenState.Failed -> item(key = "failed") { EmptyState(stringResource(R.string.crash_happened)) }
-                is ScreenState.Ready -> routines(state.model, c, grid, taps, categories, ideas)
+                is ScreenState.Ready -> routines(state.model, c, grid, taps, categories, ideas, table, pan)
             }
         }
     }
@@ -249,12 +257,6 @@ internal fun cardGrid(view: RoutinesView, width: Dp, fontScale: Float): CardGrid
     return CardGrid(n, dense = false)
 }
 
-/** Room for a routine's name, then a day's column (28 dp and its gap): `tableDays`' 11 rem and 2 rem. */
-private val NAME_ROOM = 176.dp
-private val COLUMN = 32.dp
-
-/** The days that fit beside the names in [width]: 5 to 14. */
-internal fun daysThatFit(width: Dp): Int = ((width - NAME_ROOM) / COLUMN).toInt().coerceIn(5, 14)
 
 private fun LazyListScope.routines(
     model: RoutinesModel,
@@ -263,6 +265,8 @@ private fun LazyListScope.routines(
     taps: PageTaps,
     categories: CategoryMenus?,
     ideas: ((RoutineGiven) -> Unit)?,
+    table: TableDays?,
+    pan: DaysPan,
 ) {
     if (!model.any) {
         if (ideas != null) item(key = "ideas") { RoutineIdeas(ideas) }
@@ -274,14 +278,14 @@ private fun LazyListScope.routines(
         return
     }
     val view = model.view
-    if (view == RoutinesView.Table) item(key = "days", contentType = "days") { DaysHeader(model.days, c) }
+    if (view == RoutinesView.Table && table != null) item(key = "days", contentType = "days") { DaysHeader(model.days, c, table, pan) }
     val columns = grid.columns
     for (g in model.groups) {
         val heading = heading(g.head, model.headed)
         if (heading) item(key = "group:" + g.key, contentType = "group") { GroupHeading(g, c, categories) }
         when (view) {
             RoutinesView.Table -> items(g.routines, key = { g.key + "/" + it.id }, contentType = { "routine" }) { r ->
-                RoutineRow(r, c, Modifier.padding(horizontal = 8.dp, vertical = 1.dp), onDay = { taps.onDay(r.id, it) }) { taps.onOpen(r.id) }
+                RoutineRow(r, c, Modifier.padding(horizontal = 8.dp, vertical = 1.dp), table ?: TableDays(r.recent.size, r.recent.size), pan, onDay = { taps.onDay(r.id, it) }) { taps.onOpen(r.id) }
             }
             RoutinesView.Compact -> items(g.routines, key = { g.key + "/" + it.id }, contentType = { "line" }) { r ->
                 RoutineLine(r, c, Modifier.padding(horizontal = 8.dp), { taps.onRing(r.id) }, { taps.onHold(r.id) }) { taps.onOpen(r.id) }
@@ -328,14 +332,14 @@ private fun heading(head: GroupHead, headed: Boolean) = when (head) {
 internal fun weekdayLetter(weekday: Int): String =
     DayOfWeek.of(if (weekday == 0) 7 else weekday).getDisplayName(JTextStyle.NARROW, LocalConfiguration.current.locales[0])
 
-/** The table's days: the weekday's letter over the day of the month, today's in the text's colour. */
+/** The table's days: the weekday's letter over the day of the month, today's in the text's colour; panned with the rows' ([DaysWindow]). */
 @Composable
-private fun DaysHeader(days: List<DayHead>, c: EnsydoColors) {
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
-        val shown = days.takeLast(daysThatFit(maxWidth))
-        Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)) {
-            for (d in shown) {
-                Column(Modifier.width(28.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+private fun DaysHeader(days: List<DayHead>, c: EnsydoColors, table: TableDays, pan: DaysPan) {
+    Box(Modifier.fillMaxWidth().padding(start = 8.dp, end = 8.dp, bottom = 4.dp), contentAlignment = Alignment.CenterEnd) {
+        DaysWindow(table, pan, "routine-days-head") {
+            for (i in maxOf(0, days.size - table.days) until days.size) {
+                val d = days[i]
+                Column(Modifier.width(DAY), horizontalAlignment = Alignment.CenterHorizontally) {
                     Txt(weekdayLetter(d.weekday), RoutineType.micro, c.mutedForeground)
                     Txt(
                         d.day.toString(),
@@ -415,12 +419,20 @@ private fun AddCategory(c: EnsydoColors, categories: CategoryMenus) {
 /** A routine's row: its icon, name and streak (a tap opens its details), then its days (a tap checks one in; not a routine the user only watches). */
 // @feature:habits.past-days
 @Composable
-internal fun RoutineRow(r: Routine, c: EnsydoColors, modifier: Modifier = Modifier, onDay: (date: String) -> Unit = {}, onOpen: () -> Unit) {
+internal fun RoutineRow(
+    r: Routine,
+    c: EnsydoColors,
+    modifier: Modifier = Modifier,
+    /** Its days: all of the table's, in a window that [pan] moves when they don't fit. */
+    table: TableDays = TableDays(r.recent.size, minOf(r.recent.size, 5)),
+    pan: DaysPan? = null,
+    onDay: (date: String) -> Unit = {},
+    onOpen: () -> Unit,
+) {
     val ink = c.routineInk(r.color)
     // Light pages wash the row with the routine's colour (kit.css); dark ones leave it plain.
     val wash = if (c.dark) Color.Transparent else ink.ink.copy(alpha = 0.05f)
-    BoxWithConstraints(modifier.fillMaxWidth()) {
-        val shown = r.recent.takeLast(daysThatFit(maxWidth))
+    Box(modifier.fillMaxWidth()) {
         Row(
             Modifier
                 .fillMaxWidth()
@@ -451,10 +463,12 @@ internal fun RoutineRow(r: Routine, c: EnsydoColors, modifier: Modifier = Modifi
                     }
                 }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                shown.forEachIndexed { i, d ->
+            DaysWindow(table, pan) {
+                val last = r.recent.lastIndex
+                for (i in maxOf(0, r.recent.size - table.days)..last) {
+                    val d = r.recent[i]
                     val tap = if (r.watching) Modifier else Modifier.tap { onDay(d.date) }
-                    DayMark(d, i == shown.lastIndex, r.kind, ink, c, 28.dp, DayShape, tap.testTag("routine-day"))
+                    DayMark(d, i == last, r.kind, ink, c, DAY, DayShape, tap.testTag("routine-day"))
                 }
             }
         }
