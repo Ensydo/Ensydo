@@ -3,6 +3,7 @@ package com.ensydo.nativeapp.backup
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.file.Files
@@ -11,6 +12,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -51,6 +53,35 @@ class BackupZipTest {
         // Its attachments are counted: this app doesn't restore them yet, and says so.
         assertEquals(1, read())
         assertArrayEquals(m, File(dir, "out-m").readBytes())
+        assertArrayEquals(r, File(dir, "out-r").readBytes())
+    }
+
+    // @feature:backup.download
+    @Test
+    fun aBackupThatFailsLeavesThePickedFileAsItWas() {
+        manifest.writeBytes(m)
+        records.writeBytes(r)
+        val picked = File(dir, "picked.zip").apply { writeBytes(byteArrayOf(9, 9, 9)) }
+        val temp = File(dir, "tmp/b.zip")
+        // The zip fails half-way: the picked file (an earlier backup) isn't opened, let alone emptied.
+        assertThrows(IOException::class.java) {
+            BackupZip.writeVia(temp, { picked.outputStream() }) { out ->
+                out.write(m)
+                throw IOException("disk full")
+            }
+        }
+        assertArrayEquals(byteArrayOf(9, 9, 9), picked.readBytes())
+        // Something that isn't a whole backup isn't copied either.
+        assertThrows(IOException::class.java) {
+            BackupZip.writeVia(temp, { picked.outputStream() }) { out -> out.write(m); m.size.toLong() }
+        }
+        assertArrayEquals(byteArrayOf(9, 9, 9), picked.readBytes())
+        assertFalse(temp.exists())
+        // A complete one goes in, and reads back.
+        val size = BackupZip.writeVia(temp, { picked.outputStream() }) { BackupZip.write(it, manifest, records, 1_797_332_400_000L) }
+        assertEquals(picked.length(), size)
+        assertFalse(temp.exists())
+        assertEquals(0, BackupZip.read(picked, File(dir, "out-m"), File(dir, "out-r")))
         assertArrayEquals(r, File(dir, "out-r").readBytes())
     }
 

@@ -60,6 +60,29 @@ object BackupZip {
         return counted.count
     }
 
+    /**
+     * A backup zipped by [write] into [temp] first, checked (it ends as a zip, its first entries the
+     * manifest and the records, its size what was written), and only then copied into the file the
+     * user picked, opened by [open]: a backup that fails before that never touches that file, so
+     * an earlier good one there stays. The zip's size; [temp] is deleted either way.
+     */
+    fun writeVia(temp: File, open: () -> OutputStream, write: (OutputStream) -> Long): Long {
+        try {
+            temp.parentFile?.mkdirs()
+            val size = temp.outputStream().use(write)
+            if (temp.length() != size) throw IOException("short")
+            checkEnds(temp)
+            ZipFile(temp).use { zip ->
+                val names = zip.entries().toList().take(2).map { it.name }
+                if (names != listOf(MANIFEST, RECORDS)) throw NotABackup("entries")
+            }
+            open().use { out -> temp.inputStream().use { it.copyTo(out, 64 * 1024) } }
+            return size
+        } finally {
+            temp.delete()
+        }
+    }
+
     /** A picked file's bytes into [copy]: a zip is read from its end, and a picked file's stream can't seek. */
     fun copyIn(input: InputStream, copy: File) {
         copy.parentFile?.mkdirs()
