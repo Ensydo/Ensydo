@@ -123,8 +123,6 @@ import com.ensydo.nativeapp.ui.dates.QuickDay
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.Copy
 import com.ensydo.nativeapp.ui.lucide.Flag
-import com.ensydo.nativeapp.ui.lucide.ListChecks
-import com.ensydo.nativeapp.ui.lucide.Paperclip
 import com.ensydo.nativeapp.screens.settings.LocalSynced
 import androidx.compose.runtime.CompositionLocalProvider
 import com.ensydo.nativeapp.ui.lucide.ListIndentDecrease
@@ -769,10 +767,8 @@ fun TaskCardOverlay(
         }
         if (order == null && keyed.value == null && subtaskAdd != null) add(subtaskMenuEntry(subtaskAdd))
         addAll(moreEntries)
-        if (order == null && keyed.value == null && checklist.allowed && "checklist" !in shown) {
-            add(CardMenuEntry("checklist", stringResource(if (checklist.on) R.string.checklist_off else R.string.checklist_on), LucidePaths.ListChecks) { onChecklist(task, ChecklistTap.Mode(!checklist.on)) })
-        }
-        if (order == null && keyed.value == null && attachButton != null && !attachOpen.shown) add(CardMenuEntry("attach", stringResource(R.string.attach_file), LucidePaths.Paperclip) { attachOpen.open.value = true })
+        // (The developer menu's ⋯ and the one picked by key have their own checklist and attach.)
+        if (order == null && keyed.value == null) addAll(cardMoreDetail(shown, checklist, { onChecklist(task, ChecklistTap.Mode(it)) }, attachOpen.takeIf { attachButton != null }))
         if (facts.wontDo) {
             val asks = facts.wontDoAsks
             add(CardMenuEntry("wontdo", stringResource(R.string.wontdo_action), LucidePaths.CircleSlash, closesCard = !asks) {
@@ -783,15 +779,7 @@ fun TaskCardOverlay(
     }
     val menu = if (moreOpen || keyed.value != null) fullMenu else emptyList()
     // @feature:tasks.detail-actions
-    val quick = CardQuick.of(
-        shown,
-        listOfNotNull(
-            if (canPriority) CardMenuEntry("priority", stringResource(R.string.priority), LucidePaths.Flag, tint = c.priority(facts.priority).takeIf { facts.priority > 0 }) { priorityOpen = true } else null,
-            onAssignee?.let { CardMenuEntry("assign", stringResource(R.string.assign), LucidePaths.User, onClick = it) },
-            onTags?.let { CardMenuEntry("tags", stringResource(R.string.add_tag), LucidePaths.Tag, onClick = it) },
-        ) + fullMenu,
-        done = task?.done == true,
-    )
+    val quick = cardQuick(shown, fullMenu, task?.done == true, facts.priority.takeIf { canPriority }, { priorityOpen = true }, onAssignee, onTags)
 
     CardKeyPick(keyed, menu, dates?.let { { p: WhenPage -> onWhen(p) } }, dates?.quick.orEmpty(), onQuickDay, onDrop = if (task == null) ({ close(leaving = true) }) else null) { e -> if (e.closesCard) close(leaving = e.destructive) { e.onClick() } else e.onClick() }
 
