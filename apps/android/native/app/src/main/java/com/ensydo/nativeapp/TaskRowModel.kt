@@ -98,6 +98,8 @@ data class TaskRow(
     val attachments: Int = 0,
     /** The links in its title (the core's `titleLinks`), with the tasks they point to. */
     val links: List<TitleLink> = emptyList(),
+    /** Its list's colour for the bar at its start in views that mix lists (the list's "Show the list colour on its tasks"); null: none. */
+    val tint: String? = null,
 ) {
     companion object {
         /** The core's row (camelCase JSON), its title's links to tasks from [linked]. Call it off the main thread. */
@@ -108,6 +110,7 @@ data class TaskRow(
             listId = r.text("listId"),
             listName = r.text("listName"),
             listMark = r.optJSONObject("listMark")?.let { RowMark(listGlyph(it.getJSONObject("icon")), it.text("color"), it.optBoolean("inbox")) },
+            tint = r.text("tint"),
             area = r.optJSONObject("area")?.let {
                 RowArea(if (it.optString("kind") == "named") it.optString("name") else null, it.optString("kind") == "sharedWithYou", it.text("listName"))
             },

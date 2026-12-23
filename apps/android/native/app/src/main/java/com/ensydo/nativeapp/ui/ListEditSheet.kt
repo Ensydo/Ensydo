@@ -65,16 +65,23 @@ fun ListEditBody(
     /** The area a new list starts in (the area page shown), else the first of [areas]. */
     startArea: String? = null,
     /**
+     * Edit list: its tasks show its colour in mixed views (the core's Browse `marked`), the switch
+     * "Show the list colour on its tasks" starts from it; null: no switch (a new list, an area).
+     */
+    marked: Boolean? = null,
+    /**
      * [template]: the template a new list is made from, null for an empty one. [into]: the area it
      * goes in (the Area row's, else [startArea]), null for none (the web's `newList` `into`).
+     * [mark]: the switch as saved (the core's Edit `marked`), null where there's none.
      */
-    onSave: (name: String, board: Boolean, color: Picked?, icon: Picked?, template: String?, into: String?) -> Unit,
+    onSave: (name: String, board: Boolean, color: Picked?, icon: Picked?, template: String?, into: String?, mark: Boolean?) -> Unit,
 ) {
     val creating = name == null
     var text by rememberSaveable { mutableStateOf(name.orEmpty()) }
     var board by rememberSaveable { mutableStateOf(false) }
     var colour by rememberSaveable { mutableStateOf(color) }
     var glyph by rememberSaveable { mutableStateOf(icon) }
+    var mark by rememberSaveable { mutableStateOf(marked) }
     var template by rememberSaveable { mutableStateOf<String?>(null) }
     // (The first area: where a list without one shows)
     var into by rememberSaveable { mutableStateOf(areas.firstOrNull { it.id == startArea }?.id ?: areas.firstOrNull()?.id) }
@@ -157,6 +164,17 @@ fun ListEditBody(
                 template = id
             }
         }
+        // Its tasks show its colour in Today and other mixed views (the web's ListEditor
+        // `list-mark-tasks`); needs a colour.
+        // @feature:lists.color-on-tasks
+        mark?.let { on ->
+            SwitchRow(
+                stringResource(R.string.list_mark_tasks),
+                on,
+                "list-mark-tasks",
+                enabled = colour != null || marked == true,
+            ) { mark = it }
+        }
         val save = when {
             !creating -> R.string.action_save
             area -> R.string.area_create
@@ -164,7 +182,7 @@ fun ListEditBody(
         }
         PrimaryButton(stringResource(save), "list-save") {
             // Only what was changed: a list the sheet couldn't read the looks of keeps them.
-            onSave(text, board, Picked(colour).takeIf { colour != color }, Picked(glyph).takeIf { glyph != icon }, template, if (areas.size > 1) into else startArea)
+            onSave(text, board, Picked(colour).takeIf { colour != color }, Picked(glyph).takeIf { glyph != icon }, template, if (areas.size > 1) into else startArea, mark)
         }
     }
 }
@@ -214,5 +232,5 @@ private fun ListEditBodyPreview() {
     val colors = object : ColorPicker {
         override suspend fun pick(color: String?, change: ColorPick?) = ColorChoice(color, ColorPanel(color == null, emptyList(), null))
     }
-    EnsydoTheme { ListEditBody(null, "teal", "lucide:house", colors) { _, _, _, _, _, _ -> } }
+    EnsydoTheme { ListEditBody(null, "teal", "lucide:house", colors) { _, _, _, _, _, _, _ -> } }
 }

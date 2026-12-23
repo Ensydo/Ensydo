@@ -34,6 +34,7 @@ import com.ensydo.nativeapp.ui.ListGlyph
 import com.ensydo.nativeapp.ui.listHead
 import com.ensydo.nativeapp.ui.ListMark
 import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.LocalMixedLists
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
 
@@ -88,7 +89,7 @@ internal fun AreaListContent(
     onDrop: ((String, DropSlot) -> Unit)? = null,
     folded: Set<String> = emptySet(),
 ) {
-    CompositionLocalProvider(LocalOpenList provides onOpenList) {
+    CompositionLocalProvider(LocalOpenList provides onOpenList, LocalMixedLists provides true) {
         ListContent(
             ScreenState.Ready(model), folded, ui, listHead(model.name, model.icon, model.color), com.ensydo.nativeapp.nav.Route.Area.TAG, listState,
             {}, { _, _ -> }, {}, {}, {}, {}, {},

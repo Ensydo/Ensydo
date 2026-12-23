@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A list's colour on its tasks in mixed views: the web's messages of the same name. -->
+<resources>
+    <string name="list_mark_tasks">Show the list colour on its tasks in Today and other mixed views</string>
+</resources>

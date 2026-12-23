@@ -46,6 +46,14 @@ class BrowseModelTest {
         assertEquals(true, b.headings)
     }
 
+    // Edit list's switch starts from the core's `marked`.
+    // @feature:lists.color-on-tasks
+    @Test
+    fun readsWhetherAListsTasksShowItsColour() {
+        val o = JSONObject("""{"inbox":null,"areas":[{"id":null,"name":null,"lists":[{"id":"a","name":"A","count":{"late":0,"today":0},"icon":{"kind":"lucide","name":"list"},"color":"red","marked":true},{"id":"b","name":"B","count":{"late":0,"today":0},"icon":{"kind":"lucide","name":"list"},"color":null}]}],"headings":false}""")
+        assertEquals(listOf(true, false), BrowseModel.parse(o)!!.areas[0].lists.map { it.marked })
+    }
+
     // @feature:views.sidebar
     @Test
     fun readsTheSmartViewsWithTheirNumbersInTheCoresOrder() {
