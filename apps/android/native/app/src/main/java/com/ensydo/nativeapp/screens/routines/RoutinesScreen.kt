@@ -205,7 +205,7 @@ fun RoutinesContent(
                     stringResource(R.string.habits_subtitle),
                     Type.xs,
                     c.mutedForeground,
-                    Modifier.padding(start = 56.dp, end = 16.dp).offset(y = (-8).dp),
+                    Modifier.padding(start = 48.dp, end = 16.dp).offset(y = (-14).dp),
                 )
             }
             when (state) {

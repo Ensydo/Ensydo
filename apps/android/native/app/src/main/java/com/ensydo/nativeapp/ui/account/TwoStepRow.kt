@@ -52,10 +52,10 @@ import com.ensydo.nativeapp.ui.OutlineAction
 import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.SheetTitle
+import com.ensydo.nativeapp.ui.TextAction
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.ShieldCheck
-import com.ensydo.nativeapp.ui.tap
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import java.time.Instant
 import java.time.ZoneId
@@ -275,21 +275,17 @@ internal fun ColumnScope.SetupBody(setup: TwoStepEnd.Setup, state: TwoStepState,
     PrimaryButton(stringResource(R.string.two_step_open_app), "two-step-open-app") { openAuthenticator(context, setup.uri) }
     Txt(stringResource(R.string.two_step_or_type), Type.meta, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
     KeyBox(setup.grouped, "two-step-key")
-    Txt(
+    TextAction(
         stringResource(if (copied) R.string.two_step_copied else R.string.two_step_copy),
-        Type.row,
-        c.primary,
-        Modifier
-            .align(Alignment.CenterHorizontally)
-            .padding(6.dp)
-            .tap(onClick = {
-                scope.launch {
-                    copySensitive(clipboard, setup.secret)
-                    copied = true
-                }
-            })
-            .testTag("two-step-copy-key"),
-    )
+        "two-step-copy-key",
+        Modifier.align(Alignment.CenterHorizontally),
+        color = c.primaryText,
+    ) {
+        scope.launch {
+            copySensitive(clipboard, setup.secret)
+            copied = true
+        }
+    }
     SheetField(
         stringResource(R.string.two_step_first_code),
         code,
