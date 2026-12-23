@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.view
 
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
@@ -57,10 +58,16 @@ fun RouteScope.viewRoutes() {
         } else {
             (filterVm.state.collectAsState().value as? ScreenState.Ready)?.model?.let { it.name.orEmpty() }
         }
+        // ⋮ offers its Edit and Delete while its page is on screen.
+        // @feature:views.saved-filters
+        DisposableEffect(ui, route.id, below) {
+            if (!below) ui.filterShown = route.id
+            onDispose { if (ui.filterShown == route.id) ui.filterShown = null }
+        }
         val server = state.session?.server
         ViewPageScreen(
             vm = filterVm,
-            head = filterHead(name),
+            head = filterHead(name, state.browse?.filters?.firstOrNull { it.id == route.id }?.icon),
             empty = filterEmpty(),
             tag = route.tag,
             ui = ui,

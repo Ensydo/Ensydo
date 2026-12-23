@@ -1,0 +1,39 @@
+# A saved filter made from Browse's New, edited and deleted from its page's menu, and back with Undo (views.saved-filters).
+tap nav-browse
+# (Browse opens half up, and New is at its end.)
+swipe 50%,80% 50%,15%
+swipe 50%,80% 50%,15%
+swipe 50%,80% 50%,15%
+wait 600
+tap browse-new
+wait 600
+shot new-menu
+# (A menu's own window: its tags aren't in the tree.)
+tap "Filter"
+shot editor-empty
+tap filter-name
+type "Urgent"
+shot editor-typing
+back
+tap filter-priority-3
+shot editor-filled
+tap filter-icon-button
+shot editor-icon
+tap filter-icon-back
+tap filter-save
+shot filter-page
+tap more
+shot filter-menu
+tap filter-menu-edit
+tap filter-priority-2
+tap filter-save
+shot filter-edited
+tap more
+record start undo
+tap filter-menu-delete
+wait 600
+shot filter-deleted
+tap undo-toast-undo
+wait 1200
+record stop
+shot filter-back

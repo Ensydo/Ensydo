@@ -128,7 +128,7 @@ data class BrowseSmart(val view: String, val late: Int, val today: Int)
 
 /** A saved filter Browse shows (the core's `FilterEntry`). */
 @Immutable
-data class BrowseFilter(val id: String, val name: String)
+data class BrowseFilter(val id: String, val name: String, val icon: ListGlyph? = null)
 
 /** A template New list offers (the core's `TemplateEntry`): its icon as stored and its list's colour. */
 @Immutable
@@ -182,7 +182,7 @@ data class BrowseModel(
                 val count = v.optJSONObject("count")
                 BrowseSmart(v.getString("view"), count?.optInt("late") ?: 0, count?.optInt("today") ?: 0)
             }.orEmpty()
-            val filters = json.optJSONArray("filters")?.objects()?.map { BrowseFilter(it.getString("id"), it.optString("name")) }.orEmpty()
+            val filters = json.optJSONArray("filters")?.objects()?.map { BrowseFilter(it.getString("id"), it.optString("name"), it.optJSONObject("icon")?.let(::listGlyph)) }.orEmpty()
             val templates = json.optJSONArray("templates")?.objects()?.map {
                 BrowseTemplate(it.getString("id"), it.optString("name"), it.text("icon"), it.text("color"))
             }.orEmpty()

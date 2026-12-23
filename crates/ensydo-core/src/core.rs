@@ -454,6 +454,17 @@ impl Core {
     }
 
     #[cfg(feature = "screens")]
+    /// The saved filter editor for `input` (`screens::filter_editor`): a filter's draft, or a
+    /// draft changed, and what its chips show.
+    #[must_use]
+    pub fn filter_editor(
+        &self,
+        input: screens::filter_editor::FilterInput,
+    ) -> Option<screens::filter_editor::Editor> {
+        self.screens.filter_editor(input)
+    }
+
+    #[cfg(feature = "screens")]
     /// The screens' state: the context and the view their models are worked out of.
     #[must_use]
     pub fn screens(&self) -> &Screens {
