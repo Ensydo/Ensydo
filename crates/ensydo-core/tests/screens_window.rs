@@ -539,6 +539,70 @@ fn an_area_reads_by_windows_each_lists_heading_among_its_rows() {
     );
 }
 
+/// An area's list page (its list screen, `area::add_lists`) read by windows: the head says it's an
+/// area, and each list's heading is a `sublist` part head among the rows.
+// @feature:areas.page
+#[test]
+fn an_areas_list_page_reads_by_windows_with_its_lists_headings() {
+    let key = ScreenKey::List {
+        id: "home".into(),
+        look: Default::default(),
+    };
+    let mut core = shown_of(std::slice::from_ref(&key), None, area_records());
+    core.update(Event::Screens(screens::Event::Window {
+        key: key.clone(),
+        from: 0,
+        to: 7,
+    }));
+    let v = json_of(&core, &key);
+    assert_eq!(v["screen"], "list");
+    assert_eq!(v["area"], true);
+    assert!(v.get("count").is_some(), "{v}");
+    assert_eq!(
+        items(&v),
+        [
+            "head Chores",
+            "row c1",
+            "row c2",
+            "row cs",
+            "row c3",
+            "head Garden",
+            "row g1"
+        ]
+    );
+    let heads: Vec<_> = v["parts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| {
+            (
+                p["key"].clone(),
+                p["head"]["head"]["kind"].clone(),
+                p["head"]["head"]["id"].clone(),
+                p["open"].clone(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        heads,
+        [
+            (
+                json!("list:chores"),
+                json!("sublist"),
+                json!("chores"),
+                json!(3)
+            ),
+            (
+                json!("list:garden"),
+                json!("sublist"),
+                json!("garden"),
+                json!(2)
+            ),
+        ]
+    );
+    assert_eq!(v["parts"][0]["head"]["head"]["color"], "blue");
+}
+
 /// Today's tasks in list `l`: 2 pinned, 3 overdue, 4 today, 2 this evening, 2 completed today.
 fn today_records() -> Vec<LocalRecord> {
     let mut out = vec![record(

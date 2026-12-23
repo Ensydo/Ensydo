@@ -320,6 +320,78 @@ fn the_shown_area_page_follows_its_lists_tasks() {
     assert!(l.parts.iter().any(|p| p.key == "list:chores"));
 }
 
+/// Area `id`'s page holds only its own tasks: it's an area, no list's part, and the filter chips
+/// and the Completed chip's count are its own tasks' alone.
+fn only_its_own(l: &ListScreen) {
+    assert!(l.area);
+    assert!(
+        l.parts.iter().all(|p| !p.key.starts_with("list:")),
+        "{:?}",
+        parts(l)
+    );
+    assert!(
+        l.parts
+            .iter()
+            .all(|p| !matches!(p.head, Some(PartHead::Sublist { .. })))
+    );
+    let tags = serde_json::to_value(&l.filters).unwrap()["tags"].to_string();
+    assert!(tags.contains("mine"), "{tags}");
+    assert!(!tags.contains("weekly"), "{tags}");
+    // Its own completed subtask, not Chores'.
+    assert_eq!(l.done_subtasks, 1);
+}
+
+/// [`records`] with a tag and a completed subtask on the area's own tasks.
+fn with_own(mut rs: Vec<LocalRecord>, area: &str) -> Vec<LocalRecord> {
+    rs.push(task("own9", area, "c", &json!({ "tags": ["mine"] })));
+    rs.push(task(
+        "own9a",
+        area,
+        "d",
+        &json!({ "parent": "own9", "completedAt": NOON - 1000 }),
+    ));
+    rs
+}
+
+// An archived area isn't in the sidebar: its page has its own tasks, none of its lists'.
+// @feature:areas.page
+#[test]
+fn an_archived_areas_page_has_only_its_own_tasks() {
+    let mut rs: Vec<LocalRecord> = records().into_iter().filter(|r| r.id != "home").collect();
+    let f = json!({ "name": "home", "kind": "area", "order": "a", "deletedAt": null,
+                    "archivedAt": NOON - 10_000 });
+    rs.push(rec("home", "home", "list", &f));
+    let k = key("home", json!({}));
+    let core = showing(&k, with_own(rs, "home"));
+    let l = shown(&core, &k);
+    only_its_own(l);
+    assert!(l.archived);
+    assert_eq!(
+        parts(l)[0].1,
+        ["own1:0", "own2:0", "own9:0"].map(str::to_owned)
+    );
+}
+
+// An area without lists: its own tasks, nothing more.
+// @feature:areas.page
+#[test]
+fn an_area_without_lists_has_only_its_own_tasks() {
+    let mut rs = records();
+    rs.push(area("solo", "c"));
+    rs.push(task("s1", "solo", "a", &json!({})));
+    let k = key("solo", json!({}));
+    let core = showing(&k, with_own(rs, "solo"));
+    let l = shown(&core, &k);
+    only_its_own(l);
+    assert_eq!(
+        parts(l),
+        [(
+            "none".to_owned(),
+            vec!["s1:0".to_owned(), "own9:0".to_owned()]
+        )]
+    );
+}
+
 // Laid out as a board, the area's list screen leaves its lists to the area board's screen.
 // @feature:areas.board
 #[test]
