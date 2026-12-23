@@ -2473,6 +2473,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 // The core's `Place` among the column's cards: "start", "end", or {"before": id}; none where the sorting puts it.
                 if (slot.placed) put("place", slot.before?.let { JSONObject().put("before", it) } ?: if (slot.end) "end" else "start")
                 drop.of?.let { put("of", JSONObject(it)) }
+                if (drop.with.isNotEmpty()) put("with", JSONArray(drop.with))
             }
         }
     }

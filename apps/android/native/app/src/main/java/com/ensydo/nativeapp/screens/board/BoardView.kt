@@ -34,6 +34,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -75,6 +76,7 @@ import com.ensydo.nativeapp.screens.routines.rememberRoutineFaces
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.LocalRowSelection
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
@@ -177,6 +179,8 @@ fun BoardColumns(
     }
     var origin by remember { mutableStateOf(Offset.Zero) }
     val haptics = rememberHaptics()
+    // A card held and let go still is selected, as a row is.
+    val hold = rememberUpdatedState(LocalRowSelection.current.hold)
     val edge = with(LocalDensity.current) { EDGE.toPx() }
     val lifted = drag.card
     // Held near the board's sides, it scrolls to the next column; near a column's top or bottom, that column scrolls.
@@ -216,7 +220,7 @@ fun BoardColumns(
         modifier
             .fillMaxWidth()
             .onGloballyPositioned { origin = it.positionInRoot() }
-            .then(if (onDrop != null) Modifier.boardDrag(drag, { origin }, haptics::press, onDrop) else Modifier),
+            .then(if (onDrop != null) Modifier.boardDrag(drag, { origin }, haptics::press, onDrop) { hold.value } else Modifier),
     ) {
         LazyRow(
             Modifier.fillMaxSize().testTag("board"),
