@@ -31,6 +31,7 @@ import com.ensydo.nativeapp.ui.account.AccountSettingsSection
 import com.ensydo.nativeapp.ui.account.DeleteAccountSheet
 import com.ensydo.nativeapp.ui.account.SafetyCodeSection
 import com.ensydo.nativeapp.ui.account.TwoStepRow
+import com.ensydo.nativeapp.ui.account.UnlockOtherGroup
 import com.ensydo.nativeapp.ui.account.PasskeysGroup
 import com.ensydo.nativeapp.ui.account.ReauthPasskeyButton
 import com.ensydo.nativeapp.ui.account.actions
@@ -198,6 +199,11 @@ fun RouteScope.settingsRoutes() {
                         passkeys = { modifier ->
                             val passkeys by vm.passkeySettings.state.collectAsState()
                             PasskeysGroup(passkeys, remember(vm, session.email) { vm.passkeySettings.actions(session.email) }, modifier)
+                        },
+                        // @feature:account.unlock-other-device
+                        unlockOther = { modifier ->
+                            val sources by vm.attachSources.collectAsState()
+                            UnlockOtherGroup(sources.camera, vm::takeDeviceLink, modifier)
                         },
                     )
                 }

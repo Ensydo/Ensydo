@@ -5,8 +5,11 @@
      until the next one replaces it or the app's next start sweeps it (CardCalendar); and the
      files' taken/, where the camera app writes a photo to attach (TakePicture, a one-off write
      grant). taken/ isn't in the cache: a photo there is the only copy until its upload succeeds,
-     and the system may clear a cache when space runs low. -->
+     and the system may clear a cache when space runs low. The cache's scan/: the photo of a new
+     device's QR code the camera app writes for Settings' "Unlock another device" (QrPhoto), deleted
+     as soon as it's read. -->
 <paths>
     <cache-path name="opened" path="transfers/" />
     <files-path name="taken" path="taken/" />
+    <cache-path name="scan" path="scan/" />
 </paths>

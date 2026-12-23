@@ -82,11 +82,17 @@ pub(super) async fn approve(
     }
 }
 
-/// Whether a link's server is the account's: the same origin, case and a trailing `/` aside.
+/// Whether a link's server is the account's: the same origin (scheme, host and port, as the URL
+/// parser reads them: case, a default port and a trailing `/` aside; a user name before `@` isn't
+/// the host). Anything that doesn't parse to an origin with a host is another server.
+#[cfg(feature = "screens")]
 #[must_use]
 pub fn same_server(link: &str, home: &str) -> bool {
-    let origin = |s: &str| s.trim().trim_end_matches('/').to_ascii_lowercase();
-    !home.trim().is_empty() && origin(link) == origin(home)
+    let origin = |s: &str| {
+        let origin = url::Url::parse(s.trim()).ok()?.origin();
+        origin.is_tuple().then(|| origin.ascii_serialization())
+    };
+    matches!((origin(link), origin(home)), (Some(a), Some(b)) if a == b)
 }
 
 /// [`super::Event::AskLink`] (`openLink`): a new one-time key posted, and the link for the
@@ -301,4 +307,40 @@ pub fn device_link(url: &str) -> Option<DeviceLink> {
         key_hash: key_hash.to_owned(),
         secret: secret.map(str::to_owned),
     })
+}
+
+/// What a scanned or pasted code is to this device ([`scan`]).
+#[cfg(feature = "screens")]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Scanned {
+    /// A device link on this account's server: ask, then [`super::Event::ApproveLink`].
+    Link(DeviceLink),
+    /// A device link on another server (`host`, its origin without the scheme): its device can't
+    /// be one of this account's, so it isn't asked about.
+    OtherServer {
+        /// The link's server, as people read it.
+        host: String,
+    },
+    /// Not a device link at all.
+    NotALink,
+}
+
+/// A code the unlocked device scanned with its camera or had pasted (the native app's own
+/// scanner, for any server, App Links being only the default one's): the device link in it,
+/// trimmed, if it points at `home`, the server this device's account is on. Pure and quick.
+#[cfg(feature = "screens")]
+#[must_use]
+pub fn scan(text: &str, home: &str) -> Scanned {
+    let Some(link) = device_link(text.trim()) else {
+        return Scanned::NotALink;
+    };
+    if same_server(&link.server, home) {
+        return Scanned::Link(link);
+    }
+    let host = link
+        .server
+        .split_once("://")
+        .map_or(link.server.as_str(), |(_, host)| host)
+        .to_owned();
+    Scanned::OtherServer { host }
 }
