@@ -434,7 +434,7 @@ private fun Composer(
                 // At the middle of a one-line comment, at any text size.
                 val middle = Modifier.padding(bottom = (lineGrowth(Type.row) / 2).coerceAtLeast(0.dp))
                 // @feature:comments.add
-                // A photo, a scan, photos or files to go with it (the web's paperclip, its sheet's entries; no drawing here yet).
+                // A photo, a scan, photos, files or a new drawing to go with it (the web's paperclip, its sheet's entries).
                 actions.files?.let { f ->
                     if (f.taking != null && !files.sending) {
                         CardAttachButton(f.taking, middle, sources = f.sources, tag = "comment-attach", size = DpSize(MENU.dp, MENU.dp), icon = 16.dp)
@@ -537,8 +537,11 @@ private fun CommentFilesList(comment: CardComment, files: CommentFileActions?, o
 
 /** The app's [CommentFileActions] for [task]'s comments: its launchers pick for the comment, its viewer opens a comment's files. */
 // @feature:comments.add
-fun commentFileActions(vm: AppViewModel, task: String, launchers: AttachLaunchers?, sources: AttachSources = AttachSources(), editable: Boolean = true) = CommentFileActions(
-    taking = launchers?.taking(CommentFiles.itemOf(task)),
+fun commentFileActions(vm: AppViewModel, task: String, launchers: AttachLaunchers?, sources: AttachSources, drawingName: String, editable: Boolean = true) = CommentFileActions(
+    // @feature:attachments.drawing
+    taking = launchers?.taking(CommentFiles.itemOf(task)) {
+        vm.newDrawing(CommentFiles.itemOf(task), drawingName, vm.commentFiles.pending.value[task]?.files.orEmpty().map { it.name })
+    },
     sources = sources,
     onUnpick = { uri -> vm.commentFiles.remove(task, uri) },
     // @feature:comments.add

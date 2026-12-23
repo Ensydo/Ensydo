@@ -91,7 +91,7 @@ export const FEATURES: Feature[] = [
   { id: 'attachments.camera-scan', title: 'Take a photo, choose photos or scan a document to attach', web: 'done', android: 'done' },
   // Android: tapping a doc, sheet or zip shows a page with Open with, Share and Download (the web downloads at once).
   { id: 'attachments.download-share', title: 'Download or share an attachment', web: 'done', android: 'done' },
-  { id: 'attachments.drawing', title: 'Draw a sketch attached to a task or comment and edit it again', web: 'done', android: 'partial:Dm6amjU1' },
+  { id: 'attachments.drawing', title: 'Draw a sketch attached to a task or comment and edit it again', web: 'done', android: 'done' },
   { id: 'attachments.edit-picture', title: 'Edit a picture: crop, rotate, draw, arrow, box, blur', web: 'done', android: 'partial:qd6Yv7Rc' },
   { id: 'attachments.edit-picture-pinch', title: 'In the picture editor, one finger draws and two fingers pinch and pan', web: 'done', android: 'done' },
   { id: 'attachments.remove', title: 'Remove an attachment with Undo', web: 'done', android: 'done' },
@@ -147,8 +147,8 @@ export const FEATURES: Feature[] = [
   { id: 'capture.extension', title: 'Browser extension saves the current page as a task', web: 'done', android: 'n/a:browser extension' },
   { id: 'capture.quick-add-notification', title: 'Silent notification to add a task without opening the app (Android)', web: 'done', android: 'done' },
   { id: 'capture.share-target', title: 'Share text, links or pictures from another app into Ensydo to save them as a task', web: 'done', android: 'done' },
-  // Android: photos and files go with a comment and show under it; the paperclip also takes a photo or scans a document, and a picture of one's own comment can be edited; missing: a new drawing (no drawing editor yet, Dm6amjU1).
-  { id: 'comments.add', title: 'Comment on a task, with files and drawings', web: 'done', android: 'partial:mRBdsDZS' },
+  // Android: photos, files and drawings go with a comment and show under it; the paperclip also takes a photo or scans a document, and a picture of one's own comment can be edited.
+  { id: 'comments.add', title: 'Comment on a task, with files and drawings', web: 'done', android: 'done' },
   { id: 'comments.draft', title: 'An unsent comment is kept per task', web: 'done', android: 'done' },
   { id: 'comments.links', title: 'Copy a link to a comment; links in comments open or copy', web: 'done', android: 'done' },
   { id: 'comments.reply-edit-delete', title: 'Reply to, edit and delete comments', web: 'done', android: 'done' },
@@ -203,7 +203,7 @@ export const FEATURES: Feature[] = [
   { id: 'keys.new-task', title: 'T new task; below the open task or hovered row', web: 'done', android: 'done' },
   { id: 'keys.search-palette', title: 'Ctrl/Cmd+K search and commands, / search', web: 'done', android: 'done' },
   { id: 'keys.shortcuts-dialog', title: 'Keyboard shortcuts overview dialog', web: 'done', android: 'done' },
-  { id: 'keys.task-menu-keys', title: 'Letter keys for subtask, checklist, tag, comment, attach, pin, link, duplicate, won\'t do, follow, delete', web: 'done', android: 'partial:Dm6amjU1' },
+  { id: 'keys.task-menu-keys', title: 'Letter keys for subtask, checklist, tag, comment, attach, pin, link, duplicate, won\'t do, follow, delete', web: 'done', android: 'done' },
   { id: 'keys.title-fields', title: 'Enter confirms title, Tab goes to description, Ctrl+Enter saves, Alt+Enter keeps text', web: 'done', android: 'done' },
   { id: 'lists.archive', title: 'Archive a list and take it out of the archive', web: 'done', android: 'done' },
   { id: 'lists.color-on-tasks', title: 'Show the list colour on its tasks in mixed views (per list option)', web: 'done', android: 'done' },

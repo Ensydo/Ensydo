@@ -37,8 +37,7 @@ enum class KeyAct(val menu: String? = null) {
     // The open task (keys.complete-date-priority): its commands (the core's), Move to
     Complete, WontDo, Today, Tomorrow, Duplicate, Priority0, Priority1, Priority2, Priority3, Move,
 
-    // The open task's menu (keys.task-menu-keys): its entry, as if picked. (A drawing's is greyed
-    // out until this app can draw, Dm6amjU1: Shift+U does nothing yet, and the overview leaves it out.)
+    // The open task's menu (keys.task-menu-keys): its entry, as if picked.
     Subtask("subtask"), Checklist("checklist"), Tag("tag"), Comment("comment"), Attach("attach"),
     Draw("draw"), Evening("evening"), When("when"), Deadline("deadline"), Assignee("assignee"),
     Pin("pin"), Link("link"), Follow("follow"), Activity("activity"), Convert("convert"), Delete("delete"),
@@ -206,6 +205,7 @@ object KeyMap {
                 KeyRow(R.string.add_tag, listOf("#")),
                 KeyRow(R.string.comment_add, listOf("R")),
                 KeyRow(R.string.attach_file, listOf("U")),
+                KeyRow(R.string.attach_drawing, listOf("Shift", "U")),
                 KeyRow(R.string.quick_evening, listOf("E")),
                 KeyRow(R.string.`when`, listOf("W")),
                 KeyRow(R.string.deadline, listOf("Shift", "W")),

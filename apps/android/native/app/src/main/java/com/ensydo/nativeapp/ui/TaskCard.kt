@@ -522,6 +522,8 @@ fun TaskCardOverlay(
     onQuickDay: ((QuickDay) -> Unit)? = null,
     /** What ⋯ → Attach picks from ([attachEntries]); empty: it can't be used. */
     attachFrom: List<CardMenuEntry> = emptyList(),
+    /** Draws a new drawing for the task; null: not offered. */
+    onDraw: (() -> Unit)? = null,
     /** Opens with ⋯'s sheet shown: a row swiped to Menu (its menu is the card's), and screenshots of it. */
     startMore: Boolean = false,
     /** Its subtasks from the core's task card, open ones first, and how many of them are done. */
@@ -785,12 +787,13 @@ fun TaskCardOverlay(
         if ((facts.assignee == null || order != null) && onAssignee != null) add(CardMenuEntry("assign", stringResource(R.string.assign), LucidePaths.User) { onAssignee() })
         if ((facts.tags.isEmpty() || order != null || keyed.value != null) && onTags != null) add(CardMenuEntry("tags", stringResource(R.string.add_tag), LucidePaths.Tag) { onTags() })
         if (order != null || keyed.value != null) {
-            // A drawing can't be added in this app yet (Dm6amjU1): in its place, greyed out; a note's subtask too.
+            // (A note's subtask is in its place, greyed out.)
             add(subtaskAdd?.let { subtaskMenuEntry(it) } ?: CardMenuEntry("subtask", stringResource(R.string.tile_subtask), LucidePaths.ListTree, enabled = false) {})
             add(CardMenuEntry("checklist", stringResource(R.string.tile_checklist), LucidePaths.ListChecks, enabled = checklist.allowed) { asked.checklist++ })
             add(CardMenuEntry("comment", stringResource(R.string.tile_comment), LucidePaths.MessageSquarePlus, enabled = comments != null) { asked.comment++ })
             add(CardMenuEntry("attach", stringResource(R.string.tile_attach), LucidePaths.Paperclip, sub = attachFrom, enabled = attachFrom.isNotEmpty()) {})
-            add(CardMenuEntry("drawing", stringResource(R.string.tile_drawing), LucidePaths.Signature, enabled = false) {})
+            // @feature:attachments.drawing
+            add(CardMenuEntry("drawing", stringResource(R.string.tile_drawing), LucidePaths.Signature, enabled = onDraw != null) { onDraw?.invoke() })
         }
         if ((facts.priority == 0 || order != null) && onPriority != null) add(CardMenuEntry("priority", stringResource(R.string.batch_priority), LucidePaths.Flag, sub = priorities) { priorityOpen = true })
         if (onConvert != null && !task.done) {

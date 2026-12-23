@@ -15,6 +15,7 @@ import com.ensydo.nativeapp.picture.PictureEdit
 import com.ensydo.nativeapp.picture.PictureFormat
 import com.ensydo.nativeapp.picture.PicturePaint
 import com.ensydo.nativeapp.picture.PictureSource
+import java.util.UUID
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -326,6 +327,21 @@ class AttachmentViewer(
     }
 
     // @feature:attachments.drawing
+    /** Opens the editor on a new, empty drawing called [name], attached to [item] once it closes with something drawn. Nothing while a file shows. */
+    fun newDrawing(item: String, name: String) {
+        val drafts = drafts() ?: return
+        val draft = DrawingDraft(item, null, name)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
+        val session = DrawingSession(readOnly = false, scope, read = { null }, keep = { drafts.keep(draft, it) }, fresh = true)
+        // No opened file is behind it: its name is only its own.
+        val plain = "new-drawing-" + UUID.randomUUID()
+        val v = Viewing.Drawing(item, "", plain, File(plain), name, AttachActions.DRAWING_TYPE, session, draft, scope)
+        if (!showing.compareAndSet(null, v)) return scope.cancel()
+        // A file being opened doesn't come over it.
+        stopOpens { true }
+    }
+
+    // @feature:attachments.drawing
     /** Closes the drawing [v], whose changes take the attachment's place; it stays, saying so, when the page doesn't give them or they can't be written (the next time it closes with what there is). */
     fun leaveDrawing(v: Viewing.Drawing, now: Long) {
         if (showing.value !== v || !v.leaving.compareAndSet(false, true)) return
@@ -357,7 +373,7 @@ class AttachmentViewer(
     /** [v] is no longer shown. A drawing that wasn't closed (the app was locked): its changes so far are offered on the card. */
     private fun ended(v: Viewing) {
         if (v !is Viewing.Drawing) return
-        drafts()?.leave(v.draft)
+        drafts()?.leave(v.draft, System.currentTimeMillis())
         v.end()
     }
 
