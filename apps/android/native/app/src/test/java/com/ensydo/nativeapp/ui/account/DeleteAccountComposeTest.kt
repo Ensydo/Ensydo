@@ -47,15 +47,6 @@ class DeleteAccountComposeTest : NotesComposeTest() {
         }
     }
 
-    // @feature:account.safety-code
-    @Test
-    fun mySafetyCodeIsShown() {
-        section(AccountSettingsState(emailVerified = true, safetyCode = "d1db 3b5d 5fda 7e21 285e 6501 646b 00e8"))
-        rule.onNodeWithTag("my-fingerprint").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("d1db 3b5d 5fda 7e21 285e 6501 646b 00e8").assertIsDisplayed()
-        rule.onNodeWithText("Your safety code").assertIsDisplayed()
-    }
-
     // @feature:account.delete
     @Test
     fun deletingAsksForThePasswordAndTheTypedWord() {

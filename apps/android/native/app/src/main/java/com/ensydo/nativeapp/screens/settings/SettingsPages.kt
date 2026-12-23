@@ -45,6 +45,8 @@ class SettingsPageArgs(
     val onQuickAdd: (Boolean) -> Unit = {},
     /** Settings › Templates (TemplateSettings.kt); null: none here (a preview). */
     val templates: (@Composable () -> Unit)? = null,
+    /** Signed in: the user's safety code (Settings › Profile); null: no account here. */
+    val safetyCode: (@Composable () -> Unit)? = null,
 )
 
 /** A Settings page's rows, added to the page's list. */

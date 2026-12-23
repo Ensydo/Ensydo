@@ -1165,7 +1165,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         /** Settings › Account: what the server says about itself, for the privacy note (`instance`). */
         data object Instance : Flow
 
-        /** Settings › Account: this account's safety code (`safetyCode`). */
+        /** Settings › Profile: this account's safety code (`safetyCode`). */
         data object SafetyCode : Flow
 
         /** Settings › Account: deleting the account (`deleteAccount`). */
@@ -1534,7 +1534,11 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             accountFlow(Flow.EmailStatus, { it }) { at -> event("account", "emailStatus").put("now", at) }
         }
         loadDevices()
-        // @feature:account.safety-code
+    }
+
+    /** Settings › Profile shows the safety code: asks the core for it, once. */
+    // @feature:account.safety-code
+    fun safetyCodeOpened() {
         if (state.accountSettings.safetyCode == null) {
             accountFlow(Flow.SafetyCode, { it }) { at -> event("account", "safetyCode").put("now", at) }
         }
