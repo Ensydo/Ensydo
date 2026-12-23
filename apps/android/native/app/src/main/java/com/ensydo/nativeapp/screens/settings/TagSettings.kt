@@ -40,7 +40,6 @@ import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
-import com.ensydo.nativeapp.ui.Rule
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
@@ -89,8 +88,7 @@ fun TagSettingsSection(tags: List<TagSetting>, actions: TagSettingsActions, modi
         } else {
             // No title: the page's heading names it, and its description is the page's (as the web's).
             Group(null) {
-                tags.forEachIndexed { i, t ->
-                    if (i > 0) Rule()
+                tags.forEach { t ->
                     key(t.tag) {
                         TagSettingRow(
                             t,

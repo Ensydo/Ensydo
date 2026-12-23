@@ -132,6 +132,7 @@ import com.ensydo.nativeapp.ui.GROUP_PAD
 import com.ensydo.nativeapp.ui.Grounded
 import com.ensydo.nativeapp.ui.GroupHead
 import com.ensydo.nativeapp.ui.GroupPlace
+import com.ensydo.nativeapp.ui.GroupedPage
 import com.ensydo.nativeapp.ui.LocalGroupLook
 import com.ensydo.nativeapp.ui.LocalRowGround
 import com.ensydo.nativeapp.ui.PageGroups
@@ -540,7 +541,7 @@ fun ListContent(
     // A board's row of columns, kept here for its jump menu (BoardJumpMenu).
     val boardState = rememberLazyListState()
     Box(Modifier.fillMaxSize()) {
-        CompositionLocalProvider(LocalRowDrag provides rowDrag, LocalGroupLook provides groups?.look) {
+        CompositionLocalProvider(LocalRowDrag provides rowDrag) { GroupedPage(groups) {
             Page(
                 shown,
                 ui,
@@ -600,7 +601,7 @@ fun ListContent(
                     item(key = "loading", contentType = "loading") { PageLoading() }
                 }
             }
-        }
+        } }
 
         // The jump menu, 12 dp left of the bar's +, bottoms level (the web's): the list's sections, to the top, to the bottom.
         // @feature:views.jump-menu

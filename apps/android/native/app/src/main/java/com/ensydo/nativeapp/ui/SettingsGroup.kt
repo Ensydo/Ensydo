@@ -1,18 +1,20 @@
 package com.ensydo.nativeapp.ui
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,7 +35,7 @@ import com.ensydo.nativeapp.ui.tokens.Radii
 
 /**
  * A group of settings (SettingsGroup.svelte): its name above (and where it applies, [scope]), its
- * rows in a rounded card split by hairlines, and a [note] below them. No [title]: the section's
+ * rows on a surface a step lighter than the page (no outline, no lines), and a [note] below them. No [title]: the section's
  * heading names it.
  */
 @Composable
@@ -59,22 +61,26 @@ internal fun Group(
             }
         }
         Column(
-            Modifier.fillMaxWidth().clip(shape).background(c.taskCard).border(1.dp, c.outline, shape).padding(vertical = 4.dp),
+            Modifier.fillMaxWidth().clip(shape).background(c.item).padding(vertical = 4.dp),
             content = rows,
         )
         if (note != null) Txt(note, Type.meta, c.mutedForeground, Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp), maxLines = Int.MAX_VALUE)
     }
 }
 
-/** The hairline between two rows of a group. */
+/** A page of items on surfaces of their own (Settings' [Group]s, neutral list groups): grey in the light, so their white shows. */
 @Composable
-internal fun Rule() {
-    Box(Modifier.fillMaxWidth().padding(start = 16.dp).height(Dp.Hairline).background(LocalColors.current.border))
+internal fun GreyPage(on: Boolean = true, content: @Composable BoxScope.() -> Unit) {
+    val c = LocalColors.current
+    val under = if (on) c.greyPage else c
+    CompositionLocalProvider(LocalColors provides under) {
+        Box(if (on) Modifier.fillMaxSize().background(under.background) else Modifier.fillMaxSize(), content = content)
+    }
 }
 
-/** A row's action: a small outlined button (the web's `variant="outline" size="sm"`). */
+/** A row's action: a small quiet button (no outline: nothing in Settings has one). */
 @Composable
-internal fun OutlineAction(text: String, tag: String, enabled: Boolean = true, modifier: Modifier = Modifier, destructive: Boolean = false, onClick: () -> Unit) {
+internal fun QuietAction(text: String, tag: String, enabled: Boolean = true, modifier: Modifier = Modifier, destructive: Boolean = false, onClick: () -> Unit) {
     val c = LocalColors.current
     val shape = RoundedCornerShape(Radii.radiusControl)
     PressBox(
@@ -82,9 +88,9 @@ internal fun OutlineAction(text: String, tag: String, enabled: Boolean = true, m
         enabled = enabled,
         modifier = modifier
             .heightIn(min = ControlsTouch.controlSm)
-            .border(1.dp, c.outline, shape)
             .testTag(tag),
         shape = shape,
+        fill = c.fillQuiet,
     ) {
         val color = when {
             !enabled -> c.mutedForeground

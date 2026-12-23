@@ -35,7 +35,6 @@ import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LARGE_FONT
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
-import com.ensydo.nativeapp.ui.Rule
 import com.ensydo.nativeapp.ui.Switch
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
@@ -108,7 +107,6 @@ fun PlanHoursGroup(hours: List<PlanDay?>, weekStart: String, onSet: (List<PlanDa
     Group(stringResource(R.string.plan_hours), modifier = Modifier.padding(top = 16.dp).testTag("plan-hours"), note = stringResource(R.string.plan_hours_desc)) {
         for (k in 0 until 7) {
             val day = (first + k) % 7
-            if (k > 0) Rule()
             PlanDayRow(day, dayName(day, locale), hours.getOrNull(day)) { set(day, it) }
         }
     }

@@ -61,6 +61,7 @@ import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.DensityChoice
 import com.ensydo.nativeapp.ui.DevState
 import com.ensydo.nativeapp.ui.DevStore
+import com.ensydo.nativeapp.ui.GreyPage
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.LanguageChoice
 import com.ensydo.nativeapp.ui.LanguageStore
@@ -71,7 +72,6 @@ import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.TitleAndValue
 import com.ensydo.nativeapp.ui.isPlace
 import com.ensydo.nativeapp.ui.placeLabel
-import com.ensydo.nativeapp.ui.Rule
 import com.ensydo.nativeapp.ui.TextSizeChoice
 import com.ensydo.nativeapp.ui.ThemeChoice
 import com.ensydo.nativeapp.ui.Txt
@@ -112,6 +112,8 @@ fun SettingsScreen(
     onLink: (SettingsLink) -> Unit,
     onDeleteLocal: () -> Unit = {},
     dev: DevStore? = null,
+    /** Developer came (true) or went: the version's five taps. */
+    onDevShown: (Boolean) -> Unit = {},
     account: (@Composable () -> Unit)? = null,
     access: (@Composable () -> Unit)? = null,
     tags: TagSettingsActions = noTagActions,
@@ -171,7 +173,10 @@ fun SettingsScreen(
         onEmails = onEmails,
         dev = developer ?: DevState(),
         onDev = { dev?.update(it) },
-        onDeveloper = { dev?.toggleShown() },
+        onDeveloper = {
+            dev?.toggleShown()
+            dev?.state?.value?.let { onDevShown(it.shown) }
+        },
         onProfileName = onProfileName,
     )
 }
@@ -229,13 +234,13 @@ fun SettingsContent(
     /** Signed in: the Account (ui/account/AccountSettingsSection), on Privacy & security as on the web. */
     account: (@Composable () -> Unit)? = null,
 ) {
-    Page(sectionHead(page), ui, rememberLazyListState(), Modifier.testTag(Route.SettingsPage(page).tag)) {
+    GreyPage { Page(sectionHead(page), ui, rememberLazyListState(), Modifier.testTag(Route.SettingsPage(page).tag)) {
         backToSettings(onBack)
         sectionDesc(page)
         val args = SettingsPageArgs(look, synced, onChange, onSync, onSyncAll, language, onLanguage, device, onDevice, onTest, version, onLink, onResetTips, onDeleteLocal, account, tags, bar, onBarPick, dev, onDev, onDeveloper, onFix, onTestLater, access, emails, onEmails, onProfileName)
         // Sections not built in this app yet show NotYet.
         settingsPages[page]?.invoke(this, args) ?: item(key = "not-yet", contentType = "stub") { NotYet() }
-    }
+    } }
 }
 
 /** Settings › Appearance. */
@@ -283,7 +288,6 @@ private fun LazyListScope.appearance(
                 PageRow(stringResource(R.string.settings_background_light), dark = false, synced.lightBackground) {
                     onSync("lightBackground", it)
                 }
-                Rule()
                 // @feature:settings.theme
                 PageRow(stringResource(R.string.settings_background_dark), dark = true, synced.darkBackground) {
                     onSync("darkBackground", it)
@@ -304,7 +308,6 @@ private fun LazyListScope.appearance(
                     label = { densityLabel(it) },
                 ) { k -> onChange { a -> a.copy(density = DensityChoice.entries.first { it.key == k }) } }
             }
-            Rule()
             // @feature:settings.text-size
             SelectRow(
                 stringResource(R.string.settings_text_size),
@@ -313,7 +316,6 @@ private fun LazyListScope.appearance(
                 "settings-text-size",
                 label = { textSizeLabel(it) },
             ) { k -> onChange { a -> a.copy(textSize = TextSizeChoice.entries.first { it.key == k }) } }
-            Rule()
             // @feature:settings.animations
             SelectRow(
                 stringResource(R.string.settings_animations),
@@ -331,7 +333,6 @@ private fun LazyListScope.appearance(
                 SwitchRow(stringResource(R.string.settings_counts), synced.showCounts, "settings-show-counts") {
                     onSync("showCounts", it)
                 }
-                Rule()
                 // @feature:settings.sidebar-counts
                 SwitchRow(stringResource(R.string.settings_progress), synced.showProgress, "settings-show-progress") {
                     onSync("showProgress", it)
@@ -350,7 +351,6 @@ private fun LazyListScope.appearance(
                 SelectRow(stringResource(R.string.settings_swipe_right), keys, synced.swipeRight, "settings-swipe-right", label = { swipeWords(it) }) {
                     onSync("swipeRight", it)
                 }
-                Rule()
                 // @feature:settings.swipe-actions
                 SelectRow(stringResource(R.string.settings_swipe_left), keys, synced.swipeLeft, "settings-swipe-left", label = { swipeWords(it) }) {
                     onSync("swipeLeft", it)
@@ -377,7 +377,6 @@ private fun LazyListScope.bottomBar(bar: BarModel?, onPick: (Int, String) -> Uni
             note = stringResource(R.string.settings_bottom_bar_desc),
         ) {
             bar.places.forEachIndexed { i, place ->
-                if (i > 0) Rule()
                 SelectRow(
                     stringResource(R.string.settings_bar_slot, i + 1),
                     options,

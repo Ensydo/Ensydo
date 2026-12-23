@@ -47,8 +47,11 @@ enum class SheetLook {
     /** The web's phone menu: quiet rows straight on the sheet, muted icons, a line before what deletes. */
     Quiet,
 
-    /** What's used most as tiles on top, the rest in groups under them. */
+    /** What's used most as tiles on top, the rest in groups under them. Grey throughout: colour only where it says something. */
     Tiles;
+
+    /** Each icon in a colour of its own. */
+    val colourful get() = this == Groups
 
     /** The rows and tiles join into groups. */
     val joined get() = this != Quiet
@@ -145,12 +148,13 @@ fun SheetMenu(look: SheetLook, groups: List<List<SheetAction>>, modifier: Modifi
 @Composable
 private fun ActionRow(a: SheetAction, look: SheetLook, shape: Shape) {
     val c = LocalColors.current
-    val ink = if (a.destructive) c.destructive else a.ink ?: c.mutedForeground
+    // Quiet unless the colour says something: a flag's, or what deletes.
+    val ink = if (a.destructive) c.destructive else a.ink?.takeIf { look.colourful || a.filled } ?: c.mutedForeground
     PressBox(
         onClick = a.onClick,
         modifier = Modifier.fillMaxWidth().semantics { if (a.checked) selected = true }.testTag(a.tag),
         shape = shape,
-        fill = if (look.joined) c.fillQuiet else Color.Transparent,
+        fill = if (look.joined) c.item else Color.Transparent,
         contentAlignment = Alignment.CenterStart,
     ) {
         Row(
@@ -160,8 +164,7 @@ private fun ActionRow(a: SheetAction, look: SheetLook, shape: Shape) {
         ) {
             when (look) {
                 SheetLook.Groups -> IconTile(a.icon, ink, a.filled)
-                // Muted unless the colour says something: a flag's, or what deletes.
-                SheetLook.Quiet -> Ico(a.icon, if (a.destructive || a.filled) ink else c.mutedForeground, 18.dp, fillAlpha = if (a.filled) 1f else 0f)
+                SheetLook.Quiet -> Ico(a.icon, ink, 18.dp, fillAlpha = if (a.filled) 1f else 0f)
                 SheetLook.Tiles -> Ico(a.icon, ink, 22.dp, fillAlpha = if (a.filled) 1f else 0f)
             }
             Txt(a.label, if (look.joined) Type.rowTitle else Type.row, if (a.destructive) c.destructive else c.foreground, Modifier.weight(1f), maxLines = 1)
@@ -180,18 +183,16 @@ fun IconTile(icon: List<String>, ink: Color, filled: Boolean = false, size: Dp =
     ) { Ico(icon, ink, size * 0.55f, fillAlpha = if (filled) 1f else 0f) }
 }
 
-/** An action as a tile in a wash of its colour: the icon over its name, on two lines where it needs them. */
+/** An action as a tile: the icon over its name, on two lines where it needs them. */
 @Composable
 private fun Tile(a: SheetAction, modifier: Modifier) {
     val c = LocalColors.current
-    val ink = if (a.destructive) c.destructive else a.ink ?: c.mutedForeground
-    val wash = if (c.dark) 0.16f else 0.10f
+    val ink = if (a.destructive) c.destructive else a.ink?.takeIf { a.filled } ?: c.foreground
     PressBox(
         onClick = a.onClick,
         modifier = modifier.heightIn(min = 84.dp).testTag(a.tag),
         shape = RoundedCornerShape(Radii.radiusPage),
-        fill = ink.copy(alpha = wash),
-        pressed = ink.copy(alpha = wash * 2),
+        fill = c.item,
         contentAlignment = Alignment.TopCenter,
     ) {
         Column(

@@ -113,7 +113,7 @@ import com.ensydo.nativeapp.screens.calendar.SCHEDULE_GROUP
 import com.ensydo.nativeapp.screens.list.partTone
 import com.ensydo.nativeapp.ui.Grounded
 import com.ensydo.nativeapp.ui.GroupHead
-import com.ensydo.nativeapp.ui.LocalGroupLook
+import com.ensydo.nativeapp.ui.GroupedPage
 import com.ensydo.nativeapp.ui.PageGroups
 import com.ensydo.nativeapp.ui.RowRoom
 import com.ensydo.nativeapp.ui.groupGlide
@@ -468,7 +468,7 @@ fun UpcomingContent(
         }
     }
 
-    CompositionLocalProvider(LocalRowDrag provides rowDrag, LocalGroupLook provides groups?.look) {
+    CompositionLocalProvider(LocalRowDrag provides rowDrag) { GroupedPage(groups) {
         Page(
             head,
             ui,
@@ -507,7 +507,7 @@ fun UpcomingContent(
                 item(key = "loading", contentType = "loading") { PageLoading() }
             }
         }
-    }
+    } }
 }
 
 /** Whether [title] is wider than what search, View options and ⋮ leave of the header. */
