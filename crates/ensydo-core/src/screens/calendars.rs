@@ -25,7 +25,7 @@ use std::sync::{Arc, OnceLock};
 use ensydo_kernel::calendar::{CalendarOccurrence, When, ZoneHost, content_hash, parse_calendar};
 use ensydo_kernel::dates::add_days;
 use ensydo_kernel::event_reminders::{
-    ALL_DAY_AT, EVENT_NOTIFY, EventOccurrence, MAX_EVENT_REMINDERS, NotifySetting,
+    ALL_DAY_AT, EVENT_NOTIFY, EventOccurrence, MAX_EVENT_REMINDERS, MAX_TEXT, NotifySetting,
     NotifyingCalendar, Occurrence, event_notify_of, event_reminders,
 };
 use ensydo_kernel::js::{cmp_num, cmp_utf16, truthy};
@@ -1284,14 +1284,15 @@ pub(super) fn event_alarms(
             When::Ms(ms) => ensydo_kernel::js::num_value(*ms),
             When::Date(d) => Value::from(d.as_str()),
         };
+        let brief = |text: &str| Value::from(text.chars().take(MAX_TEXT).collect::<String>());
         let occurrences: Vec<EventOccurrence> = parsed
             .occurrences
             .iter()
             .map(|o| EventOccurrence {
                 key: o.key.clone(),
-                title: Value::from(o.title.as_str()),
+                title: brief(&o.title),
                 end: when(&o.end),
-                location: o.location.as_deref().map_or(Value::Null, Value::from),
+                location: o.location.as_deref().map_or(Value::Null, brief),
                 fire: Occurrence {
                     all_day: o.all_day,
                     start: when(&o.start),

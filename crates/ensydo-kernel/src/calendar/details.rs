@@ -48,6 +48,10 @@ pub struct Attachment {
 /// `MAX_ATTENDEES`: guests kept per event, at most
 pub const MAX_ATTENDEES: usize = 100;
 
+/// The alarms kept of an event, at most (calendars let you set five or so): each of its
+/// occurrences reminds at every one.
+const MAX_ALARMS: usize = 100;
+
 /// `String.prototype.trim`
 fn trim(s: &str) -> &str {
     s.trim_matches(is_js_space)
@@ -273,6 +277,9 @@ pub(super) fn alarms(
 ) -> Result<Vec<i64>, super::ics::ParseError> {
     let mut out = std::collections::BTreeSet::new();
     for a in c.comps_named("valarm") {
+        if out.len() == MAX_ALARMS {
+            break;
+        }
         let action = match a.prop("action").map(Property::first).transpose()?.flatten() {
             Some(Value::Str(s)) => s.to_uppercase(),
             None => "DISPLAY".to_owned(),

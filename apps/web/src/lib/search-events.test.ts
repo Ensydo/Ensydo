@@ -159,6 +159,21 @@ describe('searchEvents', () => {
     expect(find('conference', more).map((r) => r[1])).toEqual(['Conference', 'Conference prep']);
   });
 
+  it('reads each text a few times at most, though all events share one UID', () => {
+    let reads = 0;
+    const work = Array.from({ length: 1_000 }, (_, i) =>
+      Object.defineProperty(
+        ev({ uid: 'same', title: 'Talk', start: at(28, 9) + i }),
+        'description',
+        {
+          get: () => (reads++, `Part ${i}`),
+        },
+      ),
+    );
+    expect(find('999', { work })).toHaveLength(1);
+    expect(reads).toBeLessThan(10_000);
+  });
+
   it('takes all-day events, by their day', () => {
     const occ = { home: [ev({ title: 'Holiday', start: '2026-12-24', end: '2026-12-27' })] };
     expect(find('holiday', occ)).toEqual([['home', 'Holiday', '2026-12-24']]);

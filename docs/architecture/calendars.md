@@ -90,7 +90,9 @@ logging or reading them, and only for calendars the user agreed to
   calendar, location and start as a day fact from the reminder's day, which the shell words
   (`eventLine`). Until the kept files are read the alarms aren't published (while a shown calendar
   notifies), so a cold start doesn't arm past an event. A fetch or a change to a calendar's record
-  works the alarms out again, so a calendar set to off, hidden or removed loses its alarms.
+  works the alarms out again, so a calendar set to off, hidden or removed loses its alarms. A
+  reminder carries at most 1,000 characters of the title and the location (`MAX_TEXT`), and an
+  event keeps at most 100 alarms (`MAX_ALARMS`).
   `tryCalendar` checks a link the way Settings does, through the same `fetch` effect (with
   `id: ""` for a new one): `invalid_url` without asking, `offline`, a fetch's code, `other`
   (the shell failed otherwise) or `not_calendar` as the check's `error`; once it parses, the core writes the calendar (`create`:

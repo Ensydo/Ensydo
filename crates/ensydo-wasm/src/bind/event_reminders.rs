@@ -4,7 +4,7 @@
 use ensydo_kernel::event_reminders::{
     self as kernel, EventOccurrence, NotifySetting, NotifyingCalendar, Occurrence,
 };
-use js_sys::{Array, Function};
+use js_sys::{Array, Function, JsString};
 use serde_json::Value;
 use wasm_bindgen::prelude::*;
 
@@ -23,6 +23,16 @@ fn value(o: &JsValue, name: &str) -> Result<Value, JsValue> {
         return Ok(Value::Null);
     }
     json_in(&v)
+}
+
+/// A text as JSON, cut to what a notification can show before it's copied: a series' reminders
+/// each carry their own.
+fn brief(o: &JsValue, name: &str) -> Result<Value, JsValue> {
+    match get(o, name)?.dyn_ref::<JsString>() {
+        #[expect(clippy::cast_possible_truncation, reason = "a small constant")]
+        Some(text) => Ok(text.slice(0, kernel::MAX_TEXT as u32).as_string().into()),
+        None => value(o, name),
+    }
 }
 
 fn setting_in(calendar: &JsValue) -> Result<NotifySetting, JsValue> {
@@ -86,9 +96,9 @@ pub fn event_reminders(
             .map(|o| {
                 Ok(EventOccurrence {
                     key: text(o, "key")?.unwrap_or_default(),
-                    title: value(o, "title")?,
+                    title: brief(o, "title")?,
                     end: value(o, "end")?,
-                    location: value(o, "location")?,
+                    location: brief(o, "location")?,
                     fire: occurrence_in(o)?,
                 })
             })
