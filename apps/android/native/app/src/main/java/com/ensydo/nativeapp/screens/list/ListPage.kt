@@ -746,7 +746,12 @@ private fun LazyListScope.list(
     // The first tasks have no heading: room, so they don't read as routines (as after Pinned).
     if (gapAfterRoutines(model)) item(key = "after:routines", contentType = "gap") { Spacer(groupGlide(groups).height(groups?.look?.between ?: PINNED_GAP)) }
     if (isEmpty(model)) {
-        item(key = "empty") { Box(Modifier.plusTarget(ui, PlusSpot.End, above = true)) { com.ensydo.nativeapp.screens.onboarding.ListEmpty(model.inbox) } }
+        item(key = "empty") {
+            Box(Modifier.plusTarget(ui, PlusSpot.End, above = true)) {
+                // @feature:areas.page
+                if (model.area) com.ensydo.nativeapp.screens.area.AreaEmpty { ui.sheet = com.ensydo.nativeapp.ui.SheetKind.NewList } else com.ensydo.nativeapp.screens.onboarding.ListEmpty(model.inbox)
+            }
+        }
     }
     var bare = false
     for (part in model.parts) {
@@ -1042,9 +1047,10 @@ internal fun HeadingIconButton(
 }
 
 /**
- * A heading's row (a list's section, a group of a list or of Upcoming): its icon, its name, a
- * day's date and distance, a chevron while [folded] (no line, and no count:
- * a section's is in its ⋯). [onTap]: what tapping it does; null: nothing.
+ * A heading's row (a list's section, a group of a list or of Upcoming, an area's list): its icon
+ * or [lead], its name, a [count] (an area's list's open tasks; a section's is in its ⋯), a day's
+ * date and distance, a chevron while [folded]; no line. [onTap]: what tapping it does (TalkBack:
+ * [tapLabel]); null: nothing.
  */
 @Composable
 internal fun PartHeadingRow(
