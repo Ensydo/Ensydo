@@ -34,4 +34,5 @@
         <item quantity="one">Opened %1$d time, last %2$s</item>
         <item quantity="other">Opened %1$d times, last %2$s</item>
     </plurals>
+    <string name="sharelink_mark">Anyone with the link can view this list</string>
 </resources>

@@ -1525,6 +1525,7 @@ impl Screens {
                     l.member = routine_move::role_in(&self.spaces, id)
                         != ensydo_types::protocol::SpaceRole::Owner;
                     l.tour = crate::features::lists::tour::is_tour(self.settings_fields(), id);
+                    l.link = self.spaces.iter().any(|s| s.id == *id && s.link.is_some());
                     Screen::List(Box::new(l))
                 })
             }
