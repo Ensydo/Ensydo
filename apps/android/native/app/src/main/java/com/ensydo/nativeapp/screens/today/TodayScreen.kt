@@ -123,6 +123,7 @@ import com.ensydo.nativeapp.ui.GroupedPage
 import com.ensydo.nativeapp.ui.PageGroups
 import com.ensydo.nativeapp.ui.RowRoom
 import com.ensydo.nativeapp.ui.groupGlide
+import com.ensydo.nativeapp.ui.rememberUnfolded
 import com.ensydo.nativeapp.ui.groupPlace
 import com.ensydo.nativeapp.ui.headerLook
 import com.ensydo.nativeapp.ui.pageLine
@@ -316,6 +317,8 @@ fun TodayContent(
     // (Today's heading item holds the gap above it: its section starts a gap further down.)
     val gapPx = with(density) { (groups?.look?.between ?: SECTION_GAP).roundToPx() }
     // (The circles are one item, as the folded block's heading; so is what stands in their place.)
+    val scheduleOpened = rememberUnfolded(scheduleFolded)
+    val routinesOpened = rememberUnfolded(routinesFolded)
     val oneItem = routinesFolded || onAllRoutines != null
     val circles = onAllRoutines?.let { all -> Circles(all, noneDue, onCloseHint) }
     val empty = circles != null && noneDue != NoneDue.Hidden
@@ -366,8 +369,8 @@ fun TodayContent(
                 if (model.chips.any) {
                     item(key = "filter-bar", contentType = "filter-bar") { FilterBar(model.chips, chips) }
                 }
-                schedule(model.events, now, onOpenEvent, groups, scheduleFolded, onFoldSchedule)
-                today(model, ui, onOpenTask, onCheck, routineTaps, faces, routinesFolded, onFoldRoutines, groups, circles, rowDrag?.let { it::forGroup }, reschedule)
+                schedule(model.events, now, onOpenEvent, groups, scheduleFolded, scheduleOpened, onFoldSchedule)
+                today(model, ui, onOpenTask, onCheck, routineTaps, faces, routinesFolded, routinesOpened, onFoldRoutines, groups, circles, rowDrag?.let { it::forGroup }, reschedule)
             }
         }
     } }
@@ -506,6 +509,7 @@ private fun LazyListScope.today(
     routineTaps: RoutineTaps,
     faces: RoutineFaces,
     routinesFolded: Boolean,
+    routinesOpened: Boolean,
     onFoldRoutines: () -> Unit,
     groups: PageGroups?,
     circles: Circles?,
@@ -520,12 +524,12 @@ private fun LazyListScope.today(
     // @feature:habits.today-strip
     val above = groups?.look?.between?.takeIf { model.events.count > 0 } ?: 0.dp
     if (circles == null) {
-        routineBlock(ROUTINES, model.routines, routinesFolded, routineTaps, faces, groups, above = above) {
+        routineBlock(ROUTINES, model.routines, routinesFolded, routineTaps, faces, groups, above = above, unfolded = routinesOpened) {
             RoutinesHead(routinesFolded, onFoldRoutines, routineTaps.add)
         }
     } else if (model.routines.isNotEmpty() || circles.none != NoneDue.Hidden) {
         item(key = "$ROUTINES:head", contentType = "routine-circles") {
-            RoutineCircles(model.routines, routineTaps, circles.onAll, groupGlide(groups).padding(top = above), faces, circles.none, circles.onClose)
+            RoutineCircles(model.routines, routineTaps, circles.onAll, groupGlide().padding(top = above), faces, circles.none, circles.onClose)
         }
     }
     // @feature:onboarding.empty-states
@@ -547,7 +551,7 @@ private fun LazyListScope.group(
     /** Overdue's Reschedule button's tap; null: none. */
     reschedule: (() -> Unit)? = null,
 ) {
-    if (group.headed) item(key = "head:" + group.key, contentType = "head") { Box(groupGlide(groups)) { SectionHead(group, groups, reschedule) } }
+    if (group.headed) item(key = "head:" + group.key, contentType = "head") { Box(groupGlide()) { SectionHead(group, groups, reschedule) } }
     itemsIndexed(group.rows, key = { _, it -> group.key + "/" + it.id }, contentType = { _, it -> if (TodayRows.isPlaceholder(it)) "placeholder" else "task" }) { i, t ->
         val place = groupPlace(i, group.rows.size, group.headed && groups?.look?.headed == true)
         // A row outside the window read so far: its room, until its window comes.
@@ -775,28 +779,30 @@ private fun RoutinesHead(folded: Boolean, onFold: () -> Unit, add: (() -> Unit)?
  * whole day, then the day's rows with the "now" line before the first that starts after [now].
  */
 // @feature:calendars.events-in-today
-private fun LazyListScope.schedule(events: TodayEvents, now: Long, onOpen: (String) -> Unit, groups: PageGroups?, folded: Boolean, onFold: (() -> Unit)?) {
+private fun LazyListScope.schedule(events: TodayEvents, now: Long, onOpen: (String) -> Unit, groups: PageGroups?, folded: Boolean, unfolded: Boolean, onFold: (() -> Unit)?) {
     if (events.count == 0) return
     item(key = "head:schedule", contentType = "head") {
         // Folded, the heading stands alone (its group's look: a block of its own).
-        GroupHead(groups, SCHEDULE, alone = folded) {
-            HeadingRow(
-                stringResource(R.string.schedule), folded = folded, onTap = onFold, modifier = Modifier.testTag("section-schedule"),
-                icon = LucidePaths.CalendarDays, iconColor = LocalColors.current.mutedForeground,
-            )
+        Box(groupGlide()) {
+            GroupHead(groups, SCHEDULE, alone = folded) {
+                HeadingRow(
+                    stringResource(R.string.schedule), folded = folded, onTap = onFold, modifier = Modifier.testTag("section-schedule"),
+                    icon = LucidePaths.CalendarDays, iconColor = LocalColors.current.mutedForeground,
+                )
+            }
         }
     }
     if (folded) return
     val size = events.chips.size + events.rows.size
     val headed = groups?.look?.headed == true
     itemsIndexed(events.chips, key = { _, it -> "event:" + it.key }, contentType = { _, _ -> "event" }) { i, e ->
-        Grounded(groups, SCHEDULE, groupPlace(i, size, headed)) { EventRowView(e, onOpen) }
+        Grounded(groups, SCHEDULE, groupPlace(i, size, headed)) { Box(groupGlide(unfolded = unfolded)) { EventRowView(e, onOpen) } }
     }
     events.rows.forEachIndexed { i, e ->
         if (nowBefore(events.rows, i, now)) {
-            item(key = "now", contentType = "now") { Grounded(groups, SCHEDULE, BETWEEN) { NowLine() } }
+            item(key = "now", contentType = "now") { Grounded(groups, SCHEDULE, BETWEEN) { Box(groupGlide(unfolded = unfolded)) { NowLine() } } }
         }
-        item(key = "event:" + e.key, contentType = "event") { Grounded(groups, SCHEDULE, groupPlace(events.chips.size + i, size, headed).afterLine(nowBefore(events.rows, i, now))) { EventRowView(e, onOpen) } }
+        item(key = "event:" + e.key, contentType = "event") { Grounded(groups, SCHEDULE, groupPlace(events.chips.size + i, size, headed).afterLine(nowBefore(events.rows, i, now))) { Box(groupGlide(unfolded = unfolded)) { EventRowView(e, onOpen) } } }
     }
 }
 

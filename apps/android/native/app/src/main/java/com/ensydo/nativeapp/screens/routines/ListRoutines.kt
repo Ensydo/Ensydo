@@ -103,13 +103,15 @@ fun LazyListScope.routineBlock(
     group: String = key,
     /** The room above the heading when another group comes before it. */
     above: Dp = 0.dp,
+    /** It was just opened: its rows wait for their gap. */
+    unfolded: Boolean = false,
     head: @Composable () -> Unit,
 ) {
     if (routines.isEmpty()) return
-    item(key = "$key:head", contentType = "routines-head") { Box(groupGlide(groups).padding(top = above)) { GroupHead(groups, group, alone = folded) { head() } } }
+    item(key = "$key:head", contentType = "routines-head") { Box(groupGlide().padding(top = above)) { GroupHead(groups, group, alone = folded) { head() } } }
     if (folded) return
     itemsIndexed(routines, key = { _, it -> "$key/" + it.id }, contentType = { _, _ -> "routine" }) { i, r ->
-        Grounded(groups, group, groupPlace(i, routines.size, groups?.look?.headed == true)) { ListRoutineRow(r, taps, faces[r.listId].orEmpty(), groupGlide(groups), swipe = true) }
+        Grounded(groups, group, groupPlace(i, routines.size, groups?.look?.headed == true)) { ListRoutineRow(r, taps, faces[r.listId].orEmpty(), groupGlide(unfolded = unfolded), swipe = true) }
     }
 }
 
