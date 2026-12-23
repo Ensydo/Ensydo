@@ -134,3 +134,38 @@ for (const scheme of ['light'] as const)
       await ctx.close();
     },
   );
+
+// A start changes no tool and moves nothing: its first page is there as it stays, the button at
+// its end too (zQK6zDIE).
+test('a start shows its first page without a glide', async ({ browser }) => {
+  const ctx = await browser.newContext({
+    viewport: { width: 1280, height: 700 },
+    reducedMotion: 'no-preference',
+  });
+  const a = await ctx.newPage();
+  await setUp(a, `e2e-start-still-${Date.now()}`, async (s) => {
+    s.open(
+      await s.list('Long', {
+        tasks: Array.from({ length: 60 }, (_, i) => ({ title: `Task ${i}` })),
+      }),
+    );
+  });
+  await expect(tasks(a).first()).toBeVisible();
+  await a.addInitScript(() => {
+    const ran: string[] = ((window as { __ran?: string[] }).__ran = []);
+    addEventListener(
+      'transitionrun',
+      (e) => {
+        const el = e.target as HTMLElement;
+        if (el.closest('main, [data-list-pane]')) ran.push(`${e.propertyName} ${el.className}`);
+      },
+      true,
+    );
+  });
+  await a.reload();
+  await expect(tasks(a).first()).toBeVisible();
+  await expect(a.locator('[data-islands-to-bottom]')).toBeVisible();
+  await a.waitForTimeout(500);
+  expect(await a.evaluate(() => (window as { __ran?: string[] }).__ran)).toEqual([]);
+  await ctx.close();
+});
