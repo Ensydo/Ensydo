@@ -1289,8 +1289,13 @@ impl Screens {
             ScreenKey::View { view, look } => {
                 let picks = self.picks(&Picker::View(view.clone()), v, cx);
                 let picks: Vec<&views::ViewPicks> = picks.iter().map(AsRef::as_ref).collect();
-                views::build_from(&rows, v, cx, view, look, &picks)
-                    .map_or(Screen::Missing, |s| Screen::View(Box::new(s)))
+                views::build_from(&rows, v, cx, view, look, &picks).map_or(
+                    Screen::Missing,
+                    |mut s| {
+                        s.tag_color = self.tag_color_of(view);
+                        Screen::View(Box::new(s))
+                    },
+                )
             }
             ScreenKey::SmartBoard { of, look } => {
                 let board = match of {
@@ -1330,7 +1335,9 @@ impl Screens {
                         smart_board::SmartOf::Upcoming => {
                             b.week_events = Some(calendars::upcoming(&self.calendars, v, cx));
                         }
-                        smart_board::SmartOf::View { .. } => {}
+                        smart_board::SmartOf::View { view } => {
+                            b.tag_color = self.tag_color_of(view);
+                        }
                     }
                     Screen::SmartBoard(Box::new(b))
                 })
