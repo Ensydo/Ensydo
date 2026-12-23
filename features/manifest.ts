@@ -395,7 +395,7 @@ export const FEATURES: Feature[] = [
   { id: 'views.jump-menu', title: 'Jump menu: scroll to top, bottom, a section or a board column', web: 'done', android: 'done' },
   { id: 'views.jump-to-recent', title: 'Recent lists and tasks in Go to', web: 'done', android: 'done' },
   { id: 'views.kind-filter', title: 'Filter a view by type: tasks, notes, routines', web: 'done', android: 'partial:wACw0oRv' },
-  { id: 'views.layout-switch', title: 'Switch a list between list, board and notebook layouts (keys L and B)', web: 'done', android: 'partial:6mdGTUh4' },
+  { id: 'views.layout-switch', title: 'Switch a list between list, board and notebook layouts (keys L and B)', web: 'done', android: 'done' },
   { id: 'views.options', title: 'View options: sort, order, group, widths, title lines, description, completed, overdue placement, reset or use for new lists', web: 'done', android: 'partial:wACw0oRv' },
   { id: 'views.page-filter', title: 'Filter the tasks shown by typing (F)', web: 'done', android: 'done' },
   { id: 'views.phone-arrange', title: 'Arrange lists and areas on a phone and create new ones', web: 'done', android: 'done' },
