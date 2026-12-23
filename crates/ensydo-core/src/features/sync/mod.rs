@@ -211,6 +211,16 @@ pub enum Call {
         /// What this device chose; none: not asked yet.
         choice: Option<bool>,
     },
+    /// [`crate::features::guide::Event`] (`screens` feature): the guide for someone new.
+    #[cfg(feature = "screens")]
+    Guide {
+        /// Where it stands now; none: it isn't running here.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        state: Option<crate::features::guide::State>,
+        /// It just ended, and how.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ended: Option<crate::features::guide::Ended>,
+    },
     /// [`crate::features::tips::Event`] (`screens` feature): the one-time tips.
     #[cfg(feature = "screens")]
     Tips {
