@@ -155,6 +155,7 @@ class SyncStream(
             conn.readTimeout = IDLE_MS
             conn.instanceFollowRedirects = false
             conn.setRequestProperty("Accept", "text/event-stream")
+            conn.setRequestProperty("User-Agent", APP_AGENT)
             token()?.let { conn.setRequestProperty("Authorization", "Bearer $it") }
             HttpSource(conn)
         }
