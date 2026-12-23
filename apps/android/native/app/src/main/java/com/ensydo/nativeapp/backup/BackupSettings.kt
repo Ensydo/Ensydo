@@ -179,17 +179,15 @@ fun BackupSection(backup: BackupUi, recovery: NewRecoveryKeyState, local: Boolea
         dismissible = false,
         onDismiss = actions.key.onClose,
     ) {
-        SheetForm {
-            val first = backup.keyFor == KeyFor.Download
-            NewRecoveryKeyBody(
-                recovery,
-                stringResource(R.string.local_only_here),
-                actions.key,
-                onCancel = actions.key.onClose,
-                desc = stringResource(if (first) R.string.local_backup_key_desc else R.string.local_recovery_new_desc),
-                save = stringResource(if (first) R.string.local_backup_key_saved else R.string.keys_recovery_save),
-            )
-        }
+        val first = backup.keyFor == KeyFor.Download
+        NewRecoveryKeyBody(
+            recovery,
+            stringResource(R.string.local_only_here),
+            actions.key,
+            onCancel = actions.key.onClose,
+            desc = stringResource(if (first) R.string.local_backup_key_desc else R.string.local_recovery_new_desc),
+            save = stringResource(if (first) R.string.local_backup_key_saved else R.string.keys_recovery_save),
+        )
     }
 }
 
@@ -253,7 +251,7 @@ internal fun ColumnScope.RestoreBody(restore: RestoreUi, actions: RestoreActions
     }
     restore.result?.let { r ->
         Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp).testTag("restore-result")) {
-            Txt(stringResource(R.string.backup_restored, r.restored), Type.row, c.foreground, maxLines = 2)
+            Txt(stringResource(R.string.backup_restored, r.restored), Type.row, c.foreground, maxLines = Int.MAX_VALUE)
             if (r.skipped > 0) Txt(stringResource(R.string.backup_restored_skipped, r.skipped), Type.meta, c.mutedForeground, maxLines = 3)
         }
     }

@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -39,14 +38,15 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.SheetField
+import com.ensydo.nativeapp.ui.ActionRow
 import com.ensydo.nativeapp.ui.SheetForm
+import com.ensydo.nativeapp.ui.largestLetters
 import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.TextAction
 import com.ensydo.nativeapp.ui.QuietAction
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.Check
-import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 import com.ensydo.nativeapp.ui.EnsydoTokens
 
 /**
@@ -99,15 +99,16 @@ fun RecoveryKeyGroup(state: NewRecoveryKeyState, email: String, actions: Recover
     LaunchedEffect(state.saved) { if (state.saved) open = false }
     Column(modifier.testTag("settings-recovery")) {
         Group(stringResource(R.string.settings_backup_ways)) {
-            Row(
-                Modifier.fillMaxWidth().heightIn(min = ControlsTouch.control).testTag("key-recovery").padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ActionRow(
+                vertical = 10.dp,
+                modifier = Modifier.testTag("key-recovery"),
+                label = {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Txt(stringResource(R.string.recovery_key), Type.row, c.foreground, maxLines = Int.MAX_VALUE)
+                        Txt(stringResource(R.string.settings_recovery_desc_password), Type.meta, c.mutedForeground, maxLines = Int.MAX_VALUE)
+                    }
+                },
             ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Txt(stringResource(R.string.recovery_key), Type.row, c.foreground)
-                    Txt(stringResource(R.string.settings_recovery_desc_password), Type.meta, c.mutedForeground, maxLines = 2)
-                }
                 QuietAction(stringResource(R.string.keys_new), "key-recovery-new") { open = true }
             }
         }
@@ -132,11 +133,9 @@ fun RecoveryKeyGroup(state: NewRecoveryKeyState, email: String, actions: Recover
             }
         },
     ) {
-        SheetForm {
-            NewRecoveryKeyBody(state, email, actions) {
-                open = false
-                actions.onClose()
-            }
+        NewRecoveryKeyBody(state, email, actions) {
+            open = false
+            actions.onClose()
         }
     }
 }
@@ -165,81 +164,85 @@ internal fun ColumnScope.NewRecoveryKeyBody(
     var confirming by remember(state.key) { mutableStateOf(false) }
     var fileError by remember { mutableStateOf<String?>(null) }
     val key = state.key
-    when {
-        key == null -> {
-            SheetTitle(stringResource(R.string.recovery_key))
-            Txt(stringResource(R.string.keys_recovery_intro), Type.body, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), maxLines = 4)
-            SheetField(
-                stringResource(R.string.settings_password_current),
-                current,
-                { current = it },
-                "key-current",
-                ContentType.Password,
-                KeyboardType.Password,
-                ImeAction.Done,
-                secret = true,
-            )
-            state.error?.let { FormLine(newKeyMessage(it), "key-error") }
-            PrimaryButton(
-                stringResource(if (state.busy) R.string.status_saving else R.string.action_continue),
-                "key-continue",
-                enabled = !state.busy && current.isNotEmpty(),
-            ) { actions.onNew(current) }
-        }
-        !confirming -> {
-            SheetTitle(stringResource(R.string.rk_title))
-            Txt(desc ?: stringResource(R.string.keys_recovery_new_desc), Type.body, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), maxLines = 6)
-            KeyBox(key)
-            RecoveryKeyActions(key, email, onError = { fileError = it })
-            fileError?.let { FormLine(it, "rk-file-error") }
-            PrimaryButton(stringResource(R.string.rk_saved_next), "rk-next") {
-                typed = ""
-                confirming = true
+    // Each step starts at its top.
+    SheetForm(step = if (key == null) 0 else if (!confirming) 1 else 2) {
+        when {
+            key == null -> {
+                SheetTitle(stringResource(R.string.recovery_key))
+                Txt(stringResource(R.string.keys_recovery_intro), Type.body, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), maxLines = 4)
+                SheetField(
+                    stringResource(R.string.settings_password_current),
+                    current,
+                    { current = it },
+                    "key-current",
+                    ContentType.Password,
+                    KeyboardType.Password,
+                    ImeAction.Done,
+                    secret = true,
+                )
+                state.error?.let { FormLine(newKeyMessage(it), "key-error") }
+                PrimaryButton(
+                    stringResource(if (state.busy) R.string.status_saving else R.string.action_continue),
+                    "key-continue",
+                    enabled = !state.busy && current.isNotEmpty(),
+                ) { actions.onNew(current) }
+            }
+            !confirming -> {
+                SheetTitle(stringResource(R.string.rk_title))
+                Txt(desc ?: stringResource(R.string.keys_recovery_new_desc), Type.body, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), maxLines = 6)
+                KeyBox(key)
+                RecoveryKeyActions(key, email, onError = { fileError = it })
+                fileError?.let { FormLine(it, "rk-file-error") }
+                PrimaryButton(stringResource(R.string.rk_saved_next), "rk-next") {
+                    typed = ""
+                    confirming = true
+                }
+            }
+            else -> {
+                SheetTitle(stringResource(R.string.rk_confirm_title))
+                Txt(stringResource(R.string.rk_confirm_desc), Type.body, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), maxLines = 4)
+                SheetField(
+                    stringResource(R.string.rk_confirm),
+                    typed,
+                    { typed = it },
+                    "rk-confirm",
+                    ContentType.Password,
+                    KeyboardType.Password,
+                    ImeAction.Done,
+                    capitals = KeyboardCapitalization.Characters,
+                )
+                state.error?.let { FormLine(newKeyMessage(it), "rk-confirm-error") }
+                PrimaryButton(
+                    if (state.busy) stringResource(R.string.status_saving) else save ?: stringResource(R.string.keys_recovery_save),
+                    "rk-save",
+                    enabled = !state.busy && typed.isNotBlank(),
+                ) { actions.onSave(typed) }
+                TextAction(
+                    stringResource(R.string.rk_show_again),
+                    "rk-show-again",
+                    Modifier.align(Alignment.CenterHorizontally),
+                    enabled = !state.busy,
+                    color = c.primaryText,
+                ) { confirming = false }
             }
         }
-        else -> {
-            SheetTitle(stringResource(R.string.rk_confirm_title))
-            Txt(stringResource(R.string.rk_confirm_desc), Type.body, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), maxLines = 4)
-            SheetField(
-                stringResource(R.string.rk_confirm),
-                typed,
-                { typed = it },
-                "rk-confirm",
-                ContentType.Password,
-                KeyboardType.Password,
-                ImeAction.Done,
-                capitals = KeyboardCapitalization.Characters,
-            )
-            state.error?.let { FormLine(newKeyMessage(it), "rk-confirm-error") }
-            PrimaryButton(
-                if (state.busy) stringResource(R.string.status_saving) else save ?: stringResource(R.string.keys_recovery_save),
-                "rk-save",
-                enabled = !state.busy && typed.isNotBlank(),
-            ) { actions.onSave(typed) }
-            TextAction(
-                stringResource(R.string.rk_show_again),
-                "rk-show-again",
-                Modifier.align(Alignment.CenterHorizontally),
-                enabled = !state.busy,
-                color = c.primaryText,
-            ) { confirming = false }
-        }
+        TextAction(
+            stringResource(R.string.action_cancel),
+            "key-cancel",
+            Modifier.align(Alignment.CenterHorizontally),
+            enabled = !state.busy,
+            onClick = onCancel,
+        )
+        Spacer(Modifier.height(8.dp))
     }
-    TextAction(
-        stringResource(R.string.action_cancel),
-        "key-cancel",
-        Modifier.align(Alignment.CenterHorizontally),
-        enabled = !state.busy,
-        onClick = onCancel,
-    )
-    Spacer(Modifier.height(8.dp))
 }
 
 /** The key, selectable, in its groups of four (RecoveryKeyForm's grid: never broken inside a group). */
 @Composable
 internal fun KeyBox(key: RecoveryKey) {
     val c = LocalColors.current
-    val lines = key.value.split('-').chunked(4).joinToString("\n") { it.joinToString("-") }
+    // (Two groups to a line with the largest letters.)
+    val lines = key.value.split('-').chunked(if (largestLetters()) 2 else 4).joinToString("\n") { it.joinToString("-") }
     SelectionContainer(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
         Txt(
             lines,
@@ -251,7 +254,7 @@ internal fun KeyBox(key: RecoveryKey) {
                 .padding(horizontal = 12.dp, vertical = 14.dp)
                 .testTag("rk-key"),
             align = TextAlign.Center,
-            maxLines = 3,
+            maxLines = Int.MAX_VALUE,
         )
     }
 }

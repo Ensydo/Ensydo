@@ -250,7 +250,7 @@ private fun PairingGroup(pairing: Pairing, onCancel: () -> Unit) {
     val c = LocalColors.current
     Group(null, modifier = Modifier.testTag("agent-code")) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Txt(stringResource(R.string.agents_code_intro), Type.row, c.foreground, maxLines = 2)
+            Txt(stringResource(R.string.agents_code_intro), Type.row, c.foreground, maxLines = Int.MAX_VALUE)
             Secret(pairing.command, "agent-command")
             Txt(stringResource(R.string.agents_code_hint), Type.xs, c.mutedForeground, maxLines = 5)
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
@@ -319,7 +319,7 @@ internal fun ShownKeyBody(part: AccessPart, key: ShownKey, agentName: String, on
         Txt(stringResource(if (key.login == null) R.string.api_keys_shown_once else R.string.agent_keys_shown_once), Type.body, c.mutedForeground, maxLines = 5)
         Secret(key.text, "api-key-secret")
         if (key.login != null) {
-            Txt(stringResource(R.string.agent_keys_login), Type.body, c.mutedForeground, maxLines = 2)
+            Txt(stringResource(R.string.agent_keys_login), Type.body, c.mutedForeground, maxLines = Int.MAX_VALUE)
             Secret(key.login, "api-key-login", sensitive = false)
         }
         val secret = if (key.login == null) stringResource(R.string.api_keys_secret) else stringResource(R.string.agent_keys_secret, agentName)

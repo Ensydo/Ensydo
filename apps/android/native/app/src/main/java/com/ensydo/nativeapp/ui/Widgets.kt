@@ -62,6 +62,7 @@ import com.ensydo.nativeapp.ui.lucide.Inbox
 import com.ensydo.nativeapp.ui.lucide.List
 import com.ensydo.nativeapp.R
 import org.json.JSONObject
+import kotlin.math.ceil
 
 // A number of path data, and the commands with the numbers after them.
 private val PathNumber = Regex("[+-]?(?:\\d+\\.?\\d*|\\.\\d+)(?:[eE][+-]?\\d+)?")
@@ -134,7 +135,10 @@ fun Ico(
     )
 }
 
-/** One-style text, ellipsized. */
+/**
+ * One-style text, ellipsized. A limit of three lines or more is for an explanation at the normal text
+ * size: with larger letters it grows as they do, so what fits there is never cut here (46nos1xj).
+ */
 @Composable
 fun Txt(
     text: String,
@@ -149,9 +153,20 @@ fun Txt(
         modifier = modifier,
         style = style.copy(color = color, textAlign = align),
         overflow = TextOverflow.Ellipsis,
-        maxLines = maxLines,
+        maxLines = linesAt(maxLines, LocalDensity.current.fontScale),
     )
 }
+
+/**
+ * How a button's words align, which wrap only with larger letters: centred there. (At the normal
+ * size the button centres them itself; centring them twice moves them by a part of a pixel.)
+ */
+@Composable
+internal fun wrappedAlign() = if (LocalDensity.current.fontScale > 1f) TextAlign.Center else TextAlign.Unspecified
+
+/** [Txt]'s limit at [fontScale]: larger letters fit fewer to a line, and break worse (one more). */
+internal fun linesAt(maxLines: Int, fontScale: Float): Int =
+    if (maxLines !in 3..100 || fontScale <= 1f) maxLines else ceil(maxLines * fontScale).toInt() + 1
 
 /** A tap without a ripple (the web app has none; pressed states are fills); TalkBack says [label] for what it does. */
 fun Modifier.tap(enabled: Boolean = true, role: Role? = Role.Button, label: String? = null, onClick: () -> Unit): Modifier =
