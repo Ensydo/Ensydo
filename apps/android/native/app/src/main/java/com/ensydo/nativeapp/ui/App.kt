@@ -1176,11 +1176,13 @@ private fun Screens(vm: AppViewModel, state: UiState) {
 
         // The start screen, Get started or the ways with an account (onboarding.start-choice).
         if (startScreen) {
+            LaunchedEffect(Unit) { vm.askStartWays(DEFAULT_SERVER) }
             StartScreen(
                 busy = state.signingIn,
                 error = state.signInError,
                 local = startLocal,
                 accounts = !state.keptLocal,
+                ways = state.startWays,
                 actions = remember(vm) {
                     StartActions(
                         onStart = vm::getStarted,
