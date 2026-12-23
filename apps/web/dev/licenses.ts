@@ -32,7 +32,7 @@ export interface Licenses {
   texts: string[];
 }
 
-const FILE = /^(licen[cs]e|copying|notice)([.-].*)?$/i;
+export const FILE = /^(licen[cs]e|copying|notice)([.-].*)?$/i;
 
 /** The package root a module in node_modules belongs to */
 function packageRoot(id: string): string | null {
@@ -44,7 +44,7 @@ function packageRoot(id: string): string | null {
   return path.slice(0, at + 14) + rest.slice(0, parts).join(sep);
 }
 
-function authorOf(a: unknown): string | undefined {
+export function authorOf(a: unknown): string | undefined {
   if (!a) return undefined;
   if (typeof a === 'string') return a.replace(/\s*[<(].*$/, '').trim() || undefined;
   if (typeof a === 'object' && 'name' in a) return String((a as { name: unknown }).name);
@@ -84,7 +84,7 @@ function guess(text: string): string | undefined {
 }
 
 /** Reads a package's metadata and license text from its root */
-function read(root: string): (Omit<Package, 'text' | 'parts'> & { body?: string }) | null {
+export function read(root: string): (Omit<Package, 'text' | 'parts'> & { body?: string }) | null {
   const file = join(root, 'package.json');
   if (!existsSync(file)) return null;
   const pkg = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
