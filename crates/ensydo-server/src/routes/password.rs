@@ -385,7 +385,8 @@ pub(super) async fn reset(
         let Some(code) = &body.code else {
             return Err(refused(StatusCode::BAD_REQUEST, "code_required"));
         };
-        let failures = LoginThrottle::new(state.counter.clone(), "two-step-code");
+        // Counted apart from sign-in's: someone who only knows the password can't use it up.
+        let failures = LoginThrottle::new(state.counter.clone(), "two-step-reset");
         let key = peeked.to_string();
         if !failures.take(&key).await? {
             return Err(too_many());

@@ -26,6 +26,7 @@ use crate::http::{Api, AppRef, BuildError, Caller, ClientInfo, JsonBody, cookies
 use crate::invitations::{self, Preview, SetupRefused};
 use crate::limits::SharedLimiter;
 use crate::login_devices;
+use crate::logins;
 use crate::mail;
 use crate::passwords::{self, ARGON2_SLOTS, LoginCheck, LoginThrottle, MIN_PASSWORD_LENGTH};
 
@@ -1014,11 +1015,13 @@ pub(super) async fn app_handoff(
         return Err(refused(StatusCode::BAD_REQUEST, "bad_request"));
     }
     let user_id = caller.session.user.id;
-    let db = state.pool.get().await?;
+    let mut db = state.pool.get().await?;
+    let tx = tokio_postgres::Client::transaction(&mut db).await?;
+    logins::hold_session(&tx, user_id, caller.session.id).await?;
     // Handed on, not signed in: the app re-checks before sign-in changes. The extension's is
     // listed as the extension, not as this browser.
     let token = auth::create_session(
-        &**db,
+        &tx,
         user_id,
         client.user_agent.as_deref(),
         to == Some("extension"),
@@ -1026,8 +1029,9 @@ pub(super) async fn app_handoff(
         false,
     )
     .await?;
-    let code = auth::create_app_code(&**db, &token, &body.challenge, APP_CODE_TTL_MS).await?;
-    let link = create_link(&**db, user_id).await?;
+    let code = auth::create_app_code(&tx, &token, &body.challenge, APP_CODE_TTL_MS).await?;
+    let link = create_link(&tx, user_id).await?;
+    tx.commit().await?;
     let redirect = login_done(
         &state,
         &format!("code={code}&link={link}"),

@@ -631,6 +631,15 @@ async fn leave_group(
     if gone == 0 {
         return Err(refused(StatusCode::CONFLICT, "not_member"));
     }
+    // The group's lists first (in order, so two can't deadlock): someone accepting an invitation
+    // to one right now is in it by the time the roles are read, or finds the invitation gone.
+    tx.query(
+        "select 1 from spaces
+         where id in (select space_id from space_groups where group_id = $1)
+         order by id for update",
+        &[&group],
+    )
+    .await?;
     let linked = tx
         .query(
             "select sg.space_id, m.role from space_groups sg
