@@ -221,6 +221,61 @@ fn history_and_a_record_as_it_was_work_no_screen_out_again() {
     assert!(again(vec![("set".into(), None)]), "the settings gone");
 }
 
+/// Upcoming's tab opened again takes its calendar pages' tasks as they were picked, not from
+/// every task (OvkL21nz); a change while it's closed is in them; going through many months keeps
+/// only those shown.
+#[test]
+fn the_calendars_picks_are_kept_while_its_tab_is_closed() {
+    use ensydo_kernel::sync::storage::LocalRecord;
+    use serde_json::json;
+
+    use super::{Picker, Screens, fallback_cx};
+    use crate::feature::Effects;
+
+    let record = |id: &str, payload: serde_json::Value| {
+        let r = LocalRecord {
+            id: id.into(),
+            space_id: "l".into(),
+            key_id: "l:1".into(),
+            payload: payload.as_object().cloned(),
+            seq: 0,
+            dirty: true,
+            rev: 1,
+            synced: None,
+            pending: None,
+        };
+        (id.to_owned(), Some(r))
+    };
+    let task = |id: &str| {
+        let start = json!({ "date": "1970-01-05", "time": null });
+        let fields = json!({ "kind": "task", "title": id, "start": start, "order": id });
+        record(id, json!({ "type": "item", "fields": fields }))
+    };
+    let mut s = Screens {
+        cx: Some(fallback_cx(0)),
+        loaded: true,
+        ..Screens::default()
+    };
+    let open = std::collections::BTreeMap::new();
+    let list = record("l", json!({ "type": "list", "fields": { "name": "L" } }));
+    s.apply(vec![list, task("a")], false, &mut Effects::new(&open, 1));
+    let month = |m: Option<&str>| Picker::Calendar(m.map(str::to_owned));
+    let picked = |s: &Screens, p: Picker| s.view_picks.get(&(p, "l".to_owned())).cloned();
+    s.pick_views(Some(month(None)));
+    s.pick_views(None);
+    let kept = picked(&s, month(None)).expect("kept while closed");
+    assert_eq!(kept.shown, ["a"]);
+    // Changed meanwhile: picked again when it opens.
+    s.apply(vec![task("b")], true, &mut Effects::new(&open, 1));
+    s.pick_views(Some(month(None)));
+    assert_eq!(picked(&s, month(None)).unwrap().shown, ["a", "b"]);
+    for m in 1..=12 {
+        s.pick_views(Some(month(Some(&format!("1971-{m:02}")))));
+        assert!(s.view_picks.len() <= 6, "{}", s.view_picks.len());
+    }
+    assert!(picked(&s, month(Some("1971-12"))).is_some());
+}
+
 /// A routine's details ask for its own list's people (archived or not), the Routines page
 /// for every chore taking turns, Today only for the user's own.
 #[test]
