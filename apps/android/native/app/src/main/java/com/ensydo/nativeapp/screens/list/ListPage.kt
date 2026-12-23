@@ -2,6 +2,8 @@ package com.ensydo.nativeapp.screens.list
 
 import android.content.res.Configuration
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.RowScope
@@ -154,6 +156,7 @@ import com.ensydo.nativeapp.ui.rememberUnfolded
 import com.ensydo.nativeapp.ui.rowLeaves
 import com.ensydo.nativeapp.ui.LayoutKeys
 import com.ensydo.nativeapp.core.StartMarks
+import kotlin.math.roundToInt
 
 /** A section heading's height; the sticky heading is placed by it. */
 internal val HEAD_HEIGHT = 40.dp
@@ -444,6 +447,8 @@ fun ListContent(
     }
     // An open task over Completed: nothing makes room, Completed is lit (the web's `#overDone`).
     val overDone = remember { derivedStateOf { slot == CHECKS_OFF } }
+    // (The model still on screen is the one from before the drop: Completed is offered until the new one is here.)
+    val offer = rememberDoneOffer(!draggingDone && (dragging != null || (landing != null && landing === model)))
     fun clearLift() {
         slot = null
         lifted = null
@@ -616,7 +621,7 @@ fun ListContent(
                             )
                         }
                     } else {
-                        list(model, folded, unfolded, ui, onOpenTask, onCheck, onToggleFold, onSetDone, menus, routineTaps, faces, gap, groups, overDone, offerDone = !draggingDone && (dragging != null || (landing != null && landing === shownModel)))
+                        list(model, folded, unfolded, ui, onOpenTask, onCheck, onToggleFold, onSetDone, menus, routineTaps, faces, gap, groups, overDone, offer)
                     }
                 } else if (state is ScreenState.Loading) {
                     // No frame from the core yet: a spinner, not an empty list (SMWFkjgF).
@@ -737,7 +742,7 @@ private fun LazyListScope.list(
     /** An open task is over Completed: it's lit. */
     overDone: State<Boolean> = mutableStateOf(false),
     /** An open task is dragged: Completed takes it, also before there is one. */
-    offerDone: Boolean = false,
+    offer: DoneOffer? = null,
 ) {
     // @feature:habits.in-list
     val routinesKey = routinesFoldKey(model)
@@ -824,15 +829,42 @@ private fun LazyListScope.list(
         }
         if (gapAfter(part)) item(key = "after:" + part.key, contentType = "gap") { Spacer(groupGlide(gap.landing.value).dropShift("after:" + part.key, gap).plusTarget(ui, PlusSpot.Pinned.takeIf { !isFolded }, above = true).fillMaxWidth().height(PINNED_GAP)) }
     }
-    if (offerDone && offersDone(model)) {
-        item(key = "gap:$DONE", contentType = "gap") { Spacer(Modifier.height(SECTION_GAP)) }
+    if (offer?.present == true && offersDone(model)) {
+        item(key = "gap:$DONE", contentType = "gap") { Spacer(Modifier.offerRoom(offer).height(SECTION_GAP)) }
         item(key = "head:$DONE", contentType = "head") {
-            Box(Modifier.animateItem(placementSpec = null, fadeOutSpec = null)) {
+            Box(Modifier.animateItem(placementSpec = null, fadeOutSpec = null).offerRoom(offer)) {
                 PartHeadingRow(PartHead.Completed, folded = true, onTap = null, Modifier.testTag("complete-drop").litOver(DONE, overDone))
             }
         }
     }
 }
+
+/**
+ * The Completed heading a dragged task is offered. After the drop its room closes while the
+ * rows glide: gone at once, a list scrolled to its end would jump down by it (1SXsBHPp).
+ */
+internal class DoneOffer(val on: Boolean, private val left: Animatable<Float, AnimationVector1D>, private val open: State<Boolean>) {
+    val present get() = on || open.value
+    val room get() = if (on) 1f else left.value
+}
+
+@Composable
+internal fun rememberDoneOffer(on: Boolean): DoneOffer {
+    val motion = LocalMotion.current
+    val left = remember { Animatable(0f) }
+    val open = remember { derivedStateOf { left.value > 0f } }
+    LaunchedEffect(on) {
+        if (on) left.snapTo(1f) else left.animateTo(0f, motion.tween(EnsydoTokens.duration.move, easing = Ease.Out))
+    }
+    return remember(on) { DoneOffer(on, left, open) }
+}
+
+/** [offer]'s part of the height; no longer offered, it's only room. */
+private fun Modifier.offerRoom(offer: DoneOffer): Modifier =
+    (if (offer.on) this else clearAndSetSemantics {}.drawWithContent {}).layout { m, k ->
+        val p = m.measure(k)
+        layout(p.width, (p.height * offer.room).roundToInt()) { p.place(0, 0) }
+    }
 
 /** Completed lit while an open task is dragged over it: a quiet tint over it (the web's `bg-selection`). */
 @Composable
