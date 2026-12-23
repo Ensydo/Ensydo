@@ -88,7 +88,12 @@ fn said(
         .keys()
         .map(|id| {
             let you = cx.me.as_deref() == Some(id.as_str());
-            let (mut name, mut avatar) = members::person_of(view, id);
+            // Someone else by their address when they have no profile name (0mn7OSZk).
+            let (mut name, mut avatar) = if you {
+                members::person_of(view, id)
+            } else {
+                members::person_known(view, &cx.emails, id)
+            };
             // (The user's own profile isn't among those shared with them.)
             if you {
                 if let Some(p) = own {

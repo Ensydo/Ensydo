@@ -1128,10 +1128,19 @@ fn card_with(view: &ViewData, cx: &Cx, id: &str, t: &Obj, index: &mut LinkIndex)
     let choices = reminder_choices(t, "reminders", t.get("start"), cx);
     // (A note has no assignee chip, as on the web.)
     let note = text(t, "kind").as_deref() == Some("note");
+    // Someone else by their address when they have no profile name (TaskComments.svelte's
+    // `nameOf(author, email)`, 0mn7OSZk); the user as before.
+    let person = |user: &str| {
+        if cx.me.as_deref() == Some(user) {
+            members::person_of(view, user)
+        } else {
+            members::person_known(view, &cx.emails, user)
+        }
+    };
     let assignee = text(t, "assignee")
         .filter(|a| !a.is_empty() && !note)
         .map(|user| {
-            let (name, avatar) = members::person_of(view, &user);
+            let (name, avatar) = person(&user);
             Assignee {
                 you: cx.me.as_deref() == Some(user.as_str()),
                 id: user,
@@ -1220,7 +1229,7 @@ fn card_with(view: &ViewData, cx: &Cx, id: &str, t: &Obj, index: &mut LinkIndex)
                 let id = text(c, "id")?;
                 let author = text(c, "author");
                 let own = author.is_some() && author == cx.me;
-                let (name, avatar) = members::person_of(view, author.as_deref().unwrap_or(""));
+                let (name, avatar) = person(author.as_deref().unwrap_or(""));
                 Some(Comment {
                     code: ensydo_kernel::links::link_code(&id),
                     own,

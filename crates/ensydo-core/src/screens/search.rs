@@ -12,7 +12,11 @@
 //! profile's name) and `is:open` or `is:done`. A word that names nothing stays a word to search
 //! for. The results name the filters (`filters`, each with the token a shell's chip writes back)
 //! and, while one is being typed at the end, what can follow it (`options`). The people offered
-//! are the user and those whose profiles they have, not yet the other members of shared lists.
+//! are the user, those whose profiles they have and the others known to be in their lists; who has
+//! no profile name is named by their address when it's known ([`Cx::emails`]; the lists whose
+//! people would tell it are asked for, [`unnamed_lists`], 0mn7OSZk).
+
+use std::collections::BTreeSet;
 
 use ensydo_kernel::js::{cmp_utf16, truthy};
 use ensydo_kernel::matching::{Word, count_hits, folded, has_any, query_words, ranges};
@@ -76,7 +80,8 @@ pub enum HitSource {
         author: String,
         /// When (ISO).
         at: String,
-        /// The author's profile name (empty when the user has none of theirs).
+        /// The author's profile name, else their address's name when it's known (empty when
+        /// neither is).
         name: String,
         /// The author is the user.
         you: bool,
@@ -216,7 +221,8 @@ pub struct FilterOption {
     /// The word that means it in a query, by id where names can have spaces: `#travel`,
     /// `in:<list id>`, `@<user id>`, `is:done`.
     pub token: String,
-    /// The tag, the list's name (empty: untitled), the person's profile name, or `open`/`done`.
+    /// The tag, the list's name (empty: untitled), the person's profile name (else their
+    /// address's name when it's known), or `open`/`done`.
     pub name: String,
     /// The person is the user.
     pub you: bool,
@@ -317,11 +323,15 @@ fn person(view: &ViewData, cx: &Cx, name: &str) -> Option<String> {
     if cx.me.as_deref() == Some(name) {
         return Some(name.to_owned());
     }
-    view.profile_spaces.iter().find_map(|(user, space)| {
-        let profile = view.profiles.get(space.as_str()?)?;
-        let named = text(profile, "name")?.to_lowercase() == lower;
-        (named || user == name).then(|| user.clone())
-    })
+    view.profile_spaces
+        .iter()
+        .find_map(|(user, space)| {
+            let profile = view.profiles.get(space.as_str()?)?;
+            let named = text(profile, "name")?.to_lowercase() == lower;
+            (named || user == name).then(|| user.clone())
+        })
+        // Someone in the user's lists without a profile (as offered: by id, 0mn7OSZk).
+        .or_else(|| in_a_list(cx, name).then(|| name.to_owned()))
 }
 
 /// Splits the query into filters and the words left to search for.
@@ -383,11 +393,27 @@ fn profile_name<'a>(view: &'a ViewData, user: &str) -> &'a str {
         .unwrap_or("")
 }
 
+/// A person's name (`SearchDialog.svelte`'s `nameOf(id, email)`): their profile name; someone
+/// else's without one, their address's name when it's known ([`Cx::emails`], 0mn7OSZk); else
+/// empty.
+fn name_of(view: &ViewData, cx: &Cx, user: &str) -> String {
+    let own = profile_name(view, user);
+    if !own.is_empty() || cx.me.as_deref() == Some(user) {
+        return own.to_owned();
+    }
+    super::members::person_known(view, &cx.emails, user).0
+}
+
+/// Whether `user` is among the people known of a list ([`Cx::people`]).
+fn in_a_list(cx: &Cx, user: &str) -> bool {
+    cx.people.values().any(|p| p.contains(user))
+}
+
 fn person_option(view: &ViewData, cx: &Cx, user: &str) -> FilterOption {
     FilterOption {
         kind: FilterKind::Person,
         token: format!("@{user}"),
-        name: profile_name(view, user).to_owned(),
+        name: name_of(view, cx, user),
         you: cx.me.as_deref() == Some(user),
         mark: None,
     }
@@ -492,18 +518,27 @@ fn offered(
         FilterKind::List => searchable(view)
             .map(|id| option_of(view, cx, &Filter::List(id.clone())))
             .collect(),
-        // The user, then the people whose profiles they have.
-        FilterKind::Person => cx
-            .me
-            .iter()
-            .chain(
-                view.profile_spaces
-                    .keys()
-                    .filter(|u| Some(*u) != cx.me.as_ref()),
-            )
-            .map(|u| person_option(view, cx, u))
-            .filter(|o| o.you || !o.name.is_empty())
-            .collect(),
+        // The user, then the people whose profiles they have, then the others in their lists
+        // (`SearchDialog.svelte`'s `people`: named by their address, 0mn7OSZk).
+        FilterKind::Person => {
+            let profiled = view
+                .profile_spaces
+                .keys()
+                .filter(|u| Some(*u) != cx.me.as_ref());
+            let listed: BTreeSet<&String> = cx
+                .people
+                .values()
+                .flatten()
+                .filter(|u| Some(*u) != cx.me.as_ref() && !view.profile_spaces.contains_key(*u))
+                .collect();
+            cx.me
+                .iter()
+                .chain(profiled)
+                .chain(listed)
+                .map(|u| person_option(view, cx, u))
+                .filter(|o| o.you || !o.name.is_empty())
+                .collect()
+        }
         FilterKind::Status => vec![status_option(false), status_option(true)],
     };
     match_options(all, typed)
@@ -511,6 +546,57 @@ fn offered(
         .filter(|o| !on.iter().any(|f| f.token == o.token))
         .take(MOST_OPTIONS)
         .collect()
+}
+
+/// The shared lists (`shared`) in which `results` would call someone "Someone" (no profile name,
+/// no known address in `emails`): a found comment's author's (the task's list), a person filter's
+/// (the lists known to have them), and while a person is typed every one whose people aren't known
+/// or include such a one (`SearchDialog.svelte`'s `people` reads every list's). Their people are
+/// asked for, so they're named by their address (0mn7OSZk).
+pub(super) fn unnamed_lists(
+    view: &ViewData,
+    cx: &Cx,
+    emails: &super::members::Emails,
+    shared: &BTreeSet<String>,
+    results: &SearchResults,
+) -> BTreeSet<String> {
+    let unnamed = |u: &str| super::members::unnamed(view, emails, cx.me.as_deref(), u);
+    let mut out = BTreeSet::new();
+    for hit in &results.tasks {
+        if let Some(Context {
+            source: HitSource::Comment { author, .. },
+            ..
+        }) = &hit.context
+            && shared.contains(&hit.row.list_id)
+            && unnamed(author)
+        {
+            out.insert(hit.row.list_id.clone());
+        }
+    }
+    let chosen = results
+        .filters
+        .iter()
+        .filter(|f| f.kind == FilterKind::Person)
+        .filter_map(|f| f.token.strip_prefix('@'))
+        .filter(|u| unnamed(u));
+    for user in chosen {
+        let theirs = cx.people.iter().filter(|(_, p)| p.contains(user));
+        out.extend(
+            theirs
+                .map(|(l, _)| l)
+                .filter(|l| shared.contains(*l))
+                .cloned(),
+        );
+    }
+    if results.typing == Some(FilterKind::Person) {
+        let ask = |l: &&String| {
+            cx.people
+                .get(*l)
+                .is_none_or(|p| p.iter().any(|u| unnamed(u)))
+        };
+        out.extend(shared.iter().filter(ask).cloned());
+    }
+    out
 }
 
 /// `plainMarkdown`: markdown as it reads (no markers, links as their text, one line).
@@ -717,7 +803,7 @@ fn with_author(mut hit: TaskHit, view: &ViewData, cx: &Cx) -> TaskHit {
         ..
     }) = hit.context.as_mut()
     {
-        profile_name(view, author).clone_into(name);
+        *name = name_of(view, cx, author);
         *you = cx.me.as_deref() == Some(author.as_str());
         *when = ago(at, cx.now);
     }

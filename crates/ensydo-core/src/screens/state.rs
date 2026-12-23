@@ -316,17 +316,23 @@ impl Screens {
         self.spaces.iter().filter_map(of).collect()
     }
 
-    /// Brings [`Cx::people`] up to what's known now; whether it changed. After any change to
-    /// what [`Self::people_known`] reads.
+    /// Brings [`Cx::people`] and [`Cx::emails`] up to what's known now; whether they changed.
+    /// After any change to what [`Self::people_known`] reads, or to [`Screens::emails`].
     pub(super) fn know_people(&mut self) -> bool {
         let now = self.people_known();
-        match &mut self.cx {
-            Some(cx) if *cx.people != now => {
-                cx.people = Arc::new(now);
-                true
-            }
-            _ => false,
+        let Some(cx) = self.cx.as_mut() else {
+            return false;
+        };
+        let mut changed = false;
+        if *cx.people != now {
+            cx.people = Arc::new(now);
+            changed = true;
         }
+        if *cx.emails != self.emails {
+            cx.emails = Arc::new(self.emails.clone());
+            changed = true;
+        }
+        changed
     }
 
     /// A list's people for turns (`listPeople`), `None` while not known.

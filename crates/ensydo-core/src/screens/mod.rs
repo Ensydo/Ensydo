@@ -916,6 +916,9 @@ pub struct Cx {
     pub email: Option<String>,
     /// Who's in each list whose people are known.
     pub people: ListPeople,
+    /// The addresses known of people, by user id ([`Screens`]' own, from the lists' people
+    /// asked): who has no profile name is named by theirs (0mn7OSZk).
+    pub emails: Arc<members::Emails>,
 }
 
 /// The screens' state: the data, the context and the models of what's shown. Not in [`Model`]:
@@ -1242,6 +1245,26 @@ impl Screens {
         self.unnamed_in.borrow_mut().insert(key.clone(), lists);
     }
 
+    /// The task's list, when it's shared and the card would call someone there "Someone" (no
+    /// profile name, no known address): whom it's assigned to or who wrote a comment
+    /// (0mn7OSZk). The card doesn't read the stored spaces itself; once read (by the app's other
+    /// screens), every screen is built again and it asks then.
+    fn unnamed_on_card(&self, v: &ViewData, cx: &Cx, card: &task::TaskCard) -> BTreeSet<String> {
+        let list = &card.row.list_id;
+        let unnamed = |u: &str| members::unnamed(v, &self.emails, cx.me.as_deref(), u);
+        let someone = card.assignee.iter().any(|a| unnamed(&a.id))
+            || card
+                .comments
+                .iter()
+                .filter_map(|c| c.author.as_deref())
+                .any(unnamed);
+        if someone && self.shared_spaces().contains(list) {
+            BTreeSet::from([list.clone()])
+        } else {
+            BTreeSet::new()
+        }
+    }
+
     /// Activity ([`activity`]): the history kept while it shows, filtered.
     fn activity(
         &self,
@@ -1525,6 +1548,7 @@ impl Screens {
                     {
                         t.nothing_unread();
                     }
+                    self.note_lists(key, self.unnamed_on_card(v, cx, &t));
                     Screen::Task(Box::new(task::TaskCard { draft, ..t }))
                 })
             }
@@ -1685,14 +1709,13 @@ impl Screens {
                     Screen::SmartBoard(Box::new(b))
                 })
             }
-            ScreenKey::Search { query, opened } => Screen::Search(Box::new(search::build_from(
-                &rows,
-                v,
-                cx,
-                query,
-                opened,
-                Some(&self.calendars),
-            ))),
+            ScreenKey::Search { query, opened } => {
+                let found = search::build_from(&rows, v, cx, query, opened, Some(&self.calendars));
+                let shared = self.shared_spaces();
+                let unnamed = search::unnamed_lists(v, cx, &self.emails, &shared, &found);
+                self.note_lists(key, unnamed);
+                Screen::Search(Box::new(found))
+            }
             ScreenKey::Commands { task } => {
                 Screen::Commands(Box::new(commands::build(v, cx, task.as_deref())))
             }
@@ -1892,6 +1915,7 @@ fn needs_spaces(key: &ScreenKey) -> bool {
             // Whose people to ask for, to name someone without a profile name (0mn7OSZk).
             | ScreenKey::Notices
             | ScreenKey::Drafts
+            | ScreenKey::Search { .. }
     )
 }
 

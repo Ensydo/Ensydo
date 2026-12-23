@@ -25,6 +25,7 @@ fn cx(today: &str, me: Option<&str>, week_start: i64) -> Cx {
         week_start,
         email: None,
         people: std::sync::Arc::default(),
+        emails: std::sync::Arc::default(),
     }
 }
 
