@@ -28,3 +28,8 @@ export type OpenResult =
  * (SyncEngineOptions.openRecords); this is the default, on the calling thread.
  */
 export declare function openRecords(jobs: OpenJob[]): Promise<OpenResult[]>;
+/**
+ * `openRecords` with its results as one block of bytes, which only the engine reads: from a worker
+ * they're moved, not copied object by object and made JSON again for the kernel.
+ */
+export declare function openRecordsPacked(jobs: OpenJob[]): Promise<Uint8Array<ArrayBuffer>>;

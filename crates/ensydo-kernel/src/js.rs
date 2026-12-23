@@ -244,7 +244,8 @@ fn write(value: &Value, out: &mut String) {
     }
 }
 
-fn write_fields<'a>(
+/// [`stringify_fields`], after what's in `out`.
+pub(crate) fn write_fields<'a>(
     fields: impl IntoIterator<Item = (impl AsRef<str>, &'a Value)>,
     out: &mut String,
 ) {

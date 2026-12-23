@@ -18,7 +18,7 @@ use std::task::{Poll, Waker};
 use ensydo_kernel::merge::{MergeError, Obj};
 use ensydo_kernel::sodium::Key;
 use ensydo_kernel::sync::engine::{self as eng, EngineError, Options, RecordRef, SyncEngine};
-use ensydo_kernel::sync::open::{OpenJob, OpenResult};
+use ensydo_kernel::sync::open::{OpenJob, OpenResult, results_from_json};
 use ensydo_kernel::sync::shell::{Received, Shell, ShellError, SyncStatus};
 use ensydo_kernel::sync::storage::{
     Abort, LocalRecord, Modify, Steps, StorageAdapter, StorageError,
@@ -32,6 +32,7 @@ use serde_json::Value;
 use wasm_bindgen::closure::Closure;
 use wasm_bindgen::prelude::*;
 
+use super::local_crypto::{LocalKey, sealed};
 use crate::convert::{
     bytes, call, error_with, from_js, get, json_in, json_out, key_error, object, opt_bytes, plain,
     promise, resolve, settled, to_js, uint,
@@ -270,6 +271,18 @@ fn record_out(r: &LocalRecord) -> Result<JsValue, JsValue> {
     ])
 }
 
+/// `SealableRecord`: a record to store that stays here until the storage seals it.
+#[wasm_bindgen(js_name = "sync__SealableRecord")]
+pub struct SealableRecord(LocalRecord);
+
+#[wasm_bindgen(js_class = "sync__SealableRecord")]
+impl SealableRecord {
+    /// The record as stored (`LocalCrypto.sealRecord`). Once: it's gone after.
+    pub fn seal(self, k: &LocalKey) -> Result<JsValue, JsValue> {
+        sealed(k, &self.0)
+    }
+}
+
 /// The TS `StorageAdapter` (`MemoryStorage`, Dexie's), as the kernel's.
 pub struct JsStorage {
     obj: JsValue,
@@ -310,18 +323,21 @@ impl JsStorage {
         steps: Option<&mut dyn PauseSteps>,
     ) -> Result<(), StorageError> {
         let abort: JsValue = js_sys::Error::new("transaction aborted").into();
-        let mut each = |cur: JsValue, id: JsValue| -> Result<JsValue, JsValue> {
+        // `sealable`: a storage that seals what it gets asks for a `SealableRecord`.
+        let mut each = |cur: JsValue, id: JsValue, sealable: JsValue| -> Result<JsValue, JsValue> {
             let cur = opt_record_in(&cur)?;
             let id = id.as_string().unwrap_or_default();
             match f(cur, &id) {
+                Ok(Some(r)) if sealable.is_truthy() => Ok(SealableRecord(r).into()),
                 Ok(Some(r)) => record_out(&r),
                 Ok(None) => Ok(JsValue::UNDEFINED),
                 Err(Abort) => Err(abort.clone()),
             }
         };
-        let each = Closure::<dyn FnMut(JsValue, JsValue) -> Result<JsValue, JsValue>>::borrow_mut(
-            &mut each,
-        );
+        let each =
+            Closure::<dyn FnMut(JsValue, JsValue, JsValue) -> Result<JsValue, JsValue>>::borrow_mut(
+                &mut each,
+            );
         let ids = string_array(ids);
         let answer = match steps {
             None => match call(&self.obj, name, &[&ids, each.as_js_value()]) {
@@ -973,6 +989,11 @@ impl Shell for JsShell {
                 .map(job_out)
                 .collect::<Result<js_sys::Array, _>>()?;
             let results = resolve(f.call1(&JsValue::UNDEFINED, &list)?).await?;
+            if let Some(packed) = results.dyn_ref::<js_sys::Uint8Array>() {
+                // (Not what's wrong with them: they hold decrypted content.)
+                return results_from_json(&packed.to_vec())
+                    .ok_or_else(|| plain("openRecords gave bytes that aren't its results"));
+            }
             js_sys::Array::from(&results)
                 .iter()
                 .map(|r| open_result_in(&r))

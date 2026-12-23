@@ -32,3 +32,27 @@ features=panic-probe
 CARGO_PROFILE_RELEASE_STRIP=false cargo build --locked --quiet --release --target "$target" -p ensydo-wasm --features "$features"
 # shellcheck disable=SC2086 # $app is a list of flags on purpose
 wasm-bindgen --target web $app --out-dir target/shim-pkg "$dir/$target/release/ensydo_wasm.wasm"
+
+# Text into the WASM by the engine's own copy (encodeInto) instead of wasm-bindgen's loop over each
+# character: 700 characters took 1.5 µs, now 0.05 (Node 24), and every record that crosses is some.
+glue=target/shim-pkg/ensydo_wasm.js
+awk '
+  /^function passStringToWasm0\(/ { inside = 1 }
+  inside && /^    let offset = 0;$/ {
+    print "    const first = cachedTextEncoder.encodeInto(arg, mem.subarray(ptr, ptr + len));"
+    print "    let offset = first.written;"
+    print "    if (first.read !== len) {"
+    print "        arg = arg.slice(first.read);"
+    skip = 1
+    next
+  }
+  # Its own code for the rest, from where it makes room: other than ASCII takes up to 3 bytes.
+  skip && /^        ptr = realloc\(ptr, len, len = offset \+ arg\.length \* 3, 1\) >>> 0;$/ { skip = 0; done = 1 }
+  /^}$/ { inside = 0 }
+  !skip { print }
+  END { exit !done }
+' "$glue" >"$glue.new" || {
+  echo "wasm-bindgen writes passStringToWasm0 differently now: look at it here" >&2
+  exit 1
+}
+mv "$glue.new" "$glue"

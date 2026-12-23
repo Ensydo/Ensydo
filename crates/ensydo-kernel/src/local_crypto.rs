@@ -249,14 +249,7 @@ impl LocalKey {
         r: &LocalRecord,
     ) -> Result<SealedRow, LocalError> {
         let n = rng.array::<NONCE_BYTES>();
-        let mut body = Map::new();
-        body.insert("payload".into(), obj_or_null(r.payload.as_ref()));
-        body.insert("synced".into(), obj_or_null(r.synced.as_ref()));
-        body.insert(
-            "pending".into(),
-            r.pending.as_ref().map_or(Value::Null, pending_json),
-        );
-        let json = Zeroizing::new(js::stringify(&Value::Object(body)));
+        let json = content_json(r);
         let ct = seal(
             json.as_bytes(),
             &record_aad(&r.id, &r.space_id),
@@ -484,8 +477,55 @@ fn seal(
         .map_err(|_| LocalError::Seal(what.to_owned()))
 }
 
-fn obj_or_null(o: Option<&Obj>) -> Value {
-    o.map_or(Value::Null, |o| Value::Object(o.clone()))
+/// Whether two payloads are the same text, their keys in the same order too.
+fn same(a: Option<&Obj>, b: Option<&Obj>) -> bool {
+    fn value(a: &Value, b: &Value) -> bool {
+        match (a, b) {
+            (Value::Object(a), Value::Object(b)) => fields(a, b),
+            (Value::Array(a), Value::Array(b)) => {
+                a.len() == b.len() && a.iter().zip(b).all(|(a, b)| value(a, b))
+            }
+            _ => a == b,
+        }
+    }
+    fn fields(a: &Obj, b: &Obj) -> bool {
+        a.len() == b.len()
+            && a.iter()
+                .zip(b)
+                .all(|((k, a), (l, b))| k == l && value(a, b))
+    }
+    match (a, b) {
+        (Some(a), Some(b)) => fields(a, b),
+        (a, b) => a.is_none() && b.is_none(),
+    }
+}
+
+/// A record's content as sealed: `{ payload, synced, pending }` as `JSON.stringify` writes it,
+/// straight from the record (a page of a first sync seals 2,000).
+fn content_json(r: &LocalRecord) -> Zeroizing<String> {
+    let mut out = Zeroizing::new(String::from("{\"payload\":"));
+    let start = out.len();
+    if let Some(p) = &r.payload {
+        js::write_fields(p, &mut out);
+    } else {
+        out.push_str("null");
+    }
+    let end = out.len();
+    out.push_str(",\"synced\":");
+    if same(r.synced.as_ref(), r.payload.as_ref()) {
+        // Nothing waits to be pushed: the same text.
+        out.extend_from_within(start..end);
+    } else if let Some(s) = &r.synced {
+        js::write_fields(s, &mut out);
+    } else {
+        out.push_str("null");
+    }
+    out.push_str(",\"pending\":");
+    out.push_str(&js::stringify(
+        &r.pending.as_ref().map_or(Value::Null, pending_json),
+    ));
+    out.push('}');
+    out
 }
 
 /// `Some(None)` for null, `Some(Some(o))` for an object, `None` for anything else.

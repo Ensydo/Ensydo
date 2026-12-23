@@ -4,13 +4,16 @@
 use crate::js::truthy;
 use crate::sorted::CollectSorted as _;
 use std::collections::{BTreeMap, BTreeSet};
+use std::future::poll_fn;
+use std::pin::pin;
 use std::rc::Rc;
 
 use ensydo_types::js::Record;
-use ensydo_types::protocol::{Purge, SpaceInfo, SpaceRole};
+use ensydo_types::protocol::{PullResponse, Purge, SpaceInfo, SpaceRole};
 use serde::Deserialize;
 use serde_json::Value;
 
+use super::ahead::Ahead;
 use super::{
     EngineError, FILE_CHECK_AFTER_MS, FileCheck, QueuedPurge, Result, SyncEngine, SyncRun, meta,
 };
@@ -272,8 +275,13 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         let mut started_over = false;
         // The highest cursor seen per space: a page that says there's more moves one on.
         let mut reached: BTreeMap<String, u64> = cursors.0.iter().cloned().collect_map();
+        // The page after the one in hand, asked for while that one was applied.
+        let mut ahead: Option<PullResponse> = None;
         loop {
-            let page = self.transport().pull(&cursors.0, epoch.as_deref()).await?;
+            let page = match ahead.take() {
+                Some(page) => page,
+                None => self.transport().pull(&cursors.0, epoch.as_deref()).await?,
+            };
             if page.trash == Some(true) {
                 self.st().server_marks = true;
             }
@@ -308,80 +316,37 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     continue;
                 }
             }
-            let (began, held) = (self.wall(), self.st().held_ms);
-            self.receive(&page.records).await?;
-            let purges = self.drop_purged(&page.purged).await?;
-            self.log_purges(&purges).await?;
-            let held_since = self.st().held_ms - held;
-            let applied = (ms(self.wall() - began) - held_since).max(0.0);
-            {
-                let mut st = self.st();
-                let p = &mut st.pulled;
-                p.pages += 1;
-                if page.records.is_empty() {
-                    p.empty += 1;
-                }
-                p.records += u64::try_from(page.records.len()).unwrap_or(u64::MAX);
-                p.apply_ms += applied;
-                p.apply_max_ms = p.apply_max_ms.max(applied);
-            }
-            // Every page lists all the spaces the user is in. One this device knew (had a cursor
-            // for) and that's gone now was deleted, or the user left or was removed: dropped
-            // before this page's cursors, which no longer name it, are saved. So a pull that
-            // breaks off on a later page, or a drop that fails, still finds it gone next time
-            // (0pTdpHbX). Owned ones were deleted (an owner can't leave): remembered in case a
-            // restore brings them back.
             spaces = page.spaces.iter().map(|s| s.id.clone()).collect();
-            let gone: Vec<String> = known
-                .iter()
-                .filter(|id| !spaces.contains(id))
-                .cloned()
-                .collect();
-            if !gone.is_empty() {
-                let owned: BTreeSet<String> = self
-                    .spaces()
-                    .await?
-                    .into_iter()
-                    .filter(|s| s.role == SpaceRole::Owner)
-                    .map(|s| s.id)
-                    .collect_set();
-                for id in &gone {
-                    self.drop_space(id, true).await?;
-                }
-                let deleted: Vec<String> =
-                    gone.into_iter().filter(|id| owned.contains(id)).collect();
-                self.log_space_deletes(&deleted).await?;
-            }
-            self.storage
-                .set_meta(meta::SPACES, &serde_json::to_string(&page.spaces)?)
-                .await?;
-            // A server without the tag (rolled back) must not leave an old one behind.
-            self.storage
-                .set_meta(meta::SHARES, &serde_json::to_string(&page.shares)?)
-                .await?;
-            // Never back down: a server that says an older generation would keep a silent key
-            // swap in reserve for every pin made meanwhile.
-            let identity = page.identity.unwrap_or(1).max(self.identity_epoch().await?);
-            self.storage
-                .set_meta(meta::IDENTITY, &identity.to_string())
-                .await?;
-            // The server returns a cursor for every space the user is in; spaces left drop out.
-            let more = page.more;
-            cursors = page.cursors;
-            self.storage
-                .set_meta(meta::CURSORS, &serde_json::to_string(&cursors)?)
-                .await?;
-            known = cursors.0.iter().map(|(k, _)| k.clone()).collect();
-            if !more {
-                break;
-            }
+            let (more, next) = (page.more, page.cursors.clone());
             let mut moved_on = false;
-            for (space, cursor) in &cursors.0 {
+            for (space, cursor) in &next.0 {
                 let had = reached.entry(space.clone()).or_default();
                 if *cursor > *had {
                     *had = *cursor;
                     moved_on = true;
                 }
+            }
+            let apply = self.apply_page(page, &known);
+            if more && moved_on {
+                // The next page comes in while this one is applied: a new device has dozens, each
+                // a round trip. It's looked at once this one is stored, its cursors too; until
+                // then it's nothing but an answer (one that broke off: asked for again next time).
+                let mut after = Ahead::new(self.transport().pull(&next.0, epoch.as_deref()));
+                let mut apply = pin!(apply);
+                poll_fn(|cx| {
+                    // First, so it's under way before the work here begins.
+                    after.start(cx);
+                    apply.as_mut().poll(cx)
+                })
+                .await?;
+                ahead = Some(poll_fn(|cx| after.poll(cx)).await?);
+            } else {
+                apply.await?;
+            }
+            cursors = next;
+            known = cursors.0.iter().map(|(k, _)| k.clone()).collect();
+            if !more {
+                break;
             }
             if !moved_on {
                 return Err(EngineError::Other(
@@ -394,6 +359,73 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         self.unqueue_deletions(|space| !spaces.iter().any(|s| s == space))
             .await?;
         self.retry_pending().await?;
+        Ok(())
+    }
+
+    /// What a pulled page brings, stored: its records, purges and spaces, and last its cursors
+    /// (one that breaks off before is pulled again). `known`: the spaces this device had cursors
+    /// for.
+    async fn apply_page(&self, page: PullResponse, known: &[String]) -> Result<()> {
+        let (began, held) = (self.wall(), self.st().held_ms);
+        self.receive(&page.records).await?;
+        let purges = self.drop_purged(&page.purged).await?;
+        self.log_purges(&purges).await?;
+        let held_since = self.st().held_ms - held;
+        let applied = (ms(self.wall() - began) - held_since).max(0.0);
+        {
+            let mut st = self.st();
+            let p = &mut st.pulled;
+            p.pages += 1;
+            if page.records.is_empty() {
+                p.empty += 1;
+            }
+            p.records += u64::try_from(page.records.len()).unwrap_or(u64::MAX);
+            p.apply_ms += applied;
+            p.apply_max_ms = p.apply_max_ms.max(applied);
+        }
+        // Every page lists all the spaces the user is in. One this device knew (had a cursor
+        // for) and that's gone now was deleted, or the user left or was removed: dropped
+        // before this page's cursors, which no longer name it, are saved. So a pull that
+        // breaks off on a later page, or a drop that fails, still finds it gone next time
+        // (0pTdpHbX). Owned ones were deleted (an owner can't leave): remembered in case a
+        // restore brings them back.
+        let spaces: Vec<String> = page.spaces.iter().map(|s| s.id.clone()).collect();
+        let gone: Vec<String> = known
+            .iter()
+            .filter(|id| !spaces.contains(id))
+            .cloned()
+            .collect();
+        if !gone.is_empty() {
+            let owned: BTreeSet<String> = self
+                .spaces()
+                .await?
+                .into_iter()
+                .filter(|s| s.role == SpaceRole::Owner)
+                .map(|s| s.id)
+                .collect_set();
+            for id in &gone {
+                self.drop_space(id, true).await?;
+            }
+            let deleted: Vec<String> = gone.into_iter().filter(|id| owned.contains(id)).collect();
+            self.log_space_deletes(&deleted).await?;
+        }
+        self.storage
+            .set_meta(meta::SPACES, &serde_json::to_string(&page.spaces)?)
+            .await?;
+        // A server without the tag (rolled back) must not leave an old one behind.
+        self.storage
+            .set_meta(meta::SHARES, &serde_json::to_string(&page.shares)?)
+            .await?;
+        // Never back down: a server that says an older generation would keep a silent key
+        // swap in reserve for every pin made meanwhile.
+        let identity = page.identity.unwrap_or(1).max(self.identity_epoch().await?);
+        self.storage
+            .set_meta(meta::IDENTITY, &identity.to_string())
+            .await?;
+        // The server returns a cursor for every space the user is in; spaces left drop out.
+        self.storage
+            .set_meta(meta::CURSORS, &serde_json::to_string(&page.cursors)?)
+            .await?;
         Ok(())
     }
 

@@ -187,6 +187,34 @@ describe('local records sealed at rest', () => {
     expect(c.parentTag(k, 'p2')).not.toBe(first);
   });
 
+  // The build changes how text is copied into the WASM (crates/ensydo-wasm/shim/build.sh).
+  it('text of any script and length crosses unchanged', async () => {
+    const c = await localCrypto();
+    const k = c.key(c.newKey());
+    const cross = (text: string) =>
+      c.openString(k, 'meta', 'x', c.sealString(k, 'meta', 'x', text));
+    const parts = [
+      '',
+      'a',
+      'plain text ',
+      'ü',
+      'Ünicode',
+      '日本語',
+      '👩‍👩‍👧',
+      '\u0000',
+      'é'.repeat(300),
+    ];
+    for (const a of parts)
+      for (const b of parts)
+        for (const n of [0, 1, 2, 700]) {
+          const text = a + 'x'.repeat(n) + b + a;
+          expect(cross(text)).toBe(text);
+        }
+    // Half a surrogate pair isn't text: replaced, as TextEncoder does.
+    for (const text of ['\ud83d', 'ab\ud83dcd', 'ü\udc00', 'x'.repeat(50) + '\ud83d'])
+      expect(cross(text)).toBe(text.toWellFormed());
+  });
+
   it('seals values for their place', async () => {
     const c = await localCrypto();
     const k = c.key(c.newKey());

@@ -24,6 +24,7 @@ export {
   coldCutoff,
   readHot,
 };
+import type { LocalKey, SealedRow } from '../local-crypto';
 import type { ServerRecord } from '../protocol';
 import type { Payload } from '../schema';
 /** A record as a client keeps it locally. */
@@ -49,6 +50,24 @@ export interface LocalRecord {
   pending: ServerRecord | null;
 }
 export type Modify = (current: LocalRecord | undefined) => LocalRecord | undefined;
+/** A record to store, still in the kernel: sealed there, once, not taken to JS and back first */
+export interface SealableRecord {
+  seal(key: LocalKey): SealedRow;
+}
+
+/**
+ * What `modifyInSteps` calls for each record. A storage that seals what it writes passes
+ * `sealable`: the engine then answers with a SealableRecord (other callers with a record still).
+ */
+export interface ModifyFn {
+  (current: LocalRecord | undefined, id: string): LocalRecord | undefined;
+  (
+    current: LocalRecord | undefined,
+    id: string,
+    sealable: true,
+  ): LocalRecord | SealableRecord | undefined;
+}
+
 /**
  * Local storage of the sync engine: Dexie on the web, SQLite in the CLI, memory in tests.
  * `modify` must be atomic and call `fn` synchronously per record, so no edit slips in between.
@@ -106,11 +125,7 @@ export interface StorageAdapter {
    * written meanwhile is done again from what's stored then, so `fn` may run twice for it.
    * Optional: without it, `modify`.
    */
-  modifyInSteps?(
-    ids: string[],
-    fn: (current: LocalRecord | undefined, id: string) => LocalRecord | undefined,
-    pause: () => Promise<void>,
-  ): Promise<void>;
+  modifyInSteps?(ids: string[], fn: ModifyFn, pause: () => Promise<void>): Promise<void>;
   /** Deletes records; missing IDs are ignored. */
   remove(ids: string[]): Promise<void>;
   /**
