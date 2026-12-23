@@ -147,10 +147,11 @@ class RowDropTest {
         assertEquals(DropSlot("none", null, 0, end = true), dropStep(m, "x", up = true))
         assertEquals(DropSlot("sec:s", null, 0, end = true), dropStep(m, "x", up = false))
         assertEquals(DropSlot("sec:e", null, 0), dropStep(m, "y", up = false))
-        // Nothing before the first (a step doesn't pin, nor take the only pinned one out); a subtask and another grouping don't move.
-        assertEquals(null, dropStep(m, "a", up = true))
+        // Up from the first it's pinned, down from the last pinned one it's not any more; a subtask and another grouping don't move.
+        assertEquals(DropSlot("pinned", null, 0, end = true), dropStep(m, "a", up = true))
         assertEquals(null, dropStep(m, "a1", up = false))
-        assertEquals(null, dropStep(m, "p", up = false))
+        assertEquals(null, dropStep(m, "p", up = true))
+        assertEquals(DropSlot("none", null, 0), dropStep(m, "p", up = false))
         assertEquals(null, dropStep(model(group = "priority"), "a", up = false))
     }
 
@@ -175,11 +176,40 @@ class RowDropTest {
 
     // @feature:tasks.pin
     @Test
-    fun aStepMovesAPinnedTaskWithinPinned() {
+    fun aStepMovesAPinnedTaskWithinPinnedThenOutOfIt() {
         val m = model(sort = "title").let { m -> m.copy(parts = m.parts.map { p -> if (p.key == "pinned") p.copy(rows = listOf(row("p"), row("q"))) else p }) }
         assertEquals(DropSlot("pinned", null, 0, end = true), dropStep(m, "p", up = false))
         assertEquals(DropSlot("pinned", "p", 0), dropStep(m, "q", up = true))
-        assertEquals(null, dropStep(m, "q", up = false))
+        assertEquals(DropSlot("none", null, 0), dropStep(m, "q", up = false))
+        // Sorted, a step up goes a part up; from the first into Pinned.
+        assertEquals(DropSlot("pinned", null, 0, end = true), dropStep(m, "b", up = true))
+        // A completed one isn't pinned; without Pinned there's nothing above the first.
+        val done = m.copy(parts = m.parts.map { p -> if (p.key == "none") p.copy(rows = listOf(PartRow(TaskRow("d", "d", true, "l"), 0))) else p })
+        assertEquals(null, dropStep(done, "d", up = true))
+        assertEquals(null, dropStep(m.copy(parts = m.parts.filter { it.key != "pinned" }), "a", up = true))
+    }
+
+    // @feature:tasks.drag-reorder
+    @Test
+    fun completedIsUnderTheFingerOnItsHeadingAndRowsOnly() {
+        val shown = items + LaidOut("gap:done", 90, 100) + LaidOut("head:done", 100, 110) + LaidOut("done/d", 110, 120)
+        assertFalse(overDone(shown, 99))
+        assertTrue(overDone(shown, 100))
+        assertTrue(overDone(shown, 119))
+        assertFalse(overDone(shown, 120))
+        // Offered while a list by section shows none.
+        assertTrue(offersDone(model()))
+        assertFalse(offersDone(model(group = "priority")))
+        assertFalse(offersDone(model().let { m -> m.copy(parts = m.parts + ListPart("done", PartHead.Completed, emptyList(), 0)) }))
+    }
+
+    // @feature:tasks.move
+    @Test
+    fun aSubtaskGoesAloneAlsoWhereItsShownApart() {
+        val m = model().let { m -> m.copy(parts = m.parts.map { p -> if (p.key == "sec:s") p.copy(rows = p.rows + PartRow(TaskRow("z", "z", false, "l"), 0, apart = true)) else p }) }
+        assertTrue(goesAlone(m, "none", "a1"))
+        assertTrue(goesAlone(m, "sec:s", "z"))
+        assertFalse(goesAlone(m, "none", "a"))
     }
 
     /** A subtask dragged out of its parent: every place of the part it shows in (sorted, its top), and the others' as any task's. */

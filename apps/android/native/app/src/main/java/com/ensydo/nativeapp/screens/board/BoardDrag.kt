@@ -11,6 +11,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import com.ensydo.nativeapp.screens.list.CHECKS_OFF
+import com.ensydo.nativeapp.screens.list.DONE
 import com.ensydo.nativeapp.screens.list.DropSlot
 import com.ensydo.nativeapp.ui.ListDrop
 import androidx.compose.ui.geometry.Offset
@@ -74,10 +76,17 @@ class BoardDrag {
         away = false
     }
 
-    /** The column under the finger, its slot; null where nothing is dropped (a group's column, the Completed one, between columns). */
+    /** The Completed column's bounds (root px), while the board shows it. */
+    var doneBounds by mutableStateOf<Rect?>(null)
+
+    /** The lifted card is over the Completed column: let go there it's checked off. */
+    val overDone: Boolean get() = slot()?.slot == CHECKS_OFF
+
+    /** The column under the finger, its slot; null where nothing is dropped (a group's column, between columns). */
     fun slot(): BoardSlot? {
         val lifted = card ?: return null
         if (away) return null
+        if (doneBounds?.contains(finger) == true && !lifted.row.task.done) return BoardSlot(DONE, CHECKS_OFF, 0f)
         val column = columns.firstOrNull { c -> bounds[c.key]?.let { finger.x in it.left..it.right } == true } ?: return null
         val top = bounds[column.key]?.top ?: return null
         // A smart view's board: the slot's part is the column's key; another column takes it only
@@ -179,7 +188,7 @@ private fun Modifier.boardDragInput(
         if (column.part == null && column.group == null) return@awaitEachGesture
         drag.lift(hit.first, column.key, at, hit.second)
         onLift()
-        listDrop?.start(hit.first.id)
+        listDrop?.start(hit.first.id, alone = hit.first.row.apart)
         var moved = false
         var ended = false
         try {
@@ -202,7 +211,10 @@ private fun Modifier.boardDragInput(
                     val slot = if (cancelled) null else drag.slot()
                     ended = true
                     val took = listDrop?.end(!cancelled && card != null) == true
-                    if (!took && slot != null && card != null) onDrop(card.id, slot.slot)
+                    // @feature:board.completed-column
+                    if (!took && slot != null && card != null) {
+                        if (slot.slot == CHECKS_OFF) listDrop?.checkOff(card.id) else onDrop(card.id, slot.slot)
+                    }
                     break
                 }
             }

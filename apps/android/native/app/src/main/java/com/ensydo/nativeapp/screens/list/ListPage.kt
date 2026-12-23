@@ -56,6 +56,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
@@ -378,6 +379,7 @@ fun ListContent(
     // The dragged row is a subtask going out of its parent (tasks.unnest), read when it lifts.
     var draggingOut by remember { mutableStateOf(false) }
     var draggingDone by remember { mutableStateOf(false) }
+    var draggingAlone by remember { mutableStateOf(false) }
     var slot by remember { mutableStateOf<DropSlot?>(null) }
     // The lifted row's item (its key and height): the rows make room where it would drop. Its index
     // and top are read from the layout each time (rows load or sync in during a drag), the last
@@ -397,7 +399,7 @@ fun ListContent(
         val settled = derivedStateOf { landing != null && shownModel !== landing }
         DropGap(
             shifts = derivedStateOf {
-                val s = slot
+                val s = slot?.takeUnless { it == CHECKS_OFF }
                 val l = lifted
                 if (s == null || l == null || settled.value) {
                     emptyMap()
@@ -407,7 +409,7 @@ fun ListContent(
             },
             settled = settled,
             rest = derivedStateOf {
-                val s = slot
+                val s = slot?.takeUnless { it == CHECKS_OFF }
                 val l = lifted
                 if (landing == null || s == null || l == null || settled.value) {
                     null
@@ -418,7 +420,7 @@ fun ListContent(
             },
             landing = derivedStateOf { landing != null },
             places = derivedStateOf {
-                val s = slot
+                val s = slot?.takeUnless { it == CHECKS_OFF }
                 val key = lifted?.first as? String
                 val m = shownModel
                 val h = headed
@@ -426,6 +428,8 @@ fun ListContent(
             },
         )
     }
+    // An open task over Completed: nothing makes room, Completed is lit (the web's `#overDone`).
+    val overDone = remember { derivedStateOf { slot == CHECKS_OFF } }
     fun clearLift() {
         slot = null
         lifted = null
@@ -453,14 +457,14 @@ fun ListContent(
         val items = info.visibleItemsInfo.map { LaidOut(it.key, it.offset, it.offset + it.size) }
         val y = (finger - listTop).toInt() + info.viewportStartOffset
         val h = lifted?.second ?: 0
-        val next = nearestGap(dropSlots(m, shownFolded, from, items, id.takeIf { draggingOut }, draggingDone), y, liftedPlace()[1], h)
+        val next = if (!draggingDone && overDone(items, y)) CHECKS_OFF else nearestGap(dropSlots(m, shownFolded, from, items, id.takeIf { draggingOut }, draggingDone), y, liftedPlace()[1], h)
         if (next != null && next.copy(y = 0) != slot?.copy(y = 0)) haptics.tick()
         slot = next
     }
     val drop by rememberUpdatedState(onDrop)
     // One of the selected tasks dragged takes the others along.
     val picked by rememberUpdatedState(LocalRowSelection.current.picked)
-    fun along(id: String) = if (id in picked) (picked - id).toList() else emptyList()
+    fun along(id: String) = if (id in picked && !draggingAlone) (picked - id).toList() else emptyList()
     // Let go, the row glides from the finger into the gap (on the page: the new order may make it another item).
     val glide = rememberRowGlide()
     val rowDrag = remember(onDrop != null) {
@@ -476,13 +480,14 @@ fun ListContent(
                         dragging = id to part
                         draggingOut = draggedOut(m, part, id)
                         draggingDone = m.parts.first { it.key == part }.rows.let { it[it.indexOfTask(id)].task.done }
+                        draggingAlone = goesAlone(m, part, id)
                         landing = null
                         lifted = listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == "$part/$id" }?.let {
                             liftedAt[0] = it.index
                             liftedAt[1] = it.offset
                             it.key to it.size
                         }
-                        listDrop?.start(id, alone = draggingOut)
+                        listDrop?.start(id, alone = draggingAlone)
                     }
                 },
                 move = { p ->
@@ -509,9 +514,14 @@ fun ListContent(
                     val moved = listDrop?.end(dropped && d != null) == true
                     gone = moved
                     // Let go where a subtask started, it stays one (the web's `staysNested`).
-                    if (!moved && dropped && d != null && s != null && !s.stays) {
+                    // @feature:tasks.drag-reorder
+                    if (!moved && dropped && d != null && s == CHECKS_OFF) {
+                        // Checked off where it is: its row leaves as with its checkbox.
+                        clearLift()
+                        listDrop?.checkOff(d.first)
+                    } else if (!moved && dropped && d != null && s != null && !s.stays) {
                         // Back at its own place nothing moves and no new order comes: nothing to wait for.
-                        val with = if (draggingOut) emptyList() else along(d.first)
+                        val with = along(d.first)
                         val stays = shownModel?.let { m -> if (with.isEmpty()) keepsPlace(m, d.first, s) else sortedInPlace(m, d.second, s) } == true
                         if (stays) clearLift() else landing = shownModel
                         drop?.invoke(d.first, s.copy(with = with))
@@ -619,7 +629,7 @@ fun ListContent(
                             )
                         }
                     } else {
-                        list(model, folded, ui, onOpenTask, onCheck, onToggleFold, onSetDone, menus, routineTaps, faces, gap, groups)
+                        list(model, folded, ui, onOpenTask, onCheck, onToggleFold, onSetDone, menus, routineTaps, faces, gap, groups, overDone, offerDone = dragging != null && !draggingDone)
                     }
                 } else if (state is ScreenState.Loading) {
                     // No frame from the core yet: a spinner, not an empty list (SMWFkjgF).
@@ -735,6 +745,10 @@ private fun LazyListScope.list(
     faces: RoutineFaces,
     gap: DropGap = DropGap(),
     groups: PageGroups? = null,
+    /** An open task is over Completed: it's lit. */
+    overDone: State<Boolean> = mutableStateOf(false),
+    /** An open task is dragged: Completed takes it, also before there is one. */
+    offerDone: Boolean = false,
 ) {
     // @feature:habits.in-list
     val routinesKey = routinesFoldKey(model)
@@ -772,7 +786,7 @@ private fun LazyListScope.list(
             item(key = "head:" + part.key, contentType = "head") {
                 Box(groupGlide(groups, gap.landing.value).dropShift("head:" + part.key, gap).plusTarget(ui, plusSpotOf(part.head, isFolded))) {
                     GroupHead(groups, part.key, alone = isFolded || part.rows.isEmpty(), key = "head:" + part.key, moved = gap.places) {
-                        PartHeading(model, part, folded, onToggleFold, onSetDone, menus, Modifier.testTag("section-" + part.key))
+                        PartHeading(model, part, folded, onToggleFold, onSetDone, menus, Modifier.testTag("section-" + part.key).litOver(part.key, overDone))
                     }
                 }
             }
@@ -796,7 +810,8 @@ private fun LazyListScope.list(
                         placementSpec = if (gap.landing.value) null else LocalMotion.current.tween(EnsydoTokens.duration.move, easing = Ease.Out),
                         fadeOutSpec = rowLeaves(groups, gap.landing.value),
                     )
-                    .dropShift(key, gap),
+                    .dropShift(key, gap)
+                    .litOver(part.key, overDone),
             ) {
                 TaskRowView(
                     task = row.task,
@@ -818,7 +833,29 @@ private fun LazyListScope.list(
         }
         if (gapAfter(part)) item(key = "after:" + part.key, contentType = "gap") { Spacer(Modifier.dropShift("after:" + part.key, gap).plusTarget(ui, PlusSpot.Pinned.takeIf { !isFolded }, above = true).fillMaxWidth().height(PINNED_GAP)) }
     }
+    if (offerDone && offersDone(model)) {
+        item(key = "gap:$DONE", contentType = "gap") { Spacer(Modifier.height(SECTION_GAP)) }
+        item(key = "head:$DONE", contentType = "head") {
+            Box(Modifier.animateItem(placementSpec = null, fadeOutSpec = null)) {
+                PartHeadingRow(PartHead.Completed, folded = true, onTap = null, Modifier.testTag("complete-drop").litOver(DONE, overDone))
+            }
+        }
+    }
 }
+
+/** Completed lit while an open task is dragged over it: a quiet tint over it (the web's `bg-selection`). */
+@Composable
+internal fun Modifier.litOver(part: String, over: State<Boolean>): Modifier {
+    if (part != DONE) return this
+    val tint = LocalColors.current.state.copy(alpha = LIT)
+    return drawWithContent {
+        drawContent()
+        if (over.value) drawRect(tint)
+    }
+}
+
+/** How strong [litOver]'s tint is. */
+private const val LIT = 0.14f
 
 private val INDENT = 24.dp
 

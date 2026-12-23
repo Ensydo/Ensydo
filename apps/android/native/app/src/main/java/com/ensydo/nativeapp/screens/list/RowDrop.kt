@@ -28,8 +28,25 @@ data class DropSlot(
 /** The part of a list's pinned tasks, in the order they were pinned whatever the list's sorting. */
 private const val PINNED = "pinned"
 
-/** The Completed section: its tasks can be dragged out of it, into a section (they open again). */
-private const val DONE = "done"
+/**
+ * The Completed section: its tasks can be dragged out of it, into a section (they open again); an
+ * open one let go on it is checked off ([overDone]).
+ */
+internal const val DONE = "done"
+
+/** An open task over Completed (the web's `COMPLETE`): let go there it's checked off, and nothing else of it changes. */
+internal val CHECKS_OFF = DropSlot(DONE, null, 0)
+
+/** Whether [y] is on the Completed section: its heading or a row of it, among [items]. */
+fun overDone(items: List<LaidOut>, y: Int): Boolean =
+    items.any { y >= it.top && y < it.bottom && (it.key == "head:$DONE" || (it.key as? String)?.startsWith("$DONE/") == true) }
+
+/**
+ * Whether the page offers Completed as a heading of its own while an open task is dragged: a list
+ * by section that shows no Completed section (`DoneSection.svelte`'s dashed one).
+ */
+fun offersDone(model: ListModel): Boolean =
+    model.options.group == "section" && !model.area && !model.board && model.parts.none { it.key == DONE }
 
 /** A laid-out item of the list's page: its key, top and bottom in the list's offset space. */
 data class LaidOut(val key: Any, val top: Int, val bottom: Int)
@@ -73,6 +90,10 @@ private fun topOf(rows: List<PartRow>, at: Int): Int? {
     while (k >= 0 && rows[k].depth > 0) k--
     return k.takeIf { it >= 0 && !rows[it].placeholder }
 }
+
+/** Whether [id]'s row in [part] is a subtask, under its parent or shown apart from it: dragged, it goes alone (the web's `#withOthers`). */
+fun goesAlone(model: ListModel, part: String, id: String): Boolean =
+    model.parts.firstOrNull { it.key == part }?.rows?.let { rows -> rows.indexOfTask(id).let { it >= 0 && (rows[it].depth > 0 || rows[it].apart) } } == true
 
 /** Whether [id]'s row in [part] is a subtask under its parent: dragged, it goes out of it (tasks.unnest). Read once, when it lifts. */
 fun draggedOut(model: ListModel, part: String, id: String): Boolean =
@@ -150,8 +171,9 @@ private fun noneStarts(model: ListModel, items: List<LaidOut>): Int? {
 /**
  * One step [up] or down for the row of [id], as TalkBack moves it (it can't drag): past the next
  * top-level row of its part where that has every place, else into the part before or after. Null
- * when there's nowhere to go, or the rows beside it in a long list aren't read yet. A step neither
- * pins nor unpins (their own actions do): a pinned task moves within Pinned only.
+ * when there's nowhere to go, or the rows beside it in a long list aren't read yet. While Pinned
+ * shows, a step up from the first part pins an open task (last in Pinned) and one down past
+ * Pinned's end unpins it, as dragging it there does.
  */
 fun dropStep(model: ListModel, id: String, up: Boolean): DropSlot? {
     val at = model.parts.indexOfFirst { canDrag(model, it.key, id) }
@@ -180,8 +202,12 @@ fun dropStep(model: ListModel, id: String, up: Boolean): DropSlot? {
             return if (after in rows.indices) DropSlot(part.key, rows[after].task.id, 0) else DropSlot(part.key, null, 0, end = true)
         }
     }
-    if (part.key == PINNED) return null
-    val beside = (if (up) model.parts.subList(0, at).asReversed() else model.parts.drop(at + 1)).firstOrNull { it.key != PINNED && takesDrop(model, it.key) } ?: return null
+    // Out of Pinned: to the top of the tasks without a section, also while there are none.
+    if (part.key == PINNED) return if (up) null else DropSlot("none", null, 0)
+    val open = !part.rows[part.rows.indexOfTask(id)].task.done
+    val beside = (if (up) model.parts.subList(0, at).asReversed() else model.parts.drop(at + 1))
+        .firstOrNull { takesDrop(model, it.key) && (it.key != PINNED || open) } ?: return null
+    if (beside.key == PINNED) return DropSlot(PINNED, null, 0, end = true)
     return DropSlot(beside.key, null, 0, end = up && manual)
 }
 

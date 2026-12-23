@@ -36,6 +36,7 @@ import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.core.UndoToast
 import com.ensydo.nativeapp.ui.UndoHost
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -391,5 +392,56 @@ class ListDragComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("task-a2").performTouchInput { up() }
         rule.waitForIdle()
         assertTrue("nothing dropped: $drops", drops.isEmpty())
+    }
+
+    /** On Completed, offered at the end while an open task is dragged (the web's `CompleteDrop`), it's checked off, with the others selected. */
+    // @feature:tasks.complete
+    @Test
+    fun aRowDroppedOnCompletedIsCheckedOff() {
+        val alone = ontoCompleted("a1", picked = emptySet())
+        assertFalse(alone)
+        rule.onNodeWithTag("complete-drop").assertDoesNotExist()
+    }
+
+    /** One of several selected takes them along (App asks for the picks); a subtask goes alone. */
+    // @feature:tasks.multiselect
+    @Test
+    fun oneOfTheSelectedDroppedOnCompletedTakesTheOthersASubtaskNone() {
+        assertFalse(ontoCompleted("a3", picked = setOf("a1", "a3")))
+    }
+
+    // @feature:tasks.multiselect
+    @Test
+    fun aSelectedSubtaskDroppedOnCompletedGoesAlone() {
+        assertTrue(ontoCompleted("a2", picked = setOf("a1", "a2")))
+    }
+
+    /** Drags [id] onto the offered Completed; whether it went alone. */
+    private fun ontoCompleted(id: String, picked: Set<String>): Boolean {
+        // (One section, so Completed is in sight and the finger stays off the edge that scrolls the list.)
+        shown = sampleList.copy(parts = sampleList.parts.filter { it.key == "sec:s1" })
+        val ui = Chrome()
+        val done = mutableListOf<Triple<String, String, Boolean>>()
+        ui.listDrop.onQuick = { task, key -> done += Triple(task, key, ui.listDrop.alone) }
+        show(ui, selection = RowSelection(picked = picked))
+        rule.waitForIdle()
+        rule.onNodeWithTag("complete-drop").assertDoesNotExist()
+        val from = place("task-$id")
+        rule.onNodeWithTag("task-$id").performTouchInput {
+            down(Offset(centerX, 20f))
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 50)
+            moveBy(Offset(0f, 30f))
+        }
+        rule.waitForIdle()
+        val box = rule.onNodeWithTag("complete-drop").getUnclippedBoundsInRoot()
+        val by = with(rule.density) { ((box.top + box.bottom) / 2 - from.dp).toPx() } - 50f
+        rule.onNodeWithTag("task-$id").performTouchInput { moveBy(Offset(0f, by)) }
+        rule.waitForIdle()
+        rule.onNodeWithTag("task-$id").performTouchInput { up() }
+        rule.waitForIdle()
+        assertTrue("no move: $drops", drops.isEmpty())
+        val (task, key, alone) = done.single()
+        assertEquals(id to "done", task to key)
+        return alone
     }
 }
