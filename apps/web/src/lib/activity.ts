@@ -11,6 +11,7 @@ import {
   type View,
 } from '@ensydo/kernel';
 import { m } from './i18n';
+import { inParts } from './in-parts';
 import { plainTitle } from './links';
 import { queueOwn } from './own-edits';
 import { displayName } from './people';
@@ -108,15 +109,17 @@ export async function drain(
     write(sinceKey(me), first);
   }
   if (!queue.length) return [];
-  const ready = queue.filter((q) => inView(view, q.r));
-  queue = queue.filter((q) => !ready.includes(q) && now - q.since < WAIT_MS);
+  const ready: Received[] = [];
+  queue = queue.filter((q) => {
+    if (!inView(view, q.r)) return now - q.since < WAIT_MS;
+    ready.push(q.r);
+    return false;
+  });
   if (!ready.length) return [];
-  const events = activityFrom(
-    ready.map((q) => q.r),
-    view,
-    me,
-    activityPrefs(settings),
-    Math.max(first, now - DAY_MS),
+  const prefs = activityPrefs(settings);
+  const since = Math.max(first, now - DAY_MS);
+  const events = (
+    await inParts(ready, (part) => activityFrom(part, view, me, prefs, since))
   ).filter((e) => !isSeen(e, view.seen));
   if (!events.length) return [];
   const fresh = await unseen(me, events);
