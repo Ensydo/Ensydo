@@ -1,6 +1,6 @@
-import type { ItemFields, LocalRecord } from '@ensydo/kernel';
+import { reminderTimeline, type ItemFields, type LocalRecord } from '@ensydo/kernel';
 import { describe, expect, it } from 'vitest';
-import { sameReminderTimes } from './reminder-records';
+import { sameReminderTimes, withReminders } from './reminder-records';
 
 const task = (id: string, fields: Partial<ItemFields> = {}, spaceId = 'list') =>
   ({
@@ -45,5 +45,26 @@ describe('sameReminderTimes', () => {
         payload: { type: 'reminderSeen', fields: { at } },
       }) as unknown as LocalRecord;
     expect(sameReminderTimes([seen('1')], [seen('1')])).toBe(false);
+  });
+});
+
+describe('withReminders', () => {
+  it('leaves out dated tasks without a reminder, and no reminder of the timeline (kqIAHkga)', () => {
+    const start = { date: '2026-12-01', time: '09:00' };
+    const records = [
+      task('plain'),
+      task('emptied', { start, reminders: [], deadlineReminders: [], snoozedUntil: null }),
+      task('starts', { start, reminders: [0] }),
+      task('due', { start: null, deadline: start, deadlineReminders: [0] }),
+      task('snoozed', { snoozedUntil: '2026-12-01T12:00:00Z' }),
+      { id: 's', spaceId: 'me', payload: { type: 'reminderSeen', fields: {} } },
+      { id: 'unread', spaceId: 'list', payload: null },
+    ] as unknown as LocalRecord[];
+    const kept = withReminders(records);
+    expect(kept.map((r) => r.id)).toEqual(['starts', 'due', 'snoozed', 's', 'unread']);
+    const now = Date.parse('2026-12-01T10:00:00Z');
+    const rows = (r: LocalRecord[]) => reminderTimeline(r, now - 2e8, now + 2e8, now);
+    expect(new Set(rows(kept).map((e) => e.id))).toEqual(new Set(['starts', 'due', 'snoozed']));
+    expect(rows(kept)).toEqual(rows(records));
   });
 });
