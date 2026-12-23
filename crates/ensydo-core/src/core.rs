@@ -12,7 +12,7 @@ use crate::features::sync::{self, Secrets};
 #[cfg(feature = "screens")]
 use crate::features::{
     access, add, batch, calendar, checklist, comments, groups, history, lists, reminder, routine,
-    settings, updates, usage, when,
+    settings, tips, updates, usage, when,
 };
 use crate::features::{account, complete, files, list, records, sharing};
 #[cfg(feature = "screens")]
@@ -69,6 +69,10 @@ pub enum Event {
     /// keeps its own, `usage-stats.ts`).
     #[cfg(feature = "screens")]
     Usage(usage::Event),
+    /// [`tips`]: the one-time tips on the faster ways (`screens` feature: only its shells do; the
+    /// web keeps its own, `tips.svelte.ts`).
+    #[cfg(feature = "screens")]
+    Tips(tips::Event),
     /// [`history`]: delete for good from the Trash, restore or let go of a draft (`screens`
     /// feature: only its shells do).
     #[cfg(feature = "screens")]
@@ -160,6 +164,9 @@ pub struct Core {
     /// What this start knows of the usage statistics ([`usage`]).
     #[cfg(feature = "screens")]
     usage: usage::Usage,
+    /// What this start knows of the tips ([`tips`]).
+    #[cfg(feature = "screens")]
+    tips: tips::Tips,
     /// The running file transfers ([`files`]), for cancelling them.
     files: files::State,
 }
@@ -193,6 +200,8 @@ impl Core {
             checkins: routine::Checkins::default(),
             #[cfg(feature = "screens")]
             usage: usage::Usage::default(),
+            #[cfg(feature = "screens")]
+            tips: tips::Tips::default(),
             files: files::State::default(),
         }
     }
@@ -282,6 +291,8 @@ impl Core {
             Event::Usage(e) => {
                 usage::update(&self.usage, &self.screens, &mut self.sync, e, &mut fx);
             }
+            #[cfg(feature = "screens")]
+            Event::Tips(e) => tips::update(&self.tips, &mut self.sync, e, &mut fx),
             #[cfg(feature = "screens")]
             Event::History(e) => history::update(&mut self.sync, e, &mut fx),
             #[cfg(feature = "screens")]
