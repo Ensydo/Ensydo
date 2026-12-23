@@ -483,6 +483,52 @@ fn a_change_to_the_people_asks_again_and_keeps_the_rows_meanwhile() {
     assert!(m.pending.is_empty());
 }
 
+/// The spaces a pull stored, with `l1`'s people as `members` and `tag` say.
+fn pulled(s: &mut Shell, members: u32, tag: &str) {
+    let spaces = json!([{ "id": "l1", "kind": "list", "role": "owner",
+                          "members": members, "membersTag": tag }]);
+    s.meta.insert("spaces".into(), spaces.to_string());
+}
+
+// @feature:share.live
+#[test]
+fn a_pull_that_says_the_people_changed_asks_again_and_one_that_does_not_asks_nothing() {
+    let mut s = Shell::started();
+    s.members = (200, alice_owns());
+    pulled(&mut s, 4, "a");
+    s.show();
+    assert_eq!(s.asked, 1);
+    // Syncs that bring no change to who's in it (the server's "sync" for a task): not asked.
+    s.event(Event::Sync(SyncEvent::Sync { now: T0 }));
+    s.event(Event::Sync(SyncEvent::Sync { now: T0 }));
+    assert_eq!(s.asked, 1, "{:?}", s.calls);
+    // Someone accepted on another device: the pull's `membersTag` moved, the people are asked
+    // again, and the new member shows without the screen being shown again.
+    let mut people = alice_owns();
+    people["members"].as_array_mut().unwrap().push(person(
+        "u5",
+        Some("fay@example.com"),
+        Some("editor"),
+    ));
+    s.members = (200, people);
+    pulled(&mut s, 5, "b");
+    s.told.clear();
+    s.event(Event::Sync(SyncEvent::Sync { now: T0 }));
+    assert_eq!(s.asked, 2);
+    assert!(s.told.iter().flatten().any(|k| *k == key()), "{:?}", s.told);
+    let m = s.screen();
+    assert_eq!(m.fetch, Fetch::Ready);
+    assert!(m.people.iter().any(|p| p.name == "fay"), "{:?}", m.people);
+    // Removed meanwhile on another device: asked again, by the count alone on a server without
+    // the tag.
+    s.meta.insert(
+        "spaces".into(),
+        json!([{ "id": "l1", "kind": "list", "role": "owner", "members": 4 }]).to_string(),
+    );
+    s.event(Event::Sync(SyncEvent::Sync { now: T0 }));
+    assert_eq!(s.asked, 3);
+}
+
 #[test]
 fn offline_it_fails_once_and_asks_again_when_shown_again() {
     let mut s = Shell::started();

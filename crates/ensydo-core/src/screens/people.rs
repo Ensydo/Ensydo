@@ -154,6 +154,23 @@ pub(super) fn wanted_people(
     out
 }
 
+/// The lists whose people are kept and whose spaces in `spaces` (a pull's, newer than
+/// [`Screens::spaces`]) say their people changed: who's in them (`members`, `membersTag`), or
+/// the list is new or gone. Their slots are asked again by [`people`], as the web's
+/// `membersFresh` decides after a sync; a slot whose ask is on its way asks once more after it.
+pub(super) fn people_moved(s: &mut Screens, spaces: &[ensydo_types::protocol::SpaceInfo]) {
+    let of = |all: &[ensydo_types::protocol::SpaceInfo], id: &str| {
+        all.iter()
+            .find(|x| x.id == id)
+            .map(|x| (x.members, x.members_tag.clone()))
+    };
+    for (list, slot) in &mut s.people {
+        if of(&s.spaces, list) != of(spaces, list) {
+            slot.stale = true;
+        }
+    }
+}
+
 /// A JSON string, if it is one.
 pub(super) fn text(v: Option<&serde_json::Value>) -> Option<&str> {
     v.and_then(serde_json::Value::as_str)
