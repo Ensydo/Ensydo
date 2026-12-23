@@ -5,10 +5,12 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.nav.Route
+import com.ensydo.nativeapp.screens.list.MemFolds
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import org.json.JSONObject
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.concurrent.CopyOnWriteArraySet
@@ -52,5 +54,26 @@ class UpcomingScheduleComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("event-2026-12-15/home/l").performClick()
         await { count("event-details") == 1 }
         assertTrue(Route.Calendar.eventKeyOf("home/l") in screens.watching)
+    }
+
+    /** The Schedule's heading folds its days away, kept on the device as the web's `schedule:upcoming`. */
+    // @feature:calendars.events-in-today
+    @Test
+    fun the_schedules_heading_folds_its_days_and_the_device_keeps_it() {
+        val store = MemFolds()
+        val vm = UpcomingViewModel(Fake(), store = store)
+        rule.setContent { EnsydoTheme { UpcomingScreen(vm, Chrome(), {}, { _, _ -> }) } }
+        await { count("schedule-day-2026-12-15") == 1 }
+        rule.onNodeWithTag("section-schedule").performClick()
+        await { count("schedule-day-2026-12-15") == 0 }
+        // The heading stays, to unfold it again.
+        assertEquals(1, count("section-schedule"))
+        await { "schedule:upcoming" in store.keys }
+        // Another time (a new page): it opens folded.
+        val again = UpcomingViewModel(Fake(), store = store)
+        await { again.scheduleFold.folded.value }
+        rule.runOnIdle { vm.scheduleFold.toggle() }
+        await { count("schedule-day-2026-12-15") == 1 }
+        await { "schedule:upcoming" !in store.keys }
     }
 }

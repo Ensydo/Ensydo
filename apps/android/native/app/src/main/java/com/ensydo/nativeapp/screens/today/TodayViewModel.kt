@@ -8,6 +8,7 @@ import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.tickAtDayEnd
 import com.ensydo.nativeapp.screens.calendar.CalendarEventModel
 import com.ensydo.nativeapp.screens.calendar.EventHold
+import com.ensydo.nativeapp.screens.list.KeptFold
 import com.ensydo.nativeapp.screens.list.ListStore
 import com.ensydo.nativeapp.screens.list.ViewConfig
 import com.ensydo.nativeapp.screens.smart.KeptLook
@@ -91,6 +92,10 @@ class TodayViewModel(
     // @feature:views.page-filter
     fun setQuery(query: String) = screen.setQuery(query)
 
+    /** The Schedule's block folded: `schedule:today` in the same folded keys (the web's `ScheduleBlock`). */
+    // @feature:calendars.events-in-today
+    val scheduleFold = KeptFold(store, SCHEDULE_FOLD, viewModelScope, this.io)
+
     private val _routinesFolded = MutableStateFlow(false)
 
     /** The routines' block is folded: `habits:today` in the folded keys the list pages keep too (`ListHabits.svelte`). */
@@ -144,5 +149,8 @@ class TodayViewModel(
     companion object {
         /** Today's routines' fold key (the web's `habits:today`). */
         const val ROUTINES_FOLD = "habits:today"
+
+        /** Today's Schedule's fold key (the web's `schedule:today`). */
+        const val SCHEDULE_FOLD = "schedule:today"
     }
 }
