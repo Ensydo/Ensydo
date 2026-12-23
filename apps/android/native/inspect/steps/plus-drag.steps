@@ -1,0 +1,91 @@
+# + dragged into the rows (tasks.add-drag-plus): between two tasks, a note, the edges, the Inbox and
+# Cancel targets, then Today and Upcoming, and the same with the new navigation's bar.
+tap nav-browse
+wait 900
+swipe 50%,70% 50%,15%
+wait 800
+tap "~Website relaunch"
+wait 1500
+record start list
+finger down new-task
+finger move "row:Pick the header picture@40%,5%" 900
+wait 700
+finger up
+wait 1200
+type "Ask for three drafts"
+key ENTER
+wait 1800
+finger down new-task
+finger move "row:Pick the header picture@90%,95%" 900
+wait 700
+finger up
+wait 1200
+type "Colours that worked"
+key ENTER
+wait 1800
+record stop
+shot list-added
+finger down new-task
+finger move "row:Pick the header picture@40%,95%" 900
+wait 500
+shot held-task
+finger move "row:Pick the header picture@90%,95%" 500
+wait 400
+shot held-note
+finger move add-drop-inbox 700
+wait 400
+shot held-inbox
+finger move add-drop-cancel 700
+wait 400
+shot held-cancel
+finger up
+wait 900
+shot cancelled
+record start edges
+finger down new-task
+finger move 40%,84% 900
+wait 2500
+finger move 40%,50% 500
+wait 700
+finger move 40%,16% 700
+wait 2000
+finger move 40%,50% 500
+finger move add-drop-inbox 700
+wait 400
+finger up
+wait 1200
+type "From the Inbox target"
+key ENTER
+wait 1500
+record stop
+tap nav-browse
+wait 900
+tap ~Today
+wait 1500
+record start today
+finger down new-task
+finger move "row:Call the dentist@40%,95%" 900
+wait 700
+finger up
+wait 1500
+type "Bring the X-rays"
+wait 600
+key ENTER
+wait 1800
+record stop
+shot today-added
+tap nav-browse
+wait 900
+tap ~Upcoming
+wait 1500
+finger down new-task
+finger move "row:Book the train to Hamburg@40%,95%" 900
+wait 500
+shot upcoming-held
+finger up
+wait 1500
+shot upcoming-card
+type "Print the tickets"
+key ENTER
+wait 1800
+shot upcoming-added
