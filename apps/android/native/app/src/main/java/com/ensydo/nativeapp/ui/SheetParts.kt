@@ -83,7 +83,10 @@ internal fun SheetField(
     leading: List<String>? = null,
     /** On the page itself, with an outline instead of the grey (a search, as the web's); on a grey page an item's surface. */
     outlined: Boolean = false,
-    /** A button at its end (a search's clear). */
+    /**
+     * A button at its end (a search's clear), [ControlsTouch.control] wide. Laid over the field, not in it:
+     * a button that goes away inside a text field takes the field's focus and the keyboard with it.
+     */
     trailing: (@Composable () -> Unit)? = null,
     /** Off: shown, not typed in (what it's for isn't here yet). */
     enabled: Boolean = true,
@@ -95,7 +98,6 @@ internal fun SheetField(
     val c = LocalColors.current
     // A password shows what's typed on request (the web's PasswordInput): a typo can be seen.
     var shown by rememberSaveable { mutableStateOf(false) }
-    val end = trailing ?: if (secret) ({ ShowSecret(shown, tag) { shown = !shown } }) else null
     Box(modifier.padding(horizontal = inset, vertical = 5.dp)) {
         BasicTextField(
             value = value,
@@ -127,7 +129,7 @@ internal fun SheetField(
                             .then(
                                 RoundedCornerShape(EnsydoTokens.radius.control).let { if (outlined && c.onGrey) Modifier.background(c.item, it) else if (outlined) Modifier.border(1.dp, c.outline, it) else Modifier.background(c.fillQuiet, it) },
                             )
-                            .padding(start = 12.dp, end = if (end == null) 12.dp else 0.dp),
+                            .padding(start = 12.dp, end = if (trailing != null) ControlsTouch.control else if (secret) 0.dp else 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         if (leading != null) Ico(leading, c.mutedForeground, 16.dp, modifier = Modifier.padding(end = 10.dp))
@@ -143,11 +145,12 @@ internal fun SheetField(
                                 Txt(description, style, Color.Transparent, maxLines = 1)
                             }
                         }
-                        end?.invoke()
+                        if (secret) ShowSecret(shown, tag) { shown = !shown }
                     }
                 }
             },
         )
+        if (trailing != null) Box(Modifier.align(Alignment.CenterEnd)) { trailing() }
     }
 }
 
