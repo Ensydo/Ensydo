@@ -44,31 +44,38 @@ const embedKernel: Plugin = {
   },
 };
 
-// Written beside the bundle and renamed at the end, so dist/ensydo.mjs is never half-written.
-const outfile = new URL('dist/ensydo.mjs', root);
-const tmpfile = fileURLToPath(new URL(`dist/.ensydo.mjs.${process.pid}.tmp`, root));
-mkdirSync(new URL('dist/', root), { recursive: true });
-await build({
-  entryPoints: [fileURLToPath(new URL('src/main.ts', root))],
-  bundle: true,
-  platform: 'node',
-  format: 'esm',
-  target: 'node24',
-  outfile: tmpfile,
-  banner: { js: '#!/usr/bin/env node' },
-  plugins: [embedKernel],
-  logLevel: 'warning',
-});
-// The kernel goes after the code, in a comment: what every command parses is a comment's worth of
-// scanning, not 400 KB of glue and a 2 MB string. Its glue and WASM brotli-compressed, as base64
-// (no `*/` in it); kernel-embedded.ts reads them back from this file. `--quick` (the tests' build):
-// quality 4, ~1 s instead of ~20 for brotli's best, which only the release's file needs.
-{
-  const quality = process.argv.includes('--quick') ? 4 : 11;
+/**
+ * Bundles `entry` as dist/<name>.mjs, written beside it and renamed at the end, so it's never
+ * half-written.
+ */
+async function bundle(entry: string, name: string, quality: number) {
+  const outfile = new URL(`dist/${name}.mjs`, root);
+  const tmpfile = fileURLToPath(new URL(`dist/.${name}.mjs.${process.pid}.tmp`, root));
+  mkdirSync(new URL('dist/', root), { recursive: true });
+  await build({
+    entryPoints: [fileURLToPath(new URL(entry, root))],
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    target: 'node24',
+    outfile: tmpfile,
+    banner: { js: '#!/usr/bin/env node' },
+    plugins: [embedKernel],
+    logLevel: 'warning',
+  });
+  // The kernel goes after the code, in a comment: what every command parses is a comment's worth of
+  // scanning, not 400 KB of glue and a 2 MB string. Its glue and WASM brotli-compressed, as base64
+  // (no `*/` in it); kernel-embedded.ts reads them back from this file.
   appendFileSync(
     tmpfile,
     `\n/*${KERNEL_MARK}${packKernel(readFileSync(glueFile), readFileSync(wasmFile), quality)}*/\n`,
   );
+  renameSync(tmpfile, outfile);
+  console.log(`built dist/${name}.mjs (on the Rust kernel)`);
 }
-renameSync(tmpfile, outfile);
-console.log('built dist/ensydo.mjs (on the Rust kernel)');
+
+// `--quick` (the tests' build): quality 4, ~1 s instead of ~20 for brotli's best, which only the
+// release's file needs. `--seed`: dev/seed.ts too, for the native app's inspection, whose machine
+// has Node but no packages.
+await bundle('src/main.ts', 'ensydo', process.argv.includes('--quick') ? 4 : 11);
+if (process.argv.includes('--seed')) await bundle('dev/seed.ts', 'seed', 4);

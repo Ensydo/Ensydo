@@ -7,14 +7,23 @@
  *
  * `home` (default: a temp dir) keeps the session and local database, like ~/.config/ensydo.
  * SECTIONS=n: the tasks go round the list's n sections; BOARD=1: the list is shown as a board.
- * LISTS=n: the tasks go round n lists, so the sidebar is as full as a real one.
+ * LISTS=n: the tasks go round n lists, so the sidebar is as full as a real one; AREAS=n: the
+ * lists go round n areas. FIRST=0.5: this share of the tasks in the first list, a long one.
+ * SESSION=1: `home` is logged in already (the CLI's own home, inspect/seed.sh): no sign-up.
  * DONE=0.95 DONE_DAYS=400: share of completed tasks (default a third) and over how many days back
  * they were completed (default 90), for an account full of old ones (cold, not read at start).
  */
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { createItem, createList, createSection, orderBetween, updateList } from '@ensydo/kernel';
+import {
+  createArea,
+  createItem,
+  createList,
+  createSection,
+  orderBetween,
+  updateList,
+} from '@ensydo/kernel';
 import { login, withEngine, type CliEnv } from '../src/session';
 
 const [server, email, countArg, homeArg] = process.argv.slice(2);
@@ -79,8 +88,10 @@ const sentence = () => {
 };
 
 const t0 = performance.now();
-await login(env, 'signup', server, email);
-console.log(`signed up in ${Math.round(performance.now() - t0)} ms (home ${home})`);
+if (!process.env.SESSION) {
+  await login(env, 'signup', server, email);
+  console.log(`signed up in ${Math.round(performance.now() - t0)} ms (home ${home})`);
+}
 
 await withEngine(env, async ({ engine }) => {
   const list = await createList(engine, { name: `Load ${count}`, order: orderBetween(null, null) });
@@ -95,6 +106,15 @@ await withEngine(env, async ({ engine }) => {
       }),
     );
   }
+  let areaOrder: string | null = null;
+  const areas: string[] = [];
+  for (let i = 0; i < Number(process.env.AREAS ?? 0); i++) {
+    areaOrder = orderBetween(areaOrder, null);
+    areas.push(await createArea(engine, { name: `Area ${i + 1}`, order: areaOrder }));
+  }
+  if (areas.length)
+    for (const [i, id] of all.entries())
+      await updateList(engine, id, { parent: areas[i % areas.length]! });
   if (process.env.BOARD) await updateList(engine, list, { layout: 'board' });
   const sections: string[] = [];
   let sectionOrder: string | null = null;
@@ -107,6 +127,7 @@ await withEngine(env, async ({ engine }) => {
   const t1 = performance.now();
   let order: string | null = null;
   const today = new Date();
+  const first = Number(process.env.FIRST ?? 0);
   for (let i = 0; i < count; i++) {
     order = orderBetween(order, null);
     const r = rand();
@@ -119,7 +140,9 @@ await withEngine(env, async ({ engine }) => {
             time: r < 0.08 ? '09:30' : null,
           }
         : null;
-    await createItem(engine, all[i % all.length]!, {
+    // Every 1/FIRST-th task in the first list, the rest round the others.
+    const inFirst = Math.floor((i + 1) * first) > Math.floor(i * first);
+    await createItem(engine, inFirst ? list : all[i % all.length]!, {
       title: sentence(),
       order,
       section: sections.length ? sections[i % sections.length]! : null,

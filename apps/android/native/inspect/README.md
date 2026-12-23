@@ -46,6 +46,7 @@ together: a target with a space needs them. The list is checked before the emula
 | Step                                                 | What it does                                                                |
 | ---------------------------------------------------- | --------------------------------------------------------------------------- |
 | `tap <where> [times]`, `hold <where> [ms]`           | a tap (or several, quickly), a long press                                   |
+| `aim <where>`                                        | finds it without touching: then `tap +0%,+0%` taps it at once               |
 | `swipe <from> <to> [ms]`                             | a flick (250 ms)                                                            |
 | `finger down <where>`                                | puts a finger down and leaves it there: `shot` and `wait` work meanwhile    |
 | `finger move <where> [ms]`, `finger up`              | moves it slowly (400 ms), lifts it                                          |
@@ -58,6 +59,9 @@ together: a target with a space needs them. The list is checked before the emula
 | `record start <name>`, `record stop`                 | a video, 3 minutes at most                                                  |
 | `theme light\|dark`, `font <scale>`, `language <xx>` | changes them while the app runs                                             |
 | `app start\|stop\|home`                              | opens it, kills it (the next start is cold), goes to the home screen        |
+| `app compile`                                        | compiles its baseline profile's code, as after a night on a phone           |
+| `frames start <name>`, `frames stop`                 | what this stretch costs the app's threads (see "Smoothness")                |
+| `profile start <name>`, `profile stop`               | which functions its busiest threads run meanwhile                           |
 | `other <CLI command>`                                | the account's other device: `other add "Käse" --list Groceries` (see below) |
 
 `<where>` is a testTag, a text or a content description in full (`nav-browse`), a part of one
@@ -76,6 +80,28 @@ Animations take their real time: `wait` for one to end before you `shot`.
 four lists (sections, a list long enough to scroll, an empty one, German names), a task with notes,
 subtasks and a comment. No routines or calendar events yet. Add what a screen needs there, and a
 script worth keeping to `steps/`.
+
+`--tasks 20000` adds that many (`apps/cli/dev/seed.ts`): half in one long list, "Load 20000", the
+rest in 39 more, in 12 areas; a quarter have a date around today.
+
+## Smoothness
+
+```sh
+apps/android/native/inspect/run --script smooth --tasks 20000
+```
+
+`frames.txt` has a line for each `frames start <name>` … `frames stop`: how long the **main thread** took
+for each frame (input to handing it over: composing, layout, recording), and the processor time of the
+busiest threads, the work between frames too. The drawing itself isn't in it: the emulator does it on
+the processor. The runner is slower or faster than a phone and differs from run to run, so read which
+stretch costs most and how it grows with the tasks, and compare a change with its own run before.
+
+- `app compile` first: a fresh install runs uncompiled, which costs several times as much.
+- `aim` at a target before `frames start`, then `tap +0%,+0%`: finding it reads the UI tree, which the
+  app's main thread pays for. No `shot` in between either.
+- `profile` slows the app: measure `frames` without it, then profile the same stretch again. The
+  APK's own classes have R8's short names there; `mapping.txt` beside the APK in the run's artifact
+  `ensydo-native-apk` has the real ones (`names.py`).
 
 ## Cold starts
 

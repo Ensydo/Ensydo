@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
@@ -35,6 +35,8 @@ describe('the inspection steps', () => {
     'fill card-title "Milk & eggs"',
     'type "$(id)"',
     'other login',
+    'frames start',
+    'profile stop now',
     "tap ~Don't",
     'fly',
   ])('refuses %s', (step) => {
@@ -76,5 +78,50 @@ describe('where a step points', () => {
     ['+10%,-5%', '60 40'],
   ])('%s is at "%s"', (where, place) => {
     expect(at(where)).toBe(place);
+  });
+});
+
+describe('what a stretch cost', () => {
+  const text = (name: string, content: string) => {
+    const path = join(dir, name);
+    writeFileSync(path, content);
+    return path;
+  };
+
+  it('is each frame of every window on the main thread, and the busiest threads', () => {
+    const window = (...rows: string[]) => [
+      '---PROFILEDATA---',
+      'Flags,HandleInputStart,SyncQueued,',
+      ...rows,
+      '---PROFILEDATA---',
+    ];
+    const stats = text(
+      'stats',
+      [
+        'Window: a',
+        ...window('0,1000000,5000000,', '0,1000000,21000000,'),
+        ...window('1,0,3000000,', '0,2000000,4000000,'),
+      ].join('\n'),
+    );
+    const before = text('before', '7 1000000 ydo.nativeapp\n8 0 ensydo-core\n');
+    const after = text('after', '7 9000000 ydo.nativeapp\n8 12000000 ensydo-core\n9 0 idle\n');
+    expect(python('frames.py', 'today', stats, before, after).stdout).toBe(
+      'today: 3 frames, main thread p50 4.0 p90 20.0 max 20.0 ms, 1 over 16.7; processor: ensydo-core 12 ms, ydo.nativeapp 8 ms\n',
+    );
+  });
+
+  it("has the source's names in its profile", () => {
+    const mapping = text(
+      'mapping',
+      '# compiler: R8\ncom.ensydo.ui.TaskRowKt -> a.b:\n    int size -> a\n    1:3:void Row(int,java.lang.String):12:14 -> a\n    4:4:void Check():20 -> c\n',
+    );
+    const profile = text(
+      'profile',
+      '12.0%  3.0%  a.b.a\n 4.0%  4.0%  a.b.c\n 1.0%  1.0%  libc.so[+12]\n',
+    );
+    python('names.py', mapping, profile);
+    expect(readFileSync(profile, 'utf8')).toBe(
+      '12.0%  3.0%  com.ensydo.ui.TaskRowKt.Row\n 4.0%  4.0%  com.ensydo.ui.TaskRowKt.Check\n 1.0%  1.0%  libc.so[+12]\n',
+    );
   });
 });

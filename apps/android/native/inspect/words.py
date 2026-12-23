@@ -25,6 +25,7 @@ CLI = r"add|edit|done|reopen|cancel|rm|comment|list|area|section"
 # Each verb's forms: a pattern per word; one in a list may be left out, `...` takes any more words.
 VERBS = {
     "tap": [(WHERE, [r"[2-9]"])],
+    "aim": [(WHERE,)],
     "hold": [(WHERE, [MS])],
     "finger": [("down", WHERE), ("move", WHERE, [MS]), ("up",)],
     "swipe": [(WHERE, WHERE, [MS])],
@@ -38,10 +39,12 @@ VERBS = {
     "wait": [(MS,)],
     "shot": [(NAME,)],
     "record": [("start", NAME), ("stop",)],
+    "frames": [("start", NAME), ("stop",)],
+    "profile": [("start", NAME), ("stop",)],
     "theme": [(THEME,)],
     "font": [(FONT,)],
     "language": [(LANGUAGE,)],
-    "app": [(r"start|stop|home",)],
+    "app": [(r"start|stop|home|compile",)],
     "other": [(CLI, ...)],
 }
 
