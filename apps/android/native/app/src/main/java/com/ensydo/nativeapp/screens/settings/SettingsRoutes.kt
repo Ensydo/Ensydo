@@ -127,6 +127,8 @@ fun RouteScope.settingsRoutes() {
             templates = {
                 TemplateSettings(viewModel { TemplatesViewModel(vm.screens) }, vm.templateActions)
             },
+            // @feature:settings.profile
+            profileHint = signedIn?.email?.substringBefore('@'),
             // @feature:account.safety-code
             safetyCode = signedIn?.let { { SafetyCodeSection(state.accountSettings.safetyCode, vm::safetyCodeOpened) } },
             // @feature:backup.export-json

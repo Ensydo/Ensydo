@@ -6,6 +6,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
@@ -18,6 +19,7 @@ import com.ensydo.nativeapp.core.BrowseModel
 import com.ensydo.nativeapp.core.BrowsePlace
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.notes.inSight
 import com.ensydo.nativeapp.screens.settings.ProfileName
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
@@ -318,6 +320,13 @@ class InvitationsComposeTest : NotesComposeTest() {
     fun settings_profile_waits_for_the_profile() {
         rule.setContent { EnsydoTheme { ProfileName(null, { error("saved") }) } }
         rule.onNodeWithTag("profile-name").assertIsNotEnabled()
+    }
+
+    // @feature:settings.profile
+    @Test
+    fun settings_profile_suggests_the_emails_name() {
+        rule.setContent { EnsydoTheme { ProfileName("", {}, hint = "alice") } }
+        rule.onNode(hasText("alice") and inSight, useUnmergedTree = true).assertExists()
     }
 
     // @feature:account.profile
