@@ -692,6 +692,11 @@ html[data-density='roomy'] {
   body {
     @apply bg-background text-foreground;
   }
+  /* While a task is dragged the body has the grabbing cursor (lib/dnd.ts CalmDrag), which shows
+     because it holds the pointer. Nothing in it inherits that: the whole page would restyle. */
+  :where(body > *) {
+    cursor: auto;
+  }
   /* Touch screens: no link or image preview on a long press (iOS); it's ours (lib/context-menu.ts). */
   /* (By <html data-pointer>, not a media query: see the variants at the top.) */
   :where([data-pointer='touch']) body {
