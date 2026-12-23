@@ -63,7 +63,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [update, update2, update3, second]
+        part: [update, second]
+        api: ['35', '36']
     if: ${{ !cancelled() && (needs.apk.result == 'success' || inputs.apks != '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 55
@@ -97,6 +98,7 @@ jobs:
       - name: Backup folder
         timeout-minutes: 40
         env:
+          API: ${{ matrix.api }}
           PART: ${{ matrix.part == 'second2' && 'second' || matrix.part }}
           SMOKE_CLI: node apps/cli/dist/ensydo.mjs
           SMOKE_HOST_SERVER: http://127.0.0.1:8080
@@ -105,7 +107,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ always() }}
         with:
-          name: native-inspect-${{ matrix.part }}
+          name: native-inspect-${{ matrix.part }}-${{ matrix.api }}
           path: |
             ${{ runner.temp }}/inspect
             !${{ runner.temp }}/inspect/cli-home

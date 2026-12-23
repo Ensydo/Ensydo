@@ -80,6 +80,12 @@ async function open(): Promise<Page> {
       await sleep(2000);
       sh(`monkey -p ${PKG} -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1`);
       await sleep(12_000);
+      // Android 35's web view is older than the new version wants: 'open it anyway' on its page, for this start.
+      if (process.env.API === '35' && version() === 'new') {
+        shot(`anyway-${Date.now() % 1e6}`);
+        sh('input tap 843 1361');
+        await sleep(8000);
+      }
       [device] = await within(20_000, 'devices', _android.devices());
       const view = await within(40_000, 'web view', device!.webView({ pkg: PKG }, { timeout: 35_000 }));
       const page = await within(30_000, 'page', view.page());

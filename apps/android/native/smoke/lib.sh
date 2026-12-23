@@ -12,7 +12,7 @@ read -ra cli <<< "${SMOKE_CLI:?set SMOKE_CLI}"
 host_server=${SMOKE_HOST_SERVER:?set SMOKE_HOST_SERVER}
 app_server=${SMOKE_APP_SERVER:?set SMOKE_APP_SERVER}
 SDK=${ANDROID_HOME:-$ANDROID_SDK_ROOT}
-IMAGE="system-images;android-35;google_apis;x86_64"
+IMAGE="system-images;android-${API:-35};google_apis;x86_64"
 PKG=com.ensydo.nativeapp
 export PATH="$SDK/cmdline-tools/latest/bin:$SDK/platform-tools:$SDK/emulator:$PATH"
 
