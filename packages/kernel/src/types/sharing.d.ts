@@ -109,6 +109,19 @@ declare const ShareMessageSchema: v.ObjectSchema<
       >,
       undefined
     >;
+    /** (noykaVGa) An invitation: whom the owner is handing the list to, if anyone */
+    readonly next: v.OptionalSchema<
+      v.ObjectSchema<
+        {
+          readonly id: v.StringSchema<undefined>;
+          readonly publicKey: v.SchemaWithPipe<
+            readonly [v.StringSchema<undefined>, v.MaxLengthAction<string, 64, undefined>]
+          >;
+        },
+        undefined
+      >,
+      undefined
+    >;
   },
   undefined
 >;
@@ -176,7 +189,7 @@ export declare function sealSpaceKey(
   engine: SyncEngine,
   spaceId: string,
   recipient: UserInfo,
-  extra?: Pick<ShareMessage, 'name' | 'parent' | 'owner' | 'holds' | 'routine'>,
+  extra?: Pick<ShareMessage, 'name' | 'parent' | 'owner' | 'next' | 'holds' | 'routine'>,
 ): Promise<string>;
 /**
  * Opens a list key someone sent; throws WrongSenderError if it isn't from their key, BadShareError

@@ -609,6 +609,10 @@ export const OwnerFieldsSchema = v.object({
    */
   prior: v.optional(v.nullable(v.string())),
   /**
+   * Who hands it to `next`, when that isn't `user` (invited back during a handover, noykaVGa): their new key versions count too, while the list names them
+   */
+  giver: v.optional(v.nullable(v.string())),
+  /**
    * The newest key version the owner themselves sent or named: an older handover doesn't count (9RlP1tPL)
    */
   seen: v.optional(v.number()),

@@ -207,7 +207,8 @@ pub(super) async fn members(
     let rows = db
         .query(
             "select u.id, u.email_enc as email, k.public_key, k.kem_public_key,
-               u.owner_id as agent_of, sh.from_user as invited_by, sh.role
+               u.owner_id as agent_of, sh.from_user as invited_by, sh.role, sh.group_id,
+               sh.group_invite_id is not null as bundled
              from space_shares sh
              join users u on u.id = sh.to_user join user_keys k on k.user_id = u.id
              where sh.space_id = $1 and sh.kind in ('invite', 'profile') order by sh.created_at",
@@ -237,6 +238,13 @@ pub(super) async fn members(
         );
         if role.as_deref() == Some("viewer") {
             u.insert("role".into(), json!("viewer"));
+        }
+        // Because of a group: whoever sends the invitation again says so again. Not one that came
+        // with the group's own: they aren't in the group yet, so it would be refused.
+        if r.try_get("bundled")? {
+            u.insert("bundled".into(), json!(true));
+        } else if let Some(group) = r.try_get::<_, Option<Uuid>>("group_id")? {
+            u.insert("groups".into(), json!([group.to_string()]));
         }
         invited.push(Value::Object(u));
     }

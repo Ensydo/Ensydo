@@ -409,7 +409,7 @@ fn wipe_keys(value: &mut Value) {
 /// `sealSpaceKey(engine, spaceId, recipient, extra)`: a list's keys sealed to a user (an
 /// invitation or a new key version): the newest one, and the older ones this device has as long
 /// as they fit in [`MAX_SHARE_SEALED`] (the oldest left out first). `extra`: the message's
-/// `name`, `parent`, `owner`, `holds` and `routine`, set after the keys as TS spreads them.
+/// `name`, `parent`, `owner`, `next`, `holds` and `routine`, set after the keys as TS spreads them.
 ///
 /// # Errors
 /// "No key for list …", [`SharingError::NoKemKey`], the engine's.
@@ -745,11 +745,13 @@ fn share_message(value: &Value) -> Check<ShareMessage> {
         let holds = array(v, 100, |h| string(h).map(str::to_owned))?;
         json.insert("holds".into(), json!(holds));
     }
-    if let Some(v) = optional("owner") {
-        let oo = object_of(v)?;
-        let id = string(required(oo, "id")?)?;
-        let public_key = string_max(required(oo, "publicKey")?, 64)?;
-        json.insert("owner".into(), json!({ "id": id, "publicKey": public_key }));
+    for who in ["owner", "next"] {
+        if let Some(v) = optional(who) {
+            let oo = object_of(v)?;
+            let id = string(required(oo, "id")?)?;
+            let public_key = string_max(required(oo, "publicKey")?, 64)?;
+            json.insert(who.into(), json!({ "id": id, "publicKey": public_key }));
+        }
     }
     Ok(ShareMessage {
         space_id,
