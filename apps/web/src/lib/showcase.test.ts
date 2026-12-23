@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { generateKey, MemoryStorage, SyncEngine, createList, type Transport } from '@ensydo/kernel';
 import { describe, expect, it } from 'vitest';
 import { addDays } from './dates';
@@ -198,5 +199,15 @@ describe('the showcase project', () => {
     expect(findShowcase(old, {}, made.project)).toEqual({ filter: made.filter });
     const edited = { ...view, lists: [{ ...top, description: 'Mine now' }] };
     expect(findShowcase(edited, {}, made.project)).toBeNull();
+  });
+});
+
+describe('the native apps’ tour copy', () => {
+  it('says what showcase-content.ts says (the core makes the tour there, crates/ensydo-core lists/tour.json)', () => {
+    const json = readFileSync(
+      new URL('../../../../crates/ensydo-core/src/features/lists/tour.json', import.meta.url),
+      'utf8',
+    );
+    expect(JSON.parse(json)).toEqual({ text: showcaseContent, touch: showcaseTouch });
   });
 });
