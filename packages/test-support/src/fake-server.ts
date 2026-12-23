@@ -176,7 +176,7 @@ export class FakeServer {
             res.conflicts.push(cur as ServerRecord);
             continue;
           }
-          const { base_seq: _, create_only: __, trashed, ...rest } = r;
+          const { base_seq: _, create_only: __, trashed, trashed_anew: ___, ...rest } = r;
           if (fixed) this.fixed.add(key);
           // As the server: a list's own record keeps its mark unless its owner sets it.
           const mark = !this.trashMarks
