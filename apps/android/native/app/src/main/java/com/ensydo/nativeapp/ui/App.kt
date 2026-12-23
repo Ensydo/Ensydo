@@ -514,7 +514,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         } else if (ready && !route.fullScreen) {
             val barTarget = when {
                 ui.searchLifted || ui.card != null || ui.sheet != null -> 0f
-                ui.listDragging -> 0.4f
+                ui.listDragging -> STEPPED_BACK
                 else -> 1f
             }
             val barAlpha by animateFloatAsState(

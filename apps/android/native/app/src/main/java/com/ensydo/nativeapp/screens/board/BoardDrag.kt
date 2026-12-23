@@ -45,6 +45,9 @@ class BoardDrag {
     val lists = HashMap<String, LazyListState>()
     val bounds = mutableStateMapOf<String, Rect>()
 
+    /** A finger scrolls a column's cards, or not any more. */
+    var onScrolls: (Boolean) -> Unit = {}
+
     /** The column's cards (as the core has them), by column key. */
     var columns: List<BoardColumn> = emptyList()
 

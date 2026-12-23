@@ -52,6 +52,7 @@ import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.ArrowLeftToLine
 import com.ensydo.nativeapp.ui.lucide.ArrowRightToLine
 import com.ensydo.nativeapp.ui.lucide.ChevronsLeftRight
+import com.ensydo.nativeapp.ui.steppedBack
 import com.ensydo.nativeapp.ui.tokens.Radii
 import kotlinx.coroutines.launch
 
@@ -73,11 +74,11 @@ internal fun columnIndex(board: BoardModel, column: Int): Int = column + if (boa
  * round button, there while the board is wider than the screen ([state] is its row of columns,
  * [BoardColumns]' `state`). A tap opens a stock Material 3 menu: the columns with their counts (a
  * tap brings one to the middle, where a swipe snaps it), then to the first and to the last column
- * (greyed when there's nowhere to go). With [ui], Browse slid left offers the same columns.
+ * (greyed when there's nowhere to go). With [ui], Browse slid left offers the same columns; with [chrome], it steps back while a finger scrolls.
  */
 // @feature:views.jump-menu
 @Composable
-fun BoardJumpMenu(board: BoardModel, state: LazyListState, modifier: Modifier = Modifier, ui: Chrome? = null) {
+fun BoardJumpMenu(board: BoardModel, state: LazyListState, modifier: Modifier = Modifier, ui: Chrome? = null, chrome: Chrome? = ui) {
     val shows by remember(state) { derivedStateOf { state.canScrollBackward || state.canScrollForward } }
     var open by remember { mutableStateOf(false) }
     val c = LocalColors.current
@@ -121,7 +122,8 @@ fun BoardJumpMenu(board: BoardModel, state: LazyListState, modifier: Modifier = 
         null
     }
     Box(modifier) {
-        JumpButton({ seen.value }, stringResource(R.string.jump_menu), LucidePaths.ChevronsLeftRight) { open = !open }
+        val back = chrome?.let { steppedBack(it) }
+        JumpButton({ seen.value }, stringResource(R.string.jump_menu), LucidePaths.ChevronsLeftRight, { back?.value ?: 1f }) { open = !open }
         DropdownMenu(
             expanded = open,
             onDismissRequest = { open = false },
