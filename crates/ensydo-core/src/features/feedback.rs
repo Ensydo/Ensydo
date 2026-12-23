@@ -9,7 +9,7 @@
 //! server). The device keeps a random reply key ([`KEY`], the web's `ensydo:feedback-key`); the
 //! server keeps its hash only. Never task content, list names or keys: the device info is what
 //! "See what's sent" shows, and the errors the web adds are none here (the app keeps no log of
-//! them). No screenshot: the native app has no redaction for one.
+//! them), and a screenshot the person added, as they blacked it out.
 //!
 //! What was sent is kept on the device ([`threads`]) with the team's replies. A message goes
 //! through an outbox: one written offline waits there and goes at the next start or as the
@@ -80,6 +80,9 @@ pub enum Event {
         /// An address for replies, typed by someone without an account there.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         email: Option<String>,
+        /// A picture the person added, blacked out where they chose.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        screenshot: Option<Screenshot>,
     },
     /// An answer in one of the threads.
     Answer {
@@ -151,6 +154,22 @@ pub struct Device {
     pub device: Option<String>,
     /// The app's language and the system's, e.g. `de (de-DE)`.
     pub language: String,
+}
+
+/// A screenshot as it goes (`FeedbackScreenshotSchema`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Screenshot {
+    /// `image/png`, `image/jpeg` or `image/webp`.
+    #[serde(rename = "type")]
+    pub media_type: String,
+    /// The picture, base64; 2 MB at most.
+    pub data: String,
+}
+
+/// The meta key of message `id`'s screenshot while it waits: apart from the threads, which are
+/// read and written far more often than a picture of megabytes should be. Empty once it went.
+fn shot_key(id: &str) -> String {
+    format!("feedbackShot:{id}")
 }
 
 /// How a send ended.
@@ -358,14 +377,34 @@ fn iso(ms: i64) -> Result<String, String> {
 impl Flow {
     async fn run(&self, event: &Event) -> Result<(Outcome, Kept), String> {
         match event {
-            Event::Send { server, text, .. } => {
+            Event::Send {
+                server,
+                text,
+                screenshot,
+                ..
+            } => {
                 let key = self.key().await?;
                 let id = self.id();
                 let signed_in = signed_in_there(event);
                 let body = body(event, &id, &key, signed_in).ok_or_else(|| "empty".to_owned())?;
                 let at = iso(self.now)?;
                 let text = cut(text.trim(), TEXT_MAX);
-                let kept = self.change(|k| k.start(&id, &text, &at, body)).await?;
+                if let Some(shot) = screenshot {
+                    let value = serde_json::to_string(shot).map_err(|e| e.to_string())?;
+                    self.set_meta(&shot_key(&id), &value).await?;
+                }
+                let shot = screenshot.is_some();
+                let kept = self.change(|k| k.start(&id, &text, &at, body, shot)).await;
+                let kept = match kept {
+                    Ok(kept) => kept,
+                    // Not kept: nothing would ever send the picture, or clear it.
+                    Err(e) => {
+                        if shot {
+                            let _ = self.set_meta(&shot_key(&id), "").await;
+                        }
+                        return Err(e);
+                    }
+                };
                 self.api.tell(told(&kept));
                 // Kept by now: whatever fails from here on, it goes later by itself.
                 let Ok(kept) = self.send_all(server, signed_in).await else {
@@ -465,6 +504,18 @@ impl Flow {
         Ok(Kept::parse(value.map_err(|e| e.to_string())?.as_deref()))
     }
 
+    async fn set_meta(&self, key: &str, value: &str) -> Result<(), String> {
+        let set = self.engine.storage.set_meta(key, value).await;
+        set.map_err(|e| e.to_string())
+    }
+
+    /// The screenshot waiting with message `id`.
+    async fn shot(&self, id: &str) -> Result<Option<Value>, String> {
+        let value = self.engine.storage.get_meta(&shot_key(id)).await;
+        let value = value.map_err(|e| e.to_string())?;
+        Ok(value.and_then(|v| serde_json::from_str(&v).ok()))
+    }
+
     /// Changes what's kept, one change at a time; never held while a request is out.
     async fn change(&self, f: impl FnOnce(&mut Kept)) -> Result<Kept, String> {
         let _turn = self.turn().await;
@@ -473,11 +524,7 @@ impl Flow {
         f(&mut kept);
         if kept != before {
             let value = serde_json::to_string(&kept).map_err(|e| e.to_string())?;
-            self.engine
-                .storage
-                .set_meta(threads::KEY, &value)
-                .await
-                .map_err(|e| e.to_string())?;
+            self.set_meta(threads::KEY, &value).await?;
         }
         Ok(kept)
     }
@@ -492,21 +539,33 @@ impl Flow {
                 || "/feedback".to_owned(),
                 |t| format!("/feedback/threads/{t}"),
             );
+            let mut body = o.body.clone();
+            if o.screenshot
+                && let Some(shot) = self.shot(&o.id).await?
+                && let Some(fields) = body.as_object_mut()
+            {
+                fields.insert("screenshot".to_owned(), shot);
+            }
             let status = if signed_in {
                 self.api
-                    .fetch(Method::Post, &path, Some(&o.body))
+                    .fetch(Method::Post, &path, Some(&body))
                     .await
                     .ok()
                     .map(|(s, _)| s)
             } else {
-                self.api.post_anonymous(Some(server), &path, &o.body).await
+                self.api.post_anonymous(Some(server), &path, &body).await
             };
             let refused = match outcome(status) {
                 Outcome::Sent => false,
                 Outcome::Refused => true,
                 Outcome::Kept | Outcome::Later => break,
             };
-            let id = o.id.clone();
+            let (id, shot) = (o.id.clone(), o.screenshot);
+            if shot {
+                // Before its message goes from the outbox, which is all that still knows the picture.
+                // Best effort: the server has the message, so this can't make it unsent.
+                let _ = self.set_meta(&shot_key(&id), "").await;
+            }
             kept = self.change(|k| k.went(&id, refused)).await?;
             self.api.tell(told(&kept));
         }
