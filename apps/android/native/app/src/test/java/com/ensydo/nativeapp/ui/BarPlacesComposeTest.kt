@@ -31,7 +31,9 @@ import com.ensydo.nativeapp.screens.bar.ChoiceKind
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.annotation.Config
 
 /** The bar's four places (feature `views.phone-bar`): what's stored shows and opens; a pick swaps. */
 class BarPlacesComposeTest : NotesComposeTest() {
@@ -239,6 +241,32 @@ class BarPlacesComposeTest : NotesComposeTest() {
         rule.waitForIdle()
         assertEquals(null, ui.barCard)
         assertEquals("today", vm.state.value?.places?.getOrNull(1)?.value)
+    }
+
+    // The finger resting at the picker's bottom edge brings the rest of the places in (N9Q2ikU0).
+    // @feature:views.phone-bar-edge-scroll
+    @Test
+    @Config(qualifiers = "w412dp-h560dp-xxhdpi")
+    fun aFingerAtThePickersEdgeScrollsIt() {
+        val ui = Chrome()
+        val vm = BarViewModel(Core(), BarSlotsStore.Memory())
+        show(vm, ui)
+        await { vm.state.value != null }
+        val slot = rule.onNodeWithTag("nav-slot-1")
+        slot.performTouchInput { down(center) }
+        rule.mainClock.advanceTimeBy(500)
+        await { ui.barCard == BarCard.Places }
+        val at = slot.fetchSemanticsNode().boundsInRoot
+        val picker = rule.onNodeWithTag("place-picker").fetchSemanticsNode().boundsInRoot
+        slot.performTouchInput { moveTo(Offset(picker.center.x, picker.bottom - 60f) - at.topLeft) }
+        val first = ui.picks.lit
+        rule.mainClock.advanceTimeBy(4000)
+        rule.waitForIdle()
+        assertEquals("slot-pick:garden", ui.picks.lit)
+        assertTrue(first != ui.picks.lit)
+        slot.performTouchInput { up() }
+        rule.waitForIdle()
+        assertEquals(null, ui.picks.finger)
     }
 
     // A finger that only trembles while the picker opens leaves it open: its rows ride past the finger

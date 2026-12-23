@@ -177,6 +177,7 @@ fun BrowseCard(
                 .weight(1f)
                 .fillMaxWidth()
                 .nestedScroll(connection)
+                .edgeScroll(ui.picks, scroll)
                 .verticalScroll(scroll)
                 .padding(start = 10.dp, end = 10.dp, top = 8.dp)
                 .padding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom).asPaddingValues())
