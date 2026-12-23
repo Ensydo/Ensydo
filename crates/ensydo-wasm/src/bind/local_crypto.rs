@@ -122,6 +122,34 @@ impl LocalCrypto {
         record_out(&k.0.open_record(&row_in(row)?).map_err(local_error)?)
     }
 
+    /// `openRows`: [`Self::open_record`] of many, in one crossing to JS and one `JSON.parse`.
+    #[wasm_bindgen(js_name = "openRows")]
+    pub fn open_rows(&self, k: &LocalKey, rows: &js_sys::Array) -> Result<js_sys::Array, JsValue> {
+        // The names once, not a string made in JS for each field of each row.
+        let names = ["id", "spaceId", "keyId", "seq", "rev", "dirty", "n", "ct"].map(JsValue::from);
+        let mut text = String::from("[");
+        let mut others = Vec::new();
+        for (i, row) in rows.iter().enumerate() {
+            if i > 0 {
+                text.push(',');
+            }
+            if !k
+                .0
+                .open_record_json(&shown_in(&row, &names)?, &mut text)
+                .map_err(local_error)?
+            {
+                text.push_str("null");
+                others.push((i, self.open_record(k, &row)?));
+            }
+        }
+        text.push(']');
+        let opened: js_sys::Array = js_sys::JSON::parse(&text)?.unchecked_into();
+        for (i, record) in others {
+            opened.set(u32::try_from(i).map_err(plain)?, record);
+        }
+        Ok(opened)
+    }
+
     /// `sealBytes`
     #[wasm_bindgen(js_name = "sealBytes")]
     pub fn seal_bytes(
@@ -335,8 +363,7 @@ fn row_out(r: &SealedRow) -> Result<JsValue, JsValue> {
     object(&entries)
 }
 
-/// A `SealedRow` from JS. A nonce of another length can't open: TS's libsodium refuses it, as
-/// `LocalDecryptionError`.
+/// A `SealedRow` from JS.
 fn row_in(v: &JsValue) -> Result<SealedRow, JsValue> {
     let text = |name: &str| -> Result<Option<String>, JsValue> { Ok(get(v, name)?.as_string()) };
     let flag = |name: &str| -> Result<bool, JsValue> { Ok(get(v, name)?.as_f64() == Some(1.0)) };
@@ -347,9 +374,7 @@ fn row_in(v: &JsValue) -> Result<SealedRow, JsValue> {
             .map_err(|_| plain(format!("the row's {name} isn't bytes")))?
             .to_vec())
     };
-    let n: [u8; NONCE_BYTES] = byte_array("n")?
-        .try_into()
-        .map_err(|_| local_error(LocalError::Decrypt("record".into())))?;
+    let n = nonce(byte_array("n")?)?;
     Ok(SealedRow {
         id: text("id")?.unwrap_or_default(),
         space_id: text("spaceId")?.unwrap_or_default(),
@@ -366,6 +391,38 @@ fn row_in(v: &JsValue) -> Result<SealedRow, JsValue> {
         n,
         ct: byte_array("ct")?,
     })
+}
+
+/// Of a `SealedRow` from JS what opening it needs, not its index columns. `names`: of the fields.
+fn shown_in(v: &JsValue, names: &[JsValue; 8]) -> Result<SealedRow, JsValue> {
+    let [id, space_id, key_id, seq, rev, dirty, n, ct] = names;
+    let field = |name: &JsValue| js_sys::Reflect::get(v, name);
+    let text =
+        |name| -> Result<String, JsValue> { Ok(field(name)?.as_string().unwrap_or_default()) };
+    let count = |name| -> Result<u64, JsValue> { field(name)?.as_f64().map_or(Ok(0), uint) };
+    let bytes_of = |name| -> Result<Vec<u8>, JsValue> {
+        Ok(field(name)?
+            .dyn_into::<js_sys::Uint8Array>()
+            .map_err(|_| plain("the row's nonce or content isn't bytes"))?
+            .to_vec())
+    };
+    Ok(SealedRow {
+        id: text(id)?,
+        space_id: text(space_id)?,
+        key_id: text(key_id)?,
+        seq: count(seq)?,
+        rev: count(rev)?,
+        dirty: field(dirty)?.is_truthy(),
+        n: nonce(bytes_of(n)?)?,
+        ct: bytes_of(ct)?,
+        ..SealedRow::default()
+    })
+}
+
+/// A nonce of another length can't open: TS's libsodium refuses it, as `LocalDecryptionError`.
+fn nonce(n: Vec<u8>) -> Result<[u8; NONCE_BYTES], JsValue> {
+    n.try_into()
+        .map_err(|_| local_error(LocalError::Decrypt("record".into())))
 }
 
 /// A count or seq as a JS number.

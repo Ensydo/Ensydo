@@ -3,6 +3,7 @@
 #![cfg(test)]
 
 use ensydo_kernel::encoding::{from_base64, to_base64};
+use ensydo_kernel::js::stringify;
 use ensydo_kernel::local_crypto::{LocalError, LocalKey, SealedRow, is_sealed_string};
 use ensydo_kernel::random::Random;
 use ensydo_kernel::sync::storage::LocalRecord;
@@ -100,6 +101,36 @@ fn opens_what_ts_sealed_and_seals_it_to_the_same_bytes() {
             .seal_record(&mut Fixed(sealed.n.to_vec()), &opened)
             .unwrap();
         assert_eq!(as_json(&again), c["row"], "{}", sealed.id);
+    }
+}
+
+#[test]
+fn opens_as_json_what_open_record_opens() {
+    let k = key();
+    let mut as_json = 0;
+    for c in fixtures()["records"].as_array().unwrap() {
+        let sealed = row(&c["row"]);
+        let opened = k.open_record(&sealed).unwrap();
+        let mut out = String::from("before");
+        if k.open_record_json(&sealed, &mut out).unwrap() {
+            as_json += 1;
+            let text = out.strip_prefix("before").unwrap();
+            let read: LocalRecord = serde_json::from_str(text).unwrap();
+            assert_eq!(read, opened, "{}", sealed.id);
+            // Its content to the letter, as `seal_record` writes it (numbers, the keys' order).
+            let payload = opened.payload.map_or(Value::Null, Value::Object);
+            assert!(text.contains(&format!("\"payload\":{}", stringify(&payload))));
+        } else {
+            assert!(opened.pending.is_some(), "{}", sealed.id);
+            assert_eq!(out, "before");
+        }
+    }
+    assert!(as_json >= 5, "{as_json}");
+    for r in fixtures()["bad"].as_array().unwrap() {
+        assert!(matches!(
+            k.open_record_json(&row(r), &mut String::new()),
+            Err(LocalError::Decrypt(_))
+        ));
     }
 }
 
