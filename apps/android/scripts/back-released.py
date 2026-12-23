@@ -1,6 +1,6 @@
 # THROWAWAY (cloud/web-back-released): Back in a released app, by hand-like input only: the emulator's
 # own touch screen and keys (its console), what's on screen read by uiautomator. Nothing in the app.
-import base64, re, subprocess, sys, time
+import base64, os, re, subprocess, sys, time
 import xml.etree.ElementTree as ET
 WHAT = sys.argv[1]; PKG = 'com.ensydo.app'
 passed = failed = 0
@@ -49,8 +49,7 @@ def keyboard(): return 'mInputShown=true' in sh('dumpsys input_method')
 def shot(name):
     sh('screencap -p /sdcard/s.png'); b = run('exec-out', 'cat', '/sdcard/s.png')
     say('SHOT', name.replace(' ', '-'), len(b))
-    s = base64.b64encode(b).decode()
-    for i in range(0, len(s), 30000): say('PNG', s[i:i + 30000])
+    with open(os.path.join(os.environ['OUT'], name.replace(' ', '-') + '.png'), 'wb') as f: f.write(b)
 def dump(w):
     say(f'note {w}: focus', ' '.join(sh('dumpsys window | grep -E "mCurrentFocus"').split()))
     say(f'note {w}: back', ' '.join(sh('dumpsys window windows | grep -iE "Window #|BackInvokedCallbackInfo" | grep -iB1 BackInvoked').split())[:700])

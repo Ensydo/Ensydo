@@ -17,12 +17,21 @@ on:
   workflow_dispatch:
 
 jobs:
-  start:
+  apk:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 45
+    strategy:
+      matrix:
+        include:
+          - name: v07090
+            ref: ffe36c42bfe2602ac596d9689cbf52beb114a366
+          - name: d454
+            ref: d454cef88a35034f342b01246bc1b467f47b58d2
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ matrix.ref }}
 
       - name: Set up Node
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
@@ -44,73 +53,49 @@ jobs:
           restore-keys: pnpm-android-native-
 
       # The web app (what the APK shows) and the Android app's Capacitor plugins, as release.yml.
+
       - name: Install
         run: pnpm install --frozen-lockfile
 
-      - name: Save the pnpm store
-        if: github.ref == 'refs/heads/main' && steps.pnpm-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ${{ steps.pnpm.outputs.store }}
-          key: ${{ steps.pnpm-cache.outputs.cache-primary-key }}
-
-      - name: Cache
-        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          workspaces: crates
-          shared-key: android-native
-          save-if: ${{ github.ref == 'refs/heads/main' }}
-
-      # The runner's Android SDK has an NDK; the generator must be the uniffi version in Cargo.lock.
-      - name: Rust for Android
+      - name: Rust
         working-directory: crates
-        run: |
-          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
-          cargo ndk --version 2>/dev/null | grep -q 4.1.2 || cargo install --locked cargo-ndk --version 4.1.2
-          version=$(grep -A1 '^name = "uniffi"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
-          uniffi-bindgen --version 2>/dev/null | grep -q "$version" || cargo install --locked "uniffi@$version" --features cli --bin uniffi-bindgen
+        run: rustup target add wasm32-unknown-unknown
 
-      - name: The native library
-        run: |
-          ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" crates/dev/core-android.sh out/native
-          {
-            echo "### The native library per ABI (bytes)"
-            echo
-            echo "| ABI | libensydo_core_uniffi.so | gzip -9 |"
-            echo "|---|---|---|"
-            for so in out/native/jniLibs/*/libensydo_core_uniffi.so; do
-              echo "| $(basename "$(dirname "$so")") | $(stat -c %s "$so") | $(gzip -9c "$so" | wc -c) |"
-            done
-            echo
-          } >> "$GITHUB_STEP_SUMMARY"
-
-      - name: The APKs
+      - name: The APK
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
-          # The web app on the Rust kernel, as the release builds it.
           crates/dev/wasm-bindgen-install.sh "$HOME/.cargo/bin"
           crates/ensydo-wasm/shim/build.sh --app
           pnpm -C apps/web build
           pnpm -C apps/android exec cap sync android
           cd apps/android/android
           ./gradlew --no-daemon --init-script ../maven-central-mirror.gradle -q assembleFossDebug
-          cp app/build/outputs/apk/foss/debug/app-foss-debug.apk ../../../out/base.apk
-          ./gradlew --no-daemon --init-script ../maven-central-mirror.gradle -q assembleFossDebug -PensydoNative="$GITHUB_WORKSPACE/out/native"
-          cp app/build/outputs/apk/foss/debug/app-foss-debug.apk ../../../out/native.apk
-          cd "$GITHUB_WORKSPACE"
-          {
-            echo "### The debug APK (bytes; release builds don't change)"
-            echo
-            echo "| | APK |"
-            echo "|---|---|"
-            echo "| without the native store | $(stat -c %s out/base.apk) |"
-            echo "| with it (every ABI, and JNA's) | $(stat -c %s out/native.apk) |"
-            echo
-            echo '```'
-            unzip -lv out/native.apk | grep '\.so$' || true
-            echo '```'
-            echo
-          } >> "$GITHUB_STEP_SUMMARY"
+          cp app/build/outputs/apk/foss/debug/app-foss-debug.apk "$GITHUB_WORKSPACE/$NAME.apk"
+        env:
+          NAME: ${{ matrix.name }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: apk-${{ matrix.name }}
+          path: ${{ matrix.name }}.apk
+          if-no-files-found: error
+
+  touch:
+    needs: apk
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: apks
+          merge-multiple: true
 
       - name: KVM
         run: |
@@ -120,15 +105,24 @@ jobs:
           test -c /dev/kvm && echo "/dev/kvm is there"
 
       # The emulator image is ~7 GB; the runner's Android SDK isn't needed any more.
+
       - name: Free disk space
         uses: ./.github/actions/free-disk
 
       - name: The emulator image
         run: docker build --progress=plain -t ensydo-android-emu -f dev/android-emu.Dockerfile dev
 
-      - name: Cold start
+      - name: Touch
         run: |
+          mkdir -p out
           docker run --rm --device /dev/kvm -v "$PWD:/repo" -w /repo \
-            -e SUMMARY=/repo/out/summary.md ensydo-android-emu \
-            apps/android/scripts/native-start.sh out/base.apk out/native.apk
-          cat out/summary.md >> "$GITHUB_STEP_SUMMARY"
+            -e SHARD="$SHARD" ensydo-android-emu \
+            apps/android/scripts/native-start.sh apks/v07090.apk apks/d454.apk
+        env:
+          SHARD: ${{ matrix.shard }}
+
+      - if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: touch-${{ matrix.shard }}
+          path: out
