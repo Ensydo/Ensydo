@@ -51,6 +51,8 @@ class AttachActions(
     /** Sends an event to the core; false when there's no core to take it (signed out, closing). */
     private val send: (() -> JSONObject) -> Boolean,
 ) {
+    private val leave = FileLeave(resolver)
+
     // @feature:attachments.add
     /** Attaches the picked [uris] to [item] (a task or comment), in the order picked. */
     fun attach(item: String, uris: List<Uri>, now: Long) {
@@ -65,7 +67,7 @@ class AttachActions(
         scope.launch(io) {
             val read = uris.mapNotNull { uri ->
                 val (name, size) = describe(uri) ?: return@mapNotNull null.also { files.unreadable(key) }
-                DraftFile(files.transferName(), uri, name, size, resolver.getType(uri).orEmpty())
+                DraftFile(files.transferName(), uri, name, size, resolver.getType(uri).orEmpty(), lasting = leave.keep(uri))
             }
             if (read.isNotEmpty() && !drafts.add(key, read)) late(key, read, now)
         }
@@ -275,7 +277,10 @@ class AttachActions(
     fun forget() {
         files.kept.value.forEach { files.unkeep(it.path) }
         drafts.forget()
-        scope.launch(io) { taken.forget() }
+        scope.launch(io) {
+            taken.forget()
+            leave.release(leave.held())
+        }
     }
 
     // @feature:attachments.camera-scan

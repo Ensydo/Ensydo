@@ -230,6 +230,31 @@ class KeptDraftCardTest : NotesComposeTest() {
         assertEquals("Water the plants", after.value.value?.title)
     }
 
+    // A file picked is saved as text is: the app killed with the card open starts the next one with it.
+    // @feature:tasks.draft-kept
+    @Test
+    fun savedAsAFileIsPickedSoANewProcessStartsWithIt() {
+        Vault.testKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
+        val drafts = DraftFiles()
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val attach = AttachActions(app.contentResolver, FilesHub(), scope, TakenFiles(File(app.cacheDir, "taken")), { Uri.fromFile(it) }, drafts = drafts) { true }
+        val store = KeptDrafts({ file }, scope, io, dropped = attach::throwAway)
+        val keys = mutableListOf<String>()
+        show(store, files = { drafts.open("ada").let { keys += it; CardFiles(it, drafts, attach) } })
+        await { count("new-task-input") > 0 }
+        drafts.add(keys.single(), listOf(DraftFile("f1", Uri.parse("content://docs/offer"), "Offer.pdf", 7, "application/pdf", lasting = true)))
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(KEPT_SAVE_AFTER_MS + 100)
+        await { runBlocking { withContext(io) { file.exists() } } }
+        assertEquals(0, closed)
+
+        val after = DraftFiles()
+        val next = KeptDrafts({ file }, scope, io, reopen = { after.open("", it) })
+        next.load()
+        runBlocking { withContext(io) {} }
+        assertEquals(listOf("Offer.pdf"), after.lasting(next.value.value!!.files!!).map { it.name })
+    }
+
     // Back with a title keeps it too, as the web's phone sheet closed by Back, a tap beside it or a
     // swipe down does: only ✓ adds it.
     // @feature:tasks.draft-kept

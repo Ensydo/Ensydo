@@ -5,6 +5,7 @@ import com.ensydo.nativeapp.AttachActions
 import com.ensydo.nativeapp.DraftFile
 import com.ensydo.nativeapp.CardFiles
 import com.ensydo.nativeapp.DraftFiles
+import com.ensydo.nativeapp.FileLeave
 import com.ensydo.nativeapp.KeptDraft
 import com.ensydo.nativeapp.KeptDrafts
 import com.ensydo.nativeapp.core.FilesHub
@@ -26,6 +27,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.Robolectric
 
 /**
  * Files on a new task's card (Eg4Ckg3E): held until the task is added, then attached to it; thrown
@@ -235,6 +237,24 @@ class DraftFilesTest : NotesComposeTest() {
         assertEquals(2, sent.size)
         assertTrue(late.isFile)
         assertEquals(emptyList<List<DraftFile>>(), homeless)
+    }
+
+    // A picked file may still be read after a new start, so a kept draft is written with it; signing
+    // out gives that back.
+    // @feature:tasks.draft-kept
+    @Test
+    fun aPickedFileIsKeptForANewStartUntilSigningOut() {
+        Robolectric.buildContentProvider(CommentFilesTest.Picked::class.java).create("picked.test")
+        val leave = FileLeave(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>().contentResolver)
+        val drafts = DraftFiles()
+        val a = actions(drafts)
+        val key = drafts.open("ada")
+        val offer = Uri.parse("content://picked.test/offer")
+        a.attach(key, listOf(offer), now = 2)
+        assertEquals(listOf(offer), drafts.lasting(key).map { it.uri })
+        assertEquals(setOf(offer), leave.held())
+        a.forget()
+        assertEquals(emptySet<Uri>(), leave.held())
     }
 
     // Its chip's "start empty", or another draft kept in its place: its files go, a photo's from the phone too.
