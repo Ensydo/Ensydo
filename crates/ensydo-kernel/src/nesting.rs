@@ -169,6 +169,10 @@ pub trait Sharer {
         user_id: &str,
         role: SpaceRole,
     ) -> Result<(), EngineError>;
+    /// `api.checkOwner`: whether the server would let [`make_owner`](Self::make_owner) go
+    /// through (it doesn't when that person has no room for the list). A client or a server that
+    /// can't say: yes.
+    async fn check_owner(&self, space_id: &str, user_id: &str) -> Result<(), EngineError>;
     /// `api.makeOwner`
     async fn make_owner(&self, space_id: &str, user_id: &str) -> Result<(), EngineError>;
     /// `api.rekeyed`
@@ -179,6 +183,8 @@ pub trait Sharer {
     async fn link_group(&self, space_id: &str, group_id: &str) -> Result<(), EngineError>;
     /// `refused(err)`: the server said no (status 400, 403 or 404), as opposed to not answering.
     fn refused(&self, err: &SharingError) -> bool;
+    /// The server said that person has no room for the list (status 413).
+    fn no_room(&self, err: &SharingError) -> bool;
 }
 
 /// `NestedList`: what the flows read of a list.
@@ -881,8 +887,10 @@ async fn announce_owner<S: Sharer>(s: &S, id: &str, to: &str) -> Result<()> {
     Ok(())
 }
 
-/// One list's handover in [`make_owner`].
+/// One list's handover in [`make_owner`]. Asks the server first: the members are told of the next
+/// owner before the roles change, and a refusal after that would leave them with a wrong one.
 async fn hand_over<S: Sharer>(s: &S, id: &str, user_id: &str) -> Result<()> {
+    s.check_owner(id, user_id).await?;
     ensure_owner(s, id, None).await?;
     announce_owner(s, id, user_id).await?;
     s.make_owner(id, user_id).await?;
@@ -893,11 +901,11 @@ async fn hand_over<S: Sharer>(s: &S, id: &str, user_id: &str) -> Result<()> {
 }
 
 /// `makeOwner`: hands a list this user owns to another member, and the lists shared inside it
-/// that this user owns and they're in; this user stays as an editor. Returns how many lists
-/// inside it went along.
+/// that this user owns and they're in; this user stays as an editor. Nothing changes when that
+/// person has no room for one of them. Returns how many lists inside it went along.
 ///
 /// # Errors
-/// The engine's, the server's, "The list does not name …".
+/// The engine's, the server's ([`Sharer::no_room`] too), "The list does not name …".
 pub async fn make_owner<S: Sharer>(
     s: &S,
     lists: &[NestedList],
@@ -908,6 +916,14 @@ pub async fn make_owner<S: Sharer>(
     for sub in sublists_deep(lists, list_id) {
         if sub.shared_parent.is_some() && owns(s.engine(), &sub.id).await? {
             subs.push(sub);
+        }
+    }
+    for sub in &subs {
+        if let Err(e) = s.check_owner(&sub.id, user_id).await {
+            let e = SharingError::from(e);
+            if s.no_room(&e) {
+                return Err(e);
+            }
         }
     }
     hand_over(s, list_id, user_id).await?;

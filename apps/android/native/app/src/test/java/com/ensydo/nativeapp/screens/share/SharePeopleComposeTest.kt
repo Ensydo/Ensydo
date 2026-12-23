@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -113,6 +114,20 @@ class SharePeopleComposeTest : NotesComposeTest() {
         assertEquals("u2", events(screens, "makeOwner").single().getString("user"))
         assertEquals(listOf(PeopleDone.OwnerMade), told.toList())
         assertEquals(false, dismissed)
+    }
+
+    // @feature:share.members
+    @Test
+    fun a_list_the_next_owner_has_no_room_for_stays_and_says_why() {
+        val screens = Fake(SharePeopleFixtures.owner()) { JSONObject().put("outcome", "failed").put("code", "no_room").put("status", 413) }
+        open(screens)
+        await { count("share-member") == 3 }
+        rule.onAllNodesWithTag("share-member")[1].performTouchInput { longClick() }
+        rule.onNodeWithTag("share-make-owner").performClick()
+        rule.onNodeWithTag("share-people-ask-yes").performClick()
+        await { count("share-people-error") == 1 }
+        rule.onNodeWithTag("share-people-error").assertTextContains("enough room", substring = true)
+        assertEquals(0, told.size)
     }
 
     // @feature:share.withdraw

@@ -17,6 +17,7 @@
     <string name="share_make_owner_desc">They can remove people and delete “%1$s”. You stay in it and can still edit, but you can no longer remove anyone or delete the list.</string>
     <string name="share_area_make_owner_desc">They can remove people and delete “%1$s”. You stay in it and can still edit, but you can no longer remove anyone or delete the area. Its lists you own go along.</string>
     <string name="share_make_owner_confirm">Make owner</string>
+    <string name="share_make_owner_no_room">This person’s account doesn’t have enough room for it. Nothing changed.</string>
     <string name="share_withdraw">Withdraw</string>
     <string name="share_details_label">Details of %1$s</string>
     <string name="share_key_changed_short">Their key changed since you last shared with them.</string>

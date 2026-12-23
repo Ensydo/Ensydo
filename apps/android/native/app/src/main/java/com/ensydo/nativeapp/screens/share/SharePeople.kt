@@ -74,7 +74,8 @@ enum class PeopleDone { Left, OwnerMade }
 /**
  * The people part's state: the core's [people]; the person whose details are shown ([details],
  * their id); the [ask] waiting for a confirm; [busy] while a change is on its way; [failed] when
- * the last one didn't go through.
+ * the last one didn't go through, [noRoom] when that was because the next owner's account has no
+ * room for the list.
  */
 @Immutable
 data class SharePeopleState(
@@ -83,6 +84,7 @@ data class SharePeopleState(
     val ask: PeopleAsk? = null,
     val busy: Boolean = false,
     val failed: Boolean = false,
+    val noRoom: Boolean = false,
 ) {
     /** The person whose details are shown, as the core has them now (roles change while it's open). */
     val shown: SharePerson? get() = details?.let { id -> people.people.firstOrNull { it.id == id } }
@@ -122,8 +124,9 @@ class SharePeopleViewModel(private val screens: ScreenSource, private val listId
             screens.checkins.collect { json ->
                 val d = SharingDone.parse(json) ?: return@collect
                 if (d.list != listId || d.call !in CALLS) return@collect
-                val failed = d.outcome is SharingDone.Outcome.Failed
-                _state.update { it.copy(busy = false, failed = failed) }
+                val failure = d.outcome as? SharingDone.Outcome.Failed
+                val failed = failure != null
+                _state.update { it.copy(busy = false, failed = failed, noRoom = d.call == "makeOwner" && failure?.status == 413) }
                 if (failed) return@collect
                 when (d.call) {
                     "leave" -> _done.emit(PeopleDone.Left)
@@ -162,7 +165,7 @@ class SharePeopleViewModel(private val screens: ScreenSource, private val listId
     private fun send(event: String, more: JSONObject.() -> Unit) {
         if (_state.value.busy) return
         val now = System.currentTimeMillis()
-        _state.update { it.copy(busy = true, failed = false) }
+        _state.update { it.copy(busy = true, failed = false, noRoom = false) }
         screens.send { JSONObject().put("feature", "sharing").put("event", event).put("now", now).put("list", listId).apply(more) }
     }
 
@@ -213,7 +216,8 @@ fun SharePeopleContent(
     val p = state.people
     Column(modifier.fillMaxWidth().testTag("share-people")) {
         if (state.failed || p.failed) {
-            Txt(stringResource(R.string.settings_offline), Type.body, c.destructive, Modifier.padding(vertical = 4.dp).testTag("share-people-error"), maxLines = 3)
+            val why = if (state.noRoom) R.string.share_make_owner_no_room else R.string.settings_offline
+            Txt(stringResource(why), Type.body, c.destructive, Modifier.padding(vertical = 4.dp).testTag("share-people-error"), maxLines = 3)
         }
         for (person in p.people) PersonRow(person, state.busy, onDetails, onAsk, onRemove)
         // @feature:share.withdraw

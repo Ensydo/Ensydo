@@ -573,6 +573,57 @@ describe("new key versions are taken only from the list's owner", () => {
     expect(await listOwner(bob.engine, list)).toEqual({ user: cy.id, next: null });
   });
 
+  it('a handover to an account without room for the list: refused, and nobody is told of it', async () => {
+    const world = new World();
+    const [ann, bob, cy] = [
+      await world.user('ann'),
+      await world.user('bob'),
+      await world.user('cy'),
+    ];
+    const list = await sharedList(world, ann, [bob, cy]);
+    await bob.housekeeping();
+    world.full.add(cy.id);
+    const shares = world.shares.length;
+    await expect(makeOwner(ann.s, await ann.lists(), { id: list }, cy.id)).rejects.toMatchObject({
+      status: 413,
+    });
+    expect(world.shares).toHaveLength(shares);
+    expect(world.spaces.get(list)!.get(ann.id)).toBe('owner');
+    expect(await listOwner(ann.engine, list)).toEqual({ user: ann.id, next: null });
+    await bob.housekeeping();
+    expect(await listOwner(bob.engine, list)).toEqual({ user: ann.id, next: null });
+
+    // Once there's room it goes through as ever, and so it does with a client that can't ask.
+    world.full.clear();
+    const { checkOwner: _, ...api } = ann.s.api;
+    await makeOwner({ ...ann.s, api }, await ann.lists(), { id: list }, cy.id);
+    expect(world.spaces.get(list)!.get(cy.id)).toBe('owner');
+  });
+
+  it('a list inside that the next owner has no room for: none of them goes', async () => {
+    const world = new World();
+    const [ann, bob] = [await world.user('ann'), await world.user('bob')];
+    const outer = await sharedList(world, ann, [bob]);
+    const inner = await createList(ann.engine, { name: 'Inside', order: 'a1' });
+    await nestList(
+      ann.s,
+      await ann.lists(),
+      (await ann.lists()).find((l) => l.id === inner)!,
+      outer,
+    );
+    await bob.housekeeping();
+    expect(world.spaces.get(inner)!.has(bob.id)).toBe(true);
+    const owners = () => [outer, inner].map((l) => world.spaces.get(l)!.get(ann.id));
+    world.full.add(inner);
+    await expect(makeOwner(ann.s, await ann.lists(), { id: outer }, bob.id)).rejects.toMatchObject({
+      status: 413,
+    });
+    expect(owners()).toEqual(['owner', 'owner']);
+    world.full.clear();
+    await makeOwner(ann.s, await ann.lists(), { id: outer }, bob.id);
+    expect(owners()).toEqual(['editor', 'editor']);
+  });
+
   it("a handover nobody was told of (an older client): the new owner's keys wait", async () => {
     const world = new World();
     const [ann, bob, cy] = [

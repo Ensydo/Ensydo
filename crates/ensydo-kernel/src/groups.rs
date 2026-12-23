@@ -464,6 +464,9 @@ impl<S: Sharer, A: GroupsApi> Sharer for ForGroup<'_, S, A> {
     async fn set_role(&self, space_id: &str, user_id: &str, role: SpaceRole) -> Result<()> {
         self.s.set_role(space_id, user_id, role).await
     }
+    async fn check_owner(&self, space_id: &str, user_id: &str) -> Result<()> {
+        self.s.check_owner(space_id, user_id).await
+    }
     async fn make_owner(&self, space_id: &str, user_id: &str) -> Result<()> {
         self.s.make_owner(space_id, user_id).await
     }
@@ -478,6 +481,9 @@ impl<S: Sharer, A: GroupsApi> Sharer for ForGroup<'_, S, A> {
     }
     fn refused(&self, err: &SharingError) -> bool {
         self.s.refused(err)
+    }
+    fn no_room(&self, err: &SharingError) -> bool {
+        self.s.no_room(err)
     }
 }
 
@@ -653,21 +659,25 @@ pub async fn keep_groups_in_step<S: Sharer>(
 }
 
 /// `leaveGroup(s, api, lists, group, handOver)`: leaves a group, the lists in `hand_over` handed
-/// to the group's owner first. Returns those that stayed this user's (a hand-over failed).
+/// to the group's owner first. Returns those that stayed this user's (a hand-over failed). When
+/// the owner has no room for one, this user stays in the group: they'd leave it still owning
+/// lists they meant to give away.
 ///
 /// # Errors
-/// The API's (leaving).
+/// The API's (leaving), [`Sharer::no_room`]'s.
 pub async fn leave_group<S: Sharer>(
     s: &S,
     api: &impl GroupsApi,
     lists: &[NestedList],
     group: &GroupInfo,
     hand_over: &[String],
-) -> Result<Vec<String>> {
+) -> core::result::Result<Vec<String>, SharingError> {
     let mut kept = Vec::new();
     for id in hand_over {
-        if make_owner(s, lists, id, &group.owner).await.is_err() {
-            kept.push(id.clone());
+        match make_owner(s, lists, id, &group.owner).await {
+            Ok(_) => {}
+            Err(e) if s.no_room(&e) => return Err(e),
+            Err(_) => kept.push(id.clone()),
         }
     }
     api.remove(&group.id, s.me()).await?;

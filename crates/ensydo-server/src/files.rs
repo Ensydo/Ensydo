@@ -196,7 +196,7 @@ async fn quota_holder(db: &impl GenericClient, space: Uuid, user: Uuid) -> Resul
 
 /// `checkQuota`: whether `owner`'s lists can take `adding` more bytes (0: the new row is in
 /// already).
-async fn check_quota(
+pub(crate) async fn check_quota(
     db: &impl GenericClient,
     files: &Files,
     owner: Uuid,
