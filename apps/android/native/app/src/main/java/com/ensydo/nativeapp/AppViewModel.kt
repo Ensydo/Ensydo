@@ -50,6 +50,8 @@ import com.ensydo.nativeapp.core.CalendarWake
 import com.ensydo.nativeapp.core.Driver
 import com.ensydo.nativeapp.feedback.FeedbackDraft
 import com.ensydo.nativeapp.feedback.FeedbackSend
+import com.ensydo.nativeapp.feedback.FeedbackThreads
+import com.ensydo.nativeapp.feedback.feedbackEvent
 import com.ensydo.nativeapp.feedback.Crashes
 import com.ensydo.nativeapp.feedback.ReportAsk
 import com.ensydo.nativeapp.feedback.ReportPlan
@@ -201,6 +203,8 @@ data class UiState(
     val syncNoticeClosed: Boolean = false,
     /** The question whether to share anonymous usage statistics shows (the core's `usage` said it's due), until it's answered. */
     val usageOffer: Boolean = false,
+    /** The feedback sent from this device, with the team's replies. */
+    val feedbackThreads: FeedbackThreads = FeedbackThreads(),
     /** This device's first sync is on its way (the core's `firstSync`): the records it pulled so far; null once through, or none. */
     val firstSyncPulled: Long? = null,
     val signingIn: Boolean = false,
@@ -883,9 +887,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     /** The network: back after it was lost, the poll syncs at once (the web's `online` event). */
     private val connectivity = app.getSystemService(ConnectivityManager::class.java)
     private val network = object : ConnectivityManager.NetworkCallback() {
-        // The callback says the network that's up when it's registered: not a "back".
+        // The callback says the network that's up when it's registered: not a "back". With none up
+        // then it says nothing, and the first one is.
         @Volatile
-        private var lost = false
+        private var lost = connectivity.activeNetwork == null
 
         override fun onAvailable(n: Network) {
             if (!lost) return
@@ -1284,6 +1289,31 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         _feedback.value = if (driver?.send { event } == true) FeedbackSend.Sending else FeedbackSend.Later
     }
 
+    /** One of the feedback's core events, with where it goes and from where; whether the core took it. */
+    private fun feedback(event: String, extra: JSONObject.() -> Unit = {}): Boolean {
+        val s = state.session ?: return false
+        val at = now()
+        return driver?.send { feedbackEvent(event, at, DEFAULT_SERVER, if (s.local) "" else s.server, s.local).apply(extra) } == true
+    }
+
+    /** Settings › Feedback is open, or one [thread] in it: the team's replies are asked for. */
+    // @feature:feedback.thread
+    fun feedbackLook(thread: String?) {
+        feedback("look") { thread?.let { put("thread", it) } }
+    }
+
+    /** An answer in one of the threads; offline it waits. It shows in the thread once it's kept. */
+    // @feature:feedback.thread
+    fun feedbackAnswer(thread: String, text: String) {
+        feedback("answer") { put("thread", thread).put("text", text) }
+    }
+
+    /** A thread is on screen: its newest reply is seen. */
+    // @feature:feedback.thread
+    fun feedbackSeen(thread: String) {
+        feedback("seen") { put("thread", thread) }
+    }
+
     /** Send feedback's form opened again or closed: a fresh one. */
     // @feature:feedback.send
     fun feedbackReset() {
@@ -1379,6 +1409,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         calendarWake.shown(on)
         // The day may have changed while it was away: Today and the dates read the time again.
         if (on) {
+            // What the team answered meanwhile (the core asks at most every 6 hours).
+            // @feature:feedback.thread
+            feedback("start")
             val at = now()
             driver?.send { event("screens", "tick").put("now", at) }
         } else {
@@ -1404,6 +1437,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     /** The network came back after it was lost. */
     fun online() {
         syncPoll?.online()
+        // @feature:feedback.offline-queue
+        feedback("start")
     }
 
     /**
@@ -1428,6 +1463,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         d.send { event("sync", "open").put("now", at).put("userId", userId) }
         Tips.attach(d::send)
         Guide.attach(d::send)
+        // Feedback written offline goes, and the team's replies are asked for.
+        // @feature:feedback.offline-queue
+        feedback("start")
     }
 
     /** Which account flow is running, so its end knows what it ended. */
@@ -2687,6 +2725,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                     is SyncNote.Tips -> Tips.answer(note.due, note.allowed)
                     // @feature:feedback.send
                     is SyncNote.Feedback -> _feedback.value = FeedbackSend.of(note.outcome)
+                    // @feature:feedback.thread
+                    is SyncNote.Threads -> note.threads?.let { state = state.copy(feedbackThreads = it) }
                     // A crash's report: built to ask about, or how its send ended.
                     is SyncNote.Report -> when {
                         note.sent == null -> note.report?.let { _report.value = ReportAsk(it) }

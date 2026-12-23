@@ -48,6 +48,27 @@ class FeedbackSendTest {
         assertEquals(FeedbackSend.Sent, FeedbackSend.of("sent"))
         assertEquals(FeedbackSend.Refused, FeedbackSend.of("refused"))
         assertEquals(FeedbackSend.Later, FeedbackSend.of("later"))
+        assertEquals(FeedbackSend.Kept, FeedbackSend.of("kept"))
+    }
+
+    // @feature:feedback.thread
+    @Test
+    fun theCoresThreads() {
+        val note = syncNote(JSONObject("""{"op":"done","error":null,"call":{"call":"feedbackThreads","unread":["a"],"threads":[
+            {"id":"a","status":"fixed","fixedIn":"2026.12.4","createdAt":"2026-12-20T09:12:00.000Z","messages":[
+              {"id":"a","team":false,"text":"Hi","at":"2026-12-20T09:12:00.000Z","waiting":false,"failed":false,"screenshot":true,"error":false},
+              {"id":"b","team":true,"text":"Fixed","at":"2026-12-21T09:12:00.000Z","waiting":false,"failed":false,"screenshot":false,"error":false}]},
+            {"id":"c","status":"waiting","fixedIn":null,"createdAt":"2026-12-19T09:12:00.000Z","messages":[]}]}}""")) as SyncNote.Threads
+        val (a, c) = note.threads!!.threads
+        assertEquals("2026.12.4", a.fixedIn)
+        assertTrue(a.unread)
+        assertEquals(listOf(false, true), a.messages.map { it.team })
+        assertTrue(a.messages[0].screenshot)
+        assertEquals(null, c.fixedIn)
+        assertFalse(c.unread)
+        assertTrue(note.threads!!.unread)
+        // One that failed changes nothing.
+        assertEquals(null, (syncNote(JSONObject("""{"op":"done","error":"x","call":{"call":"feedbackThreads","unread":[],"threads":[]}}""")) as SyncNote.Threads).threads)
     }
 
     // @feature:feedback.send

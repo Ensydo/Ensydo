@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="feedback_send">Feedback senden</string>
-    <string name="feedback_card_desc">Etwas kaputt, fehlt oder ist seltsam? Sag es uns hier: Ein Mensch liest jede Nachricht.</string>
+    <string name="feedback_card_desc">Etwas kaputt, fehlt oder ist seltsam? Sag es uns hier: Ein Mensch liest jede Nachricht und antwortet in der App.</string>
     <string name="feedback_card_go">Schreiben</string>
     <string name="feedback_placeholder">Was ist passiert, oder was fehlt?</string>
     <string name="feedback_device">Geräteinfos mitschicken</string>
@@ -18,9 +18,27 @@
     <string name="feedback_only_message">Nur deine Nachricht. Keine Geräteinfos.</string>
     <string name="feedback_never_sent">Nie gesendet: Aufgaben, Listennamen, Tags, Kommentare, Dateien oder Schlüssel.</string>
     <string name="feedback_goes_to">Geht an das Ensydo-Team bei ensydo.com. Wird mit niemandem sonst geteilt.</string>
-    <string name="feedback_reply_email">Wir antworten per E-Mail an %1$s.</string>
-    <string name="feedback_email_placeholder">E-Mail, falls du eine Antwort möchtest</string>
+    <string name="feedback_goes_to_local">Der lokale Modus sendet nur das, wenn du auf Senden tippst, und schaut dann nach unserer Antwort.</string>
+    <string name="feedback_reply_email">Wir antworten hier und per E-Mail an %1$s.</string>
+    <string name="feedback_email_placeholder">E-Mail, falls du die Antwort auch dort möchtest</string>
     <string name="feedback_send_go">Senden</string>
-    <string name="feedback_thanks">Danke!</string>
+    <string name="feedback_thanks">Danke! Wir antworten hier.</string>
     <string name="feedback_refused">Der Server hat das nicht angenommen. Prüf die E-Mail-Adresse oder versuch es später noch mal.</string>
+    <string name="feedback_reply_app">Wir antworten hier in der App.</string>
+    <string name="feedback_thanks_where">Unter Einstellungen › Feedback findest du den Verlauf.</string>
+    <string name="feedback_saved">Gespeichert. Es wird gesendet, sobald du online bist.</string>
+    <string name="feedback_saved_where">Unter Einstellungen › Feedback steht es als „Wartet auf Senden“.</string>
+    <string name="feedback_yours">Dein Feedback</string>
+    <string name="feedback_new_reply">Neue Antwort</string>
+    <string name="feedback_status_failed">Nicht gesendet</string>
+    <string name="feedback_status_waiting">Wartet auf Senden</string>
+    <string name="feedback_status_sent">Gesendet</string>
+    <string name="feedback_status_replied">Beantwortet</string>
+    <string name="feedback_status_fixed">Behoben in %1$s</string>
+    <string name="feedback_started">Begonnen %1$s</string>
+    <string name="feedback_you">Du</string>
+    <string name="feedback_team">Ensydo-Team</string>
+    <string name="feedback_attached_error">Fehler</string>
+    <string name="feedback_screenshot">Screenshot</string>
+    <string name="feedback_answer">Antworten</string>
 </resources>

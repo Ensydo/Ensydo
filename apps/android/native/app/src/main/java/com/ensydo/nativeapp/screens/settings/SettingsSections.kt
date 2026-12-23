@@ -274,13 +274,15 @@ internal fun SectionRow(icon: List<String>, label: String, value: String?, tag: 
 
 /**
  * What's set in a section, beside it in the list (sections.ts `value`): a theme or a language
- * chosen (nothing for the system's).
+ * chosen (nothing for the system's), a [reply] to the user's feedback not seen yet.
  */
 @Composable
-fun sectionValues(look: Appearance?, language: LanguageChoice?): Map<String, String> = buildMap {
+fun sectionValues(look: Appearance?, language: LanguageChoice?, reply: Boolean = false): Map<String, String> = buildMap {
     val theme = look?.theme ?: ThemeChoice.SYSTEM
     if (theme != ThemeChoice.SYSTEM) put("appearance", themeLabel(theme))
     if (language != null && language != LanguageChoice.System) put("general", languageLabel(language))
+    // @feature:feedback.thread
+    if (reply) put("yourfeedback", stringResource(R.string.feedback_new_reply))
 }
 
 /** Back to the sections (SettingsBack.svelte): the first row of a section's page; [label] names where it goes. */

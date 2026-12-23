@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -231,6 +232,15 @@ private fun BrowseHead(state: UiState, reminders: Boolean, onAccount: () -> Unit
                         contentAlignment = Alignment.Center,
                     ) {
                         Txt(email.take(1).uppercase().ifEmpty { "?" }, Type.label, c.onPrimary)
+                        // A reply to the user's feedback, not seen yet (the web's dot on the avatar).
+                        // @feature:feedback.thread
+                        if (state.feedbackThreads.unread) {
+                            val reply = stringResource(R.string.feedback_new_reply)
+                            Box(
+                                Modifier.align(Alignment.TopEnd).offset(3.dp, (-3).dp).size(12.dp).background(c.sidebar, CircleShape).padding(2.dp)
+                                    .background(c.primary, CircleShape).testTag("account-reply").semantics { contentDescription = reply },
+                            )
+                        }
                     }
                     Spacer(Modifier.width(10.dp))
                     val name = if (state.session?.local == true) stringResource(R.string.local_this_device) else email.substringBefore("@").ifEmpty { stringResource(R.string.browse_signed_out) }
