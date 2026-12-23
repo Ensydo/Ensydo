@@ -341,6 +341,7 @@ class AttachActions(
     fun forget() {
         files.kept.value.forEach { files.unkeep(it.path) }
         drafts.forget()
+        letGoStagedEdits()
         scope.launch(io) {
             copies?.forget()
             drawings.forget()
@@ -504,6 +505,97 @@ class AttachActions(
         }
     }
 
+    // @feature:attachments.edit-picture
+    /** Writes staged file [id] of the new task's card of [key] to [to] (to open it); false when it can't be read. Blocking. */
+    fun readStaged(key: String, id: String, to: File): Boolean {
+        val f = drafts.file(key, id) ?: return false
+        val from = resolver.openInputStream(f.uri) ?: return false
+        from.use { i -> to.outputStream().use { i.copyTo(it) } }
+        return true
+    }
+
+    /** An edit of a new task's card's picture: its original's opened copy is held until the toast's Undo can't put it back any more ([toastIs]). */
+    private class StagedEdit(val key: String, val edited: String, val original: File, val name: String, val type: String, val release: () -> Unit) {
+        /** Its toast has been up. */
+        @Volatile
+        var shown = false
+    }
+
+    /** The edits whose Undo may still come, by their toast. */
+    private val stagedEdits = ConcurrentHashMap<Long, StagedEdit>()
+
+    /** How often the held originals were let go ([letGoStagedEdits]): an edit saved across that keeps no Undo. */
+    private val stagedLets = java.util.concurrent.atomic.AtomicInteger()
+
+    // @feature:attachments.edit-picture
+    /**
+     * The edited picture [v] of a new task's card (its item is the card's key) takes the place of
+     * its original there, and is what the task is added with (the web's `editDraft`). [toast]
+     * gets its "Picture edited" with Undo, which puts the original back from the opened copy that
+     * [v] holds until [done]; a picture that can't be written says so on the card.
+     */
+    fun editStaged(v: Viewing.Image, doc: PictureDoc, done: () -> Unit, toast: (UndoToast) -> Unit) {
+        val key = v.item
+        val out = PictureFormat.output(v.mime, v.name)
+        val lets = stagedLets.get()
+        scope.launch(io) {
+            val copy = File(v.file.parentFile, files.transferName() + ".plain")
+            val file = try {
+                val name = bare(out.name).ifEmpty { if (out.type == "image/png") "picture.png" else "picture.jpg" }
+                if (runCatching { PicturePaint.save(v.file, doc, out.type, copy) }.getOrDefault(false)) taken.copy(name, key) { copy.inputStream() } else null
+            } finally {
+                copy.delete()
+            }
+            val now = file?.let(::staged)
+            if (now == null) {
+                file?.let(taken::discard)
+                done()
+                return@launch files.takeFailed(key, FilesHub.EDIT_FAILED)
+            }
+            // Its card closed meanwhile: neither of them changes.
+            val old = drafts.replace(key, v.id, now)
+            if (old == null) {
+                discardStaged(now)
+                return@launch done()
+            }
+            discardStaged(old)
+            val t = UndoToast(undo = toasts.incrementAndGet(), kind = "pictureEdited", count = 1, call = STAGED_EDIT, item = key, attachment = old.id, instead = now.id)
+            stagedEdits[t.undo] = StagedEdit(key, now.id, v.file, v.name, old.type, done)
+            // Locked while it was written (checked once it's held, so a lock now lets it go either way): it stays
+            // edited, without an Undo that would keep the original over the lock.
+            if (stagedLets.get() != lets) return@launch stagedEdits.remove(t.undo)?.release?.invoke() ?: Unit
+            toast(t)
+        }
+    }
+
+    // @feature:attachments.edit-picture
+    /** [t]'s Undo: the original of an edited picture of a new task's card goes back in its place. */
+    fun undoStagedEdit(t: UndoToast) {
+        val e = stagedEdits.remove(t.undo) ?: return
+        scope.launch(io) {
+            try {
+                val file = taken.copy(bare(e.name).ifEmpty { "picture" }, e.key) { e.original.inputStream() } ?: return@launch files.takeFailed(e.key, FilesHub.EDIT_FAILED)
+                val back = staged(file)?.let { if (e.type.isEmpty()) it else it.copy(type = e.type) } ?: return@launch taken.discard(file).let { files.takeFailed(e.key, FilesHub.EDIT_FAILED) }
+                discardStaged(drafts.replace(e.key, e.edited, back) ?: back)
+            } finally {
+                e.release()
+            }
+        }
+    }
+
+    /** Edit [t]'s toast has been put up: from now on its original goes once it's gone ([toastIs]). */
+    fun shown(t: UndoToast) {
+        stagedEdits[t.undo]?.shown = true
+    }
+
+    /** The app locks or closes: no original is held for an Undo any more (its plaintext copy goes). */
+    fun letGoStagedEdits() = stagedLets.incrementAndGet().let { stagedEdits.keys.toList().forEach { stagedEdits.remove(it)?.release?.invoke() } }
+
+    /** The toast up now is [t] (null: none): the originals held for an Undo whose toast has gone are let go. */
+    fun toastIs(t: UndoToast?) {
+        stagedEdits.entries.filter { (undo, e) -> e.shown && (t?.call != STAGED_EDIT || undo != t.undo) }.forEach { (undo, e) -> if (stagedEdits.remove(undo, e)) e.release() }
+    }
+
     /** The uploads of changed drawings: their toast says so ([removed]). */
     private val drawn = ConcurrentHashMap.newKeySet<String>()
 
@@ -589,6 +681,9 @@ class AttachActions(
         /** A drawing's type (the core's `DRAWING_TYPE`) and its name's end. */
         const val DRAWING_TYPE = "application/vnd.excalidraw+json"
         const val DRAWING_END = ".excalidraw"
+
+        /** The toast's call for an edit of a new task's card's picture ([undoStagedEdit]). */
+        const val STAGED_EDIT = "stagedFiles"
 
         /** What a file system takes as one name, in bytes, with room to spare. */
         private const val NAME_MAX = 200
