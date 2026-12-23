@@ -31,8 +31,8 @@ enum class KeyAct(val menu: String? = null) {
     // A page of tasks (keys.layout)
     Filter, ListLayout, BoardLayout,
 
-    // The calendar (keys.calendar): its views, Plan, a page earlier or later
-    CalDay, CalWeek, CalMonth, CalDays, CalSchedule, CalPlan, CalEarlier, CalLater,
+    // The calendar (keys.calendar): its views, Plan, a page earlier or later, what shows, a new task on its day
+    CalDay, CalWeek, CalMonth, CalDays, CalSchedule, CalPlan, CalEarlier, CalLater, CalLayers, CalAdd,
 
     // The open task (keys.complete-date-priority): its commands (the core's), Move to
     Complete, WontDo, Today, Tomorrow, Duplicate, Priority0, Priority1, Priority2, Priority3, Move,
@@ -106,7 +106,7 @@ object KeyMap {
         typed('l', KeyAct.ListLayout),
         typed('b', KeyAct.BoardLayout),
         // @feature:keys.calendar
-        // (X is the web's 4 days: the app's run of days is 3.)
+        // (X is the web's 4 days: the app's run of days is 3, as the web's phone's.)
         typed('d', KeyAct.CalDay, KeyWhere.Calendar),
         typed('w', KeyAct.CalWeek, KeyWhere.Calendar),
         typed('m', KeyAct.CalMonth, KeyWhere.Calendar),
@@ -120,6 +120,8 @@ object KeyMap {
         typed('p', KeyAct.CalPlan, KeyWhere.Calendar),
         typed('j', KeyAct.CalLater, KeyWhere.Calendar),
         typed('k', KeyAct.CalEarlier, KeyWhere.Calendar),
+        typed('l', KeyAct.CalLayers, KeyWhere.Calendar),
+        typed('t', KeyAct.CalAdd, KeyWhere.Calendar),
         code(KeyEvent.KEYCODE_DPAD_RIGHT, KeyAct.CalLater, KeyWhere.Calendar),
         code(KeyEvent.KEYCODE_DPAD_LEFT, KeyAct.CalEarlier, KeyWhere.Calendar),
         // @feature:keys.complete-date-priority
