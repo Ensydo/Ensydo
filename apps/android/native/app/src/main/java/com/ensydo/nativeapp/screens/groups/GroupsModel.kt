@@ -2,7 +2,9 @@ package com.ensydo.nativeapp.screens.groups
 
 import androidx.compose.runtime.Immutable
 import com.ensydo.nativeapp.CardAssignee
+import com.ensydo.nativeapp.screens.share.InviteMode
 import com.ensydo.nativeapp.screens.share.SharePending
+import com.ensydo.nativeapp.screens.share.inviteMode
 import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
@@ -114,7 +116,8 @@ data class GroupsDone(val call: String, val group: String?, val outcome: Outcome
 
         data object Invited : Outcome
 
-        data class NoAccount(val email: String) : Outcome
+        /** Nobody here has [email]: worded as the server invites ([invites]; [discovery] off, any address reads the same). */
+        data class NoAccount(val email: String, val discovery: Boolean = true, val invites: InviteMode = InviteMode.Unknown) : Outcome
 
         data class KeyChanged(val email: String?, val fingerprint: String) : Outcome
 
@@ -150,7 +153,7 @@ data class GroupsDone(val call: String, val group: String?, val outcome: Outcome
         private fun outcome(r: JSONObject): Outcome = when (r.optString("outcome")) {
             "created" -> Outcome.Created(r.getString("id"))
             "invited" -> Outcome.Invited
-            "noAccount" -> Outcome.NoAccount(r.getString("email"))
+            "noAccount" -> Outcome.NoAccount(r.getString("email"), r.optBoolean("discovery", true), inviteMode(r.optString("invites")))
             "keyChanged" -> Outcome.KeyChanged(text(r, "email"), r.getString("fingerprint"))
             "invitedByEmail" -> Outcome.InvitedByEmail
             "noMail" -> Outcome.NoMail

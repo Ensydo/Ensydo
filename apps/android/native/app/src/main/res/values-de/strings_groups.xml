@@ -35,6 +35,7 @@
     <string name="groups_end_desc">Alle behalten, was mit ihnen geteilt ist, als normale Freigaben.</string>
     <string name="groups_owner_leave_hint">Um die Gruppe zu verlassen, mach zuerst jemand anderen zum Besitzer.</string>
     <string name="groups_new_email_desc">Die Person bekommt einen Link, um sich mit dieser Adresse anzumelden. Danach bekommt sie die Einladung zur Gruppe von selbst.</string>
+    <string name="groups_new_admin_desc">Auf diesem Server kommt man nur mit Einladung rein: Der Admin entscheidet. Sobald die Person dabei ist, bekommt sie die Einladung zur Gruppe von selbst.</string>
     <string name="share_withdraw_label">Einladung an %1$s zurückziehen</string>
     <plurals name="groups_people_count">
         <item quantity="one">%1$d Person</item>

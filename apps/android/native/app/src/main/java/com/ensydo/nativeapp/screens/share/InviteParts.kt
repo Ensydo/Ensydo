@@ -19,6 +19,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -120,15 +121,26 @@ fun SomeoneNew(
     }
 }
 
+/** The signed-in server's address: what a server that can't send email asks to pass on ([NoMail]); null: none shown. */
+val LocalServerAddress = staticCompositionLocalOf<String?> { null }
+
 /**
  * About one invitation (stock M3 dialog): a key that changed, with its security code, to trust
- * and invite; or an address with no account, to email an invitation ([newDesc]: what happens
- * then). [onYes] sends it.
+ * and invite; or an address with no account, worded as the server invites ([InviteAsk.NoAccount.mode],
+ * ShareInviteNew.svelte; [newDesc] and [adminDesc]: what happens then, to a list's or a group's
+ * invitation). [onYes] sends it.
  */
 // @feature:share.trust-new-key @feature:share.invite-by-email
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun InviteAskDialog(ask: InviteAsk, onYes: () -> Unit, onNo: () -> Unit, tag: String, @StringRes newDesc: Int = R.string.share_new_email_desc) {
+fun InviteAskDialog(
+    ask: InviteAsk,
+    onYes: () -> Unit,
+    onNo: () -> Unit,
+    tag: String,
+    @StringRes newDesc: Int = R.string.share_new_email_desc,
+    @StringRes adminDesc: Int = R.string.share_new_admin_desc,
+) {
     val c = LocalColors.current
     // The theme's dialog: the popover, its corners and text colours (ui/Material.kt).
     AlertDialog(
@@ -148,10 +160,15 @@ fun InviteAskDialog(ask: InviteAsk, onYes: () -> Unit, onNo: () -> Unit, tag: St
                     // ShareInviteNew.svelte: by how the server invites.
                     is InviteAsk.NoAccount -> when {
                         ask.mode == InviteMode.Unknown -> Text(stringResource(R.string.share_no_user))
+                        // It can't send email: its address to pass on, nothing to send.
+                        ask.mode == InviteMode.NoMail -> {
+                            Text(stringResource(R.string.share_new_none, ask.email))
+                            NoMail(LocalServerAddress.current, tag)
+                        }
                         !ask.discovery -> Txt(stringResource(R.string.share_request_invite_desc), Type.xs, c.mutedForeground, maxLines = Int.MAX_VALUE)
                         else -> {
                             Text(stringResource(R.string.share_new_none, ask.email))
-                            val desc = if (ask.mode == InviteMode.Admin) R.string.share_new_admin_desc else newDesc
+                            val desc = if (ask.mode == InviteMode.Admin) adminDesc else newDesc
                             Txt(stringResource(desc), Type.xs, c.mutedForeground, maxLines = Int.MAX_VALUE)
                         }
                     }
@@ -164,8 +181,8 @@ fun InviteAskDialog(ask: InviteAsk, onYes: () -> Unit, onNo: () -> Unit, tag: St
             }
         },
         confirmButton = {
-            // An older server can't hold an invitation: nothing to send.
-            if (ask !is InviteAsk.NoAccount || ask.mode != InviteMode.Unknown) {
+            // An older server can't hold an invitation, one without email can't send it: nothing to send.
+            if (ask !is InviteAsk.NoAccount || (ask.mode != InviteMode.Unknown && ask.mode != InviteMode.NoMail)) {
                 TextButton(onClick = onYes, modifier = Modifier.testTag("$tag-ask-yes")) {
                     val yes = when {
                         ask is InviteAsk.KeyChanged -> stringResource(R.string.share_trust_and_invite)
