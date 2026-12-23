@@ -1,6 +1,6 @@
 # How large an account the core holds in memory
 
-**Status: proposed: owner decides.** zQK6zDIE (DR-4 of the architecture review). Nothing below is built yet beyond the measurement.
+**Status: proposed: owner decides.** zQK6zDIE (DR-4 of the architecture review). Of the options below, only a part of 2 is built (the numbers of 2026-12-23).
 
 ## What it costs today
 
@@ -14,7 +14,16 @@ The core keeps every record of the account decoded in memory (the kernel's view:
 
 - About **9–11 KB of memory per task**, against about 600 bytes of the same task as JSON: the decoded maps (`IndexMap<String, Obj>` of field values with their HLCs), the per-list indexes and the screens' rows each hold their own copies of ids and strings.
 - **Today stays fast at any size** (it is read first, by its own index). What grows is everything after it: reading every record, and one core call of 2.3 s at 100,000 tasks that blocks the core's thread (other screens wait for it, though the UI thread doesn't).
-- **The web app was not measured.** `apps/web/e2e-perf` needs the whole e2e stack (server, a browser, an account seeded through sync), which this task judged too costly to run here. It runs the same Rust kernel in WebAssembly, so its heap should be of the same order, with a browser tab's memory limit (a few GB on a desktop, far less on a phone) as the ceiling. Follow-up: run `large-account.spec.ts` with `PERF_TASKS=100000` once and add its heap to this table.
+- **The web app**, measured on 2026-12-23 (`apps/web/dev/start-ab.ts --cold`, `--records 100000`: tasks with ~450 characters of notes, 60 % done long ago and so not read at a start, 625 history records; headless Chromium on a 4-core Linux machine; medians of 4 to 9 starts in a new browser, the page's process 10 s after its first screen):
+
+  |   Tasks | The page's process | …after a garbage collection | JavaScript objects | The kernel's memory | First screen |
+  | ------: | -----------------: | --------------------------: | -----------------: | ------------------: | -----------: |
+  |  20,000 |             422 MB |                      312 MB |              55 MB |               60 MB |        1.9 s |
+  | 100,000 |             798 MB |                      686 MB |             176 MB |              267 MB |        6.7 s |
+
+  Before each record's content was kept once in JavaScript and history left out of the view, 100,000 tasks took 929 MB (230 MB of objects, 348 MB in the kernel).
+
+- **The core since then** (`memory.rs` again, 2026-12-23, with tasks kept without the fields that are their defaults): 101 MB at 20,000 tasks and 489 MB at 100,000, about 5 KB per task. On another machine than the table above, so not a before and after. A task edited field by field no longer keeps its fields' times in the view (15 % less for 40,000 such tasks in WebAssembly: 211 → 179 MB).
 - A phone gives an app a few hundred MB before the system kills it in the background; 100,000 tasks don't fit there today, 20,000 do.
 
 The nightly `Perf` workflow (`.github/workflows/perf.yml`) measures this at 20,000 and 100,000 tasks against `crates/perf-baseline.json`, so it can't grow unnoticed.

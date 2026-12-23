@@ -6,7 +6,7 @@
 
 use ensydo_kernel::encoding::{from_base64, to_base64};
 use ensydo_kernel::local_crypto::{
-    self as lc, LocalError, LocalKey as Kernel, NONCE_BYTES, SealedRow,
+    self as lc, LocalError, LocalKey as Kernel, NONCE_BYTES, OpenedJson, SealedRow,
 };
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::sync::storage::LocalRecord;
@@ -123,23 +123,29 @@ impl LocalCrypto {
     }
 
     /// `openRows`: [`Self::open_record`] of many, in one crossing to JS and one `JSON.parse`.
+    /// A record without changes to push has one object as its `payload` and `synced`.
     #[wasm_bindgen(js_name = "openRows")]
     pub fn open_rows(&self, k: &LocalKey, rows: &js_sys::Array) -> Result<js_sys::Array, JsValue> {
         // The names once, not a string made in JS for each field of each row.
         let names = ["id", "spaceId", "keyId", "seq", "rev", "dirty", "n", "ct"].map(JsValue::from);
         let mut text = String::from("[");
         let mut others = Vec::new();
+        let mut same = Vec::new();
         for (i, row) in rows.iter().enumerate() {
             if i > 0 {
                 text.push(',');
             }
-            if !k
+            match k
                 .0
                 .open_record_json(&shown_in(&row, &names)?, &mut text)
                 .map_err(local_error)?
             {
-                text.push_str("null");
-                others.push((i, self.open_record(k, &row)?));
+                OpenedJson::Whole => {}
+                OpenedJson::SyncedIsPayload => same.push(i),
+                OpenedJson::Not => {
+                    text.push_str("null");
+                    others.push((i, self.open_record(k, &row)?));
+                }
             }
         }
         text.push(']');
@@ -147,6 +153,12 @@ impl LocalCrypto {
         let opened: js_sys::Array = js_sys::JSON::parse(&text)
             .map_err(|_| local_error(LocalError::Malformed("record".into())))?
             .unchecked_into();
+        // One object for both: nobody changes a record's content in place.
+        let [payload, synced] = ["payload", "synced"].map(JsValue::from);
+        for i in same {
+            let record = opened.get(u32::try_from(i).map_err(plain)?);
+            js_sys::Reflect::set(&record, &synced, &js_sys::Reflect::get(&record, &payload)?)?;
+        }
         for (i, record) in others {
             opened.set(u32::try_from(i).map_err(plain)?, record);
         }

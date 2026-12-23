@@ -77,7 +77,10 @@ export declare class LocalCrypto {
   sealRecord(k: LocalKey, r: LocalRecord): SealedRow;
   /** A stored record, opened; throws LocalDecryptionError when the key or its place don't match. */
   openRecord(k: LocalKey, row: SealedRow): LocalRecord;
-  /** `openRecord` of many at once, in their order: a fraction of the time for each (zQK6zDIE). */
+  /**
+   * `openRecord` of many at once, in their order: a fraction of the time for each (zQK6zDIE).
+   * A record's `synced` can be the very object its `payload` is: never change either in place.
+   */
   openRows(k: LocalKey, rows: SealedRow[]): LocalRecord[];
   /** Bytes sealed for a place (`table` and the value's ID or key), as nonce ‖ ciphertext. */
   sealBytes(k: LocalKey, table: string, id: string, plain: Uint8Array): Uint8Array;
