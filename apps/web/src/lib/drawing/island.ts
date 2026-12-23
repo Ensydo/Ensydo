@@ -60,6 +60,11 @@ export function mount(
     /** Excalidraw's language code ('de-DE'); English when it has none */
     lang?: string;
     onchange?: () => void;
+    /**
+     * In the Android app's WebView (android/page.ts): without what it can't do there (files picked or
+     * saved by the page) or doesn't have (Mermaid, left out of its build).
+     */
+    embedded?: boolean;
   },
 ): Island {
   // Before the root: a file that isn't a drawing throws here and leaves nothing mounted.
@@ -107,17 +112,18 @@ export function mount(
               toggleTheme: null,
               export: { saveFileToDisk: true },
             },
+            tools: { image: !opts.embedded },
           },
         },
         // Our own menu: Excalidraw's default one links to Excalidraw+, GitHub, X and Discord.
         h(
           MainMenu,
           null,
-          h(MainMenu.DefaultItems.SaveAsImage),
-          h(MainMenu.DefaultItems.Export),
+          opts.embedded ? null : h(MainMenu.DefaultItems.SaveAsImage),
+          opts.embedded ? null : h(MainMenu.DefaultItems.Export),
           h(MainMenu.DefaultItems.ClearCanvas),
           h(MainMenu.DefaultItems.ChangeCanvasBackground),
-          h(MainMenu.DefaultItems.Help),
+          opts.embedded ? null : h(MainMenu.DefaultItems.Help),
         ),
       ),
     );

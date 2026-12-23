@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <!-- Nothing but this page's own files: the WebView refuses every other request too (DrawingPage.kt). -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src data: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'"
+    />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no"
+    />
+    <meta name="referrer" content="no-referrer" />
+    <title>drawing</title>
+  </head>
+  <body>
+    <div id="drawing"></div>
+    <script type="module" src="./page.ts"></script>
+  </body>
+</html>
