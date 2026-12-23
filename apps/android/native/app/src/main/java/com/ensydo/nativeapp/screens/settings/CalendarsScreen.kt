@@ -271,7 +271,7 @@ private fun CalendarRow(cal: CalendarItem, notifyChoices: List<NotifyChoice>, on
             Txt(cal.name, Type.rowMedium, if (cal.hidden) c.mutedForeground else c.foreground, maxLines = 1)
             val failed = cal.error != null && !cal.loading
             Row(
-                Modifier.testTag("calendar-status").semantics(mergeDescendants = true) {},
+                Modifier.testTag("calendar-status"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
