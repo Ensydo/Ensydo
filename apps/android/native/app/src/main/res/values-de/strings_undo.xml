@@ -39,4 +39,6 @@
         <item quantity="other">%d Aufgaben dupliziert</item>
     </plurals>
     <string name="duplicate_files_left">Die Kopie hat keine Dateien: Sie lassen sich nur online kopieren.</string>
+    <string name="undo_show_in">In %1$s zeigen</string>
+    <string name="undo_make_task">Zur Aufgabe machen</string>
 </resources>

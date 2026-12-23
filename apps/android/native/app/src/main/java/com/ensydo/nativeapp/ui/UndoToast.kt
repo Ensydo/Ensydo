@@ -1,7 +1,11 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Snackbar
@@ -13,19 +17,27 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.UndoToast
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /** What [t] says, as the web's toasts word it (`actions.svelte.ts`, `batch.svelte.ts`). */
 @Composable
@@ -44,11 +56,7 @@ fun undoText(t: UndoToast): String? {
         }
         "trashed" -> if (one) stringResource(R.string.toast_task_trashed) else pluralStringResource(R.plurals.toast_batch_trashed, t.count, t.count)
         "moved" -> {
-            val list = when {
-                t.inbox -> stringResource(R.string.list_inbox)
-                t.list.isEmpty() -> stringResource(R.string.toast_another_list)
-                else -> t.list
-            }
+            val list = placeName(t)
             if (one) stringResource(R.string.toast_moved_to, list) else pluralStringResource(R.plurals.toast_batch_moved, t.count, t.count, list)
         }
         "pinned" -> stringResource(if (t.unpinned) R.string.batch_unpin else R.string.batch_pin)
@@ -157,11 +165,24 @@ fun undoText(t: UndoToast): String? {
     }
 }
 
+/** Where a move ([t]) went, as its toast names it: the section within its list, else the list. */
+@Composable
+private fun placeName(t: UndoToast): String = when {
+    t.within != null -> t.within.name?.ifEmpty { stringResource(R.string.untitled) } ?: stringResource(R.string.no_section)
+    t.inbox -> stringResource(R.string.list_inbox)
+    t.list.isEmpty() -> stringResource(R.string.toast_another_list)
+    else -> t.list
+}
+
 /**
- * The toast of the last bulk action, with its Undo, for the web's undo time ([UNDO_MS]): stock
- * Material 3 (`SnackbarHost`, styled by [EnsydoMaterial]), [bottom] above the box's bottom. A new
- * toast takes the place of the one before; [onGone] when it times out. A task an event made has
- * Show too, which opens it ([onShow], the web's `to`).
+ * The toast of the last bulk action, with its Undo, for the web's undo time ([UNDO_MS], longer when
+ * the accessibility settings ask for it): stock Material 3 (`SnackbarHost`, styled by
+ * [EnsydoMaterial]), [bottom] above the box's bottom. A new toast takes the place of the one
+ * before; [onGone] when it times out. Its time waits while it can't be seen ([covered]: a sheet
+ * over it, or the keyboard) and while a finger is on it, as the web's. A task moved somewhere
+ * else than the page on screen ([elsewhere]) has Show too, which opens it there ([onShow], the
+ * web's `follow`), as has one an event made; a subtask that's in another section than its parent
+ * now has Make it a task ([onMakeTask]) in its place.
  */
 // @feature:tasks.undo
 @Composable
@@ -171,21 +192,33 @@ fun BoxScope.UndoHost(
     onUndo: (UndoToast) -> Unit,
     onGone: (UndoToast) -> Unit,
     onShow: (UndoToast) -> Unit = {},
+    elsewhere: (UndoToast) -> Boolean = { true },
+    covered: () -> Boolean = { false },
+    onMakeTask: (UndoToast) -> Unit = {},
 ) {
     val host = remember { SnackbarHostState() }
     val text = toast?.let { undoText(it) }
     val action = stringResource(R.string.action_undo)
     val undo by rememberUpdatedState(onUndo)
     val gone by rememberUpdatedState(onGone)
-    val show by rememberUpdatedState(onShow)
-    val showLabel = stringResource(R.string.calendar_event_task_show)
+    val hidden by rememberUpdatedState(covered)
+    val touched = remember { mutableStateOf(false) }
+    val keyboard = WindowInsets.ime
+    val density = LocalDensity.current
+    val patience = LocalAccessibilityManager.current
     LaunchedEffect(toast) {
         val t = toast ?: return@LaunchedEffect
         if (text == null) return@LaunchedEffect gone(t)
+        touched.value = false
         // A note offers no Undo and stays for less.
-        val result = withTimeoutOrNull(if (t.note) NOTE_MS else UNDO_MS) {
-            host.showSnackbar(text, action.takeUnless { t.note }, duration = SnackbarDuration.Indefinite)
+        val ms = if (t.note) NOTE_MS else UNDO_MS
+        val time = patience?.calculateRecommendedTimeoutMillis(ms, containsIcons = false, containsText = true, containsControls = !t.note) ?: ms
+        val timer = launch {
+            passed(time) { touched.value || hidden() || keyboard.getBottom(density) > 0 }
+            host.currentSnackbarData?.dismiss()
         }
+        val result = host.showSnackbar(text, action.takeUnless { t.note }, duration = SnackbarDuration.Indefinite)
+        timer.cancel()
         if (result == SnackbarResult.ActionPerformed) undo(t) else gone(t)
     }
     SnackbarHost(
@@ -194,28 +227,60 @@ fun BoxScope.UndoHost(
             .align(Alignment.BottomCenter)
             .navigationBarsPadding()
             .padding(start = 16.dp, end = 16.dp, bottom = bottom)
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    touched.value = true
+                    try {
+                        do { val e = awaitPointerEvent(PointerEventPass.Final) } while (e.changes.any { it.pressed })
+                    } finally {
+                        touched.value = false
+                    }
+                }
+            }
             .testTag("undo-toast"),
     ) { data ->
+        // (Its own: the toast is gone while it still fades.)
+        val t = remember(data) { toast }
+        val apart = t?.within?.apart == true
         // @feature:calendar.events
-        val made = toast?.takeIf { it.kind == "taskMade" && it.task.isNotEmpty() }
+        val shows = t != null && !apart && t.task.isNotEmpty() && (t.kind == "taskMade" || t.to.isNotEmpty()) && elsewhere(t)
         Snackbar(
+            // Two buttons beside the words leave them no room when one is this long.
+            actionOnNewLine = apart,
             action = data.visuals.actionLabel?.let { label ->
                 {
                     Row {
-                        if (made != null) {
+                        if (shows) {
+                            val into = stringResource(R.string.undo_show_in, placeName(t))
                             ToastButton(
                                 {
-                                    show(made)
-                                    data.dismiss()
+                                    onShow(t)
+                                    // (A move's Undo stays offered there.)
+                                    if (t.kind == "taskMade") data.dismiss()
                                 },
-                                Modifier.testTag("undo-toast-show"),
-                            ) { Text(showLabel) }
+                                Modifier.testTag("undo-toast-show").then(if (t.kind == "moved") Modifier.semantics { contentDescription = into } else Modifier),
+                            ) { Text(stringResource(R.string.calendar_event_task_show)) }
+                        }
+                        if (apart) {
+                            // Its own toast takes this one's place.
+                            ToastButton({ onMakeTask(t) }, Modifier.testTag("undo-toast-make-task")) { Text(stringResource(R.string.undo_make_task)) }
                         }
                         ToastButton(data::performAction, Modifier.testTag("undo-toast-undo")) { Text(label) }
                     }
                 }
             },
         ) { Text(data.visuals.message) }
+    }
+}
+
+/** Returns once [ms] have gone by, not counting the time while [held]. */
+private suspend fun passed(ms: Long, held: () -> Boolean) {
+    var left = ms
+    while (left > 0) {
+        val step = minOf(left, 100L)
+        delay(step)
+        if (!held()) left -= step
     }
 }
 

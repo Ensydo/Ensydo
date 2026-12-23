@@ -227,7 +227,9 @@ class ListViewModel(
     fun window(lo: Int, hi: Int) {
         val a = asked.get() ?: return
         val count = ((_state.value as? ScreenState.Ready)?.model?.count ?: return).coerceAtLeast(0)
-        if (a.from <= maxOf(0, lo - SLACK) && a.to >= minOf(count, hi + SLACK)) return
+        // (One far wider than the screen, read to find a task in, isn't kept: every change would write it all.)
+        val wide = minOf(count, a.to) - a.from > hi - lo + WIDE
+        if (!wide && a.from <= maxOf(0, lo - SLACK) && a.to >= minOf(count, hi + SLACK)) return
         val next = Asked(a.key, maxOf(0, lo - AROUND), hi + AROUND)
         // A new look's key came meanwhile: this was the old one's (the new key reads around it).
         if (asked.compareAndSet(a, next)) send(next)
@@ -356,3 +358,6 @@ internal fun listWindow(key: String, from: Int = 0, to: Int = FIRST): JSONObject
 /** How far past the rows shown a window reads, and how close they may come to its edge. */
 private const val AROUND = 40
 private const val SLACK = 10
+
+/** How many more rows than are shown a window may hold and stay. */
+private const val WIDE = 4 * AROUND

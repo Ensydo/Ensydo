@@ -471,4 +471,21 @@ class BoardComposeTest : NotesComposeTest() {
         rule.waitForIdle()
         assertEquals(emptyList<String>(), dropped)
     }
+
+    // A move's Show on a board: its column comes to the middle and scrolls to the card, which flashes.
+    // @feature:tasks.undo
+    @Test
+    fun aTaskShownOnABoardBringsItsColumnAndItsCard() {
+        val cards = (1..40).map { sampleBoard.columns[0].cards[0].let { c -> c.copy(row = c.row.copy(task = c.row.task.copy(id = "k$it", title = "Card $it"))) } }
+        page(threeColumns.copy(columns = threeColumns.columns.dropLast(1) + threeColumns.columns.last().copy(cards = cards, count = cards.size)))
+        rule.waitForIdle()
+        rule.onNodeWithText("Card 39").assertDoesNotExist()
+        ui.reveal = "k39"
+        rule.waitForIdle()
+        val board = rule.onNodeWithTag("board").getBoundsInRoot()
+        val card = rule.onNodeWithText("Card 39").getBoundsInRoot()
+        assertTrue("in sight", card.left >= board.left && card.right <= board.right && card.top >= board.top && card.bottom <= board.bottom)
+        assertEquals("k39", ui.flash?.first)
+        assertEquals(null, ui.reveal)
+    }
 }

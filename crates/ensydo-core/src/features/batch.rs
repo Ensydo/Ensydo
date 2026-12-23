@@ -52,6 +52,7 @@ use crate::screens::arrange::{
     Dir, GroupKey, Grouping, Sorting, group_key, plain_title, same_group,
 };
 use crate::screens::board::ColumnKey;
+use crate::screens::list::sections_of;
 use crate::screens::quick_edit::quick_date;
 use crate::screens::row::{DateFact, date_fact, fact_on, list_name};
 use crate::screens::smart_board::SmartOf;
@@ -461,6 +462,18 @@ pub enum Place {
     Before(String),
 }
 
+/// The section a Move within its list went to, as its toast names it (the web's `sectionName`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MovedWithin {
+    /// Its name (empty: `untitled`); none: `no_section`.
+    pub name: Option<String>,
+    /// A subtask that's in another section than its parent now: the toast offers to make it a
+    /// task too (`undo_make_task`, [`Event::Unnest`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub apart: bool,
+}
+
 /// What a toast says; the shell has the words (the web's messages named on each).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(
@@ -496,7 +509,8 @@ pub enum Toast {
         /// How many picked (subtasks along not counted).
         count: usize,
     },
-    /// One: `toast_moved_to`; more: `toast_batch_moved`.
+    /// One: `toast_moved_to`; more: `toast_batch_moved`. Its Show (`undo_show_in`) opens the
+    /// list `to` at `task` (the web's `follow`).
     Moved {
         /// How many.
         count: usize,
@@ -504,6 +518,14 @@ pub enum Toast {
         list: String,
         /// It's the Inbox (the shell's word for it).
         inbox: bool,
+        /// The list's id.
+        to: String,
+        /// The first of them, where it is now.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        task: Option<String>,
+        /// All were in that list already: the toast names the section instead.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        within: Option<MovedWithin>,
     },
     /// A drop that took its neighbour's date: `drop_day` (`day` said as `dueLabel`), none:
     /// `drop_no_date`.
@@ -861,11 +883,17 @@ pub fn update(
     }
     // The list a Move goes to, as its toast names it.
     let target = match &event {
-        Event::Move { list_id, .. } => {
-            let view = screens.view();
-            let inbox = view.inbox.as_deref() == Some(list_id.as_str());
-            Some((list_name(view, list_id), inbox))
-        }
+        Event::Move {
+            ids,
+            list_id,
+            section,
+            ..
+        } => Some(move_target(
+            screens.view(),
+            ids,
+            list_id,
+            section.as_deref(),
+        )),
         _ => None,
     };
     let shown = match &event {
@@ -1067,12 +1095,61 @@ impl Moved for Pairs {
     }
 }
 
-/// What an action's toast and dates need: the zone, today, and the list a Move goes to (its
-/// name, and whether it's the Inbox).
+/// Where a Move of `ids` to section `section` of list `list_id` goes, read from the view.
+fn move_target(
+    view: &ViewData,
+    ids: &[String],
+    list_id: &str,
+    section: Option<&str>,
+) -> MoveTarget {
+    let sections = view
+        .all_lists
+        .get(list_id)
+        .map(|l| sections_of(&l.fields))
+        .unwrap_or_default();
+    let known: BTreeSet<&str> = sections.iter().map(|s| s.id.as_str()).collect();
+    // A subtask alone: in another section than its parent then (the web's `apartFrom`).
+    let apart = match ids {
+        [id] => view.tasks.get(id).is_some_and(|t| {
+            let mut t = t.clone();
+            t.insert("section".into(), section.map_or(Value::Null, Value::from));
+            let parent = text(&t, "parent").and_then(|p| view.tasks.get(p));
+            text(&t, "listId") == Some(list_id) && is_apart(&t, parent, &known)
+        }),
+        _ => false,
+    };
+    MoveTarget {
+        name: list_name(view, list_id),
+        inbox: view.inbox.as_deref() == Some(list_id),
+        section: section.map(|id| {
+            sections
+                .iter()
+                .find(|s| s.id == id)
+                .map(|s| s.name.clone())
+                .unwrap_or_default()
+        }),
+        apart,
+    }
+}
+
+/// Where a Move goes, as its toast names it.
+#[derive(Default, Clone)]
+struct MoveTarget {
+    /// The list's name.
+    name: String,
+    /// It's the Inbox.
+    inbox: bool,
+    /// The section's name; none: no section.
+    section: Option<String>,
+    /// A subtask alone that's in another section than its parent then.
+    apart: bool,
+}
+
+/// What an action's toast and dates need: the zone, today, and where a Move goes.
 struct At<'a> {
     tz: &'a Tz,
     today: &'a str,
-    target: Option<(String, bool)>,
+    target: Option<MoveTarget>,
     /// A Drop's part as its list's screen shows it ([`shown_part`]).
     shown: Option<Shown>,
     /// A DropColumn's place among its column's cards ([`column_place`]).
@@ -2015,8 +2092,21 @@ async fn run(
                     break;
                 }
             }
-            let (list, inbox) = at.target.clone().unwrap_or_default();
-            let toast = Toast::Moved { count, list, inbox };
+            let target = at.target.clone().unwrap_or_default();
+            let toast = Toast::Moved {
+                count,
+                list: target.name,
+                inbox: target.inbox,
+                task: trees
+                    .first()
+                    .map(|t| t.copy.clone())
+                    .or_else(|| sections.first().map(|(id, _)| id.clone())),
+                within: trees.is_empty().then_some(MovedWithin {
+                    name: target.section,
+                    apart: target.apart,
+                }),
+                to: list_id,
+            };
             match (sections.is_empty(), trees.is_empty()) {
                 (true, true) => None,
                 (false, true) => Some((Back::Fields(sections), toast)),
