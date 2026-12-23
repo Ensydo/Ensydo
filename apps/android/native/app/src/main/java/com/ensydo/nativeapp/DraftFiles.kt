@@ -73,6 +73,13 @@ class DraftFiles {
         held.getAndUpdate { all -> all.open[key]?.let { list -> Cards(all.open + (key to list.filterNot { it.id == id }), all.closed) } ?: all }
             .open[key]?.firstOrNull { it.id == id }
 
+    // @feature:attachments.edit-picture
+    /** File [id] on the card of [key] gives its place to [now] (an edited picture, or its original back): the one it was; null when it isn't there. */
+    fun replace(key: String, id: String, now: DraftFile): DraftFile? =
+        held.getAndUpdate { all ->
+            all.open[key]?.takeIf { list -> list.any { it.id == id } }?.let { list -> Cards(all.open + (key to list.map { if (it.id == id) now else it }), all.closed) } ?: all
+        }.open[key]?.firstOrNull { it.id == id }
+
     /** The card of [key] closes as [how]: its files, for the one who closes it first (nothing for any other, whose [how] doesn't count). */
     fun close(key: String, how: Closed): List<DraftFile> =
         held.getAndUpdate { all -> if (key in all.open) Cards(all.open - key, all.closed + (key to how)) else all }.open[key].orEmpty()

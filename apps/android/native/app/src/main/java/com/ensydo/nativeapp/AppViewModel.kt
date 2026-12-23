@@ -453,6 +453,13 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
     /** The toast's Undo: the core puts back what the action did. */
     fun undo(t: UndoToast) {
+        // @feature:attachments.edit-picture
+        // An edit of a new task's card's picture: its original goes back.
+        if (t.call == AttachActions.STAGED_EDIT) {
+            attachments.undoStagedEdit(t)
+            _undo.compareAndSet(t, null)
+            return
+        }
         // No core to send it to: the toast stays, as an Undo that failed does.
         val d = driver ?: return
         val at = now()
@@ -515,12 +522,31 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     fun removeAttachment(item: String, id: String) {
         val at = now()
         viewer.forget(id)
+        // A new task's card's: taken off it, as its ✕ does.
+        if (DraftFiles.isKey(item)) return attachments.unstage(item, id)
         attachments.remove(item, id, at)
     }
 
     // @feature:attachments.edit-picture
-    /** Saves an edited picture in its original's place, with the toast's Undo. */
-    fun savePicture(e: Edited) = attachments.attachEdited(e.of, e.doc, now(), e.done)
+    /** Saves an edited picture in its original's place, with the toast's Undo; on a new task's card, in the file it'll be added with. */
+    fun savePicture(e: Edited) {
+        if (DraftFiles.isKey(e.of.item)) return attachments.editStaged(e.of, e.doc, e.done) { t ->
+            _undo.value = t
+            // Marked here, not by the collector, which a quicker toast may let skip it; one that came meanwhile lets it go at once.
+            attachments.shown(t)
+            attachments.toastIs(_undo.value)
+        }
+        attachments.attachEdited(e.of, e.doc, now(), e.done)
+    }
+
+    // @feature:attachments.edit-picture
+    /** Opens file [a] of the new task's card of [key] in the viewer, as an added task's (the web's draft list): a picture can be edited there. */
+    fun openStaged(key: String, a: CardAttachment) {
+        val f = draftFiles.file(key, a.id) ?: return
+        viewer.openLocal(key, a, f.type.ifEmpty { "application/octet-stream" }, open = { draftFiles.file(key, a.id) != null }, failed = {
+            files.note(FilesNote.Done("open", key, null, a.id, "failed", "file_io", null, null, null, null))
+        }) { to -> attachments.readStaged(key, a.id, to) }
+    }
 
     // @feature:attachments.drawing
     /**
@@ -1109,6 +1135,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         // @feature:attachments.remove
         // A removal the core did: its toast with the Undo (a failed one says nothing here).
         viewModelScope.launch { files.ended.collect { e -> (attachments.removed(e) ?: attachments.stagedFailed(e))?.let { _undo.value = it } } }
+        // @feature:attachments.edit-picture
+        // An edited picture's original on a new task's card is let go once its Undo is gone.
+        viewModelScope.launch { _undo.collect(attachments::toastIs) }
     }
 
     /** Opens the store and a core over it, off the main thread; null (and signed out) when it can't. */
@@ -2955,6 +2984,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         screens.attach(null)
         // The account's opened files go with it: nothing of it stays on screen or on disk.
         viewer.reset()
+        // @feature:attachments.edit-picture
+        // An edited new task's picture's original isn't kept over a lock: its toast goes with it.
+        attachments.letGoStagedEdits()
+        _undo.update { t -> t?.takeUnless { it.call == AttachActions.STAGED_EDIT } }
         fileTexts.reset()
         previews.reset()
         viewModelScope.launch(Dispatchers.IO) { FeedbackShots.sweep(getApplication()) }

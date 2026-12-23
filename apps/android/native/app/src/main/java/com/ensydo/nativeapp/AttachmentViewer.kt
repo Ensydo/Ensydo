@@ -243,6 +243,41 @@ class AttachmentViewer(
         start(item, attachment, removable, among, editable)
     }
 
+    // @feature:attachments.edit-picture
+    /**
+     * Opens [attachment] of a new task's card ([item], its key): a file on this device, not yet
+     * the core's, so [copy] writes it (of type [mime]) to the opened file it's given, off the main
+     * thread, where the core's `open` would have. Its viewer offers Remove and, for a picture, Edit
+     * (the web's draft list); a drawing opens as any other file (its editor saves to a task).
+     * [failed]: it couldn't be read (its card says so). [open]: it's still on its card (one that
+     * closed meanwhile, added or thrown away, never pops up).
+     */
+    fun openLocal(item: String, attachment: CardAttachment, mime: String, open: () -> Boolean, failed: () -> Unit, copy: (File) -> Boolean) {
+        if (pending.value.values.any { it.id == attachment.id }) return
+        synchronized(given) { given.toList().also { given.clear() } }.forEach(discard)
+        // No paging: the next one would be asked of the core.
+        galleries.remove(attachment.id)
+        fixed.remove(attachment.id)
+        ownPictures.remove(attachment.id)
+        val transfer = transferName()
+        val plain = "$transfer.plain"
+        pending.update { it + (transfer to Opening(item, attachment.id, attachment.kind.takeUnless { it == "drawing" } ?: "other")) }
+        work.launch {
+            val file = resolve(plain)
+            val ok = file != null && withContext(Dispatchers.IO) { runCatching { copy(file) }.getOrDefault(false) }
+            if (!ok) {
+                pending.update { it - transfer }
+                if (file != null) discard(plain)
+                return@launch failed()
+            }
+            if (!open()) {
+                pending.update { it - transfer }
+                return@launch discard(plain)
+            }
+            ended(FilesNote.Done("open", item, transfer, attachment.id, "opened", null, plain, attachment.name, mime, file.length()))
+        }
+    }
+
     private fun start(item: String, attachment: CardAttachment, removable: Boolean, among: List<CardAttachment>, editable: Boolean = removable) {
         if (attachment.kind == "image") galleries[attachment.id] = among.filter { it.kind == "image" }
         if (removable) fixed.remove(attachment.id) else fixed.add(attachment.id)
