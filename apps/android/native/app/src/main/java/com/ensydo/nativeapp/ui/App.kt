@@ -726,6 +726,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
 
         // A dragged task's Quick edit, above the bar: drawn over it and the bulk bar (the + too).
         QuickEdit(ui.listDrop, vm.screens)
+        // And over Browse, the task itself.
+        DragCopyLayer(ui.listDrop)
 
         HeaderMenuLayer(ui, state, vm)
 

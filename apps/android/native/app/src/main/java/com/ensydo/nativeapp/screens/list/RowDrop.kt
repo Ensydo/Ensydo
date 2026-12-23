@@ -37,6 +37,9 @@ internal const val DONE = "done"
 /** An open task over Completed (the web's `COMPLETE`): let go there it's checked off, and nothing else of it changes. */
 internal val CHECKS_OFF = DropSlot(DONE, null, 0)
 
+/** A step down past Pinned's end ([dropStep]): only unpinned, so it's back in its own section, at its own place. */
+internal val UNPINS = DropSlot("unpin", null, 0)
+
 /** Whether [y] is on the Completed section: its heading or a row of it, among [items]. */
 fun overDone(items: List<LaidOut>, y: Int): Boolean =
     items.any { y >= it.top && y < it.bottom && (it.key == "head:$DONE" || (it.key as? String)?.startsWith("$DONE/") == true) }
@@ -172,8 +175,9 @@ private fun noneStarts(model: ListModel, items: List<LaidOut>): Int? {
  * One step [up] or down for the row of [id], as TalkBack moves it (it can't drag): past the next
  * top-level row of its part where that has every place, else into the part before or after. Null
  * when there's nowhere to go, or the rows beside it in a long list aren't read yet. While Pinned
- * shows, a step up from the first part pins an open task (last in Pinned) and one down past
- * Pinned's end unpins it, as dragging it there does.
+ * shows, a step up from the first part pins an open task (last in Pinned), as dragging it there
+ * does; one down past Pinned's end unpins it where it was ([UNPINS]), so up and down again
+ * changes nothing else of it.
  */
 fun dropStep(model: ListModel, id: String, up: Boolean): DropSlot? {
     val at = model.parts.indexOfFirst { canDrag(model, it.key, id) }
@@ -202,8 +206,7 @@ fun dropStep(model: ListModel, id: String, up: Boolean): DropSlot? {
             return if (after in rows.indices) DropSlot(part.key, rows[after].task.id, 0) else DropSlot(part.key, null, 0, end = true)
         }
     }
-    // Out of Pinned: to the top of the tasks without a section, also while there are none.
-    if (part.key == PINNED) return if (up) null else DropSlot("none", null, 0)
+    if (part.key == PINNED) return if (up) null else UNPINS
     val open = !part.rows[part.rows.indexOfTask(id)].task.done
     val beside = (if (up) model.parts.subList(0, at).asReversed() else model.parts.drop(at + 1))
         .firstOrNull { takesDrop(model, it.key) && (it.key != PINNED || open) } ?: return null

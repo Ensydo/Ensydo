@@ -25,7 +25,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
@@ -33,8 +32,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -386,10 +385,22 @@ fun ListContent(
     // known ones kept while it's scrolled off.
     var lifted by remember { mutableStateOf<Pair<Any, Int>?>(null) }
     val liftedAt = remember { intArrayOf(0, 0) }
+    var listTop by remember { mutableFloatStateOf(0f) }
+    val parkedMoves = remember { mutableIntStateOf(0) }
     fun liftedPlace(): IntArray {
+        parkedMoves.intValue
         val key = lifted?.first
         listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }?.let { liftedAt[0] = it.index; liftedAt[1] = it.offset }
         return liftedAt
+    }
+    // Scrolled off, its place is where it's kept (its layout, [top] in the root), not where it was
+    // last seen; the list lays it out elsewhere as it's measured again, also once it's let go.
+    fun parked(top: Float) {
+        if (listState.layoutInfo.visibleItemsInfo.any { it.key == lifted?.first }) return
+        val at = (top - listTop).toInt() + listState.layoutInfo.viewportStartOffset
+        if (at == liftedAt[1]) return
+        liftedAt[1] = at
+        parkedMoves.intValue++
     }
     // After a drop, the rows keep making room until the moved order arrives (the core answers a
     // few frames later), then the shifts and the rows' placement animation stop in that same frame,
@@ -426,6 +437,7 @@ fun ListContent(
                 val h = headed
                 if (h == null || s == null || key == null || m == null || settled.value) emptyMap() else liftPlaces(m, shownFolded, key, s, h)
             },
+            placed = ::parked,
         )
     }
     // An open task over Completed: nothing makes room, Completed is lit (the web's `#overDone`).
@@ -443,7 +455,6 @@ fun ListContent(
             clearLift()
         }
     }
-    var listTop by remember { mutableFloatStateOf(0f) }
     var finger by remember { mutableFloatStateOf(0f) }
     // Off the list: on the bar's Browse, or onto another list in Browse (tasks.move).
     val listDrop = LocalListDrop.current
@@ -502,11 +513,8 @@ fun ListContent(
                     }
                 },
                 end = { dropped, top ->
-                    // Scrolled off, its place is where it's kept (its layout), not where it was last seen.
                     liftedPlace()
-                    if (listState.layoutInfo.visibleItemsInfo.none { it.key == lifted?.first }) {
-                        liftedAt[1] = (top - listTop).toInt() + listState.layoutInfo.viewportStartOffset
-                    }
+                    parked(top)
                     val d = dragging
                     val s = slot
                     dragging = null
@@ -538,30 +546,7 @@ fun ListContent(
             )
         }
     }
-    // Near the top or the bottom, the list scrolls under the lifted row, faster the closer it is;
-    // frames are asked for only while the finger is there.
-    val edgePx = with(density) { DRAG_EDGE.toPx() }
-    fun scrollBy(): Float {
-        val y = finger - listTop
-        val bottom = listState.layoutInfo.viewportSize.height - edgePx
-        return when {
-            dragging == null || away -> 0f
-            y < insetPx + edgePx -> -((insetPx + edgePx - y) / edgePx).coerceAtMost(1f)
-            y > bottom -> ((y - bottom) / edgePx).coerceAtMost(1f)
-            else -> 0f
-        }
-    }
-    val atEdge by remember(insetPx, edgePx) { derivedStateOf { scrollBy() != 0f } }
-    LaunchedEffect(atEdge) {
-        if (!atEdge) return@LaunchedEffect
-        val most = with(density) { DRAG_SPEED.toPx() }
-        while (true) {
-            withFrameNanos {}
-            val by = scrollBy() * most
-            if (by == 0f) break
-            if (listState.scrollBy(by) != 0f) aim()
-        }
-    }
+    DragScroll(listState, insetPx, { listTop }, { finger.takeIf { dragging != null && !away } }, ::aim)
 
     // The list's ⋮ (Edit, Archive, Delete) works on the model on screen.
     DisposableEffect(ui, model) {
@@ -874,6 +859,8 @@ class DropGap(
     val rest: State<Pair<Any, Int>?> = mutableStateOf(null),
     /** In groups: the rows and headings beside the lifted row and its gap, by item key, where they'd stand after the drop. */
     val places: State<Map<Any, GroupPlace>> = mutableStateOf(emptyMap()),
+    /** The let-go row was laid out anew while it stands in the gap: its own top in the root, without its shift. */
+    val placed: (Float) -> Unit = {},
 )
 
 /** The places ([DropGap.places]) while the row of item [key] (`<part>/<task>`) is lifted over [slot]. */
@@ -933,12 +920,10 @@ internal fun Modifier.dropShift(key: Any, gap: DropGap): Modifier {
         val at = rest
         if (at != null) y.snapTo(at) else if (snap) y.snapTo(target) else y.animateTo(target, spec)
     }
-    return graphicsLayer { translationY = if (gap.settled.value) 0f else rest ?: y.value }
+    // Measured outside the shift, or the row would follow its own answer.
+    val placed = if (rest != null) Modifier.onGloballyPositioned { gap.placed(it.positionInRoot().y) } else Modifier
+    return then(placed).graphicsLayer { translationY = if (gap.settled.value) 0f else rest ?: y.value }
 }
-
-/** How near the edge a lifted row scrolls the list, and its fastest scroll per frame. */
-internal val DRAG_EDGE = 72.dp
-internal val DRAG_SPEED = 16.dp
 
 /** A one-line task row's height (ui/ListScreen.kt `TaskRow`: 7 + 30 + 7 dp), a placeholder's. */
 private val ROW_HEIGHT = 44.dp

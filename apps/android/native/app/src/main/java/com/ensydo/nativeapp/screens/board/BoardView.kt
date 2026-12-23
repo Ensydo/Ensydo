@@ -1,6 +1,8 @@
 package com.ensydo.nativeapp.screens.board
 
+import com.ensydo.nativeapp.ui.LIFT_SCALE
 import com.ensydo.nativeapp.ui.LocalListDrop
+import com.ensydo.nativeapp.ui.dragCopy
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.FlingBehavior
 import androidx.compose.foundation.gestures.snapping.SnapLayoutInfoProvider
@@ -286,6 +288,7 @@ fun BoardColumns(
                         shape = RoundedCornerShape(CARD_RADIUS)
                         clip = true
                     }
+                    .dragCopy(LocalListDrop.current, true, inset = 0.dp, corner = CARD_RADIUS, at = { drag.finger - drag.grip }, grip = { drag.grip.y })
                     .width(if (cards) width - CARDS_PAD * 2 else width)
                     .background(LocalColors.current.background)
                     .testTag("lifted-${lifted.id}"),
@@ -299,9 +302,6 @@ fun BoardColumns(
 /** How near a side a lifted card scrolls the board or its column, and how far a frame. */
 private val EDGE = 48.dp
 private const val SPEED = 18f
-
-/** How much larger a lifted card is drawn (the list's lifted row's). */
-private const val LIFT_SCALE = 1.03f
 
 /** How much of a column a slow pull goes to turn to the next one: the calendar's pages turn as early. */
 private const val TURN = 0.25f

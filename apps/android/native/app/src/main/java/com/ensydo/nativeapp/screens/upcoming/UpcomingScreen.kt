@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListScope
@@ -26,13 +25,12 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import com.ensydo.nativeapp.screens.list.DRAG_EDGE
-import com.ensydo.nativeapp.screens.list.DRAG_SPEED
+import com.ensydo.nativeapp.screens.list.DragScroll
 import com.ensydo.nativeapp.screens.list.DROP_ANSWER_MS
 import com.ensydo.nativeapp.screens.list.DropGap
 import com.ensydo.nativeapp.screens.list.DropSlot
@@ -56,6 +54,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -336,10 +335,22 @@ fun UpcomingContent(
     // list's (ListPage.kt). Its index and top as last laid out, kept while it's scrolled off.
     var lifted by remember { mutableStateOf<Pair<Any, Int>?>(null) }
     val liftedAt = remember { intArrayOf(0, 0) }
+    var listTop by remember { mutableFloatStateOf(0f) }
+    val parkedMoves = remember { mutableIntStateOf(0) }
     fun liftedPlace(): IntArray {
+        parkedMoves.intValue
         val key = lifted?.first
         listState.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }?.let { liftedAt[0] = it.index; liftedAt[1] = it.offset }
         return liftedAt
+    }
+    // Scrolled off, its place is where it's kept (its layout, [top] in the root), not where it was
+    // last seen; the list lays it out elsewhere as it's measured again, also once it's let go.
+    fun parked(top: Float) {
+        if (listState.layoutInfo.visibleItemsInfo.any { it.key == lifted?.first }) return
+        val at = (top - listTop).toInt() + listState.layoutInfo.viewportStartOffset
+        if (at == liftedAt[1]) return
+        liftedAt[1] = at
+        parkedMoves.intValue++
     }
     val held by rememberUpdatedState(ready)
     val headed by rememberUpdatedState(groups?.look?.headed)
@@ -374,6 +385,7 @@ fun UpcomingContent(
                 val h = headed
                 if (h == null || s == null || key == null || m == null || settled.value) emptyMap() else liftPlaces(m.parts, key, s, h)
             },
+            placed = ::parked,
         )
     }
     fun clearLift() {
@@ -389,7 +401,6 @@ fun UpcomingContent(
             clearLift()
         }
     }
-    var listTop by remember { mutableFloatStateOf(0f) }
     var finger by remember { mutableFloatStateOf(0f) }
     // Off the page: on the bar's Browse, or onto another list in Browse (tasks.move).
     val listDrop = LocalListDrop.current
@@ -445,11 +456,8 @@ fun UpcomingContent(
                     }
                 },
                 end = { dropped, top ->
-                    // Scrolled off, its place is where it's kept (its layout), not where it was last seen.
                     liftedPlace()
-                    if (listState.layoutInfo.visibleItemsInfo.none { it.key == lifted?.first }) {
-                        liftedAt[1] = (top - listTop).toInt() + listState.layoutInfo.viewportStartOffset
-                    }
+                    parked(top)
                     val d = dragging
                     val s = slot
                     dragging = null
@@ -470,29 +478,7 @@ fun UpcomingContent(
             )
         }
     }
-    // Near the top or the bottom, the page scrolls under the lifted row (as a list's).
-    val edgePx = with(density) { DRAG_EDGE.toPx() }
-    fun scrollBy(): Float {
-        val y = finger - listTop
-        val bottom = listState.layoutInfo.viewportSize.height - edgePx
-        return when {
-            dragging == null || away -> 0f
-            y < insetPx + edgePx -> -((insetPx + edgePx - y) / edgePx).coerceAtMost(1f)
-            y > bottom -> ((y - bottom) / edgePx).coerceAtMost(1f)
-            else -> 0f
-        }
-    }
-    val atEdge by remember(insetPx, edgePx) { derivedStateOf { scrollBy() != 0f } }
-    LaunchedEffect(atEdge) {
-        if (!atEdge) return@LaunchedEffect
-        val most = with(density) { DRAG_SPEED.toPx() }
-        while (true) {
-            withFrameNanos {}
-            val by = scrollBy() * most
-            if (by == 0f) break
-            if (listState.scrollBy(by) != 0f) aim()
-        }
-    }
+    DragScroll(listState, insetPx, { listTop }, { finger.takeIf { dragging != null && !away } }, ::aim)
 
     CompositionLocalProvider(LocalRowDrag provides rowDrag) { GroupedPage(groups) {
         Page(

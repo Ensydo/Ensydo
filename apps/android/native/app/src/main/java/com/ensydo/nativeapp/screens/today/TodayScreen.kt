@@ -131,13 +131,10 @@ import com.ensydo.nativeapp.ui.pageTone
 import com.ensydo.nativeapp.ui.rememberPageGroups
 import com.ensydo.nativeapp.ui.rowArrives
 import com.ensydo.nativeapp.ui.rowLeaves
-import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import com.ensydo.nativeapp.screens.list.DRAG_EDGE
-import com.ensydo.nativeapp.screens.list.DRAG_SPEED
+import com.ensydo.nativeapp.screens.list.DragScroll
 import com.ensydo.nativeapp.screens.list.DropSlot
 import com.ensydo.nativeapp.screens.list.LaidOut
 import com.ensydo.nativeapp.screens.list.nearestSlot
@@ -487,29 +484,7 @@ private fun todayDrag(
         )
         st.also { it.aimAgain = ::aim }
     } ?: return null
-    // Near the top or the bottom, the page scrolls under the lifted row (as a list's).
-    val edgePx = with(density) { DRAG_EDGE.toPx() }
-    fun scrollBy(): Float {
-        val y = state.finger - state.listTop
-        val bottom = listState.layoutInfo.viewportSize.height - edgePx
-        return when {
-            dragging() == null || state.away -> 0f
-            y < insetPx + edgePx -> -((insetPx + edgePx - y) / edgePx).coerceAtMost(1f)
-            y > bottom -> ((y - bottom) / edgePx).coerceAtMost(1f)
-            else -> 0f
-        }
-    }
-    val atEdge by remember(insetPx, edgePx) { derivedStateOf { scrollBy() != 0f } }
-    LaunchedEffect(atEdge) {
-        if (!atEdge) return@LaunchedEffect
-        val most = with(density) { DRAG_SPEED.toPx() }
-        while (true) {
-            withFrameNanos {}
-            val by = scrollBy() * most
-            if (by == 0f) break
-            if (listState.scrollBy(by) != 0f) state.aimAgain()
-        }
-    }
+    DragScroll(listState, insetPx, { state.listTop }, { state.finger.takeIf { dragging() != null && !state.away } }, { state.aimAgain() })
     return state
 }
 

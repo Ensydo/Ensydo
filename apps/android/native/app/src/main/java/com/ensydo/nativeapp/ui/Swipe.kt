@@ -218,7 +218,7 @@ fun rememberRowGlide(): RowGlide {
 val LocalRowDrag = compositionLocalOf<RowDrag?> { null }
 
 /** How much larger a lifted row is drawn (the web's drag preview lifts it the same way). */
-private const val LIFT_SCALE = 1.03f
+internal const val LIFT_SCALE = 1.03f
 
 /** A swipe action's words (lib/swipe.ts SWIPE_ACTIONS' labels), by its key; one this version doesn't know is Nothing. */
 @StringRes
@@ -315,6 +315,8 @@ fun SwipeRow(
     val hold = rememberUpdatedState(LocalRowSelection.current.hold)
     val selecting = rememberUpdatedState(LocalRowSelection.current.picked.isNotEmpty())
     val drag = rememberUpdatedState(LocalRowDrag.current)
+    val listDrop = LocalListDrop.current
+    val listDropNow = rememberUpdatedState(listDrop)
     val pinnable = rememberUpdatedState(LocalPinnableContainer.current)
     // Lifted for a drag: where the row's layout is in the root and where the finger is; the row is
     // drawn under the finger (read in the layer only, so a move recomposes nothing).
@@ -349,6 +351,10 @@ fun SwipeRow(
         remember(it, round) { it.rounded(round) }
     }
 
+    // Where it's drawn from its place, and how much larger: under the finger, then on its way.
+    val shift: () -> Float = { drag.value?.glide.let { glide -> if (lifted) finger - grip - top else if (up && glide != null) glide.y else 0f } }
+    val lift: () -> Float = { drag.value?.glide.let { glide -> if (lifted) LIFT_SCALE else if (up && glide != null) 1f + (LIFT_SCALE - 1f) * glide.left else 1f } }
+
     Box(
         modifier
             .zIndex(if (up) 1f else 0f)
@@ -358,7 +364,9 @@ fun SwipeRow(
             .pointerInput(ui, inset, item != null) {
                 // Lets the lifted row go: from under the finger to where the page puts it.
                 fun letGo(of: RowDrag, dropped: Boolean) {
-                    val at = finger - grip - top
+                    // (Over Browse it stood a little above the finger.)
+                    val at = finger - grip - top - (listDropNow.value?.copy?.rise ?: 0f)
+                    listDropNow.value?.copy?.landing = true
                     of.end(dropped, top)
                     of.rest()?.let { rest -> of.glide?.start(task.id, at - rest) }
                 }
@@ -386,6 +394,8 @@ fun SwipeRow(
                     // Held on a page that takes drops: lifted, and whether the finger has moved since.
                     var lifting: RowDrag? = null
                     var dragged = false
+                    // Where the finger was then, in the root: a list scrolling under it moves the row, not the finger.
+                    var liftedFrom = Offset.Zero
                     var pin: PinnableContainer.PinnedHandle? = null
                     try { while (true) {
                         val event = if (still) {
@@ -404,6 +414,7 @@ fun SwipeRow(
                                 lifting = takes
                                 grip = down.position.y
                                 finger = top + grip
+                                liftedFrom = Offset(left, top) + down.position
                                 takes.glide?.stop()
                                 lifted = true
                                 takes.start(task.id)
@@ -423,7 +434,7 @@ fun SwipeRow(
                             change.consume()
                             val onto = lifting
                             if (onto != null) {
-                                if ((change.position - down.position).getDistance() > slop) dragged = true
+                                if ((Offset(left, top) + change.position - liftedFrom).getDistance() > slop) dragged = true
                                 finger = top + change.position.y
                                 onto.move(Offset(left + change.position.x, finger))
                                 if (!change.pressed) {
@@ -527,12 +538,20 @@ fun SwipeRow(
                 .graphicsLayer {
                     translationX = offset()
                     // Lifted: under the finger, a little larger, on the raised surface's colour.
-                    val glide = drag.value?.glide
-                    translationY = if (lifted) finger - grip - top else if (up && glide != null) glide.y else 0f
-                    val lift = if (lifted) LIFT_SCALE else if (up && glide != null) 1f + (LIFT_SCALE - 1f) * glide.left else 1f
-                    scaleX = lift
-                    scaleY = lift
+                    translationY = shift()
+                    scaleX = lift()
+                    scaleY = lift()
                 }
+                .dragCopy(
+                    listDrop,
+                    lifted,
+                    inset = if (item != null) GROUP_MARGIN else 8.dp,
+                    corner = EnsydoTokens.radius.row,
+                    at = { Offset(left, top + shift()) },
+                    grip = { grip },
+                    up = up,
+                    lift = lift,
+                )
                 .then(
                     if (ground != null) {
                         // Always on its ground: the group's colour, stronger when selected or lifted.

@@ -151,7 +151,7 @@ class RowDropTest {
         assertEquals(DropSlot("pinned", null, 0, end = true), dropStep(m, "a", up = true))
         assertEquals(null, dropStep(m, "a1", up = false))
         assertEquals(null, dropStep(m, "p", up = true))
-        assertEquals(DropSlot("none", null, 0), dropStep(m, "p", up = false))
+        assertEquals(UNPINS, dropStep(m, "p", up = false))
         assertEquals(null, dropStep(model(group = "priority"), "a", up = false))
     }
 
@@ -180,7 +180,7 @@ class RowDropTest {
         val m = model(sort = "title").let { m -> m.copy(parts = m.parts.map { p -> if (p.key == "pinned") p.copy(rows = listOf(row("p"), row("q"))) else p }) }
         assertEquals(DropSlot("pinned", null, 0, end = true), dropStep(m, "p", up = false))
         assertEquals(DropSlot("pinned", "p", 0), dropStep(m, "q", up = true))
-        assertEquals(DropSlot("none", null, 0), dropStep(m, "q", up = false))
+        assertEquals("only unpinned: it keeps its section", UNPINS, dropStep(m, "q", up = false))
         // Sorted, a step up goes a part up; from the first into Pinned.
         assertEquals(DropSlot("pinned", null, 0, end = true), dropStep(m, "b", up = true))
         // A completed one isn't pinned; without Pinned there's nothing above the first.

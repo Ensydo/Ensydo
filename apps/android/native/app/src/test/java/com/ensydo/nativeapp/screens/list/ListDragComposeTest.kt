@@ -1,9 +1,13 @@
 package com.ensydo.nativeapp.screens.list
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -12,13 +16,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
+import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.notes.PhoneTouch
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.Chrome
+import com.ensydo.nativeapp.ui.DragCopyLayer
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LocalListDrop
@@ -35,12 +45,16 @@ import androidx.compose.ui.test.performClick
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.core.UndoToast
 import com.ensydo.nativeapp.ui.UndoHost
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.annotation.Config
 
 /** A row dragged on a list's page (the web's drag): held, it lifts; moved and let go, it drops. */
+// A phone's window: on a smaller one the rows are where a drag scrolls the page.
+@Config(qualifiers = "w412dp-h915dp-mdpi")
 class ListDragComposeTest : NotesComposeTest() {
     private val drops = mutableListOf<Pair<String, DropSlot>>()
     private var shown by mutableStateOf(sampleList)
@@ -48,7 +62,13 @@ class ListDragComposeTest : NotesComposeTest() {
     private var toast by mutableStateOf<UndoToast?>(null)
     private val undone = mutableListOf<UndoToast>()
 
+    /** Something over the page while Browse is open for the drag, as Browse is. */
+    private var cover = false
+    private lateinit var state: LazyListState
+    private lateinit var view: View
+
     private fun show(ui: Chrome = Chrome(), height: Dp = Dp.Unspecified, selection: RowSelection = RowSelection()) = rule.setContent {
+        view = LocalView.current
         PhoneTouch { EnsydoTheme {
             CompositionLocalProvider(LocalListDrop provides ui.listDrop, LocalRowSelection provides selection) {
                 Box(Modifier.fillMaxSize().testTag("screen").heightIn(max = height).background(LocalColors.current.background)) {
@@ -58,10 +78,12 @@ class ListDragComposeTest : NotesComposeTest() {
                         ui,
                         PageHead("Work", LucidePaths.List, LocalColors.current.foreground),
                         "route-list",
-                        rememberLazyListState(),
+                        rememberLazyListState().also { state = it },
                         {}, { _, _ -> }, {}, {}, {}, {}, {},
                         onDrop = { id, slot -> drops += id to slot },
                     )
+                    if (cover && ui.listDrop.browsing) Box(Modifier.fillMaxSize().background(Color.Magenta))
+                    DragCopyLayer(ui.listDrop)
                     UndoHost(toast, 0.dp, { undone += it }, {})
                 }
             }
@@ -188,8 +210,8 @@ class ListDragComposeTest : NotesComposeTest() {
     // @feature:tasks.move
     @Test
     fun aRowDraggedFarStandsInTheGapUntilTheNewOrder() {
-        shown = long(60)
-        show(height = 400.dp)
+        shown = long(120)
+        show(height = 700.dp)
         rule.waitForIdle()
         val h = place("task-r2") - place("task-r1")
         rule.onNodeWithTag("task-r1").performTouchInput {
@@ -205,7 +227,7 @@ class ListDragComposeTest : NotesComposeTest() {
         repeat(120) { frame() }
         rule.onNodeWithTag("task-r2").assertDoesNotExist()
         // Off the edge, so the list stands still.
-        rule.onNodeWithTag("task-r1").performTouchInput { moveBy(Offset(0f, -150f)) }
+        rule.onNodeWithTag("task-r1").performTouchInput { moveBy(Offset(0f, -300f)) }
         repeat(20) { frame() }
         rule.onNodeWithTag("task-r1").performTouchInput { up() }
         val before = drops.single().second.before!!
@@ -216,12 +238,136 @@ class ListDragComposeTest : NotesComposeTest() {
         assertEquals("right above the row it was dropped before", place("task-$before") - h, place("task-r1"), 1.5f)
     }
 
+    /** Lifts r[row] of a long list and holds it [y] below the screen's top a while; the first row shown then. */
+    private fun heldAt(row: Int, y: Dp): Int {
+        rule.onNodeWithTag("task-r$row").performTouchInput {
+            down(Offset(300f, 20f))
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 50)
+            moveBy(Offset(0f, 15f))
+        }
+        rule.mainClock.autoAdvance = false
+        val by = with(rule.density) { (y - place("task-r$row").dp).toPx() } - 35f
+        rule.onNodeWithTag("task-r$row").performTouchInput { moveBy(Offset(0f, by)) }
+        repeat(60) { frame() }
+        val first = state.firstVisibleItemIndex
+        rule.onNodeWithTag("task-r$row").performTouchInput { cancel() }
+        repeat(30) { frame() }
+        rule.mainClock.autoAdvance = true
+        return first
+    }
+
+    /** The bar floats over the page's bottom: held above it (and above Quick edit there), the list scrolls (hkuvXXNi). */
+    // @feature:tasks.drag-reorder
+    @Test
+    fun aRowHeldAboveTheBarScrollsTheList() {
+        shown = long(60)
+        val ui = Chrome()
+        show(ui)
+        rule.waitForIdle()
+        val bottom = rule.onNodeWithTag("screen").getUnclippedBoundsInRoot().bottom
+        with(rule.density) { ui.listDrop.browseSlot = Rect(0f, (bottom - 88.dp).toPx(), 10f, (bottom - 22.dp).toPx()) }
+        val before = state.firstVisibleItemIndex
+        assertEquals("in the middle it stands still", before, heldAt(3, bottom / 2))
+        assertTrue("above Quick edit", heldAt(3, bottom - 88.dp - 76.dp) > before)
+    }
+
+    // @feature:tasks.drag-reorder
+    @Test
+    fun aRowHeldUnderTheHeaderScrollsTheListBack() {
+        shown = long(60)
+        show()
+        rule.waitForIdle()
+        rule.runOnIdle { runBlocking { state.scrollToItem(30) } }
+        rule.waitForIdle()
+        val before = state.firstVisibleItemIndex
+        assertTrue("scrolled back from $before", heldAt(before + 4, 80.dp) < before)
+    }
+
+    /** Browse covers the page the row is on: the row is drawn over it, just above the finger (hkuvXXNi). */
+    // @feature:tasks.move
+    @Test
+    fun aRowDraggedOntoBrowseIsDrawnOverItAboveTheFinger() {
+        cover = true
+        val ui = Chrome()
+        ui.listDrop.browseSlot = Rect(0f, 0f, 1e5f, 1e5f)
+        show(ui)
+        rule.onNodeWithTag("task-n1").performTouchInput {
+            down(Offset(centerX, 20f))
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 50)
+            moveBy(Offset(0f, 200f))
+        }
+        rule.waitForIdle()
+        assertEquals("on the page it's the row itself", null, ui.listDrop.copy)
+        rule.runOnIdle { ui.listDrop.open() }
+        rule.waitForIdle()
+        val copy = ui.listDrop.copy!!
+        val finger = copy.place.y + copy.rise + 20f
+        assertTrue("above the finger", copy.place.y + copy.picture.size.height < finger)
+        lateinit var seen: Bitmap
+        rule.runOnIdle {
+            seen = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(seen))
+        }
+        val magenta = Color.Magenta.toArgb()
+        val x = seen.width / 2
+        assertTrue("the row, not what covers the page", seen.getPixel(x, (copy.place.y + copy.picture.size.height / 2).toInt()) != magenta)
+        assertEquals("what's under the finger shows", magenta, seen.getPixel(x, finger.toInt()))
+        // Browse closed under the drag (Back): it goes back under the finger, not at a jump.
+        rule.mainClock.autoAdvance = false
+        fun drawn(from: Float) = generateSequence {
+            frame()
+            ui.listDrop.copy?.place?.y
+        }.take(80).toList().also { path ->
+            assertTrue("$from, $path", path.size > 3 && (listOf(from) + path).zipWithNext().all { (a, b) -> kotlin.math.abs(a - b) < 40f })
+        }
+        val under = finger - 20f
+        rule.runOnIdle { ui.listDrop.closed() }
+        assertEquals(under, drawn(copy.place.y).last(), 2f)
+        assertEquals(null, ui.listDrop.copy)
+        // Over Browse again and let go on nothing: from there to its place, still over Browse.
+        rule.runOnIdle { ui.listDrop.open() }
+        repeat(30) { frame() }
+        val high = ui.listDrop.copy!!.place.y
+        assertTrue(high < under - 10f)
+        rule.onNodeWithTag("task-n1").performTouchInput { up() }
+        drawn(high)
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertEquals(null, ui.listDrop.copy)
+    }
+
+    /** Held still near the bar to select it: the list stands still too, and nothing is dropped. */
+    // @feature:tasks.drag-reorder
+    @Test
+    fun aRowHeldStillNearTheBarIsSelected() {
+        shown = long(60)
+        val held = mutableListOf<String>()
+        show(selection = RowSelection(hold = { held += it }))
+        rule.waitForIdle()
+        val bottom = rule.onNodeWithTag("screen").getUnclippedBoundsInRoot().bottom.value
+        val row = (1..59).last { rule.onAllNodesWithTag("task-r$it").fetchSemanticsNodes().isNotEmpty() && place("task-r$it") < bottom - 180f }
+        rule.onNodeWithTag("task-r$row").performTouchInput {
+            down(Offset(300f, 20f))
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 50)
+            moveBy(Offset(0f, 2f))
+        }
+        rule.mainClock.autoAdvance = false
+        repeat(40) { frame() }
+        assertEquals(0, state.firstVisibleItemIndex)
+        rule.onNodeWithTag("task-r$row").performTouchInput { up() }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertEquals(listOf("r$row"), held)
+        assertTrue(drops.isEmpty())
+    }
+
     /**
      * A finger that scrolls slowly stays on the row it touched, which moves along under it: past the
      * long-press timeout that's still a scroll, not a hold (nothing lifts, drops or is selected).
      */
     // @feature:tasks.move
     @Test
+    @Config(qualifiers = "w320dp-h470dp-mdpi")
     fun aListScrolledVerySlowlyLiftsNoRow() {
         val held = mutableListOf<String>()
         show(height = 260.dp, selection = RowSelection(hold = { held += it }))
@@ -443,5 +589,15 @@ class ListDragComposeTest : NotesComposeTest() {
         val (task, key, alone) = done.single()
         assertEquals(id to "done", task to key)
         return alone
+    }
+
+    // The step out of Pinned only unpins: a drop would take it out of its section (hkuvXXNi).
+    // @feature:tasks.drag-reorder
+    @Test
+    fun aStepOutOfPinnedIsAnUnpinForTheCore() {
+        val unpin = AppViewModel.dropEvent("p", "l1", UNPINS, 5)
+        assertEquals(listOf("pin", """["p"]"""), listOf(unpin.getString("event"), unpin.getJSONArray("ids").toString()))
+        val drop = AppViewModel.dropEvent("p", "l1", DropSlot("sec:s1", "a1", 0), 5)
+        assertEquals(listOf("drop", "sec:s1", "a1"), listOf(drop.getString("event"), drop.getString("part"), drop.getJSONObject("place").getString("before")))
     }
 }

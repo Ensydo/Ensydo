@@ -29,11 +29,14 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.annotation.Config
 
 /**
  * A row dragged onto Quick edit (the web's `#aimQuick`): held on it, it opens; let go on an
  * option, that option is sent for the task and the list drops nothing.
  */
+// A phone's window: on a smaller one the rows are where a drag scrolls the page.
+@Config(qualifiers = "w412dp-h915dp-mdpi")
 class QuickEditDragComposeTest : NotesComposeTest() {
     /** The core: Quick edit's options for any task. */
     private class Fake : ScreenSource {

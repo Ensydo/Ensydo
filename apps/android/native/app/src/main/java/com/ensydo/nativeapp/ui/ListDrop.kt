@@ -58,6 +58,12 @@ class ListDrop(private val picks: PickRegistry) {
         private set
     private var from: String? = null
 
+    /** What's dragged, drawn over Browse while that's open ([dragCopy]). */
+    var copy by mutableStateOf<DragCopy?>(null)
+
+    /** The bar's top in the root, or the bulk bar's above it; null while there's no bar. */
+    val barTop: Float? get() = listOfNotNull(browseSlot.takeIf { it != Rect.Zero }?.top, bulkTop).minOrNull()
+
     /** The Browse row lit as the target, null for none. */
     val lit: String? get() = picks.lit?.takeIf { task != null }
 
