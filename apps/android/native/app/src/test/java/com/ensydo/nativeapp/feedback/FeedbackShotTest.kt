@@ -140,8 +140,11 @@ class FeedbackShotTest {
         val shot = FeedbackShots.pick(app, Uri.fromFile(photo))!!
         val edit = PictureEdit(shot.width, shot.height).apply { canvas(1000.0, 1600.0, 2.0); draw(DrawTool.Black) }
         val screen = Bitmap.createBitmap(1000, 1600, Bitmap.Config.ARGB_8888)
-        PicturePaint(PictureSource.decode(File(shot.source)) { _, _ -> 1 }!!).draw(Canvas(screen), edit.toScreen(), emptyList())
+        val source = PictureSource.decode(File(shot.source)) { _, _ -> 1 }!!
+        PicturePaint(source).draw(Canvas(screen), edit.toScreen(), emptyList())
+        source.bitmap.recycle()
         val seen = (0 until 1600).flatMap { y -> (0 until 1000).filter { x -> private(screen.getPixel(x, y)) }.map { it to y } }
+        screen.recycle()
         val from = Pt(seen.minOf { it.first } - 4.0, seen.minOf { it.second } - 4.0)
         val to = Pt(seen.maxOf { it.first } + 5.0, seen.maxOf { it.second } + 5.0)
         edit.down(1, from)
@@ -152,8 +155,11 @@ class FeedbackShotTest {
         val gone = sent(covered)
 
         assertEquals(w > h, gone.width > gone.height)
-        val pixels = IntArray(gone.width * gone.height).also { gone.getPixels(it, 0, gone.width, 0, 0, gone.width, gone.height) }
-        assertFalse("what's private shows ($orientation)", pixels.any(::private))
+        val line = IntArray(gone.width)
+        for (y in 0 until gone.height) {
+            gone.getPixels(line, 0, gone.width, 0, y, gone.width, 1)
+            assertFalse("what's private shows ($orientation)", line.any(::private))
+        }
         // The middle of each of 24×24 squares: black where it was private, else what the photo has there.
         for (i in 0 until 24) for (j in 0 until 24) {
             val was = scene(w * (2 * i + 1) / 48, h * (2 * j + 1) / 48, w, h)
@@ -165,7 +171,11 @@ class FeedbackShotTest {
             }
             assertTrue("orientation $orientation, square $i,$j is off by $off", off < 14)
         }
-        return "${covered.type} ${shot.width} ${gone.width < shot.width}"
+        return "${covered.type} ${shot.width} ${gone.width < shot.width}".also {
+            gone.recycle()
+            FeedbackShots.sweep(app)
+            photo.delete()
+        }
     }
 
     @Test
@@ -187,7 +197,9 @@ class FeedbackShotTest {
     fun aLongScreenshotKeepsItsSharpness() {
         val shot = FeedbackShots.pick(app, Uri.fromFile(picture(1080, 12000)))!!
         assertEquals(1080 to 12000, shot.width to shot.height)
-        assertEquals(1080, sent(shot).width)
+        val gone = sent(shot)
+        assertEquals(1080, gone.width)
+        gone.recycle()
     }
 
     @Test
