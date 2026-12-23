@@ -30,9 +30,12 @@
 </script>
 
 <SheetPortal {...portalProps}>
+  <!-- (The overlay takes the pointer. `pointer-events: none` on the body, bits-ui's default, had
+       Chrome restyle every element of the page as it opened and closed: kqIAHkga.) -->
   <SheetOverlay />
   <SheetPrimitive.Content
     bind:ref
+    preventBodyPointerEvents={false}
     data-slot="sheet-content"
     data-side={side}
     class={cn(
