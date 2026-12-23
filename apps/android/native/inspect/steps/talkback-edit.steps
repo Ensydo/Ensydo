@@ -1,0 +1,33 @@
+# TalkBack's own gestures in an opened card (46nos1xj): the empty note says what it is, the title is
+# edited, the card goes back to the list, and the task there is checked off. `tasks` shows what it wrote.
+tap new-task
+wait 1300
+type "Water the plants"
+tap new-task-save
+wait 1300
+back
+wait 1200
+back
+wait 1200
+shot list
+talkback on
+talkback find 50%,30%
+talkback activate
+wait 2500
+talkback find 50%,35%
+shot note
+talkback activate
+wait 1500
+type "Use rain water"
+wait 1500
+shot note-typed
+talkback find 50%,30%
+shot title
+back
+wait 1200
+shot after-back-1
+back
+wait 1500
+shot after-back-2
+tasks edited
+talkback off

@@ -1,0 +1,71 @@
+# What `small` doesn't reach on a small phone (360x640 dp), for any language and font size: the list's
+# view options unfolded, the sheet to log in with the keyboard, and a phone with the display size at its largest (320x568 dp).
+app stop
+screen 360x640
+app start
+wait 6000
+tap view-options
+wait 1200
+shot view
+reach view-more
+tap view-more
+wait 1200
+shot view-more
+swipe 50%,80% 50%,30%
+wait 900
+shot view-more-end
+app stop
+screen 320x568
+app start
+wait 6000
+shot tiny-inbox
+tap "Call the dentist"
+wait 1500
+shot tiny-card
+tap when-chip
+wait 1300
+shot tiny-when
+swipe 50%,80% 50%,30%
+wait 900
+shot tiny-when-end
+back
+wait 1000
+back
+wait 1000
+tap new-task
+wait 1300
+shot tiny-new-task
+back
+wait 800
+back
+wait 1000
+tap nav-browse
+wait 1000
+shot tiny-browse
+tap account-open
+wait 1200
+shot tiny-account
+reach open-settings
+tap open-settings
+wait 1300
+shot tiny-settings
+app stop
+screen 360x640
+app start
+wait 6000
+tap nav-browse
+wait 1000
+tap account-open
+wait 1200
+reach logout
+tap logout
+wait 3500
+tap start-login
+wait 1500
+shot log-in
+tap signin-email
+wait 1200
+shot log-in-keyboard
+swipe 50%,40% 50%,10%
+wait 900
+shot log-in-end
