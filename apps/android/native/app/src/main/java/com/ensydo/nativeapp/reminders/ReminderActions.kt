@@ -79,6 +79,9 @@ object ReminderActions {
 
         /** Syncs now, as Sync now does (the background sync's run while the app's core is open: [BackgroundSync]). */
         fun sync() = Unit
+
+        /** Adds a task titled [title] to the Inbox (the quick-add notification), once the core unlocked. */
+        fun add(title: String) = Unit
     }
 
     @Volatile
@@ -161,6 +164,66 @@ object ReminderActions {
         }
         Notices.arm(c)
         return wrote && PendingActions.all(c).isEmpty()
+    }
+
+    /**
+     * A task typed into the quick-add notification (capture.quick-add-notification), for the Inbox
+     * as the core's `add` reads its title: to the app's core when it's open, else written with a
+     * core of its own, its alarms kept and pushed as a reminder's action is. Off the main thread,
+     * within a receiver's time; false when it wasn't written (signed out, the store busy, a failure).
+     */
+    fun add(c: Context, title: String): Boolean {
+        OffMain.check("ReminderActions.add")
+        live?.let {
+            it.add(title)
+            return true
+        }
+        val deadline = System.nanoTime() + BUDGET_MS * 1_000_000
+        actionWaiting.incrementAndGet()
+        val locked = try {
+            gate.tryLock(GATE_WAIT_MS, TimeUnit.MILLISECONDS)
+        } finally {
+            actionWaiting.decrementAndGet()
+        }
+        if (!locked) return false
+        val wrote = try {
+            // The app may have opened while this waited.
+            live?.let {
+                it.add(title)
+                return true
+            }
+            val session = DeviceKeys(c).session() ?: return false
+            val notes = Notes(deadline)
+            val d = open(c, session, notes) ?: return false
+            try {
+                val at = System.currentTimeMillis()
+                d.send { addEvent(title, at) }
+                val done = notes.await(STEP_MS) { n -> n.takeIf { it is SyncNote.Added || it is SyncNote.Failed && it.call == "add" } }
+                if (done !is SyncNote.Added) {
+                    Log.w(TAG, "a quick add wasn't written: ${(done as? SyncNote.Failed)?.error ?: "timeout"}")
+                    false
+                } else {
+                    keep(c, d, deadline)
+                    if (!session.local) {
+                        d.send { AppViewModel.event("sync", "sync").put("now", System.currentTimeMillis()) }
+                        notes.await(PUSH_MS) { n -> n.takeIf { it == SyncNote.Synced || it is SyncNote.Failed && it.call == "sync" } }
+                    }
+                    true
+                }
+            } finally {
+                d.closeAndWait()
+            }
+        } finally {
+            gate.unlock()
+        }
+        if (wrote) Notices.arm(c)
+        return wrote
+    }
+
+    /** The core's `add` of [title] for the Inbox, as the app's add sends it from elsewhere. */
+    fun addEvent(title: String, at: Long): JSONObject {
+        val input = JSONObject().put("text", title.trim()).put("ignored", JSONArray()).put("now", at).put("note", false)
+        return AppViewModel.event("add", "add").put("input", input).put("from", JSONObject().put("from", "other")).put("notebooks", JSONArray())
     }
 
     /** Sent to the app's core but not written yet, oldest first: its `reminder` calls end in that order. */

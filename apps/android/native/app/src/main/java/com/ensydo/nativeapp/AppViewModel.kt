@@ -103,6 +103,7 @@ import org.json.JSONObject
 import uniffi.ensydo_core_uniffi.Core
 import uniffi.ensydo_core_uniffi.SqliteStore
 import com.ensydo.nativeapp.screens.search.SearchStore
+import com.ensydo.nativeapp.capture.QuickAddNotice
 import com.ensydo.nativeapp.capture.ShareTarget
 import com.ensydo.nativeapp.core.ColdStart
 import com.ensydo.nativeapp.core.CoreLibrary
@@ -661,12 +662,24 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
         override fun sync() {
             viewModelScope.launch { this@AppViewModel.sync() }
         }
+
+        // The quick-add notification's title (QuickAddNotice), for the Inbox once unlocked.
+        override fun add(title: String) {
+            viewModelScope.launch {
+                unlockedNow.first { it != null }
+                addTask(title, inbox = true)
+            }
+        }
     }
 
     /** Reminder buttons tapped before the unlock; main thread only. */
     private val waitingActions = mutableListOf<JSONObject>()
 
     init {
+        // Signed in and unlocked: the quick-add notification shows (when it's on).
+        viewModelScope.launch {
+            unlockedNow.collect { s -> if (s != null) withContext(Dispatchers.IO) { runCatching { QuickAddNotice.refresh(getApplication()) } } }
+        }
         runCatching { connectivity?.registerDefaultNetworkCallback(network) }
         // What the first screen doesn't need waits for it: these take the processor from it on a slow phone.
         val began = System.currentTimeMillis()
@@ -1202,6 +1215,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
                 viewModelScope.launch(Dispatchers.IO) {
                     runCatching { keys.forget() }
                     runCatching { Notices.clear(app) }
+                    runCatching { QuickAddNotice.refresh(app) }
                 }
                 state = UiState(phase = Phase.SignedOut, signInError = "locked")
             }
@@ -1256,6 +1270,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
             // A local profile's goes with its store (above), after it.
             if (!local) runCatching { keys.forget() }
             runCatching { Notices.clear(app) }
+            runCatching { QuickAddNotice.refresh(app) }
             // The places of this account: the next one's start opens its own (the web's `forgetPlaces`).
             runCatching { prefs.edit().remove(LAST_SPACE).remove(INBOX).apply() }
             // And what was searched for (the web's `recentSearches` in `PLACE_KEYS`).
