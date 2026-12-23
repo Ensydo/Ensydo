@@ -41,6 +41,10 @@ internal fun AppViewModel.newNote(ui: Chrome, scope: CoroutineScope, title: Stri
         }
         val id = withTimeoutOrNull(ADD_AGAIN_WAIT_MS) { added.await() }
         added.cancel()
-        if (id != null) ui.card = CardRequest(TaskRow(id, title, false, listId), CardOrigin.None, note = true, selectTitle = true)
+        if (id != null) ui.card = newNoteCard(id, title, listId)
     }
 }
+
+/** The card of a note just made: a note's from the first frame (no check box, no Convert to note), its title selected. */
+internal fun newNoteCard(id: String, title: String, listId: String?): CardRequest =
+    CardRequest(TaskRow(id, title, false, listId, kind = "note"), CardOrigin.None, note = true, selectTitle = true)
