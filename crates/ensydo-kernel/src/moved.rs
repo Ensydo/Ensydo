@@ -166,15 +166,32 @@ fn set_by_move(is_item: bool, name: &str) -> bool {
     }
 }
 
+/// The oldest time of a payload's values (entries aside, which have their own). In a copy whose
+/// values were all stamped when it was made, that's the stamp: nothing in it is older.
+fn oldest(p: &Obj) -> String {
+    let kind = type_of(p);
+    fields_of(p)
+        .keys()
+        .filter(|name| strategy_of(kind, name) != Some(Strategy::Entries))
+        .map(|name| time_of(p, name))
+        .min_by(|a, b| cmp_utf16(a, b))
+        .unwrap_or_default()
+}
+
 /// `mergeIntoMoved`: a copy made by a move (`copy`) with the changes in `kept` that weren't
 /// synced, a version of the record it was copied from: what's newer there than its last synced
 /// version (`synced`, whose `t` is the newest time it had), as fresh edits from `clock`, so they
 /// win everywhere. `None` when there's nothing to bring (TS returns `copy` itself then).
 ///
-/// A value of the copy no newer than the move (`formerIds`' time, or a comment's `item`'s) is one
-/// the move took along, so a change from `kept` wins over it; one changed since wins if it's
-/// newer. Text merges line by line against the synced version; entries keep their own times, so
-/// they merge as always. Tests: below, and packages/kernel/test `sync/engine.test.ts`
+/// The newer value wins, as in any merge: a copy keeps the times its values were written (iTyjV347),
+/// so what's in `kept` and newer than the copy's is what the move didn't take along, whatever
+/// `synced.t` is (a pull may have brought newer values of other fields since, BN754RI5). Where the
+/// copy's time doesn't say when its value was written, a change from `kept` newer than `synced.t`
+/// wins too: a value as old as the copy gets (`oldest`: stamped with all the others, by a move of
+/// an app from before iTyjV347, maybe not the last move), and one the copy doesn't have (a copy
+/// made as a new record leaves out what's at its default, so a value cleared before would come
+/// back). Text merges line by line against the synced version; entries keep their own
+/// times, so they merge as always. Tests: below, and packages/kernel/test `sync/engine.test.ts`
 /// `mergeIntoMoved`.
 ///
 /// # Errors
@@ -192,7 +209,7 @@ pub fn merge_into_moved(
         .and_then(|b| b.get("t"))
         .and_then(Value::as_str)
         .unwrap_or_default();
-    let made_at = time_of(copy, if is_item { "formerIds" } else { "item" });
+    let stamped = oldest(copy);
     let empty = Obj::new();
     let fields = |p: &'_ Obj| -> Obj {
         p.get("fields")
@@ -241,11 +258,14 @@ pub fn merge_into_moved(
         });
         let was_text = was.as_ref().and_then(Value::as_str);
         let merges = strategy == Some(Strategy::Text) && was_text.is_some();
-        if cmp_utf16(&time, since).is_le() && !merges {
-            continue;
-        }
         let theirs = copy_fields.get(name);
         let their_time = time_of(copy, name);
+        let newer = theirs.is_some() && cmp_utf16(&time, &their_time).is_gt();
+        let unsynced =
+            cmp_utf16(&time, since).is_gt() && (theirs.is_none() || their_time == stamped);
+        if !newer && !unsynced && !merges {
+            continue;
+        }
         let mut next = value.clone();
         if let (Some(Strategy::Text), Some(was), Some(Value::String(t)), Value::String(v)) =
             (strategy, was_text, theirs, value)
@@ -255,9 +275,6 @@ pub fn merge_into_moved(
             } else {
                 merge_text(t, was, v)
             });
-        } else if cmp_utf16(&their_time, &made_at).is_gt() && cmp_utf16(&their_time, &time).is_gt()
-        {
-            continue;
         }
         if differs(Some(&next), theirs) {
             changes.push((name.clone(), Some(next)));
@@ -855,6 +872,89 @@ mod tests {
             merge_into_moved(&copy, &synced, Some(&synced), &mut clock()).unwrap(),
             None
         );
+    }
+
+    #[test]
+    fn merge_into_moved_goes_by_time_where_the_copy_kept_its_values_times() {
+        // The copy (made at t5) says when its title was written: t3, on another device. An older
+        // edit from here loses to it though the move is newer than both (3YMPFhue).
+        let synced = payload(json!({ "title": "a" }), "t0", json!({}));
+        let copy = payload(
+            json!({ "title": "b", "order": "a0", "formerIds": ["old"] }),
+            "t5",
+            json!({ "title": "t3", "order": "t0" }),
+        );
+        let kept = |at: &str| payload(json!({ "title": "mine" }), "t0", json!({ "title": at }));
+        assert_eq!(
+            merge_into_moved(&copy, &kept("t2"), Some(&synced), &mut clock()).unwrap(),
+            None
+        );
+        let merged = merge_into_moved(&copy, &kept("t4"), Some(&synced), &mut clock())
+            .unwrap()
+            .unwrap();
+        assert_eq!(field(&merged, "title"), Some(&json!("mine")));
+    }
+
+    #[test]
+    fn merge_into_moved_leaves_out_what_the_copy_cleared() {
+        // A copy made as a new record (a restored draft) has no `deletedAt` or cleared date: the
+        // synced ones in the kept record aren't changes from here.
+        let synced = payload(json!({}), "t1", json!({}));
+        let kept = payload(
+            json!({ "title": "a", "deletedAt": "x", "deadline": "2026-01-01", "priority": 2 }),
+            "t1",
+            json!({ "priority": "t2" }),
+        );
+        let copy = payload(
+            json!({ "title": "a", "formerIds": ["old"] }),
+            "t5",
+            json!({}),
+        );
+        let merged = merge_into_moved(&copy, &kept, Some(&synced), &mut clock())
+            .unwrap()
+            .unwrap();
+        assert_eq!(field(&merged, "deletedAt"), None);
+        assert_eq!(field(&merged, "deadline"), None);
+        assert_eq!(field(&merged, "priority"), Some(&json!(2)));
+    }
+
+    #[test]
+    fn merge_into_moved_knows_a_copy_stamped_by_an_earlier_move() {
+        // Moved by an old app at t4 (every value stamped), then again by a new one at t6. The edit
+        // from here at t2 isn't in it, and t4 isn't when the title was written.
+        let synced = payload(json!({}), "t0", json!({}));
+        let kept = payload(json!({ "title": "mine" }), "t0", json!({ "title": "t2" }));
+        let copy = payload(
+            json!({ "title": "a", "priority": 1, "formerIds": ["old", "older"] }),
+            "t4",
+            json!({ "formerIds": "t6" }),
+        );
+        let merged = merge_into_moved(&copy, &kept, Some(&synced), &mut clock())
+            .unwrap()
+            .unwrap();
+        assert_eq!(field(&merged, "title"), Some(&json!("mine")));
+    }
+
+    #[test]
+    fn merge_into_moved_brings_a_value_changed_here_before_a_pull_brought_newer_ones() {
+        // The title changed here at t2, not synced; then a pull brought a priority of t4, so the
+        // synced version's newest time is past the title's (BN754RI5).
+        let synced = payload(json!({}), "t4", json!({}));
+        let kept = payload(
+            json!({ "title": "mine", "priority": 1 }),
+            "t4",
+            json!({ "title": "t2", "priority": "t4" }),
+        );
+        let copy = payload(
+            json!({ "title": "a", "priority": 1, "formerIds": ["old"] }),
+            "t5",
+            json!({ "title": "t1", "priority": "t4" }),
+        );
+        let merged = merge_into_moved(&copy, &kept, Some(&synced), &mut clock())
+            .unwrap()
+            .unwrap();
+        assert_eq!(field(&merged, "title"), Some(&json!("mine")));
+        assert_eq!(field(&merged, "priority"), Some(&json!(1)));
     }
 
     #[test]
