@@ -29,7 +29,8 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
   web's editor does and answers with the new rows and the Markdown. A copy of a range of cells puts
   their text and an HTML table on the clipboard (`markdown_copy_html`, `ClipData.newHtmlText`); a
   paste sends the clipboard's HTML beside its text, and the core pastes the cells of a table in it
-  (copied here, on the web or in a spreadsheet) as a grid. `NotesEditorState` calls the
+  (copied here, on the web or in a spreadsheet) as a grid and what a page, a document or a mail puts there
+  as the headings, lists, quotes, code and marked text it is, as the web's editor does. `NotesEditorState` calls the
   core on its own thread, in order, and shows only the answer that counts every edit sent. The task
   card shows it under the title. **Links:** the core's rows say per link where it opens and whether
   it points to a task of the signed-in server (`markdown_open`/`markdown_edit` take the server's
