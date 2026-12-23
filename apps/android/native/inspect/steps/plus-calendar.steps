@@ -4,6 +4,10 @@ tap nav-browse
 wait 900
 tap browse-calendar
 wait 1800
+tap calendar-view
+wait 700
+tap "3 days"
+wait 1500
 shot calendar
 finger down new-task
 finger move 55%,50% 900
