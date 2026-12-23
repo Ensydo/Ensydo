@@ -1,0 +1,14 @@
+html,
+body,
+#drawing {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+/* "Generate" in the tools' menu: Mermaid isn't in this build, web pages can't be put in a drawing. */
+.excalidraw .App-toolbar__extra-tools-dropdown.dropdown-menu [data-testid='toolbar-embeddable'],
+.excalidraw .App-toolbar__extra-tools-dropdown div[style*='font-weight'] {
+  display: none;
+}

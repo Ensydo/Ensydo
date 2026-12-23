@@ -81,7 +81,14 @@
       "ignoreDependencies": ["web-ext"],
     },
     "apps/web": {
-      "entry": ["dev/*.ts", "scripts/*.mjs", "playwright.*.config.ts"],
+      // src/lib/drawing/android: the native app's drawing page, built by dev/drawing-page.vite.config.ts.
+      "entry": [
+        "dev/*.ts",
+        "scripts/*.mjs",
+        "playwright.*.config.ts",
+        "src/lib/drawing/android/{page,no-mermaid}.ts",
+        "src/lib/drawing/android/page.css",
+      ],
       // svelte-check runs through dev/heavy (knip can't see it), the message-format plugin is
       // loaded by project.inlang/settings.json, and postgres by the e2e helpers' `node -e`
       // scripts on the e2e database (e2e/helpers.ts serverDb).
