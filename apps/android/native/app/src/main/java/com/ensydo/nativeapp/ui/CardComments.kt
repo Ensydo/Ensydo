@@ -537,13 +537,13 @@ private fun CommentFilesList(comment: CardComment, files: CommentFileActions?, o
 
 /** The app's [CommentFileActions] for [task]'s comments: its launchers pick for the comment, its viewer opens a comment's files. */
 // @feature:comments.add
-fun commentFileActions(vm: AppViewModel, task: String, launchers: AttachLaunchers?, sources: AttachSources = AttachSources()) = CommentFileActions(
+fun commentFileActions(vm: AppViewModel, task: String, launchers: AttachLaunchers?, sources: AttachSources = AttachSources(), editable: Boolean = true) = CommentFileActions(
     taking = launchers?.taking(CommentFiles.itemOf(task)),
     sources = sources,
     onUnpick = { uri -> vm.commentFiles.remove(task, uri) },
     // @feature:comments.add
-    // A picture on the user's own comment can be edited (the web's `onedit`): the edited copy takes its place.
-    onOpen = { comment, file, among, own -> vm.viewer.open(comment, file, removable = false, among = among, editable = own) },
+    // A picture on the user's own comment can be edited (the web's `onedit`), not on a list that's only looked at: the edited copy takes its place.
+    onOpen = { comment, file, among, own -> vm.viewer.open(comment, file, removable = false, among = among, editable = own && editable) },
     ended = vm.files.ended,
 )
 

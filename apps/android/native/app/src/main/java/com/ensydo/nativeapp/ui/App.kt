@@ -989,7 +989,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                             val opening by vm.viewer.opening.collectAsState()
                             val launchers = LocalAttachLaunchers.current
                             val sources by vm.attachSources.collectAsState()
-                            val actions = remember(task.id, cardList, launchers, sources) {
+                            val actions = remember(task.id, cardList, launchers, sources, card?.viewOnly) {
                                 CommentActions(
                                     onDraft = { vm.keepCommentDraft(task.id, it) },
                                     onSend = { vm.addComment(task.id, it) },
@@ -998,7 +998,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                                     onRead = { vm.markCommentsRead(task.id, it) },
                                     onCopyLink = { code -> vm.copyCommentLink(cardList.orEmpty(), task.id, code) },
                                     onAimed = vm.links::aimed,
-                                    files = commentFileActions(vm, task.id, launchers, sources),
+                                    files = commentFileActions(vm, task.id, launchers, sources, editable = card?.viewOnly != true),
                                 )
                             }
                             val comments = card?.comments ?: CardComments()
