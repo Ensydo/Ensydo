@@ -94,6 +94,23 @@ class CardKeysTest {
         assertEquals(listOf("evening"), days)
     }
 
+    // @feature:keys.global
+    @Test
+    fun escThrowsANewTasksCardAway() {
+        val keys = MutableSharedFlow<String>(extraBufferCapacity = 1)
+        var dropped = 0
+        compose.setContent {
+            CompositionLocalProvider(LocalCardKey provides keys) {
+                val keyed = rememberCardKey(true)
+                CardKeyPick(keyed, emptyList(), null, emptyList(), null, onDrop = { dropped++ }) { it.onClick() }
+            }
+        }
+        compose.runOnIdle { assertTrue(keys.tryEmit(CARD_DROP)) }
+        compose.waitForIdle()
+        assertEquals(1, dropped)
+        assertEquals(emptyList<String>(), picked)
+    }
+
     private fun key(code: Int, meta: Int = 0, up: Boolean = false) =
         KeyEvent(AndroidKey(0, 0, if (up) AndroidKey.ACTION_UP else AndroidKey.ACTION_DOWN, code, 0, meta))
 
