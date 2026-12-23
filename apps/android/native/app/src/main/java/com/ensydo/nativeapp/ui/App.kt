@@ -666,7 +666,9 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 // core's batch `tag` and `assign` with its id; Assign only where the list allows it.
                 var cardTags by remember(req.task?.id) { mutableStateOf(false) }
                 var cardAssign by remember(req.task?.id) { mutableStateOf(false) }
-                val cardPeopleKey = remember(cardList) { cardList?.let(AssigneesModel::key) }
+                // (Where it really goes: a group's list or a `~list` in its title, over the page's.)
+                val goesTo = picks?.goes ?: cardList
+                val cardPeopleKey = remember(goesTo) { goesTo?.let(AssigneesModel::key) }
                 val cardPeople by rememberCoreScreen(vm.screens, cardPeopleKey, "members", AssigneesModel::parse)
                 val context = LocalContext.current
                 val untitled = stringResource(R.string.untitled)
@@ -683,9 +685,9 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     req = req,
                     startMore = req.more,
                     // (A new task's `~list` in its title: where it goes.)
-                    listName = state.browse?.name(picks?.goes ?: cardList) ?: stringResource(R.string.list_inbox),
+                    listName = state.browse?.name(goesTo) ?: stringResource(R.string.list_inbox),
                     sectionName = card?.section,
-                    inInbox = (picks?.goes ?: cardList).let { it == null || it == state.inboxId || it == state.session?.userId },
+                    inInbox = goesTo.let { it == null || it == state.inboxId || it == state.session?.userId },
                     rowRect = { id -> ui.rowBounds[id] },
                     rowLines = { id -> ui.rowLines[id] ?: 2 },
                     onSave = { title -> vm.addTask(title, req.section, req.at, pinned = req.pinned, inbox = req.inbox) },
@@ -817,7 +819,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     },
                     onWontDo = { task, series -> vm.wontDo(task.id, series) },
                     onTags = { cardTags = true },
-                    onAssignee = if (cardPeople?.takeIf { it.list == cardList }?.canAssign == true) ({ cardAssign = true }) else null,
+                    onAssignee = if (cardPeople?.takeIf { it.list == goesTo }?.canAssign == true) ({ cardAssign = true }) else null,
                 )
                 // A new task's: its picks (no id yet).
                 if (picks != null) {
@@ -829,10 +831,10 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                         onPick = picks::tag,
                         draft = picks.card?.facts?.tags.orEmpty(),
                     )
-                    if (cardList != null) {
+                    if (goesTo != null) {
                         MemberPicker(
                             screens = vm.screens,
-                            list = cardList,
+                            list = goesTo,
                             visible = cardAssign,
                             onDismiss = { cardAssign = false },
                             onAssign = picks::assign,

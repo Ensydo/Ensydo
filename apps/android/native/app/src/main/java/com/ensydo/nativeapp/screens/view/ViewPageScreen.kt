@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.view
 
+import com.ensydo.nativeapp.ui.plusGroupOf
 import com.ensydo.nativeapp.ui.devOn
 import com.ensydo.nativeapp.ui.DevSwitches
 import android.content.res.Configuration
@@ -326,6 +327,7 @@ private fun LazyListScope.view(
                     onCheck = onCheck,
                     // Each row says its list, unless the group's heading names it (SmartView.svelte).
                     showList = model.options.group != "list" || h == PartHead.Completed,
+                    plusGroup = plusGroupOf(h),
                     lines = model.options.lines,
                 )
             } }

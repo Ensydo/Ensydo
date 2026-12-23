@@ -23,7 +23,7 @@ sealed interface PartHead {
     data object Completed : PartHead
 
     /** A group of another grouping: the core's `GroupKey` (`kind` and its fields). */
-    data class Group(val kind: String, val date: String?, val days: Long, val priority: Int, val tag: String?, val listName: String?) : PartHead
+    data class Group(val kind: String, val date: String?, val days: Long, val priority: Int, val tag: String?, val listName: String?, val listId: String? = null) : PartHead
 }
 
 /**
@@ -256,6 +256,7 @@ data class ListModel(
                 priority = key.optInt("priority"),
                 tag = key.optString("tag").ifEmpty { null },
                 listName = null,
+                listId = key.optString("id").ifEmpty { null },
             )
         }
 
