@@ -556,6 +556,7 @@ fn edit_sets_the_name_icon_and_colour_and_the_screen_shows_them() {
         icon: Some(Some("emoji:🏡".into())),
         color: Some(None),
         description: None,
+        marked: None,
     }));
     assert_eq!((ids, error), (vec!["l1".to_owned()], None));
     let f = w.fields("l1");
@@ -581,10 +582,96 @@ fn edit_keeps_what_it_isnt_given() {
         icon: None,
         color: Some(Some("blue".into())),
         description: None,
+        marked: None,
     });
     assert_eq!(w.fields("l1")["name"], "l1");
     assert_eq!(w.fields("l1")["color"], "blue");
     assert_eq!(w.fields("l1")["icon"], "lucide:house");
+}
+
+/// List `id`'s place in Browse's model, wherever it shows.
+fn place_in(browse: &Value, id: &str) -> Option<Value> {
+    match browse {
+        Value::Object(o) if o.get("id") == Some(&json!(id)) && o.contains_key("count") => {
+            Some(browse.clone())
+        }
+        Value::Object(o) => o.values().find_map(|v| place_in(v, id)),
+        Value::Array(a) => a.iter().find_map(|v| place_in(v, id)),
+        _ => None,
+    }
+}
+
+fn edit_marked(w: &mut World, color: Option<Option<String>>, marked: Option<bool>) {
+    let (_, _, error) = done(&w.lists(ListsEvent::Edit {
+        now: NOON,
+        id: "l1".into(),
+        name: None,
+        icon: None,
+        color,
+        description: None,
+        marked,
+    }));
+    assert_eq!(error, None);
+}
+
+// Edit list's "Show the list colour on its tasks" (the web's ListEditor `marked`): on, the tint
+// is the list's colour, and follows a new colour; an older list's own tint stays while its colour
+// doesn't change; off, none; not given, kept. Browse says whether it's on.
+// @feature:lists.color-on-tasks
+#[test]
+fn edit_marks_a_lists_tasks_with_its_colour_and_browse_says_so() {
+    let mut w = world(&[list("l1", &json!({ "color": "red" }))]);
+    w.event(Event::Screens(ScreensEvent::Show {
+        key: ScreenKey::Browse,
+    }));
+    w.settle();
+    let marked =
+        |w: &World| place_in(&w.screen(&ScreenKey::Browse), "l1").unwrap()["marked"] == json!(true);
+    assert!(!marked(&w));
+
+    edit_marked(&mut w, None, Some(true));
+    assert_eq!(w.fields("l1")["tint"], "red");
+    assert!(marked(&w));
+    // A new colour: the tint follows it.
+    edit_marked(&mut w, Some(Some("blue".into())), Some(true));
+    assert_eq!(w.fields("l1")["tint"], "blue");
+    // Not given: kept, a colour change too.
+    edit_marked(&mut w, Some(Some("green".into())), None);
+    assert_eq!(w.fields("l1")["tint"], "blue");
+    // The same colour again keeps a tint of its own.
+    edit_marked(&mut w, Some(Some("green".into())), Some(true));
+    assert_eq!(w.fields("l1")["tint"], "blue");
+    // Off: none.
+    edit_marked(&mut w, None, Some(false));
+    assert!(w.fields("l1")["tint"].is_null());
+    assert!(!marked(&w));
+}
+
+#[test]
+fn an_edit_reads_marked_and_leaves_it_out_when_not_given() {
+    let e: ListsEvent = serde_json::from_value(
+        json!({ "event": "edit", "now": 1, "id": "l1", "color": "red", "marked": true }),
+    )
+    .unwrap();
+    let ListsEvent::Edit { marked, .. } = &e else {
+        panic!("not an edit")
+    };
+    assert_eq!(*marked, Some(true));
+    let plain = ListsEvent::Edit {
+        now: 1,
+        id: "l1".into(),
+        name: None,
+        icon: None,
+        color: None,
+        description: None,
+        marked: None,
+    };
+    assert!(
+        serde_json::to_value(&plain)
+            .unwrap()
+            .get("marked")
+            .is_none()
+    );
 }
 
 #[test]
@@ -633,6 +720,7 @@ fn edit_sets_the_description_and_the_screen_shows_it() {
         icon: None,
         color: None,
         description: Some(Some("**Weekly** chores".into())),
+        marked: None,
     }));
     assert_eq!((ids, error), (vec!["l1".to_owned()], None));
     let f = w.fields("l1");
@@ -650,6 +738,7 @@ fn edit_sets_the_description_and_the_screen_shows_it() {
         icon: None,
         color: None,
         description: Some(Some(String::new())),
+        marked: None,
     });
     assert_eq!(w.fields("l1")["description"], "");
     assert!(w.screen(&key).get("description").is_none());
@@ -662,6 +751,7 @@ fn edit_sets_the_description_and_the_screen_shows_it() {
         icon: None,
         color: None,
         description: Some(None),
+        marked: None,
     });
     assert!(w.fields("l1")["description"].is_null());
     assert!(w.screen(&key).get("description").is_none());
@@ -1251,6 +1341,7 @@ fn a_create_or_an_edit_offers_no_undo_and_the_toast_reads_as_json() {
         icon: None,
         color: None,
         description: None,
+        marked: None,
     });
     assert_eq!(undoable(&notes), None);
     // Only an Export's end names one.
@@ -1722,6 +1813,7 @@ fn an_area_is_renamed_and_recoloured_like_a_list() {
         icon: Some(Some("emoji:🌱".into())),
         color: Some(None),
         description: None,
+        marked: None,
     }));
     assert_eq!((ids, error), (vec!["a1".to_owned()], None));
     let f = w.fields("a1");
