@@ -113,15 +113,19 @@ class Http(server: String, @Volatile var token: String? = null) : TransferNet {
         }
     }
 
-    /** Throws IOException when nothing came back (offline, a timeout). [session]: false sends it without the session's token. */
-    fun send(method: String, path: String, headers: List<Pair<String, String>> = emptyList(), body: ByteArray? = null, session: Boolean = true): HttpResponse {
-        val conn = URL(base + path).openConnection() as HttpURLConnection
+    /**
+     * Throws IOException when nothing came back (offline, a timeout). [session]: false sends it
+     * without the session's token. [server]: another server than the session's (feedback goes to
+     * the app's default one): never with the session's token.
+     */
+    fun send(method: String, path: String, headers: List<Pair<String, String>> = emptyList(), body: ByteArray? = null, session: Boolean = true, server: String? = null): HttpResponse {
+        val conn = URL((server?.let { it.trimEnd('/') + "/api" } ?: base) + path).openConnection() as HttpURLConnection
         try {
             conn.requestMethod = method
             conn.connectTimeout = 15_000
             conn.readTimeout = 60_000
             conn.instanceFollowRedirects = false
-            if (session) token?.let { conn.setRequestProperty("Authorization", "Bearer $it") }
+            if (session && server == null) token?.let { conn.setRequestProperty("Authorization", "Bearer $it") }
             conn.setRequestProperty("User-Agent", APP_AGENT)
             for ((name, value) in headers) conn.setRequestProperty(name, value)
             if (body != null && method != "GET") {
