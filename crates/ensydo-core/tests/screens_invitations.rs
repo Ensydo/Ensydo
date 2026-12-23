@@ -971,16 +971,114 @@ fn contact_of(s: &Shell, user: &str) -> Option<Value> {
 /// Carol (`u3`), a contact whose key the user compared: verified, with [`KEY`], of the current
 /// identity generation (an older one gives way to the server's once, as `checkKey` does).
 fn carol_verified() -> LocalRecord {
-    let id = record_ids::contact(derive_id_key(&[0x5c; 32]).unwrap().as_slice(), "u3").unwrap();
+    contact("u3", "carol@example.com", 2)
+}
+
+/// A verified contact `user` with [`KEY`], of identity generation `epoch`.
+fn contact(user: &str, email: &str, epoch: u32) -> LocalRecord {
+    let id = record_ids::contact(derive_id_key(&[0x5c; 32]).unwrap().as_slice(), user).unwrap();
     let mut r = record(
         &id,
         ME,
         &json!({ "type": "contact", "schema": 4, "t": "0000000070000dev1",
-                "fields": { "userId": "u3", "email": "carol@example.com", "publicKey": KEY,
-                            "verified": true, "keyEpoch": 2 } }),
+                "fields": { "userId": user, "email": email, "publicKey": KEY,
+                            "verified": true, "keyEpoch": epoch } }),
     );
     r.key_id = "master".into();
     r
+}
+
+/// A post-quantum public key (X-Wing), from `seed`.
+fn kem_key(seed: u8) -> String {
+    ensydo_kernel::pq::derive_kem_identity(&[seed; 32])
+        .unwrap()
+        .public_key
+}
+
+/// Listing a request never writes a key: one "from" a contact from before an identity reset,
+/// with another key, would make `checkKey` take that key in its place, untapped. It's shown as
+/// changed, and the contact keeps its key until an Accept.
+// @feature:share.admin-invite
+#[test]
+fn listing_a_share_request_writes_no_key() {
+    let mut s = Shell::with(vec![contact("u3", "carol@example.com", 1)]);
+    let mut carol = share_request("r1", "l1", "ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA=");
+    carol["from"]["id"] = json!("u3");
+    carol["from"]["email"] = json!("carol@example.com");
+    s.shares = json!({ "shares": [], "requests": [carol] });
+    let before = s.records.clone();
+    s.show(ScreenKey::Invitations);
+    let rows = s.screen().requests;
+    assert_eq!(rows.len(), 1);
+    assert!(rows[0].key_changed, "another key than the one kept");
+    assert_eq!(s.records, before, "nothing written");
+    let kept = contact_of(&s, "u3").unwrap();
+    assert_eq!(kept["fields"]["publicKey"], KEY);
+    assert_eq!(kept["fields"]["verified"], json!(true));
+}
+
+/// Shown with the warning (Dave's key changed), then the same key "from" Carol: her id is not
+/// the one shown, whatever the warning said.
+// @feature:share.admin-invite
+#[test]
+fn a_warned_share_request_swapped_to_another_sender_is_refused() {
+    let mut s = Shell::with(vec![carol_verified(), contact("u4", "dave@example.com", 2)]);
+    let attacker = "ICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA=";
+    let mut dave = share_request("r5", "l5", attacker);
+    dave["from"] = json!({ "id": "u4", "email": "dave@example.com", "publicKey": attacker });
+    s.shares = json!({ "shares": [], "requests": [dave.clone()] });
+    s.show(ScreenKey::Invitations);
+    let warned = s.screen().requests[0].clone();
+    assert!(warned.key_changed, "Dave's key isn't the one kept");
+    dave["from"]["id"] = json!("u3");
+    s.shares = json!({ "shares": [], "requests": [dave] });
+    assert_eq!(
+        s.sharing(accept(&warned)),
+        Outcome::Failed(Failure::code("key_changed"))
+    );
+    assert!(s.answered.is_empty(), "nothing answered");
+    assert!(expected(&s).is_empty(), "nothing noted");
+    let carol = contact_of(&s, "u3").unwrap();
+    assert_eq!(carol["fields"]["publicKey"], KEY, "Carol's key kept");
+    assert_eq!(carol["fields"]["verified"], json!(true));
+}
+
+/// A post-quantum key swapped alone (the same X25519 key) changes the security code: refused.
+// @feature:share.admin-invite
+#[test]
+fn a_share_request_with_its_kem_key_swapped_is_refused() {
+    let mut s = Shell::started();
+    let mut erin = share_request("r7", "l7", KEY);
+    erin["from"] = json!({ "id": "u5", "email": "erin@example.com", "publicKey": KEY,
+                           "kemPublicKey": kem_key(1) });
+    s.shares = json!({ "shares": [], "requests": [erin.clone()] });
+    s.show(ScreenKey::Invitations);
+    let row = s.screen().requests[0].clone();
+    erin["from"]["kemPublicKey"] = json!(kem_key(2));
+    s.shares = json!({ "shares": [], "requests": [erin] });
+    assert_eq!(
+        s.sharing(accept(&row)),
+        Outcome::Failed(Failure::code("key_changed"))
+    );
+    assert!(s.answered.is_empty());
+    assert!(expected(&s).is_empty());
+    assert!(contact_of(&s, "u5").is_none(), "nobody trusted");
+}
+
+/// No address and an empty one are the same (the shell drops an empty one): still acceptable.
+// @feature:share.admin-invite
+#[test]
+fn a_share_request_without_an_address_can_be_accepted() {
+    let mut s = Shell::started();
+    let mut bob = share_request("r1", "l1", KEY);
+    bob["from"]["email"] = json!("");
+    s.shares = json!({ "shares": [], "requests": [bob] });
+    s.show(ScreenKey::Invitations);
+    let row = RequestRow {
+        email: None,
+        ..s.screen().requests[0].clone()
+    };
+    assert_eq!(s.sharing(accept(&row)), Outcome::RequestAccepted);
 }
 
 /// The request accepted is the one shown: the server can't hand a stranger's key, shown as a

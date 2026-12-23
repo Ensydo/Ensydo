@@ -654,8 +654,8 @@ pub struct Request {
     pub space_id: String,
     /// Who asks, with the keys the server gives for them and their fingerprint.
     pub from: Sender,
-    /// Their key against what this user's devices knew (`checkKey`); only for one not
-    /// accepted yet (the web checks the one it asks about), else `known`.
+    /// Their key against the contact this user's devices keep (read only, `shown_key_state`),
+    /// for one not accepted yet; else `known`.
     pub key_status: KeyState,
     /// Said yes: the invitation comes once one of the inviter's devices is online.
     pub accepted: bool,
@@ -2001,8 +2001,8 @@ fn received_outcome(received: ensydo_kernel::account::ReceivedShares) -> Outcome
 }
 
 /// The share requests as [`Request`]s: each sender's fingerprint, and for one not accepted yet
-/// their key against what this user's devices knew (`checkKey`, as `ShareRequests.svelte` asks
-/// it for the one it shows).
+/// their key against the contact this user's devices keep ([`shown_key_state`], read only where
+/// `ShareRequests.svelte` asks `checkKey`).
 #[cfg(feature = "screens")]
 async fn requests_of(
     s: &CoreSharer,
@@ -2013,8 +2013,8 @@ async fn requests_of(
         let key_status = if r.accepted || r.from.public_key.is_empty() {
             KeyState::Known
         } else {
-            match check_key(&s.engine, &r.from).await {
-                Ok(check) => check.status.into(),
+            match ensydo_kernel::sharing::get_contact(&s.engine, &r.from.id).await {
+                Ok(contact) => shown_key_state(contact.as_ref(), &r.from),
                 // Not checked: left out (no Accept that would trust a key unseen), and the
                 // others and the invitations still shown; asked again with the next ask.
                 Err(_) => continue,
@@ -2035,6 +2035,34 @@ async fn requests_of(
         });
     }
     Ok(out)
+}
+
+/// A share request's keys against the contact this user's devices keep for its sender, without
+/// writing anything: a listed request mustn't pin or repin a contact's key (the server lists what
+/// it likes, untapped), so unlike `checkKey` any other X25519 key is `Changed`, even one from
+/// before an identity reset, and a first post-quantum key is taken only by the Accept
+/// (`acceptShareRequest`'s `checkKey`). A KEM key other than the one kept, or not one, is
+/// `Changed`, as `checkKey` says.
+#[cfg(feature = "screens")]
+fn shown_key_state(
+    contact: Option<&ensydo_kernel::sharing::Contact>,
+    user: &ensydo_kernel::sharing::UserInfo,
+) -> KeyState {
+    let Some(c) = contact else {
+        return KeyState::New;
+    };
+    if c.public_key != user.public_key {
+        return KeyState::Changed;
+    }
+    let kept = c.kem_public_key.as_deref().filter(|k| !k.is_empty());
+    match user.kem_public_key.as_deref().filter(|k| !k.is_empty()) {
+        None => KeyState::Known,
+        Some(kem) if kept == Some(kem) => KeyState::Known,
+        Some(kem) if kept.is_none() && ensydo_kernel::sharing::is_kem_public_key(kem) => {
+            KeyState::Known
+        }
+        Some(_) => KeyState::Changed,
+    }
 }
 
 /// The share request `id` as the server has it now, not answered yet.
@@ -2087,7 +2115,9 @@ async fn accept_request(
     if fingerprint.is_empty()
         || fingerprint != shown.fingerprint
         || request.from.id != shown.from
-        || request.from.email.as_deref() != shown.email
+        // (No address and an empty one are the same: the shell may drop an empty one.)
+        || request.from.email.as_deref().filter(|e| !e.is_empty())
+            != shown.email.filter(|e| !e.is_empty())
     {
         return Err(Failure::code("key_changed"));
     }
