@@ -65,6 +65,7 @@ mod list_patch;
 pub mod list_progress;
 pub mod members;
 pub mod notes;
+pub mod notices;
 mod people;
 pub mod quick_add;
 pub mod quick_edit;
@@ -123,7 +124,7 @@ pub use self::cx::QuickSource;
 pub(crate) use self::invitations::invitations;
 pub(crate) use self::people::people;
 pub(crate) use self::update::follow;
-pub use self::update::{calendar_write, resolve, update};
+pub use self::update::{calendar_write, notices, resolve, update};
 use self::zone::Tz;
 use self::{cx::*, people::*, state::*};
 use crate::boundary::{Answer, Effect, Request, StorageOp, SyncOp, ViewError};
@@ -242,6 +243,13 @@ pub enum Event {
         #[serde(default)]
         id: Option<String>,
     },
+    /// The shell told these notices ([`notices`]: a card, a notification): they go.
+    NoticesTold {
+        /// Their keys.
+        keys: Vec<String>,
+    },
+    /// The own card went ([`notices`]): what's on it is forgotten.
+    OwnGone,
     /// The comment written on task `task`'s card and not sent, as typed (Markdown): kept on this
     /// device until it's sent or emptied ([`comment_drafts`]; blank: none). Its card isn't told.
     CommentDraft {
@@ -323,6 +331,9 @@ pub enum ScreenKey {
     /// How many tasks Today has to do, for the Android quick-add notification
     /// ([`today::TodayCount`]).
     TodayCount,
+    /// What a sync just brought in that the user hears about ([`notices`]): others' activity
+    /// and the user's own edits on another device. Shown by the app for as long as it runs.
+    Notices,
     /// The phone bar's four places and its place picker ([`bar`]).
     Bar {
         /// The places as this device stores them (`ensydo:bar-slots`); missing ones take their
@@ -710,6 +721,8 @@ pub enum Screen {
     Tiles(Box<tiles::Tiles>),
     /// [`ScreenKey::TodayCount`].
     TodayCount(today::TodayCount),
+    /// [`ScreenKey::Notices`].
+    Notices(Box<notices::Notices>),
     /// [`ScreenKey::Bar`].
     Bar(Box<bar::Bar>),
     /// [`ScreenKey::Archive`].
@@ -1005,6 +1018,8 @@ pub struct Screens {
     /// The first day of the week the shell sent ([`Event::Start`]): its region's, or the
     /// settings' as the shell read them; the settings record's `weekStart` goes first.
     shell_week_start: i64,
+    /// What syncs brought in, waiting to be told ([`notices`]).
+    notices: notices::NoticeState,
 }
 
 impl Screens {
@@ -1410,6 +1425,19 @@ impl Screens {
             ScreenKey::TodayCount => {
                 Screen::TodayCount(today::count(v, cx, &self.today_picks_of(v, cx)))
             }
+            ScreenKey::Notices => {
+                let mut n = self.notices.build(v, cx);
+                for e in &mut n.events {
+                    e.link = self
+                        .share_link(link::ShareInput {
+                            list: e.list_id.clone(),
+                            task: Some(e.task_id.clone()),
+                            server: None,
+                        })
+                        .url;
+                }
+                Screen::Notices(Box::new(n))
+            }
             ScreenKey::Bar {
                 slots,
                 opens,
@@ -1694,6 +1722,8 @@ impl Screens {
             ScreenKey::CalendarLayers | ScreenKey::Tiles => false,
             // Only a task Today picks (as it was or is now).
             ScreenKey::TodayCount => any(&|t| today::concerns(cx, t)),
+            // What it tells comes from syncs ([`Screens::notices`]), not from what tasks are.
+            ScreenKey::Notices => false,
             _ => true,
         }
     }

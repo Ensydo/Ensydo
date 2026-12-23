@@ -63,11 +63,15 @@ struct Kept {
 }
 
 /// Whether a screen's model is kept: not a loading or missing one, nor the members dialog or
-/// Delete account (their people come from the server).
+/// Delete account (their people come from the server), nor the notices (told once).
 const fn keeps(screen: &Screen) -> bool {
     !matches!(
         screen,
-        Screen::Loading | Screen::Missing | Screen::Members(_) | Screen::DeleteAccount(_)
+        Screen::Loading
+            | Screen::Missing
+            | Screen::Members(_)
+            | Screen::DeleteAccount(_)
+            | Screen::Notices(_)
     )
 }
 

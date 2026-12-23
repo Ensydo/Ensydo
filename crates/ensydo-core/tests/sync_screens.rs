@@ -1,7 +1,8 @@
 //! A big pull doesn't leave the screens stale (`crates/docs/core-pattern.md`, "A big pull
 //! without stale screens"): the sync engine merges a page of 1,000 records in parts of
 //! `MODIFY_PART`, tells `Received` once per part, and between the parts the shell's other events
-//! and the screens' reads come in, so Today grows part by part before the sync is done.
+//! and the screens' reads come in, so Today grows part by part before the sync is done. And what a
+//! sync brings in that the user hears about ([`screens::notices`], mRBdsDZS).
 #![cfg(feature = "screens")]
 #![expect(
     clippy::unwrap_used,
@@ -149,6 +150,11 @@ struct Shell {
 
 impl Shell {
     fn new() -> Self {
+        Self::with(Vec::new())
+    }
+
+    /// [`Shell::new`] with `extra` records stored before the screens start.
+    fn with(extra: Vec<LocalRecord>) -> Self {
         let mut s = Self {
             core: Core::with_secrets(Secrets {
                 seed: Zeroizing::new([0xa5; 32]),
@@ -171,6 +177,9 @@ impl Shell {
         s.settle();
         // Stored before (an engine opening on a store without its schema starts it over).
         s.records.insert(USER.into(), inbox());
+        for r in extra {
+            s.records.insert(r.id.clone(), r);
+        }
         s.update(Event::Screens(screens::Event::Start {
             now: T0,
             zone: "Europe/Berlin".into(),
@@ -547,4 +556,210 @@ fn the_reminder_upload_after_a_sync_has_what_the_sync_brought() {
     s.settle();
     assert_eq!(s.schedules.len(), 2, "{:?}", s.notes);
     assert!(fires(&s.schedules[1]).is_empty(), "{}", s.schedules[1]);
+}
+
+/// A record of this user's, stored already (`payload` in the personal space).
+fn stored(id: &str, payload: Value) -> LocalRecord {
+    LocalRecord {
+        id: id.into(),
+        space_id: USER.into(),
+        key_id: "master".into(),
+        payload: Some(obj(payload)),
+        seq: 1,
+        dirty: false,
+        rev: 1,
+        synced: None,
+        pending: None,
+    }
+}
+
+/// Another of the user's devices, as its record says: `remote0001`, a browser on Windows.
+fn other_device() -> LocalRecord {
+    stored(
+        "dev1",
+        json!({
+            "type": "device", "schema": 4, "t": "0000000070000dev1",
+            "fields": { "device": "remote0001", "ua": "Chrome · Windows" },
+        }),
+    )
+}
+
+/// What [`ScreenKey::Notices`] shows now.
+fn notices(core: &Core) -> screens::notices::Notices {
+    match core.screen(&ScreenKey::Notices) {
+        Some(Screen::Notices(n)) => (**n).clone(),
+        other => panic!("not the notices: {other:?}"),
+    }
+}
+
+impl Shell {
+    /// A first sync (catch-up: nothing told) bringing an unrelated task, then the notices shown.
+    fn past_first_sync(&mut self) {
+        let stamp = Hlc::new("remote0001")
+            .unwrap()
+            .now(u64::try_from(T0 - 3_600_000).unwrap());
+        self.incoming = vec![incoming(900, &stamp)];
+        self.update(Event::Sync(SyncEvent::Sync { now: T0 }));
+        self.settle();
+        self.update(Event::Screens(screens::Event::Show {
+            key: ScreenKey::Notices,
+        }));
+        self.settle();
+    }
+
+    /// Pulls `records` at `now`.
+    fn pull(&mut self, now: i64, records: Vec<ServerRecord>) {
+        self.incoming = records;
+        self.update(Event::Sync(SyncEvent::Sync { now }));
+        self.settle();
+    }
+}
+
+/// A clock of device `device` at `ms`.
+fn stamp_at(device: &str, ms: i64) -> String {
+    Hlc::new(device).unwrap().now(u64::try_from(ms).unwrap())
+}
+
+/// mRBdsDZS (updates.shared-notices): a task Ana assigned to the user comes in; the notices say
+/// who, what and which task; told, it goes.
+#[test]
+fn others_news_is_told_once() {
+    let mut s = Shell::new();
+    s.past_first_sync();
+    assert_eq!(notices(&s.core).events, []);
+    let at = T0 + 60_000;
+    let assigned = [
+        ("assignee", json!(USER)),
+        ("assignedBy", json!("ana")),
+        ("title", json!("Call the plumber")),
+    ];
+    let mut r = incoming_with(1, &stamp_at("anadevice1", at), &assigned);
+    r.seq = 10;
+    s.pull(at, vec![r]);
+    let n = notices(&s.core);
+    assert_eq!(n.events.len(), 1, "{n:?}");
+    let e = &n.events[0];
+    assert_eq!(
+        (e.kind.as_str(), e.subject.as_str(), e.task_id.as_str()),
+        ("assigned", "Call the plumber", "r0001")
+    );
+    assert_eq!(e.by.as_ref().map(|b| b.id.as_str()), Some("ana"));
+    assert!(e.live);
+    assert!(e.link.contains("/t/"), "{}", e.link);
+    assert_eq!(n.summary, None);
+
+    s.update(Event::Screens(screens::Event::NoticesTold {
+        keys: vec![e.key.clone()],
+    }));
+    assert_eq!(notices(&s.core).events, []);
+    // Ana writes again, assigning it anew: told again.
+    let later = T0 + 120_000;
+    let mut r = incoming_with(1, &stamp_at("anadevice1", later), &assigned);
+    r.seq = 11;
+    s.pull(later, vec![r]);
+    assert_eq!(notices(&s.core).events.len(), 1);
+}
+
+/// Several at once are one card: the same person doing the same thing is counted.
+#[test]
+fn several_at_once_are_summed_up() {
+    let mut s = Shell::new();
+    s.past_first_sync();
+    let at = T0 + 60_000;
+    let assigned = [("assignee", json!(USER)), ("assignedBy", json!("ana"))];
+    let records = (1..=2)
+        .map(|n| {
+            let mut r = incoming_with(n, &stamp_at("anadevice1", at), &assigned);
+            r.seq = 10 + u64::try_from(n).unwrap();
+            r
+        })
+        .collect();
+    s.pull(at, records);
+    let n = notices(&s.core);
+    assert_eq!(n.events.len(), 2);
+    let summary = n.summary.unwrap();
+    assert!(summary.same);
+    assert_eq!(summary.count, 2);
+    assert_eq!(summary.task_ids, ["r0001", "r0002"]);
+    assert_eq!(summary.list_id.as_deref(), Some(USER));
+}
+
+/// A new device's first sync is catch-up: nothing in it is told.
+#[test]
+fn a_first_sync_tells_nothing() {
+    let mut s = Shell::new();
+    s.update(Event::Screens(screens::Event::Show {
+        key: ScreenKey::Notices,
+    }));
+    let at = T0 + 60_000;
+    let assigned = [("assignee", json!(USER)), ("assignedBy", json!("ana"))];
+    s.pull(
+        at,
+        vec![incoming_with(1, &stamp_at("anadevice1", at), &assigned)],
+    );
+    assert_eq!(notices(&s.core).events, []);
+}
+
+/// mRBdsDZS (updates.own-devices): a task done on the user's other device makes the own card:
+/// which device, the task, what changed. A second change while it shows folds in; once it's
+/// gone, it's forgotten.
+#[test]
+fn own_edits_on_another_device_make_a_card() {
+    let mut s = Shell::with(vec![other_device()]);
+    s.past_first_sync();
+    let at = T0 + 60_000;
+    let mut r = incoming_with(
+        900,
+        &stamp_at("remote0001", at),
+        &[("completedAt", json!("2026-12-15T11:01:00.000Z"))],
+    );
+    // (Past the seq it came in at first.)
+    r.seq = 2_000;
+    s.pull(at, vec![r]);
+    let card = notices(&s.core).own.unwrap();
+    assert_eq!(
+        serde_json::to_value(&card.device).unwrap(),
+        json!({"kind": "browser", "browser": "Chrome", "os": "Windows"})
+    );
+    assert_eq!(card.count, 1);
+    assert_eq!(card.lines.len(), 1);
+    assert_eq!(card.lines[0].subject, "Task 900");
+    assert_eq!(card.lines[0].changes.len(), 1);
+    assert_eq!(
+        card.lines[0].changes[0].said,
+        screens::feed::Said::Completed
+    );
+    let round = card.round;
+
+    let later = T0 + 90_000;
+    let mut r = incoming_with(1, &stamp_at("remote0001", later), &[]);
+    r.seq = 2_001;
+    s.pull(later, vec![r]);
+    let card = notices(&s.core).own.unwrap();
+    assert_eq!(card.count, 2);
+    assert_ne!(card.round, round);
+    assert_eq!(card.others, ["r0001"]);
+
+    s.update(Event::Screens(screens::Event::OwnGone));
+    assert_eq!(notices(&s.core).own, None);
+}
+
+/// "Changes from my other devices" off: no card.
+#[test]
+fn no_own_card_when_turned_off() {
+    let id_key = ensydo_kernel::keys::derive_id_key(&*MASTER).unwrap();
+    let settings = stored(
+        &ensydo_kernel::keys::record_ids::settings(id_key.as_slice()).unwrap(),
+        json!({
+            "type": "settings", "schema": 4, "t": "0000000070000dev1",
+            "fields": { "notifyOwnDevices": false },
+        }),
+    );
+    let mut s = Shell::with(vec![other_device(), settings]);
+    s.past_first_sync();
+    let at = T0 + 60_000;
+    let mut r = incoming_with(1, &stamp_at("remote0001", at), &[]);
+    r.seq = 20;
+    s.pull(at, vec![r]);
+    assert_eq!(notices(&s.core).own, None);
 }

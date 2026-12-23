@@ -418,6 +418,20 @@ impl Host {
         Rc::clone(&self.bridge)
     }
 
+    /// The tasks and comments syncs brought in since the last call ([`Bridge::arrived`]), and
+    /// this device's id (the engine's clock's), when the engine is open.
+    #[cfg(feature = "screens")]
+    pub(crate) fn take_arrived(
+        &self,
+    ) -> (Vec<ensydo_kernel::sync::shell::Received>, Option<String>) {
+        let arrived = std::mem::take(&mut *self.bridge.arrived.borrow_mut());
+        if arrived.is_empty() {
+            return (arrived, None);
+        }
+        let here = self.engine.borrow().as_ref().map(|e| e.device());
+        (arrived, here)
+    }
+
     /// The core's random stream; `None` for a core made without [`Secrets`].
     pub(crate) fn random(&self) -> Option<Rc<RefCell<Stream>>> {
         self.random.clone()

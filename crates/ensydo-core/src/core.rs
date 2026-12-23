@@ -301,6 +301,7 @@ impl Core {
             follow_invitations(&mut self.screens, &self.sharing, &mut self.sync, &mut fx);
             follow_groups(&mut self.screens, &self.sharing, &mut self.sync, &mut fx);
             follow_calendars(&mut self.screens, &mut self.sync, &mut fx);
+            follow_notices(&mut self.screens, &self.sync, &mut fx);
         }
         let out = fx.finish();
         self.commit(out)
@@ -344,6 +345,7 @@ impl Core {
                     follow_invitations(&mut self.screens, &self.sharing, &mut self.sync, &mut fx);
                     follow_groups(&mut self.screens, &self.sharing, &mut self.sync, &mut fx);
                     follow_calendars(&mut self.screens, &mut self.sync, &mut fx);
+                    follow_notices(&mut self.screens, &self.sync, &mut fx);
                     if let Some(now) = self.screens.upload_due() {
                         let upload = reminder::Event::Upload { now };
                         reminder::update(
@@ -590,4 +592,13 @@ fn follow_calendars(screens: &mut Screens, sync: &mut sync::Host, fx: &mut Effec
         let now = sync.now();
         calendar::write(sync, now, w, fx);
     }
+}
+
+/// What syncs brought in goes to the screens' notices ([`screens::notices`]).
+#[cfg(feature = "screens")]
+fn follow_notices(screens: &mut Screens, sync: &sync::Host, fx: &mut Effects<'_>) {
+    let (arrived, here) = sync.take_arrived();
+    #[expect(clippy::cast_precision_loss, reason = "ms, < 2^53")]
+    let now = sync.now() as f64;
+    screens::notices(screens, arrived, here, now, fx);
 }

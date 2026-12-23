@@ -19,6 +19,7 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             // Another account: none of the last one's invitations (asked again once shown), and
             // none of the answers still on their way for it.
             if s.cx.as_ref().map(|c| (&c.me, &c.email)) != Some((&me, &email)) {
+                s.notices.forget();
                 s.invites = invitations::InvitesSlot {
                     stale: true,
                     generation: s.invites.generation.wrapping_add(1),
@@ -32,6 +33,7 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             s.kept.clear();
             #[expect(clippy::cast_precision_loss, reason = "ms, < 2^53")]
             let now = now as f64;
+            s.notices.opened = now;
             s.cx = Some(Cx {
                 now,
                 today: tz.local_date(now),
@@ -248,6 +250,16 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
                 s.refresh(fx);
             }
         }
+        Event::NoticesTold { keys } => {
+            if s.notices.told(&keys) {
+                s.refresh_only(fx, BTreeSet::new(), vec![ScreenKey::Notices]);
+            }
+        }
+        Event::OwnGone => {
+            if s.notices.own_gone() {
+                s.refresh_only(fx, BTreeSet::new(), vec![ScreenKey::Notices]);
+            }
+        }
         Event::CommentDraft { task, body } => {
             s.comment_drafts.keep(task, body, fx);
         }
@@ -259,6 +271,33 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
                 s.refresh_only(fx, BTreeSet::new(), held_in);
             }
         }
+    }
+}
+
+/// Takes what syncs brought in (`arrived`, this device `here`, at `now`): what the view has of
+/// it now is told on [`ScreenKey::Notices`] ([`notices`]).
+pub fn notices(
+    s: &mut Screens,
+    arrived: Vec<ensydo_kernel::sync::shell::Received>,
+    here: Option<String>,
+    now: f64,
+    fx: &mut Effects<'_>,
+) {
+    if arrived.is_empty() && !s.notices.waiting() {
+        return;
+    }
+    // (Before every record is read, what came waits: the view has none of it yet.)
+    let Some(cx) = s.cx.clone() else {
+        return;
+    };
+    let settings = s.settings_fields().cloned();
+    let loaded = s.loaded;
+    let v = s.builder.view();
+    if s.notices
+        .follow(arrived, here, now, v, &cx, settings.as_ref())
+        && loaded
+    {
+        s.refresh_only(fx, BTreeSet::new(), vec![ScreenKey::Notices]);
     }
 }
 
