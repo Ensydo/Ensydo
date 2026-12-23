@@ -203,11 +203,11 @@ struct TaskDetails: View {
       case nil: nil
       default: String(localized: "Personal")
       }
-    let list = task.area == nil ? task.listName : task.area?.listName
+    let list = task.area?.listName ?? task.listName
     let words = [area, list].compactMap { $0 }.filter { !$0.isEmpty }
     return words.isEmpty ? nil : words.joined(separator: " › ")
   }
-  private var section: String? { showList ? nil : task.sectionName.flatMap { $0.isEmpty ? nil : $0 } }
+  private var section: String? { task.sectionName.flatMap { $0.isEmpty ? nil : $0 } }
   private var notes: Bool { task.hasNotes && !described && !task.isNote }
 
   private var count: Int {

@@ -341,7 +341,7 @@ private struct EditList: View {
         VStack(alignment: .leading, spacing: 20) {
           HStack(spacing: 10) {
             ListIconView(icon: list.icon, color: Tone.list(color), size: 22)
-            TextField("Name", text: $name)
+            TextField("Name", text: $name, prompt: .quiet("Name"))
               .type(Typography.row)
               .submitLabel(.done)
               .onSubmit { if !named.isEmpty { save() } }

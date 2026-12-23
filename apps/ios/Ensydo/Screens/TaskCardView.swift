@@ -35,6 +35,11 @@ struct TaskCardView: View {
   @State private var splitting = false
   @State private var comment = ""
   @State private var dating: WhenPage?
+  /// The heights of what it says and of its band: the sheet opens as tall as both.
+  @State private var text: CGFloat = 300
+  @State private var foot: CGFloat = 112
+  /// Pulled up to the whole screen.
+  @State private var whole = false
   /// Notes and checklist are being swapped, to this: the core writes the body, so the text here is
   /// the old one until it has.
   @State private var turning: Bool?
@@ -47,10 +52,15 @@ struct TaskCardView: View {
     _model = State(initialValue: ScreenModel(.task(id), hub))
   }
 
+  /// A long task starts at two thirds of the screen or so, with the page still seen behind it.
+  private var fit: CGFloat { min(max(text + foot, 240), 600) }
+
   var body: some View {
     ScrollViewReader { scroller in
       ScrollView {
-        if let card = model.shown.model { content(card) }
+        if let card = model.shown.model {
+          content(card).onGeometryChange(for: CGFloat.self) { $0.size.height } action: { text = $0 }
+        }
       }
       .scrollDismissesKeyboard(.interactively)
       .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -62,11 +72,14 @@ struct TaskCardView: View {
             band(card)
           }
           .background(Tone.card)
+          .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { foot = $0 }
         }
       }
     }
     .background(Tone.card)
-    .presentationDetents([.medium, .large])
+    .presentationDetents(
+      [.height(fit), .large],
+      selection: Binding { whole ? .large : .height(fit) } set: { whole = $0 == .large })
     .presentationDragIndicator(.visible)
     .presentationBackground(Tone.card)
     .task { await model.run() }
@@ -168,7 +181,7 @@ struct TaskCardView: View {
           .accessibilityLabel(card.row.done ? "Reopen" : "Complete")
           .accessibilityIdentifier("card check")
         }
-        TextField("Title", text: $title, axis: .vertical)
+        TextField("Title", text: $title, prompt: .quiet("Title"), axis: .vertical)
           .type(Typography.cardTitle)
           .foregroundStyle(card.row.done ? Tone.mutedForeground : Tone.foreground)
           .strikethrough(card.row.cancelled)
@@ -280,7 +293,7 @@ struct TaskCardView: View {
 
   /// Always there, so a tap on the text can focus it.
   private var editor: some View {
-    TextField("Add a note", text: $notes, axis: .vertical)
+    TextField("Add a note", text: $notes, prompt: .quiet("Add a note"), axis: .vertical)
       .type(Typography.body)
       .focused($focus, equals: .notes)
       .accessibilityIdentifier("notes")
@@ -299,7 +312,7 @@ struct TaskCardView: View {
       }
       HStack(spacing: 12) {
         Glyph(.add, 16).foregroundStyle(Tone.primaryText).frame(width: 19)
-        TextField("Add item", text: $newLine)
+        TextField("Add item", text: $newLine, prompt: .quiet("Add item"))
           .type(Typography.body)
           .focused($focus, equals: .newLine)
           .submitLabel(.next)
@@ -361,7 +374,7 @@ struct TaskCardView: View {
         }
         HStack(spacing: 0) {
           Glyph(.add, 16).foregroundStyle(Tone.primaryText).frame(width: 34)
-          TextField("Add a subtask", text: $subtask)
+          TextField("Add a subtask", text: $subtask, prompt: .quiet("Add a subtask"))
             .type(Typography.body)
             .focused($focus, equals: .subtask)
             .submitLabel(.next)
@@ -407,7 +420,8 @@ struct TaskCardView: View {
       }
       HStack(alignment: .bottom, spacing: 8) {
         TextField(
-          card.comments.isEmpty ? "Add a comment" : "Reply…", text: $comment, axis: .vertical
+          card.comments.isEmpty ? "Add a comment" : "Reply…", text: $comment,
+          prompt: .quiet(card.comments.isEmpty ? "Add a comment" : "Reply…"), axis: .vertical
         )
         .type(Typography.body)
         .focused($focus, equals: .comment)

@@ -63,11 +63,13 @@ struct AddSheet: View {
         TaskBox(done: false, priority: read?.what.priority ?? 0)
           .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 6 }
           .accessibilityHidden(true)
-        TextField("New task", text: $text, axis: .vertical)
+        TextField("New task", text: $text, prompt: .quiet("New task"), axis: .vertical)
           .type(Typography.cardTitle)
           .focused($typing)
           .submitLabel(.done)
           .lineLimit(4)
+          // Before the marks, or their text goes by this name too.
+          .accessibilityIdentifier("new task")
           .background(alignment: .topLeading) { marks }
           .onChange(of: text) {
             // A title is one line: Return adds it.
@@ -75,7 +77,6 @@ struct AddSheet: View {
             text = text.split(whereSeparator: \.isNewline).joined(separator: " ")
             add()
           }
-          .accessibilityIdentifier("new task")
       }
       .padding(.horizontal, 12)
       .frame(minHeight: 48)
