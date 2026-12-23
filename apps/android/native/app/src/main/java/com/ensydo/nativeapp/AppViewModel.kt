@@ -158,6 +158,8 @@ data class UiState(
     val syncLimit: SyncLimit? = null,
     /** The limit's banner was closed (its ×), until a sync runs into a limit again (the web's `feedback.clear`, then `warn`). */
     val syncNoticeClosed: Boolean = false,
+    /** The question whether to share anonymous usage statistics shows (the core's `usage` said it's due), until it's answered. */
+    val usageOffer: Boolean = false,
     /** This device's first sync is on its way (the core's `firstSync`): the records it pulled so far; null once through, or none. */
     val firstSyncPulled: Long? = null,
     val signingIn: Boolean = false,
@@ -1058,6 +1060,27 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         if (state.session?.local != false) return
         val at = now()
         driver?.send { event("reminder", "upload").put("now", at) }
+    }
+
+    /**
+     * After a sync, as the web's sync loop (pYYOGHqD): the core counts today and sends what's
+     * unsent after a yes, or says the question is due. Not in local mode: no server.
+     */
+    // @feature:onboarding.usage-stats-offer
+    private fun usageSynced() {
+        if (state.session?.local != false) return
+        val at = now()
+        driver?.send { event("usage", "synced").put("now", at) }
+    }
+
+    /** The usage statistics' question answered (Share or its ×; later the Settings switch): the core keeps it, a toast says where to change it. */
+    // @feature:onboarding.usage-stats-offer
+    fun answerUsage(yes: Boolean) {
+        val asked = state.usageOffer
+        state = state.copy(usageOffer = false)
+        val at = now()
+        driver?.send { event("usage", "choose").put("now", at).put("yes", yes) }
+        if (asked) _undo.value = UndoToast(undo = 0, kind = if (yes) "usageThanks" else "usageClosed", count = 0, call = "usage", note = true)
     }
 
     private fun syncDone(ok: Boolean) {
@@ -2034,10 +2057,13 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                         syncDone(true)
                         uploadReminders()
                         wakeOnce()
+                        usageSynced()
                         syncedOnce.value = true
                         askRecoveryCheck()
                     }
                     is SyncNote.Checkin -> screens.checkin(note.call)
+                    // @feature:onboarding.usage-stats-offer
+                    is SyncNote.Usage -> if (note.ask) state = state.copy(usageOffer = true)
                     // A new list, area or saved filter opens once it's written, as the web shows it
                     // after New list, New area or New filter: an area or a filter its page.
                     is SyncNote.ListsDone -> if (note.area) {
