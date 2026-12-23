@@ -395,10 +395,14 @@ private fun ComingRow(r: ReminderRow, actions: ReminderActions) {
     }
 }
 
-/** A missed one (`reminder-missed`): the box with its dot until seen, its name on up to two lines, its time (or weekday) and what for, and ⋯. */
+/**
+ * A missed one (`reminder-missed`): the box with its dot until seen, its name on up to two lines,
+ * its time (or weekday) and what for, and ⋯. For you ([explain]): no list, the line says when it
+ * reminded and why it waits ("9:00 · Deadline Today", ReminderRow.svelte's `why`).
+ */
 // @feature:reminders.missed
 @Composable
-internal fun MissedRow(m: MissedReminder, actions: ReminderActions) {
+internal fun MissedRow(m: MissedReminder, actions: ReminderActions, explain: Boolean = false) {
     val c = LocalColors.current
     val r = m.last
     val words = currentRowWords()
@@ -425,14 +429,35 @@ internal fun MissedRow(m: MissedReminder, actions: ReminderActions) {
         ) {
             Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
                 Txt(title(r), Type.rowTitle, c.foreground, maxLines = 2)
-                Row {
-                    Txt(time, Type.xs, if (fresh) c.primaryText else c.mutedForeground)
-                    Txt(" · " + withList(note, r), Type.xs, c.mutedForeground)
+                if (explain) {
+                    val first = if (m.occs.size > 1) note else if (m.today) time else "$time ${words.time(r.time)}"
+                    val rest = whyText(m.why)
+                    Row(Modifier.testTag("reminder-why")) {
+                        Txt(first, Type.xs, if (fresh) c.primaryText else c.mutedForeground)
+                        if (rest != null) Txt(" · $rest", Type.xs, c.mutedForeground)
+                    }
+                } else {
+                    Row {
+                        Txt(time, Type.xs, if (fresh) c.primaryText else c.mutedForeground)
+                        Txt(" · " + withList(note, r), Type.xs, c.mutedForeground)
+                    }
                 }
             }
         }
         MissedMenu(m, actions)
     } }
+}
+
+/** Why a missed one waits, in For you's words: "Planned Today", "Deadline Fri", "Routine, open today". */
+@Composable
+private fun whyText(why: MissedWhy?): String? {
+    val words = currentRowWords()
+    return when (why) {
+        is MissedWhy.Starts -> stringResource(R.string.reminders_starts, words.due(why.day))
+        is MissedWhy.Deadline -> stringResource(R.string.deadline_label, words.due(why.day))
+        MissedWhy.Routine -> stringResource(R.string.reminders_habit_open_short)
+        null -> null
+    }
 }
 
 /** A missed one's ⋯: Seen (while it's new), Snooze (a task's), Open. */
@@ -603,6 +628,7 @@ internal val sampleReminders = RemindersModel(
             listOf("2026-12-15"),
             seen = false,
             today = true,
+            why = MissedWhy.Starts(day("2026-12-15", 0, "today")),
         ),
         MissedReminder(
             sampleRow("m2", "07:30", "Walk the dog", ReminderNote("at", time = "07:30"), list = "Home", color = "green", mark = ListGlyph.Lucide(ListIcons.byName.getValue("house"))),

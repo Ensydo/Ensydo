@@ -7,6 +7,8 @@
     <string name="updates_empty">All caught up. Missed reminders and what others do in your shared lists show up here.</string>
     <string name="updates_nothing_new">Nothing new. You’ve seen everything below.</string>
     <string name="updates_missed_reminders">Missed reminders</string>
+    <string name="reminders_starts">Planned %1$s</string>
+    <string name="reminders_habit_open_short">Routine, open today</string>
     <string name="updates_seen_line">Seen up to here</string>
     <plurals name="updates_summary">
         <item quantity="one">1 new change since you last looked</item>

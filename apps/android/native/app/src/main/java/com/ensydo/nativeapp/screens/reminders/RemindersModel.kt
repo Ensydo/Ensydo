@@ -83,7 +83,19 @@ data class MissedReminder(
     val seen: Boolean,
     /** Fired today: the row says its time, else its weekday. */
     val today: Boolean,
+    /** Why it waits, as For you says it (the core's `Why`); null: nothing said. */
+    val why: MissedWhy? = null,
 )
+
+/** Why a missed one waits (the core's `Why`): "Planned Today", "Deadline Fri", "Routine, open today". */
+@Immutable
+sealed interface MissedWhy {
+    data class Starts(val day: DateFact) : MissedWhy
+
+    data class Deadline(val day: DateFact) : MissedWhy
+
+    data object Routine : MissedWhy
+}
 
 /** A day of coming up (the core's `Day`). */
 @Immutable
@@ -130,6 +142,15 @@ data class RemindersModel(
                     occs = m.optJSONArray("occs")?.let { o -> (0 until o.length()).map { o.getString(it) } }.orEmpty(),
                     seen = m.optBoolean("seen"),
                     today = m.optBoolean("today"),
+                    why = m.optJSONObject("why")?.let { w ->
+                        val day = w.optJSONObject("day")?.let { TaskRow.date(it) }
+                        when (w.optString("why")) {
+                            "starts" -> day?.let { MissedWhy.Starts(it) }
+                            "deadline" -> day?.let { MissedWhy.Deadline(it) }
+                            "routine" -> MissedWhy.Routine
+                            else -> null
+                        }
+                    },
                 )
             }
 

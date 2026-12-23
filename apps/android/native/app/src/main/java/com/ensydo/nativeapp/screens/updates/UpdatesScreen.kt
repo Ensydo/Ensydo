@@ -185,7 +185,7 @@ private fun Missed(missed: List<MissedReminder>, actions: ReminderActions) {
                 }
             }
         }
-        for (m in missed) key(m.last.id) { MissedRow(m, actions) }
+        for (m in missed) key(m.last.id) { MissedRow(m, actions, explain = true) }
     }
 }
 
