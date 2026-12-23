@@ -1,12 +1,9 @@
 package com.ensydo.nativeapp.screens.settings
 
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -16,14 +13,13 @@ import com.ensydo.nativeapp.reminders.HealthFix
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.LanguageChoice
 import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.QuietAction
 import com.ensydo.nativeapp.ui.RowWords
 import com.ensydo.nativeapp.ui.SwitchRow
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.currentRowWords
 import com.ensydo.nativeapp.ui.dates.reminderLabel
-import com.ensydo.nativeapp.ui.tap
-import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 import org.json.JSONObject
 
 /** Settings › Notifications. */
@@ -57,16 +53,8 @@ internal fun LazyListScope.notifications(
                 SwitchRow(stringResource(R.string.settings_notifications_here), device.allowed, "settings-notifications-here") { onDevice() }
                 if (device.allowed) {
                     // @feature:settings.notifications
-                    Row(
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = ControlsTouch.control)
-                            .tap(onClick = onTest)
-                            .testTag("settings-notifications-test")
-                            .padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Txt(stringResource(R.string.settings_notifications_test), Type.rowMedium, c.primaryText)
+                    Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+                        QuietAction(stringResource(R.string.settings_notifications_test), "settings-notifications-test", onClick = onTest)
                     }
                 }
             }
