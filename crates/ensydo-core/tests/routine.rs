@@ -4704,6 +4704,81 @@ fn the_page_shows_when_the_stored_spaces_cant_be_read() {
     );
 }
 
+// @feature:habits.watch
+#[test]
+fn writes_on_a_routine_in_a_list_are_refused_while_the_spaces_cant_be_read() {
+    let mut w = World::over(vec![
+        stored(
+            "theirs",
+            "theirs",
+            "list",
+            &json!({ "name": "Run", "order": "a1", "forRoutine": true }),
+        ),
+        stored("h", "theirs", "habit", &plain()),
+        stored("mine", ME, "habit", &plain()),
+    ]);
+    w.pulled(&[("theirs", "viewer", 2)]);
+    let key = ScreenKey::Routines {
+        look: RoutinesLook::default(),
+    };
+    w.event(Event::Screens(ScreensEvent::Show { key: key.clone() }));
+    // Started again, the stored spaces failing to read: none are known.
+    w.event(Event::Screens(ScreensEvent::Start {
+        now: NOW,
+        zone: "UTC".into(),
+        me: Some(ME.into()),
+        email: None,
+        inbox_name: "Inbox".into(),
+        language: Language::default(),
+        week_starts_on: None,
+        server: None,
+    }));
+    while !w.open.is_empty() {
+        let r = w.open.remove(0);
+        let answer = match &r.effect {
+            Effect::Storage(StorageOp::GetMeta { key }) if key.as_str() == "spaces" => {
+                Answer::Failed {
+                    message: "disk".into(),
+                }
+            }
+            Effect::Storage(op) => w.store(op),
+            Effect::Server(op) => w.serve(op),
+            other => panic!("not a storage request: {other:?}"),
+        };
+        let requests = w.core.resolve_at(r.id.unwrap(), NOW, answer).unwrap();
+        w.take(requests);
+    }
+    let describe = |id: &str| RoutineEvent::Describe {
+        id: id.into(),
+        description: "Around the block".into(),
+        now: NOW,
+    };
+    let errors = |calls: Vec<(Call, Option<String>)>| -> Vec<Option<String>> {
+        calls.into_iter().map(|(_, e)| e).collect()
+    };
+    // The one in someone's list may be one the user only watches: refused, nothing written.
+    let calls = errors(w.routine(describe("h")));
+    assert!(
+        calls
+            .iter()
+            .any(|e| e.as_deref().is_some_and(|e| e.contains("isn't known"))),
+        "{calls:?}"
+    );
+    assert_ne!(w.fields("h")["description"], json!("Around the block"));
+    // The user's own, in no list, is theirs.
+    assert_eq!(errors(w.routine(describe("mine"))), [None]);
+    // Shown again, the spaces are read: it's one the user only watches.
+    w.event(Event::Screens(ScreensEvent::Show { key }));
+    w.settle();
+    let calls = errors(w.routine(describe("h")));
+    assert!(
+        calls
+            .iter()
+            .any(|e| e.as_deref().is_some_and(|e| e.contains("only watches"))),
+        "{calls:?}"
+    );
+}
+
 // @feature:habits.description
 #[test]
 fn describe_writes_one_line_and_the_same_text_writes_nothing() {
@@ -4730,11 +4805,11 @@ fn describe_writes_one_line_and_the_same_text_writes_nothing() {
     assert_eq!(w.fields("h")["description"], json!("Around the block"));
     // The same again: nothing to write.
     assert_eq!(w.routine(describe("Around the block")), [saved(vec![])]);
-    // Cut to its length.
+    // A longer one (from elsewhere) isn't cut: the apps only stop typing past the limit.
     w.routine(describe(&"x".repeat(600)));
     assert_eq!(
         w.fields("h")["description"].as_str().map(str::len),
-        Some(500)
+        Some(600)
     );
     // Cleared.
     w.routine(describe(""));

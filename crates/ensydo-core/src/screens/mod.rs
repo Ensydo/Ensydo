@@ -831,6 +831,11 @@ pub struct Screens {
     spaces: Vec<ensydo_types::protocol::SpaceInfo>,
     /// [`Self::spaces`] were read since the start.
     spaces_read: bool,
+    /// The last read of the spaces failed: [`Self::spaces`] are the ones known before it (none on
+    /// a cold start), so whether a routine in a list not among them is only watched isn't known
+    /// ([`Screens::watch_unknown`]). Read again after the next sync or when a screen needing them
+    /// is shown.
+    spaces_failed: bool,
     /// The first read of every record failed: the end of a sync, a write, a tick or a screen
     /// shown tries it again (a profile without an account never syncs).
     load_failed: bool,
