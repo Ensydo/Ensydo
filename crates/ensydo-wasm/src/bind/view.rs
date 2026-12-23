@@ -137,9 +137,9 @@ fn tasks_out(
     let [payload, fields, body] = ["payload", "fields", "body"].map(JsValue::from);
     for ((id, t), js) in tasks.iter().zip(out.iter()) {
         let Some(text) = t.get("body") else { continue };
-        let own = records.get(*id).map(|r| {
-            Reflect::get(&Reflect::get(&Reflect::get(r, &payload)?, &fields)?, &body)
-        });
+        let own = records
+            .get(*id)
+            .map(|r| Reflect::get(&Reflect::get(&Reflect::get(r, &payload)?, &fields)?, &body));
         let own = match own.transpose()? {
             Some(own) if own.is_string() => own,
             _ => json_out(text)?,
