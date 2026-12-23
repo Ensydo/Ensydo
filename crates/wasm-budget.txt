@@ -8,7 +8,4 @@ ensydo-kernel/kernel_probe 240000
 # Then the account and sharing flows (m6z6i52m), which link the kernel's nesting, sharing and the
 # view's projection (the lists inside a list, as the web reads them from its view): 977,589
 # gzipped when raised, with room for the attachment flows that follow.
-# Then what the native apps show: boards for areas and smart views, routines, passkeys, reminder
-# emails, and descriptions kept as written (4zYlNRPu; no new dependency): 1,214,801 gzipped when
-# raised, from 1,111,030 a landing earlier.
-ensydo-core/core_probe 1300000
+ensydo-core/core_probe 1150000
