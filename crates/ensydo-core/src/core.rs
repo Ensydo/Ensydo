@@ -298,6 +298,7 @@ impl Core {
         {
             screens::follow(&mut self.screens, &mut fx, Vec::new());
             follow_people(&mut self.screens, &self.sharing, &mut self.sync, &mut fx);
+            follow_housekeeping(&mut self.screens, &self.sharing, &mut self.sync, &mut fx);
             follow_invitations(&mut self.screens, &self.sharing, &mut self.sync, &mut fx);
             follow_groups(&mut self.screens, &self.sharing, &mut self.sync, &mut fx);
             follow_calendars(&mut self.screens, &mut self.sync, &mut fx);
@@ -342,6 +343,7 @@ impl Core {
                 {
                     screens::follow(&mut self.screens, &mut fx, wrote);
                     follow_people(&mut self.screens, &self.sharing, &mut self.sync, &mut fx);
+                    follow_housekeeping(&mut self.screens, &self.sharing, &mut self.sync, &mut fx);
                     follow_invitations(&mut self.screens, &self.sharing, &mut self.sync, &mut fx);
                     follow_groups(&mut self.screens, &self.sharing, &mut self.sync, &mut fx);
                     follow_calendars(&mut self.screens, &mut self.sync, &mut fx);
@@ -544,6 +546,23 @@ fn follow_people(
     screens::people(screens, fx, |list, fx| {
         let now = sync.now();
         sharing::update(sharing, sync, sharing::Event::Members { now, list }, fx);
+    });
+}
+
+/// After a sync, the sharing housekeeping (`Refresh`), one at a time
+/// ([`screens::housekeeping`]). Asked for before the invitations, so it likely runs first, as the
+/// web's `#sync` runs it before `receiveChangedShares`; the sharing gate isn't FIFO, so only that
+/// they never run at once is sure (either order is safe).
+#[cfg(feature = "screens")]
+fn follow_housekeeping(
+    screens: &mut Screens,
+    sharing: &sharing::State,
+    sync: &mut sync::Host,
+    fx: &mut Effects<'_>,
+) {
+    screens::housekeeping(screens, fx, |fx| {
+        let now = sync.now();
+        sharing::update(sharing, sync, sharing::Event::Refresh { now }, fx);
     });
 }
 
