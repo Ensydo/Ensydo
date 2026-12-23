@@ -17,13 +17,11 @@
  * ones nightly, with and without skew.
  * More: `SYNC_SIM_RUNS=200 pnpm --filter @ensydo/kernel exec vitest run
  * src/sync/simulation.test.ts` (random seeds; a failure prints its seed); one seed again:
- * `SYNC_SIM_SEED=<seed>`. A seed replays the same operations; record IDs and nonces still
- * differ between runs.
+ * `SYNC_SIM_SEED=<seed>`, which replays exactly.
  */
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { canonicalJson } from '@ensydo/kernel';
 import { newId } from '@ensydo/kernel';
-import { sodium } from '@ensydo/kernel';
 import { generateKey } from '@ensydo/kernel';
 import { timeOf } from '@ensydo/kernel';
 import {
@@ -38,6 +36,7 @@ import {
   updateItem,
 } from '@ensydo/kernel';
 import type { CommentPayload, ItemPayload } from '../../src/types/schema';
+import { setHost } from '../../src/shell/host';
 import { withChanges } from '../internal';
 import { rotateSpaceKey } from '@ensydo/kernel';
 import { parseKeyId, SyncEngine } from '@ensydo/kernel';
@@ -50,11 +49,17 @@ const env =
   (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
 
 /** Seeds every CI run plays */
-const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
+const SEEDS = [
+  1, 2, 3, 4, 5, 6, 7, 8,
+  // Two comments of one time: a move mixed them up, and one text replaced the other (3YMPFhue).
+  404121131, 942504266, 2046879192,
+];
 /** Seeds every CI run plays with clocks off by up to 5 minutes: ones the nightly found red */
 const SKEWED_SEEDS = [
   // A subtask followed its moved parent on two devices; the later copy undid an edit (iTyjV347).
   705524310,
+  // Two comments of one time, as in SEEDS.
+  2048878878,
 ];
 const STEPS = 160;
 const DEVICES = 3;
@@ -493,24 +498,27 @@ async function check(sim: Simulation): Promise<string[]> {
   return problems;
 }
 
+/** How coarse the kernel's clock is, so that some things get the same time (as an import's do) */
+const SAME_TIME_MS = 20_000;
+
 async function run(seed: number, skew: number) {
-  // IDs, device IDs and nonces from the seed too, so a seed replays exactly: which ID is
-  // smaller decides between copies and ties.
+  // IDs, device IDs and nonces from the seed too, and the time from the simulation's, so a seed
+  // replays exactly: which ID is smaller decides between copies and ties. The kernel draws both
+  // from its host.
   const bytes = random(seed ^ 0x5eed);
-  const s = await sodium();
-  const spy = vi
-    .spyOn(s, 'randombytes_buf')
-    .mockImplementation(((n: number) =>
-      Uint8Array.from({ length: n }, () => bytes.int(256))) as typeof s.randombytes_buf);
+  const sim = new Simulation(seed, skew);
+  const restore = setHost({
+    randomBytes: (n) => Uint8Array.from({ length: n }, () => bytes.int(256)),
+    now: () => Math.floor(sim.now / SAME_TIME_MS) * SAME_TIME_MS,
+  });
   try {
-    return await play(seed, skew);
+    return await play(sim);
   } finally {
-    spy.mockRestore();
+    restore();
   }
 }
 
-async function play(seed: number, skew: number) {
-  const sim = new Simulation(seed, skew);
+async function play(sim: Simulation) {
   await sim.setup();
   const watch = env.SYNC_SIM_WATCH;
   let seen = '';
