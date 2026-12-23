@@ -4,9 +4,11 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.Button as M3Button
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.FilledTonalButton as M3FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.LocalContentColor
@@ -15,6 +17,7 @@ import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.MenuItemColors
+import androidx.compose.material3.OutlinedButton as M3OutlinedButton
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Switch as M3Switch
 import androidx.compose.material3.SwitchColors
@@ -241,9 +244,35 @@ internal fun switchColors(): SwitchColors {
     )
 }
 
-/** An outlined button's colours (the web's `outline` Button): its text in the foreground, not the primary. */
+/** Every button's corners: soft, like the fields and the web's buttons, never M3's pill (Q6BXypaW). */
+private val buttonShape = RoundedCornerShape(EnsydoTokens.radius.item)
+
+/** The stock filled button with [buttonShape]. Use this one, never M3's own. */
 @Composable
-internal fun outlinedButtonColors(): ButtonColors = ButtonDefaults.outlinedButtonColors(contentColor = LocalColors.current.foreground)
+internal fun Button(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    colors: ButtonColors = ButtonDefaults.buttonColors(),
+    content: @Composable RowScope.() -> Unit,
+) = M3Button(onClick, modifier, enabled = enabled, shape = buttonShape, colors = colors, content = content)
+
+/** The stock tonal button with [buttonShape]. Use this one, never M3's own. */
+@Composable
+internal fun FilledTonalButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable RowScope.() -> Unit) =
+    M3FilledTonalButton(onClick, modifier, enabled = enabled, shape = buttonShape, content = content)
+
+/** The stock outlined button with [buttonShape] and its text in the foreground (the web's `outline` Button), not the primary. Use this one, never M3's own. */
+@Composable
+internal fun OutlinedButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, content: @Composable RowScope.() -> Unit) =
+    M3OutlinedButton(
+        onClick,
+        modifier,
+        enabled = enabled,
+        shape = buttonShape,
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = LocalColors.current.foreground),
+        content = content,
+    )
 
 /**
  * The stock text button with its label in `primary-text` (the web's `link` colour): M3 takes
@@ -257,7 +286,7 @@ internal fun TextButton(
     colors: ButtonColors = ButtonDefaults.textButtonColors(contentColor = LocalColors.current.primaryText),
     contentPadding: PaddingValues = ButtonDefaults.TextButtonContentPadding,
     content: @Composable RowScope.() -> Unit,
-) = M3TextButton(onClick, modifier, enabled = enabled, colors = colors, contentPadding = contentPadding, content = content)
+) = M3TextButton(onClick, modifier, enabled = enabled, shape = buttonShape, colors = colors, contentPadding = contentPadding, content = content)
 
 /** A snackbar's action: on the inverse surface, so in the other theme's `primary-text`. */
 @Composable
@@ -265,6 +294,7 @@ internal fun ToastButton(onClick: () -> Unit, modifier: Modifier = Modifier, con
     M3TextButton(
         onClick,
         modifier,
+        shape = buttonShape,
         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.inversePrimary),
         content = content,
     )

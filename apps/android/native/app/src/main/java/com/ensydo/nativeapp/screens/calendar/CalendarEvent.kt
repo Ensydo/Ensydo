@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
@@ -48,6 +46,8 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.notes.linkStyle
 import com.ensydo.nativeapp.screens.routines.dayLabel
 import com.ensydo.nativeapp.ui.Ico
+import com.ensydo.nativeapp.ui.FilledTonalButton
+import com.ensydo.nativeapp.ui.Button
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Txt

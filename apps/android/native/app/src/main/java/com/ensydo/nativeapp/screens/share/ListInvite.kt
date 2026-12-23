@@ -16,7 +16,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -45,6 +44,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.ui.EnsydoSheet
+import com.ensydo.nativeapp.ui.OutlinedButton
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
@@ -56,7 +56,6 @@ import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.Mail
 import com.ensydo.nativeapp.ui.lucide.User
 import com.ensydo.nativeapp.ui.lucide.UserPlus
-import com.ensydo.nativeapp.ui.outlinedButtonColors
 import com.ensydo.nativeapp.ui.tap
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -298,7 +297,6 @@ private fun NoMail(server: String?) {
                             copied = true
                         }
                     },
-                    colors = outlinedButtonColors(),
                     modifier = Modifier.testTag("list-invite-copy"),
                 ) { Text(stringResource(if (copied) R.string.share_new_copied else R.string.action_copy)) }
             }
