@@ -185,16 +185,20 @@ fn changes_of(kept: &Rescued) -> (Vec<Change>, String) {
     if has("body") {
         let old = js_string(before.get("body"));
         let now = js_string(f.get("body"));
-        let mut pool: Vec<&str> = old.split('\n').collect();
+        // How many of each line are left to find in the new text.
+        let mut pool: BTreeMap<&str, usize> = BTreeMap::new();
+        for line in old.split('\n') {
+            *pool.entry(line).or_default() += 1;
+        }
         let mut added: Vec<Value> = Vec::new();
         for line in now.split('\n') {
-            if let Some(i) = pool.iter().position(|l| *l == line) {
-                pool.remove(i);
+            if let Some(left) = pool.get_mut(line).filter(|left| **left > 0) {
+                *left -= 1;
             } else if !blank(line) {
                 added.push(json!(line));
             }
         }
-        let removed = pool.iter().filter(|l| !blank(l)).count();
+        let removed: usize = pool.iter().filter(|(l, _)| !blank(l)).map(|(_, n)| n).sum();
         out.push(json!({ "what": "body", "added": added, "removed": removed }));
     }
     if let Some(n) = entries.get("checklist") {
