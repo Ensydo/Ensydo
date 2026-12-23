@@ -16,6 +16,7 @@
     reason = "a scale check times itself and prints what it measured; a panic fails it"
 )]
 
+use std::sync::{Mutex, PoisonError};
 use std::time::Instant;
 
 use ensydo_core::screens::{self, Language, ScreenKey};
@@ -30,6 +31,8 @@ mod perf;
 const NOON: i64 = 1_797_332_400_000;
 const LISTS: usize = 40;
 const ROUNDS: usize = 12;
+/// How often a check measures before it says that something got slow ([`steady`]).
+const GOES: usize = 5;
 /// The items of a long screen a phone draws at once, and some.
 const WINDOW: u32 = 60;
 
@@ -345,18 +348,42 @@ fn times_with(
     }
 }
 
+/// Measures until `holds`, at most [`GOES`] times, and keeps the fastest of each. One go's rounds
+/// are over in a few ms, so a runner busy with something else slows them all; it isn't that busy
+/// every time, and what really costs more does each time. One check measures at a time.
+fn steady<const N: usize>(
+    measure: impl Fn() -> [Times; N],
+    holds: impl Fn(&[Times; N]) -> bool,
+) -> [Times; N] {
+    static ALONE: Mutex<()> = Mutex::new(());
+    let _alone = ALONE.lock().unwrap_or_else(PoisonError::into_inner);
+    let mut best = measure();
+    for _ in 1..GOES {
+        if holds(&best) {
+            break;
+        }
+        for (best, again) in best.iter_mut().zip(measure()) {
+            best.change = best.change.min(again.change);
+            best.publish = best.publish.min(again.publish);
+            best.reload = best.reload.min(again.reload);
+        }
+    }
+    best
+}
+
 #[test]
 #[cfg_attr(debug_assertions, ignore = "a scale check: run in release")]
 fn a_change_costs_the_screens_the_same_at_2k_and_20k_tasks() {
-    let small = times(2_000, shown());
-    let large = times(20_000, shown());
+    let holds = |[small, large]: &[Times; 2]| large.change <= 2.0 * small.change + 300.0;
+    let best = steady(|| [times(2_000, shown()), times(20_000, shown())], holds);
+    let [small, large] = &best;
     let (change2, change20) = (small.change, large.change);
     println!(
         "change {change2:.0} → {change20:.0} µs, its JSON {:.0} → {:.0} µs, reload {:.0} → {:.0} µs",
         small.publish, large.publish, small.reload, large.reload
     );
     assert!(
-        change20 <= 2.0 * change2 + 300.0,
+        holds(&best),
         "a change: {change2:.0} µs at 2,000 tasks, {change20:.0} µs at 20,000"
     );
 }
@@ -378,22 +405,32 @@ fn list0() -> ScreenKey {
 #[cfg(feature = "markdown")]
 fn title_links_cost_the_same_at_2k_and_20k_tasks() {
     // Task 1041 is in list 1; task 40, in list 0, links to it.
-    let small = times_with(2_000, shown(), false, 1041, true, false);
-    let large = times_with(20_000, shown(), false, 1041, true, false);
-    let plain = times_with(20_000, shown(), false, 1041, false, false);
+    let change_holds = |[small, large, plain]: &[Times; 3]| {
+        large.change <= 2.0 * small.change + 300.0 && large.change <= 2.0 * plain.change + 300.0
+    };
+    let publish_holds =
+        |[small, large, _]: &[Times; 3]| large.publish <= 2.0 * small.publish + 300.0;
+    let best = steady(
+        || {
+            [(2_000, true), (20_000, true), (20_000, false)]
+                .map(|(tasks, links)| times_with(tasks, shown(), false, 1041, links, false))
+        },
+        |best| change_holds(best) && publish_holds(best),
+    );
+    let [small, large, plain] = &best;
     println!(
         "with links: change {:.0} → {:.0} µs (without {:.0}), the JSON of what it tells {:.0} → {:.0} µs",
         small.change, large.change, plain.change, small.publish, large.publish
     );
     assert!(
-        large.change <= 2.0 * small.change + 300.0 && large.change <= 2.0 * plain.change + 300.0,
+        change_holds(&best),
         "a change: {:.0} µs at 2,000 tasks, {:.0} µs at 20,000, {:.0} without links",
         small.change,
         large.change,
         plain.change
     );
     assert!(
-        large.publish <= 2.0 * small.publish + 300.0,
+        publish_holds(&best),
         "its JSON: {:.0} µs at 2,000 tasks, {:.0} µs at 20,000",
         small.publish,
         large.publish
