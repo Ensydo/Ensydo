@@ -64,6 +64,9 @@ fn the_settings_screen_is_the_webs() {
         // The detail actions' row: checked below.
         got.as_object_mut().unwrap().remove("detailOptions");
         got.as_object_mut().unwrap().remove("detailShown");
+        // The profile's kept picture and colours: profile.rs.
+        got.as_object_mut().unwrap().remove("ownAvatar");
+        got.as_object_mut().unwrap().remove("profileColors");
         let want = case.as_object().unwrap();
         got.as_object_mut()
             .unwrap()

@@ -26,7 +26,8 @@
 //! | [`Event::ReceiveShares`] | `receiveShares` (`account.ts`) |
 //! | [`Event::Accept`], [`Event::Decline`] | `SharingState.accept` and `decline` |
 //! | [`Event::Refresh`] | `SharingState.#sync`, the parts the kernel has |
-//! | [`Event::UpdateProfile`] | `ProfileSettings.svelte` `save`, `ask-name.svelte.ts` `saveName`, with `updateProfile` in the stored profile space |
+//! | [`Event::UpdateProfile`] | `ProfileSettings.svelte` `save`, `show`, `picked`, `ask-name.svelte.ts` `saveName`, with `updateProfile` in the stored profile space (a native app's makes it first when there's none) |
+//! | `Event::SyncProfile` (native apps) | `Profiles.sync` (`app/profiles.svelte.ts`), after every sync: `profile.rs` |
 //!
 //! **Which lists:** the flows that walk the lists inside a list (`inviteToList`, `setRole`,
 //! `removeFromList`, `makeOwner`, `leaveList`, the housekeeping) get them from the records the
@@ -56,17 +57,18 @@
 //! doesn't know yet (404) has just this user: [`Event::Members`] gives it empty, as the web's
 //! `load()` does.
 //!
-//! **Not in yet:** groups (`linkGroup` is there for the kernel, nothing sends groups), share
-//! requests (a server without user discovery: `GET /shares` brings them and
-//! [`Event::ReceiveShares`] leaves them out) and the profiles exchange of `#sync`
-//! (`profiles.sync`).
+//! **Not in yet:** share requests (a server without user discovery: `GET /shares` brings them
+//! and [`Event::ReceiveShares`] leaves them out).
 //!
 //! **After a sync** (feature `screens`): the native core runs `#sync` itself
-//! (`screens::housekeeping`: [`Event::Refresh`] after each sync, and the invitations screen's
-//! [`Event::ReceiveShares`]; asked for in that order, but the gate isn't FIFO, so only that they
-//! never overlap is sure, and either order is safe). That one asks the server only when the pull says the shares changed
+//! (`screens::housekeeping`: [`Event::Refresh`] after each sync, the profile's
+//! [`Event::SyncProfile`] and the invitations screen's [`Event::ReceiveShares`]; asked for in
+//! that order, but the gate isn't FIFO, so only that they never overlap is sure, and any order
+//! is safe). That last one asks the server only when the pull says the shares changed
 //! (`receiveChangedShares`); one sent without an `ask` always does.
 
+#[cfg(feature = "screens")]
+mod profile;
 pub mod sharer;
 
 use std::cell::{Cell, RefCell};
@@ -283,6 +285,15 @@ pub enum Event {
         /// them.
         changes: serde_json::Map<String, Value>,
     },
+    /// This user's profile space made if there's none yet (its key minted only once a pull has
+    /// listed the space empty), and its key sent to the people they share lists with (and taken
+    /// from those they don't): the web's `Profiles.sync`, after every sync that reached the
+    /// server (the core sends it itself). See `profile.rs`.
+    #[cfg(feature = "screens")]
+    SyncProfile {
+        /// The time.
+        now: i64,
+    },
 }
 
 /// The fields of a profile [`Event::UpdateProfile`] changes (`ProfileValues`), in the order it
@@ -307,6 +318,8 @@ impl Event {
             | Self::Decline { now, .. }
             | Self::Refresh { now }
             | Self::UpdateProfile { now, .. } => *now,
+            #[cfg(feature = "screens")]
+            Self::SyncProfile { now } => *now,
         }
     }
 
@@ -343,6 +356,8 @@ impl Event {
             },
             Self::Refresh { .. } => Call::Refresh,
             Self::UpdateProfile { .. } => Call::UpdateProfile,
+            #[cfg(feature = "screens")]
+            Self::SyncProfile { .. } => Call::SyncProfile,
         }
     }
 }
@@ -430,6 +445,9 @@ pub enum Call {
     Refresh,
     /// [`Event::UpdateProfile`]
     UpdateProfile,
+    /// [`Event::SyncProfile`]
+    #[cfg(feature = "screens")]
+    SyncProfile,
 }
 
 /// A contact: someone this user's devices remember (`Contact`, without the keys).
@@ -639,6 +657,18 @@ pub enum Outcome {
         /// Their profile space.
         space_id: String,
     },
+    /// This user's profile space is there, shared with whom it should be.
+    #[cfg(feature = "screens")]
+    ProfileSynced {
+        /// Their profile space.
+        space_id: String,
+        /// Whether its profile record was made now.
+        made: bool,
+        /// The people its key went to now.
+        shared: u32,
+        /// The people taken out of it (no shared list with them any more).
+        removed: u32,
+    },
     /// The housekeeping is done: how many of each it did.
     Refreshed {
         /// Lists that got a new owner or a note of theirs.
@@ -698,6 +728,9 @@ pub struct State {
     /// The shares as the invitations screen's last ask fetched them ([`ChangedShares`]).
     #[cfg(feature = "screens")]
     shares_seen: Rc<RefCell<Option<ChangedShares>>>,
+    /// This user's profile space and whom its key went to ([`Event::SyncProfile`]).
+    #[cfg(feature = "screens")]
+    profile: Rc<RefCell<profile::Sent>>,
 }
 
 /// The shares as an [`Event::ReceiveShares`] of the invitations screen (one with an `ask`) last
@@ -804,6 +837,8 @@ pub(crate) struct Flows {
     gate: Rc<Lock>,
     #[cfg(feature = "screens")]
     shares_seen: Rc<RefCell<Option<ChangedShares>>>,
+    #[cfg(feature = "screens")]
+    profile: Rc<RefCell<profile::Sent>>,
 }
 
 impl State {
@@ -816,6 +851,8 @@ impl State {
             gate: Rc::clone(&self.housekeeping),
             #[cfg(feature = "screens")]
             shares_seen: Rc::clone(&self.shares_seen),
+            #[cfg(feature = "screens")]
+            profile: Rc::clone(&self.profile),
         }
     }
 }
@@ -857,9 +894,19 @@ impl Flows {
             self.after(&s, bridge, &call, &result);
             return result;
         }
-        let result = run(&s, &self.registered, &self.gate, &self.kept, event)
-            .await
-            .unwrap_or_else(Outcome::Failed);
+        let result = match event {
+            #[cfg(feature = "screens")]
+            Event::SyncProfile { .. } => {
+                let _held = self.gate.lock().await;
+                profile::sync(&s, &self.profile).await
+            }
+            #[cfg(feature = "screens")]
+            Event::UpdateProfile { changes, .. } => {
+                update_own_profile(&s, &changes, &self.profile, &self.gate).await
+            }
+            event => run(&s, &self.registered, &self.gate, &self.kept, event).await,
+        }
+        .unwrap_or_else(Outcome::Failed);
         self.after(&s, bridge, &call, &result);
         result
     }
@@ -1163,7 +1210,11 @@ async fn run(
             let _held = gate.lock().await;
             refresh(s, registered, now).await
         }
+        #[cfg(not(feature = "screens"))]
         Event::UpdateProfile { changes, .. } => update_own_profile(s, &changes).await,
+        // Run by `Flows::run`, with the profile's state.
+        #[cfg(feature = "screens")]
+        Event::UpdateProfile { .. } | Event::SyncProfile { .. } => Err(Failure::code("failed")),
     }
 }
 
@@ -1327,6 +1378,7 @@ async fn own_profile_space(s: &CoreSharer) -> Result<String, Failure> {
 }
 
 /// `updateProfile(engine, profileSpace, changes)`, in the profile space this device holds the key of.
+#[cfg(not(feature = "screens"))]
 async fn update_own_profile(
     s: &CoreSharer,
     changes: &serde_json::Map<String, Value>,
@@ -1336,6 +1388,55 @@ async fn update_own_profile(
     update_profile(&s.engine, &space_id, &changes)
         .await
         .map_err(|e| Failure::from_engine(&e))?;
+    Ok(Outcome::ProfileUpdated { space_id })
+}
+
+/// `updateProfile(engine, profileSpace, changes)`, in the profile space this device holds the key
+/// of; a native app's makes the space first when there's none yet (Settings › Profile, the name
+/// asked before accepting an invitation), as `profile.rs` makes it after a sync.
+#[cfg(feature = "screens")]
+async fn update_own_profile(
+    s: &CoreSharer,
+    changes: &serde_json::Map<String, Value>,
+    sent: &RefCell<profile::Sent>,
+    gate: &Lock,
+) -> Result<Outcome, Failure> {
+    let changes = profile_changes(changes)?;
+    let avatar = changes.iter().find(|(k, _)| k == "avatar").map(|(_, v)| v);
+    if let Some(Some(Value::String(url))) = avatar
+        && !profile::is_avatar(url)
+    {
+        return Err(Failure::code("bad_profile"));
+    }
+    let space_id = match own_profile_space(s).await {
+        Err(f) if f.code == "no_profile" => {
+            let _held = gate.lock().await;
+            profile::own_space(s, sent).await?.0
+        }
+        other => other?,
+    };
+    // Letters instead of the picture: the picture is kept in the user's settings first, so
+    // Picture brings it back (ProfileSettings.svelte `show`).
+    if let Some(Some(Value::Null)) = avatar {
+        let shown = s
+            .engine
+            .storage
+            .get(&space_id)
+            .await
+            .map_err(|e| Failure::from_engine(&e.into()))?
+            .and_then(|r| r.payload)
+            .and_then(|p| p.get("fields")?.get("avatar")?.as_str().map(str::to_owned));
+        if let Some(shown) = shown {
+            profile::keep_avatar(s, &shown).await?;
+        }
+    }
+    update_profile(&s.engine, &space_id, &changes)
+        .await
+        .map_err(|e| Failure::from_engine(&e))?;
+    // A picture picked is kept too (`picked`).
+    if let Some(Some(Value::String(url))) = avatar {
+        profile::keep_avatar(s, url).await?;
+    }
     Ok(Outcome::ProfileUpdated { space_id })
 }
 
