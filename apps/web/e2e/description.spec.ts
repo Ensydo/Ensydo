@@ -183,3 +183,54 @@ test('descriptions and comments take no classes or link attributes from raw HTML
     await expect.poll(async () => (await link.boundingBox())?.height ?? Infinity).toBeLessThan(60);
   }
 });
+
+// @feature:tasks.description
+test('a description only looked at stays as it was written: opened, clicked into, changed on another device (BKr3qkJU)', async ({
+  browser,
+}) => {
+  const a = await (await browser.newContext()).newPage();
+  let other!: SyncEngine;
+  let id = '';
+  // Not how the editor writes a list; one at the end gets an empty line below it with the click.
+  await setUp(a, `e2e-desc-looked-${Date.now()}`, async (s) => {
+    other = s.engine;
+    await s.tasks(s.inbox, [{ title: 'Groceries', body: 'To buy\n===\n\n* milk\n* eggs' }]);
+    id = s.inbox.tasks.Groceries!;
+  });
+  await tasks(a).filter({ hasText: 'Groceries' }).getByTestId('task-title').click();
+  const detail = a.getByTestId('task-detail');
+  const text = detail.getByLabel('Description');
+  const look = async () => {
+    await text.getByText('milk').click();
+    await expect(text).toBeFocused();
+    await a.keyboard.press('ArrowDown');
+    await detail.getByLabel('Title', { exact: true }).click({ position: { x: 6, y: 8 } });
+    await expect(text).not.toBeFocused();
+  };
+  /** The description there, once a title typed here after everything else has arrived */
+  const thereAfter = async (title: string) => {
+    await detail.getByLabel('Title', { exact: true }).fill(title);
+    let body: string | undefined;
+    await expect
+      .poll(async () => {
+        await other.sync();
+        const r = await other.storage.get(id);
+        if (r?.payload?.type !== 'item') return null;
+        body = r.payload.fields.body;
+        return r.payload.fields.title;
+      })
+      .toBe(title);
+    return body;
+  };
+  await look();
+  expect(await thereAfter('Groceries now')).toBe('To buy\n===\n\n* milk\n* eggs');
+
+  await changeItem(other, id, { body: 'To buy\n===\n\n* milk\n* bread' });
+  await other.sync();
+  // (That device shares this page's session, which the server doesn't tell of its own changes: the
+  // page catches up as when it's shown again.)
+  await a.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+  await expect(text.getByText('bread')).toBeVisible();
+  await look();
+  expect(await thereAfter('Groceries today')).toBe('To buy\n===\n\n* milk\n* bread');
+});

@@ -37,6 +37,17 @@ class NotesEditorStateTest {
         assertEquals(emptyList<String>(), heard)
     }
 
+    /** BKr3qkJU: a move among a table's cells saved the note the core's way. */
+    @Test
+    fun aKeyThatOnlyMovesTheCaretSavesNothing() {
+        val s = state("* a", FakeNotesCore(moves = { true }))
+        settle()
+        s.send(listOf(0), EditOp.Arrow(CellDir.Right, 1))
+        settle()
+        assertEquals(emptyList<String>(), heard)
+        assertEquals("* a", s.model.value?.markdown)
+    }
+
     @Test
     fun anEditIsAnsweredAndHeardOnce() {
         val s = state()
