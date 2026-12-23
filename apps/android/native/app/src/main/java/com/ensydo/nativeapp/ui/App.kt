@@ -70,6 +70,7 @@ import com.ensydo.nativeapp.screens.invitations.InvitationSheets
 import com.ensydo.nativeapp.screens.invitations.InvitationsViewModel
 import com.ensydo.nativeapp.screens.invitations.LocalInvitations
 import com.ensydo.nativeapp.screens.invitations.OpenAccepted
+import com.ensydo.nativeapp.ui.dates.WhenEdit
 import com.ensydo.nativeapp.ui.dates.WhenPage
 import com.ensydo.nativeapp.ui.dates.WhenSheet
 import com.ensydo.nativeapp.screens.settings.LocalSynced
@@ -762,6 +763,13 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     onSubtaskCheck = { sub, done -> vm.setDone(sub.id, done) },
                     checklist = card?.checklist ?: CardChecklist(),
                     onChecklist = { task, tap -> vm.checklist(task.id, tap) },
+                    onQuickDay = req.task?.let { task -> { d -> vm.editWhen(task.id, WhenEdit.Quick(d.date, d.kind == "evening")) } },
+                    attachFrom = req.task?.let { task ->
+                        val launchers = LocalAttachLaunchers.current
+                        val taking = remember(task.id, launchers) { launchers?.taking(task.id) }
+                        val sources by vm.attachSources.collectAsState()
+                        taking?.let { attachEntries(it, sources) }
+                    }.orEmpty(),
                     // @feature:attachments.add
                     attachButton = req.task?.let { task ->
                         {

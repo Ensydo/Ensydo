@@ -115,6 +115,7 @@ import com.ensydo.nativeapp.notes.UniffiNotesCore
 import com.ensydo.nativeapp.notes.editTitle
 import com.ensydo.nativeapp.notes.linkAt
 import com.ensydo.nativeapp.notes.linkTaps
+import com.ensydo.nativeapp.ui.dates.QuickDay
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.Copy
 import com.ensydo.nativeapp.ui.lucide.Flag
@@ -129,8 +130,14 @@ import com.ensydo.nativeapp.ui.dates.WhenModel
 import com.ensydo.nativeapp.ui.dates.repeatLabel
 import com.ensydo.nativeapp.ui.dates.WhenPage
 import com.ensydo.nativeapp.ui.lucide.Ellipsis
+import com.ensydo.nativeapp.ui.lucide.FolderInput
+import com.ensydo.nativeapp.ui.lucide.ListChecks
+import com.ensydo.nativeapp.ui.lucide.ListTree
+import com.ensydo.nativeapp.ui.lucide.MessageSquarePlus
+import com.ensydo.nativeapp.ui.lucide.Paperclip
 import com.ensydo.nativeapp.ui.lucide.Pin
 import com.ensydo.nativeapp.ui.lucide.PinOff
+import com.ensydo.nativeapp.ui.lucide.Signature
 import com.ensydo.nativeapp.ui.lucide.Trash2
 import com.ensydo.nativeapp.ui.lucide.Undo2
 import kotlin.math.abs
@@ -470,6 +477,10 @@ fun TaskCardOverlay(
      * changed title, the notes), so they reach the task before it moves under a new id.
      */
     placeMenu: (@Composable (expanded: Boolean, dismiss: () -> Unit, moved: (send: () -> Unit) -> Unit) -> Unit)? = null,
+    /** A quick day set from ⋯ itself ([MenuSet]); null: only from the When picker. */
+    onQuickDay: ((QuickDay) -> Unit)? = null,
+    /** What ⋯ → Attach picks from ([attachEntries]); empty: it can't be used. */
+    attachFrom: List<CardMenuEntry> = emptyList(),
     /** Opens with ⋯'s sheet shown: a row swiped to Menu (its menu is the card's), and screenshots of it. */
     startMore: Boolean = false,
     /** Its subtasks from the core's task card, open ones first, and how many of them are done. */
@@ -660,6 +671,8 @@ fun TaskCardOverlay(
     var moreOpen by remember { mutableStateOf(startMore) }
     var wontDoAsking by remember { mutableStateOf(false) }
     var priorityOpen by remember { mutableStateOf(false) }
+    val asked = remember { CardAsked() }
+    val order = menuOrder().takeIf { task != null }
     val canPriority = if (task == null) onDraftPriority != null else onPriority != null
     // @feature:tasks.priority
     val priorities = if (!canPriority || !(priorityOpen || moreOpen)) emptyList() else listOf(3, 2, 1, 0).map { p ->
@@ -684,9 +697,18 @@ fun TaskCardOverlay(
         val pinned = facts.pinned
         add(CardMenuEntry("pin", stringResource(if (pinned) R.string.unpin_task else R.string.pin_task), if (pinned) LucidePaths.PinOff else LucidePaths.Pin) { onPin(task, !pinned) })
         // With nobody assigned or no tags there's no chip to tap: ⋯ offers them instead.
-        if (facts.assignee == null && onAssignee != null) add(CardMenuEntry("assign", stringResource(R.string.assign), LucidePaths.User) { onAssignee() })
-        if (facts.tags.isEmpty() && onTags != null) add(CardMenuEntry("tags", stringResource(R.string.add_tag), LucidePaths.Tag) { onTags() })
-        if (facts.priority == 0 && onPriority != null) add(CardMenuEntry("priority", stringResource(R.string.batch_priority), LucidePaths.Flag, sub = priorities) { priorityOpen = true })
+        if ((facts.assignee == null || order != null) && onAssignee != null) add(CardMenuEntry("assign", stringResource(R.string.assign), LucidePaths.User) { onAssignee() })
+        if ((facts.tags.isEmpty() || order != null) && onTags != null) add(CardMenuEntry("tags", stringResource(R.string.add_tag), LucidePaths.Tag) { onTags() })
+        if (order != null) {
+            // A subtask and a drawing can't be added in this app yet (6y2Ot1Oc, Dm6amjU1): in their places, greyed out.
+            add(CardMenuEntry("subtask", stringResource(R.string.tile_subtask), LucidePaths.ListTree, enabled = false) {})
+            add(CardMenuEntry("checklist", stringResource(R.string.tile_checklist), LucidePaths.ListChecks, enabled = checklist.allowed) { asked.checklist++ })
+            add(CardMenuEntry("comment", stringResource(R.string.tile_comment), LucidePaths.MessageSquarePlus, enabled = comments != null) { asked.comment++ })
+            add(CardMenuEntry("attach", stringResource(R.string.tile_attach), LucidePaths.Paperclip, sub = attachFrom, enabled = attachFrom.isNotEmpty()) {})
+            add(CardMenuEntry("drawing", stringResource(R.string.tile_drawing), LucidePaths.Signature, enabled = false) {})
+            if (placeMenu != null) add(CardMenuEntry("move", stringResource(R.string.tile_move), LucidePaths.FolderInput) { asked.move++ })
+        }
+        if ((facts.priority == 0 || order != null) && onPriority != null) add(CardMenuEntry("priority", stringResource(R.string.batch_priority), LucidePaths.Flag, sub = priorities) { priorityOpen = true })
         if (onConvert != null && !task.done) {
             val note = task.kind == "note"
             add(
@@ -759,6 +781,16 @@ fun TaskCardOverlay(
         visible = moreOpen && geo.phase != CardPhase.Closing,
         entries = menu,
         title = task?.title,
+        set = if (order == null) null else MenuSet(
+            onWhen = dates?.let { { onWhen(WhenPage.Main) } },
+            whenChip = facts.whenChip,
+            tone = facts.tone,
+            days = if (onQuickDay != null) dates?.quick.orEmpty() else emptyList(),
+            onDay = { onQuickDay?.invoke(it) },
+            priorities = priorities,
+            assignee = facts.assignee,
+            onAssignee = onAssignee,
+        ),
         onPick = { e ->
             moreOpen = false
             if (e.closesCard) close(leaving = e.destructive) { e.onClick() } else e.onClick()
@@ -951,6 +983,7 @@ fun TaskCardOverlay(
                         }
                     },
                     comments = if (isNew) null else comments,
+                    asked = asked,
                 )
             },
         ) { ms, cons ->
@@ -1101,6 +1134,8 @@ private fun CardContent(
     attachButton: (@Composable () -> Unit)?,
     attachments: (@Composable (Modifier) -> Unit)?,
     comments: (@Composable (Modifier) -> Unit)?,
+    /** What ⋯ asks of the card itself. */
+    asked: CardAsked = remember { CardAsked() },
 ) {
     val c = LocalColors.current
     val scroll = rememberScrollState()
@@ -1313,6 +1348,7 @@ private fun CardContent(
         ) {
             // The place: with a menu, a tap opens it (Move to, the web's `detail-place`).
             var placing by remember { mutableStateOf(false) }
+            LaunchedEffect(asked.move) { if (asked.move > 0) placing = true }
             if (placeMenu != null) {
                 val moveKey = LocalMoveKey.current
                 LaunchedEffect(moveKey) { moveKey.collect { placing = true } }
@@ -1354,14 +1390,15 @@ private fun CardContent(
             if (dates != null) {
                 WhenButtons(dates, onWhen)
             }
-            if (checklist.allowed) {
-                ChecklistToggle(checklist.on, {
-                    // The line being typed is added first (its field's blur), before the mode changes (the web's order).
-                    focusManager.clearFocus()
-                    focusChecklist = it
-                    onChecklist(ChecklistTap.Mode(it))
-                })
+            val toggleChecklist = { on: Boolean ->
+                // The line being typed is added first (its field's blur), before the mode changes (the web's order).
+                focusManager.clearFocus()
+                focusChecklist = on
+                onChecklist(ChecklistTap.Mode(on))
             }
+            LaunchedEffect(asked.checklist) { if (asked.checklist > 0) toggleChecklist(!checklist.on) }
+            LaunchedEffect(asked.comment) { if (asked.comment > 0) jump.asked++ }
+            if (checklist.allowed) ChecklistToggle(checklist.on, toggleChecklist)
             attachButton?.invoke()
             if (onMore != null) {
                 // ⋯, everything else that can be done to it: the last action before ✓ (the web's 40 wide, a 22 icon).
@@ -1394,6 +1431,14 @@ private fun CardContent(
             }
         }
     }
+}
+
+/** What ⋯ asks of the card itself, counted: its checklist's toggle, its comment field, its Move to. */
+@Stable
+private class CardAsked {
+    var checklist by mutableIntStateOf(0)
+    var comment by mutableIntStateOf(0)
+    var move by mutableIntStateOf(0)
 }
 
 /** How much of the +'s face shows on the window growing out of it. */

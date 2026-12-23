@@ -42,9 +42,9 @@ object DevSwitches {
     val Sheets = DevSwitch(
         "sheets",
         "Bottom sheets",
-        "A: rows in groups. B: quiet, as on the web. C: tiles on top. In the task card's ⋯ and date, and a routine's ⋯.",
+        "A: rows in groups. B: quiet, as on the web. C: tiles on top. D and E: C, with everything in the task's ⋯ at once and the usual days and priorities one tap each (D in the desktop menu's order, E the quick rows first, F as D with the rest behind More). In the task card's ⋯ and date, and a routine's ⋯.",
         "asbqt29T",
-        listOf("A", "B", "C"),
+        listOf("A", "B", "C", "D", "E", "F"),
     )
 
     /** The list pages' header: large, flat and scrolling away (ui/ListHeader.kt). */
