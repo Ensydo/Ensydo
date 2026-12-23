@@ -158,6 +158,7 @@ pub fn parse_pasted(text: &str, now: f64, zone: &quickadd::Zone, reading: &Readi
             order: tasks.len(),
             deadline: q.deadline,
             evening: q.evening,
+            ..ImportTask::default()
         });
         stack.push((indent, key));
     }
@@ -169,6 +170,7 @@ pub fn parse_pasted(text: &str, now: f64, zone: &quickadd::Zone, reading: &Readi
             name: title.clone().unwrap_or_default(),
             sections,
             tasks,
+            ..ImportList::default()
         },
         title,
     }

@@ -59,6 +59,12 @@ interface CoreReaders {
     fun importTodoist(input: String): String? = reading("core.importTodoist", "the Todoist account couldn't be read") { it.importTodoist(input) }
 
     /**
+     * A file read for Settings › Import (`{"source":"ticktick","text":…,"now":…}`):
+     * its lists, tasks and the folders and lists whose names are here, or its error.
+     */
+    fun importFile(input: String): String? = reading("core.importFile", "the file couldn't be read") { it.importFile(input) }
+
+    /**
      * The routine editor (`{"op":"start","id":…,"now":…}` or `{"op":"change",
      * "draft":…,"change":…}`); none for a routine that isn't there or that the user
      * only watches.
@@ -112,6 +118,12 @@ interface ScreenReaders {
      * tasks and the names that clash with lists here.
      */
     fun importTodoist(input: String): String? = readers?.importTodoist(input)
+
+    /**
+     * A file read for Settings › Import (`{"source":"ticktick","text":…,"now":…}`):
+     * its lists, tasks and the folders and lists whose names are here, or its error.
+     */
+    fun importFile(input: String): String? = readers?.importFile(input)
 
     /**
      * The routine editor (`{"op":"start","id":…,"now":…}` or `{"op":"change",

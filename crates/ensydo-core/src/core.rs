@@ -89,7 +89,7 @@ pub enum Event {
     /// feature: only its shells do).
     #[cfg(feature = "screens")]
     History(history::Event),
-    /// [`import`]: pasted text or a Todoist account brought in (`screens` feature: the web
+    /// [`import`]: pasted text, a Todoist account or a file brought in (`screens` feature: the web
     /// imports in TS).
     #[cfg(feature = "screens")]
     Import(import::Event),
@@ -553,6 +553,19 @@ impl Core {
     pub fn import_todoist(&self, input: import::TodoistInput) -> import::TodoistPreview {
         let cx = self.screens.cx_at(input.now);
         import::todoist_preview(self.screens.view(), &cx, &input)
+    }
+
+    #[cfg(feature = "screens")]
+    /// A file read for Settings › Import (`features::import::file`): its lists, tasks and the
+    /// folders and lists whose names are here, or why it can't be imported.
+    #[must_use]
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "the readers' bindings hand their input over"
+    )]
+    pub fn import_file(&self, input: import::file::FileInput) -> import::file::FilePreview {
+        let cx = self.screens.cx_at(input.now);
+        import::file::file_preview(self.screens.view(), &cx, &input)
     }
 
     #[cfg(feature = "screens")]

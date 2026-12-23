@@ -1,0 +1,421 @@
+//! Settings › Import from a file (`FileImport.svelte` over `import.ts` `importTickTick`,
+//! `conflicts` and `chosen`): a file another app wrote becomes areas, lists, sections and tasks.
+//! A source only reads its file into [`ImportList`]s ([`parse_file`]: TickTick's backup now,
+//! [`super::ticktick`]); everything after that is the same for every source.
+//!
+//! The shell reads the file's text first ([`file_preview`]: the lists found, each with Keep ·
+//! Omit · Archive, and the folders and lists whose names are here), then sends
+//! [`super::Event::File`] with the same text, a choice per list and the clashes to add to the
+//! one here. The event reads the text again: it never trusts what a preview saw.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
+
+use ensydo_kernel::merge::Obj;
+use ensydo_kernel::nesting::{AreaValues, create_area, ensure_personal_area};
+use ensydo_kernel::order::order_between;
+use ensydo_kernel::repo::iso_string;
+use ensydo_kernel::repo::lists::update_list;
+use ensydo_kernel::sharing::set_placement;
+use ensydo_kernel::view::ViewData;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use super::emoji::{key_of, split_emoji};
+use super::ticktick::parse_ticktick;
+use super::{ImportList, There, fields, fill, is_area, last_order, ms, new_list, str_of, there};
+use crate::boundary::{Effect, SyncOp};
+use crate::features::sync::Engine;
+use crate::features::sync::host::Bridge;
+use crate::screens::Cx;
+use crate::screens::zone::Tz;
+
+/// Where a file comes from: which reader reads it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Source {
+    /// A TickTick backup (CSV): [`super::ticktick`].
+    Ticktick,
+}
+
+/// Why a file can't be imported (the web's `import_not_ticktick`, `NoTasksError`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
+#[serde(rename_all = "camelCase")]
+pub enum FileError {
+    /// It isn't a file of that source (`Not a TickTick backup`).
+    #[error("notIt")]
+    NotIt,
+    /// It is one, without a task in it.
+    #[error("noTasks")]
+    NoTasks,
+}
+
+/// `parseTickTick` and the other sources' readers: the lists in `text`, a file of `source`, read
+/// at `now` (ms) in the device's zone `tz`.
+///
+/// # Errors
+/// [`FileError::NotIt`] for a file that isn't one; [`FileError::NoTasks`] for one with no list.
+pub fn parse_file(
+    source: Source,
+    text: &str,
+    now: i64,
+    tz: &Tz,
+) -> Result<Vec<ImportList>, FileError> {
+    let lists = match source {
+        Source::Ticktick => parse_ticktick(text, ms(now), tz)?,
+    };
+    if lists.is_empty() {
+        return Err(FileError::NoTasks);
+    }
+    Ok(lists)
+}
+
+/// What the shell sends to read a file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FileInput {
+    /// Which app wrote it.
+    pub source: Source,
+    /// Its text.
+    pub text: String,
+    /// The time (ms).
+    pub now: i64,
+}
+
+/// A list found in the file (a row of `FileImport.svelte`'s lists).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FoundList {
+    /// Its name without its leading emoji (`splitEmoji`).
+    pub name: String,
+    /// That emoji as its icon (`emoji:🛒`).
+    pub icon: Option<String>,
+    /// Its folder as the file names it (the lists are shown by folder; none: "Lists").
+    pub folder: Option<String>,
+    /// The file says it's archived: its choice starts at Archive (else Keep).
+    pub archived: bool,
+    /// Its tasks.
+    pub tasks: usize,
+}
+
+/// Whether a clash is a folder's or a list's (`Conflict` `kind`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ClashKind {
+    /// A folder whose name an area here has.
+    Folder,
+    /// A list whose name a list here has.
+    List,
+}
+
+/// A folder or list of the file whose name an area or list here has (`import.ts` `Conflict`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FileClash {
+    /// What [`super::Event::File`]'s `merge` names: the name in lower case without its emoji,
+    /// `folder:` before a folder's (`keyOf`, `folderKey`).
+    pub key: String,
+    /// The name, as the file's last list with it spells it.
+    pub name: String,
+    /// A folder's or a list's.
+    pub kind: ClashKind,
+    /// The lists of the file it's about (their indexes): it's shown while one of them is kept
+    /// (`shownClashes`): a list's while one is Keep (an archived list is always one of its own),
+    /// a folder's while one isn't Omit.
+    pub lists: Vec<usize>,
+}
+
+/// What a file holds (`FileImport.svelte`'s `lists`, `taskCount` and `clashes`), or why it can't
+/// be imported.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FilePreview {
+    /// Why it can't be imported; then nothing else.
+    pub error: Option<FileError>,
+    /// Its lists, in the file's order (the choices and [`FileClash::lists`] count them).
+    pub lists: Vec<FoundList>,
+    /// Its tasks.
+    pub tasks: usize,
+    /// The names that clash.
+    pub clashes: Vec<FileClash>,
+}
+
+/// `folderKey`: a folder's key in `merge`.
+#[must_use]
+pub fn folder_key(name: &str) -> String {
+    format!("folder:{}", key_of(name))
+}
+
+/// `namesHere`: what the file's folders and lists can be added to here, by name (`keyOf`): live
+/// lists (not areas, not a routine's) and areas. A list never matches an area, nor one an area.
+struct NamesHere {
+    lists: BTreeMap<String, String>,
+    folders: BTreeMap<String, String>,
+}
+
+fn names_here(view: &ViewData) -> NamesHere {
+    let mut out = NamesHere {
+        lists: BTreeMap::new(),
+        folders: BTreeMap::new(),
+    };
+    for id in &view.lists {
+        let Some(f) = fields(view, id) else { continue };
+        let key = key_of(str_of(f, "name"));
+        if is_area(f) {
+            out.folders.insert(key, id.clone());
+        } else if f.get("forRoutine").and_then(Value::as_bool) != Some(true) {
+            out.lists.insert(key, id.clone());
+        }
+    }
+    out
+}
+
+/// `conflicts`: the file's folders an area here has and lists a list here has.
+fn conflicts(lists: &[ImportList], view: &ViewData) -> Vec<FileClash> {
+    let here = names_here(view);
+    let mut out: Vec<FileClash> = Vec::new();
+    let mut add = |key: String, name: &str, kind: ClashKind, i: usize| {
+        match out.iter_mut().find(|c| c.key == key) {
+            // The last spelling found names it (a Map's set).
+            Some(c) => {
+                name.clone_into(&mut c.name);
+                c.lists.push(i);
+            }
+            None => out.push(FileClash {
+                key,
+                name: name.to_owned(),
+                kind,
+                lists: vec![i],
+            }),
+        }
+    };
+    for (i, l) in lists.iter().enumerate() {
+        if let Some(folder) = &l.folder
+            && here.folders.contains_key(&key_of(folder))
+        {
+            add(folder_key(folder), folder, ClashKind::Folder, i);
+        }
+        if here.lists.contains_key(&key_of(&l.name)) {
+            add(key_of(&l.name), &l.name, ClashKind::List, i);
+        }
+    }
+    out
+}
+
+/// What a file holds, and its names that clash with areas and lists here.
+#[must_use]
+pub fn file_preview(view: &ViewData, cx: &Cx, input: &FileInput) -> FilePreview {
+    match parse_file(input.source, &input.text, input.now, &cx.tz) {
+        Err(e) => FilePreview {
+            error: Some(e),
+            lists: Vec::new(),
+            tasks: 0,
+            clashes: Vec::new(),
+        },
+        Ok(lists) => FilePreview {
+            error: None,
+            tasks: lists.iter().map(|l| l.tasks.len()).sum(),
+            clashes: conflicts(&lists, view),
+            lists: lists
+                .iter()
+                .map(|l| {
+                    let (name, icon) = split_emoji(&l.name);
+                    FoundList {
+                        name,
+                        icon,
+                        folder: l.folder.clone(),
+                        archived: l.archived,
+                        tasks: l.tasks.len(),
+                    }
+                })
+                .collect(),
+        },
+    }
+}
+
+/// What to do with a list of the file (`ListChoice`, 2Jv7PR9c).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ListChoice {
+    /// Bring it in.
+    Keep,
+    /// Leave it out.
+    Omit,
+    /// Bring it in, archived.
+    Archive,
+}
+
+/// `chosen`: the lists after the user's choices (by index): omitted ones gone, the others
+/// archived as chosen. A list without a choice keeps what the preview started it at (Archive
+/// when the file says it's archived, else Keep).
+#[must_use]
+pub fn chosen(lists: Vec<ImportList>, choices: &[ListChoice]) -> Vec<ImportList> {
+    lists
+        .into_iter()
+        .enumerate()
+        .filter_map(|(i, mut l)| {
+            match choices.get(i) {
+                Some(ListChoice::Omit) => return None,
+                Some(c) => l.archived = *c == ListChoice::Archive,
+                None => {}
+            }
+            Some(l)
+        })
+        .collect()
+}
+
+/// What a file's import starts from: each list with its list here (a clash to add to), each
+/// folder with its area here, and where new lists and areas go.
+pub(super) struct FilePlan {
+    lists: Vec<(ImportList, Option<There>)>,
+    /// The folders in the order the lists name them, each with its area here when merged.
+    folders: Vec<(String, Option<String>)>,
+    last_order: Option<String>,
+    personal_name: String,
+}
+
+impl FilePlan {
+    /// The tasks it brings in.
+    pub(super) fn total(&self) -> usize {
+        self.lists.iter().map(|(l, _)| l.tasks.len()).sum()
+    }
+}
+
+/// The plan of `importTickTick` for `lists` (chosen) and the clashes in `merge`.
+pub(super) fn file_plan(
+    view: &ViewData,
+    lists: Vec<ImportList>,
+    merge: &[String],
+    personal_name: String,
+) -> FilePlan {
+    let here = names_here(view);
+    let mut folders: Vec<(String, Option<String>)> = Vec::new();
+    for folder in lists.iter().filter_map(|l| l.folder.as_ref()) {
+        if folders.iter().any(|(f, _)| f == folder) {
+            continue;
+        }
+        let there = merge
+            .contains(&folder_key(folder))
+            .then(|| here.folders.get(&key_of(folder)).cloned())
+            .flatten();
+        folders.push((folder.clone(), there));
+    }
+    let lists = lists
+        .into_iter()
+        .map(|l| {
+            // Archived: always a list of its own in the archive, never added to a live one here.
+            let key = key_of(&l.name);
+            let there = (!l.archived && merge.contains(&key))
+                .then(|| here.lists.get(&key))
+                .flatten()
+                .and_then(|id| there(view, id));
+            (l, there)
+        })
+        .collect();
+    FilePlan {
+        lists,
+        folders,
+        last_order: last_order(view),
+        personal_name,
+    }
+}
+
+/// `importTickTick`: an area for each folder (or the area here when merged; a new one whose
+/// lists are all archived archived with them) with its lists, lists without a folder outside
+/// any (they show in the first area); lists after the others, a leading emoji their icon;
+/// archived ones archived (Unarchive puts them back in their folder's area); then their sections
+/// and tasks, with subtasks and checklists (a merged list gets them after its own). The user's
+/// "Personal" area first when a folder makes an area and they have none of their own, as a new
+/// area does. (lists made, tasks made); tells the shell each task made of `total`.
+pub(super) async fn import_file(
+    engine: &Rc<Engine>,
+    plan: FilePlan,
+    now: i64,
+    bridge: &Rc<Bridge>,
+) -> Result<(usize, usize), String> {
+    let err = |e: ensydo_kernel::sync::engine::EngineError| e.to_string();
+    let total = plan.total();
+    let archived_at = iso_string(ms(now)).map_err(|e| e.to_string())?;
+    let mut last = plan.last_order;
+    if !plan.folders.is_empty() {
+        ensure_personal_area(engine.as_ref(), &plan.personal_name, None)
+            .await
+            .map_err(err)?;
+    }
+    let mut areas: BTreeMap<String, String> = BTreeMap::new();
+    let archived_folders: BTreeSet<&String> = plan
+        .folders
+        .iter()
+        .map(|(f, _)| f)
+        .filter(|f| {
+            plan.lists
+                .iter()
+                .all(|(l, _)| l.folder.as_ref() != Some(*f) || l.archived)
+        })
+        .collect();
+    for (folder, there) in &plan.folders {
+        let id = match there {
+            Some(id) => id.clone(),
+            None => {
+                let order = order_between(last.as_deref(), None).map_err(|e| e.to_string())?;
+                let (name, icon) = split_emoji(folder);
+                let values = AreaValues {
+                    name,
+                    order: order.clone(),
+                    icon,
+                    color: None,
+                };
+                let id = create_area(engine.as_ref(), &values, None)
+                    .await
+                    .map_err(err)?;
+                last = Some(order);
+                // A new folder whose lists are all archived goes to the archive with them.
+                if archived_folders.contains(folder) {
+                    archive(engine, &id, &archived_at).await?;
+                }
+                id
+            }
+        };
+        areas.insert(folder.clone(), id);
+    }
+    let (mut created, mut tasks, mut count) = (0, 0, 0);
+    let mut made = || {
+        count += 1;
+        bridge.tell(Effect::Sync(SyncOp::ImportProgress { count, total }));
+    };
+    for (l, there) in &plan.lists {
+        let id = match there {
+            Some(t) => t.id.clone(),
+            None => {
+                let id = new_list(engine, &l.name, &mut last).await?;
+                created += 1;
+                if let Some(area) = l.folder.as_ref().and_then(|f| areas.get(f)) {
+                    set_placement(engine.as_ref(), &id, Some(area))
+                        .await
+                        .map_err(|e| e.to_string())?;
+                }
+                if l.archived {
+                    archive(engine, &id, &archived_at).await?;
+                }
+                id
+            }
+        };
+        tasks += fill(
+            engine,
+            &id,
+            there.as_ref(),
+            l,
+            &Value::Null,
+            &mut BTreeMap::new(),
+            &mut made,
+        )
+        .await?;
+    }
+    Ok((created, tasks))
+}
+
+/// Archives list or area `id` at `at` (ISO).
+async fn archive(engine: &Engine, id: &str, at: &str) -> Result<(), String> {
+    let mut changes = Obj::new();
+    changes.insert("archivedAt".into(), json!(at));
+    update_list(engine, id, changes)
+        .await
+        .map_err(|e| e.to_string())
+}
