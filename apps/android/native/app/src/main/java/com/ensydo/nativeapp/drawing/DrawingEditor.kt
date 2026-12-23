@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -41,6 +40,7 @@ import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LoadFailed
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.LoadingSpinner
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.ViewerActions
@@ -132,7 +132,7 @@ internal fun DrawingFrame(
             if (state == DrawingSession.State.Loading) {
                 val loading = stringResource(R.string.drawing_loading)
                 Box(Modifier.fillMaxSize().background(c.background), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(Modifier.testTag("drawing-loading").semantics { contentDescription = loading }, color = c.primary)
+                    LoadingSpinner(Modifier.testTag("drawing-loading").semantics { contentDescription = loading })
                 }
             }
         }
