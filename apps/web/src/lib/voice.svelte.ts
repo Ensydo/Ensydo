@@ -63,8 +63,14 @@ interface WebRecognition {
 }
 type WebRecognitionClass = new () => WebRecognition;
 
-/** Asked once a device: the explanation before the first use was seen (and Continue tapped). */
+/**
+ * Where speech goes as last explained (and Continue tapped): asked once a device, and again when
+ * it goes elsewhere (another language, which the device can't recognize itself).
+ */
 const EXPLAINED = 'ensydo:voice-explained';
+
+const whereTo = (info: VoiceInfo | null) =>
+  info ? [info.where, info.service].filter(Boolean).join(':') : '';
 
 // Boxed: a plugin proxy answers any method, `then` too, so resolving a promise with it fails.
 let native: Promise<{ plugin: VoicePlugin }> | undefined;
@@ -133,10 +139,12 @@ export const voice = {
     return state.info;
   },
   get explained() {
-    return globalThis.localStorage?.getItem(EXPLAINED) === '1';
+    const said = globalThis.localStorage?.getItem(EXPLAINED);
+    // ('1': from before it said where. A browser has only one place.)
+    return said === '1' ? !isNative : !!said && said === whereTo(state.info);
   },
   markExplained() {
-    localStorage.setItem(EXPLAINED, '1');
+    localStorage.setItem(EXPLAINED, whereTo(state.info));
   },
 };
 
