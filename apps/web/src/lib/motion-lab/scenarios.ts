@@ -758,7 +758,9 @@ const PATH_SCENARIOS: Scenario[] = [
     viewport: 'phone',
     rowAt: 'center',
     theme: 'dark',
-    sequence: ['open', 'close-back', 'open', 'switch'],
+    // (Not `switch`: the card covers the other row, so that tap landed on the card, switching
+    // nothing, and on a phone sometimes on a button near it, which opened a sheet, O0DXHnWK.)
+    sequence: ['open', 'close-back', 'open', 'close-switch'],
   },
   {
     id: 'path-long-low-cold',
