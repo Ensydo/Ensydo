@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.screens.list
 
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -13,7 +14,10 @@ import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.LocalSyncNotice
 import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.SyncNoticeView
+import com.ensydo.nativeapp.core.SyncLimit
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.lucide.List
 import org.junit.Assert.assertEquals
@@ -24,18 +28,20 @@ import org.junit.Test
 class JumpMenuComposeTest : NotesComposeTest() {
     private lateinit var state: LazyListState
 
-    private fun page() = rule.setContent {
+    private fun page(notice: SyncNoticeView? = null) = rule.setContent {
         EnsydoTheme {
             state = rememberLazyListState()
-            ListContent(
-                ScreenState.Ready(sampleList),
-                emptySet(),
-                remember { Chrome() },
-                PageHead("Work", LucidePaths.List, LocalColors.current.foreground),
-                "route-list",
-                state,
-                {}, { _, _ -> }, {}, {}, {}, {}, {},
-            )
+            CompositionLocalProvider(LocalSyncNotice provides notice) {
+                ListContent(
+                    ScreenState.Ready(sampleList),
+                    emptySet(),
+                    remember { Chrome() },
+                    PageHead("Work", LucidePaths.List, LocalColors.current.foreground),
+                    "route-list",
+                    state,
+                    {}, { _, _ -> }, {}, {}, {}, {}, {},
+                )
+            }
         }
     }
 
@@ -67,6 +73,21 @@ class JumpMenuComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("jump-top").performClick()
         rule.waitForIdle()
         assertEquals(0, state.firstVisibleItemIndex)
+    }
+
+    // The sync-limit banner over the rows moves no index: a section picked is the one scrolled to
+    // (it was an item of its own, and the jump landed on the row above the heading).
+    // @feature:sections.jump-outline
+    @Test
+    fun a_section_picked_under_the_sync_banner_lands_on_its_heading() {
+        page(SyncNoticeView(SyncLimit.Writes) {})
+        rule.waitForIdle()
+        rule.onNodeWithTag("sync-notice").assertExists()
+        rule.onNodeWithTag("jump-menu-button").performClick()
+        rule.onNodeWithTag("jump-section-sec:s2").performClick()
+        rule.waitForIdle()
+        val heading = headingIndex(sampleList, emptySet(), "sec:s2")!!
+        assertEquals("head:sec:s2", state.layoutInfo.visibleItemsInfo.single { it.index == heading }.key)
     }
 
     // To the top and to the bottom side by side, filling the menu's width (the web's jump arrows).
