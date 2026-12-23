@@ -16,7 +16,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.nav.Nav
 import com.ensydo.nativeapp.nav.Route
+import com.ensydo.nativeapp.nav.listRoute
 import com.ensydo.nativeapp.screens.bar.BarChoice
 import com.ensydo.nativeapp.screens.bar.BarModel
 import com.ensydo.nativeapp.screens.bar.BarRow
@@ -53,28 +55,39 @@ fun barRoute(choice: BarChoice): Route? = when (choice.kind) {
 }
 
 /**
- * The place value [first] (the stack's first route) shows, as the bar's places name it: a list's
+ * The place value [view] (the one on screen, [shown]) shows, as the bar's places name it: a list's
  * or an area's id, a view's, a tool's; [inboxId] is the Inbox list's (its page is the Inbox's).
  */
-fun shownPlace(first: Route, inboxId: String?): String? = when (first) {
+fun shownPlace(view: Route, inboxId: String?): String? = when (view) {
     Route.Inbox -> "inbox"
     Route.Today -> "today"
     Route.Upcoming -> "upcoming"
     Route.Routines -> "habits"
     Route.Calendar -> "calendar"
-    is Route.View -> first.kind.key
-    is Route.List -> if (first.id == inboxId) "inbox" else first.id
-    is Route.Area -> first.id
+    is Route.View -> view.kind.key
+    is Route.List -> if (view.id == inboxId) "inbox" else view.id
+    is Route.Area -> view.id
     else -> null
 }
 
 /**
- * The place [first] shows as the recent places keep it (the web's `rememberList`: lists with the
+ * The place [view] shows as the recent places keep it (the web's `rememberList`: lists with the
  * Inbox, smart views; not a tool or an area), else null.
  */
-fun recentPlace(first: Route, inboxId: String?): String? = when (first) {
-    Route.Inbox, Route.Today, Route.Upcoming, is Route.View, is Route.List -> shownPlace(first, inboxId)
+fun recentPlace(view: Route, inboxId: String?): String? = when (view) {
+    Route.Inbox, Route.Today, Route.Upcoming, is Route.View, is Route.List -> shownPlace(view, inboxId)
     else -> null
+}
+
+/**
+ * Opens a view picked in the bar, Browse or search: one of the bar's [places] starts a new stack, so
+ * back leaves the app from there; any other goes on top, and back returns to the view before.
+ */
+// @feature:views.phone-bar
+fun Nav.pick(to: Route, places: List<BarChoice>, inboxId: String?) {
+    val route = if (to is Route.List) listRoute(to.id, inboxId) else to
+    val shown = shownPlace(route, inboxId)
+    if (places.any { it.isPlace(shown) }) start(route) else go(route)
 }
 
 /**

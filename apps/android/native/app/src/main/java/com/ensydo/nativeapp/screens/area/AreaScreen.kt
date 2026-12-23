@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.nav.Route
+import com.ensydo.nativeapp.screens.LeaveWhenGone
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.board.isPhone
 import com.ensydo.nativeapp.screens.list.DropSlot
@@ -71,7 +72,7 @@ fun AreaScreen(
     local: Boolean = false,
 ) {
     val state by list.state.collectAsState()
-    LaunchedEffect(state, below) { if (!below && state is ScreenState.Missing) onMissing() }
+    LeaveWhenGone(state, below, onMissing)
     val model = (state as? ScreenState.Ready)?.model
     val head = listHead(model?.name?.ifEmpty { stringResource(R.string.untitled) } ?: "", model?.icon, model?.color)
     // Its lists' tasks carry their list's colour where the list asks.

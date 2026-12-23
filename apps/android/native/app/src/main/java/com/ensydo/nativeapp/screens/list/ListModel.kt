@@ -136,6 +136,8 @@ data class ListModel(
     val canAddSection: Boolean = false,
     /** It's archived (its menu offers to take it out). */
     val archived: Boolean = false,
+    /** It's in the trash: its page leaves. */
+    val trashed: Boolean = false,
     /** The filter chips (Types, Assigned to, Tags). */
     val filters: ListFilters = ListFilters(),
     /** The list's description (Markdown), empty when it has none. */
@@ -176,7 +178,7 @@ data class ListModel(
             val done = json.optJSONArray("done")?.length() ?: 0
             return ListModel(
                 id, json.getString("name"), options, parts, done + json.optInt("doneSubtasks"),
-                inbox = json.optBoolean("inbox"), color = json.optString("color").takeIf { !json.isNull("color") && it.isNotEmpty() }, canAddSection = json.optBoolean("canAddSection"), archived = json.optBoolean("archived"),
+                inbox = json.optBoolean("inbox"), color = json.optString("color").takeIf { !json.isNull("color") && it.isNotEmpty() }, canAddSection = json.optBoolean("canAddSection"), archived = json.optBoolean("archived"), trashed = json.optBoolean("trashed"),
                 filters = ListFilters.parse(json.optJSONObject("filters")),
                 description = json.optString("description"),
                 moveTargets = moveTargetsOf(json),
@@ -243,7 +245,7 @@ data class ListModel(
             return ListModel(
                 id, json.getString("name"), options, out,
                 json.optInt("doneCount") + json.optInt("doneSubtasks"), json.getInt("count"),
-                inbox = json.optBoolean("inbox"), color = json.optString("color").takeIf { !json.isNull("color") && it.isNotEmpty() }, canAddSection = json.optBoolean("canAddSection"), archived = json.optBoolean("archived"),
+                inbox = json.optBoolean("inbox"), color = json.optString("color").takeIf { !json.isNull("color") && it.isNotEmpty() }, canAddSection = json.optBoolean("canAddSection"), archived = json.optBoolean("archived"), trashed = json.optBoolean("trashed"),
                 filters = ListFilters.parse(json.optJSONObject("filters")),
                 description = json.optString("description"),
                 moveTargets = moveTargetsOf(json),
