@@ -4,6 +4,8 @@
 //! Values are decorated when read (`getFirstValue`), so a broken one fails only what reads it, as
 //! in ical.js. Fixtures: `fixtures/calendar.fixture.json`.
 
+use std::collections::BTreeMap;
+
 use super::recur::Recur;
 
 /// `ICAL.parse.ParserError` (and anything else ical.js throws while parsing)
@@ -342,6 +344,14 @@ fn parameters(line: &str) -> Result<(Vec<(String, String)>, usize), ParseError> 
             .map(|i| i + from)
     };
     let mut out: Vec<(String, String)> = Vec::new();
+    // Where each name is in `out`
+    let mut places: BTreeMap<String, usize> = BTreeMap::new();
+    // The next `:`, kept while it's still ahead (None: not looked for yet)
+    let mut ahead: Option<Option<usize>> = None;
+    let mut colon_from = |from: usize| match ahead {
+        Some(at) if at.is_none_or(|at| at >= from) => at,
+        _ => *ahead.insert(find(b':', from)),
+    };
     let mut last_param = 0;
     let mut pos = 0;
     let mut end: Option<usize> = None;
@@ -365,7 +375,7 @@ fn parameters(line: &str) -> Result<(Vec<(String, String)>, usize), ParseError> 
             let value = line.get(start..close).ok_or(ParseError)?;
             end = Some(close);
             match find(b';', close) {
-                Some(next) if find(b':', close).is_none_or(|v| next < v) => {
+                Some(next) if colon_from(close).is_none_or(|v| next < v) => {
                     last_param = next;
                     pos = next;
                 }
@@ -375,7 +385,7 @@ fn parameters(line: &str) -> Result<(Vec<(String, String)>, usize), ParseError> 
         } else {
             let start = pos + 1;
             let next = find(b';', start);
-            let colon = find(b':', start);
+            let colon = colon_from(start);
             let stop_at = match (next, colon) {
                 (Some(n), Some(c)) if n > c => {
                     stop = true;
@@ -395,9 +405,10 @@ fn parameters(line: &str) -> Result<(Vec<(String, String)>, usize), ParseError> 
             line.get(start..stop_at).ok_or(ParseError)?
         };
         let value = unescape_text(&rfc6868(raw));
-        if let Some(slot) = out.iter_mut().find(|(n, _)| *n == name) {
+        if let Some(slot) = places.get(&name).and_then(|&at| out.get_mut(at)) {
             slot.1 = value;
         } else {
+            places.insert(name.clone(), out.len());
             out.push((name, value));
         }
         if stop {

@@ -393,8 +393,10 @@ fn find_join_url(texts: &[Option<String>]) -> Option<String> {
         let mut from = 0;
         while let Some(rest) = text.get(from..) {
             // The next `http://` or `https://`, any case
-            let lower = rest.to_ascii_lowercase();
-            let Some(at) = lower.find("http") else { break };
+            let http = |w: &[u8]| w.eq_ignore_ascii_case(b"http");
+            let Some(at) = rest.as_bytes().windows(4).position(http) else {
+                break;
+            };
             let candidate = rest.get(at..).unwrap_or("");
             let Some(scheme) = scheme_len(candidate) else {
                 from += at + 4;
