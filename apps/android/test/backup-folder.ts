@@ -59,11 +59,25 @@ async function tapText(words: string[], tries = 20): Promise<boolean> {
   return false;
 }
 
+let device: Awaited<ReturnType<typeof _android.devices>>[number] | undefined;
 async function open(): Promise<Page> {
   sh(`monkey -p ${PKG} -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1`);
-  const [device] = await _android.devices();
-  const web = await device!.webView({ pkg: PKG }, { timeout: 90_000 });
-  return web.page();
+  await sleep(8000);
+  // A web view of the process before can still be listed after a restart: only one that keeps answering counts.
+  for (let i = 0; ; i++) {
+    try {
+      await device?.close().catch(() => {});
+      [device] = await _android.devices();
+      const page = await (await device!.webView({ pkg: PKG }, { timeout: 60_000 })).page();
+      await page.evaluate(() => document.readyState);
+      await sleep(4000);
+      await page.evaluate(() => document.readyState);
+      return page;
+    } catch (e) {
+      if (i === 5) throw e;
+      await sleep(3000);
+    }
+  }
 }
 async function login(page: Page) {
   const start = page.getByTestId('start-login');
