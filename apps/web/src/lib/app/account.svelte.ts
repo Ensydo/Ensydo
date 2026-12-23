@@ -981,11 +981,11 @@ export class Account {
       recoveryKey,
       save: async () => {
         const saved = await keysChange(() => replaceRecoverySlot(api.account, checked, recovery));
-        if (!saved) {
-          await this.loadKeys();
+        if (saved) return await this.keep(saved);
+        await this.loadKeys();
+        // An earlier try was saved and only its answer got lost: this key is the one that works.
+        if (this.blob?.recovery.ciphertext !== recovery.ciphertext)
           throw new Error(m.keys_changed());
-        }
-        await this.keep(saved);
       },
     };
   }

@@ -138,8 +138,10 @@ pub(super) async fn save_recovery_key(ctx: &mut Ctx, typed: &Password) -> Result
         change_seen(ctx, |seen| Some(recovery_check::made_new(seen, now))).await;
         return Ok(Outcome::RecoveryKeySaved);
     };
-    match replace_recovery_slot(&ctx.api, &checked, slot).await {
+    match replace_recovery_slot(&ctx.api, &checked, slot.clone()).await {
         Ok(Some(_)) => {}
+        // An earlier try was saved and only its answer got lost: this key is the one that works.
+        Ok(None) if stored_keys(ctx).await?.blob.recovery == slot => {}
         // Another device changed the keys since they were checked: the old key still works.
         Ok(None) => {
             ctx.recovery.borrow_mut().take();
