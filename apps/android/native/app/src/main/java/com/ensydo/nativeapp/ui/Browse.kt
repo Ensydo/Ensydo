@@ -227,11 +227,13 @@ private fun BrowseHead(state: UiState, reminders: Boolean, onAccount: () -> Unit
                 contentAlignment = Alignment.CenterStart,
             ) {
                 Row(Modifier.padding(start = 6.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    val me = state.browse?.me?.takeUnless { state.session?.local == true }
                     Box(
-                        Modifier.size(28.dp).background(c.primary, CircleShape),
+                        Modifier.size(28.dp).then(if (me == null) Modifier.background(c.primary, CircleShape) else Modifier),
                         contentAlignment = Alignment.Center,
                     ) {
-                        Txt(email.take(1).uppercase().ifEmpty { "?" }, Type.label, c.onPrimary)
+                        // The profile's circle, as others see it (the web's AccountAvatar); its letter before one is here.
+                        if (me != null) PersonAvatar(me, 28.dp, Type.label) else Txt(email.take(1).uppercase().ifEmpty { "?" }, Type.label, c.onPrimary)
                         // A reply to the user's feedback, not seen yet (the web's dot on the avatar).
                         // @feature:feedback.thread
                         if (state.feedbackThreads.unread) {

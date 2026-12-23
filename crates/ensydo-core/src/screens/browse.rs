@@ -300,6 +300,10 @@ pub struct Browse {
     /// others were chosen already.
     #[serde(default)]
     pub templates: Vec<TemplateEntry>,
+    /// The user's own circle, as others see it (their profile's picture, letters and colour):
+    /// the account button's. None until their profile is on this device, and without an account.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub me: Option<super::members::Avatar>,
 }
 
 /// `freshColor`: of the palette's colours, the first whose hue `used` has the fewest times (a
@@ -593,6 +597,7 @@ pub fn build_with(view: &ViewData, cx: &Cx, spaces: &[SpaceInfo]) -> Browse {
                 ),
         )
         .to_owned(),
+        me: None,
     }
 }
 
