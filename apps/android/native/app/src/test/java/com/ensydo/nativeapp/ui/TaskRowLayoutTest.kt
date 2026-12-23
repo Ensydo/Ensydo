@@ -3,19 +3,23 @@ package com.ensydo.nativeapp.ui
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.click
-import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.CardAssignee
 import com.ensydo.nativeapp.DateFact
 import com.ensydo.nativeapp.RowArea
 import com.ensydo.nativeapp.RowMark
@@ -83,6 +87,25 @@ class TaskRowLayoutTest : NotesComposeTest() {
         val under = at("task-plain").bottom - title.bottom
         assertTrue("the details have a line of their own", at("row-list").top > at("check-t1").top + title.height)
         assertEquals(under, at("task-t1").bottom - at("row-list").bottom, rule.density.density)
+    }
+
+    /** Their face, said by name; a board that shows no people leaves it out, not the rest. */
+    // @feature:share.assign @feature:board.cards
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun whoItsAssignedToIsAFaceWithAName() {
+        var shows by mutableStateOf(RowShows.All)
+        var task by mutableStateOf(TaskRow("t1", "Book the flights", false, "l1", tags = listOf("travel"), assignee = "u2", who = CardAssignee("u2", "Bob", false, "teal", "B")))
+        rule.setContent { EnsydoTheme { TaskRow(task, remember { Chrome() }, onOpen = {}, onCheck = { _, _ -> }, shows = shows) } }
+        rule.onNodeWithTag("row-assignee", useUnmergedTree = true).assertTextEquals("Assigned to Bob")
+        // Yourself, without a profile's name.
+        task = task.copy(who = CardAssignee("u1", "", true, "teal", "A"))
+        rule.waitForIdle()
+        rule.onNodeWithTag("row-assignee", useUnmergedTree = true).assertTextEquals("Assigned to you")
+        shows = RowShows(people = false)
+        rule.waitForIdle()
+        rule.onNodeWithTag("row-assignee", useUnmergedTree = true).assertDoesNotExist()
+        rule.onNodeWithTag("row-tags", useUnmergedTree = true).assertExists()
     }
 
     private fun checkboxIsLevel() {

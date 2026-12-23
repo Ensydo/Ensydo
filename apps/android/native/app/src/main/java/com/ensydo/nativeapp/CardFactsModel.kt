@@ -1,12 +1,10 @@
 package com.ensydo.nativeapp
 
-import android.graphics.BitmapFactory
-import android.util.Base64
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import com.ensydo.nativeapp.TaskRow.Companion.date
 import com.ensydo.nativeapp.TaskRow.Companion.text
+import com.ensydo.nativeapp.screens.routines.Pictures
 import org.json.JSONObject
 
 /**
@@ -124,10 +122,8 @@ data class CardAssignee(
 
         /** Someone with the core's `Avatar` [a]: its picture decoded here, off the main thread. */
         fun of(id: String, name: String, you: Boolean, a: JSONObject): CardAssignee {
-            val picture = a.text("picture")?.substringAfter("base64,", "")?.takeIf { it.isNotEmpty() }?.let {
-                runCatching { Base64.decode(it, Base64.DEFAULT) }.getOrNull()
-                    ?.let { b -> BitmapFactory.decodeByteArray(b, 0, b.size)?.asImageBitmap() }
-            }
+            // (Shared between screens, so that a row read again equals the one before.)
+            val picture = Pictures[Pictures.decode(a.text("picture"))]
             return CardAssignee(id, name, you, a.optString("color"), a.optString("letters"), picture)
         }
     }

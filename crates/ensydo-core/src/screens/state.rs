@@ -123,6 +123,20 @@ impl Screens {
                 }
                 Some(serde_json::to_string(model))
             })?;
+        let json = match self.cx.as_ref().filter(|_| row_people::has(model)) {
+            Some(cx) => json.and_then(|json| {
+                let v = self.builder.view();
+                let (json, said) =
+                    row_people::with_people(json, v, cx, self.loaded, || self.own_profile(v, cx))?;
+                let mut all = self.row_people.borrow_mut();
+                match said {
+                    Some(s) => all.insert(key.clone(), s),
+                    None => all.remove(key),
+                };
+                Ok(json)
+            }),
+            None => json,
+        };
         #[cfg(feature = "markdown")]
         let json = json.and_then(|json| {
             title_links::with_linked_tasks(
@@ -409,6 +423,24 @@ impl Screens {
                 && touched.is_none_or(|t| linked.touched_by(&t.tasks))
             {
                 changed.push(key.clone());
+            }
+        }
+        // (Tasks alone change no profile.)
+        if let (None, Some(cx)) = (touched, self.cx.as_ref()) {
+            let v = self.builder.view();
+            let all = self.row_people.borrow();
+            let own = if all.is_empty() {
+                None
+            } else {
+                self.own_profile(v, cx)
+            };
+            for (key, said) in all.iter() {
+                if self.shown.contains_key(key)
+                    && !changed.contains(key)
+                    && said.is_old(v, cx, own.as_ref())
+                {
+                    changed.push(key.clone());
+                }
             }
         }
         if !changed.is_empty() {

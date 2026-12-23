@@ -5,7 +5,7 @@ import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.core.ShareAsk
 import com.ensydo.nativeapp.notes.LinkedTask
 import com.ensydo.nativeapp.screens.board.COLUMN_WIDTH
-import com.ensydo.nativeapp.screens.linkedTasks
+import com.ensydo.nativeapp.screens.RowRefs
 import com.ensydo.nativeapp.screens.routines.ListRoutine
 import com.ensydo.nativeapp.screens.titleLinks
 import com.ensydo.nativeapp.ui.ListGlyph
@@ -184,7 +184,7 @@ data class ListModel(
         fun parse(json: JSONObject): ListModel {
             val id = json.getString("id")
             val options = optionsOf(json.getJSONObject("options"))
-            val linked = linkedTasks(json)
+            val linked = RowRefs.of(json)
             if (json.has("items")) return windowed(json, id, options, linked)
             val ps = json.optJSONArray("parts") ?: JSONArray()
             val parts = (0 until ps.length()).map { i ->
@@ -197,7 +197,7 @@ data class ListModel(
                 inbox = json.optBoolean("inbox"), color = json.optString("color").takeIf { !json.isNull("color") && it.isNotEmpty() }, canAddSection = json.optBoolean("canAddSection"), archived = json.optBoolean("archived"), trashed = json.optBoolean("trashed"),
                 filters = ListFilters.parse(json.optJSONObject("filters")),
                 description = json.optString("description"),
-                linked = linked,
+                linked = linked.tasks,
                 moveTargets = moveTargetsOf(json),
                 notify = if (json.isNull("notify")) null else json.optString("notify").ifEmpty { null },
                 member = json.optBoolean("member"),
@@ -245,7 +245,7 @@ data class ListModel(
          * each with the window's rows read and placeholders for the others. Costs the window and
          * the parts, whatever the list's length.
          */
-        private fun windowed(json: JSONObject, id: String, options: ListOptions, linked: Map<String, LinkedTask>): ListModel {
+        private fun windowed(json: JSONObject, id: String, options: ListOptions, linked: RowRefs): ListModel {
             val from = json.getInt("from")
             val items = json.getJSONArray("items")
             val parts = json.getJSONArray("parts")
@@ -266,7 +266,7 @@ data class ListModel(
                 inbox = json.optBoolean("inbox"), color = json.optString("color").takeIf { !json.isNull("color") && it.isNotEmpty() }, canAddSection = json.optBoolean("canAddSection"), archived = json.optBoolean("archived"), trashed = json.optBoolean("trashed"),
                 filters = ListFilters.parse(json.optJSONObject("filters")),
                 description = json.optString("description"),
-                linked = linked,
+                linked = linked.tasks,
                 moveTargets = moveTargetsOf(json),
                 notify = if (json.isNull("notify")) null else json.optString("notify").ifEmpty { null },
                 member = json.optBoolean("member"),
@@ -307,7 +307,7 @@ data class ListModel(
             )
         }
 
-        internal fun partRow(r: JSONObject, linked: Map<String, LinkedTask>) = PartRow(
+        internal fun partRow(r: JSONObject, linked: RowRefs) = PartRow(
             taskOf(r.getJSONObject("task"), linked),
             r.optInt("depth"),
             description = r.optString("description").ifEmpty { null },
@@ -315,10 +315,10 @@ data class ListModel(
             apart = !r.isNull("apart"),
         )
 
-        internal fun partRows(a: JSONArray, linked: Map<String, LinkedTask>): List<PartRow> =
+        internal fun partRows(a: JSONArray, linked: RowRefs): List<PartRow> =
             (0 until a.length()).map { partRow(a.getJSONObject(it), linked) }
 
-        private fun taskOf(t: JSONObject, linked: Map<String, LinkedTask>) = TaskRow.parse(t, linked)
+        private fun taskOf(t: JSONObject, linked: RowRefs) = TaskRow.parse(t, linked)
 
         private fun strings(a: JSONArray?): List<String> = if (a == null) emptyList() else (0 until a.length()).map { a.getString(it) }
     }

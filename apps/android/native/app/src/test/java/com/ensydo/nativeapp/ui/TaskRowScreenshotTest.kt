@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import com.ensydo.nativeapp.CardAssignee
 import com.ensydo.nativeapp.DateFact
 import com.ensydo.nativeapp.Progress
 import com.ensydo.nativeapp.RowWhen
@@ -118,7 +119,7 @@ internal val sampleRows = listOf(
         "t5", "Renew the passport", false, priority = 2, start = DateFact("2026-12-15", null, -1, "yesterday"),
         `when` = start(DateFact("2026-12-15", null, -1, "yesterday"), "late"),
     ),
-    TaskRow("t6", "Review the release notes", false, progress = Progress(1, 3), comments = 2),
+    TaskRow("t6", "Review the release notes", false, progress = Progress(1, 3), assignee = "u2", who = CardAssignee("u2", "Bob Builder", false, "teal", "BB"), comments = 2),
     TaskRow("t7", "Buy milk", false),
     TaskRow("t8", "Morning run", true),
 )

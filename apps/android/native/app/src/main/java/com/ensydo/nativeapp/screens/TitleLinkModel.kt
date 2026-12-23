@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.screens
 
 import androidx.compose.runtime.Immutable
+import com.ensydo.nativeapp.CardAssignee
 import com.ensydo.nativeapp.notes.LinkedTask
 import org.json.JSONObject
 
@@ -21,8 +22,25 @@ data class TitleLink(
     val linked: LinkedTask? = null,
 )
 
+/** What a screen's rows only name, as the core says it once for all of them: the [tasks] their titles link to, by code, and the [people] they're assigned to, by id. */
+@Immutable
+data class RowRefs(val tasks: Map<String, LinkedTask> = emptyMap(), val people: Map<String, CardAssignee> = emptyMap()) {
+    companion object {
+        val None = RowRefs()
+
+        /** Reads [screen]'s, pictures decoded: call it off the main thread. */
+        fun of(screen: JSONObject) = RowRefs(linkedTasks(screen), rowPeople(screen))
+    }
+}
+
+/** Who a screen's rows are assigned to (the core's `rowPeople`), by id. */
+private fun rowPeople(screen: JSONObject): Map<String, CardAssignee> {
+    val o = screen.optJSONObject("rowPeople") ?: return emptyMap()
+    return o.keys().asSequence().associateWith { CardAssignee.parse(o.getJSONObject(it)) }
+}
+
 /** The tasks a screen's titles link to (the core's `linkedTasks`), by code. */
-fun linkedTasks(screen: JSONObject): Map<String, LinkedTask> {
+private fun linkedTasks(screen: JSONObject): Map<String, LinkedTask> {
     val a = screen.optJSONArray("linkedTasks") ?: return emptyMap()
     return (0 until a.length()).associate { i ->
         val t = a.getJSONObject(i)

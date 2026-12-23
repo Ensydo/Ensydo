@@ -3,7 +3,7 @@ package com.ensydo.nativeapp.screens.area
 import androidx.compose.runtime.Immutable
 import com.ensydo.nativeapp.screens.board.BoardColumn
 import com.ensydo.nativeapp.screens.board.BoardModel
-import com.ensydo.nativeapp.screens.linkedTasks
+import com.ensydo.nativeapp.screens.RowRefs
 import com.ensydo.nativeapp.screens.list.ListModel
 import com.ensydo.nativeapp.screens.list.ListOptions
 import com.ensydo.nativeapp.screens.routines.ListRoutine
@@ -34,7 +34,7 @@ data class AreaBoardModel(
 ) {
     companion object {
         fun parse(json: JSONObject): AreaBoardModel {
-            val linked = linkedTasks(json)
+            val linked = RowRefs.of(json)
             val cs = json.getJSONArray("columns")
             return AreaBoardModel(
                 json.getString("id"),

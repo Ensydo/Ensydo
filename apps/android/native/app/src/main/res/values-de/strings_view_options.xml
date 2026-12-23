@@ -13,5 +13,6 @@
     <string name="board_cards">Karten</string>
     <string name="card_shows">Karten zeigen</string>
     <string name="card_date">Datum</string>
+    <string name="card_people">Personen</string>
     <string name="card_counts">Zähler</string>
 </resources>

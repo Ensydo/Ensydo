@@ -6,11 +6,14 @@ import com.ensydo.nativeapp.RowArea
 import com.ensydo.nativeapp.RowMark
 import com.ensydo.nativeapp.RowWhen
 import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.screens.RowRefs
 import com.ensydo.nativeapp.ui.lucide.Inbox
 import com.ensydo.nativeapp.ui.lucide.List
 import java.util.Locale
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertNotNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -40,6 +43,21 @@ class TaskRowModelTest {
             ),
             TaskRow.parse(json),
         )
+    }
+
+    /** Who it's assigned to comes once for the whole screen (the core's `rowPeople`); a row read again equals the one before, picture and all. */
+    // @feature:share.assign
+    @Test
+    fun knowsWhoItsAssignedTo() {
+        val screen = """{"rowPeople":{"u2":{"id":"u2","name":"Bob","you":false,"avatar":{"picture":"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==","color":"teal","letters":"B"}}}}"""
+        fun row(who: String) = TaskRow.parse(JSONObject("""{"id":"t1","title":"Dig","done":false,"assignee":$who}"""), RowRefs.of(JSONObject(screen)))
+        val bob = row("\"u2\"")
+        assertEquals("Bob", bob.who?.name)
+        assertNotNull(bob.who?.picture)
+        assertEquals(bob, row("\"u2\""))
+        assertNull(row("null").who)
+        // Someone the screen doesn't say: no face, still assigned.
+        assertEquals("u3" to null, row("\"u3\"").let { it.assignee to it.who })
     }
 
     /** Where a task lives, as the core's row says it (the shapes of `row.rs` `ListMark`, `RowArea`). */

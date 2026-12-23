@@ -1,7 +1,7 @@
 package com.ensydo.nativeapp
 
 import androidx.compose.runtime.Immutable
-import com.ensydo.nativeapp.notes.LinkedTask
+import com.ensydo.nativeapp.screens.RowRefs
 import com.ensydo.nativeapp.screens.TitleLink
 import com.ensydo.nativeapp.screens.titleLinks
 import com.ensydo.nativeapp.ui.ListGlyph
@@ -92,6 +92,8 @@ data class TaskRow(
     val `when`: RowWhen? = null,
     /** Who it's assigned to (a user id). */
     val assignee: String? = null,
+    /** Them, to draw; null where the screen doesn't say (the core's `rowPeople`). */
+    val who: CardAssignee? = null,
     /** Its parent's id, for a subtask. */
     val parent: String? = null,
     val comments: Int = 0,
@@ -104,8 +106,8 @@ data class TaskRow(
     val tint: String? = null,
 ) {
     companion object {
-        /** The core's row (camelCase JSON), its title's links to tasks from [linked]. Call it off the main thread. */
-        fun parse(r: JSONObject, linked: Map<String, LinkedTask> = emptyMap()): TaskRow = TaskRow(
+        /** The core's row (camelCase JSON), the tasks and people it names from [linked]. Call it off the main thread. */
+        fun parse(r: JSONObject, linked: RowRefs = RowRefs.None): TaskRow = TaskRow(
             id = r.getString("id"),
             title = r.getString("title"),
             done = r.getBoolean("done"),
@@ -145,11 +147,12 @@ data class TaskRow(
                 )
             },
             assignee = r.text("assignee"),
+            who = r.text("assignee")?.let(linked.people::get),
             parent = r.text("parent"),
             comments = r.optInt("comments"),
             unread = r.optInt("unread"),
             attachments = r.optInt("attachments"),
-            links = titleLinks(r, linked),
+            links = titleLinks(r, linked.tasks),
         )
 
         internal fun date(d: JSONObject) = DateFact(d.getString("date"), d.text("time"), d.optInt("days"), d.text("word") ?: "date")
