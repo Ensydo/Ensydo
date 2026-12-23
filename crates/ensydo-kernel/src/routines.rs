@@ -429,7 +429,7 @@ impl Track {
     /// `datesOf`: the days with check-ins, sorted.
     fn dates(&self) -> Vec<&String> {
         let mut out: Vec<&String> = self.data.checkins.keys().collect();
-        out.sort_by(|a, b| cmp_utf16(a, b));
+        sort_shared(&mut out, |a, b| cmp_utf16(a, b));
         out
     }
 
@@ -729,7 +729,7 @@ fn checkins_in<'t>(t: &'t Track, start: &str, end: &str) -> Result<Vec<&'t Day>>
         .iter()
         .filter(|(date, _)| cmp_utf16(date, start).is_ge() && cmp_utf16(date, end).is_le())
         .collect();
-    out.sort_by(|a, b| cmp_utf16(a.0, b.0));
+    sort_shared(&mut out, |a, b| cmp_utf16(a.0, b.0));
     Ok(out.into_iter().map(|(_, day)| day).collect())
 }
 
@@ -1190,7 +1190,9 @@ pub fn credits(by_person: &IndexMap<String, HabitDays>, target: f64) -> Vec<Cred
                 })
         })
         .collect();
-    out.sort_by(|a, b| cmp_utf16(&a.date, &b.date).then_with(|| cmp_utf16(&a.member, &b.member)));
+    sort_shared(&mut out, |a, b| {
+        cmp_utf16(&a.date, &b.date).then_with(|| cmp_utf16(&a.member, &b.member))
+    });
     out
 }
 

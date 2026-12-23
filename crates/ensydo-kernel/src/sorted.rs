@@ -41,6 +41,10 @@ impl<I: Iterator> CollectSorted for I {}
 /// with one compiled sort for all of them (`sort_by` brings about 5 KB for each comparison), and
 /// then puts the items in their order.
 pub(crate) fn sort_shared<T>(items: &mut Vec<T>, compare: impl Fn(&T, &T) -> Ordering) {
+    // (Most lists are in order already, or hold one item: nothing to set aside for those.)
+    if items.is_sorted_by(|a, b| compare(a, b) != Ordering::Greater) {
+        return;
+    }
     let order = order_of(items.len(), &|a, b| match (items.get(a), items.get(b)) {
         (Some(a), Some(b)) => compare(a, b),
         _ => Ordering::Equal,
@@ -82,6 +86,9 @@ mod tests {
         let mut items: Vec<(usize, usize)> = (0..200).map(|i| (i * 37 % 11, i)).collect();
         let mut expected = items.clone();
         expected.sort_by_key(|x| x.0);
+        sort_shared(&mut items, |a, b| a.0.cmp(&b.0));
+        assert_eq!(items, expected);
+        // Once more, already in order: equal ones keep their places.
         sort_shared(&mut items, |a, b| a.0.cmp(&b.0));
         assert_eq!(items, expected);
     }

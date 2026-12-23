@@ -328,7 +328,7 @@ pub fn build_tag_tree(tags: &[(String, f64)], collate: Collate<'_>) -> Vec<TagNo
                 }
             })
             .collect();
-        out.sort_by(|a, b| collate(&a.label, &b.label));
+        crate::sorted::sort_shared(&mut out, |a, b| collate(&a.label, &b.label));
         out
     }
     build(&roots, &nodes, collate)
@@ -386,7 +386,7 @@ pub fn filter_tags(task_tags: &[Vec<String>], collate: Collate<'_>) -> Vec<(Stri
             }
         }
     }
-    found.sort_by(|a, b| collate(&a.0, &b.0));
+    crate::sorted::sort_shared(&mut found, |a, b| collate(&a.0, &b.0));
     found
 }
 
