@@ -237,6 +237,8 @@ internal fun Chrome.plusTo(follow: Offset, home: Rect, from: Offset, px: Float) 
         drag.px = px
         drag.away = false
         drag.inList = false
+        // (Left open by a hold before: it would stand over where + goes.)
+        holdMenu = false
     }
     drag.follow = follow
     drag.at = from + follow
