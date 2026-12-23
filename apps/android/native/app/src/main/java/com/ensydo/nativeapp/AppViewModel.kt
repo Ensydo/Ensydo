@@ -3161,6 +3161,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     // @feature:account.login-passkey
     // @feature:account.unlock-passkey
     fun signInWithPasskey(server: String) {
+        if (state.keptLocal) return // never an account over a kept local profile (UiState.keptLocal)
         if (state.signingIn || server.isBlank()) return
         twoStep = null
         state = state.copy(signingIn = true, signInError = null, twoStep = false, forgotAdmin = false)
@@ -3198,7 +3199,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
      */
     // @feature:account.app-handoff
     fun signInWithBrowser(server: String) {
-        if (state.signingIn || server.isBlank()) return
+        if (state.keptLocal) return // never an account over a kept local profile (UiState.keptLocal)
+        // Signed in already (or a local profile in use): nothing for the browser to sign in.
+        if (state.session != null || state.signingIn || server.isBlank()) return
         twoStep = null
         state = state.copy(signingIn = true, signInError = null, twoStep = false, forgotAdmin = false)
         val at = now()
@@ -3240,11 +3243,14 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         d.send { event("account", "finishHandoff").put("now", at).put("url", url) }
     }
 
-    /** A redirect with no sign-in waiting for it: signed out, the sheet says to try again; signed in, a toast. */
+    /**
+     * A redirect with no sign-in waiting for it: signed in, a toast; signed out, the sheet says to
+     * try again; with a local profile kept here, nothing (no sign-in sheet over it).
+     */
     private fun handoffExpired() {
         if (state.session != null) {
             _undo.value = UndoToast(undo = 0, kind = "handoffExpired", count = 0, call = "account", note = true)
-        } else if (!state.signingIn) {
+        } else if (!state.signingIn && !state.localProfile) {
             state = state.copy(signInError = "handoff_expired")
         }
     }
@@ -3320,7 +3326,11 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         viewModelScope.launch {
             // @feature:account.app-handoff
             // The browser sending this app back from "Continue with the browser".
-            if (withContext(Dispatchers.Default) { rust { loginRedirect(url) } }) return@launch finishHandoff(url)
+            if (withContext(Dispatchers.Default) { rust { loginRedirect(url) } }) {
+                // At a cold start, once the kept session (or local profile) is known.
+                _states.first { it.phase != Phase.Starting }
+                return@launch finishHandoff(url)
+            }
             // @feature:account.unlock-other-device
             // A device link: asked about once this phone is signed in and unlocked.
             val device = withContext(Dispatchers.Default) { rust { deviceLink(url) } }

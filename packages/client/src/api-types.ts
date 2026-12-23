@@ -2263,6 +2263,15 @@ export type AppType = HonoBase<
           };
         };
       } & {
+        '/auth/app-native': {
+          $get: {
+            input: {};
+            output: {};
+            outputFormat: string;
+            status: StatusCode;
+          };
+        };
+      } & {
         '/auth/app-handoff': {
           $post:
             | {

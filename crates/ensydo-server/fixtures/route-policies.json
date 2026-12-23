@@ -103,6 +103,10 @@
     "access": "public",
     "why": "hands a one-time code to the app; the code is the secret"
   },
+  "GET /api/auth/app-native": {
+    "access": "public",
+    "why": "hands a one-time code to the native app; the code is the secret"
+  },
   "POST /api/auth/app-handoff": {
     "access": "human"
   },
