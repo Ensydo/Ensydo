@@ -140,18 +140,29 @@ pub fn texts(parts: &[&str], count: usize) -> Vec<String> {
 }
 
 /// That `read` is done with `text` in two seconds: one that looks through the whole rest at every
-/// mark isn't.
+/// mark isn't. A busy machine can hold up one try, so it has three; a slow `read` is late each time.
 #[cfg(test)]
 pub fn assert_quick(text: String, read: fn(&str)) {
-    let (sender, receiver) = std::sync::mpsc::channel();
+    use std::sync::mpsc::{RecvTimeoutError, channel};
     let start: String = text.chars().take(20).collect();
-    std::thread::spawn(move || {
-        read(&text);
-        let _ = sender.send(());
+    let text: std::sync::Arc<str> = text.into();
+    let quick = (0..3).any(|_| {
+        let (sender, receiver) = channel();
+        let text = text.clone();
+        std::thread::spawn(move || {
+            read(&text);
+            let _ = sender.send(());
+        });
+        // The clock is an input elsewhere: a timeout on the answer measures here.
+        let done = receiver.recv_timeout(std::time::Duration::from_secs(2));
+        assert_ne!(
+            done,
+            Err(RecvTimeoutError::Disconnected),
+            "reading {start:?} failed"
+        );
+        done.is_ok()
     });
-    // The clock is an input elsewhere: a timeout on the answer measures here.
-    let done = receiver.recv_timeout(std::time::Duration::from_secs(2));
-    assert!(done.is_ok(), "too slow for {start:?}");
+    assert!(quick, "too slow for {start:?}");
 }
 
 #[cfg(all(test, feature = "screens"))]

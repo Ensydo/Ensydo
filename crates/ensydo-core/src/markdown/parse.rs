@@ -1642,8 +1642,6 @@ fn trim_last_paragraph(content: &mut [Node]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::sync::mpsc;
-    use std::time::Duration;
 
     fn depth(node: &Node) -> usize {
         1 + node.content.iter().map(depth).max().unwrap_or(0)
@@ -1818,15 +1816,7 @@ mod tests {
             .repeat(50),
         ];
         for input in inputs {
-            let (sender, receiver) = mpsc::channel();
-            let text = input.clone();
-            std::thread::spawn(move || {
-                let _ = sender.send(parse(&text));
-            });
-            // The clock is an input elsewhere: a timeout on the answer measures here.
-            let doc = receiver.recv_timeout(Duration::from_secs(2));
-            assert!(doc.is_ok(), "too slow for {input:.20}");
-            assert!(doc.is_ok_and(|doc| !doc.content.is_empty()));
+            crate::ahead::assert_quick(input, |text| assert!(!parse(text).content.is_empty()));
         }
     }
 
