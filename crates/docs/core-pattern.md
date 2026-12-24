@@ -1262,6 +1262,10 @@ start. After each sync the housekeeping (`sharing::Event::Refresh`) runs the ker
 
 ### Sharing flows
 
+Native apps only (the `screens` feature, ty2c0hDj): the web shares through the kernel
+(`sharing.svelte.ts`), so its build of the core has neither the events nor the flows. Rust that
+names them there doesn't compile; as JSON such an event is refused as `decode`.
+
 `features/sharing/` (m6z6i52m) runs the sharing flows on the kernel's `nesting.rs`,
 `account.rs` and `sharing.rs`, which do the work: inviting a person by account (`Invite`: sync,
 find the user, refuse a member, check the key, trust on first use, `inviteToList`) or by email

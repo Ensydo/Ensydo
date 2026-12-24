@@ -34,8 +34,9 @@ url = { workspace = true, optional = true }
 [features]
 # The screens' view models (src/screens/): the native binding's. Off for the web's build, which
 # works its screens out in TS (and would carry the view builder and quick add's parser for nothing).
-# So are the account flows only the native apps run through the core (the web has its own in TS):
-# passkeys, two-step sign-in's settings, the devices signed in, reminder emails, the instance.
+# So are the flows only the native apps run through the core (the web has its own in TS, over the
+# kernel): sharing, passkeys, two-step sign-in's settings, the devices signed in, reminder emails,
+# the instance. CI lints and tests the crate with and without it (ci.yml `rust-lint`, `rust-test`).
 screens = ["dep:jiff", "dep:unicode-normalization", "dep:url"]
 # Bundles the IANA time zone database, so a native host's dates don't depend on its own zone
 # data (the native binding turns it on; the web asks its host's Intl).
