@@ -3231,6 +3231,43 @@ fn files_moved(w: &World) -> (u32, u32) {
     }
 }
 
+/// A moved file whose task is here but not opened yet (its list's key hasn't come) isn't taken for
+/// one no task has, or its only copy would go: it's `left`, and the other files still go up.
+// @feature:sync.start
+#[cfg(feature = "screens")]
+#[test]
+fn a_moved_file_whose_task_is_not_opened_yet_is_left() {
+    const OTHER: &str = "00000000-0000-4000-8000-0000000000fd";
+    let (mut w, ids) = moved_in(&[b"one", b"two"]);
+    // The second file's task is another one, not opened yet.
+    let mut other = w.records[TASK].clone();
+    other.id = OTHER.into();
+    other.payload = None;
+    other.dirty = false;
+    let task = w.records.get_mut(TASK).unwrap().payload.as_mut().unwrap();
+    task["fields"]["attachments"]
+        .as_object_mut()
+        .unwrap()
+        .remove(&ids[1])
+        .unwrap();
+    w.records.insert(OTHER.into(), other);
+    move_files(&mut w, &ids);
+    w.expect_missing(&[&ids[0]]);
+    w.upload(200, b"");
+    w.expect_missing(&[]);
+    assert!(w.open.is_empty(), "{:?}", w.open);
+    assert_eq!(files_moved(&w), (1, 1));
+    // Opened, and it has none of them: nothing is left.
+    let opened = w.records[TASK].payload.clone();
+    let other = w.records.get_mut(OTHER).unwrap();
+    other.payload = opened;
+    other.payload.as_mut().unwrap()["fields"]["attachments"] = json!({});
+    move_files(&mut w, &ids);
+    w.expect_missing(&[]);
+    w.expect_missing(&[]);
+    assert_eq!(files_moved(&w), (0, 0));
+}
+
 /// Start syncing with attachments (a1jkqT0O): each stored copy goes up as it is, and it's over
 /// only when the server says it has them all. The copies stay for the shell to remove.
 // @feature:sync.start
