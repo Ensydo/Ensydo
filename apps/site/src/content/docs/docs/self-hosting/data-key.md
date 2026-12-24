@@ -63,7 +63,8 @@ docker compose -f compose.example.yaml run --rm app /ensydo-server change-data-k
 old key is still needed. It changes nothing.
 
 **Don't leave a server with the old key running next to the new one.** The database refuses what it
-writes, so it can't do harm, but everyone on it gets errors, and reminder emails due then are lost.
+writes and it leaves reminders to the new one, so it can't do harm, but everyone on it gets errors
+until it stops.
 
 ## What people notice
 

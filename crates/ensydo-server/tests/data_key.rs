@@ -11,7 +11,8 @@
 )]
 
 use std::collections::BTreeSet;
-use std::time::Duration;
+use std::sync::Arc;
+use std::time::{Duration, SystemTime};
 
 use deadpool_postgres::Pool;
 use ensydo_server::admin_cli::{CliIo, run_cli};
@@ -24,6 +25,8 @@ use ensydo_server::data_key_check::{
 };
 use ensydo_server::db;
 use ensydo_server::login_devices::{is_login_device, new_login_device};
+use ensydo_server::push::reminders::{TICK, send_due_reminders};
+use ensydo_server::push::{BoxFuture, PushError, PushSend, Sent, Subscription};
 use ensydo_server::trial::{
     NoTrial, TrialFrom, legacy_trial_email_hash, start_trial, trial_email_hash,
 };
@@ -120,6 +123,12 @@ async fn release_before_starts(pool: &Pool, key: &DataKey) -> bool {
         .await
         .unwrap();
     row.get::<_, Vec<u8>>(0) == check
+}
+
+/// Now, by the wall clock, and a little: what the database just wrote as past is due.
+#[expect(clippy::disallowed_methods, reason = "tests claim what is due now")]
+fn later() -> SystemTime {
+    SystemTime::now() + Duration::from_secs(5)
 }
 
 static SCREENSHOT: [u8; 100_000] = [42; 100_000];
@@ -455,6 +464,95 @@ with_db!(
             trial(&pool, &third, "oldest+x@example.test").await,
             Some(NoTrial::Used)
         );
+    }
+);
+
+/// A push service nobody is subscribed to.
+struct NoPush;
+impl PushSend for NoPush {
+    fn send<'a>(
+        &'a self,
+        _: &'a Subscription,
+        _: &'a str,
+    ) -> BoxFuture<'a, Result<Sent, PushError>> {
+        Box::pin(async { Ok(Sent::Ok) })
+    }
+}
+
+with_db!(
+    a_server_on_the_old_key_leaves_the_reminders_to_the_new_one,
+    async |pool: Pool, url: String| {
+        let first = settle(&pool, 1, None, May::Change).await.unwrap().key;
+        let Filled { user, .. } = fill(&pool, &first).await;
+        let db = pool.get().await.unwrap();
+        db.execute("delete from reminders", &[]).await.unwrap();
+        let due = async |token: &str| {
+            db.execute(
+                "insert into reminders (user_id, token, fire_at)
+                 values ($1, $2, now() - interval '1 minute')",
+                &[&user, &token],
+            )
+            .await
+            .unwrap();
+        };
+        let tick = |id: u8| {
+            let pool = pool.clone();
+            async move {
+                send_due_reminders(&pool, id, Arc::new(NoPush), later(), None, TICK)
+                    .await
+                    .unwrap()
+            }
+        };
+        due("before").await;
+        assert_eq!(tick(first.id()).await, 1);
+
+        // Due while the change runs, which is held here at its first table's lock.
+        due("during").await;
+        let (mut holder, conn) = tokio_postgres::connect(&url, tokio_postgres::NoTls)
+            .await
+            .unwrap();
+        tokio::spawn(conn);
+        let held = holder.transaction().await.unwrap();
+        held.batch_execute("lock table users in share mode")
+            .await
+            .unwrap();
+        let waiting = async |table: &str| {
+            for tries in 0.. {
+                assert!(tries < 400, "nothing waits for {table}");
+                let n: i64 = db
+                    .query_one(
+                        "select count(*) from pg_locks
+                         where not granted and relation = $1::text::regclass",
+                        &[&table],
+                    )
+                    .await
+                    .unwrap()
+                    .get(0);
+                if n > 0 {
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        };
+        let change = tokio::spawn({
+            let pool = pool.clone();
+            async move { changed(&pool, 2, 1).await }
+        });
+        waiting("users").await;
+        let old = tokio::spawn(tick(first.id()));
+        waiting("data_key_check").await;
+        held.rollback().await.unwrap();
+        let second = change.await.unwrap();
+        assert_eq!(old.await.unwrap(), 0);
+
+        due("after").await;
+        assert_eq!(tick(first.id()).await, 0);
+        assert_eq!(tick(second.id()).await, 2);
+        // And the way back.
+        due("back").await;
+        let back = changed(&pool, 1, 2).await;
+        assert_eq!(tick(second.id()).await, 0);
+        assert_eq!(tick(back.id()).await, 1);
     }
 );
 

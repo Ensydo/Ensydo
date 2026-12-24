@@ -122,10 +122,10 @@ async fn push_one(
 /// The claim: push.ts `sendDueReminders`' `update reminders set sent_at`, all that are due in
 /// batches of [`CLAIM_BATCH`]. When a later batch fails, those claimed so far are returned to be
 /// sent (marked sent, nothing would claim them again); the rest wait for the next tick.
-async fn claim(pool: &Pool, now: SystemTime) -> Result<Vec<DueReminder>, ApiError> {
+async fn claim(pool: &Pool, key_id: u8, now: SystemTime) -> Result<Vec<DueReminder>, ApiError> {
     let mut due = Vec::new();
     loop {
-        match claim_batch(pool, now, &mut due).await {
+        match claim_batch(pool, key_id, now, &mut due).await {
             Ok(n) if n < CLAIM_BATCH => return Ok(due),
             Ok(_) => {}
             Err(err) if due.is_empty() => return Err(err),
@@ -137,9 +137,12 @@ async fn claim(pool: &Pool, now: SystemTime) -> Result<Vec<DueReminder>, ApiErro
     }
 }
 
-/// One batch of [`claim`], added to `due`. How many.
+/// One batch of [`claim`], added to `due`. How many: none once the data key was changed for
+/// another one, as the emails' addresses don't open any more. The server with the new key claims
+/// them then. While the key is being changed this waits (the change locks `data_key_check` first).
 async fn claim_batch(
     pool: &Pool,
+    key_id: u8,
     now: SystemTime,
     due: &mut Vec<DueReminder>,
 ) -> Result<i64, ApiError> {
@@ -150,12 +153,14 @@ async fn claim_batch(
              where (user_id, token, fire_at) in (
                select user_id, token, fire_at from reminders
                where sent_at is null and fire_at <= $1
+                 and not exists (
+                   select 1 from data_key_check where key_id = $3 and retired_check is not null)
                order by fire_at limit $2 for update skip locked)
              returning user_id, token, fire_at,
                to_char(fire_at at time zone 'UTC', 'YYYY-MM-DD\"T\"HH24:MI:SS.MS\"Z\"')
                  as fire_at_iso,
                floor(extract(epoch from fire_at) * 1000)::bigint as fire_at_ms",
-            &[&now, &CLAIM_BATCH],
+            &[&now, &CLAIM_BATCH, &i16::from(key_id)],
         )
         .await?;
     for row in &rows {
@@ -176,18 +181,19 @@ async fn claim_batch(
 /// [`CLAIM_BATCH`], so a burst goes out in one tick. Pushes go out [`SEND_CONCURRENCY`] at a
 /// time ([`USER_CONCURRENCY`] per person, for at most [`USER_BUDGET`] of sending), each limited to
 /// `timeout`, alongside the emails, so one slow push service or SMTP server doesn't hold up the
-/// others. Returns how many reminders were claimed.
+/// others. `key_id` is the data key's this server runs with. Returns how many reminders were claimed.
 ///
 /// # Errors
 /// The database fails while claiming or reading the subscriptions.
 pub async fn send_due_reminders(
     pool: &Pool,
+    key_id: u8,
     send: Arc<dyn PushSend>,
     now: SystemTime,
     email: Option<Arc<dyn ReminderMail>>,
     timeout: Duration,
 ) -> Result<usize, ApiError> {
-    let due = claim(pool, now).await?;
+    let due = claim(pool, key_id, now).await?;
     let fresh: Vec<DueReminder> = due
         .iter()
         .filter(|r| {
@@ -322,6 +328,7 @@ impl Scheduler {
     #[must_use]
     pub fn start(
         pool: Pool,
+        key_id: u8,
         send: Arc<dyn PushSend>,
         interval: Duration,
         email: Option<Arc<dyn ReminderMail>>,
@@ -341,6 +348,7 @@ impl Scheduler {
                     _ = ticker.tick() => {
                         if let Err(err) = send_due_reminders(
                             &pool,
+                            key_id,
                             Arc::clone(&send),
                             wall_now(),
                             email.clone(),
@@ -383,6 +391,7 @@ pub fn start_for(state: &crate::http::AppRef) -> Scheduler {
     });
     Scheduler::start(
         state.pool.clone(),
+        state.data_key.id(),
         Arc::clone(&state.push.web),
         TICK,
         email,

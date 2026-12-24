@@ -316,7 +316,7 @@ fn now() -> SystemTime {
 }
 
 async fn tick(w: &World, push: &Arc<FakePush>, mail: Option<Arc<dyn ReminderMail>>) -> usize {
-    send_due_reminders(&w.pool, push.clone(), now(), mail, LONG)
+    send_due_reminders(&w.pool, 1, push.clone(), now(), mail, LONG)
         .await
         .unwrap()
 }
@@ -456,9 +456,16 @@ with_db!(
         let run = tokio::spawn({
             let (pool, push) = (w.pool.clone(), push.clone());
             async move {
-                send_due_reminders(&pool, push, now(), Some(mail), Duration::from_millis(100))
-                    .await
-                    .unwrap()
+                send_due_reminders(
+                    &pool,
+                    1,
+                    push,
+                    now(),
+                    Some(mail),
+                    Duration::from_millis(100),
+                )
+                .await
+                .unwrap()
             }
         });
         // Out while the email still hangs and the other push service never answers.
@@ -702,6 +709,7 @@ with_db!(
         let push = Arc::new(FakePush::default());
         let scheduler = Scheduler::start(
             w.pool.clone(),
+            1,
             push.clone(),
             Duration::from_millis(50),
             None,
@@ -728,6 +736,7 @@ with_db!(
         let started = push.started.clone();
         let scheduler = Scheduler::start(
             w.pool.clone(),
+            1,
             push.clone(),
             Duration::from_millis(10),
             None,
@@ -767,6 +776,7 @@ with_db!(
         let started = push.started.clone();
         let scheduler = Scheduler::start(
             w.pool.clone(),
+            1,
             push.clone(),
             Duration::from_millis(10),
             None,
@@ -806,6 +816,7 @@ with_db!(
         let started = push.started.clone();
         let scheduler = Scheduler::start(
             w.pool.clone(),
+            1,
             push.clone(),
             Duration::from_millis(10),
             None,
@@ -839,7 +850,7 @@ with_db!(
         push.hang.lock().unwrap().insert(stuck);
         let run = tokio::spawn({
             let (pool, push) = (w.pool.clone(), push.clone());
-            async move { send_due_reminders(&pool, push, now(), None, Duration::from_secs(1)).await }
+            async move { send_due_reminders(&pool, 1, push, now(), None, Duration::from_secs(1)).await }
         });
         // With every slot taken by a's (500 sends, 32 at a time, 1 s each), b's would wait 15 s.
         let sent = tokio::time::timeout(Duration::from_secs(5), async {
