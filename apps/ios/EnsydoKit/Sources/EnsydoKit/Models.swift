@@ -258,8 +258,24 @@ public struct TaskCard: Hashable, Sendable, Decodable, Identifiable {
       public let hours: Int
       public let minutes: Int
     }
+    /// A length offered with one tap.
+    public struct Choice: Hashable, Sendable, Decodable {
+      public let minutes: Int
+      public let word: Word
+      public let on: Bool
+    }
+    /// Hours and minutes with a time, days without one.
+    public let choices: [Choice]
     /// Nil: no length.
     public let picked: Word?
+    /// The picked one isn't among the choices.
+    public let other: Bool
+    /// The start it counts from; nil: there's none to give a length.
+    public let from: DateFact?
+    /// When a timed start with a length ends, `17:30`.
+    public let ends: String?
+    /// The last day of a task over several.
+    public let lastDay: DateFact?
   }
   /// A reminder that's set.
   public struct Reminder: Hashable, Sendable, Decodable {
@@ -353,6 +369,41 @@ public struct ReminderWord: Hashable, Sendable, Decodable {
   public let amount: Int
   public let unit: Unit
   public let time: String?
+}
+
+/// Where the wheels of a reminder of one's own stand: `amount` of `unit` before a time, or the day
+/// before an all-day date and the time on it.
+public struct ReminderWheel: Hashable, Sendable {
+  public var day = 0
+  public var hour = 9
+  public var minute = 0
+  public var amount = 15
+  /// In minutes, one of the answer's `units`.
+  public var unit = 1
+
+  public init() {}
+
+  var json: JSON {
+    [
+      "day": .int(Int64(day)), "hour": .int(Int64(hour)), "minute": .int(Int64(minute)),
+      "amount": .int(Int64(amount)), "unit": .int(Int64(unit)),
+    ]
+  }
+}
+
+/// What the wheels come to (the core's `reminder_other`).
+public struct OtherReminder: Hashable, Sendable, Decodable {
+  /// Amount and unit; else a day and a time on it.
+  public let timed: Bool
+  public let days: [Int]
+  public let units: [Int]
+  /// How far the amount goes for the wheel's unit, and the amount within it.
+  public let most: Int
+  public let amount: Int
+  public let minutes: Int
+  public let fires: DateFact?
+  /// It isn't set already, nor one too many.
+  public let canAdd: Bool
 }
 
 /// What a date typed in words reads as.

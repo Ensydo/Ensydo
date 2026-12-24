@@ -134,6 +134,10 @@ public enum WhenEdit: Hashable, Sendable {
   case deadline(String?)
   /// `18:00`; nil: all day.
   case time(String?, ofDeadline: Bool)
+  /// How many minutes it takes; nil: no length.
+  case length(Int?)
+  /// A length in words, `1h 15m`: nothing while it reads as none.
+  case lengthTyped(String)
   /// All day, and no length.
   case clearTime
   case someday
@@ -156,6 +160,9 @@ public enum WhenEdit: Hashable, Sendable {
     case .deadline(let date): ["edit": "deadline", "date": JSON(date)]
     case .time(let time, let ofDeadline):
       ["edit": "time", "which": Self.which(ofDeadline), "time": JSON(time)]
+    case .length(let minutes):
+      ["edit": "length", "minutes": minutes.map { .int(Int64($0)) } ?? .null]
+    case .lengthTyped(let text): ["edit": "lengthTyped", "text": .string(text)]
     case .clearTime: ["edit": "clearTime"]
     case .someday: ["edit": "someday"]
     case .clear: ["edit": "clear"]
@@ -1151,6 +1158,22 @@ public final class Session {
     return await Task.detached(priority: .userInitiated) {
       driver.whenText(input).flatMap {
         try? JSONDecoder().decode(WhenReading.self, from: Data($0.utf8))
+      }
+    }.value
+  }
+
+  /// What a reminder of one's own before `due` comes to, with those `set` already.
+  public func reminder(
+    _ wheel: ReminderWheel, before due: DateFact, set: [Double]
+  ) async -> OtherReminder? {
+    guard let driver else { return nil }
+    let input: JSON = [
+      "date": .string(due.date), "time": JSON(due.time), "wheel": wheel.json,
+      "set": .array(set.map { .int(Int64($0)) }), "now": now,
+    ]
+    return await Task.detached(priority: .userInitiated) {
+      driver.reminderOther(input).flatMap {
+        try? JSONDecoder().decode(OtherReminder.self, from: Data($0.utf8))
       }
     }.value
   }

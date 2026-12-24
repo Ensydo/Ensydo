@@ -76,7 +76,8 @@ struct WhenSheet: View {
     switch page {
     case .main: EmptyView()
     case .time:
-      TimePage(time: dates.picker.start?.time, deadline: false, edit: edit)
+      TimePage(
+        time: dates.picker.start?.time, length: dates.picker.length, deadline: false, edit: edit)
     case .deadlineTime:
       TimePage(time: deadline?.time, deadline: true, edit: edit)
     case .deadline: DeadlinePage(dates: dates, edit: edit) { path.append($0) }
@@ -291,6 +292,7 @@ private struct DeadlinePage: View {
 /// All day, or at a time.
 private struct TimePage: View {
   let time: String?
+  let length: TaskCard.Length?
   let deadline: Bool
   let edit: (WhenEdit) -> Void
   /// Where the wheels start: the time set last.
@@ -298,8 +300,12 @@ private struct TimePage: View {
 
   private static let suggested = ["09:00", "12:00", "15:00", "18:00"]
 
-  init(time: String?, deadline: Bool, edit: @escaping (WhenEdit) -> Void) {
+  init(
+    time: String?, length: TaskCard.Length? = nil, deadline: Bool,
+    edit: @escaping (WhenEdit) -> Void
+  ) {
     self.time = time
+    self.length = length
     self.deadline = deadline
     self.edit = edit
     _last = AppStorage(wrappedValue: "09:00", deadline ? "lastTime:deadline" : "lastTime:start")
@@ -334,8 +340,85 @@ private struct TimePage: View {
         .datePickerStyle(.wheel)
         .labelsHidden()
       }
+      if let length, let from = length.from { LengthPart(length: length, from: from, edit: edit) }
     }
     .padding(.top, 8)
+  }
+}
+
+/// How long it takes: none, the usual lengths, one typed in words, and what it comes to.
+private struct LengthPart: View {
+  let length: TaskCard.Length
+  let from: DateFact
+  let edit: (WhenEdit) -> Void
+  @State private var typing = false
+  @State private var text = ""
+  @FocusState private var focused: Bool
+
+  private var span: String {
+    if let time = from.time {
+      return [time, length.ends].compactMap { $0 }.map(Words.time).joined(separator: " – ")
+    }
+    return [from, length.lastDay].compactMap { $0 }.map(Words.longDate).joined(separator: " – ")
+  }
+
+  /// Once only: the field's end and the page's can both come.
+  private func send() {
+    guard typing else { return }
+    typing = false
+    if !text.trimmingCharacters(in: .whitespaces).isEmpty { edit(.lengthTyped(text)) }
+    text = ""
+  }
+
+  private func pick(_ minutes: Int?) {
+    // A length tapped takes the place of one half typed.
+    (typing, text) = (false, "")
+    edit(.length(minutes))
+  }
+
+  var body: some View {
+    let columns = Array(
+      repeating: GridItem(.flexible(), spacing: 8), count: from.time == nil ? 3 : 4)
+    VStack(alignment: .leading, spacing: 8) {
+      Text("Duration").type(Typography.meta).foregroundStyle(Tone.mutedForeground)
+        .accessibilityAddTraits(.isHeader)
+      LazyVGrid(columns: columns, spacing: 8) {
+        Choice(text: String(localized: "None"), on: length.picked == nil, wide: true) { pick(nil) }
+          .accessibilityIdentifier("duration none")
+        ForEach(length.choices, id: \.minutes) { choice in
+          Choice(text: Words.length(choice.word), on: choice.on, wide: true) {
+            pick(choice.minutes)
+          }
+          .accessibilityIdentifier("duration \(choice.minutes)")
+        }
+        if typing {
+          TextField("Custom", text: $text, prompt: .quiet("Custom"))
+            .type(Typography.body)
+            .multilineTextAlignment(.center)
+            .autocorrectionDisabled()
+            .submitLabel(.done)
+            .focused($focused)
+            .onAppear { focused = true }
+            .onSubmit(send)
+            .onChange(of: focused) { if !focused { send() } }
+            .onDisappear(perform: send)
+            .padding(.horizontal, 6)
+            .frame(minHeight: 40)
+            .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.control, style: .continuous))
+            .accessibilityIdentifier("duration typed")
+        } else {
+          Choice(
+            text: length.other
+              ? length.picked.map(Words.length) ?? "" : String(localized: "Custom"),
+            on: length.other, wide: true
+          ) { typing = true }
+          .accessibilityIdentifier("duration custom")
+        }
+      }
+      Text(span).type(Typography.section).foregroundStyle(Tone.foreground)
+        .accessibilityIdentifier("duration span")
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
   }
 }
 
@@ -542,9 +625,130 @@ private struct ReminderPage: View {
           }
         }
       }
+      if let due = choices.due { OtherPart(due: due, set: set, deadline: deadline, edit: edit) }
     }
     .padding(.top, 8)
     .animation(.snappy, value: set)
+  }
+}
+
+/// A reminder of one's own on wheels: how long before a time, or which day before an all-day date
+/// and when on it. The core says what that comes to.
+private struct OtherPart: View {
+  let due: DateFact
+  let set: [TaskCard.Reminder]
+  let deadline: Bool
+  let edit: (WhenEdit) -> Void
+  @Environment(Session.self) private var session
+  @State private var open = false
+  @State private var wheel = ReminderWheel()
+  /// The answer with what it's for: Add waits for the one for where the wheels stand.
+  @State private var answer: (asked: Ask, other: OtherReminder)?
+
+  private struct Ask: Hashable {
+    let due: DateFact
+    let wheel: ReminderWheel
+    let set: [Double]
+  }
+  private var ask: Ask { Ask(due: due, wheel: wheel, set: set.map(\.minutes)) }
+
+  var body: some View {
+    VStack(alignment: .leading, spacing: 10) {
+      Button {
+        withAnimation(.snappy) { open.toggle() }
+      } label: {
+        HStack(spacing: 6) {
+          Glyph(.add, 16)
+          Text("Add custom…").type(Typography.bodyMedium)
+        }
+        .foregroundStyle(Tone.primaryText)
+        .frame(minHeight: 44)
+        .contentShape(.rect)
+      }
+      .buttonStyle(.plain)
+      .accessibilityIdentifier("reminder custom")
+      if open, let now = answer?.other {
+        if now.timed { before(now) } else { onDay(now) }
+        adding(now)
+      }
+    }
+    .task(id: ask) {
+      let asked = ask
+      guard let other = await session.reminder(asked.wheel, before: due, set: asked.set),
+        !Task.isCancelled
+      else { return }
+      answer = (asked, other)
+      // Fewer of a longer unit: 48 hours at most, of 60 minutes.
+      if other.amount != asked.wheel.amount { wheel.amount = other.amount }
+    }
+  }
+
+  private func before(_ now: OtherReminder) -> some View {
+    HStack(spacing: 0) {
+      Picker("How long before", selection: $wheel.amount) {
+        ForEach(1...max(now.most, 1), id: \.self) { Text(verbatim: "\($0)").tag($0) }
+      }
+      .accessibilityIdentifier("reminder amount")
+      Picker("Unit", selection: $wheel.unit) {
+        ForEach(now.units, id: \.self) { Text(Words.reminderUnit($0)).tag($0) }
+      }
+      .accessibilityIdentifier("reminder unit")
+      Text("before").type(Typography.body).foregroundStyle(Tone.mutedForeground)
+        .padding(.leading, 8)
+    }
+    .pickerStyle(.wheel)
+    .frame(height: 150)
+  }
+
+  private func onDay(_ now: OtherReminder) -> some View {
+    HStack(spacing: 0) {
+      Picker("Day", selection: $wheel.day) {
+        ForEach(now.days, id: \.self) { Text(Words.reminderDay($0)).tag($0) }
+      }
+      .pickerStyle(.wheel)
+      .accessibilityIdentifier("reminder day")
+      DatePicker(
+        "Time",
+        selection: Binding {
+          Calendar.current.date(
+            bySettingHour: wheel.hour, minute: wheel.minute, second: 0, of: .now) ?? .now
+        } set: {
+          let at = Calendar.current.dateComponents([.hour, .minute], from: $0)
+          (wheel.hour, wheel.minute) = (at.hour ?? 9, at.minute ?? 0)
+        }, displayedComponents: .hourAndMinute
+      )
+      .datePickerStyle(.wheel)
+      .labelsHidden()
+    }
+    .frame(height: 150)
+    .clipped()
+  }
+
+  private func adding(_ now: OtherReminder) -> some View {
+    HStack(spacing: 12) {
+      if let fires = now.fires {
+        Text([Words.longDate(fires), fires.time.map(Words.time)].compactMap { $0 }
+          .joined(separator: ", "))
+          .type(Typography.section)
+          .foregroundStyle(deadline ? Tone.destructive : Tone.foreground)
+          .accessibilityIdentifier("reminder fires")
+      }
+      Spacer(minLength: 0)
+      Button {
+        edit(.reminder(minutes: Double(now.minutes), on: true, ofDeadline: deadline))
+        withAnimation(.snappy) { open = false }
+      } label: {
+        Text("Add").type(Typography.bodyMedium)
+          .foregroundStyle(deadline ? Tone.onDestructive : Tone.stateForeground)
+          .padding(.horizontal, 28).frame(minHeight: 44)
+          .background(
+            deadline ? Tone.destructive : Tone.state,
+            in: .rect(cornerRadius: Corner.control, style: .continuous))
+      }
+      .buttonStyle(.plain)
+      .disabled(!now.canAdd || answer?.asked != ask)
+      .accessibilityIdentifier("reminder add")
+    }
   }
 }
 

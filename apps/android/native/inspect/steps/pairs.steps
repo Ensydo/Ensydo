@@ -60,6 +60,11 @@ wait 900
 tap tile-reminder
 wait 1200
 shot when-reminders
+tap page-back
+wait 900
+tap tile-time
+wait 1200
+shot when-time
 app stop
 app start
 wait 6000

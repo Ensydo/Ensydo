@@ -87,7 +87,8 @@ routine-new testNewRoutine
 list-new testNewList
 dragging testDragging
 selecting testSelecting
-history testHistory"
+history testHistory
+length testLengthAndOwnReminder"
 
 recorder=
 stop_recording() {

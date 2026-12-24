@@ -992,6 +992,29 @@ struct SessionTests {
     }
     #expect(reminded.reminders.first?.fires?.time == "17:45")
 
+    // A reminder of one's own: two hours before, and not the quarter that's set.
+    let due = try #require(offered.due)
+    var wheel = ReminderWheel()
+    let taken = try #require(await s.reminder(wheel, before: due, set: [-15]))
+    #expect(taken.timed && !taken.canAdd)
+    (wheel.amount, wheel.unit) = (2, 60)
+    let own = try #require(await s.reminder(wheel, before: due, set: [-15]))
+    #expect(own.minutes == -120 && own.canAdd)
+    #expect(own.fires?.time == "16:00")
+    (wheel.amount, wheel.unit) = (60, 60)
+    #expect(await s.reminder(wheel, before: due, set: [])?.amount == 48)
+
+    // How long it takes: one offered, one in words, none.
+    #expect(weekly.picker.length.choices.map(\.minutes).contains(60))
+    s.when(id, .length(60))
+    let hour = try await screen(s, .task(id), as: TaskCard.self) { $0.picker.length.picked != nil }
+    #expect(hour.picker.length.ends == "19:00" && !hour.picker.length.other)
+    s.when(id, .lengthTyped("1h 15m"))
+    let own75 = try await screen(s, .task(id), as: TaskCard.self) { $0.picker.length.other }
+    #expect(own75.picker.length.ends == "19:15")
+    s.when(id, .length(nil))
+    _ = try await screen(s, .task(id), as: TaskCard.self) { $0.picker.length.picked == nil }
+
     s.when(id, .repeat(.unit(nil)))
     let once = try await screen(s, .task(id), as: TaskCard.self) { $0.picker.repeat == nil }
     #expect(once.picker.start?.time == "18:00")
