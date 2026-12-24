@@ -46,6 +46,8 @@ public protocol Viewed: Decodable, Sendable {
 public final class Listing<Model: Viewed> {
   public private(set) var shown: Shown<Model> = .loading
   public private(set) var look: ListLook
+  /// The parts folded on this device, by their keys.
+  public private(set) var folded: Set<String>
   /// A list, which without a choice of its own is shown as this device's defaults say.
   public let isList: Bool
   @ObservationIgnored private let name: String
@@ -59,12 +61,13 @@ public final class Listing<Model: Viewed> {
     _ name: String, isList: Bool, _ hub: ScreenHub, _ kept: UserDefaults,
     key: @escaping (ListLook) -> ScreenKey
   ) {
-    self.name = "look \(name)"
+    self.name = name
     self.isList = isList
     self.key = key
     self.hub = hub
     self.kept = kept
     look = Self.read(kept, "look \(name)") ?? ListLook()
+    folded = Self.read(kept, "folded \(name)") ?? []
     if isList { look.defaultView = Self.read(kept, Self.defaultView) }
   }
 
@@ -100,6 +103,11 @@ public final class Listing<Model: Viewed> {
     change { $0.view = .object(view) }
   }
 
+  public func fold(_ part: String) {
+    folded.formSymmetricDifference([part])
+    Self.write(kept, "folded \(name)", folded)
+  }
+
   /// As this device's defaults have it.
   public func reset() {
     let back = shown.model?.options.reset
@@ -117,7 +125,7 @@ public final class Listing<Model: Viewed> {
     edit(&look)
     var own = look
     own.defaultView = nil
-    Self.write(kept, name, own)
+    Self.write(kept, "look \(name)", own)
   }
 
   private static func read<T: Decodable>(_ kept: UserDefaults, _ key: String) -> T? {
