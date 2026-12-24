@@ -294,6 +294,46 @@ nonisolated final class TourTests: XCTestCase {
     look(1)
   }
 
+  // @feature:tasks.duration
+  // @feature:reminders.set
+  @MainActor func testLengthAndOwnReminder() {
+    let app = launch(
+      "-demo", "YES", "-card", "Order internet for the new flat", "-when", "main")
+    see(app.buttons["pick tomorrow"], "the When sheet")
+    app.buttons["pick tomorrow"].tap()
+
+    // At nine, for an hour and a quarter, typed.
+    app.buttons["tile time"].tap()
+    let timed = app.segmentedControls.buttons["Time"]
+    see(timed, "the time page")
+    timed.tap()
+    see(app.buttons["duration 60"], "the lengths")
+    app.buttons["duration 60"].tap()
+    look(1)
+    app.buttons["duration custom"].tap()
+    let typed = app.textFields["duration typed"]
+    see(typed, "the length's field")
+    typed.typeText("1h 15m\n")
+    XCTAssert(
+      app.buttons["duration custom"].waitForExistence(timeout: 15)
+        && app.buttons["duration custom"].isSelected, "the typed length isn't picked")
+    look(1.2)
+    app.buttons["page-done"].tap()
+
+    // A reminder at a time of one's own: two hours before.
+    app.buttons["tile reminder"].tap()
+    see(app.buttons["reminder custom"], "the reminders")
+    app.buttons["reminder custom"].tap()
+    let wheels = app.pickerWheels
+    see(wheels.element(boundBy: 1), "the wheels")
+    wheels.element(boundBy: 1).adjust(toPickerWheelValue: "hours")
+    wheels.element(boundBy: 0).adjust(toPickerWheelValue: "2")
+    look(1)
+    app.buttons["reminder add"].tap()
+    see(app.staticTexts["2 hours before"], "the reminder")
+    look(1.5)
+  }
+
   // @feature:tasks.selection
   @MainActor func testSelecting() {
     let app = launch("-demo", "YES", "-list", "Groceries")
