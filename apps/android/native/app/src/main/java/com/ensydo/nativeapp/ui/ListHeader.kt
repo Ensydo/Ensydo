@@ -1,5 +1,7 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,6 +27,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.luminance
@@ -46,25 +49,34 @@ import com.ensydo.nativeapp.ui.tokens.TextSizes
 /*
  * The header that scrolls away (P8CiNqqg, DevSwitches.ListHeader): large, rounded and flat, in the
  * page's colour, with Material's own tonal buttons; no pill takes its place. Its looks are the
- * switch's options.
+ * switch's options. D to F are one header, the owner's, that differs in what it does on scroll: ui/SunkHeader.kt.
  */
 
 /** The page's header look on this device: an option of the switch, null: the title that moves into the pill. */
 @Composable
 fun headerLook(): String? = devPick(DevSwitches.ListHeader)
 
-/** From the screen's top to where a page's content is clear of what floats over it: the grown pill, or only the status bar. */
+/** From the screen's top to where a page's content is clear of what floats over it: the grown pill, a header that stays, or only the status bar. */
 @Composable
 fun pageLine(): Dp {
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    return if (headerLook() != null) status + 8.dp else status + 6.dp + PILL_GROWN
+    val look = headerLook()
+    return when {
+        look == SUNK_STAYS -> stayingHeight()
+        pills(look) -> status + 6.dp + PILL_GROWN
+        else -> status + 8.dp
+    }
 }
 
-/** As [pageLine], with the pill's title row only. */
+/** As [pageLine], with the pill's title row only; [look]: the page's header (null for one that always has the pill). */
 @Composable
-fun pageInset(): Dp {
+fun pageInset(look: String? = headerLook()): Dp {
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    return if (headerLook() != null) status else status + 58.dp
+    return when {
+        look == SUNK_STAYS -> stayingHeight()
+        pills(look) -> status + 58.dp
+        else -> status
+    }
 }
 
 /** A header's colours: its surface, its text, its icon's tile ([mark] on it) and its buttons. */
@@ -72,7 +84,7 @@ fun pageInset(): Dp {
 internal class HeaderTones(val surface: Color, val ink: Color, val quiet: Color, val tile: Color, val mark: Color, val button: Color)
 
 /** The readable one of the theme's two inks on [tone]: the light one while it holds against a bright colour, else the dark. */
-private fun inkOn(tone: Color, c: EnsydoColors): Color {
+internal fun inkOn(tone: Color, c: EnsydoColors): Color {
     val light = if (c.dark) c.foreground else c.background
     val dark = if (c.dark) c.background else c.foreground
     val ratio = (light.luminance() + 0.05f) / (tone.luminance() + 0.05f)
@@ -159,7 +171,7 @@ internal fun FlatHeader(look: String, head: PageHead, onView: (() -> Unit)?, vie
 }
 
 @Composable
-private fun Mark(head: PageHead, t: HeaderTones, size: Dp, corner: Dp) {
+internal fun Mark(head: PageHead, t: HeaderTones, size: Dp, corner: Dp) {
     Box(Modifier.size(size).background(t.tile, RoundedCornerShape(corner)), contentAlignment = Alignment.Center) {
         GlyphMark(head.emoji?.let { ListGlyph.Emoji(it) } ?: ListGlyph.Lucide(head.icon), t.mark, size / 2)
     }
@@ -174,11 +186,11 @@ private fun Title(head: PageHead, t: HeaderTones, modifier: Modifier, align: Tex
     }
 }
 
-private val TITLE = Type.title.copy(fontSize = TextSizes.text3xl, lineHeight = LineHeights.text3xl)
+internal val TITLE = Type.title.copy(fontSize = TextSizes.text3xl, lineHeight = LineHeights.text3xl)
 
 /** Search (when every page has it, [LocalPageSearch]), View (when the page has it) and ⋮, as Material's tonal buttons: circles, or [joined] into one group. */
 @Composable
-private fun Buttons(t: HeaderTones, onView: (() -> Unit)?, viewMenu: (@Composable () -> Unit)?, onMore: () -> Unit, joined: Boolean = false) {
+internal fun Buttons(t: HeaderTones, onView: (() -> Unit)?, viewMenu: (@Composable () -> Unit)?, onMore: () -> Unit, joined: Boolean = false) {
     val onSearch = LocalPageSearch.current
     val inner = CornerSize(EnsydoTokens.radius.segment)
     fun shape(first: Boolean, last: Boolean): Shape {
@@ -210,9 +222,14 @@ private fun HeaderAction(icon: List<String>, label: String, tag: String, t: Head
     }
 }
 
-/** The page's colour behind the status bar once the header has gone, so rows never run under the clock. */
+/** The page's colour behind the status bar once the header has gone, so rows never run under the clock; it [fades] in over a darker header. */
 @Composable
-internal fun StatusGround(gone: () -> Boolean) {
+internal fun StatusGround(fades: Boolean, gone: () -> Boolean) {
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    if (fades) {
+        val shown = animateFloatAsState(if (gone()) 1f else 0f, LocalMotion.current.tween(EnsydoTokens.duration.quick, easing = LinearEasing), label = "statusGround")
+        val c = LocalColors.current.background
+        return Spacer(Modifier.fillMaxWidth().height(status).drawBehind { if (shown.value > 0f) drawRect(c, alpha = shown.value) }.then(if (gone()) Modifier.testTag("status-ground") else Modifier))
+    }
     if (gone()) Spacer(Modifier.fillMaxWidth().height(status).background(LocalColors.current.background).testTag("status-ground"))
 }

@@ -173,7 +173,7 @@ fun AreaBoardPage(
     routineTaps: RoutineTaps = RoutineTaps(),
 ) {
     val b = (board as? ScreenState.Ready)?.model
-    val insetPx = with(LocalDensity.current) { pageInset().roundToPx() }
+    val insetPx = with(LocalDensity.current) { pageInset(null).roundToPx() }
     val options = b?.options
     // The board went: the View options over it go too.
     LaunchedEffect(options == null) { if (options == null && ui.headerMenu == HeaderMenu.View) ui.headerMenu = null }

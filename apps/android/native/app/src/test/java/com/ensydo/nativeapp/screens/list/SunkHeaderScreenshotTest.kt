@@ -1,0 +1,163 @@
+package com.ensydo.nativeapp.screens.list
+
+import android.view.View
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.test.onRoot
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import com.ensydo.nativeapp.nav.Route
+import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.today.TodayContent
+import com.ensydo.nativeapp.screens.today.sampleTodayWithRoutines
+import com.ensydo.nativeapp.screens.upcoming.StripFixture
+import com.ensydo.nativeapp.screens.upcoming.UpcomingContent
+import com.ensydo.nativeapp.screens.upcoming.ViewSwitch
+import com.ensydo.nativeapp.screens.view.ViewPageContent
+import com.ensydo.nativeapp.screens.view.sampleTagView
+import com.ensydo.nativeapp.screens.view.viewEmpty
+import com.ensydo.nativeapp.screens.view.viewHead
+import com.ensydo.nativeapp.ui.Chrome
+import com.ensydo.nativeapp.ui.DevState
+import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.LocalDev
+import com.ensydo.nativeapp.ui.LocalMotion
+import com.ensydo.nativeapp.ui.LocalPageSearch
+import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.Motion
+import com.ensydo.nativeapp.ui.PageHead
+import com.ensydo.nativeapp.ui.lucide.List
+import com.github.takahirom.roborazzi.captureRoboImage
+import org.junit.Test
+import org.robolectric.annotation.Config
+
+/**
+ * The owner's list header (o3HRW6TE; ui/SunkHeader.kt) at rest and scrolled, in its three ways to
+ * scroll, under a status bar of 32 dp. Animations off, so each is drawn at its end.
+ */
+class SunkHeaderScreenshotTest : NotesComposeTest() {
+    private lateinit var view: View
+    private lateinit var state: LazyListState
+
+    /** [content] under the header [look], pictured at rest and at each of [scrolls] (dp) as `sunk-<name>[-<scroll's name>]`. */
+    private fun shots(name: String, look: String, vararg scrolls: Pair<String, Int>, groups: String? = null, content: @Composable (LazyListState) -> Unit) {
+        rule.setContent {
+            view = LocalView.current
+            state = rememberLazyListState()
+            CompositionLocalProvider(
+                LocalDev provides DevState(on = setOfNotNull("list-header=$look", groups?.let { "list-groups=$it" })),
+                LocalMotion provides Motion(reduced = true),
+                LocalPageSearch provides {},
+            ) {
+                EnsydoTheme { CompositionLocalProvider(LocalMotion provides Motion(reduced = true)) { Box(Modifier.fillMaxSize().background(LocalColors.current.background)) { content(state) } } }
+            }
+        }
+        rule.runOnIdle {
+            val bar = Insets.of(0, with(rule.density) { 32 * density }.toInt(), 0, 0)
+            ViewCompat.dispatchApplyWindowInsets(view, WindowInsetsCompat.Builder().setInsets(WindowInsetsCompat.Type.statusBars(), bar).build())
+        }
+        rule.waitForIdle()
+        rule.onRoot().captureRoboImage("screenshots/sunk-$name.png")
+        var at = 0
+        for ((step, to) in scrolls) {
+            rule.runOnIdle { state.dispatchRawDelta((to - at) * rule.density.density) }
+            at = to
+            rule.waitForIdle()
+            rule.onRoot().captureRoboImage("screenshots/sunk-$name-$step.png")
+        }
+    }
+
+    @Composable
+    private fun Work(state: LazyListState, title: String = "Work") = ListContent(
+        ScreenState.Ready(sampleDoneList.copy(name = title)), setOf("s2"), remember { Chrome() }, PageHead(title, LucidePaths.List, LocalColors.current.violet500), "route-list", state,
+        {}, { _, _ -> }, {}, {}, {}, {}, {},
+        sections = SectionActions({ _, _ -> }, { _, _ -> }, {}),
+    )
+
+    // @feature:views.options
+    @Test
+    @Config(qualifiers = PHONE)
+    fun islandLight() = shots("d-light", "D", SCROLLED) { Work(it) }
+
+    @Test
+    @Config(qualifiers = NIGHT)
+    fun islandDark() = shots("d-dark", "D", SCROLLED) { Work(it) }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun awayLight() = shots("e-light", "E", "going" to 60, SCROLLED) { Work(it) }
+
+    @Test
+    @Config(qualifiers = NIGHT)
+    fun awayDark() = shots("e-dark", "E", SCROLLED) { Work(it) }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun staysLight() = shots("f-light", "F", SCROLLED) { Work(it) }
+
+    @Test
+    @Config(qualifiers = NIGHT)
+    fun staysDark() = shots("f-dark", "F", SCROLLED) { Work(it) }
+
+    /** On the neutral groups' page, which is grey already. */
+    @Test
+    @Config(qualifiers = PHONE)
+    fun groupsLight() = shots("groups-light", "D", SCROLLED, groups = "D") { Work(it) }
+
+    @Test
+    @Config(qualifiers = NIGHT)
+    fun groupsDark() = shots("groups-dark", "D", SCROLLED, groups = "D") { Work(it) }
+
+    /** A long name: two lines in the header, one in the pill. */
+    @Test
+    @Config(qualifiers = PHONE)
+    fun longName() = shots("long", "D", SCROLLED) { Work(it, LONG) }
+
+    @Test
+    @Config(qualifiers = "w360dp-h560dp-xxhdpi", fontScale = 1.5f)
+    fun longNameStaysLargeText() = shots("long-stays", "F") { Work(it, LONG) }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun today() = shots("today", "D", SCROLLED) { TodayContent(ScreenState.Ready(sampleTodayWithRoutines), remember { Chrome() }, it, {}, { _, _ -> }, now = 0, onView = {}) }
+
+    @Composable
+    private fun Anytime(state: LazyListState) {
+        val kind = Route.ViewKind.Anytime
+        ViewPageContent(ScreenState.Ready(sampleTagView.copy(kind = kind.key)), viewHead(kind), viewEmpty(kind), Route.View(kind).tag, remember { Chrome() }, state, {}, { _, _ -> }, onView = {})
+    }
+
+    /** A view, with the line that says what it is. */
+    @Test
+    @Config(qualifiers = PHONE)
+    fun view() = shots("view", "D", SCROLLED) { Anytime(it) }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun viewStays() = shots("view-stays", "F") { Anytime(it) }
+
+    /** Upcoming with the new bar: its header stays anyway, with the switch and the week in it. */
+    @Test
+    @Config(qualifiers = PHONE)
+    fun upcoming() = shots("upcoming", "D", "scrolled" to 60) {
+        UpcomingContent(ScreenState.Ready(StripFixture.upcoming), remember { Chrome() }, it, {}, { _, _ -> }, onView = {}, switcher = { ViewSwitch(null) {} }, strip = remember { StripFixture.source() })
+    }
+
+    private companion object {
+        const val PHONE = "w412dp-h700dp-xxhdpi"
+        const val NIGHT = "w412dp-h700dp-night-xxhdpi"
+        const val LONG = "Everything for the new flat before we move"
+        val SCROLLED = "scrolled" to 260
+    }
+}
