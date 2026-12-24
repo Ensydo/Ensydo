@@ -68,7 +68,7 @@ android {
     defaultConfig {
         // Its own ID while the Capacitor app (com.ensydo.app) is the one people use; it takes that
         // ID over at the switch (apps/android/native/README.md).
-        applicationId 'com.ensydo.nativeapp'
+        applicationId 'com.ensydo.nativeapp.next'
         minSdk 26
         targetSdk rootProject.ext.targetSdkVersion
         // From the release (release.yml's `android-native`, as the Capacitor app's: the build number

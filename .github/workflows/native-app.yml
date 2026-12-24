@@ -69,7 +69,7 @@ jobs:
         timeout-minutes: 15
         working-directory: crates
         run: |
-          rustup target add x86_64-linux-android
+          rustup target add aarch64-linux-android x86_64-linux-android
           command -v cargo-ndk || cargo install --locked cargo-ndk --version 4.1.2
           version=$(grep -A1 '^name = "uniffi"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
           uniffi-bindgen --version 2>/dev/null | grep -q "$version" || cargo install --locked "uniffi@$version" --features cli --bin uniffi-bindgen
@@ -78,9 +78,7 @@ jobs:
         timeout-minutes: 20
         run: |
           export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
-          # Its functions' names stay in, for a profile (inspect/README.md, "Smoothness").
-          export CARGO_PROFILE_RELEASE_STRIP=debuginfo
-          crates/dev/core-android.sh "$RUNNER_TEMP/rust-core" x86_64
+          crates/dev/core-android.sh "$RUNNER_TEMP/rust-core" arm64-v8a x86_64
           # The runner's own build of it, for the unit tests that use the real core (-PrustLib).
           mkdir "$RUNNER_TEMP/rust-core/host"
           strip --strip-debug -o "$RUNNER_TEMP/rust-core/host/libensydo_core_uniffi.so" crates/target/debug/libensydo_core_uniffi.so
@@ -100,7 +98,7 @@ jobs:
   # cache then holds what `apk` needs as well.
   unit:
     needs: core
-    if: ${{ !inputs.parts }}
+    if: false # throwaway branch: the commit's own CI ran these
     runs-on: ubuntu-latest
     timeout-minutes: 45
     defaults:
@@ -246,7 +244,7 @@ jobs:
           READABLE: ${{ inputs.readable == true }}
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
-          ./gradlew --no-daemon --init-script ../maven-central-mirror.gradle --dependency-verification=strict -PensydoCore="$RUNNER_TEMP/rust-core" -PensydoReadable="$READABLE" -PensydoCoreNames=true :app:assembleRelease
+          ./gradlew --no-daemon --init-script ../maven-central-mirror.gradle --dependency-verification=strict -PensydoCore="$RUNNER_TEMP/rust-core" -PensydoReadable="$READABLE" :app:assembleRelease
           cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/ensydo-native.apk"
           # The source's names for a profile (inspect/names.py); none without R8.
           if [ -f app/build/outputs/mapping/release/mapping.txt ]; then cp app/build/outputs/mapping/release/mapping.txt "$RUNNER_TEMP/mapping.txt"; fi
@@ -313,7 +311,7 @@ jobs:
   # The emulator against the Rust server, the CLI as the account's second device. Alongside `unit`.
   smoke:
     needs: [apk, server]
-    if: ${{ !inputs.warm && !inputs.parts }}
+    if: false # throwaway branch: the commit's own CI ran these
     runs-on: ubuntu-latest
     timeout-minutes: 45
     defaults:
@@ -363,7 +361,7 @@ jobs:
   # the emulator boots. A gate like `smoke`.
   smoke-attachments:
     needs: [apk, server]
-    if: ${{ !inputs.warm && !inputs.parts }}
+    if: false # throwaway branch: the commit's own CI ran these
     runs-on: ubuntu-latest
     timeout-minutes: 45
     defaults:
