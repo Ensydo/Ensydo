@@ -185,6 +185,8 @@ import uniffi.ensydo_core_uniffi.ScannedLink
 import uniffi.ensydo_core_uniffi.scanDeviceLink
 import uniffi.ensydo_core_uniffi.qrCode
 import uniffi.ensydo_core_uniffi.linksToTitle
+import uniffi.ensydo_core_uniffi.markdownParse
+import uniffi.ensydo_core_uniffi.markdownSerialize
 import uniffi.ensydo_core_uniffi.resetLink
 import uniffi.ensydo_core_uniffi.loginRedirect
 import java.io.File
@@ -4331,6 +4333,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         viewModelScope,
         links = { text -> val server = state.session?.server.orEmpty(); withContext(Dispatchers.Default) { rust { linksToTitle(text, server) } } },
         read = { urls -> if (linkTitlesSetting.on) linkTitles.titles(urls) else emptyMap() },
+        rewrite = { md -> withContext(Dispatchers.Default) { runCatching { rust { markdownSerialize(markdownParse(md)) } }.getOrNull() } },
         send = { id, titles ->
             val at = now()
             driver?.send {
