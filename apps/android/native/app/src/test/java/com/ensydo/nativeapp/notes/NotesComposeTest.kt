@@ -6,6 +6,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.platform.ViewConfiguration
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasTestTag
@@ -67,12 +69,20 @@ fun PhoneTouch(content: @Composable () -> Unit) {
 fun ComposeContentTestRule.await(until: () -> Boolean) {
     val end = System.nanoTime() + 10_000_000_000L
     while (!until()) {
-        check(System.nanoTime() < end) { "timed out" }
+        check(System.nanoTime() < end) { "timed out; on screen: ${shown()}" }
         org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
         waitForIdle()
         Thread.sleep(5)
     }
 }
+
+/** The texts and tags there are, with their bounds: what a wait that timed out saw instead. */
+private fun ComposeContentTestRule.shown() = runCatching {
+    onAllNodes(SemanticsMatcher("any") { true }, useUnmergedTree = true).fetchSemanticsNodes().mapNotNull { n ->
+        val said = listOfNotNull(n.config.getOrNull(SemanticsProperties.TestTag), n.config.getOrNull(SemanticsProperties.Text)?.joinToString())
+        if (said.isEmpty()) null else "${said.joinToString(" ")} ${n.boundsInRoot.run { "(${left.toInt()},${top.toInt()} ${width.toInt()}×${height.toInt()})" }}"
+    }.joinToString("; ")
+}.getOrElse { "unknown ($it)" }
 
 /**
  * A node on screen: one a pager or a list keeps composed beside the screen has no width in the root.
