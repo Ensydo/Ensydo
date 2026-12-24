@@ -44,11 +44,14 @@ data class LocalRestored(val userId: String) : AccountNote
 
 /**
  * `addLocal`: the bundle's records are in; [synced]: the server has them all and none was left out
- * (until then the bundle stays); [skipped]: records that didn't open; [moved]: the ids the lists
+ * (until then the bundle stays); [skipped]: records left out, or not in the account after all; [moved]: the ids the lists
  * got in the account, kept with the bundle for the next Add (`PendingMove.moved`).
  */
 @Immutable
-data class LocalAdded(val synced: Boolean, val skipped: Long = 0, val moved: String? = null) : AccountNote
+data class LocalAdded(val synced: Boolean, val skipped: Long = 0, val moved: String? = null) : AccountNote {
+    /** Without the lists' ids: notes reach the log. */
+    override fun toString() = "LocalAdded(synced=$synced, skipped=$skipped)"
+}
 
 /** The core's outcomes of moving a local profile (`features::account::local_move`). */
 internal val LOCAL_OUTCOMES = setOf("localPacked", "localRestored", "localAdded")

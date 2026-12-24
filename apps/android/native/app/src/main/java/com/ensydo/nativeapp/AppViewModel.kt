@@ -5586,8 +5586,8 @@ internal val WRITE_FEATURES = setOf(
     "feedback", "guide",
 )
 
-/** The screens' events that write: a comment draft kept, a calendar added. */
-private val SCREEN_WRITES = setOf("commentDraft", "tryCalendar")
+/** The screens' events that write: a comment draft kept, a calendar added, the shown screens kept for the next start (they'd go back into the cleared store). */
+private val SCREEN_WRITES = setOf("commentDraft", "tryCalendar", "keep")
 
 /** The region's first day of the week as the web's `autoWeekStart`: 0 Sunday, else 1 Monday. */
 internal fun regionWeekStart(locale: Locale): Int = if (WeekFields.of(locale).firstDayOfWeek == DayOfWeek.SUNDAY) 0 else 1

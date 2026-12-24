@@ -554,6 +554,39 @@ class LocalMoveTest {
         assertNull(again.move.pending)
     }
 
+    /** Records the account no longer has after all: asked, and the tasks stay kept here. */
+    // @feature:sync.local-tasks-choice
+    @Test
+    fun aCheckThatMissesRecordsAsksAndKeepsTheTasks() {
+        val s = Setup()
+        s.started()
+        s.move.opened(account, newAccount = false)
+        s.move.add()
+        s.settle()
+        s.move.done(LocalAdded(synced = false, moved = "ids"))
+        s.settle()
+        val again = Setup()
+        again.load()
+        again.move.opened(account, newAccount = false)
+        assertEquals("checkLocal", again.last)
+        again.move.done(LocalAdded(synced = false, skipped = 2))
+        again.settle()
+        assertEquals("skipped", again.asked?.error)
+        assertEquals(2L, again.kept()?.skipped)
+        assertEquals("ids", again.kept()?.moved)
+        // Try again adds all of it once more.
+        again.move.add()
+        again.settle()
+        assertEquals("addLocal", again.last)
+    }
+
+    /** Notes reach the log: the lists' ids don't. */
+    // @feature:sync.local-tasks-choice
+    @Test
+    fun anAddsIdsAreNotInItsText() {
+        assertFalse(LocalAdded(synced = false, skipped = 1, moved = "list-id").toString().contains("list-id"))
+    }
+
     /** The profile's own records in as far as they go (some can't be opened): no restore again at the next start (review M1). */
     // @feature:sync.start
     @Test
