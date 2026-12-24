@@ -1,0 +1,200 @@
+import Foundation
+import Testing
+
+@testable import EnsydoKit
+
+/// The user's side of sharing, against a stand-in for the core that answers as told.
+@MainActor
+struct PeopleTests {
+  /// What was sent, and what each event ends with, in order.
+  @MainActor final class Stand {
+    var sent: [JSON] = []
+    var ends: [JSON] = []
+    var open = true
+    var sharing: Sharing!
+
+    init() {
+      sharing = Sharing { [unowned self] feature, fields in
+        guard open else { return false }
+        var fields = fields
+        fields["feature"] = .string(feature)
+        sent.append(.object(fields))
+        guard !ends.isEmpty else { return true }
+        let end = ends.removeFirst()
+        // The core's `Call`: the event's name, and which list, person or invitation it's for.
+        var call: [String: JSON] = ["call": fields["event"] ?? .null]
+        for key in ["list", "email", "user", "shareId"] { call[key] = fields[key] }
+        Task { self.sharing.ended(feature, .object(call), end) }
+        return true
+      }
+    }
+  }
+
+  func invitation(canAccept: Bool = true) throws -> Invitations.Invitation {
+    let text = """
+      {"shareId":"s1","spaceId":"L1","list":"Trip","kind":"list","name":"Mara","email":"mara@example.com",
+      "shownEmail":null,"avatar":{"picture":null,"color":"teal","letters":"M"},"fingerprint":"1234 5678",
+      "keyChanged":true,"canAccept":\(canAccept),"opensRoutines":false}
+      """
+    return try JSONDecoder().decode(Invitations.Invitation.self, from: Data(text.utf8))
+  }
+
+  // @feature:share.invite
+  @Test func aChangedKeyIsTrustedOnlyOnceTheUserAgrees() async {
+    let s = Stand()
+    let i = Inviting("L1", s.sharing, language: "en")
+    s.ends = [["outcome": "keyChanged", "userId": "u", "fingerprint": "1234 5678"]]
+    #expect(await i.invite(" mara@example.com ", viewer: true) == false)
+    #expect(i.question == .keyChanged(email: "mara@example.com", fingerprint: "1234 5678"))
+    #expect(i.busy)
+    #expect(s.sent.count == 1)
+    #expect(s.sent[0]["trustedFingerprint"] == nil)
+    #expect(s.sent[0]["role"] == "viewer")
+
+    // No: nothing goes out.
+    await i.answer(false)
+    #expect(s.sent.count == 1)
+    #expect(!i.busy)
+
+    s.ends = [
+      ["outcome": "keyChanged", "userId": "u", "fingerprint": "1234 5678"],
+      ["outcome": "invited", "userId": "u"],
+    ]
+    await i.invite("mara@example.com", viewer: true)
+    #expect(await i.answer(true))
+    #expect(s.sent.last?["trustedFingerprint"] == "1234 5678")
+    #expect(s.sent.last?["role"] == "viewer")
+    #expect(i.sent == [.init(email: "mara@example.com", way: .account)])
+  }
+
+  @Test func aChangedKeyWithoutAFingerprintIsNotAskedAbout() async {
+    let s = Stand()
+    let i = Inviting("L1", s.sharing, language: "en")
+    s.ends = [["outcome": "keyChanged", "userId": "u"]]
+    await i.invite("mara@example.com", viewer: false)
+    #expect(i.question == nil)
+    #expect(i.problem == .offline)
+  }
+
+  @Test func someoneWithoutAnAccountIsAskedAboutFirst() async {
+    let s = Stand()
+    let i = Inviting("L1", s.sharing, language: "de")
+    s.ends = [
+      ["outcome": "noAccount", "email": "x@example.com", "discovery": true, "invites": "admin"],
+      ["outcome": "invitedByEmail", "via": "admin"],
+    ]
+    await i.invite("x@example.com", viewer: false)
+    #expect(i.question == .noAccount(email: "x@example.com", mode: .admin, discovery: true))
+    #expect(await i.answer(true))
+    #expect(s.sent.last?["event"] == "inviteByEmail")
+    #expect(s.sent.last?["locale"] == "de")
+    #expect(i.sent.map(\.way) == [.admin])
+
+    s.ends = [["outcome": "noAccount", "email": "y@example.com", "discovery": true, "invites": "noMail"]]
+    await i.invite("y@example.com", viewer: false)
+    #expect(i.question == nil)
+    #expect(i.passOn == "y@example.com")
+    #expect(!i.busy)
+  }
+
+  @Test func whyAnInvitationDidNotGoOut() async {
+    let s = Stand()
+    let i = Inviting("L1", s.sharing, language: "en")
+    let ends: [(JSON, Inviting.Problem)] = [
+      (["outcome": "failed", "code": "already_member"], .alreadyMember),
+      (["outcome": "failed", "code": "email_unconfirmed"], .unconfirmed),
+      (["outcome": "failed", "code": "http", "status": 429], .tooMany),
+      (["outcome": "failed", "code": "network"], .offline),
+    ]
+    for (end, problem) in ends {
+      s.ends = [end]
+      await i.invite("x@example.com", viewer: false)
+      #expect(i.problem == problem)
+    }
+    s.open = false
+    await i.invite("x@example.com", viewer: false)
+    #expect(i.problem == .offline)
+    #expect(!i.busy)
+  }
+
+  @Test func knownPeopleAreOfferedWhereTheServerFindsNobody() async {
+    let s = Stand()
+    let i = Inviting("L1", s.sharing, language: "en")
+    let known: JSON = [
+      ["userId": "u1", "email": "mara@example.com", "keyEpoch": 1, "name": "Mara"],
+      ["userId": "u2", "email": "marc@example.com", "keyEpoch": 1, "name": "Marc"],
+    ]
+    s.ends = [["outcome": "contacts", "contacts": known, "discovery": true, "invites": "email"]]
+    await i.load()
+    #expect(i.suggestions("mar", in: nil).isEmpty)
+    s.ends = [
+      ["outcome": "contacts", "contacts": known, "discovery": false, "invites": "email"],
+      ["outcome": "invited", "userId": "u1"],
+    ]
+    await i.load()
+    #expect(i.suggestions("MAR", in: nil).map(\.id) == ["u1", "u2"])
+    #expect(i.suggestions("mara@example.com", in: nil).isEmpty)
+    await i.invite("Mara@example.com", viewer: false)
+    #expect(i.suggestions("mar", in: nil).map(\.id) == ["u2"])
+  }
+
+  // @feature:share.invitations
+  @Test func acceptingJoinsWithTheKeysAndTheListShown() async throws {
+    let s = Stand()
+    let a = Answering(s.sharing)
+    s.ends = [["outcome": "failed", "code": "network"], ["outcome": "joined", "spaceId": "L1"]]
+    // The name didn't get through: the invitation is accepted all the same.
+    let one = try invitation()
+    let joined = await a.accept(one, name: " Kai ")
+    #expect(joined == .init(list: "L1", routines: false))
+    #expect(s.sent.map { $0["event"] } == ["updateProfile", "accept"])
+    #expect(s.sent[0]["changes"]?["name"] == "Kai")
+    #expect(s.sent[1]["expectedFingerprint"] == "1234 5678")
+    #expect(s.sent[1]["spaceId"] == "L1")
+    #expect(a.under == nil)
+
+    s.ends = [["outcome": "failed", "code": "key_changed"]]
+    #expect(await a.accept(one) == nil)
+    #expect(a.failed)
+    let before = s.sent.count
+    let shut = try invitation(canAccept: false)
+    #expect(await a.accept(shut) == nil)
+    #expect(s.sent.count == before)
+  }
+
+  @Test func anEndIsOnlyForWhoAsked() async {
+    let s = Stand()
+    let one = Task { await s.sharing.remove("L1", "u1") }
+    let link = Task { await s.sharing.turnOffLink("L1") }
+    while s.sent.count < 2 { await Task.yield() }
+    // Another list's, another person's, the core's own, and the same name in another feature.
+    s.sharing.ended("sharing", ["call": "remove", "list": "L2", "user": "u1"], ["outcome": "failed"])
+    s.sharing.ended("sharing", ["call": "remove", "list": "L1", "user": "u2"], ["outcome": "failed"])
+    s.sharing.ended("sharing", ["call": "members", "list": "L1"], ["outcome": "members"])
+    s.sharing.ended("sharing", ["call": "turnOff", "list": "L1"], ["outcome": "failed"])
+    s.sharing.ended("viewLinks", ["call": "turnOff", "list": "L1"], ["outcome": "link", "link": [:]])
+    s.sharing.ended(
+      "sharing", ["call": "remove", "list": "L1", "user": "u1"],
+      ["outcome": "removed", "wasMember": true])
+    #expect(await one.value)
+    #expect(await link.value)
+
+    // Signed out meanwhile.
+    let left = Task { await s.sharing.leave("L1") }
+    while s.sent.count < 3 { await Task.yield() }
+    s.sharing.forget()
+    #expect(await left.value == false)
+  }
+
+  @Test func theLinksAddressIsNotInItsDescription() throws {
+    let text = """
+      {"list":"L1","fetch":"ready","offline":false,"owner":true,"link":{"on":true,
+      "url":"https://example.com/s/x#secret","expiresAt":null,"opens":3,"lastOpenedAt":null,"layout":"list"}}
+      """
+    let link = try JSONDecoder().decode(ShareLink.self, from: Data(text.utf8))
+    #expect(link.link.url?.hasSuffix("#secret") == true)
+    #expect(!"\(link)".contains("secret"))
+    #expect(!String(describing: link.link).contains("secret"))
+    #expect(!String(reflecting: link).contains("secret"))
+  }
+}
