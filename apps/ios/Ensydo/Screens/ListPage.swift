@@ -51,7 +51,7 @@ struct ListPage: View {
             text: "Tap + to add a task or note.")
         }
         // One run of headings and rows, so a row can be dragged from section to section.
-        let lines = dropped ?? list.lines
+        let lines = dropped ?? list.lines(folded: model.folded)
         ForEach(lines) { one in
           line(one, most: list.options.lines).moveDisabled(picking.on || !list.drags(one))
         }
@@ -65,6 +65,7 @@ struct ListPage: View {
     }
     .page()
     .animation(.snappy, value: model.shown.model)
+    .animation(.snappy, value: model.folded)
     .titled(name, root: root)
     .addButton(from: .list(place.id)) { model.filter.keep($0) }
     .sheet(isPresented: $filtering) {
@@ -91,19 +92,46 @@ struct ListPage: View {
     }
   }
 
+  private func fold(_ one: ListScreen.Line) {
+    dropped = nil
+    model.fold(one.part)
+  }
+
   @ViewBuilder private func line(_ one: ListScreen.Line, most lines: Int) -> some View {
     if let row = one.row {
       TaskRowView(task: row.task, depth: row.depth, description: row.description, lines: lines)
     } else if let head = one.head {
-      if head.kind == "completed" {
-        Heading(String(localized: "Completed"), hint: "\(one.count)")
-      } else if head.kind == "section", let id = head.id {
-        Heading(title: Words.name(head.name ?? ""), mark: { EmptyView() }) {
-          SectionMenu(id: id, head: head)
+      Group {
+        if head.kind == "completed" {
+          Heading(String(localized: "Completed"), hint: "\(one.count)")
+        } else if head.kind == "section", let id = head.id {
+          Heading(title: Words.name(head.name ?? ""), mark: { EmptyView() }) {
+            SectionMenu(id: id, head: head)
+          }
+        } else {
+          GroupHeading(head)
         }
-      } else {
-        GroupHeading(head)
       }
+      .overlay(alignment: .bottomTrailing) {
+        if one.folded {
+          HStack(spacing: 4) {
+            if head.kind != "completed" {
+              Text("\(one.count)").type(Typography.xs).foregroundStyle(Tone.subtleForeground)
+            }
+            Glyph(.chevronDown, 14).foregroundStyle(Tone.mutedForeground)
+              .rotationEffect(.degrees(-90))
+          }
+          .frame(minHeight: 40)
+          // Beside a section's menu.
+          .padding(.trailing, head.kind == "section" ? 50 : 16)
+          .transition(.opacity)
+          .allowsHitTesting(false)
+          .accessibilityHidden(true)
+        }
+      }
+      .contentShape(.rect)
+      .onTapGesture { fold(one) }
+      .accessibilityAction(named: one.folded ? "Expand" : "Collapse") { fold(one) }
     } else {
       Color.clear.frame(height: 12)
         .listRowInsets(EdgeInsets()).listRowSeparator(.hidden).listRowBackground(Color.clear)

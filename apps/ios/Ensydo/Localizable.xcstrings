@@ -2201,6 +2201,16 @@
         }
       }
     },
+    "Collapse": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einklappen"
+          }
+        }
+      }
+    },
     "Collapsed": {
       "localizations": {
         "de": {
@@ -3137,6 +3147,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Alles ist auf dem Server."
+          }
+        }
+      }
+    },
+    "Expand": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufklappen"
           }
         }
       }
