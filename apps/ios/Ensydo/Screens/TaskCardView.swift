@@ -123,9 +123,9 @@ struct TaskCardView: View {
       if !Task.isCancelled { save(focus) }
     }
     .sheet(item: $dating) { which in
-      if let card = model.shown.model { WhenSheet(card: card, first: which).says() }
+      if let card = model.shown.model { WhenSheet(Dates(card), first: which) { session.when(id, $0) }.says() }
     }
-    .sheet(isPresented: $tagging) { TagSheet(task: id, hub: session.hub).says() }
+    .sheet(isPresented: $tagging) { TagSheet(tasks: [id], hub: session.hub).says() }
     .confirmationDialog(
       "Won’t do “\(model.shown.model?.row.title ?? "")”?", isPresented: $giving,
       titleVisibility: .visible
@@ -495,7 +495,7 @@ struct TaskCardView: View {
     }
     if let browse = session.browse.shown.model {
       Section("Move to") {
-        ForEach([browse.inbox].compactMap { $0 } + browse.areas.flatMap(\.lists)) { place in
+        ForEach(browse.places) { place in
           if place.id != card.row.listId {
             Button(place.name) { session.move([card.id], to: place.id) }
           }
