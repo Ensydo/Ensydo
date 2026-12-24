@@ -3,15 +3,17 @@
 # Rust server, with the CLI as a second device of the account (apps/android/native/smoke/smoke.sh):
 # sign in, the list, a task added and one ticked, both reaching the other device, and the cold start
 # to the last opened list painted, timed and reported in the run's summary (goal ≤ 1 s; reported,
-# not judged: a shared runner's emulator is too noisy for a limit); files on a card (a voice memo and
-# an .mp3 played, a picture pasted from another app, 30 photos scrolled with the frames and memory
-# measured and reported the same way: smoke/attachments.sh).
+# not judged: a shared runner's emulator is too noisy for a limit); and, on an emulator of its own
+# beside it (`smoke-attachments`), files on a card (a voice memo and an .mp3 played, a picture pasted
+# from another app, 30 photos scrolled with the frames and memory measured and reported the same
+# way: smoke/attachments.sh).
 # The jobs (VZbYkqFI): `core` builds the Rust core for Android first, so a change that breaks the
 # Rust → NDK build fails in ~4 min and starts nothing else; then `unit` (the unit tests and the
 # screenshot checks), `apk` (the release APK alone) and `server` (the Rust server and the CLI) run
-# side by side, and `smoke` runs the emulator once the APK and the server are there, alongside the
-# unit tests. One job of core, unit tests and APK before the smoke run took ~12 min; the APK alone
-# after the core takes about half that, and the run's wall time is the longer of the two paths.
+# side by side, and `smoke` and `smoke-attachments` each run an emulator once the APK and the server
+# are there, alongside the unit tests (the attachments' part in the one run added ~11 min to it).
+# One job of core, unit tests and APK before the smoke run took ~12 min; the APK alone after the
+# core takes about half that, and the run's wall time is the longer of the two paths.
 # A gate (YAFjltcK): CI (ci.yml `native`) calls it when its plan finds a change it sees
 # (packages/release src/pr-gates.ts NATIVE_SEES), on pull requests, in the merge queue and in full
 # runs, and `gate` is red when it is. Run workflow starts it on its own.
@@ -313,7 +315,7 @@ jobs:
     needs: [apk, server]
     if: ${{ !inputs.warm && !inputs.parts }}
     runs-on: ubuntu-latest
-    timeout-minutes: 50
+    timeout-minutes: 45
     defaults:
       run:
         shell: bash
@@ -331,8 +333,9 @@ jobs:
         timeout-minutes: 15
         uses: ./.github/actions/native-server
       - name: Smoke run on the emulator
-        timeout-minutes: 30
+        timeout-minutes: 25
         env:
+          SMOKE_PART: core
           SMOKE_CLI: node apps/cli/dist/ensydo.mjs
           SMOKE_HOST_SERVER: http://127.0.0.1:8080
           SMOKE_APP_SERVER: http://10.0.2.2:8080
@@ -349,6 +352,56 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ensydo-native-smoke
+          path: |
+            ${{ runner.temp }}/smoke
+            !${{ runner.temp }}/smoke/cli-home
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # smoke.sh's files on a card (smoke/attachments.sh) on an emulator of its own, beside `smoke`: the
+  # same sign-in, then only the attachments' part; its test files (ffmpeg from apt) are made while
+  # the emulator boots. A gate like `smoke`.
+  smoke-attachments:
+    needs: [apk, server]
+    if: ${{ !inputs.warm && !inputs.parts }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout code
+        timeout-minutes: 5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Download the APK
+        timeout-minutes: 5
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ensydo-native-apk
+          path: ${{ runner.temp }}
+      - name: The Rust server and the CLI
+        timeout-minutes: 15
+        uses: ./.github/actions/native-server
+      - name: Files on a card on the emulator
+        timeout-minutes: 25
+        env:
+          SMOKE_PART: attachments
+          SMOKE_CLI: node apps/cli/dist/ensydo.mjs
+          SMOKE_HOST_SERVER: http://127.0.0.1:8080
+          SMOKE_APP_SERVER: http://10.0.2.2:8080
+        run: apps/android/native/smoke/smoke.sh "$RUNNER_TEMP/ensydo-native.apk" "$RUNNER_TEMP/smoke"
+
+      - name: Server logs
+        timeout-minutes: 2
+        if: ${{ failure() }}
+        run: ENSYDO_IMAGE=unused docker compose -p ensydo-native-smoke -f apps/android/native/smoke/compose.yaml logs --tail 200 app
+
+      - name: Upload the screenshots
+        timeout-minutes: 5
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ensydo-native-smoke-attachments
           path: |
             ${{ runner.temp }}/smoke
             !${{ runner.temp }}/smoke/cli-home
