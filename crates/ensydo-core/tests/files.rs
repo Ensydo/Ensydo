@@ -2654,8 +2654,13 @@ fn a_profile_back_from_its_bundle_keeps_its_files_on_the_device() {
         before_merge: false,
     };
     w.sync_event(open());
-    let Ended::LocalPacked { bundle, .. } = account(&mut w, AccountEvent::PackLocal { now: T0 })
-    else {
+    let Ended::LocalPacked { bundle, .. } = account(
+        &mut w,
+        AccountEvent::PackLocal {
+            now: T0,
+            files: false,
+        },
+    ) else {
         panic!("not packed")
     };
 
@@ -3188,4 +3193,164 @@ fn a_file_added_on_a_profile_without_a_server_comes_back_after_a_backup_and_a_re
     let (file, ..) = opened(&w);
     assert!(w.disk[&file] == data);
     assert_eq!(decrypt_file(&w.disk[&stored], &key).unwrap(), data);
+}
+
+/// A profile's attachments moved into the account: the records are here, the sealed copies still
+/// `"<id>.local"`, the only ones, and the server has none.
+#[cfg(feature = "screens")]
+fn moved_in(files: &[&[u8]]) -> (World, Vec<String>) {
+    let mut w = World::with_task();
+    let mut ids = Vec::new();
+    for data in files {
+        let id = stored(&mut w, data);
+        let sealed = w.disk.remove(&format!("{id}.kept")).unwrap();
+        w.disk.insert(format!("{id}.local"), sealed);
+        ids.push(id);
+    }
+    w.server.clear();
+    w.uploads.clear();
+    w.meta.insert("pulledAll".into(), "1".into());
+    (w, ids)
+}
+
+#[cfg(feature = "screens")]
+fn move_files(w: &mut World, ids: &[String]) {
+    w.files.clear();
+    w.files_event(FilesEvent::MoveFiles {
+        now: w.now,
+        transfer: "m".into(),
+        files: ids.to_vec(),
+    });
+}
+
+#[cfg(feature = "screens")]
+fn files_moved(w: &World) -> (u32, u32) {
+    match w.flow_outcome() {
+        Outcome::FilesMoved { uploaded, left } => (*uploaded, *left),
+        other => panic!("not moved: {other:?}"),
+    }
+}
+
+/// Start syncing with attachments (a1jkqT0O): each stored copy goes up as it is, and it's over
+/// only when the server says it has them all. The copies stay for the shell to remove.
+// @feature:sync.start
+#[cfg(feature = "screens")]
+#[test]
+fn a_moved_profiles_files_go_up_from_their_stored_copies_byte_for_byte() {
+    let data = bytes(2 * READ_MAX + 5);
+    let (mut w, mut ids) = moved_in(&[&data, b"two"]);
+    let (a, b) = (ids[0].clone(), ids[1].clone());
+    let before = w.disk.clone();
+    // One no task has any more: nothing to send.
+    ids.push("00000000-0000-4000-8000-0000000000fe".into());
+    move_files(&mut w, &ids);
+    w.expect_missing(&[&a, &b]);
+    w.upload(200, b"");
+    w.upload(200, b"");
+    w.expect_missing(&[]);
+    assert!(w.open.is_empty(), "{:?}", w.open);
+    assert_eq!(files_moved(&w), (2, 0));
+    assert_eq!(w.disk, before);
+    let key = w.entry(&a)["key"].as_str().unwrap().to_owned();
+    let there = &w.server[&format!("/spaces/{USER}/files/{a}")];
+    assert_eq!(decrypt_file(there, &key).unwrap(), data);
+    // Again: the server has them all, nothing goes up twice.
+    w.uploads.clear();
+    move_files(&mut w, &ids);
+    w.expect_missing(&[]);
+    w.expect_missing(&[]);
+    assert_eq!(files_moved(&w), (0, 0));
+    assert!(w.uploads.is_empty());
+}
+
+// @feature:sync.start
+#[cfg(feature = "screens")]
+#[test]
+fn a_moved_file_the_server_lacks_is_left_and_the_others_still_go() {
+    // Over the quota, and a copy that's gone from the disk.
+    let (mut w, ids) = moved_in(&[b"one", b"two"]);
+    let (a, b) = (ids[0].as_str(), ids[1].as_str());
+    move_files(&mut w, &ids);
+    w.expect_missing(&[a, b]);
+    w.upload(413, br#"{"error":"quota"}"#);
+    w.upload(200, b"");
+    w.expect_missing(&[a]);
+    assert_eq!(files_moved(&w), (1, 1));
+    assert!(w.disk.contains_key(&format!("{a}.local")));
+
+    let (mut w, ids) = moved_in(&[b"one"]);
+    move_files(&mut w, &ids);
+    w.expect_missing(&[&ids[0]]);
+    let r = w.next();
+    let message = "upload: no file".into();
+    w.answer(r.id.unwrap(), Answer::FileFailed { message });
+    w.expect_missing(&[&ids[0]]);
+    assert_eq!(files_moved(&w), (0, 1));
+
+    // Uploaded, but the server's own list doesn't have it: not taken for there.
+    let (mut w, ids) = moved_in(&[b"one"]);
+    move_files(&mut w, &ids);
+    w.expect_missing(&[&ids[0]]);
+    w.upload(409, b"");
+    w.expect_missing(&[&ids[0]]);
+    assert_eq!(files_moved(&w), (0, 1));
+}
+
+// @feature:sync.start
+#[cfg(feature = "screens")]
+#[test]
+fn moving_files_without_an_answer_or_with_sync_paused_stops_with_all_kept() {
+    let (mut w, ids) = moved_in(&[b"one", b"two"]);
+    let before = w.disk.clone();
+    move_files(&mut w, &ids);
+    let r = w.next();
+    let message = "offline".into();
+    w.answer(r.id.unwrap(), Answer::Failed { message });
+    assert_eq!(failed(w.flow_outcome()).code, "unreachable");
+    move_files(&mut w, &ids);
+    w.expect_missing(&[&ids[0], &ids[1]]);
+    w.upload(402, b"");
+    assert!(w.open.is_empty(), "{:?}", w.open);
+    assert_eq!(failed(w.flow_outcome()).code, "sync_paused");
+    assert_eq!(w.disk, before);
+    // In a profile without a server nothing is sent.
+    let mut w = local_with_task();
+    move_files(&mut w, &ids);
+    assert!(w.open.is_empty(), "{:?}", w.open);
+    assert_eq!(failed(w.flow_outcome()).code, "local");
+}
+
+/// On a device whose account isn't all here yet, a file whose task is still to come isn't taken
+/// for one no task has (its only copy would go).
+// @feature:sync.start
+#[cfg(feature = "screens")]
+#[test]
+fn moving_files_waits_for_the_whole_account() {
+    let (mut w, ids) = moved_in(&[b"one"]);
+    w.meta.remove("pulledAll");
+    move_files(&mut w, &ids);
+    assert!(w.open.is_empty(), "{:?}", w.open);
+    assert_eq!(failed(w.flow_outcome()).code, "not_pulled");
+}
+
+/// Until it's uploaded, a moved file opens from its stored copy, and a backup takes that one.
+// @feature:sync.start
+#[cfg(feature = "screens")]
+#[test]
+fn a_moved_file_not_uploaded_yet_opens_from_its_stored_copy() {
+    let data = bytes(READ_MAX + 9);
+    let (mut w, ids) = moved_in(&[&data]);
+    w.open_file(&ids[0], "t2");
+    w.download(404, br#"{"error":"not_found"}"#, None);
+    let (file, ..) = opened(&w);
+    assert!(w.disk[&file] == data);
+    let kept = format!("{}.local", ids[0]);
+    assert!(w.disk.contains_key(&kept));
+    w.files.clear();
+    backup_files(&mut w, true);
+    assert!(w.open.is_empty(), "{:?}", w.open);
+    let Outcome::BackupFiles { files, missing } = w.flow_outcome() else {
+        panic!("not backup files")
+    };
+    assert_eq!((files[0].file.as_str(), *missing), (kept.as_str(), 0));
 }

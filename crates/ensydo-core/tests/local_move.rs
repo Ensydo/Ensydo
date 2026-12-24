@@ -669,7 +669,8 @@ fn a_write_still_running_keeps_the_store() {
     assert_eq!(d.titles().len(), 2);
 }
 
-/// The bundle can't carry attachments' files: a profile with any isn't packed (review item 9).
+/// The bundle can't carry attachments' files: a profile with any isn't packed (review item 9),
+/// unless the shell says it keeps them until they're in the account (`files`).
 // @feature:sync.start
 #[test]
 fn a_profile_with_attachments_is_not_packed() {
@@ -684,6 +685,10 @@ fn a_profile_with_attachments_is_not_packed() {
         d.account(json!({"event": "packLocal"})),
         Outcome::Failed(Failure::code("files"))
     );
+    assert!(matches!(
+        d.account(json!({"event": "packLocal", "files": true})),
+        Outcome::LocalPacked { .. }
+    ));
     // A removed one's file goes anyway: that one is packed.
     attach(&mut d, json!("2026-01-02T00:00:00.000Z"));
     assert!(matches!(

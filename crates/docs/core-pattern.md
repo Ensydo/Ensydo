@@ -1518,9 +1518,15 @@ thread, through `Effect::Transfer(TransferOp)`, and the core seals or opens one 
   engine's file calls (`HostFiles`) discard it for `delete` (`Tidy`), copy it for a `copy` under a
   new id (`TransferOp::Copy`; a move keeps its ids, so its files stay where they are) and find
   nothing `missing`, so `RestoreFiles` has nothing to do. The shell deletes the store with the
-  profile (Delete everything). Start syncing (moving a local profile into an account, the web's
-  `moveFilesLeft`) isn't on Android yet (a1jkqT0O): it will upload these files from
-  `"<id>.local"`.
+  profile (Delete everything).
+- **A moved profile's attachments** (`MoveFiles { transfer, files }`, native only, `screens`): after
+  Start syncing moved a local profile's records into the account (`addLocal`, `synced`), what the
+  server lacks of `files` (the ids of the stored copies) goes up from `"<id>.local"`, as sealed;
+  then the server is asked again, and `Outcome::FilesMoved { uploaded, left }` counts what it still
+  lacks (0 only when it has them all; those in lists the user can't add files to always count).
+  Only an account that's all here answers (`not_pulled`); no answer (`unreachable`) or a paused
+  sync (`sync_paused`) ends it. It deletes nothing: the shell does, once none is left. Until then
+  `Open` falls back to the stored copy and `BackupFiles` names it.
 - **A backup's attachments** (native only, `screens`): `BackupFiles { transfer, fetch }` lists
   every attachment's kept copy for the shell to zip (`Outcome::BackupFiles { files, missing }`),
   downloading into `"<transfer>.sealed"` and keeping the ones it has none of when `fetch` (an
