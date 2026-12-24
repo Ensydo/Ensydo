@@ -105,17 +105,24 @@ local_mode_on() {
 # In a system picker (DocumentsUI): goes to the Downloads root, then into the folders named in "$@".
 picker_to() {
   sleep 2
-  tap_re "Show roots" 20
-  sleep 1
-  tap_re "Downloads?" 20
+  if has_re "Show roots"; then
+    tap_re "Show roots" 10
+    sleep 1
+    tap_re "Downloads?" 20
+  else
+    # A folder picker can open on the device's storage with no roots drawer: Download is in its list.
+    tap_re "Download" 20
+  fi
   sleep 2
   local f
   for f in "$@"; do
     if ! tap_re "$f" 10; then
       # The Downloads root doesn't list it: the device's storage, then Download.
-      tap_re "Show roots" 10
-      tap_re "(sdk_gphone.*|Android SDK.*|Internal storage|.*x86_64.*)" 10
-      sleep 1
+      if has_re "Show roots"; then
+        tap_re "Show roots" 10
+        tap_re "(sdk_gphone.*|Android SDK.*|Internal storage|.*x86_64.*)" 10
+        sleep 1
+      fi
       tap_re "Download" 10
       sleep 1
       tap_re "$f" 10
