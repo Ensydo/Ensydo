@@ -1,0 +1,122 @@
+import EnsydoKit
+import SwiftUI
+
+/// Lists others want to share, on top of the Inbox: one as it is, several behind one line.
+struct InvitationCard: View {
+  @Environment(Session.self) private var session
+  @State private var page: ScreenModel<Invitations>
+  @State private var all = Launch.invitations
+  /// The invitation accepted, while the profile has no name to give.
+  @State private var naming: Invitations.Invitation?
+  @State private var name = ""
+  let joined: (Answering.Joined) -> Void
+
+  init(hub: ScreenHub, joined: @escaping (Answering.Joined) -> Void) {
+    _page = State(initialValue: ScreenModel(.page(.invitations), hub))
+    self.joined = joined
+  }
+
+  var body: some View {
+    let invitations = page.shown.model?.invitations ?? []
+    VStack(spacing: 0) {
+      if invitations.count == 1, let one = invitations.first {
+        row(one).padding(16)
+          .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.card, style: .continuous))
+          .padding(.horizontal, 12).padding(.top, 8)
+      } else if invitations.count > 1 {
+        Button { all = true } label: {
+          HStack(spacing: 12) {
+            Glyph(.mail, 18).foregroundStyle(Tone.mutedForeground)
+            Text("\(invitations.count) invitations to shared lists")
+              .type(Typography.row).foregroundStyle(Tone.foreground)
+            Spacer(minLength: 8)
+            Text("Show").type(Typography.rowMedium).foregroundStyle(Tone.primaryText)
+          }
+          .padding(.horizontal, 16).frame(minHeight: 52)
+          .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.card, style: .continuous))
+          .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .padding(.horizontal, 12).padding(.top, 8)
+      }
+    }
+    .frame(maxWidth: .infinity)
+    .animation(.snappy, value: page.shown.model)
+    .pageRow()
+    .task { await page.run() }
+    .sheet(isPresented: $all) {
+      VStack(alignment: .leading, spacing: 24) { ForEach(invitations) { row($0) } }
+        .padding(.horizontal, 20).padding(.vertical, 28)
+        .fitted()
+        .says()
+        // The last one is answered.
+        .onChange(of: invitations.isEmpty) { if invitations.isEmpty { all = false } }
+    }
+    .alert("Your name", isPresented: .init(get: { naming != nil }, set: { if !$0 { naming = nil } }), presenting: naming) { one in
+      TextField("Your name", text: $name).textContentType(.name)
+      Button("Accept") { accept(one, name) }
+      Button("Cancel", role: .cancel) {}
+    } message: { one in
+      Text("Add your name so \(who(one)) knows it’s you")
+        + Text(verbatim: "\n")
+        + Text("End-to-end encrypted: only people you share lists with see it.")
+    }
+  }
+
+  private func who(_ one: Invitations.Invitation) -> String {
+    one.name.isEmpty ? one.email ?? String(localized: "Someone") : one.name
+  }
+
+  private func title(_ one: Invitations.Invitation) -> String {
+    guard let list = one.list else {
+      return String(localized: "This invitation can’t be opened (sent with another key).")
+    }
+    return switch one.kind {
+    case .list: String(localized: "\(who(one)) shared “\(list)” with you")
+    case .routine: String(localized: "\(who(one)) shared the routine “\(list)”")
+    case .watch: String(localized: "\(who(one)) invites you to watch “\(list)”")
+    }
+  }
+
+  private func row(_ one: Invitations.Invitation) -> some View {
+    let answering = session.answering
+    return VStack(alignment: .leading, spacing: 12) {
+      HStack(alignment: .top, spacing: 12) {
+        Face(avatar: one.avatar, size: 36)
+        VStack(alignment: .leading, spacing: 2) {
+          Text(title(one)).type(Typography.rowMedium).foregroundStyle(Tone.foreground)
+          if let email = one.shownEmail {
+            Text(email).type(Typography.xs).foregroundStyle(Tone.mutedForeground)
+          }
+          if one.keyChanged {
+            Problem("Their key changed since last time: only accept if you’re sure it’s them.")
+          }
+        }
+        .accessibilityElement(children: .combine)
+      }
+      if answering.failed { Problem("That didn’t work. Check your connection and try again.") }
+      HStack(spacing: 8) {
+        WideButton("Decline", quiet: true) { Task { await answering.decline(one) } }
+        if one.canAccept {
+          WideButton("Accept") {
+            if page.shown.model?.askName == true {
+              name = page.shown.model?.nameGuess ?? ""
+              naming = one
+            } else {
+              accept(one, nil)
+            }
+          }
+        }
+      }
+      .disabled(answering.under != nil)
+    }
+  }
+
+  private func accept(_ one: Invitations.Invitation, _ name: String?) {
+    Task {
+      guard let at = await session.answering.accept(one, name: name) else { return }
+      all = false
+      joined(at)
+    }
+  }
+}

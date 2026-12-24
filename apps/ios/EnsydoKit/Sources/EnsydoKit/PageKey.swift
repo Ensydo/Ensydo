@@ -1,0 +1,51 @@
+import Foundation
+import Observation
+
+/// The screens about people, what's new and the calendar (`ScreenKey.page`).
+public enum PageKey: Hashable, Sendable {
+  /// A list's people, its link, and the lists others offer.
+  case members(String)
+  case shareLink(String)
+  case invitations
+  /// What's new since it was `opened` (ms); the most changes, nil for the core's.
+  case updates(opened: Int64, limit: Int? = nil)
+  /// `2026-12`, nil for this one.
+  case calendar(month: String?)
+  /// So many days from this one, nil for today.
+  case calendarDays(from: String?, count: Int)
+
+  /// As the core writes the key: nothing for what's not there.
+  var json: JSON {
+    switch self {
+    case .members(let list): ["screen": "members", "list": .string(list)]
+    case .shareLink(let list): ["screen": "shareLink", "list": .string(list)]
+    case .invitations: ["screen": "invitations"]
+    case .updates(let opened, let limit):
+      limit.map { ["screen": "updates", "opened": .int(opened), "limit": .int(Int64($0))] }
+        ?? ["screen": "updates", "opened": .int(opened)]
+    case .calendar(let month):
+      month.map { ["screen": "calendar", "month": .string($0)] } ?? ["screen": "calendar"]
+    case .calendarDays(let from, let count):
+      from.map { ["screen": "calendarDays", "from": .string($0), "count": .int(Int64(count))] }
+        ?? ["screen": "calendarDays", "count": .int(Int64(count))]
+    }
+  }
+}
+
+/// A page whose key changes (another month, more changes): what's shown stays until the new one is
+/// there, so turning a page never blanks it.
+@MainActor
+@Observable
+public final class Turning<Model: Decodable & Sendable> {
+  public private(set) var shown: Model?
+  @ObservationIgnored private let hub: ScreenHub
+
+  public init(_ hub: ScreenHub) { self.hub = hub }
+
+  /// Until it's cancelled: in a `.task(id:)` of the key.
+  public func run(_ key: PageKey) async {
+    let screen = ScreenModel<Model>(.page(key), hub)
+    screen.onModel = { [weak self] in self?.shown = $0 }
+    await screen.run()
+  }
+}

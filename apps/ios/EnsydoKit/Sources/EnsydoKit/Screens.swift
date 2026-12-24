@@ -28,6 +28,8 @@ public enum ScreenKey: Hashable, Sendable {
   case routineDay(String, String)
   /// Nil: this month.
   case routineMonth(String, String?)
+  /// People, what's new and the calendar.
+  case page(PageKey)
 
   public static let today = Self.view("today", .init())
   public static let upcoming = Self.view("upcoming", .init())
@@ -60,6 +62,7 @@ public enum ScreenKey: Hashable, Sendable {
     case .routineMonth(let id, let month):
       month.map { ["screen": "routineMonth", "id": .string(id), "month": .string($0)] }
         ?? ["screen": "routineMonth", "id": .string(id)]
+    case .page(let key): key.json
     case .selection(let ids):
       ["screen": "selection", "ids": .array(ids.map(JSON.string))]
     case .tags(let tasks, let query, let first, let many, let draft):

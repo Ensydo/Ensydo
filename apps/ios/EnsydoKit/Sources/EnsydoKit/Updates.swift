@@ -126,11 +126,19 @@ public struct Updates: Hashable, Sendable, Decodable {
       public let time: String
       public let mark: ListIcon?
     }
+    /// Why it still waits.
+    public struct Why: Hashable, Sendable, Decodable {
+      /// `starts`, `deadline` (both with their day) or `routine`.
+      public let why: String
+      public let day: DateFact?
+    }
     public let last: Reminder
     /// The days it came, oldest first; more than one: said on the row.
     public let occs: [String]
     public let seen: Bool
     public let today: Bool
+    /// Nil: nothing more to say, as after a snooze.
+    public let why: Why?
     public var id: String { last.id }
   }
 

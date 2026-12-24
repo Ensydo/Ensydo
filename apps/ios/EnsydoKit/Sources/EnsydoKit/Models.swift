@@ -203,6 +203,12 @@ public struct TaskCard: Hashable, Sendable, Decodable, Identifiable {
     public let unread: Bool
     /// ISO time.
     public let createdAt: String?
+    public let editedAt: String?
+    /// How long ago; nil: just now.
+    public let ago: SearchResults.Ago?
+    /// What a link to it ends in: the task's, then `#c-` and this.
+    public let code: String
+    public let files: [Attachment]
   }
   /// What the When chip says.
   public struct WhenChip: Hashable, Sendable, Decodable {
@@ -316,6 +322,12 @@ public struct TaskCard: Hashable, Sendable, Decodable, Identifiable {
   public let subtasks: [TaskRow]
   public let subtaskProgress: TaskRow.Progress?
   public let comments: [Comment]
+  /// The comment written and not sent, kept on this device; nil: none.
+  public let draft: String?
+  /// Up to when its comments are read once they're shown; nil: nothing is new.
+  public let readUpTo: String?
+  /// Oldest first.
+  public let attachments: [Attachment]
   /// Its section, and those its list has.
   public let section: Section?
   public let sections: [Section]
