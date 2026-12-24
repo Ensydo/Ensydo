@@ -49,6 +49,8 @@ class FileTexts(
     private val write: (item: String, id: String, words: Words) -> Unit,
     /** The files native code is reading, across runs. */
     private val trying: Trying,
+    /** Stops the reading of pictures when too many of them break it. */
+    private val brake: Brake,
     /** Whether the network costs by the byte: large files wait for another one. */
     private val metered: () -> Boolean,
     private val scope: CoroutineScope,
@@ -116,16 +118,23 @@ class FileTexts(
     private suspend fun inPictures(item: String, f: CardAttachment): Boolean = slow.withLock {
         val reader = pictures ?: return true
         val key = "ocr:${f.id}"
-        if (trying.count(key) >= TRIES) return true
+        if (trying.count(key) >= TRIES || brake.stopped()) return true
         idle?.cancel()
         try {
             // Before the download, and nothing is noted as read where it can't run: another device may.
             if (!reader.start()) return true
             // Only the opening takes its turn: the file is this phone's own from then on.
             opened(item, f, lane) { file ->
-                val words = guarded(f, key) {
-                    if (f.kind == "pdf") pdf?.words(file, reader)
-                    else picture(file)?.let { p -> reader.read(p)?.let { Words(it, whole = true) } }
+                val watched = Watched(reader)
+                // The platform's PDF parser draws the pages inside the app: noted before, for it may end it.
+                if (f.kind == "pdf") brake.stuck(f.id)
+                val words = try {
+                    guarded(f, key) {
+                        if (f.kind == "pdf") pdf?.words(file, watched)
+                        else picture(file)?.let { p -> watched.read(p)?.let { Words(it, whole = true) } }
+                    }
+                } finally {
+                    if (watched.lost) brake.stuck(f.id) else brake.unstuck(f.id)
                 }
                 // Not to the end (it took too long, this phone can't show the format): still unread, for
                 // another device; a PDF with the pages there are.
@@ -185,6 +194,14 @@ class FileTexts(
             end.cancel()
             if (!end.isCancelled) end.getCompleted().file?.let(discard)
         }
+    }
+
+    /** [reader], noting whether a reading didn't come to its end. */
+    private class Watched(private val reader: PictureText) : PictureText by reader {
+        var lost = false
+            private set
+
+        override suspend fun read(picture: Bitmap): String? = reader.read(picture).also { if (it == null) lost = true }
     }
 
     /** How a file's reading ended: [Later] couldn't be had now, [Pictures] has pages to read as pictures. */
