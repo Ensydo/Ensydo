@@ -103,7 +103,8 @@ private fun rememberShareAgents(screens: ScreenSource, listId: String): ShareAge
 @Composable
 fun ShareAgents(screens: ScreenSource, listId: String, invite: ListInviteViewModel, people: SharePeople) {
     val vm = rememberShareAgents(screens, listId)
-    val canInvite = invite.state.collectAsState().value.people.canInvite
+    // (Not before it's known: someone who only watches is never asked for agents.)
+    val canInvite = invite.state.collectAsState().value.people.let { it.known && it.canInvite }
     LaunchedEffect(vm, canInvite) { if (canInvite) vm.load() }
     val s by vm.state.collectAsState()
     ShareAgentsContent(ShareAgentsState.addable(s.agents, people, canInvite), busy = s.busy, failed = s.failed, onAdd = vm::add)

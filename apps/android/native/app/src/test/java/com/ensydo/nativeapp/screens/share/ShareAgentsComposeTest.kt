@@ -19,7 +19,8 @@ import java.util.concurrent.CopyOnWriteArrayList
 /** The share sheet's "Your agents": the core's access `agents`, and the core's `inviteAgent` for the one tapped. */
 class ShareAgentsComposeTest : NotesComposeTest() {
     /** The core: the members screen [members], the user's agents Helper (in the list) and Claude, and [invite]'s end. */
-    private class Fake(val members: JSONObject, val invite: JSONObject) : ScreenSource {
+    private class Fake(val members: JSONObject, val invite: JSONObject, @Volatile private var here: Boolean = true) : ScreenSource {
+        private val watching = CopyOnWriteArrayList<() -> Unit>()
         val events = CopyOnWriteArrayList<JSONObject>()
         private val access = MutableSharedFlow<String>(replay = 16)
         private val sharing = MutableSharedFlow<String>(replay = 16)
@@ -27,11 +28,18 @@ class ShareAgentsComposeTest : NotesComposeTest() {
         override val checkins: Flow<String> get() = sharing
 
         override fun watch(key: String, onChange: () -> Unit): AutoCloseable {
+            watching += onChange
             onChange()
-            return AutoCloseable {}
+            return AutoCloseable { watching -= onChange }
         }
 
-        override fun read(key: String): String? = if (JSONObject(key).optString("screen") == "members") members.toString() else null
+        /** The list's people, which weren't here yet. */
+        fun come() {
+            here = true
+            watching.forEach { it() }
+        }
+
+        override fun read(key: String): String? = if (JSONObject(key).optString("screen") == "members" && here) members.toString() else null
 
         private fun agent(id: String, name: String) = JSONObject().put("id", id).put("name", name).put("sessions", JSONArray()).put("pairingExpiresAt", JSONObject.NULL)
 
@@ -101,5 +109,17 @@ class ShareAgentsComposeTest : NotesComposeTest() {
         rule.waitForIdle()
         assertEquals(false, shown("Your agents"))
         assertEquals(0, screens.events.count { it.getString("event") == "agents" })
+    }
+
+    // @feature:share.agents
+    @Test
+    fun the_agents_are_asked_for_only_once_the_lists_people_are_known() {
+        val screens = Fake(SharePeopleFixtures.owner(), JSONObject(), here = false)
+        open(screens)
+        rule.waitForIdle()
+        assertEquals(0, screens.events.count { it.getString("event") == "agents" })
+        screens.come()
+        await { shown("Add Claude") }
+        assertEquals(1, screens.events.count { it.getString("event") == "agents" })
     }
 }
