@@ -6,9 +6,11 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -26,8 +28,13 @@ class OpenCardTest : NotesComposeTest() {
     private val kept = OpenCard()
     private val renamed = mutableListOf<String>()
     private var turns by mutableIntStateOf(0)
+    private var window = upright
     private lateinit var ui: Chrome
     private lateinit var life: Life
+
+    private companion object {
+        val upright = IntSize(1080, 2400)
+    }
 
     private class Life : LifecycleOwner {
         override val lifecycle = LifecycleRegistry.createUnsafe(this).apply { currentState = Lifecycle.State.RESUMED }
@@ -40,7 +47,7 @@ class OpenCardTest : NotesComposeTest() {
                 val chrome = remember { Chrome() }.also { ui = it }
                 val owner = remember { Life() }.also { life = it }
                 CompositionLocalProvider(LocalLifecycleOwner provides owner) {
-                    KeepCardOpen(chrome, kept)
+                    KeepCardOpen(chrome, kept, window)
                     chrome.card?.let { req ->
                         key(req.nonce) {
                             TaskCardOverlay(
@@ -62,8 +69,9 @@ class OpenCardTest : NotesComposeTest() {
 
     private fun leave() = rule.runOnIdle { life.lifecycle.let { (it as LifecycleRegistry).currentState = Lifecycle.State.CREATED } }
 
-    private fun turn() {
+    private fun turn(to: IntSize = window) {
         leave()
+        window = to
         rule.runOnIdle { turns++ }
         rule.waitForIdle()
     }
@@ -85,6 +93,25 @@ class OpenCardTest : NotesComposeTest() {
         turn()
         assertEquals("Write the summary", title())
         assertEquals(1, renamed.size)
+    }
+
+    /** It sat where a card from nowhere sits, far above its row, until it was closed (0UaJdGAV). */
+    @Test
+    fun turnedToTheSideAndBackTheCardStandsOnItsRowAgain() {
+        show()
+        val row = CardOrigin.Row(Rect(0f, 420f, 360f, 464f))
+        open(CardRequest(task, row))
+        val top = rule.onNodeWithTag("card-title").fetchSemanticsNode().boundsInRoot.top
+        turn(IntSize(upright.height, upright.width))
+        // The row's place upright says nothing about where it is now.
+        assertEquals(CardOrigin.None, ui.card?.origin)
+        turn(upright)
+        assertEquals(row, ui.card?.origin)
+        assertEquals(top, rule.onNodeWithTag("card-title").fetchSemanticsNode().boundsInRoot.top, 0.5f)
+        // Another card has a place of its own.
+        open(CardRequest(task, CardOrigin.None))
+        turn()
+        assertEquals(CardOrigin.None, ui.card?.origin)
     }
 
     @Test

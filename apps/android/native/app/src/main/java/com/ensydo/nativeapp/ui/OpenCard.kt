@@ -2,7 +2,11 @@ package com.ensydo.nativeapp.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.ViewModel
 
 /**
@@ -13,13 +17,22 @@ import androidx.lifecycle.ViewModel
 class OpenCard : ViewModel() {
     private var open: CardRequest? = null
 
+    /** Where the open card came from, which is where it stands, and the window that place is in. */
+    private var from: Pair<IntSize, CardOrigin>? = null
+
     /**
      * What the card is opened with again: as it stands, without a ride, its menu, its dictation or
-     * the text it began with (a new task's own comes back from its kept draft).
+     * the text it began with (a new task's own comes back from its kept draft). In a [window] of
+     * another size its row is elsewhere; back in the one it was opened in, it stands where it stood.
      */
-    fun again(): CardRequest? = open?.copy(origin = CardOrigin.None, more = false, listen = false, selectTitle = false, text = "", still = true)
+    fun again(window: IntSize): CardRequest? {
+        val origin = from?.takeIf { it.first == window }?.second ?: CardOrigin.None
+        return open?.copy(origin = origin, more = false, listen = false, selectTitle = false, text = "", still = true)
+    }
 
-    fun shows(card: CardRequest?) {
+    fun shows(card: CardRequest?, window: IntSize) {
+        // (Opened again it's the same card: its first place counts.)
+        if (card?.nonce != open?.nonce) from = card?.let { window to it.origin }
         open = card
     }
 
@@ -33,9 +46,10 @@ class OpenCard : ViewModel() {
 
 /** Opens the card [kept] holds again on a screen built anew, then follows which one is open. */
 @Composable
-internal fun KeepCardOpen(ui: Chrome, kept: OpenCard) {
+internal fun KeepCardOpen(ui: Chrome, kept: OpenCard, window: IntSize = LocalWindowInfo.current.containerSize) {
+    val size by rememberUpdatedState(window)
     LaunchedEffect(ui, kept) {
-        if (ui.card == null) ui.card = kept.again()
-        snapshotFlow { ui.card }.collect(kept::shows)
+        if (ui.card == null) ui.card = kept.again(size)
+        snapshotFlow { ui.card }.collect { kept.shows(it, size) }
     }
 }
