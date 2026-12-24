@@ -3378,6 +3378,8 @@ fn drop_into_another_section_moves_it_there_with_its_subtasks() {
     done_well(&notes);
     assert_eq!(w.fields("a")["section"], json!("s1"));
     assert_eq!(w.fields("a1")["section"], json!("s1"));
+    // The screens read its subtask again too.
+    assert_eq!(wrote(&notes), ["a", "a1"]);
     let a = order_of(&w, "a");
     assert!("a0" < a.as_str() && a.as_str() < "a1", "{a}");
     // And back out, to the end of the tasks without a section.
