@@ -940,11 +940,7 @@ struct On<'a> {
 impl On<'_> {
     /// `nestInto(view, list, null)`: list `id` out of its area.
     async fn out_of_area(&self, id: &str, wrote: &mut Vec<String>) -> Result<(), String> {
-        self.flows
-            .nest(Rc::clone(self.engine), self.bridge, id, None)
-            .await?;
-        wrote.push(id.to_owned());
-        Ok(())
+        areas::nest(self.engine, self.flows, self.bridge, (id, None), wrote).await
     }
 }
 
@@ -1009,9 +1005,7 @@ async fn run(
             update_list(engine, &id, looks).await.map_err(err)?;
             // `if (area) await nestInto(view, { id, name, parent: null, sharedParent: null }, area)`.
             if let Some(area) = into.filter(|a| !a.is_empty()) {
-                on.flows
-                    .nest(Rc::clone(on.engine), on.bridge, &id, Some(&area))
-                    .await?;
+                areas::nest(on.engine, on.flows, on.bridge, (&id, Some(&area)), wrote).await?;
             }
         }
         Event::EnsureInbox { .. } => {
