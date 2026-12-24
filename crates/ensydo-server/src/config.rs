@@ -520,6 +520,8 @@ pub struct Config {
     pub passkey_rp_id: Option<String>,
     /// `DATA_KEY`
     pub data_key: DataKey,
+    /// `DATA_KEY_OLD`: the key the database has, while it's being changed.
+    pub data_key_old: Option<DataKey>,
     /// `MIGRATE_ON_START` (default true).
     pub migrate_on_start: bool,
     /// `OPERATOR_NAME` and `OPERATOR_EMAIL`.
@@ -566,6 +568,7 @@ impl fmt::Debug for Config {
             .field("vapid_subject", &self.vapid_subject)
             .field("passkey_rp_id", &self.passkey_rp_id)
             .field("data_key", &self.data_key)
+            .field("data_key_old", &self.data_key_old)
             .field("migrate_on_start", &self.migrate_on_start)
             .field("operator", &self.operator)
             .field("billing", &self.billing)
@@ -609,6 +612,23 @@ pub fn data_key_of(env: &Env) -> Result<DataKey> {
     DataKey::parse(value).map_err(|err| ConfigError::new(format!("DATA_KEY {}: {how}", err.0)))
 }
 
+/// `DATA_KEY_OLD`: the key the database has now, set only while it's being changed to `DATA_KEY`.
+///
+/// # Errors
+/// Not base64 or not 32 bytes.
+pub fn data_key_old_of(env: &Env) -> Result<Option<DataKey>> {
+    nonblank(env, "DATA_KEY_OLD")
+        .map(|value| {
+            DataKey::parse(value).map_err(|err| {
+                ConfigError::new(format!(
+                    "DATA_KEY_OLD {}: set it to the key the database has now, or remove it",
+                    err.0
+                ))
+            })
+        })
+        .transpose()
+}
+
 /// Settings that work but probably aren't what was meant, for the startup log: `configWarnings`
 /// (`raw` is the process environment, with the prefixed names).
 #[must_use]
@@ -620,6 +640,16 @@ pub fn config_warnings(config: &Config, raw: &Env) -> Vec<String> {
             "{}: ignored. Single sign-on was removed (2026-11-26); people sign in with email and password, and passkeys",
             removed.join(", ")
         ));
+    }
+    if config
+        .data_key_old
+        .as_ref()
+        .is_some_and(|old| old.same_secret(&config.data_key))
+    {
+        warnings.push(
+            "DATA_KEY_OLD is the same key as DATA_KEY: nothing is changed. To change the key, set DATA_KEY to the new one"
+                .to_string(),
+        );
     }
     let local =
         ["localhost", "127.0.0.1", "[::1]"].contains(&config.app_url.host_str().unwrap_or(""));
@@ -832,6 +862,7 @@ pub fn load_config(raw: &Env, read_file: &ReadFile<'_>) -> Result<Config> {
         }
     };
     let data_key = data_key_of(env)?;
+    let data_key_old = data_key_old_of(env)?;
     let port = get(env, "PORT").map_or(8787.0, js::number);
     if !js::is_integer(port) || port <= 0.0 || port > 65535.0 {
         return Err(ConfigError::new(format!(
@@ -931,6 +962,7 @@ pub fn load_config(raw: &Env, read_file: &ReadFile<'_>) -> Result<Config> {
         vapid_subject,
         passkey_rp_id: None,
         data_key,
+        data_key_old,
         migrate_on_start,
         operator,
         billing,

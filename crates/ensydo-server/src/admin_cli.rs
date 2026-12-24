@@ -16,11 +16,14 @@
 //! ensydo-server old-labels              accounts still holding data under todo's crypto labels
 //! ensydo-server new-epoch               after restoring a dump that kept sync_epoch
 //! ensydo-server migrate                 migrate, as a deploy step (after a dump)
+//! ensydo-server change-data-key         from ENSYDO_DATA_KEY_OLD to ENSYDO_DATA_KEY (after a dump)
+//! ensydo-server check-data-key          whether ENSYDO_DATA_KEY alone opens everything
 //! ```
 //!
 //! They migrate only a fresh database; with migrations pending they ask to start the server
 //! first (or to run `migrate`). `migrate` is for MIGRATE_ON_START=false, where several server
-//! instances leave migrations to the deploy, which dumps the database first.
+//! instances leave migrations to the deploy, which dumps the database first; so is
+//! `change-data-key` (else the start changes the key). check-data-key changes nothing.
 //!
 //! set-password resets a forgotten password or creates the account (the admin vouches for the
 //! email) and ends the user's sessions, API keys and agents' sessions (like a reset by email,
@@ -48,7 +51,8 @@ use crate::billing::{days_from_civil, remove_free_plan, set_free_plan};
 use crate::billing_providers::Providers;
 use crate::config::{self, Env};
 use crate::data_key::DataKey;
-use crate::data_key_check::{Checked, prepare_data_key};
+use crate::data_key_change::verify;
+use crate::data_key_check::{Checked, May, check_data_key, only_this_key, prepare_data_key};
 use crate::db;
 use crate::logins::{mark_email_verified, revoke_ways_in_but_passkeys, set_password};
 use crate::old_labels::old_labels;
@@ -91,7 +95,9 @@ const USAGE: &str = "usage: ensydo-server set-password <email>  (password on std
        ensydo-server legacy-ids
        ensydo-server old-labels
        ensydo-server new-epoch
-       ensydo-server migrate";
+       ensydo-server migrate
+       ensydo-server change-data-key
+       ensydo-server check-data-key";
 
 /// Runs one admin command (`args` without the program); returns the exit code: `runCli`.
 pub async fn run_cli(args: &[String], mut io: CliIo<'_>) -> u8 {
@@ -148,7 +154,13 @@ async fn dispatch(args: &[String], io: &mut CliIo<'_>) -> Result<(), Refused> {
     let until_ok = until.is_none_or(is_day);
     let known = matches!(
         command,
-        "formats" | "legacy-ids" | "old-labels" | "new-epoch" | "migrate"
+        "formats"
+            | "legacy-ids"
+            | "old-labels"
+            | "new-epoch"
+            | "migrate"
+            | "change-data-key"
+            | "check-data-key"
     ) || (WITH_EMAIL.contains(&command) && raw_email.is_some())
         || (command == "set-role" && raw_email.is_some() && matches!(role, Some("admin" | "user")))
         || (command == "set-plan"
@@ -204,17 +216,44 @@ async fn dispatch(args: &[String], io: &mut CliIo<'_>) -> Result<(), Refused> {
         });
         return Ok(());
     };
-    ready(&mut client).await?;
-    let prepared = prepare_data_key(&**client, &key).await.map_err(msg)?;
-    if prepared.checked == Checked::Stored {
-        io.out("data key: check value stored");
+    if command == "check-data-key" {
+        // It writes nothing, the schema included.
+        let missing = db::unapplied_migrations(&client).await.map_err(msg)?;
+        if !missing.is_empty() {
+            return Err(pending_migrations(&missing));
+        }
+    } else {
+        ready(&mut client).await?;
     }
-    if prepared.keyed_trials > 0 {
-        io.out(&format!(
-            "data key: keyed {} trial_emails",
-            prepared.keyed_trials
-        ));
+    let old = config::data_key_old_of(&app)
+        .map_err(msg)?
+        .filter(|old| !old.same_secret(&key));
+    if command == "check-data-key" {
+        let settled = check_data_key(&mut client, &key, old.as_ref(), May::Read)
+            .await
+            .map_err(msg)?;
+        let report = verify(&**client, &settled.key).await.map_err(msg)?;
+        io.out(&only_this_key(&report, settled.key.id()));
+        return Ok(());
     }
+    let change = command == "change-data-key";
+    if change && old.is_none() {
+        return Err("ENSYDO_DATA_KEY_OLD is not set, or is the same as ENSYDO_DATA_KEY: set it to the key the database has now".into());
+    }
+    let may = if change { May::Change } else { May::Store };
+    let prepared = prepare_data_key(&mut client, &key, old.as_ref(), may)
+        .await
+        .map_err(msg)?;
+    for line in prepared.lines() {
+        io.out(&line);
+    }
+    if change {
+        if prepared.checked == Checked::Ok {
+            io.out("data key: ENSYDO_DATA_KEY is the database's key already, nothing to change.");
+        }
+        return Ok(());
+    }
+    let key = prepared.key;
     match command {
         "formats" => formats(&client, &key, io).await,
         "legacy-ids" => legacy(&client, io).await,
@@ -269,13 +308,17 @@ type Client = deadpool_postgres::Object;
 async fn ready(client: &mut Client) -> Result<(), Refused> {
     let pending = db::pending_migrations(client).await.map_err(msg)?;
     if !pending.is_empty() {
-        return Err(format!(
-            "The database needs migrations ({}): back it up, then start the server or run `ensydo-server migrate`.",
-            pending.join(", ")
-        ));
+        return Err(pending_migrations(&pending));
     }
     db::migrate(client).await.map_err(msg)?;
     Ok(())
+}
+
+fn pending_migrations(pending: &[&str]) -> Refused {
+    format!(
+        "The database needs migrations ({}): back it up, then start the server or run `ensydo-server migrate`.",
+        pending.join(", ")
+    )
 }
 
 async fn formats(client: &Client, key: &DataKey, io: &mut CliIo<'_>) -> Result<(), Refused> {
