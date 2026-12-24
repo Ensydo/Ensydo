@@ -56,6 +56,7 @@
     <string name="start_move_bound_only">Auf diesem Handy ist jetzt ein anderes Profil, deshalb können deine aufbewahrten Aufgaben nicht dorthin zurück. Lösch sie, um weiterzumachen.</string>
     <string name="local_tasks_not_pulled">Dein Konto wird noch geladen… Deine Aufgaben bleiben auf diesem Handy: versuch es gleich noch einmal.</string>
     <string name="sync_start_photos">Hier aufgenommene Fotos oder Scans sind noch nicht angehängt und können nicht mit deinen Aufgaben umziehen. Speichere oder verwirf sie zuerst bei ihren Aufgaben. Deine Aufgaben sind alle noch hier.</string>
+    <string name="sync_start_restoring">Die Anhänge aus deinem Backup werden noch wiederhergestellt. Versuch es gleich noch einmal. Deine Aufgaben sind alle noch da.</string>
     <plurals name="sync_start_drafts">
         <item quantity="one">%d nicht gesendeter Kommentar geht verloren.</item>
         <item quantity="other">%d nicht gesendete Kommentare gehen verloren.</item>

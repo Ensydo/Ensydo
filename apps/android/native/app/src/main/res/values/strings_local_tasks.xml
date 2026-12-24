@@ -56,6 +56,7 @@
     <string name="start_move_bound_only">This phone holds another profile now, so your kept tasks can\'t come back into it. Delete them to go on.</string>
     <string name="local_tasks_not_pulled">Still fetching your account… Your tasks stay on this phone: try again in a moment.</string>
     <string name="sync_start_photos">Photos or scans taken here haven\'t been attached yet, and they can\'t move with your tasks. Save or discard them on their tasks first. Your tasks are all still here.</string>
+    <string name="sync_start_restoring">The attachments from your backup are still being restored. Try again in a moment. Your tasks are all still here.</string>
     <plurals name="sync_start_drafts">
         <item quantity="one">%d unsent comment will be lost.</item>
         <item quantity="other">%d unsent comments will be lost.</item>

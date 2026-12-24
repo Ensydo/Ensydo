@@ -70,6 +70,8 @@ class LocalMoveTest {
         var leftFails = false
         /** What [LocalMove.Host.unsentFiles] says: photos or scans taken here not attached yet. */
         var filesLeft = false
+        /** What [LocalMove.Host.restoringFiles] says. */
+        var restoring = false
         /** The attachments stored on the phone ([LocalMove.Host.storedFiles]); null: they can't be listed. */
         var stored: List<String>? = emptyList()
         /** What [LocalMove.Host.sendFiles] answers: how many the server still lacks, null when it couldn't. */
@@ -91,6 +93,8 @@ class LocalMoveTest {
                 }
 
                 override suspend fun unsentFiles() = filesLeft
+
+                override fun restoringFiles() = restoring
 
                 override suspend fun storedFiles() = stored ?: throw java.io.IOException("not listed")
 
@@ -356,6 +360,8 @@ class LocalMoveTest {
             object : LocalMove.Host {
                 override fun run(event: (Long) -> JSONObject) = true.also { sent += event(1).getString("event") }
                 override suspend fun unsentFiles() = false
+                override fun restoringFiles() = false
+
                 override suspend fun storedFiles() = emptyList<String>()
                 override suspend fun sendFiles(files: List<String>): Int? = null
                 override suspend fun filesSent(files: List<String>) = Unit
@@ -979,6 +985,8 @@ class LocalMoveTest {
             object : LocalMove.Host {
                 override fun run(event: (Long) -> JSONObject) = true
                 override suspend fun unsentFiles() = false
+                override fun restoringFiles() = false
+
                 override suspend fun storedFiles() = emptyList<String>()
                 override suspend fun sendFiles(files: List<String>): Int? = null
                 override suspend fun filesSent(files: List<String>) = Unit
@@ -1556,5 +1564,20 @@ class LocalMoveTest {
         assertNotNull(s.kept())
         assertFalse(s.log.any { it.startsWith("sent:") })
         assertEquals(listOf("a", "b"), s.stored)
+    }
+
+    /** A backup opened a moment ago, its attachments still going in: nothing is packed, or the rest would be lost (fYlVvK8D). */
+    // @feature:backup.move-server
+    @Test
+    fun aBackupsAttachmentsStillGoingInKeepStartSyncingFromPacking() {
+        val s = Setup()
+        s.restoring = true
+        s.move.startSyncing()
+        assertEquals("restoring", s.failed)
+        assertTrue(s.sent.isEmpty())
+        assertFalse(s.move.busy)
+        s.restoring = false
+        s.move.startSyncing()
+        assertEquals("packLocal", s.last)
     }
 }

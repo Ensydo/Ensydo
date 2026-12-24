@@ -1040,6 +1040,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         override suspend fun unsentFiles(): Boolean =
             withContext(Dispatchers.IO) { runCatching { attachments.unsent() }.getOrDefault(true) }
 
+        override fun restoringFiles() = restoringFiles || state.restore.busy
+
         override suspend fun storedFiles(): List<String> =
             withContext(Dispatchers.IO) { Transfers.storedIn(Transfers.localOf(getApplication())) }
 
