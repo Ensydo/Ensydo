@@ -19,6 +19,8 @@ class EditedLinkTitles(
     private val links: suspend (String) -> List<String>,
     private val read: suspend (List<String>) -> Map<String, String>,
     private val send: (id: String, titles: Map<String, String>) -> Unit,
+    /** Notes as the editor writes them again (the core's parse and serialize); null when it can't. */
+    private val rewrite: suspend (String) -> String? = { it },
     private val pauseMs: Long = PAUSE_MS,
 ) {
     private class Field(var text: String) {
@@ -42,9 +44,20 @@ class EditedLinkTitles(
         // the editor still showed it bare, written back bare, counts again: its title comes from
         // [LinkTitles]' memory, without reading the page again.)
         scope.launch {
-            val before = if (was == null) null else links(was).toSet()
+            // The old text as it was and as the editor would write it again (an address written
+            // with entities or escapes comes out plain): a link in either, in any form, isn't new.
+            val olds = when {
+                was == null -> null
+                field == "body" -> rewrite(was)?.let { listOf(was, it) }
+                else -> listOf(was)
+            }
             val now = links(text)
-            f.fresh += if (before == null) emptyList() else now.filter { it !in before && !mentioned(it, was!!) }
+            f.fresh += if (olds == null) {
+                emptyList()
+            } else {
+                val before = olds.flatMap { links(it) }.toSet()
+                now.filter { url -> url !in before && olds.none { mentioned(url, it) } }
+            }
         }
         f.timer?.cancel()
         f.timer = scope.launch {
@@ -58,18 +71,8 @@ class EditedLinkTitles(
     }
 
     companion object {
-        /**
-         * Whether [url] is in [text] in any form: as a link, titled, in code, or written with
-         * escapes or entities that the editor may write differently. Such a link isn't new.
-         */
-        fun mentioned(url: String, text: String): Boolean {
-            val plain = text.replace("\\", "")
-                .replace("&amp;", "&").replace("&#38;", "&").replace("&#x26;", "&")
-                .replace("&#47;", "/").replace("&#x2F;", "/").replace("&#x2f;", "/")
-                .replace("&#58;", ":").replace("&#x3A;", ":").replace("&#x3a;", ":")
-            val bare = url.trimEnd('/')
-            return listOf(text, plain).any { it.contains(bare, ignoreCase = true) }
-        }
+        /** Whether [url] is in [text] anywhere: as a link, titled or in code. Such a link isn't new. */
+        fun mentioned(url: String, text: String): Boolean = text.contains(url.trimEnd('/'), ignoreCase = true)
 
         /** How long the writing pauses before the links in it are read (ms). */
         const val PAUSE_MS = 2_000L
