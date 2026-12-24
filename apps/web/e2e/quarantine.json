@@ -1,14 +1,1 @@
-[
-  {
-    "test": "e2e-motion/card-frames.spec.ts \u203a frames phone-new",
-    "task": "9qxqPXkC",
-    "since": "2026-11-09",
-    "runs": [6136, 4827, 4666, 4550]
-  },
-  {
-    "test": "e2e-motion/card-frames.spec.ts \u203a frames path-long-new",
-    "task": "A3VI4RZy",
-    "since": "2026-11-12",
-    "runs": [6519, 6136]
-  }
-]
+[]
