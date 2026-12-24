@@ -343,6 +343,49 @@ describe('no invitation for a list the device is in, or holds keys of, plants a 
     // The one Bob's devices knew stays the owner; Cy is only whom it may be going to.
     expect(await listOwner(bob.engine, list)).toEqual({ user: ann.id, next: cy.id });
   });
+
+  it('the key an inviter names for the owner takes no known one’s place, not even one from before the identity reset', async () => {
+    const world = new World();
+    const [ann, bob, cy, dan] = [
+      await world.user('ann'),
+      await world.user('bob'),
+      await world.user('cy'),
+      await world.user('dan'),
+    ];
+    await trustContact(bob.engine, ann.info, false);
+    const { engine } = bob;
+    const id = await contactRecordId(engine, ann.id);
+    const next = engine.editClock();
+    await engine.write({ spaceId: engine.personalSpace, id, keyId: 'master' }, (c) =>
+      setFields(c!, { keyEpoch: 1 }, next),
+    );
+    const list = await createList(cy.engine, { name: 'Trip', order: 'a0' });
+    await cy.engine.sync();
+    const sealed = await sealSpaceKey(cy.engine, list, bob.info, {
+      name: 'Trip',
+      owner: { id: ann.id, publicKey: dan.info.publicKey },
+    });
+    world.send(cy.id, bob.id, list, 'invite', sealed);
+    const { invitations } = await receiveShares(bob.acct, engine, { profiles: false });
+    await joinList(
+      bob.acct,
+      engine,
+      invitations.find((i) => i.from.id === cy.id)!,
+      false,
+    );
+    expect(await getContact(engine, ann.id)).toMatchObject({
+      publicKey: ann.info.publicKey,
+      keyEpoch: 1,
+    });
+    // One the server itself has for Ann after the reset is still taken, once.
+    const reset = await world.user('ann2');
+    const now = { ...reset.info, id: ann.id };
+    await checkKey(engine, now);
+    expect(await getContact(engine, ann.id)).toMatchObject({
+      publicKey: now.publicKey,
+      keyEpoch: await engine.identityEpoch(),
+    });
+  });
 });
 
 describe('a handover is taken only fresh, and only to someone the list names', () => {

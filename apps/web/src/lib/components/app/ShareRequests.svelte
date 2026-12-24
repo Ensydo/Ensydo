@@ -39,24 +39,31 @@
     if (asking) showing = asking;
   });
 
-  /** The security code and whether the key changed since this user last saw it */
-  let shown = $state<{ id: string; code: string; changed: boolean } | null>(null);
+  /**
+   * The security code and whether the key changed since this user last saw it; by the keys it's
+   * of, so another key under the same ID is looked at again.
+   */
+  let shown = $state<{ key: string; code: string; changed: boolean } | null>(null);
+  const keyOf = ({ id, from }: ShareRequest) => [id, from.publicKey, from.kemPublicKey].join(' ');
   /** The key couldn't be checked: no Accept, which would trust it unseen */
   let checkFailed = $state(false);
   $effect(() => {
     const r = asking;
     if (!r) return;
     checkFailed = false;
-    void (async () => {
-      const code = await fingerprint(r.from);
-      const { status } = await peekKey(data.engine(), r.from);
-      if (asking?.id === r.id) shown = { id: r.id, code, changed: status === 'changed' };
-    })().catch(() => {
-      if (asking?.id === r.id) checkFailed = true;
+    void check(r).catch(() => {
+      if (asking && keyOf(asking) === keyOf(r)) checkFailed = true;
     });
   });
+  async function check(r: ShareRequest) {
+    const code = await fingerprint(r.from);
+    const { status } = await peekKey(data.engine(), r.from);
+    if (!asking || keyOf(asking) !== keyOf(r)) return;
+    shown = { key: keyOf(r), code, changed: status === 'changed' };
+    checkFailed = false;
+  }
   /** Accept only once the security code and any changed-key warning are on screen */
-  const checked = (r: ShareRequest) => shown?.id === r.id;
+  const checked = (r: ShareRequest) => shown?.key === keyOf(r);
 
   let answering = $state(false);
   async function answer(yes: boolean) {
@@ -64,8 +71,11 @@
     if (!r || answering) return;
     answering = true;
     try {
-      await (yes ? app.acceptShareRequest(r) : app.declineShareRequest(r));
+      const trusted = shown?.key === keyOf(r) && shown.changed ? shown.code : undefined;
+      await (yes ? app.acceptShareRequest(r, trusted) : app.declineShareRequest(r));
     } catch {
+      // Refused for a key that changed only since it was looked at: the warning shows now.
+      void check(r).catch(() => {});
       feedback.warn({ key: 'share-request', message: m.settings_offline() });
     } finally {
       answering = false;
@@ -88,7 +98,7 @@
         {#if r.from.email}<p class="text-muted-foreground truncate text-sm">{r.from.email}</p>{/if}
       </div>
     </div>
-    {#if shown?.id === r.id}
+    {#if shown?.key === keyOf(r)}
       {#if shown.changed}
         <p class="text-destructive flex items-start gap-1.5 text-sm" role="alert">
           <TriangleAlert class="mt-0.5 size-4 shrink-0" />
@@ -119,7 +129,7 @@
         data-testid="share-request-decline">{m.invite_decline()}</Button
       >
       <Button
-        variant={shown?.id === r.id && shown.changed ? 'destructive' : 'default'}
+        variant={shown?.key === keyOf(r) && shown.changed ? 'destructive' : 'default'}
         size={shell.phone ? 'lg' : 'default'}
         disabled={answering || !checked(r) || asking?.id !== r.id}
         onclick={() => void answer(true)}

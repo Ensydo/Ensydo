@@ -28,7 +28,7 @@ import type {
   GroupsResponse,
 } from '../src/types/protocol-groups';
 import { createList } from '@ensydo/kernel';
-import { trustContact } from '@ensydo/kernel';
+import { fingerprint, getContact, trustContact } from '@ensydo/kernel';
 import { World, type Person } from '../../test-support/src/test-world';
 import { randomUuid } from '@ensydo/kernel';
 
@@ -463,6 +463,110 @@ describe('sharing with a group', () => {
   });
 });
 
+describe('a group invitation from someone whose key changed', () => {
+  /** Bob's invitation to Ann's group, which carries one list, as Ann with Cy's keys sent it. */
+  async function changed() {
+    const { g, people } = await setUp(['ann', 'bob', 'cy']);
+    const [ann, bob, cy] = people as [(typeof people)[0], (typeof people)[0], (typeof people)[0]];
+    await trustContact(bob.engine, ann.info, true);
+    const group = await createGroup(cy.s, cy.groups, 'Family');
+    const list = await createList(cy.engine, { name: 'Trip', order: 'a0' });
+    await shareWithGroup(
+      cy.s,
+      cy.groups,
+      await cy.lists(),
+      (await cy.lists()).find((l) => l.id === list)!,
+      await groupOf(cy, group),
+    );
+    await inviteToGroup(cy.s, cy.groups, await cy.lists(), await groupOf(cy, group), bob.info);
+    const from = {
+      ...ann.info,
+      publicKey: cy.info.publicKey,
+      kemPublicKey: cy.info.kemPublicKey!,
+    };
+    for (const i of g.invites) {
+      i.from = from;
+      for (const sh of i.shares) sh.from = from;
+    }
+    const [invitation] = (await readGroups(bob.s, await bob.groups.list())).invitations;
+    expect(invitation!.name).toBe('Family');
+    const member = () => g.groups.get(group)!.members.has(bob.id);
+    return { ann, bob, cy, from, list, invitation: invitation!, member };
+  }
+
+  it('is refused until the user accepted the new key', async () => {
+    const { ann, bob, cy, from, list, invitation, member } = await changed();
+    const accept = (trusted?: string) =>
+      acceptGroupInvitation(bob.s, bob.groups, invitation, false, trusted);
+    await expect(accept()).rejects.toThrow('key changed');
+    // The code of the key known before doesn't count for the new one.
+    await expect(accept(await fingerprint(ann.info))).rejects.toThrow('key changed');
+    expect(member()).toBe(false);
+    expect(await getContact(bob.engine, ann.id)).toMatchObject({
+      publicKey: ann.info.publicKey,
+      verified: true,
+    });
+    await bob.engine.sync();
+    expect((await bob.lists()).some((l) => l.id === list)).toBe(false);
+
+    expect(await accept(await fingerprint(from))).toBe(true);
+    expect(member()).toBe(true);
+    const contact = await getContact(bob.engine, ann.id);
+    expect(contact!.publicKey).toBe(cy.info.publicKey);
+    expect(contact!.verified ?? false).toBe(false);
+  });
+
+  it('is refused when only the post-quantum key is another one', async () => {
+    const { ann, bob, cy, invitation, member } = await changed();
+    await trustContact(bob.engine, { ...ann.info, publicKey: cy.info.publicKey }, true);
+    await expect(acceptGroupInvitation(bob.s, bob.groups, invitation, false)).rejects.toThrow(
+      'key changed',
+    );
+    expect(member()).toBe(false);
+  });
+
+  it('remembers the accepted key of a group without lists too', async () => {
+    const { bob, from, invitation, member } = await changed();
+    const bare = { ...invitation, shares: [] };
+    expect(
+      await acceptGroupInvitation(bob.s, bob.groups, bare, false, await fingerprint(from)),
+    ).toBe(true);
+    expect(member()).toBe(true);
+    expect((await getContact(bob.engine, from.id))!.publicKey).toBe(from.publicKey);
+  });
+
+  it('keeps another key that came only while it was being accepted', async () => {
+    const { ann, bob, cy, invitation, member } = await changed();
+    // Bob knows no key for Cy yet; his other device's, compared there, comes during the accept.
+    const known = { ...cy.info, publicKey: ann.info.publicKey };
+    const groups = {
+      ...bob.groups,
+      acceptInvite: async (id: string) => {
+        await trustContact(bob.engine, known, true);
+        return bob.groups.acceptInvite(id);
+      },
+    };
+    const bare = { ...invitation, from: cy.info, shares: [] };
+    expect(await acceptGroupInvitation(bob.s, groups, bare, false)).toBe(true);
+    expect(member()).toBe(true);
+    expect(await getContact(bob.engine, cy.id)).toMatchObject({
+      publicKey: known.publicKey,
+      verified: true,
+    });
+  });
+
+  it('leaves out lists sent with other keys than the invitation’s', async () => {
+    const { ann, bob, cy, list, invitation, member } = await changed();
+    // The invitation is Cy's own; its list says it's from Ann.
+    const mixed = { ...invitation, from: cy.info };
+    expect(await acceptGroupInvitation(bob.s, bob.groups, mixed, false)).toBe(true);
+    expect(member()).toBe(true);
+    expect((await getContact(bob.engine, ann.id))!.publicKey).toBe(ann.info.publicKey);
+    await bob.engine.sync();
+    expect((await bob.lists()).some((l) => l.id === list)).toBe(false);
+  });
+});
+
 describe('a list put into an area shared with a group', () => {
   it('is shared with the group: its people join it through the group, others directly', async () => {
     const { world, g, people } = await setUp(['ann', 'bob', 'cy']);
@@ -664,6 +768,12 @@ describe('inviting someone without an account to a group', () => {
     expect(await expectedGroupInvitation(bob.s, { ...invitation!, groupId: randomUuid() })).toBe(
       false,
     );
+    // Ann's key changed since: asked, with the warning.
+    await trustContact(bob.engine, { ...ann.info, publicKey: cy.info.publicKey }, false);
+    expect(await expectedGroupInvitation(bob.s, invitation!)).toBe(false);
+    // As another request from her is, without the code shown with the warning.
+    await expect(acceptGroupRequest(answers, bob.s, request)).rejects.toThrow('key changed');
+    await trustContact(bob.engine, ann.info, false);
     expect(await joinExpectedGroup(bob.s, bob.groups, invitation!)).toBe(true);
     expect(g.groups.get(group)!.members.has(bob.id)).toBe(true);
     // Used up.

@@ -337,10 +337,13 @@ export class Sharing {
 
   /**
    * Accepts a share request: the inviter's invitation for that list, from that key, is then joined
-   * when it comes (core share-requests.ts). Shown as accepted at once.
+   * when it comes (core share-requests.ts). Shown as accepted at once. `trusted`: the
+   * security code the user was shown with the warning that the inviter's key changed; without it
+   * such a key is refused.
    */
-  async acceptRequest(request: ShareRequest) {
-    const ok = await acceptShareRequest(api.account, this.host.engine!, request);
+  async acceptRequest(request: ShareRequest, trusted?: string) {
+    const engine = this.host.engine!;
+    const ok = await acceptShareRequest(api.account, engine, request, undefined, trusted);
     this.requests = ok
       ? this.requests.map((r) => (r.id === request.id ? { ...r, accepted: true as const } : r))
       : this.requests.filter((r) => r.id !== request.id);

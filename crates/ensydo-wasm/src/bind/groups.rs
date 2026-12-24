@@ -309,7 +309,7 @@ pub fn invite_to_group(
     })
 }
 
-/// `acceptGroupInvitation(s, api, invitation, verified)`: a Promise of false when the
+/// `acceptGroupInvitation(s, api, invitation, verified, trusted?)`: a Promise of false when the
 /// invitation is gone.
 #[wasm_bindgen(js_name = "groups__acceptGroupInvitation")]
 pub fn accept_group_invitation(
@@ -317,21 +317,20 @@ pub fn accept_group_invitation(
     api: JsValue,
     invitation: &JsValue,
     verified: bool,
+    trusted: Option<String>,
 ) -> js_sys::Promise {
-    let args = (|| {
-        let shares = items(&get(invitation, "shares")?)?
-            .iter()
-            .map(share_in)
-            .collect::<Result<Vec<_>, _>>()?;
-        Ok::<_, JsValue>((text(invitation, "id")?, shares))
-    })();
+    let invitation = invite_in(invitation);
     on_s(s, api, move |e, api| async move {
-        let (id, shares) = args.map_err(|err| api.keep(err))?;
-        Ok(
-            groups::accept_group_invitation(&e, api.as_ref(), &id, &shares, verified)
-                .await?
-                .into(),
+        let invitation = invitation.map_err(|err| api.keep(err))?;
+        Ok(groups::accept_group_invitation(
+            &e,
+            api.as_ref(),
+            &invitation,
+            verified,
+            trusted.as_deref(),
         )
+        .await?
+        .into())
     })
 }
 
@@ -481,19 +480,20 @@ pub fn complete_pending_group_invites(
     })
 }
 
-/// `acceptGroupRequest(api, s, request, now?)`
+/// `acceptGroupRequest(api, s, request, now?, trusted?)`
 #[wasm_bindgen(js_name = "groups__acceptGroupRequest")]
 pub fn accept_group_request(
     api: JsValue,
     s: &JsValue,
     request: &JsValue,
     now: &JsValue,
+    trusted: Option<String>,
 ) -> js_sys::Promise {
     let args = (|| Ok::<_, JsValue>((request_in(request)?, ms_in(now)?)))();
     on_s(s, api, |e, api| async move {
         let (request, now) = args.map_err(|err| api.keep(err))?;
         Ok(
-            groups::accept_group_request(api.as_ref(), &e, &request, now)
+            groups::accept_group_request(api.as_ref(), &e, &request, now, trusted.as_deref())
                 .await?
                 .into(),
         )

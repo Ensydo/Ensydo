@@ -6,8 +6,9 @@ export interface ShareRequestApi {
   answerShareRequest(id: string, answer: 'accept' | 'decline'): Promise<boolean>;
 }
 /**
- * Accepts a share request: notes the inviter's key (first seen, or the user's explicit trust in a
- * changed one, as inviting by hand does) and the list to join once their invitation comes, then
+ * Accepts a share request: notes the inviter's key (first seen, or a changed one with `trusted`,
+ * the security code of these keys the user was shown with the warning; without it, throws with
+ * nothing noted or answered) and the list to join once their invitation comes, then
  * tells the server, which tells the inviter's devices. Before the server, so an invitation that
  * comes at once finds the note. False when the request was gone.
  */
@@ -16,6 +17,7 @@ export declare function acceptShareRequest(
   engine: SyncEngine,
   request: ShareRequest,
   now?: number,
+  trusted?: string,
 ): Promise<boolean>;
 /** Declines a share request: the inviter sees no difference to nobody having the address. */
 export declare function declineShareRequest(
