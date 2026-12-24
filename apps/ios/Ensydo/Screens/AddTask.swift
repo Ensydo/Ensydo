@@ -18,24 +18,36 @@ private struct AddButton: ViewModifier {
   func body(content: Content) -> some View {
     content
       .safeAreaInset(edge: .bottom, alignment: .trailing) {
-        Button {
-          adding = true
-        } label: {
-          Glyph(.add, 28)
-            .foregroundStyle(Tone.primaryForeground)
-            .frame(width: 60, height: 60)
-            .background(Tone.primary, in: .circle)
-            .shadow(color: .black.opacity(0.22), radius: 10, y: 5)
-        }
-        .buttonStyle(Press())
-        .accessibilityLabel("Add task")
-        .accessibilityIdentifier("add")
-        .padding(.trailing, 20)
-        .padding(.bottom, 12)
+        PlusButton("Add task") { adding = true }.accessibilityIdentifier("add")
       }
       .sensoryFeedback(.impact(weight: .light), trigger: adding) { _, now in now }
       .sheet(isPresented: $adding) { AddSheet(from: from, session: session, onAdd: added) }
       .onAppear { if Launch.add != nil, from == .today { adding = true } }
+  }
+}
+
+/// The round plus over a page's end.
+struct PlusButton: View {
+  let name: LocalizedStringKey
+  let action: () -> Void
+
+  init(_ name: LocalizedStringKey, action: @escaping () -> Void) {
+    self.name = name
+    self.action = action
+  }
+
+  var body: some View {
+    Button(action: action) {
+      Glyph(.add, 28)
+        .foregroundStyle(Tone.primaryForeground)
+        .frame(width: 60, height: 60)
+        .background(Tone.primary, in: .circle)
+        .shadow(color: .black.opacity(0.22), radius: 10, y: 5)
+    }
+    .buttonStyle(Press())
+    .accessibilityLabel(name)
+    .padding(.trailing, 20)
+    .padding(.bottom, 12)
   }
 
   private struct Press: ButtonStyle {

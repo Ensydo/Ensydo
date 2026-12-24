@@ -22,6 +22,14 @@ private struct Fitted: ViewModifier {
 
 /// A sheet's button across its width: the one to take in blue, others quiet.
 struct WideButton: View {
+  /// Off, it stays readable: the plain style dims the words once more than their ground.
+  private struct Wide: ButtonStyle {
+    @Environment(\.isEnabled) private var on
+    func makeBody(configuration: Configuration) -> some View {
+      configuration.label.opacity(!on ? 0.5 : configuration.isPressed ? 0.8 : 1)
+    }
+  }
+
   let name: LocalizedStringKey
   var quiet = false
   let action: () -> Void
@@ -41,6 +49,6 @@ struct WideButton: View {
           quiet ? Tone.fillQuiet : Tone.primary, in: .rect(cornerRadius: Corner.control, style: .continuous))
         .contentShape(.rect)
     }
-    .buttonStyle(.plain)
+    .buttonStyle(Wide())
   }
 }

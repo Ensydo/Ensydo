@@ -48,6 +48,7 @@ for look in light dark; do
   shot "list-$look" -demo YES -list "Moving to the new flat"
   shot "routines-$look" -demo YES -routines YES -tab routines
   shot "routines-today-$look" -demo YES -routines YES
+  shot "routine-new-$look" -demo YES -tab routines -newroutine YES
   shot "routine-$look" -demo YES -routines YES -routine Stretch
   shot "routine-amount-$look" -demo YES -routines YES -routine Read
 done
@@ -79,6 +80,7 @@ record tour testTour
 record restart testLocalProfileSurvivesARestart
 record reminder testReminder
 record routines testRoutines
+record routine-new testNewRoutine
 # Why it crashed, if it did.
 find ~/Library/Logs/DiagnosticReports -name 'Ensydo*.ips' -exec cp {} "$out/" \; 2>/dev/null || true
 ls -l "$out"

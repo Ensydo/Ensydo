@@ -28,3 +28,6 @@ settings-tags|-tab lists -settings tags
 tags|-card 'Call the dentist' -tags YES
 today-filter|-filter YES
 today-view|-view YES
+routines|-demo YES -routines YES -tab routines
+routine-new|-demo YES -tab routines -newroutine YES
+routine-details|-demo YES -routines YES -routine Stretch

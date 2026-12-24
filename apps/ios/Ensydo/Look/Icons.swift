@@ -43,6 +43,7 @@ enum Icon: String, CaseIterable {
   case moon = "moon"
   case move = "folder-input"
   case nextWeek = "calendar-arrow-right"
+  case hash = "hash"
   case none = "minus"
   case notes = "text-align-start"
   case overdue = "clock-alert"

@@ -6,6 +6,7 @@ import SwiftUI
 struct RoutineSheet: View {
   private let id: String
   @State private var model: ScreenModel<RoutineDetails>
+  @State private var editing = false
   @Environment(Session.self) private var session
   @Environment(\.dismiss) private var dismiss
 
@@ -26,6 +27,9 @@ struct RoutineSheet: View {
     .fitted()
     .task { await model.run() }
     .onChange(of: gone) { if gone { dismiss() } }
+    .sheet(isPresented: $editing) {
+      RoutineEditorSheet(session: session, id: id).says().tint(Tone.primaryText)
+    }
   }
 
   @ViewBuilder private func details(_ all: RoutineDetails) -> some View {
@@ -86,6 +90,9 @@ struct RoutineSheet: View {
       .frame(maxWidth: .infinity, alignment: .leading)
       if !card.watching {
         Menu {
+          Button { editing = true } label: {
+            Label { Text("Edit routine") } icon: { Icon.edit.image() }
+          }
           Button { session.archiveRoutine(id, !all.archived) } label: {
             Label {
               Text(all.archived ? "Take out of the archive" : "Archive")

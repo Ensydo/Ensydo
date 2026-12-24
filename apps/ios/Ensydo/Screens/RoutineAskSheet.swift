@@ -183,9 +183,10 @@ private struct AddToRoutine: View {
       .frame(minHeight: 48)
       .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.control, style: .continuous))
       .onAppear { reset() }
-      .onChange(of: day.amount) { if !typing { reset() } }
+      // A tap on − or + leaves the field focused: what it says is the amount all the same.
+      .onChange(of: day.amount) { reset() }
       .onChange(of: typing) { if !typing { set() } }
-      .onDisappear { if typing { set() } }
+      .onDisappear { set() }
     }
     if day.canAll {
       HStack(spacing: 8) {
@@ -210,6 +211,8 @@ private struct AddToRoutine: View {
 
   /// What's typed, in the phone's way of writing numbers; what isn't one goes back.
   private func set() {
+    // Untouched: a number shown rounded stays what it is.
+    if typed == Words.number(day.amount) { return }
     guard let n = try? Double(typed, format: .number), n >= 0 else { return reset() }
     if n != day.amount { tap(.set(min(n, day.max))) }
   }

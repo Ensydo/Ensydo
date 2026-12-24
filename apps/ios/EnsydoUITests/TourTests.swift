@@ -169,26 +169,65 @@ nonisolated final class TourTests: XCTestCase {
     XCTAssert(stretch.wait(for: \.isSelected, toEqual: true, timeout: 10), "not checked off")
     look(1)
 
-    // A slip is asked about first.
-    app.buttons["check Smoking"].tap()
+    // The page, and one's details. What's avoided isn't on Today; a slip is asked about first.
+    app.tabBars.buttons["Browse"].tap()
+    see(app.buttons["routines"], "Routines in Browse")
+    look(0.8)
+    app.buttons["routines"].tap()
+    let smoking = app.descendants(matching: .any)["open Smoking"].firstMatch
+    see(smoking, "the Routines page")
+    look(1.5)
+    smoking.tap()
+    see(app.descendants(matching: .any)["routine details"].firstMatch, "its details")
+    look(1.5)
+    app.buttons["routine ring"].tap()
     see(app.buttons["log slip"], "the slip's question")
     look(1.2)
     app.buttons["log slip"].tap()
     see(app.buttons["undo"], "the toast")
     look(1)
     app.buttons["undo"].tap()
-    look(1)
-
-    // The page, and one's details.
-    app.tabBars.buttons["Browse"].tap()
-    see(app.buttons["routines"], "Routines in Browse")
-    look(0.8)
-    app.buttons["routines"].tap()
-    let read = app.descendants(matching: .any)["open Read"].firstMatch
-    see(read, "the Routines page")
     look(1.5)
-    read.tap()
-    see(app.descendants(matching: .any)["routine details"].firstMatch, "its details")
-    look(2)
+  }
+
+  // @feature:habits.create
+  // @feature:habits.kinds
+  // @feature:habits.goals
+  @MainActor func testNewRoutine() {
+    let app = launch("-demo", "YES", "-tab", "routines")
+    see(app.buttons["add routine"], "the Routines page")
+    look(1)
+    app.buttons["add routine"].tap()
+    let name = app.textFields["routine name"]
+    see(name, "the new routine")
+    XCTAssertFalse(app.buttons["save routine"].isEnabled, "a routine without a name")
+    name.tap()
+    name.enter("Evening walk")
+    look(0.8)
+
+    // Its icon, found by a word.
+    app.buttons["routine look"].tap()
+    let search = app.textFields["icon search"]
+    see(search, "the icons")
+    look(0.8)
+    search.tap()
+    search.enter("footprints")
+    see(app.buttons["footprints"], "the icon searched for")
+    app.buttons["footprints"].tap()
+    look(0.8)
+    app.navigationBars.buttons.firstMatch.tap()
+
+    see(app.buttons["routine repeat"], "the rows")
+    app.buttons["routine repeat"].tap()
+    see(app.buttons["often week-3"], "how often")
+    look(0.8)
+    app.buttons["often week-3"].tap()
+    look(0.8)
+    app.navigationBars.buttons.firstMatch.tap()
+    see(app.buttons["save routine"], "back in the form")
+    look(0.8)
+    app.buttons["save routine"].tap()
+    see(app.descendants(matching: .any)["open Evening walk"].firstMatch, "the new routine")
+    look(1.5)
   }
 }

@@ -173,6 +173,12 @@ enum Words {
       from: DateComponents(year: p[0], month: p[1], day: p[2])) ?? .now
   }
 
+  /// The core's codes in words; what isn't one is a sentence already.
+  static func problem(_ code: String) -> String {
+    code == "not_known"
+      ? String(localized: "Can’t save this right now. Try again in a moment.") : code
+  }
+
   static func undone(_ done: Undoable) -> String? {
     switch done.kind {
     case "archived" where done.routine != nil:

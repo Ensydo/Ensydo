@@ -9,16 +9,54 @@ actor LucideSet {
     var icons: [String: [String]] = [:]
     /// Lucide's old names.
     var aliases: [String: String] = [:]
+    /// What finds each, in English and German.
+    var words: [String: String] = [:]
+    var groups: [Group] = []
+  }
+  struct Group: Decodable, Identifiable, Hashable {
+    let id: String
+    let icons: [String]
   }
   private var file: File?
 
-  func path(_ name: String) -> Path? {
+  private func read() -> File {
     let file =
       file
       ?? Bundle.main.url(forResource: "lucide", withExtension: "json")
       .flatMap { try? Data(contentsOf: $0) }
       .flatMap { try? JSONDecoder().decode(File.self, from: $0) } ?? File()
     self.file = file
+    return file
+  }
+
+  /// The everyday ones, to browse.
+  func groups() -> [Group] { read().groups }
+
+  /// The icons a search finds: each word begins one of an icon's own; found by name come first.
+  func search(_ query: String) -> [String] {
+    let file = read()
+    func fold(_ s: some StringProtocol) -> String {
+      s.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil)
+    }
+    func split(_ s: String) -> [Substring] { s.split { $0 == " " || $0 == "-" } }
+    let wanted = split(fold(query))
+    guard !wanted.isEmpty else { return [] }
+    var named: [String] = []
+    var tagged: [String] = []
+    for name in file.icons.keys.sorted() {
+      let own = split(name)
+      let rest = split(fold(file.words[name] ?? ""))
+      if wanted.allSatisfy({ w in own.contains { $0.hasPrefix(w) } }) {
+        named.append(name)
+      } else if wanted.allSatisfy({ w in (own + rest).contains { $0.hasPrefix(w) } }) {
+        tagged.append(name)
+      }
+    }
+    return Array((named + tagged).prefix(200))
+  }
+
+  func path(_ name: String) -> Path? {
+    let file = read()
     return (file.icons[name] ?? file.aliases[name].flatMap { file.icons[$0] }).map(SVGPath.path)
   }
 }
