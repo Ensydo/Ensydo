@@ -240,3 +240,21 @@ wait 600
 tap "Trash"
 wait 1200
 shot trash
+back
+wait 900
+# An area's page, and a tag's.
+tap nav-browse
+wait 800
+tap "Home"
+wait 1200
+shot area
+back
+wait 900
+tap nav-search
+wait 1000
+tap search-field
+type "paperwork"
+wait 1200
+tap search-place
+wait 1200
+shot tag
