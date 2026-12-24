@@ -2,6 +2,8 @@
 <!-- Start syncing for a profile on this phone only, and the question after the log-in (a1jkqT0O). The web's messages of the same name (apps/web/messages/en.json). -->
 <resources>
     <string name="sync_start">Start syncing</string>
+    <string name="settings_sync">Start syncing</string>
+    <string name="settings_sync_short">Sync</string>
     <string name="local_tasks_title_phone">This phone already has tasks</string>
     <plurals name="local_tasks_made">
         <item quantity="one">%1$s was made here before you logged in to %2$s.</item>

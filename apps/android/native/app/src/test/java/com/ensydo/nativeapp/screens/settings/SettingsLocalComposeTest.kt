@@ -3,9 +3,14 @@ package com.ensydo.nativeapp.screens.settings
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.ui.Appearance
 import com.ensydo.nativeapp.ui.Chrome
@@ -63,5 +68,33 @@ class SettingsLocalComposeTest : NotesComposeTest() {
     fun aLocalProfileHasNoAgents() {
         show("agents", noAccount = true, account = false)
         rule.onNodeWithTag("sync-needed-panel").assertExists()
+    }
+
+    /** The profile's card: where its tasks are, and Sync, which isn't a tap on the card. */
+    // @feature:sync.start
+    // @feature:onboarding.local-mode
+    @Test
+    fun aLocalProfilesCardStartsSyncing() {
+        val did = mutableListOf<String>()
+        rule.setContent {
+            EnsydoTheme {
+                CompositionLocalProvider(LocalNoAccount provides true) {
+                    SettingsHome(SearchCore(), sectionsSample(), remember { Chrome() }, onStartSync = { did += "sync" }) { id, _ -> did += id }
+                }
+            }
+        }
+        assertEquals(1, texts("Only on this device"))
+        rule.onNodeWithTag("settings-start-sync").assertContentDescriptionEquals("Start syncing").performClick()
+        rule.onNodeWithTag("settings-section-profile").performTouchInput { click(centerLeft + Offset(40f, 0f)) }
+        assertEquals(listOf("sync", "profile"), did)
+    }
+
+    // @feature:sync.start
+    @Test
+    fun anAccountsCardHasNoSync() {
+        rule.setContent { EnsydoTheme { SettingsHome(SearchCore(), sectionsSample(), remember { Chrome() }, onStartSync = {}) { _, _ -> } } }
+        assertEquals(1, count("settings-section-profile"))
+        assertEquals(0, count("settings-start-sync"))
+        assertEquals(0, texts("Only on this device"))
     }
 }

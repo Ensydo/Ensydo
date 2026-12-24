@@ -76,6 +76,17 @@ class StartScreenTest : NotesComposeTest() {
         assertEquals(listOf("start"), taps)
     }
 
+    // Over a kept local profile both ways with an account are offered, a restore isn't: it would
+    // make a second profile over it.
+    // @feature:onboarding.start-choice
+    @Test
+    fun aKeptProfileOffersBothWaysWithAnAccount() {
+        rule.setContent { EnsydoTheme { StartScreen(busy = false, error = null, actions = actions, local = true, accounts = true, ways = StartWays.SyncAndLogIn, kept = true) } }
+        assertEquals(0, rule.onAllNodesWithTag("start-restore").fetchSemanticsNodes().size)
+        for (tag in listOf("start-create", "start-login")) rule.onNodeWithTag(tag).performClick()
+        assertEquals(listOf("sync", "login"), taps)
+    }
+
     /** A profile's tasks kept aside by Start syncing: no backup restored over them, only Get started back or their Delete. */
     // @feature:sync.start
     @Test

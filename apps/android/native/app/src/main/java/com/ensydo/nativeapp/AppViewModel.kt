@@ -73,6 +73,7 @@ import com.ensydo.nativeapp.core.Transfers
 import com.ensydo.nativeapp.core.Http
 import com.ensydo.nativeapp.core.OffMain
 import com.ensydo.nativeapp.screens.onboarding.GetStartedViewModel
+import com.ensydo.nativeapp.screens.onboarding.StartWay
 import com.ensydo.nativeapp.screens.onboarding.StartWays
 import com.ensydo.nativeapp.screens.onboarding.fetchStartWays
 import com.ensydo.nativeapp.core.PasskeyHost
@@ -164,6 +165,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.yield
 import org.json.JSONArray
 import org.json.JSONObject
 import uniffi.ensydo_core_uniffi.Core
@@ -237,6 +239,11 @@ data class UiState(
      * to an account's key over the profile's, and its tasks would be lost (VGdZPQAR's review).
      */
     val keptLocal: Boolean = false,
+    /**
+     * Sync my devices or Log in, tapped over the local profile kept here ([AppViewModel.startWith]):
+     * it opens and its tasks leave the store first (`sync.start`), then this way's sheet does.
+     */
+    val startWay: StartWay? = null,
     /** The ways with an account the start screen offers, once decided ([AppViewModel.askStartWays]); null until then. */
     val startWays: StartWays? = null,
     /**
@@ -1009,6 +1016,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             state = state.copy(localMoveBusy = on)
             // Ordered with what's sent: what was sent before still goes in (and is packed).
             driver?.hold(if (on) ::writesWhileMoving else null)
+            // It didn't leave: the way asked for on the start screen goes no further.
+            if (!on && state.phase == Phase.Ready) state = state.copy(startWay = null)
             // The profile stays (the move didn't go on): the reminder buttons held meanwhile are written now.
             if (!on && unlockedAs != null) {
                 for (e in waitingActions) driver?.send { e }
@@ -1018,9 +1027,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
         override fun notBack(kept: Boolean, broken: Boolean, bound: Boolean) {
             state = if (kept) {
-                state.copy(signingIn = false, signInError = null, keptMove = KeptMove(broken, open = false, bound = bound))
+                state.copy(signingIn = false, signInError = null, keptMove = KeptMove(broken, open = false, bound = bound), startWay = null)
             } else {
-                state.copy(signingIn = false, signInError = "back")
+                state.copy(signingIn = false, signInError = "back", startWay = null)
             }
         }
 
@@ -1057,6 +1066,11 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         override fun ownAdded() {
             val at = now()
             driver?.send { event("lists", "ensureInbox").put("now", at) }
+            // Once this step is over.
+            if (state.startWay != null) viewModelScope.launch {
+                yield()
+                followStartWay()
+            }
         }
 
         override fun ask(ask: LocalTasksAsk?) {
@@ -1068,7 +1082,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         }
 
         override fun failed(code: String) {
-            state = if (state.phase == Phase.Ready) state.copy(localMoveError = code) else state.copy(signingIn = false, signInError = code)
+            state = if (state.phase == Phase.Ready) state.copy(localMoveError = code, startWay = null) else state.copy(signingIn = false, signInError = code, startWay = null)
         }
     }
 
@@ -1357,6 +1371,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         val session = kept.session ?: return
         val d = opened(result) ?: run {
             if (session.local) state = state.copy(keptLocal = true)
+            state = state.copy(startWay = null)
             return
         }
         // Browse may have come first, and named the Inbox: else as the last one named it, so the
@@ -1410,6 +1425,34 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         }
     }
 
+    /**
+     * Sync my devices or Log in over the local profile kept here (the web's start screen offers
+     * both after leaving one): never an account over its store. The profile opens as Get started
+     * opens it, its tasks leave as Start syncing moves them, and only then [way]'s sheet shows
+     * ([UiState.startWay]); after the log-in they're added or asked about ([LocalMove.opened]).
+     * If the profile doesn't open or leave, nothing changes and the start screen or the app says why.
+     */
+    // @feature:onboarding.start-choice
+    fun startWith(way: StartWay) {
+        if (!state.keptLocal || state.keptMove != null) return
+        if (state.phase != Phase.SignedOut || state.signingIn || flow != null) return
+        state = state.copy(startWay = way)
+        start(asItIs = false)
+    }
+
+    /** The profile opened: what [startWith] asked for goes on, or ends if it's an account's after all. */
+    private fun followStartWay() {
+        if (state.startWay == null) return
+        startSyncing("start")
+        // Not asked about unsent comments, and nothing moves: it can't go on.
+        if (state.unsentComments == null && !localMove.busy) state = state.copy(startWay = null)
+    }
+
+    /** [UiState.startWay]'s sheet shows now. */
+    fun startWayShown() {
+        state = state.copy(startWay = null)
+    }
+
     private fun start(asItIs: Boolean) {
         if (state.phase != Phase.SignedOut || state.signingIn || flow != null) return
         state = state.copy(signingIn = true, signInError = null)
@@ -1425,7 +1468,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 // A move kept that can't be read: no new profile over it (its tasks may be in it
                 // only). Without a profile kept here, the ways with an account stay.
                 if (localMove.unreadable) {
-                    state = state.copy(signingIn = false, keptMove = KeptMove(localMove.broken, open = state.keptLocal))
+                    state = state.copy(signingIn = false, keptMove = KeptMove(localMove.broken, open = state.keptLocal), startWay = null)
                     return@launch
                 }
                 state = state.copy(keptMove = null)
@@ -1433,7 +1476,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             val read = withContext(Dispatchers.IO) { runCatching { if (asItIs) keys.session()?.takeIf { it.local } else keys.localProfile() } }
             val session = read.getOrNull() ?: run {
                 Log.w(TAG, "the local profile couldn't be read or kept: ${read.exceptionOrNull()?.let { it::class.simpleName }}")
-                state = state.copy(signingIn = false, signInError = "device")
+                state = state.copy(signingIn = false, signInError = "device", startWay = null)
                 return@launch
             }
             state = state.copy(signingIn = false)
@@ -2076,6 +2119,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 if (session.local) startLocal(session.userId) else startSync(session.userId)
                 localMove.opened(session, newAccount = false)
                 keptMoveSaid(session)
+                followStartWay()
             }
             // A local profile whose key this device can't open (the keystore lost it): nothing
             // to sign in to; the data stays as it is, and the start screen says so.
@@ -2177,7 +2221,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         // Signing in or Get started waits for a deleted profile's files (signingIn).
         // A profile that leaves its store is still moving until this is done ([LocalMove.Host.moving]).
         // The start screen's ways, once decided, stay: they aren't asked again ([askStartWays]).
-        state = UiState(phase = Phase.SignedOut, signingIn = local, localMoving = localMove.pending != null, localMoveBusy = state.localMoveBusy, startWays = state.startWays)
+        val way = state.startWay.takeIf { !local && localMove.pending != null }
+        state = UiState(phase = Phase.SignedOut, signingIn = local, localMoving = localMove.pending != null, localMoveBusy = state.localMoveBusy, startWays = state.startWays, startWay = way)
         return forgotten
     }
 
@@ -2242,7 +2287,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
     /** [UiState.unsentComments] answered with Cancel: nothing moves. */
     fun unsentCommentsSeen() {
-        state = state.copy(unsentComments = null)
+        state = state.copy(unsentComments = null, startWay = null)
     }
 
     /**
