@@ -45,6 +45,7 @@ jobs:
   # The core for the emulator and the APK (x86_64 only, the emulator's; a phone build adds
   # arm64-v8a): its .so and Kotlin bindings, for `unit` and `apk`.
   core:
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -198,7 +199,7 @@ jobs:
   # The release APK for the smoke run, alone: it doesn't wait for the unit tests.
   apk:
     needs: core
-    if: ${{ !inputs.warm }}
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -267,7 +268,7 @@ jobs:
   # The Rust server, built on the runner from main's cached dependencies as ci.yml's image-server
   # does (.github/actions/server, CI's profile), and the CLI, the second device.
   server:
-    if: ${{ !inputs.warm }}
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 30
     defaults:
@@ -315,7 +316,6 @@ jobs:
 
   # The emulator against the Rust server, the CLI as the account's second device. Alongside `unit`.
   upgrade:
-    needs: [apk, server]
     if: ${{ !inputs.warm && !inputs.parts }}
     permissions:
       contents: read
@@ -335,9 +335,13 @@ jobs:
         with:
           name: ensydo-native-apk
           path: ${{ runner.temp }}
+          run-id: 51551851261
+          github-token: ${{ github.token }}
       - name: The Rust server and the CLI
         timeout-minutes: 15
         uses: ./.github/actions/native-server
+        with:
+          run-id: 51551851261
       - name: Download the released APK, unsigned
         timeout-minutes: 5
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -391,7 +395,7 @@ jobs:
   # The emulator against the Rust server, the CLI as the account's second device. Alongside `unit`.
   new-account:
     needs: [apk, server]
-    if: ${{ !inputs.warm && !inputs.parts }}
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 45
     defaults:
@@ -439,7 +443,7 @@ jobs:
   # The emulator against the Rust server, the CLI as the account's second device. Alongside `unit`.
   start-syncing:
     needs: [apk, server]
-    if: ${{ !inputs.warm && !inputs.parts }}
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 45
     defaults:

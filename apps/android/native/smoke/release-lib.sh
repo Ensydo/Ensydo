@@ -190,7 +190,19 @@ settings_page() { # <section>
   tap "settings-section-$1"
   sleep 1
 }
-scroll_to() { for _ in $(seq 1 12); do has_re "$1" && return 0; adb shell input swipe 540 1700 540 1000 300; sleep 1; done; has_re "$1"; }
+# Until the row tagged $1 lies clear of the page's head and the bar at the bottom.
+scroll_to() {
+  local at
+  for _ in $(seq 1 15); do
+    dump > "$OUT/ui.xml"
+    at=$(python3 "$SMOKE/uifind.py" "$OUT/ui.xml" "$1")
+    at=${at#* }
+    if [ -n "$at" ] && [ "$at" -gt 400 ] && [ "$at" -lt 2060 ]; then return 0; fi
+    if [ -n "$at" ] && [ "$at" -le 400 ]; then adb shell input swipe 540 1000 540 1400 400; else adb shell input swipe 540 1700 540 1200 400; fi
+    sleep 1
+  done
+  return 1
+}
 # What the settings row tagged $1 says: every text inside its bounds.
 row() {
   dump > "$OUT/ui.xml"
