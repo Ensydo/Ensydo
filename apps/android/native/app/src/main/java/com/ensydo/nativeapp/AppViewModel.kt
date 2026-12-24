@@ -262,6 +262,8 @@ data class UiState(
      * for the network): the account sheet says so, nothing covers the app ([LocalMove.Host.waiting]).
      */
     val localWaiting: LocalCounts? = null,
+    /** This many attachments of a moved profile are still on their way into the account (`sync.start`): the account sheet says so. */
+    val localFilesWaiting: Int = 0,
     /** Start syncing (or Delete everything during it) couldn't go on: the code, until seen; the profile stays as it was. */
     val localMoveError: String? = null,
     /** Start syncing asks first: this many comment drafts not sent would be lost (`sync.start`). */
@@ -1037,6 +1039,33 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
         override suspend fun unsentFiles(): Boolean =
             withContext(Dispatchers.IO) { runCatching { attachments.unsent() }.getOrDefault(true) }
+
+        override suspend fun storedFiles(): List<String> =
+            withContext(Dispatchers.IO) { Transfers.storedIn(Transfers.localOf(getApplication())) }
+
+        // @feature:sync.start
+        override suspend fun sendFiles(files: List<String>): Int? {
+            val transfer = this@AppViewModel.files.transferName()
+            val end = filesFlow(transfer) { event("files", "moveFiles").put("now", now()).put("transfer", transfer).put("files", JSONArray(files)) }
+            if (end?.outcome == "filesMoved") return end.left
+            Log.w(TAG, "the profile's attachments didn't go up: ${end?.code}")
+            return null
+        }
+
+        override suspend fun filesSent(files: List<String>) = withContext(Dispatchers.IO) {
+            val app = getApplication<Application>()
+            Transfers.storedToKept(Transfers.localOf(app), Transfers.keptOf(app), files)
+        }
+
+        override suspend fun deleteFiles() {
+            // A profile that's here (or whose store another one's kept move is bound to) keeps its own.
+            if (state.localProfile || state.keptMove?.bound == true) return
+            withContext(Dispatchers.IO) { runCatching { Transfers.localOf(getApplication()).deleteRecursively() } }
+        }
+
+        override fun filesWaiting(n: Int) {
+            if (state.localFilesWaiting != n) state = state.copy(localFilesWaiting = n)
+        }
 
         override suspend fun left() {
             // The session file goes before the core does: with it gone, no core of the reminders'

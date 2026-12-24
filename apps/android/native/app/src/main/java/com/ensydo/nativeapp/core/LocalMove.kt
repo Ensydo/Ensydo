@@ -173,6 +173,21 @@ class LocalMove(
          */
         suspend fun unsentFiles(): Boolean
 
+        /** The ids of the profile's attachments stored on this phone (sealed, their only copies until the account has them); throws when it can't tell. */
+        suspend fun storedFiles(): List<String>
+
+        /** Uploads what the account's server lacks of [files]; how many it still lacks then, null when it couldn't be done or told now. */
+        suspend fun sendFiles(files: List<String>): Int?
+
+        /** The account's server has all of [files]: the stored copies are its cached ones now. */
+        suspend fun filesSent(files: List<String>)
+
+        /** The kept tasks were deleted: their stored attachments go with them (never those of a profile that's here). */
+        suspend fun deleteFiles()
+
+        /** [n] attachments are still on their way into the account: said quietly; 0: none. */
+        fun filesWaiting(n: Int)
+
         /** The profile left the store (or the account was signed out of): the core goes, and the session file is gone once this returns. */
         suspend fun left()
 
@@ -243,6 +258,13 @@ class LocalMove(
     private var nextTry = 0L
     private var backoff = 0L
 
+    /** The profile's attachments are going up ([sendFiles]): once at a time. */
+    private var sending = false
+
+    /** When the next try to send them may start, after one that left some ([synced]), and the last wait after one that couldn't be done. */
+    private var nextFiles = 0L
+    private var filesWait = 0L
+
     /** What [Host.waiting] was told last (told each time: the app's state may have been reset meanwhile). */
     private var noted: LocalCounts? = null
         set(value) {
@@ -302,6 +324,7 @@ class LocalMove(
         ask = null
         quiet()
         withContext(io) { runCatching { moves.delete() } }
+        host.deleteFiles()
         unreadable = false
         broken = false
     }
@@ -321,7 +344,8 @@ class LocalMove(
     fun storeCleared() {
         // Not durable here (the store is gone already): what reads the mark after it doesn't
         // trust it either ([restore] unmarks it on disk first; a check finds the store `not_here`).
-        val p = pending?.takeIf { it.added } ?: return
+        // One whose records are all on the server lost nothing: only its attachments go on.
+        val p = pending?.takeIf { it.added && !it.arrived } ?: return
         val again = p.again()
         pending = again
         scope.launch(io) { runCatching { moves.write(again) }.onFailure { Log.w(TAG, "the move couldn't be marked to add again") } }
@@ -353,7 +377,8 @@ class LocalMove(
 
     private fun pack() {
         step = Step.Pack
-        if (!host.run { at -> event("packLocal", at) }) step = null
+        // Its attachments stay where they are stored, and go up once the records are in ([sendFiles]).
+        if (!host.run { at -> event("packLocal", at).put("files", true) }) step = null
     }
 
     /**
@@ -437,7 +462,10 @@ class LocalMove(
         pending = null
         ask = null
         quiet()
-        scope.launch(io) { runCatching { moves.delete() } }
+        scope.launch {
+            withContext(io) { runCatching { moves.delete() } }
+            host.deleteFiles()
+        }
     }
 
     /**
@@ -474,6 +502,12 @@ class LocalMove(
             newAccount && (p.into == null || p.into == session.userId) -> {
                 pending = p.answered(join = false, into = session.userId)
                 add()
+            }
+            // All of it is on the server: only its attachments still go up, with nothing asked.
+            p.arrived && p.into == session.userId -> {
+                nextFiles = 0
+                filesWait = 0
+                scope.launch { sendFiles() }
             }
             // Added already, all of it: only whether the server has it now, not the whole bundle again.
             p.added && p.into == session.userId && p.skipped == 0L -> check(p)
@@ -559,7 +593,7 @@ class LocalMove(
                 }
             }
             Step.Check -> when {
-                note is LocalAdded && note.synced -> forget()
+                note is LocalAdded && note.synced -> arrived(note)
                 // Some of it is no longer in the account: asked, the tasks are kept here.
                 note is LocalAdded && note.skipped > 0 -> {
                     markAdded(note)
@@ -573,7 +607,7 @@ class LocalMove(
                 note is LocalAdded && note.synced -> {
                     ask = null
                     quiet()
-                    forget()
+                    arrived(note)
                 }
                 // In, but not all on the server yet (or some left out): the bundle stays, with the
                 // lists' ids in the account, and the next start adds it again.
@@ -621,6 +655,10 @@ class LocalMove(
      * question or not. Not one that failed otherwise: that one asks.
      */
     fun synced() {
+        if (pending?.arrived == true) {
+            if (step == null && clock() >= nextFiles) scope.launch { sendFiles() }
+            return
+        }
         if (step != null || !offline || ask?.busy == true) return
         // Not under a question that offers Keep and Delete (an Add whose core went, [dropped]):
         // an Add started now would drop the answer being given (the word typed for Delete).
@@ -746,6 +784,57 @@ class LocalMove(
         scope.launch(io) { runCatching { moves.write(kept) }.onFailure { Log.w(TAG, "the move couldn't be marked added") } }
     }
 
+    /** The account's server has every record: the bundle goes once it has the attachments too. */
+    private fun arrived(note: LocalAdded) {
+        pending = pending?.arrived(note.moved) ?: return
+        nextFiles = 0
+        filesWait = 0
+        scope.launch { sendFiles() }
+    }
+
+    /**
+     * The profile's attachments go up into the account, in the background (the app is used
+     * meanwhile): the kept move and their stored copies, the only ones, go only once the server
+     * says it has every one of them. What's left is said quietly and tried again after a sync
+     * ([synced]) and at the next start.
+     * A step that started meanwhile (the profile coming back, [restore]) has the move: nothing goes.
+     */
+    // @feature:sync.start
+    private suspend fun sendFiles() {
+        val p = pending?.takeIf { it.arrived && it.into == account } ?: return
+        if (sending || step != null) return
+        sending = true
+        try {
+            val files = runCatching { host.storedFiles() }.getOrNull() ?: return later(null)
+            if (files.isNotEmpty()) {
+                // Not written: the next start checks the records once more, nothing is lost.
+                withContext(io) { runCatching { moves.write(p) } }.onFailure { Log.w(TAG, "the move couldn't be marked arrived") }
+                if (pending !== p || step != null) return
+                host.filesWaiting(files.size)
+                val left = host.sendFiles(files)
+                if (pending !== p || step != null) return
+                if (left != 0) {
+                    if (left != null) host.filesWaiting(left)
+                    return later(left)
+                }
+            }
+            // The kept move first: a profile never comes back from it without its files.
+            pending = null
+            quiet()
+            withContext(io) { runCatching { moves.delete() } }
+            if (files.isNotEmpty()) host.filesSent(files)
+            host.filesWaiting(0)
+        } finally {
+            sending = false
+        }
+    }
+
+    /** The attachments' next try: soon when this one couldn't be done, later when the server refused some ([left]). */
+    private fun later(left: Int?) {
+        filesWait = if (left == null) (filesWait * 2).coerceIn(FIRST_WAIT, FILES_WAIT) else FILES_WAIT
+        nextFiles = clock() + filesWait
+    }
+
     private fun forget() {
         pending = null
         quiet()
@@ -770,6 +859,9 @@ class LocalMove(
 
         /** The wait after an Add's first failure for the network before a sync tries it again, then twice as long each time ([synced]). */
         const val FIRST_WAIT = 15_000L
+
+        /** The wait before attachments the server didn't take are tried again (the web's `MOVE_FILES_RETRY_MS`). */
+        const val FILES_WAIT = 10 * 60_000L
 
         /** The longest of those waits. */
         const val LONGEST_WAIT = 15 * 60_000L

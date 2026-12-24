@@ -81,6 +81,8 @@ data class AccountView(
     val avatar: CardAssignee? = null,
     /** A profile's tasks that go into this account once it's online (`sync.local-tasks-choice`): their count; null: none wait. */
     val waiting: Long? = null,
+    /** A moved profile's attachments not in this account yet (`sync.start`): they go up on their own. */
+    val waitingFiles: Int = 0,
     /** A Start syncing's kept tasks that can't be read (`sync.start`): true for good, false for now; null: none. */
     val unreadable: Boolean? = null,
 ) {
@@ -255,6 +257,17 @@ fun AccountSheetBody(view: AccountView, actions: AccountActions, start: @Composa
                     Modifier.weight(1f),
                     maxLines = Int.MAX_VALUE,
                 )
+            }
+        }
+        // @feature:sync.start
+        if (view.waitingFiles > 0) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 4.dp).testTag("account-local-files"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Ico(LucidePaths.Smartphone, c.mutedForeground, size = 14.dp)
+                Txt(stringResource(R.string.local_files_left, view.waitingFiles), Type.xs, c.mutedForeground, Modifier.weight(1f), maxLines = Int.MAX_VALUE)
             }
         }
         // Kept tasks of a Start syncing that can't be read: said here too, quietly (on the start

@@ -231,7 +231,7 @@ export const FEATURES: Feature[] = [
   { id: 'onboarding.guide', title: 'Guided first steps on a task of my own, with bubbles that point to the next action', web: 'done', android: 'done' },
   // Android: the phone's cards with Try it, without the web's looping demo on each card
   { id: 'onboarding.help-tips', title: 'Help section with tip cards and Try it', web: 'done', android: 'done' },
-  // Android: everything a local profile has on the web (no account or server, This device · Only on this device, Settings without the account's sections, backup with its recovery key, Delete everything) except moving a profile with attachments into an account (sync.start). The web's backup reminder is Get started's backup step (onboarding.get-started).
+  // Android: everything a local profile has on the web (no account or server, This device · Only on this device, Settings without the account's sections, backup with its recovery key, Delete everything). The web's backup reminder is Get started's backup step (onboarding.get-started).
   { id: 'onboarding.local-mode', title: 'Use every feature without an account or server, with a local-only banner', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'onboarding.plus-drag-demo', title: '+ shows once, by itself, that it can be dragged into the list', web: 'done', android: 'done' },
   // Android: the web's screen (mark, tagline, ways in from the server's answer, Restore from backup); Sync my devices opens sign-up at once, where the web makes an empty local profile first and opens Start syncing over it (nothing to move, so the same account in the end); over a kept local profile both ways take its tasks out first, as Start syncing does, and after the log-in ask about them (sync.local-tasks-choice).
@@ -319,8 +319,8 @@ export const FEATURES: Feature[] = [
   { id: 'sync.live', title: 'Changes from other devices arrive live', web: 'done', android: 'done', ios: 'done' },
   { id: 'sync.local-tasks-choice', title: 'When logging in with local tasks: add to account, keep device only, or delete', web: 'done', android: 'done' },
   { id: 'sync.merge', title: 'Same task edited on two devices merges without loss', web: 'done', android: 'done', ios: 'done' },
-  // Android: a profile whose tasks have attachments can't move into an account yet.
-  { id: 'sync.start', title: 'Start syncing: create an account and move local tasks in', web: 'done', android: 'partial:a1jkqT0O' },
+  // Android: photos or scans taken there and not attached yet are to be saved or discarded first.
+  { id: 'sync.start', title: 'Start syncing: create an account and move local tasks in', web: 'done', android: 'done' },
   { id: 'sync.status', title: 'See sync status and sync now', web: 'done', android: 'done', ios: 'done' },
   // Android: no newer version can wait installed in the background (the web's serverRefused() takes one first), so its Update opens the site's download.
   { id: 'sync.update-required', title: 'Prompt to update the app when the server needs a newer version', web: 'done', android: 'done' },

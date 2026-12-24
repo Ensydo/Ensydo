@@ -81,6 +81,8 @@ class PendingMove(
     val added: Boolean = false,
     /** Records that Add left out (they don't open): the bundle is their only copy, so it stays until a Delete. */
     val skipped: Long = 0,
+    /** The server of the account [into] has every record: only attachments still have to go up ([LocalMove]), so nothing is added, checked or asked again there. */
+    val arrived: Boolean = false,
 ) {
     fun toJson(): String = JSONObject().put("bundle", bundle).put("counts", counts.toJson()).put("userId", userId).apply {
         if (join != null) put("join", join)
@@ -88,6 +90,7 @@ class PendingMove(
         if (moved != null) put("moved", moved)
         if (added) put("added", true)
         if (skipped > 0) put("skipped", skipped)
+        if (arrived) put("arrived", true)
     }.toString()
 
     /** Answered for the account [into]: what an Add into another one gave back doesn't count there, and it's added anew. */
@@ -96,6 +99,9 @@ class PendingMove(
 
     /** In as far as it goes ([skipped] left out), with the ids the lists got ([moved]). */
     fun added(moved: String?, skipped: Long) = PendingMove(bundle, counts, userId, join, into, moved ?: this.moved, true, skipped)
+
+    /** All of it is on the account's server ([moved]: its lists' ids there). */
+    fun arrived(moved: String?) = PendingMove(bundle, counts, userId, join, into, moved ?: this.moved, true, arrived = true)
 
     /** To be added again (Try again): everything goes in once more. */
     fun again() = PendingMove(bundle, counts, userId, join, into, moved)
@@ -125,6 +131,7 @@ class PendingMove(
                 text("moved"),
                 it.optBoolean("added"),
                 it.optLong("skipped"),
+                it.optBoolean("arrived"),
             )
         }
     }

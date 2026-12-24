@@ -32,7 +32,6 @@
     <string name="local_tasks_offline">You\'re offline. They stay on this phone and go into your account once you\'re online.</string>
     <string name="local_tasks_failed">That didn\'t work. They stay on this phone until you try again.</string>
     <string name="sync_start_failed">Start syncing didn\'t work. Your tasks are all still on this phone.</string>
-    <string name="sync_start_files">Tasks with attachments can\'t move into an account from this phone yet. Your tasks are all still here.</string>
     <string name="local_tasks_skipped">Some of them couldn\'t be added; the others are in your account already. They all stay on this phone too: try again, or keep or delete them.</string>
     <string name="sync_start_kept">Some tasks from an earlier Start syncing couldn\'t be added and are still kept on this phone, so it can\'t start again yet.</string>
     <string name="local_move_broken">Your tasks from before couldn\'t be brought back: the copy kept on this phone is damaged. Delete it to start this profile fresh.</string>
@@ -52,6 +51,7 @@
         <item quantity="other">%d tasks from this phone will be added when you\'re online.</item>
     </plurals>
     <string name="local_waiting_lists">The lists from this phone will be added when you\'re online.</string>
+    <string name="local_files_left">Attachments not uploaded yet: %d. They stay on this phone and upload by themselves.</string>
     <string name="start_move_bound">This phone holds another profile now, so your kept tasks can\'t come back into it. Delete them, or log in to add them to an account.</string>
     <string name="start_move_bound_only">This phone holds another profile now, so your kept tasks can\'t come back into it. Delete them to go on.</string>
     <string name="local_tasks_not_pulled">Still fetching your account… Your tasks stay on this phone: try again in a moment.</string>

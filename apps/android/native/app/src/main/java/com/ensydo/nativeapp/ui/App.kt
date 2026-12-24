@@ -1329,10 +1329,11 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 val appearance = remember(context) { AppearanceStore.of(context) }
                 val theme = appearance.state.collectAsState().value?.theme ?: ThemeChoice.SYSTEM
                 val waiting = state.localWaiting?.tasks
+                val waitingFiles = state.localFilesWaiting
                 val unreadable = state.keptMove?.takeIf { !session.local }?.broken
-                val view = remember(session, state.syncStatus, state.syncError, state.syncLimit, theme, waiting, unreadable, state.feedbackThreads.unread, state.browse?.me) {
+                val view = remember(session, state.syncStatus, state.syncError, state.syncLimit, theme, waiting, waitingFiles, unreadable, state.feedbackThreads.unread, state.browse?.me) {
                     AccountView.of(session.email, session.server, state.syncStatus, state.syncError, theme, state.syncLimit)
-                        .copy(local = session.local, waiting = waiting, unreadable = unreadable, reply = state.feedbackThreads.unread, avatar = state.browse?.me)
+                        .copy(local = session.local, waiting = waiting, waitingFiles = waitingFiles, unreadable = unreadable, reply = state.feedbackThreads.unread, avatar = state.browse?.me)
                 }
                 val actions = remember(vm, context) {
                     AccountActions(
