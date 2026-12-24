@@ -157,6 +157,17 @@ class KeptDraftsTest {
         assertNull(KeptDraft.read("{"))
     }
 
+    // Kept by a version whose checklist button only hid the lines: they show again, else adding the
+    // task would leave them out.
+    // @feature:tasks.draft-kept
+    @Test
+    fun linesKeptWithTheChecklistOffShowAgain() {
+        val old = KeptDraft.read("""{"text":"Shop","listMode":false,"lines":[{"text":"Oat milk","ticked":false}]}""")!!
+        assertEquals(listOf("Oat milk"), old.lines.map { it.text })
+        assertEquals(true, old.checklistMode)
+        assertEquals(false, KeptDraft.read("""{"text":"Shop","listMode":false,"lines":[]}""")!!.checklistMode)
+    }
+
     /** Holds the file's thread until the latch is let go: what's asked meanwhile runs after it, in order. */
     private fun held(): CountDownLatch = CountDownLatch(1).also { gate -> scope.launch(io) { gate.await() } }
 
