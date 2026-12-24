@@ -641,6 +641,46 @@
         }
       }
     },
+    "%lld notes turned into tasks": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "In eine Aufgabe umgewandelt"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Notizen in Aufgaben umgewandelt"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Turned into a task"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld notes turned into tasks"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld open tasks": {
       "localizations": {
         "de": {
@@ -811,6 +851,56 @@
         }
       }
     },
+    "%lld selected": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld ausgewählt"
+          }
+        }
+      }
+    },
+    "%lld tasks changed": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Aufgabe geändert"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Aufgaben geändert"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld task changed"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tasks changed"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld tasks deleted": {
       "localizations": {
         "de": {
@@ -964,6 +1054,46 @@
                 "stringUnit": {
                   "state": "translated",
                   "value": "%lld tasks rescheduled"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "%lld tasks turned into notes": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "In eine Notiz umgewandelt"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Aufgaben in Notizen umgewandelt"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Turned into a note"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tasks turned into notes"
                 }
               }
             }
@@ -4591,6 +4721,26 @@
         }
       }
     },
+    "Select": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auswählen"
+          }
+        }
+      }
+    },
+    "Select tasks": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufgaben auswählen"
+          }
+        }
+      }
+    },
     "Send comment": {
       "localizations": {
         "de": {
@@ -4877,6 +5027,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nicht mehr wiederholen"
+          }
+        }
+      }
+    },
+    "Stop selecting": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auswahl beenden"
           }
         }
       }
@@ -5437,6 +5597,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Oben"
+          }
+        }
+      }
+    },
+    "Turn into a note": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Notiz umwandeln"
+          }
+        }
+      }
+    },
+    "Turn into a task": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Aufgabe umwandeln"
           }
         }
       }
