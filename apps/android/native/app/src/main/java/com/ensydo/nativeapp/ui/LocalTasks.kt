@@ -277,6 +277,7 @@ private fun LocalTasksPreview() {
 internal fun localMoveErrorText(code: String): Int = when (code) {
     "moving" -> R.string.local_delete_moving
     "photos" -> R.string.sync_start_photos
+    "restoring" -> R.string.sync_start_restoring
     "kept" -> R.string.sync_start_kept
     "broken" -> R.string.local_move_broken
     "back" -> R.string.local_move_back
