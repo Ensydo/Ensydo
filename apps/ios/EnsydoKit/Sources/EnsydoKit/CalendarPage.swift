@@ -81,3 +81,41 @@ public struct CalendarMonth: Hashable, Sendable, Decodable {
   public let weekdays: [Int]
   public let weeks: [Week]
 }
+
+/// Days in a row as the core has them (screens/calendar_days.rs).
+public struct CalendarDays: Hashable, Sendable, Decodable {
+  /// Something at a time of its day.
+  public struct Block: Hashable, Sendable, Decodable, Identifiable {
+    public let item: CalendarMonth.Item
+    /// Minutes from midnight; the same twice for a time without a length.
+    public let start: Int
+    public let end: Int
+    public var id: String { item.key }
+
+    /// `09:30`; midnight at the day's end is `00:00`.
+    static func clock(_ minutes: Int) -> String {
+      String(format: "%02d:%02d", minutes / 60 % 24, minutes % 60)
+    }
+    public var from: String { Self.clock(start) }
+    public var to: String? { end > start ? Self.clock(end) : nil }
+  }
+  public struct Day: Hashable, Sendable, Decodable, Identifiable {
+    public let date: String
+    public let weekday: Int
+    public let today: Bool
+    /// What covers it whole.
+    public let spans: [CalendarMonth.Item]
+    public let untimed: [CalendarMonth.Item]
+    /// By start.
+    public let blocks: [Block]
+    public var id: String { date }
+    public var empty: Bool { spans.isEmpty && untimed.isEmpty && blocks.isEmpty }
+  }
+  public let from: String
+  public let prev: String
+  public let next: String
+  public let today: String
+  /// When the next day starts, ms.
+  public let nextDayAt: Int64?
+  public let days: [Day]
+}
