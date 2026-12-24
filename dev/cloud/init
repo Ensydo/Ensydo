@@ -45,6 +45,9 @@ if ! ensydo whoami >/dev/null 2>&1; then
   case "$key" in ensydo_key_*) ;; *) key="ensydo_key_$key";; esac
   login_key "$key"
 fi
+# The pre-push hook's secrets scan needs it; without it only CI scans, after the push.
+command -v gitleaks >/dev/null 2>&1 || "$(dirname "$0")/../install-gitleaks" /usr/local/bin ||
+  echo "no gitleaks: the pre-push hook won't scan for secrets" >&2
 install -m 755 "$(dirname "$0")/cloud-pr" /tmp/cloud-pr || fail "installing /tmp/cloud-pr"
 who=$(ensydo whoami 2>&1 | head -n 1) || fail "whoami: $who"
 echo "ENSYDO READY: $who"

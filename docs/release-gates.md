@@ -74,6 +74,14 @@ metadata`, kept current by `rust-lint`'s `native-sees --check`; the Gradle build
   an older head or a run that went red afterwards runs the full plan. The commits themselves are
   never taken from that run: the queue's rebase gives them a new committer, so `reuse` always runs
   `public-check --commits` on the group's (and main's push's) range, and a hit fails `gate`.
+- **Secrets** (`dev/public-check`, in the `pre-push` hook and CI's `Public tree` step): gitleaks
+  scans the files and every commit of the range as that commit left them, since a secret that a
+  later commit removes is still public. Its rules and exceptions are `.gitleaks.toml`: the default
+  ones, our own keys and database URLs with a password. Tests are scanned too: a made-up secret in
+  one is a counting sequence (`0123456789abcdef…`). A false find that is already pushed gets an
+  exception there, as narrow as it can be (a value or a rule, not a folder). A new rule gets a case
+  in `dev/public-check-selftest`, which CI runs first. The hook needs gitleaks on the PATH
+  (`dev/install-gitleaks <dir>`) or Docker; without either only CI scans, after the push.
 - **The e2e test image** (`dev/e2e.Dockerfile`) is built once per run by the `test-image` job and
   handed to the e2e, screenshots, motion, perf and coverage jobs as an artifact, without
   Playwright's base image, which each of them pulls from its registry while the artifacts download
