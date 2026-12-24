@@ -56,6 +56,11 @@ restart
 see "Added on the old version"
 shot 03-list-old
 
+# A 3 MB file from this phone, while online: 0.710.0 takes no attachments offline, and says so.
+share_file "$OUT/big.bin" application/octet-stream
+adb shell input keyevent KEYCODE_BACK
+same_file big.bin big.bin
+
 # A reminder that comes after the update.
 zone=$(adb shell getprop persist.sys.timezone | tr -d '\r')
 due_at=$(($(adb shell date +%s | tr -d '\r') + 600))
@@ -64,14 +69,11 @@ TZ=${zone:-UTC} "${cli[@]}" add "Reminder from before" --start "$due" --remind 0
 see "Reminder from before" 150
 sleep 5
 
-# Offline: a task, and one with a file on it.
 offline
 add_task "Added offline before the update"
-share_file "$OUT/big.bin" application/octet-stream
-adb shell input keyevent KEYCODE_BACK
 sleep 5
 "${cli[@]}" ls > "$OUT/cli-ls.txt"
-! grep -qE "Added offline|big.bin" "$OUT/cli-ls.txt" || fail "the phone wasn't offline"
+! grep -q "Added offline" "$OUT/cli-ls.txt" || fail "the phone wasn't offline"
 
 # --- The update -----------------------------------------------------------------------------------
 adb install -r "$APK"
@@ -87,11 +89,10 @@ report "updated from $(tr -d '\r\n' < "$OUT/version-old.txt" | tr -s ' ') to $(t
 
 online
 cli_sees "Added offline before the update"
-cli_sees "big.bin"
 same_file big.bin big.bin
 same_file small.txt "Task with a file"
 once_each "${all[@]}"
-report "the task and the 3 MB file added offline before the update arrived on the second device, once each, the file byte for byte"
+report "the task added offline before the update arrived on the second device, every task once, both files still there byte for byte"
 "${cli[@]}" add "Added after the update"
 see "Added after the update" 180
 one_inbox
