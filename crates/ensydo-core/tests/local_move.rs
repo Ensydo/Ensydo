@@ -177,6 +177,21 @@ impl Device {
         self.step(Event::Sync(SyncEvent::Sync { now: T0 }));
     }
 
+    /// An event of another feature, now.
+    fn event(&mut self, mut event: Value) {
+        event["now"] = json!(T0);
+        self.step(serde_json::from_value(event).unwrap());
+    }
+
+    /// The id of the list named `name`.
+    fn list(&self, name: &str) -> String {
+        let of = |r: &&LocalRecord| {
+            let p = r.payload.as_ref();
+            p.is_some_and(|p| p["type"] == "list" && p["fields"]["name"] == name)
+        };
+        self.records.values().find(of).unwrap().id.clone()
+    }
+
     fn write(&mut self, space: &str, id: &str, fields: Value) {
         self.step(Event::Sync(SyncEvent::Write {
             now: T0,
@@ -294,7 +309,7 @@ impl Device {
         }
     }
 
-    /// The account's server: every push accepted; a pull brings nothing new.
+    /// The account's server: every push accepted, deletions too; a pull brings no records.
     fn serve(&mut self, op: &ServerOp) -> Answer {
         let ServerOp::Fetch { path, body, .. } = op else {
             panic!("no file transfers here: {op:?}")
@@ -305,13 +320,24 @@ impl Device {
             };
         }
         match path.as_str() {
+            // The lists it has are the user's.
             "/sync/pull" => Answer::Response {
                 status: 200,
                 body: encode_wire(&PullResponse {
-                    spaces: vec![
-                        serde_json::from_value(json!({"id": self.user, "kind": "personal", "role": "owner", "members": 1}))
-                            .unwrap(),
-                    ],
+                    spaces: std::iter::once((&self.user, "personal"))
+                        .chain(
+                            self.server
+                                .values()
+                                .filter(|r| r.id == r.space_id)
+                                .map(|r| (&r.id, "list")),
+                        )
+                        .map(|(id, kind)| {
+                            serde_json::from_value(
+                                json!({"id": id, "kind": kind, "role": "owner", "members": 1}),
+                            )
+                            .unwrap()
+                        })
+                        .collect(),
                     records: vec![],
                     purged: vec![],
                     cursors: Record(vec![(self.user.clone(), self.seq)]),
@@ -326,6 +352,10 @@ impl Device {
             },
             "/sync/push" => {
                 let request: PushRequest = decode_wire(body).unwrap();
+                self.server.retain(|id, r| {
+                    !request.purges.iter().any(|p| p.id == *id)
+                        && !request.delete_spaces.contains(&r.space_id)
+                });
                 let mut accepted = Vec::new();
                 let mut purged = Vec::new();
                 for r in &request.records {
@@ -730,6 +760,138 @@ fn records_the_account_does_not_keep_are_not_synced() {
     assert_eq!(skipped, 0);
     assert_eq!(later.titles(), ["Call mum", "Water the plants"]);
     assert!(added(later.account(check)).0);
+}
+
+/// An Add that couldn't push, then `change` here before it's online again: the check says the
+/// account has it all, and the tasks here are `titles`.
+fn changed_before_the_push(change: impl Fn(&mut Device), titles: &[&str]) {
+    let mut p = local();
+    p.step(
+        serde_json::from_value(json!({"feature": "lists", "event": "ensureInbox", "now": T0}))
+            .unwrap(),
+    );
+    p.event(json!({"feature": "lists", "event": "create", "name": "Garden"}));
+    let garden = p.list("Garden");
+    p.write(LOCAL, "t1", json!({"title": "Water", "order": "a0"}));
+    p.write(LOCAL, "t2", json!({"title": "Call mum", "order": "a1"}));
+    p.event(json!({"feature": "batch", "event": "move", "ids": ["t1"], "listId": garden}));
+    let Outcome::LocalPacked { bundle, .. } = p.account(json!({"event": "packLocal"})) else {
+        panic!("not packed")
+    };
+    let mut d = Device::open(ACCOUNT, 0x22, 2);
+    d.sync();
+    d.offline = true;
+    let add = json!({"event": "addLocal", "bundle": bundle.expose(), "join": true});
+    assert!(!added(d.account(add)).0);
+    change(&mut d);
+    d.offline = false;
+    d.sync();
+    let (synced, skipped, _) = added(d.account(json!({"event": "checkLocal", "from": LOCAL})));
+    assert_eq!((synced, skipped), (true, 0));
+    assert_eq!(d.titles(), titles);
+}
+
+/// What the user moves to another list, or deletes for good, after an Add isn't missing from the
+/// account: no question about it, so no second copy.
+// @feature:sync.local-tasks-choice
+#[test]
+fn what_the_user_moves_or_deletes_after_an_add_is_not_missing() {
+    changed_before_the_push(|_| {}, &["Call mum", "Water"]);
+    // Moved: a copy, and the original deleted for good.
+    changed_before_the_push(
+        |d| {
+            d.event(json!({"feature": "lists", "event": "create", "name": "Plans"}));
+            let plans = d.list("Plans");
+            d.event(json!({"feature": "batch", "event": "move", "ids": ["t2"], "listId": plans}));
+            assert!(!d.records.contains_key("t2"));
+        },
+        &["Call mum", "Water"],
+    );
+    // Deleted for good.
+    changed_before_the_push(
+        |d| {
+            d.event(json!({"feature": "batch", "event": "trash", "ids": ["t2"]}));
+            d.event(json!({"feature": "history", "event": "purgeItems", "ids": ["t2"]}));
+            assert!(!d.records.contains_key("t2"));
+        },
+        &["Water"],
+    );
+    // A list deleted for good, with its task and its key.
+    changed_before_the_push(
+        |d| {
+            let garden = d.list("Garden");
+            d.event(json!({"feature": "lists", "event": "trash", "id": garden}));
+            d.event(json!({"feature": "history", "event": "purgeList", "id": garden}));
+            assert!(!d.records.contains_key(&garden));
+        },
+        &["Call mum"],
+    );
+}
+
+/// A routine's history in a list goes under another id in the account (it's worked out from the
+/// user's): it's looked for under that one.
+// @feature:sync.local-tasks-choice
+#[test]
+fn a_routines_history_is_found_under_its_id_in_the_account() {
+    let mut p = local();
+    p.event(json!({"feature": "lists", "event": "ensureInbox"}));
+    p.event(json!({"feature": "lists", "event": "create", "name": "Garden"}));
+    let garden = p.list("Garden");
+    p.write(LOCAL, "t1", json!({"title": "Water", "order": "a0"}));
+    p.event(json!({"feature": "batch", "event": "move", "ids": ["t1"], "listId": garden}));
+    // The moved task's record becomes the history.
+    let of = |r: &&mut LocalRecord| r.payload.as_ref().is_some_and(|p| p["type"] == "item");
+    let log = p.records.values_mut().find(of).unwrap();
+    assert_eq!(log.space_id, garden);
+    let old = log.id.clone();
+    let payload = log.payload.as_mut().unwrap();
+    payload.insert("type".into(), json!("habitLog"));
+    payload.insert(
+        "fields".into(),
+        json!({"habit": "h1", "user": LOCAL, "year": 2026, "days": {}}),
+    );
+    let Outcome::LocalPacked { bundle, .. } = p.account(json!({"event": "packLocal"})) else {
+        panic!("not packed")
+    };
+    let mut d = Device::open(ACCOUNT, 0x22, 2);
+    d.sync();
+    d.offline = true;
+    let add = json!({"event": "addLocal", "bundle": bundle.expose(), "join": true});
+    let (_, skipped, _) = added(d.account(add));
+    assert_eq!(skipped, 0);
+    assert!(!d.records.contains_key(&old));
+    let is_log = |r: &&LocalRecord| {
+        let p = r.payload.as_ref();
+        p.is_some_and(|p| p["type"] == "habitLog")
+    };
+    assert_eq!(d.records.values().filter(is_log).count(), 1);
+    d.offline = false;
+    let (synced, skipped, _) = added(d.account(json!({"event": "checkLocal", "from": LOCAL})));
+    assert_eq!((synced, skipped), (true, 0));
+}
+
+/// A task moved to another list after an Add, whose copy the server then says was deleted for
+/// good: missing, as the task itself would be.
+// @feature:sync.local-tasks-choice
+#[test]
+fn a_moved_task_the_account_does_not_keep_is_missing() {
+    let (_, bundle, _) = packed();
+    let mut d = Device::open(ACCOUNT, 0x22, 2);
+    d.sync();
+    d.event(json!({"feature": "lists", "event": "create", "name": "Plans"}));
+    let plans = d.list("Plans");
+    d.sync();
+    d.offline = true;
+    let add = json!({"event": "addLocal", "bundle": bundle.expose(), "join": true});
+    assert!(!added(d.account(add)).0);
+    d.event(json!({"feature": "batch", "event": "move", "ids": ["t2"], "listId": plans}));
+    assert!(!d.records.contains_key("t2"));
+    d.offline = false;
+    d.purges = true;
+    let (synced, skipped, _) = added(d.account(json!({"event": "checkLocal", "from": LOCAL})));
+    assert!(!synced);
+    // Both tasks: the one still under its id, and the copy.
+    assert!(skipped >= 2, "{skipped}");
 }
 
 /// A record whose id is another one's in the account (in another space there): left out, and said
