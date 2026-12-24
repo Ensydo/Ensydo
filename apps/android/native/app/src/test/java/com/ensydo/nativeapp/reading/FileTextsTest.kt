@@ -48,6 +48,9 @@ class FileTextsTest {
     private val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("texts", Context.MODE_PRIVATE)
     private val trying = FileTexts.Trying { prefs }
 
+    private val braked = RuntimeEnvironment.getApplication().getSharedPreferences("brake", Context.MODE_PRIVATE)
+    private var version = 1
+
     /** Every write, with whether it leaves nothing for OCR. */
     private val whole = mutableListOf<Boolean>()
 
@@ -58,7 +61,7 @@ class FileTextsTest {
         var most = 0
         var asked = 0
 
-        override fun start() = starts.also { asked++; loaded = it }
+        override suspend fun start() = starts.also { asked++; loaded = it }
 
         override suspend fun read(picture: Bitmap): String? {
             assertTrue(loaded)
@@ -89,6 +92,7 @@ class FileTextsTest {
         open = { item, id, transfer -> opens += Triple(item, id, transfer); takes },
         write = { item, id, text -> written += Triple(item, id, text.text); whole += text.whole },
         trying = trying,
+        brake = Brake(version) { braked },
         metered = { metered },
         scope = CoroutineScope(StandardTestDispatcher(testScheduler)),
         io = StandardTestDispatcher(testScheduler),
@@ -339,6 +343,57 @@ class FileTextsTest {
         assertEquals(FileTexts.TRIES, opens.size)
         assertTrue(written.isEmpty())
         assertEquals(emptyList<String>(), left())
+    }
+
+    /** Shows a card with [f] in a new run, and answers its download when there is one; whether there was. */
+    private fun TestScope.shown(f: CardAttachment, pictures: PictureText, pdf: PdfReader = PdfReader { _, scans -> FileTexts.Words(scans?.read(small) ?: error("lost"), whole = true) }): Boolean {
+        val before = opens.size
+        texts(pictures, pdf = pdf).read("t", listOf(f))
+        advanceUntilIdle()
+        if (opens.size == before) return false
+        answer(f.id, "png")
+        advanceUntilIdle()
+        return true
+    }
+
+    @Test
+    fun afterThreeFilesThatBrokeTheReaderNoPictureIsReadUntilTheAppIsUpdated() = runTest {
+        val breaks = Pictures(words = null)
+        assertTrue(shown(file("a", "image", "ocr"), breaks))
+        // The same one again counts once.
+        assertTrue(shown(file("a", "image", "ocr"), breaks))
+        assertTrue(shown(file("b", "pdf", "ocr"), breaks))
+        assertTrue(shown(file("good", "image", "ocr"), Pictures()))
+        assertTrue(shown(file("c", "image", "ocr"), breaks))
+        assertEquals(listOf("good"), written.map { it.second })
+        val works = Pictures()
+        assertFalse(shown(file("d", "image", "ocr"), works))
+        assertEquals(0, works.asked)
+        // Files with words of their own go on.
+        assertTrue(shown(file("text"), works))
+        assertEquals(listOf("good", "text"), written.map { it.second })
+        version = 2
+        assertTrue(shown(file("d", "image", "ocr"), works))
+        assertEquals(listOf("good", "text", "d"), written.map { it.second })
+    }
+
+    @Test
+    fun onlyWhatBrokeTheReaderStopsIt() = runTest {
+        // Locked PDFs and formats this phone can't show say nothing about the reader.
+        repeat(Brake.STUCK) { assertTrue(shown(file("p$it", "pdf", "ocr"), Pictures(), pdf = { _, _ -> error("password") })) }
+        assertTrue(shown(file("b", "image", "ocr"), Pictures(words = null)))
+        // Its second try works.
+        assertTrue(shown(file("b", "image", "ocr"), Pictures()))
+        assertTrue(braked.all.values.all { (it as Set<*>).isEmpty() })
+    }
+
+    @Test
+    fun aPdfThatEndsTheAppIsNotedBeforeItsPagesAreDrawn() = runTest {
+        var noted: Any? = null
+        shown(file("p", "pdf", "ocr"), Pictures(), pdf = { _, _ -> noted = braked.all.values.single(); FileTexts.Words("ok", whole = true) })
+        assertEquals(setOf("p"), noted)
+        assertEquals(listOf("p"), written.map { it.second })
+        assertTrue(braked.all.values.all { (it as Set<*>).isEmpty() })
     }
 
     @Test
