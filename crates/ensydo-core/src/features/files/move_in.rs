@@ -17,8 +17,9 @@ use super::{Engine, Failure, Io, Outcome, cancelled, failure_of, put_request};
 use crate::features::sync::host::local_file;
 
 /// Which of `files` the account's tasks and comments have, where they are now: those in lists the
-/// user may add files to, and how many are in others (the server says nothing about those, so
-/// they're never taken for there).
+/// user may add files to, and how many can't be told: those in other lists (the server says nothing
+/// about them, so they're never taken for there), and those no task has while a record here isn't
+/// opened yet (its list's key is still on its way), which may be the one that has them.
 async fn here(
     engine: &Engine,
     files: &BTreeSet<String>,
@@ -27,16 +28,24 @@ async fn here(
     let all = all.map_err(|e| failure_of(&e.into()))?;
     let spaces = engine.spaces().await.map_err(|e| failure_of(&e))?;
     let own = engine.personal_space();
-    let (refs, others): (Vec<_>, Vec<_>) = attachment_refs(&all)
-        .into_iter()
-        .filter(|r| files.contains(&r.id))
-        .partition(|r| {
-            r.space == own
-                || spaces.iter().any(|s| {
-                    s.id == r.space && matches!(s.role, SpaceRole::Owner | SpaceRole::Editor)
-                })
-        });
-    Ok((refs, others.len()))
+    let mut refs = attachment_refs(&all);
+    refs.retain(|r| files.contains(&r.id));
+    let unknown = if all
+        .iter()
+        .any(|r| r.payload.is_none() || r.pending.is_some())
+    {
+        let found: BTreeSet<&str> = refs.iter().map(|r| r.id.as_str()).collect();
+        files.iter().filter(|f| !found.contains(f.as_str())).count()
+    } else {
+        0
+    };
+    let (refs, others): (Vec<_>, Vec<_>) = refs.into_iter().partition(|r| {
+        r.space == own
+            || spaces
+                .iter()
+                .any(|s| s.id == r.space && matches!(s.role, SpaceRole::Owner | SpaceRole::Editor))
+    });
+    Ok((refs, others.len().saturating_add(unknown)))
 }
 
 /// The flow: what the server lacks of `files` goes up, one after the other, then the server is
