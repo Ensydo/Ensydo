@@ -170,7 +170,8 @@ class CardCommentsTest {
     @Test
     fun onlyTheUsersOwnHasAMenuAndItsDeleteDeletesIt() {
         show()
-        compose.waitForIdle()
+        // The words come in late and move what is under them: a tap before that can miss.
+        compose.awaitNotes(2)
         compose.onNodeWithTag("comment-menu-c1").assertDoesNotExist()
         compose.onNodeWithTag("comment-menu-c2").performClick()
         compose.onNodeWithTag("comment-delete-c2").performClick()
@@ -190,7 +191,7 @@ class CardCommentsTest {
     @Test
     fun theDraftIsSentByItsButton() {
         show(draft = "On my way")
-        compose.waitForIdle()
+        compose.awaitNotes(2)
         compose.onNodeWithTag("comment-send").performClick()
         compose.waitForIdle()
         assertEquals("send:On my way", heard.last())
@@ -200,7 +201,7 @@ class CardCommentsTest {
     @Test
     fun eachCommentsLinkButtonCopiesItsLinkAndSaysCopied() {
         show()
-        compose.waitForIdle()
+        compose.awaitNotes(2)
         val button = compose.onNodeWithTag("comment-link-c1")
         button.assertContentDescriptionEquals("Copy link to this comment").performClick()
         compose.waitForIdle()
