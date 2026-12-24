@@ -65,6 +65,11 @@ val LocalPreviews = staticCompositionLocalOf<PreviewSource?> { null }
 private val TILE_MIN = 104.dp
 private val TILE_GAP = 6.dp
 
+/** A comment's smaller tiles and pages (the web's `small`: `minmax(4.5rem, 1fr)`, `w-20`). */
+private val TILE_MIN_SMALL = 72.dp
+private val PAGE_WIDTH = 112.dp
+private val PAGE_WIDTH_SMALL = 80.dp
+
 /** How far off the screen a file's preview is already asked for (the web's `rootMargin`). */
 private val NEAR = 200.dp
 
@@ -76,7 +81,8 @@ internal fun isPage(a: CardAttachment) = a.group == "page"
 
 /**
  * Pictures and videos as square tiles in a grid (AttachmentList.svelte's media grid), with the
- * pictures on their way from their own bytes ([coming]). As many columns as fit at [TILE_MIN].
+ * pictures on their way from their own bytes ([coming]). As many columns as fit at [TILE_MIN]
+ * ([small], a comment's: [TILE_MIN_SMALL]).
  */
 // @feature:attachments.add
 @Composable
@@ -87,9 +93,11 @@ internal fun MediaGrid(
     opening: Set<String>,
     onOpen: ((CardAttachment) -> Unit)?,
     onRemove: ((CardAttachment) -> Unit)?,
+    small: Boolean = false,
 ) {
+    val min = if (small) TILE_MIN_SMALL else TILE_MIN
     BoxWithConstraints(Modifier.fillMaxWidth().testTag("attachment-grid")) {
-        val cols = ((maxWidth + TILE_GAP) / (TILE_MIN + TILE_GAP)).toInt().coerceAtLeast(1)
+        val cols = ((maxWidth + TILE_GAP) / (min + TILE_GAP)).toInt().coerceAtLeast(1)
         // The attachments, then the pictures on their way.
         val cells: List<Any> = tiles + coming
         Column(verticalArrangement = Arrangement.spacedBy(TILE_GAP)) {
@@ -98,7 +106,7 @@ internal fun MediaGrid(
                     row.forEach { cell ->
                         Box(Modifier.weight(1f).aspectRatio(1f)) {
                             when (cell) {
-                                is CardAttachment -> key(cell.id) { MediaTile(item, cell, cell.id in opening, onOpen, onRemove) }
+                                is CardAttachment -> key(cell.id) { MediaTile(item, cell, cell.id in opening, onOpen, onRemove, small) }
                                 is Upload -> key(cell.transfer) { ComingTile(cell) }
                             }
                         }
@@ -136,7 +144,7 @@ internal fun Modifier.nearScreen(asked: Boolean, onNear: () -> Unit): Modifier {
 }
 
 @Composable
-private fun MediaTile(item: String, a: CardAttachment, opening: Boolean, onOpen: ((CardAttachment) -> Unit)?, onRemove: ((CardAttachment) -> Unit)?) {
+private fun MediaTile(item: String, a: CardAttachment, opening: Boolean, onOpen: ((CardAttachment) -> Unit)?, onRemove: ((CardAttachment) -> Unit)?, small: Boolean) {
     val c = LocalColors.current
     var near by remember(a.id) { mutableStateOf(false) }
     val pv = rememberPreview(item, a, near)
@@ -159,7 +167,7 @@ private fun MediaTile(item: String, a: CardAttachment, opening: Boolean, onOpen:
                 Ico(LucidePaths.Image, c.mutedForeground, 24.dp, modifier = Modifier.testTag("attachment-placeholder"))
             }
             if (a.kind == "video") {
-                Box(Modifier.size(36.dp).background(c.mediaScrim, CircleShape), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(if (small) 28.dp else 36.dp).background(c.mediaScrim, CircleShape), contentAlignment = Alignment.Center) {
                     Ico(LucidePaths.Play, c.mediaInk, 16.dp, fillAlpha = 1f, modifier = Modifier.padding(start = 2.dp))
                 }
                 pv?.duration?.let { ms ->
@@ -243,22 +251,22 @@ private fun TileSpinner() {
  */
 // @feature:attachments.add
 @Composable
-internal fun PageStrip(item: String, pages: List<CardAttachment>, opening: Set<String>, onOpen: ((CardAttachment) -> Unit)?, onRemove: ((CardAttachment) -> Unit)?) {
+internal fun PageStrip(item: String, pages: List<CardAttachment>, opening: Set<String>, onOpen: ((CardAttachment) -> Unit)?, onRemove: ((CardAttachment) -> Unit)?, small: Boolean = false) {
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).testTag("attachment-pages"),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        pages.forEach { a -> PageCard(item, a, a.id in opening, onOpen, onRemove) }
+        pages.forEach { a -> PageCard(item, a, a.id in opening, onOpen, onRemove, small) }
     }
 }
 
 @Composable
-private fun PageCard(item: String, a: CardAttachment, opening: Boolean, onOpen: ((CardAttachment) -> Unit)?, onRemove: ((CardAttachment) -> Unit)?) {
+private fun PageCard(item: String, a: CardAttachment, opening: Boolean, onOpen: ((CardAttachment) -> Unit)?, onRemove: ((CardAttachment) -> Unit)?, small: Boolean) {
     val c = LocalColors.current
     var near by remember(a.id) { mutableStateOf(false) }
     val pv = rememberPreview(item, a, near)
     val open = stringResource(if (opening) R.string.attachment_opening else R.string.attachment_open, a.name)
-    Box(Modifier.width(112.dp).nearScreen(near) { near = true }.testTag("attachment")) {
+    Box(Modifier.width(if (small) PAGE_WIDTH_SMALL else PAGE_WIDTH).nearScreen(near) { near = true }.testTag("attachment")) {
         Column(
             Modifier.fillMaxWidth().semantics { contentDescription = open }
                 .then(if (onOpen != null) Modifier.tap { onOpen(a) }.testTag("attachment-open") else Modifier),
@@ -268,7 +276,7 @@ private fun PageCard(item: String, a: CardAttachment, opening: Boolean, onOpen: 
                 Modifier.fillMaxWidth().aspectRatio(3f / 4f).clip(RoundedCornerShape(Radii.radiusMd)).background(c.muted).padding(3.dp)
                     .clip(RoundedCornerShape(Radii.radiusSm)).background(c.paper),
             ) {
-                PageFace(a, pv)
+                PageFace(a, pv, small)
                 if (opening) {
                     Box(Modifier.fillMaxSize().background(c.paper.copy(alpha = 0.6f)).testTag("attachment-opening"), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(Modifier.size(16.dp), color = c.paperTitle, strokeWidth = 2.dp)
@@ -276,7 +284,7 @@ private fun PageCard(item: String, a: CardAttachment, opening: Boolean, onOpen: 
                 }
                 Txt(
                     a.label,
-                    Type.chipMedium.copy(fontWeight = FontWeights.fontSemibold),
+                    Type.chipMedium.copy(fontWeight = FontWeights.fontSemibold).let { if (small) it.copy(fontSize = 7.sp, lineHeight = 10.sp) else it },
                     c.onAttachmentTint,
                     Modifier.align(Alignment.BottomEnd).background(c.attachmentTint(a.kind), RoundedCornerShape(topStart = Radii.radiusSm)).padding(horizontal = 4.dp),
                 )
@@ -293,15 +301,15 @@ private fun PageCard(item: String, a: CardAttachment, opening: Boolean, onOpen: 
 private val LINES = listOf(0.9f, 1f, 0.95f, 0.7f, 1f, 0.85f, 0.92f, 0.6f, 1f, 0.8f)
 
 @Composable
-private fun PageFace(a: CardAttachment, pv: Preview?) {
+private fun PageFace(a: CardAttachment, pv: Preview?, small: Boolean) {
     val c = LocalColors.current
     val image = pv?.image
     val lines = pv?.lines
     when {
         image != null -> Image(image, null, Modifier.fillMaxSize().testTag("attachment-preview"), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
         lines != null -> Column(Modifier.fillMaxSize().padding(8.dp).testTag("attachment-lines")) {
-            // The web's text-[7px] mono (7/8 sp match the web): a page's lines, as small as there.
-            lines.forEach { l -> Txt(l.ifEmpty { " " }, Type.micro.copy(fontFamily = FontFamily.Monospace, fontSize = 7.sp, lineHeight = 8.sp), c.paperInk) }
+            // The web's text-[7px] mono, text-[5px] in a comment (the sp match the web): a page's lines, as small as there.
+            lines.forEach { l -> Txt(l.ifEmpty { " " }, Type.micro.copy(fontFamily = FontFamily.Monospace, fontSize = if (small) 5.sp else 7.sp, lineHeight = if (small) 6.sp else 8.sp), c.paperInk) }
         }
         a.kind == "sheet" -> Column(Modifier.fillMaxWidth().background(c.paperGrid).padding(1.dp), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             repeat(7) { r ->
