@@ -704,6 +704,13 @@ pub(crate) fn changed_ids(requests: &[Request]) -> (Vec<String>, bool) {
                 error: None,
             }) => ids.extend(written.iter().cloned()),
             Effect::Files(op) => ids.extend(op.wrote()),
+            // A backup restored: many records, lists among them, written by the engine itself
+            // (a first restore's go in behind screens that are open already): every record's
+            // version is compared, as after an import.
+            Effect::Account(account::AccountOp::Done {
+                result: account::Outcome::Restored { .. },
+                ..
+            }) => synced = true,
             // The user's profile: its record is its space's id (a sync that only shared it, or
             // found nothing to do, changed nothing shown).
             Effect::Sharing(sharing::SharingOp::Done {
