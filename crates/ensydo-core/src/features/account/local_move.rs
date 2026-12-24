@@ -41,7 +41,7 @@
 //! [`SyncEngine::restore_backup`]: ensydo_kernel::sync::engine::SyncEngine::restore_backup
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
 use ensydo_kernel::account::{Meta, bind_local, is_bound, unlock_on_device};
@@ -479,6 +479,13 @@ pub(super) async fn add(
         master_key: Some(key),
         join: moving && join,
     };
+    let before: BTreeMap<String, u64> = if moving {
+        let all = engine.storage.all().await;
+        let all = all.map_err(|e| engine_failure(&e.into()))?;
+        all.into_iter().map(|r| (r.id, r.rev)).collect()
+    } else {
+        BTreeMap::new()
+    };
     let done = engine
         .restore_backup(&records, &info, &opts)
         .await
@@ -492,15 +499,76 @@ pub(super) async fn add(
         });
     }
     let moved = moves_of(&engine, &bundle.user_id).await?;
+    let wrote = keep_wrote(&engine, &bundle.user_id, &before).await?;
     let pushed = engine.sync().await.is_ok();
     let left = unsynced_changes(&ctx.meta.0)
         .await
         .map_err(|e| engine_failure(&e))?;
+    let skipped = skipped.saturating_add(gone(&engine, &wrote).await?);
     Ok(Outcome::LocalAdded {
         synced: pushed && left == 0 && skipped == 0,
         skipped,
         moved,
     })
+}
+
+/// The meta key of the ids an Add of the profile `from` wrote here ([`keep_wrote`]).
+fn wrote_key(from: &str) -> String {
+    format!("localMoveWrote:{from}")
+}
+
+/// The ids an Add of the profile `from` wrote here, kept until the store is cleared; `None`
+/// without one.
+async fn read_wrote(engine: &super::Engine, from: &str) -> Result<Option<Vec<String>>, Failure> {
+    let saved = engine.storage.get_meta(&wrote_key(from)).await;
+    saved
+        .map_err(|e| engine_failure(&e.into()))?
+        .map(|text| serde_json::from_str(&text).map_err(|_| Failure::code("bad_moves")))
+        .transpose()
+}
+
+/// Keeps which records the Add of the profile `from` wrote: those not as `before` it (each id's
+/// `rev`) or not on the server yet, with those of an earlier Add. Only once they're all in the
+/// account ([`gone`]) may the shell drop the bundle.
+async fn keep_wrote(
+    engine: &super::Engine,
+    from: &str,
+    before: &BTreeMap<String, u64>,
+) -> Result<Vec<String>, Failure> {
+    let mut ids: BTreeSet<String> = read_wrote(engine, from)
+        .await?
+        .unwrap_or_default()
+        .into_iter()
+        .collect();
+    let all = engine.storage.all().await;
+    ids.extend(
+        all.map_err(|e| engine_failure(&e.into()))?
+            .into_iter()
+            .filter(|r| r.dirty || before.get(&r.id) != Some(&r.rev))
+            .map(|r| r.id),
+    );
+    let ids: Vec<String> = ids.into_iter().collect();
+    let text = serde_json::to_string(&ids).map_err(|_| Failure::code("encode"))?;
+    engine
+        .storage
+        .set_meta(&wrote_key(from), &text)
+        .await
+        .map_err(|e| engine_failure(&e.into()))?;
+    Ok(ids)
+}
+
+/// How many of the records `ids` aren't in the account after all: no longer here (the server says
+/// they were deleted for good), or said to be pushed without a version of the server's. One still
+/// waiting to be pushed isn't one of them ([`unsynced_changes`] counts it).
+async fn gone(engine: &super::Engine, ids: &[String]) -> Result<u64, Failure> {
+    let here = engine.storage.get_many(ids).await;
+    let here = here.map_err(|e| engine_failure(&e.into()))?;
+    let there = here
+        .iter()
+        .flatten()
+        .filter(|r| r.dirty || r.seq > 0)
+        .count();
+    Ok(u64::try_from(ids.len().saturating_sub(there)).unwrap_or(u64::MAX))
 }
 
 type Moves = IndexMap<String, IndexMap<String, String>>;
@@ -556,22 +624,24 @@ async fn moves_of(engine: &super::Engine, from: &str) -> Result<Option<String>, 
 /// [`super::Event::CheckLocal`]: whether the account has everything an earlier Add wrote (a sync,
 /// then nothing left to push), without adding the bundle again: `synced` as
 /// [`super::Event::AddLocal`] says it. Only a store that holds the Add of profile `from` (its
-/// lists' ids, kept by the restore) answers: one cleared since (a forced log-out) may have lost
+/// records' ids, [`keep_wrote`]) answers: one cleared since (a forced log-out) may have lost
 /// what wasn't pushed, so it's `not_here`, and the shell adds the bundle again.
 pub(super) async fn check(ctx: &mut Ctx, from: &str) -> Result<Outcome, Failure> {
     let engine = open_engine(ctx)
         .await
         .ok_or_else(|| Failure::code("not_open"))?;
-    if !read_moves(&engine).await?.contains_key(from) {
+    let wrote = read_wrote(&engine, from).await?;
+    let Some(wrote) = wrote.filter(|w| !w.is_empty()) else {
         return Err(Failure::code("not_here"));
-    }
+    };
     let pushed = engine.sync().await.is_ok();
     let left = unsynced_changes(&ctx.meta.0)
         .await
         .map_err(|e| engine_failure(&e))?;
+    let skipped = gone(&engine, &wrote).await?;
     Ok(Outcome::LocalAdded {
-        synced: pushed && left == 0,
-        skipped: 0,
+        synced: pushed && left == 0 && skipped == 0,
+        skipped,
         moved: None,
     })
 }
