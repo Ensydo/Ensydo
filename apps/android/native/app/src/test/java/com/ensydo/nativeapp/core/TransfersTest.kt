@@ -205,4 +205,31 @@ class TransfersTest {
         ) as FilesNote.Done
         assertEquals(listOf(true, false), listOf(restored.kept, restored.uploaded))
     }
+
+    /** A moved profile's stored files, once in the account: this device's kept copies, byte for byte. */
+    // @feature:sync.start
+    @Test
+    fun storedFilesBecomeKeptCopies() {
+        val gone = File(root, "none")
+        assertEquals(emptyList<String>(), Transfers.storedIn(gone))
+        local.mkdirs()
+        File(local, "b.local").writeBytes(byteArrayOf(1, 2, 3))
+        File(local, "a.local").writeBytes(byteArrayOf(4))
+        File(local, "c.local").writeBytes(byteArrayOf(5))
+        assertEquals(listOf("a", "b", "c"), Transfers.storedIn(local).sorted())
+        Transfers.storedToKept(local, kept, listOf("a", "b", "missing", "../dir"))
+        assertEquals(listOf("c"), Transfers.storedIn(local))
+        assertArrayEquals(byteArrayOf(1, 2, 3), File(kept, "b.kept").readBytes())
+        assertArrayEquals(byteArrayOf(4), File(kept, "a.kept").readBytes())
+        // Not a directory that can be listed: said, never taken for none.
+        assertTrue(runCatching { Transfers.storedIn(File(kept, "a.kept")) }.isFailure)
+    }
+
+    // @feature:sync.start
+    @Test
+    fun readsHowManyMovedFilesAreLeft() {
+        val end = FilesNote.parse(JSONObject("""{"op":"done","call":{"call":"moveFiles","transfer":"m"},"result":{"outcome":"filesMoved","uploaded":2,"left":1}}""")) as FilesNote.Done
+        assertEquals("filesMoved" to 1, end.outcome to end.left)
+        assertEquals("m", end.transfer)
+    }
 }

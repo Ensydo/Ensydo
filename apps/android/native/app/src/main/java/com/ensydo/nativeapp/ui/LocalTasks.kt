@@ -276,7 +276,6 @@ private fun LocalTasksPreview() {
 /** What [com.ensydo.nativeapp.UiState.localMoveError]'s dialog says: the profile stays as it was. */
 internal fun localMoveErrorText(code: String): Int = when (code) {
     "moving" -> R.string.local_delete_moving
-    "files" -> R.string.sync_start_files
     "photos" -> R.string.sync_start_photos
     "kept" -> R.string.sync_start_kept
     "broken" -> R.string.local_move_broken
