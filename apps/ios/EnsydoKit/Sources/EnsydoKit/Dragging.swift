@@ -32,6 +32,8 @@ extension ListScreen {
     public let row: Row?
     /// Its part's rows: what the heading of the finished ones counts.
     public let count: Int
+    /// A heading whose rows are folded away.
+    public var folded = false
     public var id: String {
       row.map { "\(part)/\($0.id)" } ?? (head == nil ? "gap:\(part)" : "head:\(part)")
     }
@@ -41,14 +43,21 @@ extension ListScreen {
 
   private static var finished: String { "done" }
 
-  public var lines: [Line] {
+  public var lines: [Line] { lines(folded: []) }
+
+  /// `folded`: the parts (their keys) of which only the heading shows.
+  public func lines(folded: Set<String>) -> [Line] {
     let sections = options.group == "section" && parts.first?.key == "pinned"
     let gap = Line(part: "none", head: nil, row: nil, count: 0)
     return parts.flatMap { part in
       // Finished tasks have a heading only while there are some.
       let heads = part.head != nil && !(part.head?.kind == "completed" && part.rows.isEmpty)
-      return (heads ? [Line(part: part.key, head: part.head, row: nil, count: part.rows.count)] : [])
-        + part.rows.map { Line(part: part.key, head: nil, row: $0, count: part.rows.count) }
+      // Without a heading there's nothing to open it with.
+      let shut = heads && folded.contains(part.key)
+      let head = Line(
+        part: part.key, head: part.head, row: nil, count: part.rows.count, folded: shut)
+      return (heads ? [head] : [])
+        + (shut ? [] : part.rows).map { Line(part: part.key, head: nil, row: $0, count: part.rows.count) }
         + (sections && part.key == "pinned" ? [gap] : [])
     }
   }
@@ -111,6 +120,12 @@ extension ListScreen {
       } else if at > 0, lines[at - 1].part == part, lines[at - 1].row != nil {
         place = .end
       }
+    }
+    // Onto a folded one: at its end, out of sight with the others.
+    if to > 0, lines[to - 1].part == part, lines[to - 1].folded {
+      var page = lines
+      page.removeSubrange(from..<after)
+      return (Drop(id: id, part: part, place: anywhere ? .end : .start), page)
     }
 
     let block = lines[from..<after].map { $0.moved(to: part) }
