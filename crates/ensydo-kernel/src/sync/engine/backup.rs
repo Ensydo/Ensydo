@@ -716,6 +716,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             }
             // By ID: a storage transaction that's retried calls back again.
             let mut changed: IndexSet<String> = IndexSet::new();
+            // Their ID is another record's here (in another space, or of another type): left out.
+            let mut taken: IndexSet<String> = IndexSet::new();
             let mut failed: Option<EngineError> = None;
             let ready_ids: Vec<String> = ready.keys().cloned().collect();
             // A merge that fails aborts the transaction (TS throws inside it): its error is
@@ -726,6 +728,17 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     let Some(next) = ready.get(id) else {
                         return Ok(None);
                     };
+                    taken.shift_remove(id);
+                    if cur.as_ref().is_some_and(|c| {
+                        c.space_id != next.space_id
+                            || c.payload
+                                .as_ref()
+                                .is_some_and(|p| type_of(p) != type_of(&next.payload))
+                    }) {
+                        changed.shift_remove(id);
+                        taken.insert(id.to_owned());
+                        return Ok(None);
+                    }
                     match restore_one(cur, &next.space_id, &next.key_id, &next.payload, id) {
                         Ok(Some(next)) => {
                             changed.insert(id.to_owned());
@@ -747,7 +760,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             }
             done?;
             restored += changed.len();
-            unchanged += ready.len() - changed.len();
+            unchanged += ready.len() - changed.len() - taken.len();
+            skipped += taken.len();
             written.extend(changed);
             self.save_clock().await?;
         }
