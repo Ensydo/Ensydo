@@ -25,6 +25,7 @@ import com.ensydo.nativeapp.core.FilesNote
 import com.ensydo.nativeapp.ui.lucide.X
 import java.text.NumberFormat
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.first
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -49,6 +50,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -186,10 +188,15 @@ fun CardCommentsSection(
     }
     LaunchedEffect(target) {
         val id = target ?: return@LaunchedEffect
+        // Until the notes above are drawn the comments have no place to scroll to. Scrolled by hand
+        // meanwhile: it's only lit, not pulled to.
+        val from = jump.at()
+        snapshotFlow { jump.shown() }.first { it }
+        val stayed = jump.at() == from
         // The card's own move first (the web's afterMotion): then it's where it stays.
         withFrameNanos {}
         withFrameNanos {}
-        aimedAt.bringIntoView()
+        if (stayed) aimedAt.bringIntoView()
         lit = id to ((lit?.second ?: 0) + 1)
         target = null
     }
@@ -223,9 +230,9 @@ fun CardCommentsSection(
     }
 }
 
-/** Taps on the card's comments chip, and where the card is scrolled to. */
+/** Taps on the card's comments chip, where the card is scrolled to, and whether it shows its comments yet (state: they come with its notes). */
 @Stable
-class CommentsJump(val at: () -> Int = { 0 }) {
+class CommentsJump(val at: () -> Int = { 0 }, val shown: () -> Boolean = { true }) {
     var asked by mutableStateOf(0)
 }
 
