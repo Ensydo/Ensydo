@@ -11,6 +11,7 @@ import com.ensydo.nativeapp.backup.BackupFolderWriteTest
 import com.ensydo.nativeapp.reminders.ReminderActions
 import com.ensydo.nativeapp.writesWhileMoving
 import com.ensydo.nativeapp.screens.RealCore
+import com.ensydo.nativeapp.screens.onboarding.StartWay
 import com.ensydo.shared.Vault
 import java.io.File
 import javax.crypto.spec.SecretKeySpec
@@ -757,5 +758,90 @@ class DeviceKeysTest {
         movedOut(vm)
         watch.join()
         assertEquals(false, thereAtClose)
+    }
+
+    /** A profile kept here that this start couldn't read: the start screen over it, the Keystore back. */
+    private fun startOverAKeptProfile(): Pair<AppViewModel, String> {
+        val first = ViewModelStore()
+        val vm = vmIn(first)
+        until("signed out") { vm.states.value.phase == Phase.SignedOut }
+        vm.getStarted()
+        until("its Inbox") { vm.states.value.phase == Phase.Ready && vm.states.value.inboxId != null }
+        val profile = vm.states.value.session!!.userId
+        first.clear()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(ReminderActions.closing.await(System.nanoTime() + 5_000_000_000L))
+        Vault.testKey = null
+        val again = vmHere()
+        until("signed out over it") { again.states.value.phase == Phase.SignedOut && again.states.value.keptLocal }
+        key()
+        return again to profile
+    }
+
+    /**
+     * Sync my devices and Log in over a kept local profile: it opens, its tasks leave the store,
+     * and only then the way's sheet shows; the tasks are kept aside for the account.
+     */
+    // @feature:onboarding.start-choice
+    // @feature:sync.start
+    @Test
+    fun aWayWithAnAccountOverAKeptProfileTakesItsTasksOutFirst() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val (vm, profile) = startOverAKeptProfile()
+        vm.startWith(StartWay.LogIn)
+        assertEquals(StartWay.LogIn, vm.states.value.startWay)
+        movedOut(vm)
+        assertEquals(StartWay.LogIn, vm.states.value.startWay)
+        assertFalse(vm.states.value.keptLocal)
+        assertTrue(DeviceKeys(app).session() == null)
+        assertEquals(profile, LocalMoves(DeviceKeys(app).localMoveFile).read()?.userId)
+        vm.startWayShown()
+        assertEquals(null, vm.states.value.startWay)
+    }
+
+    /** The profile still doesn't open: nothing leaves, no sheet, and it says why. */
+    // @feature:onboarding.start-choice
+    @Test
+    fun aWayWithAnAccountOverAProfileThatDoesntOpenChangesNothing() {
+        val file = File(app.noBackupFilesDir, "device/session")
+        DeviceKeys(app).localProfile()
+        val sealed = file.readText()
+        Vault.testKey = null
+        val vm = vmHere()
+        until("signed out") { vm.states.value.phase == Phase.SignedOut && vm.states.value.keptLocal }
+        vm.startWith(StartWay.Sync)
+        until("refused") { !vm.states.value.signingIn }
+        assertEquals("device", vm.states.value.signInError)
+        assertEquals(null, vm.states.value.startWay)
+        assertTrue(vm.states.value.keptLocal)
+        assertEquals(sealed, file.readText())
+        assertFalse(DeviceKeys(app).localMoveFile.exists())
+    }
+
+    /** Unsent comments are asked about on the way too; Cancel leaves the profile open, and no sheet follows. */
+    // @feature:onboarding.start-choice
+    @Test
+    fun cancelledOverUnsentCommentsTheProfileStaysOpen() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val (vm, profile) = startOverAKeptProfile()
+        vm.startWith(StartWay.Sync)
+        vm.keepCommentDraft("task-1", "Not sent yet")
+        until("asked") { vm.states.value.unsentComments == 1 }
+        vm.unsentCommentsSeen()
+        assertEquals(null, vm.states.value.startWay)
+        assertEquals(Phase.Ready, vm.states.value.phase)
+        assertEquals(profile, vm.states.value.session?.userId)
+        assertFalse(DeviceKeys(app).localMoveFile.exists())
+    }
+
+    /** Without a kept profile there's nothing to take out first. */
+    // @feature:onboarding.start-choice
+    @Test
+    fun noWayStartsWithoutAKeptProfile() {
+        val vm = vmHere()
+        until("signed out") { vm.states.value.phase == Phase.SignedOut }
+        vm.startWith(StartWay.Sync)
+        assertEquals(null, vm.states.value.startWay)
+        assertFalse(vm.states.value.signingIn)
     }
 }

@@ -116,8 +116,8 @@ class StartActions(
  * button, a line under it says it's free, with every feature, private here, and the ways with an
  * account are a row of quiet links, Sync my devices · Log in; without it (behind the developer
  * switch, VGdZPQAR) Sync my devices is the big button, Log in the link under it. [accounts]: the
- * ways with an account are offered (not over a local profile kept here: a log-in would replace its
- * key). [ways]: which ways with an account the server offers ([StartWays], the web's rule); null
+ * ways with an account are offered (over a local profile kept here too: its tasks leave its store
+ * first; not over a kept move that can't be read). [ways]: which ways with an account the server offers ([StartWays], the web's rule); null
  * while that isn't decided yet: their place is kept empty, so nothing moves when they appear.
  * [kept]: a local profile is kept here (its tasks from before): Get started says Continue, as the
  * web's does after leaving one. [playTick]: the icon's tick draws in ([StartMark], once a start).
@@ -265,7 +265,7 @@ fun StartScreen(busy: Boolean, error: String?, actions: StartActions, local: Boo
                     if (deletes) QuietLink(stringResource(R.string.start_delete_kept), "start-delete-kept", !busy) { deleting = true }
                 }
                 // @feature:backup.restore
-                if (local && accounts && restore && keptMove == null) Box(Modifier.padding(top = 8.dp)) {
+                if (local && !kept && accounts && restore && keptMove == null) Box(Modifier.padding(top = 8.dp)) {
                     FootLink(stringResource(R.string.backup_restore), "start-restore", !busy, actions.onRestore)
                 }
             }
@@ -280,6 +280,9 @@ fun StartScreen(busy: Boolean, error: String?, actions: StartActions, local: Boo
  * invitation, or none) or no answer ([LogIn]): Log in.
  */
 enum class StartWays { SyncAndLogIn, LogInOrSignUp, LogIn }
+
+/** A way with an account, tapped on the start screen. */
+enum class StartWay { Sync, LogIn }
 
 /**
  * [StartWays] from the server's answers, the calls the web's start screen makes: `GET

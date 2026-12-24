@@ -76,6 +76,7 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.screens.tickAtDayEnd
 import com.ensydo.nativeapp.backup.RestoreBackupSheet
 import com.ensydo.nativeapp.screens.onboarding.StartActions
+import com.ensydo.nativeapp.screens.onboarding.StartWay
 import com.ensydo.nativeapp.screens.onboarding.GetStartedViewModel
 import com.ensydo.nativeapp.screens.onboarding.StartHost
 import com.ensydo.nativeapp.screens.onboarding.StartMenuRow
@@ -1273,27 +1274,36 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         // The start screen, Get started or the ways with an account (onboarding.start-choice).
         if (startScreen) {
             LaunchedEffect(Unit) { vm.askStartWays(DEFAULT_SERVER) }
+            val openWay = remember(vm) {
+                { way: StartWay ->
+                    if (way == StartWay.Sync) vm.startSignUp(DEFAULT_SERVER) else vm.toSignIn()
+                    ui.sheet = SheetKind.SignIn
+                }
+            }
+            // The kept profile's tasks left the store: the way tapped over it opens.
+            val left = state.startWay.takeIf { state.localMoving && !state.localMoveBusy && !state.signingIn }
+            LaunchedEffect(left) {
+                if (left != null) {
+                    vm.startWayShown()
+                    openWay(left)
+                }
+            }
             // The tick draws in on the first showing of a start, never with reduced motion (the web's).
             val playTick = remember { StartTick.claim() } && !LocalMotion.current.reduced
             StartScreen(
                 busy = state.signingIn,
                 error = state.signInError,
                 local = startLocal,
-                accounts = !state.keptLocal || state.localMoving,
+                accounts = !state.keptLocal || state.localMoving || state.keptMove == null,
                 ways = state.startWays,
                 kept = state.keptLocal,
                 playTick = playTick,
                 actions = remember(vm) {
                     StartActions(
                         onStart = vm::getStarted,
-                        onSync = {
-                            vm.startSignUp(DEFAULT_SERVER)
-                            ui.sheet = SheetKind.SignIn
-                        },
-                        onLogin = {
-                            vm.toSignIn()
-                            ui.sheet = SheetKind.SignIn
-                        },
+                        // Over a profile kept here, its tasks leave the store first (the sheet follows).
+                        onSync = { if (vm.states.value.keptLocal) vm.startWith(StartWay.Sync) else openWay(StartWay.Sync) },
+                        onLogin = { if (vm.states.value.keptLocal) vm.startWith(StartWay.LogIn) else openWay(StartWay.LogIn) },
                         onRestore = { vm.restoreOpen(merge = false) },
                         onOpenAsItIs = vm::openAsItIs,
                         onDeleteKept = vm::deleteKeptMove,
@@ -1443,7 +1453,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             state.recoveryKey?.let { SheetForm { RecoveryKeyBody(it, state.session?.email.orEmpty(), onDone = vm::recoveryKeyDone) } }
         }
         // Start syncing packs the profile and clears its store: over everything, taking every tap.
-        if (state.localMoveBusy) LocalMovingScreen()
+        if (state.localMoveBusy || (state.startWay != null && !signedOut)) LocalMovingScreen()
     }
 }
 
