@@ -1730,6 +1730,7 @@ fn account_failure(err: AccountError) -> Failure {
         AccountError::Engine(e) => Failure::from_engine(&e),
         AccountError::ShareGone => Failure::code("share_gone"),
         AccountError::KeyConflict => Failure::code("key_conflict"),
+        AccountError::KeyChanged => Failure::code("key_changed"),
         AccountError::KeysConflict => Failure::code("keys_conflict"),
         AccountError::NotPasswordAccount => Failure::code("not_password_account"),
         AccountError::Sharing(e) => sharing_failure(&e),
@@ -2408,10 +2409,15 @@ async fn accept_request(
     }
     #[expect(clippy::cast_precision_loss, reason = "times in ms are far below 2^52")]
     let at = now as f64;
-    let accepted =
-        ensydo_kernel::share_requests::accept_share_request(&s.api, &s.engine, &request, at)
-            .await
-            .map_err(|e| Failure::from_engine(&e))?;
+    let accepted = ensydo_kernel::share_requests::accept_share_request(
+        &s.api,
+        &s.engine,
+        &request,
+        at,
+        shown.key_changed.then_some(shown.fingerprint),
+    )
+    .await
+    .map_err(|e| Failure::from_engine(&e))?;
     Ok(if accepted {
         Outcome::RequestAccepted
     } else {

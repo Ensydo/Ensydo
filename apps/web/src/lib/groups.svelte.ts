@@ -94,9 +94,12 @@ export async function inviteToGroup(group: Group, user: UserInfo, view?: View) {
   await refreshGroups();
 }
 
-/** Joins a group and everything shared with it (one Accept). */
-export async function acceptGroupInvitation(invitation: GroupInvitation) {
-  const ok = await core.acceptGroupInvitation(sharer(), api.groups, invitation, false);
+/**
+ * Joins a group and everything shared with it (one Accept). `trusted`: the security code the user
+ * was shown with the warning that the inviter's key changed; without it such a key is refused.
+ */
+export async function acceptGroupInvitation(invitation: GroupInvitation, trusted?: string) {
+  const ok = await core.acceptGroupInvitation(sharer(), api.groups, invitation, false, trusted);
   groups.invitations = groups.invitations.filter((i) => i.id !== invitation.id);
   // The lists come with this sync.
   await app.syncNow();
@@ -195,10 +198,10 @@ export async function withdrawPendingFromGroup(group: Group, pending: PendingInv
 
 /**
  * Accepts a request to join a group: its invitation joins by itself when it comes. Shown as
- * accepted at once.
+ * accepted at once. `trusted`: as in `acceptGroupInvitation`.
  */
-export async function acceptGroupRequest(request: GroupRequest) {
-  const ok = await core.acceptGroupRequest(api.account, sharer(), request);
+export async function acceptGroupRequest(request: GroupRequest, trusted?: string) {
+  const ok = await core.acceptGroupRequest(api.account, sharer(), request, undefined, trusted);
   groups.requests = ok
     ? groups.requests.map((r) => (r.id === request.id ? { ...r, accepted: true as const } : r))
     : groups.requests.filter((r) => r.id !== request.id);

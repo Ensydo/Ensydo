@@ -492,7 +492,8 @@ class App {
   get shareRequests(): ShareRequest[] {
     return this.sharing.requests;
   }
-  acceptShareRequest = (request: ShareRequest) => this.sharing.acceptRequest(request);
+  acceptShareRequest = (request: ShareRequest, trusted?: string) =>
+    this.sharing.acceptRequest(request, trusted);
   declineShareRequest = (request: ShareRequest) => this.sharing.declineRequest(request);
 
   get profileSpace() {
