@@ -1699,6 +1699,7 @@ impl SyncEngineJs {
                         .map(|b| key(&b))
                         .transpose()?,
                     join: get(opts, "join")?.is_truthy(),
+                    keep: false,
                 }
             } else {
                 eng::RestoreOptions::default()
