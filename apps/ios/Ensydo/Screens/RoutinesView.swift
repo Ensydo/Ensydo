@@ -169,7 +169,9 @@ private struct RoutineLine: View {
       let recent = (card.recent ?? []).suffix(days)
       ForEach(Array(recent.enumerated()), id: \.element.id) { i, day in
         let back = i - recent.count + 1
-        Button { session.tap(routine: card.id, on: day.date, .tableDay) } label: {
+        Button {
+          if card.takesPart { session.tap(routine: card.id, on: day.date, .tableDay) }
+        } label: {
           DayMark(
             state: day.state, pie: day.pie, today: back == 0, tick: card.kind != .avoid, ink: ink
           ) {}
@@ -179,6 +181,7 @@ private struct RoutineLine: View {
         }
         .buttonStyle(.plain)
         .allowsHitTesting(card.takesPart)
+        .accessibilityRemoveTraits(card.takesPart ? [] : .isButton)
         .sensoryFeedback(.selection, trigger: day.state)
         .accessibilityLabel(
           "\(name), \(Words.routineDay(day.date, days: back, thisYear: true)): \(Words.routineState(day.state))")
