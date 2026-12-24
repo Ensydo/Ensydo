@@ -1,0 +1,280 @@
+other list add "Everything we still have to sort out before the summer holidays in Portugal" --area Home
+seed 600 2
+other add "Call the campsite about the late arrival and ask whether the small tent may stay next to the van for a night" --list "Everything we still have to sort out before the summer holidays in Portugal"
+other add "Passports" --list "Everything we still have to sort out before the summer holidays in Portugal"
+other add "Travel insurance for all four of us, with the bikes on it" --list "Everything we still have to sort out before the summer holidays in Portugal"
+other add "Sun hats" --list "Everything we still have to sort out before the summer holidays in Portugal"
+other add "Packing item 1" --list "Everything we still have to sort out before the summer holidays in Portugal" --section "Packing"
+other add "Packing item 2" --list "Everything we still have to sort out before the summer holidays in Portugal" --section "Packing"
+other add "Packing item 3" --list "Everything we still have to sort out before the summer holidays in Portugal" --section "Packing"
+other add "Packing item 4" --list "Everything we still have to sort out before the summer holidays in Portugal" --section "Packing"
+other add "Packing item 5" --list "Everything we still have to sort out before the summer holidays in Portugal" --section "Packing"
+other add "Packing item 6" --list "Everything we still have to sort out before the summer holidays in Portugal" --section "Packing"
+other add "Packing item 7" --list "Everything we still have to sort out before the summer holidays in Portugal" --section "Packing"
+other add "Packing item 8" --list "Everything we still have to sort out before the summer holidays in Portugal" --section "Packing"
+other add "Packing item 9" --list "Everything we still have to sort out before the summer holidays in Portugal" --section "Packing"
+other add "Packing item 10" --list "Everything we still have to sort out before the summer holidays in Portugal" --section "Packing"
+other add "Packing item 11" --list "Everything we still have to sort out before the summer holidays in Portugal" --section "Packing"
+other add "Packing item 12" --list "Everything we still have to sort out before the summer holidays in Portugal" --section "Packing"
+other add "Packing item 13" --list "Everything we still have to sort out before the summer holidays in Portugal" --section "Packing"
+other add "Packing item 14" --list "Everything we still have to sort out before the summer holidays in Portugal" --section "Packing"
+other add "Packing item 15" --list "Everything we still have to sort out before the summer holidays in Portugal" --section "Packing"
+other add "Packing item 16" --list "Everything we still have to sort out before the summer holidays in Portugal" --section "Packing"
+other list add "Moving day" --area Home
+other add "Keys to Mara" --list "Moving day"
+other add "Kitchen boxes" --list "Moving day" --section "Boxes"
+other add "Books" --list "Moving day" --section "Boxes"
+other add "Paint the hall" --list "Moving day" --section "Boxes"
+other add "Primer" --list "Moving day" --parent "task:Paint the hall"
+other add "Brushes" --list "Moving day" --parent "task:Paint the hall"
+other add "Roller" --list "Moving day" --parent "task:Paint the hall"
+other add "Book the van" --list "Moving day" --section "Van"
+other add "Fuel" --list "Moving day" --section "Van"
+wait 5000
+tap nav-browse
+wait 800
+tap account-open
+wait 1000
+tap open-settings
+wait 1300
+swipe 50%,80% 50%,20%
+wait 700
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-about
+wait 1200
+tap about-version 5
+wait 900
+back
+wait 900
+swipe 50%,80% 50%,20%
+wait 700
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-developer
+wait 1200
+reach dev-list-header-E
+tap dev-list-header-E
+wait 600
+reach dev-list-groups-D
+tap dev-list-groups-D
+wait 600
+shot switches
+app stop
+app start
+wait 4000
+tap nav-browse
+wait 900
+swipe 50%,75% 50%,10%
+wait 800
+reach "~Everything we still have to sort out before the summer holidays in Portugal"
+tap "~Everything we still have to sort out before the summer holidays in Portugal"
+wait 1800
+shot long-top
+swipe 50%,70% 50%,62% 500
+wait 700
+shot long-bit
+swipe 50%,75% 50%,25%
+wait 900
+shot long-down
+swipe 50%,30% 50%,90%
+wait 500
+swipe 50%,30% 50%,90%
+wait 900
+shot long-back
+theme dark
+wait 2000
+shot long-dark-top
+swipe 50%,70% 50%,62% 500
+wait 700
+shot long-dark-bit
+swipe 50%,75% 50%,25%
+wait 900
+shot long-dark-down
+swipe 50%,30% 50%,90%
+wait 500
+swipe 50%,30% 50%,90%
+wait 900
+shot long-dark-back
+theme light
+font 2.0
+wait 3000
+shot long-font-top
+swipe 50%,70% 50%,62% 500
+wait 700
+shot long-font-bit
+swipe 50%,75% 50%,25%
+wait 900
+shot long-font-down
+swipe 50%,30% 50%,90%
+wait 500
+swipe 50%,30% 50%,90%
+wait 900
+shot long-font-back
+tap new-task
+wait 1800
+shot font-keyboard
+back
+wait 700
+back
+wait 1200
+font 1.0
+wait 3000
+shot after-font
+app stop
+app start
+wait 3500
+tap nav-browse
+wait 900
+swipe 50%,75% 50%,10%
+wait 800
+reach "~Everything we still have to sort out before the summer holidays in Portugal"
+tap "~Everything we still have to sort out before the summer holidays in Portugal"
+wait 1800
+turn side
+wait 4000
+shot side-top
+swipe 50%,70% 50%,62% 500
+wait 700
+shot side-bit
+swipe 50%,75% 50%,25%
+wait 900
+shot side-down
+swipe 50%,30% 50%,90%
+wait 500
+swipe 50%,30% 50%,90%
+wait 900
+shot side-back
+turn upright
+wait 3500
+shot upright
+app stop
+app start
+wait 3500
+tap nav-browse
+wait 900
+swipe 50%,75% 50%,10%
+wait 800
+reach "~Empty list"
+tap "~Empty list"
+wait 1800
+shot empty
+theme dark
+wait 1800
+shot empty-dark
+theme light
+wait 1500
+tap new-task
+wait 1800
+shot empty-keyboard
+type "First one"
+wait 600
+tap new-task-save
+wait 1800
+shot empty-one
+tap nav-browse
+wait 900
+swipe 50%,75% 50%,10%
+wait 800
+reach "~Load 600"
+tap "~Load 600"
+wait 1800
+shot load-top
+record start load
+swipe 50%,80% 50%,20% 150
+wait 300
+swipe 50%,80% 50%,20% 150
+wait 300
+swipe 50%,80% 50%,20% 150
+wait 1200
+record stop
+shot load-down
+tap new-task
+wait 1800
+shot load-keyboard
+back
+wait 700
+back
+wait 1200
+shot load-closed
+app stop
+app start
+wait 3500
+tap nav-browse
+wait 900
+swipe 50%,75% 50%,10%
+wait 800
+reach "~Moving day"
+tap "~Moving day"
+wait 1800
+record start drag
+finger down "row:Books"
+wait 700
+finger move 50%,14% 900
+wait 900
+shot drag-top
+finger up
+wait 1500
+record stop
+shot drag-dropped
+tap nav-browse
+wait 900
+swipe 50%,75% 50%,10%
+wait 800
+reach "~Everything we still have to sort out before the summer holidays in Portugal"
+tap "~Everything we still have to sort out before the summer holidays in Portugal"
+wait 1800
+finger down "row:Sun hats"
+wait 700
+finger move 12%,86% 900
+wait 2500
+shot drag-edge
+finger move 12%,12% 900
+wait 3000
+shot drag-edge-up
+finger move 12%,50% 500
+finger up
+wait 1500
+shot drag-edge-dropped
+swipe 50%,75% 50%,35%
+wait 900
+back-start left 40
+wait 500
+shot back-held
+back-end cancel
+wait 900
+shot back-cancelled
+back-start left 40
+back-end release
+wait 1200
+shot back-done
+record start switching
+tap nav-browse
+wait 500
+reach "~Website relaunch"
+tap "~Website relaunch"
+wait 150
+shot quick-website
+tap nav-browse
+wait 500
+reach "~Empty list"
+tap "~Empty list"
+wait 150
+shot quick-empty
+tap nav-browse
+wait 500
+reach "~Groceries"
+tap "~Groceries"
+wait 150
+shot quick-groceries
+record stop
+wait 1000
+shot quick-end
+tap nav-browse
+wait 900
+swipe 50%,20% 50%,75%
+wait 700
+shot browse
+tap "Today"
+wait 1500
+shot today

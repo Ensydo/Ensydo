@@ -104,14 +104,15 @@ locate() {
 }
 # Scrolls down until $1 is on the screen, off its bottom edge and the bar there. Fails at the end.
 reach() {
-  local near=
-  for _ in $(seq 1 20); do
+  local near= try from=70 to=45
+  for try in $(seq 1 20); do
+    if [ "$try" -gt 7 ]; then from=45 to=70; fi
     if locate "$1" 0 > /dev/null; then
       # Low down it may be under the bar: once more, unless that's where the page ends.
       [ "$py" -gt $((height * 80 / 100)) ] && [ -z "$near" ] || return 0
       near=1
     fi
-    device input swipe $((width / 2)) $((height * 70 / 100)) $((width / 2)) $((height * 45 / 100)) 300
+    device input swipe $((width / 2)) $((height * from / 100)) $((width / 2)) $((height * to / 100)) 300
     sleep 0.8
   done
   echo "not reached by scrolling: $1"
@@ -316,7 +317,15 @@ starts() {
 }
 
 # The person who shares a list with the account: their CLI, in a home of its own (in a subshell).
-as_guest() { export XDG_CONFIG_HOME="$OUT/cli-home/guest"; }
+as_guest() { export XDG_CONFIG_HOME="$OUT/cli-home/guest"; [ ! -e "$OUT/guest-off" ] || export CLI_OFFLINE=1; }
+
+dump_all() {
+  local id
+  "${cli[@]}" ls --json --all > "$1" || return 1
+  python3 -c 'import json,sys
+for t in json.load(open(sys.argv[1])):
+  if t.get("list") in ("Summer at the lake","Empty list") or sys.argv[2]: print(t["id"])' "$1" "${CLI_ALL:-}" | while read -r id; do "${cli[@]}" show "$id" --json; done > "${1%.json}-shows.jsonl"
+}
 
 # The CLI with these words; task:<title> stands for that task's id.
 on_cli() {
@@ -417,6 +426,11 @@ step() {
       esac ;;
     other) on_cli "$@" ;; # the account's other device
     guest) (as_guest && on_cli "$@") ;; # the person who shared a list (`account invited`)
+    guest-net) # throwaway: the guest's CLI skips its syncs while off
+      sed -i 's/^\( *\)await sync(opened);/\1if (!process.env.CLI_OFFLINE) await sync(opened);/' apps/cli/dist/ensydo.mjs
+      if [ "$1" = off ]; then touch "$OUT/guest-off"; else rm -f "$OUT/guest-off"; (as_guest && "${cli[@]}" sync); fi ;;
+    dump) # throwaway: what both accounts hold
+      dump_all "$OUT/dump-$1-own.json" && (as_guest && dump_all "$OUT/dump-$1-guest.json") ;;
     offline) # no network at all, and back; airplane mode leaves adb's tunnel (sign_in), so that goes too
       if [ "$1" = on ]; then
         device cmd connectivity airplane-mode enable && adb reverse --remove-all
@@ -501,7 +515,7 @@ for n in "${!lines[@]}" end; do
     failed=$((failed + 1))
     shot "failed-$failed"
     # What follows a missed step is seldom worth its wait.
-    [ "$failed" -lt 3 ] || { echo "three steps failed, stopping" | tee -a "$OUT/log.txt"; ended=1; break; }
+    [ "$failed" -lt 12 ] || { echo "three steps failed, stopping" | tee -a "$OUT/log.txt"; ended=1; break; }
   fi
 done
 rm -f "$OUT/step.log" "$OUT/words"

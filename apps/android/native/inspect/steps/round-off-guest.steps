@@ -1,0 +1,215 @@
+account invited
+app stop
+app start
+wait 8000
+tap "Accept"
+wait 7000
+guest add "Rename both" --list "Summer at the lake"
+guest add "Title and date" --list "Summer at the lake"
+guest add "Done here" --list "Summer at the lake"
+guest add "Done there" --list "Summer at the lake"
+guest add "Deleted there" --list "Summer at the lake"
+guest add "Deleted here" --list "Summer at the lake"
+guest add "Comment both" --list "Summer at the lake"
+guest add "Notes both" --list "Summer at the lake"
+guest add "Moves away" --list "Summer at the lake"
+guest add "Subtasks both" --list "Summer at the lake"
+guest add "Water the herbs" --list "Summer at the lake" --start today --repeat daily
+wait 6000
+tap nav-browse
+wait 900
+swipe 50%,75% 50%,10%
+wait 800
+reach "~Summer at the lake"
+tap "~Summer at the lake"
+wait 1800
+shot before
+dump before
+offline on
+guest-net off
+wait 2000
+reach "row:Rename both"
+tap "row:Rename both"
+wait 1800
+tap card-title
+wait 800
+type " phone"
+wait 600
+tap new-task-save
+wait 1800
+reach "row:Title and date"
+tap "row:Title and date"
+wait 1800
+tap card-title
+wait 800
+type " phone"
+wait 600
+tap new-task-save
+wait 1800
+reach "row:Deleted there"
+tap "row:Deleted there"
+wait 1800
+tap card-title
+wait 800
+type " phone"
+wait 600
+tap new-task-save
+wait 1800
+reach "check:Done here"
+tap "check:Done here"
+wait 1500
+reach "check:Water the herbs"
+tap "check:Water the herbs"
+wait 1500
+reach "row:Done there"
+tap "row:Done there"
+wait 1800
+tap card-title
+wait 800
+type " phone"
+wait 600
+tap new-task-save
+wait 1800
+reach "row:Deleted here"
+tap "row:Deleted here"
+wait 1800
+tap detail-more
+wait 1200
+tap menu-delete
+wait 2000
+reach "row:Comment both"
+tap "row:Comment both"
+wait 1800
+tap detail-more
+wait 1200
+tap menu-comment
+wait 1500
+type "Comment by phone"
+wait 600
+tap comment-send
+wait 2500
+shot commented
+back
+wait 900
+app stop
+app start
+wait 4000
+tap nav-browse
+wait 900
+swipe 50%,75% 50%,10%
+wait 800
+reach "~Summer at the lake"
+tap "~Summer at the lake"
+wait 1800
+reach "row:Notes both"
+tap "row:Notes both"
+wait 1800
+tap card-note
+wait 900
+type "Line by phone"
+wait 800
+tap new-task-save
+wait 1800
+reach "row:Subtasks both"
+tap "row:Subtasks both"
+wait 1800
+tap detail-more
+wait 1200
+tap menu-subtask
+wait 1500
+type "Sub by phone"
+key ENTER
+wait 900
+shot subtask
+back
+wait 900
+app stop
+app start
+wait 4000
+tap nav-browse
+wait 900
+swipe 50%,75% 50%,10%
+wait 800
+reach "~Summer at the lake"
+tap "~Summer at the lake"
+wait 1800
+reach "row:Moves away"
+tap "row:Moves away"
+wait 1800
+tap card-place
+wait 1800
+tap "~Empty list"
+wait 2000
+shot moved
+app stop
+app start
+wait 4000
+tap nav-browse
+wait 900
+swipe 50%,75% 50%,10%
+wait 800
+reach "~Summer at the lake"
+tap "~Summer at the lake"
+wait 1800
+tap new-task
+wait 1500
+type "Buy sunscreen"
+wait 700
+tap new-task-save
+wait 1800
+tap new-task
+wait 1500
+type "New from phone"
+wait 700
+tap new-task-save
+wait 1800
+shot phone-offline
+guest edit "task:Rename both" --title "Rename both guest"
+guest edit "task:Title and date" --priority high --deadline tomorrow
+guest edit "task:Done here" --title "Done here guest"
+guest done "task:Done there"
+guest comment "task:Deleted here" "Comment on the deleted one"
+guest rm "task:Deleted there"
+guest comment "task:Comment both" "Comment by guest"
+guest edit "task:Notes both" --body "Line by guest"
+guest edit "task:Moves away" --title "Moves away guest"
+guest comment "task:Moves away" "Comment on the moved one"
+guest add "Sub by guest" --list "Summer at the lake" --parent "task:Subtasks both"
+guest done "task:Water the herbs"
+guest section add "Summer at the lake" "Food"
+guest add "Buy sunscreen" --list "Summer at the lake"
+guest add "New from guest" --list "Summer at the lake" --section "Food"
+guest-net on
+wait 1500
+offline off
+wait 18000
+shot reconnected
+guest sync
+other sync
+dump after
+app stop
+app start
+wait 9000
+shot inbox-after
+tap nav-browse
+wait 900
+swipe 50%,75% 50%,10%
+wait 800
+reach "~Summer at the lake"
+tap "~Summer at the lake"
+wait 1800
+shot list-after
+swipe 50%,75% 50%,25%
+wait 900
+shot list-after-end
+guest sync
+wait 3000
+dump end
+tap nav-browse
+wait 900
+swipe 50%,75% 50%,10%
+wait 800
+reach "~Empty list"
+tap "~Empty list"
+wait 1800
+shot moved-after
