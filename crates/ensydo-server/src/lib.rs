@@ -52,4 +52,5 @@ pub mod sync;
 pub mod telemetry;
 pub mod trial;
 pub mod two_step;
+mod unread;
 pub mod webauthn;

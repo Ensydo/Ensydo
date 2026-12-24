@@ -731,3 +731,61 @@ fn lone_surrogates_read_as_json_parse_reads_them() {
     ));
     assert_eq!(read(fine)["a"], "😀 \\ud83d \n é");
 }
+
+/// An app that sends its whole body before it reads (OkHttp, browsers) gets the refusal of a
+/// request the server answers early: the connection isn't closed under it while it still sends,
+/// which would lose the answer, and it would look offline (wwo5s08l).
+#[tokio::test]
+async fn a_client_still_sending_its_body_gets_the_refusal() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let Some(admin) = admin_url() else { return };
+    let (url, name) = fresh_db(&admin).await;
+    {
+        let w = world(&url, &[]).await;
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let app = w.app.clone();
+        let server = tokio::spawn(async move {
+            axum::serve(
+                listener,
+                app.into_make_service_with_connect_info::<std::net::SocketAddr>(),
+            )
+            .await
+            .unwrap();
+        });
+        // More than the sockets' buffers hold, so the server closing early is noticed.
+        const SIZE: usize = 24 * 1024 * 1024;
+        // Over the default limit, and without a session on a route that takes more.
+        for (path, status) in [
+            ("/api/passkeys", "413 Payload Too Large"),
+            ("/api/telemetry/v1/traces", "401 Unauthorized"),
+        ] {
+            let mut socket = tokio::net::TcpStream::connect(addr).await.unwrap();
+            socket
+                .write_all(
+                    format!(
+                        "POST {path} HTTP/1.1\r\nhost: app.test\r\nconnection: close\r\n\
+                         content-length: {SIZE}\r\n\r\n"
+                    )
+                    .as_bytes(),
+                )
+                .await
+                .unwrap();
+            let chunk = vec![b' '; 1024 * 1024];
+            for sent in 0..SIZE / chunk.len() {
+                if let Err(err) = socket.write_all(&chunk).await {
+                    panic!("{path}: the server closed after {sent} MiB of the body: {err}");
+                }
+            }
+            let mut answer = String::new();
+            socket.read_to_string(&mut answer).await.unwrap();
+            assert!(
+                answer.starts_with(&format!("HTTP/1.1 {status}")),
+                "{answer}"
+            );
+        }
+        server.abort();
+    }
+    drop_db(&admin, &name).await;
+}
