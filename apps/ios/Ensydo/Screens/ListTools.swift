@@ -12,6 +12,8 @@ struct ListTools: View {
   @State private var editing = Launch.edit
   @State private var asking: MoveTarget?
   @State private var confirming = false
+  @State private var adding = false
+  @State private var section = ""
 
   private var name: String { list.name.isEmpty ? String(localized: "Untitled") : list.name }
 
@@ -27,6 +29,14 @@ struct ListTools: View {
     }
     .pageTools()
     .sheet(isPresented: $editing) { ListForm(list).says() }
+    .alert("New section", isPresented: $adding) {
+      TextField("Section name", text: $section)
+      Button("Add") {
+        let name = section.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !name.isEmpty { session.addSection(to: list.id, name: name) }
+      }
+      Button("Cancel", role: .cancel) {}
+    }
     .alert(
       asking?.ask?.kind == "unshare" ? "Stop sharing “\(name)”?" : "Share “\(name)”?",
       isPresented: $confirming,
@@ -59,6 +69,14 @@ struct ListTools: View {
   @ViewBuilder private var items: some View {
     if !list.inbox {
       Button { editing = true } label: { label("Edit list", .edit) }
+    }
+    if list.canAddSection {
+      Button {
+        section = ""
+        adding = true
+      } label: {
+        label("Add section", .section)
+      }
     }
     if let areas = list.moveTargets, !areas.isEmpty {
       Menu {
