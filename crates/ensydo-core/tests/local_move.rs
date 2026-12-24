@@ -19,6 +19,7 @@ use ensydo_core::features::sync::Event as SyncEvent;
 use ensydo_core::{
     Answer, Bytes, Core, Effect, Event, Input, Request, Secrets, ServerOp, StorageOp, TransferOp,
 };
+use ensydo_kernel::encoding::to_base64;
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::sync::engine::RecordRef;
 use ensydo_kernel::sync::storage::LocalRecord;
@@ -1121,7 +1122,7 @@ fn a_backup_moves_everything_to_an_account_on_another_server() {
     let garden = a.list("Garden");
     a.write(old, &id(1), json!({"title": "Water", "order": "a0"}));
     a.write(old, &id(2), json!({"title": "Call mum", "order": "a1"}));
-    let file = json!({"2f0c8a52-6d1e-4b7a-9c35-1e8f7a6b5c4d": {"t": "0mitvfg1s0099xf4756jv8", "fields": {"name": "r.pdf", "type": "application/pdf", "size": 3, "key": "BOOpug7O8vuQSmRSTOPIc7lKEUAlEsdpTnLertGrg3o=", "addedAt": "2026-01-01T00:00:00.000Z"}}});
+    let file = json!({"2f0c8a52-6d1e-4b7a-9c35-1e8f7a6b5c4d": {"t": "0mitvfg1s0099xf4756jv8", "fields": {"name": "r.pdf", "type": "application/pdf", "size": 3, "key": to_base64(&[7; 32]), "addedAt": "2026-01-01T00:00:00.000Z"}}});
     a.write(old, &id(3), json!({"title": "Receipt", "order": "a2"}));
     let receipt = a.records.get_mut(&id(3)).unwrap().payload.as_mut().unwrap();
     receipt["fields"]["attachments"] = file.clone();
