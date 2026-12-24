@@ -225,3 +225,37 @@ test('phone, hold menu: the first tap after the hold counts, also when the lifte
   await expect(a.getByTestId('new-task-card').getByLabel('Title')).toBeFocused();
   await ctx.close();
 });
+
+/**
+ * On a busy phone the lift of a quick tap reached the page after the hold's timer: the menu opened
+ * and nothing was added (9qxqPXkC). The lift's own time says it was a tap.
+ */
+// @feature:tasks.add-hold-menu
+test('phone, hold menu: a quick tap on + adds a task when its lift is heard of late (9qxqPXkC)', async ({
+  browser,
+}) => {
+  const { ctx, a } = await phone(browser, 'e2e-hold-late');
+  const menu = a.getByTestId('hold-menu');
+  const card = a.getByTestId('new-task-card');
+  const cdp = await ctx.newCDPSession(a);
+  const at = await middle(a, 'fab-add');
+  // The page hears of the lift once the menu is open; by its own time it came after 50 ms.
+  const t0 = Date.now() / 1000;
+  await cdp.send('Input.dispatchTouchEvent', {
+    type: 'touchStart',
+    touchPoints: [at],
+    timestamp: t0,
+  });
+  await expect(menu).toBeVisible();
+  await cdp.send('Input.dispatchTouchEvent', {
+    type: 'touchEnd',
+    touchPoints: [],
+    timestamp: t0 + 0.05,
+  });
+  await expect(card.getByLabel('Title')).toBeFocused();
+  await expect(menu).toHaveCount(0);
+  await a.keyboard.type('Stretch');
+  await a.keyboard.press('Enter');
+  await expect(tasks(a).filter({ hasText: 'Stretch' })).toHaveCount(1);
+  await ctx.close();
+});

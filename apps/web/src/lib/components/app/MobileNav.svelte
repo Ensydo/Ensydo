@@ -546,6 +546,7 @@
         // before its code has loaded: the sheet then.)
         if (holdMenu) return holdMenu.slide();
         kindsOpen = true;
+        return { move() {}, up() {}, cancel: () => (kindsOpen = false) };
       };
     },
   });
