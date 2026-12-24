@@ -355,7 +355,7 @@ fun Page(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize().onGloballyPositioned { plusRoom.placed(ui, it.boundsInRoot(), plusInset) }.then(plusRoom.parts(ui, listState)).testTag("tasks"),
-            contentPadding = PaddingValues(bottom = 180.dp + nav),
+            contentPadding = PaddingValues(bottom = 180.dp + barGrown() + nav),
         ) {
             item(key = "header") { Column {
                 when {

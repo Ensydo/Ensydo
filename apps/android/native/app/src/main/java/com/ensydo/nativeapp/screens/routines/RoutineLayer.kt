@@ -42,6 +42,7 @@ import com.ensydo.nativeapp.ui.SheetPages
 import com.ensydo.nativeapp.ui.ToastButton
 import com.ensydo.nativeapp.ui.UNDO_MS
 import com.ensydo.nativeapp.ui.inSight
+import com.ensydo.nativeapp.ui.barGrown
 import com.ensydo.nativeapp.ui.rememberHeld
 import com.ensydo.nativeapp.ui.sheetLook
 import kotlinx.coroutines.withTimeoutOrNull
@@ -62,7 +63,7 @@ fun BoxScope.RoutineLayer(
     open: String?,
     onOpen: (String?) -> Unit,
     local: Boolean = false,
-    bottom: Dp = 88.dp,
+    bottom: Dp = 88.dp + barGrown(),
     /** Outside the Routines page: its ⋯ has All routines, which goes there. */
     all: Boolean = false,
 ) {

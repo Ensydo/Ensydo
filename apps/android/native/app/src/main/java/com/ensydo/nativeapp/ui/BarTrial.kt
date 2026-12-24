@@ -1,13 +1,17 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.bar.BarChoice
 import com.ensydo.nativeapp.screens.bar.ChoiceKind
+import kotlin.math.ceil
 
 /**
  * The bottom bar trial ([DevSwitches.BarTrial]): Inbox, Today, Upcoming, Routines and
- * Browse, the same for everyone ([BarShape.Five]); with it the way the owner picked to
+ * Browse, the same for everyone ([BarShape.five]); with it the way the owner picked to
  * Routines and the calendar (j8hF0ROI): circles in Today, a week and the calendar in Upcoming,
  * two tiles in Browse. Search is in every page's header
  * ([LocalPageSearch]) and at the top of Browse. Only here, not in the core: its bar screen has the
@@ -27,3 +31,19 @@ object BarTrial {
 
 /** Opens search from a page's header; null: the header has no search button (the bar has Search). */
 val LocalPageSearch = staticCompositionLocalOf<(() -> Unit)?> { null }
+
+/** The bar as this device's Developer has it: the new navigation's, its height, its labels. */
+@Composable
+fun barShape(): BarShape {
+    val five = devOn(DevSwitches.BarTrial)
+    val labels = !devOn(DevSwitches.BarLabels)
+    val set = LocalDev.current.value(DevSwitches.BarHeight) ?: return BarShape(five, labels = labels)
+    return BarShape(five, maxOf(set.dp, lowestBar(five, labels)), labels)
+}
+
+/** The lowest the bar can be here, in whole dp: with [labels], as low as they fit at the phone's text size. */
+@Composable
+fun lowestBar(five: Boolean, labels: Boolean): Dp {
+    if (!labels) return Bar.LOWEST
+    return ceil(Bar.lowest(five, barNameHeight()).value).dp
+}

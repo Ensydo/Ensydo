@@ -179,7 +179,7 @@ fun EnsydoApp(vm: AppViewModel) {
             LocalInvitations provides invitations,
             LocalUploads provides vm.files.uploads,
             LocalShareRequests provides shareRequests,
-            LocalBarShape provides if (devOn(DevSwitches.BarTrial)) BarShape.Five else BarShape.Own,
+            LocalBarShape provides barShape(),
             com.ensydo.nativeapp.screens.share.LocalServerAddress provides state.session?.server,
         ) { Screens(vm, state) }
         val shares by vm.shareTarget.waiting.collectAsState()
@@ -196,7 +196,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     val c = LocalColors.current
     val density = LocalDensity.current
     val shape = LocalBarShape.current
-    val trial = shape == BarShape.Five
+    val trial = shape.five
     val scope = rememberCoroutineScope()
     val ui = remember { Chrome().apply { pullHints = vm.pullHints } }
     val cards = remember { BarCardState(scope) }
