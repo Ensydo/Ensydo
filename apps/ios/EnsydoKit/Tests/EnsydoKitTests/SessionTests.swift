@@ -174,6 +174,44 @@ struct SessionTests {
     running.cancel()
   }
 
+  // @feature:sections.manage
+  @Test func aFoldedSectionStaysFoldedAndTakesADrop() async throws {
+    let s = try await started()
+    let home = try #require(await s.createList("Home"))
+    for title in ["One", "Two"] { await s.add(title, from: .list(home)) }
+    s.addSection(to: home, name: "Later")
+    var at = try await screen(s, .list(home), as: ListScreen.self) { $0.lines.count == 3 }
+    let part = try #require(at.lines.last).part
+    let (drop, _) = try #require(at.dropping(0, before: 3, of: at.lines))
+    s.drop(drop, in: home)
+    at = try await screen(s, .list(home), as: ListScreen.self) {
+      page($0.lines) == ["Two", "# Later", "One"]
+    }
+
+    let kept = try #require(UserDefaults(suiteName: UUID().uuidString))
+    let list = Listing(home, s.hub, kept: kept)
+    list.fold(part)
+    list.showsDone = true
+    #expect(Listing(home, s.hub, kept: kept).folded == [part])
+    #expect(Listing(home, s.hub, kept: kept).showsDone)
+    #expect(Listing("another", s.hub, kept: kept).folded.isEmpty)
+
+    let lines = at.lines(folded: list.folded)
+    #expect(page(lines) == ["Two", "# Later"])
+    #expect(lines.last?.folded == true && lines.last?.count == 1)
+    // Onto its heading: at its end, and out of sight at once.
+    let (onto, then) = try #require(at.dropping(0, before: 2, of: lines))
+    #expect(onto.part == part && onto.place == .end)
+    #expect(page(then) == ["# Later"])
+    s.drop(onto, in: home)
+    at = try await screen(s, .list(home), as: ListScreen.self) {
+      page($0.lines) == ["# Later", "One", "Two"]
+    }
+    #expect(page(at.lines) == ["# Later", "One", "Two"])
+    list.fold(part)
+    #expect(Listing(home, s.hub, kept: kept).folded.isEmpty)
+  }
+
   @Test func theCompletedPagesKeySaysOnlyWhatIsSo() {
     #expect(ScreenKey.completed().json == ["screen": "completed"])
     #expect(
