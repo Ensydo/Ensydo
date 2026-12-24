@@ -21,7 +21,9 @@ use ensydo_kernel::merge::Obj;
 use ensydo_kernel::sync::engine::RecordRef;
 use ensydo_kernel::sync::storage::LocalRecord;
 use ensydo_types::js::Record;
-use ensydo_types::protocol::{Accepted, PullResponse, PushRequest, PushResponse, ServerRecord};
+use ensydo_types::protocol::{
+    Accepted, PullResponse, PurgedRecord, PushRequest, PushResponse, ServerRecord,
+};
 use ensydo_types::wire::{decode_wire, encode_wire};
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
@@ -51,6 +53,8 @@ struct Device {
     drops: Option<&'static str>,
     /// The store fails to clear (nothing of it goes) while set.
     stuck: bool,
+    /// The server takes a push and says its records were deleted for good, while set.
+    purges: bool,
     open: Vec<Request>,
     /// Requests of a call left running ([`Device::start`]): not answered until [`Device::finish`].
     held: Vec<Request>,
@@ -81,6 +85,7 @@ impl Device {
             offline: false,
             drops: None,
             stuck: false,
+            purges: false,
             open: Vec::new(),
             held: Vec::new(),
             outcomes: Vec::new(),
@@ -322,8 +327,16 @@ impl Device {
             "/sync/push" => {
                 let request: PushRequest = decode_wire(body).unwrap();
                 let mut accepted = Vec::new();
+                let mut purged = Vec::new();
                 for r in &request.records {
                     self.seq += 1;
+                    if self.purges {
+                        purged.push(PurgedRecord {
+                            space_id: r.space_id.clone(),
+                            id: r.id.clone(),
+                            seq: self.seq,
+                        });
+                    }
                     accepted.push(Accepted {
                         space_id: r.space_id.clone(),
                         id: r.id.clone(),
@@ -346,7 +359,7 @@ impl Device {
                     body: encode_wire(&PushResponse {
                         accepted,
                         conflicts: vec![],
-                        purged: vec![],
+                        purged,
                         deleted_spaces: vec![],
                         refused: None,
                         full: None,
@@ -680,6 +693,64 @@ fn an_add_that_left_records_out_keeps_the_bundle() {
     let (synced, skipped, _) = added(d.account(json!({"event": "addLocal", "bundle": spoiled})));
     assert!(!synced);
     assert!(skipped > 0);
+}
+
+/// A server that takes the push and then says the records were deleted for good: they aren't in
+/// the account, so an Add never says `synced`, nor does a check of an earlier one (the bundle, the
+/// only other copy, stays). Added again, they go in.
+// @feature:sync.local-tasks-choice
+#[test]
+fn records_the_account_does_not_keep_are_not_synced() {
+    let (_, bundle, _) = packed();
+    let add = json!({"event": "addLocal", "bundle": bundle.expose(), "join": true});
+    let check = json!({"event": "checkLocal", "from": LOCAL});
+    let mut account = Device::open(ACCOUNT, 0x22, 2);
+    account.sync();
+    account.purges = true;
+    let (synced, skipped, _) = added(account.account(add.clone()));
+    assert!(!synced);
+    assert!(skipped >= 2);
+    assert!(account.titles().is_empty());
+
+    // An Add that couldn't push, pushed later: the check finds the same.
+    let mut later = Device::open(ACCOUNT, 0x22, 3);
+    later.sync();
+    later.offline = true;
+    assert!(!added(later.account(add.clone())).0);
+    later.offline = false;
+    later.purges = true;
+    later.sync();
+    let (synced, skipped, _) = added(later.account(check.clone()));
+    assert!(!synced);
+    assert!(skipped >= 2);
+
+    later.purges = false;
+    let (synced, skipped, _) = added(later.account(add));
+    assert!(synced);
+    assert_eq!(skipped, 0);
+    assert_eq!(later.titles(), ["Call mum", "Water the plants"]);
+    assert!(added(later.account(check)).0);
+}
+
+/// A record whose id is another one's in the account (in another space there): left out, and said
+/// so, never counted as in.
+// @feature:sync.local-tasks-choice
+#[test]
+fn a_record_whose_id_is_taken_in_another_space_is_skipped() {
+    let (local, bundle, _) = packed();
+    let mut account = Device::open(ACCOUNT, 0x22, 2);
+    account.sync();
+    let mut other = local.records["t1"].clone();
+    other.space_id = "another-list".into();
+    other.key_id = "another-list:1".into();
+    other.dirty = false;
+    other.seq = 1;
+    account.records.insert("t1".into(), other.clone());
+    let (synced, skipped, _) =
+        added(account.account(json!({"event": "addLocal", "bundle": bundle.expose()})));
+    assert!(!synced);
+    assert_eq!(skipped, 1);
+    assert_eq!(account.records["t1"], other);
 }
 
 /// A move cut short (before the clear, or after the profile's key came back): the restore keeps
