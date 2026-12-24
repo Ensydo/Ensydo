@@ -40,6 +40,7 @@ pub mod routine;
 pub mod settings;
 #[cfg(feature = "screens")]
 pub mod shared;
+#[cfg(feature = "screens")]
 pub mod sharing;
 pub mod sync;
 #[cfg(feature = "screens")]

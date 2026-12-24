@@ -70,7 +70,6 @@
 //! is safe). That last one asks the server only when the pull says the shares changed
 //! (`receiveChangedShares`); one sent without an `ask` always does.
 
-#[cfg(feature = "screens")]
 mod profile;
 pub mod sharer;
 
@@ -296,7 +295,6 @@ pub enum Event {
     /// keys as verified (`trustContact(user, true)`) and invites it to the list and the lists
     /// inside it (`inviteToList`, the server's default role). Refuses one that is a member
     /// already.
-    #[cfg(feature = "screens")]
     InviteAgent {
         /// The time.
         now: i64,
@@ -309,7 +307,6 @@ pub enum Event {
     /// listed the space empty), and its key sent to the people they share lists with (and taken
     /// from those they don't): the web's `Profiles.sync`, after every sync that reached the
     /// server (the core sends it itself). See `profile.rs`.
-    #[cfg(feature = "screens")]
     SyncProfile {
         /// The time.
         now: i64,
@@ -322,7 +319,6 @@ pub enum Event {
     /// trusted, noted or answered then. Else the kernel trusts that key (unless it's known
     /// already), notes the list to join when that person's invitation sealed by it comes, and
     /// tells the server.
-    #[cfg(feature = "screens")]
     AcceptRequest {
         /// The time.
         now: i64,
@@ -342,7 +338,6 @@ pub enum Event {
         key_changed: bool,
     },
     /// Says no to a share request (`declineShareRequest`).
-    #[cfg(feature = "screens")]
     DeclineRequest {
         /// The time.
         now: i64,
@@ -373,11 +368,9 @@ impl Event {
             | Self::Decline { now, .. }
             | Self::Refresh { now }
             | Self::UpdateProfile { now, .. } => *now,
-            #[cfg(feature = "screens")]
             Self::InviteAgent { now, .. }
             | Self::AcceptRequest { now, .. }
             | Self::DeclineRequest { now, .. } => *now,
-            #[cfg(feature = "screens")]
             Self::SyncProfile { now } => *now,
         }
     }
@@ -415,18 +408,14 @@ impl Event {
             },
             Self::Refresh { .. } => Call::Refresh,
             Self::UpdateProfile { .. } => Call::UpdateProfile,
-            #[cfg(feature = "screens")]
             Self::InviteAgent { list, agent, .. } => Call::InviteAgent {
                 list: list.clone(),
                 agent: agent.clone(),
             },
-            #[cfg(feature = "screens")]
             Self::SyncProfile { .. } => Call::SyncProfile,
-            #[cfg(feature = "screens")]
             Self::AcceptRequest { request_id, .. } => Call::AcceptRequest {
                 request_id: request_id.clone(),
             },
-            #[cfg(feature = "screens")]
             Self::DeclineRequest { request_id, .. } => Call::DeclineRequest {
                 request_id: request_id.clone(),
             },
@@ -518,7 +507,6 @@ pub enum Call {
     /// [`Event::UpdateProfile`]
     UpdateProfile,
     /// `Event::InviteAgent`
-    #[cfg(feature = "screens")]
     InviteAgent {
         /// The list.
         list: String,
@@ -526,16 +514,13 @@ pub enum Call {
         agent: String,
     },
     /// [`Event::SyncProfile`]
-    #[cfg(feature = "screens")]
     SyncProfile,
     /// `Event::AcceptRequest`
-    #[cfg(feature = "screens")]
     AcceptRequest {
         /// The request.
         request_id: String,
     },
     /// `Event::DeclineRequest`
-    #[cfg(feature = "screens")]
     DeclineRequest {
         /// The request.
         request_id: String,
@@ -554,13 +539,11 @@ pub struct ContactInfo {
     pub key_epoch: u32,
     /// Their name as the share sheet's suggestions show it (`app.nameOf(userId, email)`): the
     /// profile's name they share, else their address's name.
-    #[cfg(feature = "screens")]
     pub name: String,
 }
 
 /// How the server invites someone who has no account yet (`InstanceInfo.shareInvites`, the
 /// web's `ShareInviteNew.svelte` `mode`).
-#[cfg(feature = "screens")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum InviteMode {
@@ -577,7 +560,6 @@ pub enum InviteMode {
 /// What the share sheet reads of `/api/instance`'s answer (`None`: it couldn't be asked):
 /// whether the server finds people by email (`info.discovery ?? true`, `true` when the request
 /// fails) and how it invites someone without an account (`info.shareInvites`).
-#[cfg(feature = "screens")]
 #[must_use]
 pub fn invite_modes(info: Option<&Value>) -> (bool, InviteMode) {
     let discovery = discovery_of(info);
@@ -701,7 +683,6 @@ pub struct Invitation {
 /// A share request (a server without user discovery, `ShareRequests.svelte`): someone invited
 /// the user's confirmed address to a list and waits for the user's yes
 /// ([`Event::AcceptRequest`], [`Event::DeclineRequest`]).
-#[cfg(feature = "screens")]
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Request {
@@ -739,10 +720,8 @@ pub enum Outcome {
         email: String,
         /// The server finds people by email, as it said when asked for this address
         /// ([`invite_modes`]).
-        #[cfg(feature = "screens")]
         discovery: bool,
         /// How the server invites them, as it said when asked for this address.
-        #[cfg(feature = "screens")]
         invites: InviteMode,
     },
     /// The person's key is not the one remembered: send the event again with
@@ -781,10 +760,8 @@ pub enum Outcome {
         contacts: Vec<ContactInfo>,
         /// The server finds people by email ([`invite_modes`]): off, the share sheet suggests
         /// these contacts.
-        #[cfg(feature = "screens")]
         discovery: bool,
         /// How the server invites someone without an account ([`invite_modes`]).
-        #[cfg(feature = "screens")]
         invites: InviteMode,
     },
     /// The role changed.
@@ -811,7 +788,6 @@ pub enum Outcome {
         invitations: Vec<Invitation>,
         /// Share requests (feature `screens`, from an ask of the invitations screen): those
         /// waiting for an answer, and those accepted whose invitation hasn't come yet.
-        #[cfg(feature = "screens")]
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         requests: Vec<Request>,
     },
@@ -823,14 +799,11 @@ pub enum Outcome {
     /// The invitation is declined.
     Declined,
     /// [`Event::AcceptRequest`]: said yes; the list joins when the invitation comes.
-    #[cfg(feature = "screens")]
     RequestAccepted,
     /// [`Event::DeclineRequest`] went through.
-    #[cfg(feature = "screens")]
     RequestDeclined,
     /// [`Event::AcceptRequest`], [`Event::DeclineRequest`]: the request is gone (answered on
     /// another device, withdrawn or expired).
-    #[cfg(feature = "screens")]
     RequestGone,
     /// This user's profile changed.
     ProfileUpdated {
@@ -838,7 +811,6 @@ pub enum Outcome {
         space_id: String,
     },
     /// This user's profile space is there, shared with whom it should be.
-    #[cfg(feature = "screens")]
     ProfileSynced {
         /// Their profile space.
         space_id: String,
@@ -908,17 +880,13 @@ pub struct State {
     /// Held by [`Event::Refresh`], [`Event::ReceiveShares`] and [`Event::Accept`] while they run.
     housekeeping: Rc<Lock>,
     /// The shares as the invitations screen's last ask fetched them ([`ChangedShares`]).
-    #[cfg(feature = "screens")]
     shares_seen: Rc<RefCell<Option<ChangedShares>>>,
     /// The shares when the housekeeping's groups step last ran ([`crate::features::groups::Seen`]).
-    #[cfg(feature = "screens")]
     groups_seen: Rc<RefCell<Option<crate::features::groups::Seen>>>,
     /// This user's profile space and whom its key went to ([`Event::SyncProfile`]).
-    #[cfg(feature = "screens")]
     profile: Rc<RefCell<profile::Sent>>,
     /// The names of this user's contacts by id, as the profiles had them when the last
     /// [`Event::Contacts`] was sent ([`State::set_names`]).
-    #[cfg(feature = "screens")]
     names: Rc<RefCell<BTreeMap<String, String>>>,
 }
 
@@ -927,7 +895,6 @@ pub struct State {
 /// when a pull says they changed, the user's spaces did or an hour went by
 /// (`receiveChangedShares`); else it ends with what the last one brought. For one account (the
 /// engine's user); an answer to an invitation forgets it.
-#[cfg(feature = "screens")]
 struct ChangedShares {
     /// Whose.
     me: String,
@@ -946,13 +913,11 @@ impl State {
 
     /// The profile names (by user id) [`Event::Contacts`] names the contacts with; an empty or
     /// missing one is their address's name.
-    #[cfg(feature = "screens")]
     pub(crate) fn set_names(&self, names: BTreeMap<String, String>) {
         *self.names.borrow_mut() = names;
     }
 
     /// The members kept, for [`move_members`] in another feature's task.
-    #[cfg(feature = "screens")]
     pub(crate) fn kept_members(&self) -> Rc<RefCell<BTreeMap<String, Outcome>>> {
         Rc::clone(&self.members)
     }
@@ -967,7 +932,6 @@ impl State {
 ///
 /// # Errors
 /// When the stored spaces can't be read, or a shared list's members can't be fetched.
-#[cfg(feature = "screens")]
 pub(crate) async fn move_members(
     kept: &RefCell<BTreeMap<String, Outcome>>,
     engine: &Engine,
@@ -1031,13 +995,9 @@ pub(crate) struct Flows {
     registered: Rc<Cell<bool>>,
     kept: Rc<RefCell<BTreeMap<String, Outcome>>>,
     gate: Rc<Lock>,
-    #[cfg(feature = "screens")]
     shares_seen: Rc<RefCell<Option<ChangedShares>>>,
-    #[cfg(feature = "screens")]
     groups_seen: Rc<RefCell<Option<crate::features::groups::Seen>>>,
-    #[cfg(feature = "screens")]
     profile: Rc<RefCell<profile::Sent>>,
-    #[cfg(feature = "screens")]
     names: Rc<RefCell<BTreeMap<String, String>>>,
 }
 
@@ -1049,13 +1009,9 @@ impl State {
             registered: Rc::clone(&self.registered),
             kept: Rc::clone(&self.members),
             gate: Rc::clone(&self.housekeeping),
-            #[cfg(feature = "screens")]
             shares_seen: Rc::clone(&self.shares_seen),
-            #[cfg(feature = "screens")]
             groups_seen: Rc::clone(&self.groups_seen),
-            #[cfg(feature = "screens")]
             profile: Rc::clone(&self.profile),
-            #[cfg(feature = "screens")]
             names: Rc::clone(&self.names),
         }
     }
@@ -1063,7 +1019,6 @@ impl State {
 
 impl Flows {
     /// The housekeeping's lock, for a flow it mustn't run alongside (a view link's change).
-    #[cfg(feature = "screens")]
     pub(crate) async fn hold(&self) -> ensydo_kernel::sync::gate::Held<'_> {
         self.gate.lock().await
     }
@@ -1089,7 +1044,6 @@ impl Flows {
     ) -> Outcome {
         let call = event.call();
         let s = self.sharer(engine, bridge);
-        #[cfg(feature = "screens")]
         if let Event::ReceiveShares { now, ask: Some(_) } = event {
             let _held = self.gate.lock().await;
             let result = receive_changed(&s, &self.shares_seen, now)
@@ -1098,7 +1052,6 @@ impl Flows {
             self.after(&s, bridge, &call, &result);
             return result;
         }
-        #[cfg(feature = "screens")]
         if let Event::Refresh { now } = event {
             let _held = self.gate.lock().await;
             let result = refresh(&s, &self.registered, now, Some(&self.groups_seen))
@@ -1108,19 +1061,16 @@ impl Flows {
             return result;
         }
         let result = match event {
-            #[cfg(feature = "screens")]
             Event::SyncProfile { .. } => {
                 let _held = self.gate.lock().await;
                 profile::sync(&s, &self.profile).await
             }
-            #[cfg(feature = "screens")]
             Event::UpdateProfile { changes, .. } => {
                 update_own_profile(&s, &changes, &self.profile, &self.gate).await
             }
             event => run(&s, &self.registered, &self.gate, &self.kept, event).await,
         }
         .unwrap_or_else(Outcome::Failed);
-        #[cfg(feature = "screens")]
         let result = self.named(result);
         self.after(&s, bridge, &call, &result);
         result
@@ -1131,7 +1081,6 @@ impl Flows {
     /// theirs (their lists' copy may be from before they reset it), else the `known` keys their
     /// lists have, never another account's; then [`Event::Invite`] from its check of the key on,
     /// after a sync. No keys at all: `no_key`.
-    #[cfg(feature = "screens")]
     pub(crate) async fn invite_member(
         &self,
         engine: Rc<Engine>,
@@ -1180,7 +1129,6 @@ impl Flows {
     ///
     /// # Errors
     /// The engine's or the server's, as a message.
-    #[cfg(feature = "screens")]
     pub(crate) async fn nest(
         &self,
         engine: Rc<Engine>,
@@ -1219,7 +1167,6 @@ impl Flows {
     /// # Errors
     /// When its members can't be fetched or someone can't be removed: the code a sharing flow's
     /// [`Outcome::Failed`] would have (`unreachable`, `still_in_lists`, the server's, …).
-    #[cfg(feature = "screens")]
     pub(crate) async fn stop_sharing(
         &self,
         engine: Rc<Engine>,
@@ -1256,7 +1203,6 @@ impl Flows {
     }
 
     /// [`Outcome::Contacts`] with each contact's name.
-    #[cfg(feature = "screens")]
     fn named(&self, mut result: Outcome) -> Outcome {
         if let Outcome::Contacts { contacts, .. } = &mut result {
             let names = self.names.borrow();
@@ -1294,12 +1240,10 @@ impl Flows {
             ) => {
                 self.kept.borrow_mut().remove(list);
             }
-            #[cfg(feature = "screens")]
             (Call::InviteAgent { list, .. }, Outcome::Invited { .. }) => {
                 self.kept.borrow_mut().remove(list);
             }
             // The shares changed: the invitations screen's next ask goes to the server.
-            #[cfg(feature = "screens")]
             (
                 Call::Accept { .. }
                 | Call::Decline { .. }
@@ -1382,9 +1326,7 @@ async fn run(
             Ok(people)
         }
         Event::Contacts { .. } => contacts(s).await,
-        #[cfg(feature = "screens")]
         Event::InviteAgent { list, agent, .. } => invite_agent(s, &list, &agent).await,
-        #[cfg(feature = "screens")]
         Event::AcceptRequest {
             now,
             request_id,
@@ -1405,7 +1347,6 @@ async fn run(
             };
             accept_request(s, now, &shown).await
         }
-        #[cfg(feature = "screens")]
         Event::DeclineRequest { request_id, .. } => decline_request(s, &request_id).await,
         Event::SetRole {
             list, user, role, ..
@@ -1470,19 +1411,9 @@ async fn run(
         }
         Event::Refresh { now } => {
             let _held = gate.lock().await;
-            refresh(
-                s,
-                registered,
-                now,
-                #[cfg(feature = "screens")]
-                None,
-            )
-            .await
+            refresh(s, registered, now, None).await
         }
-        #[cfg(not(feature = "screens"))]
-        Event::UpdateProfile { changes, .. } => update_own_profile(s, &changes).await,
         // Run by `Flows::run`, with the profile's state.
-        #[cfg(feature = "screens")]
         Event::UpdateProfile { .. } | Event::SyncProfile { .. } => Err(Failure::code("failed")),
     }
 }
@@ -1645,24 +1576,9 @@ async fn own_profile_space(s: &CoreSharer) -> Result<String, Failure> {
     Ok(space.id.clone())
 }
 
-/// `updateProfile(engine, profileSpace, changes)`, in the profile space this device holds the key of.
-#[cfg(not(feature = "screens"))]
-async fn update_own_profile(
-    s: &CoreSharer,
-    changes: &serde_json::Map<String, Value>,
-) -> Result<Outcome, Failure> {
-    let changes = profile_changes(changes)?;
-    let space_id = own_profile_space(s).await?;
-    update_profile(&s.engine, &space_id, &changes)
-        .await
-        .map_err(|e| Failure::from_engine(&e))?;
-    Ok(Outcome::ProfileUpdated { space_id })
-}
-
 /// `updateProfile(engine, profileSpace, changes)`, in the profile space this device holds the key
 /// of; a native app's makes the space first when there's none yet (Settings › Profile, the name
 /// asked before accepting an invitation), as `profile.rs` makes it after a sync.
-#[cfg(feature = "screens")]
 async fn update_own_profile(
     s: &CoreSharer,
     changes: &serde_json::Map<String, Value>,
@@ -1812,18 +1728,11 @@ pub(crate) enum Found {
 /// `instance` answer says ([`invite_modes`]), fresh for each address as the web's
 /// `ShareInviteNew` asks.
 #[must_use]
-#[cfg_attr(
-    not(feature = "screens"),
-    expect(unused_variables, reason = "the modes are read only with screens")
-)]
 pub fn no_account(email: &str, instance: Option<&Value>) -> Outcome {
-    #[cfg(feature = "screens")]
     let (discovery, invites) = invite_modes(instance);
     Outcome::NoAccount {
         email: email.to_lowercase(),
-        #[cfg(feature = "screens")]
         discovery,
-        #[cfg(feature = "screens")]
         invites,
     }
 }
@@ -1872,7 +1781,6 @@ pub(crate) async fn user_for(s: &CoreSharer, email: &str) -> Result<Found, Failu
 }
 
 /// `app.nameOf(userId, email)`: the profile's name, else the address's name.
-#[cfg(feature = "screens")]
 #[must_use]
 pub fn contact_name(profile_name: Option<&str>, email: &str) -> String {
     match profile_name {
@@ -1887,7 +1795,6 @@ async fn contacts(s: &CoreSharer) -> Result<Outcome, Failure> {
         .await
         .map_err(|e| Failure::from_engine(&e))?;
     // The share sheet asks the server how it finds and invites people when it opens.
-    #[cfg(feature = "screens")]
     let (discovery, invites) = match s.api.fetch(Method::Get, "/instance", None).await {
         Ok((200..300, json)) => invite_modes(Some(&json)),
         _ => invite_modes(None),
@@ -1906,14 +1813,11 @@ async fn contacts(s: &CoreSharer) -> Result<Outcome, Failure> {
                     )]
                     key_epoch: c.key_epoch as u32,
                     // Named by [`Flows::run`], which has the profiles.
-                    #[cfg(feature = "screens")]
                     name: String::new(),
                 })
             })
             .collect(),
-        #[cfg(feature = "screens")]
         discovery,
-        #[cfg(feature = "screens")]
         invites,
     })
 }
@@ -1993,7 +1897,6 @@ async fn invite_user(
 
 /// `Event::InviteAgent`'s flow: the agent as a user with the keys derived here from the master
 /// key kept in this user's space, never the server's (`agents.svelte.ts` `asUser`).
-#[cfg(feature = "screens")]
 async fn invite_agent(s: &CoreSharer, list: &str, agent: &str) -> Result<Outcome, Failure> {
     use ensydo_kernel::{agents::get_agent, keys::derive_identity, pq::derive_kem_identity};
     s.engine
@@ -2180,7 +2083,6 @@ async fn receive(s: &CoreSharer, now: i64) -> Result<Outcome, Failure> {
 /// [`Event::ReceiveShares`] of the invitations screen: [`receive`] only when the last pull says
 /// the shares changed since the last one, as the web's `#sync` asks (`receiveChangedShares`,
 /// [`ChangedShares`]); else what that one ended with.
-#[cfg(feature = "screens")]
 async fn receive_changed(
     s: &CoreSharer,
     kept: &RefCell<Option<ChangedShares>>,
@@ -2259,7 +2161,6 @@ fn received_outcome(received: ensydo_kernel::account::ReceivedShares) -> Outcome
         joined: received.joined,
         got_keys: received.got_keys,
         invitations,
-        #[cfg(feature = "screens")]
         requests: Vec::new(),
     }
 }
@@ -2267,7 +2168,6 @@ fn received_outcome(received: ensydo_kernel::account::ReceivedShares) -> Outcome
 /// The share requests as [`Request`]s: each sender's fingerprint, and for one not accepted yet
 /// their key against the contact this user's devices keep ([`shown_key_state`], read only where
 /// `ShareRequests.svelte` asks `peekKey`).
-#[cfg(feature = "screens")]
 async fn requests_of(
     s: &CoreSharer,
     requests: &[ensydo_kernel::share_requests::ShareRequest],
@@ -2315,7 +2215,6 @@ async fn requests_of(
 /// identity reset (its `key_epoch` older than [epoch]) is `New`, as `checkKey` sees it: no warning,
 /// and nothing repinned until the Accept. A KEM key other than the one kept, or not one, is
 /// `Changed`, as `checkKey` says.
-#[cfg(feature = "screens")]
 fn shown_key_state(
     contact: Option<&ensydo_kernel::sharing::Contact>,
     user: &ensydo_kernel::sharing::UserInfo,
@@ -2342,7 +2241,6 @@ fn shown_key_state(
 }
 
 /// The share request `id` as the server has it now, not answered yet.
-#[cfg(feature = "screens")]
 async fn open_request(
     s: &CoreSharer,
     id: &str,
@@ -2359,7 +2257,6 @@ async fn open_request(
 }
 
 /// What the user saw of a share request they accept ([`Event::AcceptRequest`]).
-#[cfg(feature = "screens")]
 struct ShownRequest<'a> {
     id: &'a str,
     fingerprint: &'a str,
@@ -2375,7 +2272,6 @@ struct ShownRequest<'a> {
 /// the sheet and the yes (a stranger's key handed to a verified contact's id would replace that
 /// contact's key unwarned). Then the kernel's `acceptShareRequest`, which trusts them as the
 /// web's does.
-#[cfg(feature = "screens")]
 async fn accept_request(
     s: &CoreSharer,
     now: i64,
@@ -2427,7 +2323,6 @@ async fn accept_request(
 
 /// [`Event::DeclineRequest`]'s flow: the kernel's `declineShareRequest` for the request the server
 /// has now.
-#[cfg(feature = "screens")]
 async fn decline_request(s: &CoreSharer, id: &str) -> Result<Outcome, Failure> {
     let Some(request) = open_request(s, id).await? else {
         return Ok(Outcome::RequestGone);
@@ -2497,9 +2392,7 @@ async fn refresh(
     s: &CoreSharer,
     registered: &Cell<bool>,
     now: i64,
-    #[cfg(feature = "screens")] groups_seen: Option<
-        &RefCell<Option<crate::features::groups::Seen>>,
-    >,
+    groups_seen: Option<&RefCell<Option<crate::features::groups::Seen>>>,
 ) -> Result<Outcome, Failure> {
     if !registered.get() {
         register(s).await?;
@@ -2513,21 +2406,13 @@ async fn refresh(
     let at = now as f64;
     // Right after the keys: a link is sealed to the list's newest one. A list whose link can't be
     // done now (offline) is left for the next sync, and doesn't keep the rest from running.
-    #[cfg(feature = "screens")]
     let links = ensydo_kernel::view_links::maintain_view_links(s, at)
         .await
         .map_err(|e| Failure::from_engine(&e))?;
-    #[cfg(not(feature = "screens"))]
-    let links = 0;
-    #[cfg_attr(
-        not(feature = "screens"),
-        expect(unused_mut, reason = "the groups are the screens feature's")
-    )]
     let mut invited = complete_pending_invites(s, at).await.map_err(fail)?
         + resend_invites(s).await.map_err(fail)?;
     // Groups (the web's `syncGroups`, whose failure ends nothing): lists shared with a group
     // follow its people, when the shares changed since it last ran.
-    #[cfg(feature = "screens")]
     if let Some(seen) = groups_seen {
         invited += crate::features::groups::keep_in_step_when_changed(s, seen, now).await;
     }

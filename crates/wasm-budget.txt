@@ -8,4 +8,6 @@ ensydo-kernel/kernel_probe 240000
 # Then the account and sharing flows (m6z6i52m), which link the kernel's nesting, sharing and the
 # view's projection (the lists inside a list, as the web reads them from its view): 977,589
 # gzipped when raised, with room for the attachment flows that follow.
+# Sharing left the web's build for the native apps' (the `screens` feature, ty2c0hDj): about 198 KB
+# gzipped less.
 ensydo-core/core_probe 1150000

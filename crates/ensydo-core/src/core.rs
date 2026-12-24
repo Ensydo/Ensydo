@@ -12,9 +12,9 @@ use crate::features::sync::{self, Secrets};
 #[cfg(feature = "screens")]
 use crate::features::{
     access, add, batch, calendar, checklist, comments, feedback, groups, guide, history, import,
-    lists, reminder, report, routine, settings, tips, updates, usage, view_links, when,
+    lists, reminder, report, routine, settings, sharing, tips, updates, usage, view_links, when,
 };
-use crate::features::{account, complete, files, list, records, sharing};
+use crate::features::{account, complete, files, list, records};
 #[cfg(feature = "screens")]
 use crate::screens::{self, Screen, ScreenKey, Screens};
 
@@ -100,7 +100,9 @@ pub enum Event {
     Screens(screens::Event),
     /// [`account`]: signing up, in and out, the password, the sessions.
     Account(account::Event),
-    /// [`sharing`]: inviting, members and roles, answering invitations.
+    /// [`sharing`]: inviting, members and roles, answering invitations (`screens` feature: only
+    /// its shells do; the web calls the kernel itself, `sharing.svelte.ts`).
+    #[cfg(feature = "screens")]
     Sharing(sharing::Event),
     /// [`access`]: API keys, agents and their keys (`screens` feature: only its shells do).
     #[cfg(feature = "screens")]
@@ -168,6 +170,7 @@ pub struct Core {
     /// A sign-in waiting for its second step ([`account`]): keys, so not in the model.
     account: account::State,
     /// What the sharing flows share ([`sharing`]): the kernel's per-engine state.
+    #[cfg(feature = "screens")]
     sharing: sharing::State,
     /// Where the last tasks added went ([`add`]): shared with its engine tasks.
     #[cfg(feature = "screens")]
@@ -214,6 +217,7 @@ impl Core {
             #[cfg(feature = "screens")]
             screens: Screens::default(),
             account: account::State::default(),
+            #[cfg(feature = "screens")]
             sharing: sharing::State::default(),
             #[cfg(feature = "screens")]
             adds: add::Adds::default(),
@@ -246,6 +250,7 @@ impl Core {
     }
 
     /// The last members outcome the sharing flows kept for `list` (see [`sharing::State::members`]).
+    #[cfg(feature = "screens")]
     #[must_use]
     pub fn members(&self, list: &str) -> Option<sharing::Outcome> {
         self.sharing.members(list)
@@ -335,9 +340,9 @@ impl Core {
             #[cfg(feature = "screens")]
             Event::Screens(e) => screens::update(&mut self.screens, e, &mut fx),
             Event::Account(e) => account::update(&self.account, &mut self.sync, e, &mut fx),
+            #[cfg(feature = "screens")]
             Event::Sharing(e) => {
                 // The contacts are named as the profiles have them now.
-                #[cfg(feature = "screens")]
                 if matches!(e, sharing::Event::Contacts { .. }) {
                     self.sharing
                         .set_names(screens::members::profile_names(self.screens.view()));

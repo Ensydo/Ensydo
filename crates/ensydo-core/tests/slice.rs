@@ -609,3 +609,12 @@ fn the_write_row_shape_shells_read() {
     assert_eq!(row["record"]["rev"], 2);
     assert_eq!(row.as_object().unwrap().len(), 3);
 }
+
+/// Sharing is the native apps' (`screens` feature): the web's build doesn't know its events, and
+/// refuses one instead of dropping it.
+#[test]
+fn only_the_native_build_knows_the_sharing_events() {
+    let refresh = json!({ "feature": "sharing", "event": "refresh", "now": 5 });
+    let known = serde_json::from_value::<Event>(refresh).is_ok();
+    assert_eq!(known, cfg!(feature = "screens"));
+}
