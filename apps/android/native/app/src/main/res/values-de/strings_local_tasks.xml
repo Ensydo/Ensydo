@@ -32,7 +32,6 @@
     <string name="local_tasks_offline">Du bist offline. Sie bleiben auf diesem Handy und kommen in dein Konto, sobald du online bist.</string>
     <string name="local_tasks_failed">Das hat nicht geklappt. Sie bleiben auf diesem Handy, bis du es noch einmal versuchst.</string>
     <string name="sync_start_failed">Synchronisieren starten hat nicht geklappt. Deine Aufgaben sind alle noch auf diesem Handy.</string>
-    <string name="sync_start_files">Aufgaben mit Anhängen können von diesem Handy noch nicht in ein Konto umziehen. Deine Aufgaben sind alle noch hier.</string>
     <string name="local_tasks_skipped">Einige davon ließen sich nicht hinzufügen; die anderen sind schon in deinem Konto. Alle bleiben auch auf diesem Handy: versuch es noch einmal, oder behalte oder lösche sie.</string>
     <string name="sync_start_kept">Einige Aufgaben eines früheren Synchronisieren starten ließen sich nicht hinzufügen und sind noch auf diesem Handy, deshalb kann es noch nicht wieder starten.</string>
     <string name="local_move_broken">Deine Aufgaben von vorher ließen sich nicht zurückholen: die auf diesem Handy aufbewahrte Kopie ist beschädigt. Lösch sie, um dieses Profil neu zu beginnen.</string>
@@ -52,6 +51,7 @@
         <item quantity="other">%d Aufgaben von diesem Handy werden hinzugefügt, sobald du online bist.</item>
     </plurals>
     <string name="local_waiting_lists">Die Listen von diesem Handy werden hinzugefügt, sobald du online bist.</string>
+    <string name="local_files_left">Noch nicht hochgeladene Anhänge: %d. Sie bleiben auf diesem Handy und werden von selbst hochgeladen.</string>
     <string name="start_move_bound">Auf diesem Handy ist jetzt ein anderes Profil, deshalb können deine aufbewahrten Aufgaben nicht dorthin zurück. Lösch sie, oder melde dich an, um sie einem Konto hinzuzufügen.</string>
     <string name="start_move_bound_only">Auf diesem Handy ist jetzt ein anderes Profil, deshalb können deine aufbewahrten Aufgaben nicht dorthin zurück. Lösch sie, um weiterzumachen.</string>
     <string name="local_tasks_not_pulled">Dein Konto wird noch geladen… Deine Aufgaben bleiben auf diesem Handy: versuch es gleich noch einmal.</string>

@@ -43,6 +43,8 @@ sealed interface FilesNote {
         /** For `backupFileRestored`: kept for a restored task, and uploaded. */
         val kept: Boolean = false,
         val uploaded: Boolean = false,
+        /** For `filesMoved`: how many of a moved profile's files the server still lacks. */
+        val left: Int = 0,
     ) : FilesNote {
         override fun toString() = "Done($call, $outcome, $code)"
     }
@@ -71,6 +73,7 @@ sealed interface FilesNote {
                     missing = result.optInt("missing"),
                     kept = result.optBoolean("kept"),
                     uploaded = result.optBoolean("uploaded"),
+                    left = result.optInt("left"),
                 )
             }
             else -> null
