@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -71,5 +71,62 @@ describe('android-smoke.sh verdict', () => {
   it('a rerun without a summary (it broke off) stays red', () => {
     const out = verdict(1, first(one), 'no way to the app after 10 tries:\n', [id(one)]);
     expect(out.at(-1)).toBe('VERDICT=1 QUARANTINED=0 VFLAKY=0');
+  });
+});
+
+/**
+ * boot() on a phone whose launcher stopped responding during the boot: its dialog stays until the
+ * launcher is stopped, and what's up when the snapshot is saved is in every boot from it (Et2q7WQj).
+ */
+describe('android-smoke.sh boot', () => {
+  function boot(dialog: string) {
+    const dir = mkdtempSync(join(tmpdir(), 'android-smoke-'));
+    writeFileSync(join(dir, 'dialog'), dialog);
+    // A phone that writes down what it's asked; `am force-stop` closes the app's dialog.
+    const phone = `
+      adb() {
+        shift 2
+        echo "$*" >> calls
+        case "$*" in
+          'shell dumpsys window windows') cat dialog ;;
+          'shell am force-stop '*) grep -q ": $4}" dialog && : > dialog ;;
+          'emu avd snapshot save ready') cp dialog saved; echo OK ;;
+        esac
+        return 0
+      }
+      boot_once() { LOADED=; }
+      sleep() { :; }`;
+    const r = spawnSync(
+      'bash',
+      [
+        '-c',
+        `source "$1" && cd "$2" && ${phone}
+BROWSER=com.brave.browser APK=x.apk; boot`,
+        'test',
+        script,
+        dir,
+      ],
+      { encoding: 'utf8' },
+    );
+    expect(r.stderr).toBe('');
+    expect(r.status).toBe(0);
+    const read = (f: string) => readFileSync(join(dir, f), 'utf8');
+    return { out: r.stdout, saved: read('saved'), calls: read('calls').trim().split('\n') };
+  }
+  const anr =
+    '  Window #3 Window{5e5022c u0 Application Not Responding: com.google.android.apps.nexuslauncher}:\n';
+
+  it('saves no system dialog with the snapshot', () => {
+    const { out, saved } = boot(anr);
+    expect(saved).toBe('');
+    expect(out).toContain('a system dialog about com.google.android.apps.nexuslauncher was up');
+  });
+
+  it('turns the dialogs off before the install, and stops no app without one', () => {
+    const { calls } = boot('  Window #3 Window{9468a76 u0 com.brave.browser/Main}:\n');
+    const at = (c: string) => calls.findIndex((l) => l.startsWith(c));
+    expect(at('shell settings put global hide_error_dialogs 1')).toBeGreaterThanOrEqual(0);
+    expect(at('shell settings put global hide_error_dialogs 1')).toBeLessThan(at('install'));
+    expect(at('shell am force-stop')).toBe(-1);
   });
 });
