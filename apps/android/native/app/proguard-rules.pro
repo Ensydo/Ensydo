@@ -28,3 +28,8 @@
     *** TaskCardOverlay(...);
     *** CardContent(...);
 }
+
+# Tesseract4Android (reading/PictureText.kt) brings no rules of its own: its libraries look up its
+# classes' fields and methods by name.
+-keep class com.googlecode.tesseract.android.** { *; }
+-keep class com.googlecode.leptonica.android.** { *; }

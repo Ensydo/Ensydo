@@ -1,0 +1,11 @@
+# The native Android app reads pictures with Tesseract, inside the app
+
+- **The words in attached pictures and scanned PDF pages are read by Tesseract in the app** (`reading/PictureText.kt`), English and German, with the same word data the web ships (the build takes it from the web's npm packages; its version is the assets' folder name). Everything is in the APK: nothing is downloaded and no picture leaves the phone.
+  **Why:** the owner's pick (ZwjBbwWY). The same engine and word data as the web, so a picture reads much alike whichever device sees it first; it works offline and without Google Play services. ML Kit's text recognition would be smaller, but it is closed source, comes from Google Play services or as Google's closed library, and reads differently.
+- **The library is Tesseract4Android 4.8.0** (Apache-2.0), from JitPack: it isn't on Maven Central. The build takes only this one module from there (`exclusiveContent` in `build.gradle`), and its bytes are pinned like every dependency's (`gradle/verification-metadata.xml`).
+  **Why:** it's the maintained wrapper, built by JitPack from its tagged source. Pinning means a rebuilt file fails the build instead of shipping.
+- **Nothing is written before the reading, unlike the web,** which notes `textV` 2 first so that a crash isn't repeated. The app counts its tries on the device instead (`FileTexts.Trying`): a file whose reading didn't come to its end (the app was closed, it took over 2 min, the phone can't show the format) is tried once more, then left to other devices, unread.
+  **Why:** a phone's app is often swiped away while it reads. The web's mark would then have the picture count as read, without words, on every device for good.
+- **Left alone:** phones Android calls low on memory (reading takes 100 MB or more), and pictures in a format the phone can't show. They stay unread, for another device.
+- **Ink is told from paper by its surroundings** (Tesseract's `thresholding_method` 2, Sauvola), not by one limit for the whole picture, which is the default and what the web uses.
+  **Why:** a photo with even a mild shadow across it had no words at all by the default, on the web's Tesseract as well; with this, every word of the test pages was found, in the same time. A page of dots (a halftone copy) isn't read either way.

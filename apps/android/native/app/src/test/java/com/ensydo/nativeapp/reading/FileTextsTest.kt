@@ -1,17 +1,24 @@
 package com.ensydo.nativeapp.reading
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
+import android.media.ExifInterface
+import androidx.core.graphics.createBitmap
 import com.ensydo.nativeapp.CardAttachment
 import com.ensydo.nativeapp.core.FilesHub
 import com.ensydo.nativeapp.core.FilesNote
 import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.json.JSONArray
 import org.junit.Assert.assertEquals
@@ -24,6 +31,7 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.GraphicsMode
 
 /** The attachments' text read for search: which files, once, quietly, and nothing left behind. */
 // @feature:attachments.text-search
@@ -40,17 +48,53 @@ class FileTextsTest {
     private val prefs = RuntimeEnvironment.getApplication().getSharedPreferences("texts", Context.MODE_PRIVATE)
     private val trying = FileTexts.Trying { prefs }
 
-    private fun TestScope.texts(pdf: ((File) -> FileTexts.Words)? = { FileTexts.Words("pdf words", whole = true) }) = FileTexts(
+    /** Every write, with whether it leaves nothing for OCR. */
+    private val whole = mutableListOf<Boolean>()
+
+    /** Reads a picture as [words] (null: took too long), after [wait]. */
+    private class Pictures(private val words: String? = "from the picture", private val wait: Long = 0, var starts: Boolean = true) : PictureText {
+        var loaded = false
+        var running = 0
+        var most = 0
+        var asked = 0
+
+        override fun start() = starts.also { asked++; loaded = it }
+
+        override suspend fun read(picture: Bitmap): String? {
+            assertTrue(loaded)
+            most = maxOf(most, ++running)
+            try {
+                delay(wait)
+            } finally {
+                running--
+            }
+            return words
+        }
+
+        override fun close() {
+            loaded = false
+        }
+    }
+
+    private val small = createBitmap(2, 2)
+
+    private fun TestScope.texts(
+        pictures: PictureText? = null,
+        picture: (File) -> Bitmap? = { small },
+        pdf: PdfReader? = PdfReader { _, _ -> FileTexts.Words("pdf words", whole = true) },
+    ) = FileTexts(
         hub,
         resolve = { File(tmp.root, it) },
         discard = { File(tmp.root, it).delete() },
         open = { item, id, transfer -> opens += Triple(item, id, transfer); takes },
-        write = { item, id, text -> written += Triple(item, id, text.text) },
+        write = { item, id, text -> written += Triple(item, id, text.text); whole += text.whole },
         trying = trying,
         metered = { metered },
         scope = CoroutineScope(StandardTestDispatcher(testScheduler)),
         io = StandardTestDispatcher(testScheduler),
         pdf = pdf,
+        pictures = pictures,
+        picture = picture,
     )
 
     private fun file(id: String, kind: String = "text", unread: String? = "text", size: Long = 5) =
@@ -142,7 +186,7 @@ class FileTextsTest {
     @Test
     fun aPdfThatEndedTheAppIsNotTriedAgain() = runTest {
         trying.start("p")
-        texts(pdf = { assertTrue(trying.has("q")); FileTexts.Words("ok") }).read("t", listOf(file("p", "pdf"), file("q", "pdf")))
+        texts(pdf = { _, _ -> assertTrue(trying.has("q")); FileTexts.Words("ok") }).read("t", listOf(file("p", "pdf"), file("q", "pdf")))
         advanceUntilIdle()
         assertEquals(listOf("q"), opens.map { it.second })
         answer("q", "%PDF")
@@ -161,7 +205,7 @@ class FileTextsTest {
 
     @Test
     fun aDamagedFileHasNoTextAndIsNotTriedAgain() = runTest {
-        texts(pdf = { error("damaged") }).read("t", listOf(file("p", "pdf"), file("d", "drawing")))
+        texts(pdf = { _, _ -> error("damaged") }).read("t", listOf(file("p", "pdf"), file("d", "drawing")))
         advanceUntilIdle()
         answer("p", "junk")
         advanceUntilIdle()
@@ -223,15 +267,180 @@ class FileTextsTest {
     }
 
     @Test
-    fun aPdfsPagesAreJoinedWithoutScannedOnesUntilEnough() {
+    fun aPdfsPagesAreJoinedWithoutScannedOnesUntilEnough() = runTest {
         val pages = listOf(" The first page has words. ", "  3 ", "And so does the third page.")
-        val read = PdfWords.join(3) { pages[it] }
+        val read = PdfWords.join(3, null) { pages[it] }
         assertEquals("The first page has words.\n\nAnd so does the third page.", read.text)
         assertFalse(read.whole)
-        assertTrue(PdfWords.join(1) { pages[0] }.whole)
+        assertTrue(PdfWords.join(1, null) { pages[0] }.whole)
         var asked = 0
-        PdfWords.join(100) { asked++; "x".repeat(FileTexts.ENOUGH / 2) }
+        PdfWords.join(100, null) { asked++; "x".repeat(FileTexts.ENOUGH / 2) }
         assertEquals(2, asked)
+    }
+
+    @Test
+    fun aPicturesWordsAreReadAndTheMemoryIsGivenBack() = runTest {
+        val pictures = Pictures()
+        texts(pictures).read("t", listOf(file("i", "image", "ocr")))
+        advanceTimeBy(FileTexts.SETTLE_MS + 1)
+        answer("i", "png")
+        advanceTimeBy(FileTexts.IDLE_MS - 1)
+        assertEquals(listOf(Triple("t", "i", "from the picture")), written)
+        assertEquals(listOf(true), whole)
+        assertEquals(emptyList<String>(), left())
+        assertFalse(trying.has("ocr:i"))
+        assertTrue(pictures.loaded)
+        advanceUntilIdle()
+        assertFalse(pictures.loaded)
+    }
+
+    @Test
+    fun picturesWaitForOneAnotherAndATextFileForNone() = runTest {
+        val pictures = Pictures(wait = 10_000)
+        texts(pictures).read("t", listOf(file("i", "image", "ocr"), file("j", "image", "ocr"), file("a")))
+        advanceTimeBy(FileTexts.SETTLE_MS + 1)
+        answer("i", "png")
+        runCurrent()
+        answer("a", "Hello")
+        runCurrent()
+        assertEquals(listOf("a"), written.map { it.second })
+        assertEquals(1, pictures.running)
+        advanceTimeBy(10_001)
+        answer("j", "png")
+        advanceUntilIdle()
+        assertEquals(listOf("a", "i", "j"), written.map { it.second })
+        assertEquals(1, pictures.most)
+    }
+
+    @Test
+    fun aPictureThisPhoneCannotReadStaysUnreadForAnotherDevice() = runTest {
+        // No library or too little memory: not even downloaded.
+        texts(Pictures(starts = false)).read("t", listOf(file("i", "image", "ocr")))
+        advanceUntilIdle()
+        assertTrue(opens.isEmpty())
+        // A format it can't show.
+        texts(Pictures(), picture = { null }).read("t", listOf(file("i", "image", "ocr")))
+        advanceUntilIdle()
+        answer("i", "avif")
+        advanceUntilIdle()
+        assertTrue(written.isEmpty())
+        assertEquals(emptyList<String>(), left())
+        assertEquals(1, trying.count("ocr:i"))
+    }
+
+    @Test
+    fun oneThatTakesTooLongStaysUnreadAndIsTriedOnceMore() = runTest {
+        repeat(FileTexts.TRIES + 1) {
+            texts(Pictures(words = null)).read("t", listOf(file("i", "image", "ocr")))
+            advanceUntilIdle()
+            if (it < FileTexts.TRIES) answer("i", "png")
+            advanceUntilIdle()
+        }
+        assertEquals(FileTexts.TRIES, opens.size)
+        assertTrue(written.isEmpty())
+        assertEquals(emptyList<String>(), left())
+    }
+
+    @Test
+    fun aPdfThatCannotBeReadIsNotFetchedInEveryRun() = runTest {
+        repeat(FileTexts.TRIES + 1) {
+            texts(Pictures(), pdf = { _, _ -> error("password") }).read("t", listOf(file("p", "pdf", "ocr")))
+            advanceUntilIdle()
+            if (it < FileTexts.TRIES) answer("p", "%PDF")
+            advanceUntilIdle()
+        }
+        assertEquals(FileTexts.TRIES, opens.size)
+        assertTrue(written.isEmpty())
+    }
+
+    @Test
+    fun aPictureTheAppEndedAtIsTriedOnceMore() = runTest {
+        trying.start("ocr:once")
+        repeat(FileTexts.TRIES) { trying.start("ocr:twice") }
+        texts(Pictures()).read("t", listOf(file("once", "image", "ocr"), file("twice", "image", "ocr")))
+        advanceUntilIdle()
+        answer("once", "png")
+        advanceUntilIdle()
+        assertEquals(listOf("once"), written.map { it.second })
+        assertEquals(1, opens.size)
+        assertFalse(trying.has("ocr:once"))
+    }
+
+    @Test
+    fun aScannedPdfHasItsOwnTextFirstAndItsPagesLater() = runTest {
+        val pdf = PdfReader { _, scans -> if (scans == null) FileTexts.Words("layer") else FileTexts.Words("layer " + scans.read(small), whole = true) }
+        texts(Pictures(), pdf = pdf).read("t", listOf(file("p", "pdf"), file("q", "pdf", "ocr")))
+        advanceTimeBy(FileTexts.SETTLE_MS + 1)
+        answer("p", "%PDF")
+        runCurrent()
+        // Another device read q's text layer: only its pages are left.
+        assertEquals(listOf(Triple("t", "p", "layer")), written)
+        assertEquals(listOf(false), whole)
+        repeat(2) {
+            answer(opens.last().second, "%PDF")
+            advanceUntilIdle()
+        }
+        assertEquals(setOf("p" to "layer from the picture", "q" to "layer from the picture"), written.drop(1).map { it.second to it.third }.toSet())
+        assertEquals(listOf(false, true, true), whole)
+        assertEquals(emptyList<String>(), left())
+    }
+
+    @Test
+    fun aPictureBeingReadWhenTheAccountGoesIsNotWritten() = runTest {
+        val texts = texts(Pictures(wait = 10_000))
+        texts.read("t", listOf(file("i", "image", "ocr")))
+        advanceTimeBy(FileTexts.SETTLE_MS + 1)
+        answer("i", "png")
+        runCurrent()
+        texts.reset()
+        advanceUntilIdle()
+        assertTrue(written.isEmpty())
+        assertEquals(emptyList<String>(), left())
+        assertFalse(trying.has("ocr:i"))
+    }
+
+    @Test
+    fun aPdfsScannedPagesAreReadInTheirPlaceUpToALimit() = runTest {
+        val pages = listOf("The first page has words.", "  3 ", "And so does the third page.")
+        val read = PdfWords.join(3, { "Scan of $it" }) { pages[it] }
+        assertEquals("The first page has words.\n\nScan of 1\n\nAnd so does the third page.", read.text)
+        assertTrue(read.whole)
+        var scanned = 0
+        assertTrue(PdfWords.join(100, { scanned++; "x" }) { "" }.whole)
+        assertEquals(PdfWords.SCANS, scanned)
+        // One that takes too long is the last (the others would too), and leaves pages to other devices.
+        scanned = 0
+        val part = PdfWords.join(5, { if (scanned++ == 0) "a" else null }) { "" }
+        assertEquals("a", part.text)
+        assertFalse(part.whole)
+        assertEquals(2, scanned)
+    }
+
+    @Test
+    fun aPdfsOwnTextIsNeverLostToItsScannedPages() = runTest {
+        val own = "The last page has words of its own."
+        val read = PdfWords.join(3, { "ü".repeat(FileTexts.ENOUGH) }) { if (it == 2) own else "" }
+        assertTrue(read.text.endsWith("\n\n$own"))
+        assertTrue(read.text.encodeToByteArray().size <= FileTexts.ENOUGH)
+        assertFalse('\uFFFD' in read.text)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun aPictureIsReadUprightOnWhiteAndNoLargerThanNeeded() {
+        fun saved(from: Bitmap, format: Bitmap.CompressFormat) = tmp.newFile().apply { outputStream().use { from.compress(format, 100, it) } }
+        val clear = PictureText.picture(saved(createBitmap(30, 20), Bitmap.CompressFormat.PNG))!!
+        assertEquals(30 to 20, clear.width to clear.height)
+        assertEquals(Color.WHITE, clear.getPixel(5, 5))
+        val turned = saved(createBitmap(6000, 100).apply { eraseColor(Color.BLACK) }, Bitmap.CompressFormat.JPEG)
+        ExifInterface(turned.path).apply {
+            setAttribute(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_ROTATE_90.toString())
+            saveAttributes()
+        }
+        val upright = PictureText.picture(turned)!!
+        assertEquals(PictureText.MAX_SIDE, upright.height)
+        assertEquals(43, upright.width)
+        assertNull(PictureText.picture(tmp.newFile().apply { writeText("no picture") }))
     }
 
     @Test
