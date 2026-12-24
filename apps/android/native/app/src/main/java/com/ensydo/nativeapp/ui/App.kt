@@ -872,6 +872,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     // @feature:tasks.add-again
                     onAddAgain = vm.addAgain(ui, req, route == Route.Inbox || route is Route.List, scope, picks, stage),
                     awaitAdded = { vm.addEnds.next() },
+                    onDraftChecklist = vm.screens::draftChecklist,
                     onRename = { task, title -> openCard.renamed(task.id, title); vm.setTitle(task.id, title, task.listId) },
                     body = body,
                     bodyComing = req.task != null && card == null,

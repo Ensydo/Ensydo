@@ -498,6 +498,8 @@ fun TaskCardOverlay(
     onPriority: ((task: Task, priority: Int) -> Unit)? = null,
     /** A new task's priority picked on its card (its chip and ⋯ → Priority, as a task's): kept with its other picks until ✓. */
     onDraftPriority: ((priority: Int) -> Unit)? = null,
+    /** A new task's checklist button: the core's `draft_checklist` (KeptFields.switchChecklist). */
+    onDraftChecklist: ((input: String) -> String?)? = null,
     /** Turns it into a note ([toNote]) or back into a task (⋯, an open one only, as on the web). */
     onConvert: ((task: Task, toNote: Boolean) -> Unit)? = null,
     /** Duplicates it with its subtasks (⋯): the card closes onto the original, the copy right below it. */
@@ -1068,7 +1070,9 @@ fun TaskCardOverlay(
                         if (task == null) {
                             // A new task's: kept on the card until it's added (the web's draft).
                             when (tap) {
-                                is ChecklistTap.Mode -> draftMode = tap.on
+                                is ChecklistTap.Mode -> scope.launch {
+                                    keptFields.switchChecklist(tap.on, { notesSettled[0]?.invoke() }, onDraftChecklist)
+                                }
                                 is ChecklistTap.Add -> draftOpen += DraftLine("d${draftCount++}", tap.text.trim())
                                 is ChecklistTap.Tick -> {
                                     val (from, to) = if (tap.done) draftOpen to draftDone else draftDone to draftOpen

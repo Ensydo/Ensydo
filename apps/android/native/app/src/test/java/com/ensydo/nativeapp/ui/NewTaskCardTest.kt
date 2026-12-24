@@ -14,9 +14,12 @@ import com.ensydo.nativeapp.DraftLine
 import com.ensydo.nativeapp.NewTaskDraft
 import com.ensydo.nativeapp.notes.FakeNotesCore
 import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.screens.RealCore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assume.assumeTrue
 import org.junit.Test
+import java.util.concurrent.CountDownLatch
 
 /**
  * A new task's card (the +'s) is the same card as an open task's (Xy5okTUc): its notes, the
@@ -29,7 +32,7 @@ class NewTaskCardTest : NotesComposeTest() {
     private val again = mutableListOf<String>()
     private var closed = false
 
-    private fun show(chains: Boolean = false, note: Boolean = false, files: Int = 0) = rule.setContent {
+    private fun show(chains: Boolean = false, note: Boolean = false, files: Int = 0, checklist: ((String) -> String?)? = null) = rule.setContent {
         EnsydoTheme {
             TaskCardOverlay(
                 req = CardRequest(null, CardOrigin.Plus(Offset(360f, 800f)), note = note),
@@ -45,6 +48,7 @@ class NewTaskCardTest : NotesComposeTest() {
                 onCheckOff = {},
                 onUncheck = {},
                 draftFiles = files,
+                onDraftChecklist = checklist,
             )
         }
     }
@@ -69,6 +73,85 @@ class NewTaskCardTest : NotesComposeTest() {
             listOf("Shop" to NewTaskDraft("md1", true, listOf(DraftLine("d1", "Bread"), DraftLine("d0", "Oat milk", true)), unnamed = "Unnamed task")),
             added,
         )
+    }
+
+    private fun toggle() {
+        rule.onNodeWithTag("checklist-toggle").performClick()
+        rule.waitForIdle()
+    }
+
+    private fun line(text: String) {
+        rule.onNodeWithTag("checklist-add").performTextInput(text)
+        rule.onNodeWithTag("checklist-add").performImeAction()
+        rule.waitForIdle()
+    }
+
+    // The checklist switched off: its lines go into the notes and are added with them, the one still
+    // being typed too; switched on again, they're its lines again. Nothing typed is lost.
+    // @feature:tasks.checklist-mode
+    @Test
+    fun theChecklistSwitchedOffLeavesItsLinesInTheNotes() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        RealCore(emptyMap()).use { core ->
+            show(checklist = core::draftChecklist)
+            await { count("notes-row-0") > 0 }
+            rule.onNodeWithTag("new-task-input").performTextInput("Shop")
+            toggle()
+            await { count("checklist-add") > 0 }
+            line("Oat milk")
+            rule.onNodeWithTag("checklist-check-d0").performClick()
+            rule.onNodeWithTag("checklist-add").performTextInput("Bread")
+            toggle()
+            await { count("checklist") == 0 }
+            toggle()
+            await { count("checklist") > 0 }
+            rule.onNodeWithText("Bread").assertExists()
+            rule.onNodeWithText("Oat milk").assertExists()
+            toggle()
+            await { count("checklist") == 0 }
+            rule.onNodeWithTag("new-task-save").performClick()
+            await { added.isNotEmpty() }
+            assertEquals(listOf("Shop" to NewTaskDraft("- [ ] Bread\n- [x] Oat milk", false, emptyList(), unnamed = "Unnamed task")), added)
+        }
+    }
+
+    // A line added while the core is still asked goes into the notes too.
+    // @feature:tasks.checklist-mode
+    @Test
+    fun aLineAddedWhileTheChecklistGoesOffIsKept() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        RealCore(emptyMap()).use { core ->
+            val answer = CountDownLatch(1)
+            show(checklist = { input -> if ("\"on\":false" in input) answer.await(); core.draftChecklist(input) })
+            await { count("notes-row-0") > 0 }
+            toggle()
+            await { count("checklist-add") > 0 }
+            line("Oat milk")
+            toggle()
+            line("Bread")
+            answer.countDown()
+            await { count("checklist") == 0 }
+            rule.onNodeWithTag("new-task-save").performClick()
+            await { added.isNotEmpty() }
+            assertEquals("- [ ] Oat milk\n- [ ] Bread", added.single().second.body)
+        }
+    }
+
+    // No answer from the core: the checklist stays, rather than hiding lines that wouldn't be added.
+    // @feature:tasks.checklist-mode
+    @Test
+    fun withoutAnAnswerAChecklistWithLinesStaysOn() {
+        show()
+        await { count("notes-row-0") > 0 }
+        toggle()
+        await { count("checklist-add") > 0 }
+        line("Oat milk")
+        toggle()
+        repeat(5) { rule.waitForIdle(); Thread.sleep(20) }
+        rule.onNodeWithTag("new-task-save").performClick()
+        await { added.isNotEmpty() }
+        assertEquals(listOf("Oat milk"), added.single().second.checklist.map { it.text })
+        assertEquals(true, added.single().second.checklistMode)
     }
 
     // ✓ right after a keystroke in the notes: the edit, still being answered, is added too.

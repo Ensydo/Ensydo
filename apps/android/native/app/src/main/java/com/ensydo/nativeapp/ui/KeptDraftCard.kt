@@ -16,9 +16,13 @@ import com.ensydo.nativeapp.DraftLine
 import com.ensydo.nativeapp.KeptDraft
 import com.ensydo.nativeapp.KeptDrafts
 import com.ensydo.nativeapp.notes.NotesDraft
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
 
 /** The web waits 300 ms after the last change before it saves a new task on the device. */
 internal const val KEPT_SAVE_AFTER_MS = 300L
@@ -51,6 +55,48 @@ internal class KeptFields(
         done.clear()
         d?.lines?.forEach { (if (it.done) done else open) += it.copy(id = "k${ids++}") }
         set(d?.title.orEmpty(), d?.checklistMode == true)
+    }
+
+    /**
+     * The checklist button: [on], the notes' checkbox lines become the checklist's; off, its lines
+     * go into the notes, so nothing written is lost (the core's `draft_checklist`, by [ask], off the
+     * main thread). [settle]: the notes editor's wait. What's written meanwhile counts: it's asked
+     * again with it. Without an answer the checklist stays on as long as it has lines.
+     */
+    // @feature:tasks.checklist-mode
+    suspend fun switchChecklist(on: Boolean, settle: suspend () -> Unit, ask: ((String) -> String?)?) {
+        while (true) {
+            settle()
+            val was = written()
+            if (was.checklistMode == on) return
+            val answer = withContext(Dispatchers.Default) {
+                val lines = JSONArray().apply { was.lines.forEach { put(JSONObject().put("text", it.text).put("done", it.done)) } }
+                ask?.invoke(JSONObject().put("on", on).put("body", was.body).put("checklist", lines).toString())?.let(::JSONObject)
+            }
+            settle()
+            val now = written()
+            if (now.body != was.body || now.lines != was.lines) continue
+            if (answer == null) {
+                if (on || was.lines.none { it.text.isNotBlank() }) set(title(), on)
+                return
+            }
+            val body = answer.getString("body")
+            if (body != was.body) notes.restart(body)
+            val lines = answer.getJSONArray("checklist")
+            // Those that were there stay the same ones; what the notes gave comes after them.
+            val had = if (on) was.lines.size else 0
+            if (!on) {
+                open.clear()
+                done.clear()
+            }
+            for (i in had until lines.length()) {
+                val l = lines.getJSONObject(i)
+                val line = DraftLine("k${ids++}", l.getString("text"), l.getBoolean("done"))
+                (if (line.done) done else open) += line
+            }
+            set(title(), on)
+            return
+        }
     }
 }
 
