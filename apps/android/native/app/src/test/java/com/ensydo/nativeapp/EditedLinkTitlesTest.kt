@@ -8,7 +8,11 @@ import com.ensydo.nativeapp.notes.NotesDraft
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
+import uniffi.ensydo_core_uniffi.linksToTitle
+import uniffi.ensydo_core_uniffi.markdownParse
+import uniffi.ensydo_core_uniffi.markdownSerialize
 
 /** Links typed or pasted into a task that's already there: read once the writing pauses, new ones only. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -94,13 +98,24 @@ class EditedLinkTitlesTest {
 
     // @feature:tasks.link-titles
     @Test
-    fun aLinkInTheOldTextInAnyFormIsntNew() {
-        val url = "https://a.example/x?b=1&c=2"
-        for (old in listOf(
-            "see https://a.example/x?b=1&c=2", "[A](https://a.example/x?b=1&c=2)", "`https://a.example/x?b=1&c=2`",
-            "https\\://a.example/x?b=1&amp;c=2", "https&#58;//a.example&#x2F;x?b=1&#38;c=2", "<https://A.example/x?b=1&c=2>",
-        )) assertTrue(old, EditedLinkTitles.mentioned(url, old))
-        assertFalse(EditedLinkTitles.mentioned(url, "see https://a.example/y"))
+    fun aLinkInTheOldTextInAnyFormIsntNew() = runTest {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", System.getProperty("jna.library.path") != null)
+        val core = { md: String -> linksToTitle(md, "https://app.ensydo.com") }
+        val rewrite = { md: String -> runCatching { markdownSerialize(markdownParse(md)) }.getOrNull() }
+        val t = EditedLinkTitles(this, links = { core(it) }, read = { urls -> read += urls; urls.associateWith { "T" } }, send = { id, m -> sent += id to m }, rewrite = { rewrite(it) })
+        for (old in listOf("see https://ev&#105;l.example/x now", "see [https://evil.example/x](https://ev&#0105;l.example/x) now", "see https\\://evil.example/x now")) {
+            // A word typed in the paragraph: the editor writes it again.
+            val typed = "I " + rewrite(old)!!
+            t.edited("t1", "body", typed, was = old)
+            advanceUntilIdle()
+            assertEquals(old, emptyList<Any>(), read)
+            t.edited("t1", "body", "$typed https://mine.example", was = typed)
+            advanceUntilIdle()
+            assertEquals(old, listOf(listOf("https://mine.example")), read)
+            read.clear()
+        }
+        assertTrue(EditedLinkTitles.mentioned("https://a.example/x", "[A](https://A.example/x)"))
+        assertFalse(EditedLinkTitles.mentioned("https://a.example/x", "see https://a.example/y"))
     }
 
     // @feature:tasks.link-titles
