@@ -190,8 +190,13 @@ impl Sealed {
         }
     }
 
-    /// The next rows after `after` that have a value.
-    async fn page(&self, db: &impl GenericClient, after: Uuid) -> Result<Vec<Value>, Error> {
+    /// The next rows after `after` (from the first one without it: a client may have chosen the
+    /// nil UUID) that have a value.
+    async fn page(
+        &self,
+        db: &impl GenericClient,
+        after: Option<Uuid>,
+    ) -> Result<Vec<Value>, Error> {
         let Self {
             table, id, column, ..
         } = self;
@@ -200,7 +205,7 @@ impl Sealed {
             .query(
                 &format!(
                     "select {id}, {column}, {hmac} from {table}
-                     where {id} > $1 and ({column} is not null or {hmac} is not null)
+                     where ($1::uuid is null or {id} > $1) and ({column} is not null or {hmac} is not null)
                      order by {id} limit {}",
                     self.batch
                 ),
@@ -257,13 +262,13 @@ impl Sealed {
              from unnest($1::uuid[], $2::bytea[], $3::bytea[]) as v(id, sealed, hmac)
              where t.{id} = v.id"
         );
-        let mut after = Uuid::nil();
+        let mut after = None;
         loop {
             let values = self.page(tx, after).await?;
             let Some(last) = values.last() else {
                 return Ok(());
             };
-            after = last.id;
+            after = Some(last.id);
             let (mut ids, mut sealed, mut hmacs) = (Vec::new(), Vec::new(), Vec::new());
             for value in &values {
                 let plain = self.open(old, value)?;
@@ -282,13 +287,13 @@ impl Sealed {
     }
 
     async fn verify(&self, db: &impl GenericClient, key: &DataKey) -> Result<u64, Error> {
-        let (mut after, mut opened) = (Uuid::nil(), 0);
+        let (mut after, mut opened) = (None, 0);
         loop {
             let values = self.page(db, after).await?;
             let Some(last) = values.last() else {
                 return Ok(opened);
             };
-            after = last.id;
+            after = Some(last.id);
             for value in &values {
                 self.open(key, value)?;
                 opened += 1;
