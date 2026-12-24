@@ -13,6 +13,9 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -219,11 +222,80 @@ class CardCommentsTest {
             subtasks = List(20) { TaskRow("s$it", "Subtask $it", done = false, listId = "l1") },
             aim = com.ensydo.nativeapp.links.CommentAim("t1", "c2"),
         )
-        compose.awaitNotes(2)
+        compose.await { "aimed" in heard }
+        awaitInView("comment-c2")
+    }
+
+    // @feature:comments.links
+    @Test
+    fun aLinkToACommentShowsItOnceTheNotesAreIn() {
+        val read = java.util.concurrent.CountDownLatch(1)
+        val slow = object : NotesCore by core {
+            override fun open(markdown: String): String {
+                check(read.await(20, java.util.concurrent.TimeUnit.SECONDS))
+                return core.open(markdown)
+            }
+        }
+        show(
+            subtasks = List(20) { TaskRow("s$it", "Subtask $it", done = false, listId = "l1") },
+            aim = com.ensydo.nativeapp.links.CommentAim("t1", "c2"),
+            notesCore = slow,
+        )
+        try {
+            compose.await { "aimed" in heard }
+            compose.waitForIdle()
+            compose.onNodeWithTag("comment-c2").assertIsNotDisplayed()
+        } finally {
+            read.countDown()
+        }
+        awaitInView("comment-c2")
+    }
+
+    // @feature:comments.links
+    @Test
+    fun aLinkToACommentScrollsToItOnceTheCardShowsItsComments() {
+        aimedBelow(scrolledTo = 0)
+        awaitInView("comment-c2")
+    }
+
+    // @feature:comments.links
+    @Test
+    fun aLinkToACommentStaysWhereTheUserScrolledBeforeTheNotesWereIn() {
+        val scroll = aimedBelow(scrolledTo = 30)
+        repeat(5) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.waitForIdle()
+        }
+        assertEquals(30, scroll.value)
+        compose.onNodeWithTag("comment-c2").assertIsNotDisplayed()
+    }
+
+    /** The comments far below in a scroller that shows them only after it was scrolled to [scrolledTo]. */
+    private fun aimedBelow(scrolledTo: Int): androidx.compose.foundation.ScrollState {
+        val scroll = androidx.compose.foundation.ScrollState(0)
+        var shown by mutableStateOf(false)
+        val actions = CommentActions({}, {}, { _, _ -> }, {}, {}, onAimed = { heard += "aimed" })
+        compose.setContent {
+            EnsydoTheme {
+                androidx.compose.runtime.CompositionLocalProvider(LocalCommentsJump provides CommentsJump(at = { scroll.value }, shown = { shown })) {
+                    androidx.compose.foundation.layout.Column(Modifier.fillMaxSize().verticalScroll(scroll)) {
+                        androidx.compose.foundation.layout.Spacer(Modifier.height(3000.dp))
+                        CardCommentsSection("t1", CardModel.parse(json).comments, "", actions, core, aim = com.ensydo.nativeapp.links.CommentAim("t1", "c2"))
+                    }
+                }
+            }
+        }
         compose.await { "aimed" in heard }
         compose.waitForIdle()
-        compose.onNodeWithTag("comment-c2").assertIsDisplayed()
+        compose.onNodeWithTag("comment-c2").assertIsNotDisplayed()
+        compose.runOnIdle { scroll.dispatchRawDelta(scrolledTo.toFloat()) }
+        shown = true
+        compose.waitForIdle()
+        return scroll
     }
+
+    /** The scroll starts once the notes above are drawn, which the core reads on its own thread. */
+    private fun awaitInView(tag: String) = compose.await { runCatching { compose.onNodeWithTag(tag).assertIsDisplayed() }.isSuccess }
 
     // @feature:comments.links
     @Test
