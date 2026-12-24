@@ -150,12 +150,12 @@ private struct AddToRoutine: View {
     .type(Typography.sheetTitle).foregroundStyle(Tone.foreground)
     .accessibilityAddTraits(.isHeader)
     HStack(spacing: 16) {
-      round(.none, String(localized: "\(Words.name(day.name)) less"), on: day.less) { tap(.by(-day.step)) }
+      round(.none, String(localized: "\(Words.name(day.name)) less"), on: day.less) { add(-day.step) }
       Text(amount).type(Typography.titleInput).monospacedDigit().foregroundStyle(Tone.foreground)
         .contentTransition(.numericText())
         .frame(maxWidth: .infinity)
         .accessibilityIdentifier("routine amount")
-      round(.add, String(localized: "\(Words.name(day.name)) more"), on: day.more) { tap(.by(day.step)) }
+      round(.add, String(localized: "\(Words.name(day.name)) more"), on: day.more) { add(day.step) }
     }
     .animation(.snappy, value: day.amount)
     .sensoryFeedback(.selection, trigger: day.amount)
@@ -163,7 +163,7 @@ private struct AddToRoutine: View {
       if !day.steps.isEmpty {
         HStack(spacing: 8) {
           ForEach(day.steps, id: \.self) { n in
-            quiet("+\(Words.number(n))", on: day.more) { tap(.by(n)) }
+            quiet("+\(Words.number(n))", on: day.more) { add(n) }
           }
         }
       }
@@ -211,10 +211,25 @@ private struct AddToRoutine: View {
 
   /// What's typed, in the phone's way of writing numbers; what isn't one goes back.
   private func set() {
+    guard let n = changed else { return reset() }
+    tap(.set(n))
+  }
+
+  /// Onto what's typed, when that isn't written yet.
+  private func add(_ step: Double) {
+    guard let n = changed else { return tap(.by(step)) }
+    let sum = min(Swift.max(n + step, 0), day.max)
+    typed = Words.number(sum)
+    tap(.set(sum))
+  }
+
+  /// The amount typed, if it's another one.
+  private var changed: Double? {
     // Untouched: a number shown rounded stays what it is.
-    if typed == Words.number(day.amount) { return }
-    guard let n = try? Double(typed, format: .number), n >= 0 else { return reset() }
-    if n != day.amount { tap(.set(min(n, day.max))) }
+    guard day.field, typed != Words.number(day.amount),
+      let n = try? Double(typed, format: .number), n >= 0, n != day.amount
+    else { return nil }
+    return min(n, day.max)
   }
 
   private func round(_ icon: Icon, _ label: String, on: Bool, action: @escaping () -> Void) -> some View {
