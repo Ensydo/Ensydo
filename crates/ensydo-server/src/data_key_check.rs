@@ -6,7 +6,7 @@
 //! routes read only the sealed columns.)
 
 use tokio_postgres::error::SqlState;
-use tokio_postgres::{Client, GenericClient};
+use tokio_postgres::{Client, GenericClient, Transaction};
 use uuid::Uuid;
 
 use crate::data_key::{DataKey, FIRST_KEY_ID};
@@ -154,20 +154,28 @@ async fn check_once(
     may: May,
 ) -> Result<Settled, DataKeyCheckError> {
     let fail = |err: crate::data_key::DataKeyError| DataKeyCheckError::Db(err.0);
-    let tx = db.transaction().await?;
+    let mut tx = db.transaction().await?;
     // Waits for another instance's change, however long, and reads what it left as a whole.
     tx.batch_execute(
         "set local statement_timeout = 0;
          set local lock_timeout = 0;
-         set local idle_in_transaction_session_timeout = 0",
+         set local idle_in_transaction_session_timeout = 0;
+         -- New in Postgres 17.
+         select set_config('transaction_timeout', '0', true)
+         where current_setting('server_version_num')::int >= 170000",
     )
     .await?;
-    tx.batch_execute(if old.is_some() && may == May::Change {
+    let lock = if old.is_some() && may == May::Change {
         "lock table data_key_check in access exclusive mode"
     } else {
         "lock table data_key_check in access share mode"
-    })
-    .await?;
+    };
+    if !lock_now(&mut tx, lock).await? {
+        tracing::info!(
+            "data key: waiting for the database (another server changing the key, or a backup)"
+        );
+        tx.batch_execute(lock).await?;
+    }
     let stored = if may == May::Read {
         0
     } else {
@@ -254,6 +262,41 @@ async fn check_once(
         checked: Checked::Changed(report),
         old_unknown: false,
     })
+}
+
+/// Takes `lock` (a `lock table`) if nobody has the table; false when it would have to wait.
+async fn lock_now(tx: &mut Transaction<'_>, lock: &str) -> Result<bool, tokio_postgres::Error> {
+    // In a savepoint: a refused lock would end the transaction.
+    let savepoint = tx.transaction().await?;
+    match savepoint.batch_execute(&format!("{lock} nowait")).await {
+        Ok(()) => savepoint.commit().await.map(|()| true),
+        Err(err) if err.code() == Some(&SqlState::LOCK_NOT_AVAILABLE) => {
+            savepoint.rollback().await.map(|()| false)
+        }
+        Err(err) => Err(err),
+    }
+}
+
+/// Whether the database's key was changed for another one since this server started with `key`:
+/// it can't read or write what's sealed any more. `None` while that can't be read (the change
+/// holds the table until it's done): no answer isn't a yes.
+pub async fn changed_since(db: &mut Client, key: &DataKey) -> Option<bool> {
+    let mut tx = db.transaction().await.ok()?;
+    if !lock_now(&mut tx, "lock table data_key_check in access share mode")
+        .await
+        .ok()?
+    {
+        return None;
+    }
+    let row = tx
+        .query_opt(
+            "select retired_check is not null from data_key_check where key_id = $1",
+            &[&i16::from(key.id())],
+        )
+        .await
+        .ok()?;
+    tx.commit().await.ok()?;
+    row?.try_get(0).ok()
 }
 
 fn id_of(id: i16) -> Result<u8, DataKeyCheckError> {

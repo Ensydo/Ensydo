@@ -62,9 +62,10 @@ docker compose -f compose.example.yaml run --rm app /ensydo-server change-data-k
 `/ensydo-server check-data-key` reads everything with `ENSYDO_DATA_KEY` alone and says whether the
 old key is still needed. It changes nothing.
 
-**Don't leave a server with the old key running next to the new one.** The database refuses what it
-writes and it leaves reminders to the new one, so it can't do harm, but everyone on it gets errors
-until it stops.
+**Stop the old server first; don't leave it running next to the new one.** Should it still run, it
+can't write anything under the old key, sends no more reminders and its `/api/health` answers 503,
+but everyone on it gets errors until it stops, and the emails of reminders due at that very moment
+can be lost.
 
 ## What people notice
 
