@@ -30,6 +30,18 @@ export type DropTarget =
 
 /** How far a press has to move to be a drag */
 export const DRAG_PX = 10;
+/** A press on +: its pointer, where and when it began (the event's own time) */
+interface Press {
+  id: number;
+  x: number;
+  y: number;
+  t: number;
+}
+/** Lifted before the hold and where it was pressed, by the events' own times: a tap, whenever the
+ * page got to hear of it */
+const liftedInTime = (down: Press, up: PointerEvent) =>
+  up.timeStamp - down.t < HOLD_MS && Math.hypot(up.clientX - down.x, up.clientY - down.y) < DRAG_PX;
+
 /** The rest of a press after + was held: the finger sliding over what the hold opened */
 export interface HoldSlide {
   move(e: PointerEvent): void;
@@ -65,7 +77,7 @@ export function addDrag(p: {
 }) {
   // +: a tap adds, a drag into the list adds where it's let go.
   let drag = $state<{ x: number; y: number } | null>(null);
-  let addStart: { id: number; x: number; y: number } | null = null;
+  let addStart: Press | null = null;
   let target = $state<DropTarget | null>(null);
   /** Over the outline's New note spot: let go there, it's a note */
   let note = $state(false);
@@ -73,7 +85,7 @@ export function addDrag(p: {
   let scroller: HTMLElement | null = null;
   let scrollFrame = 0;
   /** After a hold: the menu that follows the rest of the press (`onhold`'s) */
-  let slide: { id: number; to: HoldSlide } | null = null;
+  let slide: { id: number; to: HoldSlide; down: Press } | null = null;
   /** Fires the hold, unless the press moves or ends first */
   let holdTimer: ReturnType<typeof setTimeout> | undefined;
   const stopHold = () => {
@@ -86,12 +98,12 @@ export function addDrag(p: {
     if (!addStart || drag || !p.onhold) return;
     tick();
     addStep('+ held');
-    const id = addStart.id;
+    const down = addStart;
     addStart = null;
     pressed = false;
     swallowClick();
     const to = p.onhold();
-    if (to) slide = { id, to };
+    if (to) slide = { id: down.id, to, down };
   }
   /**
    * The click that comes as the finger lifts after a hold: a touch's click goes to what's under
@@ -303,7 +315,7 @@ export function addDrag(p: {
     tick();
     addStep('+ down', { tool: p.tool, droppable: p.droppable });
     pressed = true;
-    addStart = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    addStart = { id: e.pointerId, x: e.clientX, y: e.clientY, t: e.timeStamp };
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
     stopHold();
     if (p.onhold) holdTimer = setTimeout(held, HOLD_MS);
@@ -522,9 +534,13 @@ export function addDrag(p: {
   }
   function addUp(e: PointerEvent) {
     if (slide?.id === e.pointerId) {
-      const to = slide.to;
+      const { to, down } = slide;
       slide = null;
-      return to.up(e);
+      if (!liftedInTime(down, e)) return to.up(e);
+      // A tap whose lift a busy phone heard of late, after the hold's timer (9qxqPXkC: a quick
+      // tap opened the hold menu and added nothing): the menu goes, and it adds as a tap does.
+      to.cancel();
+      return tapAdds(e);
     }
     if (addStart?.id !== e.pointerId) return;
     stopHold();
@@ -533,6 +549,9 @@ export function addDrag(p: {
     tapUp = pressed && !drag;
     pressed = false;
     if (drag) return endDrag();
+    tapAdds(e);
+  }
+  function tapAdds(e: PointerEvent) {
     // A tap: it adds as the finger lifts, not on the click that may follow. Android's WebView
     // sends no click for a tap whose finger slid a few px, short of a drag (oWh9SrKN: + did
     // nothing, mostly in Today, where real taps came out that way).
@@ -756,7 +775,7 @@ export function addDrag(p: {
     if (ended) return false;
     // glides up into the list, a little to the left and back on its way, as a finger takes it,
     riseAnim?.cancel();
-    addStart = { id: DEMO_ID, x: hx, y: hy };
+    addStart = { id: DEMO_ID, x: hx, y: hy, t: performance.now() };
     leftBottom = false;
     leftHome = false;
     atHome = true;
