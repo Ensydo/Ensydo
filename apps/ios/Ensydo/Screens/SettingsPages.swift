@@ -1,0 +1,339 @@
+import EnsydoKit
+import SwiftUI
+
+struct AppearancePage: View {
+  @Environment(Session.self) private var session
+  @AppStorage(Theme.key) private var theme = Theme.system
+
+  var body: some View {
+    SettingsGroup("Theme", hint: "Text size and animations follow your iPhone’s settings.") {
+      ThemePicker(theme: $theme)
+    }
+    if let settings = session.settings.shown.model {
+      SettingsGroup("Browse") {
+        Toggle(
+          "Show task counts in Browse",
+          isOn: Binding { settings.prefs.showCounts } set: { session.set(["showCounts": .bool($0)]) })
+          .tint(Tone.primary)
+      }
+    }
+  }
+}
+
+struct ThemePicker: View {
+  @Binding var theme: Theme
+
+  var body: some View {
+    Picker("Theme", selection: $theme) {
+      Text("Light").tag(Theme.light)
+      Text("Dark").tag(Theme.dark)
+      Text("System").tag(Theme.system)
+    }
+    .pickerStyle(.segmented)
+    .labelsHidden()
+  }
+}
+
+struct NotificationsPage: View {
+  private struct Choice: Hashable {
+    let minutes: Int?
+    let words: String
+  }
+
+  let settings: Settings
+  @Environment(Session.self) private var session
+
+  var body: some View {
+    SettingsGroup(hint: "The server learns when a reminder is due, never what it says.") {
+      Picker(
+        selection: Binding {
+          settings.notify.reminder
+        } set: { minutes in
+          session.set(["defaultReminder": minutes.map { .int(Int64($0)) } ?? .null])
+        }
+      ) {
+        ForEach(reminders, id: \.minutes) { Text($0.words).tag($0.minutes) }
+      } label: {
+        SettingsWithHint("Default reminder", "Added when a task without reminders gets a time")
+      }
+      Picker(
+        selection: Binding {
+          settings.notify.nudge
+        } set: { nudge in
+          var changes: [String: JSON] = ["overdueNudge": .string(nudge.days)]
+          if let time = nudge.time { changes["overdueNudgeTime"] = .string(time) }
+          session.set(changes)
+        }
+      ) {
+        ForEach(nudges, id: \.self) { Text(Words.nudge($0)).tag($0) }
+      } label: {
+        SettingsWithHint("Overdue", "One notification with what’s overdue")
+      }
+      Picker(
+        selection: Binding {
+          settings.notify.streak
+        } set: { time in
+          var changes: [String: JSON] = ["streakReminder": time == nil ? "off" : "on"]
+          if let time { changes["streakReminderTime"] = .string(time) }
+          session.set(changes)
+        }
+      ) {
+        ForEach(streaks, id: \.self) { Text($0.map(Words.time) ?? String(localized: "Off")).tag($0) }
+      } label: {
+        SettingsWithHint("Streak", "A reminder on the last day to keep a routine’s streak")
+      }
+    }
+    SettingsGroup {
+      Button("Notification settings on this iPhone") {
+        if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
+          UIApplication.shared.open(url)
+        }
+      }
+      .foregroundStyle(Tone.foreground)
+    }
+  }
+
+  /// The core's choices, and the one set elsewhere that isn't one of them.
+  private var reminders: [Choice] {
+    let (n, words) = (settings.notify, settings.reminderWords)
+    var all = zip(n.reminders, words.choices).map { Choice(minutes: $0, words: said($1)) }
+    if !n.reminders.contains(n.reminder) {
+      all.append(Choice(minutes: n.reminder, words: said(words.picked)))
+    }
+    return all
+  }
+
+  private var nudges: [Settings.Nudge] {
+    let n = settings.notify
+    return n.nudges.contains(n.nudge) ? n.nudges : n.nudges + [n.nudge]
+  }
+
+  private var streaks: [String?] {
+    let n = settings.notify
+    return n.streaks.contains(n.streak) ? n.streaks : n.streaks + [n.streak]
+  }
+
+  private func said(_ word: ReminderWord?) -> String {
+    word.map(Words.reminder) ?? String(localized: "None")
+  }
+}
+
+struct RegionPage: View {
+  let settings: Settings
+  @Environment(Session.self) private var session
+
+  var body: some View {
+    SettingsGroup(hint: "Automatic follows this iPhone’s language and region.") {
+      // iOS keeps each app's language itself.
+      Button {
+        if let url = URL(string: UIApplication.openSettingsURLString) {
+          UIApplication.shared.open(url)
+        }
+      } label: {
+        HStack {
+          Text("Language").foregroundStyle(Tone.foreground)
+          Spacer()
+          Text(language).foregroundStyle(Tone.mutedForeground)
+        }
+      }
+      picker("Time format", settings.timeFormat, "timeFormat") {
+        Text("Automatic").tag("auto")
+        Text("24-hour").tag("24")
+        Text("12-hour").tag("12")
+      }
+      picker("Week starts on", settings.weekStart, "weekStart") {
+        Text("Automatic").tag("auto")
+        Text("Monday").tag("mon")
+        Text("Sunday").tag("sun")
+      }
+    }
+  }
+
+  private var language: String {
+    let code = Bundle.main.preferredLocalizations.first ?? "en"
+    return Locale.current.localizedString(forLanguageCode: code) ?? code
+  }
+
+  private func picker(
+    _ name: LocalizedStringKey, _ value: String, _ field: String,
+    @ViewBuilder choices: () -> some View
+  ) -> some View {
+    Picker(
+      name, selection: Binding { value } set: { session.set([field: .string($0)]) }, content: choices)
+  }
+}
+
+/// Planning hours, a row for each day of the week.
+struct CalendarsPage: View {
+  let settings: Settings
+  @Environment(Session.self) private var session
+  private static let usual = Settings.PlanDay(from: "08:00", to: "21:00")
+
+  var body: some View {
+    SettingsGroup("Planning hours", hint: "Plan looks for your free time within these hours.") {
+      ForEach(days, id: \.self) { day in
+        let hours = settings.prefs.planHours[day]
+        let name = Calendar.current.standaloneWeekdaySymbols[day]
+        Toggle(isOn: Binding { hours != nil } set: { set(day, $0 ? Self.usual : nil) }) {
+          // Both times beside the day, or under it where that's too much for a line.
+          ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) {
+              Text(verbatim: name).lineLimit(1).fixedSize()
+              Spacer(minLength: 6)
+              times(day, name, hours)
+            }
+            VStack(alignment: .leading, spacing: 0) {
+              Text(verbatim: name)
+              times(day, name, hours)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+          }
+        }
+        .tint(Tone.primary)
+        .accessibilityLabel(name)
+        .accessibilityIdentifier("plan \(day)")
+      }
+    }
+  }
+
+  /// In the week's order; the settings keep Sunday first.
+  private var days: [Int] {
+    guard settings.prefs.planHours.count == 7 else { return [] }
+    let first =
+      switch settings.weekStart {
+      case "sun": 0
+      case "mon": 1
+      default: Calendar.current.firstWeekday - 1
+      }
+    return (0..<7).map { (first + $0) % 7 }
+  }
+
+  @ViewBuilder
+  private func times(_ day: Int, _ name: String, _ hours: Settings.PlanDay?) -> some View {
+    if let hours {
+      HStack(spacing: 4) {
+        time(hours.from, Settings.Prefs.planTimes.filter { $0 < hours.to }) {
+          set(day, .init(from: $0, to: hours.to))
+        }
+        .accessibilityLabel("\(name), from")
+        Text(verbatim: "–").foregroundStyle(Tone.mutedForeground).accessibilityHidden(true)
+        time(hours.to, Settings.Prefs.planTimes.filter { $0 > hours.from }) {
+          set(day, .init(from: hours.from, to: $0))
+        }
+        .accessibilityLabel("\(name), until")
+      }
+      .fixedSize()
+    } else {
+      Text("No planning").type(Typography.meta).foregroundStyle(Tone.mutedForeground).fixedSize()
+    }
+  }
+
+  private func time(_ now: String, _ all: [String], _ pick: @escaping (String) -> Void) -> some View {
+    Menu {
+      Picker("Time", selection: Binding { now } set: { if $0 != now { pick($0) } }) {
+        ForEach(all, id: \.self) { Text(verbatim: said($0)).tag($0) }
+      }
+    } label: {
+      HStack(spacing: 2) {
+        Text(verbatim: said(now)).foregroundStyle(Tone.foreground)
+        Glyph(.chevronDown, 14).foregroundStyle(Tone.mutedForeground)
+      }
+      .frame(minHeight: ControlSize.control)
+      .contentShape(.rect)
+    }
+    .accessibilityValue(said(now))
+  }
+
+  /// The day's end is said as its beginning is.
+  private func said(_ time: String) -> String { Words.time(time == "24:00" ? "00:00" : time) }
+
+  private func set(_ day: Int, _ hours: Settings.PlanDay?) {
+    session.set(["planHours": settings.prefs.planned(day, hours)])
+  }
+}
+
+struct HelpPage: View {
+  var body: some View {
+    SettingsGroup {
+      SettingsLink("Guide", "ensydo.com/guide", .guide, to: "https://ensydo.com/guide/")
+    }
+    SettingsGroup("Tips") {
+      SettingsWithHint(
+        "Type it into the title",
+        "Dates, repeats, tags, priority and list are read from the title: “Call Anna tomorrow 5pm #phone !high ~Work”, “Yoga every monday”."
+      )
+      SettingsWithHint(
+        "Swipe a task", "To the right ticks it off. To the left selects or deletes it.")
+      SettingsWithHint(
+        "Pick several",
+        "Swipe a task to the left, tap Select, then tap more. The bar at the bottom changes them all at once."
+      )
+      SettingsWithHint(
+        "Drag a task", "Hold it until it lifts, then drag it to where it belongs.")
+    }
+  }
+}
+
+struct AboutPage: View {
+  private var version: String {
+    Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+  }
+
+  var body: some View {
+    Section {
+      HStack(alignment: .top, spacing: 16) {
+        Image("Mark").resizable().scaledToFit().frame(width: 64, height: 64)
+          .accessibilityHidden(true)
+        VStack(alignment: .leading, spacing: 2) {
+          HStack(alignment: .firstTextBaseline, spacing: 6) {
+            Text(verbatim: "Ensydo").type(Typography.sheetTitle).foregroundStyle(Tone.foreground)
+            Text(verbatim: version).type(Typography.row).foregroundStyle(Tone.mutedForeground)
+          }
+          Text("The private task manager.").type(Typography.rowMedium)
+            .foregroundStyle(Tone.foreground)
+          Text("Lists, boards, calendars and routines. For yourself, or shared with others.")
+            .type(Typography.row).foregroundStyle(Tone.mutedForeground)
+        }
+      }
+      .accessibilityElement(children: .combine)
+      .listRowSeparator(.hidden)
+      .listRowBackground(Color.clear)
+    }
+    SettingsGroup {
+      SettingsLink("Website", "ensydo.com", .website, to: "https://ensydo.com")
+      SettingsLink("Guide", "ensydo.com/guide", .guide, to: "https://ensydo.com/guide/")
+      SettingsLink(
+        "Source code", "Free software under the GNU AGPL 3.0.", .code,
+        to: "https://github.com/Ensydo/Ensydo")
+      SettingsLink(
+        "Get the apps", "Android, desktop and the browser extension, on ensydo.com.", .devices,
+        to: "https://ensydo.com/download/")
+    }
+  }
+}
+
+/// A row that leaves the app for a page on the web.
+private struct SettingsLink: View {
+  let name: LocalizedStringKey
+  let hint: LocalizedStringKey
+  let icon: Icon
+  let page: URL?
+
+  init(_ name: LocalizedStringKey, _ hint: LocalizedStringKey, _ icon: Icon, to page: String) {
+    self.name = name
+    self.hint = hint
+    self.icon = icon
+    self.page = URL(string: page)
+  }
+
+  var body: some View {
+    if let page {
+      Link(destination: page) {
+        HStack(spacing: 12) {
+          Glyph(icon, 18).foregroundStyle(Tone.foreground).frame(width: 22)
+          SettingsWithHint(name, hint)
+        }
+      }
+    }
+  }
+}
