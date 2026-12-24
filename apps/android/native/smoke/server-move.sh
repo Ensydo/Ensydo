@@ -299,10 +299,12 @@ adb shell mkdir -p "$FOLDER"
 cleared
 tap start-go
 add_task "Only on this phone"
-for _ in $(seq 1 6); do
+for _ in $(seq 1 10); do
   dump > "$OUT/ui.xml"
   grep -qE 'resource-id="start-(step-backup|later)"' "$OUT/ui.xml" && break
   if grep -q 'resource-id="start-skip"' "$OUT/ui.xml"; then tap start-skip; fi
+  # The first-run guide comes before Get started.
+  if grep -q 'resource-id="guide-skip"' "$OUT/ui.xml"; then tap guide-skip; elif grep -q 'resource-id="start-toggle"' "$OUT/ui.xml"; then tap start-toggle; fi
   sleep 2
 done
 see 'resource-id="start-later"'
