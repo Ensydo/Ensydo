@@ -71,6 +71,8 @@ struct ListPage: View {
       TagFilterSheet(offers: model.shown.model?.filters, filter: $model.filter)
     }
     .selecting(picking)
+    // Nothing is done to tasks that aren't shown any more.
+    .onChange(of: model.filter) { picking.end() }
     .navigationDestination(item: $copy) { ListPage(place: $0, hub: hub) }
     .task(id: model.look) { await model.run() }
     .onChange(of: model.shown.model) { _, list in

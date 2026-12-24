@@ -141,6 +141,8 @@ public final class RoutineEditor {
   public private(set) var missing = false
 
   @ObservationIgnored private var draft: JSON = .null
+  /// The draft it started with.
+  @ObservationIgnored private var first: JSON = .null
   @ObservationIgnored private let session: Session
 
   public init(_ session: Session) { self.session = session }
@@ -151,6 +153,7 @@ public final class RoutineEditor {
     show(["op": "start", "id": JSON(id), "now": session.now])
     name = draft["name"]?.string ?? ""
     details = draft["description"]?.string ?? ""
+    first = typed
     missing = page == nil
   }
 
@@ -159,6 +162,8 @@ public final class RoutineEditor {
     show(["op": "change", "draft": typed, "change": change.json])
   }
 
+  /// Something's different from when it opened.
+  public var changed: Bool { page != nil && typed != first }
   public var canSave: Bool { page != nil && !name.allSatisfy(\.isWhitespace) }
 
   /// Its id once it's written; nil when that failed (the session's `problem`).
