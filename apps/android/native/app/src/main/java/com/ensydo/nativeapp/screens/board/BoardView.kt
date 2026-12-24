@@ -86,6 +86,7 @@ import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.RowShows
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
+import com.ensydo.nativeapp.ui.barGrown
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.Plus
 import com.ensydo.nativeapp.ui.lucide.Repeat
@@ -362,7 +363,7 @@ const val MAX_COLUMN_WIDTH = 640
 
 /** The bottom's room under a column's cards: the bottom bar floats over it. */
 @Composable
-internal fun bottomRoom(): Dp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 96.dp
+internal fun bottomRoom(): Dp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 96.dp + barGrown()
 
 // @feature:board.cards
 @Composable

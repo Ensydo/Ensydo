@@ -20,9 +20,10 @@ import kotlinx.coroutines.launch
  * dev-flags.svelte.ts): a switch in Settings › Developer, on this device only. [name] is what it's
  * stored under and its row's tag (`dev-<name>`), [task] the task it belongs to. English only.
  * With [options] (short names: "A", "B") it's a choice between looks, Off first: [devPick] says which.
+ * With [range] it's a number on a slider ([DevState.value]), off: the usual one.
  */
 @Immutable
-data class DevSwitch(val name: String, val label: String, val desc: String, val task: String, val options: List<String> = emptyList())
+data class DevSwitch(val name: String, val label: String, val desc: String, val task: String, val options: List<String> = emptyList(), val range: IntRange? = null)
 
 /**
  * Every switch, in the order Settings › Developer lists them. A new one is a `val` here and a line
@@ -36,6 +37,23 @@ object DevSwitches {
         "Inbox, Today, Upcoming, Routines and Browse in the bar, search in every page's header. " +
             "Routines as circles in Today, the week and the calendar in Upcoming, both as tiles in Browse too",
         "6mdGTUh4",
+    )
+
+    /** The bar without its places' names ([BarShape.labels]). */
+    val BarLabels = DevSwitch(
+        "bar-labels",
+        "Hide labels in the bottom bar",
+        "Only the icons. TalkBack still reads the names; the places a sideways slide brings in keep theirs.",
+        "hSfZJSYr",
+    )
+
+    /** The bar's height in dp ([barShape]); off: the usual one. */
+    val BarHeight = DevSwitch(
+        "bar-height",
+        "Height of the bottom bar",
+        "The + keeps its size and moves along. With labels, large text keeps it from going as low.",
+        "hSfZJSYr",
+        range = Bar.LOWEST.value.toInt()..Bar.TALLEST.value.toInt(),
     )
 
     /** How bottom sheets look and move between their pages ([SheetLook], in its order). */
@@ -89,16 +107,20 @@ object DevSwitches {
         "a1jkqT0O",
     )
 
-    val all: List<DevSwitch> = listOf(BarTrial, Sheets, ListHeader, ListGroups, PredictiveBack, BackgroundSync)
+    val all: List<DevSwitch> = listOf(BarTrial, BarLabels, BarHeight, Sheets, ListHeader, ListGroups, PredictiveBack, BackgroundSync)
 }
 
 /**
  * This device's Developer: whether Settings lists it ([shown]), and what is [on]: a switch's name,
- * or `<name>=<option>` for one with options.
+ * or `<name>=<option>` for one with options, `<name>=<number>` for one with a range.
  */
 @Immutable
 data class DevState(val shown: Boolean = false, val on: Set<String> = emptySet()) {
-    fun isOn(switch: DevSwitch) = if (switch.options.isEmpty()) switch.name in on else pick(switch) != null
+    fun isOn(switch: DevSwitch) = when {
+        switch.range != null -> value(switch) != null
+        switch.options.isEmpty() -> switch.name in on
+        else -> pick(switch) != null
+    }
 
     /** The option picked for [switch], one it still has; null: off. */
     fun pick(switch: DevSwitch): String? = switch.options.firstOrNull { "${switch.name}=$it" in on }
@@ -108,6 +130,15 @@ data class DevState(val shown: Boolean = false, val on: Set<String> = emptySet()
 
     /** [option] picked for [switch], null: off. */
     fun with(switch: DevSwitch, option: String?) = copy(on = without(switch) + setOfNotNull(option?.let { "${switch.name}=$it" }))
+
+    /** The number set for [switch], within its range; null: off. */
+    fun value(switch: DevSwitch): Int? {
+        val range = switch.range ?: return null
+        return on.firstOrNull { it.startsWith("${switch.name}=") }?.substringAfter('=')?.toIntOrNull()?.coerceIn(range)
+    }
+
+    /** [value] set for [switch], null: off. */
+    fun withValue(switch: DevSwitch, value: Int?) = with(switch, value?.toString())
 
     private fun without(switch: DevSwitch) = on.filterNot { it == switch.name || it.startsWith("${switch.name}=") }.toSet()
 }

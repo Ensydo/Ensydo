@@ -109,6 +109,7 @@ import com.ensydo.nativeapp.ui.LocalPageSearch
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.barGrown
 import com.ensydo.nativeapp.ui.lucide.CalendarDays
 import java.time.DayOfWeek
 import java.time.YearMonth
@@ -362,7 +363,7 @@ fun CalendarContent(
                 }
                 val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
                 val toSchedule = planOf()
-                PlanBars(plan, (toSchedule as? ScreenState.Ready)?.model?.count, Modifier.align(Alignment.BottomCenter).padding(bottom = nav + BAR_ROOM + 8.dp))
+                PlanBars(plan, (toSchedule as? ScreenState.Ready)?.model?.count, Modifier.align(Alignment.BottomCenter).padding(bottom = nav + barRoom() + 8.dp))
                 PlanSheet(plan, toSchedule)
             }
         }
@@ -546,7 +547,7 @@ private fun CalendarPages(
                             scope.launch { pager.scrollToPage(CENTRE) }
                         },
                         onAdd,
-                        Modifier.padding(bottom = nav + BAR_ROOM),
+                        Modifier.padding(bottom = nav + barRoom()),
                     )
                 }
             } else {
@@ -556,9 +557,9 @@ private fun CalendarPages(
                         LaunchedEffect(state.model.prev, state.model.next) { named(page, state.model.prev, state.model.next) }
                         if (asks != null) SideEffect { asks.days["${range.tag}:$anchor:$page"] = state.model.days.map { it.date } to state.model.today }
                         if (range == CalendarRange.Schedule) {
-                            Schedule(state.model, nav + BAR_ROOM)
+                            Schedule(state.model, nav + barRoom())
                         } else {
-                            DaysGrid(state.model, nav + BAR_ROOM, now, onMove = onMove, onResize = onResize, onAdd = onAdd)
+                            DaysGrid(state.model, nav + barRoom(), now, onMove = onMove, onResize = onResize, onAdd = onAdd)
                         }
                     }
                 }
@@ -682,7 +683,8 @@ private fun ViewMenu(
 }
 
 /** What the nav bar covers at the bottom (the web's 5.25 rem over the safe area). */
-private val BAR_ROOM = 84.dp
+@Composable
+private fun barRoom(): Dp = 84.dp + barGrown()
 
 /** The month's name in the app's language, first letter upper case, without its year (the web's phone title). */
 @Composable

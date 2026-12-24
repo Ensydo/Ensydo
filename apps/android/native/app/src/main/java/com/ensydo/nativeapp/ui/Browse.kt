@@ -186,7 +186,7 @@ fun BrowseCard(
             )
             BrowseSearch(onOpenSearch)
             Spacer(Modifier.height(14.dp))
-            if (LocalBarShape.current == BarShape.Five) rows.tilesRow() else for (row in browseHeadRows) rows.row()
+            if (LocalBarShape.current.five) rows.tilesRow() else for (row in browseHeadRows) rows.row()
         }
         // A favourite held and "Change" picked: the places to pick from stand in for the lists.
         var picking by remember { mutableStateOf<BarChoice?>(null) }
@@ -278,7 +278,7 @@ private fun BrowseSearch(onOpen: () -> Unit) {
         onClick = onOpen,
         modifier = Modifier.fillMaxWidth().height(40.dp).testTag("browse-search"),
         shape = RoundedCornerShape(EnsydoTokens.radius.control),
-        fill = if (LocalBarShape.current == BarShape.Five) c.tileFill else c.muted,
+        fill = if (LocalBarShape.current.five) c.tileFill else c.muted,
         contentAlignment = Alignment.CenterStart,
     ) {
         Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {

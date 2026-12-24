@@ -76,6 +76,7 @@ import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.SheetForm
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
+import com.ensydo.nativeapp.ui.barGrown
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.devOn
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
@@ -220,7 +221,7 @@ internal fun RoutinesPanel(
     ) {
         if (model != null) RoutineLayers(model, onAct, onTodayOnly, onToggle = onToggle, onSolo = onSolo, folded = folded, onFold = onFold)
         // Clear of the bar at the bottom.
-        Spacer(Modifier.height(nav + 96.dp))
+        Spacer(Modifier.height(nav + 96.dp + barGrown()))
     }
 }
 

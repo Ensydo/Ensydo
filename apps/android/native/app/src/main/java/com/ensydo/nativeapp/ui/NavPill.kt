@@ -36,6 +36,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -43,7 +44,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -77,6 +77,7 @@ import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.Dp
@@ -153,26 +154,72 @@ fun Modifier.pickable(picks: PickRegistry, key: String): Modifier {
     return this.onGloballyPositioned { picks.rects[key] = it.boundsInRoot() }
 }
 
-/** Which bar it is: with the user's own places, or the new navigation's five ([BarTrial]), a little wider and lower. */
-enum class BarShape { Own, Five }
+/**
+ * Which bar it is: with the user's own places, or the new navigation's [five] ([BarTrial]), a little
+ * wider and lower; the pill's [height], and whether its places' names show ([labels]).
+ */
+@Immutable
+data class BarShape(val five: Boolean, val height: Dp = usual(five), val labels: Boolean = true) {
+    /** How much taller than usual (or lower, below zero): what the room pages leave under them changes by. */
+    val grown: Dp get() = height - usual(five)
+
+    companion object {
+        /** The pill's height unless Developer sets another. */
+        fun usual(five: Boolean): Dp = if (five) 60.dp else 66.dp
+
+        val Own = BarShape(five = false)
+        val Five = BarShape(five = true)
+    }
+}
 
 /** The bar's shape, for what keeps clear of it and its + too: the jump menu, a new task's card. */
-val LocalBarShape = staticCompositionLocalOf { BarShape.Own }
+val LocalBarShape = compositionLocalOf { BarShape.Own }
+
+/** How much taller than usual the bar is ([BarShape.grown]), for a page's fixed room under it: under a lower one it stays, for the selection bar too. */
+@Composable
+fun barGrown(): Dp = max(LocalBarShape.current.grown, 0.dp)
 
 /** Bar geometry (MobileNav.svelte; the new navigation's own), in dp: the pill, and the + above its right end. */
 object Bar {
     /** From the screen's sides; in the new navigation, as far as the pages' own margins. */
-    fun edge(shape: BarShape): Dp = if (shape == BarShape.Five) 16.dp else 22.dp
+    fun edge(shape: BarShape): Dp = if (shape.five) 16.dp else 22.dp
 
-    fun height(shape: BarShape): Dp = if (shape == BarShape.Five) 60.dp else 66.dp
+    fun height(shape: BarShape): Dp = shape.height
 
-    /** The +: in the new navigation as tall as the bar. */
+    /** The +: in the new navigation as tall as the bar usually is. */
     val plus = 60.dp
 
-    /** A button's height and its capsule's, [inset] inside the pill. */
-    fun button(shape: BarShape): Dp = height(shape) - inset * 2
+    /** The current place's capsule, [inset] inside the pill. */
+    fun capsule(shape: BarShape): Dp = height(shape) - inset(shape) * 2
 
-    val inset = 5.dp
+    /** A button's height: its capsule's, but never less than a finger needs. */
+    fun button(shape: BarShape): Dp = max(capsule(shape), 48.dp)
+
+    /** Around the capsule: 5 dp, less in a pill lower than 56 dp, down to 3 dp at [LOWEST]. */
+    fun inset(shape: BarShape): Dp = (3.dp + (height(shape) - LOWEST) / 4).coerceIn(3.dp, 5.dp)
+
+    /** The lowest pill Developer offers, a touch target's height, and the tallest. */
+    val LOWEST = 48.dp
+    val TALLEST = 84.dp
+
+    /** An icon's box in the bar: this high, less where a low pill needs the room for the name below it. */
+    val iconBox = 30.dp
+    val icon = 26.dp
+
+    /** Between an icon and its name. */
+    val nameGap = 1.dp
+
+    /**
+     * The lowest pill of [five]'s bar whose names, [line] high, fit whole under their icons: [capsule]
+     * with the smallest icon box. (At the usual height, names too tall for it shrink instead.)
+     */
+    fun lowest(five: Boolean, line: Dp): Dp {
+        val need = icon + nameGap + line
+        // Below 56 dp the inset gives way too (see [inset]): height / 2 + 18 dp is left for the capsule.
+        val low = if (need <= 46.dp) (need - 18.dp) * 2 else need + 10.dp
+        return low.coerceIn(LOWEST, BarShape.usual(five))
+    }
+
     val plusLift = 13.dp
     val cardMargin = 12.dp
     val cardPad = 6.dp
@@ -617,13 +664,16 @@ private fun BarButtons(
         val pillW = maxWidth
         val barShape = LocalBarShape.current
         val buttonH = Bar.button(barShape)
+        val buttonY = (Bar.height(barShape) - buttonH) / 2
+        val capsuleH = Bar.capsule(barShape)
         // flex: 1 1 62px with margin-inline −4px inside 9 px side padding: neighbours overlap 8 px.
         val buttons = places.size + 1
         val bw = (pillW - 18.dp + 8.dp * buttons) / buttons
         fun bx(i: Int): Dp = 5.dp + (bw - 8.dp) * i
         val browseLabel = stringResource(R.string.nav_browse)
         val names = places.map { placeLabel(it) } + browseLabel
-        val labelStyle = barLabelStyle(names, bw - LABEL_ROOM * 2, least = if (fixed) LEAST_LABEL else 1f)
+        val labelStyle = barLabelStyle(names, bw - LABEL_ROOM * 2, least = if (fixed) LEAST_LABEL else 1f, tall = capsuleH - Bar.icon - Bar.nameGap)
+        val iconBox = (capsuleH - Bar.nameGap - barNameHeight(labelStyle)).coerceIn(Bar.icon, Bar.iconBox)
         val capL = remember { Animatable(0f) }
         val capR = remember { Animatable(0f) }
         var placed by remember { mutableStateOf(false) }
@@ -667,9 +717,9 @@ private fun BarButtons(
             if (capAlpha > 0f && placed) {
                 drawRoundRect(
                     color = c.capsule.copy(alpha = capAlpha),
-                    topLeft = Offset(capL.value, Bar.inset.toPx()),
-                    size = androidx.compose.ui.geometry.Size(capR.value - capL.value, buttonH.toPx()),
-                    cornerRadius = CornerRadius(buttonH.toPx() / 2f),
+                    topLeft = Offset(capL.value, Bar.inset(barShape).toPx()),
+                    size = androidx.compose.ui.geometry.Size(capR.value - capL.value, capsuleH.toPx()),
+                    cornerRadius = CornerRadius(capsuleH.toPx() / 2f),
                 )
             }
         }
@@ -702,7 +752,8 @@ private fun BarButtons(
                     else -> "nav-slot-$i"
                 },
                 label = label,
-                labelStyle = labelStyle,
+                labelStyle = labelStyle.takeIf { barShape.labels },
+                iconBox = iconBox,
                 current = isCurrent,
                 glyph = glyph,
                 ink = if (isCurrent) c.foreground else c.idleInk,
@@ -710,7 +761,7 @@ private fun BarButtons(
                 opensCard = search || place == null,
                 holds = place == null || !fixed,
                 modifier = Modifier
-                    .offset(x = bx(i), y = Bar.inset)
+                    .offset(x = bx(i), y = buttonY)
                     .width(bw)
                     .height(buttonH)
                     .graphicsLayer { alpha = dim }
@@ -785,11 +836,12 @@ private fun BarButtons(
                 StripCell(
                     choice = choice,
                     labelStyle = labelStyle,
+                    iconBox = iconBox,
                     lit = lit == key,
                     modifier = Modifier
-                        .offset(x = bx(st.slots[k]), y = Bar.inset)
+                        .offset(x = bx(st.slots[k]), y = Bar.inset(barShape))
                         .width(bw)
-                        .height(buttonH)
+                        .height(capsuleH)
                         .pickable(ui.picks, key),
                 )
             }
@@ -826,9 +878,9 @@ private data class BarStrip(val from: Int, val right: Boolean, val items: List<B
 /** How long the finger rests on a strip's end before the next item scrolls in. */
 private const val STRIP_REST_MS = 450L
 
-/** A strip's place in the bar: drawn as a bar button, the one under the finger on the capsule. */
+/** A strip's place in the bar: drawn as a bar button, the one under the finger on the capsule. Its name always shows: sections share one icon. */
 @Composable
-private fun StripCell(choice: BarChoice, labelStyle: TextStyle, lit: Boolean, modifier: Modifier) {
+private fun StripCell(choice: BarChoice, labelStyle: TextStyle, iconBox: Dp, lit: Boolean, modifier: Modifier) {
     val motion = LocalMotion.current
     val c = LocalColors.current
     val shown = remember { Animatable(0f) }
@@ -846,10 +898,10 @@ private fun StripCell(choice: BarChoice, labelStyle: TextStyle, lit: Boolean, mo
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Box(Modifier.height(30.dp), contentAlignment = Alignment.Center) {
-            GlyphMark(placeGlyph(choice), if (lit) c.foreground else c.idleInk, 26.dp)
+        Box(Modifier.height(iconBox), contentAlignment = Alignment.Center) {
+            GlyphMark(placeGlyph(choice), if (lit) c.foreground else c.idleInk, Bar.icon)
         }
-        Spacer(Modifier.height(1.dp))
+        Spacer(Modifier.height(Bar.nameGap))
         Txt(label, labelStyle, if (lit) c.foreground else c.idleInk, Modifier.padding(horizontal = LABEL_ROOM))
     }
 }
@@ -863,16 +915,29 @@ private val LARGE_LABEL_ROOM = 7.dp
 /** How far the fixed places' names may shrink below their normal size to fit ("Demnächst" on a narrow phone). */
 private const val LEAST_LABEL = 0.85f
 
+/** Where shrinking a name to the bar's height stops, whatever the height. */
+private const val LEAST_TALL = 0.4f
+
+/** How high a name in [style] is drawn. Measured: more than its line height asks, by what the letters need. */
+@Composable
+fun barNameHeight(style: TextStyle = Type.bar): Dp {
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    return remember(style, density) { with(density) { measurer.drawnHeight(style).toDp() } }
+}
+
+private fun TextMeasurer.drawnHeight(style: TextStyle) = measure("Ag", style, softWrap = false, maxLines = 1).size.height
+
 /**
  * The bar labels' style: as large as the phone's text size asks, or, where the widest of [labels]
  * wouldn't fit in [room] then, as large as it fits, the same for all. A name too long at [least] of
- * the normal size (a list's) doesn't count: it's cut either way.
+ * the normal size (a list's) doesn't count: it's cut either way. Never drawn taller than [tall].
  */
 @Composable
-private fun barLabelStyle(labels: List<String>, room: Dp, least: Float): TextStyle {
+private fun barLabelStyle(labels: List<String>, room: Dp, least: Float, tall: Dp): TextStyle {
     val density = LocalDensity.current
     val measurer = rememberTextMeasurer()
-    return remember(labels, room, least, density) {
+    return remember(labels, room, least, tall, density) {
         val scale = density.fontScale
         // How much of the style's size the names take to fit in [px] wide, the same for all.
         fun fitIn(px: Float) = labels.minOf { label ->
@@ -880,7 +945,7 @@ private fun barLabelStyle(labels: List<String>, room: Dp, least: Float): TextSty
             if (wide <= px || wide / scale * least > px) 1f else px / (wide + 1)
         }
         val px = with(density) { room.toPx() }
-        val fit = when {
+        val wide = when {
             scale > 1f -> {
                 // The wider room only takes from what the phone's text size added, never from the normal size.
                 val must = fitIn(px)
@@ -889,12 +954,18 @@ private fun barLabelStyle(labels: List<String>, room: Dp, least: Float): TextSty
             least == 1f -> 1f
             else -> fitIn(px)
         }
-        if (fit == 1f) Type.bar else Type.bar.copy(fontSize = Type.bar.fontSize * fit, lineHeight = Type.bar.lineHeight * fit)
+        fun sized(fit: Float) = if (fit == 1f) Type.bar else Type.bar.copy(fontSize = Type.bar.fontSize * fit, lineHeight = Type.bar.lineHeight * fit)
+        // Large text sizes scale small letters more than large ones: a share too much, so step down to it.
+        val tallPx = with(density) { tall.toPx() }
+        var fit = wide
+        while (fit > LEAST_TALL && measurer.drawnHeight(sized(fit)) > tallPx) fit *= 0.97f
+        sized(fit)
     }
 }
 
 /**
- * One bar button: icon 26 in a 30 dp box, an 11 sp label 1 dp below; dips to 0.88 while pressed.
+ * One bar button: icon 26 in a 30 dp box ([iconBox]), an 11 sp label 1 dp below (none without
+ * [labelStyle]: TalkBack still reads [label]); dips to 0.88 while pressed.
  * Search and Browse ([opensCard]): press() on press. A hold (420 ms) or a slide up opens a card
  * under the finger (Browse's, or a place's picker), sliding onto an item lights it (tick),
  * letting go picks it. Without [holds] a long press is a tap.
@@ -903,7 +974,8 @@ private fun barLabelStyle(labels: List<String>, room: Dp, least: Float): TextSty
 private fun BarButton(
     tag: String,
     label: String,
-    labelStyle: TextStyle,
+    labelStyle: TextStyle?,
+    iconBox: Dp,
     /** The place shown now (TalkBack says so). */
     current: Boolean,
     glyph: ListGlyph,
@@ -1058,17 +1130,19 @@ private fun BarButton(
     ) {
         Box(
             Modifier
-                .height(30.dp)
+                .height(iconBox)
                 .graphicsLayer {
                     scaleX = dip.value
                     scaleY = dip.value
                 },
             contentAlignment = Alignment.Center,
         ) {
-            GlyphMark(glyph, ink, 26.dp)
+            GlyphMark(glyph, ink, Bar.icon)
         }
-        Spacer(Modifier.height(1.dp))
-        Txt(label, labelStyle, ink, Modifier.padding(horizontal = LABEL_ROOM))
+        if (labelStyle != null) {
+            Spacer(Modifier.height(Bar.nameGap))
+            Txt(label, labelStyle, ink, Modifier.padding(horizontal = LABEL_ROOM))
+        }
     }
 }
 
@@ -1204,7 +1278,7 @@ private fun PlusButton(
     ) {
         Canvas(Modifier.fillMaxSize()) {
             val r = size.minDimension / 2f
-            drawShadowLayers(if (barShape == BarShape.Five) c.shadowPlusShort else c.shadowPlus, Offset.Zero, size, r, alpha = shadow)
+            drawShadowLayers(if (barShape.five) c.shadowPlusShort else c.shadowPlus, Offset.Zero, size, r, alpha = shadow)
             drawCircle(Brush.verticalGradient(listOf(top, c.primary)), radius = r)
             drawCircle(c.ppLine, radius = r - 0.5f, style = Stroke(1f))
         }

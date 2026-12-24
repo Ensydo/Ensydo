@@ -22,9 +22,9 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class BarTrialScreenshotTest {
-    private fun capture(name: String, hold: Boolean = false) = captureRoboImage("screenshots/$name.png") {
+    private fun capture(name: String, hold: Boolean = false, shape: BarShape = BarShape.Five) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
-            CompositionLocalProvider(LocalBarShape provides BarShape.Five, LocalPageSearch provides {}) {
+            CompositionLocalProvider(LocalBarShape provides shape, LocalPageSearch provides {}) {
                 Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                     val scope = rememberCoroutineScope()
                     val ui = remember { Chrome().apply { holdMenu = hold } }
@@ -68,4 +68,17 @@ class BarTrialScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun hold() = capture("bar-trial-hold", hold = true)
+
+    /** Developer's lowest and tallest bar, with and without its labels (hSfZJSYr). */
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun low() = capture("bar-trial-low", shape = BarShape(five = true, height = Bar.LOWEST))
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun lowWithoutLabels() = capture("bar-trial-low-icons-dark", shape = BarShape(five = true, height = Bar.LOWEST, labels = false))
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun tall() = capture("bar-trial-tall", shape = BarShape(five = true, height = Bar.TALLEST))
 }

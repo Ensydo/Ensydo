@@ -8,13 +8,12 @@ import com.ensydo.nativeapp.screens.RouteScope
 import com.ensydo.nativeapp.screens.list.PrefsListStore
 import com.ensydo.nativeapp.screens.routines.RoutineLayerViewModel
 import com.ensydo.nativeapp.screens.smart.PrefsSmartLookStore
-import com.ensydo.nativeapp.ui.BarShape
 import com.ensydo.nativeapp.ui.LocalBarShape
 
 /** The today routes, registered with App.kt's Destination ([RouteScope]). */
 fun RouteScope.todayRoutes() {
     on<Route.Today> {
-        val trial = LocalBarShape.current == BarShape.Five
+        val trial = LocalBarShape.current.five
         val context = LocalContext.current.applicationContext
         TodayScreen(
             // The routines' fold is kept with the lists' folded sections; Today's look on this device (4jaNp1Lu).
