@@ -33,3 +33,6 @@ today-view|-view YES
 routines|-demo YES -routines YES -tab routines
 routine-new|-demo YES -tab routines -newroutine YES
 routine-details|-demo YES -routines YES -routine Stretch
+completed|-tab completed
+archive|-tab archive
+trash|-tab trash
