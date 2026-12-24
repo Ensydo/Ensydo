@@ -88,6 +88,7 @@ list-new testNewList
 dragging testDragging
 selecting testSelecting
 history testHistory
+areas testAreas
 length testLengthAndOwnReminder"
 
 recorder=

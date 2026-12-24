@@ -45,9 +45,12 @@ enum Launch {
   static let server = UserDefaults.standard.string(forKey: "server")
   /// `-reminders YES`: notifications for a throwaway profile too (they'd cover the screenshots).
   static let reminders = UserDefaults.standard.bool(forKey: "reminders")
-  /// `-tab lists`, `-tab routines`, `-tab completed`, `-tab archive`, `-tab trash`, `-list Home`, `-card "Water the plants"` (one on Today): where it opens.
+  /// `-tab lists`, `-tab routines`, `-tab completed`, `-tab archive`, `-tab trash`,
+  /// `-tab assigned`, `-list Home` (an area or a saved filter too), `-tag garden`,
+  /// `-card "Water the plants"` (one on Today): where it opens.
   static let tab = UserDefaults.standard.string(forKey: "tab")
   static let list = UserDefaults.standard.string(forKey: "list")
+  static let tag = UserDefaults.standard.string(forKey: "tag")
   static let card = UserDefaults.standard.string(forKey: "card")
   /// `-demo YES -routines YES`: the demo with routines too.
   static let routines = UserDefaults.standard.bool(forKey: "routines")
