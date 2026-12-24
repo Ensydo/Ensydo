@@ -196,8 +196,11 @@ private struct ViewCard<Model: Viewed>: View {
           }
         }
       }
-      Toggle("Show completed", isOn: Bindable(page).showsDone).type(Typography.row)
-        .padding(.horizontal, 2)
+      // A saved filter can choose finished tasks itself.
+      if (page.shown.model as? Gathered)?.offersDone != false {
+        Toggle("Show completed", isOn: Bindable(page).showsDone).type(Typography.row)
+          .padding(.horizontal, 2)
+      }
       Button {
         withAnimation(.snappy) { more.toggle() }
       } label: {

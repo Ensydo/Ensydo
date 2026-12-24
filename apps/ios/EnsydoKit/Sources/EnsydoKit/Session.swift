@@ -7,6 +7,10 @@ public enum AddedFrom: Hashable, Sendable {
   case today
   case upcoming
   case list(String)
+  /// A tag's page: with the tag.
+  case tag(String)
+  /// An area's page: into the Inbox.
+  case area
   case other
 
   var json: JSON {
@@ -14,6 +18,8 @@ public enum AddedFrom: Hashable, Sendable {
     case .today: ["from": "today"]
     case .upcoming: ["from": "upcoming"]
     case .list(let id): ["from": "list", "id": .string(id)]
+    case .tag(let tag): ["from": "tag", "tag": .string(tag)]
+    case .area: ["from": "area"]
     case .other: ["from": "other"]
     }
   }
@@ -952,7 +958,7 @@ public final class Session {
   }
 
   /// An event at the time of the tap.
-  private func send(_ feature: String, _ event: String, _ fields: [String: JSON]) {
+  func send(_ feature: String, _ event: String, _ fields: [String: JSON]) {
     driver?.send(
       .object(
         fields.merging(["feature": .string(feature), "event": .string(event), "now": now]) { $1 }))
@@ -1191,6 +1197,26 @@ public final class Session {
     return made
   }
 
+  /// A new area's id. `personal`: what the one made first is called, for the lists there are, when
+  /// the user has no area yet.
+  @discardableResult
+  public func createArea(
+    _ name: String, icon: String? = nil, color: String? = nil, personal: String
+  ) async -> String? {
+    let end = await run(
+      [
+        "feature": "lists", "event": "createArea", "now": now, "name": .string(name),
+        "icon": JSON(icon), "color": JSON(color), "personalName": .string(personal),
+      ], call: "lists", fits: Self.madeList)
+    guard case .done(let call, nil) = end, let made = call["made"]?.string else { return nil }
+    await shown { $0.areas.contains { $0.id == made } }
+    return made
+  }
+  /// To this place among the user's areas (`Browse.Area.movable`).
+  public func moveArea(_ id: String, to place: Int) {
+    send("lists", "moveArea", ["id": .string(id), "to": .int(Int64(place))])
+  }
+
   private static func madeList(_ end: JSON) -> Bool {
     end["made"]?.string != nil && end["madeInbox"]?.bool != true
   }
@@ -1226,11 +1252,16 @@ public final class Session {
     send("lists", "edit", data)
   }
   /// To the archive, or out of it.
-  public func archiveList(_ id: String, _ archived: Bool = true) {
-    send("lists", "archive", ["id": .string(id), "archived": .bool(archived)])
+  /// `withLists`: an area's lists too, else they leave it.
+  public func archiveList(_ id: String, _ archived: Bool = true, withLists: Bool = false) {
+    send(
+      "lists", "archive",
+      ["id": .string(id), "archived": .bool(archived), "withLists": .bool(withLists)])
   }
   /// With its tasks to the trash.
-  public func trashList(_ id: String) { send("lists", "trash", ["id": .string(id)]) }
+  public func trashList(_ id: String, withLists: Bool = false) {
+    send("lists", "trash", ["id": .string(id), "withLists": .bool(withLists)])
+  }
 
   /// At the list's end; not for the Inbox or an area.
   public func addSection(to list: String, name: String) {
