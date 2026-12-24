@@ -186,6 +186,26 @@ public struct Upcoming: Hashable, Sendable, Decodable, Viewed {
   public let filters: ListFilters
 }
 
+/// Tasks from every list that have something in common (the core's `ViewScreen`).
+public struct Gathered: Hashable, Sendable, Decodable, Viewed {
+  public struct Color: Hashable, Sendable, Decodable {
+    public let color: String
+    /// Chosen by the user, not the tag's automatic one.
+    public let picked: Bool
+  }
+  /// A saved filter's.
+  public let name: String?
+  public let description: String?
+  public let options: ListOptions
+  public let groups: [Upcoming.Part]
+  public let done: [TaskRow]
+  /// Whether finished tasks can be shown: a filter can choose them itself.
+  public let offersDone: Bool
+  /// A tag's.
+  public let tagColor: Color?
+  public let filters: ListFilters
+}
+
 /// A task's card.
 public struct TaskCard: Hashable, Sendable, Decodable, Identifiable {
   public struct CheckItem: Hashable, Sendable, Decodable, Identifiable {
@@ -548,13 +568,28 @@ public struct Browse: Hashable, Sendable, Decodable {
     public let count: Count
     public var id: String { view }
   }
+  public struct Movable: Hashable, Sendable, Decodable {
+    public let at: Int
+    public let last: Bool
+  }
   public struct Area: Hashable, Sendable, Decodable {
     public let id: String?
     public let name: String?
     public let shared: Bool
     public let icon: ListIcon?
     public let color: String?
+    /// The names of the lists inside, theirs and so on: they go along with it, or stay.
+    public let inside: [String]?
+    /// Theirs to archive or delete.
+    public let mine: Bool?
+    /// Where it is among the areas the user can move; none: they can't.
+    public let movable: Movable?
     public let lists: [Place]
+
+    /// Its page: the core shows an area as it does a list.
+    public var place: Place? {
+      id.map { Place(id: $0, name: name ?? "", icon: icon ?? .usual, color: color) }
+    }
   }
   public struct Filter: Hashable, Sendable, Decodable, Identifiable {
     public let id: String

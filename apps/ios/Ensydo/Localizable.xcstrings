@@ -1781,6 +1781,26 @@
         }
       }
     },
+    "Archive them too": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mit archivieren"
+          }
+        }
+      }
+    },
+    "Archive “%@”?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ archivieren?"
+          }
+        }
+      }
+    },
     "Archived": {
       "localizations": {
         "de": {
@@ -1797,6 +1817,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Archivierte Listen"
+          }
+        }
+      }
+    },
+    "Area menu": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bereichsmenü"
+          }
+        }
+      }
+    },
+    "Assigned to me": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mir zugewiesen"
           }
         }
       }
@@ -2511,6 +2551,26 @@
         }
       }
     },
+    "Delete them too": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auch löschen"
+          }
+        }
+      }
+    },
+    "Delete “%@”?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%@“ löschen?"
+          }
+        }
+      }
+    },
     "Deleted for good in %lld days": {
       "localizations": {
         "de": {
@@ -2777,6 +2837,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Früheste zuerst"
+          }
+        }
+      }
+    },
+    "Edit area": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bereich bearbeiten"
           }
         }
       }
@@ -3161,6 +3231,16 @@
         }
       }
     },
+    "Everything assigned to you, from all your lists": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alles, was dir zugewiesen ist, aus all deinen Listen"
+          }
+        }
+      }
+    },
     "Everything is on the server.": {
       "localizations": {
         "de": {
@@ -3197,6 +3277,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dateien"
+          }
+        }
+      }
+    },
+    "Filters": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter"
           }
         }
       }
@@ -3471,6 +3561,16 @@
         }
       }
     },
+    "Keep them": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Behalten"
+          }
+        }
+      }
+    },
     "Language": {
       "localizations": {
         "de": {
@@ -3657,6 +3757,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Listen"
+          }
+        }
+      }
+    },
+    "Lists inside: %@. Archive them too, or keep them? Kept lists move to your first area.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listen darin: %@. Auch archivieren oder behalten? Behaltene Listen kommen in deinen ersten Bereich."
+          }
+        }
+      }
+    },
+    "Lists inside: %@. Delete them too, or keep them? Kept lists move to your first area.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listen darin: %@. Auch löschen oder behalten? Behaltene Listen kommen in deinen ersten Bereich."
           }
         }
       }
@@ -3941,6 +4061,16 @@
         }
       }
     },
+    "New area": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuer Bereich"
+          }
+        }
+      }
+    },
     "New list": {
       "localizations": {
         "de": {
@@ -4071,6 +4201,26 @@
         }
       }
     },
+    "No lists yet": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch keine Listen"
+          }
+        }
+      }
+    },
+    "No open tasks with this tag.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine offenen Aufgaben mit diesem Tag."
+          }
+        }
+      }
+    },
     "No priority": {
       "localizations": {
         "de": {
@@ -4177,6 +4327,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Notizen"
+          }
+        }
+      }
+    },
+    "Nothing assigned to you.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dir ist nichts zugewiesen."
           }
         }
       }
@@ -5827,6 +5987,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Heute Abend"
+          }
+        }
+      }
+    },
+    "This filter is gone": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diesen Filter gibt es nicht mehr"
           }
         }
       }

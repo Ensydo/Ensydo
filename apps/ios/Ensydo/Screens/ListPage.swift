@@ -15,7 +15,8 @@ struct ListPage: View {
   }
 
   private let hub: ScreenHub
-  @State private var copy: Browse.Place?
+  /// A copy just made, or a list of this area.
+  @State private var next: Browse.Place?
   @State private var filtering = false
   /// The page after a drop, until the core has it: the row stays where it was let go.
   @State private var dropped: [ListScreen.Line]?
@@ -29,7 +30,7 @@ struct ListPage: View {
       let list = model.shown.model
       PageTitle(
         title: name, about: list?.description, top: root ? 12 : 0,
-        tools: list.map { AnyView(ListTools(page: model, list: $0) { copy = $0 }) }
+        tools: list.map { AnyView(ListTools(page: model, list: $0) { next = $0 }) }
       ) {
         ListIconView(
           icon: list?.icon ?? place.icon,
@@ -39,12 +40,16 @@ struct ListPage: View {
         EmptyPage(title: "This list is gone", text: "It was deleted, here or on another device.")
       } else if let list {
         TagFilter(offers: list.filters, filter: $model.filter, open: $filtering)
+        let area = list.area == true
         let empty = list.parts.allSatisfy { $0.rows.isEmpty || $0.head?.kind == "completed" }
         if list.filters.chosen != nil {
           // Finished ones that match are matches too.
           if list.parts.allSatisfy(\.rows.isEmpty) {
             EmptyPage(title: "No tasks match this filter.")
           }
+        } else if area {
+          // Its lists' names are there even while they have no tasks.
+          if list.parts.isEmpty { EmptyPage(title: "No lists yet") }
         } else if empty {
           EmptyPage(
             title: list.inbox ? "What’s up next?" : "No tasks or notes yet",
@@ -53,7 +58,7 @@ struct ListPage: View {
         // One run of headings and rows, so a row can be dragged from section to section.
         let lines = dropped ?? list.lines(folded: model.folded)
         ForEach(lines) { one in
-          line(one, most: list.options.lines).moveDisabled(picking.on || !list.drags(one))
+          line(one, most: list.options.lines).moveDisabled(picking.on || area || !list.drags(one))
         }
         .onMove { from, to in
           guard let from = from.first, let (drop, page) = list.dropping(from, before: to, of: lines)
@@ -67,14 +72,14 @@ struct ListPage: View {
     .animation(.snappy, value: model.shown.model)
     .animation(.snappy, value: model.folded)
     .titled(name, root: root)
-    .addButton(from: .list(place.id)) { model.filter.keep($0) }
+    .addButton(from: model.shown.model?.area == true ? .area : .list(place.id)) { model.filter.keep($0) }
     .sheet(isPresented: $filtering) {
       TagFilterSheet(offers: model.shown.model?.filters, filter: $model.filter)
     }
     .selecting(picking)
     // Nothing is done to tasks that aren't shown any more.
     .onChange(of: model.filter) { picking.end() }
-    .navigationDestination(item: $copy) { ListPage(place: $0, hub: hub) }
+    .navigationDestination(item: $next) { ListPage(place: $0, hub: hub) }
     .task(id: model.look) { await model.run() }
     .onChange(of: model.shown.model) { _, list in
       dropped = nil
@@ -92,6 +97,14 @@ struct ListPage: View {
     }
   }
 
+  /// An area's page has its lists' names as headings: each opens the list.
+  private func inside(_ head: ListScreen.Head) -> Browse.Place? {
+    guard model.shown.model?.area == true, head.kind == "sublist", let id = head.id else {
+      return nil
+    }
+    return .init(id: id, name: head.name ?? "", icon: head.icon ?? .usual, color: head.color)
+  }
+
   private func fold(_ one: ListScreen.Line) {
     // Nothing is done to tasks that aren't shown.
     guard !picking.on else { return }
@@ -102,6 +115,17 @@ struct ListPage: View {
   @ViewBuilder private func line(_ one: ListScreen.Line, most lines: Int) -> some View {
     if let row = one.row {
       TaskRowView(task: row.task, depth: row.depth, description: row.description, lines: lines)
+    } else if let head = one.head, let list = inside(head) {
+      Button { next = list } label: {
+        GroupHeading(head).overlay(alignment: .bottomTrailing) {
+          Glyph(.chevronRight, 14).foregroundStyle(Tone.subtleForeground)
+            .frame(minHeight: 40).padding(.trailing, 16).accessibilityHidden(true)
+        }
+        .contentShape(.rect)
+      }
+      .buttonStyle(.plain)
+      .pageRow()
+      .accessibilityIdentifier("list \(list.name)")
     } else if let head = one.head {
       Group {
         if head.kind == "completed" {

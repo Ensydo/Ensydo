@@ -1,11 +1,13 @@
 import EnsydoKit
 import SwiftUI
 
-/// A new list, or one's name, description, colour and icon.
+/// A new list, or one's name, description, colour and icon. An area is made and changed here too:
+/// to the core it's a list of another kind.
 struct ListForm: View {
   /// As it was when this opened, so only what's changed here is written, not what another device
   /// changed meanwhile. Nil: a new one.
-  @State private var list: ListScreen?
+  @State private var list: Was?
+  private let area: Bool
   /// A new one's id and what was picked for it.
   private let made: (Browse.Place) -> Void
   @Environment(Session.self) private var session
@@ -17,18 +19,40 @@ struct ListForm: View {
   @State private var saving = false
   @FocusState private var focused: Bool
 
+  private struct Was {
+    let id: String
+    let name: String
+    var about = ""
+    let color: String?
+    let icon: ListIcon?
+  }
+
   init(_ list: ListScreen) {
-    _list = State(initialValue: list)
+    self.init(
+      Was(
+        id: list.id, name: list.name, about: list.description ?? "", color: list.color,
+        icon: Self.own(list.icon)), area: false)
+  }
+
+  init(area: Browse.Place) {
+    self.init(
+      Was(id: area.id, name: area.name, color: area.color, icon: Self.own(area.icon)), area: true)
+  }
+
+  private init(_ was: Was, area: Bool) {
+    _list = State(initialValue: was)
+    self.area = area
     made = { _ in }
-    _name = State(initialValue: list.name)
-    _about = State(initialValue: list.description ?? "")
-    _color = State(initialValue: list.color)
-    _icon = State(initialValue: Self.own(list.icon))
+    _name = State(initialValue: was.name)
+    _about = State(initialValue: was.about)
+    _color = State(initialValue: was.color)
+    _icon = State(initialValue: was.icon)
   }
 
   /// `color`: the one it starts with.
-  init(new color: String?, made: @escaping (Browse.Place) -> Void) {
+  init(new color: String?, area: Bool = false, made: @escaping (Browse.Place) -> Void) {
     _list = State(initialValue: nil)
+    self.area = area
     self.made = made
     _name = State(initialValue: "")
     _about = State(initialValue: "")
@@ -45,7 +69,11 @@ struct ListForm: View {
         VStack(alignment: .leading, spacing: 20) {
           VStack(spacing: 8) {
             HStack(spacing: 10) {
-              ListIconView(icon: icon ?? .usual, color: Tone.list(color), size: 22)
+              if area {
+                AreaMark(icon: icon, color: color)
+              } else {
+                ListIconView(icon: icon ?? .usual, color: Tone.list(color), size: 22)
+              }
               TextField("Name", text: $name, prompt: .quiet("Name"))
                 .type(Typography.input)
                 .focused($focused)
@@ -56,7 +84,7 @@ struct ListForm: View {
             .padding(.horizontal, 14)
             .frame(minHeight: 48)
             .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.control, style: .continuous))
-            if list != nil {
+            if list != nil, !area {
               TextField(
                 "Description", text: $about, prompt: .quiet("Add a description"), axis: .vertical
               )
@@ -85,7 +113,7 @@ struct ListForm: View {
       }
       .scrollDismissesKeyboard(.interactively)
       .background(Tone.background)
-      .navigationTitle(list == nil ? "New list" : "Edit list")
+      .navigationTitle(title)
       .navigationBarTitleDisplayMode(.inline)
       .toolbar {
         ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
@@ -101,12 +129,30 @@ struct ListForm: View {
     .interactiveDismissDisabled(list == nil ? !named.isEmpty : !changes.isEmpty)
   }
 
+  private var title: LocalizedStringKey {
+    switch (list == nil, area) {
+    case (true, false): "New list"
+    case (false, false): "Edit list"
+    case (true, true): "New area"
+    case (false, true): "Edit area"
+    }
+  }
+
+  private func create() async -> String? {
+    if area {
+      await session.createArea(
+        named, icon: icon?.stored, color: color, personal: String(localized: "Personal"))
+    } else {
+      await session.createList(named, icon: icon?.stored, color: color)
+    }
+  }
+
   private func save() {
     guard !saving else { return }
     guard let list else {
       saving = true
       Task {
-        if let id = await session.createList(named, icon: icon?.stored, color: color) {
+        if let id = await create() {
           made(.init(id: id, name: named, icon: icon ?? .usual, color: color))
           dismiss()
         }
@@ -124,8 +170,8 @@ struct ListForm: View {
     var changes: [ListChange] = []
     if named != list.name { changes.append(.name(named)) }
     if color != list.color { changes.append(.color(color)) }
-    if icon != Self.own(list.icon) { changes.append(.icon(icon)) }
-    if about != list.description ?? "" { changes.append(.description(about)) }
+    if icon != list.icon { changes.append(.icon(icon)) }
+    if about != list.about { changes.append(.description(about)) }
     return changes
   }
 }

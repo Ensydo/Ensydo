@@ -55,9 +55,30 @@ enum MainTab: Hashable {
   }
 }
 
-/// What Browse opens.
+/// What Browse and Search open.
 enum Place: Hashable {
-  case list(Browse.Place), routines, completed, archive, trash
+  case list(Browse.Place), assigned, tag(String), filter(Browse.Filter)
+  case routines, completed, archive, trash
+}
+
+/// Its page, on a stack of them.
+struct PlacePage: View {
+  let place: Place
+  let hub: ScreenHub
+  @Binding var path: [Place]
+
+  var body: some View {
+    switch place {
+    case .list(let list): ListPage(place: list, hub: hub)
+    case .assigned: GatheredView(.assigned, hub: hub)
+    case .tag(let tag): GatheredView(.tag(tag), hub: hub)
+    case .filter(let filter): GatheredView(.filter(filter.id), filter: filter, hub: hub)
+    case .routines: RoutinesView(hub: hub)
+    case .completed: CompletedView(hub: hub)
+    case .archive: BinView(.archive, hub: hub) { path.append(.list($0)) }
+    case .trash: BinView(.trash, hub: hub) { _ in }
+    }
+  }
 }
 
 private struct Tabs: View {
@@ -97,14 +118,8 @@ private struct Tabs: View {
       Tab(value: MainTab.browse) {
         NavigationStack(path: $path) {
           BrowseView(tab: $tab, path: $path)
-            .navigationDestination(for: Place.self) { place in
-              switch place {
-              case .list(let list): ListPage(place: list, hub: session.hub)
-              case .routines: RoutinesView(hub: session.hub)
-              case .completed: CompletedView(hub: session.hub)
-              case .archive: BinView(.archive, hub: session.hub) { path.append(.list($0)) }
-              case .trash: BinView(.trash, hub: session.hub) { _ in }
-              }
+            .navigationDestination(for: Place.self) {
+              PlacePage(place: $0, hub: session.hub, path: $path)
             }
         }
         .tint(Tone.primaryText)
@@ -134,20 +149,30 @@ private struct Tabs: View {
     // The demo's lists appear one by one while it fills.
     .onChange(of: session.browse.shown.model, initial: true) { _, browse in
       guard !placed, let name = Launch.list,
-        let place = browse?.areas.flatMap(\.lists).first(where: { $0.name == name })
+        let place = Self.place(name, in: browse)
       else { return }
       placed = true
       tab = .browse
-      path = [.list(place)]
+      path = [place]
     }
     .onAppear {
       let places: [String: Place] = [
         "routines": .routines, "completed": .completed, "archive": .archive, "trash": .trash,
+        "assigned": .assigned,
       ]
-      guard let place = Launch.tab.flatMap({ places[$0] }) else { return }
+      guard let place = Launch.tag.map(Place.tag) ?? Launch.tab.flatMap({ places[$0] })
+      else { return }
       tab = .browse
       path = [place]
     }
+  }
+
+  /// A list, an area or a saved filter by its name.
+  private static func place(_ name: String, in browse: Browse?) -> Place? {
+    guard let browse else { return nil }
+    let lists = browse.areas.flatMap(\.lists) + browse.areas.compactMap(\.place)
+    return lists.first { $0.name == name }.map(Place.list)
+      ?? browse.filters.first { $0.name == name }.map(Place.filter)
   }
 
   private func label(_ name: LocalizedStringKey, _ icon: Icon) -> some View {

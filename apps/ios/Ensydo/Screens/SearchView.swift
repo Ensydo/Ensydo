@@ -8,7 +8,7 @@ struct SearchView: View {
   @State private var finder: Finder
   @State private var words = Launch.search ?? ""
   @State private var filters: [SearchResults.Filter] = []
-  @State private var path: [Browse.Place] = []
+  @State private var path: [Place] = []
   @State private var typing = false
 
   init(hub: ScreenHub) {
@@ -36,8 +36,8 @@ struct SearchView: View {
       .scrollDismissesKeyboard(.immediately)
       .navigationTitle("Search")
       .navigationBarTitleDisplayMode(.inline)
-      .navigationDestination(for: Browse.Place.self) {
-        ListPage(place: $0, hub: hub)
+      .navigationDestination(for: Place.self) {
+        PlacePage(place: $0, hub: hub, path: $path)
           // As everywhere, not as in the search field.
           .autocorrectionDisabled(false).textInputAutocapitalization(.sentences)
       }
@@ -134,21 +134,22 @@ struct SearchView: View {
           }
           .lineLimit(1)
         } action: {
-          path.append(Browse.Place(list))
+          path.append(.list(.init(list)))
         }
       }
     }
   }
 
-  /// Tags; a tap filters by one.
+  /// Tags, each to its page.
   @ViewBuilder private func tags(_ found: SearchResults) -> some View {
     if !found.tags.isEmpty {
       heading("Tags")
       Flow(spacing: 8) {
         ForEach(found.tags, id: \.self) { tag in
-          chip { pick(.init(tag: tag)) } label: {
+          chip { path.append(.tag(tag)) } label: {
             Text(tag).foregroundStyle(Tone.foreground)
           }
+          .accessibilityIdentifier("tag \(tag)")
         }
       }
       .padding(.horizontal, 22)

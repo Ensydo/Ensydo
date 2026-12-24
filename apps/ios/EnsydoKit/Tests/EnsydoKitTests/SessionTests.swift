@@ -804,6 +804,111 @@ struct SessionTests {
     #expect(s.problem == nil)
   }
 
+  /// Tasks from every list: by a tag, by a saved filter, assigned to the user.
+  @Test func tasksAreGatheredFromEveryList() async throws {
+    let s = try await started()
+    let home = try #require(await s.createList("Home", icon: "lucide:house", color: "green"))
+    await s.add("Water the plants #garden !high", from: .list(home))
+    await s.add("Sow the beans #garden/beds", from: .other)
+    await s.add("Look into a standing desk", from: .other)
+
+    let suite = "gathered \(UUID().uuidString)"
+    let kept = try #require(UserDefaults(suiteName: suite))
+    defer { kept.removePersistentDomain(forName: suite) }
+    let page = Listing(.tag("garden"), s.hub, kept: kept)
+    func titles() -> [String] { page.shown.model?.groups.flatMap(\.rows).map(\.title).sorted() ?? [] }
+    var run = Task { await page.run() }
+    await until { titles().count == 2 }
+    #expect(titles() == ["Sow the beans", "Water the plants"])
+    #expect(page.shown.model?.offersDone == true)
+    #expect(page.shown.model?.tagColor?.picked == false)
+
+    // One added there has the tag, and stands in the Inbox.
+    await s.add("Prune the roses", from: .tag("garden"))
+    await until { titles().count == 3 }
+    #expect(titles().contains("Prune the roses"))
+    #expect(
+      page.shown.model?.groups.flatMap(\.rows).first { $0.title == "Prune the roses" }?.tags
+        == ["garden"])
+    run.cancel()
+
+    // Its look is its own, and kept.
+    page.choose("group", "list")
+    run = Task { await page.run() }
+    await until { (page.shown.model?.groups.count ?? 0) == 2 }
+    #expect(page.shown.model?.groups.contains { $0.listName == "Home" } == true)
+    run.cancel()
+    #expect(Listing(.tag("garden"), s.hub, kept: kept).look == page.look)
+    #expect(Listing(.tag("other"), s.hub, kept: kept).look != page.look)
+
+    s.send(
+      "lists", "saveFilter",
+      [
+        "draft": [
+          "name": "Urgent", "tags": [], "tagsAll": false, "lists": [], "priorities": [3],
+          "assignees": [], "start": [], "deadline": [], "status": "open",
+        ]
+      ])
+    let browse = try await screen(s, .browse, as: Browse.self) { !$0.filters.isEmpty }
+    let filter = try #require(browse.filters.first)
+    let urgent = try await screen(s, .gathered(.filter(filter.id)), as: Gathered.self)
+    #expect(urgent.name == "Urgent")
+    #expect(urgent.groups.flatMap(\.rows).map(\.title) == ["Water the plants"])
+
+    // Nobody to assign to in a local profile.
+    let mine = try await screen(s, .gathered(.assigned), as: Gathered.self)
+    #expect(mine.groups.flatMap(\.rows).isEmpty)
+    #expect(!browse.smart.contains { $0.view == "assigned" })
+    #expect(s.problem == nil)
+  }
+
+  @Test func anAreaHoldsListsAndShowsTheirTasks() async throws {
+    let s = try await started()
+    let home = try #require(await s.createList("Home"))
+    await s.add("Water the plants", from: .list(home))
+    let area = try #require(
+      await s.createArea("Family", icon: "lucide:heart", color: "red", personal: "Mine"))
+    // The first one is made for the lists there are.
+    var browse = try await screen(s, .browse, as: Browse.self) { $0.areas.count == 2 }
+    #expect(browse.areas.map(\.name) == ["Mine", "Family"])
+    #expect(browse.areas.first?.lists.map(\.id) == [home])
+    #expect(browse.headings)
+    #expect(browse.areas.last?.mine == true)
+    #expect(browse.areas.last?.place?.icon == .lucide("heart"))
+
+    s.moveList(home, toArea: area)
+    let page = try await screen(s, .list(area), as: ListScreen.self) {
+      $0.parts.contains { $0.head?.id == home && !$0.rows.isEmpty }
+    }
+    #expect(page.area == true)
+    #expect(page.parts.first { $0.head?.id == home }?.head?.kind == "sublist")
+
+    // Written on its page, a task lands in the Inbox.
+    let id = try #require(await s.add("Buy a gift", from: .area))
+    let box = try #require(try await screen(s, .browse, as: Browse.self).inbox)
+    let inbox = try await screen(s, .list(box.id), as: ListScreen.self) { !$0.parts.flatMap(\.rows).isEmpty }
+    #expect(inbox.parts.flatMap(\.rows).map(\.id) == [id])
+
+    s.editList(area, [.name("Us"), .color(nil)])
+    s.moveArea(area, to: 0)
+    browse = try await screen(s, .browse, as: Browse.self) { $0.areas.first?.name == "Us" }
+    #expect(browse.areas.first?.color == nil)
+    #expect(browse.areas.first?.movable?.at == 0)
+    #expect(browse.areas.first?.movable?.last == false)
+    #expect(browse.areas.first?.inside == ["Home"])
+
+    // Its list stays, and goes to the area that's left.
+    s.trashList(area)
+    browse = try await screen(s, .browse, as: Browse.self) { !$0.areas.contains { $0.id == area } }
+    #expect(browse.areas.flatMap(\.lists).map(\.id) == [home])
+    // With it, this time.
+    let mine = try #require(browse.areas.first { $0.lists.contains { $0.id == home } }?.id)
+    s.archiveList(mine, withLists: true)
+    browse = try await screen(s, .browse, as: Browse.self) { $0.areas.flatMap(\.lists).isEmpty }
+    #expect(browse.areas.flatMap(\.lists).isEmpty)
+    #expect(s.problem == nil)
+  }
+
   @Test func aListIsEditedCopiedArchivedAndDeleted() async throws {
     let s = try await started()
     let home = try #require(await s.createList("Home", icon: "lucide:house", color: "green"))

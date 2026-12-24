@@ -39,7 +39,7 @@ public protocol Viewed: Decodable, Sendable {
   var options: ListOptions { get }
 }
 
-/// A list's page, Today or Upcoming: the core's screen of it in this device's look, which is kept.
+/// A list's page, Today, Upcoming or tasks gathered from every list: the core's screen of it in this device's look, which is kept.
 /// A new look is a new screen to the core; the old one stays until it's there, so nothing blinks.
 @MainActor
 @Observable
@@ -145,6 +145,12 @@ extension Listing where Model == ListScreen {
 extension Listing where Model == Today {
   public convenience init(today hub: ScreenHub, kept: UserDefaults = .standard) {
     self.init("today", isList: false, hub, kept) { .view("today", $0) }
+  }
+}
+
+extension Listing where Model == Gathered {
+  public convenience init(_ what: Gathering, _ hub: ScreenHub, kept: UserDefaults = .standard) {
+    self.init(what.name, isList: false, hub, kept) { .gathered(what, $0) }
   }
 }
 
