@@ -294,6 +294,83 @@ nonisolated final class TourTests: XCTestCase {
     look(1)
   }
 
+  // @feature:areas.manage
+  // @feature:areas.page
+  // @feature:areas.move-list
+  // @feature:areas.archive-delete
+  // @feature:tags.view
+  @MainActor func testAreas() {
+    let app = launch("-demo", "YES", "-tab", "lists")
+    func back() { app.navigationBars.buttons.element(boundBy: 0).tap() }
+    /// In Browse, at its top again after a page.
+    func find(_ row: XCUIElement) {
+      for _ in 0..<6 where !(row.exists && row.isHittable) { app.swipeUp() }
+      for _ in 0..<6 where !(row.exists && row.isHittable) { app.swipeDown() }
+    }
+    let groceries = app.buttons["list Groceries"]
+    see(groceries, "the demo's lists")
+
+    // A new area opens, still empty.
+    find(app.buttons["new area"])
+    app.buttons["new area"].tap()
+    let name = app.textFields["list name"]
+    see(name, "the new area")
+    name.tap()
+    name.enter("Household")
+    look(0.8)
+    app.buttons["save list"].tap()
+    see(app.staticTexts["No lists yet"], "its page")
+    look(1)
+    back()
+
+    // A list moved there is on its page with its tasks, and opens from it.
+    find(groceries)
+    groceries.tap()
+    see(app.buttons["list menu"], "the list")
+    app.buttons["list menu"].tap()
+    app.buttons["Move to area"].tap()
+    app.buttons["Household"].tap()
+    look(1)
+    back()
+    let area = app.buttons["area Household"]
+    find(area)
+    look(1)
+    area.tap()
+    see(app.buttons["check Oat milk"], "the list's tasks on the area's page")
+    look(1)
+    app.buttons["list Groceries"].tap()
+    see(app.buttons["list menu"], "the list from the area's page")
+    look(0.8)
+    back()
+    see(app.buttons["check Oat milk"], "the area's page again")
+    back()
+
+    // Deleted without its list, which stays.
+    let menu = app.buttons["area menu Household"]
+    find(menu)
+    menu.tap()
+    app.buttons["Delete"].tap()
+    see(app.alerts.buttons["Keep them"], "what happens to its list")
+    look(1)
+    app.alerts.buttons["Keep them"].tap()
+    XCTAssert(area.waitForNonExistence(timeout: 15), "the area is still there")
+    find(groceries)
+    XCTAssert(groceries.exists, "its list went with it")
+    look(1)
+
+    // A tag's page, from Search.
+    app.tabBars.buttons["Search"].tap()
+    let field = app.searchFields.firstMatch
+    see(field, "the search field")
+    field.tap()
+    field.enter("family")
+    let tag = app.buttons["tag family"]
+    see(tag, "the tag found")
+    tag.tap()
+    see(app.buttons["check Call Grandma"], "what has the tag")
+    look(1.5)
+  }
+
   // @feature:tasks.duration
   // @feature:reminders.set
   @MainActor func testLengthAndOwnReminder() {
