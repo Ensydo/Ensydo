@@ -518,7 +518,10 @@ class DeviceKeysTest {
         Robolectric.setupContentProvider(BackupFolderWriteTest.FakeFolder::class.java, "folder.test")
         val vm = profileOpen()
         vm.backupFolderChosen(DocumentsContract.buildTreeDocumentUri("folder.test", "root"))
-        until("the first backup") { vm.states.value.backup.run { folder != null && !running && (done != null || failed) } }
+        // Its first backup waits for the recovery key it opens with.
+        until("the key shown") { vm.states.value.accountSettings.recovery.key != null }
+        vm.saveRecoveryKey(vm.states.value.accountSettings.recovery.key!!.value)
+        until("the first backup") { vm.states.value.backup.run { folder != null && recoveryKnown == true && !running && (done != null || failed) } }
         vm.startSyncing()
         assertTrue(vm.states.value.localMoveBusy)
         vm.backupNow()

@@ -1,0 +1,159 @@
+package com.ensydo.nativeapp.backup
+
+import android.app.Application
+import android.net.Uri
+import android.os.Looper
+import android.provider.DocumentsContract
+import androidx.lifecycle.ViewModelStore
+import androidx.test.core.app.ApplicationProvider
+import androidx.work.testing.WorkManagerTestInitHelper
+import com.ensydo.nativeapp.AppViewModel
+import com.ensydo.nativeapp.Phase
+import com.ensydo.nativeapp.guide.Guide
+import com.ensydo.nativeapp.nav.Route
+import com.ensydo.nativeapp.screens.RealCore
+import com.ensydo.nativeapp.tips.Tips
+import com.ensydo.shared.Vault
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import javax.crypto.spec.SecretKeySpec
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+
+/**
+ * Get started's Turn on backups in a local profile, on the real core (`-PrustLib`, skipped without
+ * it): the folder, then its recovery key, and only then a backup; backing out at the key leaves no
+ * folder behind.
+ */
+// @feature:backup.local-setup
+// @feature:backup.auto-folder
+@RunWith(RobolectricTestRunner::class)
+class TurnOnBackupsRealCoreTest {
+    private val app: Application = ApplicationProvider.getApplicationContext()
+    private val tree = DocumentsContract.buildTreeDocumentUri(AUTHORITY, "root")
+    private val store = ViewModelStore()
+    private val files get() = BackupFolderWriteTest.FakeFolder.dir.list()!!.toList()
+
+    @Before
+    fun setUp() {
+        Vault.testKey = SecretKeySpec(ByteArray(32) { 7 }, "AES")
+        BackupFolderWriteTest.FakeFolder.dir = File(app.cacheDir, "folder-${System.nanoTime()}").apply { mkdirs() }
+        Robolectric.setupContentProvider(BackupFolderWriteTest.FakeFolder::class.java, AUTHORITY)
+        WorkManagerTestInitHelper.initializeTestWorkManager(app)
+    }
+
+    @After
+    fun done() {
+        store.clear()
+        Tips.detach()
+        Guide.detach()
+        shadowOf(Looper.getMainLooper()).idle()
+        Vault.testKey = null
+    }
+
+    private fun until(what: String, done: () -> Boolean) {
+        val end = System.currentTimeMillis() + 20_000
+        while (!done()) {
+            check(System.currentTimeMillis() < end) { "never: $what" }
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(5)
+        }
+    }
+
+    @Test
+    fun theFolderThenTheKeyThenTheFirstBackup() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val vm = AppViewModel(app).also { store.put("app", it) }
+        fun ui() = vm.states.value
+        until("signed out") { ui().phase == Phase.SignedOut }
+        vm.getStarted()
+        until("known that they're off") { vm.backupsOn.value == false }
+
+        vm.turnOnBackups()
+        assertEquals(Route.SettingsPage("data"), vm.nav.stack.value.last())
+        assertTrue(ui().backup.askFolder)
+        vm.backupFolderAsked()
+        vm.backupFolderChosen(tree)
+        until("the key shown") { ui().accountSettings.recovery.key != null }
+        assertEquals(KeyFor.Folder, ui().backup.keyFor)
+        assertEquals("no backup before its key", emptyList<String>(), files)
+        assertEquals(false, vm.backupsOn.value)
+
+        // Backed out at the key: no folder is left that nothing goes to.
+        vm.recoveryKeyClosed()
+        assertNull(ui().backup.folder)
+        until("the folder forgotten") { BackupFolder.folder(app, ui().session!!.userId) == null }
+
+        vm.backupFolderChosen(tree)
+        until("the key shown again") { ui().accountSettings.recovery.key != null }
+        vm.saveRecoveryKey(ui().accountSettings.recovery.key!!.value)
+        until("backups on") { vm.backupsOn.value == true }
+        until("the first backup") { !ui().backup.running && ui().backup.last != null }
+        assertFalse(ui().backup.failed)
+        assertEquals(1, files.size)
+
+        // On already: another folder needs no key.
+        val other = DocumentsContract.buildTreeDocumentUri(AUTHORITY, "other")
+        vm.backupFolderChosen(other)
+        until("the second folder's backup") { ui().backup.folder?.uri == other.toString() && !ui().backup.running && ui().backup.last != null }
+        assertFalse(ui().backup.failed)
+        assertNull(ui().backup.keyFor)
+    }
+
+    // @feature:backup.restore
+    @Test
+    fun aProfileRestoredOnANewPhoneIsAskedToTurnBackupsOnAgain() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val zip = File(app.cacheDir, "phone-${System.nanoTime()}.zip")
+        val uri = Uri.parse("content://$AUTHORITY/phone.zip")
+        shadowOf(app.contentResolver).registerOutputStreamSupplier(uri) { FileOutputStream(zip) }
+        shadowOf(app.contentResolver).registerInputStreamSupplier(uri) { FileInputStream(zip) }
+        val old = AppViewModel(app).also { store.put("old", it) }
+        until("signed out") { old.states.value.phase == Phase.SignedOut }
+        old.getStarted()
+        until("known that they're off") { old.backupsOn.value == false }
+        old.localRecoveryKey(KeyFor.Download)
+        until("the key shown") { old.states.value.accountSettings.recovery.key != null }
+        val key = old.states.value.accountSettings.recovery.key!!.value
+        old.saveRecoveryKey(key)
+        until("the key kept") { old.states.value.backup.recoveryKnown == true }
+        old.downloadBackup(uri)
+        until("the download") { old.states.value.backup.done != null || old.states.value.backup.failed }
+        assertFalse(old.states.value.backup.failed)
+        store.clear()
+        shadowOf(Looper.getMainLooper()).idle()
+        Tips.detach()
+        Guide.detach()
+
+        // A new phone: nothing of the app's on it.
+        app.filesDir.deleteRecursively()
+        app.noBackupFilesDir.deleteRecursively()
+        File(app.dataDir, "databases").deleteRecursively()
+        for (f in File(app.dataDir, "shared_prefs").list().orEmpty()) app.getSharedPreferences(f.removeSuffix(".xml"), 0).edit().clear().commit()
+        val vm = AppViewModel(app).also { store.put("new", it) }
+        until("signed out there") { vm.states.value.phase == Phase.SignedOut }
+        vm.restoreOpen(merge = false)
+        vm.restorePicked(uri)
+        until("the file read") { vm.states.value.restore.picked }
+        vm.restoreRun(key)
+        until("the profile open") { vm.states.value.phase == Phase.Ready }
+        // Known without a visit to Settings: Get started waits for it.
+        until("known that they're off here") { vm.backupsOn.value == false }
+        assertTrue(app.getSharedPreferences("ensydo-start", 0).contains("local-since"))
+    }
+
+    private companion object {
+        const val AUTHORITY = "com.ensydo.test.folder"
+    }
+}

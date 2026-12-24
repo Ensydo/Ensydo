@@ -15,4 +15,13 @@
     <string name="start_step_import">Bring deine Aufgaben mit</string>
     <string name="start_step_import_desc">Aus einer anderen App, samt Listen.</string>
     <string name="start_step_import_go">Importieren</string>
+    <string name="start_step_devices">Ensydo auch auf dem Computer nutzen?</string>
+    <string name="start_step_devices_desc">Deine Aufgaben sind nur auf diesem Handy. Mit Sync kommen sie auf deinen Computer.</string>
+    <string name="start_step_devices_go">Meine Geräte synchronisieren</string>
+    <string name="start_step_devices_only">Nur dieses Gerät</string>
+    <string name="start_step_backup">Sichere deine Aufgaben</string>
+    <string name="start_step_backup_desc">Sie sind nur auf diesem Gerät. Ensydo kann jeden Tag eine verschlüsselte Kopie sichern.</string>
+    <string name="start_step_backup_go">Sicherung einschalten</string>
+    <string name="start_step_backup_later">Später</string>
+    <string name="start_backup_later_toast">Okay. Nach ein paar Aufgaben frage ich wieder.</string>
 </resources>

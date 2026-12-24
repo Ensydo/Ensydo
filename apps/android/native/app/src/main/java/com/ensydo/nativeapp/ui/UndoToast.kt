@@ -110,6 +110,7 @@ fun undoText(t: UndoToast): String? {
         "devShown" -> "Developer is on: it's the last row in Settings"
         "devHidden" -> "Developer is hidden"
         "startDone" -> stringResource(R.string.start_all_done)
+        "startLater" -> stringResource(R.string.start_backup_later_toast)
         // @feature:onboarding.guide
         "guideDone" -> stringResource(R.string.guide_done)
         GUIDE_DONE_AWAY -> stringResource(R.string.guide_done_away)
