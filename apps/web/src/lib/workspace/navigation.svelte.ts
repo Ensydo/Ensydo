@@ -198,6 +198,10 @@ export class Navigation {
   #writingFrom = '';
   /** A write in place that a newer one took over before it landed (it may still come in) */
   #superseded: string | null = null;
+  /** The URL Settings opening or closing is being changed to in place, until it has landed */
+  #placing: string | null = null;
+  /** Counts those: an older one of the same URL, cut short, ends without clearing `#placing` */
+  #placings = 0;
   /** Bumped when that landed after what's open changed again: the URL is written once more */
   #behind = $state(0);
   /** The URL has been written once */
@@ -372,7 +376,9 @@ export class Navigation {
         untrack(() => {
           // Ours; open already (Back between their sections is theirs, lib/back.svelte.ts); or
           // the app's own Back from Settings, landing on the link that opened them.
-          if (this.#here() === path) this.#shown = path;
+          // Or ours landing after they were closed again (Escape at once, on a slow device): not a
+          // link, which opened them once more. The URL follows (`#placing`'s end; 8mE8rkBD).
+          if (this.#here() === path || path === this.#placing) this.#shown = path;
           // (Not the URL of Settings just closed, read again before it follows: A2UeaoMz.)
           if (this.#here() === path || path === this.#shown || ui.settings || backPending()) return;
           this.#shown = path;
@@ -413,7 +419,8 @@ export class Navigation {
         // Ours landing, after what's open changed again: a task tapped and closed before its URL
         // was written (a busy phone). Not a link (that opened it again, A2UeaoMz): the URL follows.
         // (Or one a newer write took over: that one follows.)
-        if (path === this.#superseded) {
+        // Likewise Settings closed, and opened again before that URL landed (`#placing`).
+        if (path === this.#superseded || (path === this.#placing && this.#here() !== path)) {
           this.#shown = path;
           return;
         }
@@ -567,7 +574,14 @@ export class Navigation {
         if (settingsOpen || from.settings !== undefined) {
           this.#wroteUrl = true;
           this.#started = true;
-          void inPlace(resolve('/[...path]', { path: target.slice(1) }));
+          this.#placing = target;
+          const placing = ++this.#placings;
+          void inPlace(resolve('/[...path]', { path: target.slice(1) })).finally(() => {
+            if (this.#placings !== placing) return;
+            this.#placing = null;
+            // Landed after they were closed or opened again: written once more.
+            if (page.url.pathname === target && this.#here() !== target) this.#behind++;
+          });
           return;
         }
         const sameView =
