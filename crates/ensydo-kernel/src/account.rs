@@ -31,7 +31,7 @@ use crate::random::Random;
 use crate::repo::{Result, type_of};
 use crate::share_requests::{ShareRequest, expected_done, expected_invite};
 use crate::sharing::{
-    KeyStatus, ShareMessage, SharingError, UserInfo, check_key, open_space_key,
+    KeyStatus, ShareMessage, SharingError, UserInfo, check_key, open_space_key, peek_key,
     set_contact_profile, store_profile_key, store_space_key, trust_contact,
 };
 use crate::sync::engine::{EngineError, SyncEngine, parse_key_id};
@@ -168,6 +168,10 @@ pub enum AccountError {
     /// `KeyConflictError`: this device holds another key for the list (see `takeInvitation`).
     #[error("This device holds another key for this list")]
     KeyConflict,
+    /// The sender's key isn't the one this user knows for them, and not one they were shown with
+    /// the warning (`acceptGroupInvitation`).
+    #[error("Their key changed since last time")]
+    KeyChanged,
     /// `sharing.ts`' errors (`NoKemKeyError`, `BadShareError`).
     #[error(transparent)]
     Sharing(SharingError),
@@ -803,7 +807,8 @@ async fn pin_key<St: StorageAdapter, T: Transport, Sh: Shell>(
     if user.id == engine.personal_space() {
         return Ok(());
     }
-    if check_key(engine, user).await?.status == KeyStatus::New {
+    // Only looked at: a contact from before the identity reset waits for the key the server has.
+    if peek_key(engine, user).await?.status == KeyStatus::New {
         trust_contact(engine, user, false).await?;
     }
     Ok(())

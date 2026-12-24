@@ -22,24 +22,35 @@
   const requests = $derived(grouped.groups.requests);
   const nameOf = (r: GroupRequest) => app.nameOf(r.from.id, r.from.email) || r.from.email || '?';
 
-  /** Each request's security code, and whether the inviter's key changed since last seen */
+  /**
+   * The security code of who sent a request or an invitation, and whether their key changed since
+   * last seen; by the keys shown too, so another key under the same ID is looked at again.
+   */
   let codes = $state<Record<string, { code: string; changed: boolean }>>({});
+  const keyOf = ({ id, from }: GroupRequest | GroupInvitation) =>
+    [id, from.publicKey, from.kemPublicKey].join(' ');
+  async function check(r: GroupRequest | GroupInvitation) {
+    const code = await fingerprint(r.from);
+    const { status } = await peekKey(data.engine(), r.from);
+    codes = { ...codes, [keyOf(r)]: { code, changed: status === 'changed' } };
+  }
+  /** The code of a changed key the user is accepting, with the warning on screen. */
+  function trusted(r: GroupRequest | GroupInvitation) {
+    const shown = codes[keyOf(r)];
+    return shown?.changed ? shown.code : undefined;
+  }
   $effect(() => {
-    for (const r of requests) {
-      if (r.accepted || codes[r.id]) continue;
-      void (async () => {
-        const code = await fingerprint(r.from);
-        const { status } = await peekKey(data.engine(), r.from);
-        codes = { ...codes, [r.id]: { code, changed: status === 'changed' } };
-      })().catch(() => {});
-    }
+    for (const r of [...requests.filter((r) => !r.accepted), ...groupInvitations])
+      if (!codes[keyOf(r)]) void check(r).catch(() => {});
   });
 
   async function answerRequest(r: GroupRequest, yes: boolean) {
     answering = r.id;
     try {
-      await (yes ? grouped.acceptGroupRequest(r) : grouped.declineGroupRequest(r));
+      await (yes ? grouped.acceptGroupRequest(r, trusted(r)) : grouped.declineGroupRequest(r));
     } catch {
+      // Refused for a key that changed only since it was looked at: the warning shows now.
+      void check(r).catch(() => {});
       feedback.warn({ key: 'invite', message: m.settings_offline() });
     } finally {
       answering = null;
@@ -51,9 +62,11 @@
     answering = inv.id;
     try {
       if (yes) {
-        if (!(await grouped.acceptGroupInvitation(inv))) throw new Error('gone');
+        if (!(await grouped.acceptGroupInvitation(inv, trusted(inv)))) throw new Error('gone');
       } else await grouped.declineGroupInvitation(inv);
     } catch {
+      // As for a request.
+      void check(inv).catch(() => {});
       feedback.warn({ key: 'invite', message: m.invite_unreadable() });
     } finally {
       answering = null;
@@ -62,7 +75,7 @@
 </script>
 
 {#each requests as r (r.id)}
-  {@const shown = codes[r.id]}
+  {@const shown = codes[keyOf(r)]}
   <li class="bg-sidebar-accent/60 rounded-md p-2 text-xs" data-testid="group-request">
     {#if r.accepted}
       <p>{m.groups_request_joining({ name: nameOf(r) })}</p>
@@ -98,6 +111,7 @@
 {/each}
 
 {#each groupInvitations as inv (inv.id)}
+  {@const shown = codes[keyOf(inv)]}
   {@const params = {
     email: inv.from.email ?? '?',
     name: inv.name ?? m.groups_unnamed(),
@@ -110,6 +124,11 @@
     {#if inv.name === null}
       <p class="text-destructive mt-1">{m.invite_unreadable()}</p>
     {/if}
+    {#if shown?.changed}
+      <p class="text-destructive mt-1" role="alert">{m.invite_key_changed()}</p>
+      <p class="text-muted-foreground mt-1">{m.share_security_code()}</p>
+      <p class="font-mono" data-testid="group-invitation-code">{shown.code}</p>
+    {/if}
     <div class="mt-2 flex justify-end gap-1">
       <Button
         variant="ghost"
@@ -119,7 +138,8 @@
       >
       <Button
         size="xs"
-        disabled={answering === inv.id || inv.name === null}
+        variant={shown?.changed ? 'destructive' : 'default'}
+        disabled={answering === inv.id || inv.name === null || !shown}
         onclick={() => void answerGroup(inv, true)}>{m.invite_accept()}</Button
       >
     </div>

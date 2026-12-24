@@ -1,4 +1,6 @@
 import { expect, type Page } from '@playwright/test';
+import { deriveKemIdentity, generateKey } from '@ensydo/kernel';
+import type { GroupsResponse } from '@ensydo/kernel/protocol-groups';
 import {
   emailOf,
   account,
@@ -16,7 +18,7 @@ import {
 /**
  * Groups (gpdH6hma): a group, a list shared with everyone in
  * it, a new member who gets that list with the one Accept of the group invitation, and leaving the
- * group, which takes it away again.
+ * group, which takes it away again. An invitation from someone whose key changed warns first.
  */
 // @feature:groups.manage @feature:share.groups
 test('a group: share a list with it, a new member joins it all at once, leaving takes it away', async ({
@@ -95,6 +97,29 @@ test('a group: share a list with it, a new member joins it all at once, leaving 
   await bob.keyboard.press('Escape');
   await syncNow(bob);
   await expect(bob.getByTestId('list').filter({ hasText: 'Groceries' })).toHaveCount(0);
+
+  // Invited again, with another key than the one Bob knows for Ann: the invitation warns
+  // and shows the security code, and Accept still joins. (A new key: a worker's accounts share one.)
+  const { kemPublicKey } = await deriveKemIdentity(await generateKey());
+  await ctxB.route('**/api/groups', async (route) => {
+    if (route.request().method() !== 'GET') return route.fallback();
+    const response = await route.fetch();
+    const json = (await response.json()) as GroupsResponse;
+    for (const { from, shares } of json.invites)
+      for (const user of [from, ...shares.map((s) => s.from)]) user.kemPublicKey = kemPublicKey;
+    await route.fulfill({ response, json });
+  });
+  await groupsPage(ann);
+  await ann.getByTestId('group-row').filter({ hasText: 'Family' }).click();
+  await ann.getByTestId('group-invite-email').fill(emailOf(bobName));
+  await ann.getByTestId('group-invite-email').press('Enter');
+  await expect(ann.getByTestId('group-person').filter({ hasText: bobName })).toBeVisible();
+  await syncNow(bob);
+  await expect(invitation.getByRole('alert')).toContainText('Their key changed since last time');
+  await expect(invitation.getByTestId('group-invitation-code')).toHaveText(/\d/);
+  await invitation.getByRole('button', { name: 'Accept' }).click();
+  await expect(invitation).toHaveCount(0);
+  await expect(groceries).toBeVisible();
 
   await ctxA.close();
   await ctxB.close();

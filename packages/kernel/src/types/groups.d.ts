@@ -1,7 +1,7 @@
 import { MAX_GROUP_NAME } from '../data/groups';
 export { MAX_GROUP_NAME };
 import { type Sharer } from './nesting';
-import type { IncomingShare, PendingInviteResult, UserInfo } from './protocol';
+import type { PendingInviteResult, UserInfo } from './protocol';
 import type { GroupInfo, GroupInvite, GroupRequest, GroupsResponse } from './protocol-groups';
 import { type ShareRequestApi } from './share-requests';
 import type { List } from './view';
@@ -123,15 +123,17 @@ export declare function inviteToGroup(
 /**
  * Accepts a group invitation: takes the keys of every list it carries (as joining each would),
  * then joins the group and all of them at once. Lists whose invitation can't be used are left
- * out (the server makes the user a member of them anyway; without a key they stay unread).
+ * out (the server makes the user a member of them anyway; without a key they stay unread), as are
+ * lists sent by anyone but the inviter. Throws, with nothing taken or joined, when the inviter's
+ * key isn't the one this user knows (`peekKey`: 'changed'), unless `trusted` is the security code
+ * (`fingerprint`) of these keys: what the user was shown with the warning.
  */
 export declare function acceptGroupInvitation(
   s: Pick<Sharer, 'engine'>,
   api: GroupsApi,
-  invitation: Pick<GroupInvite, 'id'> & {
-    shares: IncomingShare[];
-  },
+  invitation: GroupInvite,
   verified: boolean,
+  trusted?: string,
 ): Promise<boolean>;
 /**
  * Shares a list (or an area, with the lists inside it) with everyone in a group: notes it, then
@@ -214,13 +216,14 @@ export declare function completePendingGroupInvites(
 /**
  * Accepts a request to join a group (servers without user discovery): as a share request, the
  * inviter's key noted and the group invitation that follows expected, so it joins without a
- * second question (`expectedGroupInvitation`).
+ * second question (`expectedGroupInvitation`). A changed key only with `trusted`, as there.
  */
 export declare function acceptGroupRequest(
   api: ShareRequestApi,
   s: Pick<Sharer, 'engine'>,
   request: GroupRequest,
   now?: number,
+  trusted?: string,
 ): Promise<boolean>;
 /**
  * Whether the user said yes to this group invitation already (a request they accepted): from that

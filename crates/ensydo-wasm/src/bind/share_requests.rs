@@ -7,13 +7,14 @@ use wasm_bindgen::prelude::*;
 use super::account::{alone_with, now_in, request_in, share_in, with_engine};
 use super::sync::SyncEngineJs;
 
-/// `acceptShareRequest(api, engine, request, now?)`
+/// `acceptShareRequest(api, engine, request, now?, trusted?)`
 #[wasm_bindgen(js_name = "share_requests__acceptShareRequest")]
 pub fn accept_share_request(
     api: JsValue,
     engine: &SyncEngineJs,
     request: &JsValue,
     now: &JsValue,
+    trusted: Option<String>,
 ) -> js_sys::Promise {
     let request = request_in(request);
     let now = now_in(now);
@@ -22,8 +23,15 @@ pub fn accept_share_request(
         let now = now.map_err(|err| api.keep(err))?;
         #[expect(clippy::cast_precision_loss, reason = "times in ms stay below 2^53")]
         let now = now as f64;
-        let done = share_requests::accept_share_request(api.as_ref(), &e, &request, now).await?;
-        Ok(done.into())
+        Ok(share_requests::accept_share_request(
+            api.as_ref(),
+            &e,
+            &request,
+            now,
+            trusted.as_deref(),
+        )
+        .await?
+        .into())
     })
 }
 

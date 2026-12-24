@@ -11,6 +11,7 @@ import type {
 } from '../src/types/protocol';
 import { createList } from '@ensydo/kernel';
 import { acceptShareRequest, declineShareRequest, expectedInvite } from '@ensydo/kernel';
+import { fingerprint, getContact, trustContact } from '@ensydo/kernel';
 import type { ShareRequestApi } from '../src/types/share-requests';
 import { checkKey, sealSpaceKey } from '@ensydo/kernel';
 import { SyncEngine } from '@ensydo/kernel';
@@ -173,6 +174,22 @@ describe('share requests', () => {
     const gone: ShareRequestApi = { answerShareRequest: async () => false };
     expect(await acceptShareRequest(gone, t.bob, t.request)).toBe(false);
     expect(await expectedInvite(t.bob, await t.invite(t.trip, t.annInfo))).toBe(false);
+  });
+
+  it('a changed key is taken only with the code the user was warned with', async () => {
+    const t = await setup();
+    await trustContact(t.bob, { ...t.annInfo, publicKey: t.catInfo.publicKey }, true);
+    const accept = (trusted?: string) =>
+      acceptShareRequest(t.requestApi, t.bob, t.request, undefined, trusted);
+    await expect(accept()).rejects.toThrow('key changed');
+    await expect(accept(await fingerprint(t.catInfo))).rejects.toThrow('key changed');
+    expect(t.answers).toEqual([]);
+    expect(await getContact(t.bob, ANN)).toMatchObject({
+      publicKey: t.catInfo.publicKey,
+      verified: true,
+    });
+    expect(await accept(await fingerprint(t.annInfo))).toBe(true);
+    expect(await checkKey(t.bob, t.annInfo)).toEqual({ status: 'known', verified: false });
   });
 
   it('declining notes nothing', async () => {

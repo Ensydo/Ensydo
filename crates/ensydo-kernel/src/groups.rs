@@ -15,9 +15,10 @@ use ensydo_types::protocol::SpaceRole;
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
-use crate::account::{AccountResult, IncomingShare, ShareKind, take_invitation};
+use crate::account::{AccountError, AccountResult, IncomingShare, ShareKind, take_invitation};
 use crate::ids::new_id;
 use crate::js::stringify;
+use crate::keys::fingerprint;
 use crate::members::vouch_for_self;
 use crate::nesting::{
     MembersResponse, NestedList, NestingState, ShareKeyRequest, ShareKind as KeyKind, Sharer,
@@ -30,7 +31,9 @@ use crate::repo::Result;
 use crate::share_requests::{
     ShareRequestApi, accept_share_request, expected_done, expected_invite,
 };
-use crate::sharing::{KeyStatus, SharingError, UserInfo, can_seal, check_key, trust_contact};
+use crate::sharing::{
+    KeyStatus, SharingError, UserInfo, can_seal, check_key, peek_key, trust_contact,
+};
 use crate::sync::engine::SyncEngine;
 use crate::sync::shell::{Shell, ShellRandom};
 use crate::sync::storage::StorageAdapter;
@@ -293,21 +296,32 @@ pub async fn rename_group<St: StorageAdapter, T: Transport, Sh: Shell>(
     api.rename(&group.id, &names).await
 }
 
-/// `acceptGroupInvitation(s, api, invitation, verified)`: takes the keys of every list the
-/// invitation carries (as joining each would), then joins the group and all of them at once.
-/// Lists whose invitation can't be used are left out. False: the invitation is gone.
+/// `acceptGroupInvitation(s, api, invitation, verified, trusted)`: takes the keys of every list
+/// the invitation carries (as joining each would), then joins the group and all of them at once.
+/// Lists whose invitation can't be used, or comes from anyone but the inviter with the keys the
+/// invitation names, are left out. An inviter whose key isn't the one known for them is taken
+/// only with `trusted`, the security code of the keys the user was warned about. False: the
+/// invitation is gone.
 ///
 /// # Errors
-/// The engine's and the API's.
+/// [`AccountError::KeyChanged`] (nothing is taken or joined), the engine's and the API's.
 pub async fn accept_group_invitation<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     api: &impl GroupsApi,
-    invitation_id: &str,
-    shares: &[IncomingShare],
+    invitation: &GroupInvite,
     verified: bool,
+    trusted: Option<&str>,
 ) -> AccountResult<bool> {
+    let from = &invitation.from;
+    if peek_key(engine, from).await?.status == KeyStatus::Changed && !agreed(from, trusted)? {
+        return Err(AccountError::KeyChanged);
+    }
     let mut taken = Vec::new();
-    for share in shares {
+    for share in &invitation.shares {
+        // The user said yes to the inviter: the server sends their invitations only.
+        if !same_keys(&share.from, from) {
+            continue;
+        }
         // A bad or replayed invitation, or a list this user is in already: nothing to take.
         if let Ok(message) = take_invitation(engine, share, verified).await {
             taken.push(message.space_id.clone());
@@ -315,8 +329,18 @@ pub async fn accept_group_invitation<St: StorageAdapter, T: Transport, Sh: Shell
     }
     // The lists' records must be here before the server counts us as a member.
     engine.sync().await?;
-    if !api.accept_invite(invitation_id).await? {
+    if !api.accept_invite(&invitation.id).await? {
         return Ok(false);
+    }
+    // Without a list to take, nothing has remembered the key the user said yes to. (Another one that
+    // only came with the sync above stays: nobody was asked about that.)
+    let take = match check_key(engine, from).await?.status {
+        KeyStatus::Known => false,
+        KeyStatus::New => true,
+        KeyStatus::Changed => agreed(from, trusted)?,
+    };
+    if take {
+        trust_contact(engine, from, verified).await?;
     }
     for id in &taken {
         vouch_for_self(engine, id).await?;
@@ -324,8 +348,19 @@ pub async fn accept_group_invitation<St: StorageAdapter, T: Transport, Sh: Shell
     Ok(true)
 }
 
-/// `acceptGroupRequest(api, s, request, now)`: accepts a request to join a group as a share
-/// request, so the group invitation that follows joins without a second question.
+/// Whether `trusted` is the security code of this person's keys.
+fn agreed(user: &UserInfo, trusted: Option<&str>) -> AccountResult<bool> {
+    let code = fingerprint(&user.public_key, user.kem_public_key.as_deref())?;
+    Ok(trusted == Some(code.as_str()))
+}
+
+/// Whether both are the same person with the same keys.
+fn same_keys(a: &UserInfo, b: &UserInfo) -> bool {
+    a.id == b.id && a.public_key == b.public_key && a.kem_public_key == b.kem_public_key
+}
+
+/// `acceptGroupRequest(api, s, request, now, trusted)`: accepts a request to join a group as a
+/// share request, so the group invitation that follows joins without a second question.
 ///
 /// # Errors
 /// The engine's and the API's.
@@ -334,14 +369,15 @@ pub async fn accept_group_request<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     request: &GroupRequest,
     now: f64,
+    trusted: Option<&str>,
 ) -> Result<bool> {
-    accept_share_request(api, engine, request, now).await
+    accept_share_request(api, engine, request, now, trusted).await
 }
 
 /// `expectedGroupInvitation(s, invitation, now)`: whether the user said yes to this group
 /// invitation already (a request they accepted): its name opens with that key (`name` is
-/// `Some`), every list invitation in it is from that person and key, and the request's note
-/// holds.
+/// `Some`), every list invitation in it is from that person and key, that key is the one known
+/// for them, and the request's note holds.
 ///
 /// # Errors
 /// The engine's.
@@ -358,8 +394,12 @@ pub async fn expected_group_invitation<St: StorageAdapter, T: Transport, Sh: She
     if invitation
         .shares
         .iter()
-        .any(|sh| sh.from.id != from.id || sh.from.public_key != from.public_key)
+        .any(|sh| !same_keys(&sh.from, from))
     {
+        return Ok(false);
+    }
+    // Their key changed since the yes: the invitation shows, with the warning.
+    if peek_key(engine, from).await?.status == KeyStatus::Changed {
         return Ok(false);
     }
     let share = IncomingShare {
@@ -383,8 +423,7 @@ pub async fn join_expected_group<St: StorageAdapter, T: Transport, Sh: Shell>(
     api: &impl GroupsApi,
     invitation: &GroupInvite,
 ) -> AccountResult<bool> {
-    let ok =
-        accept_group_invitation(engine, api, &invitation.id, &invitation.shares, false).await?;
+    let ok = accept_group_invitation(engine, api, invitation, false, None).await?;
     expected_done(engine, &invitation.group_id, &invitation.from.id).await?;
     Ok(ok)
 }

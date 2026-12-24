@@ -410,6 +410,7 @@ pub(super) fn account_error(thrown: &Thrown, err: AccountError) -> JsValue {
         AccountError::KeysConflict => error("KeysConflictError", &message),
         AccountError::ShareGone => error("ShareGoneError", &message),
         AccountError::KeyConflict => error("KeyConflictError", &message),
+        AccountError::KeyChanged => error("Error", &message),
         AccountError::Sharing(SharingError::NoKemKey) => {
             error_with("NoKemKeyError", &JsValue::UNDEFINED, &message)
         }

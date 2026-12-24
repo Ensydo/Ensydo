@@ -8,10 +8,10 @@
 use serde_json::{Value, json};
 
 use crate::account::{IncomingShare, ShareKind};
-use crate::keys::record_ids;
+use crate::keys::{fingerprint, record_ids};
 use crate::merge::{Obj, set_fields};
 use crate::repo::{Result, fail, fields_of, iso_string, parse_date, str_field, truthy, type_of};
-use crate::sharing::{KeyStatus, UserInfo, check_key, trust_contact};
+use crate::sharing::{KeyStatus, UserInfo, check_key, peek_key, trust_contact};
 use crate::sync::engine::{RecordRef, SyncEngine};
 use crate::sync::shell::Shell;
 use crate::sync::storage::StorageAdapter;
@@ -85,18 +85,26 @@ async fn expected_ref<St: StorageAdapter, T: Transport, Sh: Shell>(
     })
 }
 
-/// `acceptShareRequest(api, engine, request, now)`: notes the inviter's key (first seen, or the
-/// user's explicit trust in a changed one) and the list to join once their invitation comes,
-/// then tells the server. False when the request was gone (the note is used up then).
+/// `acceptShareRequest(api, engine, request, now, trusted)`: notes the inviter's key (first seen,
+/// or a changed one with `trusted`, the security code of the keys the user was warned about) and
+/// the list to join once their invitation comes, then tells the server. False when the request
+/// was gone (the note is used up then).
 ///
 /// # Errors
-/// The engine's and the API's.
+/// A changed key without its code (nothing is noted or answered), the engine's and the API's.
 pub async fn accept_share_request<St: StorageAdapter, T: Transport, Sh: Shell>(
     api: &impl ShareRequestApi,
     engine: &SyncEngine<St, T, Sh>,
     request: &ShareRequest,
     now: f64,
+    trusted: Option<&str>,
 ) -> Result<bool> {
+    let from = &request.from;
+    if peek_key(engine, from).await?.status == KeyStatus::Changed
+        && trusted != Some(fingerprint(&from.public_key, from.kem_public_key.as_deref())?.as_str())
+    {
+        return Err(fail("Their key changed since last time"));
+    }
     // A known key keeps its mark: security codes compared stay compared.
     if check_key(engine, &request.from).await?.status != KeyStatus::Known {
         trust_contact(engine, &request.from, false).await?;
