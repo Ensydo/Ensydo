@@ -116,6 +116,8 @@ android {
 tasks.withType(Test).configureEach {
     // Every test runs in one process, and Robolectric keeps each test's app: Gradle's 512 MB no longer hold them.
     maxHeapSize = '2g'
+    // A failure's message too, not only its class and line: a flaky test's log is all there is to go by.
+    testLogging { exceptionFormat = 'full' }
     if (findProperty('rustLib')) systemProperty 'jna.library.path', findProperty('rustLib')
 }
 
