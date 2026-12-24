@@ -32,6 +32,14 @@ public struct ListLook: Hashable, Sendable, Codable {
     look["filter"] = filter.json
     return look.isEmpty ? nil : .object(look)
   }
+
+  /// A list's. As rows: there are no boards here yet, and the core leaves an area's lists out of
+  /// one laid out as a board.
+  var listed: JSON {
+    var look: [String: JSON] = if case .object(let look) = json { look } else { [:] }
+    look["layout"] = "list"
+    return .object(look)
+  }
 }
 
 /// A page of tasks that View options and a filter change.

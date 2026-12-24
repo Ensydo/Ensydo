@@ -371,6 +371,59 @@ nonisolated final class TourTests: XCTestCase {
     look(1.5)
   }
 
+  // @feature:reminders.page
+  // @feature:reminders.missed
+  // @feature:reminders.swipe
+  @MainActor func testRemindersPage() {
+    let app = launch("-demo", "YES")
+    see(app.buttons["add"].firstMatch, "Today")
+    app.buttons["add"].firstMatch.tap()
+    let field = app.field("new task")
+    // One that's missed at once, and two to come.
+    for task in ["Water the fern today 00:00", "Book the ferry tomorrow 09:00", "Bins out tomorrow 18:00 every week"] {
+      see(field, "quick add")
+      field.enter(task)
+      app.buttons["add it"].tap()
+      look(0.8)
+    }
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
+    XCTAssert(field.waitForNonExistence(timeout: 15), "quick add still open")
+
+    app.tabBars.buttons["Browse"].tap()
+    see(app.buttons["reminders"], "the bell in Browse")
+    look(0.8)
+    app.buttons["reminders"].tap()
+    let fern = app.buttons["missed Water the fern"]
+    see(fern, "the missed one")
+    see(app.buttons["coming Book the ferry"], "tomorrow's")
+    look(1.5)
+
+    // Only what repeats, then everything again.
+    app.buttons["kind repeat"].tap()
+    XCTAssert(
+      app.buttons["coming Book the ferry"].waitForNonExistence(timeout: 15), "it doesn't repeat")
+    look(1)
+    app.buttons["kind repeat"].tap()
+    see(fern, "every kind")
+
+    // Swiped: seen, so its dot goes and with it All seen, which was for it alone.
+    fern.swipeLeft()
+    see(app.buttons["Seen"], "the swipe's buttons")
+    look(0.8)
+    app.buttons["Seen"].tap()
+    XCTAssert(app.buttons["all seen"].waitForNonExistence(timeout: 15), "it's still new")
+    look(1)
+    fern.tap()
+    see(app.buttons["card check"], "its card")
+    look(1)
+    app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)).tap()
+    let box = app.buttons["deal Water the fern"]
+    see(box, "the page again")
+    box.tap()
+    XCTAssert(fern.waitForNonExistence(timeout: 15), "it's done and still here")
+    look(1.2)
+  }
+
   // @feature:tasks.duration
   // @feature:reminders.set
   @MainActor func testLengthAndOwnReminder() {

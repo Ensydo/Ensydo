@@ -35,6 +35,8 @@ public enum ScreenKey: Hashable, Sendable {
   case gathered(Gathering, ListLook = .init())
   case browse
   case alarms
+  /// Of these kinds; none: all.
+  case reminders(Set<RemindersPage.Kind> = [])
   case settings
   case task(String)
   /// How this device shows it is part of which screen it is.
@@ -70,11 +72,18 @@ public enum ScreenKey: Hashable, Sendable {
         ?? ["screen": "view", "view": what.json]
     case .browse: ["screen": "browse"]
     case .alarms: ["screen": "alarms"]
+    case .reminders(let kinds):
+      kinds.isEmpty
+        ? ["screen": "reminders"]
+        : [
+          "screen": "reminders",
+          "kinds": .array(
+            RemindersPage.Kind.allCases.filter(kinds.contains).map { .string($0.rawValue) }),
+        ]
     case .settings: ["screen": "settings"]
     case .task(let id): ["screen": "task", "id": .string(id)]
     case .list(let id, let look):
-      look.json.map { ["screen": "list", "id": .string(id), "look": $0] }
-        ?? ["screen": "list", "id": .string(id)]
+      ["screen": "list", "id": .string(id), "look": look.listed]
     case .archive: ["screen": "archive"]
     case .trash: ["screen": "trash"]
     case .completed(let wontdo, let folded, let limit):
