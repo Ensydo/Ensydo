@@ -163,7 +163,10 @@ for (const id of [...PATHS, ...SHEETS, ...MENUS]) {
       const gesture = await stage.gesture(action);
       const name = `${String(i + 1).padStart(2, '0')}-${action}`;
       if (!gesture) {
-        skipped.push(name);
+        const card = await boxOf(page, root);
+        skipped.push(
+          `${name} (${card ? 'open' : 'nothing open'}, at ${new URL(page.url()).pathname})`,
+        );
         continue;
       }
       const before = await boxOf(page, root);
