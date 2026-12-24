@@ -183,6 +183,7 @@ pub(super) async fn finish(
     let Some(user_id) = me.get("id").and_then(Value::as_str).map(str::to_owned) else {
         return Err(Failure::code("bad_answer"));
     };
+    super::refuse_bound(ctx, &user_id).await?;
     let must = stored.is_some();
     let moved = match stored {
         Some(stored) => move_to_password(ctx, waiting, master_key, &stored).await,

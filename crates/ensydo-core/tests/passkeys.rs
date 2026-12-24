@@ -107,11 +107,21 @@ fn core(master_key: Option<[u8; 32]>) -> Core {
 fn run(
     core: &mut Core,
     event: Value,
+    server: impl FnMut(&str, &str, &Value) -> (u16, Value),
+    shell: impl FnMut(&PasskeyOp) -> Answer,
+) -> Run {
+    run_on(&mut BTreeMap::new(), core, event, server, shell)
+}
+
+/// [`run`] on a device that keeps `meta` already.
+fn run_on(
+    meta: &mut BTreeMap<String, String>,
+    core: &mut Core,
+    event: Value,
     mut server: impl FnMut(&str, &str, &Value) -> (u16, Value),
     mut shell: impl FnMut(&PasskeyOp) -> Answer,
 ) -> Run {
     let mut out = Run::default();
-    let mut meta = BTreeMap::new();
     let mut open: Vec<Request> = core.update(serde_json::from_value(event).unwrap());
     while !open.is_empty() {
         let mut next = Vec::new();
@@ -434,6 +444,49 @@ fn a_passkey_that_cannot_unlock_ends_its_session() {
         assert_eq!(
             held_code(&mut core),
             Outcome::Failed(Failure::code("locked"))
+        );
+    }
+}
+
+/// A store still bound to another user: a sign-in there ends its session and binds nothing; the
+/// same user signs in again.
+// @feature:account.login-passkey
+#[test]
+fn a_store_bound_to_another_user_takes_no_sign_in() {
+    let mut meta = BTreeMap::new();
+    let bind = |meta: &mut BTreeMap<String, String>, user: &str| {
+        run_on(
+            meta,
+            &mut core(None),
+            json!({"feature":"account","event":"startLocal","now":1,"userId":user}),
+            |_, _, _| panic!("no server"),
+            |_| panic!("no ceremony"),
+        );
+    };
+    let sign_in = |meta: &mut BTreeMap<String, String>| {
+        run_on(
+            meta,
+            &mut core(None),
+            sign_in_event(),
+            sign_in_server(Some(slot(&MK, &PRF))),
+            |_| credential(Some(&PRF), true),
+        )
+    };
+    bind(&mut meta, "local-profile");
+    let before = meta.clone();
+    let r = sign_in(&mut meta);
+    assert_eq!(r.outcome(), &Outcome::Failed(Failure::code("bound")));
+    assert!(r.called("/auth/logout") && !r.called("/session/key"));
+    assert_eq!(meta, before);
+
+    meta.clear();
+    bind(&mut meta, "u1");
+    for _ in 0..2 {
+        let r = sign_in(&mut meta);
+        assert!(
+            matches!(r.outcome(), Outcome::PasskeySignedIn { .. }),
+            "{:?}",
+            r.done
         );
     }
 }

@@ -58,7 +58,7 @@ use serde_json::Value;
 use zeroize::Zeroizing;
 
 use super::api::Failure;
-use super::{Ctx, Outcome, Sensitive, clear, keep_master_key, open_engine};
+use super::{Ctx, Outcome, Sensitive, keep_master_key, open_engine};
 
 /// The bundle's format.
 const VERSION: u64 = 1;
@@ -356,7 +356,8 @@ pub(super) async fn pack(ctx: &mut Ctx) -> Result<Outcome, Failure> {
 /// all of its data: the profile's key opens it, and every record here is as it was packed. The
 /// engine stops first, so nothing writes between that check and the clear: a call still running
 /// on it fails this (`busy`, the shell tries again), and so does a change since the pack
-/// (`changed`); either way the engine is back and nothing changed.
+/// (`changed`), or a store that can't be cleared (`not_cleared`); each time the engine is back and
+/// nothing changed.
 pub(super) async fn leave(ctx: &mut Ctx, text: &Sensitive) -> Result<Outcome, Failure> {
     let bundle = Bundle::read(text)?;
     let engine = open_engine(ctx)
@@ -391,9 +392,14 @@ pub(super) async fn leave(ctx: &mut Ctx, text: &Sensitive) -> Result<Outcome, Fa
         back(ctx, stopped);
         return Err(Failure::code("changed"));
     }
-    drop(stopped);
-    drop(engine);
-    clear(ctx).await;
+    // One transaction: a store that can't be cleared holds the whole profile still, so it goes
+    // on as it was (its engine and key too).
+    if ctx.meta.0.clear().await.is_err() {
+        back(ctx, stopped);
+        return Err(Failure::code("not_cleared"));
+    }
+    *ctx.master_key.borrow_mut() = None;
+    *ctx.pending.borrow_mut() = None;
     Ok(Outcome::SignedOut)
 }
 

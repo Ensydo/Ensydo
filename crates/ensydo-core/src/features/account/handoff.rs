@@ -165,6 +165,7 @@ async fn signed_in(
             .ok_or_else(|| Failure::code("bad_answer"))
     };
     let (user_id, email) = (field("id")?, field("email")?);
+    super::refuse_bound(ctx, &user_id).await?;
     let master_key = match link {
         Some(id) => handed_key(ctx, id, &asked.key).await?,
         None => None,

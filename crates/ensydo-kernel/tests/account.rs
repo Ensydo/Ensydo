@@ -14,6 +14,7 @@ use ensydo_kernel::account::{
 use ensydo_kernel::encoding::{from_base64, to_base64};
 use ensydo_kernel::random::Random;
 use ensydo_kernel::repo::Result;
+use ensydo_kernel::sync::engine::EngineError;
 use ensydo_types::keys::{KdfParams, KeyBlob, KeysResponse};
 use serde_json::Value;
 
@@ -201,4 +202,40 @@ fn unlocks_with_the_session_and_drops_the_binding_when_it_ends() {
     assert_eq!(meta.0.borrow()["sessionKeyCopy"], "");
     block_on(unbind_device(&meta)).unwrap();
     assert!(!block_on(is_bound(&meta)).unwrap());
+}
+
+/// A device's meta that fails on its `n`th write.
+struct Cut(MemoryMeta, core::cell::Cell<u32>);
+
+impl Meta for Cut {
+    async fn get_meta(&self, key: &str) -> Result<Option<String>> {
+        self.0.get_meta(key).await
+    }
+    async fn set_meta(&self, key: &str, value: &str) -> Result<()> {
+        self.1.set(self.1.get() - 1);
+        if self.1.get() == 0 {
+            return Err(EngineError::Locked);
+        }
+        self.0.set_meta(key, value).await
+    }
+}
+
+/// Cut short at any write, a binding again never leaves a copy beside a key it doesn't open.
+#[test]
+fn a_binding_cut_short_leaves_no_copy_of_another_key() {
+    let (mut rng, api) = (Counter(0), FakeApi::default());
+    for n in 1..=3 {
+        let meta = MemoryMeta::default();
+        block_on(bind_device(&mut rng, &meta, &api, "u1", &[7; 32])).unwrap();
+        let cut = Cut(meta, core::cell::Cell::new(n));
+        assert!(block_on(bind_device(&mut rng, &cut, &api, "u1", &[7; 32])).is_err());
+        let kept = cut.0.0.borrow().clone();
+        assert!(
+            kept["sessionKeyCopy"].is_empty()
+                || block_on(unlock_on_device(&mut rng, &cut.0, "u1"))
+                    .unwrap()
+                    .is_some(),
+            "write {n}"
+        );
+    }
 }

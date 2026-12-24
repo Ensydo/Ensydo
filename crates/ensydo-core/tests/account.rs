@@ -634,3 +634,57 @@ fn the_safety_code_is_the_webs_for_the_master_key() {
     let results = done(&core.update(event));
     assert_eq!(results[0].1, Outcome::Failed(Failure::code("locked")));
 }
+
+/// A password sign-in (a new account's first) on a store still bound to a local profile: refused
+/// before the account's keys are made or saved, its session ended, the binding as it was.
+#[test]
+fn a_store_bound_to_another_user_takes_no_password_sign_in() {
+    let mut meta = BTreeMap::new();
+    on_device(&mut meta, 1, start_local("local-profile"));
+    let before = meta.clone();
+    let mut core = Core::with_secrets(Secrets {
+        seed: Zeroizing::new([2; 32]),
+        master_key: None,
+    });
+    let mut open = core.update(serde_json::from_str(&sign_in()).unwrap());
+    let (mut results, mut calls) = (Vec::new(), Vec::new());
+    while !open.is_empty() {
+        results.extend(done(&open));
+        let mut next = Vec::new();
+        for request in open {
+            let Some(id) = request.id else { continue };
+            let answer = match &request.effect {
+                Effect::Compute(op) => ensydo_core::compute(op.clone()),
+                Effect::Storage(StorageOp::GetMeta { key }) => Answer::Meta {
+                    value: meta.get(key).cloned(),
+                },
+                Effect::Storage(StorageOp::SetMeta { key, value }) => {
+                    meta.insert(key.clone(), value.clone());
+                    Answer::Done
+                }
+                Effect::Server(ServerOp::Fetch { method, path, .. }) => {
+                    calls.push(format!("{} {path}", method.as_str()));
+                    let (status, body) = match path.as_str() {
+                        "/auth/password/params" => {
+                            (200, serde_json::to_value(PARAMS_BEFORE).unwrap())
+                        }
+                        "/auth/password/login" => (200, json!({"token": "tok"})),
+                        "/me" => (200, json!({"id": "u1", "email": "a@b"})),
+                        _ => (200, json!({})),
+                    };
+                    Answer::Response {
+                        status,
+                        body: serde_json::to_vec(&body).unwrap(),
+                    }
+                }
+                other => panic!("not asked here: {other:?}"),
+            };
+            next.extend(core.resolve(id, answer).unwrap());
+        }
+        open = next;
+    }
+    assert_eq!(results.len(), 1, "{results:?}");
+    assert_eq!(results[0].1, Outcome::Failed(Failure::code("bound")));
+    assert_eq!(calls[2..], ["GET /me", "POST /auth/logout"], "{calls:?}");
+    assert_eq!(meta, before);
+}

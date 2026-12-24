@@ -346,6 +346,7 @@ async fn open_session(ctx: &mut Ctx, login: &Login) -> Result<(String, String), 
             .ok_or_else(|| Failure::code("bad_answer"))
     };
     let (user_id, email) = (field("id")?, field("email")?);
+    super::refuse_bound(ctx, &user_id).await?;
     let (master_key, resealed) = open_slot(
         &mut ctx.rng,
         &login.passkey,
