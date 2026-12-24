@@ -18,6 +18,10 @@ public enum ScreenKey: Hashable, Sendable {
   case selection([String])
   /// What's typed; the tasks opened last here come first while nothing is.
   case search(String, opened: [String] = [])
+  case archive
+  case trash
+  /// What was done, or what won't be; the days folded, sorted; the most rows, nil for the core's.
+  case completed(wontdo: Bool = false, folded: [String] = [], limit: Int? = nil)
   case routines
   case routine(String)
   /// A day of a routine's, for the sheets that ask about it.
@@ -40,6 +44,15 @@ public enum ScreenKey: Hashable, Sendable {
     case .list(let id, let look):
       look.json.map { ["screen": "list", "id": .string(id), "look": $0] }
         ?? ["screen": "list", "id": .string(id)]
+    case .archive: ["screen": "archive"]
+    case .trash: ["screen": "trash"]
+    case .completed(let wontdo, let folded, let limit):
+      // Nothing for what's not so, as the core writes the key.
+      .object(
+        ["screen": .string("completed")]
+          .merging(wontdo ? ["wontdo": .bool(true)] : [:]) { $1 }
+          .merging(folded.isEmpty ? [:] : ["folded": .array(folded.map(JSON.string))]) { $1 }
+          .merging(limit.map { ["limit": .int(Int64($0))] } ?? [:]) { $1 })
     case .routines: ["screen": "routines"]
     case .routine(let id): ["screen": "routine", "id": .string(id)]
     case .routineDay(let id, let date):
