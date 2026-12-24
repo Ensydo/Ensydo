@@ -305,6 +305,28 @@ class DeviceKeysTest {
         until("a profile") { keys.session()?.local == true }
     }
 
+    /**
+     * On the start screen with a kept move that can't be read, its profile still kept here: the
+     * typed Delete takes the move, never the profile's attachments, whose only copies these are.
+     */
+    // @feature:sync.start
+    @Test
+    fun deletingAnUnreadableMoveKeepsTheProfilesAttachments() {
+        val keys = DeviceKeys(app)
+        keys.localProfile()
+        keys.localMoveFile.writeText("not sealed")
+        val file = File(Transfers.localOf(app).apply { mkdirs() }, "a.local").apply { writeText("sealed") }
+        val vm = vmHere()
+        until("stopped at the start") { vm.states.value.phase == Phase.SignedOut && vm.states.value.keptMove != null }
+        assertTrue(vm.states.value.keptMove!!.broken)
+        assertTrue(vm.states.value.keptMove!!.open)
+        assertTrue(vm.states.value.keptLocal)
+        vm.deleteKeptMove()
+        until("deleted") { vm.states.value.keptMove == null }
+        assertFalse(keys.localMoveFile.exists())
+        assertEquals("sealed", file.readText())
+    }
+
     /** A view model of its own, cleared when [store] is (as the activity's goes). */
     private fun vmIn(store: ViewModelStore) =
         ViewModelProvider.create(store, viewModelFactory { initializer { AppViewModel(app) } })[AppViewModel::class]
