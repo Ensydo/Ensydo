@@ -83,7 +83,8 @@ data class KeptDraft(
                 title = o.optString("text"),
                 ignored = List(ignored.length()) { ignored.getString(it) },
                 body = o.optString("notes"),
-                checklistMode = o.optBoolean("listMode"),
+                // (Kept with its checklist off by a version that only hid the lines: they show again.)
+                checklistMode = o.optBoolean("listMode") || lines.length() > 0,
                 lines = List(lines.length()) { i -> lines.getJSONObject(i).let { DraftLine("k$i", it.getString("text"), it.optBoolean("ticked")) } },
                 picks = o.optJSONObject("picks")?.toString() ?: "{}",
                 list = if (o.isNull("for")) null else o.optString("for"),
