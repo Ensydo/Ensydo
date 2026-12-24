@@ -226,6 +226,65 @@ nonisolated final class TourTests: XCTestCase {
     look(1)
   }
 
+  // @feature:history.completed
+  // @feature:history.archive
+  // @feature:history.trash
+  @MainActor func testHistory() {
+    let app = launch("-demo", "YES", "-list", "Groceries")
+    func past(_ name: String) -> XCUIElement {
+      app.descendants(matching: .any)["past \(name)"].firstMatch
+    }
+    /// From the end of Browse.
+    func go(_ place: String) {
+      let row = app.buttons["place \(place)"]
+      for _ in 0..<6 where !row.isHittable { app.swipeUp() }
+      row.tap()
+    }
+    func back() { app.navigationBars.buttons.element(boundBy: 0).tap() }
+
+    // One done, one deleted, and then the list put away.
+    see(app.buttons["check Basil"], "the list")
+    app.buttons["check Basil"].tap()
+    XCTAssert(app.buttons["check Basil"].waitForNonExistence(timeout: 15), "still open")
+    let milk = app.descendants(matching: .any)["open Oat milk"].firstMatch
+    milk.swipeLeft()
+    app.buttons["Delete"].tap()
+    XCTAssert(milk.waitForNonExistence(timeout: 15), "still there")
+    app.buttons["list menu"].tap()
+    app.buttons["Archive"].tap()
+    see(app.buttons["new list"], "Browse")
+
+    go("completed")
+    see(app.descendants(matching: .any)["open Basil"].firstMatch, "what was done")
+    look(1)
+    app.descendants(matching: .any)["day 0"].firstMatch.tap()
+    XCTAssert(
+      app.descendants(matching: .any)["open Basil"].firstMatch.waitForNonExistence(timeout: 15),
+      "the day doesn't fold")
+    look(0.8)
+    back()
+
+    go("archive")
+    see(past("Groceries"), "the archived list")
+    look(1)
+    app.buttons["restore Groceries"].tap()
+    XCTAssert(past("Groceries").waitForNonExistence(timeout: 15), "still archived")
+    look(0.8)
+    back()
+
+    go("trash")
+    see(past("Oat milk"), "the deleted task")
+    look(1)
+    app.buttons["purge Oat milk"].tap()
+    XCTAssert(past("Oat milk").waitForNonExistence(timeout: 15), "still shown")
+    look(0.8)
+    app.buttons["undo"].tap()
+    see(past("Oat milk"), "Undo")
+    app.buttons["restore Oat milk"].tap()
+    XCTAssert(past("Oat milk").waitForNonExistence(timeout: 15), "still in the trash")
+    look(1)
+  }
+
   // @feature:tasks.selection
   @MainActor func testSelecting() {
     let app = launch("-demo", "YES", "-list", "Groceries")
@@ -258,7 +317,7 @@ nonisolated final class TourTests: XCTestCase {
 
     // Done, both at once, and back again.
     app.buttons["selection done"].tap()
-    XCTAssert(app.buttons["check Basil"].waitForNonExistence(timeout: 15), "still open")
+    XCTAssert(row("Basil").waitForNonExistence(timeout: 15), "still open")
     XCTAssertFalse(count.exists, "still selecting")
     look(1)
     app.buttons["undo"].tap()

@@ -57,7 +57,7 @@ enum MainTab: Hashable {
 
 /// What Browse opens.
 enum Place: Hashable {
-  case list(Browse.Place), routines
+  case list(Browse.Place), routines, completed, archive, trash
 }
 
 private struct Tabs: View {
@@ -101,6 +101,9 @@ private struct Tabs: View {
               switch place {
               case .list(let list): ListPage(place: list, hub: session.hub)
               case .routines: RoutinesView(hub: session.hub)
+              case .completed: CompletedView(hub: session.hub)
+              case .archive: BinView(.archive, hub: session.hub) { path.append(.list($0)) }
+              case .trash: BinView(.trash, hub: session.hub) { _ in }
               }
             }
         }
@@ -138,9 +141,12 @@ private struct Tabs: View {
       path = [.list(place)]
     }
     .onAppear {
-      guard Launch.tab == "routines" else { return }
+      let places: [String: Place] = [
+        "routines": .routines, "completed": .completed, "archive": .archive, "trash": .trash,
+      ]
+      guard let place = Launch.tab.flatMap({ places[$0] }) else { return }
       tab = .browse
-      path = [.routines]
+      path = [place]
     }
   }
 

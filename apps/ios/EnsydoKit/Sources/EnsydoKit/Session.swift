@@ -47,9 +47,38 @@ public struct Undoable: Hashable, Sendable {
   public let into: String?
   /// A routine's, which is taken back by what it was.
   public let routine: RoutineUndo?
+  /// What the trash deletes for good once this has gone without an Undo.
+  let purge: Purge?
+
+  enum Purge: Hashable, Sendable {
+    case task(String)
+    case list(String)
+
+    var id: String {
+      switch self {
+      case .task(let id), .list(let id): id
+      }
+    }
+  }
+
+  init(purge: Purge) {
+    self.purge = purge
+    switch purge {
+    case .task: kind = "taskPurged"
+    case .list: kind = "listPurged"
+    }
+    undo = 0
+    call = "history"
+    count = 1
+    (movedOn, inbox, archived) = (false, false, false)
+    (list, name, next, into, routine) = (nil, nil, nil, nil, nil)
+    left = []
+    level = 0
+  }
 
   init(routine: RoutineUndo, kind: String, name: String? = nil, archived: Bool = false) {
     self.routine = routine
+    purge = nil
     self.kind = kind
     self.name = name
     self.archived = archived
@@ -92,6 +121,7 @@ public struct Undoable: Hashable, Sendable {
     left = toast["left"]?.array?.compactMap(\.string) ?? []
     into = toast["into"]?.string
     routine = nil
+    purge = nil
   }
 }
 
@@ -253,7 +283,13 @@ public final class Session {
 
   public private(set) var phase: Phase = .opening
   /// The last thing done that can be undone.
-  public private(set) var undoable: Undoable?
+  public private(set) var undoable: Undoable? {
+    didSet {
+      if let purge = oldValue?.purge, purge != undoable?.purge { commit(purge) }
+    }
+  }
+  /// What the trash doesn't show: about to be deleted for good.
+  public private(set) var purging: Set<String> = []
   /// What a tap on a routine asks before it's written: a sheet over any page.
   public var routineAsk: RoutineAsk?
   /// A write that failed, for the user to read.
@@ -824,6 +860,9 @@ public final class Session {
     browsing?.cancel()
     setting?.cancel()
     alarming?.cancel()
+    // One on its way out for good stays: its Undo can't be pressed any more.
+    purging = []
+    if undoable?.purge != nil { undoable = nil }
     hub.attach(nil)
     driver?.close()
     driver = nil
@@ -996,7 +1035,9 @@ public final class Session {
   }
 
   public func undo(_ done: Undoable) {
+    if let purge = done.purge { purging.remove(purge.id) }
     if undoable == done { undoable = nil }
+    if done.purge != nil { return }
     if let routine = done.routine {
       driver?.send(routine.event(now: now))
       return
@@ -1007,6 +1048,39 @@ public final class Session {
   }
 
   public func forget(_ done: Undoable) { if undoable == done { undoable = nil } }
+
+  // MARK: The trash
+
+  public func restore(task id: String) { batch("restore", [id]) }
+  public func restore(list id: String) { send("lists", "restore", ["id": .string(id)]) }
+
+  /// For good, once there's no Undo to it any more: until then it only isn't shown.
+  public func purge(task id: String) { purge(.task(id)) }
+  public func purge(list id: String) { purge(.list(id)) }
+
+  private func purge(_ what: Undoable.Purge) {
+    purging.insert(what.id)
+    undoable = Undoable(purge: what)
+  }
+
+  /// Its Undo went; one taken back isn't in `purging` any more.
+  private func commit(_ what: Undoable.Purge) {
+    guard purging.contains(what.id) else { return }
+    let event: JSON =
+      switch what {
+      case .task(let id):
+        ["feature": "history", "event": "purgeItems", "now": now, "ids": [.string(id)]]
+      case .list(let id): ["feature": "history", "event": "purgeList", "now": now, "id": .string(id)]
+      }
+    Task {
+      let end = await run(
+        event, call: "batch",
+        fits: { $0["ids"]?.array?.contains(.string(what.id)) == true })
+      // The trash is read again a moment after the write.
+      if case .done(_, nil) = end { try? await Task.sleep(for: .seconds(1)) }
+      purging.remove(what.id)
+    }
+  }
 
   /// Adds what's typed; dates, tags, a priority and a list in it are read by the core.
   @discardableResult
