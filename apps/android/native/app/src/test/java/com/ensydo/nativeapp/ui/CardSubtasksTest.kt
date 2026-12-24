@@ -97,7 +97,8 @@ class CardSubtasksTest {
     @Test
     fun aBoxTicksItAndATitleOpensIt() {
         show()
-        compose.waitForIdle()
+        // What's under the notes takes taps only once they're drawn.
+        compose.awaitNotes()
         compose.onNodeWithTag("subtask-check-s1").performClick()
         compose.onNodeWithTag("subtask-check-s2").performClick()
         compose.onNodeWithTag("subtask-s1").performClick()
