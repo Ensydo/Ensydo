@@ -706,9 +706,10 @@ pub(crate) fn changed_ids(requests: &[Request]) -> (Vec<String>, bool) {
             Effect::Files(op) => ids.extend(op.wrote()),
             // A backup restored: many records, lists among them, written by the engine itself
             // (a first restore's go in behind screens that are open already): every record's
-            // version is compared, as after an import.
+            // version is compared, as after an import. Also after a restore that failed, which
+            // may have written some before it stopped.
             Effect::Account(account::AccountOp::Done {
-                result: account::Outcome::Restored { .. },
+                call: account::Call::RestoreBackup,
                 ..
             }) => synced = true,
             // The user's profile: its record is its space's id (a sync that only shared it, or

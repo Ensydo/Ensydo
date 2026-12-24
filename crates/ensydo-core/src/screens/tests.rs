@@ -73,7 +73,17 @@ fn a_restored_backup_has_the_screens_compare_every_record() {
         items: Default::default(),
     };
     assert!(changed_ids(&[done(restored)]).1);
-    assert!(!changed_ids(&[done(Outcome::BackupOpened)]).1);
+    // One that stopped partway may have written some.
+    let failed = Outcome::Failed(crate::features::account::api::Failure::code("locked"));
+    assert!(changed_ids(&[done(failed)]).1);
+    let opened = Request {
+        id: None,
+        effect: Effect::Account(AccountOp::Done {
+            call: crate::features::account::Call::OpenBackup,
+            result: Outcome::BackupOpened,
+        }),
+    };
+    assert!(!changed_ids(&[opened]).1);
 }
 
 /// The records with a part in reminders and the settings record are kept as sets as records
