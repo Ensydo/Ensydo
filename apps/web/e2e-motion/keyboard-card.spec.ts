@@ -180,6 +180,43 @@ const why = (page: Page) =>
   });
 
 /**
+ * Enter in the new task's title: adds it, and the card goes. Now and then it stays on the emulator
+ * (Et2q7WQj): then the message says which keys the page got, as what, and where the focus was.
+ */
+async function enterAdds(page: Page) {
+  await page.evaluate(() => {
+    const w = window as unknown as { kbKeys_: string[] };
+    w.kbKeys_ = [];
+    const note = (e: Event) => {
+      const k = e as KeyboardEvent;
+      const t = e.target as HTMLElement;
+      w.kbKeys_.push(
+        `${e.type} ${k.key} ${k.keyCode} composing=${k.isComposing} on ${t.tagName} ${t.getAttribute('aria-label') ?? ''}`,
+      );
+    };
+    addEventListener('keydown', note, { capture: true });
+    for (const type of ['compositionstart', 'compositionend', 'focusout'])
+      addEventListener(type, note, { capture: true });
+  });
+  const before = await why(page);
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('new-task-card'))
+    .toHaveCount(0)
+    .catch(async (e: Error) => {
+      const keys = await page.evaluate(() => (window as unknown as { kbKeys_: string[] }).kbKeys_);
+      const card = await page.getByTestId('new-task-card').evaluateAll((cards) =>
+        cards.map((c) => {
+          const title = c.querySelector<HTMLTextAreaElement>('[data-detail-title]');
+          return `${c.getAttributeNames().join(' ')}; title ${JSON.stringify(title?.value ?? title?.textContent)}`;
+        }),
+      );
+      throw new Error(
+        `the card stayed after Enter: before ${before}, now ${await why(page)}, the page got ${JSON.stringify(keys)}, the card ${JSON.stringify(card)}\n${e.message}`,
+      );
+    });
+}
+
+/**
  * + tapped by a finger, then the scenario's next title written, as the stage's `new` does. The
  * browser makes the whole tap itself (a 50 ms press, CDP's synthesizeTapGesture; a WebView's
  * context has no `hasTouch` for Playwright's touchscreen): sent as a touchStart and a touchEnd,
@@ -302,8 +339,7 @@ test('phone, real keyboard: the floating new task sits right above it', async ()
     expect(first.bottom!).toBeGreaterThan(up - 32);
 
     // Added; the keyboard goes.
-    await page.keyboard.press('Enter');
-    await expect(page.getByTestId('new-task-card')).toHaveCount(0);
+    await enterAdds(page);
     await keyboardDown(page, full);
     // (The added task's card landing in its row played out first, as after a dropped show: + tapped
     // while it still played opened no card.)
