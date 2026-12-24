@@ -1,9 +1,51 @@
 import EnsydoKit
 import SwiftUI
 
-/// A page of Settings, by the web's names for them (`/settings/<id>`).
-enum SettingsPage: String, Hashable {
-  case all, appearance, notifications, general, tags
+/// A page of Settings, by the web's names for them (`/settings/<id>`). The core lists more: those
+/// this app has no page for yet are left out.
+enum SettingsPage: String, Hashable, CaseIterable {
+  case all, profile, appearance, notifications, general, calendars, tags, help, about
+
+  var name: String {
+    switch self {
+    case .all: String(localized: "Settings")
+    case .profile: String(localized: "Profile")
+    case .appearance: String(localized: "Appearance")
+    case .notifications: String(localized: "Notifications")
+    case .general: String(localized: "Language & region")
+    case .calendars: String(localized: "Calendars")
+    case .tags: String(localized: "Tags")
+    case .help: String(localized: "Help")
+    case .about: String(localized: "About")
+    }
+  }
+
+  /// What a search finds it by, besides its name.
+  var words: String {
+    switch self {
+    case .profile: String(localized: "Your name, picture, letters and colour.")
+    case .appearance: String(localized: "How the app looks and feels.")
+    case .notifications: String(localized: "Reminders on this device.")
+    case .general: String(localized: "Language, time and the first day of the week.")
+    case .calendars: String(localized: "The hours your days are planned in.")
+    case .tags: String(localized: "Rename a tag or change its colour.")
+    case .all, .help, .about: ""
+    }
+  }
+
+  var icon: Icon {
+    switch self {
+    case .all: .settings
+    case .profile: .person
+    case .appearance: .appearance
+    case .notifications: .bell
+    case .general: .region
+    case .calendars: .calendar
+    case .tags: .tag
+    case .help: .help
+    case .about: .about
+    }
+  }
 }
 
 /// Who's signed in, how the sync is doing, and the way to Settings.
@@ -129,169 +171,188 @@ struct AccountView: View {
 private struct SettingsPageView: View {
   let page: SettingsPage
   @Environment(Session.self) private var session
-  @State private var editing: Settings.Tag?
+
+  var body: some View {
+    Group {
+      if page == .all {
+        AllSettings(settings: session.settings.shown.model, hub: session.hub)
+      } else {
+        List { rows }.settingsList()
+      }
+    }
+    .navigationTitle(Text(verbatim: page.name))
+    .navigationBarTitleDisplayMode(.inline)
+  }
+
+  @ViewBuilder private var rows: some View {
+    switch page {
+    case .all: EmptyView()
+    case .appearance: AppearancePage()
+    case .help: HelpPage()
+    case .about: AboutPage()
+    case .profile, .notifications, .general, .calendars, .tags:
+      if let settings = session.settings.shown.model {
+        switch page {
+        case .profile: ProfilePage(settings: settings)
+        case .notifications: NotificationsPage(settings: settings)
+        case .general: RegionPage(settings: settings)
+        case .calendars: CalendarsPage(settings: settings)
+        default: TagsPage(tags: settings.tags)
+        }
+      }
+    }
+  }
+}
+
+/// The pages in their groups, or what a search finds.
+private struct AllSettings: View {
+  let settings: Settings?
+  @Environment(Session.self) private var session
+  @AppStorage(Theme.key) private var theme = Theme.system
+  @State private var finder: SettingsFinder
+  @State private var query = ""
+
+  init(settings: Settings?, hub: ScreenHub) {
+    self.settings = settings
+    _finder = State(initialValue: SettingsFinder(hub))
+  }
 
   var body: some View {
     List {
-      switch page {
-      case .all: AllSettings()
-      case .appearance: AppearancePage()
-      default:
-        if let settings = session.settings.shown.model {
-          switch page {
-          case .notifications: NotificationsPage(settings: settings)
-          case .general: RegionPage(settings: settings)
-          default: TagsPage(tags: settings.tags, editing: $editing)
+      if query.allSatisfy(\.isWhitespace) {
+        ForEach(groups, id: \.first) { pages in
+          SettingsGroup(name(pages.first?.group)) {
+            ForEach(pages) { page in
+              if let page = SettingsPage(rawValue: page.id) { link(page, page.name, value(page)) }
+            }
+          }
+        }
+      } else if let found = finder.found, !found.hits.isEmpty {
+        SettingsGroup {
+          ForEach(found.hits, id: \.self) { hit in
+            if let page = SettingsPage(rawValue: hit.section) {
+              link(page, hit.title, hit.setting ? page.name : nil)
+            }
           }
         }
       }
     }
     .settingsList()
-    .sheet(item: $editing) { EditTag(tag: $0).says() }
-    .navigationTitle(title)
-    .navigationBarTitleDisplayMode(.inline)
+    .overlay {
+      if let found = finder.found, found.hits.isEmpty, found.query == query {
+        Text("No setting matches “\(query)”.")
+          .type(Typography.body).foregroundStyle(Tone.mutedForeground)
+          .multilineTextAlignment(.center).padding(24)
+      }
+    }
+    .searchable(
+      text: $query, placement: .navigationBarDrawer(displayMode: .always),
+      prompt: Text("Search settings"))
+    .task(id: query) { await finder.run(query, words) }
   }
 
-  private var title: LocalizedStringKey {
-    switch page {
-    case .all: "Settings"
-    case .appearance: "Appearance"
-    case .notifications: "Notifications"
-    case .general: "Language & region"
-    case .tags: "Tags"
+  private func link(_ page: SettingsPage, _ name: String, _ value: String?) -> some View {
+    NavigationLink(value: page) {
+      HStack(spacing: 12) {
+        SettingsLabel(verbatim: name, page.icon)
+        Spacer(minLength: 0)
+        if let value { Text(verbatim: value).foregroundStyle(Tone.mutedForeground) }
+      }
+    }
+    .accessibilityIdentifier("settings \(page.rawValue)")
+  }
+
+  /// The ones this app has, as the core orders them. A profile comes with an account.
+  private var pages: [Settings.Page] {
+    (settings?.sections ?? []).filter {
+      SettingsPage(rawValue: $0.id) != nil && ($0.id != "profile" || session.server != nil)
+    }
+  }
+
+  private var groups: [[Settings.Page]] {
+    pages.reduce(into: []) { all, page in
+      if all.last?.last?.group == page.group, !all.isEmpty {
+        all[all.count - 1].append(page)
+      } else {
+        all.append([page])
+      }
+    }
+  }
+
+  private func name(_ group: String?) -> LocalizedStringKey? {
+    switch group {
+    case "app": "App"
+    case "connections": "Connections"
+    case "data": "Data"
+    case "account": "Account"
+    case "help": "Help"
+    default: nil
+    }
+  }
+
+  private func value(_ page: SettingsPage) -> String? {
+    guard page == .appearance else { return nil }
+    return switch theme {
+    case .light: String(localized: "Light")
+    case .dark: String(localized: "Dark")
+    case .system: nil
+    }
+  }
+
+  /// Only the settings this app has.
+  private var words: SettingsWords {
+    let known = pages.compactMap { SettingsPage(rawValue: $0.id) }
+    return SettingsWords(
+      settings: [
+        "settings_language": String(localized: "Language"),
+        "settings_time_format": String(localized: "Time format"),
+        "settings_week_start": String(localized: "Week starts on"),
+        "settings_theme": String(localized: "Theme"),
+        "settings_counts": String(localized: "Show task counts in Browse"),
+        "default_reminder": String(localized: "Default reminder"),
+        "nudge_setting": String(localized: "Overdue"),
+        "settings_get_apps": String(localized: "Get the apps"),
+      ],
+      pages: Dictionary(
+        uniqueKeysWithValues: known.map { ($0.rawValue, .init(name: $0.name, about: $0.words)) }))
+  }
+}
+
+// MARK: How the pages look
+
+struct SettingsLabel: View {
+  private let name: Text
+  private let icon: Icon
+
+  init(_ name: LocalizedStringKey, _ icon: Icon) {
+    self.name = Text(name)
+    self.icon = icon
+  }
+
+  init(verbatim name: String, _ icon: Icon) {
+    self.name = Text(verbatim: name)
+    self.icon = icon
+  }
+
+  var body: some View {
+    HStack(spacing: 12) {
+      Glyph(icon, 18).foregroundStyle(Tone.foreground).frame(width: 22)
+      name.foregroundStyle(Tone.foreground)
     }
   }
 }
 
-private struct AllSettings: View {
-  var body: some View {
-    Section("App") {
-      link("Appearance", .appearance, .appearance)
-      link("Notifications", .bell, .notifications)
-      link("Language & region", .region, .general)
-    }
-    .settingsRow()
-    Section("Data") {
-      link("Tags", .tag, .tags)
-    }
-    .settingsRow()
-  }
+/// A setting's name with a line about it under it.
+struct SettingsWithHint: View {
+  let name: LocalizedStringKey
+  let hint: LocalizedStringKey
 
-  private func link(_ name: LocalizedStringKey, _ icon: Icon, _ page: SettingsPage) -> some View {
-    NavigationLink(value: page) { SettingsLabel(name, icon) }
-      .accessibilityIdentifier("settings \(page.rawValue)")
+  init(_ name: LocalizedStringKey, _ hint: LocalizedStringKey) {
+    self.name = name
+    self.hint = hint
   }
-}
-
-private struct AppearancePage: View {
-  @Environment(Session.self) private var session
-  @AppStorage(Theme.key) private var theme = Theme.system
 
   var body: some View {
-    Section {
-      ThemePicker(theme: $theme)
-    } header: {
-      Text("Theme")
-    } footer: {
-      Text("Text size and animations follow your iPhone’s settings.")
-    }
-    .settingsRow()
-    if let settings = session.settings.shown.model {
-      Section("Browse") {
-        Toggle(
-          "Show task counts in Browse",
-          isOn: Binding { settings.prefs.showCounts } set: { session.set(["showCounts": .bool($0)]) })
-          .tint(Tone.primary)
-      }
-      .settingsRow()
-    }
-  }
-}
-
-private struct ThemePicker: View {
-  @Binding var theme: Theme
-
-  var body: some View {
-    Picker("Theme", selection: $theme) {
-      Text("Light").tag(Theme.light)
-      Text("Dark").tag(Theme.dark)
-      Text("System").tag(Theme.system)
-    }
-    .pickerStyle(.segmented)
-    .labelsHidden()
-  }
-}
-
-private struct NotificationsPage: View {
-  private struct Choice: Hashable {
-    let minutes: Int?
-    let words: String
-  }
-
-  let settings: Settings
-  @Environment(Session.self) private var session
-
-  var body: some View {
-    Section {
-      Picker(
-        selection: Binding {
-          settings.notify.reminder
-        } set: { minutes in
-          session.set(["defaultReminder": minutes.map { .int(Int64($0)) } ?? .null])
-        }
-      ) {
-        ForEach(reminders, id: \.minutes) { Text($0.words).tag($0.minutes) }
-      } label: {
-        labels("Default reminder", "Added when a task without reminders gets a time")
-      }
-      Picker(
-        selection: Binding {
-          settings.notify.nudge
-        } set: { nudge in
-          var changes: [String: JSON] = ["overdueNudge": .string(nudge.days)]
-          if let time = nudge.time { changes["overdueNudgeTime"] = .string(time) }
-          session.set(changes)
-        }
-      ) {
-        ForEach(nudges, id: \.self) { Text(Words.nudge($0)).tag($0) }
-      } label: {
-        labels("Overdue", "One notification with what’s overdue")
-      }
-    } footer: {
-      Text("The server learns when a reminder is due, never what it says.")
-    }
-    .settingsRow()
-    Section {
-      Button("Notification settings on this iPhone") {
-        if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
-          UIApplication.shared.open(url)
-        }
-      }
-      .foregroundStyle(Tone.foreground)
-    }
-    .settingsRow()
-  }
-
-  /// The core's choices, and the one set elsewhere that isn't one of them.
-  private var reminders: [Choice] {
-    let (n, words) = (settings.notify, settings.reminderWords)
-    var all = zip(n.reminders, words.choices).map { Choice(minutes: $0, words: said($1)) }
-    if !n.reminders.contains(n.reminder) {
-      all.append(Choice(minutes: n.reminder, words: said(words.picked)))
-    }
-    return all
-  }
-
-  private var nudges: [Settings.Nudge] {
-    let n = settings.notify
-    return n.nudges.contains(n.nudge) ? n.nudges : n.nudges + [n.nudge]
-  }
-
-  private func said(_ word: ReminderWord?) -> String {
-    word.map(Words.reminder) ?? String(localized: "None")
-  }
-
-  private func labels(_ name: LocalizedStringKey, _ hint: LocalizedStringKey) -> some View {
     VStack(alignment: .leading, spacing: 0) {
       Text(name).type(Typography.row).foregroundStyle(Tone.foreground)
       Text(hint).type(Typography.meta).foregroundStyle(Tone.mutedForeground)
@@ -299,194 +360,43 @@ private struct NotificationsPage: View {
   }
 }
 
-private struct RegionPage: View {
-  let settings: Settings
-  @Environment(Session.self) private var session
+/// Rows lighter than what they lie on, without lines between them; a name above, a hint below.
+struct SettingsGroup<Rows: View>: View {
+  let name: LocalizedStringKey?
+  let hint: LocalizedStringKey?
+  @ViewBuilder let rows: Rows
 
-  var body: some View {
-    Section {
-      // iOS keeps each app's language itself.
-      Button {
-        if let url = URL(string: UIApplication.openSettingsURLString) {
-          UIApplication.shared.open(url)
-        }
-      } label: {
-        HStack {
-          Text("Language").foregroundStyle(Tone.foreground)
-          Spacer()
-          Text(language).foregroundStyle(Tone.mutedForeground)
-        }
-      }
-      picker("Time format", settings.timeFormat, "timeFormat") {
-        Text("Automatic").tag("auto")
-        Text("24-hour").tag("24")
-        Text("12-hour").tag("12")
-      }
-      picker("Week starts on", settings.weekStart, "weekStart") {
-        Text("Automatic").tag("auto")
-        Text("Monday").tag("mon")
-        Text("Sunday").tag("sun")
-      }
-    } footer: {
-      Text("Automatic follows this iPhone’s language and region.")
-    }
-    .settingsRow()
-  }
-
-  private var language: String {
-    let code = Bundle.main.preferredLocalizations.first ?? "en"
-    return Locale.current.localizedString(forLanguageCode: code) ?? code
-  }
-
-  private func picker(
-    _ name: LocalizedStringKey, _ value: String, _ field: String,
-    @ViewBuilder choices: () -> some View
-  ) -> some View {
-    Picker(
-      name, selection: Binding { value } set: { session.set([field: .string($0)]) }, content: choices)
-  }
-}
-
-private struct TagsPage: View {
-  let tags: [Settings.Tag]
-  @Binding var editing: Settings.Tag?
-
-  var body: some View {
-    Section {
-      if tags.isEmpty {
-        Text("No tags yet. Add one to a task and it shows up here.")
-          .type(Typography.body).foregroundStyle(Tone.mutedForeground)
-      }
-      ForEach(tags) { tag in
-        Button { editing = tag } label: {
-          HStack(spacing: 12) {
-            Circle().fill(Tints.color(tag.color)).frame(width: 10, height: 10).frame(width: 22)
-            Text(tag.tag).foregroundStyle(Tone.foreground).lineLimit(1)
-            Spacer(minLength: 0)
-            Text("\(Int(tag.open))").foregroundStyle(Tone.mutedForeground)
-              .accessibilityLabel("\(Int(tag.open)) open tasks")
-          }
-          .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("tag \(tag.tag)")
-      }
-    } footer: {
-      if !tags.isEmpty {
-        Text("Rename a tag or change its colour. A rename changes it on every task that has it.")
-      }
-    }
-    .settingsRow()
-  }
-}
-
-private struct EditTag: View {
-  let tag: Settings.Tag
-  @Environment(Session.self) private var session
-  @Environment(\.dismiss) private var dismiss
-  @State private var name: String
-  /// nil: the tag's own.
-  @State private var color: String?
-  @State private var removing = false
-
-  init(tag: Settings.Tag) {
-    self.tag = tag
-    _name = State(initialValue: tag.tag)
-    _color = State(initialValue: tag.picked ? tag.color : nil)
-  }
-
-  private var named: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
-  /// The core drops these around a tag, and a tag of nothing else isn't one.
-  private var nameless: Bool { named.allSatisfy { "#/".contains($0) || $0.isWhitespace } }
-
-  var body: some View {
-    NavigationStack {
-      List {
-        Section {
-          TextField("Tag name", text: $name, prompt: .quiet("Tag name"))
-            .textInputAutocapitalization(.never)
-            .submitLabel(.done)
-            .accessibilityIdentifier("tag name")
-        } footer: {
-          Text(
-            "Renaming changes the tag on every task that has it. A name that exists merges the two.")
-        }
-        .settingsRow()
-        Section("Colour") {
-          LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 4)], spacing: 4) {
-            Swatch(fill: tag.picked ? Tone.habitNeutral : Tints.color(tag.color), on: color == nil) { color = nil }
-              .accessibilityLabel("Automatic")
-            ForEach(Tints.names, id: \.self) { value in
-              Swatch(fill: Tints.color(value), on: color == value) { color = value }
-                .accessibilityLabel(Words.color(value))
-            }
-          }
-        }
-        .settingsRow()
-        Section {
-          Button("Remove tag", role: .destructive) { removing = true }
-        }
-        .settingsRow()
-      }
-      .settingsList()
-      .navigationTitle("Edit tag")
-      .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-        ToolbarItem(placement: .confirmationAction) {
-          Button("Save", action: save).disabled(nameless)
-        }
-      }
-      .confirmationDialog(
-        "Take “\(tag.tag)” off every task?", isPresented: $removing, titleVisibility: .visible
-      ) {
-        Button("Remove tag", role: .destructive) {
-          session.removeTag(tag.tag)
-          dismiss()
-        }
-      }
-    }
-  }
-
-  private func save() {
-    // The colour first: a rename takes it along.
-    if color != (tag.picked ? tag.color : nil) { session.colorTag(tag.tag, color) }
-    if named != tag.tag { session.renameTag(tag.tag, to: named) }
-    dismiss()
-  }
-}
-
-// MARK: How the pages look
-
-struct SettingsLabel: View {
-  let name: LocalizedStringKey
-  let icon: Icon
-
-  init(_ name: LocalizedStringKey, _ icon: Icon) {
+  init(
+    _ name: LocalizedStringKey? = nil, hint: LocalizedStringKey? = nil, @ViewBuilder rows: () -> Rows
+  ) {
     self.name = name
-    self.icon = icon
+    self.hint = hint
+    self.rows = rows()
   }
 
   var body: some View {
-    HStack(spacing: 12) {
-      Glyph(icon, 18).foregroundStyle(Tone.foreground).frame(width: 22)
-      Text(name).foregroundStyle(Tone.foreground)
+    Section {
+      rows.listRowSeparator(.hidden).listRowBackground(Tone.cardsCard)
+    } header: {
+      if let name {
+        Text(name).type(Typography.meta).fontWeight(.medium).textCase(nil)
+          .foregroundStyle(Tone.mutedForeground)
+      }
+    } footer: {
+      if let hint { Text(hint).type(Typography.meta).foregroundStyle(Tone.mutedForeground) }
     }
   }
 }
 
 extension View {
   /// Groups of rows on a grey ground: iOS's own list, in Ensydo's colours.
-  fileprivate func settingsList() -> some View {
+  func settingsList() -> some View {
     listStyle(.insetGrouped)
       .scrollContentBackground(.hidden)
+      .contentMargins(.horizontal, 8, for: .scrollContent)
+      .listSectionSpacing(24)
+      .environment(\.defaultMinListRowHeight, ControlSize.control)
       .background(Tone.ground)
-      // 16 points, growing with Dynamic Type.
-      .font(.callout)
-  }
-
-  /// No lines between rows; a group is lighter than what it lies on.
-  fileprivate func settingsRow() -> some View {
-    listRowSeparator(.hidden).listRowBackground(Tone.cardsCard)
+      .type(Typography.row)
   }
 }

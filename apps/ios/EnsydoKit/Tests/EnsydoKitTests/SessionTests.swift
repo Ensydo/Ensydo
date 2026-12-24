@@ -402,6 +402,52 @@ struct SessionTests {
     _ = try await screen(s, .settings, as: Settings.self) { $0.tags.isEmpty }
   }
 
+  @Test func thePlanningHoursTheStreakAndTheProfileChange() async throws {
+    let s = try await started()
+    let first = try await screen(s, .settings, as: Settings.self)
+    #expect(first.prefs.planHours.count == 7)
+    #expect(first.sections.contains(.init(id: "appearance", group: "app")))
+    #expect(first.notify.streaks.contains(nil))
+
+    s.set(["planHours": first.prefs.planned(3, nil), "streakReminder": "off"])
+    let second = try await screen(s, .settings, as: Settings.self) { $0.prefs.planHours[3] == nil }
+    #expect(second.prefs.planHours[2] == first.prefs.planHours[2])
+    #expect(second.notify.streak == nil)
+    s.set(["planHours": second.prefs.planned(3, .init(from: "09:30", to: "24:00"))])
+    let third = try await screen(s, .settings, as: Settings.self) { $0.prefs.planHours[3] != nil }
+    #expect(third.prefs.planHours[3] == .init(from: "09:30", to: "24:00"))
+    #expect(Settings.Prefs.planTimes.first == "00:00")
+    #expect(Settings.Prefs.planTimes.contains("09:30"))
+    #expect(Settings.Prefs.planTimes.last == "24:00")
+
+    s.editProfile(.name(" Kai "), .letters("ka"), .color("green"))
+    let named = try await screen(s, .settings, as: Settings.self) { $0.profile?.name == "Kai" }
+    #expect(named.profile?.initials == "KA")
+    #expect(named.profile?.color == "green")
+    s.editProfile(.letters(" "), .color(nil))
+    let plain = try await screen(s, .settings, as: Settings.self) { $0.profile?.initials == "" }
+    #expect(plain.profile?.color == "")
+    #expect(plain.profile?.name == "Kai")
+  }
+
+  @Test func settingsAreFoundByTheAppsWords() async throws {
+    let s = try await started()
+    let finder = SettingsFinder(s.hub)
+    let words = SettingsWords(
+      settings: ["settings_theme": "Thema"],
+      pages: ["appearance": .init(name: "Darstellung", about: ""), "tags": .init(name: "Tags", about: "Farbe")])
+    let running = Task { await finder.run("thema", words) }
+    await until { finder.found != nil }
+    running.cancel()
+    #expect(finder.found?.hits == [.init(section: "appearance", title: "Thema", setting: true)])
+    let other = Task { await finder.run("farbe", words) }
+    await until { finder.found?.query == "farbe" }
+    other.cancel()
+    #expect(finder.found?.hits.map(\.section) == ["tags"])
+    await finder.run(" ", words)
+    #expect(finder.found == nil)
+  }
+
   @Test func aKeyThatDoesNotOpenTheStoreKeepsTheData() async throws {
     _ = try await started()
     let kept = try FileManager.default.contentsOfDirectory(atPath: folder.path).sorted()
