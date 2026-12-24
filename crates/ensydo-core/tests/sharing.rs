@@ -1,5 +1,6 @@
 //! The sharing feature without a server: its JSON shapes and the flows that end before any
 //! answer matters.
+#![cfg(feature = "screens")]
 
 use ensydo_core::features::account::api::Failure;
 use ensydo_core::features::sharing::{Call, Event as SharingEvent, Outcome, SharingOp};
@@ -81,7 +82,6 @@ fn sharing_before_the_engine_is_open_fails() {
 
 /// What the share sheet reads of `/api/instance` (ShareDialog's `discovery`, ShareInviteNew's
 /// `mode`): `discovery ?? true`, and `shareInvites` as the server words it.
-#[cfg(feature = "screens")]
 #[test]
 fn the_instance_says_how_people_are_found_and_invited() {
     use ensydo_core::features::sharing::{InviteMode, invite_modes};
@@ -104,7 +104,6 @@ fn the_instance_says_how_people_are_found_and_invited() {
 }
 
 /// A contact is named as `app.nameOf(userId, email)`: their profile's name, else the address's.
-#[cfg(feature = "screens")]
 #[test]
 fn contacts_are_named_from_their_profiles() {
     use ensydo_core::features::sharing::contact_name;
@@ -132,7 +131,6 @@ fn contacts_are_named_from_their_profiles() {
 }
 
 /// The contacts' end as the share sheet reads it: names, discovery and the invite mode.
-#[cfg(feature = "screens")]
 #[test]
 fn contacts_notification_shape() {
     use ensydo_core::features::sharing::{ContactInfo, InviteMode};
@@ -159,7 +157,6 @@ fn contacts_notification_shape() {
 
 /// Each address nobody has here is answered with how the server finds and invites people as it
 /// said for that address: a server that couldn't be asked once is asked again the next time.
-#[cfg(feature = "screens")]
 #[test]
 fn no_account_carries_the_servers_modes() {
     use ensydo_core::features::sharing::{InviteMode, no_account};

@@ -510,6 +510,7 @@ impl Host {
     /// Runs a task of another feature that needs the open engine: it waits for the `opened`
     /// gate (an `Open` in progress), then gets the engine, `None` when none is open (never
     /// opened, or the open failed). Unlike [`Self::spawn`] it tells nothing of its own.
+    #[cfg(feature = "screens")]
     pub(crate) fn spawn_with_engine<F, Fut>(&mut self, task: F)
     where
         F: FnOnce(Option<Rc<Engine>>) -> Fut + 'static,

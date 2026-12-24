@@ -56,7 +56,8 @@ pub enum Effect {
     Passkey(crate::features::account::passkeys::PasskeyOp),
     /// An account flow's notification ([`crate::features::account`]).
     Account(crate::features::account::AccountOp),
-    /// A sharing flow's notification ([`crate::features::sharing`]).
+    /// A sharing flow's notification ([`crate::features::sharing`], `screens` feature).
+    #[cfg(feature = "screens")]
     Sharing(crate::features::sharing::SharingOp),
     /// An access flow's notification ([`crate::features::access`], `screens` feature).
     #[cfg(feature = "screens")]

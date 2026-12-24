@@ -729,6 +729,10 @@ jobs:
       - name: Clippy
         run: cargo clippy --locked --workspace --all-targets -- -D warnings
 
+      # The workspace's build has the core's `screens` on (the native binding's); the web's hasn't.
+      - name: Clippy on the core as the web builds it
+        run: cargo clippy --locked -p ensydo-core -p ensydo-core-wasm --all-targets -- -D warnings
+
       # The crates the native app's jobs build (packages/release src/native-sees.ts), which the plan
       # reads from a committed file: a change to the crates' dependencies must update it.
       - name: Set up Node
@@ -779,6 +783,10 @@ jobs:
 
       - name: Tests
         run: cargo test --locked --workspace --exclude ensydo-server
+
+      # The workspace's build has the core's `screens` on (the native binding's); the web's hasn't.
+      - name: The core's tests as the web builds it
+        run: cargo test --locked -p ensydo-core -p ensydo-core-wasm
 
   # The web app's unit tests, in 2 shards (3 minutes in one job).
   test-web:
