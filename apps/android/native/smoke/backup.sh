@@ -300,16 +300,33 @@ tap_re "$zip" 20
 see "restore-key" 30
 fill restore-key "$key" secret
 tap restore-run
-see "restore-result" 600
+# A first restore opens the new profile (its sheet closes, no result); its attachments go in behind it.
+for _ in $(seq 1 120); do has_re "restore-result|list-title|restore-error" && break; sleep 5; done
 shot 06-restored
 texts | tee "$OUT/restore-result.txt"
 grep -q 'resource-id="restore-files-failed"' "$OUT/ui.xml" && { echo "attachments failed to restore" >&2; exit 1; }
-tap restore-close
+grep -q 'resource-id="restore-error"' "$OUT/ui.xml" && { echo "the restore failed" >&2; exit 1; }
+has_re restore-result && tap restore-close
+for _ in $(seq 1 90); do [ "$(local_count)" -ge 3 ] && break; sleep 2; done
+report "attachments sealed after the restore: $(local_count)"
 sleep 3
 missing=0
 for t in "${titles[@]}"; do see "$t" 30 || missing=$((missing + 1)); done
 report "tasks back after the restore: $(( ${#titles[@]} - missing )) of ${#titles[@]}"
-[ "$missing" = 0 ] || exit 1
+if [ "$missing" != 0 ]; then
+  # Data or screen: the app started again on the restored profile.
+  shot 06b-missing
+  adb shell am force-stop "$PKG"
+  adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
+  sleep 5
+  again=0
+  for t in "${titles[@]}"; do see "$t" 30 > /dev/null && again=$((again + 1)); done
+  shot 06c-restarted
+  report "after the app started again: $again of ${#titles[@]}"
+  tap nav-browse && sleep 2 && shot 06d-browse
+  report "Browse: $(texts | tr '\n' ' ' | cut -c1-600)"
+  exit 1
+fi
 adb shell "find $DATA -name '*.local' -exec ls -l {} \\;" | tee "$OUT/local-after.txt"
 # Each attachment opened: the plaintext the app writes for it, hashed.
 : > "$OUT/restored.sha256"
