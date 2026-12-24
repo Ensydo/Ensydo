@@ -275,7 +275,7 @@ describe('the GitHub workflows (2u0dGGQX)', () => {
     // With the release APK on the emulator there too: R8 broke the task card on next once, unseen.
     expect(job('native')).not.toMatch(/^ {4}with:/m);
     const native = read('native-app.yml');
-    for (const name of ['apk', 'server', 'smoke'])
+    for (const name of ['apk', 'server', 'smoke', 'smoke-attachments'])
       expect(
         jobsOf(native).find((j) => j.startsWith(`  ${name}:`)),
         name,

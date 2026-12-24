@@ -4,7 +4,9 @@
 #   apps/android/native/smoke/smoke.sh <apk> <out dir>
 # Env: SMOKE_CLI (the CLI's command, e.g. "node apps/cli/dist/ensydo.mjs"), SMOKE_HOST_SERVER (the
 # server as this machine reaches it), SMOKE_APP_SERVER (as the emulator does: http://10.0.2.2:<port>),
-# SMOKE_RUNS (cold starts to time, default 5). Writes screenshots, logcat and cold-start.txt to
+# SMOKE_RUNS (cold starts to time, default 5), SMOKE_PART (what to run after signing in: `core`, the
+# steps below but 5b; `attachments`, only 5b; `all`, the default: both in one run. CI runs the two
+# parts on emulators of their own, side by side). Writes screenshots, logcat and cold-start.txt to
 # <out>, and the cold-start lines to $GITHUB_STEP_SUMMARY when it's set.
 #
 # Steps: the CLI signs up and adds a task; the app signs in (its keys come from the account's key
@@ -18,15 +20,22 @@ APK=$1
 OUT=$2
 mkdir -p "$OUT"
 runs=${SMOKE_RUNS:-5}
+part=${SMOKE_PART:-all}
+case $part in
+  core | attachments | all) ;;
+  *) echo "SMOKE_PART: core, attachments or all, not $part" >&2; exit 2 ;;
+esac
 # shellcheck source=lib.sh
 . "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 new_account
 "${cli[@]}" add "Task from the CLI"
 # The test files for step 5b, made while the emulator boots.
-# shellcheck source=attachments.sh
-. "$SMOKE/attachments.sh"
-media_start
+if [ "$part" != core ]; then
+  # shellcheck source=attachments.sh
+  . "$SMOKE/attachments.sh"
+  media_start
+fi
 
 boot_emulator
 adb shell settings put global window_animation_scale 0
@@ -76,6 +85,13 @@ trap finish EXIT
 adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
 sign_in 01-sign-in "Task from the CLI"
 shot 02-list-synced
+
+# The attachments' part alone: step 5b on the signed-in app, and done.
+if [ "$part" = attachments ]; then
+  attachments
+  echo "smoke (attachments): passed"
+  exit 0
+fi
 
 # 2. Add a task in the app, and tick the CLI's.
 tap new-task
@@ -187,7 +203,8 @@ fi
 
 # 5b. Files on a card (attachments.sh): a voice memo and an .mp3 play with their waveforms, a picture
 # another app copied pastes into the card and a comment, and a card of 30 photos scrolls, measured.
-attachments
+# (SMOKE_PART=core leaves it to a run of its own.)
+if [ "$part" != core ]; then attachments; fi
 
 # 6. Log out from the account sheet (Browse's head): the start screen comes back. Just after its
 # cold start the app may still hold changes the server hasn't got: then "Log out anyway?" asks,
