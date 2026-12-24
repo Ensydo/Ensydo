@@ -1,0 +1,302 @@
+package com.ensydo.nativeapp.core
+
+import android.app.Application
+import android.database.sqlite.SQLiteDatabase
+import android.os.Looper
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.test.core.app.ApplicationProvider
+import com.ensydo.nativeapp.AppViewModel
+import com.ensydo.nativeapp.Phase
+import com.ensydo.nativeapp.reminders.ReminderActions
+import com.ensydo.nativeapp.screens.RealCore
+import com.ensydo.shared.Vault
+import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.File
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CopyOnWriteArraySet
+import javax.crypto.spec.SecretKeySpec
+import kotlin.concurrent.thread
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+
+/** A new account's first minute: signed up in the app, with the real core and a server that has nothing yet. */
+@RunWith(RobolectricTestRunner::class)
+class AccountInboxTest {
+    private val app: Application = ApplicationProvider.getApplicationContext()
+    private var store = ViewModelStore()
+    private val server = NewAccountServer()
+
+    @Before
+    fun key() {
+        Vault.testKey = SecretKeySpec(ByteArray(32) { 7 }, "AES")
+    }
+
+    @After
+    fun close() {
+        stop()
+        server.close()
+        Vault.testKey = null
+    }
+
+    // @feature:account.sign-up
+    /** Without an Inbox its own id stood in as the open list, and the first task was lost (a1jkqT0O). */
+    @Test
+    fun anAccountMadeHereHasItsInboxAndKeepsItsFirstTask() {
+        assumeTrue(RealCore.available)
+        val vm = signedUp()
+        until("its Inbox") { vm.states.value.browse?.inbox?.id != null }
+        val inbox = vm.states.value.inboxId
+        assertNotEquals(NewAccountServer.USER, inbox)
+        until("the Inbox open") { vm.states.value.spaceId == inbox }
+
+        assertTrue(vm.addTask("Buy milk today", inbox = true))
+        until("its first task") { vm.states.value.browse?.smart?.any { it.view == "today" && it.today == 1 } == true }
+    }
+
+    // @feature:sync.first-sync
+    /**
+     * Before the first sync went through there's no list for a task yet: it was sent anyway and
+     * lost without a word. Now nothing is sent and the app says so; once the sync gets through
+     * (the next start's here) the account has its Inbox, and it's added.
+     */
+    @Test
+    fun aTaskBeforeTheFirstSyncIsRefusedAndTheNextStartMakesTheInbox() {
+        assumeTrue(RealCore.available)
+        server.down = true
+        signedUp().let { vm ->
+            until("a sync that failed") { "POST /sync/pull" in server.asked && vm.states.value.syncStatus == "error" }
+            assertNull(vm.states.value.browse?.inbox)
+            for (inbox in listOf(false, true)) {
+                assertFalse(vm.addTask("Buy milk today", inbox = inbox))
+                assertEquals("noInboxYet", vm.undoToast.value?.kind)
+                vm.undoGone(vm.undoToast.value!!)
+            }
+        }
+        stop()
+
+        server.down = false
+        val vm = start()
+        until("its Inbox") { vm.states.value.browse?.inbox != null }
+        assertTrue(vm.addTask("Buy milk today", inbox = true))
+        until("its task") { vm.states.value.browse?.smart?.any { it.view == "today" && it.today == 1 } == true }
+        assertEquals(1, inboxesOnTheServer(vm))
+    }
+
+    // @feature:sync.first-sync
+    /** The account has its Inbox on the server (the web made it): this device's first sync brings it, and no second one is made. */
+    @Test
+    fun anInboxTheFirstSyncBringsIsTheOnlyOne() {
+        assumeTrue(RealCore.available)
+        val made = signedUp().let { vm ->
+            until("its Inbox") { vm.states.value.browse?.inbox != null }
+            assertEquals(1, inboxesOnTheServer(vm))
+            vm.states.value.browse?.inbox?.id
+        }
+        stop()
+        // This device has nothing of the account but its session, as a new one.
+        SQLiteDatabase.openDatabase(app.noBackupFilesDir.resolve("ensydo.db").path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
+            db.execSQL("delete from records")
+            db.execSQL("delete from meta where key in ('cursors', 'pulledAll', 'spaces', 'sharesTag')")
+        }
+        for (p in File(app.dataDir, "shared_prefs").list().orEmpty()) app.getSharedPreferences(p.removeSuffix(".xml"), 0).edit().remove(ColdStart.INBOX).commit()
+
+        val vm = start()
+        until("the Inbox of the server") { vm.states.value.browse?.inbox != null }
+        assertEquals(made, vm.states.value.browse?.inbox?.id)
+        assertEquals(1, inboxesOnTheServer(vm))
+    }
+
+    /** The lists on the server once this device has synced twice more (a second Inbox would be a second list). */
+    private fun inboxesOnTheServer(vm: AppViewModel): Int {
+        repeat(2) {
+            val before = server.asked.count { it == "POST /sync/pull" }
+            vm.sync()
+            until("a sync") { server.asked.count { it == "POST /sync/pull" } > before && vm.states.value.syncStatus == "idle" }
+        }
+        return server.lists.size
+    }
+
+    private fun start() = ViewModelProvider.create(store, viewModelFactory { initializer { AppViewModel(app) } })[AppViewModel::class]
+
+    private fun signedUp(): AppViewModel {
+        val vm = start()
+        until("signed out") { vm.states.value.phase == Phase.SignedOut }
+        vm.startSignUp(server.url)
+        until("asked how to sign up") { !vm.states.value.signingIn }
+        vm.signUp(server.url, "a@example.org", "a long enough password")
+        until("signed up") { vm.states.value.phase == Phase.Ready }
+        return vm
+    }
+
+    private fun stop() {
+        store.clear()
+        store = ViewModelStore()
+        shadowOf(Looper.getMainLooper()).idle()
+        ReminderActions.closing.await(System.nanoTime() + 5_000_000_000L)
+    }
+
+    private fun until(what: String, test: () -> Boolean) {
+        val end = System.currentTimeMillis() + 30_000
+        while (!test()) {
+            check(System.currentTimeMillis() < end) { "never: $what; asked: ${server.asked}" }
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(20)
+        }
+    }
+}
+
+/** What a server answers to a new account's app: nothing stored yet, then what the app pushed ([down]: no sync gets through). */
+private class NewAccountServer : AutoCloseable {
+    private val socket = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
+    val url = "http://127.0.0.1:${socket.localPort}"
+    val asked = CopyOnWriteArrayList<String>()
+
+    @Volatile
+    var down = false
+
+    /** The records pushed, by space and id, and the lists they made. */
+    private val records = LinkedHashMap<Pair<Any?, Any?>, Map<String, Any?>>()
+    val lists = CopyOnWriteArraySet<String>()
+    private var seq = 0L
+
+    init {
+        thread(isDaemon = true) {
+            while (!socket.isClosed) runCatching { socket.accept() }.onSuccess { s -> thread(isDaemon = true) { runCatching { s.use(::serve) } } }
+        }
+    }
+
+    override fun close() = socket.close()
+
+    private fun serve(s: Socket) {
+        val input = s.getInputStream().bufferedReader(Charsets.ISO_8859_1)
+        val lines = generateSequence { input.readLine()?.ifEmpty { null } }.toList()
+        val head = lines.drop(1).associate { it.substringBefore(':').lowercase() to it.substringAfter(':').trim() }
+        val body = ByteArray(head["content-length"]?.toInt() ?: 0) { input.read().toByte() }
+        val (method, path) = lines.first().split(' ')
+        val ask = "$method ${path.removePrefix("/api")}"
+        asked += ask
+        val (status, answer) = answer(ask, body)
+        s.getOutputStream().run {
+            write("HTTP/1.1 $status Status\r\nContent-Length: ${answer.size}\r\nConnection: close\r\n\r\n".toByteArray())
+            write(answer)
+            flush()
+        }
+    }
+
+    private fun answer(ask: String, body: ByteArray): Pair<Int, ByteArray> = when (ask) {
+        "GET /auth/methods" -> json("""{"password":true,"signup":"open"}""")
+        "POST /auth/password/signup" -> json("""{"token":"tok"}""")
+        "GET /me" -> json("""{"id":"$USER","email":"a@example.org"}""")
+        "PUT /keys" -> json("""{"rev":1}""")
+        "PUT /session/key", "PUT /identity", "PUT /reminders" -> json("{}")
+        "GET /shares" -> json("""{"shares":[]}""")
+        "GET /groups" -> json("""{"groups":[]}""")
+        "POST /sync/pull" -> if (down) 503 to ByteArray(0) else 200 to pack(pull(Unpack(body).value() as Map<*, *>))
+        "POST /sync/push" -> if (down) 503 to ByteArray(0) else 200 to pack(push(Unpack(body).value() as Map<*, *>))
+        else -> 404 to """{"error":"not_found"}""".toByteArray()
+    }
+
+    private fun json(body: String) = 200 to body.toByteArray()
+
+    /** Every record past the asker's cursors. */
+    @Synchronized
+    private fun pull(ask: Map<*, *>): Map<String, Any?> {
+        val cursors = ask["cursors"] as Map<*, *>
+        val spaces = listOf(USER) + lists
+        return mapOf(
+            "spaces" to spaces.map { mapOf("id" to it, "kind" to if (it == USER) "personal" else "list", "role" to "owner", "members" to 1L) },
+            "records" to records.values.filter { (it["seq"] as Long) > (cursors[it["space_id"]] as Long? ?: 0L) },
+            "purged" to emptyList<Any>(),
+            "cursors" to spaces.associateWith { seq },
+            "more" to false,
+        )
+    }
+
+    /** Keeps what's pushed; a space it doesn't know is a new list. */
+    @Synchronized
+    private fun push(ask: Map<*, *>): Map<String, Any?> {
+        val accepted = (ask["records"] as List<*>).map { r ->
+            val at = (r as Map<*, *>).entries.associate { (k, v) -> k as String to v }
+            val space = at["space_id"] as String
+            if (space != USER) lists += space
+            seq++
+            records[space to at["id"]] = listOf("space_id", "id", "key_id", "ciphertext").associateWith { at[it] } + ("seq" to seq)
+            mapOf("space_id" to space, "id" to at["id"], "seq" to seq)
+        }
+        return mapOf("accepted" to accepted) + listOf("conflicts", "purged", "deleted_spaces").associateWith { emptyList<Any>() }
+    }
+
+    /** The sync's MessagePack, always with the longest heads. */
+    private fun pack(value: Any?): ByteArray = ByteArrayOutputStream().also { put(DataOutputStream(it), value) }.toByteArray()
+
+    private fun put(out: DataOutputStream, value: Any?) {
+        when (value) {
+            null -> out.write(0xc0)
+            is Boolean -> out.write(if (value) 0xc3 else 0xc2)
+            is Long -> { out.write(0xcf); out.writeLong(value) }
+            is String -> { out.write(0xdb); value.toByteArray().let { out.writeInt(it.size); out.write(it) } }
+            is ByteArray -> { out.write(0xc6); out.writeInt(value.size); out.write(value) }
+            is List<*> -> { out.write(0xdd); out.writeInt(value.size); value.forEach { put(out, it) } }
+            is Map<*, *> -> { out.write(0xdf); out.writeInt(value.size); value.forEach { (k, v) -> put(out, k); put(out, v) } }
+            else -> error("not packed: $value")
+        }
+    }
+
+    /** Reads the MessagePack the app sends (no floats, no negative numbers). */
+    private class Unpack(bytes: ByteArray) {
+        private val data = DataInputStream(bytes.inputStream())
+
+        fun value(): Any? = when (val head = data.readUnsignedByte()) {
+            in 0x00..0x7f -> head.toLong()
+            in 0x80..0x8f -> map(head and 0x0f)
+            in 0x90..0x9f -> list(head and 0x0f)
+            in 0xa0..0xbf -> String(bytes(head and 0x1f))
+            0xc0 -> null
+            0xc2 -> false
+            0xc3 -> true
+            0xc4 -> bytes(data.readUnsignedByte())
+            0xc5 -> bytes(data.readUnsignedShort())
+            0xc6 -> bytes(data.readInt())
+            0xcc -> data.readUnsignedByte().toLong()
+            0xcd -> data.readUnsignedShort().toLong()
+            0xce -> data.readInt().toLong() and 0xffffffffL
+            0xcf -> data.readLong()
+            0xd9 -> String(bytes(data.readUnsignedByte()))
+            0xda -> String(bytes(data.readUnsignedShort()))
+            0xdb -> String(bytes(data.readInt()))
+            0xdc -> list(data.readUnsignedShort())
+            0xdd -> list(data.readInt())
+            0xde -> map(data.readUnsignedShort())
+            0xdf -> map(data.readInt())
+            else -> error("not read: $head")
+        }
+
+        private fun bytes(n: Int) = ByteArray(n).also(data::readFully)
+
+        private fun list(n: Int) = List(n) { value() }
+
+        private fun map(n: Int) = buildMap { repeat(n) { put(value(), value()) } }
+    }
+
+    companion object {
+        const val USER = "0190a000-0000-7000-8000-000000000001"
+    }
+}
