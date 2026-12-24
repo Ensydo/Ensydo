@@ -1,10 +1,38 @@
 import Foundation
 import Observation
 
+/// Tasks from every list that have something in common.
+public enum Gathering: Hashable, Sendable {
+  /// Assigned to the user.
+  case assigned
+  /// A saved filter, by its id.
+  case filter(String)
+  /// With the tag, or one inside it.
+  case tag(String)
+
+  var json: JSON {
+    switch self {
+    case .assigned: ["kind": "assigned"]
+    case .filter(let id): ["kind": "filter", "id": .string(id)]
+    case .tag(let tag): ["kind": "tag", "tag": .string(tag)]
+    }
+  }
+
+  /// What this device keeps its look under.
+  var name: String {
+    switch self {
+    case .assigned: "assigned"
+    case .filter(let id): "filter:\(id)"
+    case .tag(let tag): "tag:\(tag)"
+    }
+  }
+}
+
 /// Which screen of the core's a view shows (`ScreenKey` in crates/ensydo-core/src/screens).
 public enum ScreenKey: Hashable, Sendable {
   /// Today or Upcoming (`today`, `upcoming`), as this device shows it.
   case view(String, ListLook)
+  case gathered(Gathering, ListLook = .init())
   case browse
   case alarms
   case settings
@@ -37,6 +65,9 @@ public enum ScreenKey: Hashable, Sendable {
     case .view(let name, let look):
       look.json.map { ["screen": .string(name), "look": $0] }
         ?? ["screen": .string(name)]
+    case .gathered(let what, let look):
+      look.json.map { ["screen": "view", "view": what.json, "look": $0] }
+        ?? ["screen": "view", "view": what.json]
     case .browse: ["screen": "browse"]
     case .alarms: ["screen": "alarms"]
     case .settings: ["screen": "settings"]
