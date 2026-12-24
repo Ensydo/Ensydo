@@ -75,6 +75,11 @@ enum Icon: String, CaseIterable {
   case region = "sliders-horizontal"
   case synced = "cloud"
   case logOut = "log-out"
+  case help = "circle-question-mark"
+  case about = "info"
+  case guide = "book-open"
+  case code = "code"
+  case devices = "monitor-smartphone"
 
   /// Its shapes, on a 24 × 24 field.
   @MainActor var path: Path { Self.paths[rawValue] ?? Path() }

@@ -729,6 +729,17 @@ public struct Settings: Hashable, Sendable, Decodable {
   public struct Prefs: Hashable, Sendable, Decodable {
     /// Counts beside the lists.
     public let showCounts: Bool
+    /// When a day can be planned, Sunday first; nil: not on that day.
+    public let planHours: [PlanDay?]
+  }
+  /// `08:00` to `21:00`; `24:00` is the day's end.
+  public struct PlanDay: Hashable, Sendable, Decodable {
+    public let from: String
+    public let to: String
+    public init(from: String, to: String) {
+      self.from = from
+      self.to = to
+    }
   }
   /// When the overdue digest comes: `daily`, `weekdays` or `off`, and its time.
   public struct Nudge: Hashable, Sendable, Decodable {
@@ -741,6 +752,9 @@ public struct Settings: Hashable, Sendable, Decodable {
     public let reminder: Int?
     public let nudges: [Nudge]
     public let nudge: Nudge
+    /// The times the streak's reminder can have; nil: none.
+    public let streaks: [String?]
+    public let streak: String?
   }
   public struct ReminderWords: Hashable, Sendable, Decodable {
     /// Of each of `Notify.reminders`.
@@ -756,6 +770,19 @@ public struct Settings: Hashable, Sendable, Decodable {
     public let picked: Bool
     public var id: String { tag }
   }
+  /// One of the pages Settings lists, and the group it's in.
+  public struct Page: Hashable, Sendable, Decodable, Identifiable {
+    public let id: String
+    public let group: String?
+  }
+  /// The user's own, as they set it. Empty: not set.
+  public struct Own: Hashable, Sendable, Decodable {
+    public let name: String
+    public let initials: String
+    public let color: String
+    /// As others see it.
+    public let avatar: Avatar
+  }
   public let prefs: Prefs
   /// `auto`, `12` or `24`.
   public let timeFormat: String
@@ -764,4 +791,12 @@ public struct Settings: Hashable, Sendable, Decodable {
   public let notify: Notify
   public let reminderWords: ReminderWords
   public let tags: [Tag]
+  /// In the order they're listed.
+  public let sections: [Page]
+  /// Nil until it was read.
+  public let profile: Own?
+  /// The picture uploaded, kept while the letters show.
+  public let ownAvatar: String?
+  /// The colours the letters can be on.
+  public let profileColors: [String]
 }

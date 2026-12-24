@@ -28,6 +28,8 @@ public enum ScreenKey: Hashable, Sendable {
   case routineDay(String, String)
   /// Nil: this month.
   case routineMonth(String, String?)
+  /// What's typed into Settings' search; the settings' and the pages' words in the app's language.
+  case settingsSearch(String, SettingsWords)
 
   public static let today = Self.view("today", .init())
   public static let upcoming = Self.view("upcoming", .init())
@@ -60,6 +62,13 @@ public enum ScreenKey: Hashable, Sendable {
     case .routineMonth(let id, let month):
       month.map { ["screen": "routineMonth", "id": .string(id), "month": .string($0)] }
         ?? ["screen": "routineMonth", "id": .string(id)]
+    case .settingsSearch(let query, let words):
+      [
+        "screen": "settingsSearch", "query": .string(query),
+        "labels": .object(words.settings.mapValues(JSON.string)),
+        "sections": .object(
+          words.pages.mapValues { ["label": .string($0.name), "desc": .string($0.about)] }),
+      ]
     case .selection(let ids):
       ["screen": "selection", "ids": .array(ids.map(JSON.string))]
     case .tags(let tasks, let query, let first, let many, let draft):

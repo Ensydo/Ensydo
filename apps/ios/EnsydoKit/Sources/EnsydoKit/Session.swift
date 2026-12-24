@@ -952,7 +952,7 @@ public final class Session {
   }
 
   /// An event at the time of the tap.
-  private func send(_ feature: String, _ event: String, _ fields: [String: JSON]) {
+  func send(_ feature: String, _ event: String, _ fields: [String: JSON]) {
     driver?.send(
       .object(
         fields.merging(["feature": .string(feature), "event": .string(event), "now": now]) { $1 }))

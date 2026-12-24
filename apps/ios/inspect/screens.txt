@@ -28,6 +28,10 @@ settings-appearance|-tab lists -settings appearance
 settings-notifications|-tab lists -settings notifications
 settings-region|-tab lists -settings general
 settings-tags|-tab lists -settings tags
+settings-profile|-tab lists -settings profile
+settings-calendars|-tab lists -settings calendars
+settings-help|-tab lists -settings help
+settings-about|-tab lists -settings about
 tags|-card 'Call the dentist' -tags YES
 today-filter|-filter YES
 today-view|-view YES
