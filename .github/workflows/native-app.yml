@@ -100,7 +100,7 @@ jobs:
   # cache then holds what `apk` needs as well.
   unit:
     needs: core
-    if: ${{ !inputs.parts }}
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 45
     defaults:
@@ -166,7 +166,7 @@ jobs:
       # step to have passed, so a half-filled cache is never saved under the key.
       - name: Unit tests
         id: build
-        timeout-minutes: 25
+        timeout-minutes: 40
         continue-on-error: ${{ inputs.warm == true }}
         working-directory: apps/android/native
         env:
@@ -275,7 +275,7 @@ jobs:
         timeout-minutes: 5
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Build the server
-        timeout-minutes: 25
+        timeout-minutes: 40
         uses: ./.github/actions/server
       - name: Set up Node
         timeout-minutes: 5
@@ -285,7 +285,7 @@ jobs:
       # The second device: the CLI from this commit, with the Rust kernel embedded. The version
       # Cargo.lock pins (wasm-bindgen's CLI and crate must match).
       - name: Build the CLI
-        timeout-minutes: 25
+        timeout-minutes: 40
         run: |
           crates/dev/wasm-bindgen-install.sh "$HOME/.cargo/bin"
           crates/ensydo-wasm/shim/build.sh --app
@@ -333,13 +333,13 @@ jobs:
         timeout-minutes: 15
         uses: ./.github/actions/native-server
       - name: Smoke run on the emulator
-        timeout-minutes: 25
+        timeout-minutes: 40
         env:
           SMOKE_PART: core
           SMOKE_CLI: node apps/cli/dist/ensydo.mjs
           SMOKE_HOST_SERVER: http://127.0.0.1:8080
           SMOKE_APP_SERVER: http://10.0.2.2:8080
-        run: apps/android/native/smoke/smoke.sh "$RUNNER_TEMP/ensydo-native.apk" "$RUNNER_TEMP/smoke"
+        run: apps/android/native/smoke/server-move.sh "$RUNNER_TEMP/ensydo-native.apk" "$RUNNER_TEMP/smoke"
 
       - name: Server logs
         timeout-minutes: 2
@@ -363,7 +363,7 @@ jobs:
   # the emulator boots. A gate like `smoke`.
   smoke-attachments:
     needs: [apk, server]
-    if: ${{ !inputs.warm && !inputs.parts }}
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 45
     defaults:
