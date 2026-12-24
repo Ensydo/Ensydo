@@ -226,6 +226,56 @@ nonisolated final class TourTests: XCTestCase {
     look(1)
   }
 
+  // @feature:tasks.selection
+  @MainActor func testSelecting() {
+    let app = launch("-demo", "YES", "-list", "Groceries")
+    func row(_ title: String) -> XCUIElement {
+      app.descendants(matching: .any)["open \(title)"].firstMatch
+    }
+    let count = app.staticTexts["selection count"]
+    see(row("Oat milk"), "the list")
+    look(1)
+
+    // A row's swipe selects it, a tap the next one.
+    row("Oat milk").swipeLeft()
+    app.buttons["Select"].tap()
+    see(count, "the bar")
+    XCTAssertFalse(app.buttons["add"].exists, "the plus is in the way")
+    look(0.8)
+    row("Basil").tap()
+    XCTAssert(row("Basil").isSelected, "a tap doesn't select")
+    XCTAssertEqual(count.label, "2 selected")
+    look(1)
+
+    // Tomorrow for both; they stay selected.
+    app.buttons["selection when"].tap()
+    see(app.buttons["pick tomorrow"], "the When sheet")
+    look(0.8)
+    app.buttons["pick tomorrow"].tap()
+    app.buttons["when-done"].tap()
+    look(1.2)
+    XCTAssertEqual(count.label, "2 selected")
+
+    // Done, both at once, and back again.
+    app.buttons["selection done"].tap()
+    XCTAssert(app.buttons["check Basil"].waitForNonExistence(timeout: 15), "still open")
+    XCTAssertFalse(count.exists, "still selecting")
+    look(1)
+    app.buttons["undo"].tap()
+    see(app.buttons["check Basil"], "Undo")
+    look(1)
+
+    // From the list's menu, with none selected yet.
+    app.buttons["list menu"].tap()
+    app.buttons["select tasks"].tap()
+    see(count, "the bar")
+    XCTAssertEqual(count.label, "0 selected")
+    look(0.8)
+    app.buttons["selection end"].tap()
+    see(app.buttons["add"].firstMatch, "the plus")
+    look(1)
+  }
+
   // @feature:lists.create
   // @feature:lists.edit
   // @feature:notes.list-description
