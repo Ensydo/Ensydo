@@ -52,7 +52,9 @@ use crate::billing_providers::Providers;
 use crate::config::{self, Env};
 use crate::data_key::DataKey;
 use crate::data_key_change::verify;
-use crate::data_key_check::{Checked, May, check_data_key, only_this_key, prepare_data_key};
+use crate::data_key_check::{
+    Checked, May, OLD_UNKNOWN, check_data_key, only_this_key, prepare_data_key,
+};
 use crate::db;
 use crate::logins::{mark_email_verified, revoke_ways_in_but_passkeys, set_password};
 use crate::old_labels::old_labels;
@@ -232,6 +234,9 @@ async fn dispatch(args: &[String], io: &mut CliIo<'_>) -> Result<(), Refused> {
         let settled = check_data_key(&mut client, &key, old.as_ref(), May::Read)
             .await
             .map_err(msg)?;
+        if settled.old_unknown {
+            return Err(OLD_UNKNOWN.into());
+        }
         let report = verify(&**client, &settled.key).await.map_err(msg)?;
         io.out(&only_this_key(&report, settled.key.id()));
         return Ok(());
@@ -248,6 +253,9 @@ async fn dispatch(args: &[String], io: &mut CliIo<'_>) -> Result<(), Refused> {
         io.out(&line);
     }
     if change {
+        if prepared.old_unknown {
+            return Err(OLD_UNKNOWN.into());
+        }
         if prepared.checked == Checked::Ok {
             io.out("data key: ENSYDO_DATA_KEY is the database's key already, nothing to change.");
         }
