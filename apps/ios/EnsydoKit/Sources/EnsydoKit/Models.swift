@@ -578,6 +578,8 @@ public struct Browse: Hashable, Sendable, Decodable {
     public let shared: Bool
     public let icon: ListIcon?
     public let color: String?
+    /// A list heading others, from before there were areas: it's drawn and worded as a list.
+    public let legacy: Bool
     /// The names of the lists inside, theirs and so on: they go along with it, or stay.
     public let inside: [String]?
     /// Theirs to archive or delete.
