@@ -14,11 +14,14 @@ private struct AddButton: ViewModifier {
   let added: (String) -> Void
   @State private var adding = false
   @Environment(Session.self) private var session
+  @Environment(Picking.self) private var picking: Picking?
 
   func body(content: Content) -> some View {
     content
       .safeAreaInset(edge: .bottom, alignment: .trailing) {
-        PlusButton("Add task") { adding = true }.accessibilityIdentifier("add")
+        if picking?.on != true {
+          PlusButton("Add task") { adding = true }.accessibilityIdentifier("add")
+        }
       }
       .sensoryFeedback(.impact(weight: .light), trigger: adding) { _, now in now }
       .sheet(isPresented: $adding) { AddSheet(from: from, session: session, onAdd: added) }
@@ -133,7 +136,7 @@ struct AddSheet: View {
       new.retitle(text)
     }
     .sheet(item: $dating, onDismiss: { focus = .title }) { page in
-      if let card = new.card { WhenSheet(card: card, first: page) { new.pick(.when($0)) } }
+      if let card = new.card { WhenSheet(Dates(card), first: page) { new.pick(.when($0)) } }
     }
     .sheet(isPresented: $tagging, onDismiss: { focus = .title }) {
       TagSheet(draft: new.card?.row.tags ?? [], hub: session.hub) { new.pick(.tag($0, add: $1)) }
