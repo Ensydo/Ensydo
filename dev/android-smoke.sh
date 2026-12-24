@@ -98,6 +98,23 @@ boot_once() {
   done
   echo "the emulator didn't boot in 3 min"; kill $pid 2>/dev/null; return 1
 }
+# Closes the crash and "isn't responding" dialogs that came up before the boot turned them off, by
+# stopping the app each is about (the launcher starts again by itself): they'd be saved with the
+# snapshot, over the browser in every boot from it (Et2q7WQj: the launcher's had the focus).
+close_dialogs() {
+  local i apps app
+  for i in 1 2 3; do
+    apps=$(adb -s $SERIAL shell dumpsys window windows 2>/dev/null | tr -d '\r' |
+      sed -nE 's/.*Window\{[^}]* Application (Not Responding|Error): ([A-Za-z0-9_.]+).*/\2/p' | sort -u)
+    [ -n "$apps" ] || return 0
+    for app in $apps; do
+      echo "--- a system dialog about $app was up: stopped the app"
+      adb -s $SERIAL shell am force-stop "$app"
+    done
+    sleep 2
+  done
+  echo "--- a system dialog may still be up, about: $apps"
+}
 # Boots, once more (wiped) after a failed boot (once a segfault at boot on the fastest
 # runner, hHRhBkUq), then sets the browser up: installed if the phone hasn't got it, its data
 # cleared, so every shard starts from a fresh browser as it did with a wiped phone. The phone as it
@@ -118,6 +135,11 @@ boot() {
   done
   WIPE=
   [ -n "$LOADED" ] && return 0
+  # No crash or "isn't responding" dialogs: on a slow emulator one could come up over the browser
+  # and take its window's focus, and no keyboard came for a field the page had focused (zm7bSIdc).
+  # First of all: the install below takes a minute, and a dialog already up stays (close_dialogs).
+  adb -s $SERIAL shell settings put global hide_error_dialogs 1
+  adb -s $SERIAL shell settings put secure anr_show_background 0
   if [ "$BROWSER" != com.android.chrome ] && ! adb -s $SERIAL shell pm path "$BROWSER" 2>/dev/null | grep -q package:; then
     t0=$SECONDS
     adb -s $SERIAL install -r "$APK" >/dev/null || { echo "couldn't install $APK"; return 1; }
@@ -130,10 +152,7 @@ boot() {
   # the phone's localhost (a secure context).
   adb -s $SERIAL shell 'echo "_ --disable-fre --no-default-browser-check --no-first-run" > /data/local/tmp/chrome-command-line'
   adb -s $SERIAL shell am set-debug-app --persistent "$BROWSER" >/dev/null
-  # No crash or "isn't responding" dialogs: on a slow emulator one could come up over the browser
-  # and take its window's focus, and no keyboard came for a field the page had focused (zm7bSIdc).
-  adb -s $SERIAL shell settings put global hide_error_dialogs 1
-  adb -s $SERIAL shell settings put secure anr_show_background 0
+  close_dialogs
   t0=$SECONDS
   out=$(adb -s $SERIAL emu avd snapshot save ready 2>&1 | tr -d '\r')
   if [[ $out == *OK* ]]; then
