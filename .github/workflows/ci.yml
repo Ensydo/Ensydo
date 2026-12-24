@@ -566,16 +566,23 @@ jobs:
             node packages/release/src/cli.ts features check "$BASE" "$HEAD" || echo "::warning title=Feature parity::the check failed, see the log"
           fi
 
-      # No secrets (gitleaks) and no internal hosts or names (dev/public-check).
+      # No secrets (gitleaks) and no internal hosts or names (dev/public-check), in the files and in
+      # every commit of the range: one that a later commit removes again is still public.
       - name: Public tree
         env:
+          BEFORE: ${{ github.event.before }}
+          BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
           PUBLIC_CHECK_PATTERNS: ${{ secrets.PUBLIC_CHECK_PATTERNS }}
         run: |
           git config --global --add safe.directory "$PWD"
-          curl -fsSL -o /tmp/gitleaks.tgz https://github.com/gitleaks/gitleaks/releases/download/v8.21.2/gitleaks_8.21.2_linux_x64.tar.gz
-          echo "5bc41815076e6ed6ef8fbecc9d9b75bcae31f39029ceb55da08086315316e3ba  /tmp/gitleaks.tgz" | sha256sum -c -
-          tar -xzf /tmp/gitleaks.tgz -C /usr/local/bin gitleaks
-          dev/public-check HEAD
+          dev/install-gitleaks /usr/local/bin
+          dev/public-check-selftest
+          if [ -n "$BASE" ]; then range="$BASE..$HEAD"
+          elif git rev-parse -q --verify "$BEFORE^{commit}" >/dev/null; then range="$BEFORE..$GITHUB_SHA"
+          elif [ "$GITHUB_REF" != refs/heads/main ]; then range="origin/main..$GITHUB_SHA"
+          else range="$GITHUB_SHA^!"; fi
+          dev/public-check HEAD "$range"
 
       - name: Set up pnpm
         id: pnpm

@@ -1,24 +1,79 @@
-# gitleaks' config for dev/public-check: its default rules, minus what isn't a secret.
+# gitleaks' config for dev/public-check: its default rules and ours, minus what isn't a secret.
+# Tests are scanned like everything else: a made-up secret in one is a counting sequence
+# (0123456789…, abcdefghijklm…, the bytes 0, 1, 2…), which generic-api-key below knows.
 [extend]
 useDefault = true
 
-[allowlist]
-description = "Not secrets"
-paths = [
-  # The Firebase client config: its API key ships inside every Android build and only works for
-  # the app it's restricted to; it identifies the project, it doesn't grant access.
-  '''apps/android/android/app/src/play/google-services\.json''',
-  # A fixed data key for local dev databases only (its value says so).
-  '''crates/ensydo-server/\.env\.development''',
-  # Test fixtures and snapshots: made-up keys and tokens.
-  '''(^|/)[^/]+\.test\.ts$''',
-  '''(^|/)__snapshots__/''',
-  '''\.fixture\.json$''',
-  '''apps/web/e2e/''',
-]
-regexTarget = "line"
-regexes = [
-  # A lab's demo key and length checks, not credentials.
-  '''DEMO_KEY = ''',
-  '''key\.length === ''',
-]
+[[rules]]
+id = "ensydo-key"
+description = "An Ensydo account or agent key: it opens lists."
+regex = '''ensydo_(?:key|agent)_[A-Za-z0-9_-]{43}'''
+keywords = ["ensydo_key_", "ensydo_agent_"]
+  [[rules.allowlists]]
+  description = "The kernel fixtures' keys, computed for the tests"
+  paths = ['''(^|/)crates/ensydo-kernel/fixtures/keys\.fixture\.json$''']
+  [[rules.allowlists]]
+  description = "The bytes 0, 1, 2… in base64: tests' made-up keys"
+  regexes = ['''_AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8$''']
+
+[[rules]]
+id = "ensydo-data-key"
+description = "A server's data key."
+regex = '''ENSYDO_DATA_KEY["']?\s*[=:]\s*["']?([A-Za-z0-9+/_-]{43}=?)'''
+keywords = ["ensydo_data_key"]
+  [[rules.allowlists]]
+  description = "A fixed data key for local dev databases only (its value says so)"
+  paths = ['''(^|/)crates/ensydo-server/\.env\.development$''']
+  [[rules.allowlists]]
+  description = "Test servers' data keys: one byte, 32 times"
+  regexes = ['''^(?:(?:CQkJ){10})''']
+
+[[rules]]
+id = "database-url-password"
+description = "A database URL with its password."
+regex = '''(?i)postgres(?:ql)?(?:\+[a-z0-9]+)?://[^\s:/@'"`]*:([^\s@'"`]+)@'''
+keywords = ["postgres"]
+  [[rules.allowlists]]
+  description = "Local and test databases' passwords, placeholders and variables"
+  regexes = [
+    '''^(?:dev|e2e|ensydo|hunter2|none|password|secret|smoke|test)$''',
+    '''^(?:…|\.\.\.|<[^>]+>|\$[A-Z_][A-Z0-9_]*|\$?\{\{?[ A-Za-z0-9_.]+\}?\})$''',
+  ]
+
+[[rules]]
+id = "generic-api-key"
+  [[rules.allowlists]]
+  description = "The fixtures' keys: computed for the tests, under names like masterKey"
+  paths = [
+    '''(^|/)__snapshots__/''',
+    '''\.fixture\.json$''',
+    # The Firebase client config, see gcp-api-key.
+    '''(^|/)apps/android/android/app/src/play/google-services\.json$''',
+    '''(^|/)crates/ensydo-server/\.env\.development$''',
+  ]
+  [[rules.allowlists]]
+  description = "A lab's demo key and length checks, not credentials"
+  regexTarget = "line"
+  regexes = ['''DEMO_KEY = ''', '''key\.length === ''']
+  [[rules.allowlists]]
+  description = "Counting sequences: tests' made-up secrets"
+  regexes = [
+    '''(?i)0123456789abcdef''',
+    '''abcdefghijklmnopqrstuvwxyz''',
+    '''AaBbCcDdEeFf0123456789''',
+    '''ABCD-EFGH-JKMN-PQRS''',
+    '''0ABC-DEFG-HJKM-NPQR''',
+    # The bytes 0, 1, 2… in base64.
+    '''AAECAwQFBgcICQoLDA0ODxAREhMU''',
+  ]
+  [[rules.allowlists]]
+  description = "A made-up attachment key in an older commit's test (local_move.rs)"
+  regexes = ['''^BOOpug7O8vuQSmRSTOPIc7lKEUAlEsdpTnLertGrg3o=$''']
+
+[[rules]]
+id = "gcp-api-key"
+  [[rules.allowlists]]
+  # Its API key ships inside every Android build and only works for the app it's restricted to; it
+  # identifies the project, it doesn't grant access.
+  description = "The Firebase client config"
+  paths = ['''(^|/)apps/android/android/app/src/play/google-services\.json$''']

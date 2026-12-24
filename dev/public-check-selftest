@@ -1,0 +1,95 @@
+#!/usr/bin/env bash
+# Proves that dev/public-check's secrets scan (.gitleaks.toml) finds what it should: in a scratch
+# repository it commits made-up secrets, one per case, and expects a hit, and a few harmless lines
+# and expects none. CI runs it before the real scan. Needs gitleaks on PATH.
+set -euo pipefail
+root=$(git rev-parse --show-toplevel)
+command -v gitleaks > /dev/null || { echo "public-check-selftest: no gitleaks on PATH" >&2; exit 1; }
+tmp=$(mktemp -d "${TMPDIR:-/tmp}/public-check-selftest.XXXXXX")
+trap 'rm -rf "$tmp"' EXIT
+export GIT_CONFIG_GLOBAL=/dev/null
+unset PUBLIC_CHECK_PATTERNS GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE
+cd "$tmp"
+git init -q -b main .
+git config user.name test
+git config user.email test@example.test
+mkdir -p dev packages/release/src apps/web/e2e src
+cp "$root/.gitleaks.toml" .
+cp "$root/dev/public-check" dev/
+cp "$root/packages/release/src/public-check.ts" packages/release/src/
+: > dev/public-check.allow
+git add -A && git commit -qm "chore: base"
+base=$(git rev-parse HEAD)
+bad=0
+
+# Made up here, at random, so no secret-looking text stands in this file.
+rand() { node -e 'process.stdout.write(require("node:crypto").randomBytes(48).toString("base64url").replace(/[-_]/g, "x").slice(0, Number(process.argv[1])))' "$1"; }
+
+try() { # <found|clean> <what> <file> <text>
+  git checkout -q --detach "$base"
+  mkdir -p "$(dirname "$3")"
+  printf '%s\n' "$4" > "$3"
+  git add -A && git commit -qm "chore: add"
+  expect "$1" "$2" HEAD
+}
+expect() { # <found|clean> <what> <dev/public-check args…>
+  local want=$1 what=$2 got=clean
+  shift 2
+  dev/public-check "$@" > out.log 2>&1 || got=found
+  # A crash isn't a find.
+  if [ "$got" = found ] && ! grep -q 'gitleaks found a secret' out.log; then got=failed; fi
+  mv out.log "$tmp/.git/last.log"
+  if [ "$got" != "$want" ]; then
+    echo "public-check-selftest: $what: expected $want, got $got" >&2
+    bad=1
+  fi
+}
+
+try found 'an agent key' docs.md "log in with ensydo_agent_$(rand 43)"
+try found 'an account key' docs.md "log in with ensydo_key_$(rand 43)"
+try found 'an agent key in a test' src/a.test.ts "const k = 'ensydo_agent_$(rand 43)';"
+try found 'a database URL' notes.md "psql postgres://app:$(rand 24)@db.example.test:5432/app"
+try found 'a database URL in a fixture' src/a.fixture.json "{\"url\": \"postgresql://app:$(rand 24)@db/app\"}"
+try found 'a data key' deploy.env "ENSYDO_DATA_KEY=$(rand 43)="
+try found 'a GitHub token in a test' src/a.test.ts "const t = 'ghp_$(rand 36)';"
+try found 'a GitHub token in an e2e spec' apps/web/e2e/a.spec.ts "const t = 'ghp_$(rand 36)';"
+try found 'a default password in a database URL' run.sh "url=postgres://app:\${DB_PASSWORD:-$(rand 24)}@db/app"
+try found 'a database URL with a driver' notes.md "postgresql+psycopg://app:$(rand 24)@db/app"
+try found 'a token marked as allowed' a.md "ghp_$(rand 36) # gitleaks:allow"
+try clean 'a test database' compose.yaml 'DATABASE_URL: postgres://ensydo:e2e@db:5432/ensydo'
+try clean 'a variable in a database URL' run.sh 'url=postgres://app:${DB_PASSWORD}@db/app'
+try clean 'a counting sequence' src/a.test.ts "const apiKey = 'ek_0123456789abcdefghijklmnopqrstuv';"
+
+# Committed, then removed: the files are clean, the commits aren't.
+git checkout -q --detach "$base"
+printf 'ghp_%s\n' "$(rand 36)" > 'a b.txt'
+git add -A && git commit -qm "chore: add"
+git rm -q 'a b.txt' && git commit -qm "chore: remove"
+expect clean 'the files after a removal' HEAD
+expect found 'the commits before a removal' HEAD "$base..HEAD"
+# In a commit's message.
+git checkout -q --detach "$base"
+git commit -q --allow-empty -m "chore: use ensydo_agent_$(rand 43)"
+expect found 'a key in a commit message' HEAD "$base..HEAD"
+
+# Tracked files that would switch the scan off or stand in for one of its own.
+git checkout -q --detach "$base"
+printf 'ghp_%s\n' "$(rand 36)" > s
+printf 'a file\n' > COMMIT_MESSAGE
+printf '%s\n' s:github-pat:1 tree/s:github-pat:1 > .gitleaksignore
+git add -A && git commit -qm "chore: add"
+expect found 'a token named in a tracked .gitleaksignore' HEAD
+git checkout -q --detach "$base"
+mkdir "$tmp/.git/outside" && ln -s "$tmp/.git/outside" commits && ln -s "$tmp/.git/outside" scan
+git add -A && git commit -qm "chore: links"
+printf 'ghp_%s\n' "$(rand 36)" > t
+git add -A && git commit -qm "chore: add"
+expect found 'a token next to tracked links' HEAD "$base..HEAD"
+[ -z "$(ls -A "$tmp/.git/outside")" ] || { echo "public-check-selftest: wrote through a link" >&2; bad=1; }
+# In a tag's message.
+git checkout -q --detach "$base"
+git tag -a v1 -m "ensydo_agent_$(rand 43)"
+expect found 'a key in a tag message' v1
+
+[ "$bad" = 0 ] || exit 1
+echo "public-check-selftest: every made-up secret found, nothing else"
