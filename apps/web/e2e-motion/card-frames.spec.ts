@@ -51,6 +51,7 @@ import type { Gesture } from '../src/lib/motion-lab/stage';
 import { spikes } from '../src/lib/motion-lab/frame-spikes';
 import { layersGone } from './card-layers';
 import { perform, touchOnlyPhone } from './perform';
+import { closePhone, launchPhone, within } from './phone-browser';
 import { openStage, PHONE } from './stage';
 
 const OUT = resolve('motion-results/card-frames');
@@ -237,7 +238,8 @@ async function phone(
   // emulator yet, release 0.623.0, w7KCMvKf.)
   let found: Awaited<ReturnType<typeof _android.devices>>[number] | undefined;
   for (const until = Date.now() + 30_000; !found && Date.now() < until;) {
-    found = (await _android.devices({ port: adbPort })).find((d) => d.serial() === ANDROID);
+    const devices = await within('_android.devices', 60_000, _android.devices({ port: adbPort }));
+    found = devices.find((d) => d.serial() === ANDROID);
     if (!found) await new Promise((r) => setTimeout(r, 1000));
   }
   if (!found) throw new Error(`no Android device ${ANDROID} (adb devices)`);
@@ -249,17 +251,20 @@ async function phone(
     execFileSync('adb', ['-s', ANDROID, 'reverse', `tcp:${port}`, `tcp:${port}`], {
       timeout: 20_000,
     });
-  const context = await device.launchBrowser({
-    hasTouch: true,
-    isMobile: true,
-    ...(process.env.MOTION_ANDROID_PKG ? { pkg: process.env.MOTION_ANDROID_PKG } : {}),
-  });
+  const pkg = process.env.MOTION_ANDROID_PKG;
+  const stop = () =>
+    void execFileSync(
+      'adb',
+      ['-s', ANDROID, 'shell', 'am', 'force-stop', pkg ?? 'com.android.chrome'],
+      { timeout: 20_000 },
+    );
+  const context = await launchPhone(
+    () => device.launchBrowser({ hasTouch: true, isMobile: true, ...(pkg ? { pkg } : {}) }),
+    stop,
+  );
   return {
     context,
-    done: async () => {
-      await context.close();
-      await device.close();
-    },
+    done: () => closePhone([() => context.close(), () => device.close()], stop),
   };
 }
 
@@ -276,7 +281,7 @@ async function onPhone<T>(
   for (let attempt = 1; ; attempt++) {
     const { context, done } = await phone(browser);
     try {
-      const page = await context.newPage();
+      const page = await within('newPage', 60_000, context.newPage());
       return { context, done, page, stage: await open(page) };
     } catch (err) {
       const closed = /has been closed/.test(String(err));
