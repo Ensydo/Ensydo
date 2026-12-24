@@ -58,7 +58,7 @@ enum MainTab: Hashable {
 /// What Browse and Search open.
 enum Place: Hashable {
   case list(Browse.Place), assigned, tag(String), filter(Browse.Filter)
-  case routines, completed, archive, trash
+  case routines, reminders, completed, archive, trash
 }
 
 /// Its page, on a stack of them.
@@ -74,6 +74,7 @@ struct PlacePage: View {
     case .tag(let tag): GatheredView(.tag(tag), hub: hub)
     case .filter(let filter): GatheredView(.filter(filter.id), filter: filter, hub: hub)
     case .routines: RoutinesView(hub: hub)
+    case .reminders: RemindersView(hub: hub)
     case .completed: CompletedView(hub: hub)
     case .archive: BinView(.archive, hub: hub) { path.append(.list($0)) }
     case .trash: BinView(.trash, hub: hub) { _ in }
@@ -158,7 +159,7 @@ private struct Tabs: View {
     .onAppear {
       let places: [String: Place] = [
         "routines": .routines, "completed": .completed, "archive": .archive, "trash": .trash,
-        "assigned": .assigned,
+        "assigned": .assigned, "reminders": .reminders,
       ]
       guard let place = Launch.tag.map(Place.tag) ?? Launch.tab.flatMap({ places[$0] })
       else { return }
