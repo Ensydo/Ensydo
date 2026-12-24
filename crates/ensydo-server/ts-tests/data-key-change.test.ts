@@ -83,7 +83,7 @@ class Server {
     return {
       status: res.status,
       cookie: res.headers.getSetCookie()[0]?.split(';')[0] ?? '',
-      json: (text.startsWith('{') ? JSON.parse(text) : {}) as Record<string, never>,
+      json: (text.startsWith('{') ? JSON.parse(text) : {}) as Answer,
     };
   }
 
@@ -103,6 +103,16 @@ class Server {
     const { flow, options } = (await this.call('/api/auth/passkey/options', {})).json;
     return this.call('/api/auth/passkey', { flow, credential: auth.signIn(options) });
   }
+}
+
+/** What the routes used here answer with. */
+interface Answer {
+  id: string;
+  twoStep: string;
+  secret: string;
+  codes: string[];
+  flow: string;
+  options: { challenge: string };
 }
 
 /** The authenticator app's code now, for a base32 secret; earlier codes count again. */
@@ -126,8 +136,7 @@ it('signs people in before, during and after a change of the data key, and after
   const two = await before.signUp('two@example.test');
   const { secret } = (await before.call('/api/two-step/setup', {}, two.cookie)).json;
   const confirm = { code: await appCode(secret) };
-  const { codes } = (await before.call('/api/two-step/confirm', confirm, two.cookie))
-    .json as unknown as { codes: string[] };
+  const { codes } = (await before.call('/api/two-step/confirm', confirm, two.cookie)).json;
   const auth = new TestAuthenticator(appUrl);
   const { flow, options } = (await before.call('/api/passkeys/options', {}, plain.cookie)).json;
   const credential = auth.register(options);
