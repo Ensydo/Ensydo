@@ -32,7 +32,8 @@ class LinkTitlesStore(private val prefs: () -> SharedPreferences) {
     /** Reads it once (a later call does nothing); a change made meanwhile wins. */
     fun load(): Job = disk.launch {
         if (_state.value != null) return@launch
-        val read = runCatching { prefs().getBoolean(ON, true) }.getOrDefault(true)
+        // On unless switched off; a read that fails counts as off, so a phone where it was switched off never reads a page.
+        val read = runCatching { prefs().getBoolean(ON, true) }.getOrDefault(false)
         _state.compareAndSet(null, read)
     }
 

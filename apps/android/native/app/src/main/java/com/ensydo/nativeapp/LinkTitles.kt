@@ -22,6 +22,8 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.Call
@@ -57,10 +59,13 @@ class LinkTitles(
     /** Titles found this session, by address (null: none), so a link typed twice is read once. */
     private val known = LinkedHashMap<String, Deferred<String?>>()
 
+    private val reading = Semaphore(AT_ONCE)
+
     /** The titles of [urls] that have one. */
     suspend fun titles(urls: List<String>): Map<String, String> = coroutineScope {
         if (!on()) return@coroutineScope emptyMap()
-        val found = urls.map { url -> async { url to of(url) } }.awaitAll()
+        // At most [MAX_LINKS] links of one task are read; the rest stay as their address.
+        val found = urls.distinct().take(MAX_LINKS).map { url -> async { url to of(url) } }.awaitAll()
             .mapNotNull { (url, t) -> t?.let { url to it } }
             .toMap()
         // Switched off while the pages were read: none of it is used.
@@ -80,7 +85,8 @@ class LinkTitles(
         // At most [totalMs] for the whole read, its redirects included; the read itself is
         // cancelled (its socket closed) when that's up, and holds the same limit on its own.
         val read = try {
-            withTimeoutOrNull(totalMs) { fetch(url) }
+            // At most [AT_ONCE] pages at a time (each up to a megabyte), the wait not counted in [totalMs].
+            reading.withPermit { withTimeoutOrNull(totalMs) { fetch(url) } }
         } catch (e: CancellationException) {
             synchronized(known) { known.remove(url) }
             mine.complete(null)
@@ -165,7 +171,9 @@ class LinkTitles(
                 override fun onResponse(call: Call, response: Response) {
                     val answer = try {
                         response.use { answer(it) }
-                    } catch (e: IOException) {
+                    } catch (e: Exception) {
+                        // Not only IOException: OkHttp rethrows anything else on its own thread,
+                        // where it would end the app (a page's Content-Length of -5 does it).
                         cont.resumeWithException(e)
                         return
                     }
@@ -232,6 +240,12 @@ class LinkTitles(
         /** Redirects followed at most. */
         private const val MAX_HOPS = 5
 
+        /** Links of one task whose pages are read at most; the rest keep their address. */
+        const val MAX_LINKS = 20
+
+        /** Pages read at the same time at most. */
+        const val AT_ONCE = 4
+
         /** Who reads the page, as the site sees it: the app's name only (no device, no version). */
         const val USER_AGENT = "Ensydo"
 
@@ -285,6 +299,8 @@ class LinkTitles(
                         // ::ffff:a.b.c.d (mapped) and ::a.b.c.d (compatible).
                         zeros && u(10) == 0xff && u(11) == 0xff -> v4(12)
                         zeros && u(10) == 0 && u(11) == 0 -> v4(12)
+                        // 64:ff9b:1::/48 (NAT64 for local use).
+                        u(0) == 0 && u(1) == 0x64 && u(2) == 0xff && u(3) == 0x9b && u(4) == 0 && u(5) == 1 -> false
                         // 64:ff9b::/96 (NAT64).
                         u(0) == 0 && u(1) == 0x64 && u(2) == 0xff && u(3) == 0x9b && (4 until 12).all { b[it].toInt() == 0 } -> v4(12)
                         // 2002::/16 (6to4).
