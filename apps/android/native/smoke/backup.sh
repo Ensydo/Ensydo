@@ -196,7 +196,8 @@ for f in backup-photo.png backup-notes.pdf backup-large.bin; do
   hide_keyboard
   # The band's paperclip where it's chosen for the band, else ⋯ → Attach a file.
   if has_re detail-attach; then tap detail-attach; else tap detail-more; tap menu-attach; fi
-  tap attach-files
+  # The menu is a popup, whose tags uiautomator doesn't see: by its text.
+  tap_re "Files|Dateien"
   picker_to
   tap_re "$f" 20
   # Back in the app: the file is read and sealed (60 MB takes a while).
