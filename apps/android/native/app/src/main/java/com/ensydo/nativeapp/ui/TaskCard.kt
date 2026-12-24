@@ -458,6 +458,8 @@ fun TaskCardOverlay(
     marksBy: Any? = null,
     /** Adds the new task with the words kept as text (lower-cased, as the core reads them); false when nothing was sent (not unlocked yet): what's written is kept. */
     onSaveNew: (suspend (title: String, kept: List<String>, draft: NewTaskDraft) -> Boolean)? = null,
+    /** Asked before a new task's card adds it and closes: false (said on screen) when there's no list for it yet, and the card stays. */
+    mayAdd: () -> Boolean = { true },
     /**
      * Shift+Enter in a new task's title (a hardware keyboard): adds it as [onSaveNew] does and the
      * caller opens the next card right below it. Null where tasks don't chain (Enter's close).
@@ -645,6 +647,11 @@ fun TaskCardOverlay(
     /** [leaving]: the task goes (Delete; a new one: Esc, nothing added), so the card fades rather than riding back into its row. [add]: a new one's ✓ (else it's kept). */
     fun close(leaving: Boolean = false, add: Boolean = false, then: (() -> Unit)? = null) {
         if (geo.phase == CardPhase.Closing) return
+        if (task == null && add && (title.isNotBlank() || draftNow().filled) && !mayAdd()) {
+            // (The keyboard goes, it would cover why.)
+            focus.clearFocus()
+            return
+        }
         geo.stop()
         // A new task confirmed from the +: its id is listened for before it's added, so the card
         // can close into its row once that's on screen.
@@ -741,7 +748,7 @@ fun TaskCardOverlay(
     // @feature:tasks.add-again
     // Shift+Enter (AddAgain.kt): added, and the next card follows; nothing typed: it closes.
     val again = remember { AddAgain() }
-    fun addAgain() = again.fire(scope, onAddAgain.takeIf { task == null && title.isNotBlank() }, { close(add = true) }, { kept?.added() }) {
+    fun addAgain() = again.fire(scope, onAddAgain.takeIf { task == null && title.isNotBlank() && mayAdd() }, { close(add = true) }, { kept?.added() }) {
         notesSettled[0]?.invoke()
         notes.flush()?.let(saveNotes)
         Triple(title.trim(), keep?.kept?.toList().orEmpty(), draftNow()).takeIf { it.first.isNotEmpty() }
