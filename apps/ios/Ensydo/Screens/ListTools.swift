@@ -9,6 +9,7 @@ struct ListTools: View {
   let show: (Browse.Place) -> Void
   @Environment(Session.self) private var session
   @Environment(\.dismiss) private var dismiss
+  @Environment(Picking.self) private var picking: Picking?
   @State private var editing = Launch.edit
   @State private var asking: MoveTarget?
   @State private var confirming = false
@@ -77,6 +78,10 @@ struct ListTools: View {
       } label: {
         label("Add section", .section)
       }
+    }
+    if let picking, list.parts.contains(where: { !$0.rows.isEmpty }) {
+      Button { picking.start() } label: { label("Select tasks", .completed) }
+        .accessibilityIdentifier("select tasks")
     }
     if let areas = list.moveTargets, !areas.isEmpty {
       Menu {
