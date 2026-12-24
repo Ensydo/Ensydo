@@ -402,7 +402,7 @@ struct SessionTests {
     _ = try await screen(s, .settings, as: Settings.self) { $0.tags.isEmpty }
   }
 
-  @Test func thePlanningHoursTheStreakAndTheProfileChange() async throws {
+  @Test func thePlanningHoursAndTheStreakChange() async throws {
     let s = try await started()
     let first = try await screen(s, .settings, as: Settings.self)
     #expect(first.prefs.planHours.count == 7)
@@ -419,15 +419,34 @@ struct SessionTests {
     #expect(Settings.Prefs.planTimes.first == "00:00")
     #expect(Settings.Prefs.planTimes.contains("09:30"))
     #expect(Settings.Prefs.planTimes.last == "24:00")
+  }
 
-    s.editProfile(.name(" Kai "), .letters("ka"), .color("green"))
-    let named = try await screen(s, .settings, as: Settings.self) { $0.profile?.name == "Kai" }
-    #expect(named.profile?.initials == "KA")
-    #expect(named.profile?.color == "green")
-    s.editProfile(.letters(" "), .color(nil))
-    let plain = try await screen(s, .settings, as: Settings.self) { $0.profile?.initials == "" }
-    #expect(plain.profile?.color == "")
-    #expect(plain.profile?.name == "Kai")
+  // @feature:settings.local-delete
+  @Test func everythingOfALocalProfileCanBeDeleted() async throws {
+    let keys = MemoryKeys()
+    let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    let s = Session(keys: keys, folder: folder)
+    await s.start()
+    await s.startLocal()
+    #expect(s.phase == .open)
+    #expect(await s.deleteAccount(password: "x", lists: []) == "local")
+    #expect(await s.deleteLocal() == nil)
+    #expect(s.phase == .welcome)
+    #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty)
+    #expect(keys.read("profile") == nil)
+    // It can be begun again at once.
+    await s.startLocal()
+    #expect(s.phase == .open)
+  }
+
+  @Test func aServerSaysWhatItOffers() throws {
+    #expect(
+      ServerOffer.read(try JSON(text: #"{"signup":true,"reset":true}"#))
+        == ServerOffer(signUp: true, inviteOnly: false, reset: true))
+    #expect(
+      ServerOffer.read(try JSON(text: #"{"signup":false,"inviteOnly":true}"#))
+        == ServerOffer(signUp: false, inviteOnly: true, reset: false))
+    #expect(ServerOffer.read(try JSON(text: #"{"hello":1}"#)) == nil)
   }
 
   @Test func settingsAreFoundByTheAppsWords() async throws {

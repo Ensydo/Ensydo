@@ -51,7 +51,7 @@ struct ProfilePage: View {
   private var head: some View {
     HStack(spacing: 16) {
       Face(avatar: own?.avatar, size: 64)
-      Picker("Show", selection: Binding { side } set: show) {
+      Picker("Show", selection: Binding(get: { side }, set: show)) {
         Text("Picture").tag(Side.picture)
         Text("Letters").tag(Side.letters)
       }

@@ -113,6 +113,129 @@ struct AccountTests {
     #expect(try phone.keys.read("profile") == nil)
   }
 
+  private func shown<M: Decodable & Sendable>(
+    _ s: Session, _ key: ScreenKey, as: M.Type, _ what: String, _ fits: @escaping (M) -> Bool
+  ) async throws -> M {
+    let model = ScreenModel<M>(key, s.hub)
+    let showing = Task { await model.run() }
+    defer { showing.cancel() }
+    try await wait(what) { model.shown.model.map(fits) == true }
+    return try #require(model.shown.model)
+  }
+
+  // @feature:account.sign-up
+  // @feature:account.change-password
+  // @feature:account.logout-others
+  // @feature:account.safety-code
+  // @feature:account.reauth
+  @Test func anAccountIsMadeLookedAfterAndDeleted() async throws {
+    let server = try #require(server)
+    #expect(await ServerOffer.ask(server)?.signUp == true)
+    let device = Device()
+    let one = await device.session()
+    #expect(await one.signUp(server: server, email: email, password: "short") == .failed("password_too_short"))
+    #expect(device.files.isEmpty)
+    #expect(await one.signUp(server: server, email: " \(email) ", password: password) == .signedIn)
+    // Shown once, and gone when the user has it.
+    #expect(one.newRecoveryKey?.isEmpty == false)
+    one.keptRecoveryKey()
+    #expect(one.newRecoveryKey == nil)
+    #expect(await one.emailConfirmed() != nil)
+    #expect(await one.safetyCode()?.split(separator: " ").count == 8)
+
+    let two = await Device().session()
+    #expect(await two.signUp(server: server, email: email, password: password) == .failed("email_taken"))
+    #expect(await two.signIn(server: server, email: email, password: password) == .signedIn)
+    #expect(two.newRecoveryKey == nil)
+    #expect(await two.safetyCode() == one.safetyCode())
+    let devices = try await one.devices().get()
+    #expect(devices.rows.count == 2)
+    #expect(devices.rows.filter(\.current).count == 1)
+    #expect(devices.others == 1)
+    let other = try #require(devices.rows.first { !$0.current })
+    #expect(await one.logOut(device: other.id) == nil)
+    #expect(try await one.devices().get().rows.count == 1)
+
+    #expect(await one.changePassword(from: "not this one", to: "another good one") != nil)
+    #expect(await one.changePassword(from: password, to: "another good one") == nil)
+    let three = await Device().session()
+    #expect(
+      await three.signIn(server: server, email: email, password: password)
+        == .failed("invalid_credentials"))
+    #expect(
+      await three.signIn(server: server, email: email, password: "another good one") == .signedIn)
+
+    #expect(try await one.twoStep().get().on == false)
+    if case .failure(let error) = await one.startTwoStep() {
+      #expect(error.code == "reauth_required")
+      #expect(await one.confirmPassword("not this one") == "invalid_credentials")
+      #expect(await one.confirmPassword("another good one") == nil)
+    }
+    #expect(try await one.startTwoStep().get().uri.hasPrefix("otpauth://"))
+    if case .failure(let error) = await one.confirmTwoStep(code: "000 000") {
+      #expect(error.code == "wrong_code")
+    } else {
+      Issue.record("a wrong code turned it on")
+    }
+
+    let gone = try await shown(one, .deleteAccount([]), as: DeleteAccount.self, "delete account") {
+      $0.ready
+    }
+    #expect(gone.lists.isEmpty)
+    #expect(await one.deleteAccount(password: "not this one", lists: []) != nil)
+    #expect(one.phase == .open)
+    #expect(await one.deleteAccount(password: "another good one", lists: gone.handovers) == nil)
+    #expect(one.phase == .welcome)
+    #expect(device.files.isEmpty)
+    #expect(device.keys.read("profile") == nil)
+    #expect(
+      await one.signIn(server: server, email: email, password: "another good one")
+        == .failed("invalid_credentials"))
+    two.close()
+    three.close()
+  }
+
+  // @feature:backup.recovery-key-new
+  @Test func aNewRecoveryKeyIsTypedAgainBeforeItCounts() async throws {
+    let server = try #require(server)
+    let one = await Device().session()
+    #expect(await one.signUp(server: server, email: email, password: password) == .signedIn)
+    #expect(await one.makeRecoveryKey(password: "not this one") != .success(""))
+    let key = try await one.makeRecoveryKey(password: password).get()
+    #expect(key != one.newRecoveryKey)
+    #expect(await one.saveRecoveryKey(typed: try #require(one.newRecoveryKey)) == "not_same")
+    #expect(await one.saveRecoveryKey(typed: key) == nil)
+    one.close()
+  }
+
+  // @feature:account.profile
+  @Test func theProfileChanges() async throws {
+    let server = try #require(server)
+    let s = await Device().session()
+    #expect(await s.signUp(server: server, email: email, password: password) == .signedIn)
+    // The core makes it for the app in front, once a pull listed its space: a sync or two after
+    // the sign-up.
+    s.visible(true)
+    for _ in 0..<20 where s.settings.shown.model?.profile == nil {
+      await s.sync()
+      try await Task.sleep(for: .milliseconds(200))
+    }
+    #expect(s.settings.shown.model?.profile != nil)
+    s.editProfile(.name(" Kai "), .letters("ka"), .color("green"))
+    let named = try await shown(s, .settings, as: Settings.self, "the name") {
+      $0.profile?.name == "Kai"
+    }
+    #expect(named.profile?.initials == "KA")
+    #expect(named.profile?.color == "green")
+    s.editProfile(.letters(" "), .color(nil))
+    let plain = try await shown(s, .settings, as: Settings.self, "no letters") {
+      $0.profile?.initials == ""
+    }
+    #expect(plain.profile?.color == "")
+    #expect(plain.profile?.name == "Kai")
+    s.close()
+  }
+
   // @feature:sync.live
   @Test func anotherDevicesChangeArrivesByItself() async throws {
     let server = try #require(server)

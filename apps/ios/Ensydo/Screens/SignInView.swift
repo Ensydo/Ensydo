@@ -73,7 +73,7 @@ struct SignInView: View {
       .toolbar {
         ToolbarItem(placement: .cancellationAction) {
           Button("Cancel") {
-            session.cancelSignIn()
+            Task { await session.cancelSignIn() }
             dismiss()
           }
           .disabled(session.signingIn)
@@ -105,6 +105,7 @@ struct SignInView: View {
       case .twoStep:
         asksCode = true
         focus = .code
+      case .mailedCode, .needsRecoveryKey: problem = Self.words("needs_recovery_key")
       case .failed(let code):
         problem = Self.words(code)
         // Anything but a mistyped code starts over.

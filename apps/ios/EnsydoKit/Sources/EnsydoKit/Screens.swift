@@ -30,6 +30,8 @@ public enum ScreenKey: Hashable, Sendable {
   case routineMonth(String, String?)
   /// What's typed into Settings' search; the settings' and the pages' words in the app's language.
   case settingsSearch(String, SettingsWords)
+  /// Delete account, with what's picked for the lists.
+  case deleteAccount([DeleteAccount.Handover])
 
   public static let today = Self.view("today", .init())
   public static let upcoming = Self.view("upcoming", .init())
@@ -69,6 +71,11 @@ public enum ScreenKey: Hashable, Sendable {
         "sections": .object(
           words.pages.mapValues { ["label": .string($0.name), "desc": .string($0.about)] }),
       ]
+    case .deleteAccount(let picks):
+      // As the core writes the key: nothing for none.
+      picks.isEmpty
+        ? ["screen": "deleteAccount"]
+        : ["screen": "deleteAccount", "picks": .array(picks.map(\.json))]
     case .selection(let ids):
       ["screen": "selection", "ids": .array(ids.map(JSON.string))]
     case .tags(let tasks, let query, let first, let many, let draft):

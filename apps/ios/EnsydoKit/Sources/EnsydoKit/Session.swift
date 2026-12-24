@@ -498,6 +498,12 @@ public final class Session {
     case signedIn
     /// The code from the authenticator app comes next (`signIn(code:)`).
     case twoStep
+    /// The server mailed a code to the address: it comes next (`signUp(…, code:)`).
+    case mailedCode
+    /// The password signed in but doesn't open the data: the recovery key does, or another device
+    /// (`unlock(recoveryKey:)`, `askLink()`). `reset`: the password was set anew by the server's
+    /// admin, else a passphrase from before still wraps the data's key.
+    case needsRecoveryKey(reset: Bool)
     /// The core's word for it: `invalid_credentials`, `unreachable`, …
     case failed(String)
   }
@@ -508,45 +514,101 @@ public final class Session {
     let http: Http
     let email: String
     var challenge: String?
+    /// The server let it in, and the recovery key or another device is asked for: it goes on
+    /// until it's cancelled.
+    var waits = false
   }
+
+  /// A new account's recovery key, to show once: here only until the user has it
+  /// (`keptRecoveryKey`), on no disk.
+  public private(set) var newRecoveryKey: String?
+  public func keptRecoveryKey() { newRecoveryKey = nil }
 
   /// Signs in and brings the account's data to this device. The password goes to the core and
   /// nowhere else; the server gets keys derived from it.
   public func signIn(server: URL, email: String, password: String) async -> SignIn {
-    await begin("signIn", server, email, password)
-  }
-
-  /// Makes an account on a server that takes sign-ups, and signs in.
-  func signUp(server: URL, email: String, password: String) async -> SignIn {
-    await begin("signUp", server, email, password)
-  }
-
-  private func begin(_ event: String, _ server: URL, _ email: String, _ password: String) async
-    -> SignIn
-  {
     guard phase == .welcome, !signingIn else { return .failed("busy") }
-    dropPending()
     signingIn = true
     defer { signingIn = false }
-    let email = email.trimmingCharacters(in: .whitespacesAndNewlines)
-    do {
-      let profile = Profile(server: server, storageKey: try newStorageKey(seed: Self.random32()))
-      let http = Http(server: server, token: nil)
-      try keys.write(Self.unfinished, JSONEncoder().encode(profile))
-      pending = Pending(profile: profile, http: http, email: email)
-      driver = try await makeDriver(profile, http)
-    } catch {
-      dropPending()
-      return .failed(Self.name(error))
-    }
+    if let problem = await prepare(server, email) { return .failed(problem) }
+    let email = pending?.email ?? ""
     let device = (try? keys.read(Self.device(email))).flatMap { $0 }
     return await signedIn(
       run(
         [
-          "feature": "account", "event": .string(event), "now": now, "email": .string(email),
+          "feature": "account", "event": "signIn", "now": now, "email": .string(email),
           "password": .string(password),
           "device": JSON(device.map { String(decoding: $0, as: UTF8.self) }),
-        ], call: event))
+        ], call: "signIn"))
+  }
+
+  /// Makes an account on a server that takes sign-ups, and signs in. A server that mails sends a
+  /// code to the address first (`.mailedCode`): the same again with it.
+  // @feature:account.sign-up
+  public func signUp(server: URL, email: String, password: String, code: String? = nil) async
+    -> SignIn
+  {
+    guard phase == .welcome, !signingIn else { return .failed("busy") }
+    signingIn = true
+    defer { signingIn = false }
+    if code == nil || pending == nil {
+      if let problem = await prepare(server, email) { return .failed(problem) }
+    }
+    guard let p = pending else { return .failed("closed") }
+    let language = JSON.string(locality().language)
+    if code == nil {
+      let asked = await run(
+        [
+          "feature": "account", "event": "signUpCode", "now": now, "email": .string(p.email),
+          "locale": language,
+        ], call: "signUpCode")
+      guard case .account(_, let result) = asked, result["outcome"] == "codeSent" else {
+        return await signedIn(asked)
+      }
+      if result["sent"]?.bool == true { return .mailedCode }
+    }
+    return await signedIn(
+      run(
+        [
+          "feature": "account", "event": "signUp", "now": now, "email": .string(p.email),
+          "password": .string(password), "locale": language,
+          "code": JSON(code.map { $0.filter { !$0.isWhitespace } }),
+        ], call: "signUp"))
+  }
+
+  /// Mails a link to set a new password; nil when the server took it, else the core's word for
+  /// what went wrong.
+  // @feature:account.forgot-password
+  public func forgotPassword(server: URL, email: String) async -> String? {
+    guard phase == .welcome, !signingIn else { return "busy" }
+    signingIn = true
+    defer { signingIn = false }
+    if let problem = await prepare(server, email) { return problem }
+    defer { dropPending() }
+    let end = await run(
+      [
+        "feature": "account", "event": "forgotPassword", "now": now,
+        "email": .string(pending?.email ?? ""), "locale": .string(locality().language),
+      ], call: "forgotPassword")
+    guard case .account(_, let result) = end else { return "closed" }
+    return result["outcome"] == "resetMailed" ? nil : result["code"]?.string ?? "failed"
+  }
+
+  /// A store and a core for a sign-in to begin with; what went wrong, if they couldn't be made.
+  private func prepare(_ server: URL, _ email: String) async -> String? {
+    dropPending()
+    do {
+      let profile = Profile(server: server, storageKey: try newStorageKey(seed: Self.random32()))
+      let http = Http(server: server, token: nil)
+      try keys.write(Self.unfinished, JSONEncoder().encode(profile))
+      pending = Pending(
+        profile: profile, http: http, email: email.trimmingCharacters(in: .whitespacesAndNewlines))
+      driver = try await makeDriver(profile, http)
+      return nil
+    } catch {
+      dropPending()
+      return Self.name(error)
+    }
   }
 
   /// The second step: the code, or a backup code.
@@ -562,8 +624,71 @@ public final class Session {
         ], call: "twoStep"))
   }
 
-  /// Back to the start: a sign-in waiting for its code is dropped.
-  public func cancelSignIn() { if !signingIn { dropPending() } }
+  /// The recovery key opens the data of a sign-in that asked for it, and the password does from
+  /// then on. A wrong one can be typed again.
+  // @feature:account.unlock-recovery-key
+  public func unlock(recoveryKey: String) async -> SignIn {
+    guard pending?.waits == true, !signingIn else { return .failed("busy") }
+    signingIn = true
+    defer { signingIn = false }
+    return await signedIn(
+      run(
+        [
+          "feature": "account", "event": "unlockWithRecoveryKey", "now": now,
+          "recoveryKey": .string(recoveryKey),
+        ], call: "unlockWithRecoveryKey"))
+  }
+
+  /// The link another device of the account opens to unlock this one, for a QR code. It holds a
+  /// secret: never logged.
+  // @feature:account.unlock-other-device
+  public func askLink() async -> Result<URL, AccountError> {
+    guard let p = pending, p.waits, let server = p.profile.server else {
+      return .failure(AccountError("busy"))
+    }
+    return await account(
+      "askLink", ["server": .string(server.absoluteString.trimmingCharacters(in: ["/"]))]
+    ).flatMap { result in
+      guard let url = result["url"]?.string.flatMap(URL.init(string:)) else {
+        return .failure(AccountError("failed"))
+      }
+      return .success(url)
+    }
+  }
+
+  public enum Link: Hashable, Sendable {
+    /// Not opened yet.
+    case waiting
+    /// None will come: ask for another.
+    case expired
+    case ended(SignIn)
+  }
+
+  /// Whether another device unlocked this one.
+  public func checkLink() async -> Link {
+    guard pending?.waits == true, !signingIn else { return .waiting }
+    let end = await run(["feature": "account", "event": "checkLink", "now": now], call: "checkLink")
+    if case .account(_, let result) = end, result["outcome"] == "linkWaiting" {
+      return result["expired"]?.bool == true ? .expired : .waiting
+    }
+    // Cancelled meanwhile.
+    guard pending?.waits == true else { return .expired }
+    signingIn = true
+    defer { signingIn = false }
+    return .ended(await signedIn(end))
+  }
+
+  /// Back to the start: a sign-in waiting for its code or its recovery key is dropped, with the
+  /// session the server made for it.
+  public func cancelSignIn() async {
+    guard !signingIn else { return }
+    if pending?.waits == true {
+      signingIn = true
+      _ = await run(["feature": "account", "event": "dropSignIn", "now": now], call: "dropSignIn")
+      signingIn = false
+    }
+    dropPending()
+  }
 
   private func signedIn(_ end: Note) async -> SignIn {
     guard var p = pending, case .account(_, let result) = end else {
@@ -572,6 +697,7 @@ public final class Session {
     }
     switch result["outcome"]?.string {
     case "signedIn":
+      newRecoveryKey = result["recoveryKey"]?.string
       guard let userId = result["userId"]?.string, let token = result["token"]?.string else {
         dropPending()
         return .failed("failed")
@@ -601,10 +727,14 @@ public final class Session {
     case "twoStep":
       pending?.challenge = result["challenge"]?.string
       return .twoStep
+    case "needsRecoveryKey":
+      pending?.waits = true
+      return .needsRecoveryKey(reset: result["reason"] == "passwordReset")
     default:
       let code = result["code"]?.string ?? "failed"
-      // A mistyped code can be typed again; anything else starts over.
-      if p.challenge == nil || !Self.codeAgain.contains(code) { dropPending() }
+      // The core keeps a sign-in that waits for its recovery key; a mistyped code can be typed
+      // again. Anything else starts over.
+      if !p.waits, p.challenge == nil || !Self.codeAgain.contains(code) { dropPending() }
       return .failed(code)
     }
   }
@@ -640,14 +770,48 @@ public final class Session {
       }
       return .failed(result["code"]?.string ?? "failed")
     }
+    await gone(profile)
+    return .signedOut
+  }
+
+  /// The core emptied the store: nothing of the profile stays here.
+  private func gone(_ profile: Profile) async {
     close()
     await reminders?.clear()
-    // The core emptied the store.
     remove(profile)
     try? keys.delete(Self.profile)
     kept = nil
+    newRecoveryKey = nil
     phase = .welcome
-    return .signedOut
+  }
+
+  /// Deletes the account for good, on the server and here; each shared list the user owns goes to
+  /// the member picked, or to nobody. Nil once it's gone, else the core's word for what went wrong.
+  // @feature:account.delete
+  public func deleteAccount(password: String, lists: [DeleteAccount.Handover]) async -> String? {
+    guard phase == .open, let profile = kept, let email = profile.email else { return "local" }
+    stopSync()
+    let end = await account(
+      "deleteAccount",
+      [
+        "email": .string(email), "password": .string(password),
+        "lists": .array(lists.map(\.json)),
+      ])
+    if case .failure(let error) = end {
+      startSync()
+      return error.code
+    }
+    await gone(profile)
+    return nil
+  }
+
+  /// Deletes everything of a profile without an account: there's no copy anywhere else.
+  // @feature:settings.local-delete
+  public func deleteLocal() async -> String? {
+    guard phase == .open, let profile = kept, profile.server == nil else { return "account" }
+    if case .failure(let error) = await account("deleteLocal") { return error.code }
+    await gone(profile)
+    return nil
   }
 
   public enum SignOut: Hashable, Sendable {
@@ -1301,7 +1465,7 @@ public final class Session {
 
   // MARK: The core's answers
 
-  private func run(_ event: JSON, call: String, fits: @escaping (JSON) -> Bool = { _ in true })
+  func run(_ event: JSON, call: String, fits: @escaping (JSON) -> Bool = { _ in true })
     async -> Note
   {
     guard let driver else { return Self.closed }
