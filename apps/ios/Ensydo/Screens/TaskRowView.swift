@@ -36,6 +36,7 @@ struct TaskBox: View {
 struct TaskRowView: View {
   @Environment(Session.self) private var session
   @Environment(OpenCard.self) private var card
+  @Environment(Picking.self) private var picking: Picking?
   @Environment(\.accessibilityReduceMotion) private var still
   let task: TaskRow
   /// Pages that mix lists name each task's.
@@ -51,6 +52,8 @@ struct TaskRowView: View {
   @ScaledMetric(relativeTo: .body) private var place = 30.0
 
   private var done: Bool { task.done || ticked }
+  private var selecting: Bool { picking?.on == true }
+  private var selected: Bool { selecting && picking?.ids.contains(task.id) == true }
 
   var body: some View {
     HStack(alignment: .top, spacing: 0) {
@@ -93,22 +96,45 @@ struct TaskRowView: View {
       .contentShape(.rect)
       .onTapGesture { card.open(task) }
       .accessibilityElement(children: .combine)
-      .accessibilityAddTraits(.isButton)
+      .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
       .accessibilityIdentifier("open \(task.title)")
+
+      if selecting {
+        SelectionMark(on: selected).frame(height: place).transition(.opacity)
+      }
     }
     .padding(.leading, 16 + CGFloat(depth) * 24)
     .padding(.trailing, 16)
     .padding(.top, RowPadding.normalTop)
     .padding(.bottom, RowPadding.normalBottom)
+    .background {
+      if selected {
+        RoundedRectangle(cornerRadius: Corner.control, style: .continuous).fill(Tone.selection)
+          .padding(.horizontal, 8)
+      }
+    }
+    // The whole row selects it, its box too.
+    .overlay {
+      if selecting {
+        Color.clear.contentShape(.rect).onTapGesture { picking?.toggle(task.id) }
+          .accessibilityHidden(true)
+      }
+    }
     .sensoryFeedback(.success, trigger: ticked) { _, now in now }
     // Any change of it: a repeating task isn't done, it moves on to its next date.
     .onChange(of: task) { ticked = false }
     .onChange(of: session.problem) { if session.problem != nil { ticked = false } }
     .swipeActions(edge: .trailing) {
-      Button("Delete", systemImage: "trash", role: .destructive) { session.trash([task.id]) }
+      if !selecting {
+        Button("Delete", systemImage: "trash", role: .destructive) { session.trash([task.id]) }
+        if let picking {
+          Button("Select", systemImage: "checkmark.circle") { picking.start(task.id) }
+            .tint(Tone.state)
+        }
+      }
     }
     .swipeActions(edge: .leading, allowsFullSwipe: true) {
-      if !task.isNote {
+      if !task.isNote, !selecting {
         Button(done ? "Reopen" : "Complete", systemImage: done ? "arrow.uturn.left" : "checkmark", action: toggle)
           .tint(Tone.success)
       }
@@ -122,6 +148,22 @@ struct TaskRowView: View {
     withAnimation(still ? nil : .spring(duration: 0.3, bounce: 0.45)) { ticked = true }
     // Written at once; the tick is seen before the row leaves.
     session.complete([task.id], showing: still ? .zero : .milliseconds(420))
+  }
+}
+
+/// Whether a row is selected, at its end while tasks are being selected.
+private struct SelectionMark: View {
+  let on: Bool
+  @ScaledMetric(relativeTo: .body) private var side = 20.0
+
+  var body: some View {
+    ZStack {
+      Circle().strokeBorder(Tone.foreground.opacity(0.3), lineWidth: 1.5).opacity(on ? 0 : 1)
+      Circle().fill(Tone.state).opacity(on ? 1 : 0)
+      Glyph(.check, 13).foregroundStyle(Tone.stateForeground).opacity(on ? 1 : 0)
+    }
+    .frame(width: side, height: side)
+    .accessibilityHidden(true)
   }
 }
 
