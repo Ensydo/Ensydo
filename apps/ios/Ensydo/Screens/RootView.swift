@@ -196,7 +196,7 @@ private struct Says: ViewModifier {
         get: { here && session.problem != nil }, set: { if !$0, here { session.problem = nil } })
     ) {
     } message: {
-      Text(session.problem ?? "")
+      Text(Words.problem(session.problem ?? ""))
     }
     .alert(
       "Couldn’t stop sharing “\(name)”",
