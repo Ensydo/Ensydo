@@ -52,6 +52,30 @@ fn a_sync_and_a_finished_write_name_what_changed() {
     assert!(changed_ids(&[set(Some("refused".into()))]).0.is_empty());
 }
 
+/// A restored backup's records are read again by every open screen (a first restore's go in
+/// behind the new profile's Inbox, which showed none of them until the app started again).
+#[test]
+fn a_restored_backup_has_the_screens_compare_every_record() {
+    use crate::features::account::{AccountOp, Outcome};
+    let done = |result| Request {
+        id: None,
+        effect: Effect::Account(AccountOp::Done {
+            call: crate::features::account::Call::RestoreBackup,
+            result,
+        }),
+    };
+    let restored = Outcome::Restored {
+        restored: 4,
+        in_drafts: 0,
+        unchanged: 0,
+        skipped: 0,
+        spaces: Default::default(),
+        items: Default::default(),
+    };
+    assert!(changed_ids(&[done(restored)]).1);
+    assert!(!changed_ids(&[done(Outcome::BackupOpened)]).1);
+}
+
 /// The records with a part in reminders and the settings record are kept as sets as records
 /// come, change and go, so the Reminders tool and Settings don't walk every record.
 #[test]
