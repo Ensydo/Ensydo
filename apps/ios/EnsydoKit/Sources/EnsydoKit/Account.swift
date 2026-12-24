@@ -1,0 +1,258 @@
+import Foundation
+
+/// The core's word for an account call that didn't work: `unreachable`, `wrong_password`, …
+public struct AccountError: Error, Hashable, Sendable {
+  public let code: String
+  init(_ code: String) { self.code = code }
+}
+
+/// What a server offers before anybody is signed in.
+public struct ServerOffer: Hashable, Sendable {
+  /// Anyone may make an account.
+  public var signUp: Bool
+  /// Only with an invitation.
+  public var inviteOnly: Bool
+  /// A forgotten password can be set anew by email.
+  public var reset: Bool
+}
+
+/// Two-step sign-in, as the server has it.
+public struct TwoStep: Decodable, Hashable, Sendable {
+  public let on: Bool
+  /// When it was turned on (ms).
+  public let since: Int64?
+  /// The backup codes left.
+  public let backupCodes: Int
+}
+
+/// The secret an authenticator app is set up with. Never logged.
+public struct TwoStepSetup: Decodable, Hashable, Sendable {
+  public let secret: String
+  /// In groups, to type.
+  public let grouped: String
+  /// `otpauth://…`, which an authenticator app opens or scans.
+  public let uri: String
+}
+
+/// The account's signed-in devices.
+public struct Devices: Decodable, Hashable, Sendable {
+  public struct Name: Decodable, Hashable, Sendable {
+    /// `unknown`, `app`, `cli`, `extension`, `browser`.
+    public let kind: String
+    public let browser: String?
+    public let os: String?
+  }
+  public struct Ago: Decodable, Hashable, Sendable {
+    public let unit: String
+    public let count: Int?
+  }
+  public struct Row: Decodable, Hashable, Sendable, Identifiable {
+    public let id: String
+    public let name: Name
+    public let mobile: Bool
+    /// This one.
+    public let current: Bool
+    public let active: Ago?
+    public let created: Ago?
+  }
+  public let rows: [Row]
+  /// How many "Sign out all others" would end.
+  public let others: Int
+}
+
+/// Delete account's page: the shared lists the user owns, and who could keep each
+/// (`screens/delete_account.rs`).
+public struct DeleteAccount: Decodable, Hashable, Sendable {
+  public struct Handover: Decodable, Hashable, Sendable {
+    public let list: String
+    /// The member who keeps it; nil deletes it for everyone.
+    public let to: String?
+    public init(list: String, to: String?) { (self.list, self.to) = (list, to) }
+    var json: JSON { ["list": .string(list), "to": JSON(to)] }
+  }
+  public struct Heir: Decodable, Hashable, Sendable, Identifiable {
+    public let id: String
+    public let name: String
+  }
+  public struct List: Decodable, Hashable, Sendable, Identifiable {
+    public let id: String
+    public let name: String
+    public let heirs: [Heir]
+    public let to: String?
+  }
+  public let lists: [List]
+  public let handovers: [Handover]
+  /// `failed`: their people couldn't be asked.
+  public let fetch: String
+  /// Everybody who could keep a list is known: it can go.
+  public let ready: Bool
+}
+
+/// One page's calls about the account. Each answers with what it asked for, or the core's word for
+/// why not. Passwords, keys and codes go to the core and are kept nowhere here.
+extension Session {
+  func account(_ event: String, _ fields: [String: JSON] = [:]) async -> Result<JSON, AccountError> {
+    var all = fields
+    all["feature"] = "account"
+    all["event"] = .string(event)
+    all["now"] = now
+    switch await run(.object(all), call: event) {
+    case .account(_, let result):
+      if result["outcome"] == "failed" {
+        return .failure(AccountError(result["code"]?.string ?? "failed"))
+      }
+      return .success(result)
+    case .done(_, let error): return .failure(AccountError(error ?? "failed"))
+    default: return .failure(AccountError("failed"))
+    }
+  }
+
+  private func read<T: Decodable>(_ event: String, _ part: String, as: T.Type) async
+    -> Result<T, AccountError>
+  {
+    await account(event).flatMap { result in
+      guard let json = result[part],
+        let value = try? JSONDecoder().decode(T.self, from: Data(json.text.utf8))
+      else { return .failure(AccountError("failed")) }
+      return .success(value)
+    }
+  }
+
+  /// A call that answers nothing but that it worked: nil, or what went wrong.
+  private func problem(_ event: String, _ fields: [String: JSON] = [:]) async -> String? {
+    if case .failure(let error) = await account(event, fields) { return error.code }
+    return nil
+  }
+
+  private var address: JSON { .string(email ?? "") }
+
+  // MARK: Email and password
+
+  /// Whether the account's address is confirmed; nil when the server couldn't be asked.
+  // @feature:account.email-confirm
+  public func emailConfirmed() async -> Bool? {
+    try? await account("emailStatus").get()["verified"]?.bool
+  }
+
+  /// Mails a code to confirm the address with.
+  public func mailCode() async -> String? {
+    await problem(
+      "emailCode", ["purpose": "confirm", "locale": .string(Locality.current.language)])
+  }
+
+  public func confirmEmail(code: String) async -> String? {
+    await problem("confirmEmail", ["code": .string(code.filter { !$0.isWhitespace })])
+  }
+
+  // @feature:account.change-password
+  public func changePassword(from current: String, to next: String) async -> String? {
+    await problem(
+      "changePassword", ["email": address, "current": .string(current), "next": .string(next)])
+  }
+
+  /// The password again, before a change that needs a fresh sign-in (`reauth_required`).
+  public func confirmPassword(_ password: String) async -> String? {
+    await problem("reauthPassword", ["email": address, "password": .string(password)])
+  }
+
+  // MARK: Two-step sign-in
+
+  // @feature:account.two-step
+  public func twoStep() async -> Result<TwoStep, AccountError> {
+    await read("twoStepInfo", "info", as: TwoStep.self)
+  }
+
+  public func startTwoStep() async -> Result<TwoStepSetup, AccountError> {
+    await read("startTwoStep", "setup", as: TwoStepSetup.self)
+  }
+
+  /// The authenticator app's first code turns it on; the backup codes are shown once.
+  public func confirmTwoStep(code: String) async -> Result<[String], AccountError> {
+    codes(await account("confirmTwoStep", ["code": .string(code.filter { !$0.isWhitespace })]))
+  }
+
+  public func newBackupCodes() async -> Result<[String], AccountError> {
+    codes(await account("newBackupCodes"))
+  }
+
+  public func turnOffTwoStep() async -> String? { await problem("turnOffTwoStep") }
+
+  private func codes(_ end: Result<JSON, AccountError>) -> Result<[String], AccountError> {
+    end.map { $0["codes"]?.array?.compactMap(\.string) ?? [] }
+  }
+
+  // MARK: The recovery key
+
+  /// A new recovery key, to show. The old one works until it's typed in again (`saveRecoveryKey`).
+  public func makeRecoveryKey(password: String) async -> Result<String, AccountError> {
+    key(await account("newRecoveryKey", ["email": address, "current": .string(password)]))
+  }
+
+  /// The same for a profile without an account, whose backups need one.
+  public func makeLocalRecoveryKey() async -> Result<String, AccountError> {
+    key(await account("localRecoveryKey"))
+  }
+
+  public func saveRecoveryKey(typed: String) async -> String? {
+    await problem("saveRecoveryKey", ["typed": .string(typed)])
+  }
+
+  private func key(_ end: Result<JSON, AccountError>) -> Result<String, AccountError> {
+    end.flatMap { result in
+      guard let key = result["recoveryKey"]?.string else { return .failure(AccountError("failed")) }
+      return .success(key)
+    }
+  }
+
+  // MARK: Devices
+
+  // @feature:account.logout-others
+  public func devices() async -> Result<Devices, AccountError> {
+    await read("sessions", "devices", as: Devices.self)
+  }
+
+  public func logOut(device id: String) async -> String? {
+    await problem("revokeSession", ["id": .string(id)])
+  }
+
+  public func logOutOthers() async -> String? { await problem("revokeOtherSessions") }
+
+  // MARK: Privacy
+
+  /// The code others compare to know it's this user, in groups; nil while it can't be told.
+  // @feature:account.safety-code
+  public func safetyCode() async -> String? {
+    try? await account("safetyCode").get()["code"]?.string
+  }
+
+  /// Whether this server takes diagnostics about this user; nil: it takes none, or wasn't reached.
+  // @feature:settings.diagnostics
+  public func diagnostics() async -> Bool? {
+    guard let told = try? await account("telemetry").get(), told["available"]?.bool == true
+    else { return nil }
+    return told["on"]?.bool
+  }
+
+  public func setDiagnostics(_ on: Bool) async -> String? {
+    await problem("setTelemetry", ["on": .bool(on)])
+  }
+}
+
+extension ServerOffer {
+  /// Asks a server; nil when it isn't reached or isn't Ensydo's.
+  public static func ask(_ server: URL) async -> ServerOffer? {
+    let asked = ServerRequest(method: "GET", path: "/auth/methods", headers: [], body: nil)
+    guard let (status, body) = try? await Http(server: server, token: nil).send(asked),
+      status == 200, let methods = try? JSON(text: String(decoding: body, as: UTF8.self))
+    else { return nil }
+    return read(methods)
+  }
+
+  /// `AuthMethods` (packages/shared's protocol.ts).
+  static func read(_ methods: JSON) -> ServerOffer? {
+    guard let signUp = methods["signup"]?.bool else { return nil }
+    return ServerOffer(
+      signUp: signUp, inviteOnly: methods["inviteOnly"]?.bool ?? false,
+      reset: methods["reset"]?.bool ?? false)
+  }
+}
