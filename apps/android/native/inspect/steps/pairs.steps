@@ -35,3 +35,124 @@ wait 800
 tap "~Empty list"
 wait 1000
 shot list-empty
+app stop
+app start
+wait 6000
+shot inbox
+# The open task's When sheet and its pages, and its tags.
+tap "~Call the dentist"
+wait 1200
+tap when-chip
+wait 1200
+shot when
+tap tile-deadline
+wait 1200
+shot when-deadline
+tap page-back
+wait 900
+tap tile-repeat
+wait 1200
+shot when-repeat
+tap page-back
+wait 900
+tap tile-reminder
+wait 1200
+shot when-reminders
+app stop
+app start
+wait 6000
+tap "row:Call the dentist"
+wait 1200
+tap detail-more
+wait 1200
+tap "Add tag"
+wait 1200
+shot tags
+app stop
+app start
+wait 6000
+# A new task, empty and typed.
+tap new-task
+wait 1200
+shot new-task-empty
+type "Buy milk tomorrow 18:00 !high"
+wait 800
+shot new-task
+app stop
+app start
+wait 6000
+tap nav-search
+wait 1200
+shot search
+tap search-field
+wait 900
+type "web"
+wait 1200
+shot search-results
+app stop
+app start
+wait 6000
+# How a list is shown, and its name, colour and icon.
+tap nav-browse
+wait 800
+swipe 50%,70% 50%,15%
+wait 800
+tap "~Website relaunch"
+wait 1000
+tap view-options
+wait 1000
+shot list-view
+back
+wait 800
+tap more
+wait 800
+tap list-menu-edit
+wait 1200
+shot list-edit
+app stop
+app start
+wait 6000
+tap nav-slot-1
+wait 1200
+tap tag-filter
+wait 1000
+shot today-filter
+back
+wait 800
+tap view-options
+wait 1000
+shot today-view
+app stop
+app start
+wait 6000
+# The account sheet and the settings pages.
+tap nav-browse
+wait 800
+tap account-open
+wait 1000
+shot account
+tap open-settings
+wait 1200
+shot settings
+reach settings-section-appearance
+tap settings-section-appearance
+wait 1200
+shot settings-appearance
+back
+wait 900
+reach settings-section-notifications
+tap settings-section-notifications
+wait 1200
+shot settings-notifications
+back
+wait 900
+reach settings-section-general
+tap settings-section-general
+wait 1200
+shot settings-region
+back
+wait 900
+reach settings-section-tags
+tap settings-section-tags
+wait 1200
+shot settings-tags
