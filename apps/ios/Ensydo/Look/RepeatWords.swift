@@ -133,6 +133,22 @@ extension Words {
     }
   }
 
+  /// The wheel's units, in minutes.
+  static func reminderUnit(_ minutes: Int) -> String {
+    switch minutes {
+    case 1: String(localized: "minutes")
+    case 60: String(localized: "hours")
+    case 1440: String(localized: "days")
+    default: String(localized: "weeks")
+    }
+  }
+
+  /// The wheel's days: "On the day", "3 days before".
+  static func reminderDay(_ days: Int) -> String {
+    let amount = String(localized: "\(days) days")
+    return days == 0 ? String(localized: "On the day") : String(localized: "\(amount) before")
+  }
+
   private static func amount(_ word: ReminderWord) -> String {
     switch word.unit {
     case .minute: String(localized: "\(word.amount) minutes")

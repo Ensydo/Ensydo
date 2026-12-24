@@ -70,6 +70,7 @@ public final class Driver: @unchecked Sendable {
   func draftChecklist(_ input: JSON) -> String? { try? core.draftChecklist(input: input.text) }
   func routineEditor(_ input: JSON) -> String? { try? core.routineEditor(input: input.text) }
   func whenText(_ input: JSON) -> String? { try? core.whenText(input: input.text) }
+  func reminderOther(_ input: JSON) -> String? { try? core.reminderOther(input: input.text) }
 
   /// Stops: what the server or a computation still answers is dropped. A write under way is
   /// finished: it's a read and then a write, so its answers go in until the store has none open.
