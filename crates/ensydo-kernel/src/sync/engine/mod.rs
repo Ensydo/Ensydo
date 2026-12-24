@@ -397,6 +397,8 @@ pub mod meta {
     pub const DEVICE: &str = "deviceId";
     /// `META_MOVES`
     pub const MOVES: &str = "backupMoves";
+    /// Which records a restore with [`super::RestoreOptions::keep`] brought (`Brought`).
+    pub const BROUGHT: &str = "brought";
     /// `META_CLOCK`
     pub const CLOCK: &str = "clock";
     /// `META_SCHEMA`
