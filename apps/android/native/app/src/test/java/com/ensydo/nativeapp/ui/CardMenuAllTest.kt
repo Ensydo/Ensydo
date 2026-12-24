@@ -15,7 +15,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -25,6 +24,7 @@ import com.ensydo.nativeapp.CardFacts
 import com.ensydo.nativeapp.DateFact
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.WhenChip
+import com.ensydo.nativeapp.testing.composeRule
 import com.ensydo.nativeapp.ui.dates.WhenModel
 import com.ensydo.nativeapp.ui.lucide.Bell
 import com.ensydo.nativeapp.ui.lucide.CalendarPlus
@@ -63,7 +63,7 @@ import org.robolectric.annotation.GraphicsMode
 open class CardMenuAllDTest {
     protected open val look = "D"
 
-    private val compose = createComposeRule()
+    private val compose = composeRule()
 
     // Robolectric needs the activity the compose rule starts known to the package manager.
     private val activity = object : ExternalResource() {

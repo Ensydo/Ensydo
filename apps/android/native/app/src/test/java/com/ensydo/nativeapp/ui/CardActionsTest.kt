@@ -1,6 +1,5 @@
 package com.ensydo.nativeapp.ui
 
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -8,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import android.provider.CalendarContract
 import com.ensydo.nativeapp.notes.await
 import com.ensydo.nativeapp.TaskCalendarModel
+import com.ensydo.nativeapp.testing.composeRule
 import com.ensydo.nativeapp.ui.dates.WhenModel
 import org.json.JSONObject
 import com.ensydo.nativeapp.TaskRow
@@ -27,7 +27,7 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(qualifiers = "w412dp-h915dp-xxhdpi")
 class CardActionsTest {
-    private val compose = createComposeRule()
+    private val compose = composeRule()
 
     // Robolectric needs the activity the compose rule starts known to the package manager.
     private val activity = object : ExternalResource() {

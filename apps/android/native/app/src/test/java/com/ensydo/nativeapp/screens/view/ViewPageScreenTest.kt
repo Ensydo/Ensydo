@@ -3,7 +3,6 @@ package com.ensydo.nativeapp.screens.view
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
@@ -11,6 +10,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.list.ListPart
+import com.ensydo.nativeapp.testing.composeRule
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import org.junit.Assert.assertEquals
@@ -24,7 +24,7 @@ import org.robolectric.RobolectricTestRunner
 /** A tag's page: its name as the heading, its tasks (a nested tag's too, as the core gave them), the Completed section, taps out. */
 @RunWith(RobolectricTestRunner::class)
 class ViewPageScreenTest {
-    private val compose = createComposeRule()
+    private val compose = composeRule()
 
     // Robolectric needs the activity the compose rule starts known to the package manager.
     private val activity = object : ExternalResource() {
