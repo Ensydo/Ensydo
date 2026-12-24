@@ -105,6 +105,8 @@ pub struct Settled {
     pub key: DataKey,
     /// What was found or done.
     pub checked: Checked,
+    /// The old key given isn't one this database has had: maybe the two are swapped.
+    pub old_unknown: bool,
 }
 
 /// What [`check_data_key`] may write.
@@ -205,6 +207,10 @@ async fn check_once(
     if let Some((id, true)) = known {
         let key = key.in_database(id, Vec::new());
         let retired = data_key_change::retired_lookups(&tx, &key).await?;
+        let old_unknown = match old {
+            Some(old) => find(old)?.is_none(),
+            None => false,
+        };
         tx.commit().await?;
         return Ok(Settled {
             key: key.in_database(id, retired),
@@ -213,6 +219,7 @@ async fn check_once(
             } else {
                 Checked::Ok
             },
+            old_unknown,
         });
     }
     let Some(old) = old else {
@@ -245,6 +252,7 @@ async fn check_once(
     Ok(Settled {
         key,
         checked: Checked::Changed(report),
+        old_unknown: false,
     })
 }
 
@@ -259,6 +267,8 @@ pub struct Prepared {
     pub key: DataKey,
     /// What the check found or did.
     pub checked: Checked,
+    /// The old key given isn't one this database has had.
+    pub old_unknown: bool,
     /// How many trial hashes from before the key it keyed.
     pub keyed_trials: usize,
 }
@@ -286,6 +296,9 @@ impl Prepared {
     }
 }
 
+/// Said instead of the proof when the old key given is none of the database's.
+pub const OLD_UNKNOWN: &str = "data key: nothing was changed. This database uses ENSYDO_DATA_KEY and never had ENSYDO_DATA_KEY_OLD. To change the key, set ENSYDO_DATA_KEY to the new one and ENSYDO_DATA_KEY_OLD to the one the database has now: maybe they're swapped";
+
 /// The proof that the old key can go, in words.
 #[must_use]
 pub fn only_this_key(report: &Report, id: u8) -> String {
@@ -307,11 +320,16 @@ pub async fn prepare_data_key(
     old: Option<&DataKey>,
     may: May,
 ) -> Result<Prepared, DataKeyCheckError> {
-    let Settled { key, checked } = check_data_key(db, key, old, may).await?;
+    let Settled {
+        key,
+        checked,
+        old_unknown,
+    } = check_data_key(db, key, old, may).await?;
     let keyed = key_trials(&*db, &key).await;
     Ok(Prepared {
         key,
         checked,
+        old_unknown,
         keyed_trials: keyed?,
     })
 }
