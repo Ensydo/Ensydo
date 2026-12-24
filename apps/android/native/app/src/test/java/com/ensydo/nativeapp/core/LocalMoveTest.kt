@@ -1255,4 +1255,60 @@ class LocalMoveTest {
         s.settle()
         assertEquals(sent + 1, s.sent.size)
     }
+
+    /** A move answered for one account, then a log-out and a sign-up of another: asked, not added. */
+    // @feature:sync.local-tasks-choice
+    @Test
+    fun aMoveAnsweredForAnotherAccountAsksInANewOne() {
+        val s = Setup()
+        s.started()
+        s.move.opened(account, newAccount = true)
+        s.settle()
+        assertEquals("addLocal", s.last)
+        s.move.done(AccountNote.Failed("unreachable"))
+        val sent = s.sent.size
+        s.move.opened(other, newAccount = true)
+        s.settle()
+        assertEquals(sent, s.sent.size)
+        assertEquals(made, s.asked?.counts)
+        assertEquals("account-1", s.kept()?.into)
+        // The answer is this account's then.
+        s.move.add()
+        s.settle()
+        assertEquals("addLocal", s.last)
+        assertEquals("account-2", s.kept()?.into)
+    }
+
+    /** The core couldn't clear the store: the profile is all there, so its copy goes and it says so. */
+    // @feature:sync.start
+    @Test
+    fun aStoreThatCantBeClearedKeepsTheProfile() {
+        val s = Setup()
+        s.move.startSyncing()
+        s.move.done(LocalPacked(bundle, made, "profile-1"))
+        s.settle()
+        s.move.done(AccountNote.Failed("not_cleared"))
+        s.settle()
+        assertEquals(0, s.left)
+        assertEquals("not_cleared", s.failed)
+        assertFalse(s.file.exists())
+        assertFalse(s.move.busy)
+        assertFalse(s.moving.last())
+    }
+
+    /** A write that fails leaves no half-written file, and one the app was killed in goes with the move. */
+    // @feature:sync.start
+    @Test
+    fun noHalfWrittenMoveStays() {
+        val s = Setup()
+        val tmp = File(s.file.path + ".tmp")
+        val failing = LocalMoves(s.file, seal = { it }, open = { null }, syncFile = { throw java.io.IOException("full") })
+        disk.submit {
+            assertTrue(runCatching { failing.write(PendingMove(bundle, made, "profile-1")) }.isFailure)
+            assertFalse(tmp.exists())
+            tmp.writeText("sealed")
+            s.moves.delete()
+            assertFalse(tmp.exists())
+        }.get()
+    }
 }

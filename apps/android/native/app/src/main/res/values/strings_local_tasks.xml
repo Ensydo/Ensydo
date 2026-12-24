@@ -61,4 +61,5 @@
     <string name="sync_start_drafts_continue">Continue</string>
     <string name="start_move_unreadable_account">Tasks kept on this phone from Start syncing can\'t be read right now. Nothing was deleted.</string>
     <string name="start_move_broken_account">Tasks kept on this phone from Start syncing can\'t be read any more.</string>
+    <string name="login_bound">This phone still holds another account\'s tasks. Log in to that account and log out there first.</string>
 </resources>

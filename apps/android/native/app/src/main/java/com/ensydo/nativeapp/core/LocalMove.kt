@@ -33,6 +33,9 @@ class LocalMoves(
     private val syncFile: (FileOutputStream) -> Unit = { it.fd.sync() },
     private val syncDir: (File) -> Unit = ::syncDirectory,
 ) {
+    /** What a [write] writes before it replaces [file]: never a profile's only copy. */
+    private val tmp = File("${file.path}.tmp")
+
     /**
      * The kept move; null when there's no file. Throws when there is one that can't be read: [Broken]
      * when it never will (its key is gone, or what it holds isn't a move), else (the Keystore
@@ -63,21 +66,27 @@ class LocalMoves(
         OffMain.check("LocalMoves.write")
         val dir = file.parentFile ?: throw IOException("no directory")
         dir.mkdirs()
-        val tmp = File(dir, "${file.name}.tmp")
         val sealed = seal(move.toJson())
-        FileOutputStream(tmp).use { out ->
-            out.write(sealed.toByteArray())
-            out.flush()
-            syncFile(out)
+        try {
+            FileOutputStream(tmp).use { out ->
+                out.write(sealed.toByteArray())
+                out.flush()
+                syncFile(out)
+            }
+            if (!tmp.renameTo(file)) throw IOException("can't replace ${file.name}")
+        } finally {
+            // One that failed leaves nothing of the profile behind.
+            tmp.delete()
         }
-        if (!tmp.renameTo(file)) throw IOException("can't replace ${file.name}")
         // The rename itself, on disk.
         syncDir(dir)
     }
 
+    /** The move goes, and what a [write] cut short (the app killed) left of one. */
     fun delete() {
         OffMain.check("LocalMoves.delete")
         file.delete()
+        tmp.delete()
     }
 
     companion object {
@@ -448,8 +457,9 @@ class LocalMove(
 
     /**
      * An engine opened as [session] (a log-in, a cold start's unlock): a new account takes the
-     * tasks at once ([newAccount]), a move already answered for this account goes on, and any
-     * other account asks (one answered for another account too: it may never have reached it).
+     * tasks at once ([newAccount]) unless they were answered for another one, a move already
+     * answered for this account goes on, and any other account asks (one answered for another
+     * account too: it may never have reached it).
      */
     fun opened(session: Session, newAccount: Boolean) {
         if (step != null) return
@@ -461,7 +471,7 @@ class LocalMove(
         if (session.local) return
         account = session.userId
         when {
-            newAccount -> {
+            newAccount && (p.into == null || p.into == session.userId) -> {
                 pending = p.answered(join = false, into = session.userId)
                 add()
             }
