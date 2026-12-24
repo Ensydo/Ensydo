@@ -579,13 +579,23 @@ struct SessionTests {
     let s = try await started()
     let home = try #require(await s.createList("Home", icon: "lucide:house", color: "green"))
     await s.add("Water the plants", from: .list(home))
-    s.editList(home, name: "Flat", color: "red", was: nil)
+    s.editList(home, [.name("Flat"), .color("red")])
     let flat = try await screen(s, .list(home), as: ListScreen.self) { $0.name == "Flat" }
     #expect(flat.color == "red")
     #expect(flat.icon == .lucide("house"))
+    s.editList(home, [.icon(.emoji("🏡")), .description("Keys at **number 4**")])
+    let drawn = try await screen(s, .list(home), as: ListScreen.self) { $0.description != nil }
+    #expect(drawn.icon == .emoji("🏡"))
+    #expect(drawn.description == "Keys at **number 4**")
+    #expect(drawn.name == "Flat")
+    #expect(drawn.color == "red")
+    // Back to the usual icon, and no description.
+    s.editList(home, [.icon(nil), .description("")])
+    let plain = try await screen(s, .list(home), as: ListScreen.self) { $0.description == nil }
+    #expect(plain.icon == .usual)
 
     // The edit before it, still on its way, doesn't answer for it.
-    s.editList(home, name: "Flat", color: "red", was: "red")
+    s.editList(home, [.name("Flat")])
     let copy = try #require(await s.duplicateList(home, name: "Flat (copy)"))
     let copied = try await screen(s, .list(copy), as: ListScreen.self) { !$0.parts.flatMap(\.rows).isEmpty }
     #expect(copied.name == "Flat (copy)")

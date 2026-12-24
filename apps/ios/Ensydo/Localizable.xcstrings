@@ -1321,6 +1321,16 @@
         }
       }
     },
+    "Add a description": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beschreibung hinzufügen"
+          }
+        }
+      }
+    },
     "Add a note": {
       "localizations": {
         "de": {

@@ -18,6 +18,7 @@ new-task|-add 'Buy milk tomorrow 18:00 !high'
 search|-tab search
 search-results|-tab search -search web
 list-view|-list 'Website relaunch' -view YES
+list-new|-tab lists -newlist YES
 list-edit|-list 'Website relaunch' -edit YES
 account|-tab lists -settings account
 settings|-tab lists -settings all

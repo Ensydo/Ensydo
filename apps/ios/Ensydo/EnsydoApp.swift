@@ -53,6 +53,8 @@ enum Launch {
   static let routines = UserDefaults.standard.bool(forKey: "routines")
   /// `-tab routines -newroutine YES`: a new one being made.
   static let newRoutine = UserDefaults.standard.bool(forKey: "newroutine")
+  /// `-tab lists -newlist YES`: a new list being made.
+  static let newList = UserDefaults.standard.bool(forKey: "newlist")
   /// `-routine Read`: that one's details, once it's on Today.
   static let routine = UserDefaults.standard.string(forKey: "routine")
   /// `-when main`, `-when repeats`: that card with a page of its When sheet (`WhenPage`).

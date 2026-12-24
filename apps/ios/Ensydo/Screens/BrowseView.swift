@@ -4,8 +4,7 @@ import SwiftUI
 /// Every place there is: the account, the pages and the lists in their areas.
 struct BrowseView: View {
   @Environment(Session.self) private var session
-  @State private var naming = false
-  @State private var name = ""
+  @State private var adding = Launch.newList
   @State private var account = Launch.settings != nil
   @Binding var tab: MainTab
   @Binding var path: [Place]
@@ -48,9 +47,9 @@ struct BrowseView: View {
         row(String(localized: "New list")) {
           Glyph(.add, 20).foregroundStyle(Tone.mutedForeground)
         } action: {
-          name = ""
-          naming = true
+          adding = true
         }
+        .accessibilityIdentifier("new list")
         .padding(.top, 14)
         .padding(.bottom, 24)
         .pageRow()
@@ -60,15 +59,8 @@ struct BrowseView: View {
     .animation(.snappy, value: session.browse.shown.model)
     .titled(String(localized: "Browse"), root: true)
     .sheet(isPresented: $account) { AccountView().says() }
-    .alert("New list", isPresented: $naming) {
-      TextField("Name", text: $name)
-      Button("Cancel", role: .cancel) {}
-      Button("Create") {
-        let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else { return }
-        let color = session.browse.shown.model?.freshColor
-        Task { await session.createList(name, color: color) }
-      }
+    .sheet(isPresented: $adding) {
+      ListForm(new: session.browse.shown.model?.freshColor) { path.append(.list($0)) }.says()
     }
   }
 

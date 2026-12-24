@@ -193,6 +193,37 @@ nonisolated final class TourTests: XCTestCase {
   // @feature:habits.create
   // @feature:habits.kinds
   // @feature:habits.goals
+  @MainActor func testNewList() {
+    let app = launch("-demo", "YES", "-tab", "lists")
+    see(app.buttons["new list"], "Browse")
+    app.buttons["new list"].tap()
+    let name = app.textFields["list name"]
+    see(name, "the new list")
+    XCTAssertFalse(app.buttons["save list"].isEnabled, "a list without a name")
+    name.tap()
+    name.enter("Garden")
+    let search = app.textFields["icon search"]
+    search.tap()
+    search.enter("sprout")
+    see(app.buttons["sprout"], "the icon searched for")
+    app.buttons["sprout"].tap()
+    look(0.8)
+    app.buttons["save list"].tap()
+
+    // It opens, and has a description after an edit.
+    see(app.buttons["list menu"], "the list made")
+    look(0.8)
+    app.buttons["list menu"].tap()
+    app.buttons["Edit list"].tap()
+    let about = app.field("list description")
+    see(about, "the list being edited")
+    about.tap()
+    about.enter("Beds and pots")
+    app.buttons["save list"].tap()
+    see(app.staticTexts["Beds and pots"], "its description")
+    look(1)
+  }
+
   @MainActor func testNewRoutine() {
     let app = launch("-demo", "YES", "-tab", "routines")
     see(app.buttons["add routine"], "the Routines page")
