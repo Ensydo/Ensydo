@@ -189,6 +189,9 @@ struct SendButton: View {
 }
 
 extension Browse {
+  /// The Inbox, then every list.
+  var places: [Place] { [inbox].compactMap { $0 } + areas.flatMap(\.lists) }
+
   /// The Inbox or a list by its id.
   func place(_ id: String) -> Place? {
     if let inbox, inbox.id == id { return inbox }
