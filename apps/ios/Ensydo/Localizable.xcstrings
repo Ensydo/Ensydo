@@ -1711,6 +1711,16 @@
         }
       }
     },
+    "All seen": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle gesehen"
+          }
+        }
+      }
+    },
     "All your routines in one view": {
       "localizations": {
         "de": {
@@ -2751,6 +2761,16 @@
         }
       }
     },
+    "Due %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fällig %@"
+          }
+        }
+      }
+    },
     "Due in %lld days": {
       "localizations": {
         "de": {
@@ -3277,6 +3297,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dateien"
+          }
+        }
+      }
+    },
+    "Filter reminders": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erinnerungen filtern"
           }
         }
       }
@@ -3891,6 +3921,16 @@
         }
       }
     },
+    "Mark all as seen": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle als gesehen markieren"
+          }
+        }
+      }
+    },
     "Mark as done": {
       "localizations": {
         "de": {
@@ -3937,6 +3977,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mittel"
+          }
+        }
+      }
+    },
+    "Missed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verpasst"
+          }
+        }
+      }
+    },
+    "Missed %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verpasst: %@"
           }
         }
       }
@@ -4057,6 +4117,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nie"
+          }
+        }
+      }
+    },
+    "New": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neu"
           }
         }
       }
@@ -4231,6 +4301,16 @@
         }
       }
     },
+    "No reminders of this kind this week.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Woche keine Erinnerungen dieser Art."
+          }
+        }
+      }
+    },
     "No reminders yet.": {
       "localizations": {
         "de": {
@@ -4381,6 +4461,16 @@
         }
       }
     },
+    "Nothing to remind you of this week.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Woche gibt es nichts zu erinnern."
+          }
+        }
+      }
+    },
     "Notification settings on this iPhone": {
       "localizations": {
         "de": {
@@ -4397,6 +4487,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Benachrichtigungen"
+          }
+        }
+      }
+    },
+    "Now · %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jetzt · %@"
           }
         }
       }
@@ -4671,6 +4771,16 @@
         }
       }
     },
+    "Overdue since %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Überfällig seit %@"
+          }
+        }
+      }
+    },
     "Overdue tasks": {
       "localizations": {
         "de": {
@@ -4861,12 +4971,32 @@
         }
       }
     },
+    "Reminder actions": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktionen der Erinnerung"
+          }
+        }
+      }
+    },
     "Reminders": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Erinnerungen"
+          }
+        }
+      }
+    },
+    "Reminders of tasks and routines show up here.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erinnerungen von Aufgaben und Routinen erscheinen hier."
           }
         }
       }
@@ -5001,6 +5131,16 @@
         }
       }
     },
+    "Repeating": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiederholend"
+          }
+        }
+      }
+    },
     "Reply…": {
       "localizations": {
         "de": {
@@ -5077,6 +5217,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Routine-Erinnerung"
+          }
+        }
+      }
+    },
+    "Routine · %@ of %@ today": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Routine · %1$@ von %2$@ heute"
+          }
+        }
+      }
+    },
+    "Routine · last day of the streak": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Routine · letzter Tag der Serie"
+          }
+        }
+      }
+    },
+    "Routine · still open": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Routine · noch offen"
           }
         }
       }
@@ -5217,6 +5387,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Name des Abschnitts"
+          }
+        }
+      }
+    },
+    "Seen": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gesehen"
           }
         }
       }
@@ -5457,6 +5637,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Geschlummert"
+          }
+        }
+      }
+    },
+    "Snoozed, was %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geschlummert, war %@"
+          }
+        }
+      }
+    },
+    "Snoozed, was at %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geschlummert, war %@"
           }
         }
       }
