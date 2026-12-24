@@ -16,6 +16,7 @@ tokio-postgres = { workspace = true, features = ["with-serde_json-1"] }
 deadpool-postgres.workspace = true
 tower-http.workspace = true
 http.workspace = true
+http-body.workspace = true
 http-body-util.workspace = true
 hyper-util.workspace = true
 hyper-rustls.workspace = true
@@ -80,6 +81,8 @@ rcgen.workspace = true
 # What the stand-in collector gets, decoded (tests/otel.rs).
 opentelemetry-proto.workspace = true
 prost.workspace = true
+# The paused clock of the timeout tests (src/unread.rs).
+tokio = { workspace = true, features = ["test-util"] }
 
 [lints]
 workspace = true

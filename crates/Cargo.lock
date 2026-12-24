@@ -802,6 +802,7 @@ dependencies = [
  "hkdf",
  "hmac",
  "http",
+ "http-body",
  "http-body-util",
  "httpdate",
  "hyper-rustls",

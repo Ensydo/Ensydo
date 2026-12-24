@@ -563,6 +563,8 @@ impl Api {
             known_hosts,
         ))
         .layer(middleware::from_fn_with_state(state, proxy_only))
+        // Around everything, so a refusal by any of them reaches a client that's still sending.
+        .layer(middleware::from_fn(crate::unread::read_on))
     }
 }
 
