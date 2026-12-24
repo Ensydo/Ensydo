@@ -15,4 +15,13 @@
     <string name="start_step_import">Bring your tasks along</string>
     <string name="start_step_import_desc">From another app, lists and all.</string>
     <string name="start_step_import_go">Import</string>
+    <string name="start_step_devices">Use Ensydo on your computer too?</string>
+    <string name="start_step_devices_desc">Your tasks are only on this phone. Syncing brings them to your computer.</string>
+    <string name="start_step_devices_go">Sync my devices</string>
+    <string name="start_step_devices_only">Just this device</string>
+    <string name="start_step_backup">Keep your tasks safe</string>
+    <string name="start_step_backup_desc">They\'re only on this device. Ensydo can save an encrypted copy every day.</string>
+    <string name="start_step_backup_go">Turn on backups</string>
+    <string name="start_step_backup_later">Later</string>
+    <string name="start_backup_later_toast">Okay. I\'ll ask again after a few more tasks.</string>
 </resources>

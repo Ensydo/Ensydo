@@ -110,6 +110,8 @@ pub struct StartScreen {
     pub card: Option<String>,
     /// The card is the backup safety net, not shown before: the shell notes it was.
     pub net_due: bool,
+    /// Tasks there are: what Later on the backup card keeps ([`StartDevice::later_at`]).
+    pub tasks: i64,
     /// Steps done now and not recorded yet: the shell records them (settings `startDone`).
     pub fresh: Vec<String>,
     /// Notifications are blocked here (the reminders step's words).
@@ -421,10 +423,17 @@ pub fn build(
     let started = Started::of(fields);
     let facts = Facts::of(v, fields);
     let ids = steps_for(d);
-    let steps = shown_steps(
-        step_states(&ids, &started, |id| done_now(id, &facts, d)),
-        &started,
-    );
+    let mut steps = step_states(&ids, &started, |id| done_now(id, &facts, d));
+    // Local mode's backups are this phone's own: turned on on another one, or before its tasks
+    // left for an account and came back, they're off here, and the step is open again.
+    if d.local && !d.backups {
+        for s in &mut steps {
+            if s.id == "backup" && s.state == "done" {
+                "open".clone_into(&mut s.state);
+            }
+        }
+    }
+    let steps = shown_steps(steps, &started);
     let open: Vec<&str> = steps
         .iter()
         .filter(|s| s.state == "open")
@@ -471,6 +480,7 @@ pub fn build(
         shown,
         card,
         net_due,
+        tasks,
         fresh,
         blocked: d.blocked,
     }
@@ -886,6 +896,8 @@ mod tests {
         assert_eq!(s.fresh, ["task"]);
         assert_eq!(s.card.as_deref(), Some("reminders"));
         assert_eq!((s.done, s.open, s.steps.len()), (1, 2, 3));
+        // What Later on the backup card keeps: every task counts, done ones too.
+        assert_eq!(s.tasks, 2);
         assert_eq!(s.date_task.as_deref(), Some("a"));
         // Recorded and reminders skipped: the date is next; hidden: no card.
         let fields = json!({ "started": {
@@ -915,6 +927,27 @@ mod tests {
         let s = build(&dated, None, &cx, &on);
         assert_eq!(s.open, 0);
         assert!(!s.shown && s.date_task.is_none());
+    }
+
+    #[test]
+    fn backups_that_are_off_here_again_are_asked_for_again() {
+        let cx = cx_at("2026-11-20T10:00:00Z");
+        let v = view(&[("a", json!({ "kind": "task" }))]);
+        // Turned on before the profile came to this phone from a backup, or back from a move.
+        let fields = json!({ "started": { "done": { "task": "a", "backup": "b" } } });
+        let off = StartDevice {
+            offers: Some(vec!["backup".into()]),
+            ..app_local()
+        };
+        let s = build(&v, fields.as_object(), &cx, &off);
+        assert_eq!(s.card.as_deref(), Some("backup"));
+        assert!(s.fresh.is_empty());
+        let on = StartDevice {
+            backups: true,
+            ..off
+        };
+        let s = build(&v, fields.as_object(), &cx, &on);
+        assert!(!s.shown && s.card.is_none());
     }
 
     #[test]

@@ -4,6 +4,7 @@
     <string name="backup_desc">Eine verschlüsselte Kopie all deiner Daten samt Anhängen. Nur dein Wiederherstellungsschlüssel öffnet sie. Bewahr sie gut auf: Damit bekommst du deine Daten auf ein neues Handy oder in ein neues Konto, auch ohne Server.</string>
     <string name="local_backup_needs_key">Eine verschlüsselte Kopie deiner Aufgaben samt Anhängen, als Datei. Sie öffnet sich mit einem Wiederherstellungsschlüssel, den du dir einmal notierst, vor dem ersten Download.</string>
     <string name="local_backup_key_desc">Das ist dein Wiederherstellungsschlüssel. Bewahre ihn sicher auf, nicht auf diesem Gerät: Ohne ihn lässt sich eine Sicherung nicht öffnen, und niemand kann ihn zurücksetzen.</string>
+    <string name="local_backup_android_key_desc">Letzter Schritt: Das ist dein Wiederherstellungsschlüssel. Bewahre ihn sicher auf, nicht auf diesem Handy: Ohne ihn lassen sich die Sicherungen nicht öffnen, und niemand kann ihn zurücksetzen.</string>
     <string name="local_backup_key_saved">Ich habe ihn gespeichert</string>
     <string name="backup_row">Verschlüsselte Sicherungsdatei</string>
     <string name="backup_download">Verschlüsselte Sicherung herunterladen</string>

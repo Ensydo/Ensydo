@@ -86,8 +86,8 @@ export const FEATURES: Feature[] = [
   { id: 'ask.model-settings', title: 'Choose where Ask\'s model runs: local, LAN or cloud, API key, address, model', web: 'partial:RDDu4kBq', android: 'gap:RDDu4kBq' },
   { id: 'ask.sent-log', title: 'See and clear what Ask sent, kept 30 days on this device', web: 'partial:RDDu4kBq', android: 'gap:RDDu4kBq' },
   { id: 'ask.voice', title: 'Speak an Ask question', web: 'partial:RDDu4kBq', android: 'gap:RDDu4kBq' },
-  // Android: picked (photos, files), shared in from another app, and on a profile without a server (kept sealed on the phone, set by the core's StartLocal and OpenBackup). Pasted (the keyboard's pictures, a copied file) and dropped from another app onto a card or comment too. Left: a local profile's files aren't moved into an account yet (Start syncing, a1jkqT0O). A backup takes them along and a restore puts them back (fYlVvK8D).
-  { id: 'attachments.add', title: 'Attach files to a task by picking, pasting or dropping', web: 'done', android: 'partial:F5Jo95EE' },
+  // Android: picked (photos, files), shared in from another app, and on a profile without a server (kept sealed on the phone, set by the core's StartLocal and OpenBackup). Pasted (the keyboard's pictures, a copied file) and dropped from another app onto a card or comment too. Start syncing moves a local profile's files into the account; a backup takes them along and a restore puts them back.
+  { id: 'attachments.add', title: 'Attach files to a task by picking, pasting or dropping', web: 'done', android: 'done' },
   { id: 'attachments.camera-scan', title: 'Take a photo, choose photos or scan a document to attach', web: 'done', android: 'done' },
   // Android: tapping a doc, sheet or zip shows a page with Open with, Share and Download (the web downloads at once).
   { id: 'attachments.download-share', title: 'Download or share an attachment', web: 'done', android: 'done' },
@@ -225,8 +225,8 @@ export const FEATURES: Feature[] = [
   { id: 'offline.sealed-data', title: 'Local data is sealed at rest on the device', web: 'done', android: 'done' },
   { id: 'offline.use', title: 'Use everything offline, with cold starts opening unlocked', web: 'done', android: 'done' },
   { id: 'onboarding.empty-states', title: 'Empty Inbox, Today and lists offer what to start with', web: 'done', android: 'done' },
-  // Android: first task, tour, reminders, date and import; the apps' steps are the web's only. Left: a local profile's backup and Other devices steps (a1jkqT0O)
-  { id: 'onboarding.get-started', title: 'Get started checklist: first task, tour, reminders, backups, import, date, apps; skip, later or hide', web: 'done', android: 'partial:a1jkqT0O' },
+  // Android: first task, tour, reminders, date, import, and a local profile's backup and Other devices steps; the apps' steps are the web's only
+  { id: 'onboarding.get-started', title: 'Get started checklist: first task, tour, reminders, backups, import, date, apps; skip, later or hide', web: 'done', android: 'done' },
   // Android: the seven first steps; the web's first-week offers (calendar, routine, board, lists) aren't made yet
   { id: 'onboarding.guide', title: 'Guided first steps on a task of my own, with bubbles that point to the next action', web: 'done', android: 'done' },
   // Android: the phone's cards with Try it, without the web's looping demo on each card
