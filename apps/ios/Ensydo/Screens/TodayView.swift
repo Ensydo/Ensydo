@@ -9,7 +9,7 @@ struct TodayView: View {
   @Environment(OpenCard.self) private var card
   @Environment(OpenRoutine.self) private var routine
 
-  init(hub: ScreenHub) { _model = State(initialValue: Listing(today: hub)) }
+  init(hub: ScreenHub) { _model = State(initialValue: Listing(today: hub, kept: Launch.looks)) }
 
   var body: some View {
     List {
