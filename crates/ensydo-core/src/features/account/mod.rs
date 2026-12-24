@@ -1421,7 +1421,7 @@ pub enum Outcome {
     LocalAdded {
         /// Whether it does.
         synced: bool,
-        /// Records of the bundle left out (they don't open): the bundle stays.
+        /// Records of the bundle left out, or not in the account after all: the bundle stays.
         skipped: u64,
         /// Into an account: the ids the profile's lists got there, for the shell to keep with
         /// the bundle and give the next Add ([`Event::AddLocal`]'s `moved`).
