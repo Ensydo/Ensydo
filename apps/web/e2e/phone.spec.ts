@@ -882,6 +882,50 @@ test('phone: a slide from Search up onto a recent list picks it', async ({ brows
   await ctx.close();
 });
 
+/**
+ * A busy phone hears of a finger's lift late: after the row's 250 ms hold had begun a drag, so a
+ * quick tap opened nothing (IkdPATd9). The lift's own time says it was a tap.
+ */
+// @feature:tasks.open-details
+test('phone: a quick tap opens the task when its lift is heard of late', async ({ browser }) => {
+  const ctx = await browser.newContext({ hasTouch: true, isMobile: true });
+  const a = await ctx.newPage();
+  await setUp(a, `e2e-late-lift-${Date.now()}`, async (s) => {
+    await s.tasks(s.inbox, ['Second', 'First']);
+  });
+  await touchAgain(a);
+  await a.setViewportSize({ width: 390, height: 844 });
+  const cdp = await ctx.newCDPSession(a);
+  /** A press whose lift the page hears of once the hold's drag began, made `ms` after its start */
+  const press = async (title: string, ms: number) => {
+    const row = tasks(a).filter({ hasText: title });
+    const box = (await row.getByTestId('task-title').boundingBox())!;
+    const t0 = Date.now() / 1000;
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchStart',
+      touchPoints: [{ x: box.x + 20, y: box.y + box.height / 2 }],
+      timestamp: t0,
+    });
+    await expect(a.locator('[data-dragging]')).not.toHaveCount(0);
+    await cdp.send('Input.dispatchTouchEvent', {
+      type: 'touchEnd',
+      touchPoints: [],
+      timestamp: t0 + ms / 1000,
+    });
+  };
+  // Held for real, then let go: nothing opens (it was lifted, not tapped).
+  await press('First', 400);
+  await landed(a);
+  await expect(a.getByTestId('task-sheet')).toHaveCount(0);
+  // 50 ms by its own time: a tap.
+  await press('First', 50);
+  await expect(a.getByTestId('task-sheet').getByLabel('Title')).toHaveValue('First');
+  await expect(a.locator('[data-dragging]')).toHaveCount(0);
+  // Nothing moved.
+  await expect(tasks(a)).toHaveText([/Second/, /First/]);
+  await ctx.close();
+});
+
 test('phone: a long press selects a task (no menu), taps add or remove, the bar acts', async ({
   browser,
 }) => {

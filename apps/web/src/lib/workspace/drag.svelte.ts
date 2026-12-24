@@ -1384,7 +1384,9 @@ export class Drag {
     if (held && !e.canceled && task) {
       this.#ws.sel.hold(task.id);
       swallowClick();
-    } else if (still) swallowClick(); // Lifted and let go: nothing, not even opening it.
+    } else if (still && !(e.canceled && e.nativeEvent?.type === 'pointerup')) swallowClick();
+    // (Lifted and let go: nothing, not even opening it. Cancelled by the finger's lift: it was a
+    // tap, dnd.ts `wasTap`, whose click opens it.)
     // Once the copy is back on its row, as if the change were made there.
     if (quick && task && !e.canceled)
       setTimeout(

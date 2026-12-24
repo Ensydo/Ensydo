@@ -10,11 +10,5 @@
     "task": "A3VI4RZy",
     "since": "2026-11-12",
     "runs": [6519, 6136]
-  },
-  {
-    "test": "e2e-motion/card-frames.spec.ts \u203a frames path-phone-one",
-    "task": "IkdPATd9",
-    "since": "2026-11-16",
-    "runs": [7422, 7074]
   }
 ]
