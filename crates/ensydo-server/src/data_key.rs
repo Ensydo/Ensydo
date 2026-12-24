@@ -15,8 +15,9 @@ use hmac::{Hmac, Mac};
 use sha2::Sha256;
 use zeroize::Zeroizing;
 
-/// The ID the current key's values carry (their first byte): `DATA_KEY_ID`.
-pub const DATA_KEY_ID: u8 = 1;
+/// The ID a database's first key has: the first byte of its values. A key that replaces another
+/// gets the next one (`data_key_change.rs`).
+pub const FIRST_KEY_ID: u8 = 1;
 const IV_BYTES: usize = 12;
 const TAG_BYTES: usize = 16;
 
@@ -28,12 +29,25 @@ pub const MAKE_DATA_KEY: &str = "openssl rand -base64 32";
 #[error("{0}")]
 pub struct DataKeyError(pub String);
 
-/// The three keys made from one secret: `DataKey`.
+/// The three keys made from one secret: `DataKey`; with the ID the database gave it, and the
+/// lookup subkeys of the keys it had before (`data_key_check.rs` reads both at start).
 #[derive(Clone)]
 pub struct DataKey {
+    id: u8,
+    retired: Vec<RetiredLookup>,
     seal: Zeroizing<[u8; 32]>,
     lookup: Zeroizing<[u8; 32]>,
     check: Zeroizing<[u8; 32]>,
+}
+
+/// The lookup subkey of a key the database had before: only for the values that can't be computed
+/// again ([`DataKey::lookup_all`]). It opens nothing.
+#[derive(Clone)]
+pub(crate) struct RetiredLookup {
+    /// The ID that key's values had.
+    pub(crate) id: u8,
+    /// Its lookup subkey.
+    pub(crate) key: Zeroizing<[u8; 32]>,
 }
 
 impl std::fmt::Debug for DataKey {
@@ -50,10 +64,26 @@ fn derive(secret: &[u8], info: &str) -> Result<Zeroizing<[u8; 32]>, DataKeyError
     Ok(out)
 }
 
-fn aad(context: &str) -> Vec<u8> {
-    let mut aad = vec![DATA_KEY_ID];
+fn aad(id: u8, context: &str) -> Vec<u8> {
+    let mut aad = vec![id];
     aad.extend_from_slice(context.as_bytes());
     aad
+}
+
+fn mac(id: u8, key: &[u8; 32], data: &[u8]) -> Result<Vec<u8>, DataKeyError> {
+    let mut mac =
+        Hmac::<Sha256>::new_from_slice(key).map_err(|_| DataKeyError("bad key".into()))?;
+    mac.update(data);
+    let mut out = vec![id];
+    out.extend_from_slice(&mac.finalize().into_bytes());
+    Ok(out)
+}
+
+/// A value hashed under an earlier key, hashed once more (its own domain, `rekeyed`).
+fn rekey(id: u8, key: &[u8; 32], stored: &[u8]) -> Result<Vec<u8>, DataKeyError> {
+    let mut data = b"rekeyed\0".to_vec();
+    data.extend_from_slice(stored);
+    mac(id, key, &data)
 }
 
 impl DataKey {
@@ -66,6 +96,8 @@ impl DataKey {
             return Err(DataKeyError("must be 32 bytes".into()));
         }
         Ok(Self {
+            id: FIRST_KEY_ID,
+            retired: Vec::new(),
             seal: derive(secret, "seal")?,
             lookup: derive(secret, "lookup")?,
             check: derive(secret, "check")?,
@@ -108,6 +140,40 @@ impl DataKey {
         Self::new(&bytes)
     }
 
+    /// This key as the database knows it: its ID, and the keys used before it (oldest first).
+    pub(crate) fn in_database(&self, id: u8, retired: Vec<RetiredLookup>) -> Self {
+        Self {
+            id,
+            retired,
+            ..self.clone()
+        }
+    }
+
+    /// The ID its values start with.
+    #[must_use]
+    pub fn id(&self) -> u8 {
+        self.id
+    }
+
+    /// The keys used before this one, oldest first.
+    pub(crate) fn retired(&self) -> &[RetiredLookup] {
+        &self.retired
+    }
+
+    /// This key's lookup subkey, to be kept once another key replaces it.
+    pub(crate) fn retire(&self) -> RetiredLookup {
+        RetiredLookup {
+            id: self.id,
+            key: self.lookup.clone(),
+        }
+    }
+
+    /// Whether both were made from the same secret.
+    #[must_use]
+    pub fn same_secret(&self, other: &Self) -> bool {
+        self.check == other.check
+    }
+
     /// `value` sealed under `context` with a random IV: key ID, IV, ciphertext, tag (`seal`).
     ///
     /// # Errors
@@ -116,7 +182,7 @@ impl DataKey {
         let iv: [u8; IV_BYTES] = crate::random::bytes();
         let cipher = Aes256Gcm::new_from_slice(self.seal.as_ref())
             .map_err(|_| DataKeyError("bad key".into()))?;
-        let aad = aad(context);
+        let aad = aad(self.id, context);
         let sealed = cipher
             .encrypt(
                 &Nonce::from(iv),
@@ -127,7 +193,7 @@ impl DataKey {
             )
             .map_err(|_| DataKeyError("can't seal".into()))?;
         let mut out = Vec::with_capacity(1 + IV_BYTES + sealed.len());
-        out.push(DATA_KEY_ID);
+        out.push(self.id);
         out.extend_from_slice(&iv);
         out.extend_from_slice(&sealed);
         Ok(out)
@@ -142,7 +208,7 @@ impl DataKey {
     /// Another key, another context or a changed value.
     pub fn open(&self, context: &str, sealed: &[u8]) -> Result<Vec<u8>, DataKeyError> {
         let refused = || DataKeyError("not sealed with this key".into());
-        if sealed.len() < 1 + IV_BYTES + TAG_BYTES || sealed.first() != Some(&DATA_KEY_ID) {
+        if sealed.len() < 1 + IV_BYTES + TAG_BYTES || sealed.first() != Some(&self.id) {
             return Err(refused());
         }
         let iv = sealed.get(1..=IV_BYTES).ok_or_else(refused)?;
@@ -150,7 +216,7 @@ impl DataKey {
         let cipher = Aes256Gcm::new_from_slice(self.seal.as_ref())
             .map_err(|_| DataKeyError("bad key".into()))?;
         let nonce: [u8; IV_BYTES] = iv.try_into().map_err(|_| refused())?;
-        let aad = aad(context);
+        let aad = aad(self.id, context);
         cipher
             .decrypt(
                 &Nonce::from(nonce),
@@ -170,22 +236,69 @@ impl DataKey {
         String::from_utf8(self.open(context, sealed)?).map_err(|_| DataKeyError("not UTF-8".into()))
     }
 
-    fn mac(key: &[u8; 32], data: &[u8]) -> Result<Vec<u8>, DataKeyError> {
-        let mut mac =
-            Hmac::<Sha256>::new_from_slice(key).map_err(|_| DataKeyError("bad key".into()))?;
-        mac.update(data);
-        let mut out = vec![DATA_KEY_ID];
-        out.extend_from_slice(&mac.finalize().into_bytes());
-        Ok(out)
-    }
-
     /// The lookup value of `value` in `domain` (`email`, `sub`, `trial`, `limit`, `backup`): key
     /// ID + HMAC. `lookup`.
     ///
     /// # Errors
     /// Never in practice (HMAC takes any key length).
     pub fn lookup(&self, domain: &str, value: &str) -> Result<Vec<u8>, DataKeyError> {
-        Self::mac(&self.lookup, format!("{domain}\0{value}").as_bytes())
+        mac(
+            self.id,
+            &self.lookup,
+            format!("{domain}\0{value}").as_bytes(),
+        )
+    }
+
+    /// Every form the lookup value of `value` can have in a column whose values can't be computed
+    /// again: this key's, and what each key used before left, hashed again by every key after it.
+    ///
+    /// # Errors
+    /// As [`DataKey::lookup`].
+    pub fn lookup_all(&self, domain: &str, value: &str) -> Result<Vec<Vec<u8>>, DataKeyError> {
+        let mut all = vec![self.lookup(domain, value)?];
+        let mut rest = self.retired.as_slice();
+        while let Some((first, later)) = rest.split_first() {
+            let old = mac(
+                first.id,
+                &first.key,
+                format!("{domain}\0{value}").as_bytes(),
+            )?;
+            all.push(self.rekeyed_through(later, old)?);
+            rest = later;
+        }
+        Ok(all)
+    }
+
+    /// What `stored`, a value from before the first key, is now: hashed by every key a change
+    /// brought. The value itself while the key was never changed.
+    ///
+    /// # Errors
+    /// As [`DataKey::lookup`].
+    pub fn rekeyed_unkeyed(&self, stored: Vec<u8>) -> Result<Vec<u8>, DataKeyError> {
+        match self.retired.split_first() {
+            None => Ok(stored),
+            Some((_, later)) => self.rekeyed_through(later, stored),
+        }
+    }
+
+    fn rekeyed_through(
+        &self,
+        later: &[RetiredLookup],
+        stored: Vec<u8>,
+    ) -> Result<Vec<u8>, DataKeyError> {
+        let mut value = stored;
+        for key in later {
+            value = rekey(key.id, &key.key, &value)?;
+        }
+        self.rekeyed(&value)
+    }
+
+    /// A stored value of the key before this one, hashed again with this one.
+    ///
+    /// # Errors
+    /// As [`DataKey::lookup`].
+    pub fn rekeyed(&self, stored: &[u8]) -> Result<Vec<u8>, DataKeyError> {
+        rekey(self.id, &self.lookup, stored)
     }
 
     /// The value `data_key_check` keeps: an HMAC of a constant, never the key. `check`.
@@ -193,7 +306,7 @@ impl DataKey {
     /// # Errors
     /// Never in practice.
     pub fn check(&self) -> Result<Vec<u8>, DataKeyError> {
-        Self::mac(&self.check, b"ensydo data key check")
+        mac(self.id, &self.check, b"ensydo data key check")
     }
 
     /// `users.email_hmac` and the other email lookup columns: `emailLookup` (lower case,
@@ -275,6 +388,57 @@ mod tests {
         }
         assert!(k.open_email(&changed).is_err());
         assert!(k.open_email(&sealed[..20]).is_err());
+    }
+
+    #[test]
+    fn another_id_is_another_value() {
+        let first = key();
+        let second = key().in_database(2, Vec::new());
+        let sealed = second.seal_email("a@example.test").unwrap();
+        assert_eq!(sealed.first(), Some(&2));
+        assert_eq!(second.open_email(&sealed).unwrap(), "a@example.test");
+        assert!(first.open_email(&sealed).is_err());
+        // The ID is authenticated, not only compared.
+        let mut relabelled = sealed;
+        if let Some(id) = relabelled.first_mut() {
+            *id = 1;
+        }
+        assert!(first.open_email(&relabelled).is_err());
+        assert_eq!(second.check().unwrap().first(), Some(&2));
+        assert_eq!(second.check().unwrap()[1..], first.check().unwrap()[1..]);
+    }
+
+    #[test]
+    fn values_hashed_again_at_each_change_are_found() {
+        let a = DataKey::new(&[1; 32]).unwrap();
+        let b = DataKey::new(&[2; 32])
+            .unwrap()
+            .in_database(2, vec![a.retire()]);
+        // Back to the first key, with its old ID.
+        let again = a.in_database(1, vec![a.retire(), b.retire()]);
+        let from_a = a.lookup("backup", "x").unwrap();
+        let from_b = b.lookup("backup", "x").unwrap();
+        let unkeyed = vec![9; 32];
+
+        assert_eq!(a.lookup_all("backup", "x").unwrap(), vec![from_a.clone()]);
+        assert_eq!(a.rekeyed_unkeyed(unkeyed.clone()).unwrap(), unkeyed);
+        assert_eq!(
+            b.lookup_all("backup", "x").unwrap(),
+            vec![from_b.clone(), b.rekeyed(&from_a).unwrap()]
+        );
+        assert_eq!(
+            again.lookup_all("backup", "x").unwrap(),
+            vec![
+                from_a.clone(),
+                again.rekeyed(&b.rekeyed(&from_a).unwrap()).unwrap(),
+                again.rekeyed(&from_b).unwrap(),
+            ]
+        );
+        assert_eq!(
+            again.rekeyed_unkeyed(unkeyed.clone()).unwrap(),
+            again.rekeyed(&b.rekeyed(&unkeyed).unwrap()).unwrap()
+        );
+        assert!(!b.lookup_all("trial", "x").unwrap().contains(&from_b));
     }
 
     #[test]

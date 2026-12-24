@@ -51,6 +51,7 @@ pub const APP_SETTINGS: &[&str] = &[
     "ANDROID_RELEASES",
     "ANDROID_RELEASES_TOKEN",
     "DATA_KEY",
+    "DATA_KEY_OLD",
     "MIGRATE_ON_START",
     "PASSKEY_ORIGINS",
     "TRUSTED_PROXIES",

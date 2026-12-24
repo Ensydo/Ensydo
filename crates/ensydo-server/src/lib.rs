@@ -17,6 +17,7 @@ pub mod billing_providers;
 pub mod calendar;
 pub mod config;
 pub mod data_key;
+pub mod data_key_change;
 pub mod data_key_check;
 pub mod db;
 pub mod email_codes;
