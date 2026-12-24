@@ -421,8 +421,9 @@ class LocalMove(
         step = Step.Add
         ask = ask?.copy(busy = true, error = null)
         scope.launch {
-            // Asked again after an Add that left some out: all of it once more.
-            val answered = if (p.join != null && p.into == into) (if (p.added) p.again() else p) else p.answered(join = p.join ?: true, into = into)
+            // Asked again after an Add that left some out: all of it once more. What was answered for
+            // another account (`join` false: a new one) doesn't count in this one.
+            val answered = if (p.join != null && p.into == into) (if (p.added) p.again() else p) else p.answered(join = p.join?.takeIf { p.into == into } ?: true, into = into)
             if (runCatching { withContext(io) { moves.write(answered) } }.isFailure) {
                 step = null
                 addFailed("device")
