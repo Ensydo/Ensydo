@@ -7,9 +7,9 @@ import kotlinx.coroutines.launch
 
 /**
  * Links typed or pasted into a task that's already there (its card's title or notes) get their
- * pages' titles, as the web's editor gives them (u16iJLeB, hkuvXXNi). Only links that weren't in
- * the text before ([edited]'s `was`), and only once the writing has paused for [pauseMs], so a
- * link isn't read while it's still being typed. [links] names the bare links (the core's
+ * pages' titles, as the web's editor gives them (u16iJLeB, hkuvXXNi). Only links written here:
+ * not in the text as this side knew it before ([edited]'s `was`, in any form: [mentioned]), and
+ * only once the writing has paused for [pauseMs], so a link isn't read while it's still typed. [links] names the bare links (the core's
  * `linksToTitle`, off the main thread), [read] reads their pages ([LinkTitles.titles], which is
  * nothing while Titles for links is off), [send] has the core put them in (`add` `linkTitles`,
  * which changes only links still written as their address). Called on one thread (the main one).
@@ -44,7 +44,7 @@ class EditedLinkTitles(
         scope.launch {
             val before = if (was == null) null else links(was).toSet()
             val now = links(text)
-            f.fresh += if (before == null) emptyList() else now.filter { it !in before }
+            f.fresh += if (before == null) emptyList() else now.filter { it !in before && !mentioned(it, was!!) }
         }
         f.timer?.cancel()
         f.timer = scope.launch {
@@ -58,6 +58,19 @@ class EditedLinkTitles(
     }
 
     companion object {
+        /**
+         * Whether [url] is in [text] in any form: as a link, titled, in code, or written with
+         * escapes or entities that the editor may write differently. Such a link isn't new.
+         */
+        fun mentioned(url: String, text: String): Boolean {
+            val plain = text.replace("\\", "")
+                .replace("&amp;", "&").replace("&#38;", "&").replace("&#x26;", "&")
+                .replace("&#47;", "/").replace("&#x2F;", "/").replace("&#x2f;", "/")
+                .replace("&#58;", ":").replace("&#x3A;", ":").replace("&#x3a;", ":")
+            val bare = url.trimEnd('/')
+            return listOf(text, plain).any { it.contains(bare, ignoreCase = true) }
+        }
+
         /** How long the writing pauses before the links in it are read (ms). */
         const val PAUSE_MS = 2_000L
     }

@@ -884,7 +884,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                         val linked = card?.linked?.firstOrNull { it.id == id }
                         if (linked != null) openTask(TaskRow(linked.id, linked.title, linked.done, linked.listId)) else vm.nav.go(Route.Card(id))
                     },
-                    onBody = { task, md -> vm.setBody(task.id, md, task.listId, body) },
+                    onBody = { task, md, from -> vm.setBody(task.id, md, task.listId, from) },
                     onDone = { flashId ->
                         ui.card = null
                         ui.cardTaskId = null

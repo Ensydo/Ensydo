@@ -4,7 +4,10 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
+import com.ensydo.nativeapp.notes.NotesDraft
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Links typed or pasted into a task that's already there: read once the writing pauses, new ones only. */
@@ -69,6 +72,35 @@ class EditedLinkTitlesTest {
         t.edited("t1", "body", "Oops", was = "Oops https://private.example")
         advanceUntilIdle()
         assertEquals(emptyList<Any>(), read)
+    }
+
+    // @feature:tasks.link-titles
+    @Test
+    fun aLinkSomeoneElseChangedWhileIWriteIsntMine() = runTest {
+        val t = titles()
+        val draft = NotesDraft()
+        // The notes hold someone else's link; I start writing in them.
+        draft.take("Plan https://theirs.example")
+        draft.writing = true
+        draft.typed("Plan https://theirs.example and mine")
+        draft.flush()?.let { t.edited("t1", "body", it, draft.from) }
+        // They remove it meanwhile: the change waits while I write, my editor still has it.
+        draft.take("Plan")
+        draft.typed("Plan https://theirs.example and mine https://mine.example")
+        draft.flush()?.let { t.edited("t1", "body", it, draft.from) }
+        advanceUntilIdle()
+        assertEquals(listOf(listOf("https://mine.example")), read)
+    }
+
+    // @feature:tasks.link-titles
+    @Test
+    fun aLinkInTheOldTextInAnyFormIsntNew() {
+        val url = "https://a.example/x?b=1&c=2"
+        for (old in listOf(
+            "see https://a.example/x?b=1&c=2", "[A](https://a.example/x?b=1&c=2)", "`https://a.example/x?b=1&c=2`",
+            "https\\://a.example/x?b=1&amp;c=2", "https&#58;//a.example&#x2F;x?b=1&#38;c=2", "<https://A.example/x?b=1&c=2>",
+        )) assertTrue(old, EditedLinkTitles.mentioned(url, old))
+        assertFalse(EditedLinkTitles.mentioned(url, "see https://a.example/y"))
     }
 
     // @feature:tasks.link-titles
