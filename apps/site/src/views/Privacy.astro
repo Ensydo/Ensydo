@@ -125,7 +125,7 @@ const t = pick<{
         h: 'Calendar links and link titles',
         ul: [
           'In a browser, calendars you add by link (or agree to show there) are fetched by the server, unencrypted, and passed to your device without being stored or logged. The Android and desktop apps fetch them themselves, without the server. Which calendars you have stays encrypted.',
-          'Only if you turn on <em>Titles for links</em> (Settings › Privacy & security): links you type on the web are fetched by the server, and only the page’s title is passed to your device, without being stored or logged. The Android app fetches them itself.',
+          'On the web, only if you turn on <em>Titles for links</em> (Settings › Privacy & security): links you type are fetched by the server, and only the page’s title is passed to your device, without being stored or logged. The Android app reads the titles itself by default, without the server: your phone opens the page, so that site sees a request from your phone. If the app’s settings have Titles for links, you can turn it off there.',
           'Importing from another app happens on your device. For Todoist, your device reads your account straight from Todoist with the token you paste; the server never sees the token or the data.',
         ],
       },
@@ -202,7 +202,7 @@ const t = pick<{
         ul: [
           '<strong>Contract</strong> (Art. 6(1)(b) GDPR): your account, sync, sharing, reminders, emails and push messages, the calendar and link fetches you ask for.',
           '<strong>Legitimate interest</strong> (Art. 6(1)(f) GDPR): rate limits and backups (keeping the service safe and your data recoverable), answering your feedback, diagnostics (finding errors and slow spots), and counting visits to ensydo.com and where sign-ups came from (knowing what works). You can object at any time; for diagnostics, turning them off does it.',
-          '<strong>Consent</strong> (Art. 6(1)(a) GDPR): optional features you turn on yourself, like Titles for links and usage statistics, a report you agree to send when something goes wrong, and Always send crash reports. You can turn them off at any time.',
+          '<strong>Consent</strong> (Art. 6(1)(a) GDPR): optional features you turn on yourself, like Titles for links on the web and usage statistics, a report you agree to send when something goes wrong, and Always send crash reports. You can turn them off at any time.',
         ],
       },
       {
@@ -328,7 +328,7 @@ const t = pick<{
         h: 'Kalender-Links und Link-Titel',
         ul: [
           'Im Browser ruft der Server Kalender, die du per Link hinzufügst (oder dort zu zeigen erlaubst), unverschlüsselt ab und reicht sie an dein Gerät weiter, ohne sie zu speichern oder zu protokollieren. Die Android- und die Desktop-App rufen sie selbst ab, ohne den Server. Welche Kalender du hast, bleibt verschlüsselt.',
-          'Nur wenn du <em>Titel für Links</em> einschaltest (Einstellungen › Datenschutz & Sicherheit): Links, die du im Web eintippst, ruft der Server ab, und nur der Titel der Seite geht an dein Gerät, ohne gespeichert oder protokolliert zu werden. Die Android-App ruft sie selbst ab.',
+          'Im Web nur, wenn du <em>Titel für Links</em> einschaltest (Einstellungen › Datenschutz & Sicherheit): Links, die du eintippst, ruft der Server ab, und nur der Titel der Seite geht an dein Gerät, ohne gespeichert oder protokolliert zu werden. Die Android-App liest die Titel standardmäßig selbst, ohne den Server: Dein Handy öffnet die Seite, die Website sieht also eine Anfrage von deinem Handy. Gibt es in den Einstellungen der App Titel für Links, kannst du es dort ausschalten.',
           'Ein Import aus einer anderen App passiert auf deinem Gerät. Bei Todoist liest dein Gerät dein Konto direkt bei Todoist, mit dem Token, das du einfügst; der Server sieht weder das Token noch die Daten.',
         ],
       },
@@ -405,7 +405,7 @@ const t = pick<{
         ul: [
           '<strong>Vertrag</strong> (Art. 6 Abs. 1 lit. b DSGVO): dein Konto, Synchronisation, Teilen, Erinnerungen, E-Mails und Push-Nachrichten, die Kalender- und Link-Abrufe, um die du bittest.',
           '<strong>Berechtigtes Interesse</strong> (Art. 6 Abs. 1 lit. f DSGVO): Ratenbegrenzung und Sicherungen (den Dienst sicher und deine Daten wiederherstellbar halten), Antworten auf dein Feedback, Diagnosedaten (Fehler und langsame Stellen finden) sowie das Zählen von Besuchen auf ensydo.com und woher Registrierungen kamen (wissen, was funktioniert). Du kannst jederzeit widersprechen; bei Diagnosedaten genügt es, sie abzuschalten.',
-          '<strong>Einwilligung</strong> (Art. 6 Abs. 1 lit. a DSGVO): optionale Funktionen, die du selbst einschaltest, etwa Titel für Links und Nutzungsstatistiken, ein Bericht, den du zu senden zustimmst, wenn etwas schiefgeht, und Absturzberichte immer senden. Du kannst sie jederzeit wieder abschalten.',
+          '<strong>Einwilligung</strong> (Art. 6 Abs. 1 lit. a DSGVO): optionale Funktionen, die du selbst einschaltest, etwa Titel für Links im Web und Nutzungsstatistiken, ein Bericht, den du zu senden zustimmst, wenn etwas schiefgeht, und Absturzberichte immer senden. Du kannst sie jederzeit wieder abschalten.',
         ],
       },
       {
