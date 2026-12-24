@@ -156,3 +156,40 @@ reach settings-section-tags
 tap settings-section-tags
 wait 1200
 shot settings-tags
+back
+wait 900
+app stop
+app start
+wait 6000
+# A new list, a new routine, and that routine on its page and opened.
+tap nav-browse
+wait 800
+swipe 50%,80% 50%,15%
+swipe 50%,80% 50%,15%
+swipe 50%,80% 50%,15%
+wait 600
+tap browse-new
+wait 800
+tap "List"
+wait 1200
+shot list-new
+app stop
+app start
+wait 6000
+tap nav-browse
+wait 800
+tap browse-routines
+wait 1200
+tap new-task
+wait 1200
+shot routine-new
+fill routine-editor-name "Read twenty pages"
+wait 600
+back
+wait 700
+tap routine-editor-save
+wait 1200
+shot routines
+tap routine-name
+wait 1200
+shot routine-details
