@@ -873,7 +873,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     onAddAgain = vm.addAgain(ui, req, route == Route.Inbox || route is Route.List, scope, picks, stage),
                     awaitAdded = { vm.addEnds.next() },
                     onDraftChecklist = vm.screens::draftChecklist,
-                    onRename = { task, title -> openCard.renamed(task.id, title); vm.setTitle(task.id, title, task.listId) },
+                    onRename = { task, title -> openCard.renamed(task.id, title); vm.setTitle(task.id, title, task.listId, task.title) },
                     body = body,
                     bodyComing = req.task != null && card == null,
                     notesCore = notesCore,
@@ -884,7 +884,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                         val linked = card?.linked?.firstOrNull { it.id == id }
                         if (linked != null) openTask(TaskRow(linked.id, linked.title, linked.done, linked.listId)) else vm.nav.go(Route.Card(id))
                     },
-                    onBody = { task, md -> vm.setBody(task.id, md, task.listId) },
+                    onBody = { task, md -> vm.setBody(task.id, md, task.listId, body) },
                     onDone = { flashId ->
                         ui.card = null
                         ui.cardTaskId = null
