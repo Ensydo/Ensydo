@@ -7,14 +7,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.ui.Appearance
@@ -84,6 +90,47 @@ class SettingsDeveloperTest : NotesComposeTest() {
         rule.runOnIdle { assertEquals("A", store.state.value?.pick(looks)) }
         rule.onNodeWithTag("dev-looks-Off").performClick()
         rule.runOnIdle { assertEquals(DevState(), store.state.value) }
+    }
+
+    @Test
+    fun theBarsHeightIsSetByTheSliderAndGoesBack() {
+        val store = DevStore { prefs }
+        rule.setContent {
+            EnsydoTheme {
+                val dev = store.state.collectAsState().value ?: DevState()
+                LazyColumn { developer(dev, store::update, listOf(DevSwitches.BarHeight, DevSwitches.BarLabels)) }
+            }
+        }
+        rule.onNodeWithTag("dev-bar-height-value").assertTextEquals("66 dp (usual)")
+        rule.onNodeWithTag("dev-bar-height-reset").assertIsNotEnabled()
+        rule.onNodeWithTag("dev-bar-height").performSemanticsAction(SemanticsActions.SetProgress) { it(54.2f) }
+        rule.onNodeWithTag("dev-bar-height-value").assertTextEquals("54 dp")
+        rule.runOnIdle { assertEquals(DevState(on = setOf("bar-height=54")), store.state.value) }
+        // The usual height is no setting of its own: it follows the bar's kind.
+        rule.onNodeWithTag("dev-bar-height").performSemanticsAction(SemanticsActions.SetProgress) { it(66f) }
+        rule.runOnIdle { assertEquals(DevState(), store.state.value) }
+        rule.onNodeWithTag("dev-bar-height").performSemanticsAction(SemanticsActions.SetProgress) { it(80f) }
+        rule.onNodeWithTag("dev-bar-height-reset").performClick()
+        rule.onNodeWithTag("dev-bar-height-value").assertTextEquals("66 dp (usual)")
+        rule.runOnIdle { assertEquals(DevState(), store.state.value) }
+    }
+
+    /** Dragged with a finger, the thumb keeps up though every step comes back as a new height. */
+    @Test
+    fun theBarsHeightFollowsAFinger() {
+        val store = DevStore { prefs }
+        rule.setContent {
+            EnsydoTheme {
+                val dev = store.state.collectAsState().value ?: DevState()
+                LazyColumn { developer(dev, store::update, listOf(DevSwitches.BarHeight)) }
+            }
+        }
+        rule.onNodeWithTag("dev-bar-height").performTouchInput {
+            down(center)
+            repeat(20) { moveBy(Offset(width / 20f, 0f)) }
+            up()
+        }
+        rule.runOnIdle { assertEquals(84, store.state.value?.value(DevSwitches.BarHeight)) }
     }
 
     @Test

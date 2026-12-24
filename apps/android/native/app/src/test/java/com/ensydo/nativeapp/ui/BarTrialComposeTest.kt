@@ -73,7 +73,7 @@ class BarTrialComposeTest : NotesComposeTest() {
         assertTrue("above the bar", plus.bottom < slots.last().top)
         // (The slots are [Bar.inset] inside the pill.)
         val px = rule.density.density
-        assertEquals("clear of the pill", Bar.plusLift.value * px, slots.last().top - Bar.inset.value * px - plus.bottom, 2f)
+        assertEquals("clear of the pill", Bar.plusLift.value * px, slots.last().top - Bar.inset(BarShape.Five).value * px - plus.bottom, 2f)
         assertTrue("over Browse, at the bar's end", plus.center.x > slots[3].right)
         rule.onNodeWithTag("nav-search").assertDoesNotExist()
         for (i in 0..3) rule.onNodeWithTag("nav-slot-$i").performClick()
