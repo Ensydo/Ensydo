@@ -9,9 +9,9 @@ import com.ensydo.nativeapp.DateFact
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.WhenChip
 import com.ensydo.nativeapp.notes.NotesCore
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onRoot
 import com.ensydo.nativeapp.notes.awaitNotes
+import com.ensydo.nativeapp.testing.composeRule
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Rule
 import org.junit.Test
@@ -29,7 +29,7 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class TaskCardScreenshotTest {
-    private val compose = createComposeRule()
+    private val compose = composeRule()
 
     // Robolectric needs the activity the compose rule starts known to the package manager.
     private val activity = object : ExternalResource() {

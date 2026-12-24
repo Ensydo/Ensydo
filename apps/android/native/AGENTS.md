@@ -103,6 +103,8 @@ ScreenViewModel<FooModel>(screens, Route.Foo.coreKey)` with `parse = FooModel.pa
    - the model's parse on a JSON shaped like the core's (`FooModelTest`, Robolectric for org.json);
    - a screenshot of `FooContent` light and dark at `w412dp` (`FooScreenshotTest`, Roborazzi):
      `./gradlew :app:recordRoborazziRelease` records `app/screenshots/*.png`, commit them;
+   - a test that draws with Compose takes its rule from `composeRule()` (`testing/MainThreadDispatcher.kt`),
+     not `createComposeRule()`: that one can write Compose's state off the main thread and miss a redraw;
    - what a user does on it, in the emulator smoke (`smoke/smoke.sh`) when it's a main path.
      To see it on the real app (gestures, keyboard, system bars, video): [inspect/](inspect/README.md).
 7. **Check:** `./gradlew :app:verifyRoborazziRelease :app:assembleRelease` (the unit tests, and

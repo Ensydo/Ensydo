@@ -27,7 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.InterceptPlatformTextInput
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
@@ -45,6 +44,7 @@ import com.ensydo.nativeapp.PickedFile
 import com.ensydo.nativeapp.core.FilesHub
 import com.ensydo.nativeapp.core.FilesNote
 import com.ensydo.nativeapp.core.TakenFiles
+import com.ensydo.nativeapp.testing.composeRule
 import java.io.File
 import java.io.FileNotFoundException
 import java.nio.file.Files
@@ -67,7 +67,7 @@ import org.robolectric.Shadows.shadowOf
 // @feature:attachments.add
 @RunWith(RobolectricTestRunner::class)
 class PasteDropTest {
-    private val compose = createComposeRule()
+    private val compose = composeRule()
 
     // Robolectric needs the activity the compose rule starts known to the package manager.
     private val activity = object : ExternalResource() {
