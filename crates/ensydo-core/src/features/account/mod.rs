@@ -257,6 +257,11 @@ pub enum Event {
     PackLocal {
         /// The time.
         now: i64,
+        /// The shell takes the attachments along: their stored copies (`"<id>.local"`) stay on
+        /// this device until [`crate::features::files::Event::MoveFiles`] has them in the
+        /// account. Without it a profile that has any isn't packed (`files`).
+        #[serde(default)]
+        files: bool,
     },
     /// Start syncing, second step: clears the store for the account to come, once `bundle` (as
     /// the shell kept it, read back) holds all of the local profile's data, every record as it
@@ -912,7 +917,7 @@ impl Event {
             | Self::OpenBackup { now, .. }
             | Self::RestoreBackup { now, .. } => *now,
             #[cfg(feature = "screens")]
-            Self::PackLocal { now }
+            Self::PackLocal { now, .. }
             | Self::LeaveLocal { now, .. }
             | Self::RestoreLocal { now, .. }
             | Self::AddLocal { now, .. }
@@ -1909,7 +1914,7 @@ async fn run(ctx: &mut Ctx, event: Event) -> Result<Outcome, Failure> {
         Event::StartLocal { user_id, .. } => start_local(ctx, &user_id).await,
         Event::DeleteLocal { .. } => delete_local(ctx).await,
         #[cfg(feature = "screens")]
-        Event::PackLocal { .. } => local_move::pack(ctx).await,
+        Event::PackLocal { files, .. } => local_move::pack(ctx, files).await,
         #[cfg(feature = "screens")]
         Event::LeaveLocal { bundle, .. } => local_move::leave(ctx, &bundle).await,
         #[cfg(feature = "screens")]

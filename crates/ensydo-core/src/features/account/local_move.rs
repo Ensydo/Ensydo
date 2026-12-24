@@ -20,8 +20,10 @@
 //! - the bundle names each record's version (`rev`, `seq`) as packed, and [`Event::LeaveLocal`]
 //!   clears the store only while no call runs on the engine and every record is as packed: an
 //!   edit made after the pack fails it (`changed`), and so does a call still running (`busy`);
-//! - a profile whose records aren't all in the bundle (`incomplete`), or with attachments, whose
-//!   files the bundle can't carry (`files`), isn't packed;
+//! - a profile whose records aren't all in the bundle (`incomplete`) isn't packed. Attachments'
+//!   files aren't in it: their stored copies stay on the device, beside the store, until
+//!   [`MoveFiles`] has them in the account. A shell that doesn't say it does that (`files`)
+//!   can't pack a profile with any (`files`);
 //! - [`Event::RestoreLocal`] in a store still bound to the profile (a move cut short before or
 //!   after the clear) keeps it as it is;
 //! - [`Event::AddLocal`] says what it left out (`skipped`: then it isn't `synced`, and the shell
@@ -35,6 +37,7 @@
 //!
 //! [`Event::PackLocal`]: super::Event::PackLocal
 //! [`Event::LeaveLocal`]: super::Event::LeaveLocal
+//! [`MoveFiles`]: crate::features::files::Event::MoveFiles
 //! [`Event::RestoreLocal`]: super::Event::RestoreLocal
 //! [`Event::AddLocal`]: super::Event::AddLocal
 //! [`SyncEngine::backup_records`]: ensydo_kernel::sync::engine::SyncEngine::backup_records
@@ -146,8 +149,7 @@ fn counts(records: &[LocalRecord]) -> LocalCounts {
 }
 
 /// Attachments on a task or comment here that aren't removed: the bundle doesn't hold their sealed
-/// files (a local profile's are kept beside the store, `"<id>.local"`, the only copy), so a profile
-/// with any isn't packed (`files`). Uploading them into the account is still to come.
+/// files (a local profile's are kept beside the store, `"<id>.local"`, the only copy).
 fn attached(records: &[LocalRecord]) -> bool {
     records.iter().any(|r| {
         let Some(p) = &r.payload else { return false };
@@ -269,7 +271,9 @@ fn engine_failure(e: &EngineError) -> Failure {
 }
 
 /// [`super::Event::PackLocal`]: the open profile's data as a bundle, and what it holds.
-pub(super) async fn pack(ctx: &mut Ctx) -> Result<Outcome, Failure> {
+///
+/// `files`: the shell keeps the attachments' stored copies until the account has them.
+pub(super) async fn pack(ctx: &mut Ctx, files: bool) -> Result<Outcome, Failure> {
     let engine = open_engine(ctx)
         .await
         .ok_or_else(|| Failure::code("not_open"))?;
@@ -284,7 +288,7 @@ pub(super) async fn pack(ctx: &mut Ctx) -> Result<Outcome, Failure> {
         .all()
         .await
         .map_err(|e| engine_failure(&e.into()))?;
-    if attached(&all) {
+    if !files && attached(&all) {
         return Err(Failure::code("files"));
     }
     let packed = versions(&all);
