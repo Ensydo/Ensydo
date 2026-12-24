@@ -102,6 +102,20 @@ export async function openStage(page: Page, scenario: string, options: StageOpti
           null,
           { polling: 'raf', timeout: 10_000 },
         );
+      // And an open card's: a slow phone wrote it after its motion was over (as `then`'s `until:
+      // 'entry'`, fl41i2A0; card-frames phone-note skipped its Back, on the emulator). A card that
+      // never gets one is still a step that can't be done: `gesture` says so.
+      if (action === 'close-back')
+        await page
+          .waitForFunction(
+            () =>
+              !document.querySelector(
+                '[data-place-card][data-phone], [data-float-card], [data-testid=new-task-card]',
+              ) || window.motionStage!.entered(),
+            null,
+            { polling: 'raf', timeout: 10_000 },
+          )
+          .catch(() => {});
       return page.evaluate(
         (a) => window.motionStage!.gesture(a),
         action,
