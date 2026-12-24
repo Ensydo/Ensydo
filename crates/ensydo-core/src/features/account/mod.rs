@@ -55,8 +55,8 @@ use std::rc::Rc;
 #[cfg(feature = "screens")]
 use ensydo_kernel::account::AccountApi;
 use ensydo_kernel::account::{
-    LoginWrapKeys, bind_device, bind_local, is_bound, open_password_keys, unlock_from_session,
-    unlock_on_device,
+    DEVICE_COPY, LoginWrapKeys, Meta, bind_device, bind_local, is_bound, open_password_keys,
+    unlock_from_session, unlock_on_device,
 };
 use ensydo_kernel::keys::{
     KeyError, PARAMS_BEFORE, checked_login_params, generate_key, unwrap_recovery_slot,
@@ -2618,6 +2618,7 @@ async fn open_session(
     let Some(user_id) = me.get("id").and_then(Value::as_str).map(str::to_owned) else {
         return Err(Failure::code("bad_answer"));
     };
+    refuse_bound(ctx, &user_id).await?;
     let wrap = LoginWrapKeys {
         wrap_key: keys.now.wrap_key.as_slice(),
         kdf: &keys.kdf,
@@ -2650,6 +2651,25 @@ async fn open_session(
         .recovery_key
         .map(|k| Sensitive(Zeroizing::new(k.to_string())));
     Ok((user_id, recovery_key))
+}
+
+/// Before a sign-in as `user_id` binds this device: a store whose key is another user's (a
+/// clear that failed left it) fails as `bound`, so nobody's records come under another account.
+/// Bound to the same user (signed in again) is fine, and so is a binding without this device's
+/// copy, which nothing can tell.
+async fn refuse_bound(ctx: &mut Ctx, user_id: &str) -> Result<(), Failure> {
+    let failed = |e| Failure::from_engine(&e);
+    let copy = ctx.meta.get_meta(DEVICE_COPY).await.map_err(failed)?;
+    if copy.is_none_or(|c| c.is_empty())
+        || !is_bound(&ctx.meta).await.map_err(failed)?
+        || unlock_on_device(&mut ctx.rng, &ctx.meta, user_id)
+            .await
+            .map_err(failed)?
+            .is_some()
+    {
+        return Ok(());
+    }
+    Err(Failure::code("bound"))
 }
 
 fn keep_master_key(ctx: &Ctx, master_key: &[u8]) -> Result<(), Failure> {
