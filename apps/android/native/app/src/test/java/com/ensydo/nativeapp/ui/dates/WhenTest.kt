@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.ui.dates
 
 import androidx.compose.foundation.layout.Column
+import com.ensydo.nativeapp.testing.composeRule
 import com.ensydo.nativeapp.ui.Looked
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.semantics.Role
@@ -16,7 +17,6 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -137,7 +137,7 @@ open class WhenTest {
     /** The sheet's look (DevSwitches.Sheets); null: as it is. */
     protected open val look: String? = null
 
-    private val compose = createComposeRule()
+    private val compose = composeRule()
 
     // Robolectric needs the activity the compose rule starts known to the package manager.
     private val activity = object : ExternalResource() {

@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -26,6 +25,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.performTextInput
+import com.ensydo.nativeapp.testing.composeRule
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertFalse
 import com.ensydo.nativeapp.screens.CardModel
@@ -48,7 +48,7 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w412dp-h915dp-xxhdpi")
 class CardChecklistTest {
-    private val compose = createComposeRule()
+    private val compose = composeRule()
 
     // Robolectric needs the activity the compose rule starts known to the package manager.
     private val activity = object : ExternalResource() {

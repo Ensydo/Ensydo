@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -16,6 +15,7 @@ import androidx.compose.ui.test.performTextInput
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.notes.NotesCore
 import com.ensydo.nativeapp.notes.awaitNotes
+import com.ensydo.nativeapp.testing.composeRule
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Rule
 import org.junit.Test
@@ -31,7 +31,7 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(qualifiers = "w412dp-h915dp-xxhdpi")
 class CardNotePlaceholderTest {
-    private val compose = createComposeRule()
+    private val compose = composeRule()
 
     // Robolectric needs the activity the compose rule starts known to the package manager.
     private val activity = object : ExternalResource() {

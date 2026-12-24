@@ -10,12 +10,12 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertHasNoClickAction
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import com.ensydo.nativeapp.CardAssignee
 import com.ensydo.nativeapp.CardFacts
 import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.testing.composeRule
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -27,7 +27,7 @@ import org.robolectric.RobolectricTestRunner
 /** The card's tag and assignee chips open their sheets (the web's chips do), Assign only where it's allowed. */
 @RunWith(RobolectricTestRunner::class)
 class CardChipTapsTest {
-    private val compose = createComposeRule()
+    private val compose = composeRule()
 
     // Robolectric needs the activity the compose rule starts known to the package manager.
     private val activity = object : ExternalResource() {

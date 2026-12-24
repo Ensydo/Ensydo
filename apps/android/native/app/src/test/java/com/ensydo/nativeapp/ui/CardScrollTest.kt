@@ -17,7 +17,6 @@ import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -32,6 +31,7 @@ import com.ensydo.nativeapp.WhenChip
 import com.ensydo.nativeapp.notes.NotesCore
 import com.ensydo.nativeapp.notes.awaitNotes
 import com.ensydo.nativeapp.notes.sampleLinks
+import com.ensydo.nativeapp.testing.composeRule
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.util.concurrent.CountDownLatch
 import org.junit.Assert.assertEquals
@@ -50,7 +50,7 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CardScrollTest {
-    private val compose = createComposeRule()
+    private val compose = composeRule()
 
     private val activity = object : ExternalResource() {
         override fun before() {

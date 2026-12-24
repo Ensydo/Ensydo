@@ -8,7 +8,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -17,6 +16,7 @@ import androidx.compose.ui.test.performClick
 import com.ensydo.nativeapp.CardFacts
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.notes.inSight
+import com.ensydo.nativeapp.testing.composeRule
 import com.ensydo.nativeapp.ui.lucide.FolderInput
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Assert.assertEquals
@@ -38,7 +38,7 @@ open class CardMenuTest {
     /** The sheet's look (DevSwitches.Sheets); null: as it is. The looks' tests run all of these too. */
     protected open val look: String? = null
 
-    protected val compose = createComposeRule()
+    protected val compose = composeRule()
 
     // Robolectric needs the activity the compose rule starts known to the package manager.
     private val activity = object : ExternalResource() {
