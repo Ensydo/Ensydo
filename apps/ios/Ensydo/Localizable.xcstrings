@@ -1531,6 +1531,16 @@
         }
       }
     },
+    "Add custom…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eigene hinzufügen…"
+          }
+        }
+      }
+    },
     "Add item": {
       "localizations": {
         "de": {
@@ -2317,6 +2327,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Routine erstellen"
+          }
+        }
+      }
+    },
+    "Custom": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eigene"
           }
         }
       }
@@ -6411,6 +6431,16 @@
         }
       }
     },
+    "before": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "vorher"
+          }
+        }
+      }
+    },
     "comments": {
       "localizations": {
         "de": {
@@ -6497,6 +6527,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fr 15 Uhr, jeden Mo, irgendwann…"
+          }
+        }
+      }
+    },
+    "hours": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stunden"
           }
         }
       }
@@ -6687,6 +6727,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "gehalten"
+          }
+        }
+      }
+    },
+    "minutes": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Minuten"
           }
         }
       }
