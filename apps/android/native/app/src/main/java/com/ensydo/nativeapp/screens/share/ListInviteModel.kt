@@ -124,10 +124,16 @@ data class SharingDone(val call: String, val list: String?, val email: String?, 
  * The list's people as the invite part reads them (the core's members screen,
  * `{"screen":"members","list":…}`): whether the user may invite ([canInvite], an owner or an
  * editor), and who is in it or invited already ([ids], [emails]: members, invitations and
- * invitations by email), whom it doesn't suggest.
+ * invitations by email), whom it doesn't suggest. Not [known] before the server's answer: may invite
+ * until it says otherwise, so the field doesn't come late.
  */
 @Immutable
-data class ListPeople(val canInvite: Boolean = true, val ids: Set<String> = emptySet(), val emails: Set<String> = emptySet()) {
+data class ListPeople(
+    val canInvite: Boolean = true,
+    val ids: Set<String> = emptySet(),
+    val emails: Set<String> = emptySet(),
+    val known: Boolean = true,
+) {
     companion object {
         fun parse(json: JSONObject): ListPeople {
             val people = json.optJSONArray("people")
@@ -139,6 +145,7 @@ data class ListPeople(val canInvite: Boolean = true, val ids: Set<String> = empt
                 ids = rows.map { it.getString("id") }.toSet(),
                 emails = (rows.mapNotNull { if (it.isNull("email")) null else it.optString("email").ifEmpty { null } } + waiting.map { it.getString("email") })
                     .map { it.lowercase() }.toSet(),
+                known = json.optString("fetch") != "loading",
             )
         }
 
@@ -164,7 +171,7 @@ data class ListInviteState(
     val contacts: List<Contact> = emptyList(),
     val typed: String = "",
     val suggestions: List<Contact> = emptyList(),
-    val people: ListPeople = ListPeople(),
+    val people: ListPeople = ListPeople(known = false),
     val discovery: Boolean = true,
     val invites: InviteMode = InviteMode.Unknown,
 ) {
