@@ -11,11 +11,30 @@ import { configurator, Plugin } from '@dnd-kit/abstract';
 import type { DragDropProvider } from '@dnd-kit/svelte';
 import type { ComponentProps } from 'svelte';
 
+/** How long a finger (or pen) is held still before it drags, and how far it may stray, in px */
+const TOUCH_HOLD_MS = 250;
+const TOUCH_SLACK = 5;
+
+/**
+ * A press that was a tap by its own times. A busy phone hears of the lift late, after the hold's
+ * timer: a quick tap had begun a drag by then, and opened nothing (IkdPATd9).
+ */
+export function wasTap(down: Event | null, up: PointerEvent): boolean {
+  return (
+    down instanceof PointerEvent &&
+    up.pointerType !== 'mouse' &&
+    up.timeStamp - down.timeStamp < TOUCH_HOLD_MS &&
+    Math.hypot(up.clientX - down.clientX, up.clientY - down.clientY) <= TOUCH_SLACK
+  );
+}
+
 /**
  * dnd-kit's pointer sensor, but a right-button press during a drag cancels it like Escape
  * (yGThorZq), and the context menu that press brings (on mouse down or, on Windows, on mouse
  * up) doesn't open. With the left button held, Chrome reports the right one as a chorded
  * `pointermove` with `button` 2, not a `pointerdown`; `contextmenu` is the fallback.
+ *
+ * And a drag that a tap began (`wasTap`) is dropped as the finger lifts, its click let through.
  */
 class PointerSensorRightCancels extends PointerSensor {
   // The inherited `configure` would hand dnd-kit the plain PointerSensor.
@@ -32,7 +51,15 @@ class PointerSensorRightCancels extends PointerSensor {
       this.handleCancel(e);
       swallowContextMenu();
     };
+    // (On the window: before dnd-kit's own, on the document, which ends the drag as a drop.)
+    const up = (e: Event) => {
+      if (!(e instanceof PointerEvent) || e.pointerId !== event.pointerId) return;
+      if (!wasTap(event, e)) return;
+      this.manager.actions.stop({ event: e, canceled: true });
+      this.cleanup();
+    };
     this.#unbind = this.listeners.bind(window, [
+      { type: 'pointerup', listener: up, options: { capture: true } },
       { type: 'pointermove', listener: right, options: { capture: true } },
       { type: 'pointerdown', listener: right, options: { capture: true } },
       { type: 'contextmenu', listener: right, options: { capture: true } },
@@ -79,7 +106,12 @@ export function wholeElementSensors(button: string) {
       activationConstraints: (event) =>
         event.pointerType === 'mouse'
           ? [new PointerActivationConstraints.Distance({ value: 5 })]
-          : [new PointerActivationConstraints.Delay({ value: 250, tolerance: 5 })],
+          : [
+              new PointerActivationConstraints.Delay({
+                value: TOUCH_HOLD_MS,
+                tolerance: TOUCH_SLACK,
+              }),
+            ],
       preventActivation: (event, source) => {
         const target = event.target;
         if (!(target instanceof Element) || target.closest(button)) return false;
@@ -180,13 +212,18 @@ export const gripSensors = [
  * Touch: how long a checklist line is held still before it drags. A sheet or card around it moves
  * on a swipe that starts sooner (`data-hold-drag`), and leaves one held this long to the line.
  */
-export const CHECKLIST_HOLD_MS = 250;
+export const CHECKLIST_HOLD_MS = TOUCH_HOLD_MS;
 export const checklistSensors = [
   PointerSensorRightCancels.configure({
     activationConstraints: (event) =>
       event.pointerType === 'mouse'
         ? [new PointerActivationConstraints.Distance({ value: 5 })]
-        : [new PointerActivationConstraints.Delay({ value: CHECKLIST_HOLD_MS, tolerance: 5 })],
+        : [
+            new PointerActivationConstraints.Delay({
+              value: CHECKLIST_HOLD_MS,
+              tolerance: TOUCH_SLACK,
+            }),
+          ],
     preventActivation: (event) => {
       const target = event.target;
       if (!(target instanceof Element)) return true;
