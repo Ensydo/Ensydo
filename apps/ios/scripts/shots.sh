@@ -21,39 +21,55 @@ xcrun simctl spawn "$sim" defaults write com.apple.keyboard.preferences \
   DidShowContinuousPathIntroduction -bool true
 
 status=0
-# shot <name> <arguments of Launch, Ensydo/EnsydoApp.swift>
-shot() {
-  local name=$1
-  shift
-  xcrun simctl launch --terminate-running-process "$sim" com.ensydo.ios "$@" >/dev/null
-  sleep 5
-  xcrun simctl io "$sim" screenshot "$out/$name.png" 2>/dev/null
+# picture <name>: the screen as it is now, with a check that it's still the app's.
+picture() {
+  xcrun simctl io "$sim" screenshot "$out/$1.png" 2>/dev/null
   # A crash would leave a picture of the home screen.
   # Read to its end first: grep -q would close the pipe on it, which pipefail takes for a failure.
   local running
   running=$(xcrun simctl spawn "$sim" launchctl list)
   if [[ $running != *com.ensydo.ios* ]]; then
-    echo "the app isn't running for $name" >&2
+    echo "the app isn't running for $1" >&2
     status=1
   fi
 }
-for look in light dark; do
-  xcrun simctl ui "$sim" appearance "$look"
-  shot "welcome-$look" -fresh YES
-  shot "signin-$look" -fresh YES -signin YES
-  shot "today-$look" -demo YES
-  shot "upcoming-$look" -demo YES -tab upcoming
-  shot "card-$look" -demo YES -card "Order internet for the new flat"
-  shot "lists-$look" -demo YES -tab lists
-  shot "list-$look" -demo YES -list "Moving to the new flat"
-  shot "list-new-$look" -demo YES -tab lists -newlist YES
-  shot "routines-$look" -demo YES -routines YES -tab routines
-  shot "routines-today-$look" -demo YES -routines YES
-  shot "routine-new-$look" -demo YES -tab routines -newroutine YES
-  shot "routine-$look" -demo YES -routines YES -routine Stretch
-  shot "routine-amount-$look" -demo YES -routines YES -routine Read
-done
+# open_app <arguments of Launch, Ensydo/EnsydoApp.swift>
+open_app() {
+  xcrun simctl launch --terminate-running-process "$sim" com.ensydo.ios "$@" >/dev/null
+  sleep 5
+}
+# shot <name> <arguments>: one picture.
+shot() {
+  local name=$1
+  shift
+  open_app "$@"
+  picture "$name"
+}
+# both <name> <arguments>: in light, then the open app turned dark (a launch each took minutes).
+both() {
+  local name=$1
+  shift
+  open_app "$@"
+  picture "$name-light"
+  xcrun simctl ui "$sim" appearance dark
+  sleep 2
+  picture "$name-dark"
+  xcrun simctl ui "$sim" appearance light
+}
 xcrun simctl ui "$sim" appearance light
+both welcome -fresh YES
+both signin -fresh YES -signin YES
+both today -demo YES
+both upcoming -demo YES -tab upcoming
+both card -demo YES -card "Order internet for the new flat"
+both lists -demo YES -tab lists
+both list -demo YES -list "Moving to the new flat"
+both list-new -demo YES -tab lists -newlist YES
+both routines -demo YES -routines YES -tab routines
+both routines-today -demo YES -routines YES
+both routine-new -demo YES -tab routines -newroutine YES
+both routine -demo YES -routines YES -routine Stretch
+both routine-amount -demo YES -routines YES -routine Read
 xcrun simctl ui "$sim" content_size accessibility-large
 shot today-large-text -demo YES
 xcrun simctl ui "$sim" content_size large
@@ -62,30 +78,62 @@ shot card-german -demo YES -card "Order internet for the new flat" -AppleLanguag
 shot routine-german -demo YES -routines YES -routine Stretch -AppleLanguages "(de)" -AppleLocale de_DE
 xcrun simctl terminate "$sim" com.ensydo.ios || true
 
-# record <name> <test>: one UI test with its video.
-record() {
-  xcrun simctl io "$sim" recordVideo --codec h264 --force "$out/$1.mp4" 2>/dev/null &
-  local recorder=$!
-  if ! xcodebuild test-without-building -project Ensydo.xcodeproj -scheme Ensydo \
-    -derivedDataPath build/dd -destination "id=$sim" -parallel-testing-enabled NO -collect-test-diagnostics never \
-    -only-testing:"EnsydoUITests/TourTests/$2" -resultBundlePath "$out/$1.xcresult" \
-    >"$out/$1.log" 2>&1; then
-    status=1
-    grep -E "error:|failed" "$out/$1.log" | sort -u | head -20 || true
-  fi
+# The UI tests, each with its video, <name>.mp4: `<name> <test>`.
+tests="tour testTour
+restart testLocalProfileSurvivesARestart
+reminder testReminder
+routines testRoutines
+routine-new testNewRoutine
+list-new testNewList
+dragging testDragging
+selecting testSelecting
+history testHistory"
+
+recorder=
+stop_recording() {
+  [ -n "$recorder" ] || return 0
   # recordVideo writes the file's end on Ctrl-C only.
   kill -INT "$recorder" || true
   wait "$recorder" || true
+  recorder=
 }
-record tour testTour
-record restart testLocalProfileSurvivesARestart
-record reminder testReminder
-record routines testRoutines
-record routine-new testNewRoutine
-record list-new testNewList
-record dragging testDragging
-record selecting testSelecting
-record history testHistory
+# Reads xcodebuild's lines and starts and stops a video as each test does.
+record_each() {
+  local line test name
+  while IFS= read -r line; do
+    case $line in
+    *"Test Case "*" started."*)
+      stop_recording
+      test=${line#*TourTests }
+      test=${test%%]*}
+      name=$(awk -v test="$test" '$2 == test { print $1 }' <<<"$tests")
+      xcrun simctl io "$sim" recordVideo --codec h264 --force "$out/$name.mp4" </dev/null 2>/dev/null &
+      recorder=$!
+      ;;
+    *"Test Case "*" passed ("* | *"Test Case "*" failed ("*)
+      echo "$line"
+      stop_recording
+      ;;
+    esac
+  done
+  stop_recording
+}
+only=()
+while read -r _ test; do only+=(-only-testing:"EnsydoUITests/TourTests/$test"); done <<<"$tests"
+# All in one xcodebuild: starting it takes about 20 s, as long as many a test.
+if ! xcodebuild test-without-building -project Ensydo.xcodeproj -scheme Ensydo \
+  -derivedDataPath build/dd -destination "id=$sim" -parallel-testing-enabled NO -collect-test-diagnostics never \
+  "${only[@]}" -resultBundlePath "$out/tests.xcresult" 2>&1 | tee "$out/tests.log" | record_each; then
+  status=1
+  grep -E "error:|failed" "$out/tests.log" | sort -u | head -40 || true
+fi
+# A test that never ran would pass unseen.
+while read -r _ test; do
+  if ! grep -q "TourTests $test\]' passed" "$out/tests.log"; then
+    echo "$test didn't pass" >&2
+    status=1
+  fi
+done <<<"$tests"
 # Why it crashed, if it did.
 find ~/Library/Logs/DiagnosticReports -name 'Ensydo*.ips' -exec cp {} "$out/" \; 2>/dev/null || true
 ls -l "$out"
