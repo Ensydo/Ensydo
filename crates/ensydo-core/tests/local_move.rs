@@ -16,7 +16,10 @@ use ensydo_core::features::account::api::Failure;
 use ensydo_core::features::account::local_move::LocalCounts;
 use ensydo_core::features::account::{AccountOp, Call as AccountCall, Outcome, Sensitive};
 use ensydo_core::features::sync::Event as SyncEvent;
-use ensydo_core::{Answer, Core, Effect, Event, Input, Request, Secrets, ServerOp, StorageOp};
+use ensydo_core::{
+    Answer, Bytes, Core, Effect, Event, Input, Request, Secrets, ServerOp, StorageOp, TransferOp,
+};
+use ensydo_kernel::encoding::to_base64;
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::sync::engine::RecordRef;
 use ensydo_kernel::sync::storage::LocalRecord;
@@ -46,6 +49,8 @@ struct Device {
     records: BTreeMap<String, LocalRecord>,
     meta: BTreeMap<String, String>,
     server: BTreeMap<String, ServerRecord>,
+    /// The shell's files: a backup's manifest and records.
+    files: BTreeMap<String, Vec<u8>>,
     seq: u64,
     /// Every request fails as offline while set.
     offline: bool,
@@ -81,6 +86,7 @@ impl Device {
             records: BTreeMap::new(),
             meta: BTreeMap::new(),
             server: BTreeMap::new(),
+            files: BTreeMap::new(),
             seq: 0,
             offline: false,
             drops: None,
@@ -223,7 +229,31 @@ impl Device {
             Effect::Storage(op) => self.store(op),
             Effect::Compute(op) => ensydo_core::compute(op.clone()),
             Effect::Server(op) => self.serve(op),
+            Effect::Transfer(op) => self.transfer(op),
             other => panic!("not a request: {other:?}"),
+        }
+    }
+
+    fn transfer(&mut self, op: &TransferOp) -> Answer {
+        match op {
+            TransferOp::Append { file, bytes } => {
+                let f = self.files.entry(file.clone()).or_default();
+                f.extend_from_slice(&bytes.0);
+                Answer::Done
+            }
+            TransferOp::Discard { file } => {
+                self.files.remove(file);
+                Answer::Done
+            }
+            TransferOp::Read { file, offset, len } => {
+                let data = &self.files[file];
+                let at = usize::try_from(*offset).unwrap().min(data.len());
+                let end = (at + *len as usize).min(data.len());
+                Answer::Chunk {
+                    bytes: Bytes(data[at..end].to_vec()),
+                }
+            }
+            other => panic!("no attachments here: {other:?}"),
         }
     }
 
@@ -1074,4 +1104,102 @@ fn counts_debug_leaves_the_list_names_out() {
         other: 0,
     };
     assert!(!format!("{counts:?}").contains("Secret"));
+}
+
+/// Moving servers with a backup, as the app does it: a backup of what one account holds opens as
+/// a profile on a new device with its recovery key, and Start syncing takes all of it into a new
+/// account on the other server, the attachments' entries as they were (their files go up from the
+/// stored copies: `MoveFiles`, tests/files.rs).
+// @feature:backup.move-server
+#[test]
+fn a_backup_moves_everything_to_an_account_on_another_server() {
+    // A backup's ids are UUIDs, as the apps make them.
+    let old = "0b9d6a8e-2f43-4c0c-9a51-6f1d2d3e4a5b";
+    let id = |n: u8| format!("7c1e1f0a-5d1b-4f8e-8d3c-2b6a9f0e1c0{n}");
+    let mut a = Device::open(old, 0x33, 3);
+    a.event(json!({"feature": "lists", "event": "ensureInbox"}));
+    a.event(json!({"feature": "lists", "event": "create", "name": "Garden"}));
+    let garden = a.list("Garden");
+    a.write(old, &id(1), json!({"title": "Water", "order": "a0"}));
+    a.write(old, &id(2), json!({"title": "Call mum", "order": "a1"}));
+    let file = json!({"2f0c8a52-6d1e-4b7a-9c35-1e8f7a6b5c4d": {"t": "0mitvfg1s0099xf4756jv8", "fields": {"name": "r.pdf", "type": "application/pdf", "size": 3, "key": to_base64(&[7; 32]), "addedAt": "2026-01-01T00:00:00.000Z"}}});
+    a.write(old, &id(3), json!({"title": "Receipt", "order": "a2"}));
+    let receipt = a.records.get_mut(&id(3)).unwrap().payload.as_mut().unwrap();
+    receipt["fields"]["attachments"] = file.clone();
+    a.event(json!({"feature": "batch", "event": "move", "ids": [id(1)], "listId": garden}));
+    a.sync();
+    let Outcome::RecoveryKey { recovery_key } = a.account(json!({"event": "localRecoveryKey"}))
+    else {
+        panic!("no recovery key")
+    };
+    let key = recovery_key.expose();
+    assert_eq!(
+        a.account(json!({"event": "saveRecoveryKey", "typed": key})),
+        Outcome::RecoveryKeySaved
+    );
+    let backup = json!({"event": "writeBackup", "local": true, "manifest": "m", "records": "r"});
+    let Outcome::BackupWritten { records, .. } = a.account(backup) else {
+        panic!("not written")
+    };
+
+    // The new device, without the old server: the backup is its profile.
+    let mut b = Device::empty(4, None);
+    b.files = a.files.clone();
+    let from = |event: &str| json!({"event": event, "userId": LOCAL, "manifest": "m", "records": "r", "recoveryKey": key});
+    assert_eq!(b.account(from("openBackup")), Outcome::BackupOpened);
+    b.user = LOCAL.into();
+    b.meta.insert("keyedIds".into(), "2".into());
+    b.open_engine();
+    let Outcome::Restored {
+        restored, skipped, ..
+    } = b.account(from("restoreBackup"))
+    else {
+        panic!("not restored")
+    };
+    assert_eq!((restored, skipped), (records, 0));
+    let pack = json!({"event": "packLocal", "files": true});
+    let Outcome::LocalPacked { bundle, counts, .. } = b.account(pack) else {
+        panic!("not packed")
+    };
+    assert_eq!(counts.tasks, 3);
+    assert_eq!(counts.lists, ["Garden"]);
+    assert_eq!(
+        b.account(json!({"event": "leaveLocal", "bundle": bundle.expose()})),
+        Outcome::SignedOut
+    );
+
+    // The new account, just signed up for on the other server.
+    let mut c = Device::open(ACCOUNT, 0x22, 5);
+    c.sync();
+    let add = json!({"event": "addLocal", "bundle": bundle.expose(), "join": false});
+    let (synced, skipped, _) = added(c.account(add));
+    assert_eq!((synced, skipped), (true, 0));
+    assert_eq!(c.titles(), ["Call mum", "Receipt", "Water"]);
+    let item = |title: &str| {
+        let of = |r: &&LocalRecord| {
+            let p = r.payload.as_ref();
+            p.is_some_and(|p| p["type"] == "item" && p["fields"]["title"] == title)
+        };
+        c.records.values().find(of).unwrap()
+    };
+    assert_eq!(item("Water").space_id, c.list("Garden"));
+    assert_eq!(
+        item("Receipt").payload.as_ref().unwrap()["fields"]["attachments"],
+        file
+    );
+    // All of it is on the new server, and nothing under the old account or the profile between.
+    // The activity history waits in the account's store a while, as every new one does: it goes up
+    // with a later push, at the latest when logging out.
+    for r in c.records.values() {
+        let history = r
+            .payload
+            .as_ref()
+            .is_some_and(|p| p.get("type") == Some(&json!("log")));
+        assert!(
+            history || c.server.contains_key(&r.id),
+            "{} isn't on the server",
+            r.id
+        );
+        assert!(r.space_id != old && r.space_id != LOCAL);
+    }
 }
