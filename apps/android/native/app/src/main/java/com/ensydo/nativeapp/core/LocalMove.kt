@@ -560,6 +560,11 @@ class LocalMove(
             }
             Step.Check -> when {
                 note is LocalAdded && note.synced -> forget()
+                // Some of it is no longer in the account: asked, the tasks are kept here.
+                note is LocalAdded && note.skipped > 0 -> {
+                    markAdded(note)
+                    ask = pending?.let { LocalTasksAsk(it.counts, error = "skipped", retry = true, partly = true) }
+                }
                 // The store hasn't this Add (cleared since): added again, with the lists' ids kept.
                 code(note) == "not_here" -> add()
                 else -> Unit
