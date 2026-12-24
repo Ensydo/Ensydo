@@ -54,6 +54,16 @@ internal class NotesDraft {
     // Off the screen: what still comes from the editor's thread is saved at once.
     private var gone: ((String) -> Unit)? = null
 
+    /**
+     * The note as this side last knew it: given to the editor, or saved from here. A change from
+     * elsewhere that waits isn't it. [from] is what it was before the last save.
+     */
+    private var base: String? = null
+
+    /** What the note was, as this side knew it, before the text just saved ([flush], or a save after [leave]); null when not known. */
+    var from: String? = null
+        private set
+
     /** Whether something was written here since the last change from elsewhere. */
     var wrote = false
         private set
@@ -89,6 +99,7 @@ internal class NotesDraft {
         wrote = false
         shown = md
         latest = md
+        base = md
         revision++
     }
 
@@ -102,7 +113,13 @@ internal class NotesDraft {
         replaced = stored
         wrote = true
         val save = gone
-        if (save != null) save(markdown) else pending = markdown
+        if (save != null) {
+            from = base
+            base = markdown
+            save(markdown)
+        } else {
+            pending = markdown
+        }
     }
 
     /**
@@ -113,6 +130,8 @@ internal class NotesDraft {
         pending = null
         saved.addLast(it)
         replaced = stored
+        from = base
+        base = it
     }
 
     /** The note was handed over and typing has paused since, but nothing came back (a refused change): what's typed counts again. */
@@ -152,6 +171,8 @@ internal class NotesDraft {
         wrote = false
         shown = markdown
         latest = markdown
+        base = markdown
+        from = null
         revision++
     }
 

@@ -46,7 +46,7 @@ class TaskCardNotesTest : NotesComposeTest() {
                 onSave = {},
                 onRename = { _, _ -> },
                 body = body,
-                onBody = { t, md -> written += t.id to md },
+                onBody = { t, md, _ -> written += t.id to md },
                 notesCore = core,
                 onDone = {},
                 onCheckOff = {},
@@ -86,7 +86,7 @@ class TaskCardNotesTest : NotesComposeTest() {
                     TaskCardOverlay(
                         req = CardRequest(task, CardOrigin.None),
                         listName = "Inbox", inInbox = true, rowRect = { null }, onSave = {}, onRename = { _, _ -> },
-                        body = "hello", onBody = { t, md -> written += t.id to md }, notesCore = core,
+                        body = "hello", onBody = { t, md, _ -> written += t.id to md }, notesCore = core,
                         onDone = {}, onCheckOff = {}, onUncheck = {},
                     )
                 }
@@ -169,7 +169,7 @@ class TaskCardNotesTest : NotesComposeTest() {
                 TaskCardOverlay(
                     req = CardRequest(task, CardOrigin.None),
                     listName = "Inbox", inInbox = true, rowRect = { null }, onSave = {}, onRename = { _, _ -> },
-                    body = body, onBody = { t, md -> written += t.id to md }, notesCore = core,
+                    body = body, onBody = { t, md, _ -> written += t.id to md }, notesCore = core,
                     onDone = {}, onCheckOff = {}, onUncheck = {},
                 )
             }
@@ -195,7 +195,7 @@ class TaskCardNotesTest : NotesComposeTest() {
             TaskCardOverlay(
                 req = CardRequest(task, CardOrigin.None),
                 listName = "Inbox", inInbox = true, rowRect = { null }, onSave = {}, onRename = { _, _ -> },
-                body = stored, onBody = { t, md -> written += t.id to md }, notesCore = core,
+                body = stored, onBody = { t, md, _ -> written += t.id to md }, notesCore = core,
                 onDone = {}, onCheckOff = {}, onUncheck = {},
             )
         }
@@ -220,7 +220,7 @@ class TaskCardNotesTest : NotesComposeTest() {
                 TaskCardOverlay(
                     req = CardRequest(task, CardOrigin.None),
                     listName = "Inbox", inInbox = true, rowRect = { null }, onSave = {}, onRename = { _, _ -> },
-                    body = stored, onBody = { t, md -> written += t.id to md }, notesCore = slow,
+                    body = stored, onBody = { t, md, _ -> written += t.id to md }, notesCore = slow,
                     checklist = CardChecklist(on = on, allowed = true),
                     onChecklist = { _, tap -> taps += tap },
                     onDone = {}, onCheckOff = {}, onUncheck = {},
