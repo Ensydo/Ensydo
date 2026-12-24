@@ -1433,8 +1433,8 @@ async fn push_in(
         .collect();
 
     // A new record in a shared space under an ID another one already has, from a member of that
-    // one who can't edit it: dropped. From someone outside it: written, but shadowed (pull never
-    // sends it to a member of the other one).
+    // one who can't edit it: dropped. From anyone else, its editors too: written, but shadowed
+    // (pull never sends it to a member of the other one).
     let mut clashes = BTreeSet::new();
     let mut shadowed = BTreeSet::new();
     let mut created_ids: Vec<String> = Vec::new();
@@ -1457,14 +1457,13 @@ async fn push_in(
         for r in &found {
             let id = r.try_get::<_, Uuid>("id")?.to_string();
             match r.try_get::<_, Option<String>>("role")?.as_deref() {
-                Some("owner" | "editor") => {}
-                Some(_) => {
+                Some(role) if role != "owner" && role != "editor" => {
                     clashes.insert(id);
                 }
-                None if r.try_get::<_, bool>("live")? => {
+                _ if r.try_get::<_, bool>("live")? => {
                     shadowed.insert(id);
                 }
-                None => {}
+                _ => {}
             }
         }
     }
