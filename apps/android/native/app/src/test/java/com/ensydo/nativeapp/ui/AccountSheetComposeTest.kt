@@ -163,6 +163,17 @@ class AccountSheetComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("account-local-waiting").assertDoesNotExist()
     }
 
+    /** A moved profile's attachments still on their way into the account: said quietly in the sheet. */
+    // @feature:sync.start
+    @Test
+    fun attachmentsStillOnTheirWayAreSaidInTheSheet() {
+        var files by androidx.compose.runtime.mutableStateOf(3)
+        rule.setContent { EnsydoTheme { AccountSheetBody(previewAccount.copy(waitingFiles = files), actions) } }
+        rule.onNodeWithText("Attachments not uploaded yet: 3. They stay on this phone and upload by themselves.").assertExists()
+        rule.runOnIdle { files = 0 }
+        rule.onNodeWithTag("account-local-files").assertDoesNotExist()
+    }
+
     /** A Start syncing's kept tasks that can't be read: said while signed in to an account too (round 6, L-g). */
     // @feature:sync.start
     @Test

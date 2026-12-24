@@ -233,6 +233,31 @@ class Transfers(
         /** A local profile's stored attachments: in the app's files, which the system never clears (deleted with the profile). */
         fun localOf(context: android.content.Context) = File(context.applicationContext.filesDir, "local-files")
 
+        /**
+         * The ids of the stored attachments (`<id>.local` in [local]): a local profile's, or a moved
+         * one's still on their way into the account. Throws when they can't be listed (never taken
+         * for none). Blocking.
+         */
+        fun storedIn(local: File): List<String> {
+            if (!local.exists()) return emptyList()
+            val names = local.list() ?: throw IOException("can't list the stored attachments")
+            return names.filter { it.endsWith(LOCAL) }.map { it.removeSuffix(LOCAL) }
+        }
+
+        /**
+         * The stored attachments [ids] are in the account: each becomes this device's kept copy (the
+         * same sealed bytes), or goes when it can't be kept. Blocking.
+         */
+        fun storedToKept(local: File, kept: File, ids: List<String>) {
+            kept.mkdirs()
+            for (id in ids.filter { isBare(it) }) {
+                val from = File(local, id + LOCAL)
+                if (!from.renameTo(File(kept, "$id.kept"))) from.delete()
+            }
+        }
+
+        private const val LOCAL = ".local"
+
         /** The app's: temporaries in the cache's `transfers/`, kept sealed copies in `kept/`, a local profile's files in [localOf], picked files through the content resolver. */
         fun of(context: android.content.Context, net: TransferNet): Transfers {
             val app = context.applicationContext

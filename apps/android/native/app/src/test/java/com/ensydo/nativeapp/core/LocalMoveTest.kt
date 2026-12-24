@@ -70,6 +70,14 @@ class LocalMoveTest {
         var leftFails = false
         /** What [LocalMove.Host.unsentFiles] says: photos or scans taken here not attached yet. */
         var filesLeft = false
+        /** The attachments stored on the phone ([LocalMove.Host.storedFiles]); null: they can't be listed. */
+        var stored: List<String>? = emptyList()
+        /** What [LocalMove.Host.sendFiles] answers: how many the server still lacks, null when it couldn't. */
+        var lacks: Int? = 0
+        /** What runs while they go up. */
+        var whileSending: suspend () -> Unit = {}
+        /** What [LocalMove.Host.filesWaiting] was told, in order. */
+        val filesWaiting = mutableListOf<Int>()
         /** What [LocalMove.Host.moving] was told, in order. */
         val moving = mutableListOf<Boolean>()
         val move = LocalMove(
@@ -83,6 +91,28 @@ class LocalMoveTest {
                 }
 
                 override suspend fun unsentFiles() = filesLeft
+
+                override suspend fun storedFiles() = stored ?: throw java.io.IOException("not listed")
+
+                override suspend fun sendFiles(files: List<String>): Int? {
+                    log += "send:" + files.joinToString(",")
+                    whileSending()
+                    return lacks
+                }
+
+                override suspend fun filesSent(files: List<String>) {
+                    log += "sent:" + files.joinToString(",") + if (file.exists()) ":kept" else ""
+                    stored = stored.orEmpty() - files.toSet()
+                }
+
+                override suspend fun deleteFiles() {
+                    log += "deleteFiles"
+                    stored = emptyList()
+                }
+
+                override fun filesWaiting(n: Int) {
+                    filesWaiting += n
+                }
 
                 override suspend fun left() {
                     if (leftFails) throw kotlinx.coroutines.CancellationException("the scope went")
@@ -326,6 +356,11 @@ class LocalMoveTest {
             object : LocalMove.Host {
                 override fun run(event: (Long) -> JSONObject) = true.also { sent += event(1).getString("event") }
                 override suspend fun unsentFiles() = false
+                override suspend fun storedFiles() = emptyList<String>()
+                override suspend fun sendFiles(files: List<String>): Int? = null
+                override suspend fun filesSent(files: List<String>) = Unit
+                override suspend fun deleteFiles() = Unit
+                override fun filesWaiting(n: Int) = Unit
                 override suspend fun left() = Unit
                 override suspend fun reopen() = true
                 override suspend fun openLocal(userId: String, first: JSONObject) = true
@@ -944,6 +979,11 @@ class LocalMoveTest {
             object : LocalMove.Host {
                 override fun run(event: (Long) -> JSONObject) = true
                 override suspend fun unsentFiles() = false
+                override suspend fun storedFiles() = emptyList<String>()
+                override suspend fun sendFiles(files: List<String>): Int? = null
+                override suspend fun filesSent(files: List<String>) = Unit
+                override suspend fun deleteFiles() = Unit
+                override fun filesWaiting(n: Int) = Unit
                 override suspend fun left() = Unit
                 override suspend fun reopen() = true
                 override suspend fun openLocal(userId: String, first: JSONObject) = true
@@ -1343,5 +1383,178 @@ class LocalMoveTest {
             s.moves.delete()
             assertFalse(tmp.exists())
         }.get()
+    }
+
+    /** A profile with attachments added in full to [account]: [Setup.stored] go up next, as [Setup.lacks] says. */
+    private fun addedWithFiles(lacks: Int?, s: Setup = Setup()): Setup {
+        s.stored = listOf("a", "b")
+        s.lacks = lacks
+        s.started()
+        s.move.opened(account, newAccount = false)
+        s.move.add()
+        s.settle()
+        s.move.done(LocalAdded(synced = true, moved = "ids"))
+        s.settle()
+        return s
+    }
+
+    /** The bundle and the stored copies go only once the server has every file, the bundle first (step 3). */
+    // @feature:sync.start
+    @Test
+    fun theAttachmentsGoUpBeforeTheKeptMoveGoes() {
+        val s = Setup()
+        var keptWhileSending: PendingMove? = null
+        s.whileSending = { keptWhileSending = s.moves.read() }
+        addedWithFiles(0, s)
+        assertTrue(s.sent.first().getBoolean("files"))
+        assertEquals(true, keptWhileSending?.arrived)
+        assertEquals(listOf("send:a,b", "sent:a,b"), s.log.takeLast(2))
+        assertNull(s.move.pending)
+        assertFalse(s.file.exists())
+        assertEquals(listOf(2, 0), s.filesWaiting)
+        assertNull(s.asked)
+        assertFalse(s.move.busy)
+    }
+
+    /** Some refused (over the quota): all kept, said quietly, tried again after a sync once the wait is over. */
+    // @feature:sync.start
+    @Test
+    fun attachmentsTheServerDidntTakeAreTriedAgain() {
+        val s = addedWithFiles(1)
+        assertEquals(listOf(2, 1), s.filesWaiting)
+        assertEquals("profile-1", s.kept()?.userId)
+        assertEquals(listOf("a", "b"), s.stored)
+        assertNull(s.asked)
+        s.lacks = 0
+        s.now = 10 * 60_000L - 1
+        s.move.synced()
+        s.settle()
+        assertEquals(1, s.log.count { it.startsWith("send:") })
+        s.now++
+        s.move.synced()
+        s.settle()
+        assertEquals("sent:a,b", s.log.last())
+        assertFalse(s.file.exists())
+        // Nothing left to try.
+        s.move.synced()
+        s.settle()
+        assertEquals(2, s.log.count { it.startsWith("send:") })
+    }
+
+    /** Offline: tried again soon. Copies that can't be listed aren't taken for none. */
+    // @feature:sync.start
+    @Test
+    fun attachmentsThatCouldntGoUpKeepEverything() {
+        val s = addedWithFiles(null)
+        assertNotNull(s.kept())
+        s.stored = null
+        s.lacks = 0
+        s.now = 15_000
+        s.move.synced()
+        s.settle()
+        assertNotNull(s.kept())
+        assertFalse(s.log.any { it.startsWith("sent:") })
+        s.stored = listOf("a", "b")
+        s.now = 45_000
+        s.move.synced()
+        s.settle()
+        assertEquals("sent:a,b", s.log.last())
+        assertFalse(s.file.exists())
+    }
+
+    /** The next start, and a log-in after a log-out, send the files and nothing else: no check, no Add, no question. */
+    // @feature:sync.start
+    @Test
+    fun aStartWithOnlyAttachmentsLeftSendsThemAndAsksNothing() {
+        val s = addedWithFiles(null)
+        s.move.storeCleared()
+        s.settle()
+        assertEquals(true, s.kept()?.arrived)
+        val again = Setup()
+        again.stored = listOf("a", "b")
+        again.load()
+        again.move.opened(account, newAccount = false)
+        again.settle()
+        assertEquals(emptyList<JSONObject>(), again.sent)
+        assertNull(again.asked)
+        assertEquals("sent:a,b", again.log.last())
+        assertFalse(again.file.exists())
+    }
+
+    /** Another account than the one that has the tasks asks, and an Add there is one of its own. */
+    // @feature:sync.start
+    @Test
+    fun anotherAccountIsAskedAboutTheTasksNotGivenTheFiles() {
+        addedWithFiles(null)
+        val again = Setup()
+        again.stored = listOf("a", "b")
+        again.load()
+        again.move.opened(other, newAccount = false)
+        again.settle()
+        assertNotNull(again.asked)
+        assertFalse(again.log.any { it.startsWith("send:") })
+        again.move.add()
+        again.settle()
+        assertEquals("addLocal", again.last)
+        assertEquals(false, again.kept()?.arrived)
+    }
+
+    /** Records not on the server yet, or left out: the files wait, and stay. */
+    // @feature:sync.start
+    @Test
+    fun attachmentsWaitForTheRecords() {
+        for (end in listOf(LocalAdded(synced = false), LocalAdded(synced = false, skipped = 1), AccountNote.Failed("unreachable"))) {
+            val s = Setup()
+            s.stored = listOf("a")
+            s.started()
+            s.move.opened(account, newAccount = false)
+            s.move.add()
+            s.settle()
+            s.move.done(end)
+            s.settle()
+            assertFalse(s.log.any { it.startsWith("send:") || it.startsWith("sent:") })
+            assertEquals(listOf("a"), s.stored)
+            assertNotNull(s.kept())
+            s.file.delete()
+        }
+    }
+
+    /** Back into the profile the files stay where they are; a Delete of the kept tasks takes them. */
+    // @feature:sync.start
+    @Test
+    fun attachmentsStayWithTheProfileAndGoWithADelete() {
+        val back = Setup()
+        back.stored = listOf("a")
+        back.started()
+        back.move.restore()
+        back.settle()
+        back.move.done(LocalRestored("profile-1"))
+        back.settle()
+        back.move.done(LocalAdded(synced = true))
+        back.settle()
+        assertFalse(back.file.exists())
+        assertEquals(listOf("a"), back.stored)
+        assertFalse(back.log.any { it.startsWith("send:") || it == "deleteFiles" })
+
+        val gone = Setup()
+        gone.stored = listOf("a")
+        gone.started()
+        gone.move.opened(account, newAccount = false)
+        gone.move.delete()
+        gone.settle()
+        assertEquals("deleteFiles", gone.log.last())
+        assertFalse(gone.file.exists())
+    }
+
+    /** Logged out while they go up: nothing goes, whatever that round said. */
+    // @feature:sync.start
+    @Test
+    fun aMoveThatChangedWhileItsFilesWentUpIsLeftAlone() {
+        val s = Setup()
+        s.whileSending = { s.move.restore() }
+        addedWithFiles(0, s)
+        assertNotNull(s.kept())
+        assertFalse(s.log.any { it.startsWith("sent:") })
+        assertEquals(listOf("a", "b"), s.stored)
     }
 }
