@@ -68,19 +68,6 @@ object DevSwitches {
         options = listOf("A", "B", "C", "D"),
     )
 
-    /**
-     * The start screen with "Get started on this device only" (onboarding.local-mode): off until
-     * the way from a local profile into an account has run on the emulator (a1jkqT0O); without
-     * it the start screen offers Sync my devices and Log in. A device that already keeps a local
-     * profile still opens it.
-     */
-    val LocalMode = DevSwitch(
-        "local-mode",
-        "Just this device",
-        "The start screen offers Get started without an account.",
-        "VGdZPQAR",
-    )
-
     /** Layers and pages follow the back gesture (ui/BackPeek.kt); the web has none. */
     val PredictiveBack = DevSwitch(
         "predictive-back",
@@ -102,7 +89,7 @@ object DevSwitches {
         "a1jkqT0O",
     )
 
-    val all: List<DevSwitch> = listOf(BarTrial, Sheets, ListHeader, ListGroups, PredictiveBack, LocalMode, BackgroundSync)
+    val all: List<DevSwitch> = listOf(BarTrial, Sheets, ListHeader, ListGroups, PredictiveBack, BackgroundSync)
 }
 
 /**
