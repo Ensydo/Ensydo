@@ -799,6 +799,54 @@ test('settings in the URL: the open section, a link opens it, closing goes back 
   await ctx.close();
 });
 
+// Escape right as the address of Settings lands (a slow device): it was read as a link and opened
+// them again. And the other way round: opened again as the address of the view lands (8mE8rkBD).
+test('settings in the URL: closed before their address lands they stay closed, opened again they stay open', async ({
+  page,
+}) => {
+  await setUp(page, `e2e-settings-late-${Date.now()}`);
+  /** Presses `key` in the moment the address becomes one that matches `at` */
+  const pressAs = (at: string, key: string) =>
+    page.evaluate(
+      ([at, key]) => {
+        const replace = history.replaceState.bind(history);
+        history.replaceState = (state, unused, url) => {
+          replace(state, unused, url);
+          if (!new RegExp(at).test(location.pathname)) return;
+          history.replaceState = replace;
+          (document.activeElement ?? document.body).dispatchEvent(
+            new KeyboardEvent('keydown', {
+              key,
+              ctrlKey: key === ',',
+              bubbles: true,
+              cancelable: true,
+            }),
+          );
+          document.documentElement.dataset.pressed = key;
+        };
+      },
+      [at, key] as const,
+    );
+  const pressed = (key: string) =>
+    expect(page.locator(`html[data-pressed="${key}"]`)).toHaveCount(1);
+  const dialog = page.getByRole('dialog');
+
+  await pressAs('^/settings', 'Escape');
+  await openSettings(page);
+  await pressed('Escape');
+  await expect(page).toHaveURL('/');
+  await expect(dialog).toHaveCount(0);
+
+  await openSettings(page);
+  await expect(page).toHaveURL(/\/settings/);
+  await expect(dialog).toBeVisible();
+  await pressAs('^/$', ',');
+  await page.keyboard.press('Escape');
+  await pressed(',');
+  await expect(page).toHaveURL(/\/settings/);
+  await expect(dialog).toBeVisible();
+});
+
 // @feature:settings.profile @feature:account.profile
 test('Profile picture: letters, an own picture, and back and forth', async ({ page }) => {
   await setUp(page, `pic-e2e-${Date.now()}`);

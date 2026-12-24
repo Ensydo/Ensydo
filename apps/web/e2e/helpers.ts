@@ -481,6 +481,7 @@ export async function login(page: Page, name: string) {
   await page.getByTestId('login-submit').click();
   // Argon2id at the account's parameters in the browser first.
   await expect(page.getByTestId('login-submit')).toHaveCount(0, { timeout: 15_000 });
+  await throttle(page);
 }
 
 /**
@@ -1306,7 +1307,8 @@ export const syncNow = async (page: Page) => {
 
 /**
  * E2E_THROTTLE=4: the CPU that many times slower (CDP) from sign-up on, for every page `setUp`
- * makes a user in: reproduces what flakes in a full run under load.
+ * or `setUpPassword` makes a user in, and once `login` is in: reproduces what flakes in a full run
+ * under load.
  */
 const THROTTLE = Number(process.env.E2E_THROTTLE ?? 1);
 
@@ -1523,6 +1525,7 @@ export async function setUpPassword(
     const login = await page.request.post(`${base}/api/auth/password/login`, { data });
     if (!login.ok()) throw new Error(`login: ${login.status()} ${await login.text()}`);
   }
+  await throttle(page);
   await signedIn(page, base, seed);
 }
 
