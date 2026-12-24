@@ -4,6 +4,7 @@ import SwiftUI
 /// lucide.json into glyphs.json, which is small enough to read before the first frame.
 enum Icon: String, CaseIterable {
   case add = "plus"
+  case allSeen = "check-check"
   case alphabet = "arrow-down-a-z"
   case archive = "archive"
   case arrowUp = "arrow-up"
@@ -60,9 +61,11 @@ enum Icon: String, CaseIterable {
   case routines = "repeat"
   case search = "search"
   case section = "rows-3"
+  case seen = "eye"
   case skip = "skip-forward"
   case task = "square-check"
   case unpin = "pin-off"
+  case snooze = "alarm-clock"
   case someday = "sofa"
   case sprout = "sprout"
   case sun = "sun"
