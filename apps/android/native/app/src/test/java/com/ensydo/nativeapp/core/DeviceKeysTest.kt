@@ -594,11 +594,13 @@ class DeviceKeysTest {
         fun e(feature: String, event: String) = org.json.JSONObject().put("feature", feature).put("event", event)
         for (a in listOf("packLocal", "leaveLocal", "restoreLocal", "addLocal", "checkLocal", "writeBackup")) assertFalse(a, writesWhileMoving(e("account", a)))
         for (a in listOf("openBackup", "restoreBackup", "startLocal", "signOut", "deleteLocal", "backupState")) assertTrue(a, writesWhileMoving(e("account", a)))
-        for (screen in listOf("start", "show", "hide", "window", "tick", "keep", "cardTask", "changed", "noticesTold", "ownGone", "refreshCalendars", "forgetCalendarCheck")) {
+        for (screen in listOf("start", "show", "hide", "window", "tick", "cardTask", "changed", "noticesTold", "ownGone", "refreshCalendars", "forgetCalendarCheck")) {
             assertFalse(screen, writesWhileMoving(e("screens", screen)))
         }
         assertTrue(writesWhileMoving(e("screens", "commentDraft")))
         assertTrue(writesWhileMoving(e("screens", "tryCalendar")))
+        // The shown screens would go back into the cleared store, in plain text.
+        assertTrue(writesWhileMoving(e("screens", "keep")))
         assertFalse(writesWhileMoving(e("list", "open")))
         assertFalse(writesWhileMoving(e("sync", "sync")))
         assertFalse(writesWhileMoving(e("sync", "open")))
