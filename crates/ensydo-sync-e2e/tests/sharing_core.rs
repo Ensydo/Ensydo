@@ -1999,3 +1999,165 @@ fn the_profile_is_made_once_and_goes_to_the_people_of_shared_lists() {
     assert_eq!(profile_of(&bob, &space).1, Some(json!("Alice")));
     assert!(alice.warnings.is_empty(), "{:?}", alice.warnings);
 }
+
+/// Bob's Drafts screen as his app shows it now.
+fn drafts_screen(phone: &Phone) -> Vec<ensydo_core::screens::drafts::DraftRow> {
+    use ensydo_core::screens::{Screen, ScreenKey};
+    match phone.core.screen(&ScreenKey::Drafts) {
+        Some(Screen::Drafts(s)) => s.drafts.clone(),
+        other => panic!("not Drafts: {other:?}"),
+    }
+}
+
+/// Bob renames a task offline while Alice moves it to a list of her own he can't open, and she
+/// syncs first: his rename is a draft (History › Drafts), and Restore makes it a task again in
+/// the shared list. Alice's task keeps its name.
+// @feature:history.drafts
+#[test]
+fn a_rename_of_a_task_moved_out_of_reach_is_a_draft() {
+    use ensydo_core::Event;
+    use ensydo_core::features::batch::Event as Batch;
+    use ensydo_core::features::history::Event as History;
+    use ensydo_core::features::lists::Event as Lists;
+    use ensydo_core::features::sync::Event as Sync;
+    use ensydo_core::screens::drafts::DraftChange;
+    use ensydo_core::screens::{Event as ScreensEvent, ScreenKey};
+    use ensydo_kernel::sync::engine::RecordRef;
+
+    /// The live tasks a phone holds: (list, title), sorted.
+    fn tasks(phone: &Phone) -> Vec<(String, String)> {
+        let mut all: Vec<_> = phone
+            .store
+            .all()
+            .unwrap()
+            .into_iter()
+            .filter_map(|r| {
+                let p = r.payload.filter(|p| p["type"] == "item")?;
+                let title = p.get("fields")?.get("title")?.as_str()?.to_owned();
+                Some((r.space_id, title))
+            })
+            .collect();
+        all.sort();
+        all
+    }
+
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let (mut alice, mut bob, list) = shared(&server);
+    let now = alice.now();
+    alice.run(
+        &server,
+        Event::Lists(Lists::Create {
+            now,
+            name: "Private".into(),
+            icon: None,
+            color: None,
+            board: false,
+            template: None,
+            into: None,
+            for_routine: false,
+        }),
+    );
+    let private = alice
+        .store
+        .all()
+        .unwrap()
+        .into_iter()
+        .find(|r| {
+            r.payload
+                .as_ref()
+                .and_then(|p| p.get("fields")?.get("name"))
+                .is_some_and(|name| name == "Private")
+        })
+        .expect("Alice's own list")
+        .id;
+    assert_eq!(alice.sync(&server), None);
+    let now = bob.now();
+    bob.run(&server, Event::Lists(Lists::EnsureInbox { now }));
+    assert_eq!(bob.sync(&server), None);
+
+    // Bob, offline, renames it; then Alice moves it away and syncs first.
+    bob.offline = true;
+    let now = bob.now();
+    bob.run(
+        &server,
+        Event::Sync(Sync::Write {
+            now,
+            record: RecordRef {
+                space_id: list.clone(),
+                id: task(1),
+                key_id: String::new(),
+            },
+            fields: obj(json!({ "title": "Oat milk" })),
+        }),
+    );
+    assert_eq!(bob.title(&task(1)), Some(json!("Oat milk")));
+    let now = alice.now();
+    alice.run(
+        &server,
+        Event::Batch(Batch::Move {
+            now,
+            ids: vec![task(1)],
+            list_id: private.clone(),
+            section: None,
+            notebook: false,
+            members: None,
+        }),
+    );
+    assert_eq!(alice.sync(&server), None);
+    assert_eq!(tasks(&alice), [(private.clone(), "Milk".to_owned())]);
+
+    bob.offline = false;
+    assert_eq!(bob.sync(&server), None);
+    assert_eq!(tasks(&bob), [], "the task is gone for Bob");
+    bob.run(
+        &server,
+        Event::Screens(ScreensEvent::Show {
+            key: ScreenKey::Drafts,
+        }),
+    );
+    let shown = drafts_screen(&bob);
+    assert_eq!(shown.len(), 1, "{shown:?}");
+    let draft = &shown[0];
+    assert_eq!(draft.id, task(1));
+    assert_eq!(draft.title, "Oat milk");
+    assert_eq!(draft.changes, [DraftChange::Title]);
+    assert_eq!(
+        draft.list.as_ref().map(|l| l.name.as_str()),
+        Some("Groceries")
+    );
+
+    // Alice's device sends the list's history a while after the move (`HISTORY_HOLD_MS`): from
+    // then on the draft says she moved it. It stays over the syncs of both, and she never gets
+    // his rename.
+    alice.clock.advance(ensydo_kernel::history::HISTORY_HOLD_MS);
+    assert_eq!(alice.sync(&server), None);
+    assert_eq!(bob.sync(&server), None);
+    let shown = drafts_screen(&bob);
+    assert_eq!(shown.len(), 1, "{shown:?}");
+    assert_eq!(shown[0].title, "Oat milk");
+    let fate = &shown[0].fate;
+    assert!(fate.moved && fate.by.is_some(), "{fate:?}");
+    assert_eq!(fate.to, None, "a list Bob can't see isn't named");
+    assert_eq!(tasks(&alice), [(private.clone(), "Milk".to_owned())]);
+
+    let now = bob.now();
+    bob.run(
+        &server,
+        Event::History(History::RestoreDraft {
+            now,
+            id: task(1),
+            inbox: String::new(),
+        }),
+    );
+    assert_eq!(drafts_screen(&bob), []);
+    let restored = (list, "Oat milk".to_owned());
+    assert_eq!(tasks(&bob), std::slice::from_ref(&restored));
+    assert_eq!(bob.sync(&server), None);
+    assert_eq!(alice.sync(&server), None);
+    let mut both = vec![(private, "Milk".to_owned()), restored];
+    both.sort();
+    assert_eq!(tasks(&alice), both);
+    assert!(bob.warnings.is_empty(), "{:?}", bob.warnings);
+}
