@@ -43,6 +43,8 @@ public struct Undoable: Hashable, Sendable {
   public let level: Int
   /// What a list's copy came without: `done`, `comments`, `files`, `assignees`.
   public let left: [String]
+  /// What tasks turned into: `note` or `task`.
+  public let into: String?
   /// A routine's, which is taken back by what it was.
   public let routine: RoutineUndo?
 
@@ -55,7 +57,7 @@ public struct Undoable: Hashable, Sendable {
     call = "routine"
     count = 1
     (movedOn, inbox) = (false, false)
-    (list, next) = (nil, nil)
+    (list, next, into) = (nil, nil, nil)
     left = []
     level = 0
   }
@@ -88,6 +90,7 @@ public struct Undoable: Hashable, Sendable {
     }
     level = toast["level"]?.int.map(Int.init) ?? 0
     left = toast["left"]?.array?.compactMap(\.string) ?? []
+    into = toast["into"]?.string
     routine = nil
   }
 }
@@ -858,6 +861,10 @@ public final class Session {
   }
   public func pin(_ ids: [String]) { batch("pin", ids) }
   public func duplicate(_ ids: [String]) { batch("duplicate", ids) }
+  /// Open tasks into notes, or notes into tasks.
+  public func convert(_ ids: [String], toNote: Bool) {
+    batch("kind", ids, ["kind": toNote ? "note" : "task"])
+  }
   public func prioritise(_ ids: [String], _ level: Int) {
     batch("priority", ids, ["priority": .int(Int64(level))])
   }
@@ -924,6 +931,9 @@ public final class Session {
   public func when(_ id: String, _ edit: WhenEdit) {
     send("when", "edit", edit.fields.merging(["id": .string(id)]) { $1 })
   }
+
+  /// The same tap for each of them.
+  public func when(_ ids: [String], _ edit: WhenEdit) { batch("when", ids, edit.fields) }
 
   public func checklist(_ id: String, _ edit: ChecklistEdit) {
     send("checklist", edit.event, edit.fields.merging(["id": .string(id)]) { $1 })

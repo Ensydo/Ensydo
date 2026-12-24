@@ -660,6 +660,8 @@ public struct TagPicker: Hashable, Sendable, Decodable {
     public let on: Bool
     /// A tap adds it, or takes it off; nil: the task has no room for more.
     public let add: Bool?
+    /// How many of a selection's tasks have it, `2/5`; nil: all or none.
+    public let trail: String?
     public var id: String { tag }
   }
   /// Those on when the sheet opened: asked for again, they stay on top.

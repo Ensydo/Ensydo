@@ -196,6 +196,12 @@ enum Words {
     case "moved" where done.inbox || done.list != nil:
       String(
         localized: "\(done.count) tasks moved to \(done.list ?? String(localized: "Inbox"))")
+    case "kinded" where done.into == "note":
+      String(localized: "\(done.count) tasks turned into notes")
+    case "kinded": String(localized: "\(done.count) notes turned into tasks")
+    // Of one task, its card shows the change.
+    case "dated", "pinned", "prioritized":
+      done.count > 1 ? String(localized: "\(done.count) tasks changed") : nil
     case "tagRenamed": String(localized: "Tag renamed on \(done.count) tasks")
     case "tagRemoved": String(localized: "Tag removed from \(done.count) tasks")
     case "rescheduled": String(localized: "\(done.count) tasks rescheduled")

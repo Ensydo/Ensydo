@@ -4,6 +4,7 @@ import SwiftUI
 /// The week day by day, then what's further away.
 struct UpcomingView: View {
   @State private var model: Listing<Upcoming>
+  @State private var picking = Picking()
   @State private var filtering = false
 
   init(hub: ScreenHub) { _model = State(initialValue: Listing(upcoming: hub)) }
@@ -43,6 +44,7 @@ struct UpcomingView: View {
     .animation(.snappy, value: model.shown.model)
     .titled(String(localized: "Upcoming"), root: true)
     .addButton(from: .upcoming) { model.filter.keep($0) }
+    .selecting(picking)
     .sheet(isPresented: $filtering) {
       TagFilterSheet(offers: model.shown.model?.filters, filter: $model.filter)
     }

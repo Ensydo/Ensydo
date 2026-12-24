@@ -11,9 +11,11 @@ public enum ScreenKey: Hashable, Sendable {
   case task(String)
   /// How this device shows it is part of which screen it is.
   case list(String, ListLook = .init())
-  /// A task's tags, and those there are; what's typed; the ones on when it opened. `draft`: a new
-  /// task's so far, without a task.
-  case tags(of: String?, String, first: [String]?, draft: [String]? = nil)
+  /// The tasks' tags, and those there are; what's typed; the ones on when it opened. `many`: they're
+  /// a selection's. `draft`: a new task's so far, without a task.
+  case tags(of: [String], String, first: [String]?, many: Bool = false, draft: [String]? = nil)
+  /// What can be done with the tasks selected.
+  case selection([String])
   /// What's typed; the tasks opened last here come first while nothing is.
   case search(String, opened: [String] = [])
   case routines
@@ -45,10 +47,12 @@ public enum ScreenKey: Hashable, Sendable {
     case .routineMonth(let id, let month):
       month.map { ["screen": "routineMonth", "id": .string(id), "month": .string($0)] }
         ?? ["screen": "routineMonth", "id": .string(id)]
-    case .tags(let task, let query, let first, let draft):
+    case .selection(let ids):
+      ["screen": "selection", "ids": .array(ids.map(JSON.string))]
+    case .tags(let tasks, let query, let first, let many, let draft):
       [
-        "screen": "tagPicker", "ids": .array(task.map { [.string($0)] } ?? []), "query": .string(query),
-        "first": first.map { .array($0.map(JSON.string)) } ?? .null, "many": false,
+        "screen": "tagPicker", "ids": .array(tasks.map(JSON.string)), "query": .string(query),
+        "first": first.map { .array($0.map(JSON.string)) } ?? .null, "many": .bool(many),
         "draft": draft.map { .array($0.map(JSON.string)) } ?? .null,
       ]
     case .search(let query, let opened):
@@ -216,17 +220,20 @@ public final class TagFinder {
   /// The tags on when the sheet opened, once the core has said.
   public private(set) var first: [String]?
   @ObservationIgnored private let hub: ScreenHub
-  @ObservationIgnored private let task: String?
+  @ObservationIgnored private let tasks: [String]
+  @ObservationIgnored private let many: Bool
 
-  /// Nil: a new task's, which has only its `draft` tags.
-  public init(_ task: String?, _ hub: ScreenHub) {
-    self.task = task
+  /// None: a new task's, which has only its `draft` tags. `many`: a selection's.
+  public init(_ tasks: [String], many: Bool = false, _ hub: ScreenHub) {
+    self.tasks = tasks
+    self.many = many
     self.hub = hub
   }
 
   /// Until it's cancelled: in a `.task(id:)` of the text, `first` and `draft`.
   public func run(_ query: String, draft: [String]? = nil) async {
-    let screen = ScreenModel<TagPicker>(.tags(of: task, query, first: first, draft: draft), hub)
+    let screen = ScreenModel<TagPicker>(
+      .tags(of: tasks, query, first: first, many: many, draft: draft), hub)
     screen.onModel = { [weak self] in
       self?.found = $0
       self?.asked = query

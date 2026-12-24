@@ -7,33 +7,28 @@ enum WhenPage: String, Identifiable, Hashable {
   var id: Self { self }
 }
 
-/// A task's dates: a date typed in words, the quick days, a month, then the time, the deadline,
+/// The dates of a task, or of those selected: a date typed in words, the quick days, a month, then the time, the deadline,
 /// the repeat and the reminders on pages of their own. Every tap is saved at once and the sheet
 /// shows what the core says back.
 struct WhenSheet: View {
-  let card: TaskCard
-  @Environment(Session.self) private var session
+  let dates: Dates
+  /// Where the taps go.
+  let edit: (WhenEdit) -> Void
   @Environment(\.dismiss) private var dismiss
   @State private var path: [WhenPage]
-  private let change: ((WhenEdit) -> Void)?
 
-  /// `change`: where the taps go for a task that isn't added yet.
-  init(card: TaskCard, first: WhenPage, change: ((WhenEdit) -> Void)? = nil) {
-    self.card = card
-    self.change = change
+  init(_ dates: Dates, first: WhenPage = .main, edit: @escaping (WhenEdit) -> Void) {
+    self.dates = dates
+    self.edit = edit
     _path = State(initialValue: first == .main ? [] : [first])
-  }
-
-  private func edit(_ change: WhenEdit) {
-    if let to = self.change { to(change) } else { session.when(card.id, change) }
   }
 
   var body: some View {
     NavigationStack(path: $path) {
-      page { MainPage(card: card, edit: edit, close: { dismiss() }) { path.append($0) } }
+      page { MainPage(dates: dates, edit: edit, close: { dismiss() }) { path.append($0) } }
         .toolbarVisibility(.hidden, for: .navigationBar)
         .safeAreaInset(edge: .bottom, spacing: 0) {
-          bar(card.when.chip == nil ? nil : "Clear", id: "when-clear") { edit(.clear) }
+          bar(dates.many || dates.chip != nil ? "Clear" : nil, id: "when-clear") { edit(.clear) }
         }
         .navigationDestination(for: WhenPage.self) { at in
           page { content(at) }
@@ -52,7 +47,7 @@ struct WhenSheet: View {
     .presentationBackground(Tone.card)
   }
 
-  private var deadline: DateFact? { card.when.chip?.deadline }
+  private var deadline: DateFact? { dates.chip?.deadline }
 
   private func page(@ViewBuilder _ content: () -> some View) -> some View {
     ScrollView {
@@ -81,17 +76,19 @@ struct WhenSheet: View {
     switch page {
     case .main: EmptyView()
     case .time:
-      TimePage(time: card.picker.start?.time, deadline: false, edit: edit)
+      TimePage(time: dates.picker.start?.time, deadline: false, edit: edit)
     case .deadlineTime:
       TimePage(time: deadline?.time, deadline: true, edit: edit)
-    case .deadline: DeadlinePage(card: card, edit: edit) { path.append($0) }
-    case .repeats: RepeatPage(card: card) { edit(.repeat($0)) }
+    case .deadline: DeadlinePage(dates: dates, edit: edit) { path.append($0) }
+    case .repeats: RepeatPage(dates: dates) { edit(.repeat($0)) }
     case .reminders:
-      ReminderPage(set: card.reminders, choices: card.reminderChoices, deadline: false, edit: edit)
+      if let choices = dates.reminderChoices {
+        ReminderPage(set: dates.reminders, choices: choices, deadline: false, edit: edit)
+      }
     case .deadlineReminders:
-      ReminderPage(
-        set: card.deadlineReminders, choices: card.deadlineReminderChoices, deadline: true,
-        edit: edit)
+      if let choices = dates.deadlineReminderChoices {
+        ReminderPage(set: dates.deadlineReminders, choices: choices, deadline: true, edit: edit)
+      }
     }
   }
 
@@ -128,7 +125,7 @@ struct WhenSheet: View {
 // MARK: The first page
 
 private struct MainPage: View {
-  let card: TaskCard
+  let dates: Dates
   let edit: (WhenEdit) -> Void
   let close: () -> Void
   let show: (WhenPage) -> Void
@@ -137,7 +134,7 @@ private struct MainPage: View {
   /// The reading with the text it was read from: it counts only while that's what's typed.
   @State private var read: (text: String, reading: WhenReading?)?
 
-  private var start: TaskCard.Picker.Due? { card.picker.start }
+  private var start: TaskCard.Picker.Due? { dates.picker.start }
 
   var body: some View {
     VStack(alignment: .leading, spacing: 10) {
@@ -154,7 +151,7 @@ private struct MainPage: View {
         .accessibilityIdentifier("when-type")
       if typed.trimmingCharacters(in: .whitespaces).isEmpty { quick } else { reading }
       MonthGrid(
-        selected: start?.date, marked: card.when.chip?.deadline?.date, week: card.picker.week
+        selected: start?.date, marked: dates.chip?.deadline?.date, week: dates.picker.week
       ) { edit(.start($0)) }
       tiles
     }
@@ -174,7 +171,7 @@ private struct MainPage: View {
 
   private var quick: some View {
     HStack(spacing: 8) {
-      ForEach(card.picker.quick) { day in
+      ForEach(dates.picker.quick) { day in
         QuickTile(
           label: Words.quickTile(day.kind), on: day.on && day.kind == "evening", deadline: false
         ) {
@@ -213,8 +210,8 @@ private struct MainPage: View {
     }
   }
 
-  private var time: String? { card.when.chip?.start?.time.map(Words.time) }
-  private var length: String? { card.picker.length.picked.map(Words.length) }
+  private var time: String? { dates.chip?.start?.time.map(Words.time) }
+  private var length: String? { dates.picker.length.picked.map(Words.length) }
 
   private var tiles: some View {
     TilePairs {
@@ -227,19 +224,19 @@ private struct MainPage: View {
       .disabled(start == nil)
       .accessibilityIdentifier("tile time")
       PageTile(
-        icon: .deadline, label: "Deadline", value: card.when.chip.flatMap(Words.deadline),
+        icon: .deadline, label: "Deadline", value: dates.chip.flatMap(Words.deadline),
         red: true, clear: { edit(.deadline(nil)) }
       ) { show(.deadline) }
       .accessibilityIdentifier("tile deadline")
     } below: {
       PageTile(
-        icon: .repeats, label: "Repeat", value: card.picker.repeat.map(Words.repeats),
+        icon: .repeats, label: "Repeat", value: dates.picker.repeat.map(Words.repeats),
         clear: { edit(.repeat(.unit(nil))) }
       ) { show(.repeats) }
       .disabled(start == nil)
       .accessibilityIdentifier("tile repeat")
       PageTile(
-        icon: .bell, label: "Reminder", value: Words.reminders(card.reminders),
+        icon: .bell, label: "Reminder", value: Words.reminders(dates.reminders),
         clear: { edit(.clearReminders(ofDeadline: false)) }
       ) { show(.reminders) }
       .disabled(start == nil)
@@ -251,15 +248,15 @@ private struct MainPage: View {
 // MARK: The other pages
 
 private struct DeadlinePage: View {
-  let card: TaskCard
+  let dates: Dates
   let edit: (WhenEdit) -> Void
   let show: (WhenPage) -> Void
 
   var body: some View {
-    let deadline = card.when.chip?.deadline
+    let deadline = dates.chip?.deadline
     VStack(alignment: .leading, spacing: 10) {
       HStack(spacing: 8) {
-        ForEach(card.picker.deadlineQuick) { day in
+        ForEach(dates.picker.deadlineQuick) { day in
           QuickTile(label: Words.quickTile(day.kind), on: day.on, deadline: true) {
             edit(.deadline(day.date))
           } mark: {
@@ -270,8 +267,8 @@ private struct DeadlinePage: View {
         }
       }
       MonthGrid(
-        selected: deadline?.date, marked: card.when.chip?.start?.date, deadline: true,
-        week: card.picker.week
+        selected: deadline?.date, marked: dates.chip?.start?.date, deadline: true,
+        week: dates.picker.week
       ) { edit(.deadline($0)) }
       TilePairs {
         PageTile(
@@ -279,7 +276,7 @@ private struct DeadlinePage: View {
           clear: { edit(.time(nil, ofDeadline: true)) }
         ) { show(.deadlineTime) }
         PageTile(
-          icon: .bell, label: "Reminder", value: Words.reminders(card.deadlineReminders), red: true,
+          icon: .bell, label: "Reminder", value: Words.reminders(dates.deadlineReminders), red: true,
           clear: { edit(.clearReminders(ofDeadline: true)) }
         ) { show(.deadlineReminders) }
       } below: {
@@ -343,21 +340,21 @@ private struct TimePage: View {
 }
 
 private struct RepeatPage: View {
-  let card: TaskCard
+  let dates: Dates
   let edit: (RepeatEdit) -> Void
   /// Week stays Week while its days come to Monday to Friday, which reads as every weekday.
   @State private var week = false
 
   private var unit: RepeatFacts.Unit? {
-    guard let r = card.picker.repeat else { return nil }
+    guard let r = dates.picker.repeat else { return nil }
     return week && r.freq == .weekly ? .week : r.unit
   }
 
   var body: some View {
-    let r = card.picker.repeat
+    let r = dates.picker.repeat
     VStack(alignment: .leading, spacing: 12) {
       VStack(alignment: .leading, spacing: 2) {
-        Text(Words.repeatSummary(r, start: card.picker.start?.date))
+        Text(Words.repeatSummary(r, start: dates.picker.start?.date))
           .type(Typography.section).foregroundStyle(Tone.foreground)
           .accessibilityIdentifier("repeat summary")
         if r == nil {
@@ -400,7 +397,7 @@ private struct RepeatPage: View {
       .pickerStyle(.segmented)
     case .week:
       HStack(spacing: 4) {
-        ForEach(card.picker.week, id: \.self) { day in
+        ForEach(dates.picker.week, id: \.self) { day in
           Choice(text: String(Words.weekday(day).prefix(2)), on: r.days.contains(day), wide: true) {
             week = true
             edit(.day(day))
@@ -460,7 +457,7 @@ private struct RepeatPage: View {
     .padding(.horizontal, 14)
     .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.control, style: .continuous))
     if r.end == .date {
-      MonthGrid(selected: r.until, week: card.picker.week) { edit(.until($0)) }
+      MonthGrid(selected: r.until, week: dates.picker.week) { edit(.until($0)) }
     }
   }
 

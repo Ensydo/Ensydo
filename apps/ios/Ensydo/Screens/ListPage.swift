@@ -19,6 +19,7 @@ struct ListPage: View {
   @State private var filtering = false
   /// The page after a drop, until the core has it: the row stays where it was let go.
   @State private var dropped: [ListScreen.Line]?
+  @State private var picking = Picking()
   @Environment(Session.self) private var session
 
   private var name: String { model.shown.model?.name ?? place.name }
@@ -52,7 +53,7 @@ struct ListPage: View {
         // One run of headings and rows, so a row can be dragged from section to section.
         let lines = dropped ?? list.lines
         ForEach(lines) { one in
-          line(one, most: list.options.lines).moveDisabled(!list.drags(one))
+          line(one, most: list.options.lines).moveDisabled(picking.on || !list.drags(one))
         }
         .onMove { from, to in
           guard let from = from.first, let (drop, page) = list.dropping(from, before: to, of: lines)
@@ -69,9 +70,17 @@ struct ListPage: View {
     .sheet(isPresented: $filtering) {
       TagFilterSheet(offers: model.shown.model?.filters, filter: $model.filter)
     }
+    .selecting(picking)
     .navigationDestination(item: $copy) { ListPage(place: $0, hub: hub) }
     .task(id: model.look) { await model.run() }
-    .onChange(of: model.shown.model) { dropped = nil }
+    .onChange(of: model.shown.model) { _, list in
+      dropped = nil
+      if let title = Launch.select, !picking.on, list?.name == Launch.list,
+        let row = list?.parts.flatMap(\.rows).first(where: { $0.task.title == title })
+      {
+        picking.start(row.task.id)
+      }
+    }
     // One the core left as it was, or couldn't write.
     .task(id: dropped) {
       guard dropped != nil else { return }

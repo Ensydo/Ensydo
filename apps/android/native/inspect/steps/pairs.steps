@@ -99,6 +99,11 @@ swipe 50%,70% 50%,15%
 wait 800
 tap "~Website relaunch"
 wait 1000
+hold "row:Page 1: proofread" 700
+wait 900
+shot selected
+back
+wait 700
 tap view-options
 wait 1000
 shot list-view

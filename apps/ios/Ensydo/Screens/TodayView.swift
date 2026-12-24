@@ -3,6 +3,7 @@ import SwiftUI
 
 struct TodayView: View {
   @State private var model: Listing<Today>
+  @State private var picking = Picking()
   @State private var filtering = Launch.filter
   @Environment(Session.self) private var session
   @Environment(OpenCard.self) private var card
@@ -27,6 +28,7 @@ struct TodayView: View {
     .animation(.snappy, value: model.shown.model)
     .titled(String(localized: "Today"), root: true)
     .addButton(from: .today) { model.filter.keep($0) }
+    .selecting(picking)
     .sheet(isPresented: $filtering) {
       TagFilterSheet(offers: model.shown.model?.filters, filter: $model.filter)
     }

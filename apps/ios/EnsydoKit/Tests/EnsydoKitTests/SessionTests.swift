@@ -68,17 +68,17 @@ struct SessionTests {
     let list = try await screen(s, .list(inbox.id), as: ListScreen.self) { !$0.parts.isEmpty }
     let id = try #require(list.parts.flatMap(\.rows).first).task.id
 
-    let opened = try await screen(s, .tags(of: id, "", first: nil), as: TagPicker.self) { _ in true }
+    let opened = try await screen(s, .tags(of: [id], "", first: nil), as: TagPicker.self) { _ in true }
     #expect(opened.first == ["home"])
     #expect(opened.rows.first?.on == true)
-    let typed = try await screen(s, .tags(of: id, "gar den", first: ["home"]), as: TagPicker.self) { _ in
+    let typed = try await screen(s, .tags(of: [id], "gar den", first: ["home"]), as: TagPicker.self) { _ in
       true
     }
     #expect(typed.typed == "gar-den")
     #expect(typed.canCreate)
 
     // The sheet shows the change while it's open: its key is the core's own.
-    let finder = TagFinder(id, s.hub)
+    let finder = TagFinder([id], s.hub)
     let running = Task { await finder.run("") }
     s.tag([id], "garden", add: true)
     await until { finder.found?.rows.contains { $0.tag == "garden" && $0.on } == true }
@@ -102,6 +102,76 @@ struct SessionTests {
     let ended = try await screen(s, .task(id), as: TaskCard.self) { $0.row.done }
     #expect(ended.row.cancelled)
     #expect(!ended.wontDo)
+  }
+
+  // @feature:tasks.selection
+  @Test func severalTasksAreChangedAtOnce() async throws {
+    let s = try await started()
+    let inbox = try #require(try await screen(s, .browse, as: Browse.self) { $0.inbox != nil }.inbox)
+    for title in ["One #home", "Two", "Three"] { await s.add(title, from: .other) }
+    func rows() async throws -> [TaskRow] {
+      try await screen(s, .list(inbox.id), as: ListScreen.self) { _ in true }.parts.flatMap(\.rows)
+        .map(\.task)
+    }
+    let all = try await screen(s, .list(inbox.id), as: ListScreen.self) {
+      $0.parts.flatMap(\.rows).count == 3
+    }.parts.flatMap(\.rows).map(\.task)
+    let one = try #require(all.first { $0.title == "One" }).id
+    let two = try #require(all.first { $0.title == "Two" }).id
+
+    let picking = Picking()
+    var running = Task { await picking.run(s.hub) }
+    // As the page does: other tasks are another run.
+    func pick(_ change: () -> Void) {
+      running.cancel()
+      change()
+      running = Task { await picking.run(s.hub) }
+    }
+    pick { picking.start() }
+    #expect(picking.on && picking.ids.isEmpty)
+    pick { picking.toggle(one) }
+    pick { picking.toggle(two) }
+    await until { picking.model?.ids == [one, two] }
+    let model = try #require(picking.model)
+    #expect(model.ids == [one, two])
+    #expect(model.listId == inbox.id)
+    #expect(model.open == 2)
+    #expect(!model.pinned && model.toNote && !model.toTask)
+    let dates = Dates(model)
+    #expect(dates.many && dates.chip == nil && dates.picker.start == nil)
+
+    // A day for both; what's set shows on each task, not in the picker.
+    let day = try #require(dates.picker.quick.first { $0.kind == "tomorrow" })
+    s.when(picking.ids, .quick(day.date, evening: false))
+    for id in picking.ids {
+      let card = try await screen(s, .task(id), as: TaskCard.self) { $0.when.chip != nil }
+      #expect(card.when.chip?.start?.date == day.date)
+    }
+
+    // A tag that some have is on for some, and a tap gives it to the others.
+    let tags = try await screen(
+      s, .tags(of: picking.ids, "", first: nil, many: true), as: TagPicker.self) { _ in true }
+    #expect(tags.rows.first { $0.tag == "home" }?.trail == "1/2")
+    #expect(tags.rows.first { $0.tag == "home" }?.add == true)
+
+    s.pin(picking.ids)
+    await until { picking.model?.pinned == true }
+    #expect(picking.model?.pinned == true)
+    s.convert(picking.ids, toNote: true)
+    await until { picking.model?.toTask == true }
+    #expect(picking.model?.toNote == false)
+    #expect(s.undoable?.kind == "kinded")
+    #expect(s.undoable?.into == "note")
+
+    // One gone isn't selected any more; with the last one gone, it's over.
+    pick { s.trash([one]) }
+    await until { picking.ids == [two] }
+    #expect(picking.ids == [two])
+    pick { s.trash([two]) }
+    await until { !picking.on }
+    #expect(!picking.on)
+    #expect(try await rows().map(\.title) == ["Three"])
+    running.cancel()
   }
 
   // @feature:tags.filter
@@ -425,7 +495,7 @@ struct SessionTests {
     #expect(made.row.title == "Unnamed task")
 
     // The tag sheet of a task that isn't there yet.
-    let tags = try await screen(s, .tags(of: nil, "", first: nil, draft: ["phone"]), as: TagPicker.self) {
+    let tags = try await screen(s, .tags(of: [], "", first: nil, draft: ["phone"]), as: TagPicker.self) {
       _ in true
     }
     #expect(tags.rows.filter(\.on).map(\.tag) == ["phone"])
