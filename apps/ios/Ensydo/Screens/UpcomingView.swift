@@ -7,7 +7,7 @@ struct UpcomingView: View {
   @State private var picking = Picking()
   @State private var filtering = false
 
-  init(hub: ScreenHub) { _model = State(initialValue: Listing(upcoming: hub)) }
+  init(hub: ScreenHub) { _model = State(initialValue: Listing(upcoming: hub, kept: Launch.looks)) }
 
   var body: some View {
     List {
