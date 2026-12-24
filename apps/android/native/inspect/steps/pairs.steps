@@ -25,6 +25,8 @@ wait 1000
 shot list
 tap nav-browse
 wait 800
+reach ~Wohnungsrenovierung
+wait 400
 tap ~Wohnungsrenovierung
 wait 1000
 shot list-long-name
