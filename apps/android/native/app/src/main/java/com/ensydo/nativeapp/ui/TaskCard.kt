@@ -474,7 +474,7 @@ fun TaskCardOverlay(
     /** Whether a null [body] is still on its way: what's under the notes waits for them. */
     bodyComing: Boolean = false,
     /** The notes after an edit, as Markdown: written after a short pause and when the card closes. */
-    onBody: (task: Task, markdown: String) -> Unit = { _, _ -> },
+    onBody: (task: Task, markdown: String, from: String?) -> Unit = { _, _, _ -> },
     notesCore: NotesCore = UniffiNotesCore(""),
     /** How the links in the notes look and what a tap on one does (the chips are the tasks the core's task card lists). */
     links: NoteLinkContext = NoteLinkContext.None,
@@ -604,7 +604,7 @@ fun TaskCardOverlay(
     // screen, and a change from another device waits until they're no longer written in.
     val notes = remember { NotesDraft() }
     if (!isNew && body != null) notes.take(body, checklist.on)
-    val saveNotes = { md: String -> if (task != null) onBody(task, md) }
+    val saveNotes = { md: String -> if (task != null) onBody(task, md, notes.from) }
     SaveNotes(notes, saveNotes)
     var bodyBlank by remember { mutableStateOf(true) }
     // @feature:tasks.draft-kept
