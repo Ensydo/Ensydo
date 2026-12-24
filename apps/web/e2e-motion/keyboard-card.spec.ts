@@ -16,6 +16,7 @@ import { resolve } from 'node:path';
 import { _android, expect, test, type AndroidDevice, type Page } from './fixtures';
 import { openStage, type Stage } from './stage';
 import { fabAt, writeNew } from './perform';
+import { closePhone, launchPhone, within } from './phone-browser';
 
 const ANDROID = process.env.MOTION_ANDROID;
 const WEBVIEW = process.env.MOTION_ANDROID_WEBVIEW;
@@ -67,28 +68,22 @@ function noShowSeen(name: string) {
 /** The page on the phone: the browser's, or the app's WebView */
 async function phonePage(): Promise<{ page: Page; done: () => Promise<void> }> {
   const port = Number(process.env.ANDROID_ADB_SERVER_PORT) || undefined;
-  const device = (await _android.devices({ port })).find((d) => d.serial() === ANDROID);
+  const devices = await within('_android.devices', 60_000, _android.devices({ port }));
+  const device = devices.find((d) => d.serial() === ANDROID);
   if (!device) throw new Error(`no Android device ${ANDROID} (adb devices)`);
   const reverse = process.env.MOTION_ANDROID_REVERSE;
   if (reverse) adb('reverse', `tcp:${reverse}`, `tcp:${reverse}`);
   if (WEBVIEW) return inWebView(device, WEBVIEW);
   const pkg = process.env.MOTION_ANDROID_PKG;
-  const launch = () =>
-    device.launchBrowser({ hasTouch: true, isMobile: true, ...(pkg ? { pkg } : {}) });
-  // Again once, the browser stopped: its start on a busy emulator failed now and then
-  // (`launchBrowser: FAIL`, and fine on the next try; bX2Xckz4).
-  const context = await launch().catch(async (e: unknown) => {
-    console.log(`launchBrowser failed, once more: ${String(e)}`);
-    adb('shell', 'am', 'force-stop', pkg ?? 'com.android.chrome');
-    return launch();
-  });
-  const page = context.pages()[0] ?? (await context.newPage());
+  const stop = () => void adb('shell', 'am', 'force-stop', pkg ?? 'com.android.chrome');
+  const context = await launchPhone(
+    () => device.launchBrowser({ hasTouch: true, isMobile: true, ...(pkg ? { pkg } : {}) }),
+    stop,
+  );
+  const page = context.pages()[0] ?? (await within('newPage', 60_000, context.newPage()));
   return {
     page,
-    done: async () => {
-      await context.close();
-      await device.close();
-    },
+    done: () => closePhone([() => context.close(), () => device.close()], stop),
   };
 }
 
