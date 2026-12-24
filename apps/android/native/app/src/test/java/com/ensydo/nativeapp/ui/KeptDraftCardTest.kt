@@ -146,6 +146,7 @@ class KeptDraftCardTest : NotesComposeTest() {
         await { count("checklist-toggle") > 0 }
         rule.onNode(hasTestTag("checklist-toggle") and inSight).performClick()
         rule.waitForIdle()
+        await { rule.onAllNodes(hasTestTag("checklist-add") and inSight).fetchSemanticsNodes().isNotEmpty() }
         rule.onNode(hasTestTag("checklist-add") and inSight).performTextInput("Oat milk")
         rule.onNode(hasTestTag("checklist-add") and inSight).performImeAction()
         rule.waitForIdle()
