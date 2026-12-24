@@ -62,8 +62,9 @@ class NewTaskCardTest : NotesComposeTest() {
         await { count("notes-row-0") > 0 }
         rule.onNodeWithTag("new-task-input").performTextInput("Shop")
         rule.onNodeWithTag("notes-row-0").performTextInput("!")
-        rule.onNodeWithTag("checklist-toggle").performClick()
-        rule.waitForIdle()
+        toggle()
+        // (It comes on once the notes have settled and the core has answered, off the main thread, which being idle doesn't wait for.)
+        await { count("checklist-add") > 0 }
         rule.onNodeWithTag("checklist-add").performTextInput("Oat milk")
         rule.onNodeWithTag("checklist-add").performImeAction()
         rule.onNodeWithTag("checklist-add").performTextInput("Bread")
