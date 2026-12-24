@@ -103,6 +103,27 @@ async fn changed(pool: &Pool, new: u8, old: u8) -> DataKey {
     settled.key
 }
 
+/// Until something waits for a lock on `table`.
+async fn waits_for(pool: &Pool, table: &str) {
+    let db = pool.get().await.unwrap();
+    for tries in 0.. {
+        assert!(tries < 400, "nothing waits for {table}");
+        let n: i64 = db
+            .query_one(
+                "select count(*) from pg_locks
+                 where not granted and relation = $1::text::regclass",
+                &[&table],
+            )
+            .await
+            .unwrap()
+            .get(0);
+        if n > 0 {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+}
+
 /// What the release before this feature does with its key at a start: only ID 1, stored when
 /// it's missing.
 async fn release_before_starts(pool: &Pool, key: &DataKey) -> bool {
@@ -516,31 +537,13 @@ with_db!(
         held.batch_execute("lock table users in share mode")
             .await
             .unwrap();
-        let waiting = async |table: &str| {
-            for tries in 0.. {
-                assert!(tries < 400, "nothing waits for {table}");
-                let n: i64 = db
-                    .query_one(
-                        "select count(*) from pg_locks
-                         where not granted and relation = $1::text::regclass",
-                        &[&table],
-                    )
-                    .await
-                    .unwrap()
-                    .get(0);
-                if n > 0 {
-                    return;
-                }
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
-        };
         let change = tokio::spawn({
             let pool = pool.clone();
             async move { changed(&pool, 2, 1).await }
         });
-        waiting("users").await;
+        waits_for(&pool, "users").await;
         let old = tokio::spawn(tick(first.id()));
-        waiting("data_key_check").await;
+        waits_for(&pool, "data_key_check").await;
         held.rollback().await.unwrap();
         let second = change.await.unwrap();
         assert_eq!(old.await.unwrap(), 0);
@@ -553,6 +556,38 @@ with_db!(
         let back = changed(&pool, 1, 2).await;
         assert_eq!(tick(second.id()).await, 0);
         assert_eq!(tick(back.id()).await, 1);
+    }
+);
+
+with_db!(
+    a_start_that_waited_for_the_change_sees_it_under_any_isolation,
+    async |pool: Pool, url: String| {
+        settle(&pool, 1, None, May::Change).await.unwrap();
+        let (mut old, conn) = tokio_postgres::connect(&url, tokio_postgres::NoTls)
+            .await
+            .unwrap();
+        tokio::spawn(conn);
+        old.batch_execute("set default_transaction_isolation = 'repeatable read'")
+            .await
+            .unwrap();
+        // The change, held at its first table's lock until the old server's start waits for it.
+        let mut holder = pool.get().await.unwrap();
+        let held = holder.transaction().await.unwrap();
+        held.batch_execute("lock table users in share mode")
+            .await
+            .unwrap();
+        let change = tokio::spawn({
+            let pool = pool.clone();
+            async move { changed(&pool, 2, 1).await }
+        });
+        waits_for(&pool, "users").await;
+        let start =
+            tokio::spawn(async move { check_data_key(&mut old, &key(1), None, May::Store).await });
+        waits_for(&pool, "data_key_check").await;
+        held.rollback().await.unwrap();
+        change.await.unwrap();
+        let refused = start.await.unwrap();
+        assert!(matches!(refused, Err(DataKeyCheckError::Retired)));
     }
 );
 
