@@ -224,6 +224,15 @@ nonisolated final class TourTests: XCTestCase {
     drag("Basil", to: market.frame.maxY + 30)
     XCTAssertGreaterThan(basil.frame.minY, market.frame.minY, "it isn't in the section")
     look(1)
+
+    // Folded away under its heading, and back.
+    let heading = app.staticTexts["Market"].firstMatch
+    heading.tap()
+    XCTAssert(basil.waitForNonExistence(timeout: 15), "the section doesn't fold")
+    look(1)
+    heading.tap()
+    see(basil, "the section's task")
+    look(1)
   }
 
   // @feature:history.completed
