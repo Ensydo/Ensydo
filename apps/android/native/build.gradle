@@ -31,5 +31,19 @@ allprojects {
     repositories {
         google()
         mavenCentral()
+        // Tesseract4Android (app/build.gradle) is only on JitPack, which builds it from its tagged source:
+        // that library from there, nothing else. Its Gradle metadata names another group: the POM counts.
+        exclusiveContent {
+            forRepository {
+                maven {
+                    url 'https://jitpack.io'
+                    metadataSources {
+                        mavenPom()
+                        ignoreGradleMetadataRedirection()
+                    }
+                }
+            }
+            filter { includeModule 'cz.adaptech.tesseract4android', 'tesseract4android' }
+        }
     }
 }

@@ -708,25 +708,36 @@ jobs:
           export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
           crates/dev/core-android.sh "$RUNNER_TEMP/rust-core" arm64-v8a x86_64
 
-      # Mermaid, the build the web ships, for the notes' diagrams (app/build.gradle `mermaidAsset`, -PmermaidJs).
-      # No package manager and nothing from the checkout runs here: the version and hash the web's lockfile
-      # pins are read as text, the tarball comes from the registry and is checked against that hash.
-      - name: Mermaid for the diagrams
+      # Mermaid, the build the web ships, for the notes' diagrams (app/build.gradle `mermaidAsset`, -PmermaidJs),
+      # and Tesseract's word data, the web's too, for the words in pictures (`wordData`, -PwordData).
+      # No package manager and nothing from the checkout runs here: the versions and hashes the web's lockfile
+      # pins are read as text, the tarballs come from the registry and are checked against those hashes.
+      - name: Mermaid and the word data
         timeout-minutes: 10
         env:
           MERMAID_DIR: ${{ runner.temp }}/mermaid
+          WORDS_DIR: ${{ runner.temp }}/words
         run: |
           set -euo pipefail
-          version=$(awk '/^  apps\/web:/{f=1} f&&/^      mermaid:/{getline; getline; sub(/^ *version: */, ""); print; exit}' pnpm-lock.yaml)
-          hash=$(grep -A1 "^  mermaid@${version}:\$" pnpm-lock.yaml | sed -n 's/.*integrity: \(sha512-[^,} ]*\).*/\1/p')
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$hash" == sha512-* ]] || { echo "no pinned mermaid in pnpm-lock.yaml" >&2; exit 1; }
-          mkdir -p "$MERMAID_DIR/dl"
-          curl --fail --silent --show-error --location --retry 5 --retry-all-errors \
-            -o "$MERMAID_DIR/dl/mermaid.tgz" "https://registry.npmjs.org/mermaid/-/mermaid-${version}.tgz"
-          actual="sha512-$(openssl dgst -sha512 -binary "$MERMAID_DIR/dl/mermaid.tgz" | base64 -w0)"
-          [[ "$actual" == "$hash" ]] || { echo "mermaid ${version}: the download does not match the lockfile's hash ($actual, wanted $hash)" >&2; exit 1; }
-          tar -xzf "$MERMAID_DIR/dl/mermaid.tgz" -C "$MERMAID_DIR/dl" package/dist/mermaid.min.js
-          mv "$MERMAID_DIR/dl/package/dist/mermaid.min.js" "$MERMAID_DIR/mermaid.min.js"
+          # The file $2 of the web's npm package $1, to $3.
+          pinned() {
+            local name=$1 file=$2 to=$3 version hash actual dl
+            version=$(awk -v n="$name" '/^  apps\/web:/{f=1} f&&($0=="      " n ":" || $0=="      \047" n "\047:"){getline; getline; sub(/^ *version: */, ""); print; exit}' pnpm-lock.yaml)
+            hash=$(awk -v k="$name@$version" '($0=="  " k ":" || $0=="  \047" k "\047:"){getline; print; exit}' pnpm-lock.yaml | sed -n 's/.*integrity: \(sha512-[^,} ]*\).*/\1/p')
+            [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$hash" == sha512-* ]] || { echo "no pinned $name in pnpm-lock.yaml" >&2; exit 1; }
+            dl=$(mktemp -d)
+            curl --fail --silent --show-error --location --retry 5 --retry-all-errors \
+              -o "$dl/package.tgz" "https://registry.npmjs.org/$name/-/${name##*/}-$version.tgz"
+            actual="sha512-$(openssl dgst -sha512 -binary "$dl/package.tgz" | base64 -w0)"
+            [[ "$actual" == "$hash" ]] || { echo "$name $version: the download does not match the lockfile's hash ($actual, wanted $hash)" >&2; exit 1; }
+            tar -xzf "$dl/package.tgz" -C "$dl" "package/$file"
+            mkdir -p "$(dirname "$to")"
+            mv "$dl/package/$file" "$to"
+          }
+          pinned mermaid dist/mermaid.min.js "$MERMAID_DIR/mermaid.min.js"
+          for language in eng deu; do
+            pinned "@tesseract.js-data/$language" "4.0.0_best_int/$language.traineddata.gz" "$WORDS_DIR/$language.traineddata.gz"
+          done
 
       - name: Download the drawing editor's page
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -739,7 +750,7 @@ jobs:
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
           export ENSYDO_VERSION_CODE="$BUILD" ENSYDO_VERSION_NAME="${TAG#v}"
-          ./gradlew --no-daemon --init-script ../maven-central-mirror.gradle --dependency-verification=strict -PensydoCore="$RUNNER_TEMP/rust-core" -PmermaidJs="$RUNNER_TEMP/mermaid/mermaid.min.js" -PdrawingPage="$RUNNER_TEMP/drawing-page" -PensydoUnsigned=true :app:assembleRelease :app:bundleRelease
+          ./gradlew --no-daemon --init-script ../maven-central-mirror.gradle --dependency-verification=strict -PensydoCore="$RUNNER_TEMP/rust-core" -PmermaidJs="$RUNNER_TEMP/mermaid/mermaid.min.js" -PwordData="$RUNNER_TEMP/words" -PdrawingPage="$RUNNER_TEMP/drawing-page" -PensydoUnsigned=true :app:assembleRelease :app:bundleRelease
           out="$GITHUB_WORKSPACE/native-files"
           stem="ensydo-native-${TAG#v}-${SHA::7}"
           mkdir -p "$out"
