@@ -1,0 +1,325 @@
+import Foundation
+import Observation
+
+/// A file attached to a task or comment, as the core has it (screens/task.rs `Attachment`).
+public struct Attachment: Hashable, Sendable, Decodable, Identifiable {
+  /// How the card lays it out: a tile with its picture, a page, a player, a row.
+  public enum Group: String, Sendable, Decodable { case media, page, audio, row }
+  public enum Kind: String, Sendable, Decodable {
+    case image, drawing, video, pdf, audio, text, doc, sheet, slides, zip, other
+  }
+  public struct Size: Hashable, Sendable, Decodable {
+    /// `bytes`, `kb`, `mb` or `gb`.
+    public let unit: String
+    public let n: String
+  }
+  public let id: String
+  public let name: String
+  public let type: String
+  public let size: Int64?
+  public let kind: Kind
+  public let group: Group
+  /// Its badge: "PDF".
+  public let label: String
+  public let sizeWord: Size?
+}
+
+/// A file the user picked: the app's own copy, there until it's attached or let go.
+public struct Picked: Hashable, Sendable, Identifiable {
+  /// What the core reads it as.
+  public let id: String
+  public let name: String
+  /// Its MIME type; empty: the core goes by the name.
+  public let type: String
+  public let size: Int64
+}
+
+/// A file on its way to a task or comment.
+public struct Upload: Hashable, Sendable, Identifiable {
+  public let id: String
+  public let item: String
+  public let file: Picked
+  /// 0 to 1, of what the network has to send.
+  public var share = 0.0
+  /// Why it failed, the core's code; nil while it's under way. It stays, to be tried again.
+  public var problem: String?
+}
+
+/// An attachment opened: the plaintext, under its own name, there until it's closed.
+public struct OpenedFile: Hashable, Sendable, Identifiable {
+  public let id: String
+  public let url: URL
+}
+
+/// The files picked for a task's next comment, and how sending it goes.
+public struct CommentFiles: Hashable, Sendable {
+  public var files: [Picked] = []
+  /// The transfer it's sent with; nil: not under way.
+  public var transfer: String?
+  public var share = 0.0
+  public var problem: String?
+  public var sending: Bool { transfer != nil }
+}
+
+/// The files on their way and the ones opened, for the views. What a flow does is the core's;
+/// here are only the user's files at both ends of it.
+@MainActor @Observable public final class Files {
+  /// Under way or failed, in the order they started.
+  public private(set) var uploads: [Upload] = []
+  /// By task.
+  public private(set) var comments: [String: CommentFiles] = [:]
+  /// The attachments being opened, by id.
+  public private(set) var opening: Set<String> = []
+  /// Why the last file of a task or comment didn't open, or couldn't be read when picked.
+  public private(set) var problems: [String: String] = [:]
+
+  @ObservationIgnored private var waiting: [String: CheckedContinuation<JSON, Never>] = [:]
+  /// Sends a `files` event; false when no core takes it.
+  @ObservationIgnored private let send: @MainActor ([String: JSON]) -> Bool
+  @ObservationIgnored private let clock: () -> Date
+  /// The temporaries: the picked copies, the core's, and those opened.
+  nonisolated let folder: URL
+
+  init(folder: URL, clock: @escaping () -> Date, send: @escaping @MainActor ([String: JSON]) -> Bool) {
+    self.folder = folder
+    self.clock = clock
+    self.send = send
+  }
+
+  /// What an earlier run left: nothing reads it any more. Before a core is opened.
+  nonisolated static func sweep(_ folder: URL) { try? FileManager.default.removeItem(at: folder) }
+
+  // MARK: Picking
+
+  /// Copies what the user picked, which may be gone or closed to the app by the time it's sent.
+  nonisolated public func take(_ url: URL, name: String? = nil, type: String = "") async -> Picked? {
+    #if !os(Linux)
+      let scoped = url.startAccessingSecurityScopedResource()
+      defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+    #endif
+    return keep(name ?? url.lastPathComponent, type) { try FileManager.default.copyItem(at: url, to: $0) }
+  }
+
+  nonisolated public func take(_ data: Data, name: String, type: String) async -> Picked? {
+    keep(name, type) { try data.write(to: $0, options: Transfers.protection) }
+  }
+
+  nonisolated private func keep(_ name: String, _ type: String, _ write: (URL) throws -> Void) -> Picked? {
+    let id = UUID().uuidString + ".picked"
+    let to = folder.appendingPathComponent(id)
+    do {
+      try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+      try write(to)
+      let facts = try FileManager.default.attributesOfItem(atPath: to.path)
+      // A folder (a package such as .pages) isn't one file.
+      guard facts[.type] as? FileAttributeType == .typeRegular else { throw LocalFileError() }
+      return Picked(id: id, name: name, type: type, size: (facts[.size] as? NSNumber)?.int64Value ?? 0)
+    } catch {
+      try? FileManager.default.removeItem(at: to)
+      return nil
+    }
+  }
+
+  /// A picked file couldn't be read.
+  public func unreadable(for item: String) { problems[item] = "file_io" }
+  public func forgetProblem(_ item: String) { problems[item] = nil }
+
+  private func drop(_ files: [Picked]) {
+    let urls = files.map { folder.appendingPathComponent($0.id) }
+    Task.detached { for url in urls { try? FileManager.default.removeItem(at: url) } }
+  }
+
+  // MARK: A task's files
+
+  /// Attaches them, in the order picked whichever arrives first.
+  public func attach(_ files: [Picked], to item: String) {
+    let now = clock()
+    problems[item] = nil
+    for (i, file) in files.enumerated() {
+      let transfer = UUID().uuidString
+      uploads.append(Upload(id: transfer, item: item, file: file))
+      let at = now.addingTimeInterval(Double(i) / 1000)
+      let taken = send([
+        "event": "attach", "item": .string(item), "transfer": .string(transfer),
+        "source": .string(file.id), "size": .int(file.size), "name": .string(file.name),
+        "kind": .string(file.type),
+        "addedAt": .string(at.formatted(Date.ISO8601FormatStyle(includingFractionalSeconds: true))),
+      ])
+      if !taken { change(transfer) { $0.problem = "not_open" } }
+    }
+  }
+
+  public func retry(_ upload: Upload) {
+    guard upload.problem != nil, uploads.contains(where: { $0.id == upload.id }) else { return }
+    uploads.removeAll { $0.id == upload.id }
+    attach([upload.file], to: upload.item)
+  }
+
+  /// Stops one under way, or lets a failed one go.
+  public func cancel(_ upload: Upload) {
+    if upload.problem == nil {
+      _ = send(["event": "cancel", "transfer": .string(upload.id)])
+    } else {
+      uploads.removeAll { $0.id == upload.id }
+      drop([upload.file])
+    }
+  }
+
+  public func remove(_ id: String, from item: String) {
+    _ = send(["event": "remove", "item": .string(item), "id": .string(id)])
+  }
+
+  public func restore(_ id: String, to item: String) {
+    _ = send(["event": "restore", "item": .string(item), "id": .string(id)])
+  }
+
+  /// Downloads and decrypts one; nil when that failed (`problems` says why). `quietly`: for its
+  /// preview, which nobody asked for.
+  public func open(_ file: Attachment, of item: String, quietly: Bool = false) async -> OpenedFile? {
+    if !quietly {
+      guard opening.insert(file.id).inserted else { return nil }
+      problems[item] = nil
+    }
+    defer { if !quietly { opening.remove(file.id) } }
+    let transfer = UUID().uuidString
+    let end: JSON = await withTaskCancellationHandler {
+      await withCheckedContinuation { waiter in
+        waiting[transfer] = waiter
+        let taken = send([
+          "event": "open", "item": .string(item), "id": .string(file.id),
+          "transfer": .string(transfer),
+        ])
+        if !taken { settle(transfer, ["outcome": "failed", "code": "not_open"]) }
+      }
+    } onCancel: {
+      Task { @MainActor in _ = self.send(["event": "cancel", "transfer": .string(transfer)]) }
+    }
+    guard end["outcome"] == "opened", let plain = end["file"]?.string else {
+      if !quietly, end["code"] != "cancelled" { problems[item] = end["code"]?.string ?? "failed" }
+      return nil
+    }
+    let from = folder.appendingPathComponent(plain)
+    let to = folder.appendingPathComponent(transfer).appendingPathComponent(Self.bare(file.name))
+    do {
+      try FileManager.default.createDirectory(
+        at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
+      try FileManager.default.moveItem(at: from, to: to)
+      return OpenedFile(id: transfer, url: to)
+    } catch {
+      try? FileManager.default.removeItem(at: from)
+      if !quietly { problems[item] = "file_io" }
+      return nil
+    }
+  }
+
+  /// Deletes the plaintext.
+  public func close(_ file: OpenedFile) {
+    try? FileManager.default.removeItem(at: file.url.deletingLastPathComponent())
+  }
+
+  /// A name fit for a file: no way out of its folder.
+  nonisolated static func bare(_ name: String) -> String {
+    let clean = String(name.map { "/\\:".contains($0) || $0.isNewline || $0 == "\0" ? "_" : $0 })
+    if clean.isEmpty || clean == "." || clean == ".." { return "file" }
+    // The file system takes 255 bytes; the ending stays.
+    guard clean.utf8.count > 200 else { return clean }
+    let end = (clean as NSString).pathExtension
+    return String(clean.prefix(40)) + (end.isEmpty || end.utf8.count > 20 ? "" : "." + end)
+  }
+
+  // MARK: A comment's files
+
+  public func add(_ files: [Picked], toCommentOn task: String) {
+    guard comments[task]?.sending != true else { return drop(files) }
+    comments[task, default: CommentFiles()].files += files
+    comments[task]?.problem = nil
+  }
+
+  public func remove(_ file: Picked, fromCommentOn task: String) {
+    guard let held = comments[task], !held.sending else { return }
+    let left = held.files.filter { $0.id != file.id }
+    comments[task] = left.isEmpty ? nil : CommentFiles(files: left)
+    drop([file])
+  }
+
+  /// Sends the comment with its files: nobody sees it before they're there. The files stay until
+  /// it's written; true once it is.
+  public func comment(on task: String, _ body: String) async -> Bool {
+    guard let held = comments[task], !held.files.isEmpty, !held.sending else { return false }
+    let transfer = UUID().uuidString
+    comments[task] = CommentFiles(files: held.files, transfer: transfer)
+    let end: JSON = await withCheckedContinuation { waiter in
+      waiting[transfer] = waiter
+      let taken = send([
+        "event": "comment", "taskId": .string(task), "transfer": .string(transfer),
+        "body": .string(body),
+        "files": .array(
+          held.files.map {
+            [
+              "source": .string($0.id), "size": .int($0.size), "name": .string($0.name),
+              "kind": .string($0.type),
+            ]
+          }),
+      ])
+      if !taken { settle(transfer, ["outcome": "failed", "code": "not_open"]) }
+    }
+    // Closed meanwhile: they went with the profile.
+    guard comments[task]?.transfer == transfer else { return false }
+    if end["outcome"] == "commented" {
+      comments[task] = nil
+      drop(held.files)
+      return true
+    }
+    let code = end["code"]?.string ?? "failed"
+    comments[task] = CommentFiles(files: held.files, problem: code == "cancelled" ? nil : code)
+    return false
+  }
+
+  public func cancelComment(on task: String) {
+    guard let transfer = comments[task]?.transfer else { return }
+    _ = send(["event": "cancel", "transfer": .string(transfer)])
+  }
+
+  // MARK: The core's notes
+
+  func sent(_ transfer: String, _ share: Double) {
+    change(transfer) { $0.share = share }
+    // One transfer sends them one after the other: the share is of all.
+    if let task = comments.first(where: { $0.value.transfer == transfer })?.key {
+      comments[task]?.share = max(comments[task]?.share ?? 0, share)
+    }
+  }
+
+  /// A flow ended.
+  func ended(_ call: JSON, _ result: JSON) {
+    guard let transfer = call["transfer"]?.string, call["call"] != "cancel" else { return }
+    settle(transfer, result)
+    guard let upload = uploads.first(where: { $0.id == transfer }) else { return }
+    let code = result["code"]?.string
+    if result["outcome"] == "attached" || code == "cancelled" {
+      uploads.removeAll { $0.id == transfer }
+      drop([upload.file])
+    } else {
+      change(transfer) { $0.problem = code ?? "failed" }
+    }
+  }
+
+  /// The core is gone (signed out): nothing under way will end.
+  func forget() {
+    let left = waiting
+    waiting = [:]
+    uploads = []
+    comments = [:]
+    problems = [:]
+    for waiter in left.values { waiter.resume(returning: ["outcome": "failed", "code": "cancelled"]) }
+  }
+
+  private func settle(_ transfer: String, _ end: JSON) {
+    waiting.removeValue(forKey: transfer)?.resume(returning: end)
+  }
+
+  private func change(_ transfer: String, _ edit: (inout Upload) -> Void) {
+    guard let i = uploads.firstIndex(where: { $0.id == transfer }) else { return }
+    edit(&uploads[i])
+  }
+}
