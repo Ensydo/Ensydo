@@ -7,6 +7,7 @@ use axum::extract::State;
 use axum::response::{IntoResponse, Response};
 use http::StatusCode;
 
+use crate::data_key_check::changed_since;
 use crate::error::ApiError;
 use crate::http::{Api, AppRef, BuildError};
 
@@ -120,12 +121,20 @@ fn agent_routes(api: Api) -> Result<Api, BuildError> {
 
 /// `/api/health`: `ok` and `db` say whether the database answers within the timeout (503 when
 /// it doesn't, Docker's health check). Public and on any host, so nothing about the running code:
-/// that's [`version`].
+/// that's [`version`]. Also 503 on a server whose data key was changed for another one, so that a
+/// platform that starts the new container first ends this one; only the log says that it's that.
 pub async fn health(State(state): State<AppRef>) -> Response {
     let state = Arc::clone(&state);
     let check = async {
-        let db = state.pool.get().await.ok()?;
-        db.simple_query("select 1").await.ok()
+        let mut db = state.pool.get().await.ok()?;
+        db.simple_query("select 1").await.ok()?;
+        if changed_since(&mut db, &state.data_key).await == Some(true) {
+            tracing::error!(
+                "data key: it was changed for another one, this server can't go on: stop it"
+            );
+            return None;
+        }
+        Some(())
     };
     let db = tokio::time::timeout(state.health_db_timeout, check)
         .await

@@ -21,6 +21,8 @@ use axum::extract::ConnectInfo;
 use deadpool_postgres::Pool;
 use ensydo_server::auth::{hash_token, new_token};
 use ensydo_server::config::{Env, load_config};
+use ensydo_server::data_key::DataKey;
+use ensydo_server::data_key_check::{May, check_data_key};
 use ensydo_server::http::{Api, AppState, BuildError, Caller, JsonBody};
 use ensydo_server::{db, routes};
 use http::{Request, StatusCode};
@@ -118,6 +120,7 @@ async fn raw(body: axum::body::Bytes) -> String {
 }
 
 struct World {
+    state: Arc<AppState>,
     app: Router,
     pool: Pool,
 }
@@ -131,7 +134,7 @@ async fn world(url: &str, extra: &[(&str, &str)]) -> World {
     let mut state = AppState::new(config, pool.clone(), "test".into(), 7).unwrap();
     state.health_db_timeout = Duration::from_secs(5);
     let state = Arc::new(state);
-    let app = Api::new(state)
+    let app = Api::new(Arc::clone(&state))
         .route("GET /api/health", routes::health)
         .unwrap()
         .route("GET /api/version", routes::version)
@@ -155,7 +158,7 @@ async fn world(url: &str, extra: &[(&str, &str)]) -> World {
         .route_with_limit("POST /api/telemetry/v1/:signal", 512 * 1024, whoami)
         .unwrap()
         .into_router();
-    World { app, pool }
+    World { state, app, pool }
 }
 
 #[derive(Default)]
@@ -257,6 +260,48 @@ with_db!(health_answers_with_the_database, async |url: String| {
     assert_eq!(body, r#"{"ok":true,"db":true}"#);
     assert_eq!(headers["cache-control"], "no-store");
 });
+
+with_db!(
+    health_fails_once_the_data_key_was_changed_for_another,
+    async |url: String| {
+        // This server's key, then another one.
+        let w = world(&url, &[]).await;
+        let key = w.state.data_key.clone();
+        let other = DataKey::new(&[77; 32]).unwrap();
+        let mut db = w.pool.get().await.unwrap();
+        let ok = (StatusCode::OK, r#"{"ok":true,"db":true}"#.to_owned());
+        // No key stored yet, as before the first start; then its own.
+        assert_eq!(w.get("/api/health", None).await, ok);
+        check_data_key(&mut db, &key, None, May::Store)
+            .await
+            .unwrap();
+        assert_eq!(w.get("/api/health", None).await, ok);
+
+        // While a change holds the table nobody knows its outcome: healthy (waiting for the lock
+        // would end in the timeout's 503).
+        let held = db.transaction().await.unwrap();
+        held.batch_execute("lock table data_key_check in access exclusive mode")
+            .await
+            .unwrap();
+        assert_eq!(w.get("/api/health", None).await, ok);
+        held.rollback().await.unwrap();
+
+        check_data_key(&mut db, &other, Some(&key), May::Change)
+            .await
+            .unwrap();
+        // The same answer as without a database: why is only in the log.
+        let gone = (
+            StatusCode::SERVICE_UNAVAILABLE,
+            r#"{"ok":false,"db":false}"#.to_owned(),
+        );
+        assert_eq!(w.get("/api/health", None).await, gone);
+        // And the way back.
+        check_data_key(&mut db, &key, Some(&other), May::Change)
+            .await
+            .unwrap();
+        assert_eq!(w.get("/api/health", None).await, ok);
+    }
+);
 
 with_db!(version_needs_a_session, async |url: String| {
     let w = world(&url, &[]).await;
