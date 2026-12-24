@@ -452,6 +452,10 @@ class LocalMoveTest {
         again.move.opened(other, newAccount = false)
         again.settle()
         assertEquals(made, again.asked?.counts)
+        // Added there, it joins what that account has: the first one was new, this one isn't.
+        again.move.add()
+        again.settle()
+        assertEquals(true, again.sent.last().getBoolean("join"))
     }
 
     /** What an Add gave back (the lists' ids in the account) is kept and sent with the next Add (review item 6). */
@@ -1358,6 +1362,7 @@ class LocalMoveTest {
         s.settle()
         assertEquals("addLocal", s.last)
         assertEquals("account-2", s.kept()?.into)
+        assertEquals(true, s.sent.last().getBoolean("join"))
     }
 
     /** The core couldn't clear the store: the profile is all there, so its copy goes and it says so. */
