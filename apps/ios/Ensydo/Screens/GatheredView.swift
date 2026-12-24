@@ -59,7 +59,7 @@ struct GatheredView: View {
       } else if let page = model.shown.model {
         TagFilter(offers: page.filters, filter: $model.filter, open: $filtering)
         let done = page.options.doneMode == "section" ? page.done : []
-        if page.groups.isEmpty, done.isEmpty { EmptyPage(title: nothing) }
+        if page.groups.allSatisfy(\.rows.isEmpty), done.isEmpty { EmptyPage(title: nothing) }
         ForEach(page.groups) { part in
           GroupHeading(part.key, list: part.listName, mark: part.rows.first?.listMark)
           rows(part.rows, page)

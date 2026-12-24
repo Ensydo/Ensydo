@@ -258,3 +258,15 @@ wait 1200
 tap search-place
 wait 1200
 shot tag
+back
+wait 900
+back
+wait 900
+# The reminders, by the bell in Browse.
+tap nav-browse
+wait 800
+tap browse-reminders
+wait 1200
+tap updates-tabs-reminders
+wait 1200
+shot reminders

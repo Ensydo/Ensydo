@@ -38,6 +38,7 @@ area|-list Home
 tag|-tag paperwork
 tag-demo|-demo YES -tag family
 assigned|-tab assigned
+reminders|-tab reminders
 completed|-tab completed
 archive|-tab archive
 trash|-tab trash

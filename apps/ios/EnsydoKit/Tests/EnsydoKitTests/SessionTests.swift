@@ -901,11 +901,75 @@ struct SessionTests {
     s.trashList(area)
     browse = try await screen(s, .browse, as: Browse.self) { !$0.areas.contains { $0.id == area } }
     #expect(browse.areas.flatMap(\.lists).map(\.id) == [home])
-    // With it, this time.
+    // It's only shown there, for it's in none. Once moved in, it goes along with the area.
     let mine = try #require(browse.areas.first { $0.lists.contains { $0.id == home } }?.id)
+    s.moveList(home, toArea: mine)
+    _ = try await screen(s, .browse, as: Browse.self) { $0.areas.first?.inside == ["Home"] }
     s.archiveList(mine, withLists: true)
     browse = try await screen(s, .browse, as: Browse.self) { $0.areas.flatMap(\.lists).isEmpty }
     #expect(browse.areas.flatMap(\.lists).isEmpty)
+    #expect(s.problem == nil)
+  }
+
+  /// An area can be laid out as a board elsewhere, and the core then leaves its lists out.
+  @Test func aListIsAskedForAsRows() {
+    #expect(ScreenKey.list("a").json["look"]?["layout"] == "list")
+  }
+
+  @Test func remindersComeUpAndAreDealtWith() async throws {
+    let time = Clock(Self.now)
+    let s = Session(
+      keys: keys, folder: folder,
+      locality: Locality(
+        zone: "Europe/Berlin", language: "en", dayFirst: true, weekStartsOn: 1, inboxName: "Inbox"),
+      clock: { time.now })
+    await s.start()
+    await s.startLocal()
+    let tea = try #require(await s.add("Make tea today 10:00", from: .other))
+    let call = try #require(await s.add("Call the bank today 10:05", from: .other))
+    let bins = try #require(await s.add("Bins out tomorrow 18:00 every week", from: .other))
+    for id in [tea, call, bins] { s.when(id, .reminder(minutes: 0, on: true, ofDeadline: false)) }
+    var page = try await screen(s, .reminders(), as: RemindersPage.self) {
+      $0.days.flatMap(\.reminders).count == 3
+    }
+    #expect(page.missed.isEmpty)
+    #expect(page.days.map(\.today) == [true, false])
+    #expect(page.days.first?.reminders.first?.subject?.title == "Make tea")
+    #expect(page.days.first?.reminders.first?.time == "10:00")
+    #expect(page.kinds.map(\.kind) == [.task, .repeat])
+    #expect(page.nextChangeAt == Self.now.timeIntervalSince1970 * 1000 + 19 * 60_000)
+
+    // The kinds chosen are kept.
+    let kept = try #require(UserDefaults(suiteName: UUID().uuidString))
+    let list = RemindersList(s.hub, kept: kept)
+    list.toggle(.repeat)
+    let running = Task { await list.run() }
+    await until { list.shown != nil }
+    running.cancel()
+    #expect(list.shown?.days.flatMap(\.reminders).map(\.id) == [bins])
+    #expect(RemindersList(s.hub, kept: kept).kinds == [.repeat])
+
+    time.now = Self.now.addingTimeInterval(30 * 60)
+    s.tick()
+    page = try await screen(s, .reminders(), as: RemindersPage.self) { $0.missed.count == 2 }
+    #expect(page.missed.map(\.id) == [call, tea])
+    #expect(page.missed.allSatisfy { !$0.seen && $0.today })
+    s.seen(page.missed)
+    page = try await screen(s, .reminders(), as: RemindersPage.self) { $0.missed.allSatisfy(\.seen) }
+    #expect(page.missed.count == 2)
+
+    s.done(page.missed[1].last)
+    s.snooze(page.missed[0].last)
+    page = try await screen(s, .reminders(), as: RemindersPage.self) { $0.missed.isEmpty }
+    let next = try #require(page.days.first?.reminders.first)
+    #expect(next.id == call)
+    #expect(next.time == "10:26")
+    #expect(next.note.said == "snoozedAt")
+
+    // A time that was over when the task was made is missed at once.
+    let late = try #require(await s.add("Water the fern today 09:00", from: .other))
+    page = try await screen(s, .reminders(), as: RemindersPage.self) { !$0.missed.isEmpty }
+    #expect(page.missed.map(\.id) == [late])
     #expect(s.problem == nil)
   }
 
@@ -1317,5 +1381,16 @@ struct SessionTests {
     #expect(up.groups.map(\.kind) == [.day, .later])
     #expect(up.groups.first?.days == 1)
     #expect(up.groups.first?.rows.count == 2)
+  }
+}
+
+/// A clock the test moves.
+private final class Clock: @unchecked Sendable {
+  private let lock = NSLock()
+  private var at: Date
+  init(_ now: Date) { at = now }
+  var now: Date {
+    get { lock.withLock { at } }
+    set { lock.withLock { at = newValue } }
   }
 }

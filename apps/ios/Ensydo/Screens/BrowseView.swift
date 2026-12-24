@@ -145,22 +145,33 @@ struct BrowseView: View {
   }
 
   private func head(_ browse: Browse) -> some View {
-    Button {
-      account = true
-    } label: {
-      HStack(spacing: 10) {
-        Face(avatar: browse.me, size: 28)
-        Text(session.server == nil ? String(localized: "On this phone only") : session.email ?? String(localized: "Account"))
-          .type(Typography.rowSemibold).foregroundStyle(Tone.foreground).lineLimit(1)
-        Glyph(.chevronDown, 14).foregroundStyle(Tone.mutedForeground)
-        Spacer(minLength: 0)
+    HStack(spacing: 0) {
+      Button {
+        account = true
+      } label: {
+        HStack(spacing: 10) {
+          Face(avatar: browse.me, size: 28)
+          Text(session.server == nil ? String(localized: "On this phone only") : session.email ?? String(localized: "Account"))
+            .type(Typography.rowSemibold).foregroundStyle(Tone.foreground).lineLimit(1)
+          Glyph(.chevronDown, 14).foregroundStyle(Tone.mutedForeground)
+          Spacer(minLength: 0)
+        }
+        .frame(minHeight: 48)
+        .contentShape(.rect)
       }
-      .frame(minHeight: 48)
-      .contentShape(.rect)
+      .accessibilityIdentifier("account")
+      Button {
+        path.append(.reminders)
+      } label: {
+        Glyph(.bell, 20).foregroundStyle(Tone.mutedForeground)
+          .frame(width: 44, height: 48).contentShape(.rect)
+      }
+      .accessibilityLabel("Reminders")
+      .accessibilityIdentifier("reminders")
     }
     .buttonStyle(.plain)
-    .accessibilityIdentifier("account")
-    .padding(.horizontal, 16)
+    .padding(.leading, 16)
+    .padding(.trailing, 4)
     .padding(.top, 12)
     .pageRow()
   }
@@ -189,7 +200,11 @@ struct BrowseView: View {
 
   @ViewBuilder private func heading(_ area: Browse.Area) -> some View {
     let name = HStack(spacing: 12) {
-      AreaMark(icon: area.icon, color: area.color)
+      if area.legacy, let place = area.place {
+        ListIconView(icon: place.icon, color: place.color, size: 18)
+      } else {
+        AreaMark(icon: area.icon, color: area.color)
+      }
       Text(
         area.name.map(Self.named)
           ?? String(localized: area.shared ? "Shared with you" : "Personal")
@@ -227,7 +242,7 @@ struct BrowseView: View {
   }
 
   @ViewBuilder private func items(_ area: Browse.Area, _ place: Browse.Place) -> some View {
-    Button { editing = place } label: { Label { Text("Edit area") } icon: { Icon.edit.image() } }
+    Button { editing = place } label: { Label { Text(area.legacy ? "Edit list" : "Edit area") } icon: { Icon.edit.image() } }
     if let at = area.movable {
       if at.at > 0 {
         Button("Move up", systemImage: "arrow.up") { session.moveArea(place.id, to: at.at - 1) }

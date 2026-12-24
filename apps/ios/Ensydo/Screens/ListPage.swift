@@ -49,7 +49,7 @@ struct ListPage: View {
           }
         } else if area {
           // Its lists' names are there even while they have no tasks.
-          if list.parts.isEmpty { EmptyPage(title: "No lists yet") }
+          if list.parts.allSatisfy({ $0.rows.isEmpty && $0.head == nil }) { EmptyPage(title: "No lists yet") }
         } else if empty {
           EmptyPage(
             title: list.inbox ? "What’s up next?" : "No tasks or notes yet",
