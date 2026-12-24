@@ -36,3 +36,16 @@ data class CardChecklist(
                 ?: emptyList()
     }
 }
+
+/** A new task's notes and checklist once its checklist was switched on or off (the core's `draft_checklist`). */
+class DraftChecklist(val body: String, val lines: List<Line>) {
+    class Line(val text: String, val done: Boolean)
+
+    companion object {
+        fun parse(json: String): DraftChecklist {
+            val o = JSONObject(json)
+            val a = o.getJSONArray("checklist")
+            return DraftChecklist(o.getString("body"), List(a.length()) { i -> a.getJSONObject(i).let { Line(it.getString("text"), it.getBoolean("done")) } })
+        }
+    }
+}
