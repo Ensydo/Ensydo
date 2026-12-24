@@ -861,6 +861,46 @@
         }
       }
     },
+    "%lld tasks": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Aufgabe"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Aufgaben"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld task"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld tasks"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld tasks changed": {
       "localizations": {
         "de": {
@@ -1721,12 +1761,32 @@
         }
       }
     },
+    "Archive a list from its menu to tuck it away without deleting it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archiviere eine Liste über ihr Menü, um sie wegzulegen, ohne sie zu löschen."
+          }
+        }
+      }
+    },
     "Archived": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Archiviert"
+          }
+        }
+      }
+    },
+    "Archived lists": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Archivierte Listen"
           }
         }
       }
@@ -2381,6 +2441,16 @@
         }
       }
     },
+    "Delete list %@ for good": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste %@ endgültig löschen"
+          }
+        }
+      }
+    },
     "Delete routine": {
       "localizations": {
         "de": {
@@ -2397,6 +2467,106 @@
           "stringUnit": {
             "state": "translated",
             "value": "Abschnitt löschen"
+          }
+        }
+      }
+    },
+    "Delete task %@ for good": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufgabe %@ endgültig löschen"
+          }
+        }
+      }
+    },
+    "Deleted for good in %lld days": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Wird in %lld Tag endgültig gelöscht"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Wird in %lld Tagen endgültig gelöscht"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Deleted for good in %lld day"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Deleted for good in %lld days"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "Deleted for good within a day": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird innerhalb eines Tages endgültig gelöscht"
+          }
+        }
+      }
+    },
+    "Deleted tasks and lists stay here for %lld days.": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Gelöschte Aufgaben und Listen bleiben %lld Tag hier."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Gelöschte Aufgaben und Listen bleiben %lld Tage hier."
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Deleted tasks and lists stay here for %lld day."
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Deleted tasks and lists stay here for %lld days."
+                }
+              }
+            }
           }
         }
       }
@@ -3131,6 +3301,26 @@
         }
       }
     },
+    "In %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In %@"
+          }
+        }
+      }
+    },
+    "In a list": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In einer Liste"
+          }
+        }
+      }
+    },
     "Inbox": {
       "localizations": {
         "de": {
@@ -3371,6 +3561,56 @@
         }
       }
     },
+    "List deleted for good": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste endgültig gelöscht"
+          }
+        }
+      }
+    },
+    "List with %lld tasks": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Liste mit %lld Aufgabe"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "Liste mit %lld Aufgaben"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "List with %lld task"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "List with %lld tasks"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "Lists": {
       "localizations": {
         "de": {
@@ -3517,6 +3757,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Malve"
+          }
+        }
+      }
+    },
+    "Me": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ich"
           }
         }
       }
@@ -3721,6 +3971,16 @@
         }
       }
     },
+    "No archived lists": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine archivierten Listen"
+          }
+        }
+      }
+    },
     "No category": {
       "localizations": {
         "de": {
@@ -3887,6 +4147,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nichts steht an"
+          }
+        }
+      }
+    },
+    "Nothing done yet.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch nichts erledigt."
+          }
+        }
+      }
+    },
+    "Nothing marked won’t do.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nichts als nicht gemacht markiert."
           }
         }
       }
@@ -4551,6 +4831,26 @@
         }
       }
     },
+    "Restore list %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Liste %@ wiederherstellen"
+          }
+        }
+      }
+    },
+    "Restore task %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufgabe %@ wiederherstellen"
+          }
+        }
+      }
+    },
     "Rose": {
       "localizations": {
         "de": {
@@ -4837,6 +5137,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Anzahl der Aufgaben in der Übersicht zeigen"
+          }
+        }
+      }
+    },
+    "Shows": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zeigt"
           }
         }
       }
@@ -5231,6 +5541,16 @@
         }
       }
     },
+    "Take %@ out of the archive": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ aus dem Archiv holen"
+          }
+        }
+      }
+    },
     "Take out of the archive": {
       "localizations": {
         "de": {
@@ -5287,6 +5607,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ziel"
+          }
+        }
+      }
+    },
+    "Task deleted for good": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufgabe endgültig gelöscht"
           }
         }
       }
@@ -5417,6 +5747,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Der Server erfährt, wann eine Erinnerung fällig ist, nie, was darin steht."
+          }
+        }
+      }
+    },
+    "The trash is empty.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Papierkorb ist leer."
           }
         }
       }
@@ -5597,6 +5937,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Oben"
+          }
+        }
+      }
+    },
+    "Trash": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Papierkorb"
           }
         }
       }
@@ -5787,6 +6137,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wöchentlich"
+          }
+        }
+      }
+    },
+    "What you’ve done, set aside or deleted": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Was du erledigt, weggelegt oder gelöscht hast"
           }
         }
       }

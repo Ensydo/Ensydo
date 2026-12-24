@@ -198,3 +198,26 @@ shot routines
 tap routine-name
 wait 1200
 shot routine-details
+app stop
+app start
+wait 6000
+# What's done or put away, at the end of Browse.
+tap nav-browse
+wait 800
+swipe 50%,80% 50%,15%
+swipe 50%,80% 50%,15%
+swipe 50%,80% 50%,15%
+wait 600
+tap "Completed"
+wait 1200
+shot completed
+back
+wait 900
+tap "Archived lists"
+wait 1200
+shot archive
+back
+wait 900
+tap "Trash"
+wait 1200
+shot trash

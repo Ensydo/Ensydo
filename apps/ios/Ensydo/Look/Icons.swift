@@ -53,6 +53,7 @@ enum Icon: String, CaseIterable {
   case pin = "pin"
   case repeats = "refresh-cw"
   case reset = "rotate-ccw"
+  case restore = "undo-2"
   case routines = "repeat"
   case search = "search"
   case section = "rows-3"

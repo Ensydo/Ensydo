@@ -174,6 +174,127 @@ struct SessionTests {
     running.cancel()
   }
 
+  @Test func theCompletedPagesKeySaysOnlyWhatIsSo() {
+    #expect(ScreenKey.completed().json == ["screen": "completed"])
+    #expect(
+      ScreenKey.completed(wontdo: true, folded: ["2026-12-24"], limit: 400).json
+        == ["screen": "completed", "wontdo": true, "folded": ["2026-12-24"], "limit": 400])
+  }
+
+  // @feature:history.completed
+  @Test func whatWasDoneIsOnTheCompletedPage() async throws {
+    let s = try await started()
+    let inbox = try #require(try await screen(s, .browse, as: Browse.self) { $0.inbox != nil }.inbox)
+    for title in ["Done one", "Not doing"] { await s.add(title, from: .other) }
+    let rows = try await screen(s, .list(inbox.id), as: ListScreen.self) {
+      $0.parts.flatMap(\.rows).count == 2
+    }.parts.flatMap(\.rows).map(\.task)
+    let done = try #require(rows.first { $0.title == "Done one" }).id
+    let not = try #require(rows.first { $0.title == "Not doing" }).id
+
+    let page = CompletedList(s.hub)
+    var running = Task { await page.run() }
+    defer { running.cancel() }
+    // As the page does: another look is another run.
+    func turn(_ change: () -> Void) {
+      running.cancel()
+      change()
+      running = Task { await page.run() }
+    }
+    await until { page.shown != nil }
+    #expect(try #require(page.shown).days.isEmpty)
+    #expect(page.shown?.hasWontdo != true)
+
+    s.complete([done])
+    s.wontDo([not])
+    await until { page.shown?.hasWontdo == true && page.shown?.days.isEmpty == false }
+    let day = try #require(page.shown?.days.first)
+    #expect(day.days == 0 && day.count == 1)
+    #expect(day.rows.map(\.id) == [done])
+
+    turn { page.fold(day.day) }
+    await until { page.shown?.days.first?.folded == true }
+    #expect(page.shown?.days.first?.rows.isEmpty == true)
+    #expect(page.shown?.days.first?.count == 1)
+
+    turn { page.show(wontdo: true) }
+    await until { page.shown?.wontdo == true }
+    #expect(page.shown?.days.first?.rows.map(\.id) == [not])
+
+    turn { page.show(wontdo: false) }
+    await until { page.shown?.days.first?.rows.map(\.id) == [done] }
+    s.reopen([done])
+    await until { page.shown?.days.isEmpty == true }
+    #expect(page.shown?.days.isEmpty == true)
+  }
+
+  // @feature:history.archive
+  // @feature:lists.archive
+  @Test func anArchivedListComesBack() async throws {
+    let s = try await started()
+    let id = try #require(await s.createList("Old plans"))
+    s.archiveList(id)
+    let bin = try await screen(s, .archive, as: Bin.self) { !$0.isEmpty }
+    #expect(bin.lists.map(\.name) == ["Old plans"])
+    s.archiveList(id, false)
+    #expect(try await screen(s, .archive, as: Bin.self) { $0.isEmpty }.isEmpty)
+    let browse = try await screen(s, .browse, as: Browse.self) {
+      $0.areas.contains { $0.lists.contains { $0.id == id } }
+    }
+    #expect(browse.areas.contains { $0.lists.contains { $0.id == id } })
+  }
+
+  // @feature:history.trash
+  // @feature:lists.delete
+  @Test func theTrashGivesBackAndDeletesForGood() async throws {
+    let s = try await started()
+    let inbox = try #require(try await screen(s, .browse, as: Browse.self) { $0.inbox != nil }.inbox)
+    let list = try #require(await s.createList("Old plans"))
+    for title in ["Keep", "Lose"] { await s.add(title, from: .other) }
+    let rows = try await screen(s, .list(inbox.id), as: ListScreen.self) {
+      $0.parts.flatMap(\.rows).count == 2
+    }.parts.flatMap(\.rows).map(\.task)
+    let keep = try #require(rows.first { $0.title == "Keep" }).id
+    let lose = try #require(rows.first { $0.title == "Lose" }).id
+    s.trash([keep, lose])
+    s.trashList(list)
+    let bin = try await screen(s, .trash, as: Bin.self) {
+      $0.lists.count == 1 && $0.tasks?.count == 2
+    }
+    #expect(bin.lists.first?.owned == true)
+    #expect(bin.tasks?.allSatisfy { $0.canPurge == true && $0.daysLeft > 1 } == true)
+    #expect(bin.keepDays != nil)
+
+    s.restore(task: keep)
+    s.restore(list: list)
+    let left = try await screen(s, .trash, as: Bin.self) {
+      $0.lists.isEmpty && $0.tasks?.count == 1
+    }
+    #expect(left.lists.isEmpty)
+    #expect(left.tasks?.map(\.id) == [lose])
+
+    // Only out of sight while there's an Undo; it brings it back.
+    s.purge(task: lose)
+    #expect(s.purging == [lose])
+    s.undo(try #require(s.undoable))
+    #expect(s.purging.isEmpty && s.undoable == nil)
+    try await Task.sleep(for: .milliseconds(300))
+    #expect(try await screen(s, .trash, as: Bin.self).tasks?.map(\.id) == [lose])
+
+    // The list's goes when the task's takes its place, the task's when its toast does.
+    s.trashList(list)
+    _ = try await screen(s, .trash, as: Bin.self) { $0.lists.count == 1 }
+    s.purge(list: list)
+    s.purge(task: lose)
+    #expect(s.purging == [list, lose])
+    #expect(s.undoable?.kind == "taskPurged")
+    s.forget(try #require(s.undoable))
+    let gone = try await screen(s, .trash, as: Bin.self) { $0.isEmpty }
+    #expect(gone.isEmpty)
+    await until { s.purging.isEmpty }
+    #expect(s.purging.isEmpty)
+  }
+
   // @feature:tags.filter
   @Test func aPageShowsOnlyTheTagsChosen() async throws {
     let s = try await started()

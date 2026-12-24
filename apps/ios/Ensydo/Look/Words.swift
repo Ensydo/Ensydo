@@ -212,6 +212,8 @@ enum Words {
     case "listDuplicated":
       ([String(localized: "\(done.count) open tasks copied")] + stayed(done.left))
         .joined(separator: "\n")
+    case "taskPurged": String(localized: "Task deleted for good")
+    case "listPurged": String(localized: "List deleted for good")
     case "sectionDeleted": String(localized: "Section deleted")
     // Dragged in a sorted list, it took its neighbour's.
     case "droppedDay":
