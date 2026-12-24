@@ -11,7 +11,7 @@ struct ListPage: View {
     self.place = place
     self.root = root
     self.hub = hub
-    _model = State(initialValue: Listing(place.id, hub))
+    _model = State(initialValue: Listing(place.id, hub, kept: Launch.looks))
   }
 
   private let hub: ScreenHub
@@ -93,6 +93,8 @@ struct ListPage: View {
   }
 
   private func fold(_ one: ListScreen.Line) {
+    // Nothing is done to tasks that aren't shown.
+    guard !picking.on else { return }
     dropped = nil
     model.fold(one.part)
   }
@@ -131,6 +133,12 @@ struct ListPage: View {
       }
       .contentShape(.rect)
       .onTapGesture { fold(one) }
+      .environment(
+        \.headingState,
+        one.folded
+          ? String(localized: "Collapsed") + ", " + String(localized: "\(one.count) tasks")
+          : String(localized: "Expanded")
+      )
       .accessibilityAction(named: one.folded ? "Expand" : "Collapse") { fold(one) }
     } else {
       Color.clear.frame(height: 12)

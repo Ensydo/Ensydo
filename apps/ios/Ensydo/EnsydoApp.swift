@@ -80,6 +80,13 @@ enum Launch {
   /// `-list Home -select "Water the plants"`: with that task selected.
   static let select = UserDefaults.standard.string(forKey: "select")
 
+  /// How the pages are shown (`Listing`): a throwaway profile's starts empty and leaves the user's.
+  @MainActor static let looks: UserDefaults = {
+    guard demo || fresh, let own = UserDefaults(suiteName: "throwaway") else { return .standard }
+    own.removePersistentDomain(forName: "throwaway")
+    return own
+  }()
+
   @MainActor static func session() -> Session {
     if demo || fresh {
       return told { notices in

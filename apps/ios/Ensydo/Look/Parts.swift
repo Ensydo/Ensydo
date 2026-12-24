@@ -98,7 +98,13 @@ private struct Titled: ViewModifier {
 }
 
 /// A heading between rows. It scrolls along, no sticky bar and no line under it.
+extension EnvironmentValues {
+  /// What VoiceOver says of a heading besides its name: whether its part is folded.
+  @Entry var headingState = ""
+}
+
 struct Heading<Mark: View, End: View>: View {
+  @Environment(\.headingState) private var state
   let title: String
   var color: Color = Tone.foreground
   /// Said quietly after the name: a day's date, how many there are.
@@ -117,6 +123,7 @@ struct Heading<Mark: View, End: View>: View {
       }
       .accessibilityElement(children: .combine)
       .accessibilityAddTraits(.isHeader)
+      .accessibilityValue(state)
       Spacer(minLength: 8)
       end
     }
