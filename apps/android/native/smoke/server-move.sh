@@ -180,8 +180,10 @@ while [ "$SECONDS" -lt "$end" ]; do
     keyed=1
     key=$(python3 "$SMOKE/uiattr.py" "$OUT/ui.xml" rk-key text | tr '\n' '-' | sed 's/-$//')
     tap rk-next
-  elif grep -q 'resource-id="signup-submit"' "$OUT/ui.xml"; then
+  elif grep -q 'resource-id="signup-submit"' "$OUT/ui.xml" && [ "$SECONDS" -ge "${asked:-0}" ]; then
+    # Once: while the account is made the button still shows, and it's gone by the next look.
     tap signup-submit
+    asked=$((SECONDS + 60))
   elif [ -n "$keyed" ] && grep -q 'resource-id="new-task"' "$OUT/ui.xml"; then
     there=1
     break
