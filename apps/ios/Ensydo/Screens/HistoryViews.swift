@@ -123,8 +123,11 @@ struct BinView: View {
       case .trash:
         String(localized: "List with \(one.tasks) tasks") + " · " + Self.left(one.daysLeft ?? 0)
       }
+    let opens: (() -> Void)? =
+      which == .archive
+      ? { open(Browse.Place(id: one.id, name: one.name, icon: one.icon, color: one.color)) } : nil
     line(
-      name, about,
+      name, about, opens: opens,
       restore: which == .trash ? "Restore list \(name)" : "Take \(name) out of the archive",
       icon: which == .trash ? .restore : .unarchive
     ) {
@@ -137,16 +140,7 @@ struct BinView: View {
       }
     }
     .contentShape(.rect)
-    .onTapGesture {
-      if which == .archive {
-        open(Browse.Place(id: one.id, name: one.name, icon: one.icon, color: one.color))
-      }
-    }
-    .accessibilityAction {
-      if which == .archive {
-        open(Browse.Place(id: one.id, name: one.name, icon: one.icon, color: one.color))
-      }
-    }
+    .onTapGesture { opens?() }
   }
 
   private func task(_ one: Bin.Item) -> some View {
@@ -174,7 +168,7 @@ struct BinView: View {
   }
 
   private func line(
-    _ name: String, _ about: String?, restore: LocalizedStringKey, icon: Icon,
+    _ name: String, _ about: String?, opens: (() -> Void)? = nil, restore: LocalizedStringKey, icon: Icon,
     @ViewBuilder mark: () -> some View, back: @escaping () -> Void,
     @ViewBuilder purge: () -> some View
   ) -> some View {
@@ -188,6 +182,8 @@ struct BinView: View {
       }
       .frame(maxWidth: .infinity, alignment: .leading)
       .accessibilityElement(children: .combine)
+      .accessibilityAddTraits(opens == nil ? [] : .isButton)
+      .accessibilityAction { opens?() }
       .accessibilityIdentifier("past \(name)")
       HStack(spacing: 0) {
         Button(action: back) {
