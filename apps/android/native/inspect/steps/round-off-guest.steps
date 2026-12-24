@@ -3,6 +3,8 @@ app stop
 app start
 wait 8000
 tap "Accept"
+wait 2500
+tap "Save"
 wait 7000
 guest add "Rename both" --list "Summer at the lake"
 guest add "Title and date" --list "Summer at the lake"
