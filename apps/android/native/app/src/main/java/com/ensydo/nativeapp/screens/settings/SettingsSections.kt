@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -20,8 +21,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.ScreenSource
@@ -39,6 +44,8 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
+import com.ensydo.nativeapp.ui.Ok
+import com.ensydo.nativeapp.ui.PressBox
 import com.ensydo.nativeapp.ui.TitleAndValue
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
@@ -64,6 +71,8 @@ import com.ensydo.nativeapp.ui.lucide.UserRound
 import com.ensydo.nativeapp.ui.lucide.Users
 import com.ensydo.nativeapp.ui.tap
 import com.ensydo.nativeapp.ui.tokens.ControlsTouch
+import com.ensydo.nativeapp.ui.tokens.FontWeights
+import com.ensydo.nativeapp.ui.tokens.Radii
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -159,6 +168,8 @@ fun SettingsHome(
     values: Map<String, String> = emptyMap(),
     /** Developer is shown on this device: its row comes last. */
     developer: Boolean = false,
+    /** Start syncing, on a local profile's card; null without one. */
+    onStartSync: (() -> Unit)? = null,
     onOpen: (String, String?) -> Unit,
 ) {
     val c = LocalColors.current
@@ -190,13 +201,13 @@ fun SettingsHome(
             val items = labels.entries.associate { (name, text) -> text to settingItem(name) }
             results(query, found) { hit -> onOpen(hit.page, if (hit.setting) items[hit.title] else null) }
         } else {
-            sectionList(sections, values, developer) { onOpen(it, null) }
+            sectionList(sections, values, developer, onStartSync) { onOpen(it, null) }
         }
     } }
 }
 
 /** The sections, the profile's card first, then each group's under its name. */
-private fun LazyListScope.sectionList(sections: List<SettingsSection>, values: Map<String, String>, developer: Boolean, onOpen: (String) -> Unit) {
+private fun LazyListScope.sectionList(sections: List<SettingsSection>, values: Map<String, String>, developer: Boolean, onStartSync: (() -> Unit)?, onOpen: (String) -> Unit) {
     val groups = sections.map { it.group }.distinct()
     for (group in groups) {
         item(key = "group-${group ?: "top"}", contentType = "group") {
@@ -205,8 +216,17 @@ private fun LazyListScope.sectionList(sections: List<SettingsSection>, values: M
                 for (s in sections) {
                     if (s.group != group) continue
                     val look = sectionLook(s.id, LocalNoAccount.current) ?: continue
+                    // A local profile's card says where its tasks are, and has the way to sync them.
+                    val local = s.id == "profile" && LocalNoAccount.current
                     // @feature:settings.sections-nav
-                    SectionRow(look.icon, stringResource(look.label), values[s.id], "settings-section-${s.id}") { onOpen(s.id) }
+                    SectionRow(
+                        look.icon,
+                        stringResource(look.label),
+                        values[s.id],
+                        "settings-section-${s.id}",
+                        under = if (local) stringResource(R.string.local_only_here) else null,
+                        action = onStartSync?.takeIf { local }?.let { { StartSyncButton(it) } },
+                    ) { onOpen(s.id) }
                 }
             }
         }
@@ -252,7 +272,17 @@ private fun LazyListScope.results(query: String, found: SettingsHits?, onOpen: (
 
 /** A row that opens a page: its icon, name, what's set in it, and a chevron. */
 @Composable
-internal fun SectionRow(icon: List<String>, label: String, value: String?, tag: String, onClick: () -> Unit) {
+internal fun SectionRow(
+    icon: List<String>,
+    label: String,
+    value: String?,
+    tag: String,
+    /** A quiet line under the label. */
+    under: String? = null,
+    /** A button of its own, before the chevron. */
+    action: (@Composable () -> Unit)? = null,
+    onClick: () -> Unit,
+) {
     val c = LocalColors.current
     Row(
         Modifier
@@ -265,10 +295,38 @@ internal fun SectionRow(icon: List<String>, label: String, value: String?, tag: 
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Ico(icon, c.mutedForeground, 18.dp)
-        TitleAndValue(Modifier.weight(1f), gap = 12.dp, title = { Txt(label, Type.row, c.foreground, maxLines = Int.MAX_VALUE) }) {
+        TitleAndValue(Modifier.weight(1f), gap = 12.dp, title = {
+            Column {
+                Txt(label, Type.row, c.foreground, maxLines = Int.MAX_VALUE)
+                if (under != null) Txt(under, Type.xs, c.mutedForeground, maxLines = Int.MAX_VALUE)
+            }
+        }) {
             if (!value.isNullOrEmpty()) Txt(value, Type.row, c.mutedForeground)
         }
+        action?.invoke()
         Ico(LucidePaths.ChevronRight, c.mutedForeground, 16.dp)
+    }
+}
+
+/** Sync on a local profile's card (the web's xs button there): the same as the account sheet's Start syncing. */
+// @feature:sync.start
+@Composable
+private fun StartSyncButton(onClick: () -> Unit) {
+    val c = LocalColors.current
+    val name = stringResource(R.string.settings_sync)
+    PressBox(
+        onClick = onClick,
+        modifier = Modifier.heightIn(min = ControlsTouch.controlXs).semantics { contentDescription = name }.testTag("settings-start-sync"),
+        shape = RoundedCornerShape(Radii.radiusControl),
+        fill = c.primary,
+        pressed = Ok.mix(Color.Black, c.primary, 0.1f),
+    ) {
+        Txt(
+            stringResource(R.string.settings_sync_short),
+            Type.xs.copy(fontWeight = FontWeights.fontMedium),
+            c.onPrimary,
+            Modifier.padding(horizontal = 10.dp).clearAndSetSemantics {},
+        )
     }
 }
 

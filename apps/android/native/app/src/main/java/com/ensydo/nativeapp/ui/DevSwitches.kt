@@ -69,15 +69,15 @@ object DevSwitches {
     )
 
     /**
-     * The start screen with "Get started on this device only" (onboarding.local-mode): off until a
-     * local profile can be backed up, moved to an account and deleted (VGdZPQAR's review); without
+     * The start screen with "Get started on this device only" (onboarding.local-mode): off until
+     * the way from a local profile into an account has run on the emulator (a1jkqT0O); without
      * it the start screen offers Sync my devices and Log in. A device that already keeps a local
      * profile still opens it.
      */
     val LocalMode = DevSwitch(
         "local-mode",
         "Just this device",
-        "The start screen offers Get started without an account. Not yet safe: no backup, no move to an account, no delete.",
+        "The start screen offers Get started without an account.",
         "VGdZPQAR",
     )
 
