@@ -359,8 +359,8 @@ report "attachments identical after the restore: $same of 3"
 
 # --- 5. The folder gone ------------------------------------------------------------------------
 # On the restored profile: a folder of its own, a backup, then the folder deleted.
-adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
-sleep 2
+# Back out of the card to the list.
+for _ in 1 2 3 4; do has_re nav-browse && break; close_card; done
 adb shell mkdir -p "$FOLDER-2"
 open_backup
 scroll_to "backup-choose-folder"
