@@ -124,7 +124,7 @@ picker_to() {
   done
 }
 
-# The app's settings, General, scrolled down to Backup.
+# The app's settings, Your data (dataPage: Backup comes first).
 open_backup() {
   tap nav-browse
   sleep 1
@@ -132,14 +132,14 @@ open_backup() {
   sleep 1
   tap open-settings
   sleep 1
-  tap settings-section-general
+  tap settings-section-data
   sleep 1
   for _ in $(seq 1 12); do
     has_re "backup-download" && break
     adb shell input swipe 540 1800 540 700 300
     sleep 1
   done
-  has_re "backup-download" || { echo "no Backup in General" >&2; cp "$OUT/ui.xml" "$OUT/ui-missing.xml"; return 1; }
+  has_re "backup-download" || { echo "no Backup in Your data" >&2; cp "$OUT/ui.xml" "$OUT/ui-missing.xml"; return 1; }
 }
 # Back to the list from settings.
 leave_settings() { for _ in 1 2 3 4; do adb shell input keyevent KEYCODE_BACK; sleep 1; done; adb shell am start -W -n "$PKG/.MainActivity" > /dev/null; sleep 2; }
@@ -335,8 +335,8 @@ report "attachments identical after the restore: $same of 3"
 
 # --- 5. The folder gone ------------------------------------------------------------------------
 # On the restored profile: a folder of its own, a backup, then the folder deleted.
-adb shell input keyevent KEYCODE_BACK
-sleep 1
+adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
+sleep 2
 adb shell mkdir -p "$FOLDER-2"
 open_backup
 scroll_to "backup-choose-folder"
