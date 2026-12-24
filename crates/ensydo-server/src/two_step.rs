@@ -160,6 +160,17 @@ fn backup_hash(key: &DataKey, user_id: Uuid, code: &str) -> Result<Vec<u8>, ApiE
     )?)
 }
 
+/// Every form a backup code's row can have: this key's, those of keys used before, and the one
+/// from before the data key.
+fn backup_hashes(key: &DataKey, user_id: Uuid, code: &str) -> Result<Vec<Vec<u8>>, ApiError> {
+    let mut all = key.lookup_all(
+        "backup",
+        &format!("{user_id}\0{}", normalize_backup_code(code)),
+    )?;
+    all.push(key.rekeyed_unkeyed(old_backup_hash(code))?);
+    Ok(all)
+}
+
 /// Backup codes from before the data key (`oldBackupHash`).
 fn old_backup_hash(code: &str) -> Vec<u8> {
     hash_token(&format!(
@@ -168,7 +179,7 @@ fn old_backup_hash(code: &str) -> Vec<u8> {
     ))
 }
 
-fn totp_context(user_id: Uuid) -> String {
+pub(crate) fn totp_context(user_id: Uuid) -> String {
     format!("totp:{user_id}")
 }
 
@@ -413,13 +424,9 @@ pub async fn check_code(
     }
     let used = db
         .query(
-            "delete from totp_backup_codes where user_id = $1 and code_hash in ($2, $3)
+            "delete from totp_backup_codes where user_id = $1 and code_hash = any($2)
              returning user_id",
-            &[
-                &user_id,
-                &backup_hash(key, user_id, code)?,
-                &old_backup_hash(code),
-            ],
+            &[&user_id, &backup_hashes(key, user_id, code)?],
         )
         .await?;
     Ok((!used.is_empty()).then_some(Used::Backup))

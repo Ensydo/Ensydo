@@ -46,7 +46,13 @@ export const ENV_REFERENCE: EnvGroup[] = [
         names: ['ENSYDO_DATA_KEY'],
         required: 'yes',
         description:
-          'The key the server seals people’s email addresses, login IDs and two-step secrets with, so a database dump or backup on its own doesn’t say who your users are. 32 random bytes in base64: make one with `openssl rand -base64 32`. **Keep it in a password manager, and a second copy offline: lose it and nobody can sign in any more**; it is not in your backups. The server refuses to start without it, and with a different key than the one the database was started with.',
+          'The key the server seals people’s email addresses, login IDs and two-step secrets with, so a database dump or backup on its own doesn’t say who your users are. 32 random bytes in base64: make one with `openssl rand -base64 32`. **Keep it in a password manager, and a second copy offline: lose it and nobody can sign in any more**; it is not in your backups. The server refuses to start without it, and with a different key than the one the database was started with. To change it, set `ENSYDO_DATA_KEY_OLD` too.',
+      },
+      {
+        names: ['ENSYDO_DATA_KEY_OLD'],
+        required: 'no',
+        description:
+          'Only while you [change the data key](/docs/self-hosting/data-key/): the key the database has now, with the new one in `ENSYDO_DATA_KEY`. The next start moves everything to the new key before it answers requests. Remove it once the log says it isn’t needed.',
       },
       {
         names: ['ENSYDO_APP_URL'],

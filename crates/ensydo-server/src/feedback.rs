@@ -125,7 +125,7 @@ pub async fn purge(db: &impl GenericClient) -> Result<(), ApiError> {
     Ok(())
 }
 
-fn context(field: &str, id: &Uuid) -> String {
+pub(crate) fn context(field: &str, id: &Uuid) -> String {
     format!("feedback.{field}:{id}")
 }
 

@@ -16,6 +16,7 @@ use ensydo_server::admin_cli::{CliIo, run_cli};
 use ensydo_server::auth::{create_password_user, create_session, new_token};
 use ensydo_server::config::Env;
 use ensydo_server::data_key::DataKey;
+use ensydo_server::data_key_check::{May, check_data_key};
 use ensydo_server::db;
 use uuid::Uuid;
 
@@ -66,7 +67,7 @@ async fn started_db(url: &str) -> Pool {
     let pool = db::connect(url).unwrap();
     let mut client = pool.get().await.unwrap();
     db::migrate(&mut client).await.unwrap();
-    ensydo_server::data_key_check::check_data_key(&**client, &key())
+    check_data_key(&mut client, &key(), None, May::Store)
         .await
         .unwrap();
     pool
@@ -197,7 +198,7 @@ async fn refuses_unknown_commands_and_arguments_with_the_usage() {
         assert_eq!(run.code, 1, "{args:?}");
         assert_eq!(run.stdout, "");
         assert!(run.stderr.starts_with("usage: ensydo-server "), "{args:?}");
-        assert!(run.stderr.ends_with("ensydo-server migrate\n"));
+        assert!(run.stderr.ends_with("ensydo-server check-data-key\n"));
     }
     let run = cli_with("", &["formats"], &[], None).await;
     assert_eq!(

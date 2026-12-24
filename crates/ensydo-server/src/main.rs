@@ -129,7 +129,47 @@ fn read_file(path: &str) -> std::io::Result<String> {
     std::fs::read_to_string(path)
 }
 
-async fn run(env: Env, config: config::Config, version: String) -> Result<(), String> {
+/// The check (a change of the key too), then the trial hashes, once across instances
+/// (prepareDataKey). Leaves the key in `config` as the database knows it.
+async fn prepare_data_key(
+    client: &mut tokio_postgres::Client,
+    config: &mut config::Config,
+) -> Result<(), String> {
+    use ensydo_server::data_key_check::{self as check, Checked, May};
+    let old = config
+        .data_key_old
+        .take()
+        .filter(|old| !old.same_secret(&config.data_key));
+    let prepared = check::prepare_data_key(
+        client,
+        &config.data_key,
+        old.as_ref(),
+        if config.migrate_on_start {
+            May::Change
+        } else {
+            May::Store
+        },
+    )
+    .await
+    .map_err(|e| e.to_string())?;
+    for line in prepared.lines() {
+        tracing::info!("{line}");
+    }
+    // The old key is still set after the change: say whether it can go.
+    if old.is_some() && !matches!(prepared.checked, Checked::Changed(_)) {
+        match ensydo_server::data_key_change::verify(&*client, &prepared.key).await {
+            Ok(report) => tracing::info!(
+                "data key: {}",
+                check::only_this_key(&report, prepared.key.id())
+            ),
+            Err(err) => tracing::error!("{err}. Keep ENSYDO_DATA_KEY_OLD's key"),
+        }
+    }
+    config.data_key = prepared.key;
+    Ok(())
+}
+
+async fn run(env: Env, mut config: config::Config, version: String) -> Result<(), String> {
     for warning in config::config_warnings(&config, &env) {
         tracing::warn!("{warning}");
     }
@@ -156,16 +196,7 @@ async fn run(env: Env, config: config::Config, version: String) -> Result<(), St
                 ));
             }
         }
-        // The check, then the trial hashes, once across instances (prepareDataKey).
-        let prepared = ensydo_server::data_key_check::prepare_data_key(&**client, &config.data_key)
-            .await
-            .map_err(|e| e.to_string())?;
-        if prepared.checked == ensydo_server::data_key_check::Checked::Stored {
-            tracing::info!("data key: check value stored");
-        }
-        if prepared.keyed_trials > 0 {
-            tracing::info!("data key: keyed {} trial_emails", prepared.keyed_trials);
-        }
+        prepare_data_key(&mut client, &mut config).await?;
     }
     let setting = |name: &str| env.get(&format!("ENSYDO_{name}")).cloned();
     let addr = format!("{}:{}", config.host, config.port);
