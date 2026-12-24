@@ -330,6 +330,9 @@ data class UiState(
      * needs one, and a link that does says to delete the profile or move it to an account first.
      */
     val localProfile: Boolean get() = keptLocal || session?.local == true
+
+    /** Whether the Inbox is here: as the core's Browse has it, or as it was at the last start until that's known. */
+    val inboxHere: Boolean get() = if (browse != null) browse.inbox != null else inboxId != null
 }
 
 /**
@@ -853,7 +856,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             // Unlocked, and into an Inbox this device knows (a first sync may not have brought it yet).
             ready = {
                 unlockedNow.first { it != null }
-                _states.first { it.phase == Phase.Ready && it.inboxId != null }
+                _states.first { it.phase == Phase.Ready && it.inboxHere }
             },
             addEnds,
             send = { e -> driver?.send(e) ?: false },
@@ -1239,7 +1242,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         // The quick-add notification's title (QuickAddNotice), for the Inbox: written by [until]
         // or told as not (never kept in memory for an unlock that comes later).
         override fun add(title: String, until: Long): Boolean? = runBlocking(Dispatchers.Main) {
-            addEnds.quickAdd(until, { unlockedNow.first { it != null } }) { addTask(title, inbox = true) }
+            addEnds.quickAdd(until, { unlockedNow.first { it != null }; _states.first { it.inboxHere } }) { addTask(title, inbox = true) }
         }
 
         // Others' news swiped away (ActivityNotices): sent as a reminder's is, once unlocked.
@@ -1547,6 +1550,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
      */
     private fun startSync(userId: String) {
         val at = now()
+        inboxAsked = false
         driver?.let { openEngine(it, userId, at) }
         // Reminder buttons tapped while it opened (they wait for the engine in the core).
         for (e in waitingActions) driver?.send { e }
@@ -1556,6 +1560,24 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         // An unlock retried by the poll is its sync for now; the sync itself follows at once.
         syncDone(true)
         poll().run()
+    }
+
+    /** The open core was asked for the account's Inbox: once, as two at a time would make one each. */
+    private var inboxAsked = false
+
+    /**
+     * An account without an Inbox (a new one) gets it once a sync went through, as on the web:
+     * before that, another device's may still be on its way. Not in a new account a local profile
+     * moves into whole (`join` false), nor while a move's step runs or can't be read for now: the
+     * profile's own may become its Inbox, and the next sync asks again.
+     */
+    private fun accountInbox() {
+        val session = state.session
+        if (inboxAsked || session?.local != false || state.browse?.inbox != null) return
+        if (localMove.busy || localMove.unreadable && !localMove.broken) return
+        if (localMove.pending?.let { it.join == false && it.into == session.userId } == true) return
+        val at = now()
+        inboxAsked = driver?.send { event("lists", "ensureInbox").put("now", at) } == true
     }
 
     /**
@@ -3477,6 +3499,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                             undoing = null
                         }
                         if (note.call == "sync") syncDone(false)
+                        // (the account's Inbox may be what failed: the next sync asks again)
+                        if (note.call == "lists") inboxAsked = false
                         // (an Add section that failed: nothing to rename)
                         if (note.call == "lists") screens.sectionAdded(null)
                     }
@@ -3484,6 +3508,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                         syncDone(true)
                         // An Add of a profile's tasks that failed for now tries once more.
                         localMove.synced()
+                        accountInbox()
                         uploadReminders()
                         wakeOnce()
                         backupOnce()
@@ -4680,6 +4705,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         // A profile leaving its store takes no new task (told as not written: [LocalMove.Host.moving]).
         if (title.isBlank() && draft?.filled != true || unlockedAs == null || state.localMoveBusy) return false
         val d = driver ?: return false
+        if (!canAdd(inbox)) return false
         val from = addedFrom(section, spot, beside, pinned, inbox)
         val at = now()
         val sent = d.send {
@@ -4694,6 +4720,19 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             addEnds.sent()
         }
         return sent
+    }
+
+    /**
+     * Whether a task added now has a list to go to; if not, it says so. Before an account's first
+     * sync there may be no Inbox yet: the core would drop the task (a1jkqT0O), so nothing is sent
+     * and its card stays open with what's written.
+     */
+    fun canAdd(inbox: Boolean = false): Boolean {
+        val route = nav.current
+        // (Until the Inbox is known, the user's own id stands in for it as the open list.)
+        val here = if (!inbox && route is Route.List) route.id != state.session?.userId else state.inboxHere
+        if (!here) _undo.value = UndoToast(undo = 0, kind = "noInboxYet", count = 0, call = "add", note = true)
+        return here
     }
 
     // @feature:tasks.add-card-picks

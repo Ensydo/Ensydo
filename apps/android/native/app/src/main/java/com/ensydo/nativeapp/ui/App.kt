@@ -857,6 +857,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                         vm.quickMarks(text, kept, picks?.note ?: req.note, picks?.dated == true)
                     },
                     marksBy = picks?.let { it.note to it.dated },
+                    mayAdd = { vm.canAdd(req.inbox) },
                     onSaveNew = { title, kept, draft ->
                         if (picks == null) {
                             vm.addTask(title, req.section, req.at, kept, draft, req.note, req.beside, req.pinned, req.inbox)

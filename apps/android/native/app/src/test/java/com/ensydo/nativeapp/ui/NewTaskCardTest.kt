@@ -31,6 +31,7 @@ class NewTaskCardTest : NotesComposeTest() {
     private val added = mutableListOf<Pair<String, NewTaskDraft>>()
     private val again = mutableListOf<String>()
     private var closed = false
+    private var inbox = true
 
     private fun show(chains: Boolean = false, note: Boolean = false, files: Int = 0, checklist: ((String) -> String?)? = null) = rule.setContent {
         EnsydoTheme {
@@ -40,6 +41,7 @@ class NewTaskCardTest : NotesComposeTest() {
                 inInbox = true,
                 rowRect = { null },
                 onSave = {},
+                mayAdd = { inbox },
                 onSaveNew = { title, _, draft -> added.add(title to draft) },
                 onAddAgain = if (chains) ({ title, _, _, _ -> again += title }) else null,
                 onRename = { _, _ -> },
@@ -73,6 +75,28 @@ class NewTaskCardTest : NotesComposeTest() {
             listOf("Shop" to NewTaskDraft("md1", true, listOf(DraftLine("d1", "Bread"), DraftLine("d0", "Oat milk", true)), unnamed = "Unnamed task")),
             added,
         )
+    }
+
+    // No list for it yet (an account before its first sync, a1jkqT0O): it stays, with what's written, until there is one.
+    // @feature:tasks.add
+    // @feature:tasks.add-again
+    @Test
+    fun withNoInboxYetTheCardStaysWithItsText() {
+        inbox = false
+        show(chains = true)
+        await { count("notes-row-0") > 0 }
+        rule.onNodeWithTag("new-task-input").performTextInput("Shop")
+        rule.onNodeWithTag("new-task-save").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("new-task-input").performKeyInput { keyDown(Key.ShiftLeft); pressKey(Key.Enter); keyUp(Key.ShiftLeft) }
+        rule.waitForIdle()
+        assertFalse(closed)
+        assertEquals(emptyList<Any>(), added + again)
+        rule.onNodeWithText("Shop").assertExists()
+        inbox = true
+        rule.onNodeWithTag("new-task-save").performClick()
+        await { closed }
+        assertEquals(listOf("Shop"), added.map { it.first })
     }
 
     private fun toggle() {

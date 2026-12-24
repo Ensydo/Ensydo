@@ -10,4 +10,6 @@
     <string name="first_sync_still">Deine Aufgaben werden noch geladen</string>
     <string name="first_sync_offline">Der Server ist nicht erreichbar. Deine Aufgaben erscheinen hier, sobald dieses Gerät wieder online ist.</string>
     <string name="first_sync_error">Die erste Synchronisierung wurde unterbrochen. Deine Aufgaben erscheinen hier, sobald sie durchkommt.</string>
+    <!-- Android only: a task added before the Inbox is here. -->
+    <string name="add_no_inbox_yet">Dein Eingang ist noch nicht bereit. Versuch es gleich noch mal.</string>
 </resources>

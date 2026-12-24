@@ -10,4 +10,6 @@
     <string name="first_sync_still">Still getting your tasks</string>
     <string name="first_sync_offline">Can\'t reach the server. Your tasks show up here once this device is back online.</string>
     <string name="first_sync_error">The first sync stopped. Your tasks show up here once it gets through.</string>
+    <!-- Android only: a task added before the Inbox is here. -->
+    <string name="add_no_inbox_yet">Your Inbox isn’t ready yet. Try again in a moment.</string>
 </resources>
