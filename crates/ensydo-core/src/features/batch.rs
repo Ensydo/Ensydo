@@ -3359,7 +3359,8 @@ async fn dropped_on(
     Ok(Some((back, Toast::DroppedDay { day })))
 }
 
-/// Writes `updates` in one go (when there are any) and notes their ids in `wrote`.
+/// Writes `updates` in one go (when there are any) and notes in `wrote` the ids of all it wrote:
+/// also of the subtasks a task takes along into another section, which the screens read again too.
 async fn write(
     engine: &Engine,
     updates: Vec<(String, Obj)>,
@@ -3368,8 +3369,11 @@ async fn write(
     if updates.is_empty() {
         return Ok(());
     }
+    let updates = with_subtasks_along(engine, updates)
+        .await
+        .map_err(|e| e.to_string())?;
     let ids: Vec<String> = updates.iter().map(|(id, _)| id.clone()).collect();
-    update_items(engine, updates, true)
+    update_items(engine, updates, false)
         .await
         .map_err(|e| e.to_string())?;
     wrote.extend(ids);
