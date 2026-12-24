@@ -39,6 +39,7 @@ class BackupComposeTest : NotesComposeTest() {
         onBackupNow = { sent += "now" },
         onStopFolder = { sent += "stop" },
         key = keyActions,
+        onFolderAsked = { sent += "folderAsked" },
     )
     private val restoreActions = RestoreActions(onPick = { sent += "pick" }, onRun = { sent += "run:$it" }, onClose = { sent += "close" }, onDrafts = { sent += "drafts" })
 
@@ -174,9 +175,13 @@ class BackupComposeTest : NotesComposeTest() {
 
     // @feature:backup.auto-folder
     @Test
-    fun aLocalProfileWithoutItsKeyHasNoFolderYet() {
-        rule.setContent { EnsydoTheme { BackupSection(BackupUi(folderRead = true, recoveryKnown = false), NewRecoveryKeyState(), local = true, actions) } }
+    fun aLocalProfileWithoutItsKeyCanPickAFolderOnceThatIsKnown() {
+        var backup by mutableStateOf(BackupUi(folderRead = true, recoveryKnown = null))
+        rule.setContent { EnsydoTheme { BackupSection(backup, NewRecoveryKeyState(), local = true, actions) } }
         assertEquals(0, count("backup-folder"))
+        backup = backup.copy(recoveryKnown = false)
+        rule.waitForIdle()
+        rule.onNodeWithTag("backup-choose-folder").assertExists()
     }
 
     // @feature:backup.download
@@ -240,5 +245,30 @@ class BackupComposeTest : NotesComposeTest() {
         rule.onNodeWithText("Kept in Drafts: 1 you had deleted for good.").assertIsDisplayed()
         tap("restore-show-drafts")
         assertEquals(listOf("drafts"), sent)
+    }
+
+    // @feature:backup.auto-folder
+    // @feature:backup.local-setup
+    @Test
+    fun turnOnBackupsOpensTheFolderPickerOnce() {
+        var backup by mutableStateOf(BackupUi(recoveryKnown = false, folderRead = true, askFolder = true))
+        rule.setContent { EnsydoTheme { BackupSection(backup, NewRecoveryKeyState(), local = true, actions) } }
+        rule.waitForIdle()
+        assertEquals(1, sent.count { it == "folderAsked" })
+        backup = backup.copy(askFolder = false)
+        rule.waitForIdle()
+        assertEquals(1, sent.count { it == "folderAsked" })
+        // Backed out of the picker: the folder can still be chosen here, before there's a key.
+        rule.onNodeWithTag("backup-choose-folder").assertExists()
+    }
+
+    // @feature:backup.local-setup
+    @Test
+    fun aFolderKeptWithoutItsKeyDoesntLookLikeBackupsAreOn() {
+        val cut = BackupUi(folderRead = true, folder = BackupFolder.Folder("content://tree/backups", "Backups"), recoveryKnown = false)
+        rule.setContent { EnsydoTheme { BackupSection(cut, NewRecoveryKeyState(), local = true, actions) } }
+        rule.onNodeWithText("Folder: Backups").assertDoesNotExist()
+        assertEquals(0, count("backup-now") + count("backup-stop"))
+        rule.onNodeWithTag("backup-choose-folder").assertExists()
     }
 }

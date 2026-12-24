@@ -44,7 +44,7 @@ class ScreenHubTest {
         var tags = 0
         hub.watch(StartDevice(local = false, ready = true, notificationsOn = true).key()) { start++ }
         hub.watch(TagSheetModel.key(listOf("a"), "", null, many = false)) { tags++ }
-        val full = """"desktop":false,"extension":false,"mobile":null,"notifications":true,"sync":false,"offers":["showcase","reminders","date","import"],""" +
+        val full = """"desktop":false,"extension":false,"mobile":null,"notifications":true,"sync":false,"offers":["showcase","reminders","date","devices","backup","import"],""" +
             """"ready":true,"blocked":false,"homeScreen":false,"backups":false,"laterAt":null,"netShown":false,"since":null,"firstSession":false"""
         hub.changed(JSONArray("""[{"screen":"start","local":false,"native":true,"notificationsOn":true,$full}]"""))
         assertEquals(1, start)

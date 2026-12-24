@@ -1084,7 +1084,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
         override suspend fun openLocal(userId: String, first: JSONObject): Boolean {
             val session = Session("", "", userId, "", local = true)
-            if (withContext(Dispatchers.IO) { runCatching { keys.save(session) } }.isFailure) {
+            // Its backups went when it was left, so what Get started kept of them starts anew too.
+            if (withContext(Dispatchers.IO) { runCatching { keys.save(session).also { GetStartedViewModel.localStarted(getApplication()) } } }.isFailure) {
                 failed("device")
                 return false
             }
@@ -1506,7 +1507,13 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 }
                 state = state.copy(keptMove = null)
             }
-            val read = withContext(Dispatchers.IO) { runCatching { if (asItIs) keys.session()?.takeIf { it.local } else keys.localProfile() } }
+            val read = withContext(Dispatchers.IO) {
+                runCatching {
+                    if (asItIs) return@runCatching keys.session()?.takeIf { it.local }
+                    val fresh = keys.session() == null
+                    keys.localProfile().also { if (fresh) GetStartedViewModel.localStarted(getApplication()) }
+                }
+            }
             val session = read.getOrNull() ?: run {
                 Log.w(TAG, "the local profile couldn't be read or kept: ${read.exceptionOrNull()?.let { it::class.simpleName }}")
                 state = state.copy(signingIn = false, signInError = "device", startWay = null)
@@ -1529,6 +1536,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         waitingActions.clear()
         // A profile coming back makes it once its own records are in (LocalMove.Host.ownAdded).
         if (inbox) driver?.send { event("lists", "ensureInbox").put("now", at) }
+        // Get started's backup step asks whether they're on.
+        backupShown()
     }
 
     /**
@@ -2715,6 +2724,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     fun recoveryKeyClosed() {
         if (state.accountSettings.recovery.busy) return
         account { it.copy(recovery = NewRecoveryKeyState()) }
+        // Backed out at the key: backups aren't on, so the folder just picked goes again.
+        if (state.backup.keyFor == KeyFor.Folder) forgetFolder()
         if (state.backup.keyFor != null) state = state.copy(backup = state.backup.copy(keyFor = null))
     }
 
@@ -2734,8 +2745,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
     /**
      * A local profile's new recovery key (`localRecoveryKey`), shown in the new key's form: before
-     * its first download ([KeyFor.Download], which then asks where to save it), or replacing the one
-     * its backups open with ([KeyFor.Replace]).
+     * its first download ([KeyFor.Download], which then asks where to save it) or its first backup
+     * into the folder ([KeyFor.Folder], which then makes it), or replacing the one its backups open
+     * with ([KeyFor.Replace]).
      */
     // @feature:backup.local-setup
     fun localRecoveryKey(forWhat: KeyFor) {
@@ -2751,7 +2763,39 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         if (state.session?.local != true) return
         val b = state.backup
         state = state.copy(backup = b.copy(recoveryKnown = true, keyFor = null, askFile = b.keyFor == KeyFor.Download))
+        // @feature:backup.auto-folder
+        // A folder was picked before its key: the daily backups start now.
+        if (b.folder == null) return
+        val app = getApplication<Application>()
+        viewModelScope.launch(Dispatchers.IO) { BackupWork.schedule(app) }
+        if (b.keyFor == KeyFor.Folder) writeBackup(null)
     }
+
+    /**
+     * Get started's Turn on backups (the web's `turnOnHere`): Settings › Your data, straight on to
+     * what's missing: the folder ([backupFolderChosen] asks for the key then), or only the key.
+     */
+    // @feature:backup.local-setup
+    // @feature:onboarding.get-started
+    fun turnOnBackups() {
+        if (state.session?.local != true || state.backup.running) return
+        nav.go(Route.Settings)
+        nav.go(Route.SettingsPage("data"))
+        if (state.backup.folder != null && state.backup.lost == null && state.backup.recoveryKnown == false) localRecoveryKey(KeyFor.Folder)
+        else state = state.copy(backup = state.backup.copy(askFolder = true))
+    }
+
+    /** The folder picker opened for [turnOnBackups]. */
+    fun backupFolderAsked() {
+        if (state.backup.askFolder) state = state.copy(backup = state.backup.copy(askFolder = false))
+    }
+
+    /** Whether a local profile's backups are on: a folder picked and its recovery key known; null until both were read. */
+    // @feature:onboarding.get-started
+    val backupsOn: StateFlow<Boolean?> = states.map { s ->
+        val b = s.backup
+        if (s.session?.local != true || !b.folderRead || b.recoveryKnown == null) null else b.folder != null && b.lost == null && b.recoveryKnown
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /** Include attachments switched: kept on this device for its next backups (the web's `setBackupFiles`). */
     // @feature:backup.include-attachments
@@ -2890,6 +2934,12 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 return@launch
             }
             state = state.copy(backup = state.backup.copy(folder = folder, lost = null, last = if (folder.uri == before?.uri) state.backup.last else null))
+            // A local profile's backups open with its recovery key: noted first, and only then they start.
+            if (state.session?.local == true && !localKeyKnown()) {
+                // Not known because the core didn't say: no new key over one there may be.
+                if (state.backup.recoveryKnown == false) localRecoveryKey(KeyFor.Folder) else state = state.copy(backup = state.backup.copy(failed = true))
+                return@launch
+            }
             withContext(Dispatchers.IO) { BackupWork.schedule(app) }
             if (folder.uri != before?.uri) writeBackup(null)
         }
@@ -2905,6 +2955,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     // @feature:backup.auto-folder
     fun backupFolderStop() {
         if (state.backup.running) return
+        forgetFolder()
+    }
+
+    private fun forgetFolder() {
         val app = getApplication<Application>()
         state = state.copy(backup = state.backup.copy(folder = null, last = null, lost = null))
         viewModelScope.launch(Dispatchers.IO) {
@@ -3083,7 +3137,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             return
         }
         viewModelScope.launch {
-            val saved = withContext(Dispatchers.IO) { runCatching { keys.save(session) } }
+            val saved = withContext(Dispatchers.IO) { runCatching { keys.save(session).also { GetStartedViewModel.localStarted(getApplication()) } } }
             val d = driver
             if (saved.isFailure || d == null) {
                 Log.w(TAG, "the restored profile couldn't be kept: ${saved.exceptionOrNull()?.let { it::class.simpleName }}")
@@ -3102,6 +3156,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             val key = restoreKey.orEmpty()
             restoreKey = null
             d.send { restoreEvent(at, key) }
+            // Get started's backup step asks whether they're on.
+            backupShown()
         }
     }
 
@@ -3211,6 +3267,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         onBackupNow = ::backupNow,
         onStopFolder = ::backupFolderStop,
         key = RecoveryKeyActionsVm(onNew = {}, onSave = ::saveRecoveryKey, onClose = ::recoveryKeyClosed),
+        onFolderAsked = ::backupFolderAsked,
     )
 
     /** The restore sheet, wired to this view model. */

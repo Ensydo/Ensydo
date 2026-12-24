@@ -2,6 +2,8 @@ package com.ensydo.nativeapp.screens.onboarding
 
 import android.app.Application
 import android.content.Context
+import android.os.Process
+import android.os.SystemClock
 import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -18,6 +20,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,6 +67,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import org.json.JSONArray
@@ -72,7 +76,7 @@ import org.json.JSONObject
 
 /** What Get started's taps do besides the core's writes: the app's toasts and opening a task. */
 class StartHost(
-    /** A toast: `startHidden` (with Undo, which shows it again) or `startDone` (all set up). */
+    /** A toast: `startHidden` (with Undo, which shows it again), `startDone` (all set up) or `startLater` (the backups' Later). */
     val toast: (String) -> Unit,
     /** Opens a task's card (the date step's Pick a date). */
     val openTask: (String) -> Unit,
@@ -80,7 +84,15 @@ class StartHost(
     val takeTour: () -> Unit = {},
     /** Opens Settings › Import (the import step's Import; its run ticks the step off: AppViewModel). */
     val openImport: () -> Unit = {},
+    /** Opens Settings › Your data and goes on with turning backups on (the backup step's Turn on backups). */
+    val turnOnBackups: () -> Unit = {},
+    /** Starts syncing: this device's profile moves into an account (the Other devices step). */
+    val startSyncing: () -> Unit = {},
 )
+
+/** What this phone keeps for a local profile's backup and Other devices steps (the web's `BackupCue` and `DevicesCue`). */
+private data class LocalCue(val local: Boolean, val laterAt: Long? = null, val netShown: Boolean = false, val since: Long? = null)
+
 
 /**
  * Get started (`onboarding.get-started`; the web's `get-started.svelte.ts` and its host): the
@@ -96,6 +108,8 @@ class GetStartedViewModel(
     synced: StateFlow<Boolean>,
     private val host: StartHost,
     signOuts: StateFlow<Int> = MutableStateFlow(0),
+    /** Whether a local profile's backups are on; null until that was read (nothing shows before). */
+    backupsOn: StateFlow<Boolean?> = MutableStateFlow(false),
 ) : AndroidViewModel(app) {
     private val _model = MutableStateFlow<StartModel?>(null)
     val model: StateFlow<StartModel?> = _model.asStateFlow()
@@ -108,6 +122,7 @@ class GetStartedViewModel(
 
     private val notificationsOn = MutableStateFlow(false)
     private val syncedBefore = MutableStateFlow(false)
+    private val cue = MutableStateFlow<LocalCue?>(null)
     private val shown = AtomicReference<AutoCloseable?>(null)
     private var recorded: List<String> = emptyList()
 
@@ -129,10 +144,27 @@ class GetStartedViewModel(
         viewModelScope.launch(Dispatchers.IO) {
             signOuts.drop(1).collect { forgetSynced(ctx); syncedBefore.value = false }
         }
+        // Read again with each profile: a new one began just before (localStarted).
+        viewModelScope.launch(Dispatchers.IO) { local.collect { cue.value = if (it) readCue(ctx) else LocalCue(local = false) } }
         viewModelScope.launch(Dispatchers.Default) {
-            combine(local, syncedBefore, notificationsOn) { l, s, n -> StartDevice(local = l, ready = l || s, notificationsOn = n) }
+            combine(cue.filterNotNull(), syncedBefore, notificationsOn, backupsOn) { c, s, n, b ->
+                if (!c.local) return@combine StartDevice(local = false, ready = s, notificationsOn = n)
+                // Not before it's known whether backups are on: their card would show and go again.
+                if (b == null) return@combine null
+                StartDevice(
+                    local = true,
+                    ready = true,
+                    notificationsOn = n,
+                    backups = b,
+                    laterAt = c.laterAt,
+                    netShown = c.netShown,
+                    since = c.since,
+                    firstSession = c.since != null && c.since >= processStart,
+                )
+            }
+                .filterNotNull()
                 .distinctUntilChanged()
-                .collectLatest { follow(it, local.value) }
+                .collectLatest { follow(it, it.local) }
         }
     }
 
@@ -181,6 +213,22 @@ class GetStartedViewModel(
         screens.send { JSONObject().put("feature", "settings").put("event", "startSkip").put("now", at).put("id", id) }
     }
 
+    /** Later on the backup card: it's back once a few more tasks were made (kept on this device). */
+    fun later() {
+        val tasks = _model.value?.tasks ?: return
+        prefs(getApplication()).edit().putLong(LATER_AT, tasks).putBoolean(NET_SHOWN, true).apply()
+        cue.value = cue.value?.copy(laterAt = tasks, netShown = true)
+        host.toast("startLater")
+    }
+
+    /** The backups' safety net is on screen: once is enough, so from the next start on it isn't due (this one keeps showing it). */
+    fun sawNet() {
+        prefs(getApplication()).edit().putBoolean(NET_SHOWN, true).apply()
+    }
+
+    /** Just this device: the Other devices step answered. */
+    fun onlyHere() = done(listOf("devices"))
+
     /** Hide Get started (Undo in its toast; the account menu brings it back). */
     fun hide() {
         expanded.value = false
@@ -205,6 +253,10 @@ class GetStartedViewModel(
 
     fun openImport() = host.openImport()
 
+    fun turnOnBackups() = host.turnOnBackups()
+
+    fun startSyncing() = host.startSyncing()
+
     fun pickDate() {
         _model.value?.dateTask?.let(host.openTask)
     }
@@ -218,14 +270,31 @@ class GetStartedViewModel(
         private const val PREFS = "ensydo-start"
         private const val SYNCED = "synced"
 
-        /** At log-out: this device no longer has an account's data. */
-        fun forgetSynced(c: Context) = prefs(c).edit().remove(SYNCED).apply()
+        private const val LATER_AT = "backup-later"
+        private const val NET_SHOWN = "backup-net"
+        private const val SINCE = "local-since"
+
+        /** When this process started, on the wall clock. */
+        private val processStart = System.currentTimeMillis() - (SystemClock.elapsedRealtime() - Process.getStartElapsedRealtime())
+
+        /** At log-out: this device no longer has an account's data, nor a local profile's. */
+        fun forgetSynced(c: Context) = prefs(c).edit().remove(SYNCED).remove(LATER_AT).remove(NET_SHOWN).remove(SINCE).apply()
+
+        /** A new local profile began on this phone (the web's `localStarted`): its reminders count from here. */
+        fun localStarted(c: Context, now: Long = System.currentTimeMillis()) =
+            prefs(c).edit().putLong(SINCE, now).remove(LATER_AT).remove(NET_SHOWN).apply()
+
+        private fun readCue(c: Context): LocalCue {
+            val p = prefs(c)
+            fun long(k: String) = if (p.contains(k)) p.getLong(k, 0) else null
+            return LocalCue(local = true, laterAt = long(LATER_AT), netShown = p.getBoolean(NET_SHOWN, false), since = long(SINCE))
+        }
 
         private fun prefs(c: Context) = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     }
 }
 
-/** What a step says and offers (the web's GetStartedSteps `step`). */
+/** What a step says and offers (the web's GetStartedSteps `step`). [skip]: it can be skipped, or answered the other way. */
 @Immutable
 private data class StepWords(val title: String, val desc: String, val go: String?, val skip: Boolean)
 
@@ -236,6 +305,9 @@ private fun words(id: String): StepWords = when (id) {
     "reminders" -> StepWords(stringResource(R.string.start_step_reminders), stringResource(R.string.start_step_reminders_desc), stringResource(R.string.start_step_reminders_go), true)
     "date" -> StepWords(stringResource(R.string.start_step_date), stringResource(R.string.start_step_date_desc), stringResource(R.string.start_step_date_go), true)
     "import" -> StepWords(stringResource(R.string.start_step_import), stringResource(R.string.start_step_import_desc), stringResource(R.string.start_step_import_go), true)
+    "devices" -> StepWords(stringResource(R.string.start_step_devices), stringResource(R.string.start_step_devices_desc), stringResource(R.string.start_step_devices_go), true)
+    // @feature:backup.local-setup
+    "backup" -> StepWords(stringResource(R.string.start_step_backup), stringResource(R.string.start_step_backup_desc), stringResource(R.string.start_step_backup_go), true)
     else -> StepWords(stringResource(R.string.start_step_task), "", null, false)
 }
 
@@ -247,6 +319,10 @@ class StepActions(
     val fold: () -> Unit = {},
     val toggle: () -> Unit = {},
     val hide: () -> Unit = {},
+    /** The backup card's Later. */
+    val later: () -> Unit = {},
+    /** The Other devices step's Just this device. */
+    val onlyHere: () -> Unit = {},
 )
 
 /**
@@ -268,6 +344,8 @@ fun GetStartedSlot(vm: GetStartedViewModel?) {
     }
     val m = model ?: return
     if (!m.shown) return
+    val net = m.netDue && !folded && !expanded
+    LaunchedEffect(net) { if (net) vm.sawNet() }
     val turnOn = rememberTurnOnNotifications { vm.check() }
     GetStartedView(
         m,
@@ -280,12 +358,16 @@ fun GetStartedSlot(vm: GetStartedViewModel?) {
                     "reminders" -> turnOn()
                     "date" -> vm.pickDate()
                     "import" -> vm.openImport()
+                    "devices" -> vm.startSyncing()
+                    "backup" -> vm.turnOnBackups()
                 }
             },
             skip = vm::skip,
             fold = { vm.folded.value = true },
             toggle = { vm.expanded.value = !vm.expanded.value },
             hide = vm::hide,
+            later = vm::later,
+            onlyHere = vm::onlyHere,
         ),
     )
 }
@@ -377,10 +459,17 @@ private fun StepItem(s: StartStep, actions: StepActions) {
 
 @Composable
 private fun StepButtons(id: String, w: StepWords, primary: Boolean, actions: StepActions, open: Boolean = true) {
-    if (w.go == null && !(w.skip && open)) return
+    // In the list backups just wait with their button: Later is the card's.
+    val second = w.skip && open && (id != "backup" || primary)
+    if (w.go == null && !second) return
     FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (w.go != null) StartButton(w.go, "start-go", if (primary) StartButtonKind.Primary else StartButtonKind.Quiet) { actions.go(id) }
-        if (w.skip && open) StartButton(stringResource(R.string.start_skip), "start-skip", StartButtonKind.Ghost) { actions.skip(id) }
+        if (!second) return@FlowRow
+        when {
+            id == "devices" -> StartButton(stringResource(R.string.start_step_devices_only), "start-only-here", StartButtonKind.Ghost, actions.onlyHere)
+            id == "backup" -> StartButton(stringResource(R.string.start_step_backup_later), "start-later", StartButtonKind.Ghost, actions.later)
+            else -> StartButton(stringResource(R.string.start_skip), "start-skip", StartButtonKind.Ghost) { actions.skip(id) }
+        }
     }
 }
 

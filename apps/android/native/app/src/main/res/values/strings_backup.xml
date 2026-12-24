@@ -5,6 +5,7 @@
     <string name="backup_desc">An encrypted copy of all your data, attachments included. Only your recovery key opens it. Keep it somewhere safe: it brings your data to a new phone or account, even without a server.</string>
     <string name="local_backup_needs_key">An encrypted copy of your tasks, attachments included, as a file. It opens with a recovery key, which you note down once, before the first download.</string>
     <string name="local_backup_key_desc">This is your recovery key. Keep it somewhere safe, away from this device: without it, a backup can\'t be opened, and nobody can reset it.</string>
+    <string name="local_backup_android_key_desc">Last step: this is your recovery key. Keep it somewhere safe, away from this phone: without it, the backups can\'t be opened, and nobody can reset it.</string>
     <string name="local_backup_key_saved">I\'ve saved it</string>
     <string name="backup_row">Encrypted backup file</string>
     <string name="backup_download">Download encrypted backup</string>

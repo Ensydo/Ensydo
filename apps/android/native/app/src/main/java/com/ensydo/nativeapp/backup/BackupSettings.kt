@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.backup
 
 import android.net.Uri
+import android.provider.DocumentsContract
 import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -52,8 +53,8 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
-/** Why a local profile's new recovery key is shown: before its first download, or replacing the one its backups open with. */
-enum class KeyFor { Download, Replace }
+/** Why a local profile's new recovery key is shown: before its first download, before the first backup into its folder, or replacing the one its backups open with. */
+enum class KeyFor { Download, Folder, Replace }
 
 /** Settings › Your data's backup, as the core and the download left it. */
 @Immutable
@@ -64,6 +65,8 @@ data class BackupUi(
     val keyFor: KeyFor? = null,
     /** The key was saved for a download: the save picker opens. */
     val askFile: Boolean = false,
+    /** Turn on backups was tapped (Get started): the folder picker opens. */
+    val askFolder: Boolean = false,
     /** A backup is being made. */
     val running: Boolean = false,
     /** The last one failed. */
@@ -124,6 +127,8 @@ class BackupActions(
     val onStopFolder: () -> Unit,
     /** The new key's form: saving it typed again, closing it. */
     val key: RecoveryKeyActionsVm,
+    /** The folder picker opened for Turn on backups. */
+    val onFolderAsked: () -> Unit = {},
 )
 
 /** What the restore sheet sends: a file picked, Restore with the key, closed. */
@@ -167,6 +172,14 @@ fun BackupSection(backup: BackupUi, recovery: NewRecoveryKeyState, local: Boolea
             save.launch(backupName())
         }
     }
+    // @feature:backup.auto-folder
+    val pickFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> if (uri != null) actions.onFolder(uri) }
+    LaunchedEffect(backup.askFolder) {
+        if (backup.askFolder) {
+            actions.onFolderAsked()
+            pickFolder.launch(DOCUMENTS)
+        }
+    }
     val needsKey = local && backup.recoveryKnown != true
     Column(Modifier.testTag("settings-backup"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Group(
@@ -191,7 +204,9 @@ fun BackupSection(backup: BackupUi, recovery: NewRecoveryKeyState, local: Boolea
                 onToggle = actions.onWithFiles,
             )
             // @feature:backup.auto-folder
-            if (!needsKey && backup.folderRead) FolderRow(backup, actions)
+            // A local profile without a key notes it once the folder is picked. Until then backups
+            // are off, also with a folder kept from an app closed at the key.
+            if (backup.folderRead && !(local && backup.recoveryKnown == null)) FolderRow(if (needsKey) backup.copy(folder = null, last = null, lost = null) else backup, actions) { pickFolder.launch(backup.folder?.let { Uri.parse(it.uri) } ?: DOCUMENTS) }
         }
         backup.done?.let { Line(stringResource(R.string.backup_done, Formatter.formatShortFileSize(context, it)), c.mutedForeground, "backup-done") }
         if (backup.done != null && backup.skipped > 0) Line(stringResource(R.string.backup_skipped, backup.skipped), c.destructive, "backup-skipped")
@@ -220,25 +235,32 @@ fun BackupSection(backup: BackupUi, recovery: NewRecoveryKeyState, local: Boolea
         dismissible = false,
         onDismiss = actions.key.onClose,
     ) {
-        val first = backup.keyFor == KeyFor.Download
         NewRecoveryKeyBody(
             recovery,
             stringResource(R.string.local_only_here),
             actions.key,
             onCancel = actions.key.onClose,
-            desc = stringResource(if (first) R.string.local_backup_key_desc else R.string.local_recovery_new_desc),
-            save = stringResource(if (first) R.string.local_backup_key_saved else R.string.keys_recovery_save),
+            desc = stringResource(
+                when (backup.keyFor) {
+                    KeyFor.Download -> R.string.local_backup_key_desc
+                    KeyFor.Folder -> R.string.local_backup_android_key_desc
+                    else -> R.string.local_recovery_new_desc
+                },
+            ),
+            save = stringResource(if (backup.keyFor == KeyFor.Replace) R.string.keys_recovery_save else R.string.local_backup_key_saved),
         )
     }
 }
 
+/** Where the folder picker starts when none is picked yet: Documents, on the phone. */
+private val DOCUMENTS: Uri = DocumentsContract.buildDocumentUri("com.android.externalstorage.documents", "primary:Documents")
+
 /** The daily backups' folder (the web's `backup-folder` row): which one, the last backup, Choose or Change folder, Back up now, Stop backing up. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun FolderRow(backup: BackupUi, actions: BackupActions) {
+private fun FolderRow(backup: BackupUi, actions: BackupActions, pick: () -> Unit) {
     val c = LocalColors.current
     val context = LocalContext.current
-    val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri -> if (uri != null) actions.onFolder(uri) }
     val folder = backup.folder
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp).testTag("backup-folder"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         if (backup.lost != null) {
@@ -262,7 +284,8 @@ private fun FolderRow(backup: BackupUi, actions: BackupActions) {
                 stringResource(if (folder != null) R.string.backup_change_folder else R.string.backup_choose_folder),
                 "backup-choose-folder",
                 enabled = !backup.running,
-            ) { pick.launch(folder?.let { Uri.parse(it.uri) }) }
+                onClick = pick,
+            )
             if (folder != null) {
                 QuietAction(stringResource(if (backup.running) R.string.backup_running else R.string.backup_now), "backup-now", enabled = !backup.running, onClick = actions.onBackupNow)
                 TextAction(stringResource(R.string.backup_stop), "backup-stop", enabled = !backup.running, onClick = actions.onStopFolder)
