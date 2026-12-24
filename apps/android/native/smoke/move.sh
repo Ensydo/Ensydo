@@ -69,6 +69,30 @@ for t in "${titles[@]}"; do
   tap new-task-save
   see "$t"
 done
+# Files shared to the app become tasks with an attachment, stored on the phone only: one of several
+# sealed chunks and a small one.
+head -c 3000000 /dev/urandom > "$OUT/big.bin"
+printf 'a small file\n' > "$OUT/small.txt"
+share_file() { # <file> <type>
+  local name id
+  name=$(basename "$1")
+  adb push "$1" "/sdcard/Download/$name" > /dev/null
+  adb shell content call --uri content://media --method scan_file --arg "/storage/emulated/0/Download/$name" > /dev/null || true
+  for _ in $(seq 1 20); do
+    id=$(adb shell "content query --uri content://media/external/file --projection _id --where \"_display_name='$name'\"" | tr -d '\r' | sed -n 's/.*_id=\([0-9]*\).*/\1/p' | head -1)
+    [ -n "$id" ] && break
+    sleep 1
+  done
+  [ -n "$id" ] || { echo "the phone doesn't list $name" >&2; return 1; }
+  adb shell am start -W -n "$PKG/.MainActivity" -a android.intent.action.SEND -t "$2" \
+    -d "content://media/external/file/$id" --eu android.intent.extra.STREAM "content://media/external/file/$id" \
+    --grant-read-uri-permission > /dev/null
+  see "$name"
+  sleep 5
+  shot "01-shared-$name"
+}
+share_file "$OUT/big.bin" application/octet-stream
+share_file "$OUT/small.txt" text/plain
 restart
 for t in "${titles[@]}"; do see "$t"; done
 shot 02-local-after-restart
@@ -106,6 +130,21 @@ for t in "${titles[@]}" "Task from the CLI"; do
   [ "$n" = 1 ] || { echo "the second device lists \"$t\" $n times, not once" >&2; exit 1; }
 done
 report "after a restart: all there, not asked again; on the second device: each once"
+# The attachments, byte for byte, from the server on the second device.
+for f in big.bin small.txt; do
+  got=
+  for _ in $(seq 1 60); do
+    id=$("${cli[@]}" ls --json 2>/dev/null | python3 -c 'import json,sys
+d=json.load(sys.stdin)
+d=d if isinstance(d,list) else d.get("tasks",d.get("items",[]))
+print(next((t["id"] for t in d if sys.argv[1] in t.get("title","")),""))' "$f" || true)
+    if [ -n "$id" ] && "${cli[@]}" file "$id" "$f" --out "$OUT/got-$f" --force > /dev/null 2>"$OUT/cli-file.txt"; then got=1; break; fi
+    sleep 3
+  done
+  [ -n "$got" ] || { echo "the second device never got $f" >&2; cat "$OUT/cli-file.txt" >&2; exit 1; }
+  cmp "$OUT/$f" "$OUT/got-$f"
+done
+report "the attachments (3 MB and a small one) are on the second device, byte for byte"
 # Both ways: the second device's change to a moved task reaches the phone.
 "${cli[@]}" add "Added after the move"
 see "Added after the move" 150
