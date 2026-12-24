@@ -38,6 +38,7 @@ internal fun signInMessage(code: String, backup: Boolean = false): String = when
     "too_many_attempts" -> stringResource(R.string.login_too_many)
     "unreachable" -> stringResource(R.string.login_unreachable)
     "locked" -> stringResource(R.string.session_expired)
+    "bound" -> stringResource(R.string.login_bound)
     else -> "${stringResource(R.string.login_failed)} ($code)"
 }
 

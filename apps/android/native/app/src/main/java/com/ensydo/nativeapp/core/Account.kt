@@ -104,10 +104,9 @@ class DeviceKeys(context: Context) {
         OffMain.check("DeviceKeys.deleteLocal")
         for (f in listOf(db, File("${db.path}-wal"), File("${db.path}-shm"), File("${db.path}-journal"))) delete(f)
         // Only this profile's: another's (or one that can't be read) stays.
-        if (move) {
-            delete(localMoveFile)
-            delete(File(localMoveFile.path + ".tmp"))
-        }
+        if (move) delete(localMoveFile)
+        // What a write cut short left is nobody's only copy: always.
+        delete(File(localMoveFile.path + ".tmp"))
         delete(storageFile)
         delete(sessionFile)
     }

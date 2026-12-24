@@ -270,8 +270,11 @@ class DeviceKeysTest {
         keys.localProfile()
         val db = File(app.noBackupFilesDir, "order.db").apply { writeText("") }
         keys.localMoveFile.writeText("sealed")
+        // What a write cut short left goes all the same.
+        val tmp = File(keys.localMoveFile.path + ".tmp").apply { writeText("sealed") }
         keys.deleteLocal(db, move = false)
         assertEquals("sealed", keys.localMoveFile.readText())
+        assertFalse(tmp.exists())
         assertEquals(null, keys.session())
     }
 
