@@ -51,8 +51,10 @@ struct BrowseView: View {
         }
         .accessibilityIdentifier("new list")
         .padding(.top, 14)
-        .padding(.bottom, 24)
         .pageRow()
+        past(String(localized: "Completed"), .completed, .completed)
+        past(String(localized: "Archived lists"), .archive, .archive)
+        past(String(localized: "Trash"), .trash, .trash).padding(.bottom, 24)
       }
     }
     .page()
@@ -71,6 +73,17 @@ struct BrowseView: View {
     case "upcoming": (.upcoming, String(localized: "Upcoming"), .calendarRange)
     default: nil
     }
+  }
+
+  /// What's done or put away, quiet at the end.
+  private func past(_ name: String, _ icon: Icon, _ place: Place) -> some View {
+    row(name, quiet: true) {
+      Glyph(icon, 20).foregroundStyle(Tone.mutedForeground)
+    } action: {
+      path.append(place)
+    }
+    .accessibilityIdentifier("place \(icon)")
+    .pageRow()
   }
 
   private func head(_ browse: Browse) -> some View {
@@ -123,14 +136,15 @@ struct BrowseView: View {
   private var counts: Bool { session.settings.shown.model?.prefs.showCounts ?? true }
 
   private func row(
-    _ name: String, count: Browse.Count? = nil, indent: CGFloat = 0,
+    _ name: String, count: Browse.Count? = nil, indent: CGFloat = 0, quiet: Bool = false,
     @ViewBuilder mark: () -> some View, action: @escaping () -> Void
   ) -> some View {
     let mark = mark()
     return Button(action: action) {
       HStack(spacing: 12) {
         mark
-        Text(name).type(Typography.row).foregroundStyle(Tone.foreground).lineLimit(1)
+        Text(name).type(Typography.row)
+          .foregroundStyle(quiet ? Tone.mutedForeground : Tone.foreground).lineLimit(1)
         Spacer(minLength: 0)
         if counts, let count, count.late > 0 {
           Text("\(count.late)").type(Typography.countLate).foregroundStyle(Tone.destructive)
