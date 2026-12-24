@@ -62,6 +62,7 @@ export default defineConfig({
             'docs/self-hosting/sign-in',
             'docs/self-hosting/users',
             'docs/self-hosting/backups',
+            'docs/self-hosting/data-key',
             'docs/self-hosting/upgrading',
             'docs/self-hosting/apps',
           ],

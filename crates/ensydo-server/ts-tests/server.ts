@@ -35,13 +35,21 @@ export const serverCli = (args: string[]): string =>
     encoding: 'utf8',
   });
 
-/** Starts the binary with `env` (its PORT included) and waits for /api/health. */
-async function start(env: Record<string, string>): Promise<ChildProcess> {
+/**
+ * Starts the binary with `env` (its PORT included) and waits for /api/health. `onLog` gets what it
+ * prints.
+ */
+export async function start(
+  env: Record<string, string>,
+  onLog?: (text: string) => void,
+): Promise<ChildProcess> {
   const child = spawn(BIN, [], {
     env: { PATH: process.env.PATH ?? '', ...env },
-    stdio: ['ignore', 'ignore', 'pipe'],
+    stdio: ['ignore', onLog ? 'pipe' : 'ignore', 'pipe'],
   });
   let log = '';
+  child.stdout?.on('data', (d) => onLog?.(String(d)));
+  child.stderr!.on('data', (d) => onLog?.(String(d)));
   child.stderr!.on('data', (d) => (log = (log + d).slice(-4000)));
   const deadline = Date.now() + 30_000;
   for (;;) {
@@ -56,7 +64,8 @@ async function start(env: Record<string, string>): Promise<ChildProcess> {
   }
 }
 
-const stopped = async (child: ChildProcess) => {
+/** Stops a server `start` started. */
+export const stopped = async (child: ChildProcess) => {
   if (child.exitCode !== null) return;
   const exit = new Promise((r) => child.once('exit', r));
   child.kill();
@@ -86,7 +95,7 @@ function ownAddresses(port: number) {
   });
 }
 
-const freePort = () =>
+export const freePort = () =>
   new Promise<number>((resolve) => {
     const s = createServer().listen(0, '127.0.0.1', () => {
       const { port } = s.address() as AddressInfo;
