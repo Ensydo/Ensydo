@@ -190,6 +190,7 @@ class RoutineEditorComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("icon-type-emoji").performClick()
         rule.await { rule.onAllNodesWithTag("emoji-grid").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("emoji-search").performScrollTo().performTextInput("thumbs up")
+        rule.await { rule.onAllNodesWithTag("emoji-grid").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("emoji-grid").performScrollTo()
         // (The search runs off the main thread.)
         rule.await { rule.onAllNodesWithTag("emoji-👍").fetchSemanticsNodes().isNotEmpty() }
