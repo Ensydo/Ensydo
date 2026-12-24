@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.reading
 
 import android.content.SharedPreferences
+import android.graphics.Bitmap
 import android.util.JsonReader
 import android.util.JsonToken
 import com.ensydo.nativeapp.CardAttachment
@@ -9,6 +10,7 @@ import com.ensydo.nativeapp.core.FilesNote
 import java.io.File
 import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -28,10 +30,11 @@ import kotlinx.coroutines.sync.withLock
  * says are still unread (the core's `unread`: only where the user may write) are opened, read and
  * discarded here, and their text goes to the core, which keeps it with the task, encrypted like
  * the rest of it. Text files, drawings and, where the platform can ([PdfWords]), PDFs' text
- * layers; pictures and scanned pages wait for a device with OCR.
+ * layers; then the words in pictures and scanned pages ([PictureText]).
  *
- * Off the main thread, one file at a time (the user's own transfers keep a slot); each file once
- * per run. One that can't be fetched (offline) is tried again the next time its card shows.
+ * Off the main thread, one download at a time (the user's own transfers keep a slot); each file once
+ * per run. One that can't be fetched (offline) is tried again the next time its card shows. Pictures
+ * take seconds each: they wait for one another, and nothing else waits for them.
  */
 // @feature:attachments.text-search
 class FileTexts(
@@ -44,17 +47,29 @@ class FileTexts(
     private val open: (item: String, id: String, transfer: String) -> Boolean,
     /** Records what was read (`""`: nothing to find in it); [Words.whole]: nothing is left for OCR. */
     private val write: (item: String, id: String, words: Words) -> Unit,
-    /** The PDFs being parsed, across runs. */
+    /** The files native code is reading, across runs. */
     private val trying: Trying,
     /** Whether the network costs by the byte: large files wait for another one. */
     private val metered: () -> Boolean,
     private val scope: CoroutineScope,
     private val io: CoroutineDispatcher = Dispatchers.IO,
     /** A PDF's text; null where the platform can't tell. */
-    private val pdf: ((File) -> Words)? = PdfWords.reader(),
+    private val pdf: PdfReader? = PdfWords.reader(),
+    /** The words in pictures; null: left to the user's other devices. */
+    private val pictures: PictureText? = null,
+    /** A picture's file as it's read; null when this phone can't show it. */
+    private val picture: (File) -> Bitmap? = PictureText::picture,
 ) {
     private val asked = ConcurrentHashMap.newKeySet<String>()
+
+    /** One file opened at a time. */
     private val lane = Mutex()
+
+    /** One picture or scan read at a time: also what may touch [pictures]. */
+    private val slow = Mutex()
+
+    @Volatile
+    private var idle: Job? = null
 
     @Volatile
     private var jobs: Job = SupervisorJob()
@@ -62,13 +77,14 @@ class FileTexts(
     /** Reads the unread ones of [shown], the files of [item] (a task or a comment) on screen. Cheap to call again. */
     fun read(item: String, shown: List<CardAttachment>) {
         for (f in shown) {
-            if (f.unread != "text" || (f.kind == "pdf" && pdf == null) || !asked.add(f.id)) continue
+            val own = f.unread == "text"
+            if (!own && (f.unread != "ocr" || pictures == null)) continue
+            if ((f.kind == "pdf" && pdf == null) || !asked.add(f.id)) continue
             scope.launch(jobs + io) {
                 // The card opens first.
                 delay(SETTLE_MS)
-                lane.withLock {
-                    if (!one(item, f)) asked.remove(f.id)
-                }
+                val end = if (own) lane.withLock { opened(item, f) { file -> own(item, f, file) } } else End.Pictures
+                if (end == End.Later || (end == End.Pictures && !inPictures(item, f))) asked.remove(f.id)
             }
         }
     }
@@ -80,41 +96,99 @@ class FileTexts(
         asked.clear()
     }
 
-    /** False when the file couldn't be had now, but may be later. */
+    /** Reads [f]'s own text from [file]. */
+    private suspend fun own(item: String, f: CardAttachment, file: File): End {
+        // Not what its name says, or damaged: no text, and not tried again.
+        val words = guarded(f, f.id) {
+            when (f.kind) {
+                "text" -> Words(startOf(file))
+                "drawing" -> Words(drawingWords(file))
+                "pdf" -> pdf?.words(file, null)
+                else -> null
+            }
+        }
+        // Searchable at once, whatever the scanned pages take.
+        write(item, f.id, words ?: Words(""))
+        return if (f.kind == "pdf" && words != null && !words.whole && pictures != null) End.Pictures else End.Done
+    }
+
+    /** Reads the words in [f]'s picture or scanned pages; false when it should be tried again later. */
+    private suspend fun inPictures(item: String, f: CardAttachment): Boolean = slow.withLock {
+        val reader = pictures ?: return true
+        val key = "ocr:${f.id}"
+        if (trying.count(key) >= TRIES) return true
+        idle?.cancel()
+        try {
+            // Before the download, and nothing is noted as read where it can't run: another device may.
+            if (!reader.start()) return true
+            // Only the opening takes its turn: the file is this phone's own from then on.
+            opened(item, f, lane) { file ->
+                val words = guarded(f, key) {
+                    if (f.kind == "pdf") pdf?.words(file, reader)
+                    else picture(file)?.let { p -> reader.read(p)?.let { Words(it, whole = true) } }
+                }
+                // Not to the end (it took too long, this phone can't show the format): still unread, for
+                // another device; a PDF with the pages there are.
+                if (words != null) write(item, f.id, words)
+                End.Done
+            } != End.Later
+        } finally {
+            // The next picture may come soon: kept loaded for a while.
+            idle = scope.launch(io) {
+                delay(IDLE_MS)
+                slow.withLock { reader.close() }
+            }
+        }
+    }
+
+    /**
+     * Runs [read] on [f], noted under [key] while it runs where native code does the work; null when
+     * it failed. A picture's reading that didn't come to its end stays noted, as a try ([TRIES]): else
+     * its file would be fetched again in every run. One that's cancelled (the account goes) doesn't.
+     */
+    private suspend fun guarded(f: CardAttachment, key: String, read: suspend () -> Words?): Words? {
+        val native = f.kind == "pdf" || f.kind == "image"
+        if (native) trying.start(key)
+        var again = false
+        try {
+            val words = read()
+            currentCoroutineContext().ensureActive()
+            again = key != f.id && words?.whole != true
+            return words
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            // Too large for the memory there is, too.
+            again = key != f.id
+            return null
+        } finally {
+            if (native && !again) trying.done(key)
+        }
+    }
+
+    /** Opens [f] (in [turn]), gives its file to [read] and deletes it. */
     @OptIn(ExperimentalCoroutinesApi::class)
-    private suspend fun one(item: String, f: CardAttachment): Boolean {
-        if (f.kind == "pdf" && trying.has(f.id)) return true
-        if ((f.size ?: 0) > METERED_MAX && metered()) return false
+    private suspend fun opened(item: String, f: CardAttachment, turn: Mutex? = null, read: suspend (File) -> End): End {
+        if (f.kind == "pdf" && trying.has(f.id)) return End.Done
+        if ((f.size ?: 0) > METERED_MAX && metered()) return End.Later
         val transfer = files.transferName()
         val end = CompletableDeferred<FilesNote.Done>()
         // Nobody waits for it any more ([reset]): its plaintext goes.
         files.openQuietly(transfer) { e -> if (!end.complete(e)) e.file?.let(discard) }
         try {
-            if (!open(item, f.id, transfer)) {
-                files.dropQuiet(transfer)
-                return false
-            }
-            val e = end.await()
-            val file = e.file?.takeIf { e.outcome == "opened" }?.let(resolve)?.takeIf { it.canRead() } ?: return e.code in GONE
-            // Not what its name says, or damaged: no text, and not tried again.
-            if (f.kind == "pdf") trying.start(f.id)
-            val words = runCatching { wordsOf(f.kind, file) }.getOrDefault(Words(""))
-            if (f.kind == "pdf") trying.done(f.id)
-            currentCoroutineContext().ensureActive()
-            write(item, f.id, words)
-            return true
+            val open = suspend { if (open(item, f.id, transfer)) end.await() else null }
+            val e = (if (turn == null) open() else turn.withLock { open() }) ?: return End.Later.also { files.dropQuiet(transfer) }
+            val file = e.file?.takeIf { e.outcome == "opened" }?.let(resolve)?.takeIf { it.canRead() }
+                ?: return if (e.code in GONE) End.Done else End.Later
+            return read(file)
         } finally {
             end.cancel()
             if (!end.isCancelled) end.getCompleted().file?.let(discard)
         }
     }
 
-    private fun wordsOf(kind: String, file: File): Words = when (kind) {
-        "text" -> Words(startOf(file))
-        "drawing" -> Words(drawingWords(file))
-        "pdf" -> pdf?.invoke(file)
-        else -> null
-    } ?: Words("")
+    /** How a file's reading ended: [Later] couldn't be had now, [Pictures] has pages to read as pictures. */
+    private enum class End { Done, Later, Pictures }
 
     /** What a file says; [whole] when OCR would find nothing more in it (a PDF without scanned pages). */
     class Words(val text: String, val whole: Boolean = false) {
@@ -123,15 +197,23 @@ class FileTexts(
     }
 
     /**
-     * The PDFs being parsed, kept on the device: the platform's parser is native code, so a PDF that
-     * ends the app stays noted here and isn't tried again each time its card opens.
+     * The files native code is reading (the platform's PDF parser, Tesseract), kept on the device: one
+     * that ends the app stays noted here and isn't tried again each time its card opens.
      */
     class Trying(private val prefs: () -> SharedPreferences) {
         fun has(id: String) = prefs().contains(id)
 
+        /** How often it was started and never done. */
+        fun count(id: String): Int = when (val v = prefs().all[id]) {
+            null -> 0
+            is Int -> v
+            // Noted by a version that only kept that it was.
+            else -> 1
+        }
+
         // On disk before the parser starts.
         fun start(id: String) {
-            prefs().edit().putBoolean(id, true).commit()
+            prefs().edit().putInt(id, count(id) + 1).commit()
         }
 
         fun done(id: String) = prefs().edit().remove(id).apply()
@@ -148,6 +230,12 @@ class FileTexts(
         private val GONE = setOf("corrupt", "not_found")
 
         internal const val SETTLE_MS = 1_000L
+
+        /** How often the pictures of a file are tried that didn't come to their end: the app swiped away meanwhile, too slow, or nothing this phone can read. */
+        internal const val TRIES = 2
+
+        /** The web's `IDLE_MS`. */
+        internal const val IDLE_MS = 30_000L
 
         /** The start of a text file (`textFileText`); "" for one that turns out binary. */
         internal fun startOf(file: File): String = file.inputStream().use { startOf(it) }

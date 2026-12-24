@@ -6,6 +6,8 @@
 #    heights (read off the screen), Play plays and the time moves on, a tap on the waveform seeks.
 #  - A picture another app copied (clip/, built here) pasted with Ctrl+V into the card's title and
 #    into a comment: each becomes an attachment the CLI sees.
+#  - A photographed receipt and a scanned PDF (words/): the words in them, read by the app on the
+#    emulator (Tesseract, the shrunk release APK), are found by the app's search.
 #  - A card with 30 photos scrolled: the frames (dumpsys gfxinfo: janky share, percentiles; the main
 #    thread's own time per frame, ../inspect/frames.py), the app's memory before and after, and what
 #    the main thread ran meanwhile (simpleperf): decoding or file reads there fail the run.
@@ -276,7 +278,33 @@ attach_paste() {
   close_card
 }
 
-# 3. Thirty photos: memory before, the first scroll with the previews still to make, two more with
+# 3. The words in a picture and in a scanned PDF (with a shadow across its page): read once their card is open, found by the search.
+# @feature:attachments.text-search
+attach_words() {
+  local pair word
+  open_card "Papers"
+  # Read by now, and Tesseract still loaded (it goes 30 s after the last picture).
+  sleep 8
+  attach_report "memory, the words being read: $(mem_line words)"
+  shot 11c-papers
+  close_card
+  # The bar's card, then its field, which opens the search to type in.
+  tap nav-search
+  tap search-field
+  # "ue" finds "ü" (adb types no umlauts). A result names the file its words are in.
+  for pair in schluesseldienst:receipt.png landlord:scan.pdf; do
+    word=${pair%%:*}
+    fill search-input "$word"
+    see "${pair#*:}" 240 || { echo "the search for $word doesn't find ${pair#*:}" >&2; return 1; }
+    shot "11d-search-$word"
+    attach_report "words: the search for $word finds ${pair#*:}"
+  done
+  # Afresh for the photos: neither the search nor Tesseract in their numbers.
+  adb shell am force-stop "$PKG"
+  adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
+}
+
+# 4. Thirty photos: memory before, the first scroll with the previews still to make, two more with
 # them in memory, memory after, the card closed; then a cold start's first scroll profiled.
 attach_photos() {
   attach_report "memory, the list: $(mem_line before)"
@@ -305,6 +333,7 @@ attachments() {
   attach_report "media: $(find "$media" -type f -printf '%s\n' | awk '{ s += $1 } END { print NR " files, " int(s / 1048576) " MB" }')"
   cli_task_with "Voice memos" "$media/voice-memo.m4a" "$media/song.mp3" > /dev/null
   cli_task_with "Thirty photos" "$media"/photo-*.jpg > /dev/null
+  cli_task_with "Papers" "$SMOKE/words/receipt.png" "$SMOKE/words/scan.pdf" > /dev/null
   pasted=$(cli_task_with "Pasted pictures")
   rm -r "$media"
   clip_app
@@ -316,7 +345,7 @@ attachments() {
   # Each part on its own (a subshell, where `set -e` holds), so one that fails leaves the others
   # their say; after one fails the app starts afresh.
   local part code failed=()
-  for part in attach_audio attach_paste attach_photos; do
+  for part in attach_audio attach_paste attach_words attach_photos; do
     set +e
     (set -e; "$part")
     code=$?

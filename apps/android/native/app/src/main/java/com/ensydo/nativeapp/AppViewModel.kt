@@ -91,6 +91,7 @@ import com.ensydo.nativeapp.nav.RouteCode
 import com.ensydo.nativeapp.nav.listRoute
 import com.ensydo.nativeapp.push.Wake
 import com.ensydo.nativeapp.reading.FileTexts
+import com.ensydo.nativeapp.reading.Tesseract
 import com.ensydo.nativeapp.reminders.AlarmBook
 import com.ensydo.nativeapp.ui.account.AccountSettingsState
 import com.ensydo.nativeapp.ui.account.DeviceLinkAsk
@@ -855,6 +856,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             trying = FileTexts.Trying { getApplication<Application>().getSharedPreferences("file-texts", android.content.Context.MODE_PRIVATE) },
             metered = { connectivity?.isActiveNetworkMetered ?: true },
             scope = viewModelScope,
+            pictures = Tesseract(getApplication()),
         )
     }
 

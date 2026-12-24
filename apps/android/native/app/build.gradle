@@ -57,9 +57,39 @@ abstract class DrawingAssets extends DefaultTask {
     }
 }
 
+// The words in pictures (yiKwZJ0k): Tesseract's English and German word data, the same the web ships
+// (its npm packages), unpacked into the APK's assets `ocr/<version>/` (the APK compresses them again).
+// <version> comes from what's in them: the app copies them to disk once per version (Tesseract, PictureText.kt).
+// -PwordData=<dir>: another copy, <dir>/{eng,deu}.traineddata.gz.
+abstract class WordData extends DefaultTask {
+    @InputFiles @PathSensitive(PathSensitivity.NAME_ONLY) abstract ConfigurableFileCollection getPacked()
+    @OutputDirectory abstract DirectoryProperty getOutputDir()
+
+    @TaskAction
+    void unpack() {
+        def root = outputDir.get().asFile
+        root.deleteDir()
+        def hash = java.security.MessageDigest.getInstance('SHA-256')
+        def files = packed.files.sort { it.name }
+        files.each { if (!it.isFile()) throw new GradleException("No word data at $it: run `pnpm install --frozen-lockfile --filter @ensydo/web` in the repository first") }
+        files.each { hash.update(it.bytes) }
+        def dir = new File(root, "ocr/${hash.digest().encodeHex().toString().take(12)}")
+        dir.mkdirs()
+        files.each { gz ->
+            new java.util.zip.GZIPInputStream(gz.newInputStream()).withCloseable { from ->
+                new File(dir, gz.name - '.gz').withOutputStream { it << from }
+            }
+        }
+    }
+}
+
 // -PmermaidJs=<file>: another copy of it (the release job downloads the pinned one and checks its hash).
 def mermaidBundle = file(findProperty('mermaidJs') ?: "$rootDir/../../web/node_modules/mermaid/dist/mermaid.min.js")
 def webDir = file("$rootDir/../../web")
+def wordData = ['eng', 'deu'].collect {
+    findProperty('wordData') ? file("${findProperty('wordData')}/${it}.traineddata.gz")
+        : file("$rootDir/../../web/node_modules/@tesseract.js-data/$it/4.0.0_best_int/${it}.traineddata.gz")
+}
 def drawingPage = findProperty('drawingPage') ? file(findProperty('drawingPage')) : null
 
 android {
@@ -97,6 +127,8 @@ android {
     // -PensydoCoreNames=true keeps the core's function names in the APK, for a profile
     // (inspect/README.md, "Smoothness"); never in a release's.
     if (findProperty('ensydoCoreNames') == 'true') packaging.jniLibs.keepDebugSymbols += '**/libensydo_core_uniffi.so'
+    // Tesseract's libraries only where the core is too (arm64 and the emulator's x86_64).
+    packaging.jniLibs.excludes += ['armeabi-v7a', 'x86'].collectMany { abi -> ['jpeg', 'pngx', 'leptonica', 'tesseract'].collect { "lib/$abi/lib${it}.so".toString() } }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_21
         targetCompatibility JavaVersion.VERSION_21
@@ -129,6 +161,8 @@ androidComponents {
             inputs.files(files(mermaidBundle))
         }
         variant.sources.assets.addGeneratedSourceDirectory(copy, MermaidAssets::getOutputDir)
+        def words = tasks.register("wordData${variant.name.capitalize()}", WordData) { packed.from(wordData) }
+        variant.sources.assets.addGeneratedSourceDirectory(words, WordData::getOutputDir)
         def drawing = tasks.register("drawingAsset${variant.name.capitalize()}", DrawingAssets) {
             web = webDir
             built = drawingPage
@@ -191,6 +225,9 @@ dependencies {
     // Titles for links (LinkTitles.kt, hkuvXXNi): reads a page through a checked resolver and checked
     // sockets, so only the public addresses it checked are connected to (Apache-2.0).
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
+    // The words in pictures, for search (reading/PictureText.kt): Tesseract with its Android wrapper
+    // (Apache-2.0), from JitPack (build.gradle), its bytes pinned as every dependency's.
+    implementation "cz.adaptech.tesseract4android:tesseract4android:4.8.0"
     // Previews in the IDE (@Preview); the tooling only in debug builds.
     implementation "androidx.compose.ui:ui-tooling-preview:$composeUiTestVersion"
     debugImplementation "androidx.compose.ui:ui-tooling:$composeUiTestVersion"
