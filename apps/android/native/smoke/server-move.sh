@@ -216,6 +216,9 @@ share_file() { # <file> <type>
   shot "01-shared-$name"
 }
 share_file "$OUT/big.bin" application/octet-stream
+# Its card closed: with one open, the next share's doesn't open over it.
+adb shell input keyevent KEYCODE_BACK
+sleep 2
 share_file "$OUT/small.txt" text/plain
 sleep 15
 restart
