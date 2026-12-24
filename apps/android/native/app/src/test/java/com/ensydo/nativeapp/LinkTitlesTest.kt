@@ -13,6 +13,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -99,7 +100,7 @@ class LinkTitlesTest {
             "127.0.0.1", "0.0.0.0", "10.1.2.3", "172.16.0.1", "192.168.7.25", "169.254.169.254", "100.64.0.1", "224.0.0.1",
             "255.255.255.255", "198.18.0.1", "198.19.255.255", "::1", "::", "fe80::1", "fd00::1", "::ffff:192.168.7.25",
             // IPv4 inside IPv6: compatible, NAT64, 6to4.
-            "::7f00:1", "::c0a8:719", "64:ff9b::c0a8:719", "64:ff9b::7f00:1", "2002:c0a8:719::1", "2002:a9fe:a9fe::",
+            "::7f00:1", "::c0a8:719", "64:ff9b::c0a8:719", "64:ff9b::7f00:1", "64:ff9b:1::5db8:d822", "2002:c0a8:719::1", "2002:a9fe:a9fe::",
         )
         for (a in local) assertFalse(a, LinkTitles.isPublic(ip(a)))
         for (a in listOf("93.184.216.34", "1.1.1.1", "198.20.0.1", "2606:4700::1111", "::ffff:93.184.216.34", "64:ff9b::5db8:d822", "2002:5db8:d822::1")) {
@@ -271,6 +272,57 @@ class LinkTitlesTest {
         assertTrue(runCatching { withContext(Dispatchers.IO) { pages.page("http://127.0.0.1:${web.port}/", totalMs = 500) } }.isFailure)
         assertTrue((System.nanoTime() - started) / 1_000_000 < 4_000)
         assertTrue("the connection is closed", web.closed.await(3, TimeUnit.SECONDS))
+    }
+
+    // @feature:tasks.link-titles
+    @Test
+    fun aPageThatBreaksTheReaderIsAFailureNotACrash() = runBlocking {
+        val web = site("127.0.0.1") { _, s ->
+            s.getOutputStream().write(
+                "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: -5\r\nConnection: close\r\n\r\n<title>x</title>".toByteArray(),
+            )
+            s.getOutputStream().flush()
+        }
+        val uncaught = java.util.Collections.synchronizedList(mutableListOf<Throwable>())
+        val before = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { _, e -> uncaught += e }
+        try {
+            val pages = LinkTitles.Pages({ arrayOf(ip("127.0.0.1")) }, internet)
+            val read = withTimeoutOrNull(5_000) { runCatching { withContext(Dispatchers.IO) { pages.page("http://127.0.0.1:${web.port}/") } } }
+            assertNotNull("page() came back", read)
+            assertTrue(read!!.isFailure)
+            // And LinkTitles takes it as no title.
+            val titles = LinkTitles(on = { true }, fetch = { pages.page(it) }, title = { "x" })
+            assertEquals(emptyMap<String, String>(), withTimeoutOrNull(5_000) { titles.titles(listOf("http://127.0.0.1:${web.port}/")) })
+            assertEquals(emptyList<Throwable>(), uncaught.toList())
+        } finally {
+            Thread.setDefaultUncaughtExceptionHandler(before)
+        }
+    }
+
+    // @feature:tasks.link-titles
+    @Test
+    fun aTaskFullOfLinksReadsAFewPagesAtATime() = runBlocking {
+        val reading = AtomicInteger()
+        val most = AtomicInteger()
+        val asked = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val titles = LinkTitles(
+            on = { true },
+            fetch = { url ->
+                asked += url
+                most.accumulateAndGet(reading.incrementAndGet(), ::maxOf)
+                delay(20)
+                reading.decrementAndGet()
+                "<title>T</title>"
+            },
+            title = { "T" },
+        )
+        val urls = (1..300).map { "https://example.com/$it" }
+        val found = withContext(Dispatchers.Default) { titles.titles(urls + urls.first()) }
+        // The first links of the task, each once; the rest stay as their address.
+        assertEquals(urls.take(LinkTitles.MAX_LINKS).toSet(), found.keys)
+        assertEquals(LinkTitles.MAX_LINKS, asked.size)
+        assertTrue("at most ${LinkTitles.AT_ONCE} at once, was ${most.get()}", most.get() <= LinkTitles.AT_ONCE)
     }
 
     // @feature:tasks.link-titles
