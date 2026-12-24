@@ -173,6 +173,9 @@ class LocalMove(
          */
         suspend fun unsentFiles(): Boolean
 
+        /** A backup is still going into the profile, its attachments last, one after the other: the rest would be lost with its core. */
+        fun restoringFiles(): Boolean
+
         /** The ids of the profile's attachments stored on this phone (sealed, their only copies until the account has them); throws when it can't tell. */
         suspend fun storedFiles(): List<String>
 
@@ -371,6 +374,7 @@ class LocalMove(
         // A kept copy of this profile's that some of couldn't be opened, or one that can't be
         // read: never written over (Delete everything takes the first).
         if (pending != null || unreadable) return host.failed(if (unreadable) "device" else "kept")
+        if (host.restoringFiles()) return host.failed("restoring")
         tries = 0
         pack()
     }
