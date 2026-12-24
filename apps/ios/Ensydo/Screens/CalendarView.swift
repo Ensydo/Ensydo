@@ -1,0 +1,414 @@
+import EnsydoKit
+import SwiftUI
+
+/// The calendar's month: every day's tasks, deadlines and events; a tap on a day opens it.
+struct CalendarView: View {
+  @Environment(Session.self) private var session
+  @Environment(\.layoutDirection) private var direction
+  @Environment(\.accessibilityReduceMotion) private var still
+  @State private var page: Turning<CalendarMonth>
+  /// `2026-12`; nil: this one, also after midnight on the last.
+  @State private var month: String?
+  @State private var day: DayID?
+  /// Which way the page last turned: 1 on, -1 back.
+  @State private var turn = 1
+  private let hub: ScreenHub
+
+  struct DayID: Identifiable, Hashable { let id: String }
+
+  init(hub: ScreenHub) {
+    self.hub = hub
+    _page = State(initialValue: Turning(hub))
+  }
+
+  private var name: String {
+    guard let shown = page.shown else { return String(localized: "Calendar") }
+    let date = Words.date(shown.month + "-01")
+    let sameYear = shown.month.prefix(4) == shown.thisMonth.prefix(4)
+    let words = date.formatted(
+      (sameYear ? Date.FormatStyle().month(.wide) : .dateTime.month(.wide).year())
+        .locale(Formats.shared.locale))
+    return words.prefix(1).uppercased() + words.dropFirst()
+  }
+
+  var body: some View {
+    VStack(spacing: 0) {
+      head
+      if let shown = page.shown {
+        MonthWeeks(month: shown) { day = DayID(id: $0) }
+          .id(shown.month)
+          .transition(still ? .opacity : .push(from: turn > 0 ? .trailing : .leading))
+          .contentShape(.rect)
+          .gesture(swipe(shown))
+      } else {
+        Spacer(minLength: 0)
+      }
+    }
+    .clipped()
+    .animation(.snappy, value: page.shown?.month)
+    .background(Tone.background.ignoresSafeArea())
+    .navigationTitle(name)
+    .navigationBarTitleDisplayMode(.inline)
+    // The page's own title says it.
+    .toolbar { ToolbarItem(placement: .principal) { Color.clear.accessibilityHidden(true) } }
+    .task(id: month) { await page.run(.calendar(month: month)) }
+    .task(id: page.shown?.nextDayAt) {
+      guard let at = page.shown?.nextDayAt else { return }
+      let left = Double(at) / 1000 + 1 - Date.now.timeIntervalSince1970
+      try? await Task.sleep(for: .seconds(max(left, 1)))
+      if !Task.isCancelled { session.tick() }
+    }
+    .sheet(item: $day) { DaySheet(day: $0.id, hub: hub).says().tint(Tone.primaryText) }
+  }
+
+  private var head: some View {
+    HStack(spacing: 0) {
+      Text(name).type(Typography.title).foregroundStyle(Tone.foreground).lineLimit(1)
+        .minimumScaleFactor(0.7)
+        .contentTransition(.opacity)
+        .accessibilityAddTraits(.isHeader)
+      Spacer(minLength: 8)
+      if let shown = page.shown {
+        if shown.month != shown.thisMonth {
+          Button("Today") {
+            turn = shown.month < shown.thisMonth ? 1 : -1
+            month = nil
+          }
+          .type(Typography.label).foregroundStyle(Tone.primaryText)
+          .buttonStyle(.plain)
+          .frame(minWidth: 44, minHeight: 44)
+          .padding(.trailing, 4)
+          .accessibilityLabel("Go to today")
+        }
+        step(.chevronLeft, "Previous month") { go(to: shown.prev, shown, -1) }
+        step(.chevronRight, "Next month") { go(to: shown.next, shown, 1) }
+      }
+    }
+    .padding(.leading, 16).padding(.trailing, 6)
+    .frame(minHeight: 52)
+  }
+
+  private func step(_ icon: Icon, _ name: LocalizedStringKey, _ action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+      Glyph(icon, 20).foregroundStyle(Tone.mutedForeground)
+        .flipsForRightToLeftLayoutDirection(true)
+        .frame(width: 44, height: 44).contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(name)
+  }
+
+  private func go(to next: String, _ shown: CalendarMonth, _ way: Int) {
+    turn = way
+    month = next == shown.thisMonth ? nil : next
+  }
+
+  private func swipe(_ shown: CalendarMonth) -> some Gesture {
+    DragGesture(minimumDistance: 24).onEnded { drag in
+      let x = drag.predictedEndTranslation.width
+      guard abs(x) > 90, abs(x) > 1.5 * abs(drag.translation.height) else { return }
+      let on = (x < 0) == (direction == .leftToRight)
+      go(to: on ? shown.next : shown.prev, shown, on ? 1 : -1)
+    }
+  }
+}
+
+/// A month's weeks, all as tall as each other, with thin lines between the days: the one place
+/// that has them (DESIGN.md).
+private struct MonthWeeks: View {
+  let month: CalendarMonth
+  let open: (String) -> Void
+  @ScaledMetric(relativeTo: .caption2) private var head = 22.0
+  @ScaledMetric(relativeTo: .caption2) private var chip = 16.0
+
+  private var line: Color { Tone.border.opacity(0.8) }
+
+  var body: some View {
+    VStack(spacing: 0) {
+      HStack(spacing: 0) {
+        ForEach(month.weekdays, id: \.self) { day in
+          Text(Words.weekday(day).prefix(2)).type(Typography.micro)
+            .foregroundStyle(Tone.mutedForeground)
+            .frame(maxWidth: .infinity)
+        }
+      }
+      .padding(.vertical, 4)
+      .accessibilityHidden(true)
+      GeometryReader { room in
+        let tall = room.size.height / CGFloat(max(month.weeks.count, 1))
+        let wide = room.size.width / 7
+        VStack(spacing: 0) {
+          ForEach(month.weeks) { week in
+            self.week(week, wide: wide, tall: tall)
+              .overlay(alignment: .top) { line.frame(height: 1) }
+          }
+        }
+      }
+    }
+  }
+
+  private func week(_ week: CalendarMonth.Week, wide: CGFloat, tall: CGFloat) -> some View {
+    let lines = max(2, Int((tall - head - 2) / chip))
+    return ZStack(alignment: .topLeading) {
+      HStack(spacing: 0) {
+        ForEach(Array(week.days.enumerated()), id: \.element.id) { at, day in
+          cell(day, week.bars.filter { $0.start <= at && at <= $0.end }, lines: lines)
+            .frame(width: wide, height: tall, alignment: .top)
+            .background(day.inMonth ? Color.clear : Tone.muted.opacity(0.4))
+            .overlay(alignment: .leading) { if at > 0 { line.frame(width: 1) } }
+        }
+      }
+      // A day whose last line says how many are left has no room for a bar on it.
+      ForEach(week.bars.filter { bar in
+        bar.line < lines && !week.days[bar.start...min(bar.end, week.days.count - 1)]
+          .contains { bar.line == lines - 1 && $0.fit(lines).more > 0 }
+      }) { bar in
+        MonthChip(
+          title: bar.title, look: .init(bar), leading: !bar.cutStart, trailing: !bar.cutEnd)
+          .frame(
+            width: wide * CGFloat(bar.end - bar.start + 1)
+              - (bar.cutStart ? 0 : 1) - (bar.cutEnd ? 0 : 1),
+            height: chip - 1)
+          .padding(.leading, bar.cutStart ? 0 : 1)
+          .offset(x: wide * CGFloat(bar.start), y: head + chip * CGFloat(bar.line))
+          .allowsHitTesting(false)
+          .accessibilityHidden(true)
+      }
+    }
+    .frame(height: tall, alignment: .top)
+    .clipped()
+  }
+
+  private func cell(_ day: CalendarMonth.Day, _ bars: [CalendarMonth.Bar], lines: Int) -> some View {
+    let fit = day.fit(lines)
+    return Button { open(day.date) } label: {
+      ZStack(alignment: .top) {
+        Text(day.day, format: .number).type(Typography.microNumber)
+          .foregroundStyle(
+            day.today ? Tone.background : day.inMonth ? Tone.foreground : Tone.subtleForeground)
+          .frame(width: head - 2, height: head - 2)
+          .background(day.today ? Tone.today : .clear, in: .circle)
+          .padding(.top, 1)
+        ForEach(fit.items, id: \.item.id) { at in
+          MonthChip(title: at.item.title, look: .init(at.item))
+            .frame(height: chip - 1).padding(.horizontal, 1)
+            .offset(y: head + chip * CGFloat(at.line))
+        }
+        if fit.more > 0 {
+          Text("+\(fit.more)").type(Typography.chip).foregroundStyle(Tone.mutedForeground)
+            .frame(maxWidth: .infinity, alignment: .leading).padding(.leading, 3)
+            .frame(height: chip - 1)
+            .offset(y: head + chip * CGFloat(lines - 1))
+        }
+      }
+      .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+      .contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(
+      Words.date(day.date).formatted(.dateTime.weekday(.wide).day().month(.wide)))
+    .accessibilityValue(
+      (bars.map(\.title) + day.items.map(\.title)
+        + (day.more > 0 ? [String(localized: "\(day.more) more")] : [])).joined(separator: ", "))
+    .accessibilityAddTraits(day.today ? .isSelected : [])
+    .accessibilityIdentifier("day \(day.date)")
+  }
+}
+
+/// How something in the calendar is drawn: solid in its colour; a free event, a deadline and a
+/// repeat still to come lighter.
+private struct ChipLook {
+  var fill = Color.clear
+  var ink = Color.white
+  var ring: Color?
+  var dashed = false
+  var icon: Icon?
+  var done = false
+
+  init(_ item: CalendarMonth.Item) {
+    switch item.kind {
+    case .deadline:
+      ink = item.due ? Tone.today : Tone.mutedForeground
+      icon = .deadline
+    case .ghost:
+      ink = Tone.mutedForeground
+      ring = Tone.border
+      dashed = true
+      icon = .repeats
+    case .event: paint(item.color, event: true, free: item.free)
+    case .task: paint(item.color, event: false, free: item.free)
+    }
+    done = item.done
+  }
+
+  init(_ bar: CalendarMonth.Bar) { paint(bar.color, event: bar.taskId == nil, free: bar.free) }
+
+  private mutating func paint(_ color: String?, event: Bool, free: Bool) {
+    let tone = color.map { Tints.color($0) } ?? (event ? Tints.color("blue") : Tone.neutralSolid)
+    if free {
+      fill = tone.opacity(0.1)
+      ink = tone
+      ring = tone.opacity(0.4)
+    } else {
+      fill = tone
+    }
+  }
+}
+
+private struct MonthChip: View {
+  let title: String
+  let look: ChipLook
+  var leading = true
+  var trailing = true
+
+  var body: some View {
+    let shape = UnevenRoundedRectangle(
+      topLeadingRadius: leading ? 2 : 0, bottomLeadingRadius: leading ? 2 : 0,
+      bottomTrailingRadius: trailing ? 2 : 0, topTrailingRadius: trailing ? 2 : 0)
+    HStack(spacing: 2) {
+      if let icon = look.icon { Glyph(icon, 9) }
+      Text(title.isEmpty ? String(localized: "Untitled") : title)
+        .type(look.icon == .deadline ? Typography.chipMedium : Typography.chip)
+        .strikethrough(look.done)
+        .lineLimit(1).truncationMode(.tail)
+        .fixedSize(horizontal: false, vertical: true)
+    }
+    .foregroundStyle(look.ink)
+    .padding(.horizontal, 2)
+    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    .background(look.fill, in: shape)
+    .overlay {
+      if let ring = look.ring {
+        shape.strokeBorder(ring, style: .init(lineWidth: 1, dash: look.dashed ? [2, 2] : []))
+      }
+    }
+    .clipShape(shape)
+    .opacity(look.done ? 0.55 : 1)
+  }
+}
+
+/// A day of the calendar: what covers it, what has no time, and the rest by its time.
+struct DaySheet: View {
+  @Environment(OpenCard.self) private var card
+  @Environment(\.dismiss) private var dismiss
+  @State private var page: Turning<CalendarDays>
+  @State private var from: String
+
+  init(day: String, hub: ScreenHub) {
+    _from = State(initialValue: day)
+    _page = State(initialValue: Turning(hub))
+  }
+
+  var body: some View {
+    let shown = page.shown
+    let day = shown?.days.first
+    VStack(alignment: .leading, spacing: 0) {
+      HStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
+          Text(Words.date(day?.date ?? from).formatted(.dateTime.weekday(.wide)))
+            .type(Typography.sheetTitle).foregroundStyle(Tone.foreground)
+          Text(
+            Words.date(day?.date ?? from).formatted(.dateTime.day().month(.wide).year())
+          )
+          .type(Typography.xs)
+          .foregroundStyle(day?.today == true ? Tone.today : Tone.mutedForeground)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+        Spacer(minLength: 8)
+        if let shown {
+          step(.chevronLeft, "Previous day") { from = shown.prev }
+          step(.chevronRight, "Next day") { from = shown.next }
+        }
+      }
+      .padding(.leading, 20).padding(.trailing, 8).padding(.top, 20).padding(.bottom, 8)
+      ScrollView {
+        LazyVStack(alignment: .leading, spacing: 0) {
+          if let day {
+            if day.empty {
+              Text("Nothing planned.").type(Typography.body).foregroundStyle(Tone.mutedForeground)
+                .padding(.horizontal, 20).padding(.vertical, 12)
+            }
+            ForEach(day.spans) { row($0, time: nil) }
+            ForEach(day.untimed) { row($0, time: nil) }
+            ForEach(day.blocks) { block in row(block.item, time: block) }
+          }
+        }
+        .padding(.bottom, 24)
+      }
+    }
+    .task(id: from) { await page.run(.calendarDays(from: from, count: 1)) }
+    .presentationDetents([.medium, .large])
+    .presentationDragIndicator(.visible)
+    .presentationBackground(Tone.card)
+  }
+
+  private func step(_ icon: Icon, _ name: LocalizedStringKey, _ action: @escaping () -> Void) -> some View {
+    Button(action: action) {
+      Glyph(icon, 20).foregroundStyle(Tone.mutedForeground)
+        .flipsForRightToLeftLayoutDirection(true)
+        .frame(width: 44, height: 44).contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .accessibilityLabel(name)
+  }
+
+  @ViewBuilder private func row(_ item: CalendarMonth.Item, time: CalendarDays.Block?) -> some View {
+    if let task = item.taskId {
+      Button {
+        // The card takes the place of the day's sheet.
+        dismiss()
+        card.task = .init(id: task)
+      } label: {
+        facts(item, time)
+      }
+      .buttonStyle(.plain)
+    } else {
+      facts(item, time).accessibilityElement(children: .combine)
+    }
+  }
+
+  private func facts(_ item: CalendarMonth.Item, _ time: CalendarDays.Block?) -> some View {
+    let color =
+      item.color.map { Tints.color($0) } ?? (item.kind == .event ? Tints.color("blue") : Tone.neutralSolid)
+    return HStack(alignment: .top, spacing: 12) {
+      Group {
+        switch item.kind {
+        case .deadline:
+          Glyph(.deadline, 14).foregroundStyle(item.due ? Tone.today : Tone.mutedForeground)
+        case .ghost: Glyph(.repeats, 14).foregroundStyle(Tone.mutedForeground)
+        default: Capsule().fill(color).frame(width: 4)
+        }
+      }
+      .frame(width: 16).frame(minHeight: 24)
+      VStack(alignment: .leading, spacing: 0) {
+        Text(item.title.isEmpty ? String(localized: "Untitled") : item.title)
+          .type(Typography.rowTitle)
+          .foregroundStyle(item.done || item.kind == .ghost ? Tone.mutedForeground : Tone.foreground)
+          .strikethrough(item.done)
+          .lineLimit(2)
+        if let words = words(item, time) {
+          Text(words).type(Typography.xs).foregroundStyle(Tone.mutedForeground)
+        }
+      }
+      .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    .fixedSize(horizontal: false, vertical: true)
+    .padding(.horizontal, 20).padding(.vertical, 6)
+    .frame(minHeight: 44)
+    .contentShape(.rect)
+  }
+
+  private func words(_ item: CalendarMonth.Item, _ time: CalendarDays.Block?) -> String? {
+    let clock = time.map { [Words.time($0.from), $0.to.map(Words.time)].compactMap { $0 }.joined(separator: " – ") }
+    let kind: String? =
+      switch item.kind {
+      case .deadline: String(localized: "Deadline")
+      case .ghost: String(localized: "Repeats; not a task yet")
+      case .event: time == nil ? String(localized: "All day") : nil
+      case .task: nil
+      }
+    let all = [clock, kind].compactMap { $0 }
+    return all.isEmpty ? nil : all.joined(separator: " · ")
+  }
+}
