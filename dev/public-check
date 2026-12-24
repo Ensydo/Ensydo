@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # The public tree's guard (AGENTS.md, Workflow): gitleaks over the tracked files (secrets; its
-# exceptions in .gitleaks.toml) and packages/release/src/public-check.ts (LAN addresses, plus the
+# rules and exceptions in .gitleaks.toml) and packages/release/src/public-check.ts (LAN addresses, plus the
 # maintainers' patterns from PUBLIC_CHECK_PATTERNS or the gitignored dev/public-check.local;
 # exceptions in dev/public-check.allow).
 #   dev/public-check [<rev>]   # the working tree's tracked files, or a commit's
-#   dev/public-check <rev> <git log args…>   # also those commits' authors, committers and messages
-# gitleaks comes from PATH, else Docker; with neither (a contributor's laptop) the secrets part
-# is skipped with a note, and CI runs it.
+#   dev/public-check <rev> <git log args…>   # also those commits: their authors, committers and
+#                                            # messages, and secrets in every file as each of them
+#                                            # left it (a later commit that removes one doesn't help:
+#                                            # the earlier one is public too)
+# gitleaks comes from PATH (dev/install-gitleaks), else Docker; with neither (a contributor's
+# laptop) the secrets part is skipped with a note, and CI runs it.
 set -euo pipefail
 root=$(git rev-parse --show-toplevel)
 cd "$root"
@@ -17,23 +20,60 @@ GITLEAKS_IMAGE=zricethezav/gitleaks:v8.21.2
 node packages/release/src/public-check.ts ${rev:+"$rev"}
 [ $# -gt 0 ] && node packages/release/src/public-check.ts --commits "$@"
 
-# gitleaks scans a directory: the tracked files of the tree in question, in a scratch copy.
+# gitleaks scans a directory, a scratch copy: scan/tree the tracked files, scan/commits/<commit>/ the
+# commits' files, scan/messages/ their messages. Each in its own folder, with the config outside:
+# nothing tracked (a link, a .gitleaksignore) can take another's place or change what is scanned.
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/public-check.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
-git archive --format=tar "${rev:-HEAD}" | tar -x -C "$tmp"
+mkdir -p "$tmp/scan/tree" "$tmp/scan/messages"
+git archive --format=tar "${rev:-HEAD}" | tar -x -C "$tmp/scan/tree"
 if [ -z "$rev" ]; then
   # The working tree: tracked files as they are now, not as committed.
-  git ls-files -z --modified | xargs -0 -r -I{} cp --parents {} "$tmp" 2>/dev/null || true
+  git ls-files -z --modified | xargs -0 -r -I{} cp --parents {} "$tmp/scan/tree" 2>/dev/null || true
 fi
-cp .gitleaks.toml "$tmp/.gitleaks.toml"
-args=(dir . --no-banner --redact --config .gitleaks.toml)
+if [ -n "$rev" ] && [ "$(git cat-file -t "$rev")" = tag ]; then
+  git cat-file tag "$rev" > "$tmp/scan/messages/tag"
+fi
+if [ $# -gt 0 ]; then
+  # Each commit's added and changed files and its message. A version that several commits have is
+  # scanned once (marker files in seen/: a Mac's bash 3.2 has no associative arrays).
+  commits=$(git log --format=%H "$@" --)
+  for sha in $commits; do
+    git log -1 --format=%B "$sha" > "$tmp/scan/messages/${sha:0:12}"
+    git diff-tree -r -m --root --no-commit-id --no-renames --diff-filter=AMT -z "$sha" > "$tmp/changed"
+    while IFS=' ' read -r -d '' _ mode _ blob _ && IFS= read -r -d '' path; do
+      [ "$mode" = 160000 ] && continue # a submodule: no file
+      seen="$tmp/seen/$blob/$path"
+      [ -e "$seen/::seen" ] && continue
+      file="$tmp/scan/commits/${sha:0:12}/$path"
+      mkdir -p "$seen" "${file%/*}"
+      : > "$seen/::seen"
+      git cat-file blob "$blob" > "$file"
+    done < "$tmp/changed"
+  done
+fi
+cp .gitleaks.toml "$tmp/config.toml"
+# Exit code 3: a find (a crash is 1). Of a find only the rule, file and line are printed, never the
+# line itself: CI's logs are public.
+args=(dir . --no-banner --no-color --redact --verbose --exit-code 3 --config ../config.toml --ignore-gitleaks-allow)
+where() { sed -nE '/^(RuleID|File|Line):/p'; }
+code=0
 if command -v gitleaks > /dev/null 2>&1; then
-  (cd "$tmp" && gitleaks "${args[@]}")
+  (cd "$tmp/scan" && gitleaks "${args[@]}") | where || code=$?
 elif command -v docker > /dev/null 2>&1 && docker info > /dev/null 2>&1; then
   # Docker's bind mounts may only reach some paths: copy in through stdin.
-  tar -C "$tmp" -c . | docker run --rm -i --entrypoint sh "$GITLEAKS_IMAGE" -c \
-    'mkdir /scan && tar -x -C /scan && cd /scan && gitleaks "$@"' sh "${args[@]}"
+  tar -C "$tmp" -c scan config.toml | docker run --rm -i --entrypoint sh "$GITLEAKS_IMAGE" -c \
+    'mkdir /check && tar -x -C /check && cd /check/scan && gitleaks "$@"' sh "${args[@]}" | where || code=$?
 else
   echo "public-check: no gitleaks (PATH) or Docker here, secrets not scanned (CI scans them)" >&2
+  exit 0
+fi
+if [ "$code" = 3 ]; then
+  echo "public-check: gitleaks found a secret (File above: tree/ the files now, commits/<commit>/ that commit's version, messages/ its message)." >&2
+  echo "Take it out of the commit that added it (rebase), not in a new one. If it was pushed already, renew it." >&2
+  exit 1
+elif [ "$code" != 0 ]; then
+  echo "public-check: gitleaks failed (exit code $code)" >&2
+  exit 2
 fi
 echo "public-check: no secrets"
