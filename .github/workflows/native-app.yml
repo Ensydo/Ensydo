@@ -244,6 +244,9 @@ jobs:
         working-directory: apps/android/native
         env:
           READABLE: ${{ inputs.readable == true }}
+          # Over the released 0.710.0 (4455); this test build only.
+          ENSYDO_VERSION_CODE: '900000'
+          ENSYDO_VERSION_NAME: 0.999.0
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
           ./gradlew --no-daemon --init-script ../maven-central-mirror.gradle --dependency-verification=strict -PensydoCore="$RUNNER_TEMP/rust-core" -PensydoReadable="$READABLE" -PensydoCoreNames=true :app:assembleRelease
@@ -311,7 +314,82 @@ jobs:
           compression-level: 0
 
   # The emulator against the Rust server, the CLI as the account's second device. Alongside `unit`.
-  smoke:
+  upgrade:
+    needs: [apk, server]
+    if: ${{ !inputs.warm && !inputs.parts }}
+    permissions:
+      contents: read
+      actions: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout code
+        timeout-minutes: 5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Download the APK
+        timeout-minutes: 5
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ensydo-native-apk
+          path: ${{ runner.temp }}
+      - name: The Rust server and the CLI
+        timeout-minutes: 15
+        uses: ./.github/actions/native-server
+      - name: Download the released APK, unsigned
+        timeout-minutes: 5
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: android-native-unsigned
+          path: ${{ runner.temp }}/released
+          run-id: 51478406065
+          github-token: ${{ github.token }}
+      # Both with one key that exists only in this job, so that the one updates the other.
+      - name: Sign both with a throwaway key
+        timeout-minutes: 5
+        run: |
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          pass=$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')
+          export KEY_PASS=$pass
+          "$JAVA_HOME_21_X64/bin/keytool" -genkeypair -keystore "$RUNNER_TEMP/throwaway.p12" -storetype PKCS12 -alias test -keyalg RSA -keysize 2048 -validity 2 -dname CN=test -storepass:env KEY_PASS
+          sign() {
+            "$tools/zipalign" -f -p 4 "$1" "$1.aligned"
+            "$tools/apksigner" sign --ks "$RUNNER_TEMP/throwaway.p12" --ks-key-alias test --ks-pass env:KEY_PASS --out "$2" "$1.aligned"
+            "$tools/apksigner" verify --print-certs "$2" | grep SHA-256
+          }
+          sign "$(ls "$RUNNER_TEMP"/released/*.apk)" "$RUNNER_TEMP/old.apk"
+          sign "$RUNNER_TEMP/ensydo-native.apk" "$RUNNER_TEMP/new.apk"
+          rm "$RUNNER_TEMP/throwaway.p12"
+      - name: Smoke run on the emulator
+        timeout-minutes: 40
+        env:
+          SMOKE_PART: core
+          SMOKE_CLI: node apps/cli/dist/ensydo.mjs
+          SMOKE_HOST_SERVER: http://127.0.0.1:8080
+          SMOKE_APP_SERVER: http://10.0.2.2:8080
+        run: apps/android/native/smoke/release-upgrade.sh "$RUNNER_TEMP/new.apk" "$RUNNER_TEMP/smoke" "$RUNNER_TEMP/old.apk"
+
+      - name: Server logs
+        timeout-minutes: 2
+        if: ${{ failure() }}
+        run: ENSYDO_IMAGE=unused docker compose -p ensydo-native-smoke -f apps/android/native/smoke/compose.yaml logs --tail 200 app
+
+      - name: Upload the screenshots
+        timeout-minutes: 5
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ensydo-native-upgrade
+          path: |
+            ${{ runner.temp }}/smoke
+            !${{ runner.temp }}/smoke/cli-home
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The emulator against the Rust server, the CLI as the account's second device. Alongside `unit`.
+  new-account:
     needs: [apk, server]
     if: ${{ !inputs.warm && !inputs.parts }}
     runs-on: ubuntu-latest
@@ -339,7 +417,7 @@ jobs:
           SMOKE_CLI: node apps/cli/dist/ensydo.mjs
           SMOKE_HOST_SERVER: http://127.0.0.1:8080
           SMOKE_APP_SERVER: http://10.0.2.2:8080
-        run: apps/android/native/smoke/server-move.sh "$RUNNER_TEMP/ensydo-native.apk" "$RUNNER_TEMP/smoke"
+        run: apps/android/native/smoke/release-new.sh "$RUNNER_TEMP/ensydo-native.apk" "$RUNNER_TEMP/smoke"
 
       - name: Server logs
         timeout-minutes: 2
@@ -351,7 +429,55 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ensydo-native-smoke
+          name: ensydo-native-new-account
+          path: |
+            ${{ runner.temp }}/smoke
+            !${{ runner.temp }}/smoke/cli-home
+          if-no-files-found: ignore
+          retention-days: 14
+
+  # The emulator against the Rust server, the CLI as the account's second device. Alongside `unit`.
+  start-syncing:
+    needs: [apk, server]
+    if: ${{ !inputs.warm && !inputs.parts }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout code
+        timeout-minutes: 5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Download the APK
+        timeout-minutes: 5
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ensydo-native-apk
+          path: ${{ runner.temp }}
+      - name: The Rust server and the CLI
+        timeout-minutes: 15
+        uses: ./.github/actions/native-server
+      - name: Smoke run on the emulator
+        timeout-minutes: 40
+        env:
+          SMOKE_PART: core
+          SMOKE_CLI: node apps/cli/dist/ensydo.mjs
+          SMOKE_HOST_SERVER: http://127.0.0.1:8080
+          SMOKE_APP_SERVER: http://10.0.2.2:8080
+        run: apps/android/native/smoke/release-sync.sh "$RUNNER_TEMP/ensydo-native.apk" "$RUNNER_TEMP/smoke"
+
+      - name: Server logs
+        timeout-minutes: 2
+        if: ${{ failure() }}
+        run: ENSYDO_IMAGE=unused docker compose -p ensydo-native-smoke -f apps/android/native/smoke/compose.yaml logs --tail 200 app
+
+      - name: Upload the screenshots
+        timeout-minutes: 5
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ensydo-native-start-syncing
           path: |
             ${{ runner.temp }}/smoke
             !${{ runner.temp }}/smoke/cli-home
