@@ -17,6 +17,7 @@ new-task-empty|-add ' '
 new-task|-add 'Buy milk tomorrow 18:00 !high'
 search|-tab search
 search-results|-tab search -search web
+selected|-list 'Website relaunch' -select 'Page 1: proofread'
 list-view|-list 'Website relaunch' -view YES
 list-new|-tab lists -newlist YES
 list-edit|-list 'Website relaunch' -edit YES

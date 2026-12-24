@@ -77,6 +77,9 @@ enum Launch {
   /// `-filter YES`: Today with its tag filter open.
   static let filter = UserDefaults.standard.bool(forKey: "filter")
 
+  /// `-list Home -select "Water the plants"`: with that task selected.
+  static let select = UserDefaults.standard.string(forKey: "select")
+
   @MainActor static func session() -> Session {
     if demo || fresh {
       return told { notices in
