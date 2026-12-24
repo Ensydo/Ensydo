@@ -6,6 +6,7 @@ struct RoutinesView: View {
   @State private var model: ScreenModel<RoutinesPage>
   @State private var width: CGFloat = 0
   @State private var archive = false
+  @State private var adding = Launch.newRoutine
   @Environment(Session.self) private var session
   @Environment(OpenRoutine.self) private var open
 
@@ -47,6 +48,13 @@ struct RoutinesView: View {
     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
     .animation(.snappy, value: model.shown.model)
     .titled(String(localized: "Routines"))
+    .safeAreaInset(edge: .bottom, alignment: .trailing) {
+      PlusButton("New routine") { adding = true }.accessibilityIdentifier("add routine")
+    }
+    .sensoryFeedback(.impact(weight: .light), trigger: adding) { _, now in now }
+    .sheet(isPresented: $adding) {
+      RoutineEditorSheet(session: session).says().tint(Tone.primaryText)
+    }
     .task { await model.run() }
   }
 
