@@ -4,19 +4,24 @@ import android.content.ContentProvider
 import android.content.ContentValues
 import android.database.Cursor
 import android.database.MatrixCursor
+import android.graphics.Bitmap
+import android.graphics.Color
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -31,6 +36,8 @@ import com.ensydo.nativeapp.CardAttachment
 import com.ensydo.nativeapp.CommentFiles
 import com.ensydo.nativeapp.CommentFilesState
 import com.ensydo.nativeapp.PickedFile
+import com.ensydo.nativeapp.Preview
+import com.ensydo.nativeapp.PreviewSource
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.FilesHub
 import com.ensydo.nativeapp.core.FilesNote
@@ -225,7 +232,7 @@ class CommentFilesTest : NotesComposeTest() {
            ]}""".trimIndent(),
     )
 
-    private fun show(state: CommentFilesState, draft: String = "", taking: AttachTaking? = null, sources: AttachSources = AttachSources(), hub: FilesHub? = null, own: Boolean = false) = rule.setContent {
+    private fun show(state: CommentFilesState, draft: String = "", taking: AttachTaking? = null, sources: AttachSources = AttachSources(), hub: FilesHub? = null, own: Boolean = false, previews: PreviewSource? = null, look: Appearance = Appearance()) = rule.setContent {
         val comments = CardModel.parse(if (own) JSONObject(card.toString().replace("\"own\":false", "\"own\":true")) else card).comments
         val actions = CommentActions(
             onDraft = { heard += "draft:$it" },
@@ -241,9 +248,11 @@ class CommentFilesTest : NotesComposeTest() {
                 onOpen = { comment, file, _, own -> heard += "open:$comment:${file.id}" + if (own) ":own" else "" },
             ),
         )
-        EnsydoTheme {
+        EnsydoTheme(look) {
             Box(Modifier.fillMaxSize().background(LocalColors.current.background).padding(16.dp)) {
-                CardCommentsSection("t1", comments, draft, actions, core, files = state, opening = setOf("f2"))
+                CompositionLocalProvider(LocalPreviews provides previews) {
+                    CardCommentsSection("t1", comments, draft, actions, core, files = state, opening = setOf("f2"))
+                }
             }
         }
     }
@@ -271,6 +280,27 @@ class CommentFilesTest : NotesComposeTest() {
         // No ✕ on a comment's file.
         rule.onNodeWithTag("attachment-remove").assertDoesNotExist()
         assertEquals(listOf("open:c1:f1"), heard)
+    }
+
+    /** The files' previews: a plain picture for the picture, lines for the document. */
+    private val previews = object : PreviewSource {
+        override fun known(id: String) = if (id == "f2") Preview(picture()) else Preview(lines = listOf("Berlin - Lisbon", "Seat 14A"))
+        override suspend fun preview(item: String, a: CardAttachment): Preview? = known(a.id)
+        override fun knownLocal(transfer: String): Preview? = null
+        override suspend fun local(transfer: String, source: String): Preview? = null
+    }
+
+    private fun picture() = Bitmap.createBitmap(8, 8, Bitmap.Config.ARGB_8888).apply { eraseColor(Color.rgb(90, 140, 110)) }.asImageBitmap()
+
+    /** As on the web: its picture a tile, its document a page, both open on a tap, neither with a ✕. */
+    @Test
+    fun aCommentsPictureIsATileAndItsDocumentAPage() {
+        show(CommentFilesState(), previews = previews)
+        await { count("comment-composer") == 1 }
+        rule.onNode(hasContentDescription("Opening Map.png…") and hasAnyAncestor(hasTestTag("attachment-grid"))).assertExists().performClick()
+        rule.onNode(hasContentDescription("Open Tickets.pdf") and hasAnyAncestor(hasTestTag("attachment-pages"))).assertExists().performClick()
+        rule.onNodeWithTag("attachment-remove").assertDoesNotExist()
+        assertEquals(listOf("open:c1:f2", "open:c1:f1"), heard)
     }
 
     /** The user's own comment's files open as theirs: their pictures can be edited. */
@@ -391,10 +421,15 @@ class CommentFilesTest : NotesComposeTest() {
     }
 
     @Test
-    fun screenshot() {
-        show(CommentFilesState(listOf(a, b), transfer = "t1", done = 2_000, total = 8_000), draft = "Look")
+    fun screenshot() = shot("light", Appearance())
+
+    @Test
+    fun screenshotDark() = shot("dark", Appearance(theme = ThemeChoice.DARK))
+
+    private fun shot(name: String, look: Appearance) {
+        show(CommentFilesState(listOf(a, b), transfer = "t1", done = 2_000, total = 8_000), draft = "Look", previews = previews, look = look)
         // The comments' words come from the core a moment after their rows.
         await { count("comment-composer") == 1 && listOf("The tickets", "Look").all { rule.onAllNodes(hasText(it, substring = true)).fetchSemanticsNodes().isNotEmpty() } }
-        captureScreenRoboImage("screenshots/task-card-comment-files-light.png")
+        captureScreenRoboImage("screenshots/task-card-comment-files-$name.png")
     }
 }

@@ -36,6 +36,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -521,7 +522,10 @@ private fun SendProgress(fraction: Float) {
     }
 }
 
-/** A comment's files (the web's AttachmentList under its text): each opens in the viewer, without Remove. */
+/**
+ * A comment's files (the web's `small` AttachmentList under its text): pictures and videos as tiles,
+ * documents as pages, recordings as players, the others as rows; each opens in the viewer, without Remove.
+ */
 // @feature:comments.add
 @Composable
 private fun CommentFilesList(comment: CardComment, files: CommentFileActions?, opening: Set<String>) {
@@ -529,11 +533,19 @@ private fun CommentFilesList(comment: CardComment, files: CommentFileActions?, o
     val errors = files?.ended?.let { rememberAttachErrors(it, comment.id) }.orEmpty()
     Column(Modifier.fillMaxWidth().padding(top = 4.dp).testTag("comment-attachments-${comment.id}"), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         val player = LocalAudio.current
-        comment.files.forEach { a ->
-            // @feature:attachments.viewer
-            if (player != null && isAudio(a)) key(a.id) { AudioRow(comment.id, a, small = true) }
-            else AttachmentRow(a, a.id in opening, files?.let { f -> { file: CardAttachment -> f.onOpen(comment.id, file, comment.files, comment.own) } }, onRemove = null)
+        // The card's previews (the audio's are the same); none: every file but a recording keeps its row.
+        val previews = LocalPreviews.current ?: player?.previews
+        // @feature:attachments.viewer
+        val open = files?.let { f -> { file: CardAttachment -> f.onOpen(comment.id, file, comment.files, comment.own) } }
+        val tiles = if (previews == null) emptyList() else comment.files.filter(::isTile)
+        val pages = if (previews == null) emptyList() else comment.files.filter(::isPage)
+        val sounds = if (player == null) emptyList() else comment.files.filter(::isAudio)
+        CompositionLocalProvider(LocalPreviews provides previews) {
+            if (tiles.isNotEmpty()) Box(Modifier.padding(bottom = 4.dp)) { MediaGrid(comment.id, tiles, emptyList(), opening, open, onRemove = null, small = true) }
+            if (pages.isNotEmpty()) Box(Modifier.padding(bottom = 4.dp)) { PageStrip(comment.id, pages, opening, open, onRemove = null, small = true) }
+            sounds.forEach { a -> key(a.id) { AudioRow(comment.id, a, small = true) } }
         }
+        comment.files.filter { it !in tiles && it !in pages && it !in sounds }.forEach { a -> AttachmentRow(a, a.id in opening, open, onRemove = null) }
         errors.forEach { e -> Txt(e, Type.body, c.destructive, Modifier.padding(start = 4.dp).testTag("attach-error"), maxLines = 3) }
     }
 }
