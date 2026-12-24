@@ -16,6 +16,24 @@ IMAGE="system-images;android-35;google_apis;x86_64"
 PKG=com.ensydo.nativeapp
 export PATH="$SDK/cmdline-tools/latest/bin:$SDK/platform-tools:$SDK/emulator:$PATH"
 
+# The emulator's connection to adb drops now and then and is back within a second (its logcat: "adbd:
+# connection terminated: write failed"). What's asked in between ends with "device offline" before it
+# reached the device, so it's safe to ask again, taps too: twice, once the device is back.
+adb() {
+  local try code err
+  err=$(mktemp)
+  for try in 1 2 3; do
+    code=0
+    command adb "$@" 2> "$err" || code=$?
+    { [ "$code" -ne 0 ] && [ "$try" -lt 3 ] && grep -qE "^(adb|error): device offline" "$err"; } || break
+    echo "adb: the device was offline for a moment, asking again (adb $1)" >&2
+    timeout 60 adb wait-for-device || true
+  done
+  cat "$err" >&2
+  rm -f "$err"
+  return "$code"
+}
+
 device() { adb shell "$@" < /dev/null; }
 
 new_account() {
