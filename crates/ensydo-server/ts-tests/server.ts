@@ -145,7 +145,7 @@ export function emailLookup(email: string): Buffer {
     hkdfSync('sha256', secret, Buffer.alloc(0), 'ensydo data key\0lookup', 32),
   );
   const mac = createHmac('sha256', key).update('email\0' + email.trim().toLowerCase());
-  // The key's ID first (data_key.rs DATA_KEY_ID)
+  // The key's ID first (data_key.rs FIRST_KEY_ID)
   return Buffer.concat([Buffer.from([1]), mac.digest()]);
 }
 

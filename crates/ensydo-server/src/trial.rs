@@ -161,12 +161,16 @@ fn keyed_legacy_hash(key: &DataKey, legacy: &str) -> Result<String, ApiError> {
         .map_err(key_error)?))
 }
 
-/// Both forms an address's trial row can have: `trialHashes`.
+/// Every form an address's trial row can have, those of keys used before too: `trialHashes`.
 fn trial_hashes(key: &DataKey, email: &str) -> Result<Vec<String>, ApiError> {
-    Ok(vec![
-        trial_email_hash(key, email)?,
-        keyed_legacy_hash(key, &legacy_trial_email_hash(email))?,
-    ])
+    let mut all = key
+        .lookup_all("trial", &normal_email(email))
+        .map_err(key_error)?;
+    all.extend(
+        key.lookup_all("trial-sha256", &legacy_trial_email_hash(email))
+            .map_err(key_error)?,
+    );
+    Ok(all.iter().map(|hash| hex(hash)).collect())
 }
 
 /// Turns `trial_emails` rows from before the data key (unkeyed, 64 hex digits) into keyed ones,
