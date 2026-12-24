@@ -84,6 +84,7 @@ record routines testRoutines
 record routine-new testNewRoutine
 record list-new testNewList
 record dragging testDragging
+record selecting testSelecting
 # Why it crashed, if it did.
 find ~/Library/Logs/DiagnosticReports -name 'Ensydo*.ips' -exec cp {} "$out/" \; 2>/dev/null || true
 ls -l "$out"
