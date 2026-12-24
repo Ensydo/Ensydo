@@ -203,11 +203,13 @@ for f in backup-photo.png backup-notes.pdf backup-large.bin; do
   # Back in the app: the file is read and sealed (60 MB takes a while).
   sleep 5
 done
-for _ in $(seq 1 60); do has_re "attachment-uploading" || break; sleep 2; done
+# Sealed into the app's files (the card shows only those in sight): one .local each.
+local_count() { adb shell "find $DATA -name '*.local'" 2>/dev/null | grep -c '\.local' || true; }
+for _ in $(seq 1 90); do [ "$(local_count)" -ge 3 ] && break; sleep 2; done
 shot 02-attached
-n=$(dump | grep -o 'resource-id="attachment"' | wc -l || true)
-report "attachments on the card: $n (3 picked)"
-[ "$n" -ge 3 ] || { echo "the card has $n attachments, not 3" >&2; exit 1; }
+n=$(local_count)
+report "attachments sealed in the app: $n (3 picked)"
+[ "$n" -ge 3 ] || { echo "the app holds $n attachments, not 3" >&2; exit 1; }
 close_card() { hide_keyboard; adb shell input keyevent KEYCODE_BACK; sleep 2; }
 close_card
 adb shell "find $DATA -name '*.local' -exec ls -l {} \\;" | tee "$OUT/local-before.txt"
@@ -222,7 +224,7 @@ key=$(python3 "$SMOKE/uiattr.py" "$OUT/ui.xml" rk-key text | tr '\n' '-' | sed '
 [ -n "$key" ] || { echo "no recovery key on the sheet" >&2; exit 1; }
 report "recovery key shown: ${#key} characters"
 tap rk-next
-fill rk-confirm "$key"
+fill rk-confirm "$key" secret
 tap rk-save
 # Then the first backup is saved as a file: the system's Save, in Downloads.
 sleep 3
@@ -289,7 +291,7 @@ tap restore-pick
 picker_to EnsydoBackups
 tap_re "$zip" 20
 see "restore-key" 30
-fill restore-key "$key"
+fill restore-key "$key" secret
 tap restore-run
 see "restore-result" 600
 shot 06-restored
@@ -307,29 +309,18 @@ adb shell "find $DATA -name '*.local' -exec ls -l {} \\;" | tee "$OUT/local-afte
 id=$(task_id "Backup task with files") || exit 1
 tap "task-$id"
 sleep 2
-for i in 1 2 3; do
-  dump > "$OUT/ui.xml"
-  at=$(python3 - "$OUT/ui.xml" "$i" <<'PY'
-import re, sys
-xml = open(sys.argv[1], encoding="utf-8").read()
-hits = [m.group(1) for m in re.finditer(r'resource-id="attachment-open"[^>]*bounds="([^"]*)"', xml)] or \
-       [m.group(1) for m in re.finditer(r'bounds="([^"]*)"[^>]*resource-id="attachment-open"', xml)]
-n = int(sys.argv[2]) - 1
-if n < len(hits):
-    x1, y1, x2, y2 = map(int, re.findall(r"\d+", hits[n]))
-    print((x1 + x2) // 2, (y1 + y2) // 2)
-PY
-)
-  [ -n "$at" ] || { echo "no attachment $i to open" >&2; break; }
-  # shellcheck disable=SC2086
-  adb shell input tap $at
+for name in backup-photo.png backup-notes.pdf backup-large.bin; do
+  has_re "card-title" || { tap "task-$id"; sleep 2; }
+  # Each by its "Open <name>", scrolled into sight in the card.
+  scroll_to "Open $name" || { echo "no attachment $name to open" >&2; continue; }
+  tap_re "Open $(printf '%s' "$name" | sed 's/\./\\./g')" 10
   for _ in $(seq 1 30); do
     adb shell "find $DATA/cache -name '*.plain'" | grep -q . && break
     sleep 2
   done
   sleep 3
   plain_hashes "$OUT/restored.sha256"
-  shot "07-open-$i"
+  shot "07-open-$name"
   adb shell input keyevent KEYCODE_BACK
   sleep 2
   adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
