@@ -137,7 +137,8 @@ async fn fill(pool: &Pool, key: &DataKey) -> Filled {
         .await
         .unwrap()
         .unwrap();
-    let (thread, message) = (Uuid::from_u128(7), Uuid::from_u128(8));
+    // The apps choose these IDs: the nil UUID, which sorts first, must not be passed over.
+    let (thread, message) = (Uuid::nil(), Uuid::nil());
     let email = key.seal_email("a@example.test").unwrap();
     let hmac = key.email_lookup("a@example.test").unwrap();
     let seal = |context: String, value: &[u8]| key.seal(&context, value).unwrap();
@@ -702,6 +703,13 @@ with_db!(
         assert_eq!(code, 1);
         assert!(said.starts_with("ENSYDO_DATA_KEY_OLD is not set"), "{said}");
         // The other commands never change it by themselves.
+        // The two keys swapped: not a word that could pass for the change.
+        for command in ["change-data-key", "check-data-key"] {
+            let (code, said) = cli(&url, command, 1, Some(2)).await;
+            assert_eq!(code, 1);
+            assert!(said.contains("never had ENSYDO_DATA_KEY_OLD"), "{said}");
+            assert!(!said.contains("isn't needed"), "{said}");
+        }
         for command in ["formats", "check-data-key"] {
             let (code, said) = cli(&url, command, 2, Some(1)).await;
             assert_eq!(code, 1);

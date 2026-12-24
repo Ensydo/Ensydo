@@ -156,7 +156,9 @@ async fn prepare_data_key(
         tracing::info!("{line}");
     }
     // The old key is still set after the change: say whether it can go.
-    if old.is_some() && !matches!(prepared.checked, Checked::Changed(_)) {
+    if prepared.old_unknown {
+        tracing::warn!("{}", check::OLD_UNKNOWN);
+    } else if old.is_some() && !matches!(prepared.checked, Checked::Changed(_)) {
         match ensydo_server::data_key_change::verify(&*client, &prepared.key).await {
             Ok(report) => tracing::info!(
                 "data key: {}",

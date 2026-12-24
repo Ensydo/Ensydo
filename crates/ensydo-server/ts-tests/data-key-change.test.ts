@@ -159,7 +159,7 @@ it('signs people in before, during and after a change of the data key, and after
   await allSignIn(before, codes[0]!);
 
   // The server with the old key goes on until the new one is up. People signing in there meanwhile
-  // get in or an error, never "wrong password".
+  // get in or an error; a sign-in that waited for the change finds nobody under the old key (401).
   let changing = true;
   const meanwhile = (async () => {
     const seen = new Set<number>();
@@ -168,7 +168,7 @@ it('signs people in before, during and after a change of the data key, and after
   })();
   const after = await Server.start(NEW, OLD);
   changing = false;
-  for (const status of await meanwhile) expect([200, 429, 500]).toContain(status);
+  for (const status of await meanwhile) expect([200, 401, 429, 500]).toContain(status);
   expect(after.log).toMatch(
     /data key: changed\. Everything is under ENSYDO_DATA_KEY alone \(key ID 2; \d+ sealed values opened, \d+ hashes checked\)\. ENSYDO_DATA_KEY_OLD isn't needed: remove it/,
   );
