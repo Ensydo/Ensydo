@@ -12,4 +12,8 @@
     <string name="first_sync_error">The first sync stopped. Your tasks show up here once it gets through.</string>
     <!-- Android only: a task added before the Inbox is here. -->
     <string name="add_no_inbox_yet">Your Inbox isn’t ready yet. Try again in a moment.</string>
+    <!-- Android only: a share that waits for the unlock or the Inbox. -->
+    <string name="share_waiting">What you shared isn’t saved yet.</string>
+    <string name="share_waiting_locked">Get started or log in to save it. If you close the app first, share it again.</string>
+    <string name="share_waiting_inbox">Keep Ensydo open until your Inbox is ready. If you close the app first, share it again.</string>
 </resources>

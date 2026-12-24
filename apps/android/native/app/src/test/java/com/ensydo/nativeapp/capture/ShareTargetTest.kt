@@ -58,6 +58,20 @@ class ShareTargetTest {
         assertEquals(listOf("task-1"), opened)
     }
 
+    // A waiting share is only in memory: the app says so until each is saved or let go of.
+    @Test
+    fun aShareCountsAsUnsavedUntilItsTaskIsThere() {
+        target.take(share)
+        target.take(share, mine = { false })
+        assertEquals(2, target.waiting.value)
+        unlocked.complete(Unit)
+        waitFor { sent.isNotEmpty() }
+        assertEquals("sent, not saved yet", 2, target.waiting.value)
+        ends.ended("task-1")
+        waitFor { target.waiting.value == 0 }
+        assertEquals(1, sent.size)
+    }
+
     @Test
     fun filesOfAnotherAccountAreNotSavedInThisOne() {
         var account = "u1"
