@@ -977,11 +977,22 @@ const SEED: [table: string, rows: Row[]][] = [
     ],
   ],
   ['trial_emails', [{ email_hash: 'a1b2c3', started_at: at, _since: 46 }]],
-  ['data_key_check', [{ key_id: 1, check_value: bytes('check'), created_at: at, _since: 48 }]],
   [
-    'data_key_lookups',
-    [{ seq: 1, key_id: 1, lookup_enc: bytes('sealed lookup key'), _since: 67 }],
+    'data_key_check',
+    [
+      { key_id: 1, check_value: bytes('check'), created_at: at, _since: 48 },
+      // A key that was changed for another one
+      {
+        key_id: 2,
+        check_value: bytes(''),
+        retired_check: bytes('check 2'),
+        retired_at: at,
+        created_at: at,
+        _since: 67,
+      },
+    ],
   ],
+  ['data_key_lookups', [{ seq: 1, key_id: 1, lookup_enc: bytes('sealed lookup key'), _since: 67 }]],
   ['trial_steps', [{ grant_id: G1, step: 'ending', done_at: at, _since: 46 }]],
   ['deleted_members', [{ space_id: L1, user_id: U3, deleted_at: at, _since: 26 }]],
   ['sync_epoch', [{ one: true, epoch: '00000000-0000-4000-8000-0000000000e1', created_at: at }]],
