@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.list
 
+import com.ensydo.nativeapp.ui.LocalPullSearch
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.compose.foundation.background
@@ -64,19 +65,22 @@ class ListLooksComposeTest : NotesComposeTest() {
     private var page = Color.Unspecified
     private var searches = 0
 
+    private var model by mutableStateOf(sampleList)
+    private val opened = mutableListOf<String>()
+
     private fun show(vararg on: String) {
         dev = DevState(on = on.toSet())
         rule.setContent {
             view = LocalView.current
-            PhoneTouch { CompositionLocalProvider(LocalDev provides dev, LocalPageSearch provides { searches++ }) { EnsydoTheme {
+            PhoneTouch { CompositionLocalProvider(LocalDev provides dev, LocalPageSearch provides { searches++ }, LocalPullSearch provides { }) { EnsydoTheme {
                 val c = LocalColors.current
                 page = c.background
                 state = rememberLazyListState()
                 CompositionLocalProvider(LocalSynced provides SettingsModel(swipes = mapOf("task" to RowSwipe("complete", "select")))) {
                     Box(Modifier.fillMaxSize().background(c.background).testTag("screen")) {
                         ListContent(
-                            ScreenState.Ready(sampleList), folded, ui, PageHead("Work", LucidePaths.List, c.violet500), "route-list", state,
-                            {}, { t, _ -> checked += t.id }, {}, {}, {}, {}, {},
+                            ScreenState.Ready(model), folded, ui, PageHead("Work", LucidePaths.List, c.violet500), "route-list", state,
+                            { opened += it.id }, { t, _ -> checked += t.id }, {}, {}, {}, {}, {},
                             onDrop = { id, slot -> drops += id to slot },
                         )
                     }
@@ -231,6 +235,99 @@ class ListLooksComposeTest : NotesComposeTest() {
             rule.runOnIdle { state.dispatchRawDelta(-400f) }
             rule.waitForIdle()
         }
+    }
+
+    private fun scroll(dp: Float) {
+        rule.runOnIdle { state.dispatchRawDelta(dp * rule.density.density) }
+        rule.waitForIdle()
+    }
+
+    /** Where the list's first item under its header starts. */
+    private fun contentTop(): Dp = with(rule.density) { state.layoutInfo.visibleItemsInfo.first { it.index == 1 }.offset.toDp() }
+
+    /** The owner's header (o3HRW6TE) becomes the pill, whose section row still opens the sections. */
+    // @feature:views.options
+    // @feature:views.jump-menu
+    @Test
+    @Config(qualifiers = "w412dp-h400dp-mdpi")
+    fun theDarkerHeaderTurnsIntoThePill() {
+        show("list-header=D")
+        statusBar(24)
+        for (name in listOf("Work", "Everything for the new flat before we move")) {
+            rule.runOnIdle { model = sampleList.copy(name = name) }
+            rule.waitForIdle()
+            assertEquals(0, count("pill-title"))
+            assertNotEquals("darker than the page", page, at(6.dp, 6.dp))
+            assertEquals("the page's round corner is cut into it", page, at(206.dp, contentTop() - 8.dp))
+            assertNotEquals("at its round corner", page, at(2.dp, contentTop() - 8.dp))
+            rule.onNodeWithTag("view-options").performClick()
+            rule.runOnIdle { assertEquals(HeaderMenu.View, ui.headerMenu); ui.headerMenu = null }
+            scroll(300f)
+            assertEquals("one title in the pill", 1, rule.onAllNodesWithTag("pill-title", useUnmergedTree = true).fetchSemanticsNodes().size)
+            assertEquals("the page's own colour behind the clock", page, at(6.dp, 6.dp))
+            val pill = rule.onNodeWithTag("pill-title", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            assertTrue("in the pill's row: $pill", pill.top >= 30f && pill.bottom <= 24f + 6f + 53f)
+            assertTrue("clear of the pill's buttons", pill.right <= rule.onNodeWithTag("pill-page-search").fetchSemanticsNode().boundsInRoot.left)
+            rule.onNodeWithTag("pill-view-options").performClick()
+            rule.runOnIdle { assertEquals(HeaderMenu.View, ui.headerMenu); ui.headerMenu = null }
+            rule.onNodeWithTag("island-section", useUnmergedTree = true).performClick()
+            rule.waitForIdle()
+            rule.onNodeWithTag("jump-section-sec:s1").performClick()
+            rule.waitForIdle()
+            assertEquals("the menu closed", 0, count("island-section-menu"))
+            scroll(-3000f)
+        }
+    }
+
+    // @feature:views.options
+    @Test
+    @Config(qualifiers = "w412dp-h400dp-mdpi")
+    fun theDarkerHeaderScrollsAwayOrStays() {
+        show("list-header=E")
+        statusBar(24)
+        scroll(300f)
+        assertEquals(0, count("pill-title"))
+        assertEquals(1, count("status-ground"))
+        assertEquals("rows don't run under the clock", page, at(6.dp, 6.dp))
+        scroll(-300f)
+        rule.runOnIdle { dev = DevState(on = setOf("list-header=F")) }
+        rule.waitForIdle()
+        val more = top("more")
+        val filters = contentTop()
+        scroll(300f)
+        assertEquals("it stays", more, top("more"))
+        assertEquals(0, count("pill-title"))
+        assertNotEquals(page, at(6.dp, 6.dp))
+        // A tap on it never reaches the row under it.
+        rule.onNodeWithTag("list-title", useUnmergedTree = true).performClick()
+        rule.waitForIdle()
+        assertEquals(emptyList<String>(), opened)
+        rule.onNodeWithTag("more").performClick()
+        rule.runOnIdle { assertNotEquals(null, ui.headerMenu); ui.headerMenu = null }
+        scroll(-300f)
+        assertEquals("the rows start under it", filters, contentTop())
+        assertTrue(filters > more + 44.dp)
+    }
+
+    /** Pulled down to search, the field comes over the header that stays. */
+    // @feature:search.open-shortcut
+    @Test
+    @Config(qualifiers = "w412dp-h400dp-mdpi")
+    fun thePulledSearchFieldComesOverTheHeaderThatStays() {
+        show("list-header=F")
+        statusBar(24)
+        // Between the title and the buttons.
+        val header = at(220.dp, 54.dp)
+        rule.onNodeWithTag("tasks").performTouchInput {
+            down(Offset(200f, 200f))
+            repeat(15) { moveBy(Offset(0f, 10f)) }
+        }
+        rule.waitForIdle()
+        assertNotEquals("the field is over the header", header, at(220.dp, 54.dp))
+        assertTrue(at(220.dp, 54.dp).luminance() > 0.95f)
+        rule.onNodeWithTag("tasks").performTouchInput { up() }
+        rule.waitForIdle()
+        assertEquals(header, at(220.dp, 54.dp))
     }
 
     /** They stayed over the status bar's own icons until the header had scrolled out. */

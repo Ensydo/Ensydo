@@ -1,5 +1,8 @@
 package com.ensydo.nativeapp.screens.upcoming
 
+import androidx.compose.runtime.CompositionLocalProvider
+import com.ensydo.nativeapp.ui.DevState
+import com.ensydo.nativeapp.ui.LocalDev
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.lazy.LazyListState
@@ -43,11 +46,11 @@ class WeekStripComposeTest : NotesComposeTest() {
 
     private val ui = Chrome()
 
-    private fun page(strip: Boolean = true) {
+    private fun page(strip: Boolean = true, looks: Set<String> = emptySet()) {
         val switch: @Composable () -> Unit = { ViewSwitch(null) {} }
         rule.setContent {
             backs = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
-            EnsydoTheme {
+            CompositionLocalProvider(LocalDev provides DevState(on = looks)) { EnsydoTheme {
                 PhoneTouch {
                     state = rememberLazyListState()
                     val source = remember { StripFixture.source { calendar = it } }
@@ -62,7 +65,7 @@ class WeekStripComposeTest : NotesComposeTest() {
                         strip = if (strip) source else null,
                     )
                 }
-            }
+            } }
         }
         rule.waitForIdle()
     }
@@ -257,6 +260,16 @@ class WeekStripComposeTest : NotesComposeTest() {
     @Config(qualifiers = "de-w360dp-h740dp-xhdpi", fontScale = 2f)
     fun with_large_text_the_title_stays_whole_and_view_options_move_into_more() {
         page()
+        rule.onNodeWithTag("view-options").assertDoesNotExist()
+        assertTrue(ui.viewInMore)
+    }
+
+    /** The darker header's title is larger and its buttons wider. */
+    // @feature:views.upcoming
+    @Test
+    @Config(qualifiers = "de-w360dp-h740dp-xhdpi")
+    fun under_the_darker_header_view_options_make_room_sooner() {
+        page(looks = setOf("list-header=D"))
         rule.onNodeWithTag("view-options").assertDoesNotExist()
         assertTrue(ui.viewInMore)
     }

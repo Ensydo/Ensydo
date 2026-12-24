@@ -47,14 +47,15 @@ object DevSwitches {
         listOf("A", "B", "C", "D", "E", "F"),
     )
 
-    /** The list pages' header: large, flat and scrolling away (ui/ListHeader.kt). */
+    /** The list pages' header: large and flat (ui/ListHeader.kt); D to F are the owner's, in its three ways to scroll (ui/SunkHeader.kt). */
     val ListHeader = DevSwitch(
         "list-header",
         "List header",
-        "A large header that scrolls away instead of shrinking into the island. " +
-            "A: a tint to the screen's edges, the title on its own line. B: one solid card in the list's colour. C: a centred card, icon over title.",
+        "D, E and F are A and C combined: darker than the page, only the icon in the list's colour. " +
+            "Scrolling, D turns into the island, E scrolls away, F stays and the list goes under it. " +
+            "Before them, scrolling away: A: a tint to the screen's edges, the title on its own line. B: one solid card in the list's colour. C: a centred card, icon over title.",
         "P8CiNqqg",
-        options = listOf("A", "B", "C"),
+        options = listOf("A", "B", "C", "D", "E", "F"),
     )
 
     /** Lists as groups of rounded rows (ui/ListGroups.kt). */

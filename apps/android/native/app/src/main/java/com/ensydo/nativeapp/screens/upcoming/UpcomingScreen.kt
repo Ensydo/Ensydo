@@ -119,6 +119,9 @@ import com.ensydo.nativeapp.ui.groupGlide
 import com.ensydo.nativeapp.ui.rememberUnfolded
 import com.ensydo.nativeapp.ui.groupPlace
 import com.ensydo.nativeapp.ui.headerLook
+import com.ensydo.nativeapp.ui.sunk
+import com.ensydo.nativeapp.ui.SUNK_TAKEN
+import com.ensydo.nativeapp.ui.TITLE
 import com.ensydo.nativeapp.ui.pageInset
 import com.ensydo.nativeapp.ui.pageLine
 import com.ensydo.nativeapp.ui.rememberPageGroups
@@ -530,9 +533,10 @@ private fun titleTight(title: String): Boolean {
     val density = LocalDensity.current
     val width = LocalConfiguration.current.screenWidthDp.dp
     val measurer = rememberTextMeasurer()
-    return remember(title, width, density) {
-        val room = with(density) { (width - HEADER_TAKEN).toPx() }
-        measurer.measure(title, Type.title, softWrap = false, maxLines = 1).size.width > room
+    val sunk = sunk(headerLook())
+    return remember(title, width, density, sunk) {
+        val room = with(density) { (width - if (sunk) SUNK_TAKEN else HEADER_TAKEN).toPx() }
+        measurer.measure(title, if (sunk) TITLE else Type.title, softWrap = false, maxLines = 1).size.width > room
     }
 }
 

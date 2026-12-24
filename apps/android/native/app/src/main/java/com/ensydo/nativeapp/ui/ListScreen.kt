@@ -1,5 +1,7 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -54,6 +56,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -73,12 +76,15 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -202,9 +208,9 @@ fun Page(
     onSection: (() -> Unit)? = null,
     /** The sections' menu, anchored to the pill's section row (a `DropdownMenu` its caller keeps open). */
     sectionMenu: (@Composable () -> Unit)? = null,
-    /** A list page's header look ([headerLook]): the header scrolls away and no pill comes; null: the pill. */
+    /** A list page's header look ([headerLook]), most without the pill ([pills]); null: the plain title, and the pill. */
     flat: String? = null,
-    /** The header stays put, with these in and under it ([flat] is off then); null: it scrolls away. */
+    /** The header stays put, with these in and under it ([flat] only gives its colours then); null: it scrolls away. */
     pin: PagePin? = null,
     /**
      * Drawn under the title, in the header's item (the page filter's field, while it's open), so
@@ -233,8 +239,10 @@ fun Page(
     // The header pill: on past 10 dp of scroll, off again under 3 dp.
     var pill by remember { mutableStateOf(false) }
     val pillTState = animateFloatAsState(if (pill) 1f else 0f, motion.tween(EnsydoTokens.duration.wash, easing = Ease.CssEaseInOut), label = "pill")
-    LaunchedEffect(listState, flat != null || pin != null) {
-        if (flat != null || pin != null) {
+    val tones = if (sunk(flat)) rememberSunkTones(head) else null
+    val hasPill = pin == null && pills(flat)
+    LaunchedEffect(listState, hasPill) {
+        if (!hasPill) {
             pill = false
             return@LaunchedEffect
         }
@@ -256,6 +264,25 @@ fun Page(
     // Read in composition only as on or off, so the page doesn't recompose on every frame.
     val pillShown by remember { derivedStateOf { pillFade > 0f } }
     val titleMoving by remember { derivedStateOf { pillT > 0f } }
+
+    // A header of the owner's (SunkHeader.kt) has its own title, which moves too unless it's on two lines.
+    val oneLine = with(density) { sunkOneLine().roundToPx() }
+    val moves = tones == null || titleSize.height <= oneLine
+    val pillScale = if (tones == null) PILL_TITLE_SCALE else SUNK_PILL_SCALE
+    val titlePlace = Modifier
+        .onGloballyPositioned {
+            move.title = it
+            move.header()?.let { at -> titleAt = at }
+            titleSize = it.size
+        }
+        // The pill's title (below) is this one while the pill shows; one that doesn't move is gone before the pill's shows clearly.
+        .graphicsLayer { alpha = if (!moves) (1f - 2f * pillT).coerceAtLeast(0f) else if (pillT > 0f) 0f else 1f }
+    val titleName = Modifier.testTag("list-title").clearAndSetSemantics { if (!pill) { text = AnnotatedString(head.title); heading() } }
+    // The sunk header's height, for when it has gone behind the status bar.
+    var sunkHeight by remember { mutableIntStateOf(0) }
+    val sunkHeader: @Composable (HeaderTones, Boolean) -> Unit = { t, cut ->
+        SunkHeader(flat.orEmpty(), head, t, onView, if (pill) null else viewMenu, Modifier.onSizeChanged { sunkHeight = it.height }, titlePlace, titleName, { 1f - pillT }, cut) { ui.headerMenu = HeaderMenu.More }
+    }
 
     // The pill's section row: the pill grows from 52 to 90 dp round it while a section is under
     // the pill (read in layout and drawing only), the row fading in after it. The last section
@@ -285,16 +312,8 @@ fun Page(
             Row(Modifier.height(44.dp), verticalAlignment = Alignment.CenterVertically) {
                 PageTitle(
                     head,
-                    Modifier
-                        .weight(1f)
-                        .onGloballyPositioned {
-                            move.title = it
-                            move.header()?.let { at -> titleAt = at }
-                            titleSize = it.size
-                        }
-                        // The pill's title (below) is this one while the pill shows.
-                        .graphicsLayer { alpha = if (pillT > 0f) 0f else 1f },
-                    Modifier.testTag("list-title").clearAndSetSemantics { if (!pill) { text = AnnotatedString(head.title); heading() } },
+                    Modifier.weight(1f).then(titlePlace),
+                    titleName,
                 )
                 // The pill has its own: without this these showed over the status bar until they had scrolled out.
                 Row(Modifier.graphicsLayer { alpha = 1f - pillT }) {
@@ -323,9 +342,14 @@ fun Page(
             LocalShareRequests.current?.let { JoiningBanners(it, Modifier.padding(end = 12.dp, bottom = 8.dp)) }
         }
     }
+    // Under a header of ListHeader.kt's or SunkHeader.kt's.
+    val banners: @Composable () -> Unit = {
+        LocalInvitations.current?.let { InvitationBanner(it, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) }
+        LocalShareRequests.current?.let { JoiningBanners(it, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) }
+    }
     // @feature:tasks.add-drag-plus
     val plusRoom = rememberPlusRoom(ui, listState)
-    val plusInset = if (pin == null) with(density) { pageInset().toPx() } else 0f
+    val plusInset = if (pin == null) with(density) { pageInset(flat).toPx() } else 0f
     // @feature:search.open-shortcut
     val rows: @Composable () -> Unit = { PullSearch(listState, ui) {
         LazyColumn(
@@ -334,11 +358,22 @@ fun Page(
             contentPadding = PaddingValues(bottom = 180.dp + nav),
         ) {
             item(key = "header") { Column {
-                if (flat != null && pin == null) {
-                    FlatHeader(flat, head, onView, viewMenu) { ui.headerMenu = HeaderMenu.More }
-                } else {
+                when {
                     // (A stand-in for the pinned one, so the rows' indices stay; an empty item would never be the first visible.)
-                    if (pin == null) header() else Spacer(Modifier.height(1.dp))
+                    pin != null -> Spacer(Modifier.height(if (tones == null) 1.dp else 12.dp))
+                    flat == null -> header()
+                    else -> {
+                        when {
+                            tones == null -> FlatHeader(flat, head, onView, viewMenu) { ui.headerMenu = HeaderMenu.More }
+                            // The one that stays is drawn over the rows (below).
+                            flat == SUNK_STAYS -> {
+                                Spacer(Modifier.height(stayingHeight()))
+                                SunkSubtitle(head, tones, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp))
+                            }
+                            else -> sunkHeader(tones, true)
+                        }
+                        banners()
+                    }
                 }
                 underHead?.invoke()
                 // A sync a limit held back says so under the title, until it's closed or a sync gets through
@@ -350,6 +385,11 @@ fun Page(
             // A new device's first sync stands in for the rows until it's through (sync.first-sync).
             if (first == null) content() else item(key = "first-sync") { FirstSync(first, retry, Modifier.fillParentMaxHeight(0.7f)) }
         }
+        // The header that stays, over the rows but under the search field a pull brings. TalkBack reads it
+        // before the rows; it takes the touches on it (without a click of its own, which would hide its heading).
+        if (pin == null && tones != null && flat == SUNK_STAYS) {
+            Box(Modifier.semantics { isTraversalGroup = true; traversalIndex = -1f }.pointerInput(Unit) { detectTapGestures { } }) { sunkHeader(tones, true) }
+        }
     } }
 
     Box(modifier.fillMaxSize().onGloballyPositioned { move.page = it }) {
@@ -358,24 +398,31 @@ fun Page(
             PlusOutline(ui, plusRoom)
             overlay()
         } else {
-            Column(Modifier.fillMaxSize()) {
-                header()
+            Column(Modifier.fillMaxSize().then(if (tones != null) Modifier.background(tones.surface) else Modifier)) {
+                if (tones != null) {
+                    sunkHeader(tones, false)
+                    banners()
+                } else {
+                    header()
+                }
                 pin.under()
-                Box(Modifier.weight(1f).fillMaxWidth()) {
+                Box(Modifier.weight(1f).fillMaxWidth().then(if (tones != null) Modifier.background(c.background) else Modifier)) {
                     rows()
                     PlusOutline(ui, plusRoom)
                     overlay()
+                    // The page's round corners, over the rows.
+                    if (tones != null) Spacer(Modifier.fillMaxWidth().height(SUNK_CORNER).sunkGround(tones.surface))
                 }
             }
         }
 
-        if (pin == null) {
+        if (pin == null && flat != SUNK_STAYS) {
             // Under the status bar's bottom, the header's gone (read as on or off only).
             val statusPx = with(density) { status.roundToPx() }
-            val gone by remember(listState, statusPx) {
-                derivedStateOf { (listState.layoutInfo.visibleItemsInfo.firstOrNull()?.takeIf { it.index == 0 }?.let { it.offset + it.size } ?: if (listState.firstVisibleItemIndex > 0) 0 else Int.MAX_VALUE) <= statusPx }
+            val gone by remember(listState, statusPx, tones == null) {
+                derivedStateOf { (listState.layoutInfo.visibleItemsInfo.firstOrNull()?.takeIf { it.index == 0 }?.let { it.offset + if (tones == null) it.size else sunkHeight } ?: if (listState.firstVisibleItemIndex > 0) 0 else Int.MAX_VALUE) <= statusPx }
             }
-            StatusGround { gone }
+            StatusGround(fades = tones != null) { gone }
         }
 
         // The header pill: 52 dp, 12 dp from the sides, 6 dp under the status bar, radius 26.
@@ -404,10 +451,12 @@ fun Page(
             ) {
                 if (rowSection != null) IslandSectionRow(rowSection, said.value.takeIf { grown }, { rowFade.value }, onSection.takeIf { grown }, sectionMenu)
                 Row(
-                    Modifier.fillMaxWidth().height(PILL_HEIGHT).padding(start = 20.dp, end = 4.dp).offset(y = 1.dp),
+                    Modifier.fillMaxWidth().height(PILL_HEIGHT).padding(start = if (tones == null) 20.dp else SUNK_PILL_START, end = 4.dp).offset(y = 1.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    if (titleSize.width == 0) {
+                    if (tones != null && (titleSize.width == 0 || !moves)) {
+                        SunkTitle(head, tones, Modifier.weight(1f).testTag("pill-title"), Modifier.clearAndSetSemantics { text = AnnotatedString(head.title) }, scale = SUNK_PILL_SCALE)
+                    } else if (titleSize.width == 0) {
                         // Opened already scrolled: the header was never laid out, so there's no
                         // title to move in; the pill draws its own, at its size.
                         PageTitle(
@@ -433,33 +482,32 @@ fun Page(
 
         // The title in the pill: the header's own icon and name, moving from where they were in
         // the header to 20 dp inside the pill's start, and shrinking to the pill's size.
-        if (titleMoving && titleSize.width > 0) {
-            PageTitle(
-                head,
-                Modifier
-                    .width(with(density) { titleSize.width.toDp() })
-                    .graphicsLayer {
-                        transformOrigin = TransformOrigin(0f, 0f)
-                        alpha = back.value
-                        val s = lerp(1f, PILL_TITLE_SCALE, pillT)
-                        scaleX = s
-                        scaleY = s
-                        val inPill = Offset((12 + 20).dp.toPx(), status.toPx() + 6.dp.toPx() + (52.dp.toPx() - titleSize.height * PILL_TITLE_SCALE) / 2f + 1.dp.toPx())
-                        // From where it was when the pill turned (at flipT) to the pill, or back to
-                        // the header's place (followed live: the list is at its top then).
-                        val at = if (pill) {
-                            lerpOffset(move.flipAt, inPill, if (move.flipT >= 1f) 1f else ((pillT - move.flipT) / (1f - move.flipT)).coerceIn(0f, 1f))
-                        } else {
-                            lerpOffset(titleAt, move.flipAt, if (move.flipT <= 0f) 0f else (pillT / move.flipT).coerceIn(0f, 1f))
-                        }
-                        translationX = at.x
-                        translationY = at.y
-                        move.drawn = at
-                        move.shown = true
+        if (titleMoving && titleSize.width > 0 && moves) {
+            val inPillStart = if (tones == null) 20.dp else SUNK_PILL_START
+            val place = Modifier
+                .width(with(density) { titleSize.width.toDp() })
+                .graphicsLayer {
+                    transformOrigin = TransformOrigin(0f, 0f)
+                    alpha = back.value
+                    val s = lerp(1f, pillScale, pillT)
+                    scaleX = s
+                    scaleY = s
+                    val inPill = Offset((12.dp + inPillStart).toPx(), status.toPx() + 6.dp.toPx() + (52.dp.toPx() - titleSize.height * pillScale) / 2f + 1.dp.toPx())
+                    // From where it was when the pill turned (at flipT) to the pill, or back to
+                    // the header's place (followed live: the list is at its top then).
+                    val at = if (pill) {
+                        lerpOffset(move.flipAt, inPill, if (move.flipT >= 1f) 1f else ((pillT - move.flipT) / (1f - move.flipT)).coerceIn(0f, 1f))
+                    } else {
+                        lerpOffset(titleAt, move.flipAt, if (move.flipT <= 0f) 0f else (pillT / move.flipT).coerceIn(0f, 1f))
                     }
-                    .testTag("pill-title"),
-                Modifier.clearAndSetSemantics { if (pill) text = AnnotatedString(head.title) },
-            )
+                    translationX = at.x
+                    translationY = at.y
+                    move.drawn = at
+                    move.shown = true
+                }
+                .testTag("pill-title")
+            val said = Modifier.clearAndSetSemantics { if (pill) text = AnnotatedString(head.title) }
+            if (tones == null) PageTitle(head, place, said) else SunkTitle(head, tones, place, said)
             DisposableEffect(Unit) { onDispose { move.shown = false } }
         }
     }
@@ -568,6 +616,9 @@ private class TitleMove {
         return if (p.isAttached) p.localPositionOf(t, Offset.Zero) else null
     }
 }
+
+/** Where the sunk header's title starts in the pill: its tile as far from the round end as from the top. */
+private val SUNK_PILL_START = 13.dp
 
 /** The title in the pill: a size smaller than the page's (text-xl of text-2xl). */
 private val PILL_TITLE_SCALE = TextSizes.textXl.value / TextSizes.text2xl.value
