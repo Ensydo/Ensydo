@@ -9,6 +9,8 @@ struct RoutineEditorSheet: View {
   @State private var editor: RoutineEditor
   @State private var path: [Part] = []
   @State private var saving = false
+  /// The name of a new one was given the keyboard.
+  @State private var began = false
   @FocusState private var naming: Bool
   @FocusState private var describing: Bool
   @Environment(Session.self) private var session
@@ -17,15 +19,17 @@ struct RoutineEditorSheet: View {
 
   init(session: Session, id: String? = nil) {
     self.id = id
-    let editor = RoutineEditor(session)
-    editor.start(id)
-    _editor = State(initialValue: editor)
+    _editor = State(initialValue: RoutineEditor(session))
   }
 
   var body: some View {
     NavigationStack(path: $path) {
       Group {
-        if let page = editor.page { main(page) } else { Color.clear }
+        if let page = editor.page {
+          main(page).onAppear { if id == nil, !began { (naming, began) = (true, true) } }
+        } else {
+          Color.clear
+        }
       }
       .background(Tone.background)
       .navigationTitle(id == nil ? "New routine" : "Edit routine")
@@ -47,9 +51,10 @@ struct RoutineEditorSheet: View {
     }
     .presentationDetents([.large])
     .presentationDragIndicator(.visible)
-    .interactiveDismissDisabled(id == nil && editor.canSave)
+    .interactiveDismissDisabled(editor.changed)
     .onAppear {
-      if editor.missing { dismiss() } else if id == nil { naming = true }
+      editor.start(id)
+      if editor.missing { dismiss() }
     }
   }
 
