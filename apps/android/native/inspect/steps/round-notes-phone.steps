@@ -1,0 +1,169 @@
+account invited
+app stop
+app start
+wait 8000
+tap "Accept"
+wait 2500
+tap "Save"
+wait 7000
+guest add "Comment both" --list "Summer at the lake"
+guest add "Notes both" --list "Summer at the lake"
+guest add "Deleted here" --list "Summer at the lake"
+guest add "Deleted there" --list "Summer at the lake"
+guest add "Moves away" --list "Summer at the lake"
+guest add "Notes longer" --list "Summer at the lake" --body "Base line"
+wait 6000
+tap nav-browse
+wait 900
+swipe 50%,75% 50%,10%
+wait 800
+reach "~Summer at the lake"
+tap "~Summer at the lake"
+wait 1800
+offline on
+guest-net off
+wait 2000
+tap "row:Comment both"
+wait 1800
+tap comment-field
+wait 1200
+type "Comment by phone"
+wait 700
+tap comment-send
+wait 2500
+shot c-comment-both
+app stop
+app start
+wait 4000
+tap nav-browse
+wait 900
+swipe 50%,75% 50%,10%
+wait 800
+reach "~Summer at the lake"
+tap "~Summer at the lake"
+wait 1800
+tap "row:Deleted there"
+wait 1800
+tap comment-field
+wait 1200
+type "Phone comment on the deleted one"
+wait 700
+tap comment-send
+wait 2500
+shot c-deleted-there
+app stop
+app start
+wait 4000
+tap nav-browse
+wait 900
+swipe 50%,75% 50%,10%
+wait 800
+reach "~Summer at the lake"
+tap "~Summer at the lake"
+wait 1800
+tap "row:Moves away"
+wait 1800
+tap comment-field
+wait 1200
+type "Phone comment on the moved one"
+wait 700
+tap comment-send
+wait 2500
+shot c-moves-away
+app stop
+app start
+wait 4000
+tap nav-browse
+wait 900
+swipe 50%,75% 50%,10%
+wait 800
+reach "~Summer at the lake"
+tap "~Summer at the lake"
+wait 1800
+tap "row:Notes both"
+wait 1800
+tap notes-editor
+wait 1200
+type "Line by phone"
+wait 900
+shot n-notes-both
+tap new-task-save
+wait 1800
+tap "row:Notes longer"
+wait 1800
+tap notes-editor
+wait 1200
+key MOVE_END
+key ENTER
+type "More by phone"
+wait 900
+shot n-notes-longer
+tap new-task-save
+wait 1800
+tap "row:Moves away"
+wait 1800
+tap card-place
+wait 1800
+tap "~Empty list"
+wait 2500
+tap "row:Deleted here"
+wait 1800
+tap detail-more
+wait 1200
+tap menu-delete
+wait 2000
+shot phone-offline
+guest comment "task:Comment both" "Comment by guest"
+guest edit "task:Notes both" --body "Line by guest"
+guest edit "task:Notes longer" --append "More by guest"
+guest comment "task:Moves away" "Guest comment on the moved one"
+guest comment "task:Deleted here" "Guest comment on the deleted one"
+guest rm "task:Deleted there"
+offline off
+wait 15000
+guest-net on
+wait 9000
+guest sync
+other sync
+app stop
+app start
+wait 9000
+tap nav-browse
+wait 900
+swipe 50%,75% 50%,10%
+wait 800
+reach "~Summer at the lake"
+tap "~Summer at the lake"
+wait 1800
+shot list-after
+tap "row:Comment both"
+wait 2500
+shot comments-after
+app stop
+app start
+wait 4000
+tap nav-browse
+wait 900
+swipe 50%,75% 50%,10%
+wait 800
+reach "~Summer at the lake"
+tap "~Summer at the lake"
+wait 1800
+tap "row:Notes longer"
+wait 2500
+shot notes-after
+app stop
+app start
+wait 4000
+tap nav-browse
+wait 900
+swipe 50%,75% 50%,10%
+wait 800
+reach "~Empty list"
+tap "~Empty list"
+wait 1800
+tap "row:Moves away"
+wait 2500
+shot moved-after
+guest sync
+dump end
