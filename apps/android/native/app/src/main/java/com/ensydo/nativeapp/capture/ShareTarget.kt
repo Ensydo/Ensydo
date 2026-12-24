@@ -9,6 +9,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -35,12 +39,17 @@ class ShareTarget(
     private val open: suspend (task: String) -> Unit,
 ) {
     private val turns = Mutex()
+    private val unsaved = MutableStateFlow(0)
+
+    /** How many shares aren't saved yet: only in memory, so gone if Android ends the app ([com.ensydo.nativeapp.ui.ShareWaiting] says so). */
+    val waiting: StateFlow<Int> = unsaved.asStateFlow()
 
     /**
      * Saves [s]; its files attach as [files] does it (a photo the app took itself goes its own way: [com.ensydo.nativeapp.AttachActions.attachStaged]).
      * [mine]: whether the account now unlocked is the one it's for (else nothing is saved). [show]: its card opens.
      */
     fun take(s: SharedIn, mine: () -> Boolean = { true }, show: Boolean = true, files: (task: String) -> Unit = { task -> if (s.files.isNotEmpty()) attach(task, s.files, s.at) }) {
+        unsaved.update { it + 1 }
         scope.launch {
             turns.withLock {
                 ready()
@@ -66,7 +75,7 @@ class ShareTarget(
                 files(task)
                 if (show) open(task)
             }
-        }
+        }.invokeOnCompletion { unsaved.update { it - 1 } }
     }
 
     private fun nameOf(uri: Uri): String {

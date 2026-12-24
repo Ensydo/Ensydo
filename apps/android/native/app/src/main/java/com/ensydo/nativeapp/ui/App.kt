@@ -182,6 +182,8 @@ fun EnsydoApp(vm: AppViewModel) {
             LocalBarShape provides if (devOn(DevSwitches.BarTrial)) BarShape.Five else BarShape.Own,
             com.ensydo.nativeapp.screens.share.LocalServerAddress provides state.session?.server,
         ) { Screens(vm, state) }
+        val shares by vm.shareTarget.waiting.collectAsState()
+        ShareWaiting(shares, ready = state.phase == Phase.Ready)
     }
 }
 

@@ -12,4 +12,8 @@
     <string name="first_sync_error">Die erste Synchronisierung wurde unterbrochen. Deine Aufgaben erscheinen hier, sobald sie durchkommt.</string>
     <!-- Android only: a task added before the Inbox is here. -->
     <string name="add_no_inbox_yet">Dein Eingang ist noch nicht bereit. Versuch es gleich noch mal.</string>
+    <!-- Android only: a share that waits for the unlock or the Inbox. -->
+    <string name="share_waiting">Was du geteilt hast, ist noch nicht gespeichert.</string>
+    <string name="share_waiting_locked">Leg los oder melde dich an, um es zu speichern. Wenn du die App vorher schließt, teile es noch einmal.</string>
+    <string name="share_waiting_inbox">Lass Ensydo offen, bis dein Eingang bereit ist. Wenn du die App vorher schließt, teile es noch einmal.</string>
 </resources>
