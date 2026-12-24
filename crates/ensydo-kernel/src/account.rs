@@ -398,6 +398,8 @@ pub async fn bind_device(
     let sealed = seal_key(rng, local.as_slice(), master_key, &device_context(user_id))?;
     let key = Zeroizing::new(to_base64(local.as_slice()));
     api.put_session_key(&key).await?;
+    // The old copy first: cut short, none is left beside a key it doesn't open.
+    storage.set_meta(DEVICE_COPY, "").await?;
     storage
         .set_meta(SEALED_MK, &serde_json::to_string(&sealed)?)
         .await?;

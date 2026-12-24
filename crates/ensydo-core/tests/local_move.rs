@@ -49,6 +49,8 @@ struct Device {
     offline: bool,
     /// A meta key whose writes this store drops (it says they're done).
     drops: Option<&'static str>,
+    /// The store fails to clear (nothing of it goes) while set.
+    stuck: bool,
     open: Vec<Request>,
     /// Requests of a call left running ([`Device::start`]): not answered until [`Device::finish`].
     held: Vec<Request>,
@@ -78,6 +80,7 @@ impl Device {
             seq: 0,
             offline: false,
             drops: None,
+            stuck: false,
             open: Vec::new(),
             held: Vec::new(),
             outcomes: Vec::new(),
@@ -264,6 +267,9 @@ impl Device {
                     }
                 }
             }
+            StorageOp::Clear if self.stuck => Answer::Failed {
+                message: "disk I/O error".into(),
+            },
             StorageOp::Clear => {
                 self.records.clear();
                 self.meta.clear();
@@ -562,6 +568,35 @@ fn an_edit_after_the_pack_keeps_the_store() {
         d.account(json!({"event": "leaveLocal", "bundle": bundle.expose()})),
         Outcome::SignedOut
     );
+}
+
+/// A store that can't be cleared: the profile didn't leave, and goes on as it was, its engine and
+/// key too; once it can, it leaves.
+// @feature:sync.start
+#[test]
+fn a_store_that_cannot_be_cleared_keeps_the_profile() {
+    let (mut d, bundle, _) = packed();
+    d.stuck = true;
+    assert_eq!(
+        d.account(json!({"event": "leaveLocal", "bundle": bundle.expose()})),
+        Outcome::Failed(Failure::code("not_cleared"))
+    );
+    assert_eq!(d.titles(), ["Call mum", "Water the plants"]);
+    assert!(matches!(
+        d.account(json!({"event": "safetyCode"})),
+        Outcome::SafetyCode { .. }
+    ));
+    d.write(LOCAL, "t2", json!({"title": "Call dad"}));
+    assert_eq!(d.titles(), ["Call dad", "Water the plants"]);
+    d.stuck = false;
+    let Outcome::LocalPacked { bundle, .. } = d.account(json!({"event": "packLocal"})) else {
+        panic!("not packed")
+    };
+    assert_eq!(
+        d.account(json!({"event": "leaveLocal", "bundle": bundle.expose()})),
+        Outcome::SignedOut
+    );
+    assert!(d.records.is_empty() && d.meta.is_empty());
 }
 
 /// A write still running on the engine when the leave comes: nothing is cleared under it.
