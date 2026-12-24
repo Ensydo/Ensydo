@@ -241,12 +241,32 @@
         }
       }
     },
+    "%@, from": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, von"
+          }
+        }
+      }
+    },
     "%@, paused": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "%@, pausiert"
+          }
+        }
+      }
+    },
+    "%@, until": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@, bis"
           }
         }
       }
@@ -1647,6 +1667,26 @@
         }
       }
     },
+    "A reminder on the last day to keep a routine’s streak": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eine Erinnerung am letzten Tag, an dem eine Routine ihre Serie hält"
+          }
+        }
+      }
+    },
+    "About": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Über"
+          }
+        }
+      }
+    },
     "Accept": {
       "localizations": {
         "de": {
@@ -2023,6 +2063,16 @@
         }
       }
     },
+    "Android, desktop and the browser extension, on ensydo.com.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Android, Desktop und die Browser-Erweiterung, auf ensydo.com."
+          }
+        }
+      }
+    },
     "Anyone with the link": {
       "localizations": {
         "de": {
@@ -2213,16 +2263,6 @@
         }
       }
     },
-    "Assignee": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zuständig"
-          }
-        }
-      }
-    },
     "Assigned to %@": {
       "localizations": {
         "de": {
@@ -2249,6 +2289,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dir zugewiesen"
+          }
+        }
+      }
+    },
+    "Assignee": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuständig"
           }
         }
       }
@@ -2613,6 +2663,16 @@
         }
       }
     },
+    "Calendars": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kalender"
+          }
+        }
+      }
+    },
     "Can edit": {
       "localizations": {
         "de": {
@@ -2669,6 +2729,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ändern"
+          }
+        }
+      }
+    },
+    "Change picture": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bild ändern"
           }
         }
       }
@@ -2903,6 +2973,16 @@
         }
       }
     },
+    "Connections": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbindungen"
+          }
+        }
+      }
+    },
     "Copied": {
       "localizations": {
         "de": {
@@ -3103,6 +3183,16 @@
         }
       }
     },
+    "Dates, repeats, tags, priority and list are read from the title: “Call Anna tomorrow 5pm #phone !high ~Work”, “Yoga every monday”.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datum, Wiederholung, Tags, Priorität und Liste werden aus dem Titel gelesen: „Anna anrufen morgen 17 Uhr #telefon !hoch ~Arbeit“, „Yoga jeden Montag“."
+          }
+        }
+      }
+    },
     "Day": {
       "localizations": {
         "de": {
@@ -3159,6 +3249,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ablehnen"
+          }
+        }
+      }
+    },
+    "Default": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standard"
           }
         }
       }
@@ -3443,6 +3543,16 @@
         }
       }
     },
+    "Drag a task": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufgabe ziehen"
+          }
+        }
+      }
+    },
     "Due %@": {
       "localizations": {
         "de": {
@@ -3659,6 +3769,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Smaragd"
+          }
+        }
+      }
+    },
+    "Empty: from your name.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Leer: aus deinem Namen."
           }
         }
       }
@@ -4143,12 +4263,32 @@
         }
       }
     },
+    "Free software under the GNU AGPL 3.0.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Freie Software unter der GNU AGPL 3.0."
+          }
+        }
+      }
+    },
     "Get started": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Loslegen"
+          }
+        }
+      }
+    },
+    "Get the apps": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apps holen"
           }
         }
       }
@@ -4193,6 +4333,26 @@
         }
       }
     },
+    "Guide": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anleitung"
+          }
+        }
+      }
+    },
+    "Help": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hilfe"
+          }
+        }
+      }
+    },
     "Hide": {
       "localizations": {
         "de": {
@@ -4219,6 +4379,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Höchste zuerst"
+          }
+        }
+      }
+    },
+    "Hold it until it lifts, then drag it to where it belongs.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Halte sie gedrückt, bis sie sich abhebt, und zieh sie dann an ihren Platz."
           }
         }
       }
@@ -4269,6 +4439,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wie oft"
+          }
+        }
+      }
+    },
+    "How the app looks and feels.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wie die App aussieht und sich anfühlt."
           }
         }
       }
@@ -4543,6 +4723,16 @@
         }
       }
     },
+    "Language, time and the first day of the week.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sprache, Uhrzeit und der erste Tag der Woche."
+          }
+        }
+      }
+    },
     "Last 12 weeks": {
       "localizations": {
         "de": {
@@ -4675,6 +4865,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "„%@“ verlassen?"
+          }
+        }
+      }
+    },
+    "Letters": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buchstaben"
           }
         }
       }
@@ -4845,6 +5045,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Listen darin: %@. Auch löschen oder behalten? Behaltene Listen kommen in deinen ersten Bereich."
+          }
+        }
+      }
+    },
+    "Lists, boards, calendars and routines. For yourself, or shared with others.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Listen, Boards, Kalender und Routinen. Für dich allein oder gemeinsam mit anderen."
           }
         }
       }
@@ -5419,6 +5629,16 @@
         }
       }
     },
+    "No planning": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Planung"
+          }
+        }
+      }
+    },
     "No priority": {
       "localizations": {
         "de": {
@@ -5465,6 +5685,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kein Abschnitt"
+          }
+        }
+      }
+    },
+    "No setting matches “%@”.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Einstellung passt zu „%@“."
           }
         }
       }
@@ -6159,6 +6389,26 @@
         }
       }
     },
+    "Pick several": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mehrere auswählen"
+          }
+        }
+      }
+    },
+    "Picture": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bild"
+          }
+        }
+      }
+    },
     "Pin": {
       "localizations": {
         "de": {
@@ -6189,12 +6439,32 @@
         }
       }
     },
+    "Plan looks for your free time within these hours.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„Planen“ sucht in diesen Zeiten nach freier Zeit."
+          }
+        }
+      }
+    },
     "Planned %@": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Geplant %@"
+          }
+        }
+      }
+    },
+    "Planning hours": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Planungszeiten"
           }
         }
       }
@@ -6245,6 +6515,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Priorität: %@"
+          }
+        }
+      }
+    },
+    "Profile": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Profil"
           }
         }
       }
@@ -6325,6 +6605,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Erinnerungen von Aufgaben und Routinen erscheinen hier."
+          }
+        }
+      }
+    },
+    "Reminders on this device.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erinnerungen auf diesem Gerät."
           }
         }
       }
@@ -6425,6 +6715,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Umbenennen"
+          }
+        }
+      }
+    },
+    "Rename a tag or change its colour.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Benenne einen Tag um oder ändere seine Farbe."
           }
         }
       }
@@ -6805,6 +7105,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Symbol suchen oder Emoji eingeben"
+          }
+        }
+      }
+    },
+    "Search settings": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einstellungen durchsuchen"
           }
         }
       }
@@ -7249,6 +7559,16 @@
         }
       }
     },
+    "Source code": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quellcode"
+          }
+        }
+      }
+    },
     "Start anew": {
       "localizations": {
         "de": {
@@ -7365,6 +7685,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sonntag"
+          }
+        }
+      }
+    },
+    "Swipe a task": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufgabe wischen"
+          }
+        }
+      }
+    },
+    "Swipe a task to the left, tap Select, then tap more. The bar at the bottom changes them all at once.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wische eine Aufgabe nach links, tippe auf Auswählen und dann weitere an. Die Leiste unten ändert alle auf einmal."
           }
         }
       }
@@ -7719,6 +8059,16 @@
         }
       }
     },
+    "That picture couldn’t be used. Try another one.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Bild ließ sich nicht verwenden. Versuch es mit einem anderen."
+          }
+        }
+      }
+    },
     "That wasn’t added. Try again.": {
       "localizations": {
         "de": {
@@ -7759,6 +8109,16 @@
         }
       }
     },
+    "The hours your days are planned in.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Zeiten, in denen deine Tage geplant werden."
+          }
+        }
+      }
+    },
     "The key of %@ changed since you last shared with them. This can mean a new account, or someone pretending to be them.": {
       "localizations": {
         "de": {
@@ -7785,6 +8145,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Der nächste Termin richtet sich nach dem Abhaken"
+          }
+        }
+      }
+    },
+    "The private task manager.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der private Aufgabenplaner."
           }
         }
       }
@@ -8059,6 +8429,16 @@
         }
       }
     },
+    "Tips": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tipps"
+          }
+        }
+      }
+    },
     "Title": {
       "localizations": {
         "de": {
@@ -8075,6 +8455,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Titelzeilen"
+          }
+        }
+      }
+    },
+    "To the right ticks it off. To the left selects or deletes it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach rechts hakst du sie ab. Nach links wählst du sie aus oder löschst sie."
           }
         }
       }
@@ -8249,6 +8639,16 @@
         }
       }
     },
+    "Type it into the title": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In den Titel schreiben"
+          }
+        }
+      }
+    },
     "Unassigned": {
       "localizations": {
         "de": {
@@ -8335,6 +8735,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Neuigkeiten"
+          }
+        }
+      }
+    },
+    "Upload picture": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bild hochladen"
           }
         }
       }
@@ -8685,6 +9095,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dein Name"
+          }
+        }
+      }
+    },
+    "Your name, picture, letters and colour.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dein Name, Bild, deine Buchstaben und Farbe."
           }
         }
       }
