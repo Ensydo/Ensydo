@@ -58,8 +58,7 @@ abstract class DrawingAssets extends DefaultTask {
 }
 
 // The words in pictures (yiKwZJ0k): Tesseract's English and German word data, the same the web ships
-// (its npm packages), unpacked into the APK's assets `ocr/<version>/` (the APK compresses them again).
-// <version> comes from what's in them: the app copies them to disk once per version (Tesseract, PictureText.kt).
+// (its npm packages), unpacked into the APK's assets `ocr/` (the APK compresses them again).
 // -PwordData=<dir>: another copy, <dir>/{eng,deu}.traineddata.gz.
 abstract class WordData extends DefaultTask {
     @InputFiles @PathSensitive(PathSensitivity.NAME_ONLY) abstract ConfigurableFileCollection getPacked()
@@ -69,11 +68,9 @@ abstract class WordData extends DefaultTask {
     void unpack() {
         def root = outputDir.get().asFile
         root.deleteDir()
-        def hash = java.security.MessageDigest.getInstance('SHA-256')
         def files = packed.files.sort { it.name }
         files.each { if (!it.isFile()) throw new GradleException("No word data at $it: run `pnpm install --frozen-lockfile --filter @ensydo/web` in the repository first") }
-        files.each { hash.update(it.bytes) }
-        def dir = new File(root, "ocr/${hash.digest().encodeHex().toString().take(12)}")
+        def dir = new File(root, 'ocr')
         dir.mkdirs()
         files.each { gz ->
             new java.util.zip.GZIPInputStream(gz.newInputStream()).withCloseable { from ->
@@ -136,6 +133,8 @@ android {
     buildFeatures {
         compose true
         buildConfig true
+        // What the app and its picture reader's process say to each other (reading/).
+        aidl true
     }
     // The screenshot tests draw with the app's resources on Robolectric. Their images are in
     // app/screenshots: `./gradlew :app:recordRoborazziRelease` records them anew after a change on
@@ -225,8 +224,8 @@ dependencies {
     // Titles for links (LinkTitles.kt, hkuvXXNi): reads a page through a checked resolver and checked
     // sockets, so only the public addresses it checked are connected to (Apache-2.0).
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
-    // The words in pictures, for search (reading/PictureText.kt): Tesseract with its Android wrapper
-    // (Apache-2.0), from JitPack (build.gradle), its bytes pinned as every dependency's.
+    // The words in pictures, for search (reading/Tesseract.kt): Tesseract's libraries, built for Android
+    // (Apache-2.0; its Java wrapper isn't used), from JitPack (build.gradle), its bytes pinned as every dependency's.
     implementation "cz.adaptech.tesseract4android:tesseract4android:4.8.0"
     // Previews in the IDE (@Preview); the tooling only in debug builds.
     implementation "androidx.compose.ui:ui-tooling-preview:$composeUiTestVersion"

@@ -167,6 +167,12 @@
                 <action android:name="org.unifiedpush.android.connector.PUSH_EVENT" />
             </intent-filter>
         </service>
+        <!-- Reads the words in pictures (reading/ReaderService.kt), in a process with none of the app's files, keys or permissions. -->
+        <service
+            android:name=".reading.ReaderService"
+            android:exported="false"
+            android:isolatedProcess="true"
+            android:process=":reader" />
         <!-- The quick-add notification's reply and swipe, and showing it again after a restart (capture/QuickAddNotice.kt). -->
         <receiver android:name=".capture.QuickAddReceiver" android:exported="false">
             <intent-filter>

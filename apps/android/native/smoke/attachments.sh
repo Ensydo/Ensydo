@@ -8,6 +8,8 @@
 #    into a comment: each becomes an attachment the CLI sees.
 #  - A photographed receipt and a scanned PDF (words/): the words in them, read by the app on the
 #    emulator (Tesseract, the shrunk release APK), are found by the app's search.
+#  - Pictures that crash and hang the process that reads them (its own, isolated): the app stays as
+#    it is, and the next picture's words are found.
 #  - A card with 30 photos scrolled: the frames (dumpsys gfxinfo: janky share, percentiles; the main
 #    thread's own time per frame, ../inspect/frames.py), the app's memory before and after, and what
 #    the main thread ran meanwhile (simpleperf): decoding or file reads there fail the run.
@@ -299,12 +301,82 @@ attach_words() {
     shot "11d-search-$word"
     attach_report "words: the search for $word finds ${pair#*:}"
   done
-  # Afresh for the photos: neither the search nor Tesseract in their numbers.
+  # Afresh for what's next: neither the search nor the words in its numbers.
   adb shell am force-stop "$PKG"
   adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
 }
 
-# 4. Thirty photos: memory before, the first scroll with the previews still to make, two more with
+# The process that reads pictures, once it runs and has nothing to do (its processor time stands
+# still for 3 s; the app keeps it for 30 s after a picture): prints its pid.
+idle_reader() {
+  local pid now before=
+  for _ in $(seq 1 40); do
+    pid=$(adb shell ps -A -o PID,NAME | tr -d '\r' | awk -v name="$PKG:reader" 'index($2, name) == 1 { print $1 }' | tail -1)
+    now=
+    # Its name can hold spaces, so counted from after it: utime and stime.
+    [ -z "$pid" ] || now="$pid $(adb shell cat "/proc/$pid/stat" 2> /dev/null | tr -d '\r' | sed 's/.*) //' | awk '{ print $12 + $13 }')"
+    [ -z "$now" ] || [ "$now" != "$before" ] || { echo "$pid"; return 0; }
+    before=$now
+    sleep 3
+  done
+  echo "no idle picture reader" >&2
+  return 1
+}
+
+# 4. A picture that crashes its reader, and one that hangs it. No picture does that on purpose, so
+# the idle reader is stopped, given the picture, and then killed (not woken first: it would read a
+# picture this small before a crash signal ends it), or left like that.
+# @feature:attachments.text-search
+attach_breaks() {
+  local app pid
+  as_root
+  app=$(adb shell pidof "$PKG" | tr -d '\r')
+  open_card "Read first"
+  pid=$(idle_reader)
+  attach_report "the picture reader: $(adb shell ps -A -o LABEL,USER,NAME -p "$pid" | tr -d '\r' | tail -1)"
+  adb shell ps -A -o LABEL,PID | tr -d '\r' | awk -v pid="$pid" '$2 == pid' | grep -q ':isolated_app' ||
+    { echo "the picture reader isn't isolated" >&2; return 1; }
+  close_card
+  adb shell kill -STOP "$pid"
+  open_card "Crashes the reader"
+  sleep 8
+  shot 11e-reader-crashes
+  adb shell kill -KILL "$pid"
+  for _ in $(seq 1 20); do
+    adb shell "[ -d /proc/$pid ]" || break
+    sleep 1
+  done
+  ! adb shell "[ -d /proc/$pid ]" || { echo "the picture reader still runs" >&2; return 1; }
+  close_card
+  # A new one reads the next picture; it hangs with the one after that, whose card stays usable, and
+  # is given up after two minutes: then the last one's turn comes.
+  open_card "Read next"
+  pid=$(idle_reader)
+  close_card
+  adb shell kill -STOP "$pid"
+  open_card "Hangs the reader"
+  sleep 8
+  shot 11f-reader-hangs
+  close_card
+  open_card "Read last"
+  sleep 3
+  close_card
+  tap nav-search
+  tap search-field
+  fill search-input schluesseldienst
+  see next.png 60 || { echo "no words read after the crash" >&2; return 1; }
+  see last.png 240 || { echo "no words read after the hang" >&2; return 1; }
+  shot 11g-search-after-both
+  # What they're here for did happen: neither was read.
+  ! grep -qE 'crash\.png|hang\.png' "$OUT/ui.xml" || { echo "a picture that should have broken the reader was read" >&2; return 1; }
+  [ "$(adb shell pidof "$PKG" | tr -d '\r')" = "$app" ] || { echo "the app didn't live through it" >&2; return 1; }
+  attach_report "words: a crash and a hang of the reader leave the app running, and the next pictures are read"
+  adb shell kill -KILL "$pid" 2> /dev/null || true
+  adb shell am force-stop "$PKG"
+  adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
+}
+
+# 5. Thirty photos: memory before, the first scroll with the previews still to make, two more with
 # them in memory, memory after, the card closed; then a cold start's first scroll profiled.
 attach_photos() {
   attach_report "memory, the list: $(mem_line before)"
@@ -334,6 +406,11 @@ attachments() {
   cli_task_with "Voice memos" "$media/voice-memo.m4a" "$media/song.mp3" > /dev/null
   cli_task_with "Thirty photos" "$media"/photo-*.jpg > /dev/null
   cli_task_with "Papers" "$SMOKE/words/receipt.png" "$SMOKE/words/scan.pdf" > /dev/null
+  local pair
+  for pair in "Read first:first" "Crashes the reader:crash" "Read next:next" "Hangs the reader:hang" "Read last:last"; do
+    cp "$SMOKE/words/receipt.png" "$media/${pair#*:}.png"
+    cli_task_with "${pair%%:*}" "$media/${pair#*:}.png" > /dev/null
+  done
   pasted=$(cli_task_with "Pasted pictures")
   rm -r "$media"
   clip_app
@@ -345,7 +422,7 @@ attachments() {
   # Each part on its own (a subshell, where `set -e` holds), so one that fails leaves the others
   # their say; after one fails the app starts afresh.
   local part code failed=()
-  for part in attach_audio attach_paste attach_words attach_photos; do
+  for part in attach_audio attach_paste attach_words attach_breaks attach_photos; do
     set +e
     (set -e; "$part")
     code=$?

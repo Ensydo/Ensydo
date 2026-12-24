@@ -1,0 +1,9 @@
+# The native Android app reads pictures in an isolated process
+
+- **Tesseract runs in a process of its own with `android:isolatedProcess`** (`reading/ReaderService.kt`; the app's side is `PictureReader`). It gets a picture's pixels and answers with the words. It has none of the app's files, keys or permissions, and no network.
+  **Why:** the pictures come from others too (shared lists), and Tesseract is a large C++ library. A picture that crashes it now ends that process and not the app; one that hangs it is ended after 2 min; a flaw in it reaches neither the keys nor the data. An ordinary second process would do the first two, but shares the app's files.
+- **The app calls Tesseract's own interface through JNA, not Tesseract4Android's Java wrapper.** The word data goes from the APK's assets straight into Tesseract's memory (its `FileReader`), called by its C++ name.
+  **Why:** the wrapper takes the word data only as a folder of files, and an isolated process has none. The C interface takes only one language from memory, we need two. A small C++ library of our own would add a C++ toolchain to the build. The C++ name and the layout of a `std::vector` it relies on belong to the pinned 4.8.0: when the library is updated, the emulator's check (`smoke/attachments.sh`) reads a picture on the shrunk release build and fails if they changed.
+- **A brake:** once three different files broke or hung the reader, or ended the app while a PDF's pages were drawn, this version of the app reads no more pictures on that phone (`Brake`). A PDF that's locked or a format the phone can't show doesn't count, and a file read at its second try is taken off again.
+  **Why:** each file has two tries, so a shared card with many bad ones would cost battery again and again. An update may have the fix, so it starts afresh.
+- **Still inside the app:** the platform decodes the pictures and draws the PDFs' pages there, as it does for their previews.

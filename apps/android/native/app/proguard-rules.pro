@@ -29,7 +29,6 @@
     *** CardContent(...);
 }
 
-# Tesseract4Android (reading/PictureText.kt) brings no rules of its own: its libraries look up its
-# classes' fields and methods by name.
--keep class com.googlecode.tesseract.android.** { *; }
--keep class com.googlecode.leptonica.android.** { *; }
+# Tesseract (reading/Tesseract.kt) calls back for its word data through JNA, which looks for the
+# callback's own interface: not merged into the one class that implements it.
+-keep class com.ensydo.nativeapp.reading.Tesseract$WordData { *; }
