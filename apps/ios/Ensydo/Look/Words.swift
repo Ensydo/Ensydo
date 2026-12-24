@@ -356,6 +356,53 @@ enum Words {
       ? String(localized: "At \(start)") : String(localized: "\(day(e.start)) at \(start)")
   }
 
+  // MARK: Reminders
+
+  /// What a reminder is for: "Deadline tomorrow 18:00", "Routine · 1 of 3 today".
+  static func reminder(_ note: RemindersPage.Note) -> String {
+    let when = [note.when?.day.map(within), note.when?.time.map(time)].compactMap { $0 }
+      .joined(separator: " ")
+    let at = note.time.map(time) ?? ""
+    switch note.said {
+    case "source":
+      return switch note.source {
+      case "deadline": String(localized: "Deadline")
+      case "snooze": String(localized: "Snoozed")
+      case "habit": String(localized: "Routine")
+      case "streak": String(localized: "Routine · last day of the streak")
+      default: String(localized: "Date")
+      }
+    case "overdue": return String(localized: "Overdue since \(when)")
+    case "deadline": return String(localized: "Deadline \(when)")
+    case "snoozed": return String(localized: "Snoozed")
+    case "snoozedAt": return String(localized: "Snoozed, was at \(at)")
+    case "snoozedWas": return String(localized: "Snoozed, was \(when)")
+    case "due": return String(localized: "Due \(note.day.map(within) ?? "")")
+    case "at": return String(localized: "At \(at)")
+    case "atDay": return String(localized: "\(note.day.map(day) ?? "") at \(at)")
+    case "routine": return String(localized: "Routine")
+    case "routineStreak": return String(localized: "Routine · last day of the streak")
+    case "routineGoal":
+      let count = (note.count ?? 0).formatted()
+      let target = (note.target ?? 0).formatted()
+      return String(localized: "Routine · \(count) of \(target) today")
+    case "routineOpen": return String(localized: "Routine · still open")
+    default: return ""
+    }
+  }
+
+  /// With the task's list: "At 19:30 · Work".
+  static func placed(_ line: String, _ reminder: RemindersPage.Reminder) -> String {
+    guard let of = reminder.subject, let list = of.listName else { return line }
+    let name = of.inbox || list.isEmpty ? String(localized: "Inbox") : list
+    return line.isEmpty ? name : line + " · " + name
+  }
+
+  /// `Mon`
+  static func weekday(_ iso: String) -> String {
+    date(iso).formatted(.dateTime.weekday(.abbreviated))
+  }
+
   /// A day inside a sentence.
   private static func within(_ fact: DateFact) -> String {
     switch fact.word {

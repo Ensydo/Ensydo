@@ -89,6 +89,7 @@ dragging testDragging
 selecting testSelecting
 history testHistory
 areas testAreas
+reminders testRemindersPage
 length testLengthAndOwnReminder"
 
 recorder=
