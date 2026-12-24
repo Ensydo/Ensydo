@@ -12,6 +12,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ensydo.nativeapp.CardFiles
+import com.ensydo.nativeapp.DraftChecklist
 import com.ensydo.nativeapp.DraftLine
 import com.ensydo.nativeapp.KeptDraft
 import com.ensydo.nativeapp.KeptDrafts
@@ -71,7 +72,7 @@ internal class KeptFields(
             if (was.checklistMode == on) return
             val answer = withContext(Dispatchers.Default) {
                 val lines = JSONArray().apply { was.lines.forEach { put(JSONObject().put("text", it.text).put("done", it.done)) } }
-                ask?.invoke(JSONObject().put("on", on).put("body", was.body).put("checklist", lines).toString())?.let(::JSONObject)
+                ask?.invoke(JSONObject().put("on", on).put("body", was.body).put("checklist", lines).toString())?.let(DraftChecklist::parse)
             }
             settle()
             val now = written()
@@ -80,18 +81,15 @@ internal class KeptFields(
                 if (on || was.lines.none { it.text.isNotBlank() }) set(title(), on)
                 return
             }
-            val body = answer.getString("body")
-            if (body != was.body) notes.restart(body)
-            val lines = answer.getJSONArray("checklist")
+            if (answer.body != was.body) notes.restart(answer.body)
             // Those that were there stay the same ones; what the notes gave comes after them.
             val had = if (on) was.lines.size else 0
             if (!on) {
                 open.clear()
                 done.clear()
             }
-            for (i in had until lines.length()) {
-                val l = lines.getJSONObject(i)
-                val line = DraftLine("k${ids++}", l.getString("text"), l.getBoolean("done"))
+            answer.lines.drop(had).forEach {
+                val line = DraftLine("k${ids++}", it.text, it.done)
                 (if (line.done) done else open) += line
             }
             set(title(), on)
