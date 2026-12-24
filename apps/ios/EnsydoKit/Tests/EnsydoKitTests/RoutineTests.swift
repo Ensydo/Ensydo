@@ -143,6 +143,21 @@ extension SessionTests {
     #expect(try await screen(s, .routines, as: RoutinesPage.self) { $0.any }.any)
   }
 
+  @Test func anEditorSaysWhatClosingItWouldLose() async throws {
+    let editor = RoutineEditor(try await started())
+    editor.start()
+    #expect(!editor.changed)
+    editor.name = "Read"
+    #expect(editor.changed)
+    editor.name = ""
+    #expect(!editor.changed)
+    let color = try #require(editor.page).draft.color
+    editor.change(.color(color == "sky" ? "orange" : "sky"))
+    #expect(editor.changed)
+    editor.change(.color(color))
+    #expect(!editor.changed)
+  }
+
   @Test func anUnknownRoutineCannotBeEdited() async throws {
     let s = try await started()
     let editor = RoutineEditor(s)

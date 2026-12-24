@@ -29,6 +29,8 @@ struct TodayView: View {
     .titled(String(localized: "Today"), root: true)
     .addButton(from: .today) { model.filter.keep($0) }
     .selecting(picking)
+    // Nothing is done to tasks that aren't shown any more.
+    .onChange(of: model.filter) { picking.end() }
     .sheet(isPresented: $filtering) {
       TagFilterSheet(offers: model.shown.model?.filters, filter: $model.filter)
     }

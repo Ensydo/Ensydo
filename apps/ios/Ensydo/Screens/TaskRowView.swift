@@ -75,6 +75,7 @@ struct TaskRowView: View {
         .accessibilityLabel(done ? "Reopen \(task.title)" : "Complete \(task.title)")
         .accessibilityValue(task.priority > 0 ? "\(Words.priority(task.priority)) priority" : "")
         .accessibilityIdentifier("check \(task.title)")
+        .accessibilityHidden(selecting)
       }
 
       VStack(alignment: .leading, spacing: 0) {
@@ -97,6 +98,7 @@ struct TaskRowView: View {
       .onTapGesture { card.open(task) }
       .accessibilityElement(children: .combine)
       .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+      .accessibilityAction { if selecting { picking?.toggle(task.id) } else { card.open(task) } }
       .accessibilityIdentifier("open \(task.title)")
 
       if selecting {

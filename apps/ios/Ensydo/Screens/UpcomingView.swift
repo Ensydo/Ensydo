@@ -45,6 +45,8 @@ struct UpcomingView: View {
     .titled(String(localized: "Upcoming"), root: true)
     .addButton(from: .upcoming) { model.filter.keep($0) }
     .selecting(picking)
+    // Nothing is done to tasks that aren't shown any more.
+    .onChange(of: model.filter) { picking.end() }
     .sheet(isPresented: $filtering) {
       TagFilterSheet(offers: model.shown.model?.filters, filter: $model.filter)
     }

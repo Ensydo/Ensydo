@@ -3,8 +3,9 @@ import SwiftUI
 
 /// A new list, or one's name, description, colour and icon.
 struct ListForm: View {
-  /// Nil: a new one.
-  private let list: ListScreen?
+  /// As it was when this opened, so only what's changed here is written, not what another device
+  /// changed meanwhile. Nil: a new one.
+  @State private var list: ListScreen?
   /// A new one's id and what was picked for it.
   private let made: (Browse.Place) -> Void
   @Environment(Session.self) private var session
@@ -17,7 +18,7 @@ struct ListForm: View {
   @FocusState private var focused: Bool
 
   init(_ list: ListScreen) {
-    self.list = list
+    _list = State(initialValue: list)
     made = { _ in }
     _name = State(initialValue: list.name)
     _about = State(initialValue: list.description ?? "")
@@ -27,7 +28,7 @@ struct ListForm: View {
 
   /// `color`: the one it starts with.
   init(new color: String?, made: @escaping (Browse.Place) -> Void) {
-    list = nil
+    _list = State(initialValue: nil)
     self.made = made
     _name = State(initialValue: "")
     _about = State(initialValue: "")
@@ -97,6 +98,7 @@ struct ListForm: View {
     }
     .onAppear { if list == nil { focused = true } }
     .presentationDetents([.large])
+    .interactiveDismissDisabled(list == nil ? !named.isEmpty : !changes.isEmpty)
   }
 
   private func save() {
@@ -112,12 +114,18 @@ struct ListForm: View {
       }
       return
     }
+    session.editList(list.id, changes)
+    dismiss()
+  }
+
+  /// What's different from when it opened.
+  private var changes: [ListChange] {
+    guard let list else { return [] }
     var changes: [ListChange] = []
     if named != list.name { changes.append(.name(named)) }
     if color != list.color { changes.append(.color(color)) }
     if icon != Self.own(list.icon) { changes.append(.icon(icon)) }
     if about != list.description ?? "" { changes.append(.description(about)) }
-    session.editList(list.id, changes)
-    dismiss()
+    return changes
   }
 }
