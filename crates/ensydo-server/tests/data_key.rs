@@ -7,7 +7,6 @@
 
 #![expect(
     clippy::unwrap_used,
-    clippy::panic,
     reason = "tests: the helpers outside #[test] fns may panic too"
 )]
 
@@ -123,7 +122,7 @@ async fn release_before_starts(pool: &Pool, key: &DataKey) -> bool {
     row.get::<_, Vec<u8>>(0) == check
 }
 
-const SCREENSHOT: [u8; 100_000] = [42; 100_000];
+static SCREENSHOT: [u8; 100_000] = [42; 100_000];
 
 /// What [`fill`] made.
 struct Filled {

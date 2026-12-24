@@ -26,7 +26,9 @@ version migrates the database when it starts.
 
 A dump holds what the server has: encrypted content, accounts and sessions. The email addresses
 and logins in it are sealed with `ENSYDO_DATA_KEY`, which isn't in the dump: keep the key apart
-from it.
+from it. A dump needs the key it was made with: after
+[changing the data key](/docs/self-hosting/data-key/), keep the old one as long as you keep dumps
+from before.
 
 ## Attachments
 

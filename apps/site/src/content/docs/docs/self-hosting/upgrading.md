@@ -31,8 +31,8 @@ ending in `_backups`).
 server needs `ENSYDO_DATA_KEY` and doesn't start without it. Before you upgrade, make one with
 `openssl rand -base64 32`, put it in your `.env` and in your password manager (and a second copy
 offline). At its first start the new version seals the addresses and logins already there with it.
-Never change it afterwards: with another key the server refuses to start, and without the key
-nobody can sign in any more.
+With another key the server refuses to start, and without the key nobody can sign in any more. To
+change it later, follow [Changing the data key](/docs/self-hosting/data-key/).
 
 **Several app containers:** set `ENSYDO_MIGRATE_ON_START=false` and run
 `docker compose run --rm app /ensydo-server migrate` as a deploy step. They also need

@@ -28,7 +28,8 @@ Part of [the architecture](../architecture.md).
 - `plans (…)`: the plans before billing accounts, copied by 044 and read by nothing; dropped later
 - `billing_events (provider, event_id, user_id, kind, received_at, subscription_id, occurred_at)`: the payment provider's events already applied
 - `invitations.free_plan`: the invitation comes with a free plan
-- `data_key_check (key_id, check_value, created_at)`: the data key's check value (an HMAC of a constant), so a start with another key refuses (049)
+- `data_key_check (key_id, check_value, created_at)`: the data key's check value (an HMAC of a constant), so a start with another key refuses (049); `retired_check`, `retired_at`: the same of a key that was changed for another one (067)
+- `data_key_lookups (seq, key_id, lookup_enc)`: the lookup subkeys of the keys used before, oldest first, sealed with the current one, for hashes that can't be computed again (067, [decision](../decisions/changing-the-data-key-in-one-transaction.md))
 - `trial_emails (email_hash, started_at)`: the HMAC (hex, with the data key's ID first) of each normalised address a trial was started with, kept when the account goes (one trial per address). Rows from before 049 held an unkeyed SHA-256; the server turns them into keyed ones at start (052's release): the address's HMAC when an account has it now, else the HMAC of the old hash (domain `trial-sha256`)
 - `trial_steps (grant_id, step, done_at)`: what the trial sweep did for a trial, each once: its mails (`welcome`, `ending`, `ended`, `deleting`), `deleted` (the server copy), `chosen` (a plan: nothing more to do)
 - `spaces.reset_seq`: a list whose server copy was deleted (a lapsed trial): devices with a cursor below it start over and push again

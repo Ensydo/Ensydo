@@ -426,6 +426,32 @@ fn smtp_password_needs_a_username_and_secrets_are_not_debug_printed() {
 }
 
 #[test]
+fn the_old_data_key_is_optional_and_never_shown() {
+    const OLD: &str = "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=";
+    assert!(load(&base()).unwrap().data_key_old.is_none());
+    assert!(
+        load(&plus(&[("ENSYDO_DATA_KEY_OLD", " ")]))
+            .unwrap()
+            .data_key_old
+            .is_none()
+    );
+    let env = plus(&[("ENSYDO_DATA_KEY_OLD", OLD)]);
+    let c = load(&env).unwrap();
+    assert!(!c.data_key_old.as_ref().unwrap().same_secret(&c.data_key));
+    assert!(config_warnings(&c, &env).is_empty());
+    assert!(!format!("{c:?}").contains(OLD));
+
+    let e = err(&plus(&[("ENSYDO_DATA_KEY_OLD", "not/a/key")]));
+    assert!(e.starts_with("ENSYDO_DATA_KEY_OLD "));
+    assert!(!e.contains("not/a/key"));
+
+    let same = plus(&[("ENSYDO_DATA_KEY_OLD", TEST_DATA_KEY)]);
+    let warnings = config_warnings(&load(&same).unwrap(), &same);
+    assert_eq!(warnings.len(), 1);
+    assert!(warnings[0].starts_with("ENSYDO_DATA_KEY_OLD is the same key as ENSYDO_DATA_KEY"));
+}
+
+#[test]
 fn reads_the_fcm_service_account_from_the_variable_or_a_file() {
     assert!(load(&base()).unwrap().fcm.is_none());
     let key =
