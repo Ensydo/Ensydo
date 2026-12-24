@@ -1288,7 +1288,8 @@ private fun CardContent(
     val saveLabel = stringResource(R.string.action_save)
     val noteLabel = stringResource(R.string.note)
     val checkLabel = stringResource(if (done) R.string.mark_not_done else R.string.mark_done)
-    val jump = remember(scroll) { CommentsJump { scroll.value } }
+    val noNotes by rememberUpdatedState(body == null && !bodyComing)
+    val jump = remember(scroll) { CommentsJump(at = { scroll.value }, shown = { notesDrawn || noNotes }) }
     val chips = !facts.isEmpty || onRestart != null
     val density = LocalDensity.current
     val sticky = remember(scroll, density) { CardScroll(scroll, density) }
