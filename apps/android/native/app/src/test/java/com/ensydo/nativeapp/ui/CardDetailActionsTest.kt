@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -245,7 +246,8 @@ class CardDetailActionsTest {
         more("menu-deadline")
         assertEquals(listOf("when:${WhenPage.Deadline}"), calls)
         more("menu-checklist")
-        tag("checklist-add").assertExists()
+        // (The core turns the notes into the checklist off the main thread, which being idle doesn't wait for.)
+        compose.waitUntil(5_000) { compose.onAllNodesWithTag("checklist-add").fetchSemanticsNodes().isNotEmpty() }
         more("menu-attach")
         compose.onNodeWithText("attaching").assertExists()
     }
