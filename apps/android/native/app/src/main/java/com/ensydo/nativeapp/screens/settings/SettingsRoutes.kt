@@ -51,7 +51,15 @@ fun RouteScope.settingsRoutes() {
         val spoken = language.state.collectAsState().value
         // A local profile's Settings name and show no account (LocalNoAccount).
         CompositionLocalProvider(LocalNoAccount provides state.localProfile) {
-            SettingsHome(vm.screens, (settings as? ScreenState.Ready)?.model, ui, sectionValues(look, spoken, state.feedbackThreads.unread), LocalDev.current.shown) { id, setting ->
+            SettingsHome(
+                vm.screens,
+                (settings as? ScreenState.Ready)?.model,
+                ui,
+                sectionValues(look, spoken, state.feedbackThreads.unread),
+                LocalDev.current.shown,
+                // @feature:sync.start
+                onStartSync = { vm.startSyncing() },
+            ) { id, setting ->
                 // Calendars and Groups are pages of their own (CalendarsScreen, GroupsScreen), the
                 // others the core's sections, scrolled to a found [setting].
                 vm.nav.go(
