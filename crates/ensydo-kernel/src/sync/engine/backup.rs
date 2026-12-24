@@ -76,6 +76,15 @@ pub struct RestoreOptions {
     pub master_key: Option<crate::sodium::Key>,
     /// Another user's backup goes into an account that has data of its own.
     pub join: bool,
+    /// Keeps which records it brought ([`SyncEngine::brought`]).
+    pub keep: bool,
+}
+
+/// The records a backup of the user `from` brought here, by the IDs they have now.
+#[derive(Serialize, Deserialize)]
+struct Brought {
+    from: String,
+    ids: Vec<String>,
 }
 
 crate::keys::redacted_debug!(RestoreOptions);
@@ -572,6 +581,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         let mut unchanged = 0usize;
         let mut skipped = 0usize;
         let mut written: Vec<String> = Vec::new();
+        let mut brought: Vec<String> = Vec::new();
         // Key records first: the others are opened with the keys in them.
         let groups: [Vec<&BackupRecord>; 2] = [
             records.iter().filter(|r| r.key_id == "master").collect(),
@@ -763,7 +773,23 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             unchanged += ready.len() - changed.len() - taken.len();
             skipped += taken.len();
             written.extend(changed);
+            brought.extend(ready_ids.into_iter().filter(|id| !taken.contains(id)));
             self.save_clock().await?;
+        }
+        // Before the rekey, which swaps the IDs it moves.
+        if opts.keep && !brought.is_empty() {
+            self.update_queue::<Brought>(meta::BROUGHT, |mut all| {
+                let mut ids: IndexSet<String> = brought.iter().cloned().collect();
+                if let Some(i) = all.iter().position(|b| b.from == from) {
+                    ids.extend(all.swap_remove(i).ids);
+                }
+                all.push(Brought {
+                    from: from.to_owned(),
+                    ids: ids.into_iter().collect(),
+                });
+                all
+            })
+            .await?;
         }
         for id in &copied_to {
             self.own_copy(id).await?;
@@ -785,6 +811,64 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             spaces,
             items,
         })
+    }
+
+    /// The records that restores of `from`'s backups brought here ([`RestoreOptions::keep`]), as
+    /// they are now: without those deleted for good on this device since, and by the copies'
+    /// IDs where they were moved to another list. One the server alone says is gone stays in.
+    /// `None` without such a restore here.
+    ///
+    /// # Errors
+    /// When storage fails.
+    pub async fn brought(&self, from: &str) -> Result<Option<Vec<String>>> {
+        let all = self.queue::<Brought>(meta::BROUGHT).await?;
+        Ok(all.into_iter().find(|b| b.from == from).map(|b| b.ids))
+    }
+
+    /// The server has everything [`Self::brought`] names: no longer looked after, only that it
+    /// was brought.
+    ///
+    /// # Errors
+    /// When storage fails.
+    pub async fn all_brought(&self, from: &str) -> Result<()> {
+        self.update_queue::<Brought>(meta::BROUGHT, |mut all| {
+            for b in all.iter_mut().filter(|b| b.from == from) {
+                b.ids.clear();
+            }
+            all
+        })
+        .await
+    }
+
+    /// This device deletes the records `ids` for good (or has them under the ID beside them
+    /// now), after moving them to `copies`, if any: what a restore brought is there now
+    /// ([`Self::brought`]).
+    pub(crate) async fn swap_brought(
+        &self,
+        ids: &IndexMap<String, Option<String>>,
+        copies: &[String],
+    ) -> Result<()> {
+        if ids.is_empty() {
+            return Ok(());
+        }
+        self.update_queue::<Brought>(meta::BROUGHT, |mut all| {
+            for b in &mut all {
+                let had = b.ids.len();
+                b.ids.retain_mut(|id| match ids.get(id) {
+                    None => true,
+                    Some(Some(to)) => {
+                        id.clone_from(to);
+                        true
+                    }
+                    Some(None) => false,
+                });
+                if b.ids.len() < had {
+                    b.ids.extend_from_slice(copies);
+                }
+            }
+            all
+        })
+        .await
     }
 
     /// `backupOwnLists`: the lists of a backup made by `from` that join this account's own

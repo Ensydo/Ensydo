@@ -180,6 +180,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             queue
         })
         .await?;
+        let here = records.iter().map(|r| (r.id.clone(), None)).collect();
+        self.swap_brought(&here, copies).await?;
         // Changed here since the move copied them (another tab, the user typing while a sync's move
         // ran): those changes go to the copy, like other devices' (keepForMoved; w8xUO174).
         self.remove_keeping(records, async |now: &[LocalRecord]| {
@@ -388,6 +390,9 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         let records = self.storage.by_space(space_id).await?;
         if keep {
             self.stay_unmoved(&records).await?;
+        } else {
+            let ids = records.iter().map(|r| (r.id.clone(), None)).collect();
+            self.swap_brought(&ids, &[]).await?;
         }
         let going: BTreeSet<String> = records.iter().map(|r| r.id.clone()).collect_set();
         self.remove_keeping(records, async |now: &[LocalRecord]| {

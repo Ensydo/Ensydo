@@ -645,6 +645,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             list_keys: &list_keys,
         };
         let writable = self.may_write().await?;
+        let mut swapped: IndexMap<String, Option<String>> = IndexMap::new();
         for r in todo {
             let Some(payload) = &r.payload else {
                 continue;
@@ -728,7 +729,14 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 }
             }
             self.storage.remove(std::slice::from_ref(&r.id)).await?;
+            let to = match to {
+                CanonicalId::To(to) => Some(to),
+                _ => None,
+            };
+            swapped.insert(r.id.clone(), to);
         }
+        // In one go: there may be thousands.
+        self.swap_brought(&swapped, &[]).await?;
         self.save_clock().await?;
         Ok(moved_keys)
     }
