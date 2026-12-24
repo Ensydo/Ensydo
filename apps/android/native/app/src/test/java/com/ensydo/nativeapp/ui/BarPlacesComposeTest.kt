@@ -15,6 +15,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -198,6 +199,8 @@ class BarPlacesComposeTest : NotesComposeTest() {
         ui.slotPicking = 3
         ui.barCard = BarCard.Places
         rule.onNodeWithTag("place-picker").assertExists()
+        // The model came on another thread: its places may not be drawn yet (NOXUAxWV).
+        await { rule.onAllNodesWithTag("slot-pick:today").fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag("slot-pick:today").performClick()
         await { vm.state.value?.places?.getOrNull(3)?.value == "today" }
         rule.onNodeWithTag("nav-slot-1").assert(named("Routines"))
