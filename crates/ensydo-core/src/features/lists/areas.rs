@@ -12,6 +12,7 @@ use std::rc::Rc;
 
 use ensydo_kernel::areas::{AreaGroup, AreaList, DEFAULT_AREA, SHARED_WITH_YOU, area_groups};
 use ensydo_kernel::js::cmp_utf16;
+use ensydo_kernel::keys::record_ids;
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::nesting::{
     AreaValues, create_area, ensure_personal_area, lists_view_records, nested_lists_of,
@@ -294,6 +295,23 @@ pub(super) async fn move_area(
     reorder_lists(engine, &lists, &areas, id, to, wrote).await
 }
 
+/// `nestInto`: list `id` into `area` (`None`: out of its area). `wrote` gets the list and this
+/// user's placement of it, where the area is written unless it's shared: the screens read only
+/// what `wrote` names again.
+pub(super) async fn nest(
+    engine: &Rc<Engine>,
+    flows: &Flows,
+    bridge: &Rc<Bridge>,
+    (id, area): (&str, Option<&str>),
+    wrote: &mut Vec<String>,
+) -> Result<(), String> {
+    flows.nest(Rc::clone(engine), bridge, id, area).await?;
+    let key = engine.id_key().await.map_err(|e| e.to_string())?;
+    wrote.push(id.to_owned());
+    wrote.push(record_ids::placement(key.as_slice(), id).map_err(|e| e.to_string())?);
+    Ok(())
+}
+
 /// `moveToArea` once it's settled (`#moveToArea`): list `id` into `area` (`None`: no area), at
 /// `to` among the lists the sidebar shows there now (`None`: after them). It's nested there when
 /// it isn't yet (`nestInto`); its place is written only where the user may change the list
@@ -334,8 +352,7 @@ pub(super) async fn move_to_area(
         }
     };
     if lists.text(id, "parent") != area {
-        flows.nest(Rc::clone(&engine), bridge, id, area).await?;
-        wrote.push(id.to_owned());
+        nest(&engine, flows, bridge, (id, area), wrote).await?;
     }
     if !matches!(lists.role(id), SpaceRole::Owner | SpaceRole::Editor) {
         return Ok(());
