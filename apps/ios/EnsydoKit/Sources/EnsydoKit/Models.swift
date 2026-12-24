@@ -391,6 +391,9 @@ public struct ListScreen: Hashable, Sendable, Decodable, Identifiable, Viewed {
     public let key: Key?
     public let icon: ListIcon?
     public let color: String?
+    /// The list's first section, its last: nowhere further to move it.
+    public let first: Bool?
+    public let last: Bool?
   }
   public struct Part: Hashable, Sendable, Decodable, Identifiable {
     public let key: String
@@ -403,6 +406,7 @@ public struct ListScreen: Hashable, Sendable, Decodable, Identifiable, Viewed {
   public let name: String
   public let description: String?
   public let inbox: Bool
+  public let canAddSection: Bool
   public let icon: ListIcon
   public let color: String?
   /// The page from top to bottom, finished tasks last.
