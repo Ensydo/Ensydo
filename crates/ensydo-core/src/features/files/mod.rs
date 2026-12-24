@@ -395,6 +395,21 @@ pub enum Event {
         #[serde(default)]
         items: BTreeMap<String, String>,
     },
+    /// The attachments of a profile that lived on this device only, into the account its records
+    /// moved to and were synced with (`sync.start`): of `files`, those the server lacks are
+    /// uploaded from their stored copies (`"<id>.local"`), which stay. Ends with
+    /// [`Outcome::FilesMoved`]; the shell removes the copies once none is `left`. No answer
+    /// fails `unreachable`, a paused sync `sync_paused`, an account not all here yet (its first
+    /// sync) `not_pulled`: everything stays for another round.
+    #[cfg(feature = "screens")]
+    MoveFiles {
+        /// The time.
+        now: i64,
+        /// This round's name, as for [`Event::Attach`] (it holds no temporaries).
+        transfer: String,
+        /// The ids of the stored copies on this device.
+        files: Vec<String>,
+    },
 }
 
 /// A file picked for [`Event::Comment`].
@@ -415,6 +430,8 @@ pub struct Picked {
 
 #[cfg(feature = "screens")]
 mod comment;
+#[cfg(feature = "screens")]
+mod move_in;
 
 impl Event {
     fn now(&self) -> i64 {
@@ -434,7 +451,9 @@ impl Event {
             | Self::PutBack { now, .. }
             | Self::Local { now } => *now,
             #[cfg(feature = "screens")]
-            Self::BackupFiles { now, .. } | Self::RestoreBackupFile { now, .. } => *now,
+            Self::BackupFiles { now, .. }
+            | Self::RestoreBackupFile { now, .. }
+            | Self::MoveFiles { now, .. } => *now,
         }
     }
 
@@ -502,6 +521,10 @@ impl Event {
             Self::RestoreBackupFile { transfer, id, .. } => Call::RestoreBackupFile {
                 transfer: transfer.clone(),
                 id: id.clone(),
+            },
+            #[cfg(feature = "screens")]
+            Self::MoveFiles { transfer, .. } => Call::MoveFiles {
+                transfer: transfer.clone(),
             },
         }
     }
@@ -614,6 +637,12 @@ pub enum Call {
         /// The file's id.
         id: String,
     },
+    /// [`Event::MoveFiles`]
+    #[cfg(feature = "screens")]
+    MoveFiles {
+        /// The round's transfer name.
+        transfer: String,
+    },
 }
 
 /// How a files flow ended.
@@ -707,6 +736,15 @@ pub enum Outcome {
         kept: bool,
         /// It went up (or the server had it).
         uploaded: bool,
+    },
+    /// [`Event::MoveFiles`] ended.
+    #[cfg(feature = "screens")]
+    FilesMoved {
+        /// Uploaded now.
+        uploaded: u32,
+        /// Those the server still lacks (refused, or their copy couldn't be read), by its own
+        /// answer after the uploads: 0 only when it has them all.
+        left: u32,
     },
     /// It failed; nothing of it stayed, unless the code says so (an upload that stored its file
     /// and then failed to record it leaves the file, which the server's sweep or the user's
@@ -1087,6 +1125,12 @@ pub fn update(host: &mut Host, state: &State, event: Event, fx: &mut Effects<'_>
             };
             restore_backup_file(engine, io, file, upload)
         }),
+        #[cfg(feature = "screens")]
+        Event::MoveFiles {
+            transfer, files, ..
+        } => spawn_transfer(host, state, &transfer, call, fx, move |engine, io| {
+            move_in::send(engine, io, files)
+        }),
         event => {
             let bridge = host.bridge();
             let (gate, slot) = host.engine_handle();
@@ -1208,7 +1252,9 @@ async fn run(engine: &Rc<Engine>, event: Event) -> Result<Outcome, Failure> {
             Ok(Outcome::Restored)
         }
         #[cfg(feature = "screens")]
-        Event::BackupFiles { .. } | Event::RestoreBackupFile { .. } => Err(Failure::code("failed")),
+        Event::BackupFiles { .. } | Event::RestoreBackupFile { .. } | Event::MoveFiles { .. } => {
+            Err(Failure::code("failed"))
+        }
         Event::Remove { now, item, id } => {
             attachment_entry(engine, &item, &id).await?;
             let at = iso_string(millis(now)).map_err(shown)?;
@@ -1355,13 +1401,20 @@ async fn backup_files(engine: Rc<Engine>, io: Io, fetch: bool) -> Result<Outcome
     for r in refs {
         io.live()?;
         let kept = io.copy_of(&r.id);
-        let file = BackupFile {
+        let mut file = BackupFile {
             space: r.space,
             id: r.id,
             item: r.item,
             file: kept.clone(),
         };
         if is_kept(&io, &kept).await? {
+            files.push(file);
+            continue;
+        }
+        // Still on its way into the account ([`Event::MoveFiles`]): the stored copy.
+        let stored = crate::features::sync::host::local_file(&file.id);
+        if !io.local() && is_kept(&io, &stored).await? {
+            file.file = stored;
             files.push(file);
             continue;
         }
@@ -1846,6 +1899,20 @@ async fn open(engine: Rc<Engine>, io: Io, item: String, id: String) -> Result<Ou
         } else {
             io.discard(&sealed).await;
         }
+        #[cfg(feature = "screens")]
+        let result = match result {
+            Err(failure) if failure.code != "cancelled" => {
+                // Still on its way into the account ([`Event::MoveFiles`]): its stored copy.
+                let stored = crate::features::sync::host::local_file(&id);
+                if is_kept(&io, &stored).await? {
+                    io.discard(&plain).await;
+                    open_sealed(&io, key, size, &stored, &plain).await
+                } else {
+                    Err(failure)
+                }
+            }
+            result => result,
+        };
         result
     };
     match result {
