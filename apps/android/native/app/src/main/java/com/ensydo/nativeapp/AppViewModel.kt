@@ -4325,6 +4325,22 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     /** Reads the pages of links typed into a new task, on the phone ([LinkTitles]), unless switched off. */
     private val linkTitles = LinkTitles(on = { linkTitlesSetting.on })
 
+    /** Links typed or pasted into a task that's already there get their pages' titles too ([EditedLinkTitles]). */
+    // @feature:tasks.link-titles
+    private val editedLinks = EditedLinkTitles(
+        viewModelScope,
+        links = { text -> val server = state.session?.server.orEmpty(); withContext(Dispatchers.Default) { rust { linksToTitle(text, server) } } },
+        read = { urls -> if (linkTitlesSetting.on) linkTitles.titles(urls) else emptyMap() },
+        send = { id, titles ->
+            val at = now()
+            driver?.send {
+                val found = JSONObject()
+                for ((url, t) in titles) found.put(url, t)
+                event("add", "linkTitles").put("now", at).put("id", id).put("titles", found)
+            }
+        },
+    )
+
     /**
      * Links typed into the task about to be added get their pages' titles (the web's
      * `#titleLinks`, u16iJLeB): the core names the links ([linksToTitle]), the phone reads the
@@ -4460,11 +4476,12 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     }
 
     /** Renames a task (its card's title); [listId] is its list's, else the open list's. */
-    fun setTitle(id: String, title: String, listId: String? = null) {
+    fun setTitle(id: String, title: String, listId: String? = null, was: String? = null) {
         val clean = title.trim()
         if (clean.isEmpty()) return
         val space = listId ?: state.spaceId ?: return
         write(space, id) { JSONObject().put("title", clean) }
+        editedLinks.edited(id, "title", clean, was)
     }
 
     /**
@@ -4472,9 +4489,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
      * [listId] is its list's, else the open list's. The card reads them back from the core's task
      * screen, so there is no copy to update here.
      */
-    fun setBody(id: String, body: String, listId: String? = null) {
+    fun setBody(id: String, body: String, listId: String? = null, was: String? = null) {
         val space = listId ?: state.spaceId ?: return
         write(space, id) { JSONObject().put("body", body) }
+        editedLinks.edited(id, "body", body, was)
     }
 
     /**

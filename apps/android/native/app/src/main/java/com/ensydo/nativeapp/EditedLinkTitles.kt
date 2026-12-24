@@ -1,0 +1,64 @@
+package com.ensydo.nativeapp
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/**
+ * Links typed or pasted into a task that's already there (its card's title or notes) get their
+ * pages' titles, as the web's editor gives them (u16iJLeB, hkuvXXNi). Only links that weren't in
+ * the text before ([edited]'s `was`), and only once the writing has paused for [pauseMs], so a
+ * link isn't read while it's still being typed. [links] names the bare links (the core's
+ * `linksToTitle`, off the main thread), [read] reads their pages ([LinkTitles.titles], which is
+ * nothing while Titles for links is off), [send] has the core put them in (`add` `linkTitles`,
+ * which changes only links still written as their address). Called on one thread (the main one).
+ */
+class EditedLinkTitles(
+    private val scope: CoroutineScope,
+    private val links: suspend (String) -> List<String>,
+    private val read: suspend (List<String>) -> Map<String, String>,
+    private val send: (id: String, titles: Map<String, String>) -> Unit,
+    private val pauseMs: Long = PAUSE_MS,
+) {
+    private class Field(var text: String) {
+        /** Links added since the field was opened, not read yet. */
+        val fresh = mutableSetOf<String>()
+        var timer: Job? = null
+    }
+
+    /** By task and field ("title", "body"). */
+    private val fields = HashMap<Pair<String, String>, Field>()
+
+    /** Task [id]'s [field] was saved as [text]; it was [was] (null: not known, nothing in it counts as new). */
+    fun edited(id: String, field: String, text: String, was: String?) {
+        val key = id to field
+        // No address in it, and none waiting: nothing to do. (One waiting goes on with this text,
+        // so a link deleted before the pause isn't read.)
+        if (!text.contains("http", ignoreCase = true) && key !in fields) return
+        val f = fields.getOrPut(key) { Field(text) }
+        f.text = text
+        // What this save added: kept even if the writing goes on. (A link the core titled while
+        // the editor still showed it bare, written back bare, counts again: its title comes from
+        // [LinkTitles]' memory, without reading the page again.)
+        scope.launch {
+            val before = if (was == null) null else links(was).toSet()
+            val now = links(text)
+            f.fresh += if (before == null) emptyList() else now.filter { it !in before }
+        }
+        f.timer?.cancel()
+        f.timer = scope.launch {
+            delay(pauseMs)
+            val urls = links(f.text).filter { it in f.fresh }
+            fields.remove(key)
+            if (urls.isEmpty()) return@launch
+            val titles = read(urls)
+            if (titles.isNotEmpty()) send(id, titles)
+        }
+    }
+
+    companion object {
+        /** How long the writing pauses before the links in it are read (ms). */
+        const val PAUSE_MS = 2_000L
+    }
+}
