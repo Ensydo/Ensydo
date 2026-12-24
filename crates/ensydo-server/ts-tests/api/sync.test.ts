@@ -313,6 +313,32 @@ describe('sync', () => {
     ).toBeTruthy();
   });
 
+  it("never sends a list's members a copy one of its editors made in another list either", async () => {
+    const [alice, bob, mallory] = [await loggedIn(), await loggedIn(), await loggedIn()];
+    const [list, shared, item] = [randomUUID(), randomUUID(), randomUUID()];
+    await pushRecords(alice, [rec(list, list, 'list'), rec(list, item, 'real item')]);
+    await addMember(alice, mallory, list);
+    await pushRecords(mallory, [rec(shared, shared, 'shared')]);
+    await addMember(mallory, alice, shared);
+    await addMember(mallory, bob, shared);
+    const copy = async (c: Client) =>
+      (await pullRecords(c)).records.filter((r) => r.id === item).map((r) => r.space_id);
+
+    const res = await pushRecords(mallory, [rec(shared, item, 'copy')]);
+    expect(res.accepted.map((a) => a.id)).toEqual([item]);
+    expect(await copy(alice)).toEqual([list]);
+    expect(await copy(bob)).toEqual([shared]);
+    // The same once they left the list, and for what they change then.
+    expect(
+      (await alice.request(`/api/spaces/${list}/members/${mallory.id}`, { method: 'DELETE' }))
+        .status,
+    ).toBe(204);
+    await pushRecords(mallory, [rec(shared, item, 'copy 2', res.accepted[0]!.seq)]);
+    expect(await copy(alice)).toEqual([list]);
+    expect(await copy(mallory)).toEqual([shared]);
+    expect(await copy(bob)).toEqual([shared]);
+  });
+
   it('lets personal spaces share an ID (every member keeps a list key under the same ID)', async () => {
     const alice = await loggedIn();
     const bob = await loggedIn();
