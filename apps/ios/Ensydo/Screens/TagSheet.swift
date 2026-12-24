@@ -1,10 +1,10 @@
 import EnsydoKit
 import SwiftUI
 
-/// A task's tags: every tag there is, the ones on ticked, and a field that finds one or makes a new
+/// The tags of a task, or of those selected: every tag there is, the ones on ticked, and a field that finds one or makes a new
 /// one. A tap is saved at once and the sheet stays.
 struct TagSheet: View {
-  let task: String?
+  let tasks: [String]
   /// A new task's tags so far, and where its taps go.
   private let draft: [String]?
   private let change: ((String, Bool) -> Void)?
@@ -15,18 +15,19 @@ struct TagSheet: View {
   /// Return was hit before the core had read what's typed.
   @State private var entered = false
 
-  init(task: String, hub: ScreenHub) {
-    self.task = task
+  /// `many`: a selection's.
+  init(tasks: [String], many: Bool = false, hub: ScreenHub) {
+    self.tasks = tasks
     draft = nil
     change = nil
-    _finder = State(initialValue: TagFinder(task, hub))
+    _finder = State(initialValue: TagFinder(tasks, many: many, hub))
   }
 
   init(draft: [String], hub: ScreenHub, change: @escaping (String, Bool) -> Void) {
-    task = nil
+    tasks = []
     self.draft = draft
     self.change = change
-    _finder = State(initialValue: TagFinder(nil, hub))
+    _finder = State(initialValue: TagFinder([], hub))
   }
 
   private struct Asked: Hashable {
@@ -46,7 +47,7 @@ struct TagSheet: View {
                 .accessibilityLabel("Add “\(found.typed)”")
             }
             ForEach(found.rows) { tag in
-              row(tag.tag, .tag, Tints.color(tag.color), on: tag.on) {
+              row(tag.tag, .tag, Tints.color(tag.color), on: tag.on, some: tag.trail) {
                 if let add = tag.add { pick(tag.tag, add: add) }
               }
               .disabled(tag.add == nil)
@@ -109,14 +110,19 @@ struct TagSheet: View {
   }
 
   private func row(
-    _ name: String, _ icon: Icon, _ color: Color, on: Bool = false, pick: @escaping () -> Void
+    _ name: String, _ icon: Icon, _ color: Color, on: Bool = false, some: String? = nil,
+    pick: @escaping () -> Void
   ) -> some View {
     Button(action: pick) {
       HStack(spacing: 12) {
         Glyph(icon, 18).foregroundStyle(color)
         Text(name).type(Typography.row).foregroundStyle(Tone.foreground).lineLimit(1)
         Spacer(minLength: 0)
-        if on { Glyph(.check, 18).foregroundStyle(Tone.foreground) }
+        if on {
+          Glyph(.check, 18).foregroundStyle(Tone.foreground)
+        } else if let some {
+          Text(some).type(Typography.meta).monospacedDigit().foregroundStyle(Tone.mutedForeground)
+        }
       }
       .padding(.horizontal, 12)
       .frame(minHeight: 48)
@@ -126,7 +132,7 @@ struct TagSheet: View {
   }
 
   private func pick(_ tag: String, add: Bool) {
-    if let task { session.tag([task], tag, add: add) } else { change?(tag, add) }
+    if let change { change(tag, add) } else { session.tag(tasks, tag, add: add) }
     typed = ""
   }
 }
