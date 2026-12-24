@@ -155,9 +155,11 @@ async fn check_once(
 ) -> Result<Settled, DataKeyCheckError> {
     let fail = |err: crate::data_key::DataKeyError| DataKeyCheckError::Db(err.0);
     let mut tx = db.transaction().await?;
-    // Waits for another instance's change, however long, and reads what it left as a whole.
+    // Waits for another instance's change, however long, and reads what it left as a whole (read
+    // committed, whatever the database's default: a snapshot from before the wait has the old key).
     tx.batch_execute(
-        "set local statement_timeout = 0;
+        "set transaction isolation level read committed;
+         set local statement_timeout = 0;
          set local lock_timeout = 0;
          set local idle_in_transaction_session_timeout = 0;
          -- New in Postgres 17.
