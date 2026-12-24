@@ -91,7 +91,7 @@ jobs:
         run: apps/ios/scripts/build.sh
 
       - name: Run it, screenshots and video
-        timeout-minutes: 15
+        timeout-minutes: 20
         run: apps/ios/scripts/shots.sh "$RUNNER_TEMP/ios"
 
       - name: Upload the screenshots and the video
