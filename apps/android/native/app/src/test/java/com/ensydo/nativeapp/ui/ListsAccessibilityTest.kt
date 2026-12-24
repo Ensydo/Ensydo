@@ -129,6 +129,16 @@ class ListsAccessibilityTest : NotesComposeTest() {
         assertEquals(listOf("Work", "Pinned", "This week"), headings().take(3))
     }
 
+    /** Drawn over the rows, it's still read first, as a heading and not as something to tap. */
+    @Test
+    fun `the header that stays`() {
+        list(emptySet(), looks = setOf("list-header=F"))
+        assertNamedAndRoomy()
+        assertEquals(listOf("Work", "Pinned", "This week"), headings().sortedBy { if (it == "Work") 0 else 1 }.take(3))
+        assertEquals("only one title", 1, headings().count { it == "Work" })
+        assertTrue(all().none { "Work" in words(it) && it.at(androidx.compose.ui.semantics.SemanticsActions.OnClick) != null })
+    }
+
     @Test
     fun today() {
         show { TodayContent(ScreenState.Ready(sampleTodayWithRoutines), remember { Chrome() }, rememberLazyListState(), {}, { _, _ -> }, now = 0, onView = {}) }

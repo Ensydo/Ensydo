@@ -17,6 +17,7 @@ import com.ensydo.nativeapp.ui.LocalDev
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.lucide.List
+import com.ensydo.nativeapp.ui.sunk
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -24,7 +25,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** A list in each look of the switches `list-header` and `list-groups` (P8CiNqqg), light and dark. */
+/** A list in each look of the switches `list-header` and `list-groups` (P8CiNqqg), light and dark; the header's D to F: SunkHeaderScreenshotTest. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class ListLooksScreenshotTest {
@@ -49,7 +50,7 @@ class ListLooksScreenshotTest {
         }
 
     private fun all(theme: String) {
-        for (switch in listOf(DevSwitches.ListHeader, DevSwitches.ListGroups)) for (look in switch.options) capture(switch.name, look, theme)
+        for (switch in listOf(DevSwitches.ListHeader, DevSwitches.ListGroups)) for (look in switch.options) if (switch != DevSwitches.ListHeader || !sunk(look)) capture(switch.name, look, theme)
     }
 
     // @feature:sections.manage
