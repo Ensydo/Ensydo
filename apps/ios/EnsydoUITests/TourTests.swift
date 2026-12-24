@@ -190,9 +190,45 @@ nonisolated final class TourTests: XCTestCase {
     look(1.5)
   }
 
-  // @feature:habits.create
-  // @feature:habits.kinds
-  // @feature:habits.goals
+  // @feature:tasks.drag-reorder
+  // @feature:sections.manage
+  @MainActor func testDragging() {
+    let app = launch("-demo", "YES", "-list", "Groceries")
+    let milk = app.buttons["check Oat milk"]
+    let basil = app.buttons["check Basil"]
+    see(milk, "the list")
+    look(1)
+    XCTAssertLessThan(milk.frame.minY, basil.frame.minY)
+
+    // The first one, held and let go below the last.
+    func drag(_ title: String, to y: CGFloat) {
+      let row = app.descendants(matching: .any)["open \(title)"].firstMatch
+      let start = row.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5))
+      let end = start.withOffset(CGVector(dx: 0, dy: y - row.frame.midY))
+      start.press(forDuration: 0.8, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.5)
+      look(2.5)
+    }
+    drag("Oat milk", to: basil.frame.maxY + 14)
+    XCTAssertGreaterThan(milk.frame.minY, basil.frame.minY, "it isn't below the last")
+
+    // A new section, and a task dragged under its heading.
+    app.buttons["list menu"].tap()
+    app.buttons["Add section"].tap()
+    let name = app.alerts.textFields.firstMatch
+    see(name, "the section's name")
+    name.enter("Market")
+    app.alerts.buttons["Add"].tap()
+    let market = app.descendants(matching: .any)["section Market"].firstMatch
+    see(market, "the section")
+    look(1)
+    drag("Basil", to: market.frame.maxY + 30)
+    XCTAssertGreaterThan(basil.frame.minY, market.frame.minY, "it isn't in the section")
+    look(1)
+  }
+
+  // @feature:lists.create
+  // @feature:lists.edit
+  // @feature:notes.list-description
   @MainActor func testNewList() {
     let app = launch("-demo", "YES", "-tab", "lists")
     see(app.buttons["new list"], "Browse")
@@ -224,6 +260,9 @@ nonisolated final class TourTests: XCTestCase {
     look(1)
   }
 
+  // @feature:habits.create
+  // @feature:habits.kinds
+  // @feature:habits.goals
   @MainActor func testNewRoutine() {
     let app = launch("-demo", "YES", "-tab", "routines")
     see(app.buttons["add routine"], "the Routines page")
