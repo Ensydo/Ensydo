@@ -55,6 +55,16 @@ class LinkTitlesStoreTest {
 
     // @feature:tasks.link-titles
     @Test
+    fun aChoiceThatCantBeReadReadsNoPage() = runBlocking {
+        val store = LinkTitlesStore { error("no preferences") }
+        store.load().join()
+        assertEquals(false, store.state.value)
+        assertEquals(emptyMap<String, String>(), reader(store).titles(listOf("https://example.com/a")))
+        assertEquals(emptyList<String>(), asked)
+    }
+
+    // @feature:tasks.link-titles
+    @Test
     fun switchedOffStaysOffAfterARestart() = runBlocking {
         val before = LinkTitlesStore { prefs }
         before.load().join()
