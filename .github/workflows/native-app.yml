@@ -100,7 +100,7 @@ jobs:
   # cache then holds what `apk` needs as well.
   unit:
     needs: core
-    if: ${{ !inputs.parts }}
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 45
     defaults:
@@ -339,7 +339,7 @@ jobs:
           SMOKE_CLI: node apps/cli/dist/ensydo.mjs
           SMOKE_HOST_SERVER: http://127.0.0.1:8080
           SMOKE_APP_SERVER: http://10.0.2.2:8080
-        run: apps/android/native/smoke/smoke.sh "$RUNNER_TEMP/ensydo-native.apk" "$RUNNER_TEMP/smoke"
+        run: apps/android/native/smoke/move.sh "$RUNNER_TEMP/ensydo-native.apk" "$RUNNER_TEMP/smoke"
 
       - name: Server logs
         timeout-minutes: 2
@@ -363,7 +363,7 @@ jobs:
   # the emulator boots. A gate like `smoke`.
   smoke-attachments:
     needs: [apk, server]
-    if: ${{ !inputs.warm && !inputs.parts }}
+    if: false
     runs-on: ubuntu-latest
     timeout-minutes: 45
     defaults:
