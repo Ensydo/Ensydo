@@ -2034,6 +2034,65 @@ fn a_list_into_an_area_of_the_users_own_is_placed_there_for_them_alone() {
     assert_eq!(placed(&w, "l1"), Some(Value::Null));
 }
 
+/// Browse's areas, each with the lists it shows.
+fn browsed(w: &World) -> Vec<(String, Vec<String>)> {
+    let ids = |v: &Value| v["id"].as_str().map(str::to_owned);
+    w.screen(&ScreenKey::Browse)["areas"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|a| {
+            let lists = a["lists"].as_array().unwrap();
+            Some((ids(a)?, lists.iter().filter_map(ids).collect()))
+        })
+        .collect()
+}
+
+// The user's own area is kept in their placement of the list, a record of its own: without it
+// among what was written, the screens went on showing the list where it was (K5EMCfye).
+// @feature:areas.move-list
+#[test]
+fn the_screens_show_a_list_in_its_new_area_at_once() {
+    let at = |a1: &[&str], a2: &[&str]| {
+        let of = |l: &[&str]| l.iter().map(|&x| x.to_owned()).collect::<Vec<_>>();
+        vec![("a1".to_owned(), of(a1)), ("a2".to_owned(), of(a2))]
+    };
+    let mut w = world(&[area("a1"), area("a2"), list("l1", &json!({}))]);
+    w.event(Event::Screens(ScreensEvent::Show {
+        key: ScreenKey::Browse,
+    }));
+    w.settle();
+    assert_eq!(browsed(&w), at(&["l1"], &[]));
+    w.lists(ListsEvent::MoveToArea {
+        now: NOON,
+        id: "l1".into(),
+        area: Some("a2".into()),
+        to: None,
+        stop: false,
+    });
+    assert_eq!(browsed(&w), at(&[], &["l1"]));
+    // A new one made there.
+    let (made, ..) = done(&w.lists(ListsEvent::Create {
+        now: NOON,
+        name: "Garden".into(),
+        icon: None,
+        color: None,
+        board: false,
+        template: None,
+        into: Some("a2".into()),
+        for_routine: false,
+    }));
+    let made = made.unwrap();
+    assert_eq!(browsed(&w), at(&[], &["l1", &made]));
+    // Its area deleted without them, they go to the one that's left.
+    w.lists(ListsEvent::Trash {
+        now: NOON,
+        id: "a2".into(),
+        with_lists: false,
+    });
+    assert_eq!(browsed(&w), at(&["l1", &made], &[])[..1]);
+}
+
 // @feature:areas.move-list
 #[test]
 fn a_list_into_a_shared_area_gets_its_parent_for_everyone_and_out_of_it_loses_it() {
