@@ -17,6 +17,9 @@ struct ListPage: View {
   private let hub: ScreenHub
   @State private var copy: Browse.Place?
   @State private var filtering = false
+  /// The page after a drop, until the core has it: the row stays where it was let go.
+  @State private var dropped: [ListScreen.Line]?
+  @Environment(Session.self) private var session
 
   private var name: String { model.shown.model?.name ?? place.name }
 
@@ -46,17 +49,16 @@ struct ListPage: View {
             title: list.inbox ? "What’s up next?" : "No tasks or notes yet",
             text: "Tap + to add a task or note.")
         }
-        ForEach(list.parts) { part in
-          if part.head?.kind == "completed" {
-            completed(part, lines: list.options.lines)
-          } else {
-            if let head = part.head { GroupHeading(head) }
-            ForEach(part.rows) {
-              TaskRowView(
-                task: $0.task, depth: $0.depth, description: $0.description,
-                lines: list.options.lines)
-            }
-          }
+        // One run of headings and rows, so a row can be dragged from section to section.
+        let lines = dropped ?? list.lines
+        ForEach(lines) { one in
+          line(one, most: list.options.lines).moveDisabled(!list.drags(one))
+        }
+        .onMove { from, to in
+          guard let from = from.first, let (drop, page) = list.dropping(from, before: to, of: lines)
+          else { return }
+          dropped = page
+          session.drop(drop, in: list.id)
         }
       }
     }
@@ -69,13 +71,73 @@ struct ListPage: View {
     }
     .navigationDestination(item: $copy) { ListPage(place: $0, hub: hub) }
     .task(id: model.look) { await model.run() }
+    .onChange(of: model.shown.model) { dropped = nil }
+    // One the core left as it was, or couldn't write.
+    .task(id: dropped) {
+      guard dropped != nil else { return }
+      try? await Task.sleep(for: .seconds(2))
+      if !Task.isCancelled { withAnimation(.snappy) { dropped = nil } }
+    }
   }
 
-  /// Finished tasks, at the end.
-  @ViewBuilder private func completed(_ part: ListScreen.Part, lines: Int) -> some View {
-    if !part.rows.isEmpty {
-      Heading(String(localized: "Completed"), hint: "\(part.rows.count)")
-      ForEach(part.rows) { TaskRowView(task: $0.task, depth: $0.depth, lines: lines) }
+  @ViewBuilder private func line(_ one: ListScreen.Line, most lines: Int) -> some View {
+    if let row = one.row {
+      TaskRowView(task: row.task, depth: row.depth, description: row.description, lines: lines)
+    } else if let head = one.head {
+      if head.kind == "completed" {
+        Heading(String(localized: "Completed"), hint: "\(one.count)")
+      } else if head.kind == "section", let id = head.id {
+        Heading(title: Words.name(head.name ?? ""), mark: { EmptyView() }) {
+          SectionMenu(id: id, head: head)
+        }
+      } else {
+        GroupHeading(head)
+      }
+    } else {
+      Color.clear.frame(height: 12)
+        .listRowInsets(EdgeInsets()).listRowSeparator(.hidden).listRowBackground(Color.clear)
+        .accessibilityHidden(true)
+    }
+  }
+}
+
+/// What can be done with a section, at the end of its heading.
+private struct SectionMenu: View {
+  let id: String
+  let head: ListScreen.Head
+  @Environment(Session.self) private var session
+  @State private var renaming = false
+  @State private var name = ""
+
+  var body: some View {
+    Menu {
+      Button {
+        name = head.name ?? ""
+        renaming = true
+      } label: {
+        Label { Text("Rename") } icon: { Icon.edit.image() }
+      }
+      if head.first != true {
+        Button("Move up", systemImage: "arrow.up") { session.moveSection(id, up: true) }
+      }
+      if head.last != true {
+        Button("Move down", systemImage: "arrow.down") { session.moveSection(id, up: false) }
+      }
+      Button(role: .destructive) { session.deleteSection(id) } label: {
+        Label { Text("Delete section") } icon: { Icon.trash.image() }
+      }
+    } label: {
+      Glyph(.more, 16).foregroundStyle(Tone.subtleForeground)
+        .frame(width: 44, height: 40).contentShape(.rect)
+    }
+    .buttonStyle(.plain)
+    .padding(.trailing, -14)
+    .accessibilityLabel("Section menu")
+    .accessibilityIdentifier("section \(head.name ?? "")")
+    .alert("Rename section", isPresented: $renaming) {
+      TextField("Section name", text: $name)
+      Button("Save") { session.renameSection(id, to: name) }
+      Button("Cancel", role: .cancel) {}
     }
   }
 }

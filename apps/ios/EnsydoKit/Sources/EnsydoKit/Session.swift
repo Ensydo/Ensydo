@@ -37,8 +37,10 @@ public struct Undoable: Hashable, Sendable {
   public let name: String?
   /// To the archive, not out of it.
   public let archived: Bool
-  /// A repeating task's next date, once it moved on.
+  /// A repeating task's next date, once it moved on; the date a dropped one took.
   public let next: DateFact?
+  /// The priority a dropped task took.
+  public let level: Int
   /// What a list's copy came without: `done`, `comments`, `files`, `assignees`.
   public let left: [String]
   /// A routine's, which is taken back by what it was.
@@ -55,6 +57,7 @@ public struct Undoable: Hashable, Sendable {
     (movedOn, inbox) = (false, false)
     (list, next) = (nil, nil)
     left = []
+    level = 0
   }
 
   /// A routine archived or deleted.
@@ -80,9 +83,10 @@ public struct Undoable: Hashable, Sendable {
     inbox = toast["inbox"]?.bool ?? false
     name = toast["name"]?.string
     archived = toast["archived"]?.bool ?? false
-    next = toast["next"]?.present.flatMap {
+    next = (toast["next"]?.present ?? toast["day"]?.present).flatMap {
       try? JSONDecoder().decode(DateFact.self, from: Data($0.text.utf8))
     }
+    level = toast["level"]?.int.map(Int.init) ?? 0
     left = toast["left"]?.array?.compactMap(\.string) ?? []
     routine = nil
   }
@@ -863,6 +867,17 @@ public final class Session {
     batch("move", ids, ["listId": .string(list), "section": JSON(section)])
   }
 
+  /// Let go somewhere else in its list; over the finished ones it's ticked off.
+  public func drop(_ drop: Drop, in list: String) {
+    if drop.part == "done" { return complete([drop.id]) }
+    send(
+      "batch", "drop",
+      [
+        "id": .string(drop.id), "listId": .string(list), "part": .string(drop.part),
+        "place": drop.place.json,
+      ])
+  }
+
   /// A day the overdue tasks can go to.
   public enum Reschedule: String, Sendable, CaseIterable { case today, tomorrow, nextWeek }
   /// Everything overdue on Today, in one go with one Undo.
@@ -1109,6 +1124,21 @@ public final class Session {
   }
   /// With its tasks to the trash.
   public func trashList(_ id: String) { send("lists", "trash", ["id": .string(id)]) }
+
+  /// At the list's end; not for the Inbox or an area.
+  public func addSection(to list: String, name: String) {
+    send("lists", "addSection", ["list": .string(list), "name": .string(name)])
+  }
+  public func renameSection(_ id: String, to name: String) {
+    send("lists", "renameSection", ["id": .string(id), "name": .string(name)])
+  }
+  public func moveSection(_ id: String, up: Bool) {
+    send("lists", "moveSection", ["id": .string(id), "up": .bool(up)])
+  }
+  /// Its tasks stay in the list.
+  public func deleteSection(_ id: String) {
+    send("lists", "deleteSection", ["id": .string(id)])
+  }
 
   /// `stop`: whoever had it through the area it leaves doesn't any more.
   public func moveList(_ id: String, toArea area: String, stop: Bool = false) {

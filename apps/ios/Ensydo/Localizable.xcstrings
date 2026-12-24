@@ -1371,6 +1371,16 @@
         }
       }
     },
+    "Add section": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abschnitt hinzufügen"
+          }
+        }
+      }
+    },
     "Add tag": {
       "localizations": {
         "de": {
@@ -2171,6 +2181,16 @@
         }
       }
     },
+    "Date removed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datum entfernt"
+          }
+        }
+      }
+    },
     "Day": {
       "localizations": {
         "de": {
@@ -2237,6 +2257,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Routine löschen"
+          }
+        }
+      }
+    },
+    "Delete section": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abschnitt löschen"
           }
         }
       }
@@ -3421,6 +3451,16 @@
         }
       }
     },
+    "Move down": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach unten"
+          }
+        }
+      }
+    },
     "Move to": {
       "localizations": {
         "de": {
@@ -3437,6 +3477,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "In Bereich verschieben"
+          }
+        }
+      }
+    },
+    "Move up": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach oben"
+          }
+        }
+      }
+    },
+    "Moved to %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verschoben auf %@"
           }
         }
       }
@@ -3477,6 +3537,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Neue Routine"
+          }
+        }
+      }
+    },
+    "New section": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuer Abschnitt"
           }
         }
       }
@@ -4131,6 +4201,16 @@
         }
       }
     },
+    "Priority: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Priorität: %@"
+          }
+        }
+      }
+    },
     "Purple": {
       "localizations": {
         "de": {
@@ -4231,12 +4311,32 @@
         }
       }
     },
+    "Rename": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Umbenennen"
+          }
+        }
+      }
+    },
     "Rename a tag or change its colour. A rename changes it on every task that has it.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Benenne einen Tag um oder ändere seine Farbe. Beim Umbenennen ändert er sich an jeder Aufgabe, die ihn hat."
+          }
+        }
+      }
+    },
+    "Rename section": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abschnitt umbenennen"
           }
         }
       }
@@ -4457,6 +4557,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Abschnitt %@"
+          }
+        }
+      }
+    },
+    "Section deleted": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abschnitt gelöscht"
+          }
+        }
+      }
+    },
+    "Section menu": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abschnittsmenü"
+          }
+        }
+      }
+    },
+    "Section name": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name des Abschnitts"
           }
         }
       }

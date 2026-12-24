@@ -769,6 +769,186 @@ struct SessionTests {
     #expect(s.problem == nil)
   }
 
+  /// The page as text: `# name` for a heading, `-` for a subtask.
+  private func page(_ lines: [ListScreen.Line]) -> [String] {
+    lines.map { line in
+      if let row = line.row { return (row.depth > 0 ? "- " : "") + row.task.title }
+      return line.head.map { "# " + ($0.name ?? $0.kind) } ?? "~"
+    }
+  }
+
+  @Test func sectionsAreAddedRenamedMovedAndDeleted() async throws {
+    let s = try await started()
+    let home = try #require(await s.createList("Home"))
+    func names(_ until: [String]) async throws -> ListScreen {
+      let at = try await screen(s, .list(home), as: ListScreen.self) {
+        $0.parts.compactMap(\.head?.name) == until
+      }
+      #expect(at.parts.compactMap(\.head?.name) == until)
+      return at
+    }
+    s.addSection(to: home, name: "Kitchen")
+    _ = try await names(["Kitchen"])
+    s.addSection(to: home, name: "Bath")
+    let two = try await names(["Kitchen", "Bath"])
+    #expect(two.canAddSection)
+    #expect(two.parts.compactMap(\.head?.first) == [true, false])
+    #expect(two.parts.compactMap(\.head?.last) == [false, true])
+    let bath = try #require(two.parts.last?.head?.id)
+    s.moveSection(bath, up: true)
+    _ = try await names(["Bath", "Kitchen"])
+    s.renameSection(bath, to: "Bathroom")
+    _ = try await names(["Bathroom", "Kitchen"])
+    s.deleteSection(bath)
+    _ = try await names(["Kitchen"])
+    await until { s.undoable?.kind == "sectionDeleted" }
+    s.undo(try #require(s.undoable))
+    _ = try await names(["Bathroom", "Kitchen"])
+    #expect(s.problem == nil)
+  }
+
+  @Test func aTaskIsDraggedWithinItsListAndToASection() async throws {
+    let s = try await started()
+    let home = try #require(await s.createList("Home"))
+    for title in ["One", "Two", "Three"] { await s.add(title, from: .list(home)) }
+    s.addSection(to: home, name: "Later")
+    var at = try await screen(s, .list(home), as: ListScreen.self) { $0.lines.count == 4 }
+    #expect(page(at.lines) == ["One", "Two", "Three", "# Later"])
+
+    /// Lets go of line `from` before line `to`; the page as it's shown at once is the core's too.
+    func drag(_ from: Int, before to: Int) async throws -> Drop {
+      let (drop, then) = try #require(at.dropping(from, before: to, of: at.lines))
+      s.drop(drop, in: home)
+      at = try await screen(s, .list(home), as: ListScreen.self) { page($0.lines) == page(then) }
+      #expect(page(at.lines) == page(then))
+      return drop
+    }
+    // Where it is already: nothing.
+    #expect(at.dropping(0, before: 0, of: at.lines) == nil)
+    #expect(at.dropping(0, before: 1, of: at.lines) == nil)
+    // A heading isn't dragged.
+    #expect(at.dropping(3, before: 0, of: at.lines) == nil)
+
+    let two = try #require(at.lines[1].row?.id)
+    #expect(try await drag(2, before: 1).place == .before(two))
+    #expect(page(at.lines) == ["One", "Three", "Two", "# Later"])
+    #expect(try await drag(0, before: 3).place == .end)
+    #expect(page(at.lines) == ["Three", "Two", "One", "# Later"])
+    // Under the heading of a section without tasks.
+    #expect(try await drag(0, before: 4).part.hasPrefix("sec:"))
+    #expect(page(at.lines) == ["Two", "One", "# Later", "Three"])
+    #expect(try await drag(1, before: 3).place != .end)
+    #expect(page(at.lines) == ["Two", "# Later", "One", "Three"])
+    // The last one without a section, and back above the heading.
+    #expect(try await drag(0, before: 4).place == .end)
+    #expect(page(at.lines) == ["# Later", "One", "Three", "Two"])
+    #expect(try await drag(2, before: 0).part == "none")
+    #expect(page(at.lines) == ["Three", "# Later", "One", "Two"])
+    #expect(s.problem == nil)
+  }
+
+  @Test func aDraggedTaskTakesItsSubtasksAlong() async throws {
+    let s = try await started()
+    let home = try #require(await s.createList("Home"))
+    for title in ["Paint", "Shop", "Rest"] { await s.add(title, from: .list(home)) }
+    s.addSection(to: home, name: "Later")
+    var at = try await screen(s, .list(home), as: ListScreen.self) { $0.lines.count == 4 }
+    let paint = try #require(at.lines[0].row?.id)
+    s.addSubtask(of: paint, "Tape")
+    s.addSubtask(of: paint, "Roller")
+    at = try await screen(s, .list(home), as: ListScreen.self) { $0.lines.count == 6 }
+    #expect(page(at.lines) == ["Paint", "- Tape", "- Roller", "Shop", "Rest", "# Later"])
+    #expect(!at.drags(at.lines[1]))
+
+    // Every place it can be let go: a subtask stays under its task, nothing is lost.
+    for from in at.lines.indices {
+      for to in 0...at.lines.count {
+        guard let (drop, then) = at.dropping(from, before: to, of: at.lines) else { continue }
+        #expect(then.count == at.lines.count)
+        let task = try #require(then.firstIndex { $0.row?.id == paint })
+        #expect(page(Array(then[task...(task + 2)])) == ["Paint", "- Tape", "- Roller"])
+        #expect(Set(then[task...(task + 2)].map(\.part)).count == 1)
+        #expect(then.first { $0.row?.id == drop.id }?.part == drop.part)
+      }
+    }
+    // Between a task and its subtasks there's no place: it goes after them.
+    let (between, _) = try #require(at.dropping(4, before: 1, of: at.lines))
+    #expect(between.place == .before(try #require(at.lines[3].row?.id)))
+
+    let (drop, then) = try #require(at.dropping(0, before: 6, of: at.lines))
+    #expect(page(then) == ["Shop", "Rest", "# Later", "Paint", "- Tape", "- Roller"])
+    s.drop(drop, in: home)
+    at = try await screen(s, .list(home), as: ListScreen.self) { page($0.lines) == page(then) }
+    #expect(page(at.lines) == page(then))
+    #expect(s.problem == nil)
+  }
+
+  @Test func theEndOfPinnedAndTheTopOfTheOthersAreTwoPlaces() async throws {
+    let s = try await started()
+    let home = try #require(await s.createList("Home"))
+    for title in ["One", "Two", "Three"] { await s.add(title, from: .list(home)) }
+    s.addSection(to: home, name: "Later")
+    var at = try await screen(s, .list(home), as: ListScreen.self) { $0.lines.count == 4 }
+    s.pin([try #require(at.lines[0].row?.id)])
+    s.pin([try #require(at.lines[1].row?.id)])
+    at = try await screen(s, .list(home), as: ListScreen.self) {
+      $0.parts.first?.key == "pinned" && $0.parts.first?.rows.count == 2
+    }
+    #expect(Array(page(at.lines).suffix(3)) == ["~", "Three", "# Later"])
+    #expect(!at.drags(at.lines[3]))
+
+    func drag(_ from: Int, before to: Int, shows: [String]) async throws -> Drop {
+      let (drop, _) = try #require(at.dropping(from, before: to, of: at.lines))
+      s.drop(drop, in: home)
+      at = try await screen(s, .list(home), as: ListScreen.self) { page($0.lines) == shows }
+      #expect(page(at.lines) == shows)
+      return drop
+    }
+    // Below the last pinned one it stays pinned.
+    let pinned = page(at.lines)
+    let swapped = [pinned[0], pinned[2], pinned[1]] + pinned[3...]
+    let end = try await drag(1, before: 3, shows: swapped)
+    #expect(end.part == "pinned" && end.place == .end)
+    // Below the gap it isn't; so too while no other task is without a section.
+    _ = try await drag(4, before: 6, shows: Array(swapped[0...3]) + ["# Later", "Three"])
+    #expect(at.dropping(2, before: 3, of: at.lines) == nil)
+    let loose = try #require(at.dropping(2, before: 4, of: at.lines)).0
+    #expect(loose.part == "none")
+    // A section's task let go right above its heading leaves it, and isn't pinned.
+    let back = try await drag(5, before: 4, shows: swapped)
+    #expect(back.part == "none")
+    #expect(s.problem == nil)
+  }
+
+  @Test func aDropInASortedListTakesItsNeighboursPriority() async throws {
+    let s = try await started()
+    let home = try #require(await s.createList("Home"))
+    for title in ["Bills !high", "Shelves", "Zinnias"] { await s.add(title, from: .list(home)) }
+    let page = Listing<ListScreen>(home, s.hub, kept: .init(suiteName: UUID().uuidString)!)
+    let running = Task { await page.run() }
+    await until { page.shown.model?.lines.count == 3 }
+    running.cancel()
+    page.choose("sort", "priority")
+    let again = Task { await page.run() }
+    defer { again.cancel() }
+    await until { page.shown.model?.options.sort == "priority" }
+    var at = try #require(page.shown.model)
+    #expect(self.page(at.lines) == ["Bills", "Shelves", "Zinnias"])
+    let (drop, _) = try #require(at.dropping(2, before: 0, of: at.lines))
+    s.drop(drop, in: home)
+    await until { s.undoable?.kind == "droppedPriority" }
+    #expect(s.undoable?.level == at.lines[0].row?.task.priority)
+
+    // By title there's nowhere else to go.
+    again.cancel()
+    page.choose("sort", "title")
+    let last = Task { await page.run() }
+    defer { last.cancel() }
+    await until { page.shown.model?.options.sort == "title" }
+    at = try #require(page.shown.model)
+    #expect(at.dropping(2, before: 0, of: at.lines) == nil)
+  }
+
   @Test func upcomingGroupsTheWeekByDay() async throws {
     let s = try await started()
     for text in ["Dentist tomorrow 08:30", "Fix the bike light tomorrow", "Taxes in 3 weeks", "No date"] {
