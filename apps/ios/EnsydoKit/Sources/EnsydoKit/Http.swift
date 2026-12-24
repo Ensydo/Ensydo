@@ -27,6 +27,16 @@ public struct NoServer: Transport {
   }
 }
 
+extension NoServer: FileNet {
+  func upload(_: ServerRequest, from _: URL, sent _: @escaping @Sendable (Double) -> Void)
+    async throws -> (status: Int, body: Data)
+  { throw URLError(.notConnectedToInternet) }
+
+  func download(_: ServerRequest, to _: URL) async throws -> (status: Int, body: Data) {
+    throw URLError(.notConnectedToInternet)
+  }
+}
+
 /// The user's server over HTTPS, with the session's token once there is one.
 public final class Http: Transport {
   private let base: String
@@ -55,15 +65,20 @@ public final class Http: Transport {
   }
 
   public func send(_ request: ServerRequest) async throws -> (status: Int, body: Data) {
+    var r = try prepared(request)
+    if request.method != "GET" { r.httpBody = request.body }
+    let (data, response) = try await session.data(for: r)
+    guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+    return (http.statusCode, data)
+  }
+
+  private func prepared(_ request: ServerRequest) throws -> URLRequest {
     guard let url = URL(string: base + request.path) else { throw URLError(.badURL) }
     var r = URLRequest(url: url)
     r.httpMethod = request.method
     if let token { r.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization") }
     for (name, value) in request.headers { r.setValue(value, forHTTPHeaderField: name) }
-    if request.method != "GET" { r.httpBody = request.body }
-    let (data, response) = try await session.data(for: r)
-    guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
-    return (http.statusCode, data)
+    return r
   }
 
   /// Opens the server's event stream; it closes when nobody reads it any more.
@@ -93,10 +108,51 @@ public final class Http: Transport {
 }
 
 /// A redirect is handed back as it is: the token never follows one to another host.
-private final class NoRedirects: NSObject, URLSessionTaskDelegate {
+private class NoRedirects: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
   func urlSession(
     _ session: URLSession, task: URLSessionTask,
     willPerformHTTPRedirection response: HTTPURLResponse, newRequest request: URLRequest,
     completionHandler: @escaping @Sendable (URLRequest?) -> Void
   ) { completionHandler(nil) }
+}
+
+extension Http: FileNet {
+  func upload(
+    _ request: ServerRequest, from file: URL, sent: @escaping @Sendable (Double) -> Void
+  ) async throws -> (status: Int, body: Data) {
+    let (data, response) = try await session.upload(
+      for: prepared(request), fromFile: file, delegate: Sending(sent))
+    guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+    return (http.statusCode, data)
+  }
+
+  func download(_ request: ServerRequest, to file: URL) async throws -> (status: Int, body: Data) {
+    let (got, response) = try await session.download(for: prepared(request))
+    defer { try? FileManager.default.removeItem(at: got) }
+    guard let http = response as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+    do {
+      // Why it was refused, which is short.
+      guard (200..<300).contains(http.statusCode) else {
+        return (http.statusCode, try Data(contentsOf: got))
+      }
+      try? FileManager.default.removeItem(at: file)
+      try FileManager.default.moveItem(at: got, to: file)
+    } catch { throw LocalFileError() }
+    return (http.statusCode, Data())
+  }
+}
+
+/// How much of a file went up.
+private final class Sending: NoRedirects, @unchecked Sendable {
+  private let sent: @Sendable (Double) -> Void
+  init(_ sent: @escaping @Sendable (Double) -> Void) { self.sent = sent }
+
+  func urlSession(
+    _ session: URLSession, task: URLSessionTask, didSendBodyData bytesSent: Int64,
+    totalBytesSent: Int64, totalBytesExpectedToSend: Int64
+  ) {
+    if totalBytesExpectedToSend > 0 {
+      sent(min(1, Double(totalBytesSent) / Double(totalBytesExpectedToSend)))
+    }
+  }
 }
