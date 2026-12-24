@@ -98,7 +98,7 @@ On Android it floats 6 from the sides with corner `card` and rides out of its ro
 
 So there's no navigation bar in the card: the list's name is in the band.
 
-**New task** is the same card: box, title, "Add a note", chips once something is set, and the band with the list, When, checklist and ⋯. Without text the round button is the microphone, with text it adds the task.
+**New task** is the same card: box, title, "Add a note", chips once something is set, and the band with the list, When, checklist and ⋯. With text the round button adds the task (on Android it's the microphone without).
 
 Subtasks stand on `muted` at 60 %, corner `tile`, 4 inside; box 16, text `body`.
 
@@ -150,6 +150,9 @@ Pictures: 09, 28 to 31; 08. Routines: the day circles stand right, grey until do
 - Dynamic Type, through `.type(…)`. At the large sizes a row grows and nothing is cut off.
 - 44 as the smallest target, also where Android has 36.
 - Its own tab bar as it's built now.
+- Selecting tasks starts from a row's swipe or the page's ⋯ menu: a long press drags the row.
+- Completed switches between its two halves with the system's segments, not chips.
+- New task has no microphone: the keyboard has one.
 
 ## Don't copy these
 
