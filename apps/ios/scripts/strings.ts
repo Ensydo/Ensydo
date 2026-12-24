@@ -32,7 +32,7 @@ const catalog = JSON.parse(readFileSync(join(app, 'Localizable.xcstrings'), 'utf
 const keys = new Set(Object.keys(catalog.strings).map(plain));
 /** What a person reads starts with a capital or a number and has a small letter in it. */
 const shown = [...literals].filter(
-  (l) => /^(%\S* |[A-Z])/.test(l) && /[a-z]{2}/.test(l) && l !== 'Mark',
+  (l) => /^(%\S* |[A-Z])/.test(l) && /[a-z]/.test(l) && l !== 'Mark',
 );
 const problems = [
   ...shown.filter((l) => !keys.has(l)).map((l) => `no German for "${l}"`),
