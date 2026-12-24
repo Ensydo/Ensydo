@@ -26,7 +26,7 @@ struct ListTools: View {
       }
     }
     .pageTools()
-    .sheet(isPresented: $editing) { EditList(list: list).says() }
+    .sheet(isPresented: $editing) { ListForm(list).says() }
     .alert(
       asking?.ask?.kind == "unshare" ? "Stop sharing “\(name)”?" : "Share “\(name)”?",
       isPresented: $confirming,
@@ -354,67 +354,6 @@ private struct ViewCard<Model: Viewed>: View {
     case "description": String(localized: "Description")
     default: nil
     }
-  }
-}
-
-/// A list's name and colour.
-private struct EditList: View {
-  let list: ListScreen
-  @Environment(Session.self) private var session
-  @Environment(\.dismiss) private var dismiss
-  @State private var name: String
-  @State private var color: String?
-
-  init(list: ListScreen) {
-    self.list = list
-    _name = State(initialValue: list.name)
-    _color = State(initialValue: list.color)
-  }
-
-  private var named: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
-
-  var body: some View {
-    NavigationStack {
-      ScrollView {
-        VStack(alignment: .leading, spacing: 20) {
-          HStack(spacing: 10) {
-            ListIconView(icon: list.icon, color: Tone.list(color), size: 22)
-            TextField("Name", text: $name, prompt: .quiet("Name"))
-              .type(Typography.row)
-              .submitLabel(.done)
-              .onSubmit { if !named.isEmpty { save() } }
-              .accessibilityIdentifier("list name")
-          }
-          .padding(.horizontal, 14)
-          .frame(minHeight: 48)
-          .background(Tone.fillQuiet, in: .rect(cornerRadius: Corner.control, style: .continuous))
-          LazyVGrid(columns: [GridItem(.adaptive(minimum: 44), spacing: 4)], spacing: 4) {
-            Swatch(fill: Tone.list(nil), on: color == nil) { color = nil }
-              .accessibilityLabel("No colour")
-            ForEach(Tints.names, id: \.self) { value in
-              Swatch(fill: Tone.list(value), on: color == value) { color = value }
-                .accessibilityLabel(Words.color(value))
-            }
-          }
-        }
-        .padding(16)
-      }
-      .background(Tone.background)
-      .navigationTitle("Edit list")
-      .navigationBarTitleDisplayMode(.inline)
-      .toolbar {
-        ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-        ToolbarItem(placement: .confirmationAction) {
-          Button("Save", action: save).disabled(named.isEmpty)
-        }
-      }
-    }
-    .presentationDetents([.medium, .large])
-  }
-
-  private func save() {
-    session.editList(list.id, name: named, color: color, was: list.color)
-    dismiss()
   }
 }
 

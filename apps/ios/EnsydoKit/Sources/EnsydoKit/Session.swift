@@ -1089,10 +1089,19 @@ public final class Session {
     send("batch", "colorTag", ["tag": .string(tag), "color": JSON(color)])
   }
 
-  /// `color` is sent only when it's another: one set on another device meanwhile stays.
-  public func editList(_ id: String, name: String, color: String?, was: String?) {
-    if color == was { return send("lists", "edit", ["id": .string(id), "name": .string(name)]) }
-    send("lists", "edit", ["id": .string(id), "name": .string(name), "color": JSON(color)])
+  /// Only what's given changes: what another device set meanwhile stays.
+  public func editList(_ id: String, _ changes: [ListChange]) {
+    guard !changes.isEmpty else { return }
+    var data: [String: JSON] = ["id": .string(id)]
+    for change in changes {
+      switch change {
+      case .name(let name): data["name"] = .string(name)
+      case .color(let color): data["color"] = JSON(color)
+      case .icon(let icon): data["icon"] = JSON(icon?.stored)
+      case .description(let text): data["description"] = .string(text)
+      }
+    }
+    send("lists", "edit", data)
   }
   /// To the archive, or out of it.
   public func archiveList(_ id: String, _ archived: Bool = true) {
