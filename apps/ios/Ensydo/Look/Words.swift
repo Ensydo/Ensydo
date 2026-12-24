@@ -206,6 +206,20 @@ enum Words {
     case "listDuplicated":
       ([String(localized: "\(done.count) open tasks copied")] + stayed(done.left))
         .joined(separator: "\n")
+    case "sectionDeleted": String(localized: "Section deleted")
+    // Dragged in a sorted list, it took its neighbour's.
+    case "droppedDay":
+      if let day = done.next {
+        String(localized: "Moved to \(due(day))")
+      } else {
+        String(localized: "Date removed")
+      }
+    case "droppedPriority":
+      if done.level == 0 {
+        String(localized: "No priority")
+      } else {
+        String(localized: "Priority: \(priority(done.level))")
+      }
     case "listTrashed": String(localized: "“\(listName(done))” moved to the trash")
     default: nil
     }
