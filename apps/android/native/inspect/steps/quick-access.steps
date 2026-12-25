@@ -2,6 +2,20 @@
 # from a list, an open task card, its sheet, a field with the keyboard and search to Developer and back.
 # (The button is a window of its own, which the tree doesn't have: it's touched by its place.)
 include looks-setup quick
+# (Compiling started the app anew: back to Developer.)
+tap nav-browse
+wait 900
+tap account-open
+wait 900
+tap open-settings
+wait 1200
+swipe 50%,80% 50%,20%
+wait 700
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-developer
+wait 1200
+reach dev-quick-access
 tap dev-quick-access
 wait 900
 shot quick-on
