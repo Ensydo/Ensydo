@@ -79,6 +79,20 @@ class LookContrastTest {
             val surface = sunkSurface(tone, c, darker, tint)
             see("$darker $tint $theme title", name, c.foreground, surface, 4.5f)
             see("$darker $tint $theme line", name, c.mutedForeground.readOn(surface, c.foreground), surface, 4.5f)
+            // Its buttons' icons too, however strong their ground.
+            for (page in listOf(c, c.greyPage)) for (strength in listOf(0, 50, 100, 150, 200)) {
+                see("$darker $tint $strength $theme button", name, page.foreground, sunkButton(page, strength).compositeOver(sunkSurface(tone, page, darker, tint)), 4.5f)
+            }
+        }
+    }
+
+    /** The usual strength is the page's own colour, as before there was a slider; more is lighter. */
+    @Test
+    fun `the header's buttons are the page's colour at 100`() = each { theme, c, _, _ ->
+        for (page in listOf(c, c.greyPage)) {
+            assertEquals(theme, page.background, sunkButton(page, 100))
+            assertEquals(theme, 0f, sunkButton(page, 0).alpha)
+            if (page.background != Color.White) assertTrue(theme, sunkButton(page, 200).luminance() > sunkButton(page, 150).luminance() && sunkButton(page, 150).luminance() > page.background.luminance())
         }
     }
 

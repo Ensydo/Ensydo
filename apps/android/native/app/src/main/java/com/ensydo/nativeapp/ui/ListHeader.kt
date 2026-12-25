@@ -82,9 +82,13 @@ fun pageInset(look: String? = headerLook()): Dp {
     }
 }
 
-/** A header's colours: its surface, its text and its buttons. [solid]: the surface is the list's own colour, so its icon can't be. */
+/**
+ * A header's colours: its surface, its text, what's chosen on it and its buttons ([button]; those beside
+ * the title may have an [action] of their own). [solid]: the surface is the list's own colour, so its icon
+ * can't be. [straight]: its lower edge has none of the page's round corners.
+ */
 @Immutable
-internal class HeaderTones(val surface: Color, val ink: Color, val quiet: Color, val button: Color, val solid: Boolean = false)
+internal class HeaderTones(val surface: Color, val ink: Color, val quiet: Color, val button: Color, val action: Color = button, val solid: Boolean = false, val straight: Boolean = false)
 
 /** The header [filters][HeaderFilters] are on, whose colours they take; null: they're on the page. */
 internal val LocalFilterGround = staticCompositionLocalOf<HeaderTones?> { null }
@@ -263,11 +267,11 @@ private fun HeaderAction(button: HeadButton, t: HeaderTones, shape: Shape, groun
     FilledTonalIconButton(
         onClick = button.onClick,
         shape = shape,
-        colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = if (ground == null) t.button else Color.Transparent, contentColor = t.ink),
+        colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = if (ground == null) t.action else Color.Transparent, contentColor = t.ink),
         modifier = Modifier.size(44.dp)
             .then(if (ground == null) Modifier else Modifier.drawWithCache {
                 val outline = shape.createOutline(size, layoutDirection, this)
-                onDrawBehind { drawOutline(outline, t.button, alpha = ground()) }
+                onDrawBehind { drawOutline(outline, t.action, alpha = ground()) }
             })
             .testTag(button.tag).semantics { contentDescription = button.label },
     ) {

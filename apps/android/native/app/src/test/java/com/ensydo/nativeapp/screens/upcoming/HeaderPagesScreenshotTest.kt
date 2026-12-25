@@ -56,11 +56,11 @@ class HeaderPagesScreenshotTest : NotesComposeTest() {
     private fun json(name: String) = JSONObject(javaClass.getResource("/$name")!!.readText())
 
     /** [content] under [look], pictured at rest and with a finger up by each of [drags] (dp), one after the other. */
-    private fun shots(name: String, look: String, vararg drags: Pair<String, Int>, content: @Composable () -> Unit) {
+    private fun shots(name: String, look: String, vararg drags: Pair<String, Int>, dev: Set<String> = emptySet(), content: @Composable () -> Unit) {
         lateinit var view: View
         rule.setContent {
             view = LocalView.current
-            CompositionLocalProvider(LocalDev provides DevState(on = setOf("list-header=$look")), LocalPageSearch provides {}) {
+            CompositionLocalProvider(LocalDev provides DevState(on = dev + "list-header=$look"), LocalPageSearch provides {}) {
                 EnsydoTheme { Box(Modifier.fillMaxSize().background(LocalColors.current.background)) { content() } }
             }
         }
@@ -172,6 +172,15 @@ class HeaderPagesScreenshotTest : NotesComposeTest() {
     @Test
     @Config(qualifiers = PHONE)
     fun threeDaysStays() = shots("3day-f-light", "F", "scrolled" to 260) { Calendar(CalendarRange.ThreeDays) }
+
+    /** The header's lower edge straight across the screen. */
+    @Test
+    @Config(qualifiers = "de-$NIGHT")
+    fun threeDaysStraight() = shots("3day-straight-dark", "F", "scrolled" to 260, dev = setOf("list-header-through=E")) { Calendar(CalendarRange.ThreeDays) }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun routinesStraight() = shots("routines-straight-light", "F", dev = setOf("list-header-through=E")) { Routines() }
 
     @Test
     @Config(qualifiers = PHONE)

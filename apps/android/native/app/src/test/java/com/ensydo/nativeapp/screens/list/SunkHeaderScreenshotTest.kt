@@ -164,6 +164,32 @@ class SunkHeaderScreenshotTest : NotesComposeTest() {
     @Config(qualifiers = "de-$NIGHT")
     fun todayStays() = shots("today-stays", "F", "half" to 20, SCROLLED, groups = "D") { TodayWithEvents(it) }
 
+    /** Its lower edge straight across the screen. */
+    @Test
+    @Config(qualifiers = "de-$NIGHT")
+    fun straightDark() = shots("straight-dark", "F", "half" to 20, SCROLLED, groups = "D", dev = setOf(STRAIGHT)) { TodayWithEvents(it) }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun straightLight() = shots("straight-light", "F", SCROLLED, dev = setOf(STRAIGHT)) { Work(it) }
+
+    /** The buttons' ground: none, and as strong as it goes. */
+    @Test
+    @Config(qualifiers = PHONE)
+    fun bareButtonsLight() = shots("buttons-none-light", "D", "half" to 45, dev = setOf("list-header-button-light=0")) { Work(it) }
+
+    @Test
+    @Config(qualifiers = "de-$NIGHT")
+    fun bareButtonsDark() = shots("buttons-none-dark", "F", dev = setOf("list-header-button-dark=0")) { Work(it) }
+
+    @Test
+    @Config(qualifiers = "de-$PHONE")
+    fun strongButtonsLight() = shots("buttons-strong-light", "F", groups = "D", dev = setOf("list-header-button-light=200")) { Work(it) }
+
+    @Test
+    @Config(qualifiers = NIGHT)
+    fun strongButtonsDark() = shots("buttons-strong-dark", "F", dev = setOf("list-header-button-dark=200")) { Work(it) }
+
     @Composable
     private fun Anytime(state: LazyListState) {
         val kind = Route.ViewKind.Anytime
@@ -190,6 +216,7 @@ class SunkHeaderScreenshotTest : NotesComposeTest() {
         const val PHONE = "w412dp-h700dp-xxhdpi"
         const val NIGHT = "w412dp-h700dp-night-xxhdpi"
         const val LONG = "Everything for the new flat before we move"
+        const val STRAIGHT = "list-header-through=E"
         val SCROLLED = "scrolled" to 260
     }
 }
