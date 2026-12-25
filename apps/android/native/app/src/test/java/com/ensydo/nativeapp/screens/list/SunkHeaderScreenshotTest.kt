@@ -21,6 +21,7 @@ import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.area.AreaListContent
 import com.ensydo.nativeapp.screens.area.sampleAreaList
 import com.ensydo.nativeapp.screens.today.TodayContent
+import com.ensydo.nativeapp.screens.today.TodayModel
 import com.ensydo.nativeapp.screens.today.sampleTodayWithRoutines
 import com.ensydo.nativeapp.screens.upcoming.StripFixture
 import com.ensydo.nativeapp.screens.upcoming.UpcomingContent
@@ -42,6 +43,7 @@ import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.SUNK_PILL
 import com.ensydo.nativeapp.ui.lucide.List
 import com.github.takahirom.roborazzi.captureRoboImage
+import org.json.JSONObject
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -150,6 +152,17 @@ class SunkHeaderScreenshotTest : NotesComposeTest() {
     @Test
     @Config(qualifiers = PHONE)
     fun today() = shots("today", "D", SCROLLED) { TodayContent(ScreenState.Ready(sampleTodayWithRoutines), remember { Chrome() }, it, {}, { _, _ -> }, now = 0, onView = {}) }
+
+    @Composable
+    private fun TodayWithEvents(state: LazyListState) {
+        val events = remember { TodayModel.parse(JSONObject(javaClass.getResource("/today-events.json")!!.readText())).events }
+        TodayContent(ScreenState.Ready(sampleTodayWithRoutines.copy(events = events, routines = emptyList())), remember { Chrome() }, state, {}, { _, _ -> }, now = 0, onView = {})
+    }
+
+    /** Today's day is under the title that stays, and right after it comes a heading with a ground of its own: the round corners run out to the edge over it. */
+    @Test
+    @Config(qualifiers = "de-$NIGHT")
+    fun todayStays() = shots("today-stays", "F", "half" to 20, SCROLLED, groups = "D") { TodayWithEvents(it) }
 
     @Composable
     private fun Anytime(state: LazyListState) {
