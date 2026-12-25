@@ -49,6 +49,6 @@ jobs:
           adb devices
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
       - name: The reliability test
-        run: ANDROID_SERIAL=emulator-5554 TEST_INSTANCE=7 pnpm -C apps/android test:device --skip-build --days 2
+        run: ANDROID_SERIAL=emulator-5554 timeout 60m env TEST_INSTANCE=7 pnpm -C apps/android test:device --skip-build --days 2
       - if: ${{ always() }}
-        run: tail -20 server.log; adb logcat -d -s EnsydoReminders:* AndroidRuntime:E | tail -60
+        run: adb shell uiautomator dump /sdcard/u.xml; adb shell cat /sdcard/u.xml | grep -oE '(text|content-desc)="[^"]+"' | head -40; tail -20 server.log; adb logcat -d -s EnsydoReminders:* AndroidRuntime:E | tail -60

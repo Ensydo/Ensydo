@@ -38,7 +38,6 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { _android, type AndroidDevice } from '@playwright/test';
 import { leaseTestInstance } from '../../../dev/test-lease';
 import { signup } from './signup';
 
@@ -434,7 +433,77 @@ function stopServer() {
 
 // The app
 
-async function installAndLogin(): Promise<AndroidDevice> {
+let ws: WebSocket | null = null;
+let nextId = 1;
+const port = 9300 + (Number(SERIAL!.replace(/\D/g, '')) % 100);
+
+/** Connects to the app's page (its process started afresh or not) */
+async function connect() {
+  ws?.close();
+  ws = null;
+  for (let i = 0; i < 60; i++) {
+    try {
+      const pid = sh(`pidof ${PKG}`).split(/\s+/)[0];
+      if (pid) {
+        adb('forward', `tcp:${port}`, `localabstract:webview_devtools_remote_${pid}`);
+        const targets = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()) as {
+          type: string;
+          url: string;
+          webSocketDebuggerUrl: string;
+        }[];
+        const page = targets.find(
+          (t) => t.type === 'page' && t.url.startsWith('https://localhost'),
+        );
+        if (page) {
+          const socket = new WebSocket(page.webSocketDebuggerUrl);
+          await new Promise((ok, fail) => {
+            socket.addEventListener('open', ok);
+            socket.addEventListener('error', fail);
+          });
+          ws = socket;
+          return;
+        }
+      }
+    } catch {
+      // not there yet
+    }
+    await sleep(1000);
+  }
+  throw new Error("the app's page didn't show up for CDP");
+}
+
+function send<T = unknown>(method: string, params: object = {}): Promise<T> {
+  const id = nextId++;
+  const socket = ws!;
+  return new Promise((done, fail) => {
+    const on = (e: MessageEvent) => {
+      const m = JSON.parse(String(e.data)) as {
+        id?: number;
+        result?: T;
+        error?: { message: string };
+      };
+      if (m.id !== id) return;
+      socket.removeEventListener('message', on);
+      if (m.error) fail(new Error(`${method}: ${m.error.message}`));
+      else done(m.result!);
+    };
+    socket.addEventListener('message', on);
+    socket.send(JSON.stringify({ id, method, params }));
+  });
+}
+
+/** Evaluates `expr` in the page (promises awaited), its value back as JSON */
+async function js<T>(expr: string): Promise<T> {
+  const r = await send<{
+    result: { value?: T };
+    exceptionDetails?: { exception?: { description?: string } };
+  }>('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true });
+  if (r.exceptionDetails)
+    throw new Error(`${expr.slice(0, 80)}: ${r.exceptionDetails.exception?.description}`);
+  return r.result.value as T;
+}
+
+async function installAndLogin(): Promise<void> {
   if (!args['skip-build'] || !existsSync(APK)) {
     log('building the debug APK (a few minutes)');
     execFileSync(
@@ -448,26 +517,34 @@ async function installAndLogin(): Promise<AndroidDevice> {
   sh(`pm uninstall ${PKG} >/dev/null 2>&1 || true`);
   adb('install', '-r', '-g', APK);
   sh(`pm grant ${PKG} android.permission.POST_NOTIFICATIONS`);
-  const [device] = (await _android.devices()).filter((d) => d.serial() === SERIAL);
-  if (!device) throw new Error(`Playwright doesn't see ${SERIAL}`);
   wakePhone();
   sh(`monkey -p ${PKG} -c android.intent.category.LAUNCHER 1 >/dev/null`);
-  const web = await device.webView({ pkg: PKG }, { timeout: 60_000 });
-  const page = await web.page();
-  // The start screen (the app works without an account too): on to the login.
-  const start = page.getByTestId('start-login');
-  await page.locator('#email').or(start).first().waitFor({ timeout: 60_000 });
-  if (await start.isVisible()) await start.click();
-  // The server field hides behind "Use another server"; the debug APK's default is SERVER.
-  if (await page.locator('#server').isVisible()) await page.locator('#server').fill(SERVER);
-  await page.locator('#email').fill(ME);
-  await page.locator('#password').fill(PASSWORD);
-  await page.locator('#password').press('Enter');
-  await page.waitForFunction(() => !!localStorage.getItem('ensydo:me'), null, { timeout: 60_000 });
+  await connect();
+  log('connected to the page');
+  const until = async (expr: string) => {
+    for (let i = 0; i < 90; i++) {
+      if (await js<boolean>(expr).catch(() => false)) return;
+      await sleep(1000);
+    }
+    throw new Error(`never true: ${expr} (${await js<string>('location.href + document.body.innerText.slice(0, 500)')})`);
+  };
+  const el = (q: string) => `document.querySelector('${q}')`;
+  const START = '[data-testid="start-login"]';
+  await until(`!!(${el('#email')} || ${el(START)})`);
+  await js(`${el('#email')} || ${el(START)}.click()`);
+  await until(`!!${el('#password')}`);
+  for (const [q, v] of [['#server', SERVER], ['#email', ME], ['#password', PASSWORD]]) {
+    if (!(await js<boolean>(`!!${el(q!)}?.offsetParent`))) continue;
+    await js(`(${el(q!)}.focus(), ${el(q!)}.select())`);
+    await send('Input.insertText', { text: v });
+  }
+  log('logging in');
+  await js(`${el('#password')}.form.requestSubmit()`);
+  await until(`!!localStorage.getItem('ensydo:me')`);
+  log('the page is logged in');
   // The first sync done: the app has written its snapshot (slow on a cold emulator).
   for (let i = 0; i < 120 && !snapshot().reminders; i++) await sleep(2000);
   if (!snapshot().reminders) throw new Error('the app never wrote its snapshot after logging in');
-  return device;
 }
 
 /** The app open until its snapshot has reminders for every given title. */
@@ -502,7 +579,7 @@ async function main() {
   psql('update users set email_verified = true');
   log(`users ${ME} and ${OTHER}`);
 
-  const device = await installAndLogin();
+  await installAndLogin();
   log('the app is logged in');
 
   // 3. Reminders, added on the other device: a one-off and a daily one, minutes from now.
@@ -732,7 +809,6 @@ async function main() {
   await waitForRun(since, 120_000, before);
   const out = await waitFor((n) => n.tag === 'problem', 30_000);
   check('signed out on the server: the phone tells the user', !!out, JSON.stringify(out));
-  void device;
 }
 
 /**
