@@ -97,6 +97,19 @@ impl Lcs {
     }
 }
 
+/// The lines two texts have in common, in their order; none where finding them takes too long.
+pub fn common_lines<'s>(a: &[&'s str], b: &[&str]) -> Vec<&'s str> {
+    let Some(found) = lcs(a, b, MAX_CANDIDATES) else {
+        return Vec::new();
+    };
+    let mut lines: Vec<&str> = found
+        .walk()
+        .filter_map(|c| a.get(usize::try_from(c.b1).ok()?).copied())
+        .collect();
+    lines.reverse();
+    lines
+}
+
 /// `LCS`'s `taken`, `slotOf` and the segment tree over the large classes' slots (`free`, `size`).
 struct Slots {
     taken: Vec<bool>,
@@ -715,6 +728,15 @@ mod tests {
 
     fn merge<'s>(a: &'s str, o: &'s str, b: &'s str) -> Vec<Block<'s>> {
         diff3_merge(&chars(a), &chars(o), &chars(b))
+    }
+
+    #[test]
+    fn the_lines_two_texts_share() {
+        let both = |a: &str, b: &str| common_lines(&chars(a), &chars(b)).concat();
+        assert_eq!(both("abcd", "axcd"), "acd");
+        assert_eq!(both("abc", "abc"), "abc");
+        assert_eq!(both("ab", "xy"), "");
+        assert_eq!(both("", "ab"), "");
     }
 
     #[test]

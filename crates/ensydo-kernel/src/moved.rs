@@ -4,6 +4,8 @@
 //! where it moved ([`rejoin_moved`], [`move_comment`]), which the engine runs after a sync step
 //! found what a move left behind.
 
+mod join;
+
 use crate::sorted::CollectSorted as _;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 
@@ -18,7 +20,7 @@ use crate::merge::{
     MERGE_STRATEGIES, MergeError, Obj, Strategy, max_t, merge_base, merge_entry, merge_text,
     set_fields, time_of,
 };
-use crate::repo::items::{CopyIds, NoMoved, move_tree, update_item};
+use crate::repo::items::{CopyIds, MAX_FORMER_IDS, NoMoved, move_tree, update_item};
 use crate::repo::write::{key_id_for, update_fields};
 use crate::repo::{fail, fields_of, str_field, truthy, type_of};
 use crate::sync::engine::{EngineError, RecordRef, Rescued, SyncEngine};
@@ -369,6 +371,24 @@ pub fn merge_into_moved(
             marks.insert(name.clone(), brought_entry(&their_time, &written));
         }
     }
+    // The IDs of copies joined into it (`join`), which a move of it elsewhere didn't know: what's
+    // still changed under them is to find it. First, as the last one is what it was copied from.
+    if let (true, Some(Value::Array(had)), Some(Value::Array(there))) = (
+        is_item,
+        kept_fields.get("formerIds"),
+        copy_fields.get("formerIds"),
+    ) {
+        let mut all: Vec<Value> = had
+            .iter()
+            .filter(|id| !there.contains(id))
+            .cloned()
+            .collect();
+        if !all.is_empty() && all.len() + there.len() <= MAX_FORMER_IDS {
+            all.extend_from_slice(there);
+            changes.push(("formerIds".to_owned(), Some(Value::Array(all))));
+            times.push_back(brought_at(&time_of(kept, "formerIds"), &newest));
+        }
+    }
     if changes.is_empty() && marks.is_empty() {
         return Ok(None);
     }
@@ -475,13 +495,55 @@ async fn bring_files<St: StorageAdapter, T: Transport, Sh: Shell>(
         })
         .map(|(id, _)| id.clone())
         .collect();
-    if added.is_empty() || from == to.space_id {
+    if added.is_empty() {
         return Ok(kept.clone());
+    }
+    if from == to.space_id {
+        return own_files(engine, kept, &added, to, item).await;
     }
     let copied = copy_files(engine, from, &to.space_id, item, &added).await?;
     Ok(with_attachments(kept, |id| {
         !added.iter().any(|a| a == id) || copied.contains(id)
     }))
+}
+
+/// `kept` with a file of its own for each of `added`, in the list both are in: the other copy of
+/// the task had them, which is gone since it was joined ([`join`]), and the server deletes its files
+/// with it. Under IDs every device derives the same. One the server doesn't have (or a server from
+/// before new IDs) stays as it is.
+async fn own_files<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    kept: &Obj,
+    added: &[String],
+    to: &LocalRecord,
+    item: &str,
+) -> crate::repo::Result<Obj> {
+    let mut attachments = attachments_of(kept);
+    for id in added {
+        let own = moved_record_id(id, item)?;
+        let file = FileRef {
+            space: to.space_id.clone(),
+            id: id.clone(),
+        };
+        match engine
+            .files()?
+            .copy(&file, &to.space_id, item, Some(&own))
+            .await
+        {
+            Ok(()) => {
+                if let Some(entry) = attachments.shift_remove(id) {
+                    attachments.insert(own, entry);
+                }
+            }
+            Err(TransportError::Http { status: 404, .. }) => {}
+            Err(e) => return Err(e.into()),
+        }
+    }
+    let mut out = kept.clone();
+    if let Some(Value::Object(fields)) = out.get_mut("fields") {
+        fields.insert("attachments".into(), Value::Object(attachments));
+    }
+    Ok(out)
 }
 
 /// `mergeKept`: merges a kept record into its moved copy `to` (`mergeIntoMoved`), as an edit
@@ -661,10 +723,13 @@ fn copies_of<'r>(
 }
 
 /// The IDs a task had before it was moved (`formerIds`).
-fn former_ids(r: &LocalRecord) -> impl Iterator<Item = &str> {
-    r.payload
-        .as_ref()
-        .and_then(|p| fields_of(p).get("formerIds"))
+pub(crate) fn former_ids(r: &LocalRecord) -> impl Iterator<Item = &str> {
+    r.payload.iter().flat_map(former_ids_in)
+}
+
+fn former_ids_in(p: &Obj) -> impl Iterator<Item = &str> {
+    fields_of(p)
+        .get("formerIds")
         .and_then(Value::as_array)
         .into_iter()
         .flatten()
@@ -719,7 +784,8 @@ async fn may_have_left_behind<St: StorageAdapter, T: Transport, Sh: Shell>(
 ///   `formerIds` name it, and those of a purged comment into the comment's moved copy;
 /// - puts comments and subtasks whose task is gone but named in a live task's `formerIds` under
 ///   that task: moved into its list under IDs every device derives the same, so two devices
-///   doing it make one record.
+///   doing it make one record;
+/// - joins two copies of one task in the same list ([`join`]).
 ///
 /// With `ids` (what a sync found to look at), it reads everything only when something around
 /// them was left behind ([`may_have_left_behind`]). Tests: `repo/moved-reads.test.ts` and the
@@ -731,10 +797,13 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     ids: Option<&[String]>,
 ) -> crate::repo::Result<()> {
-    if let Some(ids) = ids
-        && !may_have_left_behind(engine, ids).await?
-    {
-        return Ok(());
+    if let Some(ids) = ids {
+        // First, so that what the copy that goes leaves behind follows below.
+        let mut around = join::join_copies(engine, Some(ids)).await?;
+        around.extend_from_slice(ids);
+        if !may_have_left_behind(engine, &around).await? {
+            return Ok(());
+        }
     }
     let all = engine.storage.all().await?;
     let here: BTreeSet<&str> = all.iter().map(|r| r.id.as_str()).collect_set();
@@ -758,6 +827,27 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
             to.insert(at, r);
         }
     }
+    let rescued = engine.rescued().await?;
+    // A task another was joined into here (`join`), moved on elsewhere before it heard of that:
+    // only what's kept of it names the one that went, which is now where it went. Each round finds
+    // those a step further on.
+    for _ in 0..rescued.len() {
+        let mut found = false;
+        for kept in rescued.iter().filter(|k| type_of(&k.payload) == "item") {
+            let Some(to) = copies.get(&kept.id).cloned() else {
+                continue;
+            };
+            for id in former_ids_in(&kept.payload) {
+                if id != kept.id && !here.contains(id) && !copies.contains_key(id) {
+                    copies.insert(id.to_owned(), to.clone());
+                    found = true;
+                }
+            }
+        }
+        if !found {
+            break;
+        }
+    }
     for (id, to) in &copies {
         moved_to.extend(to.first().map(|first| (id.clone(), *first)));
     }
@@ -771,7 +861,7 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
     let writable = |s: &str| roles.get(s) != Some(&SpaceRole::Viewer);
 
     let mut done: Vec<String> = Vec::new();
-    for kept in engine.rescued().await? {
+    for kept in rescued {
         let p = &kept.payload;
         let to: Option<&LocalRecord> = match type_of(p) {
             "item" => moved_to.get(&kept.id).copied(),
@@ -860,6 +950,7 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
     }
     let is_cut: BTreeSet<&str> = cut.iter().map(|r| r.id.as_str()).collect_set();
 
+    let mut followed = false;
     for r in &all {
         if is_cut.contains(r.id.as_str()) {
             continue;
@@ -907,7 +998,13 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
                 &mut MovedIds(engine),
             )
             .await?;
+            followed = true;
         }
+    }
+    // One of those may be in that list already, moved there on another device whose purge of this
+    // one is still to come. Before the push, as only a copy that's just here is joined.
+    if followed {
+        join::join_copies(engine, None).await?;
     }
     Ok(())
 }

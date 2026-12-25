@@ -182,6 +182,13 @@ pub struct QueuedPurge {
     /// The move's copies, which go out first.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub copies: Option<Vec<String>>,
+    /// The copies some of those were joined into (`moved/join.rs`): what they took over goes out
+    /// first too.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub joined: Vec<String>,
+    /// Queued before the server was restored from a dump (`restart`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub restored: bool,
 }
 
 /// `MoveBase`: a record a move here copied and purged, as it was then, and its server version.
@@ -390,6 +397,8 @@ pub mod meta {
     /// What to look at for what a move left behind (`State::moves_to_check`), until that look
     /// went through: an app closed before it looks with its next sync (7CcmDopG).
     pub const MOVES_TO_CHECK: &str = "movesToCheck";
+    /// Copies of tasks moved twice at once here (`purge`), until the look at them went through.
+    pub const MADE_TWICE: &str = "madeTwice";
     /// The moves under way: one still there at a start was cut off, and is finished then
     /// (`repo/items.rs`, mpSMH99I).
     pub const CUT_MOVES: &str = "cutMoves";

@@ -721,6 +721,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                                     base_seq: None,
                                 },
                                 copies: None,
+                                joined: Vec::new(),
+                                restored: false,
                             });
                         }
                         queue

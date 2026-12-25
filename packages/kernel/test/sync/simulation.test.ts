@@ -47,6 +47,7 @@ import { parseKeyId, SyncEngine } from '@ensydo/kernel';
 import { FAKE_USER_ID, FakeServer } from '../../../test-support/src/fake-server';
 import { MemoryStorage } from '@ensydo/kernel';
 import type { LocalRecord } from '../../src/types/sync/storage';
+import type { Transport } from '../../src/types/sync/transport';
 
 /** Core has no Node types; vitest runs in Node */
 const env =
@@ -65,6 +66,9 @@ const SEEDS = [
   // An edited comment's old text back: its task was moved on during the sync that brought the
   // comment over, which looked for it on live tasks only (BN754RI5).
   404643,
+  // Two copies in one list, rightly: the first was in the trash when the second's device heard of
+  // it, once as its original had been put there, once as the copy was made of a trashed task.
+  942303575, 1331696986,
 ];
 /**
  * Seeds found before the simulation edited and deleted comments: played without, since with it
@@ -85,6 +89,9 @@ const SKEWED_SEEDS = [
   // The second of two edits of a comment, the first brought over to the moved task before it, was
   // lost (BN754RI5).
   692121114,
+  // Two copies in one list: a push heard that the old task was gone while the move that made one
+  // of them ran, so the move had nothing left to delete (BN754RI5).
+  145506218,
 ];
 const STEPS = 160;
 const DEVICES = 3;
@@ -161,8 +168,17 @@ class Simulation {
   /** Every ID a task had, to the ID it was created with */
   readonly alias = new Map<string, string>();
   readonly trace: string[] = [];
-  /** Tasks that ended up with two copies (concurrent moves) */
+  /** Tasks that ended up with two copies (moved to different lists at once) */
   readonly duplicates: string[] = [];
+  /** Of these, the ones in one list that nothing could join (`whyTwice`) */
+  readonly inOneList: string[] = [];
+  /**
+   * When a record got to the server, and of the device it came from then: what it had last pulled
+   * (both as server seqs), and the tasks it had had in the trash
+   */
+  readonly arrived = new Map<string, { seq: number; pulled: number; trashed: Set<string> }>();
+  /** The copies of a task a list had when the user moved the task there once more, by the new ID */
+  readonly besides = new Map<string, Set<string>>();
   private tokens = 0;
 
   constructor(
@@ -179,15 +195,67 @@ class Simulation {
     return `${kind}-${++this.tokens}`;
   }
 
+  /** The server's transport, noting what each device had heard when a record of it arrived */
+  private transport(trashed: Set<string>): Transport {
+    const inner = this.server.transport();
+    let pulled = 0;
+    return {
+      ...inner,
+      // (Its own promises, not awaited ones: a tick more would make every seed play differently.)
+      pull: (cursors) => {
+        const seq = this.server.seq;
+        const answer = inner.pull(cursors);
+        void answer.then((res) => {
+          if (!res.more) pulled = seq;
+        });
+        return answer;
+      },
+      push: (req) => {
+        const answer = inner.push(req);
+        void answer.then((res) => {
+          for (const r of res.accepted)
+            if (!this.arrived.has(r.id))
+              this.arrived.set(r.id, { seq: r.seq, pulled, trashed: new Set(trashed) });
+        });
+        return answer;
+      },
+    };
+  }
+
+  /**
+   * Why the device that sent the later of two copies couldn't join it into the other one before:
+   * it hadn't heard of that, one of them was in the trash there (and was restored since, which
+   * no join may undo), or that was in the list already when the user moved the task there. Null
+   * when it could have.
+   */
+  whyTwice(a: string, b: string): 'at once' | 'trashed' | 'there already' | null {
+    const [first, second] = [a, b]
+      .map((id) => ({ id, at: this.arrived.get(id) }))
+      .sort((x, y) => (x.at?.seq ?? 0) - (y.at?.seq ?? 0));
+    if (!first?.at || !second?.at) return null;
+    if (second.at.pulled < first.at.seq) return 'at once';
+    if ([first.id, second.id].some((id) => second.at!.trashed.has(id))) return 'trashed';
+    return this.besides.get(second.id)?.has(first.id) ? 'there already' : null;
+  }
+
   async setup() {
     const masterKey = await generateKey();
     for (let i = 0; i < DEVICES; i++) {
       const storage = new MemoryStorage();
+      const trashed = new Set<string>();
+      // Whoever put it there: the user here, one elsewhere, a parent's trash. Synchronously, as an
+      // await more would make every seed play differently.
+      const { records } = storage as unknown as { records: Map<string, LocalRecord> };
+      const set = records.set.bind(records);
+      records.set = (key, r) => {
+        if (item(r)?.fields.deletedAt) trashed.add(r.id);
+        return set(key, r);
+      };
       // Clocks off by up to ±SKEW_MINUTES, as phones and laptops are.
       const skew = i === 0 ? 0 : (this.rand.next() - 0.5) * 2 * this.skewMinutes * 60_000;
       const engine = await SyncEngine.create({
         storage,
-        transport: this.server.transport(),
+        transport: this.transport(trashed),
         userId: FAKE_USER_ID,
         masterKey,
         clock: () => Math.round(this.now + skew),
@@ -368,6 +436,12 @@ class Simulation {
       if (!x || !to) return;
       const moved: string[] = [];
       await moveTree(d.engine, x.record.id, to, null, (from, copy) => {
+        // Read synchronously: an await here would make every seed play differently.
+        const { records } = d.storage as unknown as { records: Map<string, LocalRecord> };
+        const there = [...records.values()].filter(
+          (r) => r.id !== copy && r.spaceId === to && item(r)?.fields.formerIds?.at(-1) === from,
+        );
+        this.besides.set(copy, new Set(there.map((r) => r.id)));
         const origin = this.alias.get(from);
         if (!origin) return;
         this.alias.set(copy, origin);
@@ -500,8 +574,25 @@ async function check(sim: Simulation): Promise<string[]> {
 
   // Nothing the user did is lost
   const records = views[0]!;
-  // A task moved on two devices before either heard of the other's move is copied twice: both
-  // copies stay (nothing is lost), so what was done to it is looked for in all of them.
+  // A task moved on two devices before either heard of the other's move is copied twice. In
+  // different lists both copies stay (nothing is lost), so what was done to it is looked for in all
+  // of them. In the same list they have to become one (BN754RI5), unless both had to get to the
+  // server: then someone may already have deleted one of them as one too many, and joining them
+  // would lose the task.
+  const copied = new Map<string, string[]>();
+  for (const r of records.values()) {
+    const f = item(r)?.fields;
+    const from = f?.formerIds?.at(-1);
+    if (!from || f!.deletedAt) continue;
+    const key = `${r.spaceId} ${from}`;
+    for (const other of copied.get(key) ?? []) {
+      const both = `${other.slice(0, 6)} and ${r.id.slice(0, 6)}`;
+      const why = sim.whyTwice(other, r.id);
+      if (why) sim.inOneList.push(`${both}: ${why}`);
+      else problems.push(`${both} are one task in one list`);
+    }
+    copied.set(key, [...(copied.get(key) ?? []), r.id]);
+  }
   const live = new Map<string, LocalRecord[]>();
   for (const r of records.values()) {
     const origin = sim.alias.get(r.id);
