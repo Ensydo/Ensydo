@@ -243,7 +243,10 @@ class GroupsComposeTest : NotesComposeTest() {
         await { screens.events("rename").isNotEmpty() }
         assertEquals("Family and friends", screens.events("rename").single().getString("name"))
         scrollTo("group-end")
-        tap("group-end")
+        // (Busy until the rename's end arrives, as in invitations_are_withdrawn.)
+        val end = hasTestTag("group-end") and isEnabled() and inSight
+        await { rule.onAllNodes(end, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty() }
+        rule.onAllNodes(end, useUnmergedTree = true)[0].performClick()
         await { shown("group-confirm") }
         assertTrue(screens.events("end").isEmpty())
         tap("group-confirm")
