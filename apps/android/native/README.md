@@ -18,7 +18,7 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
   (`ListScaleRealCoreTest`, on the real core: about 1.5 ms at 2,000, 2.4 ms at 20,000; read
   whole, it is about 20 ms and 280 ms).
 - **Add a task, tick one**, written through the sync engine and pushed soon after; **Sync now** in
-  the menu. Other devices' changes arrive live while the app is on screen (the server's event stream; polled only while it's down); a new device's first sync says it's getting the tasks in the pages' place, and a sync a server limit holds back (or refuses for an old version) says so in a banner under the page's title. A new task goes through the core's quick
+  the account sheet. Other devices' changes arrive live while the app is on screen (the server's event stream; polled only while it's down); a new device's first sync says it's getting the tasks in the pages' place, and a sync a server limit holds back (or refuses for an old version) says so in a banner under the page's title. A new task goes through the core's quick
   add, which reads the title's dates and tags and picks the task's order, like the web.
 - **The notes editor** (`notes/`, AhwwSInz): `NotesEditor(markdown, onChange)` shows a
   note's Markdown as the core's rows (`markdown_open`, `markdown_edit`: paragraphs, headings, lists,

@@ -112,7 +112,7 @@ fun UpdatesScreen(vm: UpdatesViewModel, ui: Chrome, active: Boolean, actions: Up
 fun UpdatesContent(state: ScreenState<UpdatesModel>, ui: Chrome, listState: LazyListState, actions: UpdatesActions) {
     val c = LocalColors.current
     val head = PageHead(stringResource(R.string.tool_updates), LucidePaths.Bell, c.mutedForeground)
-    Page(head, ui, listState, Modifier.testTag(Route.Updates.tag)) {
+    Page(head, ui, listState, Modifier.testTag(Route.Updates.tag), more = false) {
         item(key = "tabs", contentType = "tabs") { UpdatesTabs(UpdatesTab.ForYou, actions.onTab) }
         val model = (state as? ScreenState.Ready)?.model ?: return@Page
         when {

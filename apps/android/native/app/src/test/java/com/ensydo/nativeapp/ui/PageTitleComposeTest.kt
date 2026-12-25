@@ -39,10 +39,10 @@ class PageTitleComposeTest : NotesComposeTest() {
     private val ui = Chrome()
     private lateinit var view: View
 
-    private fun page() = rule.setContent {
+    private fun page(more: Boolean = true) = rule.setContent {
         view = LocalView.current
         EnsydoTheme {
-            Page(modifier = Modifier.background(LocalColors.current.background), head = PageHead("Agents", LucidePaths.List, LocalColors.current.foreground), ui = ui, listState = list) {
+            Page(modifier = Modifier.background(LocalColors.current.background), head = PageHead("Agents", LucidePaths.List, LocalColors.current.foreground), ui = ui, listState = list, more = more) {
                 items(40) { Spacer(Modifier.height(44.dp)) }
             }
         }
@@ -121,5 +121,20 @@ class PageTitleComposeTest : NotesComposeTest() {
         rule.waitForIdle()
         assertEquals(false, ui.listDragging)
         assertEquals(there, ink())
+    }
+
+    /**
+     * A page with nothing for ⋮ (Settings, Activity, the Bin: Sync now is the account sheet's,
+     * sN06fpU9) has no ⋮, in the header or in the pill.
+     */
+    @Test
+    fun aPageWithNothingForItsMenuHasNoMoreButton() {
+        page(more = false)
+        rule.onNodeWithTag("list-title").assertIsDisplayed()
+        rule.onNodeWithTag("more").assertDoesNotExist()
+        rule.runOnIdle { runBlocking { list.scrollToItem(3) } }
+        rule.waitForIdle()
+        rule.onNodeWithTag("pill-title", useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag("pill-more").assertDoesNotExist()
     }
 }

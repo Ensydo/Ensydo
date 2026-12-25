@@ -76,7 +76,7 @@ fun DraftsContent(
         subtitle = stringResource(R.string.view_history_subtitle),
     )
     RevealDraft(ui, model, listState)
-    Page(head, ui, listState, Modifier.testTag(Route.Drafts.tag)) {
+    Page(head, ui, listState, Modifier.testTag(Route.Drafts.tag), more = false) {
         if (model == null) return@Page
         if (model.drafts.isEmpty()) {
             item(key = "empty") { EmptyState(stringResource(R.string.drafts_empty)) }

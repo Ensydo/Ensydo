@@ -124,14 +124,14 @@ class SettingsScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun licenses() = captureRoboImage("screenshots/settings-licenses.png") {
-        EnsydoTheme { Box(Modifier.fillMaxSize().background(LocalColors.current.background)) { LicensesContent(licensesSample(), remember { Chrome() }) {} } }
+        EnsydoTheme { Box(Modifier.fillMaxSize().background(LocalColors.current.background)) { LicensesContent(licensesSample()) {} } }
     }
 
     // @feature:settings.licenses
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun licensesDark() = captureRoboImage("screenshots/settings-licenses-dark.png") {
-        EnsydoTheme { Box(Modifier.fillMaxSize().background(LocalColors.current.background)) { LicensesContent(licensesSample(), remember { Chrome() }) {} } }
+        EnsydoTheme { Box(Modifier.fillMaxSize().background(LocalColors.current.background)) { LicensesContent(licensesSample()) {} } }
     }
 
     @Test
