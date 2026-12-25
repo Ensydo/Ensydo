@@ -4,6 +4,7 @@
 use std::collections::BTreeSet;
 
 use indexmap::{IndexMap, IndexSet};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use super::comments::comments_of;
@@ -16,13 +17,14 @@ use crate::js::{canonical_json, cmp_utf16};
 use crate::merge::{Obj, merge_payloads, set_fields};
 use crate::order::order_between;
 use crate::repeat::split_repeat;
-use crate::sync::engine::{RecordRef, SyncEngine};
+use crate::sync::engine::{RecordRef, SyncEngine, meta};
 use crate::sync::shell::{Shell, ShellRandom};
 use crate::sync::storage::{LocalRecord, StorageAdapter};
 use crate::sync::transport::{FileRef, FileTransport, Transport, TransportError};
 use crate::tags::unique_tags;
 use crate::task_tree::{TreeTask, shown_parent, subtasks_of};
 use ensydo_types::payload::PAYLOAD_SCHEMA;
+use ensydo_types::protocol::SpaceRole;
 
 /// `MAX_FORMER_IDS` (schema.ts): how many earlier IDs a task keeps.
 pub const MAX_FORMER_IDS: usize = 50;
@@ -384,6 +386,11 @@ pub async fn delete_item<St: StorageAdapter, T: Transport, Sh: Shell>(
 /// `CopyIds`: the ID of a moved copy, given the old record's ID and what it goes under (its
 /// parent's or item's copy, else the list). `None`: random ones (a move).
 pub trait CopyIds {
+    /// Whether the IDs are new ones, so that nobody has a record under them yet. A move with
+    /// derived ones isn't noted as cut off ([`CutMove`]): the sync that made it makes it again, and
+    /// a copy that is there doesn't say it has what was to be merged into it.
+    const RANDOM: bool = false;
+
     /// The copy's ID.
     #[expect(
         async_fn_in_trait,
@@ -396,6 +403,8 @@ pub trait CopyIds {
 pub struct RandomIds<'s, S: Shell>(pub &'s S);
 
 impl<S: Shell> CopyIds for RandomIds<'_, S> {
+    const RANDOM: bool = true;
+
     async fn copy_id(&mut self, _old_id: &str, _under_id: &str) -> Result<String> {
         Ok(new_id(&mut ShellRandom(self.0)))
     }
@@ -415,7 +424,10 @@ pub async fn move_item<St: StorageAdapter, T: Transport, Sh: Shell>(
 ) -> Result<String> {
     let mut ids = RandomIds(&engine.shell);
     let copy = ids.copy_id(id, list_id).await?;
-    let mut copies = Copies::default();
+    let mut copies = Copies {
+        noted: true,
+        ..Copies::default()
+    };
     let to = Target {
         list_id,
         under: None,
@@ -428,9 +440,7 @@ pub async fn move_item<St: StorageAdapter, T: Transport, Sh: Shell>(
         copies.undo(engine).await?;
         return Err(e);
     }
-    engine
-        .purge(&copies.originals, &copies.copied, &copies.made())
-        .await?;
+    copies.finish(engine).await?;
     Ok(copy)
 }
 
@@ -481,6 +491,8 @@ struct Copies {
     /// Copies that were there before the write (another device made them, a derived ID): never
     /// undone.
     there: BTreeSet<String>,
+    /// Whether the move is noted while it runs ([`CutMove`], [`CopyIds::RANDOM`]).
+    noted: bool,
 }
 
 impl Copies {
@@ -496,6 +508,7 @@ impl Copies {
     ) -> Result<()> {
         let there = engine.storage.get_many(&self.made()).await?;
         self.there = there.into_iter().flatten().map(|r| r.id).collect();
+        CutMove::note(engine, self).await?;
         let written = self.write_all(engine).await;
         if written.is_err() {
             // The copies may be stored already, and only what follows them failed.
@@ -538,12 +551,28 @@ impl Copies {
         Ok(())
     }
 
+    /// Purges the originals: the move is through.
+    async fn finish<St: StorageAdapter, T: Transport, Sh: Shell>(
+        &self,
+        engine: &SyncEngine<St, T, Sh>,
+    ) -> Result<()> {
+        engine
+            .purge(&self.originals, &self.copied, &self.made())
+            .await?;
+        CutMove::forget(engine, &self.made()).await?;
+        Ok(())
+    }
+
     /// Purges the copies this move made, but none whose original is gone (another device's move,
-    /// synced meanwhile): that copy is all there is.
+    /// synced meanwhile): that copy is all there is. None at all once another start of the app is
+    /// purging the originals ([`finish_cut_moves`]): of the two, only one side may go.
     async fn undo<St: StorageAdapter, T: Transport, Sh: Shell>(
         &self,
         engine: &SyncEngine<St, T, Sh>,
     ) -> Result<()> {
+        if CutMove::forget(engine, &self.made()).await? {
+            return Ok(());
+        }
         let there = engine.storage.get_many(&self.originals).await?;
         let made: Vec<String> = self
             .made()
@@ -554,6 +583,288 @@ impl Copies {
             .collect();
         engine.purge(&made, &[], &[]).await
     }
+}
+
+/// [`CopyIds::RANDOM`] of these.
+const fn noted<I: CopyIds>(_: &I) -> bool {
+    I::RANDOM
+}
+
+/// A move that has begun ([`meta::CUT_MOVES`]): noted before its copies are written and forgotten
+/// once the originals are purged, so that one the app was closed in the middle of is finished at
+/// the next start (mpSMH99I). It's only what to look at: what happens is decided by what's stored
+/// then.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CutMove {
+    /// The records as they were copied: what the purge needs to bring later changes along.
+    copied: Vec<LocalRecord>,
+    /// Their copies, in the same order.
+    copies: Vec<String>,
+    /// Tasks already in the list, and the copy each goes under.
+    stay: Vec<(String, String)>,
+    /// A start of the app is purging the originals: the move can't be taken back any more.
+    finishing: bool,
+}
+
+impl CutMove {
+    /// Notes the move of `copies`.
+    async fn note<St: StorageAdapter, T: Transport, Sh: Shell>(
+        engine: &SyncEngine<St, T, Sh>,
+        copies: &Copies,
+    ) -> Result<()> {
+        if !copies.noted || copies.originals.is_empty() {
+            return Ok(());
+        }
+        let cut = Self {
+            copied: copies
+                .copied
+                .iter()
+                .map(|r| LocalRecord {
+                    pending: None,
+                    ..r.clone()
+                })
+                .collect(),
+            copies: copies.made(),
+            stay: copies.stay.clone(),
+            finishing: false,
+        };
+        engine
+            .update_queue::<Self>(meta::CUT_MOVES, |mut all| {
+                all.push(cut.clone());
+                all
+            })
+            .await
+    }
+
+    /// Forgets the move that made `copies`. Whether a start of the app was finishing it.
+    async fn forget<St: StorageAdapter, T: Transport, Sh: Shell>(
+        engine: &SyncEngine<St, T, Sh>,
+        copies: &[String],
+    ) -> Result<bool> {
+        let mut finishing = false;
+        engine
+            .update_queue::<Self>(meta::CUT_MOVES, |mut all| {
+                finishing = all.iter().any(|m| m.finishing && m.copies == copies);
+                all.retain(|m| m.copies != copies);
+                all
+            })
+            .await?;
+        Ok(finishing)
+    }
+
+    /// Marks the move as being finished. Whether it's still noted: another tab may have finished it
+    /// or taken it back meanwhile.
+    async fn begin<St: StorageAdapter, T: Transport, Sh: Shell>(
+        &self,
+        engine: &SyncEngine<St, T, Sh>,
+    ) -> Result<bool> {
+        let mut there = false;
+        engine
+            .update_queue::<Self>(meta::CUT_MOVES, |mut all| {
+                there = false;
+                for m in all.iter_mut().filter(|m| m.copies == self.copies) {
+                    m.finishing = true;
+                    there = true;
+                }
+                all
+            })
+            .await?;
+        Ok(there)
+    }
+
+    /// Whether purging the originals now loses nothing and is still what the user wants: every copy
+    /// is here, both lists are and may be written to, no task or comment was put into the trash or
+    /// taken out of it since on either side (one of the two, seen twice, may have been deleted as
+    /// the one too many), and no original was given to someone else, which a move doesn't bring
+    /// along.
+    async fn can_finish<St: StorageAdapter, T: Transport, Sh: Shell>(
+        &self,
+        engine: &SyncEngine<St, T, Sh>,
+        originals: &[Option<LocalRecord>],
+    ) -> Result<bool> {
+        let copies = engine.storage.get_many(&self.copies).await?;
+        let mut spaces: BTreeSet<&str> = BTreeSet::new();
+        for ((was, now), copy) in self.copied.iter().zip(originals).zip(&copies) {
+            let Some(copy) = copy else {
+                return Ok(false);
+            };
+            let trashed = |r: &LocalRecord| {
+                r.payload
+                    .as_ref()
+                    .map(|p| truthy(fields_of(p).get("deletedAt")))
+            };
+            let assignee = |r: &LocalRecord| {
+                r.payload
+                    .as_ref()
+                    .and_then(|p| str_field(fields_of(p), "assignee").map(str::to_owned))
+            };
+            if trashed(copy) != trashed(was)
+                || now.as_ref().is_some_and(|now| {
+                    trashed(now) != trashed(was) || assignee(now) != assignee(was)
+                })
+            {
+                return Ok(false);
+            }
+            spaces.extend([was.space_id.as_str(), copy.space_id.as_str()]);
+        }
+        let viewed = engine.spaces().await?;
+        for space in &spaces {
+            if in_trash(engine, space).await? {
+                return Ok(false);
+            }
+        }
+        for space in spaces {
+            if list_there(engine, space).await.is_err()
+                || viewed
+                    .iter()
+                    .any(|s| s.id == space && s.role == SpaceRole::Viewer)
+            {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    /// Does what the move had left to do, or leaves the task in both lists where that could lose
+    /// something ([`Self::can_finish`]). False when it has to wait for a pull (`pulled`: there was
+    /// one): the server may have the copies (even when it isn't known here: its answer may have been
+    /// lost), so another device may have deleted them as the ones too many, and the originals are
+    /// all that's left.
+    async fn finish<St: StorageAdapter, T: Transport, Sh: Shell>(
+        &self,
+        engine: &SyncEngine<St, T, Sh>,
+        pulled: bool,
+    ) -> Result<bool> {
+        let ids: Vec<String> = self.copied.iter().map(|r| r.id.clone()).collect();
+        let originals = engine.storage.get_many(&ids).await?;
+        if !self.can_finish(engine, &originals).await? {
+            return Ok(true);
+        }
+        if !pulled && !engine.spaces().await?.is_empty() {
+            return Ok(false);
+        }
+        if !self.begin(engine).await? {
+            return Ok(true);
+        }
+        // One changed here since, whatever its `rev` says: that starts over where its list was
+        // dropped and pulled again.
+        let copied: Vec<LocalRecord> = self
+            .copied
+            .iter()
+            .zip(&originals)
+            .map(|(was, now)| {
+                let changed = now
+                    .as_ref()
+                    .is_some_and(|n| n.dirty && n.payload != was.payload);
+                LocalRecord {
+                    rev: if changed { u64::MAX } else { was.rev },
+                    ..was.clone()
+                }
+            })
+            .collect();
+        let synced: IndexMap<String, Obj> = self
+            .copied
+            .iter()
+            .zip(&self.copies)
+            .filter(|(r, _)| r.payload.as_ref().is_some_and(|p| type_of(p) == "item"))
+            .filter_map(|(r, copy)| Some((copy.clone(), r.synced.clone()?)))
+            .collect();
+        engine.start_all_from(&synced).await?;
+        for (id, under) in &self.stay {
+            let there = engine.storage.get(id).await?.and_then(|r| r.payload);
+            // Not one put elsewhere since.
+            if there
+                .as_ref()
+                .and_then(|p| str_field(fields_of(p), "parent"))
+                .is_some_and(|p| ids.iter().any(|id| id == p))
+            {
+                let mut c = Obj::new();
+                c.insert("parent".into(), json!(under));
+                update_item(engine, id, c).await?;
+            }
+        }
+        // Comments and subtasks another tab added to the originals since follow with a sync, noted
+        // before the originals go.
+        engine.look_at_moves(&ids).await?;
+        let here: Vec<String> = originals.into_iter().flatten().map(|r| r.id).collect();
+        engine.purge(&here, &copied, &self.copies).await?;
+        // Without a server there's no sync to do it (nor files to copy first, which would wait
+        // for one).
+        if engine.spaces().await?.is_empty() {
+            engine.rejoin_moved().await;
+        }
+        Ok(true)
+    }
+}
+
+/// Whether a list is in the trash, or in one that is.
+async fn in_trash<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    list: &str,
+) -> Result<bool> {
+    let mut seen: BTreeSet<String> = BTreeSet::new();
+    let mut next = Some(list.to_owned());
+    while let Some(id) = next.filter(|id| seen.insert(id.clone())) {
+        let payload = engine.storage.get(&id).await?.and_then(|r| r.payload);
+        let Some(p) = payload else {
+            break;
+        };
+        if truthy(fields_of(&p).get("deletedAt")) {
+            return Ok(true);
+        }
+        next = str_field(fields_of(&p), "parent").map(str::to_owned);
+    }
+    Ok(false)
+}
+
+/// Finishes the moves the app was closed in the middle of, once their copies were written: those
+/// noted at this start, or after a pull those that waited for one (`waited`, by their copies).
+/// Another tab may be in the middle of one: its own purge then finds nothing left to do, and it
+/// can't take the move back any more. Returns those that wait for a pull.
+///
+/// # Errors
+/// The storage's.
+pub(crate) async fn finish_cut_moves<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    waited: Option<&[Vec<String>]>,
+) -> Result<Vec<Vec<String>>> {
+    let mut wait = Vec::new();
+    let mut failed = None;
+    for m in engine.queue::<CutMove>(meta::CUT_MOVES).await? {
+        if waited.is_some_and(|w| !w.contains(&m.copies)) {
+            continue;
+        }
+        // One that can't be finished now doesn't keep the others from it.
+        match m.finish(engine, waited.is_some()).await {
+            Ok(true) => {
+                CutMove::forget(engine, &m.copies).await?;
+            }
+            Ok(false) => wait.push(m.copies),
+            Err(e) => {
+                failed.get_or_insert(e);
+            }
+        }
+    }
+    failed.map_or(Ok(wait), Err)
+}
+
+/// Has the noted moves start over with the records' seqs, as the server starts over
+/// (`SyncEngine::restart`).
+///
+/// # Errors
+/// The storage's.
+pub(crate) async fn restart_cut_moves<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+) -> Result<()> {
+    engine
+        .update_queue::<CutMove>(meta::CUT_MOVES, |mut all| {
+            for r in all.iter_mut().flat_map(|m| &mut m.copied) {
+                r.seq = 0;
+            }
+            all
+        })
+        .await
 }
 
 /// Where a task is moved to.
@@ -929,7 +1240,10 @@ pub async fn move_tree<St: StorageAdapter, T: Transport, Sh: Shell>(
     ids: &mut impl CopyIds,
 ) -> Result<String> {
     let kids = tree_of(engine, id).await?.kids;
-    let mut copies = Copies::default();
+    let mut copies = Copies {
+        noted: noted(ids),
+        ..Copies::default()
+    };
     // Each task's ID before and after, the task's own first.
     let mut pairs: Vec<(String, String)> = Vec::new();
     // `move`, depth first as TS recurses: a task, then each of its subtasks with theirs.
@@ -963,9 +1277,7 @@ pub async fn move_tree<St: StorageAdapter, T: Transport, Sh: Shell>(
             return Err(e);
         }
     }
-    engine
-        .purge(&copies.originals, &copies.copied, &copies.made())
-        .await?;
+    copies.finish(engine).await?;
     pairs
         .into_iter()
         .next()

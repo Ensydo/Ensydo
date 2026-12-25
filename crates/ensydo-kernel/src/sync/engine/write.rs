@@ -51,6 +51,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             meta::CLOCK,
             meta::RESCUED,
             meta::MOVES_TO_CHECK,
+            meta::CUT_MOVES,
         ]
         .into_iter()
         .map(|key| Box::pin(storage.get_meta(key)) as gate::Boxed<'_, Read>)
@@ -63,6 +64,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         let stored_clock = next()?;
         let rescued = next()?;
         let to_check = next()?;
+        let cut_moves = next()?;
         if let Some(stored) = &stored {
             let schema = crate::js::number(stored);
             #[expect(clippy::cast_precision_loss, reason = "a small schema number")]
@@ -189,6 +191,11 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             .st()
             .moves_to_check
             .extend(crate::moved::rescued_ids(&kept).into_iter().chain(to_check));
+        // A move the app was closed in the middle of: the task is in both lists until it's
+        // finished. (Where that fails, at the next start.)
+        if cut_moves.is_some_and(|m| !m.is_empty() && m != "[]") {
+            engine.finish_cut_moves(None).await;
+        }
         Ok(engine)
     }
 
