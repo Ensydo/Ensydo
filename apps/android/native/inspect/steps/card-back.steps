@@ -1,0 +1,95 @@
+# The task card under style F of the back gesture ("Task card, search and menus", jht9ItTN), each way of letting go
+# in a recording of its own: read the videos frame by frame. {} is a name for the recordings.
+app compile
+wait 8000
+tap nav-browse
+wait 800
+tap account-open
+wait 900
+tap open-settings
+wait 1200
+swipe 50%,80% 50%,20%
+wait 700
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-about
+wait 1200
+tap about-version 5
+wait 900
+tap nav-slot-0
+wait 1200
+tap nav-browse
+wait 800
+tap account-open
+wait 900
+tap open-settings
+wait 1200
+swipe 50%,80% 50%,20%
+wait 700
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-developer
+wait 1200
+reach dev-back-card-F
+tap dev-back-card-F
+wait 600
+tap nav-slot-0
+wait 1200
+tap "row:Team lunch"
+wait 1500
+# Tap on close, to compare with.
+record start {}-tap
+tap 50%,10%
+wait 3000
+record stop
+tap "row:Team lunch"
+wait 1500
+record start {}-slow
+swipe 0%,55% 55%,55% 1500
+wait 3000
+record stop
+tap "row:Team lunch"
+wait 1500
+record start {}-quick
+swipe 0%,55% 45%,55% 120
+wait 3000
+record stop
+tap "row:Team lunch"
+wait 1500
+# Held, then let go; and before it taken back.
+record start {}-cancel
+back-start left 40
+wait 300
+back-end cancel
+wait 1500
+back-start left 30
+wait 400
+shot {}-held
+back-end release
+wait 3000
+record stop
+tap "row:Team lunch"
+wait 1500
+frames start {}
+swipe 0%,55% 45%,55% 600
+wait 600
+frames stop
+wait 600
+# From full screen.
+tap "row:Team lunch"
+wait 1500
+swipe 50%,62% 50%,20% 200
+wait 1500
+shot {}-full
+record start {}-full
+swipe 0%,55% 50%,55% 1000
+wait 3000
+record stop
+# A new task's, into the +.
+tap new-task
+wait 2500
+record start {}-plus
+swipe 0%,35% 50%,35% 1000
+wait 3000
+record stop
+shot {}-end
