@@ -13,8 +13,9 @@
 # blob, then live in the Keystore) and shows that task; the app adds one and ticks the CLI's, and the
 # CLI sees both; the CLI adds another, and the app's next cold start, timed to the list painted,
 # shows it; a reminder fires with the app's process gone, and its Done reaches the CLI; files on a
-# card (attachments.sh: recordings played, pictures pasted, 30 photos scrolled and measured); the app
-# logs out from the account sheet.
+# card (attachments.sh: recordings played, pictures pasted, 30 photos scrolled and measured); the
+# background sync's job brings the CLI's change and its reminder with the app closed, and leaves the
+# sync to the app's core while it's open; the app logs out from the account sheet (the job goes).
 set -euo pipefail
 APK=$1
 OUT=$2
@@ -206,6 +207,38 @@ fi
 # (SMOKE_PART=core leaves it to a run of its own.)
 if [ "$part" != core ]; then attachments; fi
 
+# 5c. The background sync, on for everyone (sN06fpU9): with the app's process gone, its job syncs
+# another device's change into the store and sets the reminder that came with it; with the app
+# open, the job leaves the sync to the app's own core (no second core: no second sync or alarm).
+# @feature:reminders.push-choice
+sync_job_is 1
+kill_app
+phone_now=$(adb shell date +%s | tr -d '\r')
+# 20 minutes on: still ahead once the job's run has moved the clock on 16.
+due_s=$(((phone_now + 1200) / 60 * 60))
+due=$(TZ=${zone:-UTC} date -d "@$due_s" '+%Y-%m-%d %H:%M')
+TZ=${zone:-UTC} "${cli[@]}" add "Synced in the background" --start "$due" --remind 0
+out=$(sync_job_run)
+[ "$out" = Synced ] || { echo "the background sync with the app closed ended: $out, not Synced" >&2; exit 1; }
+# The alarm it set fires once its time has come; nothing else brought the reminder to the phone.
+clock_to $((due_s + 20))
+fired=
+for _ in $(seq 1 40); do
+  adb shell dumpsys notification --noredact | grep -qF "android.title=String (Synced in the background)" &&
+    fired=1 && break
+  sleep 3
+done
+[ -n "$fired" ] || { echo "the reminder the background sync brought never showed" >&2; exit 1; }
+# And the task is in the store: the app opened without a network shows it.
+adb shell cmd connectivity airplane-mode enable
+adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
+see "Synced in the background" 60
+shot 06b-background-synced
+adb shell cmd connectivity airplane-mode disable
+network_back
+out=$(sync_job_run)
+[ "$out" = Live ] || { echo "the background sync with the app open ended: $out, not Live (the app's core syncs)" >&2; exit 1; }
+
 # 6. Log out from the account sheet (Browse's head), which asks first: the start screen comes back. Just after its
 # cold start the app may still hold changes the server hasn't got: then "Log out anyway?" asks,
 # and Log out there goes on. The reminder's Done left the app's process gone: open it first.
@@ -228,6 +261,9 @@ for _ in $(seq 1 30); do
 done
 grep -q 'resource-id="start-login"' "$OUT/ui.xml" || { echo "no start screen after logging out" >&2; cp "$OUT/ui.xml" "$OUT/ui-missing.xml"; exit 1; }
 shot 08-logged-out
+# @feature:reminders.push-choice
+# Logged out, nothing to sync: the background sync's job is gone (a new sign-in sets it again).
+sync_job_is 0
 
 # @feature:account.sign-up
 # A second account, made in the app: the server's methods, then (this server mails no code) the
@@ -264,6 +300,7 @@ for _ in $(seq 1 30); do
 done
 grep -q 'resource-id="rk-key"' "$OUT/ui.xml" && { echo "the recovery key didn't close" >&2; exit 1; }
 shot 09-signed-up
+sync_job_is 1
 
 sorted=$(printf '%s\n' "${times[@]}" | sort -n)
 median=$(echo "$sorted" | sed -n "$(((runs + 1) / 2))p")

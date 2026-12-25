@@ -307,3 +307,78 @@ sign_in() {
     tap signin-submit
   done
 }
+
+# The background sync's job (SyncWork, reminders.push-choice): its JobScheduler <namespace>:<id>s,
+# none when it isn't set.
+sync_jobs() { adb shell dumpsys jobscheduler "$PKG" | python3 "$SMOKE/jobs.py" "$PKG"; }
+# Waits until the background sync's job is set ($1 = 1) or gone ($1 = 0), up to 30 s.
+sync_job_is() {
+  local jobs
+  for _ in $(seq 1 15); do
+    jobs=$(sync_jobs)
+    { [ "$1" = 1 ] && [ -n "$jobs" ]; } || { [ "$1" = 0 ] && [ -z "$jobs" ]; } && return 0
+    sleep 2
+  done
+  echo "the background sync's job: wanted $([ "$1" = 1 ] && echo set || echo gone), found: ${jobs:-none}" >&2
+  adb shell dumpsys jobscheduler "$PKG" > "$OUT/jobscheduler.txt" 2>&1 || true
+  return 1
+}
+# Sets the phone's clock to $1 (seconds since 1970), as root, with the network's time off so it stays.
+clock_to() {
+  as_root
+  # adbd started again as root: adb's tunnel to the server, if the sign-in took it, with it.
+  [[ $app_server != http://127.0.0.1:* ]] || adb reverse "tcp:${app_server##*:}" "tcp:${host_server##*:}" > /dev/null
+  adb shell settings put global auto_time 0
+  adb shell date -u "$(date -u -d "@$1" +%m%d%H%M%Y.%S)" > /dev/null || true
+  # Else through the alarm service (what Settings' own clock uses).
+  [ "$(adb shell date +%s | tr -d '\r')" -ge $(($1 - 60)) ] || adb shell cmd alarm set-time "$(($1 * 1000))" > /dev/null || true
+  [ "$(adb shell date +%s | tr -d '\r')" -ge $(($1 - 60)) ] || { echo "the phone's clock didn't move" >&2; return 1; }
+}
+# Runs the background sync's job now, as Android does once its 15 minutes are up, and prints how
+# its run ended (SyncWork's line: Synced, Live, Skipped or Failed). WorkManager runs a periodic job
+# only once its period is up by the wall clock, so the phone's clock moves on 16 minutes first.
+sync_job_run() {
+  local before last jobs id ns
+  before=$(adb logcat -d -s EnsydoSync:I | grep "run periodic:" | tail -1 || true)
+  [ -n "$(sync_jobs)" ] || { echo "the background sync's job isn't set" >&2; return 1; }
+  clock_to $(($(adb shell date +%s | tr -d '\r') + 960))
+  # Its ids after the clock moved, in case WorkManager set the job again on the time change.
+  jobs=$(sync_jobs)
+  [ -n "$jobs" ] || { echo "the background sync's job went when the clock moved" >&2; return 1; }
+  # Each is <namespace>:<id> (jobs.py); the namespace is empty before Android 14.
+  for id in $jobs; do
+    ns=${id%%:*}
+    adb shell cmd jobscheduler run -f ${ns:+-n "$ns"} "$PKG" "${id#*:}" > /dev/null
+  done
+  for _ in $(seq 1 60); do
+    last=$(adb logcat -d -s EnsydoSync:I | grep "run periodic:" | tail -1 || true)
+    if [ -n "$last" ] && [ "$last" != "$before" ]; then
+      echo "${last##*run periodic: }" | tr -d '\r'
+      return 0
+    fi
+    sleep 2
+  done
+  echo "the background sync's job never ran" >&2
+  return 1
+}
+# Waits, up to 30 s, until the phone has a network again (after airplane mode).
+network_back() {
+  for _ in $(seq 1 15); do
+    adb shell dumpsys connectivity | grep -q "Active default network: [0-9]" && return 0
+    sleep 2
+  done
+  echo "the phone's network didn't come back in 30 s" >&2
+}
+# Sends the app to the background and ends its process, as Android does to an app in the
+# background (not a force-stop: that would take its alarms and jobs away, as no user does).
+kill_app() {
+  adb shell input keyevent KEYCODE_HOME
+  sleep 2
+  for _ in $(seq 1 10); do
+    adb shell am kill "$PKG"
+    [ -z "$(adb shell pidof "$PKG" 2> /dev/null | tr -d '\r' || true)" ] && return 0
+    sleep 1
+  done
+  echo "the app's process didn't end" >&2
+  return 1
+}
