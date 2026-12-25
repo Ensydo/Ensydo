@@ -139,6 +139,10 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
   stays as it is when it comes to the top; while it's below it gets a `Chrome` of its own and
   `RouteScope.below`, so what it tells the app waits until it's on top. The bar's open card starts to
   close (`BarCardState.back`); the bar itself never moves.
+- Quick access over the app (`ui/DevQuick.kt`, V0rpCec4; off by default: `DevSwitches.QuickAccess`): a movable
+  button that opens Settings › Developer and goes back. It is a window of its own, no larger than the button, so
+  touches beside it stay the app's, and goes on top again when a sheet or dialog opens. The inspector's tree
+  doesn't have it: touch it by its place (`inspect/steps/quick-access.steps`).
 - Looks to try (6XKp4yOX; off by default: `DevSwitches.looks`, Settings › Developer › Looks to try, with
   presets and a reset): how islands stand out (`ui/IslandLook.kt`), the items' colour in groups D, the
   list showing through header F, and glass (`ui/Glass.kt`): what's behind is drawn into a layer
