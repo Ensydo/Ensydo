@@ -191,6 +191,10 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             if self.rekey_received().await? || lists_moved {
                 self.st().again = true;
             }
+            let cut = std::mem::take(&mut self.st().cut_moves);
+            if !cut.is_empty() {
+                self.finish_cut_moves(Some(&cut)).await;
+            }
             // (Where that failed, what's left is for the next sync, not another round of this one.)
             let failed = if self.rejoin_moved().await {
                 0
@@ -527,6 +531,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 self.purge(&seen, &[], &[]).await?;
             }
         }
+        crate::repo::items::restart_cut_moves(self).await?;
         let ids: Vec<String> = self
             .storage
             .all()

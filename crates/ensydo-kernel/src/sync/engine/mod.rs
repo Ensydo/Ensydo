@@ -302,6 +302,9 @@ pub(crate) struct State {
     pub open_chunks: BTreeMap<String, String>,
     pub flush_next: bool,
     pub moves_to_check: IndexSet<String>,
+    /// The copies of each move cut off before this start that is finished after the next pull
+    /// ([`crate::repo::items::finish_cut_moves`]).
+    pub cut_moves: Vec<Vec<String>>,
     pub purged_here: BTreeSet<String>,
     /// Lists the pull under way is to be followed by one from the start for (`stay_unmoved`):
     /// the cursors its pages bring don't count for them.
@@ -387,6 +390,9 @@ pub mod meta {
     /// What to look at for what a move left behind (`State::moves_to_check`), until that look
     /// went through: an app closed before it looks with its next sync (7CcmDopG).
     pub const MOVES_TO_CHECK: &str = "movesToCheck";
+    /// The moves under way: one still there at a start was cut off, and is finished then
+    /// (`repo/items.rs`, mpSMH99I).
+    pub const CUT_MOVES: &str = "cutMoves";
     /// `META_FILES_AFTER_RESTART`
     pub const FILES_AFTER_RESTART: &str = "filesAfterRestart";
     /// `META_FILES_TO_CHECK`

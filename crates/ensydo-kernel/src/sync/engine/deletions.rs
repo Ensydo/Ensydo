@@ -20,7 +20,7 @@ use super::{
 };
 use crate::ids::new_id;
 use crate::keys::record_ids;
-use crate::merge::merge_base;
+use crate::merge::{merge_base, payloads_equal};
 use crate::moved::{changed_since, rescued_ids};
 use crate::sync::shell::{Shell, ShellRandom};
 use crate::sync::storage::{LocalRecord, StorageAdapter};
@@ -194,7 +194,11 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 let (Some(now_payload), Some(was_payload)) = (&cur.payload, &was.payload) else {
                     continue;
                 };
-                if cur.rev == was.rev {
+                // One copied before it was ever pushed has another device's edits too, where a sync
+                // brought them in: the purge is of the version with them, so the server has none
+                // to give back.
+                let pulled = was.seq == 0 && !payloads_equal(now_payload, was_payload);
+                if cur.rev == was.rev && !pulled {
                     continue;
                 }
                 if let Some(changed) = changed_since(now_payload, was_payload, was.synced.as_ref())?
@@ -691,6 +695,23 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 .warn(&format!("the moves looked at stay noted: {e}"));
         }
         true
+    }
+
+    /// Finishes the moves cut off before this start ([`crate::repo::items::finish_cut_moves`]),
+    /// noting those that wait for a pull. A failure is only warned about: the next start does it.
+    pub(crate) async fn finish_cut_moves(&self, waited: Option<&[Vec<String>]>) {
+        match Box::pin(crate::repo::items::finish_cut_moves(self, waited)).await {
+            Ok(wait) => self.st().cut_moves = wait,
+            Err(e) => self.shell.warn(&format!(
+                "a move cut off before is still in both lists: {e}"
+            )),
+        }
+    }
+
+    /// Has the next sync look for what the move of these tasks left behind.
+    pub(crate) async fn look_at_moves(&self, ids: &[String]) -> Result<()> {
+        self.st().moves_to_check.extend(ids.iter().cloned());
+        self.store_moves_to_check().await
     }
 
     /// Notes `moves_to_check` in storage too, for an app closed before it looked.

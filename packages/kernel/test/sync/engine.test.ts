@@ -1,5 +1,5 @@
 import { newId } from '@ensydo/kernel';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   generateKey,
   keyRecordId,
@@ -4720,33 +4720,45 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
       });
   });
 
-  it('a move the app is closed in the middle of never leaves part of a task in the other list (mpSMH99I)', async () => {
-    /** Storage whose writes stop for good after `left` more: the app closed */
-    class Cut extends MemoryStorage {
-      left = Infinity;
-      private async write<T>(done: () => Promise<T>): Promise<T> {
-        return this.left-- > 0 ? done() : new Promise<T>(() => {});
-      }
-      override modify(...args: Parameters<MemoryStorage['modify']>) {
-        return this.write(() => super.modify(...args));
-      }
-      override remove(...args: Parameters<MemoryStorage['remove']>) {
-        return this.write(() => super.remove(...args));
-      }
-      override removeUnchanged(...args: Parameters<MemoryStorage['removeUnchanged']>) {
-        return this.write(() => super.removeUnchanged(...args));
-      }
-      override setMeta(...args: Parameters<MemoryStorage['setMeta']>) {
-        return this.write(() => super.setMeta(...args));
-      }
-      override updateMeta(...args: Parameters<MemoryStorage['updateMeta']>) {
-        return this.write(() => super.updateMeta(...args));
-      }
+  /** Storage whose writes stop for good after `left` more: the app closed */
+  class Cut extends MemoryStorage {
+    left = Infinity;
+    private async write<T>(done: () => Promise<T>): Promise<T> {
+      return this.left-- > 0 ? done() : new Promise<T>(() => {});
     }
-    const CLOSED = Symbol('closed');
+    override modify(...args: Parameters<MemoryStorage['modify']>) {
+      return this.write(() => super.modify(...args));
+    }
+    override remove(...args: Parameters<MemoryStorage['remove']>) {
+      return this.write(() => super.remove(...args));
+    }
+    override removeUnchanged(...args: Parameters<MemoryStorage['removeUnchanged']>) {
+      return this.write(() => super.removeUnchanged(...args));
+    }
+    override setMeta(...args: Parameters<MemoryStorage['setMeta']>) {
+      return this.write(() => super.setMeta(...args));
+    }
+    override updateMeta(...args: Parameters<MemoryStorage['updateMeta']>) {
+      return this.write(() => super.updateMeta(...args));
+    }
+  }
+  const CLOSED = Symbol('closed');
+  /** Runs `move` with `writes` more to storage: whether the app was closed before it was through */
+  const closedAfter = async (storage: Cut, writes: number, move: () => Promise<unknown>) => {
+    storage.left = writes;
+    const closed = new Promise<typeof CLOSED>((done) => {
+      const look = () => (storage.left < 0 ? done(CLOSED) : setTimeout(look, 1));
+      look();
+    });
+    const cut = (await Promise.race([move(), closed])) === CLOSED;
+    storage.left = Infinity;
+    return cut;
+  };
+
+  it('a move the app is closed in the middle of leaves the task in one list, whole (mpSMH99I)', async () => {
     let cuts = 0;
-    let both = 0;
-    for (let writes = 0; ; writes++) {
+    for (let n = 0, writes = 0; n < 2; writes++) {
+      const synced = n === 0;
       const server = new FakeServer();
       const masterKey = await generateKey();
       const storage = new Cut();
@@ -4765,19 +4777,27 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
       await createComment(a, x, { body: 'on x', author: userId });
       const kid = await createItem(a, from, { title: 'kid', order: 'a0', parent: x });
       await createComment(a, kid, { body: 'on the kid', author: userId });
-      await a.sync();
+      if (synced) await a.sync();
 
-      storage.left = writes;
-      const move = moveTree(a, x, to);
-      const closed = new Promise<typeof CLOSED>((done) => {
-        const look = () => (storage.left < 0 ? done(CLOSED) : setTimeout(look, 1));
-        look();
-      });
-      const cut = (await Promise.race([move, closed])) === CLOSED;
-      storage.left = Infinity;
+      const cut = await closedAfter(storage, writes, () => moveTree(a, x, to));
 
-      // All of it or nothing, on the next start and on another device.
+      // Without a server at the next start; else after its first sync, and on another device too.
       const b = await start();
+      if (synced) await b.sync();
+      const where = `cut after ${writes} writes, ${synced ? 'synced' : 'no server'}`;
+      const lists = async (engine: SyncEngine) => {
+        const all = (await contents(engine)) as unknown[][];
+        return [from, to].map((list) => all.filter((r) => r[1] === list).length);
+      };
+      const here = await lists(b);
+      expect(
+        [
+          [4, 0],
+          [0, 4],
+        ],
+        where,
+      ).toContainEqual(here);
+      if (!cut) expect(here).toEqual([0, 4]);
       await b.sync();
       const other = await SyncEngine.create({
         storage: new MemoryStorage(),
@@ -4786,23 +4806,317 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
         masterKey,
       });
       await other.sync();
-      for (const engine of [b, other]) {
-        const where = `cut after ${writes} writes`;
-        const all = (await contents(engine)) as unknown[][];
-        const count = (list: string) => all.filter((r) => r[1] === list).length;
-        expect([0, 4], where).toContain(count(from));
-        expect([0, 4], where).toContain(count(to));
-        expect(count(from) + count(to), where).toBeGreaterThanOrEqual(4);
-        if (engine === b && count(from) && count(to)) both++;
-        if (!cut) expect([count(from), count(to)]).toEqual([0, 4]);
-      }
-      if (!cut) break;
-      cuts++;
+      for (const engine of [b, other]) expect(await lists(engine), where).toEqual(here);
+      expect(await contents(other), where).toEqual(await contents(b));
+      if (cut) cuts++;
+      else [n, writes] = [n + 1, -1];
     }
-    expect(cuts).toBeGreaterThan(3);
-    // Whole in both lists only between the copies' write and the purge's: a few small writes (and
-    // the caller's own, `moved`), with no server in between.
-    expect(both).toBeLessThanOrEqual(6);
+    expect(cuts).toBeGreaterThan(6);
+  });
+
+  describe('a move cut off once its copies were written (mpSMH99I)', () => {
+    /** A task with a comment and a subtask, in both lists: the app closed before the purge */
+    async function cutOff(synced = true, seq = 0) {
+      const server = new FakeServer();
+      server.seq = seq;
+      const masterKey = await generateKey();
+      const storage = new Cut();
+      const start = () =>
+        SyncEngine.create({
+          storage,
+          transport: server.transport(),
+          userId,
+          masterKey,
+          historyHoldMs: 0,
+        });
+      const a = await start();
+      const from = await createList(a, { name: 'From', order: 'a0' });
+      const to = await createList(a, { name: 'To', order: 'a1' });
+      const x = await createItem(a, from, { title: 'x', body: 'one\ntwo', order: 'a0' });
+      await createComment(a, x, { body: 'on x', author: userId });
+      const kid = await createItem(a, from, { title: 'kid', order: 'a0', parent: x });
+      if (synced) await a.sync();
+      let copy = '';
+      // Never returns: closed when the caller hears of the copies.
+      void moveTree(a, x, to, null, (was, id) => {
+        if (was === x) copy = id;
+        return new Promise(() => {});
+      });
+      await vi.waitFor(() => expect(copy).not.toBe(''));
+      expect(await a.storage.get(x)).toBeTruthy();
+      expect(await a.storage.get(copy)).toBeTruthy();
+      const titles = async (e: SyncEngine, list: string) =>
+        ((await contents(e)) as unknown[][])
+          .filter((r) => r[1] === list)
+          .map((r) => r[2])
+          .sort();
+      return { server, masterKey, storage, start, tab: a, from, to, x, kid, copy, titles };
+    }
+
+    it('takes along what another tab did to the old task since', async () => {
+      const d = await cutOff();
+      // The other tab was open already: it still shows both.
+      await updateItem(d.tab, d.x, { title: 'renamed', body: 'one\ntwo\nthree' });
+      await createComment(d.tab, d.x, { body: 'later', author: userId });
+      await createItem(d.tab, d.from, { title: 'late kid', order: 'a1', parent: d.x });
+      await updateItem(d.tab, d.copy, { body: 'zero\none\ntwo' });
+      const b = await d.start();
+      await b.sync();
+      expect(await d.titles(b, d.from)).toEqual([]);
+      expect(await d.titles(b, d.to)).toEqual(['kid', 'late kid', 'later', 'on x', 'renamed']);
+      expect((await fieldsOf(b, d.copy)).body).toBe('zero\none\ntwo\nthree');
+      expect(await b.rescued()).toEqual([]);
+    });
+
+    it('takes it along without a server too', async () => {
+      const c = await cutOff(false);
+      await updateItem(c.tab, c.x, { title: 'renamed' });
+      await createComment(c.tab, c.x, { body: 'later', author: userId });
+      const b = await c.start();
+      expect(await c.titles(b, c.from)).toEqual([]);
+      expect(await c.titles(b, c.to)).toEqual(['kid', 'later', 'on x', 'renamed']);
+    });
+
+    it('takes along what another device and a sync in between did', async () => {
+      const c = await cutOff();
+      await updateItem(c.tab, c.x, { title: 'renamed' });
+      // The other tab's sync: the copies and the edit are on the server.
+      await c.tab.sync();
+      const b = await c.start();
+      await b.sync();
+      expect(await c.titles(b, c.from)).toEqual([]);
+      expect(await c.titles(b, c.to)).toEqual(['kid', 'on x', 'renamed']);
+    });
+
+    it('leaves both where one was put into the trash or deleted since', async () => {
+      for (const what of ['trash the copy', 'trash the old one', 'delete the copy'] as const) {
+        const c = await cutOff();
+        if (what === 'delete the copy') await purgeItems(c.tab, [c.copy]);
+        else await trashTree(c.tab, what === 'trash the copy' ? c.copy : c.x);
+        const b = await c.start();
+        await b.sync();
+        const kept = what === 'trash the old one' ? c.copy : c.x;
+        expect((await fieldsOf(b, kept)).deletedAt ?? null, what).toBeNull();
+        expect((await fieldsOf(b, kept)).title, what).toBe('x');
+        // Decided once: not at a later start, when that one is restored or the trash emptied.
+        const again = await c.start();
+        expect((await fieldsOf(again, kept)).title, what).toBe('x');
+      }
+    });
+
+    it('leaves the old one where this user may only view the list now, or it is gone', async () => {
+      for (const what of ['viewer', 'gone'] as const) {
+        const c = await cutOff();
+        if (what === 'viewer') {
+          await c.tab.sync();
+          c.server.roles.set(c.to, 'viewer');
+          await c.tab.sync();
+        } else {
+          await c.storage.remove([c.to]);
+        }
+        const b = await c.start();
+        await b.sync();
+        expect(await c.titles(b, c.from), what).toEqual(['kid', 'on x', 'x']);
+      }
+    });
+
+    it('takes along what another device changed in a task that was never synced before', async () => {
+      const c = await cutOff(false);
+      // The other tab's sync: the task and its copies get to the server, so the phone sees both.
+      await c.tab.sync();
+      const phone = await SyncEngine.create({
+        storage: new MemoryStorage(),
+        transport: c.server.transport(),
+        userId,
+        masterKey: c.masterKey,
+        historyHoldMs: 0,
+      });
+      await phone.sync();
+      await updateItem(phone, c.x, { title: 'renamed', body: 'one\ntwo\nthree' });
+      await phone.sync();
+      await c.tab.sync();
+      const b = await c.start();
+      for (const e of [b, phone, b]) await e.sync();
+      for (const e of [b, phone]) {
+        expect(await c.titles(e, c.from)).toEqual([]);
+        expect(await c.titles(e, c.to)).toEqual(['kid', 'on x', 'renamed']);
+        expect((await fieldsOf(e, c.copy)).body).toBe('one\ntwo\nthree');
+      }
+    });
+
+    it('leaves the old one where the list it went to is in the trash', async () => {
+      for (const what of ['the list', 'one it sits in'] as const) {
+        const c = await cutOff();
+        if (what === 'the list') await deleteList(c.tab, c.to);
+        else {
+          const area = await createList(c.tab, { name: 'Area', order: 'a2' });
+          await updateList(c.tab, c.to, { parent: area });
+          await deleteList(c.tab, area);
+        }
+        const b = await c.start();
+        await b.sync();
+        expect(await c.titles(b, c.from), what).toEqual(['kid', 'on x', 'x']);
+      }
+    });
+
+    /** Another device of the same user, up to date */
+    const phoneOf = async (c: Awaited<ReturnType<typeof cutOff>>) => {
+      const phone = await SyncEngine.create({
+        storage: new MemoryStorage(),
+        transport: c.server.transport(),
+        userId,
+        masterKey: c.masterKey,
+        historyHoldMs: 0,
+      });
+      await phone.sync();
+      return phone;
+    };
+
+    it('leaves the one that is left where another device removed the other as one too many', async () => {
+      const ways = {
+        'delete the copy': (p: SyncEngine, c: { copy: string }) => purgeItems(p, [c.copy]),
+        'delete the list': (p: SyncEngine, c: { to: string }) => purgeList(p, c.to),
+        'trash the copy': (p: SyncEngine, c: { copy: string }) => trashTree(p, c.copy),
+        'trash the old one': (p: SyncEngine, c: { x: string }) => trashTree(p, c.x),
+      };
+      for (const [what, remove] of Object.entries(ways)) {
+        for (const answered of [true, false]) {
+          const c = await cutOff();
+          // The other tab syncs the copies, and may be closed before it hears that they arrived.
+          const before = new Map((await c.storage.all()).map((r) => [r.id, r]));
+          const cursors = await c.storage.getMeta('cursors');
+          await c.tab.sync();
+          if (!answered) {
+            await c.storage.modify([...before.keys()], (_, id) => before.get(id)!);
+            await c.storage.setMeta('cursors', cursors!);
+          }
+          const phone = await phoneOf(c);
+          await remove(phone, c);
+          await phone.sync();
+          const b = await c.start();
+          for (const e of [b, phone, b, phone]) await e.sync();
+          for (const e of [b, phone]) {
+            const live = (await e.storage.all()).flatMap((r) =>
+              r.payload?.type === 'item' && !r.payload.fields.deletedAt
+                ? [r.payload.fields.title]
+                : [],
+            );
+            expect(live, `${what}, ${answered}`).toContain('x');
+          }
+        }
+      }
+    });
+
+    it('leaves both where a comment of one was deleted, or the old task given to someone', async () => {
+      for (const what of ['comment', 'assignee'] as const) {
+        const c = await cutOff();
+        const on = (await c.tab.storage.all()).find(
+          (r) => r.payload?.type === 'comment' && r.payload.fields.item === c.copy,
+        )!;
+        if (what === 'comment') await deleteComment(c.tab, on.id, new Date().toISOString());
+        else await updateItem(c.tab, c.x, { assignee: userId });
+        const b = await c.start();
+        await b.sync();
+        expect(await c.titles(b, c.from), what).toEqual(['kid', 'on x', 'x']);
+      }
+    });
+
+    it("takes along another device's change made after the server was restored", async () => {
+      const [E1, E2] = ['e1', 'e2'].map((e) => `00000000-0000-4000-8000-0000000000${e}`);
+      const c = await cutOff(true, 100);
+      c.server.epoch = E1!;
+      await c.tab.sync();
+      const phone = await phoneOf(c);
+      // The restore, whose seqs are lower than those before.
+      const records = [...c.server.records].filter(([, r]) => r.space_id !== c.to);
+      c.server.records = new Map(records.map(([id, r], i) => [id, { ...r, seq: i + 1 }] as const));
+      c.server.seq = records.length;
+      c.server.epoch = E2!;
+      await c.tab.sync();
+      await phone.sync();
+      await updateItem(phone, c.x, { title: 'renamed' });
+      await phone.sync();
+      const b = await c.start();
+      for (const e of [b, phone, b]) await e.sync();
+      expect(await c.titles(b, c.from)).toEqual([]);
+      expect(await c.titles(b, c.to)).toEqual(['kid', 'on x', 'renamed']);
+    });
+
+    it('takes along a change made here after its list was left and joined again', async () => {
+      const c = await cutOff();
+      const rev = (await c.storage.get(c.x))!.rev;
+      await updateItem(c.tab, c.x, { title: 'renamed' });
+      // Pulled anew it starts over at 0, so the change may get it back to what it was.
+      await c.storage.modify([c.x], (r) => ({ ...r!, rev }));
+      const b = await c.start();
+      await b.sync();
+      expect(await c.titles(b, c.from)).toEqual([]);
+      expect(await c.titles(b, c.to)).toEqual(['kid', 'on x', 'renamed']);
+    });
+
+    it("doesn't take a copy another device made for the one it was closed before writing", async () => {
+      // Closed at every write of a move whose copy (a derived ID) came in before.
+      let closed = true;
+      for (let writes = 0; closed; writes++) {
+        const c = await cutOff();
+        const y = await createItem(c.tab, c.from, { title: 'y', body: 'one', order: 'a1' });
+        await c.tab.sync();
+        const phone = await SyncEngine.create({
+          storage: new MemoryStorage(),
+          transport: c.server.transport(),
+          userId,
+          masterKey: c.masterKey,
+          historyHoldMs: 0,
+        });
+        await phone.sync();
+        await updateItem(c.tab, y, { body: 'one\nmine' });
+        const copy = await moveTree(phone, y, c.to, null, undefined, undefined, movedIds(phone));
+        // Its copy is here, the end of its old task not yet.
+        const there = (await phone.storage.get(copy))!;
+        await c.storage.modify([copy], () => there);
+        closed = await closedAfter(c.storage, writes, () =>
+          moveTree(c.tab, y, c.to, null, undefined, undefined, movedIds(c.tab)),
+        );
+        const b = await c.start();
+        const bodies = (await b.storage.all()).flatMap((r) =>
+          r.payload?.type === 'item' ? [r.payload.fields.body] : [],
+        );
+        expect(bodies, `after ${writes} writes`).toContain('one\nmine');
+      }
+    });
+
+    it("never purges both sides when a start meets another tab's undo of the move", async () => {
+      // The tab's callback fails (it takes the move back) at every point of the start.
+      // The start finishes it itself without a server, else its first sync does.
+      const points = [1, 25].flatMap((step) => Array.from({ length: 40 }, (_, i) => [step, i]));
+      for (const [step, i] of points as [number, number][]) {
+        const [synced, after] = [step > 1, step * i];
+        const server = new FakeServer();
+        const masterKey = await generateKey();
+        const storage = new MemoryStorage();
+        const start = () =>
+          SyncEngine.create({ storage, transport: server.transport(), userId, masterKey });
+        const a = await start();
+        const from = await createList(a, { name: 'From', order: 'a0' });
+        const to = await createList(a, { name: 'To', order: 'a1' });
+        const x = await createItem(a, from, { title: 'x', order: 'a0' });
+        if (synced) await a.sync();
+        let other: Promise<SyncEngine> | undefined;
+        const move = moveTree(a, x, to, null, async () => {
+          other = start().then(async (e) => {
+            if (synced) await e.sync();
+            return e;
+          });
+          for (let i = 0; i < after; i++) await Promise.resolve();
+          throw new Error('no');
+        });
+        await expect(move).rejects.toThrow('no');
+        const b = await other!;
+        await b.sync();
+        const left = ((await contents(b)) as unknown[][]).map((r) => r[2]);
+        expect(left, `after ${after}, ${synced}`).toEqual(['x']);
+      }
+    });
   });
 
   it('a move whose write fails halfway leaves the task where it was', async () => {
