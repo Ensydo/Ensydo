@@ -1,5 +1,10 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
@@ -227,6 +232,8 @@ fun Page(
 
     FingerScrolls(listState) { ui.listDragging = it }
     val back = steppedBack(ui)
+    val look = islandLook()
+    val behind = rememberGlassSource(look.clear > 0f && look.glass.blur > 0.dp && pills(flat) || flat == SUNK_STAYS && devPick(DevSwitches.HeaderThrough) in listOf("B", "D") && blurs())
 
     // The header's title (icon and name), where it is in the page, and where it was when the
     // pill came: in the pill it's the same title, moved and shrunk into it (shared-element style).
@@ -351,7 +358,7 @@ fun Page(
     val list: @Composable () -> Unit = {
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize().onGloballyPositioned { plusRoom.placed(ui, it.boundsInRoot(), plusInset) }.then(plusRoom.parts(ui, listState)).testTag("tasks"),
+            modifier = Modifier.fillMaxSize().glassSource(behind).onGloballyPositioned { plusRoom.placed(ui, it.boundsInRoot(), plusInset) }.then(plusRoom.parts(ui, listState)).testTag("tasks"),
             contentPadding = PaddingValues(bottom = 180.dp + barGrown() + nav),
         ) {
             item(key = "header") { Column {
@@ -397,7 +404,7 @@ fun Page(
                 overlay()
             }) {
                 val row: (@Composable () -> Unit)? = rowSection?.let { s -> { IslandSectionRow(s, said.value.takeIf { grown }, { rowFade.value }, onSection.takeIf { grown }, sectionMenu) } }
-                MorphHeader(morph, Modifier.scrolls(listState), head, tones, buttons, bar, row, pillHeight, back)
+                MorphHeader(morph, Modifier.scrolls(listState), head, tones, buttons, bar, row, pillHeight, back, behind = behind)
             }
         } else {
             list()
@@ -405,7 +412,12 @@ fun Page(
         // The header that stays, over the rows but under the search field a pull brings. TalkBack reads it
         // before the rows; it takes the touches on it (without a click of its own, which would hide its heading).
         if (tones != null && flat == SUNK_STAYS) {
-            Box(Modifier.semantics { isTraversalGroup = true; traversalIndex = -1f }.pointerInput(Unit) { detectTapGestures { } }) { sunkHeader(tones) }
+            Box(Modifier.semantics { isTraversalGroup = true; traversalIndex = -1f }.pointerInput(Unit) { detectTapGestures { } }) {
+                val through = throughLook(tones)
+                if (through == null) sunkHeader(tones) else {
+                    SunkHeader(flat, head, tones, buttons, ground = Modifier.sunkThrough(tones, through, rememberPane(behind, through.glass.blur, c.background)))
+                }
+            }
         }
     } }
 
@@ -430,6 +442,13 @@ fun Page(
 
         // The header pill: 52 dp, 12 dp from the sides, 6 dp under the status bar, radius 26.
         if (pillShown) {
+            if (look.veil) Spacer(
+                Modifier.fillMaxWidth().height(status + ISLAND_TOP + PILL_GROWN + VEIL).drawBehind {
+                    val end = (status + ISLAND_TOP + pillHeight.value).toPx()
+                    drawVeil(c.background, 0f, end - PILL_HEIGHT.toPx() / 2f, end + VEIL.toPx(), pillFade * back.value)
+                },
+            )
+            val pane = rememberPane(behind, look.glass.blur, c.background)
             Box(
                 Modifier
                     .padding(start = 12.dp, end = 12.dp, top = status + 6.dp)
@@ -445,10 +464,16 @@ fun Page(
                         scaleX = s
                         scaleY = s
                     }
-                    .drawBehind {
-                        drawShadowLayers(c.shadowIsland, Offset.Zero, size, 26.dp.toPx())
+                    .pane(pane)
+                    .drawWithCache {
+                        val r = EnsydoTokens.radius.island.toPx()
+                        val area = Rect(Offset.Zero, size)
+                        val path = Path().apply { addRoundRect(RoundRect(area, CornerRadius(r))) }
+                        onDrawBehind {
+                            drawIslandShadow(look, path, area, r)
+                            drawGlass(pane, path, area, look.color, look.clear)
+                        }
                     }
-                    .background(c.island, RoundedCornerShape(EnsydoTokens.radius.island))
                     .clip(RoundedCornerShape(EnsydoTokens.radius.island))
                     .tap(role = null) { },
             ) {
@@ -527,7 +552,7 @@ internal fun FingerScrolls(list: LazyListState, on: (Boolean) -> Unit) {
 // @feature:views.phone-chrome-fade
 @Composable
 internal fun steppedBack(ui: Chrome): State<Float> = animateFloatAsState(
-    if (ui.listDragging) STEPPED_BACK else 1f,
+    if (ui.listDragging && !devOn(DevSwitches.IslandsSolid)) STEPPED_BACK else 1f,
     LocalMotion.current.tween(EnsydoTokens.duration.quick, easing = LinearEasing),
     label = "steppedBack",
 )
@@ -562,6 +587,8 @@ class IslandSection(
 @Composable
 private fun IslandSectionRow(section: IslandSection, said: IslandSection?, fade: () -> Float, onOpen: (() -> Unit)?, menu: (@Composable () -> Unit)?) {
     val c = LocalColors.current
+    val look = islandLook()
+    val tone = remember(look, section.tone) { look.ink(section.tone) }
     val spoken = said?.let { stringResource(R.string.island_section, it.name) }
     Box(
         Modifier
@@ -585,10 +612,10 @@ private fun IslandSectionRow(section: IslandSection, said: IslandSection?, fade:
                 lead()
                 Spacer(Modifier.width(6.dp))
             } else if (section.icon != null) {
-                Ico(section.icon, section.iconColor ?: section.tone, 16.dp, fillAlpha = section.iconFill)
+                Ico(section.icon, section.iconColor ?: tone, 16.dp, fillAlpha = section.iconFill)
                 Spacer(Modifier.width(6.dp))
             }
-            Txt(section.name, Type.rowSemibold, section.tone, Modifier.weight(1f, fill = false).testTag("island-section-name"))
+            Txt(section.name, Type.rowSemibold, tone, Modifier.weight(1f, fill = false).testTag("island-section-name"))
             if (onOpen != null) {
                 Spacer(Modifier.width(4.dp))
                 Ico(LucidePaths.ChevronDown, c.subtleForeground, 14.dp)

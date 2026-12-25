@@ -55,6 +55,7 @@ import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.drawShadowLayers
+import com.ensydo.nativeapp.ui.islandLook
 import com.ensydo.nativeapp.ui.lucide.ArrowDownToLine
 import com.ensydo.nativeapp.ui.lucide.ArrowUpToLine
 import com.ensydo.nativeapp.ui.lucide.ChevronsUpDown
@@ -154,6 +155,7 @@ fun JumpMenu(model: ListModel, folded: Set<String>, listState: LazyListState, in
 @Composable
 internal fun JumpButton(seen: () -> Float, label: String, icon: List<String>, back: () -> Float = { 1f }, onTap: () -> Unit) {
     val c = LocalColors.current
+    val look = islandLook()
     Box(
         Modifier
             .graphicsLayer {
@@ -165,8 +167,8 @@ internal fun JumpButton(seen: () -> Float, label: String, icon: List<String>, ba
             // (48 dp to the finger around the 40 dp circle)
             .minimumInteractiveComponentSize()
             .size(40.dp)
-            .drawBehind { drawShadowLayers(c.shadowIsland, Offset.Zero, size, 20.dp.toPx()) }
-            .background(c.island, CircleShape)
+            .drawBehind { drawShadowLayers(look.shadow, Offset.Zero, size, 20.dp.toPx()) }
+            .background(look.color, CircleShape)
             .testTag("jump-menu-button")
             .semantics { contentDescription = label }
             .tap(onClick = onTap),

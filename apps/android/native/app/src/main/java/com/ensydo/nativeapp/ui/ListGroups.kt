@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.ui
 
+import kotlin.math.abs
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
@@ -113,8 +114,8 @@ class GroupLook(
     /** No list colour: every group is a plain item, on a [GreyPage]. */
     val neutral: Boolean = false,
 ) {
-    fun tint(tone: Color, c: EnsydoColors): GroupTint {
-        if (neutral) return c.greyPage.let { g -> GroupTint(g.item, Ok.mix(g.foreground, g.item, 0.10f), g.background, null, g.border, g) }
+    fun tint(tone: Color, c: EnsydoColors, items: ItemTone = ItemTone.Usual): GroupTint {
+        if (neutral) return c.greyPage.let { g -> items.on(g, tone).let { item -> GroupTint(item, Ok.mix(g.foreground, item, 0.10f).readOn(g.foreground, g.item), g.background, null, g.border, g) } }
         fun over(by: Pair<Float, Float>) = Ok.mix(tone, c.background, if (c.dark) by.second else by.first)
         return GroupTint(over(fill), over(STRONG), over(cap), if (headed) Ok.mix(tone, c.foreground, HEAD_INK).readOn(over(cap), c.foreground) else null, over(LINE), c)
     }
@@ -152,6 +153,24 @@ class GroupLook(
     }
 }
 
+/** The items of a neutral look (DevSwitches.ItemDay …): [by] % darker in the light, lighter in the dark, with [tint] % of the list's colour. */
+@Immutable
+data class ItemTone(val by: Int, val tint: Int) {
+    /** On [g], a grey page, for a list in [tone] (the app's accent: it has none); never so far that text wouldn't read. */
+    internal fun on(g: EnsydoColors, tone: Color): Color {
+        if (this == Usual) return g.item
+        val step = Ok.mix(if (g.dark && by > 0) g.foreground else Color.Black, g.item, abs(by) / 100f)
+        return (if (tint > 0 && tone != g.primary) Ok.mix(tone, step, tint / 100f) else step).readOn(g.foreground, g.item)
+    }
+
+    companion object {
+        val Usual = ItemTone(0, 0)
+
+        @Composable
+        fun picked(dark: Boolean) = if (dark) ItemTone(devValue(DevSwitches.ItemNight), devValue(DevSwitches.ItemNightTint)) else ItemTone(devValue(DevSwitches.ItemDay), devValue(DevSwitches.ItemDayTint))
+    }
+}
+
 /** A group's colours: its rows', a selected or lifted row's, its heading's ([ink] on it) and its hairlines'. */
 @Immutable
 class GroupTint(val fill: Color, val strong: Color, val cap: Color, val ink: Color?, val line: Color, page: EnsydoColors) {
@@ -180,10 +199,11 @@ class PageGroups(val look: GroupLook, private val tints: Map<String, GroupTint>)
 fun rememberPageGroups(tones: Map<String, Color?>, base: Color = LocalColors.current.primary): PageGroups? {
     val look = GroupLook.picked() ?: return null
     val c = LocalColors.current
-    return remember(look, tones, base, c) {
+    val items = ItemTone.picked(c.dark)
+    return remember(look, tones, base, c, items) {
         // Most groups share a few colours: each is mixed once.
         val mixed = HashMap<Color, GroupTint>()
-        PageGroups(look, tones.mapValues { (_, tone) -> mixed.getOrPut(tone ?: base) { look.tint(tone ?: base, c) } })
+        PageGroups(look, tones.mapValues { (_, tone) -> mixed.getOrPut(tone ?: base) { look.tint(tone ?: base, c, items) } })
     }
 }
 

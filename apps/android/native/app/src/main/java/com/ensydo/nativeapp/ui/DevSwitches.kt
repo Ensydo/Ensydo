@@ -21,7 +21,7 @@ import kotlinx.coroutines.launch
  * stored under and its row's tag (`dev-<name>`), [task] the task it belongs to. English only.
  * With [options] (short names: "A", "B") it's a choice between looks, Off first: [devPick] says which.
  * With [range] it's a number on a slider ([DevState.value]), off: the usual one ([usual], in [unit]).
- * [within]: it's listed only while that switch has one of these options.
+ * [listed]: when Settings lists it, if not always.
  */
 @Immutable
 data class DevSwitch(
@@ -33,7 +33,7 @@ data class DevSwitch(
     val range: IntRange? = null,
     val usual: Int = 0,
     val unit: String = "",
-    val within: Pair<DevSwitch, List<String>>? = null,
+    val listed: ((DevState) -> Boolean)? = null,
 )
 
 /**
@@ -89,8 +89,8 @@ object DevSwitches {
     )
 
     /** How dark the header of D to F is, in % towards black, in either theme, and how much of the list's colour is in it ([sunkSurface]). */
-    val HeaderDarkDay = DevSwitch("list-header-dark-light", "List header: how dark, light theme", "How much darker than the page D, E and F are.", "o3HRW6TE", range = 0..40, usual = 7, unit = " %", within = ListHeader to SUNK)
-    val HeaderDarkNight = DevSwitch("list-header-dark-dark", "List header: how dark, dark theme", "The same in the dark theme.", "o3HRW6TE", range = 0..90, usual = 30, unit = " %", within = ListHeader to SUNK)
+    val HeaderDarkDay = DevSwitch("list-header-dark-light", "List header: how dark, light theme", "How much darker than the page D, E and F are.", "o3HRW6TE", range = 0..40, usual = 7, unit = " %", listed = { sunk(it.pick(ListHeader)) })
+    val HeaderDarkNight = DevSwitch("list-header-dark-dark", "List header: how dark, dark theme", "The same in the dark theme.", "o3HRW6TE", range = 0..90, usual = 30, unit = " %", listed = { sunk(it.pick(ListHeader)) })
     val HeaderTint = DevSwitch(
         "list-header-tint",
         "List header: the list's colour",
@@ -98,7 +98,17 @@ object DevSwitches {
         "o3HRW6TE",
         range = 0..60,
         unit = " %",
-        within = ListHeader to SUNK,
+        listed = { sunk(it.pick(ListHeader)) },
+    )
+
+    /** What shows of the list behind the header that stays ([ThroughLook]). */
+    val HeaderThrough = DevSwitch(
+        "list-header-through",
+        "List header F: the list behind it",
+        "A: see-through. B: glass, see-through and blurred. C: the header has no lower edge, rows fade out under its title. D: C with glass. How clear and how blurred: the glass sliders below.",
+        "6XKp4yOX",
+        options = listOf("A", "B", "C", "D"),
+        listed = { it.pick(ListHeader) == SUNK_STAYS },
     )
 
     /** Lists as groups of rounded rows (ui/ListGroups.kt). */
@@ -110,6 +120,50 @@ object DevSwitches {
         "P8CiNqqg",
         options = listOf("A", "B", "C", "D"),
     )
+
+    /** The items of groups D, in either theme: darker or lighter than usual, and how much of the list's colour is in them ([ItemTone]). */
+    val ItemDay = DevSwitch("group-item-light", "List groups D: how dark the items are, light theme", "White usually.", "6XKp4yOX", range = 0..30, unit = " %", listed = { it.pick(ListGroups) == "D" })
+    val ItemDayTint = DevSwitch("group-item-light-tint", "List groups D: the list's colour in the items, light theme", "A list without a colour stays grey. Text always stays readable.", "6XKp4yOX", range = 0..40, unit = " %", listed = { it.pick(ListGroups) == "D" })
+    val ItemNight = DevSwitch("group-item-dark", "List groups D: how light the items are, dark theme", "Below 0 they're darker than usual.", "6XKp4yOX", range = -40..25, unit = " %", listed = { it.pick(ListGroups) == "D" })
+    val ItemNightTint = DevSwitch("group-item-dark-tint", "List groups D: the list's colour in the items, dark theme", "The same in the dark theme.", "6XKp4yOX", range = 0..40, unit = " %", listed = { it.pick(ListGroups) == "D" })
+
+    /** How the header's island and the bottom bar are set apart from the rows ([IslandLook]). */
+    val Islands = DevSwitch(
+        "islands",
+        "Islands: how they stand out",
+        "The header's island and the bottom bar. A: another tone, no shadow. B: a soft, wide shadow. C: a strong shadow. D: tone and soft shadow. " +
+            "E: no shadow, the page's colour rises behind them and the rows fade into it. F: E with the soft shadow.",
+        "6XKp4yOX",
+        options = listOf("A", "B", "C", "D", "E", "F"),
+    )
+
+    /** They don't step back to 40 % while a finger scrolls ([steppedBack]). */
+    val IslandsSolid = DevSwitch("islands-solid", "Islands stay as they are while scrolling", "Otherwise they turn see-through while your finger moves the list.", "6XKp4yOX")
+
+    val GlassIslands = DevSwitch("glass-islands", "Glass islands", "The header's island and the bottom bar let the list through, blurred (Android 12 and later).", "6XKp4yOX")
+    val GlassSheets = DevSwitch("glass-sheets", "Glass sheets", "The same for bottom sheets. They show the page as it was when they opened.", "6XKp4yOX")
+    val GlassClear = DevSwitch(
+        "glass-clear",
+        "Glass: how clear",
+        "Text stays readable over other text: quiet text gets stronger, and past a point it gets no clearer. Over a large picture it may not.",
+        "6XKp4yOX",
+        range = 0..80,
+        usual = 50,
+        unit = " %",
+        listed = ::glassy,
+    )
+    val GlassBlur = DevSwitch(
+        "glass-blur",
+        "Glass: how blurred",
+        "At 0 it's only see-through. Android 11 and older can't blur: there it's nearly solid instead.",
+        "6XKp4yOX",
+        range = 0..40,
+        usual = 20,
+        unit = " dp",
+        listed = ::glassy,
+    )
+
+    private fun glassy(d: DevState) = d.isOn(GlassIslands) || d.isOn(GlassSheets) || HeaderThrough.let { d.lists(it) && d.pick(it) in listOf("A", "B", "D") }
 
     /** Layers and pages follow the back gesture (ui/BackPeek.kt); the web has none. */
     val PredictiveBack = DevSwitch(
@@ -132,7 +186,14 @@ object DevSwitches {
         "a1jkqT0O",
     )
 
-    val all: List<DevSwitch> = listOf(BarTrial, BarLabels, BarHeight, Sheets, ListHeader, HeaderDarkDay, HeaderDarkNight, HeaderTint, ListGroups, PredictiveBack, BackgroundSync)
+    /** How lists, islands and glass look: a group of its own in Settings, with [LookPreset]s and one reset. */
+    val looks: List<DevSwitch> = listOf(
+        ListHeader, HeaderThrough, HeaderDarkDay, HeaderDarkNight, HeaderTint,
+        ListGroups, ItemDay, ItemDayTint, ItemNight, ItemNightTint,
+        Islands, IslandsSolid, GlassIslands, GlassSheets, GlassClear, GlassBlur,
+    )
+
+    val all: List<DevSwitch> = listOf(BarTrial, BarLabels, BarHeight, Sheets, PredictiveBack, BackgroundSync) + looks
 }
 
 /**
@@ -162,13 +223,55 @@ data class DevState(val shown: Boolean = false, val on: Set<String> = emptySet()
         return on.firstOrNull { it.startsWith("${switch.name}=") }?.substringAfter('=')?.toIntOrNull()?.coerceIn(range)
     }
 
-    /** Whether Settings lists [switch] now ([DevSwitch.within]). */
-    fun lists(switch: DevSwitch) = switch.within?.let { (of, options) -> pick(of) in options } ?: true
+    /** Whether Settings lists [switch] now ([DevSwitch.listed]). */
+    fun lists(switch: DevSwitch) = switch.listed?.invoke(this) ?: true
+
+    /** What's set of [switches]. */
+    fun of(switches: List<DevSwitch>): Set<String> = switches.map { it.name }.toSet().let { names -> on.filter { it.substringBefore('=') in names }.toSet() }
+
+    /** Of [switches] exactly [set]; the others stay as they are. */
+    fun with(switches: List<DevSwitch>, set: Set<String>) = copy(on = on - of(switches) + set)
 
     /** [value] set for [switch], null: off. */
     fun withValue(switch: DevSwitch, value: Int?) = with(switch, value?.toString())
 
     private fun without(switch: DevSwitch) = on.filterNot { it == switch.name || it.startsWith("${switch.name}=") }.toSet()
+}
+
+/** Looks that go well together, set at once: exactly these of [DevSwitches.looks]. */
+@Immutable
+class LookPreset(val key: String, val name: String, val desc: String, val on: Set<String>) {
+    companion object {
+        private val still = setOf("islands-solid", "list-groups=D")
+
+        val all = listOf(
+            LookPreset(
+                "one", "One surface",
+                "Header F and groups D on one background: only the title stays, rows fade out under it. Islands in a tone of their own.",
+                still + setOf("list-header=F", "list-header-dark-light=0", "list-header-dark-dark=0", "list-header-through=C", "islands=D"),
+            ),
+            LookPreset(
+                "glass", "Glass",
+                "One surface with glass: header F, islands and sheets blur what's behind them.",
+                still + setOf("list-header=F", "list-header-dark-light=0", "list-header-dark-dark=0", "list-header-through=B", "islands=B", "glass-islands", "glass-sheets"),
+            ),
+            LookPreset(
+                "mist", "Soft glass",
+                "Header F blurs and fades out, without an edge. Solid islands with a soft shadow.",
+                still + setOf("list-header=F", "list-header-dark-light=0", "list-header-dark-dark=0", "list-header-through=D", "islands=B"),
+            ),
+            LookPreset(
+                "island", "Calm island",
+                "Header D turns into the island. Rows fade out before they reach it and the bar.",
+                still + setOf("list-header=D", "islands=F"),
+            ),
+            LookPreset(
+                "tint", "A touch of colour",
+                "Header F and the items with a little of the list's colour.",
+                still + setOf("list-header=F", "list-header-tint=8", "group-item-light-tint=5", "group-item-dark-tint=8", "islands=D"),
+            ),
+        )
+    }
 }
 
 /** The switches as the screens see them; all off in previews and tests that don't provide any. */

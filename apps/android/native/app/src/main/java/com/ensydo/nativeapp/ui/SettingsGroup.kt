@@ -15,9 +15,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
@@ -69,11 +73,19 @@ internal fun Group(
     }
 }
 
+/** Where the page on top says what colour it is, when that isn't the app's: what rises behind the bottom bar has it (IslandLook.kt). */
+internal val LocalPageGround = staticCompositionLocalOf<MutableState<Color?>?> { null }
+
 /** A page of items on surfaces of their own (Settings' [Group]s, neutral list groups): grey in the light, so their white shows. */
 @Composable
 internal fun GreyPage(on: Boolean = true, content: @Composable BoxScope.() -> Unit) {
     val c = LocalColors.current
     val under = if (on) c.greyPage else c
+    val told = LocalPageGround.current
+    if (on && told != null) DisposableEffect(told, under) {
+        told.value = under.background
+        onDispose { if (told.value == under.background) told.value = null }
+    }
     CompositionLocalProvider(LocalColors provides under) {
         Box(if (on) Modifier.fillMaxSize().background(under.background) else Modifier.fillMaxSize(), content = content)
     }

@@ -160,10 +160,12 @@ const val NOT_YET = "Not in the native app yet"
 fun EnsydoApp(vm: AppViewModel) {
     val state by vm.states.collectAsState()
     val c = LocalColors.current
+    val behind = rememberGlassSource(devOn(DevSwitches.GlassSheets) && blurs())
     Box(
         Modifier
             .fillMaxSize()
             .background(c.background)
+            .glassSource(behind)
             .semantics { testTagsAsResourceId = true }
             .tipTouches()
             .then(if (state.phase == Phase.Ready) Modifier.testTag("signed-in") else Modifier),
@@ -180,6 +182,7 @@ fun EnsydoApp(vm: AppViewModel) {
             LocalUploads provides vm.files.uploads,
             LocalShareRequests provides shareRequests,
             LocalBarShape provides barShape(),
+            LocalAppBehind provides behind,
             com.ensydo.nativeapp.screens.share.LocalServerAddress provides state.session?.server,
         ) { Screens(vm, state) }
         val shares by vm.shareTarget.waiting.collectAsState()
@@ -529,25 +532,29 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             }
         }
 
-        PageStack(stack, ui, onBack = { vm.nav.back() }) { r, pageUi, below ->
-            CompositionLocalProvider(
-                LocalRowSelection provides rowSelection, LocalListDrop provides ui.listDrop, LocalRowWrites provides rowWrites, LocalPageSearch provides pageSearch, LocalPullSearch provides pullSearch, LocalPlusHost provides pageUi,
-                LocalNoteLinks provides noteLinks,
-                LocalFirstSync provides FirstSyncView.of(r, state), LocalFirstSyncRetry provides vm::sync,
-                LocalSyncNotice provides state.syncLimit?.takeUnless { state.syncNoticeClosed }?.let { SyncNoticeView(it, vm::closeSyncNotice) },
-                LocalUsageOffer provides if (state.usageOffer) UsageOfferView(vm::answerUsage) else null,
-            ) {
-                Destination(
-                    route = r,
-                    vm = vm,
-                    synced = synced,
-                    barPlaces = barPlaces,
-                    state = state,
-                    ui = pageUi,
-                    onOpenTask = { openTask(it) },
-                    onSignIn = { ui.sheet = SheetKind.SignIn },
-                    below = below,
-                )
+        // What the bar and Browse's sheet show when they're glass.
+        val pages = rememberGlassSource((devOn(DevSwitches.GlassIslands) || devOn(DevSwitches.GlassSheets)) && blurs())
+        Box(Modifier.fillMaxSize().glassSource(pages)) {
+            PageStack(stack, ui, onBack = { vm.nav.back() }) { r, pageUi, below ->
+                CompositionLocalProvider(
+                    LocalRowSelection provides rowSelection, LocalListDrop provides ui.listDrop, LocalRowWrites provides rowWrites, LocalPageSearch provides pageSearch, LocalPullSearch provides pullSearch, LocalPlusHost provides pageUi,
+                    LocalNoteLinks provides noteLinks,
+                    LocalFirstSync provides FirstSyncView.of(r, state), LocalFirstSyncRetry provides vm::sync,
+                    LocalSyncNotice provides state.syncLimit?.takeUnless { state.syncNoticeClosed }?.let { SyncNoticeView(it, vm::closeSyncNotice) },
+                    LocalUsageOffer provides if (state.usageOffer) UsageOfferView(vm::answerUsage) else null,
+                ) {
+                    Destination(
+                        route = r,
+                        vm = vm,
+                        synced = synced,
+                        barPlaces = barPlaces,
+                        state = state,
+                        ui = pageUi,
+                        onOpenTask = { openTask(it) },
+                        onSignIn = { ui.sheet = SheetKind.SignIn },
+                        below = below,
+                    )
+                }
             }
         }
         // Back lets the selection go first (as it closes a sheet).
@@ -625,7 +632,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         } else if (ready && !route.fullScreen) {
             val barTarget = when {
                 ui.searchLifted || ui.card != null || ui.sheet != null -> 0f
-                ui.listDragging -> STEPPED_BACK
+                ui.listDragging && !devOn(DevSwitches.IslandsSolid) -> STEPPED_BACK
                 else -> 1f
             }
             val barAlpha by animateFloatAsState(
@@ -652,6 +659,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 BarLayer(
                     ui = ui,
                     cards = cards,
+                    behind = pages,
                     current = current,
                     here = here,
                     barAlpha = barAlpha,
