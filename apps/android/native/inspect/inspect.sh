@@ -484,6 +484,7 @@ open_app
 sign_in "" "Seeded"
 echo "signed in after $SECONDS s; ${width}x$height at $dpi dpi, $theme, font $font, $language"
 
+if [ "$script" = kill ]; then python3 "$INSPECT/kill.py" "${cli[@]}" 2>&1 | tee "$OUT/kill.txt"; exit; fi
 mapfile -t lines < "$steps"
 ended=
 for n in "${!lines[@]}" end; do
