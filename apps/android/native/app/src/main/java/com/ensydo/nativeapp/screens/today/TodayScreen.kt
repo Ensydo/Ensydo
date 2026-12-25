@@ -11,7 +11,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberUpdatedState
@@ -22,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.Alignment
 import com.ensydo.nativeapp.screens.list.HeadingIconButton
 import com.ensydo.nativeapp.screens.list.HeadingRow
 import com.ensydo.nativeapp.screens.list.headingIcon
@@ -63,9 +61,7 @@ import com.ensydo.nativeapp.screens.routines.rememberRoutineFaces
 import com.ensydo.nativeapp.screens.routines.Taps
 import com.ensydo.nativeapp.screens.routines.routineBlock
 import com.ensydo.nativeapp.screens.routines.sampleTodayRoutines
-import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.tap
-import com.ensydo.nativeapp.ui.lucide.ChevronRight
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -97,8 +93,6 @@ import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.PageLoading
-import com.ensydo.nativeapp.ui.Txt
-import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.SwipeRow
 import com.ensydo.nativeapp.ui.TaskRow as TaskRowView
@@ -338,12 +332,14 @@ fun TodayContent(
         }.collect { range -> if (range != null) onWindow(range.first, range.last + 1) }
     }
     val rowDrag = todayDrag(listState, ready, onDrop, { dragging }, { dragging = it })
+    val look = headerLook()
     GroupedPage(groups) { Page(
         head,
         ui,
         listState,
         Modifier.testTag(Route.Today.tag).onGloballyPositioned { rowDrag?.listTop = it.positionInRoot().y },
-        flat = headerLook(),
+        flat = look,
+        filters = model?.takeIf { look != null && it.chips.any }?.let { m -> { FilterBar(m.chips, chips) } },
         onView = onView,
         underHead = pageFilter.underHead(),
         section = model?.let { m -> currentKey?.let { todayIsland(m, it) } },
@@ -366,8 +362,9 @@ fun TodayContent(
                 // @feature:onboarding.get-started
                 item(key = "start", contentType = "start") { GetStartedSlot(ui.start) }
                 // The filter chips (the web's filter bar above the Schedule), while it has anything to say.
+                // (In the header where it has a look of its own; an empty item then, so the rows' indices stay put.)
                 if (model.chips.any) {
-                    item(key = "filter-bar", contentType = "filter-bar") { FilterBar(model.chips, chips) }
+                    item(key = "filter-bar", contentType = "filter-bar") { if (look == null) FilterBar(model.chips, chips) }
                 }
                 schedule(model.events, now, onOpenEvent, groups, scheduleFolded, scheduleOpened, onFoldSchedule)
                 today(model, ui, onOpenTask, onCheck, routineTaps, faces, routinesFolded, routinesOpened, onFoldRoutines, groups, circles, rowDrag?.let { it::forGroup }, reschedule)

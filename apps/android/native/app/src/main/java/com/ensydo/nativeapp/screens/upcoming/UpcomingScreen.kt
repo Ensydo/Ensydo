@@ -485,13 +485,15 @@ fun UpcomingContent(
     }
     DragScroll(listState, insetPx, { listTop }, { finger.takeIf { dragging != null && !away } }, ::aim)
 
+    val look = headerLook()
     CompositionLocalProvider(LocalRowDrag provides rowDrag) { GroupedPage(groups) {
         Page(
             head,
             ui,
             listState,
             Modifier.testTag(Route.Upcoming.tag).onGloballyPositioned { if (!pinned) listTop = it.positionInRoot().y },
-            flat = headerLook(),
+            flat = look,
+            filters = model?.takeIf { look != null && it.chips.any }?.let { m -> { FilterBar(m.chips, chips) } },
             onView = onView.takeIf { !tight },
             pin = switcher?.let { switch ->
                 PagePin {
@@ -513,8 +515,9 @@ fun UpcomingContent(
         ) {
             if (model != null) {
                 // The Completed chip (the web's filter bar above the Schedule), while it has anything to say.
+                // (In the header where it has a look of its own; an empty item then, so the rows' indices stay put.)
                 if (model.chips.any) {
-                    item(key = "filter-bar", contentType = "filter-bar") { FilterBar(model.chips, chips) }
+                    item(key = "filter-bar", contentType = "filter-bar") { if (look == null) FilterBar(model.chips, chips) }
                 }
                 schedule(model.events, now, onOpenEvent, groups, scheduleFolded, scheduleOpened, onFoldSchedule)
                 upcoming(model, ui, onOpenTask, onCheck, groups, gap, emptyDay?.let { UpcomingModel.dayKey(it) })

@@ -20,10 +20,21 @@ import kotlinx.coroutines.launch
  * dev-flags.svelte.ts): a switch in Settings › Developer, on this device only. [name] is what it's
  * stored under and its row's tag (`dev-<name>`), [task] the task it belongs to. English only.
  * With [options] (short names: "A", "B") it's a choice between looks, Off first: [devPick] says which.
- * With [range] it's a number on a slider ([DevState.value]), off: the usual one.
+ * With [range] it's a number on a slider ([DevState.value]), off: the usual one ([usual], in [unit]).
+ * [within]: it's listed only while that switch has one of these options.
  */
 @Immutable
-data class DevSwitch(val name: String, val label: String, val desc: String, val task: String, val options: List<String> = emptyList(), val range: IntRange? = null)
+data class DevSwitch(
+    val name: String,
+    val label: String,
+    val desc: String,
+    val task: String,
+    val options: List<String> = emptyList(),
+    val range: IntRange? = null,
+    val usual: Int = 0,
+    val unit: String = "",
+    val within: Pair<DevSwitch, List<String>>? = null,
+)
 
 /**
  * Every switch, in the order Settings › Developer lists them. A new one is a `val` here and a line
@@ -54,6 +65,7 @@ object DevSwitches {
         "The + keeps its size and moves along. With labels, large text keeps it from going as low.",
         "hSfZJSYr",
         range = Bar.LOWEST.value.toInt()..Bar.TALLEST.value.toInt(),
+        unit = " dp",
     )
 
     /** How bottom sheets look and move between their pages ([SheetLook], in its order). */
@@ -69,11 +81,24 @@ object DevSwitches {
     val ListHeader = DevSwitch(
         "list-header",
         "List header",
-        "D, E and F are A and C combined: darker than the page, only the icon in the list's colour. " +
-            "Scrolling, D turns into the island, E scrolls away, F stays and the list goes under it. " +
+        "The filters are in the header too. D, E and F are A and C combined: darker than the page (set how much below), only the icon in the list's colour. " +
+            "Scrolling, D turns into the island as far as you scroll, E scrolls away, F stays and the list goes under it. " +
             "Before them, scrolling away: A: a tint to the screen's edges, the title on its own line. B: one solid card in the list's colour. C: a centred card, icon over title.",
         "P8CiNqqg",
         options = listOf("A", "B", "C", "D", "E", "F"),
+    )
+
+    /** How dark the header of D to F is, in % towards black, in either theme, and how much of the list's colour is in it ([sunkSurface]). */
+    val HeaderDarkDay = DevSwitch("list-header-dark-light", "List header: how dark, light theme", "How much darker than the page D, E and F are.", "o3HRW6TE", range = 0..40, usual = 7, unit = " %", within = ListHeader to SUNK)
+    val HeaderDarkNight = DevSwitch("list-header-dark-dark", "List header: how dark, dark theme", "The same in the dark theme.", "o3HRW6TE", range = 0..90, usual = 30, unit = " %", within = ListHeader to SUNK)
+    val HeaderTint = DevSwitch(
+        "list-header-tint",
+        "List header: the list's colour",
+        "How much of it is in the background. Text and the clock always stay readable, so the strongest settings may look alike.",
+        "o3HRW6TE",
+        range = 0..60,
+        unit = " %",
+        within = ListHeader to SUNK,
     )
 
     /** Lists as groups of rounded rows (ui/ListGroups.kt). */
@@ -107,7 +132,7 @@ object DevSwitches {
         "a1jkqT0O",
     )
 
-    val all: List<DevSwitch> = listOf(BarTrial, BarLabels, BarHeight, Sheets, ListHeader, ListGroups, PredictiveBack, BackgroundSync)
+    val all: List<DevSwitch> = listOf(BarTrial, BarLabels, BarHeight, Sheets, ListHeader, HeaderDarkDay, HeaderDarkNight, HeaderTint, ListGroups, PredictiveBack, BackgroundSync)
 }
 
 /**
@@ -137,6 +162,9 @@ data class DevState(val shown: Boolean = false, val on: Set<String> = emptySet()
         return on.firstOrNull { it.startsWith("${switch.name}=") }?.substringAfter('=')?.toIntOrNull()?.coerceIn(range)
     }
 
+    /** Whether Settings lists [switch] now ([DevSwitch.within]). */
+    fun lists(switch: DevSwitch) = switch.within?.let { (of, options) -> pick(of) in options } ?: true
+
     /** [value] set for [switch], null: off. */
     fun withValue(switch: DevSwitch, value: Int?) = with(switch, value?.toString())
 
@@ -153,6 +181,10 @@ fun devOn(switch: DevSwitch): Boolean = LocalDev.current.isOn(switch)
 /** The option picked for [switch] on this device (one of its [DevSwitch.options]); null: off, today's look. */
 @Composable
 fun devPick(switch: DevSwitch): String? = LocalDev.current.pick(switch)
+
+/** The number set for [switch] on this device, else its usual one. */
+@Composable
+fun devValue(switch: DevSwitch): Int = LocalDev.current.let { it.value(switch) ?: switch.usual }
 
 /**
  * This device's [DevState], kept in the SharedPreferences "developer". Read and written off the

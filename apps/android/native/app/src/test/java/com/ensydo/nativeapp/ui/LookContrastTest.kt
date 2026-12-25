@@ -68,8 +68,16 @@ class LookContrastTest {
             val t = headerTones(look, PageHead("Work", emptyList(), tone), c)
             see("$look $theme title", name, t.ink, t.surface, 3f)
             see("$look $theme line", name, t.quiet, t.surface, 4.5f)
-            see("$look $theme mark", name, t.mark, t.tile, 3f)
             see("$look $theme button", name, t.ink, t.button, 3f)
+        }
+    }
+    /** The owner's header at every setting of its background: its title and the clock, which has its colour, read. */
+    @Test
+    fun `the darker header reads however it's set`() = each { theme, c, name, tone ->
+        for (darker in listOf(0, 7, 30, 40, 90)) for (tint in listOf(0, 20, 60)) {
+            val surface = sunkSurface(tone, c, darker, tint)
+            see("$darker $tint $theme title", name, c.foreground, surface, 4.5f)
+            see("$darker $tint $theme line", name, c.mutedForeground.readOn(surface, c.foreground), surface, 4.5f)
         }
     }
 }

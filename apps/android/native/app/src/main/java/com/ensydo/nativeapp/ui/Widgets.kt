@@ -355,11 +355,11 @@ fun ListPie(percent: Int, tint: Color, size: Dp = 14.dp) {
  * that fill; with no colour the square is the foreground at 80 % and the icon the page's colour.
  */
 @Composable
-fun AreaMark(color: String?, glyph: ListGlyph?, size: Dp = 20.dp) {
+fun AreaMark(color: String?, glyph: ListGlyph?, size: Dp = 20.dp, corner: Dp = Radii.radiusSm) {
     val c = LocalColors.current
     val tone = c.tone(color)
     Box(
-        Modifier.size(size).background(tone?.fill ?: c.foreground.copy(alpha = 0.8f), RoundedCornerShape(Radii.radiusSm))
+        Modifier.size(size).background(tone?.fill ?: c.foreground.copy(alpha = 0.8f), RoundedCornerShape(corner))
             .testTag("area-icon"),
         contentAlignment = Alignment.Center,
     ) {

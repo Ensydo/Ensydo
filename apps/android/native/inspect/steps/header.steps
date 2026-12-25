@@ -1,0 +1,110 @@
+# The darker list header that turns into the island (o3HRW6TE, dev-list-header D): a finger stopped at
+# several places on the way, both ways, a fling, light and dark; then what a slow scroll costs.
+tap nav-browse
+wait 900
+tap account-open
+wait 900
+tap open-settings
+wait 1200
+swipe 50%,80% 50%,20%
+wait 700
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-about
+wait 1200
+tap about-version 5
+wait 900
+back
+wait 900
+swipe 50%,80% 50%,20%
+wait 700
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-developer
+wait 1200
+tap dev-list-header-D
+wait 900
+shot developer
+tap nav-browse
+wait 900
+swipe 50%,70% 50%,15%
+wait 800
+tap "~Website relaunch"
+# (The pull-to-search hint goes first.)
+wait 4000
+shot light-top
+finger down 50%,75%
+finger move +0%,-3% 600
+wait 400
+shot light-1
+finger move +0%,-1.5% 600
+wait 400
+shot light-2
+finger move +0%,-1.5% 600
+wait 400
+shot light-3
+finger move +0%,-1.5% 600
+wait 400
+shot light-4
+finger move +0%,-4% 600
+wait 400
+shot light-island
+finger move +0%,+5.5% 900
+wait 400
+shot light-back
+finger up
+wait 900
+swipe 50%,40% 50%,75%
+wait 1500
+theme dark
+wait 2500
+shot dark-top
+finger down 50%,75%
+finger move +0%,-5% 800
+wait 400
+shot dark-halfway
+finger move +0%,-6% 800
+wait 400
+shot dark-island
+finger up
+wait 900
+swipe 50%,40% 50%,75%
+wait 1500
+theme light
+wait 2500
+record start morph
+finger down 50%,75%
+finger move +0%,-12% 2500
+finger move +0%,+12% 2500
+finger up
+wait 700
+swipe 50%,75% 50%,25% 120
+wait 1200
+swipe 50%,25% 50%,85% 120
+wait 1500
+record stop
+wait 1000
+app compile
+wait 8000
+tap nav-browse
+wait 900
+swipe 50%,70% 50%,15%
+wait 800
+tap "~Website relaunch"
+wait 4000
+finger down 50%,75%
+finger move +0%,-2% 300
+frames start morph
+finger move +0%,-10% 2500
+finger move +0%,+10% 2500
+finger move +0%,-10% 2500
+finger move +0%,+10% 2500
+frames stop
+finger up
+wait 900
+frames start fling
+swipe 50%,75% 50%,25% 120
+wait 900
+swipe 50%,25% 50%,85% 120
+wait 900
+frames stop
