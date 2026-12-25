@@ -1,0 +1,44 @@
+# One style of Back's gesture on the open task ("Task card, search and menus"), by its letter, as in try-back-page.
+tap nav-browse
+wait 800
+tap account-open
+wait 900
+tap open-settings
+wait 1200
+swipe 50%,80% 50%,20%
+wait 700
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-developer
+wait 1200
+reach dev-back-card-{}
+tap dev-back-card-{}
+wait 600
+tap nav-slot-0
+wait 1200
+tap "row:Team lunch"
+wait 1200
+frames start card-{}
+back-start left 65
+wait 200
+back-end cancel
+wait 700
+frames stop
+wait 300
+record start card-{}
+back-start left 30
+wait 300
+back-end cancel
+wait 700
+back-start left 65
+wait 400
+shot card-{}-most
+back-end cancel
+wait 700
+back-start right 35
+wait 200
+back-end release
+# (The recorder drops its last second or so.)
+wait 2500
+record stop
+shot card-{}-after

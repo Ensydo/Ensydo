@@ -98,7 +98,7 @@ def words_of(line):
 def expand(lines):
     """The steps with `include <script> <word>` replaced by that file's, their {} standing for the word."""
     for line in lines:
-        found = re.fullmatch(r"include ([a-z0-9-]+) ([a-z0-9]+)", line)
+        found = re.fullmatch(r"include ([a-z0-9-]+) ([A-Za-z0-9]+)", line)
         if not found:
             yield line
             continue
