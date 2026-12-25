@@ -22,7 +22,8 @@ import kotlinx.coroutines.launch
  * With [options] (short names: "A", "B") it's a choice between looks, Off first: [devPick] says which.
  * With [range] it's a number on a slider ([DevState.value]), off: the usual one ([usual], in [unit]).
  * [listed]: when Settings lists it, if not always. [group]: the heading it's listed under, after
- * the ones without.
+ * the ones without. [defaultOn]: an on/off switch that's on until it's turned off here (kept as
+ * `<name>=off`): a feature that's on for everyone, with a way to turn it off for now.
  */
 @Immutable
 data class DevSwitch(
@@ -36,6 +37,7 @@ data class DevSwitch(
     val unit: String = "",
     val listed: ((DevState) -> Boolean)? = null,
     val group: String? = null,
+    val defaultOn: Boolean = false,
 )
 
 /**
@@ -279,13 +281,15 @@ object DevSwitches {
      * Sync in the background and instant updates (reminders.push-choice): a periodic job syncs
      * while the app is closed, tells the server the reminders' schedule and sets the alarms again
      * (reminders/BackgroundSync.kt); a UnifiedPush wake starts it at once, chosen in On this
-     * phone (push/Wake.kt). Off until FCM is built too.
+     * phone (push/Wake.kt). On for everyone (sN06fpU9); turning it off here is for now, until
+     * FCM is built too.
      */
     val BackgroundSync = DevSwitch(
         "background-sync",
         "Sync in the background",
-        "Every 15 minutes, with a network, a job syncs while the app is closed, sends the reminders' schedule and sets the alarms again; a UnifiedPush wake starts it at once (Settings › Notifications › On this phone). Not yet: Google Play (FCM).",
-        "a1jkqT0O",
+        "On for everyone. Every 15 minutes, with a network, a job syncs while the app is closed, sends the reminders' schedule and sets the alarms again; a UnifiedPush wake starts it at once (Settings › Notifications › On this phone). Off: none of it, on this phone. Not yet: Google Play (FCM).",
+        "sN06fpU9",
+        defaultOn = true,
     )
 
     /** How lists, islands and glass look: a group of its own in Settings, with [LookPreset]s and one reset. */
@@ -311,6 +315,7 @@ object DevSwitches {
 data class DevState(val shown: Boolean = false, val on: Set<String> = emptySet()) {
     fun isOn(switch: DevSwitch) = when {
         switch.range != null -> value(switch) != null
+        switch.defaultOn -> "${switch.name}=$OFF" !in on
         switch.options.isEmpty() -> switch.name in on
         else -> pick(switch) != null
     }
@@ -319,7 +324,13 @@ data class DevState(val shown: Boolean = false, val on: Set<String> = emptySet()
     fun pick(switch: DevSwitch): String? = switch.options.firstOrNull { "${switch.name}=$it" in on }
 
     /** [switch] on or off; one with options: its first. */
-    fun with(switch: DevSwitch, isOn: Boolean) = copy(on = without(switch) + if (isOn) setOf(switch.options.firstOrNull()?.let { "${switch.name}=$it" } ?: switch.name) else emptySet())
+    fun with(switch: DevSwitch, isOn: Boolean) = copy(
+        on = without(switch) + when {
+            switch.defaultOn -> if (isOn) emptySet() else setOf("${switch.name}=$OFF")
+            isOn -> setOf(switch.options.firstOrNull()?.let { "${switch.name}=$it" } ?: switch.name)
+            else -> emptySet()
+        },
+    )
 
     /** [option] picked for [switch], null: off. */
     fun with(switch: DevSwitch, option: String?) = copy(on = without(switch) + setOfNotNull(option?.let { "${switch.name}=$it" }))
@@ -343,6 +354,11 @@ data class DevState(val shown: Boolean = false, val on: Set<String> = emptySet()
     fun withValue(switch: DevSwitch, value: Int?) = with(switch, value?.toString())
 
     private fun without(switch: DevSwitch) = on.filterNot { it == switch.name || it.startsWith("${switch.name}=") }.toSet()
+
+    private companion object {
+        /** A [DevSwitch.defaultOn] switch turned off. */
+        const val OFF = "off"
+    }
 }
 
 /** Looks that go well together, set at once: exactly these of [DevSwitches.looks]. */

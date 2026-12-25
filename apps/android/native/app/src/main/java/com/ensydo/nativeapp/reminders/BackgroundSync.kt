@@ -48,8 +48,8 @@ import org.json.JSONObject
  * raises [ReminderActions.appWaiting] and the run ends at once, so the app never waits for a pull.
  * Nothing for a local profile (no server) or a signed-out app. Each run ends by keeping the
  * server's wake subscription up to date ([Wake.sync]); a wake starts a run at once ([runSoon]).
- * Behind [DevSwitches.BackgroundSync]; set only while an account is signed in ([SyncWork.wanted]),
- * taken away at log-out.
+ * On unless turned off in Developer ([DevSwitches.BackgroundSync]); set only while an account is
+ * signed in ([SyncWork.wanted]), taken away at log-out.
  */
 object BackgroundSync {
     private const val TAG = "EnsydoSync"

@@ -30,9 +30,9 @@ import org.unifiedpush.android.connector.UnifiedPush
  * The choice is this device's (kept here, never synced: the web keeps it in the phone's
  * preferences too). [sync] keeps the server's subscription for this session (`PUT` / `DELETE
  * /api/push/wake`) in step with what the distributor gave, as wake.ts does: after the app's first
- * sync, in every background run, and when the endpoint changes. Behind
- * [DevSwitches.BackgroundSync] like the background sync it starts: off, nothing registers and
- * what was registered is let go. One at a time (the app's and a background run's may meet).
+ * sync, in every background run, and when the endpoint changes. On with the background sync it
+ * starts ([DevSwitches.BackgroundSync], on unless turned off in Developer): off, nothing
+ * registers and what was registered is let go. One at a time (the app's and a background run's may meet).
  */
 object Wake {
     private const val TAG = "EnsydoWake"
