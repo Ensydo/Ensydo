@@ -261,12 +261,13 @@ async function tapAction(title: string, button: string): Promise<boolean> {
       const b = /\[(\d+),(\d+)\]\[(\d+),(\d+)\]/.exec(attr('bounds'))!;
       return {
         text: attr('text') || attr('content-desc'),
+        id: attr('resource-id'),
         x: (Number(b[1]) + Number(b[3])) / 2,
         y: (Number(b[2]) + Number(b[4])) / 2,
       };
     });
-    const head = nodes.find((n) => n.text === title);
-    log(`look ${attempt} for ${title}/${button}: ` + nodes.filter((n) => n.text && n.y > 1000).map((n) => `${n.text.slice(0, 22)}@${n.x},${n.y}`).join(' | '));
+    // Its title, not the "1 overdue" reminder's text, which is the task's title too.
+    const head = nodes.find((n) => n.text === title && n.id.endsWith('title'));
     // The first matching button below the title (actions sit under their notification); a
     // button's label may go on ("Tomorrow" is "Tomorrow 9:00 AM").
     const label = (t: string) => t.toLowerCase().split(' ').slice(0, button.split(' ').length);
@@ -296,20 +297,6 @@ async function tapAction(title: string, button: string): Promise<boolean> {
   const file = join(LOGS, `ui-${title.replace(/\W+/g, '-')}-${button}.xml`);
   writeFileSync(file, sh('uiautomator dump /sdcard/ui.xml >/dev/null && cat /sdcard/ui.xml'));
   log(`no ${button} found for ${title}: the screen is in ${file}`);
-  const print = (what: string, xml: string) => {
-    log(what);
-    for (const m of xml.matchAll(/<node [^>]*>/g)) {
-      const a = (k: string) => new RegExp(` ${k}="([^"]*)"`).exec(m[0])?.[1] ?? '';
-      if (a('text') || a('content-desc'))
-        console.log(`   ui ${a('bounds')} ${a('resource-id').split('/')[1]} text=${a('text')} desc=${a('content-desc')}`);
-    }
-  };
-  const look = () => sh('rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml >/dev/null; cat /sdcard/ui.xml 2>/dev/null || true');
-  print('screen at the end', look());
-  sh('input swipe 540 1700 540 1100 400');
-  await sleep(1500);
-  print('screen after scrolling down', look());
-  console.log(sh(`dumpsys notification --noredact | grep -E 'NotificationRecord\\(.*${PKG}|actions=|\\[[0-9]\\] "' | cut -c1-200 | head -40 || true`));
   sh('cmd statusbar collapse');
   return false;
 }
@@ -696,7 +683,7 @@ async function main() {
       );
     }
     // The clock to 90 s before it, asleep again.
-    setPhoneTime(next - 20_000);
+    setPhoneTime(next - 90_000);
     killApp();
     sleepPhone();
     const fired = await waitFired(next, 90_000 + LATE_MS);
