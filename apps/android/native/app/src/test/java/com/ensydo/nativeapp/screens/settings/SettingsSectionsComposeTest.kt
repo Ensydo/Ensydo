@@ -161,6 +161,14 @@ class SettingsSectionsComposeTest : NotesComposeTest() {
         assertEquals(0, count("settings-section-groups"))
     }
 
+    /** Settings has nothing for a ⋮ (Sync now is the account sheet's, sN06fpU9): it has none. */
+    @Test
+    fun settingsHasNoMoreMenu() {
+        home()
+        rule.onNodeWithTag("list-title").assertExists()
+        assertEquals(0, count("more"))
+    }
+
     // @feature:settings.sections-nav
     @Test
     fun theSectionsAreListedInTheirGroupsAndOpenTheirPage() {
@@ -322,7 +330,7 @@ class SettingsSectionsComposeTest : NotesComposeTest() {
     @Test
     fun theLicensesListWhatShipsAndGoBackToAbout() {
         var back = 0
-        rule.setContent { EnsydoTheme { LicensesContent(licensesSample(), remember { Chrome() }) { back++ } } }
+        rule.setContent { EnsydoTheme { LicensesContent(licensesSample()) { back++ } } }
         rule.onNodeWithTag("licenses-title").assertExists()
         assertTrue(rule.onAllNodes(androidx.compose.ui.test.hasText("Java Native Access")).fetchSemanticsNodes().isNotEmpty())
         rule.onNodeWithTag("settings-back").performClick()

@@ -81,7 +81,7 @@ fun CompletedContent(
         }
     }
     LaunchedEffect(model, nearEnd) { if (model?.more == true && nearEnd) more() }
-    Page(head, ui, listState, Modifier.testTag(Route.Completed.tag)) {
+    Page(head, ui, listState, Modifier.testTag(Route.Completed.tag), more = false) {
         if (model == null) return@Page
         if (model.hasWontdo || model.wontdo) {
             item(key = "tabs", contentType = "tabs") {

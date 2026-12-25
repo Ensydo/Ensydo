@@ -234,12 +234,12 @@ internal fun searchButton(): HeadButton? {
     return headButton(LucidePaths.Search, stringResource(R.string.view_search), "page-search", onClick = onSearch)
 }
 
-/** A page's buttons: search, View (when the page has it) and ⋮. */
+/** A page's buttons: search, View (when the page has it) and ⋮ (when it has entries: [onMore]). */
 @Composable
-internal fun pageButtons(onView: (() -> Unit)?, viewMenu: (@Composable () -> Unit)?, onMore: () -> Unit): List<HeadButton> = listOfNotNull(
+internal fun pageButtons(onView: (() -> Unit)?, viewMenu: (@Composable () -> Unit)?, onMore: (() -> Unit)?): List<HeadButton> = listOfNotNull(
     searchButton(),
     onView?.let { headButton(LucidePaths.Settings2, stringResource(R.string.view_options), "view-options", viewMenu, it) },
-    headButton(LucidePaths.EllipsisVertical, stringResource(R.string.more), "more", onClick = onMore),
+    onMore?.let { headButton(LucidePaths.EllipsisVertical, stringResource(R.string.more), "more", onClick = it) },
 )
 
 /** A header's [buttons], as Material's tonal ones: circles, or [joined] into one group. [ground]: how much of their own fill shows, read while drawing. */

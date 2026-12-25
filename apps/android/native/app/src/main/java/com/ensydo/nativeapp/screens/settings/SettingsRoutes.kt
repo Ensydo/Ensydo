@@ -221,7 +221,7 @@ fun RouteScope.settingsRoutes() {
         ) }
     } }
     // @feature:settings.licenses
-    on<Route.Licenses> { LicensesScreen(ui, onBack = { vm.nav.back() }) }
+    on<Route.Licenses> { LicensesScreen(onBack = { vm.nav.back() }) }
     // @feature:calendars.manage
     on<Route.Calendars> {
         CalendarsScreen(

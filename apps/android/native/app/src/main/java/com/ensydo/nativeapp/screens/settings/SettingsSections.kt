@@ -191,7 +191,7 @@ fun SettingsHome(
     }
     val found by rememberCoreScreen(screens, key, "settingsSearch", SettingsHits::parse)
     val head = PageHead(stringResource(R.string.settings_title), LucidePaths.Settings, c.foreground)
-    SettingsFrame { Page(head, ui, rememberLazyListState(), Modifier.testTag(Route.Settings.tag)) {
+    SettingsFrame { Page(head, ui, rememberLazyListState(), Modifier.testTag(Route.Settings.tag), more = false) {
         item(key = "search", contentType = "search") {
             // @feature:settings.sections-nav
             SearchField(query, { query = it }, stringResource(R.string.settings_search), "settings-search", Modifier.padding(start = 8.dp, end = 8.dp, bottom = 16.dp))

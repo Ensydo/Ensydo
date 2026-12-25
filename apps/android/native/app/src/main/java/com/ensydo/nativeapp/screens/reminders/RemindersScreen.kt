@@ -154,7 +154,7 @@ fun RemindersContent(
     val c = LocalColors.current
     val onTab = actions.onTab
     val head = PageHead(stringResource(if (onTab != null) R.string.tool_updates else R.string.tool_reminders), LucidePaths.Bell, c.mutedForeground)
-    Page(head, ui, listState, Modifier.testTag(Route.Reminders.tag)) {
+    Page(head, ui, listState, Modifier.testTag(Route.Reminders.tag), more = false) {
         if (onTab != null) item(key = "tabs", contentType = "tabs") { UpdatesTabs(UpdatesTab.Reminders, onTab) }
         val model = (state as? ScreenState.Ready)?.model ?: return@Page
         if (model.kinds.isNotEmpty()) {
