@@ -39,8 +39,10 @@ import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.backUsual
 import com.ensydo.nativeapp.ui.lowestBar
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.remember
 import com.ensydo.nativeapp.ui.EnsydoColors
@@ -48,6 +50,8 @@ import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.lucide.List
+import com.ensydo.nativeapp.ui.lucide.Search
+import com.ensydo.nativeapp.ui.sunkButton
 import com.ensydo.nativeapp.ui.sunkSurface
 import kotlin.math.roundToInt
 
@@ -98,8 +102,8 @@ private fun Switches(switches: List<DevSwitch>, dev: DevState, onChange: ((DevSt
 
 /** What a slider's number looks like, for a blue list. */
 private fun sampleOf(s: DevSwitch, dev: DevState): (@Composable () -> Unit)? = when (s) {
-    DevSwitches.HeaderDarkDay, DevSwitches.HeaderTint -> { { HeaderSample(dev, dark = false) } }
-    DevSwitches.HeaderDarkNight -> { { HeaderSample(dev, dark = true) } }
+    DevSwitches.HeaderDarkDay, DevSwitches.HeaderTint, DevSwitches.HeaderButtonDay -> { { HeaderSample(dev, dark = false) } }
+    DevSwitches.HeaderDarkNight, DevSwitches.HeaderButtonNight -> { { HeaderSample(dev, dark = true) } }
     DevSwitches.ItemDay, DevSwitches.ItemDayTint -> { { ItemSample(dev, dark = false) } }
     DevSwitches.ItemNight, DevSwitches.ItemNightTint -> { { ItemSample(dev, dark = true) } }
     else -> null
@@ -186,7 +190,8 @@ private fun HeaderSample(dev: DevState, dark: Boolean) {
     ) {
         Ico(LucidePaths.List, c.info, 20.dp)
         Spacer(Modifier.width(8.dp))
-        Txt("Groceries", Type.rowSemibold, c.foreground)
+        Txt("Groceries", Type.rowSemibold, c.foreground, Modifier.weight(1f))
+        Box(Modifier.background(sunkButton(c, of(if (dark) DevSwitches.HeaderButtonNight else DevSwitches.HeaderButtonDay)), CircleShape).padding(8.dp)) { Ico(LucidePaths.Search, c.foreground, 16.dp) }
     }
 }
 
