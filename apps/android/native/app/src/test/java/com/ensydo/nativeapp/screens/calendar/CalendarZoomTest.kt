@@ -9,6 +9,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
@@ -26,10 +27,12 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.testing.composeRule
+import com.ensydo.nativeapp.ui.CalendarSpot
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -50,6 +53,7 @@ private fun Zoomed(
     pager: PagerState = rememberPagerState(initialPage = CALENDAR_CENTRE) { CALENDAR_PAGES },
     height: Dp? = null,
     onMove: (String, String, Int?) -> Unit = { _, _, _ -> },
+    onAdd: (CalendarSpot) -> Unit = {},
 ) = EnsydoTheme {
     val model = days()
     CompositionLocalProvider(LocalCalendarZoom provides zoom) {
@@ -61,6 +65,7 @@ private fun Zoomed(
                 now = { java.time.LocalTime.of(10, 0) },
                 daysOf = { from -> if (from == null || from == model.from) ScreenState.Ready(model) else ScreenState.Loading },
                 onMove = onMove,
+                onAdd = onAdd,
             )
         }
     }
@@ -221,6 +226,37 @@ class CalendarZoomTest {
         compose.waitForIdle()
         assertEquals(HOUR.value / 1.5f, zoom.hour.value, 0.1f)
         assertEquals(3, kept.size)
+    }
+
+    /**
+     * The grid composed again (here by a new onAdd; in the app by whatever composes it during a
+     * scroll) keeps its hour labels' TalkBack actions as they were, rather than making them anew
+     * (each a string looked up for every day) and handing every label new semantics to work out:
+     * that was most of a slow scroll's frames. They still add with the newest onAdd.
+     */
+    // @feature:calendar.pinch-zoom
+    @Test
+    fun theHourLabelsActionsOutliveTheGridComposingAgain() {
+        val added = mutableListOf<Pair<Int, CalendarSpot>>()
+        var round by mutableIntStateOf(0)
+        compose.setContent {
+            val now = round
+            Zoomed(zoom, onAdd = { added.add(now to it) })
+        }
+        compose.waitForIdle()
+        fun actions() = compose.onAllNodes(hasTestTag("calendar-hour-label"), useUnmergedTree = true).fetchSemanticsNodes()
+            .map { it.config[SemanticsActions.CustomActions] }
+        val before = actions()
+        compose.runOnIdle { round = 1 }
+        compose.waitForIdle()
+        val after = actions()
+        assertEquals(before.size, after.size)
+        before.zip(after).forEach { (b, a) -> assertSame(b, a) }
+        // The 9 o'clock label's last action: a new task at 9:00 on the last day, through the newest onAdd.
+        val add = after[8].last()
+        assertTrue(add.label, add.label.startsWith("Add a task at 9"))
+        compose.runOnIdle { add.action() }
+        assertEquals(listOf(1 to CalendarSpot(days().days.last().date, 9 * 60)), added)
     }
 }
 
