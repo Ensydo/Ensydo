@@ -4,7 +4,10 @@ import android.app.Application
 import android.content.ComponentName
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import androidx.activity.BackEventCompat
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -157,7 +160,8 @@ class GlassSheetScreenshotTest {
     val chain: RuleChain = RuleChain.outerRule(activity).around(rule)
 
     /** A glass sheet over the list. */
-    private fun sheet(name: String, theme: String, vararg more: String) {
+    private fun sheet(name: String, theme: String, vararg more: String, held: Boolean = false) {
+        lateinit var backs: OnBackPressedDispatcher
         var open by mutableStateOf(false)
         rule.setContent {
             CompositionLocalProvider(LocalDev provides DevState(on = setOf("list-groups=D", "glass-sheets", *more))) {
@@ -167,6 +171,7 @@ class GlassSheetScreenshotTest {
                         Box(Modifier.fillMaxSize().background(LocalColors.current.background).glassSource(app)) {
                             Rows(remember { Chrome() })
                             EnsydoSheet(open, {}) {
+                                backs = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
                                 for (t in listOf("Oat milk", "Coffee beans", "Rye bread", "Dish soap", "Lemons", "Olive oil", "Rice")) Txt(t, Type.row, LocalColors.current.foreground, Modifier.padding(16.dp))
                             }
                         }
@@ -181,6 +186,13 @@ class GlassSheetScreenshotTest {
         }
         open = true
         rule.waitForIdle()
+        if (held) {
+            for (progress in listOf(0f, 1f)) {
+                val e = BackEventCompat(0f, 100f, progress, BackEventCompat.EDGE_LEFT)
+                rule.runOnUiThread { if (progress == 0f) backs.dispatchOnBackStarted(e) else backs.dispatchOnBackProgressed(e) }
+                rule.waitForIdle()
+            }
+        }
         captureScreenRoboImage("screenshots/looks-$name-$theme.png")
     }
 
@@ -192,6 +204,11 @@ class GlassSheetScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun sheetUnblurred() = sheet("glass-sheet-unblurred", "light", "glass-blur=0")
+
+    /** Shrunk by the back gesture, what shows through it still lies where the page has it, to its edges. */
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun sheetHeld() = sheet("glass-sheet-held", "light", "back-sheets=B", "glass-blur=3", "glass-clear=80", held = true)
 
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
