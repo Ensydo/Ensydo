@@ -130,6 +130,7 @@ import com.ensydo.nativeapp.ui.account.RecoveryCheckState
 import com.ensydo.nativeapp.reminders.AlarmsModel
 import com.ensydo.nativeapp.reminders.Notices
 import com.ensydo.nativeapp.reminders.ReminderActions
+import com.ensydo.nativeapp.reminders.SyncWork
 import java.time.DayOfWeek
 import java.time.ZoneId
 import java.time.temporal.WeekFields
@@ -5632,6 +5633,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             // (the backups there stay).
             runCatching { BackupFolder.forget(app) }
             runCatching { BackupWork.cancel(app) }
+            // The background sync was the account's: nothing to sync until the next one signs in.
+            runCatching { SyncWork.cancel(app) }
             forgetFiles(app)
             runCatching { wake(app) }
         }
