@@ -228,7 +228,7 @@ internal fun RoutineDragLayer(drag: RoutineDrag, groups: List<RoutineGroup>, lis
     drag.groups = groups
     drag.items = { listState.layoutInfo.let { info -> info.visibleItemsInfo.map { LaidOut(it.key, it.offset - info.viewportStartOffset, it.offset - info.viewportStartOffset + it.size) } } }
     drag.noneRoom = with(LocalDensity.current) { HEADING_ROOM.roundToPx() }
-    val inset = with(LocalDensity.current) { pageInset(null).roundToPx() }
+    val inset = with(LocalDensity.current) { pageInset().roundToPx() }
     DragScroll(listState, inset, { drag.listTop }, { drag.finger.y.takeIf { drag.held != null } }, drag::aim)
     val copy = drag.copy ?: return
     val width = with(LocalDensity.current) { drag.width.toDp() }

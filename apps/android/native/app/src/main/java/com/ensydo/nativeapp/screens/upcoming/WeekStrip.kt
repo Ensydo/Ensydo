@@ -1,5 +1,8 @@
 package com.ensydo.nativeapp.screens.upcoming
 
+import com.ensydo.nativeapp.ui.readOn
+import com.ensydo.nativeapp.ui.LocalFilterGround
+import androidx.compose.ui.graphics.Color
 import android.text.format.DateFormat
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
@@ -298,7 +301,7 @@ internal fun WeekStrip(
         if (month) {
             // The month's name comes in over the weekdays.
             Box(Modifier.fillMaxWidth().openHeight { label * pull.at }.clipToBounds().graphicsLayer { alpha = pull.at }) {
-                Txt(grid?.month?.let { monthName(it) }.orEmpty(), Type.bodyMedium, LocalColors.current.mutedForeground, Modifier.padding(start = 16.dp).testTag("upcoming-month"))
+                Txt(grid?.month?.let { monthName(it) }.orEmpty(), Type.bodyMedium, stripInks().quiet, Modifier.padding(start = 16.dp).testTag("upcoming-month"))
             }
         }
         Weekdays(
@@ -405,17 +408,35 @@ private fun WeekPages(weeks: StripPages, source: StripSource, now: CalendarDaysM
 
 private val INSET = 8.dp
 
+/** The strip's colours: the page's, or those of the header it's in; [ground] is today's and the picked day's number on its circle. */
+@Immutable
+private class StripInks(val ink: Color, val quiet: Color, val today: Color, val ground: Color)
+
+@Composable
+private fun stripInks(): StripInks {
+    val c = LocalColors.current
+    val t = LocalFilterGround.current
+    return remember(c, t) {
+        when {
+            t == null -> StripInks(c.foreground, c.mutedForeground, c.today, c.background)
+            // (Today's colour doesn't show on every page's.)
+            t.solid -> StripInks(t.ink, t.quiet, t.ink, t.surface)
+            else -> StripInks(t.ink, t.quiet, c.today.readOn(t.surface, t.ink), c.background)
+        }
+    }
+}
+
 /** The weekdays' letters ([weekdays], 0 Sunday, in the core's order), [today]'s blue. */
 @Composable
 private fun Weekdays(weekdays: List<Int>, today: Int?) {
-    val c = LocalColors.current
+    val inks = stripInks()
     val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
     // Each day says its whole date, so the letters say nothing.
     val line = with(LocalDensity.current) { 16.sp.toDp() }
     Row(Modifier.fillMaxWidth().height(line).padding(horizontal = INSET).clearAndSetSemantics {}) {
         for (d in weekdays) {
             val letter = DayOfWeek.of(if (d == 0) 7 else d).getDisplayName(TextStyle.NARROW_STANDALONE, locale)
-            Txt(letter, Type.xs, if (d == today) c.today else c.mutedForeground, Modifier.weight(1f), align = TextAlign.Center)
+            Txt(letter, Type.xs, if (d == today) inks.today else inks.quiet, Modifier.weight(1f), align = TextAlign.Center)
         }
     }
 }
@@ -430,7 +451,7 @@ private fun Days(days: List<StripDay>, sizes: StripSizes, selected: String?, onP
 
 @Composable
 private fun RowScope.DayCell(day: StripDay, selected: Boolean, sizes: StripSizes, onPick: (StripDay) -> Unit) {
-    val c = LocalColors.current
+    val inks = stripInks()
     val label = dayLabel(day)
     Box(
         Modifier
@@ -445,19 +466,19 @@ private fun RowScope.DayCell(day: StripDay, selected: Boolean, sizes: StripSizes
     ) {
         Column(Modifier.clearAndSetSemantics {}, horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
-                Modifier.size(sizes.circle).then(if (selected) Modifier.background(c.today, CircleShape) else Modifier),
+                Modifier.size(sizes.circle).then(if (selected) Modifier.background(inks.today, CircleShape) else Modifier),
                 contentAlignment = Alignment.Center,
             ) {
                 val ink = when {
-                    selected -> c.background
-                    day.today -> c.today
-                    else -> c.foreground
+                    selected -> inks.ground
+                    day.today -> inks.today
+                    else -> inks.ink
                 }
                 Txt(day.day.toString(), NUMBER, ink)
             }
             Spacer(Modifier.height(3.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                repeat(minOf(day.count, MOST_DOTS)) { Box(Modifier.size(DOT).background(c.mutedForeground, CircleShape)) }
+                repeat(minOf(day.count, MOST_DOTS)) { Box(Modifier.size(DOT).background(inks.quiet, CircleShape)) }
             }
         }
     }

@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.animation.core.LinearEasing
@@ -109,6 +110,8 @@ data class PageHead(
     val linkMark: Color? = null,
     /** An area's page: its icon is on a square of its colour, as in the list tree. */
     val area: AreaTone? = null,
+    /** Its title in a header of ListHeader.kt's: smaller where all of it must fit. */
+    val titleStyle: TextStyle = TITLE,
 )
 
 /** An area's stored colour, null for one without. */
@@ -166,8 +169,8 @@ fun ListScreen(
 }
 
 /**
- * A header that stays put over the page's rows (Upcoming with the new bottom bar), with what's
- * [under] it. The rows start below, and no pill comes.
+ * A plain header that stays put over the page's rows (Upcoming with the new bottom bar), with what's
+ * [under] it. The rows start below, and no pill comes. (The other headers scroll away with it all.)
  */
 @Immutable
 class PagePin(val under: @Composable () -> Unit)
@@ -201,9 +204,9 @@ fun Page(
     onSection: (() -> Unit)? = null,
     /** The sections' menu, anchored to the pill's section row (a `DropdownMenu` its caller keeps open). */
     sectionMenu: (@Composable () -> Unit)? = null,
-    /** A list page's header look ([headerLook]), most without the pill ([pills]); null: the plain title, and the pill. */
-    flat: String? = null,
-    /** The header stays put, with these in and under it ([flat] only gives its colours then); null: it scrolls away. */
+    /** The page's header look, most without the pill ([pills]); null: the plain title, and the pill. */
+    flat: String? = headerLook(),
+    /** The plain header stays put, with this under it; null: it scrolls away. */
     pin: PagePin? = null,
     /**
      * Drawn under the title, in the header's item (the page filter's field, while it's open), so
@@ -235,9 +238,11 @@ fun Page(
     var pill by remember { mutableStateOf(false) }
     val pillTState = animateFloatAsState(if (pill) 1f else 0f, motion.tween(EnsydoTokens.duration.wash, easing = Ease.CssEaseInOut), label = "pill")
     val tones = if (sunk(flat)) rememberSunkTones(head) else null
-    val hasPill = pin == null && flat == null
+    // (Only the plain header is pinned.)
+    val pinned = pin.takeIf { flat == null }
+    val hasPill = pinned == null && flat == null
     // The header that turns into the island (HeaderMorph.kt); the pill below is the plain title's.
-    val morph = if (pin == null && flat == SUNK_PILL) remember(listState) { HeaderMorph(listState) } else null
+    val morph = if (flat == SUNK_PILL) remember(listState) { HeaderMorph(listState) } else null
     LaunchedEffect(listState, hasPill) {
         if (!hasPill) {
             pill = false
@@ -274,9 +279,8 @@ fun Page(
     // A new device's first sync: it stands in for the rows, and there's nothing to filter.
     val first = LocalFirstSync.current
     val bar = filters.takeIf { first == null }
-    val sunkHeader: @Composable (HeaderTones, Boolean) -> Unit = { t, cut ->
-        SunkHeader(flat.orEmpty(), head, t, onView, viewMenu, cut, bar.takeIf { flat == SUNK_AWAY && pin == null }) { ui.headerMenu = HeaderMenu.More }
-    }
+    val buttons = if (flat == null) emptyList() else pageButtons(onView, viewMenu) { ui.headerMenu = HeaderMenu.More }
+    val sunkHeader: @Composable (HeaderTones) -> Unit = { t -> SunkHeader(flat.orEmpty(), head, t, buttons, bar.takeIf { flat == SUNK_AWAY }) }
 
     // The pill's section row: the pill grows from 52 to 90 dp round it while a section is under
     // the pill (read in layout and drawing only), the row fading in after it. The last section
@@ -342,7 +346,7 @@ fun Page(
     }
     // @feature:tasks.add-drag-plus
     val plusRoom = rememberPlusRoom(ui, listState)
-    val plusInset = if (pin == null) with(density) { pageInset(flat).toPx() } else 0f
+    val plusInset = if (pinned == null) with(density) { pageInset(flat).toPx() } else 0f
     // @feature:search.open-shortcut
     val list: @Composable () -> Unit = {
         LazyColumn(
@@ -353,15 +357,11 @@ fun Page(
             item(key = "header") { Column {
                 when {
                     // (A stand-in for the pinned one, so the rows' indices stay; an empty item would never be the first visible.)
-                    pin != null -> when {
-                        bar == null -> Spacer(Modifier.height(if (tones == null) 1.dp else 12.dp))
-                        tones == null -> bar()
-                        else -> SunkUnder(tones, 0.dp, BELOW_FILTERS) { HeaderFilters(tones, bar) }
-                    }
+                    pinned != null -> Spacer(Modifier.height(1.dp))
                     flat == null -> header()
                     else -> {
                         when {
-                            tones == null -> FlatHeader(flat, head, onView, viewMenu, bar) { ui.headerMenu = HeaderMenu.More }
+                            tones == null -> FlatHeader(flat, head, buttons, bar)
                             // Drawn over the rows (below).
                             morph != null -> Spacer(Modifier.morphRoom(morph))
                             // The one that stays too; what the page is and the filters go away under it.
@@ -373,7 +373,7 @@ fun Page(
                                     if (bar != null) HeaderFilters(tones, bar)
                                 }
                             }
-                            else -> sunkHeader(tones, true)
+                            else -> sunkHeader(tones)
                         }
                         banners()
                     }
@@ -397,40 +397,33 @@ fun Page(
                 overlay()
             }) {
                 val row: (@Composable () -> Unit)? = rowSection?.let { s -> { IslandSectionRow(s, said.value.takeIf { grown }, { rowFade.value }, onSection.takeIf { grown }, sectionMenu) } }
-                MorphHeader(morph, listState, head, tones, onView, viewMenu, { ui.headerMenu = HeaderMenu.More }, bar, row, pillHeight, back)
+                MorphHeader(morph, Modifier.scrolls(listState), head, tones, buttons, bar, row, pillHeight, back)
             }
         } else {
             list()
         }
         // The header that stays, over the rows but under the search field a pull brings. TalkBack reads it
         // before the rows; it takes the touches on it (without a click of its own, which would hide its heading).
-        if (pin == null && tones != null && flat == SUNK_STAYS) {
-            Box(Modifier.semantics { isTraversalGroup = true; traversalIndex = -1f }.pointerInput(Unit) { detectTapGestures { } }) { sunkHeader(tones, true) }
+        if (tones != null && flat == SUNK_STAYS) {
+            Box(Modifier.semantics { isTraversalGroup = true; traversalIndex = -1f }.pointerInput(Unit) { detectTapGestures { } }) { sunkHeader(tones) }
         }
     } }
 
     Box(modifier.fillMaxSize().onGloballyPositioned { move.page = it }) {
-        if (pin == null) {
+        if (pinned == null) {
             rows()
             if (morph == null) {
                 PlusOutline(ui, plusRoom)
                 overlay()
             }
         } else {
-            Column(Modifier.fillMaxSize().then(if (tones != null) Modifier.background(tones.surface) else Modifier)) {
-                if (tones != null) {
-                    sunkHeader(tones, false)
-                    banners()
-                } else {
-                    header()
-                }
-                pin.under()
-                Box(Modifier.weight(1f).fillMaxWidth().then(if (tones != null) Modifier.background(c.background) else Modifier)) {
+            Column(Modifier.fillMaxSize()) {
+                header()
+                pinned.under()
+                Box(Modifier.weight(1f).fillMaxWidth()) {
                     rows()
                     PlusOutline(ui, plusRoom)
                     overlay()
-                    // The page's round corners, over the rows.
-                    if (tones != null) Spacer(Modifier.fillMaxWidth().height(SUNK_CORNER).sunkGround(tones.surface))
                 }
             }
         }

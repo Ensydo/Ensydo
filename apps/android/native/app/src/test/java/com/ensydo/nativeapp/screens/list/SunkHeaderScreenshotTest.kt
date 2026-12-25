@@ -166,7 +166,7 @@ class SunkHeaderScreenshotTest : NotesComposeTest() {
     @Config(qualifiers = PHONE)
     fun viewStays() = shots("view-stays", "F") { Anytime(it) }
 
-    /** Upcoming with the new bar: its header stays anyway, with the switch and the week in it. */
+    /** Upcoming with the new bar: the switch, the week and the filters are in its header, at the top only. */
     @Test
     @Config(qualifiers = PHONE)
     fun upcoming() = shots("upcoming", "D", "scrolled" to 60) {
