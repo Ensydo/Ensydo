@@ -108,13 +108,16 @@ internal fun DrawScope.drawVeil(color: Color, edge: Float, solid: Float, end: Fl
 @Immutable
 internal class ThroughLook(val faded: Boolean, val clear: Float, val glass: GlassLook)
 
-/** What the switch says; null: nothing does (off, or another header). */
+/** The header that stays without the page's round corners: a straight edge, and nothing shows through. */
+internal const val THROUGH_STRAIGHT = "E"
+
+/** What the switch says; null: nothing does (off, only a straight edge, or another header). */
 @Composable
 internal fun throughLook(t: HeaderTones?): ThroughLook? {
     val pick = devPick(DevSwitches.HeaderThrough)
     val set = glassLook()
     val clear = devValue(DevSwitches.GlassClear) / 100f
-    if (t == null || pick == null) return null
+    if (t == null || pick == null || pick == THROUGH_STRAIGHT) return null
     return remember(pick, set, clear, t) {
         when (pick) {
             // Only see-through: as clear as it's set, blurred nowhere.

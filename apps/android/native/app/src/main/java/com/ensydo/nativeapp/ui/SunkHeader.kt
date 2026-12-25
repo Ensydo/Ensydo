@@ -87,7 +87,9 @@ internal fun rememberSunkTones(head: PageHead): HeaderTones {
     val c = LocalColors.current
     val darker = devValue(if (c.dark) DevSwitches.HeaderDarkNight else DevSwitches.HeaderDarkDay)
     val tint = devValue(DevSwitches.HeaderTint)
-    return remember(head.color, c, darker, tint) {
+    val strength = devValue(if (c.dark) DevSwitches.HeaderButtonNight else DevSwitches.HeaderButtonDay)
+    val straight = headerLook() == SUNK_STAYS && devPick(DevSwitches.HeaderThrough) == THROUGH_STRAIGHT
+    return remember(head.color, c, darker, tint, strength, straight) {
         val surface = sunkSurface(head.color, c, darker, tint)
         HeaderTones(
             surface = surface,
@@ -95,9 +97,24 @@ internal fun rememberSunkTones(head: PageHead): HeaderTones {
             quiet = c.mutedForeground.readOn(surface, c.foreground),
             // The page's own colour, as the page below.
             button = c.background,
+            action = sunkButton(c, strength),
+            straight = straight,
         )
     }
 }
+
+/**
+ * The buttons' ground on the header, at [strength] %: the page's own colour at 100, less of it below
+ * (at 0 only the header shows), above it lighter still; never so light that their icons wouldn't read.
+ */
+internal fun sunkButton(c: EnsydoColors, strength: Int): Color {
+    if (strength <= 100) return c.background.copy(alpha = strength / 100f)
+    val lighter = (strength - 100) / 100f * if (c.dark) LIGHTEST_NIGHT else 1f
+    return Ok.mix(Color.White, c.background, lighter).readOn(c.foreground, c.background)
+}
+
+/** How much white is in the strongest buttons of the dark theme; the light one's are white. */
+private const val LIGHTEST_NIGHT = 0.3f
 
 /**
  * The header's ground: the page with [tint] % of the list's own colour in it (none for a list
@@ -110,10 +127,12 @@ internal fun sunkSurface(color: Color, c: EnsydoColors, darker: Int, tint: Int):
     return Ok.mix(Color.Black, page, darker / 100f).readOn(c.foreground, c.background)
 }
 
-/** Fills with [color] down to the page's top edge, whose two round corners are left out at the bottom; they end [below] this. */
-internal fun Modifier.sunkGround(color: Color, below: Dp = 0.dp): Modifier = drawWithCache {
-    val path = Path().apply { pageCut(size.width, size.height + below.toPx(), SUNK_CORNER.toPx()) }
-    onDrawBehind { drawPath(path, color) }
+/** Fills with the header's surface down to the page's top edge, whose two round corners are left out at the bottom; they end [TUCK] below this. A [straight][HeaderTones.straight] one ends where they'd start. */
+internal fun Modifier.sunkGround(t: HeaderTones): Modifier = drawWithCache {
+    val bottom = size.height + TUCK.toPx()
+    val corner = SUNK_CORNER.toPx()
+    val path = Path().apply { if (t.straight) addRect(Rect(0f, 0f, size.width, bottom - corner)) else pageCut(size.width, bottom, corner) }
+    onDrawBehind { drawPath(path, t.surface) }
 }
 
 /** The ground of the header that stays with the list showing [through] it; [pane]: that, blurred. */
@@ -141,7 +160,7 @@ internal fun Path.pageCut(w: Float, h: Float, r: Float) {
 /** The header's ground going on under one that stays: [content], [above] and [below] it that much room, scrolls away under it, and the page's corners are cut in below. */
 @Composable
 internal fun SunkUnder(t: HeaderTones, above: Dp, below: Dp, content: @Composable () -> Unit) {
-    Column(Modifier.fillMaxWidth().sunkGround(t.surface, TUCK).padding(top = above, bottom = below + SUNK_CORNER - TUCK)) { content() }
+    Column(Modifier.fillMaxWidth().sunkGround(t).padding(top = above, bottom = below + SUNK_CORNER - TUCK)) { content() }
 }
 
 /**
@@ -156,7 +175,7 @@ internal fun SunkHeader(
     buttons: List<HeadButton>,
     filters: (@Composable () -> Unit)? = null,
     name: Modifier = Modifier,
-    ground: Modifier = Modifier.sunkGround(t.surface, TUCK),
+    ground: Modifier = Modifier.sunkGround(t),
 ) {
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     Column(
