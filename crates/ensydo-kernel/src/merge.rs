@@ -1113,6 +1113,54 @@ pub fn merge_base(p: &Obj) -> Result<Obj, MergeError> {
     Ok(out)
 }
 
+/// [`merge_base`] of the server's version (`server`) once it's merged into the one here (`here`,
+/// giving `merged`). A `text` or `set` written here and not sent yet that the server's version has
+/// just the same keeps its base of before (`base`) until it's pushed: with the server's as its base
+/// it would read as the old text written again, and undo what a third device wrote in between.
+///
+/// The field is then as if that version had never come, so a server bringing back old versions can
+/// do no more than by leaving it out.
+///
+/// # Errors
+/// An unknown record type or a malformed `entries` field.
+pub fn next_base(
+    server: &Obj,
+    here: &Obj,
+    merged: &Obj,
+    base: Option<&Obj>,
+) -> Result<Obj, MergeError> {
+    let mut next = merge_base(server)?;
+    let Some(base) = base
+        .and_then(|b| b.get("fields"))
+        .and_then(Value::as_object)
+    else {
+        return Ok(next);
+    };
+    let value = |p: &Obj, name: &str| p.get("fields").and_then(|f| f.get(name)).cloned();
+    for (name, strategy) in strategies_of(type_of(server))? {
+        let was = base.get(*name);
+        let kept = match strategy {
+            Strategy::Text => true,
+            // One missing is unknown, not empty (`merge_base`).
+            Strategy::Set => was.is_some(),
+            _ => false,
+        };
+        if !kept
+            || !gt(&time_of(merged, name), &time_of(server, name))
+            || !canonical_eq(value(here, name).as_ref(), value(server, name).as_ref())
+        {
+            continue;
+        }
+        if let Some(Value::Object(fields)) = next.get_mut("fields") {
+            match was {
+                Some(was) => fields.insert((*name).to_owned(), was.clone()),
+                None => fields.shift_remove(*name),
+            };
+        }
+    }
+    Ok(next)
+}
+
 /// `payloadsEqual`.
 #[must_use]
 pub fn payloads_equal(a: &Obj, b: &Obj) -> bool {

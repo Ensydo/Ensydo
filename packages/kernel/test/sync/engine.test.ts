@@ -373,6 +373,208 @@ describe('SyncEngine', () => {
     }
   });
 
+  describe('what two devices wrote alike while a third wrote something else', () => {
+    /** Three devices, a second apart; `cut` fails the pushes (the pull before them goes through). */
+    const three = async () => {
+      const server = new FakeServer();
+      const masterKey = await generateKey();
+      const net = { now: Date.UTC(2026, 10, 4, 9), cut: false };
+      const device = () => {
+        const inner = server.transport();
+        const transport: Transport = {
+          ...inner,
+          push: async (req) => {
+            if (net.cut) throw new TypeError('Failed to fetch');
+            return inner.push(req);
+          },
+        };
+        return SyncEngine.create({
+          storage: new MemoryStorage(),
+          transport,
+          userId,
+          masterKey,
+          clock: () => net.now,
+        });
+      };
+      return { net, server, masterKey, a: await device(), b: await device(), c: await device() };
+    };
+
+    it('keeps a line added to a text two devices wrote alike', async () => {
+      const { net, a, b, c } = await three();
+      const list = await createList(a, { name: 'L', order: 'a0' });
+      const item = await createItem(a, list, { title: 'x', order: 'a0' });
+      for (const e of [a, b, c]) await e.sync();
+      net.now += 1000;
+      await updateItem(a, item, { body: 'milk' });
+      net.now += 1000;
+      await updateItem(c, item, { body: 'bread' });
+      net.now += 1000;
+      await updateItem(b, item, { body: 'milk' });
+      await a.sync();
+      net.cut = true;
+      await b.sync().catch(() => {});
+      net.cut = false;
+      await c.sync();
+      for (const e of [b, a, c]) await e.sync();
+      for (const e of [a, b, c]) {
+        const p = (await e.storage.get(item))?.payload;
+        const lines = (p?.type === 'item' && p.fields.body?.split('\n')) || [];
+        expect(new Set(lines)).toEqual(new Set(['milk', 'bread']));
+      }
+    });
+
+    /** The lines of a task's description. */
+    const lines = async (e: SyncEngine, item: string) => {
+      const p = (await e.storage.get(item))?.payload;
+      return (p?.type === 'item' && p.fields.body?.split('\n')) || [];
+    };
+    /** The description in the last synced version kept for merges. */
+    const base = async (e: SyncEngine, item: string) => {
+      const p = (await e.storage.get(item))?.synced;
+      return p?.type === 'item' ? (p.fields.body ?? '') : null;
+    };
+    /** "milk" written on both, `b`'s unsent: its pushes failed. */
+    const alike = async () => {
+      const devices = await three();
+      const { net, a, b, c } = devices;
+      const list = await createList(a, { name: 'L', order: 'a0' });
+      const item = await createItem(a, list, { title: 'x', order: 'a0' });
+      for (const e of [a, b, c]) await e.sync();
+      net.now += 1000;
+      await updateItem(a, item, { body: 'milk' });
+      await a.sync();
+      net.now += 1000;
+      await updateItem(b, item, { body: 'milk' });
+      net.cut = true;
+      await b.sync().catch(() => {});
+      net.cut = false;
+      net.now += 1000;
+      expect(await base(b, item)).toBe('');
+      return { ...devices, item };
+    };
+
+    it('its base moves on once it is pushed', async () => {
+      const { a, b, item } = await alike();
+      await b.sync();
+      expect(await base(b, item)).toBe('milk');
+      expect((await b.storage.get(item))?.dirty).toBe(false);
+      await a.sync();
+      expect(await lines(a, item)).toEqual(['milk']);
+    });
+
+    it('a line the other then adds is kept, and so is one added here before the push', async () => {
+      const { net, a, b, item } = await alike();
+      await updateItem(a, item, { body: 'milk\nbread' });
+      await a.sync();
+      net.now += 1000;
+      await updateItem(b, item, { body: 'milk\neggs' });
+      for (const e of [b, a, b]) await e.sync();
+      for (const e of [a, b])
+        expect(new Set(await lines(e, item))).toEqual(new Set(['milk', 'bread', 'eggs']));
+      expect(await base(b, item)).toBe((await lines(b, item)).join('\n'));
+    });
+
+    it('a line the other then adds is kept with nothing more written here', async () => {
+      const { a, b, item } = await alike();
+      await updateItem(a, item, { body: 'milk\nbread' });
+      await a.sync();
+      for (const e of [b, a]) await e.sync();
+      for (const e of [a, b])
+        expect(new Set(await lines(e, item))).toEqual(new Set(['milk', 'bread']));
+    });
+
+    it('a line the other then adds is kept when the text is cleared here before the push', async () => {
+      const { net, a, b, item } = await alike();
+      await updateItem(a, item, { body: 'milk\nbread' });
+      await a.sync();
+      net.now += 1000;
+      await updateItem(b, item, { body: '' });
+      for (const e of [b, a]) await e.sync();
+      for (const e of [a, b]) expect(await lines(e, item)).toContain('bread');
+    });
+
+    it('an app started again before the push still keeps what the other adds', async () => {
+      const { net, server, masterKey, a, b, item } = await alike();
+      const again = await SyncEngine.create({
+        storage: b.storage,
+        transport: server.transport(),
+        userId,
+        masterKey,
+        clock: () => net.now,
+      });
+      await updateItem(a, item, { body: 'milk\nbread' });
+      await a.sync();
+      for (const e of [again, a]) await e.sync();
+      for (const e of [a, again])
+        expect(new Set(await lines(e, item))).toEqual(new Set(['milk', 'bread']));
+    });
+
+    // The versions: "", milk, bread, "", milk, all of them pushed.
+    it.each([
+      ['every old version', [0, 1, 2]],
+      ['them without the one of the same text', [0, 2]],
+    ])('%s brought back takes no newer line away', async (_, back) => {
+      const { net, server, a } = await three();
+      const list = await createList(a, { name: 'L', order: 'a0' });
+      const item = await createItem(a, list, { title: 'x', order: 'a0', body: '' });
+      await a.sync();
+      const at = [...server.records.keys()].find((k) => k.endsWith(`/${item}`))!;
+      const old = [server.records.get(at)!];
+      for (const body of ['milk', 'bread', '', 'milk']) {
+        net.now += 1000;
+        await updateItem(a, item, { body });
+        await a.sync();
+        old.push(server.records.get(at)!);
+      }
+      net.cut = true;
+      for (const n of back) {
+        server.records.set(at, { ...old[n]!, seq: ++server.seq });
+        await a.sync().catch(() => {});
+      }
+      // The old line comes back beside it, the same with or without the version of the same text.
+      expect(await lines(a, item)).toEqual(['bread', 'milk']);
+    });
+
+    it('the last text written stays, though an earlier one was the same', async () => {
+      const { net, a, b } = await three();
+      const list = await createList(a, { name: 'L', order: 'a0' });
+      const item = await createItem(a, list, { title: 'x', order: 'a0' });
+      for (const e of [a, b]) await e.sync();
+      net.now += 1000;
+      await updateItem(a, item, { body: 'milk' });
+      await a.sync();
+      net.now += 1000;
+      await updateItem(a, item, { body: '' });
+      net.now += 1000;
+      await updateItem(b, item, { body: 'milk' });
+      for (const e of [b, a, b, a]) await e.sync();
+      for (const e of [a, b]) {
+        const p = (await e.storage.get(item))?.payload;
+        expect(p?.type === 'item' && p.fields.body).toBe('milk');
+      }
+    });
+
+    it('keeps a calendar hidden on one while two others hid the same one', async () => {
+      const { net, a, b, c } = await three();
+      await updateSettings(a, { calendarHidden: [] });
+      for (const e of [a, b, c]) await e.sync();
+      net.now += 1000;
+      await updateSettings(a, { calendarHidden: ['list:a'] });
+      net.now += 1000;
+      await updateSettings(c, { calendarHidden: ['list:c'] });
+      net.now += 1000;
+      await updateSettings(b, { calendarHidden: ['list:a'] });
+      await a.sync();
+      net.cut = true;
+      await b.sync().catch(() => {});
+      net.cut = false;
+      await c.sync();
+      for (const e of [b, a, c]) await e.sync();
+      for (const e of [a, b, c])
+        expect((await settingsFields(e))?.calendarHidden?.toSorted()).toEqual(['list:a', 'list:c']);
+    });
+  });
+
   it('a sync called during one that fails gets its error, not a sync that went through', async () => {
     // The app's sync loop reads a TypeError as offline (a first sync's "Can't reach the server"):
     // a call that came in meanwhile and resolved instead read as synced.

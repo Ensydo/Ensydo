@@ -20,7 +20,9 @@ use super::{
     SyncEngine, meta, parse_key_id, space_key_id,
 };
 use crate::js::stringify_fields;
-use crate::merge::{Obj, keep_moved_on, max_t, merge_base, merge_payloads, payloads_equal};
+use crate::merge::{
+    Obj, keep_moved_on, max_t, merge_base, merge_payloads, next_base, payloads_equal,
+};
 use crate::repo::lists::list_payload;
 use crate::schema::is_personal_only;
 use crate::sync::open::{OpenJob, OpenResult};
@@ -1036,6 +1038,11 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             // New here (nothing to merge with): the same object, no need to compare.
             None => (payload.clone(), false, true),
         };
+        let base = cur.and_then(|c| c.synced.as_ref());
+        let synced = match merging {
+            Some(cp) => next_base(payload, cp, &merged, base)?,
+            None => merge_base(payload)?,
+        };
         Ok(Some((
             LocalRecord {
                 id: r.id.clone(),
@@ -1045,7 +1052,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 seq: r.seq,
                 dirty,
                 rev: cur.map_or(0, |c| c.rev) + u64::from(dirty),
-                synced: Some(merge_base(payload)?),
+                synced: Some(synced),
                 pending: waiting,
             },
             fresh,
