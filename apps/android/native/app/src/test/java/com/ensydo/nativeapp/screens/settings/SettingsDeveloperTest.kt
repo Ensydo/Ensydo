@@ -126,7 +126,7 @@ class SettingsDeveloperTest : NotesComposeTest() {
         rule.setContent {
             EnsydoTheme {
                 val dev = store.state.collectAsState().value ?: DevState()
-                LazyColumn { developer(dev, store::update, listOf(DevSwitches.ListHeader, DevSwitches.HeaderDarkDay, DevSwitches.HeaderDarkNight, DevSwitches.HeaderTint, DevSwitches.HeaderButtonDay, DevSwitches.HeaderButtonNight)) }
+                LazyColumn { developer(dev, store::update, listOf(DevSwitches.ListHeader, DevSwitches.HeaderDarkDay, DevSwitches.HeaderDarkNight, DevSwitches.HeaderTint, DevSwitches.HeaderButtonDay, DevSwitches.HeaderButtonNight, DevSwitches.HeaderTitle)) }
             }
         }
         rule.onNodeWithTag("dev-list-header-tint").assertDoesNotExist()
@@ -143,6 +143,9 @@ class SettingsDeveloperTest : NotesComposeTest() {
             rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("dev-list-header-button-$theme"))
             rule.onNodeWithTag("dev-list-header-button-$theme-value").assertTextEquals("100 % (usual)")
         }
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("dev-list-header-title"))
+        rule.onNodeWithTag("dev-list-header-title-value").assertTextEquals("30 sp (usual)")
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("dev-list-header-button-dark"))
         rule.onNodeWithTag("dev-list-header-button-dark").performSemanticsAction(SemanticsActions.SetProgress) { it(0f) }
         rule.runOnIdle { assertEquals(DevState(on = setOf("list-header=D", "list-header-button-dark=0")), store.state.value) }
     }

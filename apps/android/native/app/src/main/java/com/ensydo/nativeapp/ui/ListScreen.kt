@@ -116,8 +116,8 @@ data class PageHead(
     val linkMark: Color? = null,
     /** An area's page: its icon is on a square of its colour, as in the list tree. */
     val area: AreaTone? = null,
-    /** Its title in a header of ListHeader.kt's: smaller where all of it must fit. */
-    val titleStyle: TextStyle = TITLE,
+    /** Its title in a header of ListHeader.kt's, where all of it must fit; null: the header's own. */
+    val titleStyle: TextStyle? = null,
 )
 
 /** An area's stored colour, null for one without. */
@@ -383,7 +383,7 @@ fun Page(
                                 Spacer(Modifier.height(stayingHeight()))
                             } else {
                                 SunkUnder(tones, stayingHeight() - (SUNK_CORNER - TUCK), if (bar == null) BELOW else BELOW_FILTERS) {
-                                    SunkSubtitle(head, tones, Modifier.padding(start = 16.dp + MARK + MARK_GAP, end = 16.dp, top = 2.dp))
+                                    SunkSubtitle(head, tones, Modifier.padding(start = headSize().under, end = 16.dp, top = 2.dp))
                                     if (bar != null) HeaderFilters(tones, bar)
                                 }
                             }
