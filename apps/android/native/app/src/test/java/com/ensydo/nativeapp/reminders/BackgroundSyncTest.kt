@@ -14,6 +14,7 @@ import com.ensydo.nativeapp.core.StoreClosed
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicBoolean
 import org.junit.Assert.assertFalse
+import com.ensydo.nativeapp.ui.DevState
 import com.ensydo.nativeapp.ui.DevStore
 import com.ensydo.nativeapp.ui.DevSwitches
 import com.ensydo.shared.Alarms
@@ -91,9 +92,11 @@ class BackgroundSyncTest {
         ReminderActions.actionWaiting.set(0)
     }
 
+    /** On: as on a phone where it was never touched (on for everyone); off: turned off in Developer. */
     private fun switch(on: Boolean) {
-        val set = if (on) setOf(DevSwitches.BackgroundSync.name) else emptySet()
-        c.getSharedPreferences(DevStore.PREFS, Context.MODE_PRIVATE).edit().putStringSet(DevStore.ON, set).commit()
+        val dev = c.getSharedPreferences(DevStore.PREFS, Context.MODE_PRIVATE).edit()
+        if (on) dev.remove(DevStore.ON) else dev.putStringSet(DevStore.ON, DevState().with(DevSwitches.BackgroundSync, false).on)
+        dev.commit()
     }
 
     private fun <T> offMain(work: () -> T): T {

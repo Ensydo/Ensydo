@@ -65,6 +65,43 @@ class SettingsDeveloperTest : NotesComposeTest() {
         assertEquals(DevState(shown = true, on = setOf("look")), next.state.value)
     }
 
+    // On for everyone (sN06fpU9): on where it was never touched, and where it was turned on
+    // while it was off by default; off only once turned off here, and kept so.
+    @Test
+    fun aSwitchOnForEveryoneIsOnUntilTurnedOffHere() {
+        val sync = DevSwitches.BackgroundSync
+        assertTrue("never touched", DevState().isOn(sync))
+        assertTrue("turned on before", DevState(on = setOf(sync.name)).isOn(sync))
+        val off = DevState().with(sync, false)
+        assertFalse(off.isOn(sync))
+        assertTrue(off.with(sync, true).isOn(sync))
+        // Stored as such, and read from the disk so (a background job's read).
+        val c = ApplicationProvider.getApplicationContext<Context>()
+        val dev = c.getSharedPreferences(DevStore.PREFS, Context.MODE_PRIVATE)
+        dev.edit().remove(DevStore.ON).commit()
+        assertTrue(offMain { DevStore.onNow(c, sync) })
+        dev.edit().putStringSet(DevStore.ON, off.on).commit()
+        assertFalse(offMain { DevStore.onNow(c, sync) })
+        dev.edit().remove(DevStore.ON).commit()
+        // Its row in Developer: on, and off with a tap.
+        val store = DevStore { prefs }
+        rule.setContent {
+            EnsydoTheme {
+                val state = store.state.collectAsState().value ?: DevState()
+                LazyColumn { developer(state, store::update, listOf(sync)) }
+            }
+        }
+        rule.onNodeWithTag("dev-${sync.name}").assertIsOn().performClick()
+        rule.onNodeWithTag("dev-${sync.name}").assertIsOff()
+        assertFalse(store.state.value!!.isOn(sync))
+    }
+
+    private fun <T> offMain(work: () -> T): T {
+        var out: Result<T>? = null
+        Thread { out = runCatching(work) }.apply { start() }.join()
+        return out!!.getOrThrow()
+    }
+
     @Test
     fun aRowFlipsItsSwitch() {
         val store = DevStore { prefs }

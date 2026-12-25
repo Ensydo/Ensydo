@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.ensydo.nativeapp.core.Session
 import com.ensydo.nativeapp.reminders.BackgroundSync
+import com.ensydo.nativeapp.ui.DevState
 import com.ensydo.nativeapp.ui.DevStore
 import com.ensydo.nativeapp.ui.DevSwitches
 import org.json.JSONObject
@@ -116,9 +117,11 @@ class WakeTest {
     /** What the distributor was asked to register. */
     private fun registrations() = connector.count { it.startsWith("register") }
 
+    /** On: as on a phone where it was never touched (on for everyone); off: turned off in Developer. */
     private fun switch(on: Boolean) {
-        val set = if (on) setOf(DevSwitches.BackgroundSync.name) else emptySet()
-        c.getSharedPreferences(DevStore.PREFS, Context.MODE_PRIVATE).edit().putStringSet(DevStore.ON, set).commit()
+        val dev = c.getSharedPreferences(DevStore.PREFS, Context.MODE_PRIVATE).edit()
+        if (on) dev.remove(DevStore.ON) else dev.putStringSet(DevStore.ON, DevState().with(DevSwitches.BackgroundSync, false).on)
+        dev.commit()
     }
 
     private fun <T> offMain(work: () -> T): T {
