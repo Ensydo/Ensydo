@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -26,22 +27,28 @@ import com.ensydo.nativeapp.nav.WithRouteOwners
 fun PageStack(stack: List<Route>, ui: Chrome, onBack: () -> Unit, page: @Composable (route: Route, ui: Chrome, below: Boolean) -> Unit) {
     val route = stack.last()
     // One per place on the stack: the next one is at rest.
-    val peek = key(route, stack.size) { rememberBackPeek() }
+    val peek = key(route, stack.size) { rememberBackPeek(LocalDev.current.backPages(), BackPages::top) }
     val leaving by remember(peek) { derivedStateOf { peek.gone > 0f } }
     val under = if (peek.out) stack.getOrNull(stack.size - 2) else null
+    val c = LocalColors.current
+    // Two cards going by: something to stand out from.
+    if (under != null && peek.style?.pick == "F") Box(Modifier.fillMaxSize().background(c.background).background(c.sheetScrim))
     WithRouteOwners(stack, listOfNotNull(under, route)) { r ->
         val top = r == route
         // With the one-shots as they are, so none plays again when it comes to the top.
         val pageUi = if (top) ui else remember { Chrome().apply { describe = ui.describe; flash = ui.flash } }
-        Box(if (top) Modifier.fillMaxSize().peekPage(peek) else Modifier.fillMaxSize().clearAndSetSemantics {}) {
+        Box(if (top) Modifier.fillMaxSize().peekPage(peek) else Modifier.fillMaxSize().underPage(peek, c.background).clearAndSetSemantics {}) {
             CompositionLocalProvider(LocalPageGround provides ui.ground.takeIf { top }) { page(r, pageUi, !top) }
             // On its way out it takes no more taps.
             if (top && leaving) Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } })
             if (!top) {
-                val dim = LocalColors.current.sheetScrim
-                Box(Modifier.fillMaxSize().graphicsLayer { alpha = peek.value * (1f - peek.gone) }.background(dim))
+                Box(Modifier.fillMaxSize().graphicsLayer { alpha = peek.style?.let { BackPages.dim(it, peek.value, peek.gone) } ?: (peek.value * (1f - peek.gone)) }.background(c.sheetScrim))
             }
         }
     }
     PeekBack(peek, enabled = stack.size > 1) { peek.leave(EnsydoTokens.duration.move, onBack) }
 }
+
+/** The page below under a style being tried: on its way to where it's at rest. */
+private fun Modifier.underPage(peek: BackPeek, fill: Color): Modifier =
+    if (peek.style == null) this else posed(fill, { peek.out }, { peek.way }) { peek.style?.let { BackPages.under(it, peek.value, peek.gone) } }

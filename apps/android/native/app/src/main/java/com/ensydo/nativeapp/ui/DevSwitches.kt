@@ -21,7 +21,8 @@ import kotlinx.coroutines.launch
  * stored under and its row's tag (`dev-<name>`), [task] the task it belongs to. English only.
  * With [options] (short names: "A", "B") it's a choice between looks, Off first: [devPick] says which.
  * With [range] it's a number on a slider ([DevState.value]), off: the usual one ([usual], in [unit]).
- * [listed]: when Settings lists it, if not always.
+ * [listed]: when Settings lists it, if not always. [group]: the heading it's listed under, after
+ * the ones without.
  */
 @Immutable
 data class DevSwitch(
@@ -34,6 +35,7 @@ data class DevSwitch(
     val usual: Int = 0,
     val unit: String = "",
     val listed: ((DevState) -> Boolean)? = null,
+    val group: String? = null,
 )
 
 /**
@@ -173,6 +175,71 @@ object DevSwitches {
         "8Etc6fBo",
     )
 
+    // The styles of the back gesture to try (ui/BackStyle.kt). Each works on its own, whether Predictive back is on or not.
+    private const val BACK = "Back gesture"
+    private const val TRY_BACK = "PlCJoX50"
+
+    /** The page on top and the one below it. */
+    val BackPages = DevSwitch(
+        "back-pages",
+        "Pages",
+        "A: slides aside and turns transparent while the previous page slides in. B: slides off whole, the previous one follows more slowly from behind. " +
+            "C: today's preview, stronger. D: shrinks and fades, the previous one settles into place. E: one fades into the other. F: two cards side by side.",
+        TRY_BACK,
+        options = listOf("A", "B", "C", "D", "E", "F"),
+        group = BACK,
+    )
+    val BackPageSide = DevSwitch(
+        "back-pages-side",
+        "Pages: the previous one comes from",
+        "Off: the opposite side (swiping from the left edge: from the left). Same: the side the current page leaves to (from the right).",
+        TRY_BACK,
+        options = listOf("Same"),
+        listed = { it.pick(BackPages) in com.ensydo.nativeapp.ui.BackPages.SIDED },
+        group = BACK,
+    )
+    val BackPageFar = DevSwitch("back-pages-far", "Pages: how far", "At the gesture's maximum, of the screen's width. C and D: how much the page shrinks.", TRY_BACK, range = 0..100, unit = " %", listed = { it.pick(BackPages) in BackPages.options }, group = BACK)
+    val BackPageFade = DevSwitch("back-pages-fade", "Pages: how transparent", "At the gesture's maximum.", TRY_BACK, range = 0..100, unit = " %", listed = { it.pick(BackPages) in BackPages.options }, group = BACK)
+    val BackPageReach = DevSwitch("back-pages-reach", "Pages: maximum reached at", "How much of the gesture it takes. Less: a short swipe shows all of it.", TRY_BACK, range = 10..100, usual = 60, unit = " %", listed = { it.pick(BackPages) in BackPages.options }, group = BACK)
+
+    /** Bottom sheets, closing. */
+    val BackSheets = DevSwitch(
+        "back-sheets",
+        "Sheets",
+        "A: moves down with your finger. B: shrinks. C: fades where it is. D: shrinks and fades. E: slides aside and fades, as a page.",
+        TRY_BACK,
+        options = listOf("A", "B", "C", "D", "E"),
+        group = BACK,
+    )
+    val BackSheetFar = DevSwitch("back-sheets-far", "Sheets: how far", "At the gesture's maximum, of its height (E: its width). B and D: how much it shrinks.", TRY_BACK, range = 0..100, unit = " %", listed = { it.pick(BackSheets) in BackSheets.options }, group = BACK)
+    val BackSheetFade = DevSwitch("back-sheets-fade", "Sheets: how transparent", "At the gesture's maximum.", TRY_BACK, range = 0..100, unit = " %", listed = { it.pick(BackSheets) in BackSheets.options }, group = BACK)
+    val BackSheetReach = DevSwitch("back-sheets-reach", "Sheets: maximum reached at", "How much of the gesture it takes.", TRY_BACK, range = 10..100, usual = 60, unit = " %", listed = { it.pick(BackSheets) in BackSheets.options }, group = BACK)
+
+    /** From a sheet's page to the one before it (ui/SheetPages.kt). */
+    val BackSheetPages = DevSwitch(
+        "back-sheet-pages",
+        "Inside a sheet",
+        "Back from a sheet's page to the one before it. A: slides all the way with your finger. B: one fades into the other. C: shrinks and fades. In the date sheet; in the ⋯ menus with Bottom sheets on.",
+        TRY_BACK,
+        options = listOf("A", "B", "C"),
+        group = BACK,
+    )
+    val BackSheetPagesFar = DevSwitch("back-sheet-pages-far", "Inside a sheet: how far", "How much of the way your finger takes it; letting go does the rest.", TRY_BACK, range = 0..100, usual = 100, unit = " %", listed = { it.pick(BackSheetPages) in BackSheetPages.options }, group = BACK)
+    val BackSheetPagesReach = DevSwitch("back-sheet-pages-reach", "Inside a sheet: maximum reached at", "How much of the gesture it takes.", TRY_BACK, range = 10..100, usual = 60, unit = " %", listed = { it.pick(BackSheetPages) in BackSheetPages.options }, group = BACK)
+
+    /** The open task card, search and the header's cards. */
+    val BackCard = DevSwitch(
+        "back-card",
+        "Task card, search and menus",
+        "A: moves down with your finger. B: shrinks. C: fades where it is. D: shrinks and fades. E: slides aside and fades. F: the task card goes back towards its row (the others: D, smaller).",
+        TRY_BACK,
+        options = listOf("A", "B", "C", "D", "E", "F"),
+        group = BACK,
+    )
+    val BackCardFar = DevSwitch("back-card-far", "Task card: how far", "At the gesture's maximum, of its height (E: its width). B and D: how much it shrinks. F: how much of the way to its row.", TRY_BACK, range = 0..100, unit = " %", listed = { it.pick(BackCard) in BackCard.options }, group = BACK)
+    val BackCardFade = DevSwitch("back-card-fade", "Task card: how transparent", "At the gesture's maximum.", TRY_BACK, range = 0..100, unit = " %", listed = { it.pick(BackCard) in BackCard.options }, group = BACK)
+    val BackCardReach = DevSwitch("back-card-reach", "Task card: maximum reached at", "How much of the gesture it takes.", TRY_BACK, range = 10..100, usual = 60, unit = " %", listed = { it.pick(BackCard) in BackCard.options }, group = BACK)
+
     /**
      * Sync in the background and instant updates (reminders.push-choice): a periodic job syncs
      * while the app is closed, tells the server the reminders' schedule and sets the alarms again
@@ -193,7 +260,12 @@ object DevSwitches {
         Islands, IslandsSolid, GlassIslands, GlassSheets, GlassClear, GlassBlur,
     )
 
-    val all: List<DevSwitch> = listOf(BarTrial, BarLabels, BarHeight, Sheets, PredictiveBack, BackgroundSync) + looks
+    val all: List<DevSwitch> = listOf(BarTrial, BarLabels, BarHeight, Sheets, PredictiveBack, BackgroundSync) + listOf(
+        BackPages, BackPageSide, BackPageFar, BackPageFade, BackPageReach,
+        BackSheets, BackSheetFar, BackSheetFade, BackSheetReach,
+        BackSheetPages, BackSheetPagesFar, BackSheetPagesReach,
+        BackCard, BackCardFar, BackCardFade, BackCardReach,
+    ) + looks
 }
 
 /**
