@@ -1,0 +1,87 @@
+# The chosen header (dev-list-header D) on Upcoming's views and Routines, and the bar's Upcoming tapped
+# again for each view (o3HRW6TE). A finger on the hours sets off briskly: resting there makes a task.
+tap nav-browse
+wait 900
+tap account-open
+wait 900
+tap open-settings
+wait 1200
+swipe 50%,80% 50%,20%
+wait 700
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-about
+wait 1200
+tap about-version 5
+wait 900
+back
+wait 900
+swipe 50%,80% 50%,20%
+wait 700
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-developer
+wait 1200
+tap dev-bar-trial
+wait 900
+# (Out from under the bottom bar.)
+swipe 50%,75% 50%,45%
+wait 700
+tap dev-list-header-D
+wait 900
+app compile
+wait 8000
+tap nav-slot-2
+wait 1500
+shot upcoming-top
+finger down 50%,75%
+finger move +0%,-12% 900
+wait 400
+shot upcoming-half
+finger move +0%,-15% 900
+wait 400
+shot upcoming-island
+finger up
+wait 900
+tap nav-slot-2
+wait 1500
+shot upcoming-again
+tap nav-slot-2
+wait 2000
+shot three-days
+finger down 50%,75%
+finger move +0%,-5% 60
+wait 400
+shot three-days-half
+finger move +0%,-15% 900
+wait 400
+shot three-days-island
+frames start three-days
+finger move +0%,+20% 2000
+finger move +0%,-20% 2000
+frames stop
+finger up
+wait 900
+tap nav-slot-2
+wait 1500
+shot three-days-again
+tap nav-slot-2
+wait 2000
+shot week
+swipe 50%,75% 50%,45% 200
+wait 1200
+shot week-island
+tap nav-slot-2
+wait 1500
+tap nav-slot-2
+wait 2000
+shot month
+tap nav-slot-2
+wait 2000
+shot list-again
+tap nav-slot-3
+wait 2000
+shot routines
+swipe 50%,75% 50%,35%
+wait 1200
+shot routines-island
