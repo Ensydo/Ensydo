@@ -8,8 +8,13 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.draggable
-import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.gestures.FlingBehavior
+import androidx.compose.foundation.gestures.ScrollScope
+import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.gestures.scrollable
+import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import com.ensydo.nativeapp.ui.LocalFiltersThere
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -193,6 +198,12 @@ internal class StripPages {
     }
 }
 
+/** Whether the strip shows other days than the page is at (it was swiped, or opened), and the way back; [WeekStrip] sets both. */
+internal class StripPlace {
+    var away: () -> Boolean = { false }
+    var back: suspend () -> Unit = {}
+}
+
 /** Whether [date] is in the week from [start]. */
 internal fun inWeek(start: String, date: String): Boolean = date >= start && date <= LocalDate.parse(start).plusDays(6).toString()
 
@@ -236,13 +247,15 @@ internal fun WeekStrip(
     onPick: (StripDay) -> Unit,
     modifier: Modifier = Modifier,
     pull: StripPull = rememberSaveable(saver = StripPull.Kept) { StripPull() },
+    place: StripPlace = remember { StripPlace() },
 ) {
     val sizes = stripSizes()
     val motion = LocalMotion.current
     val slide = !motion.reduced
     val scope = rememberCoroutineScope()
     val month by remember(pull) { derivedStateOf { pull.at > 0f } }
-    BackHandler(enabled = pull.open) { scope.launch { pull.go(false, motion) } }
+    val there = LocalFiltersThere.current
+    BackHandler(enabled = pull.open && there()) { scope.launch { pull.go(false, motion) } }
 
     // The week and the month that show: both held, so the one is there when the other gives way to it.
     val weeks = remember { StripPages() }
@@ -274,6 +287,15 @@ internal fun WeekStrip(
         weeks.show(day.takeIf { it != today }, slide && !month) { inWeek(it, day) }
     }
 
+    SideEffect {
+        val day = selected ?: today
+        place.away = { pull.open || settled != null && day != null && !inWeek(settled, day) }
+        place.back = {
+            home = day
+            pull.go(false, motion)
+        }
+    }
+
     val pick: (StripDay) -> Unit = { day ->
         onPick(day)
         if (pull.open) scope.launch { pull.go(false, motion) }
@@ -286,17 +308,28 @@ internal fun WeekStrip(
     // A month has four to six weeks: swiped to one with more or fewer, the strip grows or shrinks to it.
     val lines = animateFloatAsState(if (rows.isEmpty()) 5f else rows.size.toFloat(), motion.tween(EnsydoTokens.duration.move, easing = Ease.Out), label = "strip-rows")
     val fling = with(density) { FLING.toPx() }
+    // (A scrollable, so what it doesn't take of a finger's way up scrolls the page it's on.)
+    val touch = remember { MutableInteractionSource() }
+    LaunchedEffect(touch, pull) { touch.interactions.collect { if (it is DragInteraction.Start) pull.take() } }
+    val pulled = remember(pull) { ScrollableState { pull.drag(it) } }
+    val ends = remember(pull, fling, motion) {
+        object : FlingBehavior {
+            override suspend fun ScrollScope.performFling(initialVelocity: Float): Float {
+                if (pull.at == 0f && initialVelocity <= 0f) {
+                    pull.shut()
+                    return initialVelocity
+                }
+                pull.settle(initialVelocity, fling, motion)
+                return 0f
+            }
+        }
+    }
     SideEffect { pull.range = label + pitch * (maxOf(rows.size, 4) - 1) }
     Column(
         modifier
             .fillMaxWidth()
             .testTag("upcoming-week")
-            .draggable(
-                rememberDraggableState { pull.drag(it) },
-                Orientation.Vertical,
-                onDragStarted = { pull.take() },
-                onDragStopped = { velocity -> pull.settle(velocity, fling, motion) },
-            ),
+            .scrollable(pulled, Orientation.Vertical, flingBehavior = ends, interactionSource = touch),
     ) {
         if (month) {
             // The month's name comes in over the weekdays.

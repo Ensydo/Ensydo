@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
@@ -148,6 +150,9 @@ private fun Density.surface(m: HeaderMorph, width: Float, g: Float, grown: Float
 internal fun Modifier.scrolls(list: LazyListState): Modifier =
     scrollable(list, Orientation.Vertical, reverseDirection = true, interactionSource = list.interactionSource as? MutableInteractionSource)
 
+/** Whether a header's filters are on screen: they stay composed while it's the island. */
+internal val LocalFiltersThere = staticCompositionLocalOf { { true } }
+
 /** An island without a section row, and one that doesn't step back. */
 private val ISLAND_HEIGHT: State<Dp> = object : State<Dp> { override val value = PILL_HEIGHT }
 private val CLEAR: State<Float> = object : State<Float> { override val value = 1f }
@@ -191,7 +196,9 @@ internal fun MorphHeader(
                 }.then(scrolls),
             )
             Box(Modifier.read(3)) { SunkSubtitle(head, t, Modifier) }
-            Box(scrolls.read(4)) { if (filters != null) HeaderFilters(t, filters) }
+            Box(scrolls.read(4)) {
+                if (filters != null) CompositionLocalProvider(LocalFiltersThere provides { morph.whole }) { HeaderFilters(t, filters) }
+            }
             Box(
                 // No taller than the island, for taps too.
                 Modifier.layout { m, k ->

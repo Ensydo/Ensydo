@@ -34,6 +34,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import androidx.compose.runtime.rememberCoroutineScope
+import org.junit.Assert.assertFalse
+import com.ensydo.nativeapp.ui.TapAgain
 import org.robolectric.annotation.Config
 
 /** The week over Upcoming's list: it stays put, follows the list, and a tap goes to a day. */
@@ -46,9 +49,15 @@ class WeekStripComposeTest : NotesComposeTest() {
 
     private val ui = Chrome()
 
+    /** What a tap on the bar's Upcoming did: how often it went on to the next view. */
+    private var went = 0
+    private lateinit var again: TapAgain
+
     private fun page(strip: Boolean = true, looks: Set<String> = emptySet()) {
         val switch: @Composable () -> Unit = { ViewSwitch(null) {} }
         rule.setContent {
+            val scope = rememberCoroutineScope()
+            again = remember { TapAgain(scope) { went++ } }
             backs = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
             CompositionLocalProvider(LocalDev provides DevState(on = looks)) { EnsydoTheme {
                 PhoneTouch {
@@ -63,6 +72,7 @@ class WeekStripComposeTest : NotesComposeTest() {
                         onView = {},
                         switcher = if (strip) switch else null,
                         strip = if (strip) source else null,
+                        again = again,
                     )
                 }
             } }
@@ -183,6 +193,43 @@ class WeekStripComposeTest : NotesComposeTest() {
         rule.waitForIdle()
         day("2026-12-16").assertIsDisplayed()
         day("2026-12-16").assertIsSelected()
+    }
+
+    // On the header it's as large a part of the page as the rows: a finger there scrolls too.
+    // @feature:views.upcoming
+    @Test
+    fun on_the_header_a_finger_up_on_the_strip_scrolls_the_page() {
+        page(looks = setOf("list-header=D"))
+        rule.onNodeWithTag("upcoming-week").performTouchInput { swipeUp(startY = bottom - 5f, endY = bottom - 400f, durationMillis = 1_000) }
+        rule.waitForIdle()
+        assertTrue(state.canScrollBackward)
+    }
+
+    // @feature:views.upcoming
+    @Test
+    fun a_month_scrolled_away_with_the_header_doesnt_take_back() {
+        page(looks = setOf("list-header=D"))
+        grip().performClick()
+        rule.waitForIdle()
+        assertTrue(rule.runOnUiThread<Boolean> { backs.hasEnabledCallbacks() })
+        rule.runOnIdle { runBlocking { state.scrollToItem(4) } }
+        rule.waitForIdle()
+        assertFalse(rule.runOnUiThread<Boolean> { backs.hasEnabledCallbacks() })
+    }
+
+    // @feature:views.upcoming
+    @Test
+    fun the_bars_upcoming_brings_the_strips_week_back_before_it_goes_on() {
+        page()
+        rule.onNodeWithTag("upcoming-week").performTouchInput { swipeLeft() }
+        rule.waitForIdle()
+        day("2026-12-23").assertIsDisplayed()
+        rule.runOnUiThread { again.tap() }
+        rule.waitForIdle()
+        day("2026-12-15").assertIsDisplayed()
+        assertEquals(0, went)
+        rule.runOnUiThread { again.tap() }
+        assertEquals(1, went)
     }
 
     private fun grip() = rule.onNodeWithTag("upcoming-week-grip")
