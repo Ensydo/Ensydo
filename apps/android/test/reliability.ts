@@ -244,14 +244,17 @@ const online = () => adb('reverse', `tcp:${PORT}`, `tcp:${PORT}`);
  * Taps a notification's button, as a person would: wakes the phone, pulls the shade down, finds
  * the button under the notification's title. Returns whether it found it.
  */
-async function tapAction(title: string, button: string, settle = false): Promise<boolean> {
+async function tapAction(title: string, button: string): Promise<boolean> {
   wakePhone();
   sh('cmd statusbar expand-notifications');
-  if (settle) await sleep(6000);
   await sleep(1500);
   // The shade may still be opening, then the group and the notification expand one by one.
   for (let attempt = 0; attempt < 6; attempt++) {
-    const xml = sh('uiautomator dump /sdcard/ui.xml >/dev/null && cat /sdcard/ui.xml');
+    // A dump can fail with exit code 0 (a "null root node" while the shade opens): without the old
+    // file gone, this would tap where the button was the last time.
+    const xml = sh(
+      'rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml >/dev/null; cat /sdcard/ui.xml 2>/dev/null || true',
+    );
     const nodes = [...xml.matchAll(/<node [^>]*>/g)].map((m) => {
       const n = m[0];
       const attr = (k: string) => new RegExp(`${k}="([^"]*)"`).exec(n)?.[1] ?? '';
@@ -269,22 +272,8 @@ async function tapAction(title: string, button: string, settle = false): Promise
     const btn =
       head && nodes.find((n) => label(n.text).join(' ') === button.toLowerCase() && n.y > head.y);
     if (btn) {
-      const line = (ns: typeof nodes) =>
-        ns.filter((n) => n.text && n.y > 1000).map((n) => `${n.text.slice(0, 24)}@${n.x},${n.y}`).join(' | ');
-      log(`tapping ${title}/${button} at ${btn.x},${btn.y}, attempt ${attempt}: ${line(nodes)}`);
-      const win = () => sh("dumpsys window | grep -E 'mCurrentFocus|KeyguardShowing|mDreamingLockscreen|mAwake|screenState' | tr -s ' ' | tr '\\n' ';' || true");
-      log(`window before the tap: ${win()}`);
-      sh('logcat -c');
       sh(`input tap ${Math.round(btn.x)} ${Math.round(btn.y)}`);
       await sleep(1000);
-      console.log(sh(`logcat -d -v time | grep -iE 'START u0|ReminderReceiver|REMINDER_|notification_(cancel|action|click|expan)|Killing|am_kill|FATAL|EnsydoRem' | cut -c1-260 | tail -25 || true`));
-      log(`left on screen: ${notifications().map((n) => n.title).join(', ')}`);
-      log(`window after the tap: ${win()}`);
-      console.log(
-        sh("dumpsys activity service com.android.systemui/.SystemUIService NotifInteractionLog | grep -iE 'click|action|intent|keyguard' | cut -c1-260 | tail -8 || true"),
-      );
-      const again = sh('logcat -b events -d -v time | grep -E "notification_|am_proc_start" | cut -c1-240 | tail -15 || true');
-      console.log(again);
       sh('cmd statusbar collapse');
       return true;
     }
@@ -661,7 +650,7 @@ async function main() {
   for (let day = 1; day <= DAYS; day++) {
     next = daysLater(dailyAt, day);
     // Day 2 is forgotten: no Done. The next day's reminder must come all the same.
-    const forget = false;
+    const forget = day === 3;
     if (forget) {
       check(
         `day ${day - 1}: not ticked off, next day's alarm armed anyway`,
@@ -671,8 +660,7 @@ async function main() {
     } else {
       // Asked before the kill: reading the snapshot starts the app's process.
       const due = nextReminder(next);
-      const tapped = await tapAction('Take the pill', 'Done', day % 4 >= 2);
-      log(`TRIAL day ${day - 1} settle=${day % 4 >= 2} kill=${day % 2 === 0}`);
+      const tapped = await tapAction('Take the pill', 'Done');
       check(`day ${day - 1}: Done in the notification`, tapped);
       const lose = day % 2 === 0;
       if (lose) {
@@ -680,8 +668,7 @@ async function main() {
         const pid = appPid();
         if (pid) sh(`kill -9 ${pid}`);
       }
-      await sleep(lose ? 2000 : 8000);
-      log(`done marks after: ${prefString('done')}`);
+      await sleep(lose ? 2000 : 20_000);
       const armed = alarms();
       check(
         `day ${day - 1}: next day's alarm armed${lose ? ' (background run killed)' : ''}`,
@@ -694,7 +681,7 @@ async function main() {
       );
     }
     // The clock to 90 s before it, asleep again.
-    setPhoneTime(next - 20_000);
+    setPhoneTime(next - 90_000);
     killApp();
     sleepPhone();
     const fired = await waitFired(next, 90_000 + LATE_MS);
@@ -707,7 +694,6 @@ async function main() {
     const sound = lastReminderAlerted();
     check(`day ${day}: it made its sound`, sound === 'ok', sound);
   }
-  if (DAYS > 9) return;
   await tapAction('Take the pill', 'Done');
   await sleep(20_000);
 
