@@ -4,6 +4,7 @@ import com.ensydo.nativeapp.guide.Guide
 import com.ensydo.nativeapp.guide.GuideDrafting
 import com.ensydo.nativeapp.guide.guideAnchor
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
+import android.os.SystemClock
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.semantics.toggleableState
@@ -228,6 +229,9 @@ private const val ADDED_WAIT_MS = 250L
 /** The same for a card dropped into the list on screen (+ dragged in): it has no + to go back into, and its row is where it was dropped, so it waits longer for it. */
 private const val DROPPED_WAIT_MS = 1000L
 
+/** A frame at 60 Hz. */
+private const val FRAME_MS = 16f
+
 enum class CardPhase { Opening, Rest, Drag, Full, Closing }
 
 private enum class Landing { Full, Card, Closed }
@@ -433,46 +437,86 @@ class CardGeo(private val scope: CoroutineScope) {
         run(390, Ease.Sheet, m = 0f, ty = 0f) { phase = CardPhase.Rest }
     }
 
-    /** Where the card was as the back gesture took hold of it ([pull]), and whether it stays full screen when that's taken back. */
-    private class Held(val ride: Float, val m: Float, val ty: Float, val body: Float, val veil: Float, val alpha: Float, val full: Boolean)
+    /** The card as it's drawn. */
+    internal var pose: CardPose
+        get() = CardPose(ride, m, ty, body, veil, alpha)
+        set(p) {
+            ride = p.ride
+            m = p.m
+            ty = p.ty
+            body = p.body
+            veil = p.veil
+            alpha = p.alpha
+        }
+
+    /** Where the card was as the back gesture took hold of it ([pull]), whether it stays full screen when that's taken back, and what the finger has done since. */
+    private class Held(val from: CardPose, val full: Boolean) {
+        var moved = 0f
+        var faded = 0f
+        val speed = GestureSpeed()
+    }
     private var held: Held? = null
 
-    /** The back gesture has taken the card [k] (0 to 1) of the way back to its row, which is at [home] ([BackLayers.RIDE]); it's [faded]. */
-    fun pull(k: Float, faded: Float, home: Rect?) {
+    /**
+     * The back gesture has taken the card [k] (0 to 1) of the way back to its row, which is at [home]
+     * ([BackLayers.RIDE]), at [now] (uptime, ms); it's [faded]. [finger]: the same for the finger alone,
+     * which goes on when the card has come as far as the gesture takes it.
+     */
+    internal fun pull(k: Float, faded: Float, home: Rect?, now: Long, finger: Float = k) {
         if (phase == CardPhase.Closing) return
         val h = held ?: run {
             stop()
             if (home != null) back = home
             if (phase == CardPhase.Opening) phase = CardPhase.Rest
-            Held(ride, m, ty, body, veil, alpha, full = phase == CardPhase.Full || (phase == CardPhase.Drag && goesFull)).also { held = it }
+            Held(pose, full = phase == CardPhase.Full || (phase == CardPhase.Drag && goesFull)).also { held = it }
         }
-        ride = h.ride * (1f - k)
-        m = h.m * (1f - k)
-        ty = h.ty * (1f - k)
-        body = h.body * (1f - ((k - 0.3f) / 0.6f).coerceIn(0f, 1f))
-        veil = h.veil * (1f - k)
-        alpha = h.alpha * (1f - faded)
+        h.moved = k
+        h.faded = faded
+        h.speed.add(now, finger)
+        pose = h.from.ridden(k).let { it.copy(alpha = it.alpha * (1f - faded)) }
     }
 
-    /** The gesture is over: taken back, the card returns to where it was; else it closes from here. */
-    fun unpull(returns: Boolean) {
+    /** The finger let go for the card to close: the rest of its ride home, null when no gesture had it. */
+    internal fun letGo(way: CardWay, now: Long): LetGo? {
+        val h = held ?: return null
+        held = null
+        return LetGo(h.from.copy(alpha = h.from.alpha * (1f - h.faded)), way, h.moved, h.speed.at(now))
+    }
+
+    /** The gesture was taken back: the card returns the way it came, to where it rests. */
+    internal fun takeBack(now: Long) {
         val h = held ?: return
         held = null
-        if (!returns || phase == CardPhase.Closing) return
-        val from = Held(ride, m, ty, body, veil, alpha, h.full)
+        if (phase == CardPhase.Closing) return
+        val returns = TakenBack(h.from, CardPose.rest(h.full), h.moved, h.faded, h.speed.at(now))
+        val i0 = heldIme
+        val spec = motion.tween<Float>(returns.ms, easing = LinearEasing)
         // Its place is the finger's again at once ([drag] takes [job]); its ride plays on, as while it opens.
-        run(EnsydoTokens.duration.move, Ease.Out, m = if (h.full) 1f else 0f, ty = 0f) {
+        job?.cancel()
+        job = scope.launch {
+            animate(0f, 1f, animationSpec = spec) { t, _ ->
+                val p = returns.at(t)
+                m = p.m
+                ty = p.ty
+                if (!h.full) heldIme = lerpF(i0, 0f, t)
+            }
             phase = if (h.full) CardPhase.Full else CardPhase.Rest
             heldIme = 0f
         }
         opening = scope.launch {
-            animate(0f, 1f, animationSpec = motion.tween(EnsydoTokens.duration.move, easing = Ease.Out)) { t, _ ->
-                ride = lerpF(from.ride, 1f, t)
-                body = lerpF(from.body, 1f, t)
-                veil = lerpF(from.veil, 1f, t)
-                alpha = lerpF(from.alpha, 1f, t)
+            animate(0f, 1f, animationSpec = spec) { t, _ ->
+                val p = returns.at(t)
+                ride = p.ride
+                body = p.body
+                veil = p.veil
+                alpha = p.alpha
             }
         }
+    }
+
+    /** The card closes some other way: from where the gesture has it. */
+    fun drop() {
+        held = null
     }
 }
 
@@ -693,6 +737,17 @@ fun TaskCardOverlay(
         return true
     }
 
+    /** Plays what the back gesture left of the card's ride home; its row ([home]) is followed, as on a tap. */
+    suspend fun playOut(rest: LetGo, home: () -> Rect?) {
+        if (rest.ms == 0) return
+        // Its first frame is one on already: the finger's last place was drawn before it.
+        val first = (FRAME_MS / rest.ms).coerceAtMost(1f)
+        animate(first, 1f, animationSpec = motion.tween((rest.ms * (1f - first)).roundToInt(), easing = LinearEasing)) { t, _ ->
+            geo.pose = rest.at(t)
+            if (rest.way == CardWay.Row) home()?.let { geo.back = it }
+        }
+    }
+
     /** [leaving]: the task goes (Delete; a new one: Esc, nothing added), so the card fades rather than riding back into its row. [add]: a new one's ✓ (else it's kept). [byBack]: from where the back gesture has it. */
     fun close(leaving: Boolean = false, add: Boolean = false, byBack: Boolean = false, then: (() -> Unit)? = null) {
         if (geo.phase == CardPhase.Closing) return
@@ -710,7 +765,6 @@ fun TaskCardOverlay(
             null
         }
         val home = byBack && backStyle?.pick == BackLayers.RIDE
-        geo.unpull(returns = false)
         // A style that takes the card away: it goes on the way the finger had it going, and the veil with it.
         val away = byBack && backStyle != null && peek.value > 0f && !BackLayers.ridesHome(backStyle.pick)
         if (!away) geo.veil *= peek.takeVeil()
@@ -719,7 +773,20 @@ fun TaskCardOverlay(
         if (task != null) commit()
         geo.phase = CardPhase.Closing
         val row = if (leaving) null else task?.let { rowRect(it.id) }
+        // The gesture had the card on its ride home: that goes on, at the finger's speed.
+        val way = if (row != null) CardWay.Row else if (req.origin is CardOrigin.Plus) CardWay.Plus else CardWay.Fade
+        val rest = if (home) geo.letGo(way, SystemClock.uptimeMillis()) else null
+        geo.drop()
         scope.launch {
+            if (rest != null) {
+                // (A new task's notes catch up meanwhile: the card doesn't wait for them.)
+                val keeping = if (task == null) launch { kept?.closed(notesSettled[0]) } else null
+                playOut(rest) { task?.let { rowRect(it.id) } }
+                keeping?.join()
+                onDone(task?.id?.takeIf { rest.way == CardWay.Row })
+                then?.invoke()
+                return@launch
+            }
             if (!away) launch { animate(geo.veil, 0f, animationSpec = motion.tween(EnsydoTokens.duration.ride, easing = Ease.InOut)) { v, _ -> geo.veil = v } }
             val sent = task == null && add && addNew()
             if (task == null) kept?.closed(notesSettled[0], added = sent)
@@ -764,9 +831,7 @@ fun TaskCardOverlay(
                     if (geo.ty != 0f) {
                         launch { animate(geo.ty, 0f, animationSpec = motion.tween(EnsydoTokens.duration.ride, easing = Ease.InOut)) { v, _ -> geo.ty = v } }
                     }
-                    // (What the back gesture has ridden already takes no more time.)
-                    val ms = if (home) (EnsydoTokens.duration.ride * (0.4f + 0.6f * ride0)).toInt() else EnsydoTokens.duration.ride
-                    animate(1f, 0f, animationSpec = motion.tween(ms, easing = LinearEasing)) { t, _ ->
+                    animate(1f, 0f, animationSpec = motion.tween(EnsydoTokens.duration.ride, easing = LinearEasing)) { t, _ ->
                         val k = 1f - t
                         val left = 1f - Ease.InOut.transform(k)
                         geo.ride = ride0 * left
@@ -954,8 +1019,11 @@ fun TaskCardOverlay(
     if (backStyle?.pick == BackLayers.RIDE) {
         FollowBack(
             enabled = geo.phase != CardPhase.Closing,
-            follow = { e -> backStyle.held(e.progress).let { v -> geo.pull(backStyle.far * v, backStyle.fade * v, task?.let { rowRect(it.id) }) } },
-            cancel = { geo.unpull(returns = true) },
+            follow = { e ->
+                val v = backStyle.held(e.progress)
+                geo.pull(backStyle.far * v, backStyle.fade * v, task?.let { rowRect(it.id) }, SystemClock.uptimeMillis(), finger = backStyle.far * backStyle.finger(e.progress))
+            },
+            cancel = { geo.takeBack(SystemClock.uptimeMillis()) },
             follows = true,
         ) { close(byBack = true) }
     } else {
