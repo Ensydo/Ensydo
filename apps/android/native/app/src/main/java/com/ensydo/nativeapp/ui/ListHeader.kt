@@ -212,7 +212,7 @@ internal fun HeadMark(head: PageHead, size: Dp, on: HeaderTones? = null) {
 @Composable
 private fun Title(head: PageHead, t: HeaderTones, name: Modifier, modifier: Modifier, align: TextAlign = TextAlign.Unspecified) {
     Column(modifier, horizontalAlignment = if (align == TextAlign.Center) Alignment.CenterHorizontally else Alignment.Start) {
-        Txt(head.title, head.titleStyle, t.ink, name.testTag("list-title").semantics { heading() }, maxLines = 2, align = align)
+        Txt(head.title, head.titleStyle ?: TITLE, t.ink, name.testTag("list-title").semantics { heading() }, maxLines = 2, align = align)
         if (head.subtitle != null) Txt(head.subtitle, Type.body, t.quiet, Modifier.padding(top = 2.dp).testTag("view-subtitle"), maxLines = 2, align = align)
     }
 }

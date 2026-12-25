@@ -190,6 +190,40 @@ class SunkHeaderScreenshotTest : NotesComposeTest() {
     @Config(qualifiers = NIGHT)
     fun strongButtonsDark() = shots("buttons-strong-dark", "F", dev = setOf("list-header-button-dark=200")) { Work(it) }
 
+    /** On a header as light as the page the buttons still show (the owner), and with what's behind it showing through. */
+    @Test
+    @Config(qualifiers = PHONE)
+    fun buttonsOneSurfaceLight() = shots("buttons-one-light", "F", SCROLLED, groups = "D", dev = ONE + "list-header-through=C") { Work(it) }
+
+    @Test
+    @Config(qualifiers = "de-$NIGHT")
+    fun buttonsOneSurfaceDark() = shots("buttons-one-dark", "F", SCROLLED, groups = "D", dev = ONE + "list-header-through=B") { TodayWithEvents(it) }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun buttonsWhiteHeader() = shots("buttons-white-header", "D", "half" to 45, dev = ONE) { Work(it) }
+
+    /** The title's size: its icon, the header's height and the way into the island go with it. */
+    @Test
+    @Config(qualifiers = PHONE)
+    fun titleSmallest() = shots("title-18", "D", "half" to 45, SCROLLED, dev = setOf("list-header-title=18")) { Work(it, LONG) }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun titleLargest() = shots("title-40", "D", "half" to 45, SCROLLED, dev = setOf("list-header-title=40")) { Work(it) }
+
+    @Test
+    @Config(qualifiers = "de-$NIGHT")
+    fun titleLargestStays() = shots("title-40-stays", "F", SCROLLED, groups = "D", dev = setOf("list-header-title=40")) { TodayWithEvents(it) }
+
+    @Test
+    @Config(qualifiers = "de-$PHONE", fontScale = 1.3f)
+    fun titleLargestLargeText() = shots("title-40-large", "F", SCROLLED, dev = setOf("list-header-title=40")) { Work(it, "Umzug in die neue Wohnung") }
+
+    @Test
+    @Config(qualifiers = "de-$PHONE", fontScale = 1.3f)
+    fun titleLargestLargeTextPill() = shots("title-40-large-d", "D", "half" to 45, SCROLLED, dev = setOf("list-header-title=40")) { Work(it, "Umzug in die neue Wohnung") }
+
     @Composable
     private fun Anytime(state: LazyListState) {
         val kind = Route.ViewKind.Anytime
@@ -216,6 +250,7 @@ class SunkHeaderScreenshotTest : NotesComposeTest() {
         const val PHONE = "w412dp-h700dp-xxhdpi"
         const val NIGHT = "w412dp-h700dp-night-xxhdpi"
         const val LONG = "Everything for the new flat before we move"
+        val ONE = setOf("list-header-dark-light=0", "list-header-dark-dark=0")
         const val STRAIGHT = "list-header-through=E"
         val SCROLLED = "scrolled" to 260
     }

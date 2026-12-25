@@ -180,6 +180,14 @@ class HeaderPagesScreenshotTest : NotesComposeTest() {
 
     @Test
     @Config(qualifiers = PHONE)
+    fun routinesLargeTitle() = shots("routines-title-40", "E", dev = setOf("list-header-title=40")) { Routines() }
+
+    @Test
+    @Config(qualifiers = "de-$NIGHT")
+    fun threeDaysLargeTitle() = shots("3day-title-40", "D", "scrolled" to 260, dev = setOf("list-header-title=40")) { Calendar(CalendarRange.ThreeDays) }
+
+    @Test
+    @Config(qualifiers = PHONE)
     fun routinesStraight() = shots("routines-straight-light", "F", dev = setOf("list-header-through=E")) { Routines() }
 
     @Test

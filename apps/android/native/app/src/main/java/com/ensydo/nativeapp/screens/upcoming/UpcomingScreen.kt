@@ -122,8 +122,7 @@ import com.ensydo.nativeapp.ui.headerLook
 import com.ensydo.nativeapp.ui.BackToTop
 import com.ensydo.nativeapp.ui.TapAgain
 import com.ensydo.nativeapp.ui.sunk
-import com.ensydo.nativeapp.ui.SUNK_TAKEN
-import com.ensydo.nativeapp.ui.TITLE
+import com.ensydo.nativeapp.ui.headSize
 import com.ensydo.nativeapp.ui.pageInset
 import com.ensydo.nativeapp.ui.pageLine
 import com.ensydo.nativeapp.ui.rememberPageGroups
@@ -556,9 +555,10 @@ private fun titleTight(title: String): Boolean {
     val width = LocalConfiguration.current.screenWidthDp.dp
     val measurer = rememberTextMeasurer()
     val sunk = sunk(headerLook())
-    return remember(title, width, density, sunk) {
-        val room = with(density) { (width - if (sunk) SUNK_TAKEN else HEADER_TAKEN).toPx() }
-        measurer.measure(title, if (sunk) TITLE else Type.title, softWrap = false, maxLines = 1).size.width > room
+    val size = headSize()
+    return remember(title, width, density, sunk, size) {
+        val room = with(density) { (width - if (sunk) size.taken else HEADER_TAKEN).toPx() }
+        measurer.measure(title, if (sunk) size.style else Type.title, softWrap = false, maxLines = 1).size.width > room
     }
 }
 
