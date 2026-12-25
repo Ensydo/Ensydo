@@ -180,6 +180,7 @@ private fun HeaderSample(dev: DevState, dark: Boolean) {
     val c = remember(dark) { EnsydoColors(dark) }
     val darker = if (dark) DevSwitches.HeaderDarkNight else DevSwitches.HeaderDarkDay
     val of = { s: DevSwitch -> dev.value(s) ?: s.usual }
+    val button = if (dark) DevSwitches.HeaderButtonNight else DevSwitches.HeaderButtonDay
     Row(
         Modifier
             .padding(top = 4.dp, bottom = 6.dp)
@@ -191,7 +192,7 @@ private fun HeaderSample(dev: DevState, dark: Boolean) {
         Ico(LucidePaths.List, c.info, 20.dp)
         Spacer(Modifier.width(8.dp))
         Txt("Groceries", Type.rowSemibold, c.foreground, Modifier.weight(1f))
-        Box(Modifier.background(sunkButton(c, of(if (dark) DevSwitches.HeaderButtonNight else DevSwitches.HeaderButtonDay)), CircleShape).padding(8.dp)) { Ico(LucidePaths.Search, c.foreground, 16.dp) }
+        Box(Modifier.background(sunkButton(c.info, c, of(darker), of(DevSwitches.HeaderTint), of(button)), CircleShape).padding(8.dp)) { Ico(LucidePaths.Search, c.foreground, 16.dp) }
     }
 }
 

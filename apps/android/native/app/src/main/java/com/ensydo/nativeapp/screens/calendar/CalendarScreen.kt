@@ -4,8 +4,7 @@ import com.ensydo.nativeapp.ui.searchButton
 import com.ensydo.nativeapp.ui.rememberHeadScroll
 import com.ensydo.nativeapp.ui.headerLook
 import com.ensydo.nativeapp.ui.fitWords
-import com.ensydo.nativeapp.ui.TITLE
-import com.ensydo.nativeapp.ui.SUNK_TAKEN
+import com.ensydo.nativeapp.ui.headSize
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.LocalMotion
 import com.ensydo.nativeapp.ui.HeadPage
@@ -581,8 +580,9 @@ private fun CalendarPages(
             shownRange[0] = range
         }
         val title = if (first == null) "" else if (month) monthName(first.take(7)) else daysName(first, range.count)
-        val room = LocalConfiguration.current.screenWidthDp.dp - SUNK_TAKEN
-        val (style) = fitWords(listOf(title), TITLE, room, beside = 0.dp)
+        val size = headSize()
+        val room = LocalConfiguration.current.screenWidthDp.dp - size.taken
+        val (style) = fitWords(listOf(title), size.style, room, beside = 0.dp)
         val head = PageHead(title, LucidePaths.CalendarRange, c.red500, titleStyle = style)
         HeadPage(
             look,

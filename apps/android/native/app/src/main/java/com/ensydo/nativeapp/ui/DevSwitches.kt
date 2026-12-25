@@ -107,7 +107,7 @@ object DevSwitches {
     val HeaderButtonDay = DevSwitch(
         "list-header-button-light",
         "List header: button background, light theme",
-        "D, E and F. 0: none, only the icons. Above 100 lighter than the page, up to white: on a white page it's white already.",
+        "D, E and F. How far it stands out from the header, however dark or coloured that is. 0: none, only the icons. Lighter than the header; on a white or nearly white one darker. Where it's white already, above 100 changes nothing.",
         "o3HRW6TE",
         range = 0..200,
         usual = 100,
@@ -117,11 +117,23 @@ object DevSwitches {
     val HeaderButtonNight = DevSwitch(
         "list-header-button-dark",
         "List header: button background, dark theme",
-        "The same in the dark theme. Above 100 lighter than the page.",
+        "The same in the dark theme, always lighter unless the icons wouldn't read.",
         "o3HRW6TE",
         range = 0..200,
         usual = 100,
         unit = " %",
+        listed = { sunk(it.pick(ListHeader)) },
+    )
+
+    /** The title's size in D to F, in sp ([HeadSize]); its icon and the header's height go with it. */
+    val HeaderTitle = DevSwitch(
+        "list-header-title",
+        "List header: title size",
+        "D, E and F, on every page. The icon scales with it. In D's island the title is as large as ever.",
+        "o3HRW6TE",
+        range = 18..40,
+        usual = 30,
+        unit = " sp",
         listed = { sunk(it.pick(ListHeader)) },
     )
 
@@ -278,7 +290,7 @@ object DevSwitches {
 
     /** How lists, islands and glass look: a group of its own in Settings, with [LookPreset]s and one reset. */
     val looks: List<DevSwitch> = listOf(
-        ListHeader, HeaderThrough, HeaderDarkDay, HeaderDarkNight, HeaderTint, HeaderButtonDay, HeaderButtonNight,
+        ListHeader, HeaderThrough, HeaderDarkDay, HeaderDarkNight, HeaderTint, HeaderButtonDay, HeaderButtonNight, HeaderTitle,
         ListGroups, ItemDay, ItemDayTint, ItemNight, ItemNightTint,
         Islands, IslandsSolid, GlassIslands, GlassSheets, GlassClear, GlassBlur,
     )

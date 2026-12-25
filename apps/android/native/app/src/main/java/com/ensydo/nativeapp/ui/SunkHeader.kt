@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -18,17 +19,19 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.lucide.Link2
-import com.ensydo.nativeapp.ui.tokens.LineHeights
 import com.ensydo.nativeapp.ui.tokens.TextSizes
+import kotlin.math.pow
 
 /*
  * The owner's header (o3HRW6TE, options D to F of DevSwitches.ListHeader): the page's own colour a
@@ -57,6 +60,7 @@ internal fun pills(look: String?) = look == null || look == SUNK_PILL
 /** The page's rounded top corners in the header. */
 internal val SUNK_CORNER = EnsydoTokens.radius.island
 
+/** The icon, beside a title of the usual size ([HeadSize.mark]). */
 internal val MARK = 30.dp
 internal val MARK_GAP = 10.dp
 internal val BAR = 44.dp
@@ -66,20 +70,44 @@ internal val BELOW = 14.dp
 /** Under the filters, which have room of their own round them. */
 internal val BELOW_FILTERS = 2.dp
 
-/** What the header holds beside its title: its insets, icon and gaps (76), three joined buttons (136). */
-internal val SUNK_TAKEN = 212.dp
+/** What the header holds beside its icon and title: its insets and gaps (46), three joined buttons (136). */
+private val TAKEN = 182.dp
 
 /** How far the page's content starts above the end of its round corners. */
 internal val TUCK = 12.dp
 
-/** The title's size in the pill, of its size in the header. */
-internal val SUNK_PILL_SCALE = TextSizes.textXl.value / TextSizes.text3xl.value
+/** The title in the header at [sp] (DevSwitches.HeaderTitle), and what goes with it. */
+@Immutable
+internal class HeadSize(sp: Int) {
+    private val of = sp / TextSizes.text3xl.value
+    val style = TITLE.copy(fontSize = TITLE.fontSize * of, lineHeight = TITLE.lineHeight * of)
+    val mark = MARK * of
+
+    /** The island's title and icon, of these: they're as large there whatever this is. */
+    val pill = TextSizes.textXl.value / sp
+
+    /** What of the header isn't the title's. */
+    val taken = TAKEN + mark
+
+    /** Where the title starts, for what's under it. */
+    val under = 16.dp + mark + MARK_GAP
+
+    /** The line with the title and the buttons. */
+    fun band(density: Density): Dp = with(density) { maxOf(BAR, style.lineHeight.toDp()) }
+}
+
+/** The page's; the other looks' titles have the usual one. */
+@Composable
+internal fun headSize(): HeadSize {
+    val sp = if (sunk(headerLook())) devValue(DevSwitches.HeaderTitle) else DevSwitches.HeaderTitle.usual
+    return remember(sp) { HeadSize(sp) }
+}
 
 /** From the screen's top to the page's content under the header that stays: its title keeps to one line. */
 @Composable
 internal fun stayingHeight(): Dp {
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    return status + ABOVE + with(LocalDensity.current) { maxOf(BAR, LineHeights.text3xl.toDp()) } + BELOW + SUNK_CORNER - TUCK
+    return status + ABOVE + headSize().band(LocalDensity.current) + BELOW + SUNK_CORNER - TUCK
 }
 
 @Composable
@@ -97,24 +125,66 @@ internal fun rememberSunkTones(head: PageHead): HeaderTones {
             quiet = c.mutedForeground.readOn(surface, c.foreground),
             // The page's own colour, as the page below.
             button = c.background,
-            action = sunkButton(c, strength),
+            action = sunkButton(head.color, c, darker, tint, strength),
             straight = straight,
         )
     }
 }
 
 /**
- * The buttons' ground on the header, at [strength] %: the page's own colour at 100, less of it below
- * (at 0 only the header shows), above it lighter still; never so light that their icons wouldn't read.
+ * The buttons' ground on the header [sunkSurface] makes of the same settings. [strength] is how far
+ * it's set off from that, as contrast, so it shows about as much however dark or coloured the header
+ * is: at 100 as much as the page's own colour does on the usual header, at 0 there's none. It's
+ * lighter than the header; darker only where there's hardly anything lighter (a white header) or the
+ * icons wouldn't read on it, and then at every strength.
  */
-internal fun sunkButton(c: EnsydoColors, strength: Int): Color {
-    if (strength <= 100) return c.background.copy(alpha = strength / 100f)
-    val lighter = (strength - 100) / 100f * if (c.dark) LIGHTEST_NIGHT else 1f
-    return Ok.mix(Color.White, c.background, lighter).readOn(c.foreground, c.background)
+internal fun sunkButton(color: Color, c: EnsydoColors, darker: Int, tint: Int, strength: Int): Color {
+    if (strength <= 0) return Color.Transparent
+    val header = sunkSurface(color, c, darker, tint).luminance() + GLARE
+    val ink = c.foreground.luminance() + GLARE
+    // How far it can go either way: to white or black, or to where the icons still read.
+    val up = (if (c.dark) minOf(ink / READS, 1f + GLARE) else 1f + GLARE) / header
+    val down = header / (if (c.dark) GLARE else maxOf(ink * READS, GLARE))
+    val dark = if (c.dark) DevSwitches.HeaderDarkNight else DevSwitches.HeaderDarkDay
+    val wanted = maxOf(contrast(c.background, sunkSurface(c.foreground, c, dark.usual, 0)), SEEN)
+    val lighter = up >= wanted.pow(ENOUGH)
+    val room = if (lighter) up else down
+    val usual = minOf(wanted, room)
+    val most = minOf(if (c.dark) MOST_NIGHT else MOST_DAY, room).coerceAtLeast(usual)
+    val step = if (strength <= 100) usual.pow(FAINTEST + (1f - FAINTEST) * strength / 100f) else usual * (most / usual).pow((strength - 100) / 100f)
+    return ownPage(color, c, tint).atLuminance((if (lighter) header * step else header / step) - GLARE)
 }
 
-/** How much white is in the strongest buttons of the dark theme; the light one's are white. */
-private const val LIGHTEST_NIGHT = 0.3f
+/** What WCAG's contrast adds to both luminances. */
+private const val GLARE = 0.05f
+
+/** The least contrast at 100 %, for a black page, whose colour doesn't show on a header that's black too. */
+private const val SEEN = 1.1f
+
+/** The part of the usual step a lighter ground must reach, or it's darker instead. */
+private const val ENOUGH = 0.6f
+
+/** The part of it the lowest strength starts at: anything above 0 shows. */
+private const val FAINTEST = 0.4f
+
+/** The contrast at 200 %. */
+private const val MOST_DAY = 1.6f
+private const val MOST_NIGHT = 2.4f
+
+/** This colour as light as [luminance], towards black or white. */
+private fun Color.atLuminance(luminance: Float): Color {
+    // (Colours come in 255 steps: what's as good as there is there, not the next one.)
+    val enough = luminance * 0.998f
+    // From black (0) over this (1) to white (2).
+    val at = { x: Float -> if (x <= 1f) Ok.mix(Color.Black, this, 1f - x) else Ok.mix(Color.White, this, x - 1f) }
+    var low = 0f
+    var high = 2f
+    repeat(16) {
+        val mid = (low + high) / 2f
+        if (at(mid).luminance() < enough) low = mid else high = mid
+    }
+    return at(high)
+}
 
 /**
  * The header's ground: the page with [tint] % of the list's own colour in it (none for a list
@@ -122,9 +192,13 @@ private const val LIGHTEST_NIGHT = 0.3f
  * text's colour, wouldn't read.
  */
 internal fun sunkSurface(color: Color, c: EnsydoColors, darker: Int, tint: Int): Color {
+    return Ok.mix(Color.Black, ownPage(color, c, tint), darker / 100f).readOn(c.foreground, c.background)
+}
+
+/** The page's colour with [tint] % of the list's [color] in it. */
+private fun ownPage(color: Color, c: EnsydoColors, tint: Int): Color {
     val own = tint > 0 && color != c.foreground && color != c.mutedForeground
-    val page = if (own) Ok.mix(color, c.background, tint / 100f) else c.background
-    return Ok.mix(Color.Black, page, darker / 100f).readOn(c.foreground, c.background)
+    return if (own) Ok.mix(color, c.background, tint / 100f) else c.background
 }
 
 /** Fills with the header's surface down to the page's top edge, whose two round corners are left out at the bottom; they end [TUCK] below this. A [straight][HeaderTones.straight] one ends where they'd start. */
@@ -190,7 +264,7 @@ internal fun SunkHeader(
             Buttons(t, buttons, joined = true)
         }
         // (One that stays is one line: its page has it, SunkSubtitle.)
-        if (look != SUNK_STAYS) SunkSubtitle(head, t, Modifier.padding(start = 16.dp + MARK + MARK_GAP, end = 16.dp, top = 2.dp))
+        if (look != SUNK_STAYS) SunkSubtitle(head, t, Modifier.padding(start = headSize().under, end = 16.dp, top = 2.dp))
         if (filters != null) HeaderFilters(t, filters)
     }
 }
@@ -203,10 +277,11 @@ internal fun SunkSubtitle(head: PageHead, t: HeaderTones, modifier: Modifier) {
 /** The icon and the name. */
 @Composable
 private fun SunkTitle(head: PageHead, t: HeaderTones, name: Modifier, modifier: Modifier, lines: Int) {
+    val size = headSize()
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        HeadMark(head, MARK)
+        HeadMark(head, size.mark)
         Spacer(Modifier.width(MARK_GAP))
-        Txt(head.title, head.titleStyle, t.ink, Modifier.weight(1f, fill = false).then(name).testTag("list-title").semantics { heading() }, maxLines = lines)
+        Txt(head.title, head.titleStyle ?: size.style, t.ink, Modifier.weight(1f, fill = false).then(name).testTag("list-title").semantics { heading() }, maxLines = lines)
         // @feature:share.view-link
         if (head.linkMark != null) {
             Spacer(Modifier.width(6.dp))

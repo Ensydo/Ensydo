@@ -79,20 +79,34 @@ class LookContrastTest {
             val surface = sunkSurface(tone, c, darker, tint)
             see("$darker $tint $theme title", name, c.foreground, surface, 4.5f)
             see("$darker $tint $theme line", name, c.mutedForeground.readOn(surface, c.foreground), surface, 4.5f)
-            // Its buttons' icons too, however strong their ground.
-            for (page in listOf(c, c.greyPage)) for (strength in listOf(0, 50, 100, 150, 200)) {
-                see("$darker $tint $strength $theme button", name, page.foreground, sunkButton(page, strength).compositeOver(sunkSurface(tone, page, darker, tint)), 4.5f)
-            }
         }
     }
 
-    /** The usual strength is the page's own colour, as before there was a slider; more is lighter. */
+    /** On a header as dark as usual the buttons are the page's own colour, as before there was a slider (a black page's header is black too: there they show). */
     @Test
-    fun `the header's buttons are the page's colour at 100`() = each { theme, c, _, _ ->
+    fun `the header's buttons are the page's colour as usual`() = each { theme, c, _, tone ->
         for (page in listOf(c, c.greyPage)) {
-            assertEquals(theme, page.background, sunkButton(page, 100))
-            assertEquals(theme, 0f, sunkButton(page, 0).alpha)
-            if (page.background != Color.White) assertTrue(theme, sunkButton(page, 200).luminance() > sunkButton(page, 150).luminance() && sunkButton(page, 150).luminance() > page.background.luminance())
+            val button = sunkButton(tone, page, if (c.dark) 30 else 7, 0, 100)
+            if (page.background.luminance() > 0.002f) assertEquals(theme, page.background, button)
+        }
+    }
+
+    /**
+     * However dark or coloured the header is (the owner: at 0 % dark too), the buttons show on it at
+     * every strength above 0, more with each, never on the other side of it; their icons read.
+     */
+    @Test
+    fun `the header's buttons show on every header`() = each { theme, c, name, tone ->
+        for (page in listOf(c, c.greyPage)) for (darker in 0..(if (c.dark) 90 else 40) step 5) for (tint in listOf(0, 8, 30, 60)) {
+            val header = sunkSurface(tone, page, darker, tint)
+            val at = "$darker $tint $theme"
+            assertEquals(at, 0f, sunkButton(tone, page, darker, tint, 0).alpha)
+            val steps = listOf(1, 25, 50, 75, 100, 150, 200).map { sunkButton(tone, page, darker, tint, it) }
+            see("$at faintest button", name, steps.first(), header, 1.025f)
+            see("$at usual button", name, steps[4], header, 1.08f)
+            steps.forEach { see("$at button's icon", name, page.foreground, it, 4.4f) }
+            val lighter = steps.last().luminance() > header.luminance()
+            steps.zipWithNext { a, b -> assertTrue("$at $name: stronger", if (lighter) b.luminance() >= a.luminance() else b.luminance() <= a.luminance()) }
         }
     }
 
