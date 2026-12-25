@@ -110,7 +110,6 @@ fun UpcomingPlace(
         ui.upcomingAgain = tap
         onDispose { if (ui.upcomingAgain === tap) ui.upcomingAgain = null }
     }
-    ViewSaid(said) { said = null }
     val strip = remember(calendar, parts) {
         StripSource(
             weekOf = { from -> held(from, { calendar.holdDays(from, WEEK) }, { calendar.releaseDays(from, WEEK) }) },
@@ -149,6 +148,8 @@ fun UpcomingPlace(
             }
         }
     }
+    // (Over the page: one it covers isn't read out.)
+    ViewSaid(said) { said = null }
 }
 
 /** Says [name] once (TalkBack), then nothing is there to find ([onSaid]). */

@@ -322,7 +322,8 @@ fun UpcomingContent(
     var goal by remember { mutableStateOf<StripGoal?>(null) }
     val reduced = LocalMotion.current.reduced
     // (The strip follows the list again.)
-    if (again != null) BackToTop(again, listState) { picked = null }
+    val stripPlace = remember { StripPlace() }
+    if (again != null) BackToTop(again, listState, { picked = null }, { stripPlace.away() }) { stripPlace.back() }
     LaunchedEffect(goal) {
         val date = goal?.date ?: return@LaunchedEffect
         // A heading that comes with the tap is laid out first.
@@ -500,7 +501,7 @@ fun UpcomingContent(
     val controls: (@Composable () -> Unit)? = if (look == null || switcher == null && bar == null) null else ({
         Column {
             switcher?.invoke()
-            if (strip != null) WeekStrip(strip, selected, ready?.today, ::pick)
+            if (strip != null) WeekStrip(strip, selected, ready?.today, ::pick, place = stripPlace)
             if (bar != null) FilterBar(bar, chips)
         }
     })
@@ -518,7 +519,7 @@ fun UpcomingContent(
                     // Its bottom is the rows' top, where a dragged one's finger is measured from.
                     Column(Modifier.fillMaxWidth().onGloballyPositioned { listTop = it.positionInRoot().y + it.size.height }) {
                         switch()
-                        if (strip != null) WeekStrip(strip, selected, ready?.today, ::pick)
+                        if (strip != null) WeekStrip(strip, selected, ready?.today, ::pick, place = stripPlace)
                     }
                 }
             },

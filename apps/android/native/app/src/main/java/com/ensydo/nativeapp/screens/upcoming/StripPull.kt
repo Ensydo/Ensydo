@@ -31,8 +31,16 @@ internal class StripPull(open: Boolean = false) {
     /** A finger takes it: whatever it was on its way to stops. */
     suspend fun take() = moves.mutate {}
 
-    fun drag(by: Float) {
-        at = (at + by / range).coerceIn(0f, 1f)
+    /** A finger's move [by] (down: > 0): what it took. Down is all its; up, what it isn't open for is the page's. */
+    fun drag(by: Float): Float {
+        val before = at
+        at = (before + by / range).coerceIn(0f, 1f)
+        return if (by > 0f || at > 0f) by else (at - before) * range
+    }
+
+    /** Closed by the finger already. */
+    fun shut() {
+        open = false
     }
 
     /** Let go at [velocity] (px/s; faster than [fling] goes its way), else to the nearer end. */

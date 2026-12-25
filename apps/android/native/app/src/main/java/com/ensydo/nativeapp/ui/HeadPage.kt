@@ -32,6 +32,8 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import kotlin.math.roundToInt
+import androidx.compose.animation.core.snap
+import androidx.compose.runtime.LaunchedEffect
 
 /*
  * The chosen header (ListHeader.kt, SunkHeader.kt, HeaderMorph.kt) over a page that isn't one list:
@@ -97,6 +99,8 @@ internal fun HeadPage(
     val bars = WindowInsets.statusBars
     val tones = if (sunk(look)) rememberSunkTones(head) else null
     val morph = if (look == SUNK_PILL) remember(scroll) { HeaderMorph { scroll.at } } else null
+    // (Left scrolled away, then opened again at one with nothing to scroll.)
+    LaunchedEffect(Unit) { if (fits) scroll.whole(snap()) }
     val staying = if (look == SUNK_STAYS) stayingHeight() else 0.dp
     // A finger on the header scrolls it as one below does, and no tap goes through it.
     val drags = Modifier.scrollable(scroll.drag, Orientation.Vertical, enabled = !fits)
@@ -128,14 +132,16 @@ internal fun HeadPage(
             s.height > 0 -> s.height
             else -> bars.getTop(this)
         }.coerceAtMost(whole)
-        scroll.travel = whole - least
+        val way = whole - least
+        // (The island takes its least way too: a header hardly taller would jump into it.)
+        scroll.travel = maxOf(way, morph?.travel ?: 0)
         // (As high as it is once the header's away; until then its end is under the screen's.)
         val p = page.measure(Constraints.fixed(k.maxWidth, (k.maxHeight - if (fits) whole else least).coerceAtLeast(0)))
         // All of it goes, with the round corners under it.
         val away = m.height + if (tones != null) TUCK.roundToPx() else 0
         layout(k.maxWidth, k.maxHeight) {
             p.placeWithLayer(0, lerp(whole.toFloat(), least.toFloat(), scroll.at).roundToInt())
-            m.placeWithLayer(0, if (morph != null) 0 else -(scroll.at * if (s.height > 0) scroll.travel else away).roundToInt())
+            m.placeWithLayer(0, if (morph != null) 0 else -(scroll.at * if (s.height > 0) way else away).roundToInt())
             s.place(0, 0)
         }
     }
