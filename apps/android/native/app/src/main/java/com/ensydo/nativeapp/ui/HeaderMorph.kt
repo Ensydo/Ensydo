@@ -73,7 +73,7 @@ private const val FLAT = 0.3f
 private val LEAST_TRAVEL = 72.dp
 
 private val SIDE = 12.dp
-private val TOP = 6.dp
+internal val ISLAND_TOP = 6.dp
 private val START = 16.dp
 
 /** The mark's place in the island: as deep in the round end as the old pill's icon. */
@@ -83,9 +83,12 @@ private val ISLAND_END = 4.dp
 /** Room under the grown island for its shadow. */
 private val UNDER_ISLAND = 40.dp
 
-/** How far [list]'s header has turned into the island, and its measures (px), which its layout writes. */
+/** How far a header has turned into the island, which the scroll says ([scrolled], 0 to 1, of [travel] px), and its measures (px), which its layout writes. */
 @Stable
-internal class HeaderMorph(private val list: LazyListState) {
+internal class HeaderMorph(private val scrolled: (travel: Int) -> Float) {
+    /** [list]'s header, by how far it's scrolled. */
+    constructor(list: LazyListState) : this({ travel -> if (list.firstVisibleItemIndex > 0) 1f else list.firstVisibleItemScrollOffset / travel.toFloat() })
+
     /** From the screen's top to where the page's content starts: what the list's first item leaves free. */
     var content by mutableIntStateOf(0)
 
@@ -95,9 +98,7 @@ internal class HeaderMorph(private val list: LazyListState) {
     var travel by mutableIntStateOf(1)
 
     /** 0: the header, 1: the island. Read it in layout or drawing only. */
-    val at: Float by derivedStateOf {
-        if (list.firstVisibleItemIndex > 0) 1f else (list.firstVisibleItemScrollOffset / travel.toFloat()).coerceIn(0f, 1f)
-    }
+    val at: Float by derivedStateOf { scrolled(travel).coerceIn(0f, 1f) }
 
     /** It's the island (changes only when that does, so composition may read it). */
     val island: Boolean by derivedStateOf { at >= 1f }
@@ -139,28 +140,36 @@ private fun off(g: Float) = ((g - FLAT) / (1f - FLAT)).coerceAtLeast(0f)
 private fun Density.surface(m: HeaderMorph, width: Float, g: Float, grown: Float): Rect {
     val q = off(g)
     val side = SIDE.toPx() * q
-    val top = (m.status + TOP.toPx()) * q
-    return Rect(side, top, width - side, lerp(m.edge.toFloat(), m.status + (TOP + PILL_HEIGHT).toPx(), g) + grown)
+    val top = (m.status + ISLAND_TOP.toPx()) * q
+    return Rect(side, top, width - side, lerp(m.edge.toFloat(), m.status + (ISLAND_TOP + PILL_HEIGHT).toPx(), g) + grown)
 }
 
+/** A finger on a header scrolls [list], as one on its rows does. */
+internal fun Modifier.scrolls(list: LazyListState): Modifier =
+    scrollable(list, Orientation.Vertical, reverseDirection = true, interactionSource = list.interactionSource as? MutableInteractionSource)
+
+/** An island without a section row, and one that doesn't step back. */
+private val ISLAND_HEIGHT: State<Dp> = object : State<Dp> { override val value = PILL_HEIGHT }
+private val CLEAR: State<Float> = object : State<Float> { override val value = 1f }
+
 /**
- * The header turning into the island. [filters] exist only near the top of the list; [section] is
+ * The header turning into the island. [scrolls]: a finger on it scrolls the page as one on the rows
+ * does (and pulls the search at the top). [filters] exist only near the top of the list; [section] is
  * the island's section row, which [height] makes room for; [back]: how clearly the island shows
- * while a finger scrolls.
+ * while a finger scrolls; [name]: on the title's words.
  */
 @Composable
 internal fun MorphHeader(
     morph: HeaderMorph,
-    list: LazyListState,
+    scrolls: Modifier,
     head: PageHead,
     t: HeaderTones,
-    onView: (() -> Unit)?,
-    viewMenu: (@Composable () -> Unit)?,
-    onMore: () -> Unit,
+    buttons: List<HeadButton>,
     filters: (@Composable () -> Unit)?,
-    section: (@Composable () -> Unit)?,
-    height: State<Dp>,
-    back: State<Float>,
+    section: (@Composable () -> Unit)? = null,
+    height: State<Dp> = ISLAND_HEIGHT,
+    back: State<Float> = CLEAR,
+    name: Modifier = Modifier,
 ) {
     val c = LocalColors.current
     val density = LocalDensity.current
@@ -168,9 +177,7 @@ internal fun MorphHeader(
     val bars = WindowInsets.statusBars
     val g = { morph.shape(reduced) }
     val band = with(density) { maxOf(BAR.roundToPx(), LineHeights.text3xl.roundToPx()) }
-    // A finger on it scrolls the list as one on the rows does (and pulls the search at the top); and no tap goes through to them.
-    // (Not on the buttons and the section: a list still gliding would take their taps.)
-    val scrolls = Modifier.scrollable(list, Orientation.Vertical, reverseDirection = true, interactionSource = list.interactionSource as? MutableInteractionSource)
+    // ([scrolls] not on the buttons and the section: a list still gliding would take their taps.)
     // Read before the rows it lies over: the title, its buttons, what's under them.
     fun Modifier.read(nth: Int) = semantics { isTraversalGroup = true; traversalIndex = nth - 10f }
     Layout(
@@ -192,8 +199,8 @@ internal fun MorphHeader(
                     layout(p.width, minOf(p.height, height.value.roundToPx())) { p.place(0, 0) }
                 }.clipToBounds().read(5),
             ) { section?.invoke() }
-            MorphTitle(head, t, with(density) { band.toDp() }, g, Modifier.read(1))
-            Box(Modifier.read(2)) { Buttons(t, onView, viewMenu, onMore, joined = true) { 1f - g() } }
+            MorphTitle(head, t, with(density) { band.toDp() }, g, name, Modifier.read(1))
+            Box(Modifier.read(2)) { Buttons(t, buttons, joined = true) { 1f - g() } }
         },
         Modifier
             // (Not graphicsLayer: it's larger than the island, and TalkBack must find the rows beside it.)
@@ -234,15 +241,15 @@ internal fun MorphHeader(
         morph.status = status
         morph.edge = fy + f.height + (if (f.height > 0) BELOW_FILTERS else BELOW).roundToPx()
         morph.content = morph.edge + (SUNK_CORNER - TUCK).roundToPx()
-        morph.travel = maxOf(morph.edge - status - (TOP + PILL_HEIGHT).roundToPx(), LEAST_TRAVEL.roundToPx())
+        morph.travel = maxOf(morph.edge - status - (ISLAND_TOP + PILL_HEIGHT).roundToPx(), LEAST_TRAVEL.roundToPx())
         val edge = morph.edge
         val touch = ground.measure(Constraints.fixed(w, edge))
         val i = row.measure(Constraints(maxWidth = w - 2 * SIDE.roundToPx()))
-        val islandY = status + TOP.roundToPx()
+        val islandY = status + ISLAND_TOP.roundToPx()
         val islandMid = islandY + PILL_HEIGHT.toPx() / 2f
         // What's under the title goes up with the lower edge, but slower, so it's faded before the edge or the title reaches it.
         fun aside(): Float = (surface(morph, w.toFloat(), g(), 0f).bottom - edge) * 0.4f
-        layout(w, maxOf(edge + SUNK_CORNER.roundToPx(), status + (TOP + PILL_GROWN + UNDER_ISLAND).roundToPx())) {
+        layout(w, maxOf(edge + SUNK_CORNER.roundToPx(), status + (ISLAND_TOP + PILL_GROWN + UNDER_ISLAND).roundToPx())) {
             touch.place(0, 0)
             if (morph.whole) {
                 s.placeWithLayer(under, sy) {
@@ -276,16 +283,16 @@ private operator fun <T> List<T>.component6(): T = get(5)
 
 /** Icon, name and link mark, everything on the name's first line, [band] high; a name on two lines goes over into one, whose words start in the same place. */
 @Composable
-private fun MorphTitle(head: PageHead, t: HeaderTones, band: Dp, g: () -> Float, modifier: Modifier) {
+private fun MorphTitle(head: PageHead, t: HeaderTones, band: Dp, g: () -> Float, name: Modifier, modifier: Modifier) {
     Row(modifier) {
         Box(Modifier.height(band), contentAlignment = Alignment.Center) { HeadMark(head, MARK) }
         Spacer(Modifier.width(MARK_GAP))
         Layout(
             {
-                Txt(head.title, TITLE, t.ink, maxLines = 2)
-                Txt(head.title, TITLE, t.ink)
+                Txt(head.title, head.titleStyle, t.ink, maxLines = 2)
+                Txt(head.title, head.titleStyle, t.ink)
             },
-            Modifier.weight(1f, fill = false).testTag("list-title").clearAndSetSemantics { text = AnnotatedString(head.title); heading() },
+            Modifier.weight(1f, fill = false).then(name).testTag("list-title").clearAndSetSemantics { text = AnnotatedString(head.title); heading() },
         ) { (two, one), k ->
             val all = two.measure(k)
             val short = one.measure(k)

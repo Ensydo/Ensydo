@@ -1,5 +1,14 @@
 package com.ensydo.nativeapp.screens.routines
 
+import com.ensydo.nativeapp.ui.lucide.CircleQuestionMark
+import com.ensydo.nativeapp.ui.lucide.Layers
+import com.ensydo.nativeapp.ui.headerLook
+import com.ensydo.nativeapp.ui.filterChipBorder
+import com.ensydo.nativeapp.ui.LocalFilterGround
+import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.AssistChip
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.horizontalScroll
 import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -295,7 +304,9 @@ fun RoutinesContent(
     onOpen: (String) -> Unit,
 ) {
     val c = LocalColors.current
-    val head = PageHead(stringResource(R.string.view_habits), LucidePaths.Repeat, c.mutedForeground)
+    // A header of its own look has the page's line in it, and what its buttons open as chips, at the top only.
+    val look = headerLook()
+    val head = PageHead(stringResource(R.string.view_habits), LucidePaths.Repeat, c.mutedForeground, subtitle = if (look != null) stringResource(R.string.habits_subtitle) else null)
     val taps = remember(onDay, onCardDay, onRing, onHold, onOpen, onRestore) { PageTaps(onDay, onCardDay, onRing, onHold, onOpen, onRestore) }
     val fontScale = LocalDensity.current.fontScale
     // The ideas a page without routines offers.
@@ -318,8 +329,12 @@ fun RoutinesContent(
         val table = model?.takeIf { it.view == RoutinesView.Table }?.let { tableDays(it.daysChoice, it.days.size, maxWidth - 16.dp) }
         val column = with(LocalDensity.current) { COLUMN.toPx() }
         val pan = rememberDaysPan(model?.daysChoice?.core, table?.let { column * (it.days - it.shown) })
-        Page(head, ui, listState, Modifier.testTag(Route.Routines.tag), onView = onView, viewMenu = viewMenu, onLayers = onLayers, onLegend = onLegend) {
-            if (!none) item(key = "subtitle", contentType = "subtitle") {
+        Page(
+            head.takeIf { !none } ?: head.copy(subtitle = null), ui, listState, Modifier.testTag(Route.Routines.tag),
+            onView = onView, viewMenu = viewMenu, onLayers = onLayers, onLegend = onLegend,
+            filters = if (look == null || onLayers == null && onLegend == null) null else ({ PageChips(onLayers, onLegend) }),
+        ) {
+            if (!none && look == null) item(key = "subtitle", contentType = "subtitle") {
                 Txt(
                     stringResource(R.string.habits_subtitle),
                     Type.xs,
@@ -336,6 +351,30 @@ fun RoutinesContent(
         }
         if (drag != null) RoutineDragLayer(drag, model?.groups.orEmpty(), listState)
     }
+}
+
+/** The page's Layers and ? in a header of its own look. */
+@Composable
+private fun PageChips(onLayers: (() -> Unit)?, onLegend: (() -> Unit)?) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (onLayers != null) PageChip(LucidePaths.Layers, stringResource(R.string.habits_shown_title), "habits-layers-button", onLayers)
+        if (onLegend != null) PageChip(LucidePaths.CircleQuestionMark, stringResource(R.string.routines_legend), "routines-legend-open", onLegend)
+    }
+}
+
+/** (It opens something: a button to TalkBack, not a filter that's on or off.) */
+@Composable
+private fun PageChip(icon: List<String>, label: String, tag: String, onClick: () -> Unit) {
+    val ink = LocalFilterGround.current?.quiet ?: LocalColors.current.mutedForeground
+    AssistChip(
+        onClick = onClick,
+        label = { Txt(label, Type.body, ink) },
+        leadingIcon = { Ico(icon, ink, 14.dp) },
+        shape = CircleShape,
+        colors = AssistChipDefaults.assistChipColors(containerColor = Color.Transparent),
+        border = filterChipBorder(false),
+        modifier = Modifier.heightIn(min = 32.dp).testTag(tag),
+    )
 }
 
 /** How the page's routines are filed: dragged ([drag]) or from TalkBack's Move to category… ([sheet]). */

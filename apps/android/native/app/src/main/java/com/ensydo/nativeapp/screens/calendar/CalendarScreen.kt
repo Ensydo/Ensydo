@@ -1,5 +1,17 @@
 package com.ensydo.nativeapp.screens.calendar
 
+import com.ensydo.nativeapp.ui.searchButton
+import com.ensydo.nativeapp.ui.rememberHeadScroll
+import com.ensydo.nativeapp.ui.headerLook
+import com.ensydo.nativeapp.ui.fitWords
+import com.ensydo.nativeapp.ui.TITLE
+import com.ensydo.nativeapp.ui.SUNK_TAKEN
+import com.ensydo.nativeapp.ui.PageHead
+import com.ensydo.nativeapp.ui.LocalMotion
+import com.ensydo.nativeapp.ui.HeadPage
+import com.ensydo.nativeapp.ui.HeadButton
+import com.ensydo.nativeapp.ui.EnsydoTokens
+import com.ensydo.nativeapp.ui.Ease
 import com.ensydo.nativeapp.ui.PlusNowhere
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
@@ -466,68 +478,31 @@ private fun CalendarPages(
     val today = centre?.today ?: centreDays?.today
     var picking by remember { mutableStateOf(false) }
     PlusOnto(PlusNowhere)
-    Column(Modifier.fillMaxSize().background(c.background).testTag(Route.Calendar.tag)) {
-        val pick = { r: CalendarRange ->
-            onRange(r)
+    val pick = { r: CalendarRange ->
+        onRange(r)
+        scope.launch { pager.scrollToPage(CENTRE) }
+        Unit
+    }
+    val jump = stringResource(R.string.calendar_jump)
+    val first = keyAt(pager.currentPage) ?: centre?.month ?: centreDays?.from
+    val look = headerLook()
+    val scroll = rememberHeadScroll()
+    val motion = LocalMotion.current
+    val showHead = { scope.launch { scroll.whole(motion.tween(EnsydoTokens.duration.move, easing = Ease.InOut)) }; Unit }
+    val goToday = {
+        showHead()
+        if (anchor == null) {
+            scope.launch { pager.animateScrollToPage(CENTRE) }
+        } else {
+            onAnchor(null)
             scope.launch { pager.scrollToPage(CENTRE) }
-            Unit
         }
-        // The month (a tap goes to a date), then the view menu and Today (the web's phone header; the view menu also opens what it shows; Plan isn't built yet).
-        Row(
-            // (With a host's switch, the page header's own measures: the switch stays put between the host's pages.)
-            Modifier.fillMaxWidth().then(
-                if (switcher == null) {
-                    Modifier.padding(start = 12.dp, end = 4.dp, top = status + 10.dp, bottom = 10.dp)
-                } else {
-                    Modifier.padding(start = 8.dp, end = 4.dp, top = status + 12.dp, bottom = 8.dp).height(44.dp)
-                },
-            ),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            val shown = (keyAt(pager.currentPage) ?: centre?.month ?: centreDays?.from)?.take(7)
-            val jump = stringResource(R.string.calendar_jump)
-            Txt(
-                shown?.let { monthName(it) }.orEmpty(),
-                Type.title,
-                c.foreground,
-                Modifier
-                    .weight(1f)
-                    .padding(start = 8.dp, end = 4.dp)
-                    .clickable(onClickLabel = jump) { picking = true }
-                    .testTag("calendar-title"),
-            )
-            LocalPageSearch.current?.let { onSearch ->
-                val label = stringResource(R.string.view_search)
-                IconButton(onClick = onSearch, modifier = Modifier.testTag("page-search").semantics { contentDescription = label }) {
-                    Ico(LucidePaths.Search, c.foreground, 20.dp)
-                }
-            }
-            if (switcher == null) ViewMenu(range, layersOf, onShow, onLayers, onPick = pick)
-            if (today != null) {
-                val label = stringResource(R.string.calendar_go_today)
-                // A stock Material 3 icon button (ui/Material.kt styles it from the web's tokens).
-                IconButton(
-                    onClick = {
-                        if (anchor == null) {
-                            scope.launch { pager.animateScrollToPage(CENTRE) }
-                        } else {
-                            onAnchor(null)
-                            scope.launch { pager.scrollToPage(CENTRE) }
-                        }
-                    },
-                    modifier = Modifier.testTag("calendar-today").semantics { contentDescription = label },
-                ) {
-                    TodayIcon(today.takeLast(2).trimStart('0'), c.foreground)
-                }
-            }
-            // @feature:calendar.plan-mode
-            LocalPlan.current?.let { PlanButton(it) }
-            if (switcher != null) ViewMenu(range, layersOf, onShow, onLayers, onPick = null)
-        }
-        switcher?.content?.invoke(range, pick)
+        Unit
+    }
+    val pages: @Composable (Modifier) -> Unit = { pagesModifier ->
         HorizontalPager(
             state = pager,
-            modifier = Modifier.weight(1f).fillMaxWidth(),
+            modifier = pagesModifier,
             beyondViewportPageCount = 1,
             // A slow drag turns the page past a quarter of it, as on the web.
             flingBehavior = PagerDefaults.flingBehavior(pager, snapPositionalThreshold = 0.25f),
@@ -566,6 +541,82 @@ private fun CalendarPages(
             }
         }
     }
+    if (look != null) {
+        // A header of ListHeader.kt's: the switch on it at the top only, the title what's in view.
+        // Another view starts under the whole one.
+        val shownRange = remember { arrayOf(range) }
+        LaunchedEffect(range) {
+            if (shownRange[0] != range) showHead()
+            shownRange[0] = range
+        }
+        val title = if (first == null) "" else if (month) monthName(first.take(7)) else daysName(first, range.count)
+        val room = LocalConfiguration.current.screenWidthDp.dp - SUNK_TAKEN
+        val (style) = fitWords(listOf(title), TITLE, room, beside = 0.dp)
+        val head = PageHead(title, LucidePaths.CalendarRange, c.red500, titleStyle = style)
+        HeadPage(
+            look,
+            head,
+            listOfNotNull(
+                searchButton(),
+                today?.let { day -> HeadButton(stringResource(R.string.calendar_go_today), "calendar-today", goToday) { TodayIcon(day.takeLast(2).trimStart('0'), it) } },
+                viewMenuButton(range, layersOf, onShow, onLayers, pick.takeIf { switcher == null }, LocalPlan.current),
+            ),
+            scroll,
+            Modifier.fillMaxSize().background(c.background).testTag(Route.Calendar.tag),
+            // (The month's weeks fill what's left: nothing to scroll.)
+            fits = month,
+            filters = switcher?.let { { it.content(range, pick) } },
+            name = Modifier.clickable(onClickLabel = jump) { picking = true },
+        ) { pages(Modifier.fillMaxSize()) }
+    } else {
+        Column(Modifier.fillMaxSize().background(c.background).testTag(Route.Calendar.tag)) {
+            // The month (a tap goes to a date), then the view menu and Today (the web's phone header; the view menu also opens what it shows; Plan isn't built yet).
+            Row(
+                // (With a host's switch, the page header's own measures: the switch stays put between the host's pages.)
+                Modifier.fillMaxWidth().then(
+                    if (switcher == null) {
+                        Modifier.padding(start = 12.dp, end = 4.dp, top = status + 10.dp, bottom = 10.dp)
+                    } else {
+                        Modifier.padding(start = 8.dp, end = 4.dp, top = status + 12.dp, bottom = 8.dp).height(44.dp)
+                    },
+                ),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Txt(
+                    first?.let { monthName(it.take(7)) }.orEmpty(),
+                    Type.title,
+                    c.foreground,
+                    Modifier
+                        .weight(1f)
+                        .padding(start = 8.dp, end = 4.dp)
+                        .clickable(onClickLabel = jump) { picking = true }
+                        .testTag("calendar-title"),
+                )
+                LocalPageSearch.current?.let { onSearch ->
+                    val label = stringResource(R.string.view_search)
+                    IconButton(onClick = onSearch, modifier = Modifier.testTag("page-search").semantics { contentDescription = label }) {
+                        Ico(LucidePaths.Search, c.foreground, 20.dp)
+                    }
+                }
+                if (switcher == null) ViewMenu(range, layersOf, onShow, onLayers, onPick = pick)
+                if (today != null) {
+                    val label = stringResource(R.string.calendar_go_today)
+                    // A stock Material 3 icon button (ui/Material.kt styles it from the web's tokens).
+                    IconButton(
+                        onClick = goToday,
+                        modifier = Modifier.testTag("calendar-today").semantics { contentDescription = label },
+                    ) {
+                        TodayIcon(today.takeLast(2).trimStart('0'), c.foreground)
+                    }
+                }
+                // @feature:calendar.plan-mode
+                LocalPlan.current?.let { PlanButton(it) }
+                if (switcher != null) ViewMenu(range, layersOf, onShow, onLayers, onPick = null)
+            }
+            switcher?.content?.invoke(range, pick)
+            pages(Modifier.weight(1f).fillMaxWidth())
+        }
+    }
     // Go to a date: the stock M3 date grid in the app's sheet; a month's page or a run from that day.
     EnsydoSheet(visible = picking, onDismiss = { picking = false }) {
         Txt(stringResource(R.string.calendar_jump), Type.sheetTitle, c.foreground, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
@@ -592,6 +643,28 @@ private fun ViewMenu(
     onLayers: () -> Unit,
     onPick: ((CalendarRange) -> Unit)?,
 ) {
+    val button = viewMenuButton(range, layersOf, onShow, onLayers, onPick)
+    Box {
+        IconButton(
+            onClick = button.onClick,
+            modifier = Modifier.testTag(button.tag).semantics { contentDescription = button.label },
+        ) {
+            button.icon(LocalColors.current.foreground)
+        }
+        button.menu?.invoke()
+    }
+}
+
+/** [ViewMenu]'s button and menu, for a header that draws its buttons itself; [plan]: Plan is in the menu, where the header has no button for it. */
+@Composable
+private fun viewMenuButton(
+    range: CalendarRange,
+    layersOf: @Composable () -> ScreenState<CalendarLayersModel>,
+    onShow: (LayerChanges) -> Unit,
+    onLayers: () -> Unit,
+    onPick: ((CalendarRange) -> Unit)?,
+    plan: PlanUi? = null,
+): HeadButton {
     val c = LocalColors.current
     var open by remember { mutableStateOf(false) }
     // Show completed or declined tapped before the layers were read: sent once they are, each
@@ -614,13 +687,7 @@ private fun ViewMenu(
         pending = emptySet()
     }
     val label = stringResource(if (onPick != null) R.string.calendar_view_menu else R.string.more)
-    Box {
-        IconButton(
-            onClick = { open = true },
-            modifier = Modifier.testTag("calendar-view").semantics { contentDescription = label },
-        ) {
-            Ico(if (onPick != null) LucidePaths.CalendarRange else LucidePaths.EllipsisVertical, c.foreground, 20.dp)
-        }
+    return HeadButton(label, "calendar-view", { open = true }, menu = {
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = c.popover) {
             if (onPick != null) for (r in CalendarRange.entries) {
                 DropdownMenuItem(
@@ -638,6 +705,22 @@ private fun ViewMenu(
                 )
             }
             if (onPick != null) HorizontalDivider(color = c.border)
+            // @feature:calendar.plan-mode
+            if (plan != null) {
+                DropdownMenuItem(
+                    text = { Txt(stringResource(R.string.calendar_plan), Type.row, c.foreground) },
+                    onClick = {
+                        open = false
+                        plan.state.on = !plan.state.on
+                    },
+                    trailingIcon = if (plan.state.on) {
+                        { Ico(LucidePaths.Check, c.foreground, 16.dp) }
+                    } else {
+                        null
+                    },
+                    modifier = Modifier.testTag("calendar-plan"),
+                )
+            }
             if (open) {
                 // @feature:calendar.layers
                 for ((key, label, on) in listOf(
@@ -679,7 +762,7 @@ private fun ViewMenu(
                 modifier = Modifier.testTag("calendar-layers"),
             )
         }
-    }
+    }) { ink -> Ico(if (onPick != null) LucidePaths.CalendarRange else LucidePaths.EllipsisVertical, ink, 20.dp) }
 }
 
 /** What the nav bar covers at the bottom (the web's 5.25 rem over the safe area). */
@@ -692,6 +775,19 @@ private fun monthName(month: String): String {
     val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
     return YearMonth.parse(month).month.getDisplayName(java.time.format.TextStyle.FULL_STANDALONE, locale)
         .replaceFirstChar { it.titlecase(locale) }
+}
+
+/** [count] days from [from], as the locale writes a span of them ("5 – 11 Jan"). */
+@Composable
+private fun daysName(from: String, count: Int): String {
+    val locale = LocalConfiguration.current.locales[0] ?: Locale.getDefault()
+    return remember(from, count, locale) {
+        val start = java.time.LocalDate.parse(from)
+        val ms = { d: java.time.LocalDate -> d.toEpochDay() * 86_400_000L }
+        android.icu.text.DateIntervalFormat.getInstance("dMMM", locale)
+            .apply { timeZone = android.icu.util.TimeZone.GMT_ZONE }
+            .format(android.icu.util.DateInterval(ms(start), ms(start.plusDays(count - 1L))))
+    }
 }
 
 /** Lucide's calendar with today's date in it (the web's TodayIcon). */
