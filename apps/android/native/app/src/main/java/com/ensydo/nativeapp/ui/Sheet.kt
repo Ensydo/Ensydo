@@ -1,7 +1,6 @@
 package com.ensydo.nativeapp.ui
 
 import androidx.compose.ui.platform.LocalView
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.foundation.layout.Box
@@ -42,6 +41,7 @@ import androidx.compose.ui.window.SecureFlagPolicy
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -66,6 +66,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -80,8 +83,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
-import kotlin.math.abs
-import kotlin.math.roundToInt
 import kotlin.math.min
 import kotlin.math.sqrt
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -161,17 +162,24 @@ fun EnsydoSheet(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (look == null) {
-        if (visible) SheetWindow(onDismiss, dismissible, secure, null, rememberModalBottomSheetState(skipPartiallyExpanded = !half, confirmValueChange = { dismissible || it != SheetValue.Hidden }), content)
+        if (visible) SheetWindow(onDismiss, dismissible, secure, null, rememberModalBottomSheetState(skipPartiallyExpanded = !half, confirmValueChange = { dismissible || it != SheetValue.Hidden }), content = content)
         return
     }
     var gone by remember { mutableStateOf(!visible) }
     if (!visible && gone) return
     val open by rememberUpdatedState(visible)
+    val peek = rememberBackPeek(LocalDev.current.backSheets())
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = !half, confirmValueChange = { dismissible || !open || it != SheetValue.Hidden })
     LaunchedEffect(visible) {
         if (visible) {
             gone = false
+            if (peek.gone > 0f) peek.reset()
             if (state.currentValue != state.targetValue) state.show()
+            return@LaunchedEffect
+        }
+        // The back gesture has taken it away already.
+        if (peek.gone >= 1f) {
+            gone = true
             return@LaunchedEffect
         }
         try {
@@ -182,7 +190,7 @@ fun EnsydoSheet(
         }
         gone = true
     }
-    SheetWindow({ if (open) onDismiss() }, dismissible, secure, look, state) {
+    SheetWindow({ if (open) onDismiss() }, dismissible, secure, look, state, peek) {
         CompositionLocalProvider(LocalSheetRides provides { state.isAnimationRunning }) {
             // On its way down a tap does nothing more.
             Column(
@@ -222,7 +230,7 @@ internal val sheetsUp = mutableIntStateOf(0)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
-private fun SheetWindow(onDismiss: () -> Unit, dismissible: Boolean, secure: Boolean, look: SheetLook?, state: SheetState, content: @Composable ColumnScope.() -> Unit) {
+private fun SheetWindow(onDismiss: () -> Unit, dismissible: Boolean, secure: Boolean, look: SheetLook?, state: SheetState, peek: BackPeek = rememberBackPeek(LocalDev.current.backSheets()), content: @Composable ColumnScope.() -> Unit) {
     DisposableEffect(Unit) {
         sheetsUp.intValue++
         onDispose { sheetsUp.intValue-- }
@@ -243,8 +251,10 @@ private fun SheetWindow(onDismiss: () -> Unit, dismissible: Boolean, secure: Boo
         val surface = if (glass == null) Modifier else Modifier.glassSheet(rememberPane(shot, glass.blur, under, over = c.sheetScrim), c.popover, clear, down = { window.height })
         Box(surface.then(m).fillMaxWidth().height(EnsydoTokens.size.sheetHandle), contentAlignment = Alignment.Center) { Grip() }
     }
+    val tried = peek.style != null
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        modifier = if (tried) Modifier.pulledSheet(peek, state, c.sheetScrim) else Modifier,
         sheetState = state,
         properties = if (dismissible) {
             ModalBottomSheetProperties(securePolicy = if (secure) SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit)
@@ -255,13 +265,15 @@ private fun SheetWindow(onDismiss: () -> Unit, dismissible: Boolean, secure: Boo
         containerColor = if (glass == null) c.popover else Color.Transparent,
         contentColor = c.foreground,
         tonalElevation = 0.dp,
-        scrimColor = c.sheetScrim,
+        // (Under a style of the back gesture it lightens as the sheet goes: drawn by [pulledSheet], this one only takes the taps.)
+        scrimColor = if (tried) Color.Transparent else c.sheetScrim,
         // The platform's handle is a button that opens or closes the sheet: named, and only where it does.
         dragHandle = if (dismissible) ({ handle(Modifier.semantics { contentDescription = handles }) }) else null,
     ) {
         // The sheet is a window of its own: the root's testTagsAsResourceId doesn't reach it, and
         // the smoke finds the sheet's fields by their tags.
         Column(Modifier.imePadding().semantics { testTagsAsResourceId = true }) {
+            if (tried) SheetBack(peek, state, dismissible, onDismiss)
             if (!dismissible) handle(Modifier)
             CompositionLocalProvider(LocalColors provides remember(c, glass) { c.on(glass) }) { content() }
         }
@@ -287,6 +299,63 @@ internal fun Modifier.glassSheet(pane: Pane?, color: Color, clear: Float, down: 
         path.addRect(area)
         drawGlass(pane, path, area, color, clear)
     }
+}
+
+/** Back closes the sheet as the style being tried has it; what's in the sheet comes first, and so does Material's way from all the way up to half open. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SheetBack(peek: BackPeek, state: SheetState, dismissible: Boolean, onDismiss: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val toHalf = state.currentValue == SheetValue.Expanded && state.hasPartiallyExpandedState
+    // Let go of already: a second back on its way out asks for nothing more.
+    val left = remember { booleanArrayOf(false) }
+    PeekBack(peek, enabled = dismissible && !toHalf) {
+        if (left[0]) return@PeekBack
+        if (peek.value == 0f) {
+            // Nothing followed (reduced motion, no gesture): down, as without a style.
+            scope.launch { state.hide() }.invokeOnCompletion { if (!state.isVisible) onDismiss() }
+            return@PeekBack
+        }
+        left[0] = true
+        peek.leave(EnsydoTokens.duration.move) {
+            onDismiss()
+            // Whoever opened it kept it (it's busy): it comes back.
+            scope.launch {
+                repeat(3) { withFrameNanos { } }
+                peek.comeBack()
+                left[0] = false
+            }
+        }
+    }
+}
+
+/**
+ * The sheet under the back gesture: drawn as [peek] has it, over a scrim that goes with it. It takes the whole
+ * window's height, so nothing is cut off where the sheet stands (Material moves it down inside its own bounds).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun Modifier.pulledSheet(peek: BackPeek, state: SheetState, scrim: Color): Modifier {
+    val shown by animateFloatAsState(if (state.targetValue != SheetValue.Hidden) 1f else 0f, LocalMotion.current.tween(EnsydoTokens.duration.menuIn, easing = Ease.Out), label = "sheet-scrim")
+    // Its middle and its foot, for the ones that shrink: the sheet's own, not the window's.
+    val tall = remember { mutableIntStateOf(0) }
+    return this
+        .drawBehind { drawRect(scrim, alpha = shown * peek.veil) }
+        .graphicsLayer {
+            if (peek.value == 0f) return@graphicsLayer
+            val p = peek.pose
+            translationX = peek.way * p.x * size.width
+            translationY = p.y * tall.intValue
+            scaleX = p.scale
+            scaleY = p.scale
+            transformOrigin = TransformOrigin(0.5f, 1f)
+            alpha = p.alpha.coerceIn(0f, 1f)
+        }
+        .layout { m, k ->
+            val p = m.measure(k.copy(minWidth = 0, minHeight = 0))
+            tall.intValue = p.height
+            layout(k.maxWidth, k.maxHeight) { p.place((k.maxWidth - p.width) / 2, 0) }
+        }
 }
 
 /** A form in a sheet: it scrolls when it's taller than the room above the keyboard. Each [step] of it starts at its top. */

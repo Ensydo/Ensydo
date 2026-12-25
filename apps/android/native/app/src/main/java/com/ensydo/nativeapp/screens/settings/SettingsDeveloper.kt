@@ -36,6 +36,7 @@ import com.ensydo.nativeapp.ui.SwitchRow
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.backUsual
 import com.ensydo.nativeapp.ui.lowestBar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Spacer
@@ -66,8 +67,14 @@ internal fun LazyListScope.developer(dev: DevState, onChange: ((DevState) -> Dev
     }
     val looks = switches.filter { it in DevSwitches.looks }
     val others = switches - looks.toSet()
-    if (others.isNotEmpty()) item(key = "dev-switches", contentType = "group") {
-        Group(null, modifier = Modifier.padding(bottom = 24.dp).testTag("dev-switches")) { Switches(others, dev, onChange) }
+    // Those without a group first, then each group in the order it's first named.
+    (listOf<String?>(null) + others.mapNotNull { it.group }).distinct().forEach { heading ->
+        val own = others.filter { it.group == heading }
+        if (own.isEmpty()) return@forEach
+        val tag = heading?.let { "dev-group-" + it.lowercase().replace(' ', '-') } ?: "dev-switches"
+        item(key = tag, contentType = "group") {
+            Group(heading, modifier = Modifier.padding(bottom = 24.dp).testTag(tag)) { Switches(own, dev, onChange) }
+        }
     }
     if (looks.isNotEmpty()) item(key = "dev-looks", contentType = "group") {
         Group("Looks to try", modifier = Modifier.padding(bottom = 24.dp).testTag("dev-looks"), note = "A preset sets everything in this group at once; change what you like after it. Reset turns it all off.") {
@@ -82,7 +89,7 @@ private fun Switches(switches: List<DevSwitch>, dev: DevState, onChange: ((DevSt
     key(s.name) {
         when {
             s == DevSwitches.BarHeight -> BarHeightRow(s, dev) { v -> onChange { it.withValue(s, v) } }
-            s.range != null -> NumberRow(s, dev, s.range, s.usual, sample = sampleOf(s, dev)) { v -> onChange { it.withValue(s, v) } }
+            s.range != null -> NumberRow(s, dev, s.range, backUsual(dev, s), sample = sampleOf(s, dev)) { v -> onChange { it.withValue(s, v) } }
             s.options.isEmpty() -> SwitchRow(s.label, dev.isOn(s), "dev-${s.name}", s.desc) { on -> onChange { it.with(s, on) } }
             else -> LookRow(s, dev.pick(s)) { o -> onChange { it.with(s, o) } }
         }

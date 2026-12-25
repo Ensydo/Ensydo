@@ -32,10 +32,10 @@ class SheetPagesTest : NotesComposeTest() {
     private var stack by mutableStateOf(listOf(P.One))
     private lateinit var backs: OnBackPressedDispatcher
 
-    private fun show(reduced: Boolean = false) {
+    private fun show(reduced: Boolean = false, dev: DevState = DevState()) {
         rule.setContent {
             backs = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
-            androidx.compose.runtime.CompositionLocalProvider(LocalMotion provides Motion(reduced)) {
+            androidx.compose.runtime.CompositionLocalProvider(LocalMotion provides Motion(reduced), LocalDev provides dev) {
                 SheetPages(stack, { stack = stack.dropLast(1) }, Modifier.testTag("pages")) { p ->
                     Box(Modifier.fillMaxWidth().height(if (p == P.One) 400.dp else 200.dp).testTag(p.name)) {
                         if (p != P.Three) {
@@ -172,5 +172,49 @@ class SheetPagesTest : NotesComposeTest() {
         rule.mainClock.advanceTimeBy(48)
         assertEquals(0f, left(P.Two))
         assertEquals(200, height())
+    }
+
+    // PlCJoX50: with a style being tried the finger takes the page all the way, away from the edge swiped.
+    @Test
+    fun aStyleTakesThePageAllTheWay() {
+        stack = listOf(P.One, P.Two)
+        show(dev = DevState().with(DevSwitches.BackSheetPages, "A"))
+        rule.waitForIdle()
+        pull(0.3f, BackEventCompat.EDGE_RIGHT)
+        assertEquals("half the way, to the left", -206f, left(P.Two), 3f)
+        rule.runOnUiThread { backs.dispatchOnBackCancelled() }
+        rule.waitForIdle()
+        assertEquals(0f, left(P.Two))
+        pull(0.6f, BackEventCompat.EDGE_LEFT)
+        rule.runOnUiThread { backs.onBackPressed() }
+        rule.waitForIdle()
+        assertEquals(listOf(P.One), stack)
+        assertEquals(0f, left(P.One))
+        rule.onNodeWithTag("Two").assertDoesNotExist()
+    }
+
+    private fun pull(progress: Float, edge: Int) {
+        rule.runOnUiThread { backs.dispatchOnBackStarted(BackEventCompat(0f, 100f, 0f, edge)) }
+        rule.waitForIdle()
+        rule.runOnUiThread { backs.dispatchOnBackProgressed(BackEventCompat(0f, 100f, progress, edge)) }
+        rule.waitForIdle()
+    }
+
+    @Test
+    fun afterAGestureTakenBackTheArrowGoesTheUsualWay() {
+        stack = listOf(P.One, P.Two)
+        show(dev = DevState().with(DevSwitches.BackSheetPages, "A"))
+        rule.waitForIdle()
+        pull(0.3f, BackEventCompat.EDGE_RIGHT)
+        rule.runOnUiThread { backs.dispatchOnBackCancelled() }
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread {
+            stack = listOf(P.One)
+            Snapshot.sendApplyNotifications()
+        }
+        rule.mainClock.advanceTimeBy(48)
+        assertTrue("to the right: ${left(P.Two)}", left(P.Two) > 0f)
+        rule.mainClock.autoAdvance = true
     }
 }

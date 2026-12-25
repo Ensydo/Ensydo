@@ -54,7 +54,7 @@ fun HeaderCard(
     val motion = LocalMotion.current
     val g = remember { Animatable(if (open) 1f else 0f) }
     var shown by remember { mutableStateOf(open) }
-    val peek = rememberBackPeek()
+    val peek = rememberBackPeek(cardBackStyle())
     LaunchedEffect(open) {
         if (open) {
             shown = true
@@ -79,7 +79,7 @@ fun HeaderCard(
                 .padding(top = status + 52.dp, start = 12.dp, end = 12.dp, bottom = bottom)
                 .widthIn(max = width)
                 .fillMaxWidth()
-                .peekBack(peek) { TransformOrigin(1f, 0f) }
+                .peekBack(peek, fades = false) { TransformOrigin(1f, 0f) }
                 .graphicsLayer {
                     val s = lerpF(0.9f, 1f, g.value)
                     scaleX = s
@@ -87,7 +87,7 @@ fun HeaderCard(
                     transformOrigin = TransformOrigin(1f, 0f)
                 }
                 .shadowRoom()
-                .graphicsLayer { alpha = g.value }
+                .graphicsLayer { alpha = g.value * peek.pose.alpha }
                 .padding(SHADOW_ROOM)
                 .drawShadowBehind(c, 18.dp)
                 .background(c.popover, RoundedCornerShape(EnsydoTokens.radius.card))

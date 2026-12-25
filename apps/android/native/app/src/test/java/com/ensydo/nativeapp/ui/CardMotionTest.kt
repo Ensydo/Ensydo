@@ -37,13 +37,13 @@ class CardMotionTest : NotesComposeTest() {
     private lateinit var activity: ComponentActivity
     private lateinit var root: View
 
-    private fun show(origin: CardOrigin = CardOrigin.Row(row), motion: Motion = Motion(), task: TaskRow = this.task, rowLines: Int = 2, follows: Boolean = true) {
+    private fun show(origin: CardOrigin = CardOrigin.Row(row), motion: Motion = Motion(), task: TaskRow = this.task, rowLines: Int = 2, follows: Boolean = true, dev: DevState = DevState().with(DevSwitches.PredictiveBack, follows)) {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             root = LocalView.current
             activity = root.context as ComponentActivity
             EnsydoTheme {
-                CompositionLocalProvider(LocalMotion provides motion, LocalDev provides DevState().with(DevSwitches.PredictiveBack, follows)) {
+                CompositionLocalProvider(LocalMotion provides motion, LocalDev provides dev) {
                     if (done.isEmpty()) {
                         TaskCardOverlay(
                             req = CardRequest(if (origin is CardOrigin.Plus) null else task, origin),
@@ -264,8 +264,8 @@ class CardMotionTest : NotesComposeTest() {
         CompositionLocalProvider(LocalDev provides DevState().with(DevSwitches.PredictiveBack, true)) { EnsydoTheme(content = content) }
 
     /** Swiped up and settled at full screen. */
-    private fun showFull() {
-        show()
+    private fun showFull(dev: DevState = DevState().with(DevSwitches.PredictiveBack, true)) {
+        show(dev = dev)
         step(900)
         rule.onNodeWithTag("card-band").performTouchInput {
             down(center)
@@ -374,5 +374,142 @@ class CardMotionTest : NotesComposeTest() {
         step(600)
         step()
         assertEquals(1, closed)
+    }
+
+    private fun trying(style: String) = DevState().with(DevSwitches.BackCard, style)
+
+    /** F: the gesture itself rides the card towards its row; let go it gets there from under the finger. */
+    // @feature:tasks.open-details
+    @Test
+    fun aStyleRidesTheCardTowardsItsRowUnderTheFinger() {
+        show(dev = trying("F"))
+        step(900)
+        val rest = drawn()
+        startGesture()
+        gesture(0.3f)
+        step()
+        val some = drawn()
+        assertTrue("shorter: ${some.height} of ${rest.height}", some.height < rest.height)
+        rule.runOnUiThread { activity.onBackPressedDispatcher.dispatchOnBackCancelled() }
+        step(600)
+        assertEquals(rest, drawn())
+        startGesture()
+        gesture(0.6f)
+        step()
+        val held = drawn()
+        assertTrue(held.height < some.height)
+        back()
+        step()
+        assertEquals("no jump as it's let go", held.height, drawn().height, 8f)
+        closesOntoItsRow()
+    }
+
+    // @feature:tasks.open-details
+    @Test
+    fun aStyleRidesTheCardHomeFromFullScreenToo() {
+        showFull(trying("F"))
+        startGesture()
+        gesture(0.3f)
+        step()
+        assertTrue("no longer full: ${drawn().width}", drawn().width < 412f)
+        rule.runOnUiThread { activity.onBackPressedDispatcher.dispatchOnBackCancelled() }
+        step(600)
+        assertEquals("full again", 412f, drawn().width, 0.5f)
+        startGesture()
+        gesture(0.6f)
+        step()
+        back()
+        closesOntoItsRow()
+    }
+
+    // @feature:tasks.open-details
+    @Test
+    fun aStyleTakesTheCardAwayTheWayItWasGoing() {
+        show(dev = trying("A"))
+        step(900)
+        val rest = drawn()
+        startGesture()
+        gesture(0.3f)
+        step()
+        val held = drawn()
+        assertTrue("down", held.top > rest.top)
+        back()
+        step(32)
+        assertTrue("and on down", done.isNotEmpty() || drawn().top > held.top)
+        step(400)
+        step()
+        assertEquals(listOf<String?>(null), done)
+    }
+
+    // @feature:tasks.open-details
+    @Test
+    fun withReducedMotionNoStyleMovesTheCard() {
+        show(motion = Motion(reduced = true), dev = trying("F"))
+        onlyCloses()
+        step(100)
+        assertEquals(listOf<String?>("t1"), done)
+    }
+
+    // @feature:tasks.open-details
+    @Test
+    fun aDragAsTheCardReturnsFromAStylesGestureLeavesItWhole() {
+        show(dev = trying("F"))
+        step(900)
+        val rest = drawn()
+        startGesture()
+        gesture(0.6f)
+        step()
+        rule.runOnUiThread { activity.onBackPressedDispatcher.dispatchOnBackCancelled() }
+        step(48)
+        assertTrue("still on its way", drawn().height < rest.height)
+        rule.onNodeWithTag("card-band").performTouchInput {
+            down(center)
+            repeat(4) { moveBy(Offset(0f, 12f), 16) }
+        }
+        step(600)
+        assertEquals("its ride went on under the finger", rest.height, drawn().height, 0.5f)
+        rule.onNodeWithTag("card-band").performTouchInput { up() }
+        step(900)
+        assertEquals(rest, drawn())
+    }
+
+    // @feature:tasks.open-details
+    @Test
+    fun aStylesGestureTakenBackWhileThePulledCardSettlesPutsItBackInPlace() {
+        show(dev = trying("F"))
+        step(900)
+        val rest = drawn()
+        rule.onNodeWithTag("card-band").performTouchInput {
+            down(center)
+            repeat(6) { moveBy(Offset(0f, 14f), 16) }
+            advanceEventTime(200)
+            up()
+        }
+        step(32)
+        assertTrue("still pulled down: ${drawn().top}", drawn().top > rest.top + 5f)
+        startGesture()
+        gesture(0.2f)
+        step()
+        rule.runOnUiThread { activity.onBackPressedDispatcher.dispatchOnBackCancelled() }
+        step(900)
+        assertEquals(rest, drawn())
+    }
+
+    // @feature:tasks.open-details
+    @Test
+    fun letGoAtTheMaximumACardWithAWayLeftStillGoesIt() {
+        show(dev = trying("A"))
+        step(900)
+        startGesture()
+        gesture(1f)
+        step()
+        val held = drawn()
+        back()
+        step(80)
+        assertTrue("not gone at once", done.isEmpty())
+        assertTrue(drawn().top > held.top)
+        step(200)
+        step()
+        assertEquals(listOf<String?>(null), done)
     }
 }

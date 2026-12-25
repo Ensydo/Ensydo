@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SizeTransform
@@ -12,6 +13,8 @@ import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
@@ -22,10 +25,12 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.CancellationException
@@ -57,6 +62,9 @@ fun <P : Enum<P>> SheetPages(
     val now by rememberUpdatedState(stack)
     val back by rememberUpdatedState(onBack)
     val rides = LocalSheetRides.current
+    // How a page goes back (a style being tried, ui/BackStyle.kt), and which way: 1 to the right, -1 to the left after a swipe from that edge.
+    val style by rememberUpdatedState(LocalDev.current.backSheetPages())
+    var way by remember { mutableIntStateOf(1) }
     // The way back after a gesture that was let go of again.
     val settling = remember { arrayOfNulls<Job>(1) }
     // The stack the last back went from: a second one before it's drawn anew goes no further.
@@ -66,6 +74,7 @@ fun <P : Enum<P>> SheetPages(
         settling[0]?.cancel()
         val from = at.currentState
         if (motion.reduced) at.snapTo(stack) else at.animateTo(stack, tween(EnsydoTokens.duration.open, easing = Ease.Sheet))
+        way = 1
         // A page that's gone starts anew the next time.
         from.indices.filter { stack.getOrNull(it) != from[it] }.forEach { kept.removeState(key(from.take(it + 1))) }
     }
@@ -73,14 +82,19 @@ fun <P : Enum<P>> SheetPages(
         val top = now
         val under = top.dropLast(1)
         settling[0]?.cancel()
+        val tried = style
+        // Caught on its way back it goes on from there.
+        val base = if (tried != null && at.targetState == under && at.currentState == top) at.fraction else 0f
         try {
             var pulled = false
             progress.collect {
                 if (motion.reduced || now != top) return@collect
                 // Still sliding in: it's there from here on, for the gesture to pull.
                 if (!pulled && at.currentState != top) at.snapTo(top)
+                if (!pulled && tried != null && base == 0f) way = if (it.swipeEdge == BackEventCompat.EDGE_RIGHT) -1 else 1
                 pulled = true
-                at.seekTo(it.progress * PEEK, under)
+                val pull = if (tried != null) base + (1f - base) * tried.held(it.progress) * tried.far else it.progress * PEEK
+                at.seekTo(pull.coerceAtMost(1f), under)
             }
             // Another back may have come first (the arrow, in the same frame).
             if (now == top && done[0] !== top) {
@@ -94,6 +108,7 @@ fun <P : Enum<P>> SheetPages(
                         launch { at.seekTo(v, under) }
                     }
                     at.snapTo(top)
+                    way = 1
                 }
             }
             throw e
@@ -108,6 +123,14 @@ fun <P : Enum<P>> SheetPages(
             val moves = if (targetState.size >= initialState.size) {
                 slideInHorizontally(tween(ms, easing = LinearEasing)) { it } togetherWith
                     slideOutHorizontally(tween(ms, easing = LinearEasing)) { -it / 4 } + fadeOut(tween(ms, easing = LinearEasing))
+            } else if (style?.pick == "B") {
+                fadeIn(tween(ms, easing = LinearEasing)) togetherWith fadeOut(tween(ms, easing = LinearEasing))
+            } else if (style?.pick == "C") {
+                scaleIn(tween(ms, easing = LinearEasing), 1.08f) + fadeIn(tween(ms, easing = LinearEasing)) togetherWith
+                    scaleOut(tween(ms, easing = LinearEasing), 0.85f) + fadeOut(tween(ms, easing = LinearEasing))
+            } else if (way < 0) {
+                slideInHorizontally(tween(ms, easing = LinearEasing)) { it / 4 } + fadeIn(tween(ms, easing = LinearEasing)) togetherWith
+                    slideOutHorizontally(tween(ms, easing = LinearEasing)) { -it }
             } else {
                 slideInHorizontally(tween(ms, easing = LinearEasing)) { -it / 4 } + fadeIn(tween(ms, easing = LinearEasing)) togetherWith
                     slideOutHorizontally(tween(ms, easing = LinearEasing)) { it }

@@ -278,6 +278,8 @@ class CardGeo(private val scope: CoroutineScope) {
         private set
     private var startedFull = false
     private var wentUp = false
+    /** A card in [CardPhase.Drag] is on its way to full screen. */
+    private var goesFull = false
     private var landing = Landing.Card
     var onTick: () -> Unit = {}
     var onDragStart: () -> Unit = {}
@@ -363,6 +365,7 @@ class CardGeo(private val scope: CoroutineScope) {
             job?.cancel()
             active = true
             startedFull = wasFull
+            goesFull = wasFull
             wentUp = false
             landing = predicted()
             phase = CardPhase.Drag
@@ -415,6 +418,7 @@ class CardGeo(private val scope: CoroutineScope) {
 
     fun toFull(v: Float = 0f) {
         phase = CardPhase.Drag
+        goesFull = true
         // ms(round(260 · (1 − 0.5p) · (flick ? 0.7 : 1))) at pace 1.5.
         val base = EnsydoTokens.duration.open.toFloat() * (1f - 0.5f * m) * (if (abs(v) > 1f * density) 0.7f else 1f)
         run((base * 1.5f).roundToInt().coerceAtLeast(137), Ease.Sheet, m = 1f, ty = 0f) {
@@ -425,7 +429,50 @@ class CardGeo(private val scope: CoroutineScope) {
 
     fun toCard() {
         phase = CardPhase.Drag
+        goesFull = false
         run(390, Ease.Sheet, m = 0f, ty = 0f) { phase = CardPhase.Rest }
+    }
+
+    /** Where the card was as the back gesture took hold of it ([pull]), and whether it stays full screen when that's taken back. */
+    private class Held(val ride: Float, val m: Float, val ty: Float, val body: Float, val veil: Float, val alpha: Float, val full: Boolean)
+    private var held: Held? = null
+
+    /** The back gesture has taken the card [k] (0 to 1) of the way back to its row, which is at [home] ([BackLayers.RIDE]); it's [faded]. */
+    fun pull(k: Float, faded: Float, home: Rect?) {
+        if (phase == CardPhase.Closing) return
+        val h = held ?: run {
+            stop()
+            if (home != null) back = home
+            if (phase == CardPhase.Opening) phase = CardPhase.Rest
+            Held(ride, m, ty, body, veil, alpha, full = phase == CardPhase.Full || (phase == CardPhase.Drag && goesFull)).also { held = it }
+        }
+        ride = h.ride * (1f - k)
+        m = h.m * (1f - k)
+        ty = h.ty * (1f - k)
+        body = h.body * (1f - ((k - 0.3f) / 0.6f).coerceIn(0f, 1f))
+        veil = h.veil * (1f - k)
+        alpha = h.alpha * (1f - faded)
+    }
+
+    /** The gesture is over: taken back, the card returns to where it was; else it closes from here. */
+    fun unpull(returns: Boolean) {
+        val h = held ?: return
+        held = null
+        if (!returns || phase == CardPhase.Closing) return
+        val from = Held(ride, m, ty, body, veil, alpha, h.full)
+        // Its place is the finger's again at once ([drag] takes [job]); its ride plays on, as while it opens.
+        run(EnsydoTokens.duration.move, Ease.Out, m = if (h.full) 1f else 0f, ty = 0f) {
+            phase = if (h.full) CardPhase.Full else CardPhase.Rest
+            heldIme = 0f
+        }
+        opening = scope.launch {
+            animate(0f, 1f, animationSpec = motion.tween(EnsydoTokens.duration.move, easing = Ease.Out)) { t, _ ->
+                ride = lerpF(from.ride, 1f, t)
+                body = lerpF(from.body, 1f, t)
+                veil = lerpF(from.veil, 1f, t)
+                alpha = lerpF(from.alpha, 1f, t)
+            }
+        }
     }
 }
 
@@ -566,7 +613,9 @@ fun TaskCardOverlay(
     val geo = remember { CardGeo(scope) }
     geo.density = density.density
     geo.motion = motion
-    val peek = rememberBackPeek()
+    // How it goes with the back gesture (a style being tried, ui/BackStyle.kt).
+    val backStyle = cardBackStyle()
+    val peek = rememberBackPeek(backStyle)
     geo.onTick = { haptics.tick() }
     geo.onDragStart = { focus.clearFocus() }
 
@@ -644,8 +693,8 @@ fun TaskCardOverlay(
         return true
     }
 
-    /** [leaving]: the task goes (Delete; a new one: Esc, nothing added), so the card fades rather than riding back into its row. [add]: a new one's ✓ (else it's kept). */
-    fun close(leaving: Boolean = false, add: Boolean = false, then: (() -> Unit)? = null) {
+    /** [leaving]: the task goes (Delete; a new one: Esc, nothing added), so the card fades rather than riding back into its row. [add]: a new one's ✓ (else it's kept). [byBack]: from where the back gesture has it. */
+    fun close(leaving: Boolean = false, add: Boolean = false, byBack: Boolean = false, then: (() -> Unit)? = null) {
         if (geo.phase == CardPhase.Closing) return
         if (task == null && add && (title.isNotBlank() || draftNow().filled) && !mayAdd()) {
             // (The keyboard goes, it would cover why.)
@@ -660,13 +709,18 @@ fun TaskCardOverlay(
         } else {
             null
         }
+        val home = byBack && backStyle?.pick == BackLayers.RIDE
+        geo.unpull(returns = false)
+        // A style that takes the card away: it goes on the way the finger had it going, and the veil with it.
+        val away = byBack && backStyle != null && peek.value > 0f && !BackLayers.ridesHome(backStyle.pick)
+        if (!away) geo.veil *= peek.takeVeil()
         focus.clearFocus()
         // A new task is added once its notes have caught up with the last keystroke ([addNew]).
         if (task != null) commit()
         geo.phase = CardPhase.Closing
         val row = if (leaving) null else task?.let { rowRect(it.id) }
         scope.launch {
-            launch { animate(geo.veil, 0f, animationSpec = motion.tween(EnsydoTokens.duration.ride, easing = Ease.InOut)) { v, _ -> geo.veil = v } }
+            if (!away) launch { animate(geo.veil, 0f, animationSpec = motion.tween(EnsydoTokens.duration.ride, easing = Ease.InOut)) { v, _ -> geo.veil = v } }
             val sent = task == null && add && addNew()
             if (task == null) kept?.closed(notesSettled[0], added = sent)
             // Its row: there once the list has the task (a frame or two after the add) and between
@@ -690,7 +744,8 @@ fun TaskCardOverlay(
             }
             val rideTo = if (row != null && task != null) task.id else if (addedRow != null) added else null
             when {
-                geo.m >= 0.5f -> {
+                away -> peek.leave(EnsydoTokens.duration.cardFade) { onDone(null) }
+                geo.m >= 0.5f && !home -> {
                     // From full screen: slides down by its height + 40 on the `in` curve.
                     peek.settle(EnsydoTokens.duration.cardExit)
                     animate(geo.ty, geo.screenH + 40f * px, animationSpec = motion.tween(EnsydoTokens.duration.cardExit, easing = Ease.In)) { v, _ -> geo.ty = v }
@@ -709,7 +764,9 @@ fun TaskCardOverlay(
                     if (geo.ty != 0f) {
                         launch { animate(geo.ty, 0f, animationSpec = motion.tween(EnsydoTokens.duration.ride, easing = Ease.InOut)) { v, _ -> geo.ty = v } }
                     }
-                    animate(1f, 0f, animationSpec = motion.tween(EnsydoTokens.duration.ride, easing = LinearEasing)) { t, _ ->
+                    // (What the back gesture has ridden already takes no more time.)
+                    val ms = if (home) (EnsydoTokens.duration.ride * (0.4f + 0.6f * ride0)).toInt() else EnsydoTokens.duration.ride
+                    animate(1f, 0f, animationSpec = motion.tween(ms, easing = LinearEasing)) { t, _ ->
                         val k = 1f - t
                         val left = 1f - Ease.InOut.transform(k)
                         geo.ride = ride0 * left
@@ -731,7 +788,7 @@ fun TaskCardOverlay(
                     onDone(null)
                 }
                 else -> {
-                    animate(1f, 0f, animationSpec = motion.tween(EnsydoTokens.duration.cardFade, easing = Ease.In)) { v, _ -> geo.alpha = v }
+                    animate(geo.alpha, 0f, animationSpec = motion.tween(EnsydoTokens.duration.cardFade, easing = Ease.In)) { v, _ -> geo.alpha = v }
                     onDone(null)
                 }
             }
@@ -894,7 +951,16 @@ fun TaskCardOverlay(
 
     // @feature:tasks.open-details
     // Under the back gesture the card shrinks with the finger; let go, it closes from there.
-    PeekBack(peek, enabled = geo.phase != CardPhase.Closing) { close() }
+    if (backStyle?.pick == BackLayers.RIDE) {
+        FollowBack(
+            enabled = geo.phase != CardPhase.Closing,
+            follow = { e -> backStyle.held(e.progress).let { v -> geo.pull(backStyle.far * v, backStyle.fade * v, task?.let { rowRect(it.id) }) } },
+            cancel = { geo.unpull(returns = true) },
+            follows = true,
+        ) { close(byBack = true) }
+    } else {
+        PeekBack(peek, enabled = geo.phase != CardPhase.Closing) { close(byBack = true) }
+    }
 
     CardMoreSheet(
         visible = moreOpen && geo.phase != CardPhase.Closing,
@@ -975,7 +1041,7 @@ fun TaskCardOverlay(
         Box(
             Modifier
                 .fillMaxSize()
-                .graphicsLayer { alpha = geo.veil }
+                .graphicsLayer { alpha = geo.veil * peek.veil }
                 .background(c.veil)
                 .tap(role = null) { close() }
                 .testTag("card-veil")
