@@ -215,6 +215,10 @@ measured_scroll() {
 # What the main thread ran while the card scrolled with its previews still to make: no decoding and no
 # file reads there (the app's rule; its debug build's StrictMode isn't in the release APK measured here).
 MAIN_THREAD_IO='BitmapFactory|ImageDecoder|SkCodec|SkJpeg|SkPng|SkWebp|jpeg_|png_read|MediaCodec|MediaExtractor|MediaMetadataRetriever|MediaPlayer\.prepare|ExifInterface|PdfRenderer|FileInputStream|IoBridge\.(read|open)|libcore\.io\.Linux\.(read|open|pread)|AudioWave'
+# A sample may carry this name without any decoding: the function only returns false, and the linker can fold
+# such functions into one address, which then has one of their names. Only as itself, without a share of
+# its own callees; a real decode also shows the functions around it, which stay in the list above.
+FOLDED_NAME='^ *([0-9.]+%) +\1 +SkCodec::onGetGainmapInfo\('
 profiled_scroll() {
   local pid report=(simpleperf report -i /data/local/tmp/scroll.data) mapping hits
   as_root
@@ -230,7 +234,7 @@ profiled_scroll() {
   [ ! -f "$mapping" ] || python3 "$SMOKE/../inspect/names.py" "$mapping" "$OUT/profile-main-thread.txt"
   echo "the main thread while scrolling, by function (children's share first):"
   tr -d '\r' < "$OUT/profile-main-thread.txt" | grep -E '^ *[0-9.]+%' | sed -n '1,25p'
-  hits=$(tr -d '\r' < "$OUT/profile-main-thread.txt" | grep -E '^ *[0-9.]+%' | grep -E "$MAIN_THREAD_IO" || true)
+  hits=$(tr -d '\r' < "$OUT/profile-main-thread.txt" | grep -E '^ *[0-9.]+%' | grep -E "$MAIN_THREAD_IO" | grep -vE "$FOLDED_NAME" || true)
   if [ -n "$hits" ]; then
     attach_report "main thread while scrolling: decoding or file reads:"
     attach_report "$hits"
