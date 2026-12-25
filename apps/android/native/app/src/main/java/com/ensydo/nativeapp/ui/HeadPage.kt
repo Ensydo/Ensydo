@@ -42,7 +42,7 @@ import kotlin.math.roundToInt
 
 /** How far such a page's header has scrolled away. */
 @Stable
-internal class HeadScroll(at: Float = 0f) {
+class HeadScroll(at: Float = 0f) {
     /** The way from the whole header to none (px), which the layout writes; 0: it stays. */
     var travel by mutableIntStateOf(0)
 

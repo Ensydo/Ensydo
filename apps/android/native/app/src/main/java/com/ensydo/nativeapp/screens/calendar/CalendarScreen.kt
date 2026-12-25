@@ -9,6 +9,10 @@ import com.ensydo.nativeapp.ui.SUNK_TAKEN
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.LocalMotion
 import com.ensydo.nativeapp.ui.HeadPage
+import com.ensydo.nativeapp.ui.HeadScroll
+import com.ensydo.nativeapp.ui.TapAgain
+import androidx.compose.animation.core.AnimationSpec
+import kotlinx.coroutines.coroutineScope
 import com.ensydo.nativeapp.ui.HeadButton
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Ease
@@ -164,8 +168,11 @@ fun CalendarScreen(
     keys: KeyTargets? = null,
     /** Plan's bar came up (true) or went, the calendar with it: it lies where the + is. */
     onPlanBar: (Boolean) -> Unit = {},
+    /** The bar's place tapped again: back to today from another day, or from hours that scrolled the header away. */
+    again: TapAgain? = null,
 ) {
     val pager = rememberPagerState(initialPage = CENTRE) { PAGES }
+    val head = rememberHeadScroll()
     // The view chosen last (kept on the device); known at once but for the first open after the
     // app started, when nothing is drawn until it's read.
     val kept = vm.range.collectAsState().value ?: return
@@ -222,6 +229,23 @@ fun CalendarScreen(
         placingIn = false
         scope.launch { pager.scrollToPage(CENTRE) }
     }
+    // @feature:views.upcoming
+    if (again != null) {
+        val whole = headBack()
+        SideEffect {
+            again.away = { anchor != null || range != chosen || pager.targetPage != CENTRE || head.at > 0f }
+            again.back = {
+                val turned = anchor != null || range != chosen
+                anchor = null
+                peeking = false
+                placingIn = false
+                coroutineScope {
+                    launch { head.whole(whole) }
+                    if (turned) pager.scrollToPage(CENTRE) else pager.animateScrollToPage(CENTRE)
+                }
+            }
+        }
+    }
     CompositionLocalProvider(LocalCalendarZoom provides zoom) { CalendarContent(
         pager,
         monthOf = { month -> heldMonth(vm, month) },
@@ -251,8 +275,13 @@ fun CalendarScreen(
         planOf = { heldPlan(vm, planState.on || planState.sheet || planState.placing != null) },
         onPlanBar = onPlanBar,
         asks = asks,
+        scroll = head,
     ) }
 }
+
+/** How the header comes back by itself. */
+@Composable
+private fun headBack(): AnimationSpec<Float> = LocalMotion.current.tween(EnsydoTokens.duration.move, easing = Ease.InOut)
 
 /** What the calendar shows, while its sheet is open. */
 @Composable
@@ -357,6 +386,8 @@ fun CalendarContent(
     onPlanBar: (Boolean) -> Unit = {},
     /** The keys' L and T ([CalendarAsks]); null: no keys. */
     asks: CalendarAsks? = null,
+    /** How far a header of ListHeader.kt's has scrolled away. */
+    scroll: HeadScroll = rememberHeadScroll(),
 ) {
     // The event whose details are open, and whether the layers' sheet is (kept across a rotation).
     var event by rememberSaveable { mutableStateOf<String?>(null) }
@@ -365,7 +396,7 @@ fun CalendarContent(
     if (asks != null) LaunchedEffect(asks.layers) { if (asks.layers > 0) layers = true }
     CompositionLocalProvider(LocalOpenTask provides onOpen, LocalOpenEvent provides { event = it }, LocalCheckTask provides onCheck, LocalRoutineTap provides onRoutine, LocalPlan provides plan, LocalMoveToDay provides onMoveDay) {
         Box(Modifier.fillMaxSize()) {
-            CalendarPages(pager, monthOf, range, anchor, onRange, onAnchor, daysOf, now, onMove, onResize, onAdd, onDay, layersOf, onLayers, switcher, statusInset, asks) { layers = true }
+            CalendarPages(pager, monthOf, range, anchor, onRange, onAnchor, daysOf, now, onMove, onResize, onAdd, onDay, layersOf, onLayers, switcher, statusInset, asks, scroll) { layers = true }
             if (plan != null) {
                 // @feature:calendar.plan-mode
                 val barUp by rememberUpdatedState(onPlanBar)
@@ -457,6 +488,7 @@ private fun CalendarPages(
     switcher: ViewSwitcher?,
     statusInset: Boolean,
     asks: CalendarAsks?,
+    scroll: HeadScroll,
     onLayers: () -> Unit,
 ) {
     val c = LocalColors.current
@@ -486,9 +518,8 @@ private fun CalendarPages(
     val jump = stringResource(R.string.calendar_jump)
     val first = keyAt(pager.currentPage) ?: centre?.month ?: centreDays?.from
     val look = headerLook()
-    val scroll = rememberHeadScroll()
-    val motion = LocalMotion.current
-    val showHead = { scope.launch { scroll.whole(motion.tween(EnsydoTokens.duration.move, easing = Ease.InOut)) }; Unit }
+    val whole = headBack()
+    val showHead = { scope.launch { scroll.whole(whole) }; Unit }
     val goToday = {
         showHead()
         if (anchor == null) {

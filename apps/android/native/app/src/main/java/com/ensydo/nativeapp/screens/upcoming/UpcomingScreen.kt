@@ -119,6 +119,8 @@ import com.ensydo.nativeapp.ui.groupGlide
 import com.ensydo.nativeapp.ui.rememberUnfolded
 import com.ensydo.nativeapp.ui.groupPlace
 import com.ensydo.nativeapp.ui.headerLook
+import com.ensydo.nativeapp.ui.BackToTop
+import com.ensydo.nativeapp.ui.TapAgain
 import com.ensydo.nativeapp.ui.sunk
 import com.ensydo.nativeapp.ui.SUNK_TAKEN
 import com.ensydo.nativeapp.ui.TITLE
@@ -148,6 +150,8 @@ fun UpcomingScreen(
     strip: StripSource? = null,
     /** A card let go in another column of the view's board: the core's batch `dropColumn`. */
     onDropColumn: ((ColumnDrop) -> Unit)? = null,
+    /** The bar's Upcoming tapped again: back to the top first. */
+    again: TapAgain? = null,
 ) {
     val state by vm.state.collectAsState()
     var openEvent by rememberSaveable { mutableStateOf<String?>(null) }
@@ -166,6 +170,7 @@ fun UpcomingScreen(
     LayoutKeys(ui, vm::setLayout)
     Box(Modifier.fillMaxSize()) {
         if (asBoard) {
+            if (again != null) BackToTop(again, listState)
             SmartBoardPage(
                 boardState, upcomingHead(), Route.Upcoming.tag, ui, listState, onOpenTask, onCheck, vm::showDone,
                 empty = { EmptyState(stringResource(R.string.empty_all)) },
@@ -185,6 +190,7 @@ fun UpcomingScreen(
             switcher = switcher,
             strip = strip,
             pageFilter = pageFilter,
+            again = again,
         )
         // View options (4jaNp1Lu): Upcoming's sort and grouping, kept on this device.
         val options = if (asBoard) (boardState as? ScreenState.Ready)?.model?.board?.options else (state as? ScreenState.Ready)?.model?.options
@@ -236,6 +242,8 @@ fun UpcomingContent(
     strip: StripSource? = null,
     /** The page filter (⋮'s Filter tasks): its field under the title while it's open. */
     pageFilter: PageFilter? = null,
+    /** The bar's Upcoming tapped again: back to the top first. */
+    again: TapAgain? = null,
 ) {
     val c = LocalColors.current
     val look = headerLook()
@@ -313,6 +321,8 @@ fun UpcomingContent(
     }
     var goal by remember { mutableStateOf<StripGoal?>(null) }
     val reduced = LocalMotion.current.reduced
+    // (The strip follows the list again.)
+    if (again != null) BackToTop(again, listState) { picked = null }
     LaunchedEffect(goal) {
         val date = goal?.date ?: return@LaunchedEffect
         // A heading that comes with the tap is laid out first.

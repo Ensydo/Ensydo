@@ -2,7 +2,6 @@ package com.ensydo.nativeapp.screens.upcoming
 
 import android.app.Application
 import android.content.Context
-import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
@@ -12,6 +11,12 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.assertContentDescriptionEquals
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.text.TextLayoutResult
@@ -26,6 +31,7 @@ import java.util.concurrent.CountDownLatch
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -54,11 +60,13 @@ class UpcomingPlaceComposeTest : NotesComposeTest() {
 
     private fun store() = UpcomingPartStore { prefs }
 
+    private val ui = Chrome()
+
     private fun place(parts: UpcomingPartStore, screens: ScreenSource = Fake()) {
         val vm = UpcomingViewModel(screens)
         val calendar = CalendarViewModel(screens)
         rule.setContent {
-            EnsydoTheme { UpcomingPlace(parts, vm, calendar, remember { Chrome() }, {}, { _, _ -> }, onRoutine = { _, _, _ -> }) }
+            EnsydoTheme { UpcomingPlace(parts, vm, calendar, ui, {}, { _, _ -> }, onRoutine = { _, _, _ -> }) }
         }
     }
 
@@ -133,4 +141,71 @@ class UpcomingPlaceComposeTest : NotesComposeTest() {
         await { count("calendar-title") == 1 }
         assertEquals(0, count("tasks"))
     }
+
+    private fun tapAgain() = rule.runOnUiThread { ui.upcomingAgain!!() }
+
+    // @feature:views.upcoming
+    // @feature:calendar.views
+    @Test
+    fun the_bars_upcoming_tapped_again_goes_through_the_views_and_says_which() {
+        place(store())
+        await { count("upcoming-part-list") == 1 }
+        for ((view, name) in listOf("3day" to "3 days", "week" to "Week", "month" to "Month", "list" to "List", "3day" to "3 days")) {
+            tapAgain()
+            awaitNode("upcoming-part-$view") { it.config.getOrNull(SemanticsProperties.Selected) == true }
+            assertEquals(if (view == "list") 1 else 0, count("tasks"))
+            rule.onNodeWithTag("upcoming-said").assertContentDescriptionEquals(name)
+        }
+        // Kept, as a tap on the switch is.
+        await { prefs.getString(UpcomingPartStore.KEY, null) == "calendar" }
+    }
+
+    // @feature:views.upcoming
+    @Test
+    fun tapped_again_in_a_scrolled_list_it_goes_to_the_top_first() {
+        place(store())
+        await { count("upcoming-part-list") == 1 }
+        rule.onNodeWithTag("tasks").performScrollToIndex(6)
+        tapAgain()
+        await { rule.onNodeWithTag("tasks").fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value() == 0f }
+        rule.onNodeWithTag("upcoming-part-list").assertIsSelected()
+
+        tapAgain()
+        awaitNode("upcoming-part-3day") { it.config.getOrNull(SemanticsProperties.Selected) == true }
+    }
+
+    // @feature:calendar.views
+    @Test
+    fun tapped_again_from_another_month_or_a_day_it_goes_to_today_first() {
+        place(store())
+        await { count("upcoming-part-month") == 1 }
+        rule.onNodeWithTag("upcoming-part-month").performClick()
+        await { count("calendar-month-day") > 0 }
+        rule.waitForIdle()
+        val title = words("calendar-title")
+        // The month after.
+        rule.onRoot().performTouchInput { swipeLeft(startX = right * 0.9f, endX = right * 0.1f) }
+        rule.waitForIdle()
+        assertNotEquals(title, words("calendar-title"))
+        tapAgain()
+        rule.waitForIdle()
+        rule.onNodeWithTag("upcoming-part-month").assertIsSelected()
+        assertEquals(title, words("calendar-title"))
+
+        // A day opened in it.
+        val day = rule.onAllNodesWithTag("calendar-month-day").fetchSemanticsNodes().filter { it.boundsInRoot.width > 0f }[14]
+        rule.onRoot().performTouchInput { click(day.boundsInRoot.center) }
+        await { count("calendar-month-day") == 0 }
+        tapAgain()
+        await { count("calendar-month-day") > 0 }
+
+        // Today's: on to the list.
+        rule.waitForIdle()
+        tapAgain()
+        await { count("tasks") == 1 }
+    }
+
+    private fun awaitNode(tag: String, ok: (SemanticsNode) -> Boolean) = await { rule.onAllNodesWithTag(tag).fetchSemanticsNodes().singleOrNull()?.let(ok) == true }
+
+    private fun words(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().config[SemanticsProperties.Text].joinToString { it.text }
 }
