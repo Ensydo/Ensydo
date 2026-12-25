@@ -87,18 +87,25 @@ internal fun clearOn(surface: Color, ink: Color, wanted: Float, blur: Dp, scrim:
     return clear.coerceAtLeast(0f)
 }
 
-/** What lies behind a pane: something to draw, and where it is on the screen (null: nowhere now). */
+/** What lies behind a pane: something to draw, and where (null: nowhere now) and how large it is on the screen. */
 interface Behind {
     val at: Offset?
+    val scale: Float get() = 1f
 
     fun DrawScope.paint()
 }
+
+/** How much larger or smaller than laid out this is on the screen: a page or a sheet shrinks under the back gesture. */
+private fun LayoutCoordinates.scaleOnScreen(): Float = ((localToScreen(Offset(FAR, 0f)) - localToScreen(Offset.Zero)).getDistance() / FAR).takeIf { it > 0f } ?: 1f
+
+private const val FAR = 1000f
 
 /** Content that's kept in a [layer] as it's drawn ([glassSource]), for the panes over it. */
 @Stable
 class GlassSource internal constructor(internal val layer: GraphicsLayer) : Behind {
     var place: LayoutCoordinates? = null
     override val at get() = place?.takeIf { it.isAttached }?.positionOnScreen()
+    override val scale get() = place?.takeIf { it.isAttached }?.scaleOnScreen() ?: 1f
     override fun DrawScope.paint() {
         if (!layer.isReleased && layer.size != IntSize.Zero) drawLayer(layer)
     }
@@ -150,7 +157,9 @@ internal class Pane(private val layer: GraphicsLayer, private val density: Densi
     fun refresh() {
         val a = area ?: return
         val b = behind ?: return
-        val here = place?.takeIf { it.isAttached }?.positionOnScreen() ?: return
+        val on = place?.takeIf { it.isAttached } ?: return
+        val here = on.positionOnScreen()
+        val own = on.scaleOnScreen()
         val there = b.at ?: return
         if (layer.isReleased) return
         val left = floor(a.left).toInt() - around
@@ -159,7 +168,10 @@ internal class Pane(private val layer: GraphicsLayer, private val density: Densi
         layer.topLeft = IntOffset(left, top)
         layer.record(density, direction, size) {
             drawRect(ground)
-            translate(there.x - here.x - left, there.y - here.y - top) { with(b) { paint() } }
+            // (What this is drawn in may be scaled: undone here, or what's behind would shrink with it.)
+            translate((there.x - here.x) / own - left, (there.y - here.y) / own - top) {
+                scale(b.scale / own, Offset.Zero) { with(b) { paint() } }
+            }
             if (over.alpha > 0f) drawRect(over)
         }
     }
