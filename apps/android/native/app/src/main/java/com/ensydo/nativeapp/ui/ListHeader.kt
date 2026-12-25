@@ -1,7 +1,5 @@
 package com.ensydo.nativeapp.ui
 
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,7 +9,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -23,13 +20,17 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -44,12 +45,14 @@ import com.ensydo.nativeapp.ui.lucide.EllipsisVertical
 import com.ensydo.nativeapp.ui.lucide.Search
 import com.ensydo.nativeapp.ui.lucide.Settings2
 import com.ensydo.nativeapp.ui.tokens.LineHeights
+import com.ensydo.nativeapp.ui.tokens.Radii
 import com.ensydo.nativeapp.ui.tokens.TextSizes
 
 /*
  * The header that scrolls away (P8CiNqqg, DevSwitches.ListHeader): large, rounded and flat, in the
  * page's colour, with Material's own tonal buttons; no pill takes its place. Its looks are the
  * switch's options. D to F are one header, the owner's, that differs in what it does on scroll: ui/SunkHeader.kt.
+ * The page's filters are on every one of them.
  */
 
 /** The page's header look on this device: an option of the switch, null: the title that moves into the pill. */
@@ -79,9 +82,16 @@ fun pageInset(look: String? = headerLook()): Dp {
     }
 }
 
-/** A header's colours: its surface, its text, its icon's tile ([mark] on it) and its buttons. */
+/** A header's colours: its surface, its text and its buttons. [solid]: the surface is the list's own colour, so its icon can't be. */
 @Immutable
-internal class HeaderTones(val surface: Color, val ink: Color, val quiet: Color, val tile: Color, val mark: Color, val button: Color)
+internal class HeaderTones(val surface: Color, val ink: Color, val quiet: Color, val button: Color, val solid: Boolean = false)
+
+/** The header [filters][HeaderFilters] are on, whose colours they take; null: they're on the page. */
+internal val LocalFilterGround = staticCompositionLocalOf<HeaderTones?> { null }
+
+/** The page's filters on a header's ground. */
+@Composable
+internal fun HeaderFilters(t: HeaderTones, filters: @Composable () -> Unit) = CompositionLocalProvider(LocalFilterGround provides t, content = filters)
 
 /** The readable one of the theme's two inks on [tone]: the light one while it holds against a bright colour, else the dark. */
 internal fun inkOn(tone: Color, c: EnsydoColors): Color {
@@ -108,15 +118,15 @@ internal fun headerTones(look: String, head: PageHead, c: EnsydoColors): HeaderT
         // As deep (or as bright) as its small text needs.
         val surface = tone.readOn(on, away)
         val tile = Ok.mix(on, surface, soft)
-        HeaderTones(surface, on, on, tile, on, tile)
+        HeaderTones(surface, on, on, tile, solid = true)
     } else {
-        HeaderTones(tint(0.14f, 0.20f), c.foreground, Ok.mix(c.foreground, tone, 0.7f).readOn(tint(0.14f, 0.20f), c.foreground), tone.readOn(on, away, SHOWS), on, tint(0.28f, 0.36f))
+        HeaderTones(tint(0.14f, 0.20f), c.foreground, Ok.mix(c.foreground, tone, 0.7f).readOn(tint(0.14f, 0.20f), c.foreground), tint(0.28f, 0.36f))
     }
 }
 
-/** The page's header in [look], the list's first item: [head]'s icon, title and line, the View button when there's one, and ⋮. */
+/** The page's header in [look], the list's first item: [head]'s icon, title and line, the View button when there's one, ⋮, and the [filters] under them. */
 @Composable
-internal fun FlatHeader(look: String, head: PageHead, onView: (() -> Unit)?, viewMenu: (@Composable () -> Unit)?, onMore: () -> Unit) {
+internal fun FlatHeader(look: String, head: PageHead, onView: (() -> Unit)?, viewMenu: (@Composable () -> Unit)?, filters: (@Composable () -> Unit)?, onMore: () -> Unit) {
     val c = LocalColors.current
     val t = remember(look, head.color, c) { headerTones(look, head, c) }
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -128,52 +138,69 @@ internal fun FlatHeader(look: String, head: PageHead, onView: (() -> Unit)?, vie
                 .padding(bottom = 12.dp)
                 .fillMaxWidth()
                 .background(t.surface, RoundedCornerShape(bottomStart = island, bottomEnd = island))
-                .padding(start = 20.dp, end = 12.dp, top = status + 8.dp, bottom = 18.dp),
+                .padding(top = status + 8.dp, bottom = if (filters == null) 18.dp else 6.dp),
         ) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
-                Mark(head, t, 40.dp, EnsydoTokens.radius.item)
+            Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp).heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+                HeadMark(head, 32.dp)
                 Spacer(Modifier.weight(1f))
                 Buttons(t, onView, viewMenu, onMore)
             }
-            Title(head, t, Modifier.padding(top = 10.dp, end = 8.dp))
+            Title(head, t, Modifier.padding(start = 20.dp, top = 10.dp, end = 20.dp))
+            if (filters != null) Box(Modifier.padding(start = 4.dp)) { HeaderFilters(t, filters) }
         }
         // One solid card in the page's colour.
-        "B" -> Row(
+        "B" -> Column(
             Modifier
                 .padding(start = 12.dp, end = 12.dp, top = status + 6.dp, bottom = 12.dp)
                 .fillMaxWidth()
                 .background(t.surface, RoundedCornerShape(island))
-                .heightIn(min = 76.dp)
-                .padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .clip(RoundedCornerShape(island)),
         ) {
-            // (The card's corner less the padding round the tile.)
-            Mark(head, t, 44.dp, EnsydoTokens.radius.item)
-            Spacer(Modifier.width(12.dp))
-            Title(head, t, Modifier.weight(1f))
-            Spacer(Modifier.width(8.dp))
-            Buttons(t, onView, viewMenu, onMore)
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 76.dp).padding(start = 16.dp, end = 12.dp, top = 12.dp, bottom = if (filters == null) 12.dp else 0.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                HeadMark(head, 32.dp, t)
+                Spacer(Modifier.width(12.dp))
+                Title(head, t, Modifier.weight(1f))
+                Spacer(Modifier.width(8.dp))
+                Buttons(t, onView, viewMenu, onMore)
+            }
+            if (filters != null) Box(Modifier.padding(bottom = 4.dp)) { HeaderFilters(t, filters) }
         }
         // A centred card: the icon large over the title, the buttons in its corner.
         else -> Box(
             Modifier
                 .padding(start = 12.dp, end = 12.dp, top = status + 6.dp, bottom = 12.dp)
                 .fillMaxWidth()
-                .background(t.surface, RoundedCornerShape(island)),
+                .background(t.surface, RoundedCornerShape(island))
+                .clip(RoundedCornerShape(island)),
         ) {
-            Column(Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                Mark(head, t, 56.dp, EnsydoTokens.radius.card)
-                Title(head, t, Modifier.padding(top = 10.dp), TextAlign.Center)
+            Column(Modifier.fillMaxWidth().padding(top = 24.dp, bottom = if (filters == null) 20.dp else 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                HeadMark(head, 44.dp)
+                Title(head, t, Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp), TextAlign.Center)
+                if (filters != null) HeaderFilters(t, filters)
             }
             Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) { Buttons(t, onView, viewMenu, onMore, joined = true) }
         }
     }
 }
 
+/**
+ * The page's icon as the list tree draws it, larger: an area's on a square in its colour
+ * ([AreaMark]), a list's or a view's plain in its colour ([ListMark]'s glyph). On a [solid
+ * surface][HeaderTones.solid] of that colour it takes the text's.
+ */
 @Composable
-internal fun Mark(head: PageHead, t: HeaderTones, size: Dp, corner: Dp) {
-    Box(Modifier.size(size).background(t.tile, RoundedCornerShape(corner)), contentAlignment = Alignment.Center) {
-        GlyphMark(head.emoji?.let { ListGlyph.Emoji(it) } ?: ListGlyph.Lucide(head.icon), t.mark, size / 2)
+internal fun HeadMark(head: PageHead, size: Dp, on: HeaderTones? = null) {
+    val glyph = head.emoji?.let { ListGlyph.Emoji(it) } ?: ListGlyph.Lucide(head.icon)
+    val solid = on?.takeIf { it.solid }
+    // (The tree's corner, at this size.)
+    val corner = Radii.radiusSm * (size / BrowseEdge.MARK)
+    when {
+        head.area == null -> GlyphMark(glyph, solid?.ink ?: head.color, size)
+        solid == null -> AreaMark(head.area.color, glyph, size, corner)
+        else -> Box(Modifier.size(size).background(solid.ink, RoundedCornerShape(corner)), contentAlignment = Alignment.Center) { GlyphMark(glyph, solid.surface, size * 0.6f) }
     }
 }
 
@@ -188,9 +215,9 @@ private fun Title(head: PageHead, t: HeaderTones, modifier: Modifier, align: Tex
 
 internal val TITLE = Type.title.copy(fontSize = TextSizes.text3xl, lineHeight = LineHeights.text3xl)
 
-/** Search (when every page has it, [LocalPageSearch]), View (when the page has it) and ⋮, as Material's tonal buttons: circles, or [joined] into one group. */
+/** Search (when every page has it, [LocalPageSearch]), View (when the page has it) and ⋮, as Material's tonal buttons: circles, or [joined] into one group. [ground]: how much of their own fill shows, read while drawing. */
 @Composable
-internal fun Buttons(t: HeaderTones, onView: (() -> Unit)?, viewMenu: (@Composable () -> Unit)?, onMore: () -> Unit, joined: Boolean = false) {
+internal fun Buttons(t: HeaderTones, onView: (() -> Unit)?, viewMenu: (@Composable () -> Unit)?, onMore: () -> Unit, joined: Boolean = false, ground: (() -> Float)? = null) {
     val onSearch = LocalPageSearch.current
     val inner = CornerSize(EnsydoTokens.radius.segment)
     fun shape(first: Boolean, last: Boolean): Shape {
@@ -199,37 +226,30 @@ internal fun Buttons(t: HeaderTones, onView: (() -> Unit)?, viewMenu: (@Composab
         return CircleShape.copy(topStart = start, bottomStart = start, topEnd = end, bottomEnd = end)
     }
     Row(horizontalArrangement = Arrangement.spacedBy(if (joined) 2.dp else 8.dp)) {
-        if (onSearch != null) HeaderAction(LucidePaths.Search, stringResource(R.string.view_search), "page-search", t, shape(first = true, last = false), onSearch)
+        if (onSearch != null) HeaderAction(LucidePaths.Search, stringResource(R.string.view_search), "page-search", t, shape(first = true, last = false), ground, onSearch)
         if (onView != null) {
             Box {
-                HeaderAction(LucidePaths.Settings2, stringResource(R.string.view_options), "view-options", t, shape(first = onSearch == null, last = false), onView)
+                HeaderAction(LucidePaths.Settings2, stringResource(R.string.view_options), "view-options", t, shape(first = onSearch == null, last = false), ground, onView)
                 viewMenu?.invoke()
             }
         }
-        HeaderAction(LucidePaths.EllipsisVertical, stringResource(R.string.more), "more", t, shape(first = onSearch == null && onView == null, last = true), onMore)
+        HeaderAction(LucidePaths.EllipsisVertical, stringResource(R.string.more), "more", t, shape(first = onSearch == null && onView == null, last = true), ground, onMore)
     }
 }
 
 @Composable
-private fun HeaderAction(icon: List<String>, label: String, tag: String, t: HeaderTones, shape: Shape, onClick: () -> Unit) {
+private fun HeaderAction(icon: List<String>, label: String, tag: String, t: HeaderTones, shape: Shape, ground: (() -> Float)?, onClick: () -> Unit) {
     FilledTonalIconButton(
         onClick = onClick,
         shape = shape,
-        colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = t.button, contentColor = t.ink),
-        modifier = Modifier.size(44.dp).testTag(tag).semantics { contentDescription = label },
+        colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = if (ground == null) t.button else Color.Transparent, contentColor = t.ink),
+        modifier = Modifier.size(44.dp)
+            .then(if (ground == null) Modifier else Modifier.drawWithCache {
+                val outline = shape.createOutline(size, layoutDirection, this)
+                onDrawBehind { drawOutline(outline, t.button, alpha = ground()) }
+            })
+            .testTag(tag).semantics { contentDescription = label },
     ) {
         Ico(icon, t.ink, 20.dp)
     }
-}
-
-/** The page's colour behind the status bar once the header has gone, so rows never run under the clock; it [fades] in over a darker header. */
-@Composable
-internal fun StatusGround(fades: Boolean, gone: () -> Boolean) {
-    val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    if (fades) {
-        val shown = animateFloatAsState(if (gone()) 1f else 0f, LocalMotion.current.tween(EnsydoTokens.duration.quick, easing = LinearEasing), label = "statusGround")
-        val c = LocalColors.current.background
-        return Spacer(Modifier.fillMaxWidth().height(status).drawBehind { if (shown.value > 0f) drawRect(c, alpha = shown.value) }.then(if (gone()) Modifier.testTag("status-ground") else Modifier))
-    }
-    if (gone()) Spacer(Modifier.fillMaxWidth().height(status).background(LocalColors.current.background).testTag("status-ground"))
 }

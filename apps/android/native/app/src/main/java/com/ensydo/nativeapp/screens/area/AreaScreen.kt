@@ -80,7 +80,7 @@ fun AreaScreen(
     val state by list.state.collectAsState()
     LeaveWhenGone(state, below, onMissing)
     val model = (state as? ScreenState.Ready)?.model
-    val head = listHead(model?.name?.ifEmpty { stringResource(R.string.untitled) } ?: "", model?.icon, model?.color)
+    val head = listHead(model?.name?.ifEmpty { stringResource(R.string.untitled) } ?: "", model?.icon, model?.color, area = true)
     // Its lists' tasks carry their list's colour where the list asks.
     // @feature:lists.color-on-tasks
     if (model?.board != true) {

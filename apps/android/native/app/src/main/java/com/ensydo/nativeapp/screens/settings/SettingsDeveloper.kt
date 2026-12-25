@@ -31,6 +31,17 @@ import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lowestBar
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.remember
+import com.ensydo.nativeapp.ui.EnsydoColors
+import com.ensydo.nativeapp.ui.EnsydoTokens
+import com.ensydo.nativeapp.ui.Ico
+import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.lucide.List
+import com.ensydo.nativeapp.ui.sunkSurface
 import kotlin.math.roundToInt
 
 /**
@@ -49,9 +60,10 @@ internal fun LazyListScope.developer(dev: DevState, onChange: ((DevState) -> Dev
     }
     item(key = "dev-switches", contentType = "group") {
         Group(null, modifier = Modifier.padding(bottom = 24.dp).testTag("dev-switches")) {
-            switches.forEach { s ->
+            switches.filter(dev::lists).forEach { s ->
                 when {
                     s == DevSwitches.BarHeight -> BarHeightRow(s, dev) { v -> onChange { it.withValue(s, v) } }
+                    s.range != null -> NumberRow(s, dev, s.range, s.usual, sample = s.within?.let { { HeaderSample(dev, dark = s == DevSwitches.HeaderDarkNight) } }) { v -> onChange { it.withValue(s, v) } }
                     s.options.isEmpty() -> SwitchRow(s.label, dev.isOn(s), "dev-${s.name}", s.desc) { on -> onChange { it.with(s, on) } }
                     else -> LookRow(s, dev.pick(s)) { o -> onChange { it.with(s, o) } }
                 }
@@ -76,29 +88,55 @@ private fun LookRow(s: DevSwitch, picked: String?, onPick: (String?) -> Unit) {
 /** The bottom bar's height: the slider moves the bar below it at once; Reset is the usual height. */
 @Composable
 private fun BarHeightRow(s: DevSwitch, dev: DevState, onSet: (Int?) -> Unit) {
-    val c = LocalColors.current
     val five = dev.isOn(DevSwitches.BarTrial)
-    val usual = BarShape.usual(five).value.toInt()
     val lowest = lowestBar(five, labels = !dev.isOn(DevSwitches.BarLabels)).value.toInt()
-    val now = (dev.value(s) ?: usual).coerceAtLeast(lowest)
-    val said = "$now dp"
+    NumberRow(s, dev, lowest..Bar.TALLEST.value.toInt(), BarShape.usual(five).value.toInt(), onSet = onSet)
+}
+
+/** A switch with a number: its name and what it is, the number and Reset to the [usual] one, a slider over [range], and a [sample] of it. */
+@Composable
+private fun NumberRow(s: DevSwitch, dev: DevState, range: IntRange, usual: Int, sample: (@Composable () -> Unit)? = null, onSet: (Int?) -> Unit) {
+    val c = LocalColors.current
+    val now = (dev.value(s) ?: usual).coerceIn(range)
+    val said = "$now${s.unit}"
     val set by rememberUpdatedState { v: Int -> if (v != now) onSet(v.takeIf { it != usual }) }
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
         Txt(s.label, Type.row, c.foreground)
         Txt(s.desc, Type.meta, c.mutedForeground, Modifier.padding(top = 2.dp), maxLines = 8)
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Txt(if (now == usual) "$said (usual)" else said, Type.row, c.foreground, Modifier.weight(1f).testTag("dev-${s.name}-value"), maxLines = 2)
-            TextButton(onClick = { onSet(null) }, enabled = dev.value(s) != null, modifier = Modifier.testTag("dev-${s.name}-reset")) { Txt("Reset to $usual dp", Type.row, LocalContentColor.current) }
+            TextButton(onClick = { onSet(null) }, enabled = dev.value(s) != null, modifier = Modifier.testTag("dev-${s.name}-reset")) { Txt("Reset to $usual${s.unit}", Type.row, LocalContentColor.current) }
         }
         Slider(
             value = now.toFloat(),
             onValueChange = { set(it.roundToInt()) },
-            valueRange = lowest.toFloat()..Bar.TALLEST.value,
+            valueRange = range.first.toFloat()..range.last.toFloat(),
             modifier = Modifier.fillMaxWidth().testTag("dev-${s.name}").semantics {
                 contentDescription = s.label
                 stateDescription = said
             },
         )
+        sample?.invoke()
+    }
+}
+
+/** The list header as it's set now, for a blue list, in the light or the [dark] theme. */
+@Composable
+private fun HeaderSample(dev: DevState, dark: Boolean) {
+    val c = remember(dark) { EnsydoColors(dark) }
+    val darker = if (dark) DevSwitches.HeaderDarkNight else DevSwitches.HeaderDarkDay
+    val of = { s: DevSwitch -> dev.value(s) ?: s.usual }
+    Row(
+        Modifier
+            .padding(top = 4.dp, bottom = 6.dp)
+            .fillMaxWidth()
+            .background(sunkSurface(c.info, c, of(darker), of(DevSwitches.HeaderTint)), RoundedCornerShape(EnsydoTokens.radius.card))
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Ico(LucidePaths.List, c.info, 20.dp)
+        Spacer(Modifier.width(8.dp))
+        Txt("Groceries", Type.rowSemibold, c.foreground)
     }
 }
 

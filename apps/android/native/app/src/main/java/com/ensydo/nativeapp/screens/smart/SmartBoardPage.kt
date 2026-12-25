@@ -76,13 +76,18 @@ fun SmartBoardPage(
     val boardState = rememberLazyListState()
     // The tasks selected: a drag of one of them takes them all.
     val picked = LocalRowSelection.current.picked
+    val look = headerLook()
+    val filters: (@Composable () -> Unit)? = (state as? ScreenState.Ready)?.model?.takeIf { it.chips.any }?.let { m ->
+        { FilterBar(m.chips, ChipTaps(chips.filter, { onShowDone(m.board.options.doneMode == DoneMode.Off) }, chips.onReset, chips.onFilter)) }
+    }
     Box(Modifier.fillMaxSize()) {
         Page(
             head,
             ui,
             listState,
             Modifier.testTag(tag),
-            flat = headerLook(),
+            flat = look,
+            filters = filters.takeIf { look != null },
             onView = onView,
             underHead = pageFilter.underHead(),
         ) {
@@ -92,13 +97,9 @@ fun SmartBoardPage(
                 ScreenState.Missing, ScreenState.Failed -> Unit
                 is ScreenState.Ready -> {
                     val model = state.model
-                    val on = model.board.options.doneMode != DoneMode.Off
                     // The filter chips, while they have anything to say.
-                    if (model.chips.any) {
-                        item(key = "filter-bar", contentType = "filter-bar") {
-                            FilterBar(model.chips, ChipTaps(chips.filter, { onShowDone(!on) }, chips.onReset, chips.onFilter))
-                        }
-                    }
+                    // (In the header where it has a look of its own; an empty item then, so the rows' indices stay put.)
+                    if (filters != null) item(key = "filter-bar", contentType = "filter-bar") { if (look == null) filters() }
                     if (model.board.columns.isEmpty() && model.board.routines.isEmpty()) {
                         // The day's or the week's events above the words, as the web's.
                         item(key = "schedule", contentType = "schedule") { BoardSchedule(model, onOpenEvent) }

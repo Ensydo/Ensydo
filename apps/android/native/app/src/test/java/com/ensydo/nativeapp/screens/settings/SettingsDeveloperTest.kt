@@ -115,6 +115,27 @@ class SettingsDeveloperTest : NotesComposeTest() {
         rule.runOnIdle { assertEquals(DevState(), store.state.value) }
     }
 
+    /** The list header's background: its sliders come with the looks that have one (o3HRW6TE). */
+    @Test
+    fun theHeadersBackgroundIsSetWhereItHasOne() {
+        val store = DevStore { prefs }
+        rule.setContent {
+            EnsydoTheme {
+                val dev = store.state.collectAsState().value ?: DevState()
+                LazyColumn { developer(dev, store::update, listOf(DevSwitches.ListHeader, DevSwitches.HeaderDarkDay, DevSwitches.HeaderDarkNight, DevSwitches.HeaderTint)) }
+            }
+        }
+        rule.onNodeWithTag("dev-list-header-tint").assertDoesNotExist()
+        rule.onNodeWithTag("dev-list-header-A").performClick()
+        rule.onNodeWithTag("dev-list-header-tint").assertDoesNotExist()
+        rule.onNodeWithTag("dev-list-header-D").performClick()
+        rule.onNodeWithTag("dev-list-header-dark-light-value").assertTextEquals("7 % (usual)")
+        rule.onNodeWithTag("dev-list-header-dark-dark-value").assertTextEquals("30 % (usual)")
+        rule.onNodeWithTag("dev-list-header-tint-value").assertTextEquals("0 % (usual)")
+        rule.onNodeWithTag("dev-list-header-tint").performSemanticsAction(SemanticsActions.SetProgress) { it(25f) }
+        rule.runOnIdle { assertEquals(DevState(on = setOf("list-header=D", "list-header-tint=25")), store.state.value) }
+    }
+
     /** Dragged with a finger, the thumb keeps up though every step comes back as a new height. */
     @Test
     fun theBarsHeightFollowsAFinger() {

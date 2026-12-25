@@ -176,11 +176,13 @@ internal fun menuItemColors(destructive: Boolean = false): MenuItemColors {
 @Composable
 internal fun filterChipColors(): SelectableChipColors {
     val c = LocalColors.current
+    val on = LocalFilterGround.current
     return FilterChipDefaults.filterChipColors(
         containerColor = Color.Transparent,
         labelColor = c.mutedForeground,
         iconColor = c.mutedForeground,
-        selectedContainerColor = c.accent,
+        // (On a header, its buttons' fill.)
+        selectedContainerColor = on?.button ?: c.accent,
         selectedLabelColor = c.foreground,
         selectedLeadingIconColor = c.foreground,
         selectedTrailingIconColor = c.foreground,

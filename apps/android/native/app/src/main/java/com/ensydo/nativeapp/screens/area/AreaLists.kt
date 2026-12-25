@@ -118,7 +118,7 @@ internal fun AreaListContent(
 ) {
     CompositionLocalProvider(LocalOpenList provides onOpenList, LocalMixedLists provides true) {
         ListContent(
-            ScreenState.Ready(model), folded, ui, listHead(model.name, model.icon, model.color), com.ensydo.nativeapp.nav.Route.Area.TAG, listState,
+            ScreenState.Ready(model), folded, ui, listHead(model.name, model.icon, model.color, area = true), com.ensydo.nativeapp.nav.Route.Area.TAG, listState,
             {}, { _, _ -> }, {}, {}, {}, {}, {},
             onDrop = onDrop,
             routineTaps = RoutineTaps(),

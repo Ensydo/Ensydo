@@ -18,10 +18,11 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
@@ -31,12 +32,13 @@ import com.ensydo.nativeapp.ui.tokens.TextSizes
 
 /*
  * The owner's header (o3HRW6TE, options D to F of DevSwitches.ListHeader): the page's own colour a
- * step darker, to the screen's edges, only the icon's tile in the list's colour, the buttons one
- * joined group. It has no round corners of its own: the page below has, and cuts into it. The three
- * options differ in what a scroll does.
+ * step darker (how much, and how much of the list's colour is in it: DevSwitches), to the screen's
+ * edges, only the icon in the list's colour, the buttons one joined group, the filters on it too. It
+ * has no round corners of its own: the page below has, and cuts into it. The three options differ
+ * in what a scroll does; D's is ui/HeaderMorph.kt.
  */
 
-/** The header scrolls away and the pill comes, its icon and title moving into it. */
+/** The header turns into the island as far as the list is scrolled. */
 internal const val SUNK_PILL = "D"
 
 /** It scrolls away and nothing takes its place. */
@@ -45,7 +47,9 @@ internal const val SUNK_AWAY = "E"
 /** It stays and the page scrolls under it. */
 internal const val SUNK_STAYS = "F"
 
-internal fun sunk(look: String?) = look == SUNK_PILL || look == SUNK_AWAY || look == SUNK_STAYS
+internal val SUNK = listOf(SUNK_PILL, SUNK_AWAY, SUNK_STAYS)
+
+internal fun sunk(look: String?) = look in SUNK
 
 /** Whether a page with this header has the pill once it's scrolled. */
 internal fun pills(look: String?) = look == null || look == SUNK_PILL
@@ -53,24 +57,23 @@ internal fun pills(look: String?) = look == null || look == SUNK_PILL
 /** The page's rounded top corners in the header. */
 internal val SUNK_CORNER = EnsydoTokens.radius.island
 
-private val TILE = 40.dp
-private val TILE_GAP = 12.dp
-private val BAR = 44.dp
-private val ABOVE = 8.dp
-private val BELOW = 14.dp
+internal val MARK = 30.dp
+internal val MARK_GAP = 10.dp
+internal val BAR = 44.dp
+internal val ABOVE = 8.dp
+internal val BELOW = 14.dp
 
-/** What the header holds beside its title: its insets, tile and gaps (88), three joined buttons (136). */
-internal val SUNK_TAKEN = 224.dp
+/** Under the filters, which have room of their own round them. */
+internal val BELOW_FILTERS = 2.dp
+
+/** What the header holds beside its title: its insets, icon and gaps (76), three joined buttons (136). */
+internal val SUNK_TAKEN = 212.dp
 
 /** How far the page's content starts above the end of its round corners. */
-private val TUCK = 12.dp
+internal val TUCK = 12.dp
 
 /** The title's size in the pill, of its size in the header. */
 internal val SUNK_PILL_SCALE = TextSizes.textXl.value / TextSizes.text3xl.value
-
-/** The tallest a header's title of one line is: only such a title can move into the pill. */
-@Composable
-internal fun sunkOneLine(): Dp = with(LocalDensity.current) { maxOf(TILE, LineHeights.text3xl.toDp()) } + 1.dp
 
 /** From the screen's top to the page's content under the header that stays: its title keeps to one line. */
 @Composable
@@ -82,41 +85,57 @@ internal fun stayingHeight(): Dp {
 @Composable
 internal fun rememberSunkTones(head: PageHead): HeaderTones {
     val c = LocalColors.current
-    return remember(head.color, c) {
-        val tone = c.pageTone(head)
-        val on = inkOn(tone, c)
-        val surface = Ok.mix(Color.Black, c.background, if (c.dark) 0.30f else 0.07f)
+    val darker = devValue(if (c.dark) DevSwitches.HeaderDarkNight else DevSwitches.HeaderDarkDay)
+    val tint = devValue(DevSwitches.HeaderTint)
+    return remember(head.color, c, darker, tint) {
+        val surface = sunkSurface(head.color, c, darker, tint)
         HeaderTones(
             surface = surface,
             ink = c.foreground,
             quiet = c.mutedForeground.readOn(surface, c.foreground),
-            tile = tone.readOn(on, if (on == c.foreground) c.background else c.foreground, SHOWS),
-            mark = on,
             // The page's own colour, as the page below.
             button = c.background,
         )
     }
 }
 
+/**
+ * The header's ground: the page with [tint] % of the list's own colour in it (none for a list
+ * without one), [darker] % towards black; never so far that its text and the clock, which has the
+ * text's colour, wouldn't read.
+ */
+internal fun sunkSurface(color: Color, c: EnsydoColors, darker: Int, tint: Int): Color {
+    val own = tint > 0 && color != c.foreground && color != c.mutedForeground
+    val page = if (own) Ok.mix(color, c.background, tint / 100f) else c.background
+    return Ok.mix(Color.Black, page, darker / 100f).readOn(c.foreground, c.background)
+}
+
 /** Fills with [color] down to the page's top edge, whose two round corners are left out at the bottom; they end [below] this. */
 internal fun Modifier.sunkGround(color: Color, below: Dp = 0.dp): Modifier = drawWithCache {
-    val r = SUNK_CORNER.toPx()
-    val w = size.width
-    val h = size.height + below.toPx()
-    val path = Path().apply {
-        lineTo(w, 0f)
-        lineTo(w, h)
-        arcTo(Rect(w - 2 * r, h - r, w, h + r), 0f, -90f, false)
-        lineTo(r, h - r)
-        arcTo(Rect(0f, h - r, 2 * r, h + r), -90f, -90f, false)
-        close()
-    }
+    val path = Path().apply { pageCut(size.width, size.height + below.toPx(), SUNK_CORNER.toPx()) }
     onDrawBehind { drawPath(path, color) }
 }
 
+/** [w] by [h], with two round corners of [r] of what's below left out at the bottom. */
+internal fun Path.pageCut(w: Float, h: Float, r: Float) {
+    reset()
+    lineTo(w, 0f)
+    lineTo(w, h)
+    arcTo(Rect(w - 2 * r, h - r, w, h + r), 0f, -90f, false)
+    lineTo(r, h - r)
+    arcTo(Rect(0f, h - r, 2 * r, h + r), -90f, -90f, false)
+    close()
+}
+
+/** The header's ground going on under one that stays: [content], [above] and [below] it that much room, scrolls away under it, and the page's corners are cut in below. */
+@Composable
+internal fun SunkUnder(t: HeaderTones, above: Dp, below: Dp, content: @Composable () -> Unit) {
+    Column(Modifier.fillMaxWidth().sunkGround(t.surface, TUCK).padding(top = above, bottom = below + SUNK_CORNER - TUCK)) { content() }
+}
+
 /**
- * The header in [look]: icon and title in one line with the buttons, what the page is under them.
- * [aside]: how much of all but the title shows (the pill has its own). [cut]: the page's corners are in it.
+ * The header in [look]: icon and title in one line with the buttons, what the page is and its
+ * [filters] under them. [cut]: the page's corners are in it.
  */
 @Composable
 internal fun SunkHeader(
@@ -125,27 +144,25 @@ internal fun SunkHeader(
     t: HeaderTones,
     onView: (() -> Unit)?,
     viewMenu: (@Composable () -> Unit)?,
-    modifier: Modifier = Modifier,
-    title: Modifier = Modifier,
-    name: Modifier = Modifier,
-    aside: () -> Float = { 1f },
     cut: Boolean = true,
+    filters: (@Composable () -> Unit)? = null,
     onMore: () -> Unit,
 ) {
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     Column(
-        modifier
+        Modifier
             .fillMaxWidth()
             .then(if (cut) Modifier.sunkGround(t.surface, TUCK) else Modifier)
-            .padding(start = 16.dp, end = 12.dp, top = status + ABOVE, bottom = BELOW + if (cut) SUNK_CORNER - TUCK else 0.dp),
+            .padding(top = status + ABOVE, bottom = (if (filters == null) BELOW else BELOW_FILTERS) + if (cut) SUNK_CORNER - TUCK else 0.dp),
     ) {
-        Row(Modifier.fillMaxWidth().heightIn(min = BAR), verticalAlignment = Alignment.CenterVertically) {
-            SunkTitle(head, t, Modifier.weight(1f).then(title), name, lines = if (look == SUNK_STAYS) 1 else 2)
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp).heightIn(min = BAR), verticalAlignment = Alignment.CenterVertically) {
+            SunkTitle(head, t, Modifier.weight(1f), lines = if (look == SUNK_STAYS) 1 else 2)
             Spacer(Modifier.width(8.dp))
-            Row(Modifier.graphicsLayer { alpha = aside() }) { Buttons(t, onView, viewMenu, onMore, joined = true) }
+            Buttons(t, onView, viewMenu, onMore, joined = true)
         }
         // (One that stays is one line: its page has it, SunkSubtitle.)
-        if (look != SUNK_STAYS) SunkSubtitle(head, t, Modifier.padding(start = TILE + TILE_GAP, top = 2.dp).graphicsLayer { alpha = aside() })
+        if (look != SUNK_STAYS) SunkSubtitle(head, t, Modifier.padding(start = 16.dp + MARK + MARK_GAP, end = 16.dp, top = 2.dp))
+        if (filters != null) HeaderFilters(t, filters)
     }
 }
 
@@ -154,17 +171,17 @@ internal fun SunkSubtitle(head: PageHead, t: HeaderTones, modifier: Modifier) {
     if (head.subtitle != null) Txt(head.subtitle, Type.body, t.quiet, modifier.testTag("view-subtitle"), maxLines = 2)
 }
 
-/** The icon on its tile and the name, at [scale] (the pill's: [SUNK_PILL_SCALE]). */
+/** The icon and the name. */
 @Composable
-internal fun SunkTitle(head: PageHead, t: HeaderTones, modifier: Modifier, name: Modifier, lines: Int = 1, scale: Float = 1f) {
+private fun SunkTitle(head: PageHead, t: HeaderTones, modifier: Modifier, lines: Int) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Mark(head, t, TILE * scale, EnsydoTokens.radius.item * scale)
-        Spacer(Modifier.width(TILE_GAP * scale))
-        Txt(head.title, if (scale == 1f) TITLE else TITLE.copy(fontSize = TITLE.fontSize * scale, lineHeight = TITLE.lineHeight * scale), t.ink, name.weight(1f, fill = false), maxLines = lines)
+        HeadMark(head, MARK)
+        Spacer(Modifier.width(MARK_GAP))
+        Txt(head.title, TITLE, t.ink, Modifier.weight(1f, fill = false).testTag("list-title").semantics { heading() }, maxLines = lines)
         // @feature:share.view-link
         if (head.linkMark != null) {
-            Spacer(Modifier.width(6.dp * scale))
-            Ico(LucidePaths.Link2, head.linkMark, 20.dp * scale, modifier = Modifier.testTag("list-link-mark"), description = stringResource(R.string.sharelink_mark))
+            Spacer(Modifier.width(6.dp))
+            Ico(LucidePaths.Link2, head.linkMark, 20.dp, modifier = Modifier.testTag("list-link-mark"), description = stringResource(R.string.sharelink_mark))
         }
     }
 }

@@ -76,7 +76,6 @@ import com.ensydo.nativeapp.ui.lucide.Sofa
 import com.ensydo.nativeapp.ui.lucide.Tag
 import com.ensydo.nativeapp.ui.lucide.UserRoundCheck
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.runtime.CompositionLocalProvider
 import com.ensydo.nativeapp.screens.list.partTone
 import com.ensydo.nativeapp.ui.Grounded
 import com.ensydo.nativeapp.ui.GroupHead
@@ -280,12 +279,14 @@ fun ViewPageContent(
         }.collect { range -> if (range != null) onWindow(range.first, range.last + 1) }
     }
 
+    val look = headerLook()
     GroupedPage(groups) { Page(
         head,
         ui,
         listState,
         Modifier.testTag(tag),
-        flat = headerLook(),
+        flat = look,
+        filters = model?.takeIf { look != null && chip }?.let { m -> { if (chips != null) FilterBar(m.chips, chips) } },
         onView = onView,
         underHead = pageFilter.underHead(),
         section = currentPart?.let { p -> p.head?.let { headIsland(p.key, it) } },
@@ -298,8 +299,9 @@ fun ViewPageContent(
     ) {
         if (model != null) {
             // The filter chips (the web's filter bar), while they have anything to say.
+            // (In the header where it has a look of its own; an empty item then, so the rows' indices stay put.)
             if (chip && chips != null) {
-                item(key = "filter-bar", contentType = "filter-bar") { FilterBar(model.chips, chips) }
+                item(key = "filter-bar", contentType = "filter-bar") { if (look == null) FilterBar(model.chips, chips) }
             }
             // A saved filter's description, as a list's (ListDescription): always an item, so the rows' indices stay put.
             // @feature:notes.list-description
