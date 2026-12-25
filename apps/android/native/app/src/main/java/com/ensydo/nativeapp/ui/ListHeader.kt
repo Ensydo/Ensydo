@@ -124,9 +124,9 @@ internal fun headerTones(look: String, head: PageHead, c: EnsydoColors): HeaderT
     }
 }
 
-/** The page's header in [look], the list's first item: [head]'s icon, title and line, the View button when there's one, ⋮, and the [filters] under them. */
+/** The page's header in [look], the list's first item: [head]'s icon, title and line, its [buttons], and the [filters] under them. [name]: on the title's words. */
 @Composable
-internal fun FlatHeader(look: String, head: PageHead, onView: (() -> Unit)?, viewMenu: (@Composable () -> Unit)?, filters: (@Composable () -> Unit)?, onMore: () -> Unit) {
+internal fun FlatHeader(look: String, head: PageHead, buttons: List<HeadButton>, filters: (@Composable () -> Unit)?, name: Modifier = Modifier) {
     val c = LocalColors.current
     val t = remember(look, head.color, c) { headerTones(look, head, c) }
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
@@ -143,9 +143,9 @@ internal fun FlatHeader(look: String, head: PageHead, onView: (() -> Unit)?, vie
             Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp).heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
                 HeadMark(head, 32.dp)
                 Spacer(Modifier.weight(1f))
-                Buttons(t, onView, viewMenu, onMore)
+                Buttons(t, buttons)
             }
-            Title(head, t, Modifier.padding(start = 20.dp, top = 10.dp, end = 20.dp))
+            Title(head, t, name, Modifier.padding(start = 20.dp, top = 10.dp, end = 20.dp))
             if (filters != null) Box(Modifier.padding(start = 4.dp)) { HeaderFilters(t, filters) }
         }
         // One solid card in the page's colour.
@@ -162,9 +162,9 @@ internal fun FlatHeader(look: String, head: PageHead, onView: (() -> Unit)?, vie
             ) {
                 HeadMark(head, 32.dp, t)
                 Spacer(Modifier.width(12.dp))
-                Title(head, t, Modifier.weight(1f))
+                Title(head, t, name, Modifier.weight(1f))
                 Spacer(Modifier.width(8.dp))
-                Buttons(t, onView, viewMenu, onMore)
+                Buttons(t, buttons)
             }
             if (filters != null) Box(Modifier.padding(bottom = 4.dp)) { HeaderFilters(t, filters) }
         }
@@ -178,10 +178,10 @@ internal fun FlatHeader(look: String, head: PageHead, onView: (() -> Unit)?, vie
         ) {
             Column(Modifier.fillMaxWidth().padding(top = 24.dp, bottom = if (filters == null) 20.dp else 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 HeadMark(head, 44.dp)
-                Title(head, t, Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp), TextAlign.Center)
+                Title(head, t, name, Modifier.padding(start = 20.dp, end = 20.dp, top = 10.dp), TextAlign.Center)
                 if (filters != null) HeaderFilters(t, filters)
             }
-            Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) { Buttons(t, onView, viewMenu, onMore, joined = true) }
+            Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) { Buttons(t, buttons, joined = true) }
         }
     }
 }
@@ -206,41 +206,62 @@ internal fun HeadMark(head: PageHead, size: Dp, on: HeaderTones? = null) {
 
 /** The title, two lines at most, and what the page is under it. */
 @Composable
-private fun Title(head: PageHead, t: HeaderTones, modifier: Modifier, align: TextAlign = TextAlign.Unspecified) {
+private fun Title(head: PageHead, t: HeaderTones, name: Modifier, modifier: Modifier, align: TextAlign = TextAlign.Unspecified) {
     Column(modifier, horizontalAlignment = if (align == TextAlign.Center) Alignment.CenterHorizontally else Alignment.Start) {
-        Txt(head.title, TITLE, t.ink, Modifier.testTag("list-title").semantics { heading() }, maxLines = 2, align = align)
+        Txt(head.title, head.titleStyle, t.ink, name.testTag("list-title").semantics { heading() }, maxLines = 2, align = align)
         if (head.subtitle != null) Txt(head.subtitle, Type.body, t.quiet, Modifier.padding(top = 2.dp).testTag("view-subtitle"), maxLines = 2, align = align)
     }
 }
 
 internal val TITLE = Type.title.copy(fontSize = TextSizes.text3xl, lineHeight = LineHeights.text3xl)
 
-/** Search (when every page has it, [LocalPageSearch]), View (when the page has it) and ⋮, as Material's tonal buttons: circles, or [joined] into one group. [ground]: how much of their own fill shows, read while drawing. */
+/** One of a header's buttons; [menu] opens at it (a `DropdownMenu` its caller keeps open). */
+internal class HeadButton(
+    val label: String,
+    val tag: String,
+    val onClick: () -> Unit,
+    val menu: (@Composable () -> Unit)? = null,
+    val icon: @Composable (ink: Color) -> Unit,
+)
+
+internal fun headButton(icon: List<String>, label: String, tag: String, menu: (@Composable () -> Unit)? = null, onClick: () -> Unit) =
+    HeadButton(label, tag, onClick, menu) { Ico(icon, it, 20.dp) }
+
+/** Search, when every page has it ([LocalPageSearch]). */
 @Composable
-internal fun Buttons(t: HeaderTones, onView: (() -> Unit)?, viewMenu: (@Composable () -> Unit)?, onMore: () -> Unit, joined: Boolean = false, ground: (() -> Float)? = null) {
-    val onSearch = LocalPageSearch.current
+internal fun searchButton(): HeadButton? {
+    val onSearch = LocalPageSearch.current ?: return null
+    return headButton(LucidePaths.Search, stringResource(R.string.view_search), "page-search", onClick = onSearch)
+}
+
+/** A page's buttons: search, View (when the page has it) and ⋮. */
+@Composable
+internal fun pageButtons(onView: (() -> Unit)?, viewMenu: (@Composable () -> Unit)?, onMore: () -> Unit): List<HeadButton> = listOfNotNull(
+    searchButton(),
+    onView?.let { headButton(LucidePaths.Settings2, stringResource(R.string.view_options), "view-options", viewMenu, it) },
+    headButton(LucidePaths.EllipsisVertical, stringResource(R.string.more), "more", onClick = onMore),
+)
+
+/** A header's [buttons], as Material's tonal ones: circles, or [joined] into one group. [ground]: how much of their own fill shows, read while drawing. */
+@Composable
+internal fun Buttons(t: HeaderTones, buttons: List<HeadButton>, joined: Boolean = false, ground: (() -> Float)? = null) {
     val inner = CornerSize(EnsydoTokens.radius.segment)
-    fun shape(first: Boolean, last: Boolean): Shape {
-        val start = if (joined && !first) inner else CircleShape.topStart
-        val end = if (joined && !last) inner else CircleShape.topEnd
-        return CircleShape.copy(topStart = start, bottomStart = start, topEnd = end, bottomEnd = end)
-    }
     Row(horizontalArrangement = Arrangement.spacedBy(if (joined) 2.dp else 8.dp)) {
-        if (onSearch != null) HeaderAction(LucidePaths.Search, stringResource(R.string.view_search), "page-search", t, shape(first = true, last = false), ground, onSearch)
-        if (onView != null) {
+        buttons.forEachIndexed { i, b ->
+            val start = if (joined && i > 0) inner else CircleShape.topStart
+            val end = if (joined && i < buttons.lastIndex) inner else CircleShape.topEnd
             Box {
-                HeaderAction(LucidePaths.Settings2, stringResource(R.string.view_options), "view-options", t, shape(first = onSearch == null, last = false), ground, onView)
-                viewMenu?.invoke()
+                HeaderAction(b, t, CircleShape.copy(topStart = start, bottomStart = start, topEnd = end, bottomEnd = end), ground)
+                b.menu?.invoke()
             }
         }
-        HeaderAction(LucidePaths.EllipsisVertical, stringResource(R.string.more), "more", t, shape(first = onSearch == null && onView == null, last = true), ground, onMore)
     }
 }
 
 @Composable
-private fun HeaderAction(icon: List<String>, label: String, tag: String, t: HeaderTones, shape: Shape, ground: (() -> Float)?, onClick: () -> Unit) {
+private fun HeaderAction(button: HeadButton, t: HeaderTones, shape: Shape, ground: (() -> Float)?) {
     FilledTonalIconButton(
-        onClick = onClick,
+        onClick = button.onClick,
         shape = shape,
         colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = if (ground == null) t.button else Color.Transparent, contentColor = t.ink),
         modifier = Modifier.size(44.dp)
@@ -248,8 +269,8 @@ private fun HeaderAction(icon: List<String>, label: String, tag: String, t: Head
                 val outline = shape.createOutline(size, layoutDirection, this)
                 onDrawBehind { drawOutline(outline, t.button, alpha = ground()) }
             })
-            .testTag(tag).semantics { contentDescription = label },
+            .testTag(button.tag).semantics { contentDescription = button.label },
     ) {
-        Ico(icon, t.ink, 20.dp)
+        button.icon(t.ink)
     }
 }

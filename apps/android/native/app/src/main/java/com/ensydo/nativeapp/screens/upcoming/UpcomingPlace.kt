@@ -1,5 +1,8 @@
 package com.ensydo.nativeapp.screens.upcoming
 
+import com.ensydo.nativeapp.ui.readOn
+import com.ensydo.nativeapp.ui.Ok
+import com.ensydo.nativeapp.ui.LocalFilterGround
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -144,12 +147,15 @@ private val VIEWS = listOf(CalendarRange.ThreeDays, CalendarRange.Week, Calendar
 @Composable
 internal fun ViewSwitch(shown: CalendarRange?, onPick: (CalendarRange?) -> Unit) {
     val c = LocalColors.current
+    val t = LocalFilterGround.current
+    val track = if (t == null) c.muted else remember(t) { Ok.mix(t.ink, t.surface, TRACK_INK) }
+    val quiet = if (t == null) c.mutedForeground else remember(t) { t.quiet.readOn(track, t.ink) }
     val views = listOf(null) + VIEWS
     val names = views.map { stringResource(it?.label ?: R.string.layout_list) }
-    BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = if (t == null) 0.dp else 6.dp, bottom = 8.dp)) {
         val (style) = fitWords(names, Type.bodyMedium, (maxWidth - TRACK_PAD * 2) / views.size)
         Row(
-            Modifier.fillMaxWidth().background(c.muted, CircleShape).padding(TRACK_PAD).selectableGroup().testTag("upcoming-parts"),
+            Modifier.fillMaxWidth().background(track, CircleShape).padding(TRACK_PAD).selectableGroup().testTag("upcoming-parts"),
         ) {
             views.forEachIndexed { i, view ->
                 val on = view == shown
@@ -157,18 +163,21 @@ internal fun ViewSwitch(shown: CalendarRange?, onPick: (CalendarRange?) -> Unit)
                     Modifier
                         .weight(1f)
                         .heightIn(min = 34.dp)
-                        .then(if (on) Modifier.background(c.segmentOn, CircleShape) else Modifier)
+                        .then(if (on) Modifier.background(t?.button ?: c.segmentOn, CircleShape) else Modifier)
                         // (To the finger it's 48 dp high: Compose widens a smaller target.)
                         .selectable(selected = on, interactionSource = null, indication = null, role = Role.Tab) { onPick(view) }
                         .testTag("upcoming-part-" + (view?.tag ?: "list")),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Txt(names[i], style, if (on) c.foreground else c.mutedForeground)
+                    Txt(names[i], style, if (!on) quiet else t?.ink ?: c.foreground)
                 }
             }
         }
     }
 }
+
+/** How much of a header's ink its track there has. */
+private const val TRACK_INK = 0.08f
 
 /** Round the switch's parts. */
 private val TRACK_PAD = 4.dp

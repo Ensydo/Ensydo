@@ -135,30 +135,28 @@ internal fun SunkUnder(t: HeaderTones, above: Dp, below: Dp, content: @Composabl
 
 /**
  * The header in [look]: icon and title in one line with the buttons, what the page is and its
- * [filters] under them. [cut]: the page's corners are in it.
+ * [filters] under them. [name]: on the title's words.
  */
 @Composable
 internal fun SunkHeader(
     look: String,
     head: PageHead,
     t: HeaderTones,
-    onView: (() -> Unit)?,
-    viewMenu: (@Composable () -> Unit)?,
-    cut: Boolean = true,
+    buttons: List<HeadButton>,
     filters: (@Composable () -> Unit)? = null,
-    onMore: () -> Unit,
+    name: Modifier = Modifier,
 ) {
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     Column(
         Modifier
             .fillMaxWidth()
-            .then(if (cut) Modifier.sunkGround(t.surface, TUCK) else Modifier)
-            .padding(top = status + ABOVE, bottom = (if (filters == null) BELOW else BELOW_FILTERS) + if (cut) SUNK_CORNER - TUCK else 0.dp),
+            .sunkGround(t.surface, TUCK)
+            .padding(top = status + ABOVE, bottom = (if (filters == null) BELOW else BELOW_FILTERS) + SUNK_CORNER - TUCK),
     ) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp).heightIn(min = BAR), verticalAlignment = Alignment.CenterVertically) {
-            SunkTitle(head, t, Modifier.weight(1f), lines = if (look == SUNK_STAYS) 1 else 2)
+            SunkTitle(head, t, name, Modifier.weight(1f), lines = if (look == SUNK_STAYS) 1 else 2)
             Spacer(Modifier.width(8.dp))
-            Buttons(t, onView, viewMenu, onMore, joined = true)
+            Buttons(t, buttons, joined = true)
         }
         // (One that stays is one line: its page has it, SunkSubtitle.)
         if (look != SUNK_STAYS) SunkSubtitle(head, t, Modifier.padding(start = 16.dp + MARK + MARK_GAP, end = 16.dp, top = 2.dp))
@@ -173,11 +171,11 @@ internal fun SunkSubtitle(head: PageHead, t: HeaderTones, modifier: Modifier) {
 
 /** The icon and the name. */
 @Composable
-private fun SunkTitle(head: PageHead, t: HeaderTones, modifier: Modifier, lines: Int) {
+private fun SunkTitle(head: PageHead, t: HeaderTones, name: Modifier, modifier: Modifier, lines: Int) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
         HeadMark(head, MARK)
         Spacer(Modifier.width(MARK_GAP))
-        Txt(head.title, TITLE, t.ink, Modifier.weight(1f, fill = false).testTag("list-title").semantics { heading() }, maxLines = lines)
+        Txt(head.title, head.titleStyle, t.ink, Modifier.weight(1f, fill = false).then(name).testTag("list-title").semantics { heading() }, maxLines = lines)
         // @feature:share.view-link
         if (head.linkMark != null) {
             Spacer(Modifier.width(6.dp))

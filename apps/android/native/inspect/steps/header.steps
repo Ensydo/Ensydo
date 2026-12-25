@@ -22,6 +22,9 @@ swipe 50%,80% 50%,20%
 wait 700
 tap settings-section-developer
 wait 1200
+# (Out from under the bottom bar.)
+swipe 50%,75% 50%,45%
+wait 700
 tap dev-list-header-D
 wait 900
 shot developer

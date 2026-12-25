@@ -230,7 +230,7 @@ fun UpcomingContent(
     onView: (() -> Unit)? = null,
     /** The filter chips' taps. */
     chips: ChipTaps = ChipTaps(),
-    /** Under the header ([UpcomingPlace]'s switch): the header stays put then ([PagePin]). */
+    /** [UpcomingPlace]'s switch: under the plain header, which stays put then ([PagePin]); in one of its own look, at the top only. */
     switcher: (@Composable () -> Unit)? = null,
     /** With [switcher]: the week under it ([WeekStrip]), from these days. */
     strip: StripSource? = null,
@@ -238,6 +238,7 @@ fun UpcomingContent(
     pageFilter: PageFilter? = null,
 ) {
     val c = LocalColors.current
+    val look = headerLook()
     val head = PageHead(
         stringResource(R.string.view_upcoming),
         LucidePaths.CalendarRange,
@@ -271,7 +272,7 @@ fun UpcomingContent(
     }
     val density = LocalDensity.current
     // Under a header that stays put, the rows' own top; else what the pill leaves free.
-    val pinned = switcher != null
+    val pinned = switcher != null && look == null
     val inset = if (pinned) 0.dp else pageInset()
     val line = if (pinned) PINNED_LINE else pageLine()
     val insetPx = with(density) { inset.roundToPx() }
@@ -485,7 +486,14 @@ fun UpcomingContent(
     }
     DragScroll(listState, insetPx, { listTop }, { finger.takeIf { dragging != null && !away } }, ::aim)
 
-    val look = headerLook()
+    val bar = model?.chips?.takeIf { look != null && it.any }
+    val controls: (@Composable () -> Unit)? = if (look == null || switcher == null && bar == null) null else ({
+        Column {
+            switcher?.invoke()
+            if (strip != null) WeekStrip(strip, selected, ready?.today, ::pick)
+            if (bar != null) FilterBar(bar, chips)
+        }
+    })
     CompositionLocalProvider(LocalRowDrag provides rowDrag) { GroupedPage(groups) {
         Page(
             head,
@@ -493,9 +501,9 @@ fun UpcomingContent(
             listState,
             Modifier.testTag(Route.Upcoming.tag).onGloballyPositioned { if (!pinned) listTop = it.positionInRoot().y },
             flat = look,
-            filters = model?.takeIf { look != null && it.chips.any }?.let { m -> { FilterBar(m.chips, chips) } },
+            filters = controls,
             onView = onView.takeIf { !tight },
-            pin = switcher?.let { switch ->
+            pin = switcher?.takeIf { pinned }?.let { switch ->
                 PagePin {
                     // Its bottom is the rows' top, where a dragged one's finger is measured from.
                     Column(Modifier.fillMaxWidth().onGloballyPositioned { listTop = it.positionInRoot().y + it.size.height }) {
