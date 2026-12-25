@@ -264,9 +264,14 @@ object BackgroundSync {
  * every wake queued behind it for as long as its backoff.
  */
 class SyncWork(c: Context, params: WorkerParameters) : Worker(c, params) {
-    override fun doWork(): Result = when (BackgroundSync.run(applicationContext) { isStopped }) {
-        BackgroundSync.Outcome.Failed -> if (NOW in tags) Result.success() else Result.retry()
-        else -> Result.success()
+    override fun doWork(): Result {
+        val out = BackgroundSync.run(applicationContext) { isStopped }
+        // The outcome only (the smoke run reads it): which run, and how it ended.
+        Log.i(TAG, "run ${if (NOW in tags) "now" else "periodic"}: $out")
+        return when (out) {
+            BackgroundSync.Outcome.Failed -> if (NOW in tags) Result.success() else Result.retry()
+            else -> Result.success()
+        }
     }
 
     companion object {
