@@ -328,11 +328,12 @@ class StepActions(
 /**
  * Get started atop the Inbox and Today (the web's GetStartedRow): while steps are open, a card
  * with the next step (⌃ folds it into a row until the next start); the row opens in place to
- * every step, with Hide at its end. Nothing while it isn't shown.
+ * every step, with Hide at its end. Nothing while it isn't shown. [below]: on the page the back
+ * gesture looks at, so it's drawn but not taken as seen.
  */
 // @feature:onboarding.get-started
 @Composable
-fun GetStartedSlot(vm: GetStartedViewModel?) {
+fun GetStartedSlot(vm: GetStartedViewModel?, below: Boolean = false) {
     // The guide leads through the first steps itself; the list of them comes after it.
     if (vm == null || Guide.running) return
     val model by vm.model.collectAsStateWithLifecycle()
@@ -344,7 +345,7 @@ fun GetStartedSlot(vm: GetStartedViewModel?) {
     }
     val m = model ?: return
     if (!m.shown) return
-    val net = m.netDue && !folded && !expanded
+    val net = m.netDue && !folded && !expanded && !below
     LaunchedEffect(net) { if (net) vm.sawNet() }
     val turnOn = rememberTurnOnNotifications { vm.check() }
     GetStartedView(
