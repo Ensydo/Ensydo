@@ -1,0 +1,60 @@
+# Every style of Back's gesture on a sheet and inside one (try-back-sheet, try-back-inside).
+app compile
+wait 8000
+tap nav-browse
+wait 800
+tap account-open
+wait 900
+tap open-settings
+wait 1200
+swipe 50%,80% 50%,20%
+wait 700
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-about
+wait 1200
+tap about-version 5
+wait 900
+tap nav-slot-0
+wait 1200
+# Today's gesture ("Predictive back"), to compare the frames with.
+tap nav-browse
+wait 800
+tap account-open
+wait 900
+tap open-settings
+wait 1200
+swipe 50%,80% 50%,20%
+wait 700
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-developer
+wait 1200
+reach dev-predictive-back
+tap dev-predictive-back
+wait 600
+tap nav-slot-0
+wait 1200
+tap "row:Team lunch"
+wait 1200
+tap detail-more
+wait 1200
+frames start sheet-today
+back-start left 65
+wait 200
+back-end cancel
+wait 700
+frames stop
+wait 300
+back
+wait 900
+back
+wait 900
+include try-back-sheet A
+include try-back-sheet B
+include try-back-sheet C
+include try-back-sheet D
+include try-back-sheet E
+include try-back-inside A
+include try-back-inside B
+include try-back-inside C

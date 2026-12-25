@@ -1,0 +1,51 @@
+# One style of Back's gesture between pages (Settings > Developer, "Back gesture": "Pages"), by its
+# letter: taken back early, taken back at its maximum, then let go half way from the other edge.
+tap nav-browse
+wait 800
+tap account-open
+wait 900
+tap open-settings
+wait 1200
+swipe 50%,80% 50%,20%
+wait 700
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-developer
+wait 1200
+reach dev-back-pages-{}
+tap dev-back-pages-{}
+wait 600
+tap nav-slot-0
+wait 1200
+tap nav-browse
+wait 800
+swipe 50%,70% 50%,15%
+wait 800
+tap "~Website relaunch"
+wait 1500
+frames start page-{}
+back-start left 65
+wait 200
+back-end cancel
+wait 700
+frames stop
+wait 300
+record start page-{}
+back-start left 30
+wait 300
+back-end cancel
+wait 700
+back-start left 65
+wait 400
+shot page-{}-most
+back-end cancel
+wait 700
+back-start right 35
+wait 200
+back-end release
+# (The recorder drops its last second or so.)
+wait 2500
+record stop
+shot page-{}-after
+tap nav-slot-0
+wait 900
