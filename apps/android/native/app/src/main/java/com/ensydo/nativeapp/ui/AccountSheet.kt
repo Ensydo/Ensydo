@@ -374,30 +374,53 @@ private fun GroupGap() {
     Spacer(Modifier.height(10.dp))
 }
 
+/** "Log out?", asked before anything happens: what goes from this phone, and what's nowhere else. */
+// @feature:account.logout
+@Composable
+fun LogoutAskDialog(onLogout: () -> Unit, onCancel: () -> Unit) = LogoutAlert(
+    tag = "logout-ask",
+    title = stringResource(R.string.logout_ask_title),
+    // Always said: the core's sync doesn't send these, and its count of unsynced changes leaves them
+    // out (comments typed before the last start are only in its store).
+    text = stringResource(R.string.logout_ask_text) + "\n\n" + stringResource(R.string.logout_ask_only_here),
+    onLogout = onLogout,
+    onCancel = onCancel,
+)
+
 /** "Log out anyway?": [count] changes haven't reached the server (the web's LogoutDialog). */
 // @feature:account.logout
+@Composable
+fun LogoutDialog(count: Int, onLogout: () -> Unit, onCancel: () -> Unit) = LogoutAlert(
+    tag = "logout",
+    title = stringResource(R.string.logout_title),
+    text = pluralStringResource(R.plurals.logout_unsynced, count, count),
+    onLogout = onLogout,
+    onCancel = onCancel,
+)
+
+/** A log-out's question; Back, a tap beside it and Cancel leave everything as it is. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun LogoutDialog(count: Int, onLogout: () -> Unit, onCancel: () -> Unit) {
+internal fun LogoutAlert(tag: String, title: String, text: String, onLogout: () -> Unit, onCancel: () -> Unit) {
     val c = LocalColors.current
     AlertDialog(
         onDismissRequest = onCancel,
         // A window of its own: the root's testTagsAsResourceId doesn't reach it (the smoke run finds
         // its buttons by tag).
-        modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag("logout-dialog"),
+        modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag("$tag-dialog"),
         shape = RoundedCornerShape(EnsydoTokens.radius.card),
         containerColor = c.popover,
         titleContentColor = c.foreground,
         textContentColor = c.mutedForeground,
-        title = { Text(stringResource(R.string.logout_title)) },
-        text = { Text(pluralStringResource(R.plurals.logout_unsynced, count, count)) },
+        title = { Text(title) },
+        text = { Text(text) },
         dismissButton = {
-            TextButton(onClick = onCancel, modifier = Modifier.testTag("logout-cancel")) {
+            TextButton(onClick = onCancel, modifier = Modifier.testTag("$tag-cancel")) {
                 Text(stringResource(R.string.action_cancel), color = c.foreground)
             }
         },
         confirmButton = {
-            TextButton(onClick = onLogout, modifier = Modifier.testTag("logout-confirm")) {
+            TextButton(onClick = onLogout, modifier = Modifier.testTag("$tag-confirm")) {
                 Text(stringResource(R.string.action_logout), color = c.destructive)
             }
         },

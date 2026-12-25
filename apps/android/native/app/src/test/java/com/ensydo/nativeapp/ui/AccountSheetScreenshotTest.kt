@@ -92,4 +92,19 @@ class AccountSheetScreenshotTest {
     fun logoutDialog() = captureRoboImage("screenshots/logout-dialog-light.png") {
         EnsydoTheme { LogoutDialog(3, {}, {}) }
     }
+
+    // @feature:account.logout
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun logoutAskDialog() = captureRoboImage("screenshots/logout-ask-light.png") {
+        EnsydoTheme { LogoutAskDialog({}, {}) }
+    }
+
+    /** The longest it gets: German, large text, a small phone. */
+    // @feature:account.logout
+    @Test
+    @Config(qualifiers = "de-w360dp-h640dp-night-xxhdpi", fontScale = 1.5f)
+    fun logoutAskDialogLargeGerman() = captureRoboImage("screenshots/logout-ask-de-large-dark.png") {
+        EnsydoTheme { LogoutAskDialog({}, {}) }
+    }
 }

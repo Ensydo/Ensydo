@@ -63,6 +63,7 @@ import com.ensydo.nativeapp.screens.settings.LocalSynced
 import com.ensydo.nativeapp.ui.lucide.Bell
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
 import com.ensydo.nativeapp.ui.lucide.Search
+import com.ensydo.nativeapp.ui.lucide.Settings
 import kotlin.math.roundToInt
 
 /**
@@ -87,6 +88,8 @@ fun BrowseCard(
     /** The Reminders tool shows (none of the lists is current then). */
     reminders: Boolean = false,
     onOpenReminders: () -> Unit = {},
+    /** The head's cog. */
+    onOpenSettings: () -> Unit = {},
     /** The Archive or the Trash shows (none of the lists is current then). */
     bin: Route.History? = null,
     onOpenBin: (Route.History) -> Unit = {},
@@ -183,6 +186,7 @@ fun BrowseCard(
                     ui.sheet = SheetKind.Account
                 },
                 onReminders = onOpenReminders,
+                onSettings = onOpenSettings,
             )
             BrowseSearch(onOpenSearch)
             Spacer(Modifier.height(14.dp))
@@ -211,9 +215,9 @@ fun BrowseCard(
     }
 }
 
-/** The account's picture and name ▾ (its sheet), and the bell (the Reminders tool) at the end. */
+/** The account's picture and name ▾ (its sheet), then the bell (the Reminders tool) and the cog (Settings) at the end. */
 @Composable
-private fun BrowseHead(state: UiState, reminders: Boolean, onAccount: () -> Unit, onReminders: () -> Unit) {
+private fun BrowseHead(state: UiState, reminders: Boolean, onAccount: () -> Unit, onReminders: () -> Unit, onSettings: () -> Unit) {
     val c = LocalColors.current
     val email = state.session?.email ?: ""
     Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -252,20 +256,28 @@ private fun BrowseHead(state: UiState, reminders: Boolean, onAccount: () -> Unit
                 }
             }
         }
-        val label = stringResource(R.string.tool_updates)
         // The Reminders tool, as the desktop sidebar's head has its bell.
         // @feature:reminders.page
-        PressBox(
-            onClick = onReminders,
-            modifier = Modifier.size(40.dp).testTag("browse-reminders").semantics {
-                contentDescription = label
-                selected = reminders
-            },
-            shape = RoundedCornerShape(EnsydoTokens.radius.control),
-            fill = if (reminders) c.sidebarAccent else Color.Transparent,
-        ) {
-            Ico(LucidePaths.Bell, if (reminders) c.foreground else c.mutedForeground, 18.dp)
-        }
+        HeadButton(LucidePaths.Bell, stringResource(R.string.tool_updates), "browse-reminders", onReminders, open = reminders)
+        // (Settings covers Browse with a page of its own, so its button is never the open one.)
+        HeadButton(LucidePaths.Settings, stringResource(R.string.settings_title), "browse-settings", onSettings)
+    }
+}
+
+/** A button at the end of Browse's head; [open]: what it opens shows (null: it's never marked). */
+@Composable
+private fun HeadButton(icon: List<String>, label: String, tag: String, onClick: () -> Unit, open: Boolean? = null) {
+    val c = LocalColors.current
+    PressBox(
+        onClick = onClick,
+        modifier = Modifier.size(40.dp).testTag(tag).semantics {
+            contentDescription = label
+            if (open != null) selected = open
+        },
+        shape = RoundedCornerShape(EnsydoTokens.radius.control),
+        fill = if (open == true) c.sidebarAccent else Color.Transparent,
+    ) {
+        Ico(icon, if (open == true) c.foreground else c.mutedForeground, 18.dp)
     }
 }
 

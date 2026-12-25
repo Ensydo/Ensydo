@@ -9,6 +9,7 @@ import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.test.espresso.Espresso
 import com.ensydo.nativeapp.CardAssignee
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.SyncLimit
@@ -70,6 +71,28 @@ class AccountSheetComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("logout-cancel").performClick()
         rule.onNodeWithTag("logout-confirm").performClick()
         assertEquals(listOf("cancel", "anyway"), taps)
+    }
+
+    // @feature:account.logout
+    @Test
+    fun logOutAsksFirstAndBackOrCancelKeepsEverything() {
+        var ask by mutableStateOf(true)
+        rule.setContent {
+            EnsydoTheme { if (ask) LogoutAskDialog({ taps += "logout" }, { taps += "cancel"; ask = false }) }
+        }
+        rule.onNodeWithText(str(R.string.logout_ask_title)).assertExists()
+        rule.onNodeWithText(str(R.string.logout_ask_text), substring = true).assertExists()
+        rule.onNodeWithText(str(R.string.logout_ask_only_here), substring = true).assertExists()
+        rule.onNodeWithTag("logout-ask-cancel").performClick()
+        rule.onNodeWithTag("logout-ask-dialog").assertDoesNotExist()
+        rule.runOnIdle { ask = true }
+        rule.onNodeWithTag("logout-ask-dialog").assertExists()
+        Espresso.pressBack()
+        rule.onNodeWithTag("logout-ask-dialog").assertDoesNotExist()
+        assertEquals(listOf("cancel", "cancel"), taps)
+        rule.runOnIdle { ask = true }
+        rule.onNodeWithTag("logout-ask-confirm").performClick()
+        assertEquals(listOf("cancel", "cancel", "logout"), taps)
     }
 
     private fun str(id: Int) = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().getString(id)

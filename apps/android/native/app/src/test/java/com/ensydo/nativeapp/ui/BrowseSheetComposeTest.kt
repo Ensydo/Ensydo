@@ -7,6 +7,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
@@ -47,6 +48,7 @@ class BrowseSheetComposeTest : NotesComposeTest() {
                 onOpenList = { opened += "list:$it" },
                 onOpenCalendar = { opened += "calendar" },
                 onOpenReminders = { opened += "reminders" },
+                onOpenSettings = { opened += "settings" },
                 onOpenPlace = { opened += "place:$it" },
                 onOpenSearch = { opened += "search" },
                 progress = progress,
@@ -82,6 +84,7 @@ class BrowseSheetComposeTest : NotesComposeTest() {
             "browse-routines" to "place:Routines",
             "browse-calendar" to "calendar",
             "browse-reminders" to "reminders",
+            "browse-settings" to "settings",
         )) {
             rule.onNodeWithTag(tag).performClick()
             rule.waitForIdle()
@@ -115,6 +118,18 @@ class BrowseSheetComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("browse-head").performTouchInput { swipe(center, center + Offset(0f, 700f), 200) }
         rule.waitForIdle()
         assertEquals(null, sheet.shown)
+    }
+
+    // @feature:account.menu
+    @Test
+    fun theCogSitsNextToTheBellInItsSizeAndSaysSettings() {
+        app()
+        val bell = rule.onNodeWithTag("browse-reminders").getBoundsInRoot()
+        rule.onNodeWithTag("browse-settings").assertContentDescriptionEquals("Settings")
+        val cog = rule.onNodeWithTag("browse-settings").getBoundsInRoot()
+        assertEquals(bell.right, cog.left)
+        assertEquals(bell.top to bell.bottom, cog.top to cog.bottom)
+        assertEquals(bell.right - bell.left, cog.right - cog.left)
     }
 
     // @feature:views.sidebar

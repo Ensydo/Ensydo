@@ -320,6 +320,8 @@ wait 800
 tap account-open
 wait 900
 tap logout
+wait 1200
+tap logout-ask-confirm
 wait 3000
 shot start
 account new

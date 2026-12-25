@@ -138,6 +138,8 @@ tap account-open
 wait 1200
 reach logout
 tap logout
+wait 1200
+tap logout-ask-confirm
 wait 3500
 shot start
 swipe 50%,75% 50%,25%

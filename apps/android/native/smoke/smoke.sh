@@ -206,7 +206,7 @@ fi
 # (SMOKE_PART=core leaves it to a run of its own.)
 if [ "$part" != core ]; then attachments; fi
 
-# 6. Log out from the account sheet (Browse's head): the start screen comes back. Just after its
+# 6. Log out from the account sheet (Browse's head), which asks first: the start screen comes back. Just after its
 # cold start the app may still hold changes the server hasn't got: then "Log out anyway?" asks,
 # and Log out there goes on. The reminder's Done left the app's process gone: open it first.
 adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
@@ -214,6 +214,8 @@ tap nav-browse
 tap account-open
 shot 07-account
 tap logout
+shot 07-logout-ask
+tap logout-ask-confirm
 for _ in $(seq 1 30); do
   dump > "$OUT/ui.xml"
   grep -q 'resource-id="start-login"' "$OUT/ui.xml" && break

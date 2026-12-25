@@ -37,6 +37,7 @@ import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.QuietAction
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
+import com.ensydo.nativeapp.ui.LogoutAlert
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.Monitor
 import com.ensydo.nativeapp.ui.lucide.Smartphone
@@ -46,7 +47,7 @@ import com.ensydo.nativeapp.ui.tokens.Radii
 
 /**
  * Settings › Account's signed-in devices (the web's "Signed in" list, DeviceList.svelte): each
- * device as the core listed it, this one first and marked, with Log out; then "Log out all other
+ * device as the core listed it, this one first and marked, with Log out (asked first); then "Log out all other
  * devices", confirmed in a dialog, when there are others.
  */
 // @feature:account.logout-others
@@ -60,6 +61,7 @@ internal fun DevicesGroup(
     val c = LocalColors.current
     val devices = state.devices
     var confirmAll by rememberSaveable { mutableStateOf(false) }
+    var confirmOne by rememberSaveable { mutableStateOf<String?>(null) }
     Column(modifier.testTag("devices-section")) {
         Group(stringResource(R.string.apps_signed_in)) {
             if (devices == null) {
@@ -69,7 +71,7 @@ internal fun DevicesGroup(
                 }
             } else {
                 devices.rows.forEach { row ->
-                    DeviceItem(row, enabled = !state.devicesBusy, onLogOut = { onLogOut(row) })
+                    DeviceItem(row, enabled = !state.devicesBusy, onLogOut = { if (row.current) onLogOut(row) else confirmOne = row.id })
                 }
                 if (devices.others > 0) {
                     QuietAction(
@@ -90,6 +92,19 @@ internal fun DevicesGroup(
                 maxLines = 3,
             )
         }
+    }
+    // This phone's own is asked by the app, as the account sheet's Log out (LogoutAskDialog).
+    devices?.rows?.find { it.id == confirmOne }?.let { row ->
+        LogoutAlert(
+            tag = "device-logout",
+            title = stringResource(R.string.devices_logout_one_title, deviceLabel(row.name)),
+            text = stringResource(R.string.devices_logout_one_text),
+            onLogout = {
+                confirmOne = null
+                onLogOut(row)
+            },
+            onCancel = { confirmOne = null },
+        )
     }
     val others = devices?.others ?: 0
     if (confirmAll && others > 0) {
