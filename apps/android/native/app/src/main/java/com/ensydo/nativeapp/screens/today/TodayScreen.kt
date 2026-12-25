@@ -360,7 +360,7 @@ fun TodayContent(
             state == ScreenState.Loading -> item(key = "loading", contentType = "loading") { PageLoading() }
             model != null -> {
                 // @feature:onboarding.get-started
-                item(key = "start", contentType = "start") { GetStartedSlot(ui.start) }
+                item(key = "start", contentType = "start") { GetStartedSlot(ui.start, ui.below) }
                 // The filter chips (the web's filter bar above the Schedule), while it has anything to say.
                 // (In the header where it has a look of its own; an empty item then, so the rows' indices stay put.)
                 if (model.chips.any) {
