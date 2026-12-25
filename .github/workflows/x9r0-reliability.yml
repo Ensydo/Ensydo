@@ -27,6 +27,7 @@ jobs:
           dev/db.sh
       - name: The server and the APK
         run: |
+          (cd crates && cargo --version && rustup target add wasm32-unknown-unknown)
           (cd crates && cargo build --locked --release -p ensydo-server) > server.log 2>&1 &
           export JAVA_HOME="$JAVA_HOME_21_X64"
           crates/ensydo-wasm/shim/build.sh --app
