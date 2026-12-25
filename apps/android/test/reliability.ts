@@ -204,6 +204,16 @@ function alarms(): number[] {
   return out;
 }
 
+/**
+ * When the app's one reminder alarm must go off: at `next`, or at an earlier reminder it has (the
+ * morning's "2 overdue" at 9:00), which arms the one after it.
+ */
+function nextReminder(next: number): number {
+  const now = phoneNow();
+  const ahead = (snapshot().reminders ?? []).map((r) => r.at).filter((at) => at > now);
+  return Math.min(next, ...ahead);
+}
+
 function appPid(): string {
   return sh(`pidof ${PKG} || true`).trim();
 }
@@ -239,19 +249,26 @@ async function tapAction(title: string, button: string): Promise<boolean> {
   wakePhone();
   sh('cmd statusbar expand-notifications');
   await sleep(1500);
-  for (let attempt = 0; attempt < 3; attempt++) {
-    const xml = sh('uiautomator dump /sdcard/ui.xml >/dev/null && cat /sdcard/ui.xml');
+  // The shade may still be opening, then the group and the notification expand one by one.
+  for (let attempt = 0; attempt < 6; attempt++) {
+    // A dump can fail with exit code 0 (a "null root node" while the shade opens): without the old
+    // file gone, this would tap where the button was the last time.
+    const xml = sh(
+      'rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml >/dev/null; cat /sdcard/ui.xml 2>/dev/null || true',
+    );
     const nodes = [...xml.matchAll(/<node [^>]*>/g)].map((m) => {
       const n = m[0];
       const attr = (k: string) => new RegExp(`${k}="([^"]*)"`).exec(n)?.[1] ?? '';
       const b = /\[(\d+),(\d+)\]\[(\d+),(\d+)\]/.exec(attr('bounds'))!;
       return {
         text: attr('text') || attr('content-desc'),
+        id: attr('resource-id'),
         x: (Number(b[1]) + Number(b[3])) / 2,
         y: (Number(b[2]) + Number(b[4])) / 2,
       };
     });
-    const head = nodes.find((n) => n.text === title);
+    // Its title, not the "1 overdue" reminder's text, which is the task's title too.
+    const head = nodes.find((n) => n.text === title && n.id.endsWith('title'));
     // The first matching button below the title (actions sit under their notification); a
     // button's label may go on ("Tomorrow" is "Tomorrow 9:00 AM").
     const label = (t: string) => t.toLowerCase().split(' ').slice(0, button.split(' ').length);
@@ -321,7 +338,9 @@ function periodicDelay(): number | null {
   sh(`am broadcast -n ${PKG}/.TestHooks -a ${PKG}.TEST_PERIODIC >/dev/null`);
   const info = JSON.parse(
     sh(`cat /data/data/${PKG}/files/native/test-periodic.json 2>/dev/null || true`) || '{}',
-  ) as { periodic?: boolean; next?: number };
+  ) as { state?: string; periodic?: boolean; next?: number };
+  // Running right now (a renewed one starts at once): WorkManager has no next time for it yet.
+  if (info.periodic && info.state === 'RUNNING') return 0;
   if (!info.periodic || !info.next) return null;
   return Math.max(0, info.next - phoneNow());
 }
@@ -554,10 +573,12 @@ async function main() {
     if (forget) {
       check(
         `day ${day - 1}: not ticked off, next day's alarm armed anyway`,
-        alarms().some((a) => Math.abs(a - next) < 1000),
+        alarms().some((a) => Math.abs(a - nextReminder(next)) < 1000),
         alarms().map(wall).join(', '),
       );
     } else {
+      // Asked before the kill: reading the snapshot starts the app's process.
+      const due = nextReminder(next);
       const tapped = await tapAction('Take the pill', 'Done');
       check(`day ${day - 1}: Done in the notification`, tapped);
       const lose = day % 2 === 0;
@@ -570,8 +591,8 @@ async function main() {
       const armed = alarms();
       check(
         `day ${day - 1}: next day's alarm armed${lose ? ' (background run killed)' : ''}`,
-        armed.some((a) => Math.abs(a - next) < 1000),
-        `want ${wall(next)}, have ${armed.map(wall).join(', ') || 'none'}`,
+        armed.some((a) => Math.abs(a - due) < 1000),
+        `want ${wall(due)}, have ${armed.map(wall).join(', ') || 'none'}`,
       );
       check(
         `day ${day - 1}: the notification is gone`,
