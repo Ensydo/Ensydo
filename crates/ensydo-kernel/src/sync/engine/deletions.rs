@@ -22,6 +22,7 @@ use crate::ids::new_id;
 use crate::keys::record_ids;
 use crate::merge::{merge_base, payloads_equal};
 use crate::moved::{changed_since, rescued_ids};
+use crate::repo::type_of;
 use crate::sync::shell::{Shell, ShellRandom};
 use crate::sync::storage::{LocalRecord, StorageAdapter};
 use crate::sync::transport::{Transport, TransportError};
@@ -160,9 +161,17 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 .await?;
             }
         }
+        // Tasks that are gone already, or about to be: moved twice here at once (by the user while a
+        // sync had them follow their parent, or in two tabs), so there may be two copies.
+        let mut twice: BTreeSet<String> = moved
+            .values()
+            .filter(|r| r.payload.as_ref().is_some_and(|p| type_of(p) == "item"))
+            .map(|r| r.id.clone())
+            .collect_set();
         self.update_queue::<QueuedPurge>(meta::PURGES, |mut queue| {
             let mut queued: BTreeSet<String> =
                 queue.iter().map(|q| q.purge.id.clone()).collect_set();
+            twice.retain(|id| queued.contains(id) || !records.iter().any(|r| r.id == *id));
             for r in &records {
                 // Queued even if never pushed: a push may be on its way right now.
                 if queued.insert(r.id.clone()) {
@@ -174,54 +183,143 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                             base_seq: base_seq.get(&r.id).copied().filter(|s| *s != 0),
                         },
                         copies: (!copies.is_empty()).then(|| copies.to_vec()),
+                        joined: Vec::new(),
+                        restored: false,
                     });
                 }
             }
             queue
         })
         .await?;
+        if !twice.is_empty() {
+            self.update_queue::<String>(meta::MADE_TWICE, |mut list| {
+                list.extend_from_slice(copies);
+                list
+            })
+            .await?;
+            self.look_at_moves(&twice.into_iter().collect::<Vec<_>>())
+                .await?;
+        }
         let here = records.iter().map(|r| (r.id.clone(), None)).collect();
         self.swap_brought(&here, copies).await?;
         // Changed here since the move copied them (another tab, the user typing while a sync's move
         // ran): those changes go to the copy, like other devices' (keepForMoved; w8xUO174).
         self.remove_keeping(records, async |now: &[LocalRecord]| {
-            let at = ms(self.wall());
-            let mut kept: Vec<Rescued> = Vec::new();
-            for cur in now {
-                let Some(was) = moved.get(&cur.id) else {
-                    continue;
-                };
-                let (Some(now_payload), Some(was_payload)) = (&cur.payload, &was.payload) else {
-                    continue;
-                };
-                // One copied before it was ever pushed has another device's edits too, where a sync
-                // brought them in: the purge is of the version with them, so the server has none
-                // to give back.
-                let pulled = was.seq == 0 && !payloads_equal(now_payload, was_payload);
-                if cur.rev == was.rev && !pulled {
-                    continue;
-                }
-                if let Some(changed) = changed_since(now_payload, was_payload, was.synced.as_ref())?
-                {
-                    kept.push(Rescued {
-                        id: cur.id.clone(),
-                        space_id: cur.space_id.clone(),
-                        key_id: cur.key_id.clone(),
-                        payload: changed.payload,
-                        synced: Some(changed.synced),
-                        at,
-                        context: None,
-                        partial: Some(true),
-                        local: Some(true),
-                    });
-                }
-            }
-            if kept.is_empty() {
-                return Ok(());
-            }
-            self.add_rescued(kept).await
+            self.keep_since_copied(now, &moved).await
         })
         .await
+    }
+
+    /// Keeps (Rescued) what changed in these records since a move copied them (`copied`, by ID).
+    async fn keep_since_copied(
+        &self,
+        now: &[LocalRecord],
+        copied: &IndexMap<String, &LocalRecord>,
+    ) -> Result<()> {
+        let at = ms(self.wall());
+        let mut kept: Vec<Rescued> = Vec::new();
+        for cur in now {
+            let Some(was) = copied.get(&cur.id) else {
+                continue;
+            };
+            let (Some(now_payload), Some(was_payload)) = (&cur.payload, &was.payload) else {
+                continue;
+            };
+            // One copied before it was ever pushed has another device's edits too, where a sync
+            // brought them in: the purge is of the version with them, so the server has none
+            // to give back.
+            let pulled = was.seq == 0 && !payloads_equal(now_payload, was_payload);
+            if cur.rev == was.rev && !pulled {
+                continue;
+            }
+            if let Some(changed) = changed_since(now_payload, was_payload, was.synced.as_ref())? {
+                kept.push(Rescued {
+                    id: cur.id.clone(),
+                    space_id: cur.space_id.clone(),
+                    key_id: cur.key_id.clone(),
+                    payload: changed.payload,
+                    synced: Some(changed.synced),
+                    at,
+                    context: None,
+                    partial: Some(true),
+                    local: Some(true),
+                });
+            }
+        }
+        if kept.is_empty() {
+            return Ok(());
+        }
+        self.add_rescued(kept).await
+    }
+
+    /// Drops copies a move here made that the server never got, once each was merged into another
+    /// one (`joined`: with that one's ID; `moved/join.rs`). Here only, no purge goes out: should
+    /// one be on the server after all (sent this moment by another tab, or made under the same ID
+    /// by another device), it stays there and comes back, so the task is there twice, not lost.
+    /// `pulled`: how far their list was pulled when they weren't on the server yet.
+    pub(crate) async fn drop_joined(
+        &self,
+        joined: &[(&LocalRecord, &str)],
+        pulled: Option<u64>,
+    ) -> Result<()> {
+        // A move's history looks up the record it was moved from.
+        self.history_written().await?;
+        // First, so that the move's purge waits for the other one too.
+        self.update_queue::<QueuedPurge>(meta::PURGES, |mut queue| {
+            for p in &mut queue {
+                let copies = p.copies.iter().flatten().chain(&p.joined);
+                let into = joined
+                    .iter()
+                    .filter(|(r, _)| copies.clone().any(|c| *c == r.id))
+                    .map(|(_, into)| (*into).to_owned());
+                let into: Vec<String> = into.collect();
+                for id in into {
+                    if !p.joined.contains(&id) {
+                        p.joined.push(id);
+                    }
+                }
+            }
+            queue
+        })
+        .await?;
+        let ids = joined
+            .iter()
+            .map(|(r, into)| (r.id.clone(), Some((*into).to_owned())));
+        self.swap_brought(&ids.collect(), &[]).await?;
+        let copied: IndexMap<String, &LocalRecord> =
+            joined.iter().map(|(r, _)| (r.id.clone(), *r)).collect();
+        let ids: Vec<String> = copied.keys().cloned().collect();
+        let here = self.storage.get_many(&ids).await?;
+        self.remove_keeping(
+            here.into_iter().flatten().collect(),
+            async |now: &[LocalRecord]| self.keep_since_copied(now, &copied).await,
+        )
+        .await?;
+        let Some((r, _)) = joined.first() else {
+            return Ok(());
+        };
+        // None: the list was never pulled.
+        let pulled = pulled.unwrap_or(0);
+        // Another tab sent one meanwhile and pulled past it: from before that again.
+        let mut again = false;
+        self.storage
+            .update_meta(meta::CURSORS, &mut |saved| {
+                again = false;
+                let mut cursors: serde_json::Map<String, Value> =
+                    serde_json::from_str(&saved?).ok()?;
+                let cursor = cursors.get_mut(&r.space_id)?;
+                if cursor.as_u64()? <= pulled {
+                    return None;
+                }
+                *cursor = Value::from(pulled);
+                again = true;
+                serde_json::to_string(&cursors).ok()
+            })
+            .await?;
+        if again {
+            self.st().again = true;
+        }
+        Ok(())
     }
 
     /// `removeKeeping`: removes records here, after `keep` kept what's to be kept of them; one
@@ -514,6 +612,15 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         }
         let mut had = Vec::new();
         let mut records = Vec::new();
+        // Moved here too, and gone where it was: another device moved it, maybe to the same list
+        // (`moved/join.rs`).
+        let queue = self.queue::<QueuedPurge>(meta::PURGES).await?;
+        self.st().moves_to_check.extend(
+            queue
+                .into_iter()
+                .filter(|q| q.copies.is_some() && purged.iter().any(|p| p.id == q.purge.id))
+                .map(|q| q.purge.id),
+        );
         for p in purged {
             let Some(cur) = self.storage.get(&p.id).await? else {
                 continue;
@@ -712,6 +819,44 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     pub(crate) async fn look_at_moves(&self, ids: &[String]) -> Result<()> {
         self.st().moves_to_check.extend(ids.iter().cloned());
         self.store_moves_to_check().await
+    }
+
+    /// What moves here made and the server didn't have when they did: the copies queued purges wait
+    /// for, and those of tasks moved twice at once. Not those from before the server was restored
+    /// from a dump, where one that was on it looks as if it never had been.
+    pub(crate) async fn made_here(&self) -> Result<BTreeSet<String>> {
+        let queue = self.queue::<QueuedPurge>(meta::PURGES).await?;
+        let twice = self.queue::<String>(meta::MADE_TWICE).await?;
+        Ok(queue
+            .into_iter()
+            .filter(|q| !q.restored)
+            .filter_map(|q| q.copies)
+            .flatten()
+            .chain(twice)
+            .collect_set())
+    }
+
+    /// Forgets those of `made` ([`Self::made_here`]) that aren't in `waiting`: they got to the
+    /// server, or are gone.
+    pub(crate) async fn forget_made(
+        &self,
+        made: &[String],
+        waiting: &BTreeSet<&str>,
+    ) -> Result<()> {
+        let done = |id: &String| made.contains(id) && !waiting.contains(id.as_str());
+        if !self
+            .queue::<String>(meta::MADE_TWICE)
+            .await?
+            .iter()
+            .any(done)
+        {
+            return Ok(());
+        }
+        self.update_queue::<String>(meta::MADE_TWICE, |mut list| {
+            list.retain(|id| !done(id));
+            list
+        })
+        .await
     }
 
     /// Notes `moves_to_check` in storage too, for an app closed before it looked.
@@ -1009,7 +1154,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
 
     /// `copiesNotPushed`: of these queued purges, the moves' whose copies aren't all on the
     /// server yet: a copy here at seq 0, or one moved on from here before it got there (its own
-    /// purge waits for its copies).
+    /// purge waits for its copies). Or what one was joined into has changes that aren't: what it
+    /// took over may be nowhere else once the original is gone.
     pub(crate) async fn copies_not_pushed(
         &self,
         queue: &[QueuedPurge],
@@ -1025,6 +1171,15 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             for c in copies {
                 let mut seen = BTreeSet::from([p.purge.id.clone()]);
                 if self.unpushed(&by_id, &mut known, c, &mut seen).await? {
+                    waiting.insert(p.purge.id.clone());
+                    break;
+                }
+            }
+            for c in &p.joined {
+                let mut seen = BTreeSet::from([p.purge.id.clone()]);
+                if self.storage.get(c).await?.is_some_and(|r| r.dirty)
+                    || self.unpushed(&by_id, &mut known, c, &mut seen).await?
+                {
                     waiting.insert(p.purge.id.clone());
                     break;
                 }

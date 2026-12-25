@@ -551,11 +551,15 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             })
             .await?;
         self.storage.set_meta(meta::CURSORS, "{}").await?;
+        self.storage.set_meta(meta::MADE_TWICE, "[]").await?;
         // The dump still has what was deleted for good since: queue it all again, so the pull
         // leaves it out and the next push deletes it once more (refused ones are just dropped).
         let purges = self.deletion_log::<Purge>(meta::PURGE_LOG).await?;
         self.update_queue::<QueuedPurge>(meta::PURGES, |mut queue| {
             let queued: BTreeSet<String> = queue.iter().map(|p| p.purge.id.clone()).collect_set();
+            for p in &mut queue {
+                p.restored = true;
+            }
             queue.extend(
                 purges
                     .iter()
@@ -567,6 +571,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                             base_seq: None,
                         },
                         copies: None,
+                        joined: Vec::new(),
+                        restored: true,
                     }),
             );
             queue

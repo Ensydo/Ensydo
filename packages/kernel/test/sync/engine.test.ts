@@ -5119,6 +5119,558 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
     });
   });
 
+  describe('two devices moving one task to the same list before hearing of each other (BN754RI5)', () => {
+    const tick = () => new Promise((r) => setTimeout(r, 5));
+    const itemsIn = async (e: SyncEngine, list: string) =>
+      (await e.storage.bySpace(list)).flatMap((r) =>
+        r.payload?.type === 'item' ? [{ id: r.id, ...r.payload.fields }] : [],
+      );
+    const commentsIn = async (e: SyncEngine, list: string) =>
+      (await e.storage.bySpace(list)).flatMap((r) =>
+        r.payload?.type === 'comment' && !r.payload.fields.deletedAt
+          ? [{ id: r.id, ...r.payload.fields }]
+          : [],
+      );
+    const settle = async (engines: SyncEngine[]) => {
+      for (let i = 0; i < 4; i++) for (const e of engines) await e.sync();
+      const views = await Promise.all(
+        engines.map(async (e) =>
+          (await e.storage.all())
+            .filter((r) => r.payload && r.payload.type !== 'log')
+            .map((r) => `${r.id} ${canonicalJson(r.payload)}`)
+            .sort(),
+        ),
+      );
+      for (const v of views) expect(v).toEqual(views[0]);
+      for (const e of engines) expect(await e.storage.dirty()).toEqual([]);
+    };
+
+    it('makes one task of the two, with what either has', async () => {
+      // Either device may be the first to sync, and either copy the one with the smaller ID.
+      for (let run = 0; run < 6; run++) {
+        const { engines, from, to } = await devices(3);
+        const [a, b, c] = engines as [SyncEngine, SyncEngine, SyncEngine];
+        const x = await createItem(a, from, { title: 'x', body: 'one\ntwo', order: 'a0' });
+        const kid = await createItem(a, from, { title: 'kid', order: 'a0', parent: x });
+        await createComment(a, x, { body: 'on both', author: userId });
+        await settle(engines);
+
+        await tick();
+        await updateItem(a, x, { title: 'x, renamed', body: 'zero\none\ntwo' });
+        await updateItem(b, x, { priority: 2, body: 'one\ntwo\nthree' });
+        await createItem(b, from, { title: "b's kid", order: 'a1', parent: x });
+        await createComment(b, x, { body: 'only on b', author: userId });
+        await updateItem(b, kid, { title: 'kid, renamed' });
+        const copies = [await moveTree(a, x, to), await moveTree(b, x, to)];
+        await createComment(a, copies[0]!, { body: "on a's copy", author: userId });
+        await tick();
+        await updateItem(b, copies[1]!, { start: { date: '2027-01-01', time: null } });
+        await settle(run % 2 ? [a, b, c] : [b, a, c]);
+        // The one that got to the server first stays.
+        const [stays, goes] = run % 2 ? copies : copies.toReversed();
+
+        for (const e of engines) {
+          expect(await itemsIn(e, from)).toEqual([]);
+          const items = await itemsIn(e, to);
+          expect(items.map((i) => i.title).sort()).toEqual([
+            "b's kid",
+            'kid, renamed',
+            'x, renamed',
+          ]);
+          const one = items.find((i) => i.title === 'x, renamed')!;
+          expect(one.id).toBe(stays);
+          expect(one).toMatchObject({ priority: 2, start: { date: '2027-01-01', time: null } });
+          expect(one.body).toBe('zero\none\ntwo\nthree');
+          // Links to the other copy go on working, and a third copy is still told by the last one.
+          expect(one.formerIds).toEqual([goes, x]);
+          for (const i of items) if (i !== one) expect(i.parent).toBe(one.id);
+          const comments = await commentsIn(e, to);
+          expect(comments.map((i) => i.body).sort()).toEqual(
+            ['on both', "on a's copy", 'only on b'].sort(),
+          );
+          for (const i of comments) expect(i.item).toBe(one.id);
+        }
+      }
+    });
+
+    it('leaves its copy alone when the other one was trashed or deleted for good', async () => {
+      for (const forGood of [false, true]) {
+        const { engines, from, to } = await devices(3);
+        const [a, b, c] = engines as [SyncEngine, SyncEngine, SyncEngine];
+        const x = await createItem(a, from, { title: 'x', order: 'a0' });
+        await settle(engines);
+        const copy = await moveTree(a, x, to);
+        await a.sync();
+        await c.sync();
+        // By a device that has only this copy.
+        const mine = await moveTree(b, x, to);
+        await tick();
+        await trashTree(c, copy);
+        if (forGood) await purgeItems(c, [copy]);
+        await c.sync();
+        await settle([b, a, c]);
+        for (const e of engines) {
+          const live = (await itemsIn(e, to)).filter((i) => !i.deletedAt);
+          expect(live.map((i) => i.id)).toEqual([mine]);
+        }
+      }
+    });
+
+    it('two copies that both got to the server stay: deleting one leaves the other', async () => {
+      const { engines, from, to } = await devices(3);
+      const [a, b, c] = engines as [SyncEngine, SyncEngine, SyncEngine];
+      const x = await createItem(a, from, { title: 'x', order: 'a0' });
+      await settle(engines);
+      const copies = [await moveTree(a, x, to), await moveTree(b, x, to)];
+      // Neither has heard of the other's when it sends its own.
+      let waiting = 2;
+      let both = () => {};
+      const ready = new Promise<void>((done) => (both = done));
+      const own = [a, b].map((e) => (e as unknown as { transport: Transport }).transport);
+      for (const [i, e] of [a, b].entries())
+        (e as unknown as { transport: Transport }).transport = {
+          ...own[i]!,
+          push: async (req) => {
+            if (!--waiting) both();
+            await ready;
+            return own[i]!.push(req);
+          },
+        };
+      await Promise.all([a.sync(), b.sync()]);
+      await c.sync();
+      // The user sees it twice there and deletes one, while the others sync on.
+      expect((await itemsIn(c, to)).map((i) => i.id).sort()).toEqual([...copies].sort());
+      await purgeItems(c, [copies[0]!]);
+      await Promise.all(engines.map((e) => e.sync()));
+      await settle(engines);
+      for (const e of engines) expect((await itemsIn(e, to)).map((i) => i.id)).toEqual([copies[1]]);
+    });
+
+    it('leaves two copies alone that both were on a server restored from a dump', async () => {
+      const { server, engines, from, to } = await devices();
+      const [a, b] = engines as [SyncEngine, SyncEngine];
+      server.epoch = 'epoch-1';
+      const x = await createItem(a, from, { title: 'x', order: 'a0' });
+      await settle(engines);
+      const goes = await moveTree(b, x, to);
+      // B's copy gets there, but its deletion of the old task doesn't.
+      const own = (b as unknown as { transport: Transport }).transport;
+      (b as unknown as { transport: Transport }).transport = {
+        ...own,
+        push: (req) => (req.purges?.length ? Promise.reject(new Error('offline')) : own.push(req)),
+      };
+      await b.sync().catch(() => {});
+      expect((await b.storage.get(goes))!.seq).toBeGreaterThan(0);
+      (b as unknown as { transport: Transport }).transport = own;
+      // The dump is from before that; A, which never heard of it, moves the task too.
+      for (const [key, r] of server.records) if (r.id === goes) server.records.delete(key);
+      server.epoch = 'epoch-2';
+      const stays = await moveTree(a, x, to);
+      await a.sync();
+      await settle([b, a]);
+      for (const e of engines)
+        expect((await itemsIn(e, to)).map((i) => i.id).sort()).toEqual([goes, stays].sort());
+    });
+
+    it('loses nothing of the copy that went when the other one is changed or moved on meanwhile', async () => {
+      const { server, engines, from, to } = await devices(3);
+      const [joins, moves, edits] = engines as [SyncEngine, SyncEngine, SyncEngine];
+      const last = await createList(joins, { name: 'Last', order: 'a2' });
+      const x = await createItem(joins, from, { title: 'x', body: 'one', order: 'a0' });
+      await settle(engines);
+      const goes = await moveTree(joins, x, to);
+      await tick();
+      await updateItem(joins, goes, { priority: 2 });
+      const stays = await moveTree(moves, x, to);
+      await moves.sync();
+      await edits.sync();
+      let joined: boolean | undefined;
+      (joins as unknown as { transport: Transport }).transport = server.transport({
+        beforePush: async () => {
+          if (joined !== undefined) return;
+          // Between the join and its push.
+          joined = !(await joins.storage.get(goes));
+          await tick();
+          await updateItem(edits, stays, { body: 'one\ntwo' });
+          await edits.sync();
+          await moves.sync();
+          await moveTree(moves, stays, last);
+          await moves.sync();
+        },
+      });
+      await joins.sync();
+      expect(joined).toBe(true);
+      await settle(engines);
+      for (const e of engines) {
+        expect(await itemsIn(e, to)).toEqual([]);
+        expect(await itemsIn(e, last)).toMatchObject([{ body: 'one\ntwo', priority: 2 }]);
+      }
+    });
+
+    it('keeps what the copy that went had when the other one is deleted for good meanwhile', async () => {
+      const { server, engines, from, to } = await devices();
+      const [joins, deletes] = engines as [SyncEngine, SyncEngine];
+      const x = await createItem(joins, from, { title: 'x', order: 'a0' });
+      await settle(engines);
+      const goes = await moveTree(joins, x, to);
+      await tick();
+      await updateItem(joins, goes, { body: 'only here' });
+      const stays = await moveTree(deletes, x, to);
+      await deletes.sync();
+      let joined: boolean | undefined;
+      (joins as unknown as { transport: Transport }).transport = server.transport({
+        beforePush: async () => {
+          if (joined !== undefined) return;
+          joined = !(await joins.storage.get(goes));
+          await purgeItems(deletes, [stays]);
+          await deletes.sync();
+        },
+      });
+      await joins.sync();
+      expect(joined).toBe(true);
+      await settle(engines);
+      const drafts = (await joins.rescued()).map((r) => canonicalJson(r.payload));
+      expect(drafts.some((d) => d.includes('only here'))).toBe(true);
+    });
+
+    it('keeps what is changed in the copy that goes while it is joined, files too', async () => {
+      const { server, engines, from, to } = await devices();
+      const [a, b] = engines as [SyncEngine, SyncEngine];
+      const copied: unknown[] = [];
+      const files = {
+        copy: async (f: unknown, t: unknown) => void copied.push([f, t]),
+      } as unknown as NonNullable<Transport['files']>;
+      for (const e of engines)
+        (e as unknown as { transport: Transport }).transport = { ...server.transport(), files };
+      const x = await createItem(a, from, { title: 'x', body: 'one', order: 'a0' });
+      await settle(engines);
+      const stays = await moveTree(a, x, to);
+      await a.sync();
+      const goes = await moveTree(b, x, to);
+      const all = b.storage.all.bind(b.storage);
+      let changed = false;
+      b.storage.all = async () => {
+        const records = await all();
+        // Read for the join: it has the other device's copy.
+        if (!changed && [stays, goes].every((id) => records.some((r) => r.id === id))) {
+          changed = true;
+          const fields = { name: 'a.txt', type: 'text/plain', size: 1, key: 'k', addedAt: 'x' };
+          await tick();
+          await updateItem(b, goes, {
+            body: 'one\ntwo',
+            attachments: { f1: { t: b.now(), fields } } as never,
+          });
+        }
+        return records;
+      };
+      await b.sync();
+      expect(changed).toBe(true);
+      await settle(engines);
+      for (const e of engines) {
+        const items = await itemsIn(e, to);
+        expect(items.map((i) => [i.id, i.body])).toEqual([[stays, 'one\ntwo']]);
+        // A file of its own: the server deletes that of a task it doesn't have.
+        const [file, ...more] = Object.keys(items[0]!.attachments ?? {});
+        expect(more).toEqual([]);
+        expect(file).not.toBe('f1');
+        expect(copied).toEqual([
+          [
+            { space: to, id: 'f1' },
+            { space: to, item: stays, id: file },
+          ],
+        ]);
+      }
+    });
+
+    it('deletes the old task only once what its copy was joined into is on the server', async () => {
+      const { server, engines, from, to } = await devices(3);
+      const [a, b, c] = engines as [SyncEngine, SyncEngine, SyncEngine];
+      const x = await createItem(a, from, { title: 'x', body: 'one', order: 'a0' });
+      await settle(engines);
+      await tick();
+      await updateItem(c, x, { body: 'one\ntwo' });
+      await c.sync();
+      await a.sync();
+      const goes = await moveTree(a, x, to);
+      // B moves it without c's edit, and its deletion of the old task doesn't get there.
+      const stays = await moveTree(b, x, to);
+      const inner = server.transport();
+      (b as unknown as { transport: Transport }).transport = {
+        ...inner,
+        push: (req) =>
+          req.purges?.length ? Promise.reject(new Error('offline')) : inner.push(req),
+      };
+      await b.sync().catch(() => {});
+      // A joins its copy, but can't send what that took over.
+      (a as unknown as { transport: Transport }).transport = {
+        ...inner,
+        push: (req) =>
+          req.records.some((r) => r.id === stays)
+            ? Promise.reject(new Error('offline'))
+            : inner.push(req),
+      };
+      await a.sync().catch(() => {});
+      expect(await a.storage.get(goes)).toBeFalsy();
+      expect([...server.records.values()].find((r) => r.id === x)?.ciphertext).toBeTruthy();
+      for (const e of [a, b]) (e as unknown as { transport: Transport }).transport = inner;
+      await settle(engines);
+      for (const e of engines)
+        expect((await itemsIn(e, to)).map((i) => i.body)).toEqual(['one\ntwo']);
+    });
+
+    it('has the copy that went back when another tab had just sent it', async () => {
+      const server = new FakeServer();
+      const masterKey = await generateKey();
+      const device = (storage: MemoryStorage) =>
+        SyncEngine.create({
+          storage,
+          transport: server.transport(),
+          userId,
+          masterKey,
+          historyHoldMs: 0,
+        });
+      const storage = new MemoryStorage();
+      const a = await device(storage);
+      const from = await createList(a, { name: 'From', order: 'a0' });
+      const to = await createList(a, { name: 'To', order: 'a1' });
+      const x = await createItem(a, from, { title: 'x', order: 'a0' });
+      const b = await device(new MemoryStorage());
+      await settle([a, b]);
+      const tab = await device(storage);
+      const goes = await moveTree(a, x, to);
+      const stays = await moveTree(b, x, to);
+      await b.sync();
+      const remove = storage.removeUnchanged.bind(storage);
+      let sent = false;
+      storage.removeUnchanged = async (revs) => {
+        if (!sent && revs.has(goes)) {
+          sent = true;
+          // The second one pulls past what the first one sent.
+          await tab.sync();
+          await tab.sync();
+          expect((await tab.cursors())[to]).toBeGreaterThanOrEqual((await storage.get(goes))!.seq);
+        }
+        return remove(revs);
+      };
+      await a.sync();
+      expect(sent).toBe(true);
+      expect([...server.records.values()].some((r) => r.id === goes)).toBe(true);
+      await settle([a, b]);
+      for (const e of [a, b])
+        expect((await itemsIn(e, to)).map((i) => i.id).sort()).toEqual([goes, stays].sort());
+    });
+
+    it('has it too in a list that was never synced before', async () => {
+      const server = new FakeServer();
+      const masterKey = await generateKey();
+      const device = (storage: MemoryStorage) =>
+        SyncEngine.create({
+          storage,
+          transport: server.transport(),
+          userId,
+          masterKey,
+          historyHoldMs: 0,
+        });
+      const storage = new MemoryStorage();
+      const a = await device(storage);
+      const from = await createList(a, { name: 'From', order: 'a0' });
+      const x = await createItem(a, from, { title: 'x', order: 'a0' });
+      const b = await device(new MemoryStorage());
+      await settle([a, b]);
+      const tab = await device(storage);
+      const to = await createList(a, { name: 'To', order: 'a1' });
+      const copies = await Promise.all([moveTree(a, x, to), moveTree(a, x, to)]);
+      expect(new Set(copies).size).toBe(2);
+      const remove = storage.removeUnchanged.bind(storage);
+      let sent = false;
+      storage.removeUnchanged = async (revs) => {
+        if (!sent && copies.some((id) => revs.has(id))) {
+          sent = true;
+          await tab.sync();
+          await tab.sync();
+        }
+        return remove(revs);
+      };
+      await a.sync();
+      expect(sent).toBe(true);
+      await settle([a, b]);
+      for (const e of [a, b])
+        expect((await itemsIn(e, to)).map((i) => i.id).sort()).toEqual([...copies].sort());
+    });
+
+    it('never sends the copy that went, nor a deletion of it', async () => {
+      const { server, engines, from, to } = await devices();
+      const [a, b] = engines as [SyncEngine, SyncEngine];
+      const x = await createItem(a, from, { title: 'x', order: 'a0' });
+      const said = await createComment(a, x, { body: 'said', author: userId });
+      await settle(engines);
+      await moveTree(a, x, to);
+      await a.sync();
+      await moveTree(b, x, to);
+      // Another device may have made a record under the same ID (`MovedIds`): not ours to delete.
+      const went = (await b.storage.bySpace(to)).filter((r) => r.payload?.type !== 'log');
+      const ids = went.filter((r) => !r.seq).map((r) => r.id);
+      expect(ids.length).toBeGreaterThan(1);
+      const pushes = server.pushes.length;
+      await settle(engines);
+      const sent = server.pushes.slice(pushes);
+      for (const id of ids) {
+        expect(sent.some((p) => p.records.some((r) => r.id === id))).toBe(false);
+        expect(sent.some((p) => p.purges?.some((r) => r.id === id))).toBe(false);
+        expect(await b.storage.get(id)).toBeFalsy();
+      }
+      expect((await commentsIn(b, to)).map((c) => c.body)).toEqual(['said']);
+      expect(await b.storage.get(said)).toBeFalsy();
+    });
+
+    it('makes one of two copies this device made at once itself', async () => {
+      const { engines, from, to } = await devices();
+      const a = engines[0]!;
+      const x = await createItem(a, from, { title: 'x', body: 'one', order: 'a0' });
+      await createComment(a, x, { body: 'said', author: userId });
+      await settle(engines);
+      // As when the user moves a task while a sync has it follow its parent.
+      const copies = await Promise.all([moveTree(a, x, to), moveTree(a, x, to)]);
+      expect(new Set(copies).size).toBe(2);
+      expect(await itemsIn(a, to)).toHaveLength(2);
+      await settle(engines);
+      for (const e of engines) {
+        expect((await itemsIn(e, to)).map((i) => [i.id, i.body])).toEqual([
+          [[...copies].sort()[0], 'one'],
+        ]);
+        expect((await commentsIn(e, to)).map((c) => c.body)).toEqual(['said']);
+      }
+    });
+
+    it('takes along what a third device changes in the copy that went', async () => {
+      for (let run = 0; run < 6; run++) {
+        const { engines, from, to } = await devices(3);
+        const [a, b, c] = engines as [SyncEngine, SyncEngine, SyncEngine];
+        const x = await createItem(a, from, { title: 'x', body: 'one', order: 'a0' });
+        const said = await createComment(a, x, { body: 'said', author: userId });
+        await settle(engines);
+        const copies = [await moveTree(a, x, to), await moveTree(b, x, to)];
+        // The third device has the first one's copy when the second joins the two.
+        await a.sync();
+        await c.sync();
+        const [seen] = await itemsIn(c, to);
+        expect(copies).toContain(seen!.id);
+        await tick();
+        await updateItem(c, seen!.id, { title: 'by c', body: 'one\nby c' });
+        const [comment] = await commentsIn(c, to);
+        expect(comment!.id).not.toBe(said);
+        await editComment(c, comment!.id, 'said, edited');
+        await createComment(c, seen!.id, { body: 'c says', author: userId });
+        await b.sync();
+        await settle([c, a, b]);
+        for (const e of engines) {
+          const items = await itemsIn(e, to);
+          expect(items.map((i) => [i.title, i.body])).toEqual([['by c', 'one\nby c']]);
+          const comments = await commentsIn(e, to);
+          expect(comments.map((i) => i.body).sort()).toEqual(['c says', 'said, edited']);
+          for (const i of comments) expect(i.item).toBe(items[0]!.id);
+        }
+      }
+    });
+
+    it('three devices: one task, and every ID it had finds it', async () => {
+      for (let run = 0; run < 10; run++) {
+        const { engines, from, to } = await devices(3);
+        const x = await createItem(engines[0]!, from, { title: 'x', order: 'a0' });
+        await settle(engines);
+        const copies: string[] = [];
+        for (const e of engines) copies.push(await moveTree(e, x, to));
+        // One after the other, or two joining theirs into the first one at once.
+        await engines[0]!.sync();
+        if (run % 2) await Promise.all(engines.slice(1).map((e) => e.sync()));
+        await settle(engines);
+        const items = await itemsIn(engines[0]!, to);
+        expect(items).toHaveLength(1);
+        expect([items[0]!.id, ...items[0]!.formerIds!].sort()).toEqual([...copies, x].sort());
+        expect(items[0]!.formerIds!.at(-1)).toBe(x);
+      }
+    });
+
+    it('leaves copies in different lists, one in the trash and one moved on', async () => {
+      const { engines, from, to } = await devices();
+      const [a, b] = engines as [SyncEngine, SyncEngine];
+      const other = await createList(a, { name: 'Other', order: 'a2' });
+      const [apart, trashed, on] = [
+        await createItem(a, from, { title: 'apart', order: 'a0' }),
+        await createItem(a, from, { title: 'trashed', order: 'a1' }),
+        await createItem(a, from, { title: 'on', order: 'a2' }),
+      ];
+      await settle(engines);
+      await moveTree(a, apart!, to);
+      await moveTree(b, apart!, other);
+      await deleteItem(a, await moveTree(a, trashed!, to));
+      await moveTree(b, trashed!, to);
+      await moveTree(a, await moveTree(a, on!, other), to);
+      await moveTree(b, on!, to);
+      await settle(engines);
+      for (const e of engines) {
+        const inTo = await itemsIn(e, to);
+        expect(inTo.map((i) => [i.title, !!i.deletedAt]).sort()).toEqual([
+          ['apart', false],
+          ['on', false],
+          ['on', false],
+          ['trashed', false],
+          ['trashed', true],
+        ]);
+        expect((await itemsIn(e, other)).map((i) => i.title)).toEqual(['apart']);
+      }
+    });
+
+    it('nesting one copy under the other makes no loop', async () => {
+      for (let run = 0; run < 6; run++) {
+        const { engines, from, to } = await devices();
+        const [a, b] = engines as [SyncEngine, SyncEngine];
+        const x = await createItem(a, from, { title: 'x', order: 'a0' });
+        const kid = await createItem(a, from, { title: 'kid', order: 'a0', parent: x });
+        await settle(engines);
+        await moveTree(a, x, to);
+        await moveTree(b, x, to);
+        const [top] = (await itemsIn(b, to)).filter((i) => i.title === 'x');
+        const [under] = (await itemsIn(b, to)).filter((i) => i.title === 'kid');
+        expect(kid).not.toBe(under!.id);
+        // On b, the subtask becomes the parent.
+        await updateItem(b, under!.id, { parent: null });
+        await updateItem(b, top!.id, { parent: under!.id });
+        await settle(engines);
+        for (const e of engines) {
+          const items = await itemsIn(e, to);
+          expect(items.map((i) => i.title).sort()).toEqual(['kid', 'x']);
+          const byId = new Map(items.map((i) => [i.id, i.parent ?? null]));
+          for (const i of items) {
+            let up: string | null | undefined = i.parent;
+            for (let n = 0; up; n++) {
+              expect(n, 'a loop').toBeLessThan(3);
+              up = byId.get(up);
+            }
+          }
+        }
+      }
+    });
+
+    it('two copies with files both stay', async () => {
+      const { server, engines, from, to } = await devices();
+      const [a, b] = engines as [SyncEngine, SyncEngine];
+      const files = { copy: async () => {} } as unknown as NonNullable<Transport['files']>;
+      for (const e of engines)
+        (e as unknown as { transport: Transport }).transport = { ...server.transport(), files };
+      const x = await createItem(a, from, { title: 'x', order: 'a0' });
+      const fields = { name: 'a.txt', type: 'text/plain', size: 1, key: 'k', addedAt: 'x' };
+      await updateItem(a, x, { attachments: { f1: { t: a.now(), fields } } as never });
+      await settle(engines);
+      await moveTree(a, x, to);
+      await moveTree(b, x, to);
+      await settle(engines);
+      const items = await itemsIn(a, to);
+      expect(items).toHaveLength(2);
+      for (const i of items) expect(Object.keys(i.attachments ?? {})).toEqual(['f1']);
+    });
+  });
+
   it('a move whose write fails halfway leaves the task where it was', async () => {
     class Failing extends MemoryStorage {
       /** The write from now on that fails: 1 for the next */
