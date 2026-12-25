@@ -41,12 +41,12 @@ jobs:
         run: |
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH"
           export ANDROID_AVD_HOME="$HOME/.android/avd"; mkdir -p "$ANDROID_AVD_HOME"
-          image='system-images;android-35;google_apis;x86_64'
+          image='system-images;android-36;google_apis;x86_64'
           yes 2>/dev/null | sdkmanager --install "$image" emulator platform-tools > /dev/null || true
           echo no | avdmanager create avd -n rel -k "$image" -d pixel_6 --force > /dev/null
           nohup emulator -avd rel -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emulator.log 2>&1 &
           for _ in $(seq 150); do [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break; sleep 2; done
-          adb devices
+          adb devices; adb shell dumpsys webviewupdate | head -8
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
       - name: The reliability test
         run: ANDROID_SERIAL=emulator-5554 timeout 60m env TEST_INSTANCE=7 pnpm -C apps/android test:device --skip-build --days 2
