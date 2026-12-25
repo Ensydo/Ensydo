@@ -255,6 +255,7 @@ internal fun DaysGrid(
     // (For TalkBack's actions, said only when asked for.)
     val resources = LocalContext.current.resources
     val dayNames = model.days.map { "${weekdayName(it.weekday)} ${it.day}" }
+    val hourLabels = List(24) { hourLabel(it) }
     CompositionLocalProvider(LocalHour provides hour) { Box(modifier.fillMaxSize().onPlaced { lift.at = it }) {
         Column(Modifier.fillMaxSize().testTag("calendar-days")) {
             Row(Modifier.fillMaxWidth().padding(start = GUTTER, end = EDGE)) {
@@ -285,12 +286,24 @@ internal fun DaysGrid(
                 val anchor = remember { PinchAnchor() }
                 // TalkBack zooms from an hour's label (a node it can focus; the scroller isn't one).
                 val zooming = zoomActions(zoom, scroll, anchor)
+                // Each hour label's actions, its zoom and a new task at it on each day: made once
+                // for these days, labels and zoom, not on each composition of the grid (looking up
+                // the strings again and handing every label new semantics to work out).
+                val hourActions = remember(zooming, model.days, dayNames, hourLabels, resources) {
+                    hourLabels.mapIndexed { h, label ->
+                        zooming + model.days.mapIndexed { i, day ->
+                            CustomAccessibilityAction(resources.getString(R.string.calendar_add_at, label, dayNames[i])) {
+                                add(CalendarSpot(day.date, h * 60))
+                                true
+                            }
+                        }
+                    }
+                }
                 Box(Modifier.fillMaxWidth().pinchHours(zoom, scroll, anchor).verticalScroll(scroll).padding(bottom = bottom)) {
                     Box(Modifier.fillMaxWidth().height(hour * 24)) {
                         for (h in step until 24 step step) {
-                            val label = hourLabel(h)
                             Txt(
-                                label,
+                                hourLabels[h],
                                 Type.micro,
                                 c.mutedForeground,
                                 Modifier.width(GUTTER - 6.dp).offset(y = hour * h - 7.dp).graphicsLayer {
@@ -298,12 +311,7 @@ internal fun DaysGrid(
                                     alpha = if (plusAt.value?.minute?.let { hour * (abs(it - h * 60) / 60f) < 14.dp } == true) 0f else 1f
                                 }.semantics {
                                     // A new task at this hour, TalkBack's way to drop + here.
-                                    customActions = zooming + model.days.mapIndexed { i, day ->
-                                        CustomAccessibilityAction(resources.getString(R.string.calendar_add_at, label, dayNames[i])) {
-                                            add(CalendarSpot(day.date, h * 60))
-                                            true
-                                        }
-                                    }
+                                    customActions = hourActions[h]
                                 }.testTag("calendar-hour-label"),
                                 align = TextAlign.End,
                             )
