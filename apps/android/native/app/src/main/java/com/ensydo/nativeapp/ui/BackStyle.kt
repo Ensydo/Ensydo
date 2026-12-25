@@ -43,7 +43,10 @@ data class BackStyle(
     val sameSide: Boolean = false,
 ) {
     /** The gesture's own progress as this style's: even, so it keeps up with the finger, and full at [reach]. */
-    fun held(progress: Float) = (progress.coerceIn(0f, 1f) / reach.coerceAtLeast(0.05f)).coerceAtMost(1f)
+    fun held(progress: Float) = finger(progress).coerceAtMost(1f)
+
+    /** The finger on that scale: past [reach] it goes on (over 1), which its speed counts. */
+    fun finger(progress: Float) = progress.coerceIn(0f, 1f) / reach.coerceAtLeast(0.05f)
 }
 
 /** Pages: the one on top, the one below it, how dark that is, and what's behind the two. */

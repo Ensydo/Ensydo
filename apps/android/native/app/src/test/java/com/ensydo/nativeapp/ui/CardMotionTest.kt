@@ -34,6 +34,7 @@ class CardMotionTest : NotesComposeTest() {
     private val task = TaskRow("t1", "Write the report", done = false, listId = "inbox")
     private val row = Rect(8f, 300f, 404f, 344f)
     private val done = mutableListOf<String?>()
+    private var inView = true
     private lateinit var activity: ComponentActivity
     private lateinit var root: View
 
@@ -49,7 +50,7 @@ class CardMotionTest : NotesComposeTest() {
                             req = CardRequest(if (origin is CardOrigin.Plus) null else task, origin),
                             listName = "Inbox",
                             inInbox = true,
-                            rowRect = { if (origin is CardOrigin.Row) row else null },
+                            rowRect = { if (origin is CardOrigin.Row && inView) row else null },
                             rowLines = { rowLines },
                             onSave = {},
                             onRename = { _, _ -> },
@@ -402,6 +403,62 @@ class CardMotionTest : NotesComposeTest() {
         step()
         assertEquals("no jump as it's let go", held.height, drawn().height, 8f)
         closesOntoItsRow()
+    }
+
+    /** Let go after [progress] of the gesture: how high the card is, held and then at every frame until it's gone. */
+    private fun letGoAt(progress: Float): List<Float> {
+        startGesture()
+        gesture(progress)
+        step()
+        val heights = mutableListOf(drawn().height)
+        back()
+        repeat(60) {
+            step()
+            if (done.isNotEmpty()) return heights
+            heights += drawn().height
+        }
+        throw AssertionError("the card never closed")
+    }
+
+    /** No pause and no jump as it's let go: it moves on from the first frames, evenly enough. */
+    // @feature:tasks.open-details
+    @Test
+    fun letGoTheCardGoesOnAtOnce() {
+        show(dev = trying("F"))
+        step(900)
+        val rest = drawn().height
+        val heights = letGoAt(0.3f)
+        val steps = heights.zipWithNext { a, b -> a - b }
+        assertTrue("moving within two frames: $heights", heights[0] - heights[2] > 1f)
+        assertTrue("no jump: $heights", steps.all { it >= 0f && it < rest * 0.12f })
+        assertEquals("onto its row", 44f, heights.last(), 4f)
+        assertEquals(listOf<String?>("t1"), done)
+    }
+
+    // @feature:tasks.add
+    @Test
+    fun aNewTasksCardGoesBackIntoThePlusAsOneAnimation() {
+        show(CardOrigin.Plus(Offset(370f, 850f)), dev = trying("F"))
+        step(900)
+        val rest = drawn().height
+        val heights = letGoAt(0.3f)
+        assertTrue("towards the + under the finger", heights[0] < rest)
+        assertTrue("moving within two frames: $heights", heights[0] - heights[2] > 1f)
+        assertTrue("$heights", heights.zipWithNext { a, b -> a - b }.all { it >= 0f && it < rest * 0.15f })
+        assertTrue("into the +: ${heights.takeLast(3)}", heights.last() < 80f)
+        assertEquals(listOf<String?>(null), done)
+    }
+
+    /** Its row is out of view: it goes on towards where that was and fades on the way. */
+    // @feature:tasks.open-details
+    @Test
+    fun withItsRowOutOfViewTheCardFadesOnItsWay() {
+        inView = false
+        show(dev = trying("F"))
+        step(900)
+        val heights = letGoAt(0.3f)
+        assertTrue("it moves on, never back: $heights", heights[0] - heights[2] > 1f && heights.zipWithNext { a, b -> a - b }.all { it >= 0f })
+        assertEquals(listOf<String?>(null), done)
     }
 
     // @feature:tasks.open-details
