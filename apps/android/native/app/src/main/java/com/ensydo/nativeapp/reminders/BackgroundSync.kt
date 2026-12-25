@@ -16,6 +16,7 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
+import com.ensydo.nativeapp.Phase
 import com.ensydo.nativeapp.core.DeviceKeys
 import com.ensydo.nativeapp.core.Driver
 import com.ensydo.nativeapp.core.OffMain
@@ -47,7 +48,8 @@ import org.json.JSONObject
  * raises [ReminderActions.appWaiting] and the run ends at once, so the app never waits for a pull.
  * Nothing for a local profile (no server) or a signed-out app. Each run ends by keeping the
  * server's wake subscription up to date ([Wake.sync]); a wake starts a run at once ([runSoon]).
- * Behind [DevSwitches.BackgroundSync].
+ * Behind [DevSwitches.BackgroundSync]; set only while an account is signed in ([SyncWork.wanted]),
+ * taken away at log-out.
  */
 object BackgroundSync {
     private const val TAG = "EnsydoSync"
@@ -292,7 +294,20 @@ class SyncWork(c: Context, params: WorkerParameters) : Worker(c, params) {
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, BACKOFF_S, TimeUnit.SECONDS)
             .build()
 
-        /** Takes the job away (the switch is off). Off the main thread. */
+        /**
+         * Whether the job is wanted for the app in [phase] with [session]: an account's (a server
+         * to sync with); null while the start hasn't read it yet.
+         */
+        fun wanted(phase: Phase, session: Session?): Boolean? = when (phase) {
+            Phase.Starting -> null
+            Phase.SignedOut -> false
+            Phase.Ready -> session != null && !session.local
+        }
+
+        /** Sets the job ([schedule]) when [wanted], else takes it away ([cancel]). Off the main thread. */
+        fun follow(c: Context, wanted: Boolean) = if (wanted) schedule(c) else cancel(c)
+
+        /** Takes the job away (the switch off, signed out, a local profile). Off the main thread. */
         fun cancel(c: Context) {
             try {
                 WorkManager.getInstance(c).cancelUniqueWork(NAME)

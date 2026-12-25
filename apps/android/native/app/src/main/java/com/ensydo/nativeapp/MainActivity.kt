@@ -65,7 +65,9 @@ import com.ensydo.nativeapp.core.ColdStart
 import com.ensydo.nativeapp.core.StartMarks
 import com.ensydo.nativeapp.ui.keepClearOfSides
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -128,15 +130,17 @@ class MainActivity : ComponentActivity() {
             }
             val loaded = appearance.state.collectAsState().value
             val dev = developer.state.collectAsState().value
-            // Sync in the background (a1jkqT0O, step 1): the job is set while the switch is on, taken away when it's off.
+            // Sync in the background (a1jkqT0O, sN06fpU9): the job is set while the switch is on and
+            // an account is signed in, taken away when it's off, signed out or a local profile.
             val backgroundSync = dev?.isOn(DevSwitches.BackgroundSync)
             LaunchedEffect(backgroundSync) {
                 val on = backgroundSync ?: return@LaunchedEffect
                 val app = applicationContext
-                withContext(Dispatchers.IO) {
-                    if (on) SyncWork.schedule(app) else SyncWork.cancel(app)
-                    // Its wakes (reminders.push-choice): registered when it's turned on, let go when off.
-                    runCatching { Wake.switched(app) { DeviceKeys(app).session() } }
+                // Its wakes (reminders.push-choice): registered when it's turned on, let go when off.
+                withContext(Dispatchers.IO) { runCatching { Wake.switched(app) { DeviceKeys(app).session() } } }
+                // Only when signed in or out (not every state change); nothing while the start reads.
+                vm.states.map { SyncWork.wanted(it.phase, it.session) }.distinctUntilChanged().collect { account ->
+                    if (account != null) withContext(Dispatchers.IO) { SyncWork.follow(app, on && account) }
                 }
             }
             val look = loaded ?: Appearance()

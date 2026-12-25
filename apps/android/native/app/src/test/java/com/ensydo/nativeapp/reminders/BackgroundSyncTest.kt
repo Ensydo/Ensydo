@@ -145,6 +145,32 @@ class BackgroundSyncTest {
         assertTrue(jobs().all { it.state == WorkInfo.State.CANCELLED })
     }
 
+    // Set only for an account (sN06fpU9): not signed out, not a local profile, not while the start reads.
+    // @feature:reminders.push-choice
+    @Test
+    fun theJobIsSetOnlyWhileAnAccountIsSignedIn() {
+        assertEquals(null, SyncWork.wanted(com.ensydo.nativeapp.Phase.Starting, account))
+        assertEquals(true, SyncWork.wanted(com.ensydo.nativeapp.Phase.Ready, account))
+        assertEquals(false, SyncWork.wanted(com.ensydo.nativeapp.Phase.Ready, account.copy(local = true)))
+        assertEquals(false, SyncWork.wanted(com.ensydo.nativeapp.Phase.SignedOut, null))
+        offMain { SyncWork.follow(c, true) }
+        assertEquals(WorkInfo.State.ENQUEUED, jobs().single().state)
+        offMain { SyncWork.follow(c, false) }
+        assertTrue(jobs().all { it.state == WorkInfo.State.CANCELLED })
+    }
+
+    // Logging out takes the job and a wake's waiting run away: nothing runs for an account that's gone.
+    // @feature:account.logout
+    @Test
+    fun logOutTakesTheJobAway() {
+        offMain { SyncWork.schedule(c) }
+        com.ensydo.nativeapp.push.Wake.received(c, "unifiedpush", null)
+        assertEquals(WorkInfo.State.ENQUEUED, jobs().single().state)
+        offMain { com.ensydo.nativeapp.AppViewModel.signedOutHere(c as android.app.Application, c.getSharedPreferences("forget-test", 0)) {} }
+        assertTrue(jobs().all { it.state == WorkInfo.State.CANCELLED })
+        assertTrue(WorkManager.getInstance(c).getWorkInfosForUniqueWork(SyncWork.NOW).get().all { it.state.isFinished })
+    }
+
     // @feature:reminders.push-choice
     @Test
     fun aWakeStartsTheBackgroundSyncAtOnce() {
