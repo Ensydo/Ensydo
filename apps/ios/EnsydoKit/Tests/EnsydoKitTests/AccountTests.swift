@@ -230,7 +230,8 @@ struct AccountTests {
       #expect(await up == .signedIn)
       try await wait("the Inbox") { s.browse.shown.model?.inbox != nil }
       #expect(await s.sync())
-      #expect(s.syncStatus == "idle")
+      // The stream's own sync may start right after this one: idle once both are through.
+      try await wait("everything synced") { s.syncStatus == "idle" }
       #expect(s.browse.shown.model?.areas.flatMap(\.lists).isEmpty == true)
       s.close()
     }
