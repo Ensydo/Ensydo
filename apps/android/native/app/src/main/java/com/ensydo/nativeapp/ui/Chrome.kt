@@ -128,6 +128,9 @@ class Chrome {
     /** Get started atop the Inbox and Today (one for the app); null in previews. */
     var start: GetStartedViewModel? = null
 
+    /** The page below another one, looked at during the back gesture: seen, but not visited yet. */
+    var below = false
+
     /** A list's page is on screen: whether its list has a description (⋮ says Add or Edit); null: none is. */
     var listDescribed by mutableStateOf<Boolean?>(null)
 

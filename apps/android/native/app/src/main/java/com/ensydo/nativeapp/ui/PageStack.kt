@@ -36,7 +36,7 @@ fun PageStack(stack: List<Route>, ui: Chrome, onBack: () -> Unit, page: @Composa
     WithRouteOwners(stack, listOfNotNull(under, route)) { r ->
         val top = r == route
         // With the one-shots as they are, so none plays again when it comes to the top.
-        val pageUi = if (top) ui else remember { Chrome().apply { describe = ui.describe; flash = ui.flash } }
+        val pageUi = if (top) ui else remember { Chrome().apply { describe = ui.describe; flash = ui.flash; start = ui.start; below = true } }
         Box(if (top) Modifier.fillMaxSize().peekPage(peek) else Modifier.fillMaxSize().underPage(peek, c.background).clearAndSetSemantics {}) {
             CompositionLocalProvider(LocalPageGround provides ui.ground.takeIf { top }) { page(r, pageUi, !top) }
             // On its way out it takes no more taps.
