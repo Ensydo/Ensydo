@@ -51,7 +51,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.lucide.Link2
-import com.ensydo.nativeapp.ui.tokens.LineHeights
 import kotlin.math.roundToInt
 
 /*
@@ -184,7 +183,8 @@ internal fun MorphHeader(
     val pane = rememberPane(behind, look.glass.blur, c.background)
     val bars = WindowInsets.statusBars
     val g = { morph.shape(reduced) }
-    val band = with(density) { maxOf(BAR.roundToPx(), LineHeights.text3xl.roundToPx()) }
+    val sizes = headSize()
+    val band = with(density) { sizes.band(this).roundToPx() }
     // ([scrolls] not on the buttons and the section: a list still gliding would take their taps.)
     // Read before the rows it lies over: the title, its buttons, what's under them.
     fun Modifier.read(nth: Int) = semantics { isTraversalGroup = true; traversalIndex = nth - 10f }
@@ -209,7 +209,7 @@ internal fun MorphHeader(
                     layout(p.width, minOf(p.height, height.value.roundToPx())) { p.place(0, 0) }
                 }.clipToBounds().read(5),
             ) { section?.invoke() }
-            MorphTitle(head, t, with(density) { band.toDp() }, g, name, Modifier.read(1))
+            MorphTitle(head, t, sizes, with(density) { band.toDp() }, g, name, Modifier.read(1))
             Box(Modifier.read(2)) { Buttons(t, buttons, joined = true) { 1f - g() } }
         },
         Modifier
@@ -242,10 +242,12 @@ internal fun MorphHeader(
         val status = bars.getTop(this)
         val top = status + ABOVE.roundToPx()
         val start = START.roundToPx()
-        val under = start + (MARK + MARK_GAP).roundToPx()
+        val under = start + (sizes.mark + MARK_GAP).roundToPx()
         val b = buttons.measure(Constraints())
         val bx = w - SIDE.roundToPx() - b.width
-        val n = title.measure(Constraints(maxWidth = (bx - 8.dp.roundToPx() - start).coerceAtLeast(0)))
+        // (Beside the buttons in the island too, where a small title is larger than in the header.)
+        val island = (bx - ISLAND_END.roundToPx() - 8.dp.roundToPx() - (SIDE + ISLAND_START).roundToPx()) / sizes.pill
+        val n = title.measure(Constraints(maxWidth = minOf(bx - 8.dp.roundToPx() - start, island.toInt()).coerceAtLeast(0)))
         val s = subtitle.measure(Constraints(maxWidth = (w - under - START.roundToPx()).coerceAtLeast(0)))
         val f = chips.measure(Constraints(maxWidth = w))
         val sy = top + n.height + if (s.height > 0) 2.dp.roundToPx() else 0
@@ -276,12 +278,12 @@ internal fun MorphHeader(
             // (Not while the filters are there: it lies over them.)
             if (!morph.whole) i.place(SIDE.roundToPx(), islandY)
             n.placeWithLayer(start, top) {
-                val scale = lerp(1f, SUNK_PILL_SCALE, g())
+                val scale = lerp(1f, sizes.pill, g())
                 transformOrigin = TransformOrigin(0f, 0f)
                 scaleX = scale
                 scaleY = scale
                 translationX = lerp(0f, (SIDE + ISLAND_START).toPx() - start, g())
-                translationY = lerp(0f, islandMid - band * SUNK_PILL_SCALE / 2f - top, g())
+                translationY = lerp(0f, islandMid - band * sizes.pill / 2f - top, g())
             }
             b.placeWithLayer(bx, top + (band - b.height) / 2) {
                 translationX = -ISLAND_END.toPx() * g()
@@ -295,14 +297,14 @@ private operator fun <T> List<T>.component6(): T = get(5)
 
 /** Icon, name and link mark, everything on the name's first line, [band] high; a name on two lines goes over into one, whose words start in the same place. */
 @Composable
-private fun MorphTitle(head: PageHead, t: HeaderTones, band: Dp, g: () -> Float, name: Modifier, modifier: Modifier) {
+private fun MorphTitle(head: PageHead, t: HeaderTones, size: HeadSize, band: Dp, g: () -> Float, name: Modifier, modifier: Modifier) {
     Row(modifier) {
-        Box(Modifier.height(band), contentAlignment = Alignment.Center) { HeadMark(head, MARK) }
+        Box(Modifier.height(band), contentAlignment = Alignment.Center) { HeadMark(head, size.mark) }
         Spacer(Modifier.width(MARK_GAP))
         Layout(
             {
-                Txt(head.title, head.titleStyle, t.ink, maxLines = 2)
-                Txt(head.title, head.titleStyle, t.ink)
+                Txt(head.title, head.titleStyle ?: size.style, t.ink, maxLines = 2)
+                Txt(head.title, head.titleStyle ?: size.style, t.ink)
             },
             Modifier.weight(1f, fill = false).then(name).testTag("list-title").clearAndSetSemantics { text = AnnotatedString(head.title); heading() },
         ) { (two, one), k ->
