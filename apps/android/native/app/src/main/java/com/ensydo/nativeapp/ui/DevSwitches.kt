@@ -46,6 +46,14 @@ data class DevSwitch(
  * it with its `devOn` checks (its stored value is ignored then).
  */
 object DevSwitches {
+    /** A button over the app that opens Settings › Developer (ui/DevQuick.kt). */
+    val QuickAccess = DevSwitch(
+        "quick-access",
+        "Quick access over the app",
+        "A small round button over every screen opens this page where you left it; another tap goes back. Drag it to where it's out of the way.",
+        "V0rpCec4",
+    )
+
     val BarTrial = DevSwitch(
         "bar-trial",
         "New navigation",
@@ -299,7 +307,7 @@ object DevSwitches {
         Islands, IslandsSolid, GlassIslands, GlassSheets, GlassClear, GlassBlur,
     )
 
-    val all: List<DevSwitch> = listOf(BarTrial, BarLabels, BarHeight, Sheets, PredictiveBack, BackgroundSync) + listOf(
+    val all: List<DevSwitch> = listOf(QuickAccess, BarTrial, BarLabels, BarHeight, Sheets, PredictiveBack, BackgroundSync) + listOf(
         BackPages, BackPageSide, BackPageFar, BackPageFade, BackPageReach,
         BackSheets, BackSheetFar, BackSheetFade, BackSheetReach,
         BackSheetPages, BackSheetPagesFar, BackSheetPagesReach,
@@ -421,6 +429,16 @@ class DevStore(private val prefs: () -> SharedPreferences) {
     private val _state = MutableStateFlow<DevState?>(null)
     val state: StateFlow<DevState?> = _state.asStateFlow()
 
+    /** Where the quick access button rests, read before [state] is there. */
+    @Volatile
+    var quick = QuickPlace()
+        private set
+
+    /** Where Settings › Developer was left: its list's first item, and how far that was scrolled. */
+    @Volatile
+    var developerAt = 0 to 0
+        private set
+
     @OptIn(ExperimentalCoroutinesApi::class)
     private val disk = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
 
@@ -429,7 +447,11 @@ class DevStore(private val prefs: () -> SharedPreferences) {
         disk.launch {
             if (_state.value != null) return@launch
             val read = runCatching {
-                prefs().let { DevState(it.getBoolean(SHOWN, false), it.getStringSet(ON, null).orEmpty().toSet()) }
+                prefs().let { p ->
+                    quick = QuickPlace(p.getBoolean(QUICK_LEFT, quick.left), p.getFloat(QUICK_DOWN, quick.down))
+                    developerAt = p.getInt(AT_ITEM, 0) to p.getInt(AT_OFFSET, 0)
+                    DevState(p.getBoolean(SHOWN, false), p.getStringSet(ON, null).orEmpty().toSet())
+                }
             }.getOrDefault(DevState())
             _state.compareAndSet(null, read)
         }
@@ -443,10 +465,24 @@ class DevStore(private val prefs: () -> SharedPreferences) {
         disk.launch { prefs().edit().putBoolean(SHOWN, next.shown).putStringSet(ON, next.on).commit() }
     }
 
+    fun keepQuick(place: QuickPlace) {
+        quick = place
+        disk.launch { prefs().edit().putBoolean(QUICK_LEFT, place.left).putFloat(QUICK_DOWN, place.down).commit() }
+    }
+
+    fun keepDeveloperAt(at: Pair<Int, Int>) {
+        developerAt = at
+        disk.launch { prefs().edit().putInt(AT_ITEM, at.first).putInt(AT_OFFSET, at.second).commit() }
+    }
+
     companion object {
         const val PREFS = "developer"
         const val SHOWN = "shown"
         const val ON = "on"
+        private const val QUICK_LEFT = "quick-left"
+        private const val QUICK_DOWN = "quick-down"
+        private const val AT_ITEM = "at-item"
+        private const val AT_OFFSET = "at-offset"
 
         @Volatile
         private var app: DevStore? = null

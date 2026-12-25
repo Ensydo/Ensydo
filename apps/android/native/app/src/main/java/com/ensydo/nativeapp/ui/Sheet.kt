@@ -235,6 +235,8 @@ private fun SheetWindow(onDismiss: () -> Unit, dismissible: Boolean, secure: Boo
         sheetsUp.intValue++
         onDispose { sheetsUp.intValue-- }
     }
+    val asked = remember { sheetsAsked.intValue }
+    if (dismissible) LaunchedEffect(sheetsAsked.intValue) { if (sheetsAsked.intValue != asked) onDismiss() }
     // (A sheet opened from a grey page isn't grey itself.)
     val c = LocalColors.current.let { if (look?.joined == true) it.greySheet else it.plain }
     val r = sheetRadius(look)
