@@ -798,6 +798,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         // What waits for the open card to have saved and closed (the Undo card's Show).
         var afterCard by remember { mutableStateOf<(() -> Unit)?>(null) }
         LaunchedEffect(ui.card == null, afterCard) { if (ui.card == null) afterCard?.let { afterCard = null; it() } }
+        DevQuick(ui, vm.nav, route, ready) { afterCard = it }
         ui.card?.let { req ->
             key(req.nonce) {
                 // Its list; a new task's is where quick add puts it: the list on screen, else the Inbox.

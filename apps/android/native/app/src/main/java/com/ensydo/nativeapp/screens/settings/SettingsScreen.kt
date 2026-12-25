@@ -50,6 +50,7 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.reminders.HealthFix
 import com.ensydo.nativeapp.reminders.rememberTurnOnNotifications
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.LazyListState
 import com.ensydo.nativeapp.ui.NotYet
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.ScreenState
@@ -60,6 +61,7 @@ import com.ensydo.nativeapp.ui.AppearanceStore
 import com.ensydo.nativeapp.ui.Choice
 import com.ensydo.nativeapp.LinkTitlesStore
 import com.ensydo.nativeapp.ui.Chrome
+import com.ensydo.nativeapp.ui.DEVELOPER
 import com.ensydo.nativeapp.ui.DensityChoice
 import com.ensydo.nativeapp.ui.DevState
 import com.ensydo.nativeapp.ui.DevStore
@@ -70,6 +72,7 @@ import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Page
+import com.ensydo.nativeapp.ui.rememberDeveloperList
 import com.ensydo.nativeapp.ui.TitleAndValue
 import com.ensydo.nativeapp.ui.isPlace
 import com.ensydo.nativeapp.ui.placeLabel
@@ -206,6 +209,7 @@ fun SettingsScreen(
         onExport = onExport,
         profileHint = profileHint,
         feedback = feedback,
+        list = if (page == DEVELOPER) rememberDeveloperList(dev) else rememberLazyListState(),
     )
 }
 
@@ -281,10 +285,10 @@ fun SettingsContent(
     /** Privacy's Titles for links on this phone (null until read), and switching it. */
     linkTitles: Boolean? = null,
     onLinkTitles: (Boolean) -> Unit = {},
+    list: LazyListState = rememberLazyListState(),
     /** Signed in: the Account (ui/account/AccountSettingsSection), on Privacy & security as on the web. */
     account: (@Composable () -> Unit)? = null,
 ) {
-    val list = rememberLazyListState()
     // @feature:settings.sections-nav
     ScrollToSetting(list, setting)
     SettingsFrame { Page(sectionHead(page), ui, list, Modifier.testTag(Route.SettingsPage(page).tag), more = false) {
