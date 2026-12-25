@@ -89,6 +89,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.util.lerp
 import com.ensydo.nativeapp.Phase
 import com.ensydo.nativeapp.UiState
@@ -366,7 +367,8 @@ fun Page(
             modifier = Modifier.fillMaxSize().glassSource(behind).onGloballyPositioned { plusRoom.placed(ui, it.boundsInRoot(), plusInset) }.then(plusRoom.parts(ui, listState)).testTag("tasks"),
             contentPadding = PaddingValues(bottom = 180.dp + barGrown() + nav),
         ) {
-            item(key = "header") { Column {
+            // (Over the item after it: the page's round corners end below this one, and a heading there has a ground of its own.)
+            item(key = "header") { Column(if (tones == null) Modifier else Modifier.zIndex(1f)) {
                 when {
                     // (A stand-in for the pinned one, so the rows' indices stay; an empty item would never be the first visible.)
                     pinned != null -> Spacer(Modifier.height(1.dp))
