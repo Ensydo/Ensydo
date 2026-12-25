@@ -103,13 +103,36 @@ object DevSwitches {
         listed = { sunk(it.pick(ListHeader)) },
     )
 
-    /** What shows of the list behind the header that stays ([ThroughLook]). */
+    /** How strong the ground of the buttons beside the title of D to F is, in either theme ([sunkButton]). */
+    val HeaderButtonDay = DevSwitch(
+        "list-header-button-light",
+        "List header: button background, light theme",
+        "D, E and F. 0: none, only the icons. Above 100 lighter than the page, up to white: on a white page it's white already.",
+        "o3HRW6TE",
+        range = 0..200,
+        usual = 100,
+        unit = " %",
+        listed = { sunk(it.pick(ListHeader)) },
+    )
+    val HeaderButtonNight = DevSwitch(
+        "list-header-button-dark",
+        "List header: button background, dark theme",
+        "The same in the dark theme. Above 100 lighter than the page.",
+        "o3HRW6TE",
+        range = 0..200,
+        usual = 100,
+        unit = " %",
+        listed = { sunk(it.pick(ListHeader)) },
+    )
+
+    /** What shows of the list behind the header that stays ([ThroughLook]), or its lower edge straight. */
     val HeaderThrough = DevSwitch(
         "list-header-through",
         "List header F: the list behind it",
-        "A: see-through. B: glass, see-through and blurred. C: the header has no lower edge, rows fade out under its title. D: C with glass. How clear and how blurred: the glass sliders below.",
+        "A: see-through. B: glass, see-through and blurred. C: the header has no lower edge, rows fade out under its title. D: C with glass. How clear and how blurred: the glass sliders below. " +
+            "E: not see-through, its lower edge straight across the screen instead of round at the corners.",
         "6XKp4yOX",
-        options = listOf("A", "B", "C", "D"),
+        options = listOf("A", "B", "C", "D", "E"),
         listed = { it.pick(ListHeader) == SUNK_STAYS },
     )
 
@@ -255,7 +278,7 @@ object DevSwitches {
 
     /** How lists, islands and glass look: a group of its own in Settings, with [LookPreset]s and one reset. */
     val looks: List<DevSwitch> = listOf(
-        ListHeader, HeaderThrough, HeaderDarkDay, HeaderDarkNight, HeaderTint,
+        ListHeader, HeaderThrough, HeaderDarkDay, HeaderDarkNight, HeaderTint, HeaderButtonDay, HeaderButtonNight,
         ListGroups, ItemDay, ItemDayTint, ItemNight, ItemNightTint,
         Islands, IslandsSolid, GlassIslands, GlassSheets, GlassClear, GlassBlur,
     )

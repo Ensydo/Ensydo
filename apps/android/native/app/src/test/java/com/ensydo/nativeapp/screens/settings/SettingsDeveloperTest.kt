@@ -126,7 +126,7 @@ class SettingsDeveloperTest : NotesComposeTest() {
         rule.setContent {
             EnsydoTheme {
                 val dev = store.state.collectAsState().value ?: DevState()
-                LazyColumn { developer(dev, store::update, listOf(DevSwitches.ListHeader, DevSwitches.HeaderDarkDay, DevSwitches.HeaderDarkNight, DevSwitches.HeaderTint)) }
+                LazyColumn { developer(dev, store::update, listOf(DevSwitches.ListHeader, DevSwitches.HeaderDarkDay, DevSwitches.HeaderDarkNight, DevSwitches.HeaderTint, DevSwitches.HeaderButtonDay, DevSwitches.HeaderButtonNight)) }
             }
         }
         rule.onNodeWithTag("dev-list-header-tint").assertDoesNotExist()
@@ -138,6 +138,13 @@ class SettingsDeveloperTest : NotesComposeTest() {
         rule.onNodeWithTag("dev-list-header-tint-value").assertTextEquals("0 % (usual)")
         rule.onNodeWithTag("dev-list-header-tint").performSemanticsAction(SemanticsActions.SetProgress) { it(25f) }
         rule.runOnIdle { assertEquals(DevState(on = setOf("list-header=D", "list-header-tint=25")), store.state.value) }
+        rule.onNodeWithTag("dev-list-header-tint-reset").performScrollTo().performClick()
+        for (theme in listOf("light", "dark")) {
+            rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("dev-list-header-button-$theme"))
+            rule.onNodeWithTag("dev-list-header-button-$theme-value").assertTextEquals("100 % (usual)")
+        }
+        rule.onNodeWithTag("dev-list-header-button-dark").performSemanticsAction(SemanticsActions.SetProgress) { it(0f) }
+        rule.runOnIdle { assertEquals(DevState(on = setOf("list-header=D", "list-header-button-dark=0")), store.state.value) }
     }
 
     /** A preset sets the looks and nothing else, one's own change makes it a mix, Reset clears them (6XKp4yOX). */
