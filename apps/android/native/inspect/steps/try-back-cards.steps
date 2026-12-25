@@ -1,0 +1,54 @@
+# Every style of Back's gesture on the open task (try-back-card).
+app compile
+wait 8000
+tap nav-browse
+wait 800
+tap account-open
+wait 900
+tap open-settings
+wait 1200
+swipe 50%,80% 50%,20%
+wait 700
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-about
+wait 1200
+tap about-version 5
+wait 900
+tap nav-slot-0
+wait 1200
+# Today's gesture ("Predictive back"), to compare the frames with.
+tap nav-browse
+wait 800
+tap account-open
+wait 900
+tap open-settings
+wait 1200
+swipe 50%,80% 50%,20%
+wait 700
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-developer
+wait 1200
+reach dev-predictive-back
+tap dev-predictive-back
+wait 600
+tap nav-slot-0
+wait 1200
+tap "row:Team lunch"
+wait 1200
+frames start card-today
+back-start left 65
+wait 200
+back-end cancel
+wait 700
+frames stop
+wait 300
+back
+wait 900
+include try-back-card A
+include try-back-card B
+include try-back-card C
+include try-back-card D
+include try-back-card E
+include try-back-card F
