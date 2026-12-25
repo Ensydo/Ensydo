@@ -23,15 +23,16 @@ class TapAgain(private val scope: CoroutineScope, private val next: () -> Unit) 
     }
 }
 
-/** The page is [list]: back to its top, after [first]. */
+/** The page is [list]: back to its top, after [first]; [more]: something else on it is away too, which [then] brings back. */
 @Composable
-internal fun BackToTop(again: TapAgain, list: LazyListState, first: () -> Unit = {}) {
+internal fun BackToTop(again: TapAgain, list: LazyListState, first: () -> Unit = {}, more: () -> Boolean = { false }, then: suspend () -> Unit = {}) {
     val reduced = LocalMotion.current.reduced
     SideEffect {
-        again.away = { list.canScrollBackward }
+        again.away = { list.canScrollBackward || more() }
         again.back = {
             first()
             if (reduced) list.scrollToItem(0) else list.animateScrollToItem(0)
+            then()
         }
     }
 }
