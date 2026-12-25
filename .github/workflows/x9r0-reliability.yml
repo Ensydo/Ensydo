@@ -49,6 +49,6 @@ jobs:
           adb devices; adb shell dumpsys webviewupdate | head -8
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
       - name: The reliability test
-        run: ANDROID_SERIAL=emulator-5554 timeout 80m env TEST_INSTANCE=7 pnpm -C apps/android test:device --skip-build --days 2
+        run: ANDROID_SERIAL=emulator-5554 timeout 80m env TEST_INSTANCE=7 pnpm -C apps/android test:device --skip-build --days 5
       - if: ${{ always() }}
         run: tail -30 emulator.log; adb devices; adb shell uiautomator dump /sdcard/u.xml; adb shell cat /sdcard/u.xml | grep -oE '(text|content-desc)="[^"]+"' | head -40; tail -20 server.log; adb logcat -d -s EnsydoReminders:* AndroidRuntime:E | tail -60

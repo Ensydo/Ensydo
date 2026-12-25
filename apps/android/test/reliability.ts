@@ -268,8 +268,16 @@ async function tapAction(title: string, button: string): Promise<boolean> {
     const btn =
       head && nodes.find((n) => label(n.text).join(' ') === button.toLowerCase() && n.y > head.y);
     if (btn) {
+      const line = (ns: typeof nodes) =>
+        ns.filter((n) => n.text && n.y > 1000).map((n) => `${n.text.slice(0, 24)}@${n.x},${n.y}`).join(' | ');
+      log(`tapping ${title}/${button} at ${btn.x},${btn.y}, attempt ${attempt}: ${line(nodes)}`);
+      sh('logcat -c');
       sh(`input tap ${Math.round(btn.x)} ${Math.round(btn.y)}`);
       await sleep(1000);
+      console.log(sh(`logcat -d -v time | grep -iE 'START u0|ReminderReceiver|REMINDER_|notification_(cancel|action|click|expan)|Killing|am_kill|FATAL|EnsydoRem' | cut -c1-260 | tail -25 || true`));
+      log(`left on screen: ${notifications().map((n) => n.title).join(', ')}`);
+      const again = sh('logcat -b events -d -v time | grep -E "notification_|am_proc_start" | cut -c1-240 | tail -15 || true');
+      console.log(again);
       sh('cmd statusbar collapse');
       return true;
     }
@@ -665,6 +673,7 @@ async function main() {
         if (pid) sh(`kill -9 ${pid}`);
       }
       await sleep(lose ? 2000 : 20_000);
+      log(`done marks after: ${prefString('done')}`);
       const armed = alarms();
       check(
         `day ${day - 1}: next day's alarm armed${lose ? ' (background run killed)' : ''}`,
