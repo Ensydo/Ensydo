@@ -34,7 +34,7 @@
  */
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
 import { createHmac, hkdfSync } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
@@ -264,10 +264,6 @@ async function tapAction(title: string, button: string): Promise<boolean> {
     }
     // Collapsed (in the reminders' group each one is): its expand arrow, the nearest to its
     // title, as a user would; without one, a swipe down on it.
-    log(
-      `attempt ${attempt} for ${title}/${button}: ` +
-        nodes.filter((n) => n.text).map((n) => `${n.text.slice(0, 30)}@${n.x},${n.y}`).join(' | '),
-    );
     const arrow =
       head &&
       nodes
@@ -284,11 +280,6 @@ async function tapAction(title: string, button: string): Promise<boolean> {
   const file = join(LOGS, `ui-${title.replace(/\W+/g, '-')}-${button}.xml`);
   writeFileSync(file, sh('uiautomator dump /sdcard/ui.xml >/dev/null && cat /sdcard/ui.xml'));
   log(`no ${button} found for ${title}: the screen is in ${file}`);
-  for (const m of readFileSync(file, 'utf8').matchAll(/<node [^>]*>/g)) {
-    const a = (k: string) => new RegExp(` ${k}="([^"]*)"`).exec(m[0])?.[1] ?? '';
-    if (a('text') || a('content-desc'))
-      console.log(`   ui ${a('bounds')} ${a('resource-id')} text=${a('text')} desc=${a('content-desc')}`);
-  }
   sh('cmd statusbar collapse');
   return false;
 }
@@ -329,10 +320,7 @@ function periodicDelay(): number | null {
   sh(`am broadcast -n ${PKG}/.TestHooks -a ${PKG}.TEST_PERIODIC >/dev/null`);
   const info = JSON.parse(
     sh(`cat /data/data/${PKG}/files/native/test-periodic.json 2>/dev/null || true`) || '{}',
-  ) as { state?: string; periodic?: boolean; next?: number };
-  log(`periodic run: ${JSON.stringify(info)}`);
-  // Running right now (a renewed one starts at once): WorkManager has no next time for it yet.
-  if (info.periodic && info.state === 'RUNNING') return 0;
+  ) as { periodic?: boolean; next?: number };
   if (!info.periodic || !info.next) return null;
   return Math.max(0, info.next - phoneNow());
 }
@@ -663,9 +651,6 @@ async function main() {
       }
       await sleep(lose ? 2000 : 20_000);
       const armed = alarms();
-      log(`done marks: ${prefString('done')}`);
-      log(`reminders: ${snapshot().reminders?.map((x) => JSON.stringify(x).slice(0, 160)).join(' ; ')}`);
-      console.log(sh(`dumpsys alarm | grep -A3 'Alarm{.*${PKG}' | head -24`));
       check(
         `day ${day - 1}: next day's alarm armed${lose ? ' (background run killed)' : ''}`,
         armed.some((a) => Math.abs(a - next) < 1000),
