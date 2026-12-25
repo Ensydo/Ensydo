@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -23,13 +24,19 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.TaskRow
@@ -43,14 +50,17 @@ import com.ensydo.nativeapp.screens.smart.ColumnDrop
 import com.ensydo.nativeapp.ui.CalendarSpot
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.TapAgain
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.fitWords
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 
 /**
  * Upcoming with the new bottom bar (DevSwitches.BarTrial): its list, or the calendar in its place,
  * by a switch under the header of both ([ViewSwitch]); it opens as it was left ([UpcomingPartStore]).
+ * The bar's Upcoming tapped while it shows goes back to today, or from there to the next view.
  */
 // @feature:views.upcoming @feature:calendar.views
 @Composable
@@ -81,6 +91,26 @@ fun UpcomingPlace(
         calendar.choose(view)
         choose(UpcomingPart.Calendar)
     }
+    // The view the bar's tap went to, for a screen reader (the switch says a tap on itself).
+    var said by remember { mutableStateOf<Int?>(null) }
+    val scope = rememberCoroutineScope()
+    val next by rememberUpdatedState {
+        val shown = when (parts.part.value) {
+            null -> return@rememberUpdatedState
+            UpcomingPart.Tasks -> null
+            UpcomingPart.Calendar -> calendar.range.value.takeIf { it in VIEWS } ?: VIEWS.first()
+        }
+        val view = VIEWS.getOrNull(VIEWS.indexOf(shown) + 1)
+        if (view == null) choose(UpcomingPart.Tasks) else open(view)
+        said = view?.label ?: R.string.layout_list
+    }
+    val again = remember(scope) { TapAgain(scope) { next() } }
+    DisposableEffect(ui, again) {
+        val tap = again::tap
+        ui.upcomingAgain = tap
+        onDispose { if (ui.upcomingAgain === tap) ui.upcomingAgain = null }
+    }
+    ViewSaid(said) { said = null }
     val strip = remember(calendar, parts) {
         StripSource(
             weekOf = { from -> held(from, { calendar.holdDays(from, WEEK) }, { calendar.releaseDays(from, WEEK) }) },
@@ -94,7 +124,7 @@ fun UpcomingPlace(
     // Not read yet (a moment): neither, rather than the wrong one.
     when (parts.part.collectAsState().value) {
         null -> Box(Modifier.fillMaxSize().testTag(Route.Upcoming.tag))
-        UpcomingPart.Tasks -> UpcomingScreen(vm, ui, onOpenTask, onCheck, onDropDay, listState, switcher = { ViewSwitch(null) { if (it != null) open(it) } }, strip = strip, onDropColumn = onDropColumn)
+        UpcomingPart.Tasks -> UpcomingScreen(vm, ui, onOpenTask, onCheck, onDropDay, listState, switcher = { ViewSwitch(null) { if (it != null) open(it) } }, strip = strip, onDropColumn = onDropColumn, again = again)
         UpcomingPart.Calendar -> Box(Modifier.fillMaxSize().testTag(Route.Upcoming.tag)) {
             val switcher = remember(calendar, parts) {
                 ViewSwitcher(VIEWS) { shown, onPick ->
@@ -111,7 +141,7 @@ fun UpcomingPlace(
                     }
                 }
             }
-            CalendarScreen(calendar, onAdd, onOpenTask, switcher = switcher, onRoutine = onRoutine, openAt = day, keys = ui.keys, onPlanBar = { ui.barOverPlus = it })
+            CalendarScreen(calendar, onAdd, onOpenTask, switcher = switcher, onRoutine = onRoutine, openAt = day, keys = ui.keys, onPlanBar = { ui.barOverPlus = it }, again = again)
             // A day opened from the list: Back goes back to it.
             BackHandler(enabled = day != null) {
                 day = null
@@ -120,6 +150,27 @@ fun UpcomingPlace(
         }
     }
 }
+
+/** Says [name] once (TalkBack), then nothing is there to find ([onSaid]). */
+@Composable
+private fun ViewSaid(name: Int?, onSaid: () -> Unit) {
+    val words = name?.let { stringResource(it) }
+    // (Always there: only a change of a node it knows is read out.)
+    Box(
+        Modifier.size(1.dp).testTag("upcoming-said").semantics {
+            liveRegion = LiveRegionMode.Polite
+            if (words != null) contentDescription = words
+        },
+    )
+    LaunchedEffect(name) {
+        if (name != null) {
+            delay(SAID_MS)
+            onSaid()
+        }
+    }
+}
+
+private const val SAID_MS = 2_000L
 
 /** The days of a week the core is asked for. */
 private const val WEEK = 7

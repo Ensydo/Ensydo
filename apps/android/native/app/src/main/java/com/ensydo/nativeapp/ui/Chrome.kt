@@ -75,6 +75,9 @@ class Chrome {
     var cardTaskId by mutableStateOf<String?>(null)
     var headerMenu by mutableStateOf<HeaderMenu?>(null)
 
+    /** The bar's Upcoming tapped while its page shows ([TapAgain]); null: nothing more happens (no views to go through). */
+    var upcomingAgain: (() -> Unit)? = null
+
     /** The header has no room for its View button: ⋮ has View options then. */
     var viewInMore by mutableStateOf(false)
 
