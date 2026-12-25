@@ -170,7 +170,7 @@ fun CalendarsContent(
 ) {
     val synced = LocalSynced.current
     val model = (state as? ScreenState.Ready)?.model
-    SettingsFrame { Page(sectionHead("calendars"), ui, rememberLazyListState(), Modifier.testTag(Route.Calendars.tag)) {
+    SettingsFrame { Page(sectionHead("calendars"), ui, rememberLazyListState(), Modifier.testTag(Route.Calendars.tag), more = false) {
         backToSettings(onBack)
         if (model == null) return@Page
         item(key = "direct", contentType = "note") { DirectNote() }

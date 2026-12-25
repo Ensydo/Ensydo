@@ -287,7 +287,7 @@ fun SettingsContent(
     val list = rememberLazyListState()
     // @feature:settings.sections-nav
     ScrollToSetting(list, setting)
-    SettingsFrame { Page(sectionHead(page), ui, list, Modifier.testTag(Route.SettingsPage(page).tag)) {
+    SettingsFrame { Page(sectionHead(page), ui, list, Modifier.testTag(Route.SettingsPage(page).tag), more = false) {
         backToSettings(onBack)
         sectionDesc(page)
         val args = SettingsPageArgs(look, synced, onChange, onSync, onSyncAll, language, onLanguage, device, onDevice, onTest, version, onLink, onResetTips, onDeleteLocal, account, tags, bar, onBarPick, dev, onDev, onDeveloper, onFix, onTestLater, access, emails, onEmails, onProfile, onQuickAdd, templates, safetyCode, onWake, backup, onDetailAction, onExport, profileHint, imports, feedback, ui.takeTour, ui.restartGuide, linkTitles, onLinkTitles)

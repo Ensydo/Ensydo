@@ -52,7 +52,7 @@ fun StubScreen(route: Route, ui: Chrome) {
         Route.Routines -> PageHead(stringResource(R.string.view_habits), LucidePaths.Repeat, c.foreground)
         else -> PageHead("", LucidePaths.List, c.foreground)
     }
-    Page(head, ui, rememberLazyListState(), Modifier.testTag(route.tag)) {
+    Page(head, ui, rememberLazyListState(), Modifier.testTag(route.tag), more = false) {
         item(key = "not-yet") { NotYet() }
     }
 }

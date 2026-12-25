@@ -333,6 +333,7 @@ fun RoutinesContent(
             head.takeIf { !none } ?: head.copy(subtitle = null), ui, listState, Modifier.testTag(Route.Routines.tag),
             onView = onView, viewMenu = viewMenu, onLayers = onLayers, onLegend = onLegend,
             filters = if (look == null || onLayers == null && onLegend == null) null else ({ PageChips(onLayers, onLegend) }),
+            more = false,
         ) {
             if (!none && look == null) item(key = "subtitle", contentType = "subtitle") {
                 Txt(

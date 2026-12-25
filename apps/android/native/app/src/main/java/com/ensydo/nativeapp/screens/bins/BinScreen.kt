@@ -98,7 +98,7 @@ fun BinContent(
     } else {
         PageHead(stringResource(R.string.view_archive), LucidePaths.Archive, c.mutedForeground, subtitle = stringResource(R.string.view_history_subtitle))
     }
-    Page(head, ui, listState, Modifier.testTag(route.tag)) {
+    Page(head, ui, listState, Modifier.testTag(route.tag), more = false) {
         val model = (state as? ScreenState.Ready)?.model ?: return@Page
         if (model.lists.isEmpty() && model.tasks.isEmpty()) {
             item(key = "empty") {

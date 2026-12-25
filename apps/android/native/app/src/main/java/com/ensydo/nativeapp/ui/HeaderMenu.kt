@@ -35,12 +35,14 @@ import com.ensydo.nativeapp.ui.lucide.Archive
 import com.ensydo.nativeapp.ui.lucide.FolderInput
 import com.ensydo.nativeapp.ui.lucide.NotebookText
 import com.ensydo.nativeapp.ui.lucide.Pencil
-import com.ensydo.nativeapp.ui.lucide.RefreshCw
 import com.ensydo.nativeapp.ui.lucide.Settings2
 import com.ensydo.nativeapp.ui.lucide.Trash2
 import kotlinx.coroutines.launch
 
-/** The ⋮ card: pops from the header's right edge ([HeaderCard]). */
+/**
+ * The ⋮ card: pops from the header's right edge ([HeaderCard]). The page's own entries only: Sync
+ * now is the account sheet's (sN06fpU9), so a page without any has no ⋮ ([Page]'s `more`).
+ */
 @Composable
 internal fun HeaderMenuLayer(ui: Chrome, state: UiState, vm: AppViewModel) {
     val c = LocalColors.current
@@ -156,13 +158,6 @@ internal fun HeaderMenuLayer(ui: Chrome, state: UiState, vm: AppViewModel) {
                 vm.trashFilter(filter)
             }
         }
-        MenuRow(
-            LucidePaths.RefreshCw,
-            stringResource(R.string.sync_now),
-            tag = "sync-now",
-            sub = if (state.syncStatus == "error") stringResource(R.string.account_error_head) else null,
-            subTag = "sync-status",
-        ) { vm.sync() }
     }
 }
 

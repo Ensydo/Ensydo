@@ -17,7 +17,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.nav.Route
-import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PageHead
@@ -38,10 +37,10 @@ import org.json.JSONObject
  * the app ships, with its version and license, read off the main thread ([shippedLibraries]).
  */
 @Composable
-fun LicensesScreen(ui: Chrome, onBack: () -> Unit) {
+fun LicensesScreen(onBack: () -> Unit) {
     val resources = LocalContext.current.resources
     val libs by produceState<Libs?>(null, resources) { value = withContext(Dispatchers.IO) { shippedLibraries(resources) } }
-    LicensesContent(libs, ui, onBack)
+    LicensesContent(libs, onBack)
 }
 
 /**
@@ -70,7 +69,7 @@ internal fun mergedLibraries(java: String, bundled: () -> String): Libs = runCat
  * Material 3 list, coloured from the tokens; a tap on one shows its license's text.
  */
 @Composable
-fun LicensesContent(libs: Libs?, ui: Chrome, onBack: () -> Unit) {
+fun LicensesContent(libs: Libs?, onBack: () -> Unit) {
     val c = LocalColors.current
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
@@ -99,7 +98,7 @@ fun LicensesContent(libs: Libs?, ui: Chrome, onBack: () -> Unit) {
         ),
         header = {
             item(key = "licenses-title", contentType = "title") {
-                PageHeadRow(PageHead(stringResource(R.string.about_licenses), LucidePaths.Scale, LocalColors.current.foreground), ui, "licenses-title")
+                PageHeadRow(PageHead(stringResource(R.string.about_licenses), LucidePaths.Scale, LocalColors.current.foreground), "licenses-title")
             }
             backToSettings(onBack, R.string.settings_about)
         },

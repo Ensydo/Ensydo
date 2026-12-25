@@ -117,7 +117,7 @@ fun ActivityScreen(vm: ActivityViewModel, ui: Chrome, actions: ActivityActions) 
 fun ActivityContent(state: ScreenState<ActivityModel>, query: String, ui: Chrome, listState: LazyListState, actions: ActivityActions) {
     val c = LocalColors.current
     val head = PageHead(stringResource(R.string.history_tab), LucidePaths.Activity, c.mutedForeground)
-    Page(head, ui, listState, Modifier.testTag(Route.Activity.tag)) {
+    Page(head, ui, listState, Modifier.testTag(Route.Activity.tag), more = false) {
         val model = (state as? ScreenState.Ready)?.model ?: return@Page
         if (model.any) {
             item(key = "filters", contentType = "filters") { Filters(model, query, actions) }
