@@ -14,6 +14,8 @@
     <string name="device_extension">Erweiterung für %1$s</string>
     <string name="device_on">%1$s auf %2$s</string>
     <string name="loading">Wird geladen…</string>
+    <string name="devices_logout_one_title">%1$s abmelden?</string>
+    <string name="devices_logout_one_text">Es braucht dein Passwort oder einen Passkey, um wieder hineinzukommen.</string>
     <plurals name="devices_logout_others_confirm">
         <item quantity="one">Das andere Gerät abmelden? Es braucht dein Passwort oder einen Passkey, um wieder hineinzukommen.</item>
         <item quantity="other">Die %d anderen Geräte abmelden? Jedes braucht dein Passwort oder einen Passkey, um wieder hineinzukommen.</item>

@@ -55,9 +55,17 @@ class DevicesComposeTest : NotesComposeTest() {
 
     // @feature:account.logout-others
     @Test
-    fun logOutEndsThatDevice() {
+    fun logOutAsksThenEndsThatDevice() {
         section(AccountSettingsState(emailVerified = true, devices = sampleDevices))
+        // Another device is asked about here, by its name; this phone's own by the app (LogoutAskDialog).
         rule.onAllNodesWithTag("device-logout")[1].performClick()
+        rule.onNodeWithText("Log out Chrome on Windows?").assertIsDisplayed()
+        rule.onNodeWithTag("device-logout-cancel").performClick()
+        assertEquals(0, count("device-logout-dialog"))
+        assertEquals(listOf("shown"), taps)
+        rule.onAllNodesWithTag("device-logout")[1].performClick()
+        rule.onNodeWithTag("device-logout-confirm").performClick()
+        assertEquals(0, count("device-logout-dialog"))
         rule.onAllNodesWithTag("device-logout")[0].performClick()
         assertEquals(listOf("shown", "logout:s2", "logout:s1"), taps)
     }

@@ -293,6 +293,8 @@ data class UiState(
     val signUpCodeTo: String? = null,
     /** A sign-up's new recovery key, shown once until the user says it's saved. */
     val recoveryKey: RecoveryKey? = null,
+    /** "Log out?" is asked ([AppViewModel.askLogout]). */
+    val logoutAsk: Boolean = false,
     /** Logging out: the core is syncing and ending the session. */
     val loggingOut: Boolean = false,
     /** The log-out stopped at changes that haven't reached the server: how many (the dialog's "Log out anyway?"). */
@@ -2380,6 +2382,19 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
     fun deleteLocalTasks() = localMove.delete()
 
+    /** Log out tapped (the account sheet, this phone's row in Settings › Account): asked first ([UiState.logoutAsk]). */
+    // @feature:account.logout
+    fun askLogout() {
+        if (state.loggingOut || state.phase != Phase.Ready || state.session?.local == true) return
+        state = state.copy(logoutAsk = true)
+    }
+
+    /** "Log out?" answered Cancel: one that still waited for another flow doesn't go either. */
+    fun stayLoggedIn() {
+        logoutWaiting = false
+        state = state.copy(logoutAsk = false)
+    }
+
     /**
      * Logs out (`{"feature":"account","event":"signOut"}`): the core syncs first, refuses while
      * changes haven't reached the server unless [force] (then [UiState.logoutUnsynced] asks), ends
@@ -2387,6 +2402,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
      */
     // @feature:account.logout
     fun logout(force: Boolean = false) {
+        state = state.copy(logoutAsk = false)
         // A profile on this device only has no account to log out of (its sheet offers none).
         if (state.loggingOut || state.phase != Phase.Ready || state.session?.local == true) return
         // An unlock (the cold start's, or a retry) is on the core now: the log-out follows its end.
@@ -2574,12 +2590,12 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     }
 
     /**
-     * Logs a device out (DeviceList's `revoke`): this device's row logs this device out ([logout]);
+     * Logs a device out (DeviceList's `revoke`): this device's row asks to log this device out ([askLogout]);
      * another's ends its session (`revokeSession`), and the list is asked for again.
      */
     // @feature:account.logout-others
     fun logOutDevice(row: DeviceRow) {
-        if (row.current) return logout()
+        if (row.current) return askLogout()
         if (state.accountSettings.devicesBusy) return
         accountFlow(Flow.RevokeSession, { it.copy(devicesBusy = true, devicesError = null) }) { at ->
             event("account", "revokeSession").put("now", at).put("id", row.id)

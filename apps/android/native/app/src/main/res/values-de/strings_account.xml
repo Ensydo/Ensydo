@@ -15,6 +15,9 @@
     <string name="menu_help">Hilfe &amp; Tipps</string>
     <string name="app_menu_site">Website</string>
     <string name="action_logout">Abmelden</string>
+    <string name="logout_ask_title">Abmelden?</string>
+    <string name="logout_ask_text">Deine Aufgaben werden von diesem Handy entfernt und bleiben in deinem Konto. Offene Änderungen werden vorher synchronisiert; klappt das nicht, wirst du noch einmal gefragt.</string>
+    <string name="logout_ask_only_here">Nicht gesendete Kommentare, angefangene neue Aufgaben und noch nicht hochgeladene Anhänge gehen verloren.</string>
     <string name="logout_title">Trotzdem abmelden?</string>
     <plurals name="logout_unsynced">
         <item quantity="one">%d Änderung ist noch nicht synchronisiert und geht verloren.</item>
