@@ -1,5 +1,9 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -226,10 +230,18 @@ private fun SheetWindow(onDismiss: () -> Unit, dismissible: Boolean, secure: Boo
     // (A sheet opened from a grey page isn't grey itself.)
     val c = LocalColors.current.let { if (look?.joined == true) it.greySheet else it.plain }
     val r = sheetRadius(look)
+    val glass = sheetGlass(c)
+    val under = LocalColors.current.background
+    val shot = rememberShot(LocalAppBehind.current.takeIf { glass != null && glass.blur > 0.dp }, under)
     // What a tap on the handle does: from half open it opens the sheet all the way.
     val handles = stringResource(if (state.currentValue == SheetValue.PartiallyExpanded) R.string.details_expand_sheet else R.string.settings_close)
     val handle: @Composable (Modifier) -> Unit = { m ->
-        Box(m.fillMaxWidth().height(EnsydoTokens.size.sheetHandle), contentAlignment = Alignment.Center) { Grip() }
+        // (Glass is drawn from here, the first in the sheet, for all of it. The pane is made here: this is the sheet's own window.)
+        // Solid until there's something to blur: the page itself would show sharp.
+        val clear = if (glass == null || (glass.blur > 0.dp && shot == null)) 0f else glass.clear
+        val window = LocalView.current
+        val surface = if (glass == null) Modifier else Modifier.glassSheet(rememberPane(shot, glass.blur, under, over = c.sheetScrim), c.popover, clear, down = { window.height })
+        Box(surface.then(m).fillMaxWidth().height(EnsydoTokens.size.sheetHandle), contentAlignment = Alignment.Center) { Grip() }
     }
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -240,7 +252,7 @@ private fun SheetWindow(onDismiss: () -> Unit, dismissible: Boolean, secure: Boo
             ModalBottomSheetProperties(securePolicy = SecureFlagPolicy.SecureOn, shouldDismissOnBackPress = false)
         },
         shape = RoundedCornerShape(topStart = r, topEnd = r),
-        containerColor = c.popover,
+        containerColor = if (glass == null) c.popover else Color.Transparent,
         contentColor = c.foreground,
         tonalElevation = 0.dp,
         scrimColor = c.sheetScrim,
@@ -251,8 +263,29 @@ private fun SheetWindow(onDismiss: () -> Unit, dismissible: Boolean, secure: Boo
         // the smoke finds the sheet's fields by their tags.
         Column(Modifier.imePadding().semantics { testTagsAsResourceId = true }) {
             if (!dismissible) handle(Modifier)
-            CompositionLocalProvider(LocalColors provides c) { content() }
+            CompositionLocalProvider(LocalColors provides remember(c, glass) { c.on(glass) }) { content() }
         }
+    }
+}
+
+/** How a glass sheet looks on [c]; null: sheets are solid. */
+@Composable
+internal fun sheetGlass(c: EnsydoColors): GlassLook? {
+    val set = glassLook().takeIf { devOn(DevSwitches.GlassSheets) } ?: return null
+    return remember(set, c) { set.copy(clear = clearOn(c.popover, c.foreground, set.clear, set.blur, c.sheetScrim)) }
+}
+
+/** These colours on a [glass] sheet; null: a solid one. */
+internal fun EnsydoColors.on(glass: GlassLook?) = if (glass == null || glass.clear <= 0f) this else onGlass(worst(popover, foreground, glass.clear, glass.blur, sheetScrim))
+
+/** A sheet's glass in [color] behind this, or as far [down] as that (px, read as it's drawn: before the window is laid out it's 0; the sheet clips it). */
+internal fun Modifier.glassSheet(pane: Pane?, color: Color, clear: Float, down: () -> Int = { 0 }): Modifier = pane(pane).drawWithCache {
+    val path = Path()
+    onDrawBehind {
+        val area = Rect(0f, 0f, size.width, maxOf(size.height, down().toFloat()))
+        path.rewind()
+        path.addRect(area)
+        drawGlass(pane, path, area, color, clear)
     }
 }
 

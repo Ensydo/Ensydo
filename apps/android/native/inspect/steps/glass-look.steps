@@ -1,0 +1,76 @@
+# One preset ({}: its key) of `glass` and `presets`: set in Settings, a list scrolled slowly and flung (frames), and a
+# sheet over it, light and dark.
+tap nav-browse
+wait 900
+tap account-open
+wait 900
+tap open-settings
+wait 1200
+swipe 50%,80% 50%,20%
+wait 700
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-developer
+wait 1200
+reach dev-preset-{}
+# (Out from under the bottom bar.)
+swipe 50%,75% 50%,55%
+wait 700
+tap dev-preset-{}
+wait 900
+shot {}-developer
+tap nav-browse
+wait 900
+swipe 50%,70% 50%,15%
+wait 800
+tap "~Website relaunch"
+wait 4000
+shot {}-top
+finger down 50%,75%
+finger move +0%,-2% 300
+frames start {}-slow
+finger move +0%,-10% 2500
+finger move +0%,+10% 2500
+finger move +0%,-10% 2500
+finger move +0%,+10% 2500
+frames stop
+finger up
+wait 900
+frames start {}-fling
+swipe 50%,75% 50%,25% 120
+wait 900
+swipe 50%,25% 50%,85% 120
+wait 900
+frames stop
+swipe 50%,70% 50%,45%
+wait 1500
+shot {}-scrolled
+finger down 50%,70%
+finger move +0%,-4% 500
+wait 400
+shot {}-finger
+finger up
+wait 900
+tap "row:Page 12: proofread"
+wait 1200
+tap detail-more
+wait 1500
+shot {}-sheet
+back
+wait 900
+back
+wait 900
+theme dark
+wait 2500
+shot {}-dark
+tap "row:Page 12: proofread"
+wait 1200
+tap detail-more
+wait 1500
+shot {}-dark-sheet
+back
+wait 900
+back
+wait 900
+theme light
+wait 2500

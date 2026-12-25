@@ -1,0 +1,6 @@
+# The other presets of Settings › Developer › Looks to try (6XKp4yOX), each at the top, scrolled, and with a
+# sheet over it, light and dark; what they cost on a scrolling list.
+include looks-setup once
+include glass-look mist
+include glass-look island
+include glass-look tint

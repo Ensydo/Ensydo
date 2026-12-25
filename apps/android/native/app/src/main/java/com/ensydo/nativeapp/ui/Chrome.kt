@@ -8,6 +8,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import com.ensydo.nativeapp.core.BrowseArea
 import com.ensydo.nativeapp.screens.list.ListModel
 import com.ensydo.nativeapp.screens.onboarding.GetStartedViewModel
@@ -31,6 +32,9 @@ enum class SheetKind { SignIn, NewList, EditList, NewArea, EditArea, Account, Ar
 @Stable
 class Chrome {
     var barCard by mutableStateOf<BarCard?>(null)
+
+    /** The page's own colour when it isn't the app's ([LocalPageGround]). */
+    val ground = mutableStateOf<Color?>(null)
 
     /** A Share in a local profile: the name of what was to be shared, while its sheet says sharing needs sync ([SyncNeededHost]). */
     var syncNeeded by mutableStateOf<String?>(null)

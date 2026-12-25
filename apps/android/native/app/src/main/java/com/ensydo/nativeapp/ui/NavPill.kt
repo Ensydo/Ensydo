@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.derivedStateOf
@@ -51,8 +52,10 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -419,6 +422,8 @@ fun BarLayer(
     /** The + is there (not during a new device's first sync, which stands in for the page: the web's `adds`). */
     plus: Boolean = true,
     here: Int? = current,
+    /** The pages, for a glass bar and Browse's glass sheet. */
+    behind: GlassSource? = null,
 ) {
     val motion = LocalMotion.current
     val c = LocalColors.current
@@ -426,6 +431,8 @@ fun BarLayer(
     val haptics = rememberHaptics()
     val barShape = LocalBarShape.current
     val barBottom = Bar.bottom()
+    val look = islandLook()
+    val pane = rememberPane(behind, look.glass.blur, c.background)
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val w = constraints.maxWidth.toFloat()
         val h = constraints.maxHeight.toFloat()
@@ -479,19 +486,19 @@ fun BarLayer(
             val away = animateFloatAsState(if (dragging) 0f else 1f, motion.tween(EnsydoTokens.duration.fade, easing = LinearEasing), label = "barAway")
             val gone = Modifier.overLayer { alpha = away.value }
             // The surface: shadow, fill and edge drawn from the morphing shape every frame.
-            Canvas(Modifier.fillMaxSize().then(gone)) {
+            val path = remember { Path() }
+            Canvas(Modifier.fillMaxSize().then(gone).pane(pane)) {
                 // (Browse is a sheet of its own, below: the pill stays a pill under it.)
                 val m = if (sheet) 0f else cards.e
                 val r = morphRect(cards, w, edge, pillTop, pillBottom, px)
                 val radius = lerpF(pillH / 2f, 26f * px, m)
-                drawShadowLayers(c.shadowIsland, r.topLeft, r.size, radius)
-                drawRoundRect(
-                    color = lerp(c.island, c.popover, m),
-                    topLeft = r.topLeft,
-                    size = r.size,
-                    cornerRadius = CornerRadius(radius),
-                )
-                drawRoundRect(
+                if (look.veil) drawVeil(ui.ground.value ?: c.background, h, pillTop + pillH / 2f, pillTop - VEIL.toPx(), 1f - m)
+                path.rewind()
+                path.addRoundRect(RoundRect(r, CornerRadius(radius)))
+                drawIslandShadow(look, path, r, radius)
+                // (Solid as it grows into a card: that has rows of its own to read.)
+                drawGlass(pane, path, r, lerp(look.color, c.popover, m), look.clear * (1f - m))
+                if (look.edge) drawRoundRect(
                     color = if (c.dark) c.islandEdge else c.ppLine,
                     topLeft = Offset(r.left + 0.5f, r.top + 0.5f),
                     size = androidx.compose.ui.geometry.Size(r.width - 1f, r.height - 1f),
@@ -538,25 +545,27 @@ fun BarLayer(
             }
 
             // The pill's own row of buttons, with the capsule behind the current one.
-            BarButtons(
-                ui = ui,
-                cards = cards,
-                current = current,
-                places = places,
-                modifier = Modifier
-                    .align(Alignment.BottomStart)
-                    .padding(start = Bar.edge(barShape), end = Bar.edge(barShape), bottom = barBottom)
-                    .fillMaxWidth()
-                    .height(Bar.height(barShape))
-                    .then(gone),
-                onPlace = onPlace,
-                onSearchAgain = onSearchAgain,
-                peek = peek,
-                recent = recent,
-                onStrip = onStrip,
-                fixed = fixed,
-                here = here,
-            )
+            CompositionLocalProvider(LocalColors provides look.on) {
+                BarButtons(
+                    ui = ui,
+                    cards = cards,
+                    current = current,
+                    places = places,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = Bar.edge(barShape), end = Bar.edge(barShape), bottom = barBottom)
+                        .fillMaxWidth()
+                        .height(Bar.height(barShape))
+                        .then(gone),
+                    onPlace = onPlace,
+                    onSearchAgain = onSearchAgain,
+                    peek = peek,
+                    recent = recent,
+                    onStrip = onStrip,
+                    fixed = fixed,
+                    here = here,
+                )
+            }
 
             if (plus) PlusTargets(
                 ui = ui,
@@ -583,16 +592,18 @@ fun BarLayer(
         // and colour. Outside the bar's layer: a dragged task fades the bar, not this sheet.
         if (sheet) {
             val r = EnsydoTokens.radius.sheet
+            val glass = sheetGlass(c)
+            val under = rememberPane(behind.takeIf { glass != null }, glass?.blur ?: 0.dp, ui.ground.value ?: c.background, over = c.sheetScrim)
             Box(
                 Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()
                     .graphicsLayer { translationY = (cards.browseH + cards.padPx) * (1f - cards.e) }
                     .clip(RoundedCornerShape(topStart = r, topEnd = r))
-                    .background(c.popover)
+                    .then(if (glass == null) Modifier.background(c.popover) else Modifier.glassSheet(under, c.popover, glass.clear))
                     .testTag("browse-sheet"),
             ) {
-                browse()
+                CompositionLocalProvider(LocalColors provides remember(c, glass) { c.on(glass) }) { browse() }
             }
         }
 

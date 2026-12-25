@@ -18,6 +18,7 @@ import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
@@ -30,9 +31,12 @@ import com.ensydo.nativeapp.ui.DevStore
 import com.ensydo.nativeapp.ui.DevSwitch
 import com.ensydo.nativeapp.ui.DevSwitches
 import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.LookPreset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Settings › Developer: this device's switches, and how it's found (five taps on the version). */
@@ -126,14 +130,64 @@ class SettingsDeveloperTest : NotesComposeTest() {
             }
         }
         rule.onNodeWithTag("dev-list-header-tint").assertDoesNotExist()
-        rule.onNodeWithTag("dev-list-header-A").performClick()
+        rule.onNodeWithTag("dev-list-header-A").performScrollTo().performClick()
         rule.onNodeWithTag("dev-list-header-tint").assertDoesNotExist()
-        rule.onNodeWithTag("dev-list-header-D").performClick()
+        rule.onNodeWithTag("dev-list-header-D").performScrollTo().performClick()
         rule.onNodeWithTag("dev-list-header-dark-light-value").assertTextEquals("7 % (usual)")
         rule.onNodeWithTag("dev-list-header-dark-dark-value").assertTextEquals("30 % (usual)")
         rule.onNodeWithTag("dev-list-header-tint-value").assertTextEquals("0 % (usual)")
         rule.onNodeWithTag("dev-list-header-tint").performSemanticsAction(SemanticsActions.SetProgress) { it(25f) }
         rule.runOnIdle { assertEquals(DevState(on = setOf("list-header=D", "list-header-tint=25")), store.state.value) }
+    }
+
+    /** A preset sets the looks and nothing else, one's own change makes it a mix, Reset clears them (6XKp4yOX). */
+    @Test
+    fun aPresetSetsTheLooksAndResetClearsThem() {
+        val store = DevStore { prefs }
+        store.update { it.with(DevSwitches.BarLabels, true).with(DevSwitches.ListHeader, "A") }
+        rule.setContent {
+            EnsydoTheme {
+                val dev = store.state.collectAsState().value ?: DevState()
+                LazyColumn { developer(dev, store::update) }
+            }
+        }
+        val rows = rule.onNode(hasScrollToNodeAction())
+        rows.performScrollToNode(hasTestTag("dev-looks"))
+        rule.onNodeWithTag("dev-preset-one").performScrollTo().performClick()
+        val one = LookPreset.all.first { it.key == "one" }
+        rule.runOnIdle { assertEquals(DevState(on = one.on + DevSwitches.BarLabels.name), store.state.value) }
+        rule.onNodeWithTag("dev-preset-now").assertTextEquals(one.desc)
+        rule.onNodeWithTag("dev-islands-solid").performScrollTo().performClick()
+        rule.onNodeWithTag("dev-preset-now").assertTextEquals("A mix of your own.")
+        rule.onNodeWithTag("dev-looks-reset").performScrollTo().performClick()
+        rule.runOnIdle { assertEquals(DevState(on = setOf(DevSwitches.BarLabels.name)), store.state.value) }
+    }
+
+    @Test
+    fun aSliderIsListedOnlyWhereItDoesSomething() {
+        fun listed(vararg on: String) = DevState(on = on.toSet()).let { d -> DevSwitches.looks.filter(d::lists).map { it.name }.toSet() }
+        val always = setOf("list-header", "list-groups", "islands", "islands-solid", "glass-islands", "glass-sheets")
+        assertEquals(always, listed())
+        assertEquals(always + setOf("glass-clear", "glass-blur"), listed("glass-sheets"))
+        assertEquals(always + setOf("group-item-light", "group-item-light-tint", "group-item-dark", "group-item-dark-tint"), listed("list-groups=D"))
+        assertEquals(setOf("list-header-through", "glass-clear"), setOf("list-header-through", "glass-clear") intersect listed("list-header=F", "list-header-through=B"))
+        assertEquals("not with another header", emptySet<String>(), setOf("list-header-through", "glass-clear") intersect listed("list-header=D", "list-header-through=B"))
+    }
+
+    /** What a preset sets is there: a switch of the group, on, with one of its options or a number in its range. */
+    @Test
+    fun everyPresetSetsWhatExists() {
+        for (p in LookPreset.all) {
+            val d = DevState(on = p.on)
+            assertEquals(p.name, p.on, d.of(DevSwitches.looks))
+            for (s in p.on) {
+                val switch = DevSwitches.looks.first { it.name == s.substringBefore('=') }
+                val range = switch.range
+                if (range != null) assertTrue("${p.name}: $s", d.value(switch)!! in range) else if (switch.options.isNotEmpty()) assertNotNull("${p.name}: $s", d.pick(switch)) else assertTrue(s, d.isOn(switch))
+                assertTrue("${p.name}: $s does something", d.lists(switch))
+            }
+        }
+        assertEquals(LookPreset.all.size, LookPreset.all.map { it.on }.toSet().size)
     }
 
     /** Dragged with a finger, the thumb keeps up though every step comes back as a new height. */
