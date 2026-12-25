@@ -79,7 +79,7 @@ function check(step: string, ok: boolean, detail = '') {
 // adb
 
 function adb(...a: string[]): string {
-  return execFileSync('adb', ['-s', SERIAL!, ...a], { encoding: 'utf8', maxBuffer: 64 << 20 });
+  return execFileSync('adb', ['-s', SERIAL!, ...a], { encoding: 'utf8', maxBuffer: 64 << 20, timeout: 120_000 });
 }
 const sh = (cmd: string) => adb('shell', cmd);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -487,6 +487,7 @@ function send<T = unknown>(method: string, params: object = {}): Promise<T> {
       if (m.error) fail(new Error(`${method}: ${m.error.message}`));
       else done(m.result!);
     };
+    setTimeout(() => fail(new Error(`${method}: no answer`)), 15_000).unref();
     socket.addEventListener('message', on);
     socket.send(JSON.stringify({ id, method, params }));
   });
@@ -523,7 +524,12 @@ async function installAndLogin(): Promise<void> {
   log('connected to the page');
   const until = async (expr: string) => {
     for (let i = 0; i < 90; i++) {
-      if (await js<boolean>(expr).catch(() => false)) return;
+      try {
+        if (await js<boolean>(expr)) return;
+      } catch (e) {
+        log(`page: ${String(e).slice(0, 120)}; phone: ${adb('get-state').trim()}`);
+        await connect();
+      }
       await sleep(1000);
     }
     throw new Error(`never true: ${expr} (${await js<string>('location.href + document.body.innerText.slice(0, 500)')})`);
