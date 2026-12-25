@@ -172,6 +172,9 @@ class EnsydoColors(val dark: Boolean, private val page: String? = null, private 
     /** These colours on the tinted surface [fill] (ListGroups): the quiet and coloured texts as much stronger as they need to read there. */
     fun onTint(fill: Color) = EnsydoColors(dark, page, ground = fill)
 
+    /** These colours on glass that looks like [worst] at its worst: the quiet and coloured texts as strong as that takes. */
+    fun onGlass(worst: Color) = EnsydoColors(dark, page, ground = worst, under)
+
     private fun quiet(ink: Color) = if (ground == null) ink else Ok.mix(t.foreground, ink, TINT_QUIET).readOn(ground, t.foreground)
 
     val background = if (under == Under.Page && !dark) t.cardsColumn else t.background

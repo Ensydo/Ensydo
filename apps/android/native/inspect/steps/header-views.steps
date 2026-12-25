@@ -24,8 +24,9 @@ tap settings-section-developer
 wait 1200
 tap dev-bar-trial
 wait 900
+reach dev-list-header-D
 # (Out from under the bottom bar.)
-swipe 50%,75% 50%,45%
+swipe 50%,75% 50%,55%
 wait 700
 tap dev-list-header-D
 wait 900

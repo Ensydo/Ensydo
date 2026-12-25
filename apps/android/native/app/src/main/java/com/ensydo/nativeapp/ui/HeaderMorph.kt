@@ -161,7 +161,7 @@ private val CLEAR: State<Float> = object : State<Float> { override val value = 1
  * The header turning into the island. [scrolls]: a finger on it scrolls the page as one on the rows
  * does (and pulls the search at the top). [filters] exist only near the top of the list; [section] is
  * the island's section row, which [height] makes room for; [back]: how clearly the island shows
- * while a finger scrolls; [name]: on the title's words.
+ * while a finger scrolls; [name]: on the title's words; [behind]: what a glass island shows.
  */
 @Composable
 internal fun MorphHeader(
@@ -175,10 +175,13 @@ internal fun MorphHeader(
     height: State<Dp> = ISLAND_HEIGHT,
     back: State<Float> = CLEAR,
     name: Modifier = Modifier,
+    behind: GlassSource? = null,
 ) {
     val c = LocalColors.current
     val density = LocalDensity.current
     val reduced = LocalMotion.current.reduced
+    val look = islandLook()
+    val pane = rememberPane(behind, look.glass.blur, c.background)
     val bars = WindowInsets.statusBars
     val g = { morph.shape(reduced) }
     val band = with(density) { maxOf(BAR.roundToPx(), LineHeights.text3xl.roundToPx()) }
@@ -212,6 +215,7 @@ internal fun MorphHeader(
         Modifier
             // (Not graphicsLayer: it's larger than the island, and TalkBack must find the rows beside it.)
             .overLayer { alpha = lerp(1f, back.value, off(off(g()))) }
+            .pane(pane)
             .drawWithCache {
                 val path = Path()
                 val corner = SUNK_CORNER.toPx()
@@ -220,16 +224,17 @@ internal fun MorphHeader(
                     val q = off(at)
                     val r = surface(morph, size.width, at, height.value.toPx() - PILL_HEIGHT.toPx())
                     val cut = corner * (1f - at / FLAT)
+                    if (look.veil) (morph.status + (ISLAND_TOP + height.value).toPx()).let { drawVeil(c.background, 0f, it - PILL_HEIGHT.toPx() / 2f, it + VEIL.toPx(), q) }
                     if (cut > 0f) {
                         path.pageCut(r.width, r.bottom + cut, cut)
                     } else {
                         // (Round before it's far in: a square card just off the edges looks cut.)
                         val round = corner * (3f * q).coerceAtMost(1f)
-                        drawShadowLayers(c.shadowIsland, r.topLeft, r.size, round, alpha = q)
                         path.reset()
                         path.addRoundRect(RoundRect(r, CornerRadius(round)))
+                        drawIslandShadow(look, path, r, round, alpha = q)
                     }
-                    drawPath(path, lerp(t.surface, c.island, q))
+                    drawGlass(pane, path, r, lerp(t.surface, look.color, q), look.clear * q)
                 }
             },
     ) { (ground, subtitle, chips, row, title, buttons), k ->

@@ -139,6 +139,13 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
   stays as it is when it comes to the top; while it's below it gets a `Chrome` of its own and
   `RouteScope.below`, so what it tells the app waits until it's on top. The bar's open card starts to
   close (`BarCardState.back`); the bar itself never moves.
+- Looks to try (6XKp4yOX; off by default: `DevSwitches.looks`, Settings › Developer › Looks to try, with
+  presets and a reset): how islands stand out (`ui/IslandLook.kt`), the items' colour in groups D, the
+  list showing through header F, and glass (`ui/Glass.kt`): what's behind is drawn into a layer
+  (`Modifier.glassSource`), which a `Pane` draws again, blurred by the platform's RenderEffect, recorded
+  anew before each frame of the window. Android 11 and older don't blur: nearly solid instead. A sheet
+  is a window of its own, so its glass shows a still picture of the app. Text on glass takes
+  `EnsydoColors.onGlass`, which makes quiet text as strong as a page full of text behind it needs.
 - A long task in its card (`ui/CardScroll.kt`): the title sticks at the top cut to its first line (moved
   and clipped in the draw phase, never laid out again), and what scrolls fades out under the bottom row.
   What's written in or jumped to is brought between the two (`CardIntoView`).

@@ -1,0 +1,7 @@
+# What glass costs on a scrolling list against the same look without it, in one run (6XKp4yOX, Settings ›
+# Developer › Looks to try). The other presets are in `presets`.
+include looks-setup once
+include glass-look one
+include glass-look glass
+include glass-look one
+include glass-look glass

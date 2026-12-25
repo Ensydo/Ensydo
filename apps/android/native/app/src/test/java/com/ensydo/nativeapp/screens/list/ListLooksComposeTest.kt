@@ -402,6 +402,33 @@ class ListLooksComposeTest : NotesComposeTest() {
         assertTrue("$steps of 20 steps recomposed", steps <= 8)
     }
 
+    /** Glass is drawn again as the rows move, but nothing is composed for it (6XKp4yOX). */
+    @Test
+    @Config(qualifiers = "w412dp-h400dp-mdpi")
+    fun glassRecomposesNothingAsTheListScrolls() {
+        show("list-header=F", "list-header-through=B", "glass-islands", "islands=F", "list-groups=D")
+        statusBar(24)
+        fun changes() = Recomposer.runningRecomposers.value.sumOf { it.changeCount }
+        val steps = (1..20).count { val before = changes(); scroll(4f); changes() != before }
+        assertTrue("$steps of 20 steps recomposed", steps <= 8)
+    }
+
+    /** The island keeps its colour while a finger scrolls, with the switch; without it, it steps back. */
+    @Test
+    @Config(qualifiers = "w412dp-h400dp-mdpi")
+    fun anIslandCanStayOpaqueWhileScrolling() {
+        first = 9
+        show("list-header=D", "islands=A")
+        statusBar(24)
+        val rest = at(206.dp, 40.dp)
+        rule.runOnIdle { ui.listDragging = true }
+        rule.waitForIdle()
+        assertNotEquals(rest, at(206.dp, 40.dp))
+        rule.runOnIdle { dev = DevState(on = dev.on + "islands-solid") }
+        rule.waitForIdle()
+        assertEquals(rest, at(206.dp, 40.dp))
+    }
+
     /** Opened scrolled (back from a task, another account's list), it's the island at once. */
     // @feature:views.options
     @Test

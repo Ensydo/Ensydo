@@ -116,6 +116,17 @@ internal fun Modifier.sunkGround(color: Color, below: Dp = 0.dp): Modifier = dra
     onDrawBehind { drawPath(path, color) }
 }
 
+/** The ground of the header that stays with the list showing [through] it; [pane]: that, blurred. */
+internal fun Modifier.sunkThrough(t: HeaderTones, through: ThroughLook, pane: Pane?): Modifier = pane(pane).drawWithCache {
+    val area = Rect(0f, 0f, size.width, size.height + TUCK.toPx())
+    val path = Path().apply { pageCut(area.width, area.bottom, SUNK_CORNER.toPx()) }
+    // (To the title's end; what's below it fades.)
+    val solid = size.height - (BELOW + SUNK_CORNER - TUCK).toPx()
+    onDrawBehind {
+        if (through.faded) drawFaded(pane, area, solid, t.surface, through.clear) else drawGlass(pane, path, area, t.surface, through.clear)
+    }
+}
+
 /** [w] by [h], with two round corners of [r] of what's below left out at the bottom. */
 internal fun Path.pageCut(w: Float, h: Float, r: Float) {
     reset()
@@ -145,12 +156,13 @@ internal fun SunkHeader(
     buttons: List<HeadButton>,
     filters: (@Composable () -> Unit)? = null,
     name: Modifier = Modifier,
+    ground: Modifier = Modifier.sunkGround(t.surface, TUCK),
 ) {
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     Column(
         Modifier
             .fillMaxWidth()
-            .sunkGround(t.surface, TUCK)
+            .then(ground)
             .padding(top = status + ABOVE, bottom = (if (filters == null) BELOW else BELOW_FILTERS) + SUNK_CORNER - TUCK),
     ) {
         Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp).heightIn(min = BAR), verticalAlignment = Alignment.CenterVertically) {

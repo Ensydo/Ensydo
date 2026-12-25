@@ -3,6 +3,7 @@ package com.ensydo.nativeapp.ui
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.ui.tokens.DarkPages
 import com.ensydo.nativeapp.ui.tokens.LightPages
 import org.junit.Assert.assertEquals
@@ -79,5 +80,45 @@ class LookContrastTest {
             see("$darker $tint $theme title", name, c.foreground, surface, 4.5f)
             see("$darker $tint $theme line", name, c.mutedForeground.readOn(surface, c.foreground), surface, 4.5f)
         }
+    }
+
+    /** Groups D's items at every setting (6XKp4yOX): every text on them reads, selected too. */
+    @Test
+    fun `an item reads however its colour is set`() = each { theme, c, name, tone ->
+        for (by in if (c.dark) listOf(-40, -10, 0, 12, 25) else listOf(0, 8, 30)) for (tint in listOf(0, 10, 40)) {
+            val t = GroupLook.named("D")!!.tint(tone, c, ItemTone(by, tint))
+            for ((fill, on) in listOf(t.fill to t.colors, t.strong to t.strongColors)) {
+                for ((ink, color) in mapOf("title" to on.foreground, "details" to on.rowDetails, "muted" to on.mutedForeground, "late" to on.lateText, "today" to on.todayText)) {
+                    see("$by $tint $theme $ink ${fill == t.strong}", name, color, fill, 4.5f)
+                }
+            }
+        }
+    }
+
+    /** Islands, the header that stays and sheets, over a page full of text: as clear as they're set, quiet text gets stronger. */
+    @Test
+    fun `text on glass reads at every setting`() = each { theme, c, name, tone ->
+        for (clear in listOf(0f, 0.3f, 0.5f, 0.8f)) for (blur in listOf(0.dp, 6.dp, 20.dp)) {
+            val glass = GlassLook(clear, blur)
+            for (apart in DevSwitches.Islands.options + null) {
+                val look = IslandLook.of(apart, glass, c)
+                val under = worst(look.color, c.foreground, look.clear, blur)
+                see("$apart $clear $blur $theme title", name, look.on.foreground, under, 4.5f)
+                see("$apart $clear $blur $theme quiet", name, look.on.mutedForeground, under, 4.5f)
+                if (look.worst != null) see("$apart $clear $blur $theme section", name, look.ink(tone), under, 4.5f)
+            }
+            for (darker in listOf(0, 7, 30)) {
+                val surface = sunkSurface(tone, c, darker, 20)
+                see("header $darker $clear $blur $theme title", name, c.foreground, worst(surface, c.foreground, clearOn(surface, c.foreground, clear, blur), blur), 4.5f)
+            }
+            for (sheet in listOf(c, c.greySheet)) {
+                val set = glass.copy(clear = clearOn(sheet.popover, sheet.foreground, clear, blur, sheet.sheetScrim))
+                val under = worst(sheet.popover, sheet.foreground, set.clear, blur, sheet.sheetScrim)
+                see("sheet $clear $blur $theme quiet", name, sheet.on(set).mutedForeground, under, 4.5f)
+                see("sheet $clear $blur $theme details", name, sheet.on(set).rowDetails, under, 4.5f)
+            }
+        }
+        // Blurred, it's as clear as it's set.
+        assertEquals("$theme: the usual glass", 0.5f, clearOn(c.popover, c.foreground, 0.5f, 20.dp), 0.001f)
     }
 }

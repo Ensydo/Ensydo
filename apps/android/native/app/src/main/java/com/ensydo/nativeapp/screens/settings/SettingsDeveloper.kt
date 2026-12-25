@@ -2,6 +2,8 @@ package com.ensydo.nativeapp.screens.settings
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -10,6 +12,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Slider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -21,11 +24,14 @@ import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.ui.Bar
 import com.ensydo.nativeapp.ui.BarShape
 import com.ensydo.nativeapp.ui.Choice
+import com.ensydo.nativeapp.ui.ChoiceChip
 import com.ensydo.nativeapp.ui.DevState
 import com.ensydo.nativeapp.ui.DevSwitch
 import com.ensydo.nativeapp.ui.DevSwitches
 import com.ensydo.nativeapp.ui.Group
+import com.ensydo.nativeapp.ui.ItemTone
 import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.LookPreset
 import com.ensydo.nativeapp.ui.SwitchRow
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
@@ -58,17 +64,54 @@ internal fun LazyListScope.developer(dev: DevState, onChange: ((DevState) -> Dev
         }
         return
     }
-    item(key = "dev-switches", contentType = "group") {
-        Group(null, modifier = Modifier.padding(bottom = 24.dp).testTag("dev-switches")) {
-            switches.filter(dev::lists).forEach { s ->
-                when {
-                    s == DevSwitches.BarHeight -> BarHeightRow(s, dev) { v -> onChange { it.withValue(s, v) } }
-                    s.range != null -> NumberRow(s, dev, s.range, s.usual, sample = s.within?.let { { HeaderSample(dev, dark = s == DevSwitches.HeaderDarkNight) } }) { v -> onChange { it.withValue(s, v) } }
-                    s.options.isEmpty() -> SwitchRow(s.label, dev.isOn(s), "dev-${s.name}", s.desc) { on -> onChange { it.with(s, on) } }
-                    else -> LookRow(s, dev.pick(s)) { o -> onChange { it.with(s, o) } }
-                }
-            }
+    val looks = switches.filter { it in DevSwitches.looks }
+    val others = switches - looks.toSet()
+    if (others.isNotEmpty()) item(key = "dev-switches", contentType = "group") {
+        Group(null, modifier = Modifier.padding(bottom = 24.dp).testTag("dev-switches")) { Switches(others, dev, onChange) }
+    }
+    if (looks.isNotEmpty()) item(key = "dev-looks", contentType = "group") {
+        Group("Looks to try", modifier = Modifier.padding(bottom = 24.dp).testTag("dev-looks"), note = "A preset sets everything in this group at once; change what you like after it. Reset turns it all off.") {
+            Presets(dev, onChange)
+            Switches(looks, dev, onChange)
         }
+    }
+}
+
+@Composable
+private fun Switches(switches: List<DevSwitch>, dev: DevState, onChange: ((DevState) -> DevState) -> Unit) = switches.filter(dev::lists).forEach { s ->
+    key(s.name) {
+        when {
+            s == DevSwitches.BarHeight -> BarHeightRow(s, dev) { v -> onChange { it.withValue(s, v) } }
+            s.range != null -> NumberRow(s, dev, s.range, s.usual, sample = sampleOf(s, dev)) { v -> onChange { it.withValue(s, v) } }
+            s.options.isEmpty() -> SwitchRow(s.label, dev.isOn(s), "dev-${s.name}", s.desc) { on -> onChange { it.with(s, on) } }
+            else -> LookRow(s, dev.pick(s)) { o -> onChange { it.with(s, o) } }
+        }
+    }
+}
+
+/** What a slider's number looks like, for a blue list. */
+private fun sampleOf(s: DevSwitch, dev: DevState): (@Composable () -> Unit)? = when (s) {
+    DevSwitches.HeaderDarkDay, DevSwitches.HeaderTint -> { { HeaderSample(dev, dark = false) } }
+    DevSwitches.HeaderDarkNight -> { { HeaderSample(dev, dark = true) } }
+    DevSwitches.ItemDay, DevSwitches.ItemDayTint -> { { ItemSample(dev, dark = false) } }
+    DevSwitches.ItemNight, DevSwitches.ItemNightTint -> { { ItemSample(dev, dark = true) } }
+    else -> null
+}
+
+/** Good combinations, one tap each (the one that's set now is lit), and all of the group off. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun Presets(dev: DevState, onChange: ((DevState) -> DevState) -> Unit) {
+    val c = LocalColors.current
+    val set = dev.of(DevSwitches.looks)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Txt("Presets", Type.row, c.foreground)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            LookPreset.all.forEach { p -> ChoiceChip(p.name, p.on == set, "dev-preset-${p.key}") { onChange { it.with(DevSwitches.looks, p.on) } } }
+        }
+        val now = LookPreset.all.firstOrNull { it.on == set }
+        Txt(now?.desc ?: if (set.isEmpty()) "Everything in this group is off." else "A mix of your own.", Type.meta, c.mutedForeground, Modifier.testTag("dev-preset-now"), maxLines = 4)
+        TextButton(onClick = { onChange { it.with(DevSwitches.looks, emptySet()) } }, enabled = set.isNotEmpty(), modifier = Modifier.testTag("dev-looks-reset")) { Txt("Reset looks", Type.row, LocalContentColor.current) }
     }
 }
 
@@ -137,6 +180,26 @@ private fun HeaderSample(dev: DevState, dark: Boolean) {
         Ico(LucidePaths.List, c.info, 20.dp)
         Spacer(Modifier.width(8.dp))
         Txt("Groceries", Type.rowSemibold, c.foreground)
+    }
+}
+
+/** Two items of groups D as they're set now, on their grey page. */
+@Composable
+private fun ItemSample(dev: DevState, dark: Boolean) {
+    val c = remember(dark) { EnsydoColors(dark).greyPage }
+    val of = { s: DevSwitch -> dev.value(s) ?: s.usual }
+    val item = (if (dark) ItemTone(of(DevSwitches.ItemNight), of(DevSwitches.ItemNightTint)) else ItemTone(of(DevSwitches.ItemDay), of(DevSwitches.ItemDayTint))).on(c, c.info)
+    Column(
+        Modifier
+            .padding(top = 4.dp, bottom = 6.dp)
+            .fillMaxWidth()
+            .background(c.background, RoundedCornerShape(EnsydoTokens.radius.card))
+            .padding(8.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        listOf("Oat milk", "Coffee beans").forEach {
+            Txt(it, Type.row, c.foreground, Modifier.fillMaxWidth().background(item, RoundedCornerShape(EnsydoTokens.radius.card)).padding(horizontal = 12.dp, vertical = 8.dp))
+        }
     }
 }
 

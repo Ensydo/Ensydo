@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -33,7 +34,7 @@ fun PageStack(stack: List<Route>, ui: Chrome, onBack: () -> Unit, page: @Composa
         // With the one-shots as they are, so none plays again when it comes to the top.
         val pageUi = if (top) ui else remember { Chrome().apply { describe = ui.describe; flash = ui.flash } }
         Box(if (top) Modifier.fillMaxSize().peekPage(peek) else Modifier.fillMaxSize().clearAndSetSemantics {}) {
-            page(r, pageUi, !top)
+            CompositionLocalProvider(LocalPageGround provides ui.ground.takeIf { top }) { page(r, pageUi, !top) }
             // On its way out it takes no more taps.
             if (top && leaving) Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } })
             if (!top) {
