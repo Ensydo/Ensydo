@@ -8,7 +8,7 @@ use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::future::poll_fn;
 
-use ensydo_types::protocol::{MAX_PAYLOAD_BYTES, ServerRecord, SpaceKind};
+use ensydo_types::protocol::{MAX_PAYLOAD_BYTES, ServerRecord, SpaceInfo, SpaceKind, SpaceRole};
 use indexmap::{IndexMap, IndexSet};
 use serde_json::Value;
 use zeroize::Zeroizing;
@@ -16,11 +16,14 @@ use zeroize::Zeroizing;
 use super::ahead::Ahead;
 use super::keyring::MayWrite;
 use super::{
-    EngineError, MERGE_IN_STEPS, MoveBase, OPEN_BATCH, QueuedPurge, RESCUED_TYPES, Rescued, Result,
-    SyncEngine, meta, parse_key_id, space_key_id,
+    EngineError, MERGE_IN_STEPS, MoveBase, OPEN_BATCH, QueuedPurge, RESCUED_TYPES, RecordRef,
+    Rescued, Result, SyncEngine, meta, parse_key_id, space_key_id,
 };
 use crate::js::stringify_fields;
-use crate::merge::{Obj, keep_moved_on, max_t, merge_base, merge_payloads, payloads_equal};
+use crate::merge::{
+    Obj, keep_moved_on, max_t, merge_base, merge_payloads, payloads_equal, set_fields,
+};
+use crate::repo::items::MAX_FORMER_IDS;
 use crate::repo::lists::list_payload;
 use crate::schema::is_personal_only;
 use crate::sync::open::{OpenJob, OpenResult};
@@ -39,6 +42,12 @@ fn kind(p: &Obj) -> &str {
 
 fn field<'p>(p: &'p Obj, name: &str) -> Option<&'p Value> {
     p.get("fields")?.as_object()?.get(name)
+}
+
+/// The IDs a task had before (`formerIds`).
+fn former(p: &Obj) -> Vec<Value> {
+    let ids = field(p, "formerIds").and_then(Value::as_array);
+    ids.cloned().unwrap_or_default()
 }
 
 /// A non-empty string, as JS's truthiness takes it.
@@ -309,16 +318,70 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         Ok(purged)
     }
 
+    /// Notes `lost` on a task again: the IDs of copies joined into it (`moved/join.rs`) that a merge
+    /// left out, as another device joined a third copy into it at the same time and the last list
+    /// of IDs wins. Without them, what's still changed under those IDs would find nothing.
+    async fn keep_former(&self, space_id: &str, id: &str, lost: &[Value]) -> Result<()> {
+        let viewer = |s: &SpaceInfo| s.id == space_id && s.role == SpaceRole::Viewer;
+        if self.spaces().await?.iter().any(viewer) {
+            return Ok(());
+        }
+        let Some(r) = self.storage.get(id).await? else {
+            return Ok(());
+        };
+        let clock = self.edit_clock();
+        let r = RecordRef {
+            space_id: space_id.to_owned(),
+            id: id.to_owned(),
+            key_id: r.key_id,
+        };
+        let noted = self.write_many(
+            std::slice::from_ref(&r),
+            |cur, _| {
+                let Some(cur) = cur.filter(|c| kind(c) == "item") else {
+                    return Err(EngineError::Other(format!("No item {id}")));
+                };
+                let there = former(cur);
+                let mut all = lost.to_vec();
+                all.retain(|id| !there.contains(id));
+                if all.is_empty() || all.len() + there.len() > MAX_FORMER_IDS {
+                    return Ok(cur.clone());
+                }
+                all.extend(there);
+                let set = [("formerIds".to_owned(), Some(Value::Array(all)))];
+                Ok(set_fields(cur, &set, &mut |p: &str| clock(p))?)
+            },
+            false,
+        );
+        match noted.await {
+            // No reason to stop the sync: too large, or gone meanwhile.
+            Err(e @ (EngineError::RecordTooLarge { .. } | EngineError::Other(_))) => {
+                self.shell.warn(&format!("Former IDs of {id}: {e}"));
+                Ok(())
+            }
+            done => done,
+        }
+    }
+
     /// `checkMoves`: whether records a sync brought need a look for what a move left behind
     /// (`movesToCheck`): a moved task new here, or a comment or subtask new here whose task
     /// isn't.
     pub(crate) async fn check_moves(&self, received: &[Received]) -> Result<()> {
         let mut refs: IndexSet<String> = IndexSet::new();
         for Received {
-            before, after: p, ..
+            space_id,
+            id,
+            before,
+            after: p,
+            ..
         } in received
         {
-            if before.is_some() {
+            if let Some(before) = before {
+                let mut lost = former(before);
+                lost.retain(|id| !former(p).contains(id));
+                if !lost.is_empty() && kind(p) == "item" {
+                    self.keep_former(space_id, id, &lost).await?;
+                }
                 continue;
             }
             if kind(p) == "item"
