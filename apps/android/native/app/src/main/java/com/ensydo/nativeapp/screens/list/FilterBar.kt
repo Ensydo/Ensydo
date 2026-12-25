@@ -52,6 +52,7 @@ import com.ensydo.nativeapp.ui.EnsydoSheet
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.LocalFilterGround
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PressBox
 import com.ensydo.nativeapp.ui.Txt
@@ -112,7 +113,7 @@ internal fun FilterBar(
             // (It does something, so it isn't a filter's chip, which TalkBack says is on or off.)
             AssistChip(
                 onClick = taps.onReset,
-                label = { Txt(stringResource(R.string.filter_reset), Type.body, LocalColors.current.mutedForeground) },
+                label = { Txt(stringResource(R.string.filter_reset), Type.body, chipInk(false)) },
                 leadingIcon = { ChipIcon(LucidePaths.RotateCcw, false) },
                 shape = CircleShape,
                 colors = AssistChipDefaults.assistChipColors(containerColor = Color.Transparent),
@@ -249,15 +250,14 @@ internal fun Chip(
     menu: Boolean = false,
     icon: @Composable () -> Unit,
 ) {
-    val c = LocalColors.current
-    val ink = if (on) c.foreground else c.mutedForeground
+    val ink = chipInk(on)
     FilterChip(
         selected = on,
         onClick = onClick,
         label = {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Txt(label, Type.body, ink)
-                if (count != null) Txt(count.toString(), Type.bar, c.mutedForeground)
+                if (count != null) Txt(count.toString(), Type.bar, chipInk(false))
             }
         },
         leadingIcon = icon,
@@ -272,8 +272,15 @@ internal fun Chip(
 
 @Composable
 internal fun ChipIcon(icon: List<String>, on: Boolean) {
+    Ico(icon, chipInk(on), 14.dp)
+}
+
+/** A chip's ink: the page's, or that of the header it's on. */
+@Composable
+private fun chipInk(on: Boolean): Color {
     val c = LocalColors.current
-    Ico(icon, if (on) c.foreground else c.mutedForeground, 14.dp)
+    val t = LocalFilterGround.current
+    return if (on) t?.ink ?: c.foreground else t?.quiet ?: c.mutedForeground
 }
 
 /** A tag's colour dot. */

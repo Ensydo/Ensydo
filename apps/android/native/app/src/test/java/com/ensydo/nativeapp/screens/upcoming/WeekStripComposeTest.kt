@@ -267,8 +267,8 @@ class WeekStripComposeTest : NotesComposeTest() {
     /** The darker header's title is larger and its buttons wider. */
     // @feature:views.upcoming
     @Test
-    @Config(qualifiers = "de-w360dp-h740dp-xhdpi")
-    fun under_the_darker_header_view_options_make_room_sooner() {
+    @Config(qualifiers = "de-w360dp-h740dp-xhdpi", fontScale = 2f)
+    fun under_the_darker_header_they_move_too() {
         page(looks = setOf("list-header=D"))
         rule.onNodeWithTag("view-options").assertDoesNotExist()
         assertTrue(ui.viewInMore)

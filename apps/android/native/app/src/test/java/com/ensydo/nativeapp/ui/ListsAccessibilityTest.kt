@@ -131,8 +131,13 @@ class ListsAccessibilityTest : NotesComposeTest() {
 
     /** Drawn over the rows, it's still read first, as a heading and not as something to tap. */
     @Test
-    fun `the header that stays`() {
-        list(emptySet(), looks = setOf("list-header=F"))
+    fun `the header that stays`() = overTheRows("F")
+
+    @Test
+    fun `the header that turns into the island`() = overTheRows("D")
+
+    private fun overTheRows(look: String) {
+        list(emptySet(), looks = setOf("list-header=$look"))
         assertNamedAndRoomy()
         assertEquals(listOf("Work", "Pinned", "This week"), headings().sortedBy { if (it == "Work") 0 else 1 }.take(3))
         assertEquals("only one title", 1, headings().count { it == "Work" })

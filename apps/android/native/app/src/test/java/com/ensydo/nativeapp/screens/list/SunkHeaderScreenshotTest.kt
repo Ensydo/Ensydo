@@ -18,6 +18,8 @@ import androidx.core.view.WindowInsetsCompat
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.area.AreaListContent
+import com.ensydo.nativeapp.screens.area.sampleAreaList
 import com.ensydo.nativeapp.screens.today.TodayContent
 import com.ensydo.nativeapp.screens.today.sampleTodayWithRoutines
 import com.ensydo.nativeapp.screens.upcoming.StripFixture
@@ -37,6 +39,7 @@ import com.ensydo.nativeapp.ui.LocalPageSearch
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Motion
 import com.ensydo.nativeapp.ui.PageHead
+import com.ensydo.nativeapp.ui.SUNK_PILL
 import com.ensydo.nativeapp.ui.lucide.List
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Test
@@ -44,23 +47,25 @@ import org.robolectric.annotation.Config
 
 /**
  * The owner's list header (o3HRW6TE; ui/SunkHeader.kt) at rest and scrolled, in its three ways to
- * scroll, under a status bar of 32 dp. Animations off, so each is drawn at its end.
+ * scroll, under a status bar of 32 dp. Animations off, so each is drawn at its end; the one that
+ * turns into the island ([SUNK_PILL]) goes by the scroll alone, and is pictured on its way.
  */
 class SunkHeaderScreenshotTest : NotesComposeTest() {
     private lateinit var view: View
     private lateinit var state: LazyListState
 
     /** [content] under the header [look], pictured at rest and at each of [scrolls] (dp) as `sunk-<name>[-<scroll's name>]`. */
-    private fun shots(name: String, look: String, vararg scrolls: Pair<String, Int>, groups: String? = null, content: @Composable (LazyListState) -> Unit) {
+    private fun shots(name: String, look: String, vararg scrolls: Pair<String, Int>, groups: String? = null, dev: Set<String> = emptySet(), content: @Composable (LazyListState) -> Unit) {
+        val motion = Motion(reduced = look != SUNK_PILL)
         rule.setContent {
             view = LocalView.current
             state = rememberLazyListState()
             CompositionLocalProvider(
-                LocalDev provides DevState(on = setOfNotNull("list-header=$look", groups?.let { "list-groups=$it" })),
-                LocalMotion provides Motion(reduced = true),
+                LocalDev provides DevState(on = setOfNotNull("list-header=$look", groups?.let { "list-groups=$it" }) + dev),
+                LocalMotion provides motion,
                 LocalPageSearch provides {},
             ) {
-                EnsydoTheme { CompositionLocalProvider(LocalMotion provides Motion(reduced = true)) { Box(Modifier.fillMaxSize().background(LocalColors.current.background)) { content(state) } } }
+                EnsydoTheme { CompositionLocalProvider(LocalMotion provides motion) { Box(Modifier.fillMaxSize().background(LocalColors.current.background)) { content(state) } } }
             }
         }
         rule.runOnIdle {
@@ -78,6 +83,20 @@ class SunkHeaderScreenshotTest : NotesComposeTest() {
         }
     }
 
+    /** Set darker, with some of the list's colour. */
+    @Test
+    @Config(qualifiers = PHONE)
+    fun tinted() = shots("tinted", "D", "half" to 45, dev = setOf("list-header-dark-light=12", "list-header-tint=25")) { Work(it) }
+
+    /** An area's icon is on its square, as in the list tree. */
+    @Test
+    @Config(qualifiers = PHONE)
+    fun area() = shots("area", "D", "half" to 45, SCROLLED) { AreaListContent(sampleAreaList, remember { Chrome() }, it) }
+
+    @Test
+    @Config(qualifiers = "w360dp-h560dp-xxhdpi", fontScale = 2f)
+    fun largeText() = shots("large", "D", "half" to 60, SCROLLED) { Work(it, LONG) }
+
     @Composable
     private fun Work(state: LazyListState, title: String = "Work") = ListContent(
         ScreenState.Ready(sampleDoneList.copy(name = title)), setOf("s2"), remember { Chrome() }, PageHead(title, LucidePaths.List, LocalColors.current.violet500), "route-list", state,
@@ -88,11 +107,11 @@ class SunkHeaderScreenshotTest : NotesComposeTest() {
     // @feature:views.options
     @Test
     @Config(qualifiers = PHONE)
-    fun islandLight() = shots("d-light", "D", SCROLLED) { Work(it) }
+    fun islandLight() = shots("d-light", "D", "a" to 15, "b" to 30, "c" to 45, "d" to 60, "e" to 75, SCROLLED) { Work(it) }
 
     @Test
     @Config(qualifiers = NIGHT)
-    fun islandDark() = shots("d-dark", "D", SCROLLED) { Work(it) }
+    fun islandDark() = shots("d-dark", "D", "b" to 30, "d" to 60, SCROLLED) { Work(it) }
 
     @Test
     @Config(qualifiers = PHONE)
@@ -122,7 +141,7 @@ class SunkHeaderScreenshotTest : NotesComposeTest() {
     /** A long name: two lines in the header, one in the pill. */
     @Test
     @Config(qualifiers = PHONE)
-    fun longName() = shots("long", "D", SCROLLED) { Work(it, LONG) }
+    fun longName() = shots("long", "D", "half" to 50, SCROLLED) { Work(it, LONG) }
 
     @Test
     @Config(qualifiers = "w360dp-h560dp-xxhdpi", fontScale = 1.5f)

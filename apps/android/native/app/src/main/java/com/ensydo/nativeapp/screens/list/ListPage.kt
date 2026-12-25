@@ -27,7 +27,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -102,9 +101,6 @@ import com.ensydo.nativeapp.ui.HeaderMenu
 import com.ensydo.nativeapp.ui.IslandSection
 import com.ensydo.nativeapp.ui.EnsydoSheet
 import com.ensydo.nativeapp.ui.EnsydoTheme
-import com.ensydo.nativeapp.ui.Bar
-import com.ensydo.nativeapp.ui.BarShape
-import com.ensydo.nativeapp.ui.LocalBarShape
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
@@ -569,6 +565,7 @@ fun ListContent(
         if (model == null && ui.headerMenu == HeaderMenu.View) ui.headerMenu = null
     }
 
+    val look = headerLook()
     // A board's row of columns, kept here for its jump menu (BoardJumpMenu).
     val boardState = rememberLazyListState()
     Box(Modifier.fillMaxSize()) {
@@ -579,7 +576,8 @@ fun ListContent(
                 listState,
                 Modifier.testTag(tag).onGloballyPositioned { listTop = it.positionInRoot().y },
                 onView = if (model != null) ({ ui.headerMenu = HeaderMenu.View }) else null,
-                flat = headerLook(),
+                flat = look,
+                filters = model?.takeIf { look != null && it.chips.any }?.let { m -> { FilterBar(m.chips, ChipTaps(filter, onCycleDone, onReset, onFilter, onTags)) } },
                 section = currentPart?.let { p -> p.head?.let { headIsland(p.key, it, if (it is PartHead.Section) sectionTone(model?.color) else null) } },
                 onSection = { sectionsOpen = true },
                 sectionMenu = model?.takeIf { !it.board }?.let { m ->
@@ -595,7 +593,8 @@ fun ListContent(
                         androidx.compose.foundation.layout.Column { if (model.inbox) com.ensydo.nativeapp.screens.onboarding.GetStartedSlot(ui.start); if (model.tour) com.ensydo.nativeapp.screens.onboarding.TourBanner { ui.endTour(model.id) }; PageFilterAbove(pageFilter) { ListNotes(model.id, model.description, ui.describe, onDescribe, notesCore, model.linked, onOpenTask) } }
                     }
                     item(key = "filters", contentType = "filters") {
-                        FilterBar(model.chips, ChipTaps(filter, onCycleDone, onReset, onFilter, onTags))
+                        // (A header of its own has them: an empty item then, for the same reason.)
+                        if (look == null) FilterBar(model.chips, ChipTaps(filter, onCycleDone, onReset, onFilter, onTags))
                     }
                     if (model.board) {
                         // A board fills the page under its header: its columns scroll on their own.
