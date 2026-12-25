@@ -380,7 +380,12 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 val again = cycle && !trial && stack.last() == Route.Today
                 openPlace(if (again) Place.Upcoming else Place.Today, cycled = again)
             }
-            Route.Upcoming -> openPlace(Place.Upcoming)
+            Route.Upcoming -> {
+                // (Under a card of the bar's, the tap only brings the page back.)
+                val again = ui.upcomingAgain.takeIf { cycle && stack.last() == Route.Upcoming && ui.barCard == null }
+                openPlace(Place.Upcoming)
+                again?.invoke()
+            }
             Route.Routines -> openPlace(Place.Routines)
             is Route.List -> openList(r.id)
             else -> {
@@ -659,7 +664,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     fixed = trial,
                     plus = FirstSyncView.of(route, state) == null && !ui.barOverPlus && !inSettings(shown),
                     recent = bar.recent,
-                    onStrip = { choice -> if (!(choice.value == "today" && shown == Route.Today)) openSlot(choice) },
+                    onStrip = { choice -> if (!(choice.value == "today" && shown == Route.Today)) openSlot(choice, cycle = choice.value != "upcoming") },
                     picker = {
                         PlacePicker(bar, ui, now = bar.places.getOrNull(ui.slotPicking)) { value ->
                             ui.barCard = null
