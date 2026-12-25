@@ -15,6 +15,9 @@
     <string name="menu_help">Help &amp; tips</string>
     <string name="app_menu_site">Website</string>
     <string name="action_logout">Log out</string>
+    <string name="logout_ask_title">Log out?</string>
+    <string name="logout_ask_text">Your tasks are removed from this phone and stay in your account. Unsynced changes are synced first; if that fails, you\'re asked again.</string>
+    <string name="logout_ask_only_here">Unsent comments, unfinished new tasks and attachments not uploaded yet will be lost.</string>
     <string name="logout_title">Log out anyway?</string>
     <plurals name="logout_unsynced">
         <item quantity="one">%d change hasn\'t been synced yet and will be lost.</item>

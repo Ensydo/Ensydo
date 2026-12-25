@@ -12,6 +12,8 @@ import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.Phase
 import com.ensydo.nativeapp.reminders.ReminderActions
 import com.ensydo.nativeapp.screens.RealCore
+import com.ensydo.nativeapp.ui.account.DeviceName
+import com.ensydo.nativeapp.ui.account.DeviceRow
 import com.ensydo.shared.Vault
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
@@ -122,6 +124,35 @@ class AccountInboxTest {
         until("the Inbox of the server") { vm.states.value.browse?.inbox != null }
         assertEquals(made, vm.states.value.browse?.inbox?.id)
         assertEquals(1, inboxesOnTheServer(vm))
+    }
+
+    // @feature:account.logout
+    /** Log out asks first (HbQUoHdu); once more when a change can't reach the server, and only then it's lost. */
+    @Test
+    fun logOutAsksFirstAndAgainBeforeAnUnsyncedChangeIsLost() {
+        assumeTrue(RealCore.available)
+        val vm = signedUp()
+        until("its Inbox") { vm.states.value.browse?.inbox != null && vm.states.value.syncStatus == "idle" }
+        vm.askLogout()
+        assertTrue(vm.states.value.logoutAsk)
+        assertFalse(vm.states.value.loggingOut)
+        vm.stayLoggedIn()
+        assertFalse(vm.states.value.logoutAsk)
+        assertEquals(Phase.Ready, vm.states.value.phase)
+
+        // This phone's row in Settings asks the same.
+        vm.logOutDevice(DeviceRow("s1", DeviceName.App, mobile = true, current = true, active = null, created = null))
+        assertTrue(vm.states.value.logoutAsk)
+
+        server.down = true
+        assertTrue(vm.addTask("Buy milk", inbox = true))
+        vm.logout()
+        assertFalse(vm.states.value.logoutAsk)
+        until("asked about the unsynced change") { vm.states.value.logoutUnsynced != null }
+        assertEquals(Phase.Ready, vm.states.value.phase)
+        vm.logout(force = true)
+        until("logged out") { vm.states.value.phase == Phase.SignedOut }
+        assertNull(vm.states.value.logoutUnsynced)
     }
 
     /** The lists on the server once this device has synced twice more (a second Inbox would be a second list). */

@@ -708,6 +708,11 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                                 ui.headerMenu = null
                                 show(Route.Updates)
                             },
+                            onOpenSettings = {
+                                ui.barCard = null
+                                ui.headerMenu = null
+                                vm.nav.go(Route.Settings)
+                            },
                             areas = areaMenus,
                             onOpenList = { id -> openList(id) },
                             view = shown as? Route.View,
@@ -1350,7 +1355,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                         onSite = { openInBrowser(context, SITE) },
                         onLogout = {
                             ui.sheet = null
-                            vm.logout()
+                            vm.askLogout()
                         },
                         onStartSync = {
                             ui.sheet = null
@@ -1394,6 +1399,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             DeviceLinkAskDialog(it, onApprove = vm::approveLink, onDone = vm::linkAskDone)
         }
         // @feature:account.logout
+        if (state.logoutAsk) LogoutAskDialog(onLogout = { vm.logout() }, onCancel = vm::stayLoggedIn)
         state.logoutUnsynced?.let { n -> LogoutDialog(n, onLogout = { vm.logout(force = true) }, onCancel = vm::keepLoggedIn) }
 
         EnsydoSheet(
