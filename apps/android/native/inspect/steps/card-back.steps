@@ -85,9 +85,11 @@ record start {}-full
 swipe 0%,55% 50%,55% 1000
 wait 3000
 record stop
-# A new task's, into the +.
+# A new task's, into the +; the first Back only takes the keyboard away.
 tap new-task
 wait 2500
+back
+wait 1500
 record start {}-plus
 swipe 0%,35% 50%,35% 1000
 wait 3000
