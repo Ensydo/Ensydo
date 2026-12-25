@@ -8,6 +8,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -43,6 +44,7 @@ import com.ensydo.nativeapp.ui.LocalPageSearch
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.robolectric.annotation.Config
 
@@ -122,6 +124,30 @@ class HeaderPagesScreenshotTest : NotesComposeTest() {
         rule.onNodeWithTag("calendar-today").performClick()
         rule.waitForIdle()
         rule.onNodeWithTag("upcoming-parts").assertIsDisplayed()
+    }
+
+    /** The header and the hours go by layout and drawing alone. */
+    // @feature:calendar.views
+    @Test
+    @Config(qualifiers = PHONE)
+    fun scrolling_the_hours_recomposes_nothing() {
+        shots("3day-d-light", "D") { Calendar(CalendarRange.ThreeDays) }
+        fun changes() = Recomposer.runningRecomposers.value.sumOf { it.changeCount }
+        rule.onRoot().performTouchInput {
+            down(center)
+            moveBy(Offset(0f, -viewConfiguration.touchSlop - 1f))
+        }
+        rule.waitForIdle()
+        val steps = (1..40).filter {
+            val before = changes()
+            rule.onRoot().performTouchInput { moveBy(Offset(0f, -5 * density), 16) }
+            rule.waitForIdle()
+            changes() != before
+        }
+        rule.onRoot().performTouchInput { up() }
+        println("RECOMPOSED $steps")
+        // (The island's own parts once.)
+        assertTrue("steps $steps of 40 recomposed", steps.size <= 4)
     }
 
     @Test
