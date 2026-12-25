@@ -8,6 +8,8 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
 import com.ensydo.nativeapp.screens.settings.LocalSynced
 import com.ensydo.nativeapp.screens.settings.PlanHours
+import com.ensydo.nativeapp.ui.DevSwitches
+import com.ensydo.nativeapp.ui.devOn
 import com.ensydo.nativeapp.ui.LARGE_FONT
 import com.ensydo.nativeapp.ui.largestLetters
 import com.ensydo.nativeapp.ui.LocalMotion
@@ -175,10 +177,12 @@ internal fun WhenContent(
             }
         }
     }
-    if (look == null) BackHandler(enabled = page != WhenPage.Main) { page = parentOf(page) }
+    // (A style of the back gesture inside a sheet needs its pages one over the other: PlCJoX50.)
+    val paged = look != null || devOn(DevSwitches.BackSheetPages)
+    if (!paged) BackHandler(enabled = page != WhenPage.Main) { page = parentOf(page) }
     Column(modifier.testTag("due-editor")) {
         // The room the bar needs is its own: a long page scrolls above it.
-        if (look != null) SheetPages(stackOf(page), onBack = { page = parentOf(page) }, Modifier.weight(1f, fill = false)) { pages(it) }
+        if (paged) SheetPages(stackOf(page), onBack = { page = parentOf(page) }, Modifier.weight(1f, fill = false)) { pages(it) }
         else AnimatedContent(
             targetState = page,
             modifier = Modifier.weight(1f, fill = false),

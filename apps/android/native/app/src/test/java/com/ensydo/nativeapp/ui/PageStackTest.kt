@@ -54,12 +54,12 @@ class PageStackTest : NotesComposeTest() {
     private val opened = mutableListOf<String>()
     private val nonces = mutableSetOf<Triple<Route, Long, Pair<String, Long>?>>()
 
-    private fun show(motion: Motion = Motion(), follows: Boolean = true) {
+    private fun show(motion: Motion = Motion(), follows: Boolean = true, dev: DevState = DevState().with(DevSwitches.PredictiveBack, follows)) {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             root = LocalView.current
             EnsydoTheme {
-                CompositionLocalProvider(LocalMotion provides motion, LocalDev provides DevState().with(DevSwitches.PredictiveBack, follows), LocalSynced provides SettingsModel(swipes = mapOf("task" to RowSwipe("complete", "select")))) {
+                CompositionLocalProvider(LocalMotion provides motion, LocalDev provides dev, LocalSynced provides SettingsModel(swipes = mapOf("task" to RowSwipe("complete", "select")))) {
                     val stack by nav.stack.collectAsState()
                     PageStack(stack, ui, onBack = { nav.back() }) { route, pageUi, under ->
                         val list = rememberLazyListState()
@@ -107,8 +107,8 @@ class PageStackTest : NotesComposeTest() {
     private fun drawn(route: Route) = rule.onNodeWithTag("page-${route.tag}").fetchSemanticsNode().boundsInRoot
 
     /** Today, scrolled, with a list over it (as an area's page opens one). */
-    private fun twoPages(motion: Motion = Motion(), follows: Boolean = true) {
-        show(motion, follows)
+    private fun twoPages(motion: Motion = Motion(), follows: Boolean = true, dev: DevState = DevState().with(DevSwitches.PredictiveBack, follows)) {
+        show(motion, follows, dev)
         rule.runOnUiThread { runBlocking { lists.getValue(Route.Today).scrollToItem(20) } }
         step()
         rule.runOnUiThread { nav.go(garden) }
@@ -336,5 +336,65 @@ class PageStackTest : NotesComposeTest() {
         assertTrue("goes on from where it is", cards.e in 0.5f..PEEK_SCALE)
         repeat(5) { step(200) }
         assertNull(cards.shown)
+    }
+
+    private fun trying(style: String) = DevState().with(DevSwitches.BackPages, style)
+
+    /** Where a page's middle is drawn (its semantics are cut to the screen). */
+    private fun left(route: Route) = rule.onNodeWithTag("page-${route.tag}").fetchSemanticsNode().positionInRoot.x
+
+    // @feature:views.phone-bar
+    @Test
+    fun aStyleBeingTriedMovesThePageWithoutPredictiveBack() {
+        twoPages(dev = trying("A"))
+        gesture(0.3f)
+        assertEquals("half of the maximum, which is half the width", 103f, left(garden), 1f)
+        gesture(0.3f, BackEventCompat.EDGE_LEFT)
+        cancel()
+        repeat(4) { step(200) }
+        assertEquals(0f, left(garden), 0.01f)
+        assertEquals(mapOf(garden to false), below.toMap())
+        // From the right edge: the other way.
+        gesture(0.6f, BackEventCompat.EDGE_RIGHT)
+        assertEquals(-206f, left(garden), 1f)
+        back()
+        repeat(3) { step(200) }
+        assertEquals(listOf<Route>(Route.Today), nav.stack.value)
+        assertEquals(412f, drawn(Route.Today).width, 0.01f)
+    }
+
+    @Test
+    fun caughtOnItsWayBackAPageGoesOnFromThere() {
+        twoPages(dev = trying("B"))
+        gesture(0.3f)
+        cancel()
+        step(48)
+        val at = left(garden)
+        assertTrue("on its way: $at", at in 5f..205f)
+        gesture(0.05f)
+        assertTrue("from $at, not from the edge: ${left(garden)}", left(garden) >= at * 0.7f)
+        cancel()
+        repeat(4) { step(200) }
+        assertEquals(0f, left(garden), 0.01f)
+    }
+
+    @Test
+    fun atTheMaximumOfAStyleThePageBelowIsReadyWhenLetGo() {
+        twoPages(dev = trying("A"))
+        gesture(1f)
+        back()
+        repeat(3) { step(200) }
+        assertEquals(20, lists.getValue(Route.Today).firstVisibleItemIndex)
+        assertTrue(ui.rowBounds.keys.all { it.startsWith(Route.Today.tag) })
+    }
+
+    @Test
+    fun aStyleStaysStillWithReducedMotion() {
+        twoPages(Motion(reduced = true), dev = trying("B"))
+        gesture(1f)
+        assertEquals(0f, left(garden), 0f)
+        back()
+        step()
+        assertEquals(listOf<Route>(Route.Today), nav.stack.value)
     }
 }

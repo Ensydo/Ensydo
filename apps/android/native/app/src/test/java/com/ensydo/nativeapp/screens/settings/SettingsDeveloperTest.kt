@@ -255,4 +255,24 @@ class SettingsDeveloperTest : NotesComposeTest() {
     fun everySwitchHasItsOwnName() {
         assertEquals(DevSwitches.all.size, DevSwitches.all.map { it.name }.toSet().size)
     }
+
+    /** The back gesture's styles have a group of their own, each with its sliders at what the style does (PlCJoX50). */
+    @Test
+    fun theBackGesturesStylesAreAGroupOfTheirOwn() {
+        val store = DevStore { prefs }
+        rule.setContent {
+            EnsydoTheme {
+                val dev = store.state.collectAsState().value ?: DevState()
+                LazyColumn { developer(dev, store::update, listOf(look, DevSwitches.BackPages, DevSwitches.BackPageSide, DevSwitches.BackPageFar)) }
+            }
+        }
+        rule.onNodeWithTag("dev-group-back-gesture").assertExists()
+        rule.onNodeWithTag("dev-back-pages-far").assertDoesNotExist()
+        rule.onNodeWithTag("dev-back-pages-A").performClick()
+        rule.onNodeWithTag("dev-back-pages-far-value").assertTextEquals("50 % (usual)")
+        rule.onNodeWithTag("dev-back-pages-side-Same").performClick()
+        rule.onNodeWithTag("dev-back-pages-D").performClick()
+        rule.onNodeWithTag("dev-back-pages-far-value").assertTextEquals("15 % (usual)")
+        rule.onNodeWithTag("dev-back-pages-side-Same").assertDoesNotExist()
+    }
 }

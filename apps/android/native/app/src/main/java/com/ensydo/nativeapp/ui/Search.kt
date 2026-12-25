@@ -380,7 +380,7 @@ fun FloatSearchContent(
     var field by remember { mutableStateOf(TextFieldValue(initial, TextRange(initial.length))) }
     val lift = remember { Animatable(if (animate) 0f else 1f) }
     var closing by remember { mutableStateOf(false) }
-    val peek = rememberBackPeek()
+    val peek = rememberBackPeek(cardBackStyle())
 
     fun close(then: () -> Unit = {}) {
         if (closing) return
@@ -409,13 +409,14 @@ fun FloatSearchContent(
         lift.animateTo(1f, motion.tween(EnsydoTokens.duration.enter, easing = Ease.Sheet))
     }
     // While it closes too: a second Back must not reach the page under it.
-    PeekBack(peek) { close() }
+    // (And no longer takes it along: it goes from where it is.)
+    FollowBack(enabled = true, follow = { if (!closing) peek.follow(it) }, cancel = { if (!closing) peek.settle() }, follows = devOn(DevSwitches.PredictiveBack) || peek.style != null) { close() }
 
     Box(Modifier.fillMaxSize()) {
         Box(
             Modifier
                 .fillMaxSize()
-                .graphicsLayer { alpha = lift.value }
+                .graphicsLayer { alpha = lift.value * peek.veil }
                 .background(c.barScrim)
                 .tap(role = null) { close() },
         )

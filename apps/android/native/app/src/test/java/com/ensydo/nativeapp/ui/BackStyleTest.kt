@@ -1,0 +1,90 @@
+package com.ensydo.nativeapp.ui
+
+import kotlin.math.abs
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** The styles of the back gesture to try (PlCJoX50), walked step by step. */
+class BackStyleTest {
+    private val steps = (0..100).map { it / 100f }
+    private fun pages(sameSide: Boolean = false) = DevSwitches.BackPages.options.map { o ->
+        DevState().with(DevSwitches.BackPages, o).with(DevSwitches.BackPageSide, if (sameSide) "Same" else null).backPages()!!
+    }
+    private val sheets = DevSwitches.BackSheets.options.map { DevState().with(DevSwitches.BackSheets, it).backSheets()!! }
+    private val cards = DevSwitches.BackCard.options.map { DevState().with(DevSwitches.BackCard, it).backCard()!! }
+
+    private fun far(a: BackPose, b: BackPose) = maxOf(abs(a.x - b.x), abs(a.y - b.y), abs(a.scale - b.scale), abs(a.alpha - b.alpha))
+
+    /** Nothing at rest is moved, and a hundredth of the way moves nothing by more than a few hundredths. */
+    private fun smooth(what: String, pose: (v: Float, gone: Float) -> BackPose, starts: BackPose? = BackPose.Rest) {
+        if (starts != null) assertEquals(what, starts, pose(0f, 0f))
+        steps.zipWithNext { a, b -> assertTrue("$what held at $a", far(pose(a, 0f), pose(b, 0f)) < 0.06f) }
+        // Let go anywhere: on from there.
+        for (v in steps) steps.zipWithNext { a, b -> assertTrue("$what let go at $v, $a", far(pose(v, a), pose(v, b)) < 0.06f) }
+    }
+
+    @Test
+    fun nothingJumpsInAnyStyle() {
+        for (s in pages() + pages(sameSide = true)) {
+            smooth("page ${s.pick}", { v, g -> BackPages.top(s, v, g) })
+            smooth("below ${s.pick}", { v, g -> BackPages.under(s, v, g) }, starts = null)
+        }
+        for (s in sheets + cards) smooth("layer ${s.pick}", { v, g -> BackLayers.pose(s, v, g) })
+    }
+
+    @Test
+    fun letGoThePageIsGoneAndTheOneBelowAtRest() {
+        for (s in pages() + pages(sameSide = true)) for (v in steps.drop(1)) {
+            assertTrue("${s.pick} at $v", BackPages.top(s, v, 1f).away())
+            assertEquals("${s.pick} at $v", BackPose.Rest, BackPages.under(s, v, 1f))
+            assertEquals("${s.pick} at $v", 0f, BackPages.dim(s, v, 1f), 0f)
+        }
+        for (s in sheets + cards) for (v in steps.drop(1)) {
+            assertTrue("${s.pick} at $v", BackLayers.pose(s, v, 1f).away())
+            assertEquals("${s.pick} at $v", 0f, BackLayers.veil(s, v, 1f), 0f)
+        }
+    }
+
+    /** The owner's: at the maximum the page is transparent and aside, the previous one in its place. */
+    @Test
+    fun slideAndFadeIsTransparentAtTheMaximum() {
+        val s = pages().first()
+        assertEquals("A", s.pick)
+        val top = BackPages.top(s, 1f, 0f)
+        assertEquals(0f, top.alpha, 0f)
+        assertEquals(0.5f, top.x, 0f)
+        assertEquals(-0.5f, BackPages.under(s, 0f, 0f).x, 0f)
+        assertEquals(0f, BackPages.under(s, 1f, 0f).x, 0f)
+        assertEquals("from the right", 0.5f, BackPages.under(s.copy(sameSide = true), 0f, 0f).x, 0f)
+    }
+
+    @Test
+    fun theSlidersSetAStyleAndAreItsOwnUntilThen() {
+        val dev = DevState().with(DevSwitches.BackPages, "D")
+        assertEquals(15, backUsual(dev, DevSwitches.BackPageFar))
+        assertEquals(BackStyle("D", 0.15f, 1f, 0.6f), dev.backPages())
+        val set = dev.withValue(DevSwitches.BackPageFar, 40).withValue(DevSwitches.BackPageFade, 0).withValue(DevSwitches.BackPageReach, 20)
+        assertEquals(BackStyle("D", 0.4f, 0f, 0.2f), set.backPages())
+        assertEquals("full a fifth of the way", 1f, set.backPages()!!.held(0.2f), 0.001f)
+        assertEquals("even", 0.5f, set.backPages()!!.held(0.1f), 0.001f)
+        // All off: none.
+        assertNull(DevState().backPages())
+        assertNull(DevState().backSheets())
+        assertNull(DevState().backCard())
+        assertNull(DevState().backSheetPages())
+    }
+
+    /** With every slider at either end a layer is still somewhere on or off the screen, never nowhere. */
+    @Test
+    fun theSlidersEndsAreFine() {
+        for (far in listOf(0f, 1f)) for (fade in listOf(0f, 1f)) for (o in pages() + sheets + cards) {
+            val s = o.copy(far = far, fade = fade)
+            for (v in steps) for (p in listOf(BackPages.top(s, v, 0f), BackPages.under(s, v, 0f), BackLayers.pose(s, v, 0f))) {
+                assertTrue("${s.pick} $far $fade at $v: $p", p.scale >= 0.3f && p.alpha in 0f..1f)
+            }
+            assertTrue(BackPages.top(s, 1f, 1f).away() && BackLayers.pose(s, 1f, 1f).away())
+        }
+    }
+}
