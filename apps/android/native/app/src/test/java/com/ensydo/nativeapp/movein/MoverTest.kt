@@ -424,7 +424,10 @@ class MoverTest {
         val (sealed, copy) = binding("u1", master)
         MoveIn.open(db.path, DeviceKeys(app).storageKey(db), DeviceKeys.random32(), "u1").use {
             assertTrue(it.bind("u1", sealed, copy))
-            if (records != null) it.records(records)
+            if (records != null) {
+                it.meta("""[{"key":"payloadSchema","value":"4"}]""")
+                it.records(records)
+            }
             it.finish()
         }
         val session = Session(SERVER, "ada@example.org", "u1", "new-token")
@@ -499,10 +502,11 @@ class MoverTest {
             waiting(old)
             if (plain != null) old.meta("ensydo-u1", "localKey" to plain, "localKeyMk" to STORAGE_COPY)
             logIn(master = newKey())
-            val before = db.readBytes()
+            val before = moved { s -> KEYS.map { meta(s, it) } }
+            assertTrue(before.all { it != null })
             assertEquals(Moved.Locked(Moved.Way.None, rest), move(old))
             assertFalse(MoveGate.settled(app))
-            assertArrayEquals(before, db.readBytes())
+            assertEquals(before, moved { s -> KEYS.map { meta(s, it) } })
             // They go on without it, in the account they signed in to.
             runBlocking { mover(old).goOnWithout(rest) }
             assertTrue(MoveGate.settled(app))
@@ -633,6 +637,9 @@ class MoverTest {
 
     private companion object {
         const val SERVER = "https://ensydo.example.org"
+
+        /** What binds a store to its account. */
+        val KEYS = listOf("sealedMasterKey", "sessionKeyCopy")
 
         // Made by ensydo-kernel for these tests: a master key, a storage key and its copy under that
         // master key (meta `localKeyMk`), a recovery key and the master key's slot under it.

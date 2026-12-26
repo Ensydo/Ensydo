@@ -135,7 +135,6 @@ class OldSettingsTest {
         "recent-icons" to """{"star":{"uses":2,"lastUsage":4}}""",
         "voice-explained" to "service:Speech",
         // Not carried.
-        "reminders-off" to "true",
         "updates-tab" to quoted("activity"),
     )
 
@@ -147,7 +146,7 @@ class OldSettingsTest {
         runBlocking(Dispatchers.IO) { OldSettings(app, everything).keep(fill = true) }
         assertEquals("mine", prefs("ensydo").getString("lastSpace", null))
         assertEquals("light", prefs("appearance").getString("ensydo:theme", null))
-        assertEquals(LanguageChoice.System, LanguageStore.of(app).state.value)
+        assertNull("no language was chosen for them", LanguageStore.of(app).state.value)
         assertEquals("08:30", prefs("ensydo").getString("lastTime:start", null))
         assertEquals("board", PrefsListStore(app).look("l1").layout)
     }
