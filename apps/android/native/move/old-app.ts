@@ -8,6 +8,7 @@
  *   node old-app.ts add <title>...       new tasks in the Inbox
  *   node old-app.ts attach <title> <file>   a file on that task
  *   node old-app.ts sees <title>...      fails unless the app shows them
+ *   node old-app.ts gone                 fails if anyone's tasks or session are still in its storage
  *
  * The released app allows no plain http, and the test server speaks nothing else: while this
  * runs, it passes the page's requests on to SMOKE_HOST_SERVER itself. After it, the app is
@@ -136,6 +137,16 @@ try {
   } else if (what === 'sees') {
     await inbox();
     for (const t of rest) await title(t).waitFor();
+  } else if (what === 'gone') {
+    await page.getByRole('button', { name: 'Get started' }).waitFor();
+    // Names only: it must hold nobody's any more.
+    const left = await page.evaluate(async () => [
+      ...(await indexedDB.databases()).map((d) => d.name!).filter((n) => n.startsWith('ensydo-')),
+      ...['ensydo:me', 'ensydo:me-private', 'ensydo:token', 'ensydo:token-ks'].filter(
+        (k) => localStorage.getItem(k) !== null,
+      ),
+    ]);
+    if (left.length > 0) throw new Error(`still there: ${left.join(', ')}`);
   } else {
     throw new Error(`what is ${what}?`);
   }

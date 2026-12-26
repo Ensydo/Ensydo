@@ -660,6 +660,7 @@ impl SqliteStore {
         );
         let store =
             ensydo_store_sqlite::SqliteStore::open(path, key, &seed).map_err(|e| open(e.0))?;
+        store.in_use().map_err(|e| open(e.0))?;
         // No reader (not WAL, say): the reads wait for writes, but they work.
         let reader = store.reader().ok().map(Mutex::new);
         Ok(Self {

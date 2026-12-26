@@ -18,7 +18,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -47,6 +46,7 @@ import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.OutlinedButton
 import com.ensydo.nativeapp.ui.SheetField
+import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import java.io.IOException
@@ -72,6 +72,9 @@ class MoveInViewModel(app: Application) : AndroidViewModel(app) {
     /** What opened a profile most of whose tasks don't open: asked for once, not again for [moveTheRest]. Gone after that. */
     private var opened: String? = null
 
+    /** Tries that failed: from the second on they may go on without. */
+    private var failures = 0
+
     fun tryAgain() = attempt(null, false)
 
     /** With the recovery key or passphrase asked for. */
@@ -87,7 +90,8 @@ class MoveInViewModel(app: Application) : AndroidViewModel(app) {
         job = viewModelScope.launch {
             val ended = Mover(getApplication()).run(typed, anyway)
             if (ended is Moved.Locked && ended.rest.some) opened = typed
-            _ended.value = ended
+            if (ended is Moved.Failed) failures++
+            _ended.value = if (ended is Moved.Failed) ended.copy(lasting = failures > 1) else ended
         }
     }
 
@@ -170,6 +174,7 @@ fun MoveInScreen(ended: Moved?, progress: () -> Float, on: MoveInActions) {
                         stringResource(if (space) R.string.move_in_space_text else R.string.move_in_failed_text),
                     )
                     Second(R.string.action_try_again, "move-in-retry", on.onTryAgain)
+                    if (ended is Moved.Failed && ended.lasting) Without(ended.rest, on)
                 }
             }
         }
@@ -192,7 +197,6 @@ private fun Second(text: Int, tag: String, onClick: () -> Unit) =
 /** Only the person can go on: what's needed of them, and (but where a log-in brings everything) going on without. */
 @Composable
 private fun Locked(ended: Moved.Locked, on: MoveInActions) {
-    val c = LocalColors.current
     val rest = ended.rest
     when (ended.way) {
         Moved.Way.SignIn -> {
@@ -229,7 +233,7 @@ private fun Locked(ended: Moved.Locked, on: MoveInActions) {
                 Txt(
                     stringResource(if (passphrase) R.string.move_in_passphrase_wrong else R.string.pass_wrong_recovery_key),
                     Type.xs,
-                    c.destructive,
+                    LocalColors.current.destructive,
                     Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("move-in-wrong"),
                     maxLines = Int.MAX_VALUE,
                 )
@@ -242,6 +246,13 @@ private fun Locked(ended: Moved.Locked, on: MoveInActions) {
             if (rest.some) Second(R.string.move_in_rest, "move-in-rest", on.onMoveRest)
         }
     }
+    Without(rest, on)
+}
+
+/** Going on without what stays behind: the quieter way, and asked once more. */
+@Composable
+private fun Without(rest: Moved.Rest, on: MoveInActions) {
+    val c = LocalColors.current
     var asked by remember { mutableStateOf(false) }
     Spacer(Modifier.height(8.dp))
     TextButton({ asked = true }, Modifier.testTag("move-in-without")) { Text(stringResource(R.string.move_in_without), color = c.mutedForeground) }
@@ -260,7 +271,15 @@ private fun WithoutAlert(rest: Moved.Rest, onWithout: () -> Unit, onCancel: () -
         titleContentColor = c.foreground,
         textContentColor = c.mutedForeground,
         title = { Text(stringResource(R.string.move_in_without_title)) },
-        text = { Text(counted(if (rest.local) R.plurals.move_in_without_local else R.plurals.move_in_without_account, rest.entries)) },
+        text = {
+            Text(
+                if (rest.entries == 0L) {
+                    stringResource(if (rest.local) R.string.move_in_without_all_local else R.string.move_in_without_all_account)
+                } else {
+                    counted(if (rest.local) R.plurals.move_in_without_local else R.plurals.move_in_without_account, rest.entries)
+                },
+            )
+        },
         dismissButton = {
             TextButton(onCancel, Modifier.testTag("move-in-without-cancel")) { Text(stringResource(R.string.action_cancel), color = c.foreground) }
         },

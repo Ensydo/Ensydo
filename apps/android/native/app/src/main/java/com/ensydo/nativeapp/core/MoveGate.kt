@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.core
 
 import android.content.Context
+import android.net.Uri
 import android.util.Log
 import java.io.File
 import java.io.FileOutputStream
@@ -17,7 +18,8 @@ import org.json.JSONObject
  *
  * The files are in `noBackupFilesDir/move/`: `began` before the first change to what this app keeps,
  * `done` once everything is in place, `left` how many entries aren't and whose, `told` that the person knows,
- * `forget-…` what is to be deleted from the old data (movein/OldCopy.kt). `waiting`: only a log-in can
+ * `forget-…` what is to be deleted from the old data (movein/OldCopy.kt), `keep-…` a file that becomes one
+ * when the phone is full, `joined-…` a local profile whose tasks went into an account. `waiting`: only a log-in can
  * open the old data, and whose it is; until they're `back` the app is there as for anyone else. `kept`
  * is what this app had of its own by then (movein/Leftovers.kt). A store or a session here without `began` is this app's own
  * and never written over.
@@ -70,15 +72,28 @@ object MoveGate {
     /** The move starts to change what this app keeps: from now on it may write over it, until [settle]. */
     fun begin(c: Context) = write(began(c))
 
+    /** Whether a move wrote over anything here ([begin]). */
+    fun hasBegun(c: Context) = began(c).exists()
+
     /** Whether the Capacitor app was here and its data may still be. */
     fun hasOldData(c: Context) = successor(c) && oldData(c).exists()
 
     /** Notes [name] on the disk, beside the others. */
     fun mark(c: Context, name: String) = write(File(dir(c), name))
 
-    /** Everything is in place but [unreadable] entries of [owner]'s, or there was nothing. */
+    /** [settle]: some stayed behind, and nobody could count it. */
+    const val UNKNOWN = -1L
+
+    /** [settle]: what stayed behind is somebody's, and nobody could read whose. */
+    const val ANYONE = "?"
+
+    /** The spare file for [owner]'s deletion: noting one then needs no room (movein/OldCopy.kt). */
+    fun spare(c: Context, owner: String) = File(dir(c), "keep-${Uri.encode(owner)}")
+
+    /** Everything is in place but [unreadable] entries of [owner]'s ([UNKNOWN], [ANYONE]), or there was nothing. */
     fun settle(c: Context, unreadable: Long = 0, owner: String? = null) {
-        if (unreadable > 0) write(left(c), "$unreadable\n${owner.orEmpty()}") else left(c).delete()
+        if (unreadable != 0L) write(left(c), "$unreadable\n${owner.orEmpty()}") else left(c).delete()
+        if (owner != null && owner != ANYONE) write(spare(c, owner))
         write(done(c))
         // Only now: without them, and without `done`, the move would begin again over a store in use.
         for (f in listOf(back(c), waiting(c), kept(c))) f.delete()
@@ -127,6 +142,9 @@ object MoveGate {
     /** Writes [text] to one of the files here, on the disk when it returns. */
     fun note(f: File, text: String) = write(f, text)
 
+    /** Renames marker [from] to [to], on the disk when it returns: that needs no room. False when there's no [from]. */
+    fun become(from: File, to: File): Boolean = from.renameTo(to).also { if (it) syncDir(to.parentFile!!) }
+
     /**
      * How many entries of the old data couldn't be moved. While it isn't 0 the old data must stay.
      * A file that can't be read counts as one: it's only there when something was left.
@@ -135,8 +153,14 @@ object MoveGate {
         if (!f.exists()) 0 else runCatching { f.readText().substringBefore('\n').toLong() }.getOrDefault(1).coerceAtLeast(1)
     }
 
-    /** [unreadable], when they are [owner]'s. */
-    fun unreadable(c: Context, owner: String): Long = if (leftOwner(c) == owner) unreadable(c) else 0
+    /** What stayed behind of [owner]'s: how many, 0, or [UNKNOWN]. What nobody could read the owner of may be theirs. */
+    fun leftOf(c: Context, owner: String): Long {
+        val f = left(c)
+        if (!f.exists()) return 0
+        val text = runCatching { f.readText() }.getOrNull() ?: return UNKNOWN
+        if (text.substringAfter('\n', "") !in listOf(owner, ANYONE)) return 0
+        return text.substringBefore('\n').toLongOrNull()?.takeIf { it > 0 } ?: UNKNOWN
+    }
 
     /** [owner] deleted their old data: nothing of theirs is left behind there any more. */
     fun leftGone(c: Context, owner: String) {
@@ -167,9 +191,16 @@ object MoveGate {
             if (!dir.mkdirs()) throw IOException("can't make ${dir.name}")
             syncDir(dir.parentFile!!)
         }
-        FileOutputStream(f).use {
-            it.write(text.toByteArray())
-            it.fd.sync()
+        // Whole or not at all: half a `waiting` would name nobody, and the old data would wait for good.
+        val tmp = File(dir, "tmp-${f.name}")
+        try {
+            FileOutputStream(tmp).use {
+                it.write(text.toByteArray())
+                it.fd.sync()
+            }
+            if (!tmp.renameTo(f)) throw IOException("can't write a marker")
+        } finally {
+            tmp.delete()
         }
         syncDir(dir)
     }

@@ -10,6 +10,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.test.core.app.ApplicationProvider
 import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.Phase
+import com.ensydo.nativeapp.core.DeviceKeys
 import com.ensydo.nativeapp.core.MoveGate
 import com.ensydo.nativeapp.core.Session
 import com.ensydo.nativeapp.reminders.ReminderActions
@@ -233,8 +234,8 @@ class OldCopyTest {
     @Test
     fun whatCouldntBeMovedIsItsOwners() {
         MoveGate.settle(app, 3, "u1")
-        assertEquals(3L, MoveGate.unreadable(app, "u1"))
-        assertEquals(0L, MoveGate.unreadable(app, "u2"))
+        assertEquals(3L, OldCopy.onlyThere(app, "u1"))
+        assertEquals(0L, OldCopy.onlyThere(app, "u2"))
         ask("u1", OldCopy.What.Keys)
         ask("u2", OldCopy.What.Data)
         assertTrue(run(old()))
@@ -242,6 +243,93 @@ class OldCopyTest {
         ask("u1", OldCopy.What.Data)
         assertTrue(run(old()))
         assertEquals(0L, MoveGate.unreadable(app))
+    }
+
+    /** Nobody could count it, or read whose it is: whoever deletes theirs hears of it, and it doesn't go with another's. */
+    @Test
+    fun whatNobodyCouldCountIsSaidToo() {
+        MoveGate.settle(app, MoveGate.UNKNOWN, "u1")
+        assertEquals(MoveGate.UNKNOWN, OldCopy.onlyThere(app, "u1"))
+        assertEquals(0L, OldCopy.onlyThere(app, "u2"))
+        assertEquals(1L, MoveGate.unreadable(app))
+        MoveGate.settle(app, MoveGate.UNKNOWN, MoveGate.ANYONE)
+        ask("u1", OldCopy.What.Data)
+        assertTrue(run(old()))
+        assertEquals(MoveGate.UNKNOWN, OldCopy.onlyThere(app, "u2"))
+    }
+
+    /** Text it hadn't stored yet: its key says whose, whoever is signed in there. */
+    @Test
+    fun unstoredTextGoesWithItsOwner() {
+        val old = old().apply { for (u in listOf("u1", "p1", "u12")) local["ensydo:typed:ensydo-$u:tab"] = "[]" }
+        ask("p1", OldCopy.What.Data)
+        assertTrue(run(old))
+        assertEquals(setOf("ensydo:typed:ensydo-u1:tab", "ensydo:typed:ensydo-u12:tab"), old.local.keys.filter { "typed" in it }.toSet())
+    }
+
+    /** A profile that Start syncing moved into an account: its old copy goes with that account, once all of it is there. */
+    @Test
+    fun aProfileThatBecameAnAccountGoesWithIt() {
+        MoveGate.settle(app, 2, "p1")
+        val old = FakeOldData().apply { local["ensydo:me"] = """{"id":"p1","local":true}"""; user("p1"); user("u12") }
+        OldCopy.joined(app, "p1")
+        assertEquals(emptyList<String>(), asked())
+        assertEquals(2L, OldCopy.onlyThere(app, "u1"))
+        val moving = DeviceKeys(app).localMoveFile.apply { parentFile!!.mkdirs(); writeText("x") }
+        ask("u1", OldCopy.What.Data)
+        assertTrue(run(old))
+        assertTrue("its tasks are still on their way", "ensydo-p1" in old.dbs)
+        assertTrue(moving.delete())
+        ask("u1", OldCopy.What.Data)
+        assertTrue(run(old))
+        assertTrue("someone else's stay", old.dbs.keys.isNotEmpty() && old.dbs.keys.all { it.startsWith("ensydo-u12") })
+        assertEquals(emptyMap<String, String>(), old.local)
+        assertEquals(setOf("done"), MoveGate.dir(app).list()!!.toSet())
+    }
+
+    /** Runs [act] while the folder of the markers takes no new file, as on a full disk; what's in it can be renamed. */
+    private fun full(vararg wanted: String, act: () -> Unit) {
+        val inTheWay = wanted.map { File(MoveGate.dir(app), "tmp-$it") }
+        // (A folder where the file is to be written; not empty, or it would just be deleted.)
+        for (f in inTheWay) assertTrue(File(f, "x").mkdirs())
+        try {
+            act()
+        } finally {
+            for (f in inTheWay) f.deleteRecursively()
+        }
+    }
+
+    /** A full disk: the file made for this at the move becomes the request. The session's keys leave one for the rest. */
+    @Test
+    fun aFullDiskForgetsNoRequest() {
+        MoveGate.settle(app, 0, "u1")
+        val old = old()
+        full("forget-Keys-u1", "forget-Data-u1") {
+            ask("u1", OldCopy.What.Keys)
+            assertEquals(listOf("forget-Keys-u1"), asked())
+            // Both before the first was done: the bigger one takes its place.
+            ask("u1", OldCopy.What.Data)
+            assertEquals(listOf("forget-Data-u1"), asked())
+        }
+        MoveGate.settle(app, 0, "u1")
+        assertTrue(File(MoveGate.dir(app), "forget-Data-u1").delete())
+        ask("u1", OldCopy.What.Keys)
+        assertTrue(run(old))
+        full("forget-Data-u1") { ask("u1", OldCopy.What.Data) }
+        assertEquals(listOf("forget-Data-u1"), asked())
+        assertTrue(run(old))
+        assertFalse("ensydo-u1" in old.dbs)
+        assertEquals(setOf("done"), MoveGate.dir(app).list()!!.toSet())
+    }
+
+    /** Not even that: it's done all the same, without a note. */
+    @Test
+    fun aRequestNobodyCouldNoteIsDoneRightAway() {
+        val old = old()
+        val request = OldCopy.Asked(File(MoveGate.dir(app), "forget-Data-u1"), OldCopy.What.Data, "u1")
+        assertTrue(runBlocking { OldCopy.run(app, { use -> use(old) }, written = 0, unnoted = listOf(request)) })
+        assertFalse("ensydo-u1" in old.dbs)
+        assertTrue("ensydo-p1" in old.dbs)
     }
 
     /** Before the move is through nobody was signed in here, and an app of its own has no old data. */
@@ -306,9 +394,10 @@ class OldCopyTest {
     /** Start syncing only takes the profile out of its store, to move it into an account: nobody deleted it. */
     // @feature:sync.start
     @Test
-    fun aProfileOnItsWayIntoAnAccountKeepsItsOldData() = withProfile { vm, _ ->
+    fun aProfileOnItsWayIntoAnAccountKeepsItsOldData() = withProfile { vm, id ->
         vm.startSyncing()
         until("moved out") { vm.states.value.phase == Phase.SignedOut && vm.states.value.localMoving && !vm.states.value.signingIn && !vm.states.value.localMoveBusy }
         assertEquals(emptyList<String>(), asked())
+        assertTrue(File(MoveGate.dir(app), "joined-$id").exists())
     }
 }

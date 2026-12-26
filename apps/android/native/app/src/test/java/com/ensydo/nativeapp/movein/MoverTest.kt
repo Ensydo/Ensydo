@@ -283,7 +283,7 @@ class MoverTest {
         val old = account()
         for (op in listOf("about", "open", "rows", "keys", "row", "part")) {
             old.before = { o, _ -> if (o == op) throw OldDataException("renderer") }
-            assertEquals(op, Moved.Failed("read-renderer"), move(old))
+            assertEquals(op, "read-renderer", (move(old) as Moved.Failed).reason)
             assertFalse(op, MoveGate.settled(app))
             assertNull(DeviceKeys(app).session())
         }
@@ -301,7 +301,7 @@ class MoverTest {
                 old.table("ensydo-u1", "records", listOf(row("a", "Another"), row("b", "2"), row("c", "3"), row("d", "4"), row("e", "5")))
             }
         }
-        assertEquals(Moved.Failed("store"), move(old))
+        assertEquals("store", (move(old) as Moved.Failed).reason)
         assertFalse(db.exists())
         old.before = { _, _ -> }
         assertEquals(Moved.Done(0), move(old))
@@ -357,7 +357,7 @@ class MoverTest {
     fun recordsWhoseSchemaDoesntOpenArentMoved() {
         val old = localProfile()
         old.dbs["ensydo-p1"]!!["meta"]!!.first { it.getString("key") == "payloadSchema" }.put("value", "lk1:AAAA")
-        assertEquals(Moved.Failed("store"), move(old))
+        assertEquals("store", (move(old) as Moved.Failed).reason)
         assertFalse(MoveGate.settled(app))
         assertFalse(db.exists())
     }
@@ -476,7 +476,7 @@ class MoverTest {
         }
         assertEquals("mine", draft.readText())
         assertEquals("a profile's tasks", profile.readText())
-        assertEquals(setOf("began", "done"), markers())
+        assertEquals(setOf("began", "done", "keep-u1"), markers())
     }
 
     /** The same ID at another address is another account; so is another ID, and a profile. */
@@ -512,7 +512,7 @@ class MoverTest {
             runBlocking { mover(old).goOnWithout(rest) }
             assertTrue(MoveGate.settled(app))
             assertEquals("new-token", DeviceKeys(app).session()!!.token)
-            assertEquals(5, MoveGate.unreadable(app, "u1"))
+            assertEquals(5, MoveGate.leftOf(app, "u1"))
             assertEquals(emptyMap<String, String>(), moved { titles(it) })
             assertEquals(bound, moved { s -> meta(s, "sealedMasterKey") to meta(s, "sessionKeyCopy") })
         }
@@ -578,7 +578,7 @@ class MoverTest {
             assertEquals(mapOf("a" to "Good"), titles(it))
             assertEquals("{}", meta(it, "cursors"))
         }
-        assertEquals(2, MoveGate.unreadable(app, "u1"))
+        assertEquals(2, MoveGate.leftOf(app, "u1"))
     }
 
     /** A profile on this phone only, its Keystore key gone: its recovery key opens it, and no other. */
@@ -611,6 +611,91 @@ class MoverTest {
             assertTrue(meta(it, "sealedMasterKey").isNullOrEmpty())
             assertEquals("u1", meta(it, "storeOwner"))
         }
+    }
+
+    /** It fails each time: they go on without, and nothing of a try cut short is taken for the app's own. */
+    @Test
+    fun goingOnAfterAFailureStartsAsNew() {
+        for (at in listOf("began", "written", "leftovers", "checked", "files", "key", "store", "session")) {
+            clean()
+            val old = account()
+            assertThrows(at, Stop::class.java) { runBlocking { mover(old, step = { if (it == at) throw Stop() }).run() } }
+            MoveGate.forget()
+            old.before = { op, _ -> if (op == "rows") throw OldDataException("renderer") }
+            val ended = move(old) as Moved.Failed
+            assertEquals(at, "u1", ended.rest.owner)
+            runBlocking { mover(old).goOnWithout(ended.rest) }
+            assertTrue(at, MoveGate.settled(app))
+            assertNull(at, DeviceKeys(app).session())
+            assertFalse(at, db.exists())
+            assertFalse(at, File(MoveGate.dir(app), AppViewModel.DB).exists())
+            assertEquals(at, emptyList<String>(), Transfers.heldOf(app).list().orEmpty().toList())
+            assertEquals(at, MoveGate.UNKNOWN, MoveGate.leftOf(app, "u1"))
+            assertFalse(at, MoveGate.untold(app))
+            // And it opens, for a profile of its own.
+            DeviceKeys(app).localProfile()
+            SqliteStore.open(db.path, DeviceKeys(app).storageKey(db), DeviceKeys.random32()).close()
+        }
+    }
+
+    /** After a log-in what they signed in to stays theirs. */
+    @Test
+    fun goingOnAfterAFailedWayBackKeepsTheLogIn() {
+        val old = lockedOut()
+        waiting(old)
+        val session = logIn()
+        assertThrows(Stop::class.java) { runBlocking { mover(old, step = { if (it == "checked") throw Stop() }).run() } }
+        MoveGate.forget()
+        old.before = { _, _ -> throw OldDataException("renderer") }
+        val ended = move(old) as Moved.Failed
+        assertEquals("u1", ended.rest.owner)
+        runBlocking { mover(old).goOnWithout(ended.rest) }
+        assertTrue(MoveGate.settled(app))
+        assertEquals(session, DeviceKeys(app).session())
+        assertEquals(bound, moved { s -> meta(s, "sealedMasterKey") to meta(s, "sessionKeyCopy") })
+        assertEquals(MoveGate.UNKNOWN, MoveGate.leftOf(app, "u1"))
+        assertEquals(setOf("began", "done", "left", "told", "keep-u1"), markers())
+    }
+
+    /** What the app had typed and not stored comes along, page by page, for the core to write; what isn't its shape is counted. */
+    @Test
+    fun textThatWasntStoredYetComesAlong() {
+        val old = account()
+        val edit = JSONObject().put("id", "a").put("field", "title").put("from", "Synced").put("to", "Synced, typed on")
+        old.local["ensydo:typed:ensydo-u1:one"] = "[$edit]"
+        old.local["ensydo:typed:ensydo-u1:two"] = "[]"
+        old.local["ensydo:typed:ensydo-u1:bad"] = """[{"id":"a","field":"due","from":"","to":""}]"""
+        old.local["ensydo:typed:ensydo-u1:shut"] = "lk1:AAAA"
+        old.local["ensydo:typed:ensydo-u12:one"] = "[$edit]"
+        assertEquals(Moved.Done(2), move(old))
+        val typed = org.json.JSONArray(moved { meta(it, "typedEdits") }!!)
+        assertEquals(1, typed.length())
+        assertEquals("Synced, typed on", typed.getJSONArray(0).getJSONObject(0).getString("to"))
+        assertEquals(4, typed.getJSONArray(0).getJSONObject(0).length())
+    }
+
+    /** Killed while it noted whose the old data is: it asks again instead of waiting for nobody. */
+    @Test
+    fun aMarkerIsWholeOrNotThere() {
+        val old = lockedOut()
+        assertEquals(Moved.Locked(Moved.Way.SignIn, rest), move(old))
+        File(MoveGate.dir(app).apply { mkdirs() }, "tmp-waiting").writeText("""{"user":"u""")
+        MoveGate.forget()
+        assertFalse(MoveGate.settled(app))
+        assertEquals(Moved.Locked(Moved.Way.SignIn, rest), move(old))
+        runBlocking { mover(old).waitForLogin(rest) }
+        assertTrue(MoveGate.waitsFor(app, Session(SERVER, "", "u1", "t")))
+    }
+
+    /** What this app had of its own can't be read any more: noted again, and the move goes on. */
+    @Test
+    fun aBrokenListOfItsOwnIsNotedAgain() {
+        val old = lockedOut()
+        waiting(old)
+        logIn()
+        MoveGate.kept(app).writeText("[\"half")
+        assertEquals(Moved.Done(0), move(old))
+        assertEquals(5, moved { titles(it).size })
     }
 
     /** A full disk at the start of a new installation: the app opens all the same. */

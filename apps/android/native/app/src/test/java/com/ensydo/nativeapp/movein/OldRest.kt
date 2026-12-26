@@ -12,11 +12,13 @@ import javax.crypto.spec.SecretKeySpec
 fun withOldRest(n: Int, test: (String) -> Unit) {
     val app = ApplicationProvider.getApplicationContext<Application>()
     Vault.testKey = SecretKeySpec(ByteArray(32) { 7 }, "AES")
+    MoveGate.successor = { true }
     try {
         MoveGate.settle(app, n.toLong(), DeviceKeys(app).localProfile().userId)
         test(app.resources.getQuantityString(R.plurals.move_in_only_there, n, n))
     } finally {
         MoveGate.forget()
+        MoveGate.successor = { false }
         Vault.testKey = null
     }
 }

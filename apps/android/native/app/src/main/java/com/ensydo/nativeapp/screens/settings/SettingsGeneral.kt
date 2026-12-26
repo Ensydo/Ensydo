@@ -181,6 +181,7 @@ internal fun LazyListScope.data(onDelete: () -> Unit) {
             }
         }
         if (asking) {
+            val oldCopy = onlyInOldCopy()
             AlertDialog(
                 onDismissRequest = { asking = false },
                 // Its buttons by tag in the emulator's tests, as LogoutDialog's.
@@ -190,7 +191,7 @@ internal fun LazyListScope.data(onDelete: () -> Unit) {
                 titleContentColor = c.foreground,
                 textContentColor = c.mutedForeground,
                 title = { Text(stringResource(R.string.local_delete_title)) },
-                text = { Text(listOfNotNull(stringResource(R.string.local_delete_text), onlyInOldCopy()).joinToString("\n\n")) },
+                text = { Text(listOfNotNull(stringResource(R.string.local_delete_text), oldCopy.text).joinToString("\n\n")) },
                 dismissButton = {
                     TextButton(onClick = { asking = false }, modifier = Modifier.testTag("settings-local-delete-cancel")) {
                         Text(stringResource(R.string.action_cancel), color = c.foreground)
@@ -203,6 +204,8 @@ internal fun LazyListScope.data(onDelete: () -> Unit) {
                             onDelete()
                         },
                         modifier = Modifier.testTag("settings-local-delete-confirm"),
+                        // What it takes from the old app's data is said first.
+                        enabled = oldCopy.known,
                     ) {
                         Text(stringResource(R.string.local_delete_action), color = c.destructive)
                     }

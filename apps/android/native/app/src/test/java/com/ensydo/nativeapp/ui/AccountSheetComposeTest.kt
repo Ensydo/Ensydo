@@ -1,5 +1,7 @@
 package com.ensydo.nativeapp.ui
 
+import com.ensydo.nativeapp.movein.OnlyInOldCopy
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -107,6 +109,15 @@ class AccountSheetComposeTest : NotesComposeTest() {
         rule.runOnIdle { ask = true }
         rule.onNodeWithTag("logout-ask-confirm").performClick()
         assertEquals(listOf("cancel", "cancel", "logout"), taps)
+    }
+
+    /** What it takes from the old app's data isn't read yet: no log-out before that's said. */
+    // @feature:app.move-in
+    @Test
+    fun logOutWaitsForWhatItHasToSay() {
+        rule.setContent { EnsydoTheme { LogoutAskDialog({ taps += "logout" }, {}, OnlyInOldCopy(null, known = false)) } }
+        rule.onNodeWithTag("logout-ask-confirm").assertIsNotEnabled()
+        rule.onNodeWithTag("logout-ask-cancel").assertIsEnabled()
     }
 
     // @feature:app.move-in
