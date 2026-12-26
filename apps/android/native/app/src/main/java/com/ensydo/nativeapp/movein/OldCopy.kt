@@ -3,12 +3,20 @@ package com.ensydo.nativeapp.movein
 import android.content.Context
 import android.net.Uri
 import android.util.Log
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.work.BackoffPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
@@ -18,6 +26,9 @@ import androidx.work.WorkerParameters
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.DeviceKeys
 import com.ensydo.nativeapp.core.MoveGate
+import com.ensydo.nativeapp.ui.EnsydoTokens
+import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.TextButton
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
@@ -25,6 +36,8 @@ import kotlin.concurrent.thread
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -113,20 +126,32 @@ object OldCopy {
 
     /** [a] is on the disk. On a full one, the spare file or the marker of the smaller deletion becomes it. */
     private fun note(c: Context, a: Asked): Boolean = try {
-        if (!a.file.exists()) MoveGate.note(a.file, "")
+        if (!a.file.exists()) MoveGate.note(a.file, MoveGate.stamp(c))
         true
     } catch (_: IOException) {
         listOf(MoveGate.spare(c, a.userId), marker(c, What.Keys, a.userId).file).any { MoveGate.become(it, a.file) }
     }
 
-    private fun now(c: Context, all: List<Asked>) {
+    private fun now(c: Context, all: List<Asked>, after: Long = LATER_MS) {
         Log.w(TAG, "what's to be deleted couldn't be noted")
         thread(name = "move-forget") {
-            Thread.sleep(LATER_MS)
+            Thread.sleep(after)
             val unnoted = all.filterNot { note(c, it) }
             if (unnoted.size < all.size) ifAsked(c)
-            if (unnoted.isNotEmpty()) runBlocking { run(c, unnoted = unnoted) }
+            if (unnoted.isNotEmpty() && !runBlocking { run(c, unnoted = unnoted) }) _stuck.value = unnoted
         }
+    }
+
+    private val _stuck = MutableStateFlow<List<Asked>>(emptyList())
+
+    /** What was to be deleted is still there, and only this process knows it: the person has to ([StuckAlert]). */
+    internal val stuck: StateFlow<List<Asked>> = _stuck
+
+    /** Tries [stuck] once more, or leaves it. */
+    internal fun unstick(c: Context, again: Boolean) {
+        val all = _stuck.value
+        _stuck.value = emptyList()
+        if (again && all.isNotEmpty()) now(c, all, 0)
     }
 
     /** How many entries of [userId]'s only the old data has ([MoveGate.leftOf]), with those of a profile that became theirs. */
@@ -160,7 +185,7 @@ object OldCopy {
         unnoted: List<Asked> = emptyList(),
     ): Boolean = withContext(Dispatchers.IO) {
         one.withLock {
-            val all = asked(c) + unnoted
+            val all = asked(c).filterNot { outdated(c, it) } + unnoted
             if (all.isEmpty()) return@withLock true
             try {
                 open { old ->
@@ -193,6 +218,15 @@ object OldCopy {
                 false
             }
         }
+    }
+
+    /** The old app ran again since: what it holds now isn't what the person deleted. The request is dropped. */
+    private fun outdated(c: Context, a: Asked): Boolean {
+        val then = runCatching { a.file.readText() }.getOrDefault("")
+        if (!MoveGate.ranSince(c, then)) return false
+        Log.w(TAG, "the old copy: ${a.what.name} dropped, the old app ran since")
+        a.file.delete()
+        return true
     }
 
     private suspend fun forget(c: Context, old: OldData, a: Asked) {
@@ -248,7 +282,7 @@ object OldCopy {
     private fun files(c: Context) {
         val gone = listOf("native/snapshot.json", "native/queue.json").map { File(c.filesDir, it) }.all { !it.exists() || it.delete() }
         val folders = listOf(File(c.filesDir, "shared"), File(c.filesDir, "picked"), File(c.cacheDir, "shared")).all(File::deleteRecursively)
-        val prefs = c.getSharedPreferences(OldSettings.OLD_NATIVE, Context.MODE_PRIVATE).edit().clear().commit()
+        val prefs = c.deleteSharedPreferences(OldSettings.OLD_NATIVE)
         if (!gone || !folders || !prefs) throw IOException("can't delete the old app's files")
     }
 
@@ -296,3 +330,32 @@ internal fun onlyInOldCopy(n: Long): OnlyInOldCopy = OnlyInOldCopy(
         else -> n.coerceAtMost(Int.MAX_VALUE.toLong()).toInt().let { pluralStringResource(R.plurals.move_in_only_there, it, it) }
     },
 )
+
+/** The old app's copy of what they deleted is still there, for want of room: said over the app, with another try. */
+// @feature:app.move-in
+@Composable
+fun StuckAlert() {
+    val c = LocalContext.current.applicationContext
+    if (OldCopy.stuck.collectAsState().value.isNotEmpty()) StuckAlert({ OldCopy.unstick(c, again = true) }) { OldCopy.unstick(c, again = false) }
+}
+
+@Composable
+internal fun StuckAlert(onAgain: () -> Unit, onLater: () -> Unit) {
+    val c = LocalColors.current
+    AlertDialog(
+        onDismissRequest = onLater,
+        modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag("move-in-stuck"),
+        shape = RoundedCornerShape(EnsydoTokens.radius.card),
+        containerColor = c.popover,
+        titleContentColor = c.foreground,
+        textContentColor = c.mutedForeground,
+        title = { Text(stringResource(R.string.move_in_stuck_title)) },
+        text = { Text(stringResource(R.string.move_in_stuck_text)) },
+        dismissButton = {
+            TextButton(onLater, Modifier.testTag("move-in-stuck-leave")) { Text(stringResource(R.string.move_in_stuck_leave), color = c.mutedForeground) }
+        },
+        confirmButton = {
+            TextButton(onAgain, Modifier.testTag("move-in-stuck-again")) { Text(stringResource(R.string.action_try_again), color = c.foreground) }
+        },
+    )
+}

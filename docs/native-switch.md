@@ -85,6 +85,12 @@ deleted), `keep-…` (becomes a `forget-…` when the disk is full), `joined-…
 Start syncing moved into an account: its old copy goes with that account). In the log it is
 `EnsydoMove`: steps and counts, never content.
 
+`done` also keeps how the old data looked then: the times and sizes of the files only the old app
+writes, and its clock as stored (sealed). A `forget-…` keeps the same times and sizes: when the old app ran
+again since (going back to it), the request is dropped, as the data isn't what the person deleted.
+A deletion that couldn't even be noted (a full disk) is done at once, and when that fails too, the app
+says so, with another try.
+
 A move that fails is tried again; from the second failure on the person may go on without it. What
 the last try left is then removed here, never the old data.
 
@@ -94,7 +100,7 @@ changed since stays as it is, a description is merged.
 
 **Open before the switch:** a profile without an account that the old app kept beside a signed-in
 one isn't moved yet; and after going back to the Capacitor app and updating again, `done` is still
-there, so what was changed in between isn't moved.
+there, so what was changed in between isn't moved (only recorded, see `done` above).
 
 ### Proving it on an emulator
 
