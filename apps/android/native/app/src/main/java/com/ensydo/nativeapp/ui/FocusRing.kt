@@ -7,6 +7,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
@@ -30,7 +32,12 @@ object FocusRing : IndicationNodeFactory {
     override fun equals(other: Any?) = other === this
 }
 
-private class RingNode(private val source: InteractionSource) : Modifier.Node(), DrawModifierNode, CompositionLocalConsumerModifierNode {
+/** [FocusRing] for a tap clipped to [shape]: along that shape's edge, where the other would lose its corners or sides. */
+internal data class ShapeRing(private val shape: Shape) : IndicationNodeFactory {
+    override fun create(interactionSource: InteractionSource): DelegatableNode = RingNode(interactionSource, shape)
+}
+
+private class RingNode(private val source: InteractionSource, private val shape: Shape? = null) : Modifier.Node(), DrawModifierNode, CompositionLocalConsumerModifierNode {
     private var focused = false
 
     override fun onAttach() {
@@ -53,6 +60,10 @@ private class RingNode(private val source: InteractionSource) : Modifier.Node(),
         drawContent()
         if (!focused) return
         val w = 2.dp.toPx()
+        if (shape != null) {
+            // (Its outer half is clipped away with what's outside the shape.)
+            return drawOutline(shape.createOutline(size, layoutDirection, this), currentValueOf(LocalColors).foreground, style = Stroke(w * 2))
+        }
         val r = minOf(8.dp.toPx(), size.minDimension / 2)
         drawRoundRect(currentValueOf(LocalColors).foreground, Offset(w / 2, w / 2), Size(size.width - w, size.height - w), CornerRadius(r), style = Stroke(w))
     }

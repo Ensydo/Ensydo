@@ -291,6 +291,7 @@ fun NotesEditorContent(
             row = row,
             barsAbove = prev?.quote ?: 0,
             afterList = prev != null && prev.depth > 0 && prev.quote == row.quote,
+            firstItem = isFirstItem(row, prev),
             gap = gap,
             index = i,
             caret = caret,
@@ -485,6 +486,10 @@ internal object NotesLook {
     }
 }
 
+/** A list's first item has none before it to go under: Tab does nothing to it (one in a list of another kind still takes its parent along). */
+private fun isFirstItem(row: NoteRow, prev: NoteRow?) = row.marker != NoteMarker.None && row.path.getOrNull(row.path.size - 2) == 0 &&
+    (row.depth <= 1 || (prev?.marker is NoteMarker.Check) == (row.marker is NoteMarker.Check))
+
 /** What every line of a note shares, the same object as long as the note is on screen; [seq]: the number of the answer drawn. */
 @Stable
 internal class LineHost(
@@ -505,6 +510,7 @@ internal fun NoteLine(
     barsAbove: Int,
     /** Right after a list, where Tab takes the row into it. */
     afterList: Boolean,
+    firstItem: Boolean,
     gap: Dp,
     index: Int,
     caret: NoteCaret?,
@@ -549,10 +555,10 @@ internal fun NoteLine(
                 }
             } else if (row.kind == RowKind.Code && row.diagram) {
                 DiagramBlock(row.text, index, row.path, opened = caret != null, seq = diagramSeq) {
-                    NoteField(row, index, caret, focused, host, focusRequester, links, onFocus, onEdit, ink, done, placeholder, inCells, cellEdges, toEnd, onEnded, afterList)
+                    NoteField(row, index, caret, focused, host, focusRequester, links, onFocus, onEdit, ink, done, placeholder, inCells, cellEdges, toEnd, onEnded, afterList, firstItem)
                 }
             } else {
-                NoteField(row, index, caret, focused, host, focusRequester, links, onFocus, onEdit, ink, done, placeholder, inCells, cellEdges, toEnd, onEnded, afterList)
+                NoteField(row, index, caret, focused, host, focusRequester, links, onFocus, onEdit, ink, done, placeholder, inCells, cellEdges, toEnd, onEnded, afterList, firstItem)
             }
         }
     }
@@ -658,6 +664,7 @@ private fun NoteField(
     onEnded: () -> Unit = {},
     /** Right after a list, where Tab takes the row into it. */
     afterList: Boolean = false,
+    firstItem: Boolean = false,
 ) {
     val c = LocalColors.current
     var spans by remember { mutableStateOf(row.spans) }
@@ -904,7 +911,7 @@ private fun NoteField(
                             // On a link: what a tap on it does.
                             e.key == Key.Enter && e.isCtrlPressed && linkAtCaret() != null -> { linkAtCaret()?.let(::openLink); true }
                             // Where a Tab changes nothing it goes on to the next control, so a keyboard gets out of the notes.
-                            e.key == Key.Tab && row.cell == null && row.depth == 0 && !code && (e.isShiftPressed || !afterList) -> {
+                            e.key == Key.Tab && row.cell == null && !code && (if (e.isShiftPressed) row.depth == 0 else firstItem || row.depth == 0 && !afterList) -> {
                                 focus.moveFocus(if (e.isShiftPressed) FocusDirection.Previous else FocusDirection.Next)
                                 true
                             }

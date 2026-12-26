@@ -19,6 +19,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -173,6 +174,24 @@ class KeysAndActionsTest : NotesComposeTest() {
         focus("notes-row-1")
         press("notes-row-1", Key.Tab)
         assertTrue(sent.toString(), sent.any { it is EditOp.Tab })
+    }
+
+    // @feature:tasks.description
+    @Test
+    fun tabLeavesAListsFirstItemWhichCannotGoIn() {
+        val sent = mutableListOf<EditOp>()
+        fun item(i: Int, text: String) = NoteRow(listOf(0, i, 0), RowKind.Paragraph, 0, 1, NoteMarker.Check(false), 0, null, text, emptyList())
+        val model = NotesModel(listOf(item(0, "one"), item(1, "two")), null, "{}", "", 0)
+        show { NotesEditorContent(model, { true }, { _, op, _ -> sent += op }) }
+        await { count("notes-row-1") > 0 }
+        focus("notes-row-0")
+        press("notes-row-0", Key.Tab)
+        assertEquals(emptyList<EditOp>(), sent)
+        rule.onNodeWithTag("notes-row-0").assertIsNotFocused()
+        // The second goes under the first.
+        focus("notes-row-1")
+        press("notes-row-1", Key.Tab)
+        assertTrue(sent.toString(), sent.single() is EditOp.Tab)
     }
 
     @Test
