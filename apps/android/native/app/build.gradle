@@ -120,6 +120,10 @@ android {
         // and the version). Local and CI builds without them are 1 / 0.0.0.
         versionCode Integer.parseInt(System.getenv('ENSYDO_VERSION_CODE') ?: '1')
         versionName System.getenv('ENSYDO_VERSION_NAME') ?: '0.0.0'
+        // Only the processors the core is built for (arm64, and the emulator's x86_64). Libraries bring
+        // others' files along: Google Play would then give the app to 32-bit phones, where it can't start.
+        def coreAbis = file("$ensydoCore/jniLibs").list()
+        if (coreAbis) ndk.abiFilters(*coreAbis)
     }
     // As the Capacitor app's: play for Google Play, with what needs Google's libraries (src/play);
     // foss for F-Droid and phones without Google, without any Google code (src/foss, noGoogleInFoss).
@@ -149,8 +153,6 @@ android {
     // -PensydoCoreNames=true keeps the core's function names in the APK, for a profile
     // (inspect/README.md, "Smoothness"); never in a release's.
     if (findProperty('ensydoCoreNames') == 'true') packaging.jniLibs.keepDebugSymbols += '**/libensydo_core_uniffi.so'
-    // Tesseract's libraries only where the core is too (arm64 and the emulator's x86_64).
-    packaging.jniLibs.excludes += ['armeabi-v7a', 'x86'].collectMany { abi -> ['jpeg', 'pngx', 'leptonica', 'tesseract'].collect { "lib/$abi/lib${it}.so".toString() } }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_21
         targetCompatibility JavaVersion.VERSION_21
