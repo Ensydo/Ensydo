@@ -384,7 +384,7 @@ test('board: columns per section, add in a column, drag between columns, complet
   await ctx.close();
 });
 
-// @feature:board.cards
+// @feature:board.cards @feature:tasks.subtask-fold
 test('board: a card shows its subtasks nested, folds them, and takes them along between columns', async ({
   browser,
 }) => {
