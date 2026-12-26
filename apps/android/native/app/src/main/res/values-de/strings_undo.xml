@@ -5,6 +5,7 @@
     <string name="toast_done_next">Erledigt. Als Nächstes: %1$s</string>
     <string name="toast_soon">bald</string>
     <string name="toast_task_trashed">Aufgabe in den Papierkorb verschoben</string>
+    <string name="toast_section_deleted">Abschnitt gelöscht; seine Aufgaben bleiben in der Liste</string>
     <string name="toast_moved_to">Verschoben nach %1$s</string>
     <string name="toast_another_list">eine andere Liste</string>
     <plurals name="toast_batch_done">
