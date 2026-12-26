@@ -92,6 +92,11 @@ internal class PinchAnchor {
 @Composable
 internal fun Modifier.pinchHours(zoom: CalendarZoom, scroll: ScrollState, anchor: PinchAnchor): Modifier {
     val z by rememberUpdatedState(zoom)
+    // The hour as this composition draws the hours. Android lays out before each touch, so a
+    // layout can see a new zoom before the hours are composed at it (still their old height,
+    // the scroll still held to the old end): the anchor waits for the layout of the taller or
+    // shorter hours (bFgljmnr).
+    val drawn = zoom.hour
     return this
         .pointerInput(scroll) {
             awaitEachGesture {
@@ -132,15 +137,16 @@ internal fun Modifier.pinchHours(zoom: CalendarZoom, scroll: ScrollState, anchor
         }
         .layout { measurable, constraints ->
             val placeable = measurable.measure(constraints)
-            val px = zoom.hour.toPx()
+            val px = drawn.toPx()
             val zoomed = px != anchor.hourPx
             anchor.hourPx = px
             // After the scroller measured its taller or shorter hours, before it's placed; only
             // when the hours did change since the last layout (an anchor left from a pinch that
-            // ended where it began, or at a limit, moves nothing later).
+            // ended where it began, or at a limit, moves nothing later), and not before they're
+            // composed at the zoom.
             if (anchor.pending) {
-                anchor.pending = false
                 if (zoomed) scroll.dispatchRawDelta(anchor.hour * px - anchor.y - scroll.value)
+                if (zoomed || drawn == zoom.hour) anchor.pending = false
             }
             layout(placeable.width, placeable.height) { placeable.place(0, 0) }
         }
