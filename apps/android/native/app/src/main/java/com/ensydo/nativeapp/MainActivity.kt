@@ -65,9 +65,7 @@ import com.ensydo.nativeapp.core.ColdStart
 import com.ensydo.nativeapp.core.StartMarks
 import com.ensydo.nativeapp.ui.keepClearOfSides
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -139,9 +137,7 @@ class MainActivity : ComponentActivity() {
                 // Its wakes (reminders.push-choice): registered when it's turned on, let go when off.
                 withContext(Dispatchers.IO) { runCatching { Wake.switched(app) { DeviceKeys(app).session() } } }
                 // Only when signed in or out (not every state change); nothing while the start reads.
-                vm.states.map { SyncWork.wanted(it.phase, it.session) }.distinctUntilChanged().collect { account ->
-                    if (account != null) withContext(Dispatchers.IO) { SyncWork.follow(app, on && account) }
-                }
+                SyncWork.follow(app, on, vm.states)
             }
             val look = loaded ?: Appearance()
             // A new text size reaches the content's context; the frame waits for the density it makes.
