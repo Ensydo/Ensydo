@@ -5,17 +5,19 @@
 //! size here, over the whole file, before it's kept and again before every load (the binding's
 //! `meaning::model_files`).
 //!
-//! THE one place the native app's model files are named: the native model is ONNX Runtime's own
-//! format (`.ort`), converted from the web's model by us for the runtime the app ships (built with
-//! only the model's operators). Until that file is committed the entries are the web's ONNX file;
-//! the loader reads either.
+//! THE one place the native app's model files are named. They're the web's model in other forms,
+//! for the native runtime: the model in ONNX Runtime's own format (`.ort`), converted by us
+//! (dev/onnxruntime/model.sh) for the runtime the app ships, which is built with only the model's
+//! operators and reads only that format; the tokenizer as the compact file the binding's tokenizer
+//! reads (crates/dev/meaning-tokenizer/convert.py), about 9 MB in memory where the JSON took
+//! 220 MB.
 
 /// What a file is to the code (`ModelFile.role`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Role {
-    /// The model (`.onnx` or `.ort`): one file, no external data.
+    /// The model (`.ort`): one file, no external data.
     Model,
-    /// The tokenizer (`tokenizer.json`).
+    /// The tokenizer (the compact file `convert.py` writes from `tokenizer.json`).
     Tokenizer,
 }
 
@@ -59,16 +61,20 @@ pub const MODEL: EmbeddingModel = EmbeddingModel {
         ModelFile {
             role: Role::Model,
             // ibm-granite/granite-embedding-97m-multilingual-r2 onnx/model_quint8_avx2.onnx (the
-            // web's). To be the `.ort` conversion once it's committed (lane4-ort-min).
-            sha256: "a6022dd8220ea6f6595562a1328ee216f4a94faa55362f2f4747c80f1e78772e",
-            size: 98_247_878,
-            download: 70_435_902,
+            // web's, a6022dd8…) converted to `.ort` by dev/onnxruntime/model.sh: this one file,
+            // the conversion of onnxruntime.yml's run 51942437680 (whose libraries the app links).
+            // Conversions differ in their bytes, not their content: ort-model-check.py's canonical
+            // digest of it is versions.env's MODEL_ORT_DIGEST.
+            sha256: "5727a5927ae06090d9c7e22d18b05b8c559961693f3f9dc7f343c5eba8900225",
+            size: 98_386_744,
+            download: 70_532_323,
         },
         ModelFile {
             role: Role::Tokenizer,
-            sha256: "4f2842d568e2724370aec203652a42ac783c7937f8347a1a2cc7506d71f1582f",
-            size: 25_301_672,
-            download: 3_922_734,
+            // The model's tokenizer.json (4f2842d5…, the web's) as convert.py writes it.
+            sha256: "6b496522b82c6cdcfc5a32f65c58ed1f41319ca32e9a4b4f64d51f83305836e4",
+            size: 9_262_972,
+            download: 5_175_978,
         },
     ],
 };
@@ -131,7 +137,7 @@ mod tests {
             file_url("https://models.example/m//", f),
             format!("https://models.example/m/{}.gz", f.sha256)
         );
-        assert_eq!(MODEL.download_size(), 70_435_902 + 3_922_734);
+        assert_eq!(MODEL.download_size(), 70_532_323 + 5_175_978);
     }
 
     #[test]

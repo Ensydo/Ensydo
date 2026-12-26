@@ -1,8 +1,8 @@
 //! Search by meaning through the binding (rOhEQvBu): the index rounds over pages of tasks, the
 //! sealed index file, a search, and the model's files checked before they're opened. A stand-in
 //! embedder runs everywhere; with the `meaning` feature (ONNX Runtime linked, `ORT_LIB_LOCATION`)
-//! the real runtime runs a tiny fake model (`fixtures/meaning`, `make_tiny.py`) in both of its
-//! formats. No network.
+//! the real runtime runs a tiny fake model (`fixtures/meaning`, `make_tiny.py`) in ONNX Runtime's
+//! format with the compact tokenizer, as the app's. No network.
 #![expect(
     clippy::unwrap_used,
     clippy::disallowed_methods,
@@ -25,15 +25,9 @@ use serde_json::Value;
 const KEY: &str = "BQwTGiEoLzY9REtSWWBnbnV8g4qRmJ+mrbS7wsnQ194=";
 const OTHER_KEY: &str = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=";
 
-const TOKENIZER: ModelFile = ModelFile {
-    role: Role::Tokenizer,
-    sha256: "54c9cde35e6bf82f52cce98ff6d59e7f31395712e7a0f48d587c968c3334d0eb",
-    size: 1475,
-    download: 1475,
-};
-
-/// The tiny model as ONNX.
-const TINY_ONNX: EmbeddingModel = EmbeddingModel {
+/// The tiny model (`fixtures/meaning`, `make_tiny.py`): ONNX Runtime's format and the compact
+/// tokenizer, as the app's.
+const TINY: EmbeddingModel = EmbeddingModel {
     id: "tiny",
     name: "Tiny",
     dims: 8,
@@ -41,29 +35,16 @@ const TINY_ONNX: EmbeddingModel = EmbeddingModel {
     files: [
         ModelFile {
             role: Role::Model,
-            sha256: "10b0bca68c03ab5c4ec80aa160ac916850489d88552eb696a9b45ce02603c6b4",
-            size: 1001,
-            download: 1001,
+            sha256: "026da8b20816dd38f84f77bd214d02b9bad3893b69c63abd08c7c4393b8ba8ee",
+            size: 6568,
+            download: 6568,
         },
-        TOKENIZER,
-    ],
-};
-
-/// The same model converted to ONNX Runtime's format, as the app's will be.
-#[cfg(feature = "meaning")]
-const TINY_ORT: EmbeddingModel = EmbeddingModel {
-    id: "tiny",
-    name: "Tiny",
-    dims: 8,
-    max_tokens: 16,
-    files: [
         ModelFile {
-            role: Role::Model,
-            sha256: "18581d8fd58fe9857d7e747b35a7af5d94c8d76baf00abd67909f27100d475f9",
-            size: 4536,
-            download: 4536,
+            role: Role::Tokenizer,
+            sha256: "5675e09f7dda7518f861b438ae92442c39885f08cb09b38bfecd1eab3395a813",
+            size: 3327,
+            download: 3327,
         },
-        TOKENIZER,
     ],
 };
 
@@ -80,11 +61,11 @@ fn dir(name: &str) -> PathBuf {
 }
 
 /// Copies the tiny model's files into `models`, named by their hashes.
-fn install(models: &Path, model: &EmbeddingModel, source: &str) {
+fn install(models: &Path, model: &EmbeddingModel) {
     let tok = model.file(Role::Tokenizer).unwrap();
-    std::fs::copy(fixtures().join("tokenizer.json"), path_of(models, tok)).unwrap();
+    std::fs::copy(fixtures().join("tiny.tok"), path_of(models, tok)).unwrap();
     let m = model.file(Role::Model).unwrap();
-    std::fs::copy(fixtures().join(source), path_of(models, m)).unwrap();
+    std::fs::copy(fixtures().join("tiny.ort"), path_of(models, m)).unwrap();
 }
 
 /// A stand-in embedder: a word's topic is its dimension (as the tiny model's), anything else a
@@ -215,7 +196,7 @@ fn many() -> Tasks {
 #[test]
 fn rounds_index_every_task_and_a_search_finds_them_by_meaning() {
     let d = dir("rounds");
-    let m = open(&d, KEY, &TINY_ONNX);
+    let m = open(&d, KEY, &TINY);
     let tasks = many();
     assert_eq!(
         m.search("cheese").unwrap(),
@@ -265,7 +246,7 @@ fn the_download_base_comes_from_the_servers_instance_answer() {
 #[test]
 fn a_change_embeds_only_what_changed_and_a_whole_walk_drops_what_is_gone() {
     let d = dir("changes");
-    let m = open(&d, KEY, &TINY_ONNX);
+    let m = open(&d, KEY, &TINY);
     let mut tasks = many();
     walk(&m, &tasks);
     tasks
@@ -297,7 +278,7 @@ fn the_index_is_kept_sealed_and_another_key_opens_none_of_it() {
     let d = dir("sealed");
     let tasks = many();
     {
-        let m = open(&d, KEY, &TINY_ONNX);
+        let m = open(&d, KEY, &TINY);
         walk(&m, &tasks);
         m.release().unwrap();
     }
@@ -307,12 +288,12 @@ fn the_index_is_kept_sealed_and_another_key_opens_none_of_it() {
         let found = bytes.windows(6).any(|w| w == b"a-milk");
         assert!(!found, "a task's id is only inside the sealed blocks");
     }
-    let m = open(&d, KEY, &TINY_ONNX);
+    let m = open(&d, KEY, &TINY);
     assert_eq!(m.state().unwrap().indexed, 153, "opened again, in memory");
     assert_eq!(ids(&m.search("cheese").unwrap())[0], "a-milk");
     drop(m);
 
-    let m = open(&d, OTHER_KEY, &TINY_ONNX);
+    let m = open(&d, OTHER_KEY, &TINY);
     assert_eq!(
         m.state().unwrap().indexed,
         0,
@@ -324,13 +305,13 @@ fn the_index_is_kept_sealed_and_another_key_opens_none_of_it() {
 fn a_model_file_is_read_only_when_its_size_and_hash_match() {
     let d = dir("checked");
     let models = d.join("models");
-    let file = &TINY_ONNX.files[0];
-    let source = fixtures().join("tiny.onnx");
+    let file = &TINY.files[0];
+    let source = fixtures().join("tiny.ort");
     assert!(matches!(
         read_checked(&models.join("none"), file),
         Err(MeaningError::Absent)
     ));
-    assert_eq!(read_checked(&source, file).unwrap().len(), 1001);
+    assert_eq!(read_checked(&source, file).unwrap().len(), 6568);
 
     // One byte changed, same size: refused for its hash.
     let mut bytes = std::fs::read(&source).unwrap();
@@ -361,18 +342,20 @@ fn a_model_file_is_read_only_when_its_size_and_hash_match() {
 #[test]
 fn downloads_list_what_is_missing_and_remove_deletes_the_model() {
     let d = dir("downloads");
-    let m = open(&d, KEY, &TINY_ONNX);
+    let m = open(&d, KEY, &TINY);
     let all = m.downloads("https://models.example/m");
     assert_eq!(all.len(), 2);
     assert_eq!(
         all[0].url,
-        format!("https://models.example/m/{}.gz", TINY_ONNX.files[0].sha256)
+        format!("https://models.example/m/{}.gz", TINY.files[0].sha256)
     );
-    assert_eq!((all[0].size, all[0].download), (1001, 1001));
-    install(&d.join("models"), &TINY_ONNX, "tiny.onnx");
+    assert_eq!((all[0].size, all[0].download), (6568, 6568));
+    install(&d.join("models"), &TINY);
     assert!(m.downloads("https://models.example/m").is_empty());
     assert!(m.state().unwrap().present);
-    let tmp = d.join("models").join(format!("{}.part", TOKENIZER.sha256));
+    let tmp = d
+        .join("models")
+        .join(format!("{}.part", TINY.files[1].sha256));
     std::fs::write(&tmp, b"cut off").unwrap();
     m.remove_model().unwrap();
     assert!(!m.state().unwrap().present);
@@ -392,11 +375,11 @@ fn without_the_runtime_search_by_meaning_is_unavailable_and_finds_nothing() {
         KEY,
         SEED.to_vec(),
         d.join("models").to_str().unwrap(),
-        &TINY_ONNX,
+        &TINY,
         None,
     )
     .unwrap();
-    install(&d.join("models"), &TINY_ONNX, "tiny.onnx");
+    install(&d.join("models"), &TINY);
     assert!(!m.state().unwrap().available);
     assert!(matches!(m.round(&many()), Err(MeaningError::Unavailable)));
     assert_eq!(m.search("cheese").unwrap(), "[]");
@@ -418,12 +401,13 @@ mod runtime {
         .unwrap()
     }
 
-    fn finds_by_meaning(name: &str, model: &'static EmbeddingModel, source: &str) {
-        let d = dir(name);
-        let m = real(&d, model);
+    #[test]
+    fn the_runtime_runs_the_model() {
+        let d = dir("ort");
+        let m = real(&d, &TINY);
         assert!(m.state().unwrap().available);
         assert!(matches!(m.round(&many()), Err(MeaningError::Absent)));
-        install(&d.join("models"), model, source);
+        install(&d.join("models"), &TINY);
         let tasks = Tasks::new(&[
             ("a", &["Buy milk and cheese"]),
             ("b", &["Book the train and hotel"]),
@@ -441,24 +425,14 @@ mod runtime {
     }
 
     #[test]
-    fn the_runtime_runs_the_onnx_model() {
-        finds_by_meaning("onnx", &TINY_ONNX, "tiny.onnx");
-    }
-
-    #[test]
-    fn the_runtime_runs_the_ort_model() {
-        finds_by_meaning("ort", &TINY_ORT, "tiny.ort");
-    }
-
-    #[test]
     fn a_changed_model_file_is_refused_before_the_runtime_sees_it() {
         let d = dir("refused");
-        install(&d.join("models"), &TINY_ONNX, "tiny.onnx");
-        let path = path_of(&d.join("models"), &TINY_ONNX.files[0]);
+        install(&d.join("models"), &TINY);
+        let path = path_of(&d.join("models"), &TINY.files[0]);
         let mut bytes = std::fs::read(&path).unwrap();
         bytes[600] ^= 1;
         std::fs::write(&path, &bytes).unwrap();
-        let m = real(&d, &TINY_ONNX);
+        let m = real(&d, &TINY);
         assert!(matches!(
             m.round(&many()),
             Err(MeaningError::Mismatch { .. })

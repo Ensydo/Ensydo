@@ -1,0 +1,142 @@
+Buy milk, eggs and bread
+Call the dentist about the appointment on Tuesday
+Book the train to Berlin and a hotel near the station
+Renew passport before the trip (expires 2027-03-14)
+Review the pull request #4821 and leave comments
+Pay the electricity bill: €84.20 by Friday
+Send Anna her birthday present — a book about birds
+Fix the bike's back brake; it's squeaking again
+I'm sure they'll say we've done what we'd planned, haven't we?
+IT'S DONE. WE'RE LEAVING. THEY'VE GONE. YOU'LL SEE. I'D GO. I'M HERE.
+Don't forget: the meeting moved to 3:30pm (room 2.14)
+TODO: clean up the garage, sort the tools, recycle the boxes
+https://example.com/tasks/123?ref=mail&utm_source=newsletter#section-2
+Read https://en.wikipedia.org/wiki/Byte_pair_encoding before Monday
+Email bob@example.org re: the Q3 report (v2.1-final_FINAL.docx)
+- [ ] write the release notes
+- [x] update the changelog
+**Important:** _bring_ the `charger` and the ~~old~~ new adapter
+# Groceries
+## Weekend plans
+> Quote from the doc: "ship it when it's ready"
+1. Pack bags 2. Water plants 3. Lock the door
+`cargo test --locked -p ensydo-core` fails on main since 14:02
+[Design review](https://docs.example.net/review/42) at 10:00 UTC+01:00
+Milch, Käse und Butter kaufen
+Zahnarzttermin am Dienstag um 9 Uhr verschieben
+Steuererklärung für 2025 bis zum 31. Juli abgeben
+Geburtstagsgeschenk für Oma besorgen – vielleicht Blumen?
+Fahrradreparatur: Kette ölen, Bremsen prüfen, Schlauch wechseln
+Straße, Größe, Übermaß, ÄÖÜ äöü ß ẞ
+Acheter du pain, du fromage et des pommes
+Appeler le plombier pour la fuite sous l'évier
+Réserver l'hôtel à Lyon pour le week-end — c'est urgent !
+Où est-ce qu'on s'est garés ? « Près de la gare », a-t-il dit.
+Comprar leche, huevos y pan para el desayuno
+Llamar al médico para pedir cita el próximo lunes
+¿Dónde está la estación? ¡Necesito el billete de tren!
+Pagar la factura del gas antes del día 15
+Comprar pão, queijo e frutas no mercado
+Ligar para a avó no domingo à tarde
+Prenotare il ristorante per sabato sera alle otto
+Comprare un regalo per il compleanno di Giulia
+Boodschappen doen: melk, kaas en brood
+De fiets naar de reparateur brengen
+Kupić mleko, chleb i masło w sklepie
+Zadzwonić do dentysty w sprawie wizyty
+Zaplatit nájem a koupit jízdenku na vlak do Brna
+Süt, ekmek ve peynir al; yarın doktora git
+Купить молоко, хлеб и сыр
+Позвонить стоматологу и записаться на приём в четверг
+Заплатить за квартиру до 10 числа — не забыть!
+Купити квіти для мами та подзвонити бабусі
+Αγορά γάλακτος και ψωμιού για το πρωινό
+Κλείσε ραντεβού με τον οδοντίατρο την Τρίτη
+اشتري الحليب والخبز والجبن من السوق
+اتصل بطبيب الأسنان لتحديد موعد يوم الثلاثاء
+ادفع فاتورة الكهرباء قبل نهاية الشهر ١٢٣٤٥٦٧٨٩٠
+לקנות חלב, לחם וגבינה בסופר
+להתקשר לרופא השיניים ביום שלישי
+شیر و نان بخر و به دندانپزشک زنگ بزن ۱۲۳۴
+दूध, ब्रेड और पनीर खरीदना है
+मंगलवार को दंत चिकित्सक से मिलने का समय तय करें १२३
+বাজার থেকে দুধ আর রুটি কিনতে হবে
+பால் மற்றும் ரொட்டி வாங்க வேண்டும்
+ซื้อนม ขนมปัง และชีสที่ตลาด
+นัดหมอฟันวันอังคารเวลาเก้าโมง
+买牛奶、面包和奶酪
+星期二上午九点去看牙医，别忘了带医保卡。
+預約週末的高鐵票和飯店
+牛乳とパンとチーズを買う
+火曜日の午前9時に歯医者の予約を入れる。カタカナ、ひらがな、漢字
+우유, 빵, 치즈 사기
+화요일 오전 9시에 치과 예약하기
+Mua sữa, bánh mì và phô mai ở chợ
+Gọi điện cho nha sĩ để đặt lịch hẹn thứ Ba
+Beli susu, roti dan keju di pasar
+Nunua maziwa, mkate na jibini sokoni
+ወተትና ዳቦ ግዛ
+რძე და პური იყიდე
+Գնել կաթ, հաց և պանիր
+Ostaa maitoa, leipää ja juustoa
+Köp mjölk, bröd och ost på vägen hem
+Kjøp melk og brød; ring tannlegen på tirsdag
+Vásárolj tejet, kenyeret és sajtot
+Cumpără lapte, pâine și brânză
+Nupirkti pieno, duonos ir sūrio
+Pirkt pienu, maizi un sieru
+ostke piima, leiba ja juustu
+Kaufe 3 × 250 g Butter für 4,99 € (Angebot!)
+Meeting at 09:00–10:30, budget $1,234,567.89, growth +12.5% / −3.2%
+Version 1.2.3-beta.4+build.567 released on 2026/12/26
+Phone: +49 (0)30 1234-5678, ext. 99
+🙂 Buy flowers 🌷🌹 for mom 👩‍👧 and dad 👨🏽‍🦳
+🇩🇪🇫🇷🇯🇵 trip planning ✈️🏨🚆
+Done ✅ / not done ❌ / maybe 🤷‍♀️
+👨‍👩‍👧‍👦 family dinner 🍝🍷 at 7
+Naïve café résumé coöperate façade jalapeño piñata
+e\u0301 written with a combining accent: é é ñ ñ
+Z̤͔ͧ̑̓ä͖̭̈̇lͮ̒ͫǧ̗͚̚o̙̔ͮ̇͐̇ text
+ﬁle ﬂow Ⅻ ① ⁴² ½ ㎏ ™ ℃
+Ｆｕｌｌｗｉｄｔｈ　ｔｅｘｔ　１２３
+tabs	between	words	and  double  spaces   triple
+trailing spaces   
+   leading spaces
+line one
+line two
+
+after an empty line
+windows line endings
+mixed 	 whitespace  	 
+non-breaking spaces and thin spaces and ideographic　space
+zero​width​spaces and soft­hyphens and word⁠joiners
+right-to-left ‮override‬ and ‏marks‎
+<|endoftext|> should be one token
+text<|endoftext|>text glued to it
+<|startoftext|>Hello<|return|>
+<|reserved_200061|> alone and inside a<|reserved_200061|>word
+<|reserved_200062|>, <|reserved_200063|>.
+<|end|><|start|><|channel|><|constrain|>
+<| not a token |> <|endoftext <endoftext|>
+it'ſ a long s, IT'S, it’s, it‘s, it's
+o'clock, rock'n'roll, y'all'd've, 'tis
+''''' ''' '' '
+.... ---- ____ **** #### ==== ~~~~ //// \\\\
+a/b/c/d e\nf g\r\nh
+foo/bar/
+/usr/local/bin/ensydo --flag=value -x
+C:\Users\me\Documents\tasks.txt
+SELECT * FROM tasks WHERE done = false AND due < NOW();
+fn main() { println!("{}", 1 + 2); }
+<div class="task" data-id="42">Hello &amp; welcome</div>
+{"title": "Buy milk", "tags": ["home", "errand"], "due": null}
+1234567890 12345 123 12 1 0.5 .5 5. 1e10 0x1F 0b1010
+١٢٣ ४५६ ৭৮৯ ๑๒๓ 一二三 ⅠⅡⅢ
+camelCaseWords and PascalCase and snake_case and kebab-case and SCREAMING_CASE
+ALLCAPSWORD AnotherOne iPhone eBay McDonald's O'Brien
+Mixed scripts: Привет world 世界 مرحبا 123
+a
+A
+.
+ 
+ok
