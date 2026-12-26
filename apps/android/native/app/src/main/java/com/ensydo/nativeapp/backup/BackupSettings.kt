@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -26,6 +27,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -70,6 +73,8 @@ data class BackupUi(
     val askFolder: Boolean = false,
     /** A backup is being made. */
     val running: Boolean = false,
+    /** How far it is; null until its size is known. */
+    val progress: BackupProgress? = null,
     /** The last one failed. */
     val failed: Boolean = false,
     /** The last one's size in bytes. */
@@ -209,6 +214,7 @@ fun BackupSection(backup: BackupUi, recovery: NewRecoveryKeyState, local: Boolea
             // are off, also with a folder kept from an app closed at the key.
             if (backup.folderRead && !(local && backup.recoveryKnown == null)) FolderRow(if (needsKey) backup.copy(folder = null, last = null, lost = null) else backup, actions) { pickFolder.launch(backup.folder?.let { Uri.parse(it.uri) } ?: DOCUMENTS) }
         }
+        if (backup.running && backup.progress != null) Progress(backup.progress)
         backup.done?.let { Line(stringResource(R.string.backup_done, Formatter.formatShortFileSize(context, it)), c.mutedForeground, "backup-done") }
         if (backup.done != null && backup.skipped > 0) Line(stringResource(R.string.backup_skipped, backup.skipped), c.destructive, "backup-skipped")
         if (backup.done != null && backup.missing > 0) Line(stringResource(R.string.backup_missing, backup.missing), c.destructive, "backup-missing")
@@ -292,6 +298,25 @@ private fun FolderRow(backup: BackupUi, actions: BackupActions, pick: () -> Unit
                 TextAction(stringResource(R.string.backup_stop), "backup-stop", enabled = !backup.running, onClick = actions.onStopFolder)
             }
         }
+    }
+}
+
+/** How far the backup under way is (the web's `backup-progress`), once its size is known: until then its button says it runs. */
+// @feature:backup.auto-folder
+@Composable
+private fun Progress(at: BackupProgress) {
+    val c = LocalColors.current
+    val label = stringResource(R.string.backup_running)
+    Column(Modifier.padding(horizontal = 24.dp, vertical = 4.dp).testTag("backup-progress"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        LinearProgressIndicator(
+            progress = { if (at.total > 0) at.done.toFloat() / at.total else 0f },
+            modifier = Modifier.fillMaxWidth().height(6.dp).semantics { contentDescription = label },
+            color = c.primary,
+            trackColor = c.fillQuiet,
+            gapSize = 0.dp,
+            drawStopIndicator = {},
+        )
+        Txt(BackupNotice.progressText(LocalContext.current, at), Type.meta, c.mutedForeground)
     }
 }
 
