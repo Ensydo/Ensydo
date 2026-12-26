@@ -3,13 +3,13 @@
 The native app (`apps/android/native`) replaces the Capacitor app (`apps/android/android`) as an
 update in place: the same ID, the same signing key, a higher version code
 ([decision](decisions/the-native-android-app-is-a-build-of-its-own-beside-the-capacitor-app.md)).
-Until the switch it is built as `com.ensydo.nativeapp` and installs beside it. This page is how
-the switch is built and tested; nothing here has been switched.
+Before the switch it was built as `com.ensydo.nativeapp` and installed beside it. This page is how
+the switch is built, tested and undone.
 
 ## The ID, in one place
 
 `ensydoAppId` in `apps/android/native/gradle.properties`, or `-PensydoAppId=…` for one build:
-`com.ensydo.nativeapp` (the default) or `com.ensydo.app`; the build refuses anything else. The
+`com.ensydo.app` (the default) or `com.ensydo.nativeapp`; the build refuses anything else. The
 Kotlin package is `com.ensydo.nativeapp` under both. What else changes with it:
 
 |                               | as `com.ensydo.nativeapp`                                                                                                  | as `com.ensydo.app`                                                                                                                                     |

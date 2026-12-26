@@ -990,7 +990,8 @@ async fn create_link(db: &impl GenericClient, user_id: Uuid) -> Result<String, A
 /// Where an app's sign-in through the browser goes afterwards (`loginDone`): the Android app,
 /// the browser extension or the desktop app (its loopback port), with the app's state. The native
 /// Android app (`native`) comes back by the scheme in an intent bound to its package
-/// (`native_intent`), on every server, with `APP_NATIVE` for when the browser can't open it.
+/// (`native_intent`), with `APP_NATIVE` for when the browser can't open it; refused before this
+/// where App Links bring sign-ins back (`app_handoff`).
 fn login_done(
     state: &AppRef,
     query: &str,
@@ -1076,6 +1077,12 @@ pub(super) async fn app_handoff(
     // The desktop app: only to its loopback port, and never from a phone's browser, where any
     // app may have asked (and listen on 127.0.0.1).
     if to == Some("desktop") && (port.is_none() || mobile_browser(client.user_agent.as_deref())) {
+        return Err(refused(StatusCode::BAD_REQUEST, "bad_request"));
+    }
+    // The native app as com.ensydo.nativeapp, from before it became com.ensydo.app: nobody has to
+    // have it any more, so any app may be installed under that name, which is all its intent
+    // checks. Where App Links bring the answer to the verified app, there's no way around them.
+    if to == Some("native") && state.config.app_link_login {
         return Err(refused(StatusCode::BAD_REQUEST, "bad_request"));
     }
     let user_id = caller.session.user.id;
