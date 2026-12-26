@@ -1,0 +1,10 @@
+# The Capacitor app's data is read in a hidden WebView, and stays where it is
+
+- **When the native app is installed over the Capacitor app, a hidden WebView on the old origin (`https://localhost`) reads the old IndexedDB and `localStorage`, and the Rust core writes them into its own SQLite store** (s0w7UGSM). The records stay sealed on the way: both stores seal with the same per-device storage key, which is taken over, not replaced.
+  **Why:** Chromium's IndexedDB is LevelDB files in a format of its own that changes between WebView versions. Only a WebView reads what a WebView wrote, on every phone. Reading the files ourselves would have been faster and would have broken on some phones, with the only copy of somebody's tasks.
+- **The move only reads. Nothing of the old data is changed or deleted by it.** It goes when the person deletes that account's data in the native app (Log out, Delete account, Delete everything), as the same tap did in the old app, and only that account's. A session the server refused loses its keys there, never its tasks.
+  **Why:** a mistake found later can still be mended, and going back to the Capacitor app still works.
+- **The new store is filled beside the real one, read back and compared, then renamed into place; the session comes last.** Until then nobody is signed in as far as reminders, sync, the widget and backups know (`MoveGate`).
+  **Why:** the app can be killed at any moment. Whatever is on the disk then is either still the old state or the finished new one.
+- **Without the Keystore key the old data waits for its account.** Logging in again (same server, same user ID) opens it with the copy of the storage key under the master key; a profile without an account opens with its recovery key or passphrase. Until then the app can be used as by anybody else, and nobody else's log-out takes the old data.
+  **Why:** some phones lose Keystore keys. Changes that never synced exist only there, so "start over from the server" would lose them silently.

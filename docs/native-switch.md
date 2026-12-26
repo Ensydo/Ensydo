@@ -56,6 +56,31 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 
 `SMOKE_APP_ID=com.ensydo.app` tells the emulator smoke which app its APK is.
 
+## The data move
+
+At its first start as `com.ensydo.app` over a Capacitor app, the native app takes that app's data
+over ([decision](decisions/the-capacitor-app-s-data-is-read-in-a-hidden-webview-and-stays.md)):
+the session, tasks, files, drafts, waiting changes and this phone's settings. The code is
+`movein/` in the native app (`Mover`: the steps; `Leftovers`: what waited in the old app;
+`OldSettings`; `OldCopy`: deleting the old data when the person says so), `core/MoveGate.kt` (who has
+to wait for it) and `moved_in.rs` in `ensydo-store-sqlite` and `ensydo-core-uniffi`.
+
+Its state is files in `no_backup/move/`: `began`, `done`, `left` (how many entries couldn't be
+moved, and whose), `waiting` (only a log-in opens the old data), `forget-…` (what is still to be
+deleted). In the log it is `EnsydoMove`: steps and counts, never content.
+
+**Open before the switch:** a profile without an account that the old app kept beside a signed-in
+one isn't moved yet; and after going back to the Capacitor app and updating again, `done` is still
+there, so what was changed in between isn't moved.
+
+### Proving it on an emulator
+
+`native-inspect.yml` with `what: move` runs `apps/android/native/move/move.sh`: it installs
+released APKs of the Capacitor app, fills them through their own UI (`old-app.ts`), updates them to
+this native app (all signed anew with one throwaway key) and checks what's there. `steps` picks the
+cases (`account local oldest killed nobody full`; empty: all), `run` takes the native APK of an
+earlier run instead of building it.
+
 ## Version codes
 
 Both apps take the release's build number (`ENSYDO_VERSION_CODE` in `release.yml`), which only
