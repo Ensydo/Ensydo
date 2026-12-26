@@ -61,17 +61,35 @@ class DeviceKeys(context: Context) {
     internal fun keptKey(): String? = Vault.readSealed(storageFile)
 
     /**
-     * The storage key as stored (base64), made on first use. A new key can't open a database
-     * sealed with one that's gone (another phone's files, a lost Keystore key), so [db] and its
-     * journal go first: the records come back from the server at the next sync.
+     * The storage key as stored (base64), made on first use. A new key can't open a database sealed
+     * with one that's gone (another phone's files, a lost Keystore key): what's there is put aside
+     * first ([putAside]), never deleted, as a profile without an account has its tasks nowhere else.
+     * Throws when the key can't be read for now, or the database can't be put aside.
      */
     fun storageKey(db: File): String {
         OffMain.check("DeviceKeys.storageKey")
         if (!MoveGate.settled(app)) throw MoveOpenException()
         return Vault.readSealed(storageFile) ?: rust { newStorageKey(random32()) }.also {
-            for (f in listOf(db, File("${db.path}-wal"), File("${db.path}-shm"), File("${db.path}-journal"))) f.delete()
+            putAside(db)
             writeStrict(storageFile, it)
         }
+    }
+
+    /**
+     * [db], its journals and the key file that doesn't open go into a folder of their own under
+     * `aside/` (1vUnh4mw). The journals first and the key last, all into `next` until everything is
+     * there: a step cut short goes on at the next start, and no journal is parted from its database.
+     */
+    private fun putAside(db: File) {
+        val aside = File(db.parentFile, "aside")
+        val next = File(aside, "next")
+        val here = listOf("-wal", "-shm", "-journal", "").map { File(db.path + it) }.plus(storageFile).filter { it.exists() }
+        if (here.isEmpty() && !next.exists()) return
+        if (!next.isDirectory && !next.mkdirs()) throw java.io.IOException("can't make a folder for the old store")
+        for (f in here) if (!f.renameTo(File(next, f.name))) throw java.io.IOException("can't put ${f.name} aside")
+        val to = generateSequence(1) { it + 1 }.map { File(aside, "$it") }.first { !it.exists() }
+        if (!next.renameTo(to)) throw java.io.IOException("can't put the old store aside")
+        android.util.Log.w("DeviceKeys", "the storage key is gone: its store is put aside")
     }
 
     /**
