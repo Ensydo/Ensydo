@@ -860,7 +860,7 @@ native_looks() {
 case_wide() {
   local name missed=()
   new_account
-  seed > "$OUT/seed.log" 2>&1
+  INSPECT="$MOVE/../inspect" seed > "$OUT/seed.log" 2>&1
   "${cli[@]}" add "Task from the CLI"
   fresh released
   old sign-in "$email"
