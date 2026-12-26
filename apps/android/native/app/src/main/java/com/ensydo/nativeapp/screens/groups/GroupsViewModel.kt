@@ -25,7 +25,7 @@ enum class GroupsError { AlreadyMember, Full, TooMany, Unconfirmed, NoRoom, Offl
 
 /**
  * What Settings › Groups shows besides the core's groups: [busy] while a change is on its way,
- * the [error] of the last one, the [ask] after an invitation (a changed key, no account), the
+ * the [error] of the last one and how many went wrong so far ([failures]), the [ask] after an invitation (a changed key, no account), the
  * address the server can't email ([noMail]), the leave dialog's lists ([leaving], open while not
  * null), the user's [contacts] for suggestions; [sent], [created] and [renamed] count what went
  * through (a field clears), [gone] is the group just ended or left (its page closes).
@@ -34,6 +34,7 @@ enum class GroupsError { AlreadyMember, Full, TooMany, Unconfirmed, NoRoom, Offl
 data class GroupsUi(
     val busy: Boolean = false,
     val error: GroupsError? = null,
+    val failures: Int = 0,
     val ask: InviteAsk? = null,
     val noMail: String? = null,
     val leaving: List<OwnedList>? = null,
@@ -172,7 +173,7 @@ class GroupsViewModel(screens: ScreenSource) : ScreenViewModel<GroupsModel>(scre
             val idle = s.copy(busy = false)
             when {
                 o is GroupsDone.Outcome.Failed && done.call == "owned" -> idle.copy(leaving = emptyList())
-                o is GroupsDone.Outcome.Failed -> idle.copy(error = errorOf(o))
+                o is GroupsDone.Outcome.Failed -> idle.copy(error = errorOf(o), failures = s.failures + 1)
                 o is GroupsDone.Outcome.Created -> idle.copy(created = s.created + 1)
                 o is GroupsDone.Outcome.Owned -> idle.copy(leaving = o.lists)
                 // As the server invites (ShareInviteNew.svelte); one that can't email: its address to pass on.
