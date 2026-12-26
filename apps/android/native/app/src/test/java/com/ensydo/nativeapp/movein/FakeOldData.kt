@@ -35,6 +35,15 @@ class FakeOldData : OldData {
             for ((name, rows) in db) counts.put(name, rows.size)
             return JSONObject().put("version", version).put("tables", counts)
         }
+        if (op == "forget") {
+            q.getJSONArray("values").each { local.remove(it as String) }
+            q.getJSONArray("rows").each { r ->
+                val (t, k) = (r as JSONObject).getString("table") to r.getString("key")
+                dbs[r.getString("db")]?.computeIfPresent(t) { _, rows -> rows.filter { it.getString("key") != k } }
+            }
+            q.getJSONArray("dbs").each { dbs.remove(it as String) }
+            return null
+        }
         val rows = db?.get(q.getString("table")) ?: throw OldDataException("missing")
         val key = if (q.getString("table") in listOf("meta", "drafts")) "key" else "id"
         return when (op) {
@@ -58,6 +67,8 @@ class FakeOldData : OldData {
             else -> throw OldDataException("missing")
         }
     }
+
+    private fun JSONArray.each(act: (Any) -> Unit) = (0 until length()).forEach { act(get(it)) }
 
     /** The page's `plain`: bytes over [BIG] as `$big`, to be asked for in parts. */
     private fun plain(v: Any, at: List<Any>): Any {

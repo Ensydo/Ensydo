@@ -4,9 +4,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import com.ensydo.nativeapp.movein.withOldRest
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.notes.inSight
 import com.ensydo.nativeapp.ui.Appearance
@@ -123,5 +125,15 @@ class SettingsGeneralComposeTest : NotesComposeTest() {
         rule.waitForIdle()
         assertEquals(1, deleted)
         assertEquals(0, count("settings-local-delete-dialog"))
+    }
+
+    // What the update couldn't move is deleted with the rest: the question says so.
+    // @feature:app.move-in
+    @Test
+    fun deletingEverythingSaysWhatOnlyTheOldDataHas() = withOldRest(3) {
+        show(page = "data")
+        scrollTo("settings-local-delete-button")
+        rule.onNodeWithTag("settings-local-delete-button").performClick()
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText(it, substring = true)).fetchSemanticsNodes().isNotEmpty() }
     }
 }

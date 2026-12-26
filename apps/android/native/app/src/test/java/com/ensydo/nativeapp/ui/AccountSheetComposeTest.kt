@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -13,6 +14,7 @@ import androidx.test.espresso.Espresso
 import com.ensydo.nativeapp.CardAssignee
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.SyncLimit
+import com.ensydo.nativeapp.movein.withOldRest
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -105,6 +107,13 @@ class AccountSheetComposeTest : NotesComposeTest() {
         rule.runOnIdle { ask = true }
         rule.onNodeWithTag("logout-ask-confirm").performClick()
         assertEquals(listOf("cancel", "cancel", "logout"), taps)
+    }
+
+    // @feature:app.move-in
+    @Test
+    fun logOutSaysWhatOnlyTheOldDataHas() = withOldRest(3) {
+        rule.setContent { EnsydoTheme { LogoutAskDialog({}, {}) } }
+        rule.waitUntil(5_000) { rule.onAllNodes(hasText(it, substring = true)).fetchSemanticsNodes().isNotEmpty() }
     }
 
     private fun str(id: Int) = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>().getString(id)
