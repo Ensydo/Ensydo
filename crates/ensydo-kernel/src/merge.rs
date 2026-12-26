@@ -338,6 +338,18 @@ fn strategies_of(record_type: &str) -> Result<Strategies, MergeError> {
         .ok_or_else(|| MergeError::UnknownType(record_type.to_owned()))
 }
 
+/// The fields of a record type that merge by `strategy`; none for an unknown type.
+pub fn fields_merged_by(
+    record_type: &str,
+    strategy: Strategy,
+) -> impl Iterator<Item = &'static str> {
+    strategies_of(record_type)
+        .unwrap_or(NONE)
+        .iter()
+        .filter(move |(_, s)| *s == strategy)
+        .map(|(name, _)| *name)
+}
+
 /// `strategies[name] ?? 'lww'`.
 fn strategy(strategies: Strategies, name: &str) -> Strategy {
     strategies

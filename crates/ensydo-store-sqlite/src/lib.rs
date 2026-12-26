@@ -713,8 +713,11 @@ impl SqliteStore {
             )));
         }
         db.execute_batch(SCHEMA).map_err(failed)?;
-        db.pragma_update(None, "user_version", VERSION)
-            .map_err(failed)?;
+        // (Only a new file's: opening an existing one writes nothing.)
+        if version == 0 {
+            db.pragma_update(None, "user_version", VERSION)
+                .map_err(failed)?;
+        }
         let store = Self {
             reads: SqliteReader { db, key },
             nonces: RefCell::new(Nonces(Stream::new(seed))),

@@ -198,7 +198,7 @@ fn a_row_that_doesnt_open_is_counted_and_left_out() {
 fn a_record_left_out_makes_the_next_sync_ask_for_everything() {
     for (name, extra, want) in [
         ("whole", None, "{\"L\":7}"),
-        ("lost", Some(json!({ "id": "x" })), "{}"),
+        ("lost", Some(json!({ "id": "x" })), r#"{"L":0}"#),
     ] {
         let dir = Dir::new(&format!("cursors-{name}"));
         let mut rows = vec![plain("old", "a")];
