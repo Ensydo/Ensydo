@@ -28,16 +28,20 @@ qrcodegen.workspace = true
 # Search by meaning (rOhEQvBu): the model's files are checked against their SHA-256 before
 # they're opened (src/meaning/load.rs).
 sha2.workspace = true
-# Search by meaning's runtime (the `meaning` feature): ONNX Runtime and the model's tokenizer.
+# Search by meaning's tokenizer (src/meaning/tokenizer.rs): the model's split pattern, matched as
+# `tokenizers` matches it. Unicode's `\s` and `\w` (perl classes) on top of the kernel's tables;
+# the WASM build doesn't have this crate.
+fancy-regex.workspace = true
+regex-syntax = { workspace = true, features = ["unicode-perl"] }
+# Search by meaning's runtime (the `meaning` feature): ONNX Runtime.
 ort = { workspace = true, optional = true }
-tokenizers = { workspace = true, optional = true }
 
 [features]
 # Search by meaning's runtime: ONNX Runtime linked statically into this library, from the
 # libonnxruntime.a in ORT_LIB_LOCATION (our own minimal build; crates/dev/core-android.sh). Off,
 # search by meaning is unavailable (`MeaningState.available`) and nothing else changes. Never
 # with `ort`'s download-binaries or load-dynamic (tests/meaning_link.rs).
-meaning = ["dep:ort", "dep:tokenizers"]
+meaning = ["dep:ort"]
 
 [lints]
 workspace = true

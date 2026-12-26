@@ -1,6 +1,6 @@
 //! Turning a text into its vector (the web's `embed.worker.ts` `embedOne`): tokenized, cut to the
-//! model's tokens (the last, its end marker, kept), run, the first output's first `dims` values
-//! (the CLS token's) normalized.
+//! model's tokens (the last, its end marker, kept: `Tokenizer::encode_for_model`), run, the first
+//! output's first `dims` values (the CLS token's) normalized.
 
 use super::MeaningError;
 
@@ -13,27 +13,16 @@ pub trait Embed: Send {
     fn embed(&mut self, text: &str) -> Result<Vec<f32>, MeaningError>;
 }
 
-/// The ids cut to `max` (at least 2), keeping the last: `embedOne`'s
-/// `[...ids.slice(0, maxTokens - 1), ids.at(-1)]`.
-#[must_use]
-pub fn cut(mut ids: Vec<i64>, max: usize) -> Vec<i64> {
-    if ids.len() > max {
-        let last = ids.last().copied();
-        ids.truncate(max.saturating_sub(1));
-        ids.extend(last);
-    }
-    ids
-}
-
 #[cfg(feature = "meaning")]
 impl Embed for super::load::Runtime {
     fn embed(&mut self, text: &str) -> Result<Vec<f32>, MeaningError> {
         let fail = |e: &dyn std::fmt::Display| MeaningError::failed(e);
-        let enc = self.tokenizer.encode(text, true).map_err(|e| fail(&e))?;
-        let ids = cut(
-            enc.get_ids().iter().map(|&i| i64::from(i)).collect(),
-            self.max_tokens,
-        );
+        let ids: Vec<i64> = self
+            .tokenizer
+            .encode_for_model(text, self.max_tokens)
+            .into_iter()
+            .map(i64::from)
+            .collect();
         let n = ids.len();
         let mask = vec![1_i64; n];
         let ids = ort::value::Tensor::from_array(([1_usize, n], ids)).map_err(|e| fail(&e))?;
@@ -50,16 +39,5 @@ impl Embed for super::load::Runtime {
         }
         ensydo_core::meaning::vectors::normalize(&mut v);
         Ok(v)
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::cut;
-
-    #[test]
-    fn a_long_text_keeps_its_end_marker() {
-        assert_eq!(cut(vec![1, 2, 3, 4, 9], 3), vec![1, 2, 9]);
-        assert_eq!(cut(vec![1, 9], 3), vec![1, 9]);
     }
 }
