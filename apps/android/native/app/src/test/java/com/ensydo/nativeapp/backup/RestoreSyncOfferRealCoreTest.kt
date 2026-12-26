@@ -1,7 +1,12 @@
 package com.ensydo.nativeapp.backup
 
 import android.app.Application
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.database.Cursor
+import android.database.MatrixCursor
 import android.net.Uri
+import android.provider.OpenableColumns
 import android.os.Looper
 import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
@@ -17,6 +22,10 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
 import javax.crypto.spec.SecretKeySpec
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -27,6 +36,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 
@@ -70,12 +80,38 @@ class RestoreSyncOfferRealCoreTest {
         }
     }
 
-    /** A local profile with a task in a list of its own, downloaded as a backup on the old phone: its recovery key. */
-    private fun oldPhoneBackup(): String {
+    /** A file picked on the old phone (only its name and size: its bytes come from [receipt]). */
+    class Picked : ContentProvider() {
+        override fun onCreate() = true
+        override fun query(uri: Uri, projection: Array<out String>?, selection: String?, args: Array<out String>?, sort: String?): Cursor =
+            MatrixCursor(arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)).apply { addRow(arrayOf<Any>("receipt.txt", RECEIPT.size.toLong())) }
+        override fun getType(uri: Uri) = "text/plain"
+        override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+        override fun delete(uri: Uri, selection: String?, args: Array<out String>?) = 0
+        override fun update(uri: Uri, values: ContentValues?, selection: String?, args: Array<out String>?) = 0
+    }
+
+    /**
+     * A local profile, downloaded as a backup on the old phone: its recovery key. [withFile]: an
+     * Inbox task with an attachment, which the backup carries.
+     */
+    private fun oldPhoneBackup(withFile: Boolean = false): String {
         val old = AppViewModel(app).also { store.put("old", it) }
         until("signed out") { old.states.value.phase == Phase.SignedOut }
         old.getStarted()
         until("its Inbox") { old.states.value.phase == Phase.Ready && old.states.value.inboxId != null }
+        if (withFile) {
+            Robolectric.buildContentProvider(Picked::class.java).create(PICKED)
+            val receipt = Uri.parse("content://$PICKED/receipt")
+            shadowOf(app.contentResolver).registerInputStreamSupplier(receipt) { RECEIPT.inputStream() }
+            until("the task added") { old.addTask("Return the jacket", inbox = true) }
+            until("its id") { old.addEnds.newest != null }
+            var attached: Boolean? = null
+            CoroutineScope(Dispatchers.Main.immediate).launch { attached = old.files.ended.first().outcome == "attached" }
+            old.attachments.attach(old.addEnds.newest!!, listOf(receipt), System.currentTimeMillis())
+            until("attached") { attached != null }
+            assertTrue(attached!!)
+        }
         old.localRecoveryKey(KeyFor.Download)
         until("the key shown") { old.states.value.accountSettings.recovery.key != null }
         val key = old.states.value.accountSettings.recovery.key!!.value
@@ -155,6 +191,34 @@ class RestoreSyncOfferRealCoreTest {
         assertFalse(vm.states.value.restoreSyncOffer)
     }
 
+    /**
+     * With an attachment, the offer waits for it, as the web's does (after records and files):
+     * Start syncing refuses while a restore's files go in (LocalMove, `restoring`), so an offer
+     * shown before then was a button that failed.
+     */
+    // @feature:backup.restore
+    @Test
+    fun withAttachmentsItsOfferedOnceTheyreIn() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val key = oldPhoneBackup(withFile = true)
+        val vm = newPhone(StartWays.SyncAndLogIn)
+        val restoring = AppViewModel::class.java.getDeclaredField("restoringFiles").apply { isAccessible = true }
+        vm.restoreRun(key)
+        var filesWent = false
+        val end = System.currentTimeMillis() + 20_000
+        while (!showsRestoreSyncOffer(vm.states.value)) {
+            check(System.currentTimeMillis() < end) { "never: offered" }
+            if (restoring.getBoolean(vm)) filesWent = true
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        assertFalse("offered while its attachments were still going in", restoring.getBoolean(vm))
+        assertTrue("its attachment was restored", filesWent)
+
+        // And its Start syncing works: the profile moves out, nothing refused.
+        vm.restoreSyncOfferView.onStart()
+        until("moved out") { vm.states.value.phase == Phase.SignedOut && vm.states.value.localMoving && !vm.states.value.signingIn && !vm.states.value.localMoveBusy }
+    }
+
     /** A wrong key: nothing is set up, nothing offered, and the backup can be tried again with the right one. */
     // @feature:backup.restore
     @Test
@@ -171,5 +235,10 @@ class RestoreSyncOfferRealCoreTest {
         vm.restoreRun(key)
         until("offered") { showsRestoreSyncOffer(vm.states.value) }
         assertNotNull(vm.states.value.session)
+    }
+
+    private companion object {
+        const val PICKED = "com.ensydo.test.picked"
+        val RECEIPT = "One jacket, returned.".toByteArray()
     }
 }
