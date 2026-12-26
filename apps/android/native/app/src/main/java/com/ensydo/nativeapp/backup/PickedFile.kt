@@ -15,14 +15,15 @@ internal object PickedFile {
     /**
      * A backup zipped by [zip] into the document [uri], over [temp] ([BackupZip.writeVia]): the document is
      * written only with a complete one. Null when that failed: then no half of it is left where the user looks.
+     * [copied] hears how many bytes are in the document.
      */
-    fun write(c: Context, uri: Uri, temp: File, zip: (OutputStream) -> BackupZip.Written): BackupZip.Written? {
+    fun write(c: Context, uri: Uri, temp: File, copied: (Long) -> Unit = {}, zip: (OutputStream) -> BackupZip.Written): BackupZip.Written? {
         var copying = false
         return try {
             BackupZip.writeVia(temp, {
                 copying = true
                 c.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("no stream")
-            }, zip)
+            }, copied, zip)
         } catch (e: Exception) {
             Log.w(TAG, "backup file: ${e::class.simpleName}")
             if (copying) runCatching { DocumentsContract.deleteDocument(c.contentResolver, uri) }

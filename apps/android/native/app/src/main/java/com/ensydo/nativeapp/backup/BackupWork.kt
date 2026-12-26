@@ -112,6 +112,7 @@ object BackupRun {
             val zip = BackupFolder.write(c, s.userId, backupName(), written.skipped) {
                 BackupZip.write(it, manifest, records, System.currentTimeMillis(), entries, stop)
             }
+            if (zip != null) BackupNotice.notFailed(c)
             return if (zip != null) Outcome.Written else if (stop()) Outcome.Skipped else Outcome.Failed
         } finally {
             manifest.delete()

@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.core
 
 import android.app.Application
 import android.database.sqlite.SQLiteDatabase
+import android.net.Uri
 import android.os.Looper
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
@@ -14,6 +15,7 @@ import com.ensydo.nativeapp.DraftLine
 import com.ensydo.nativeapp.NewCard
 import com.ensydo.nativeapp.NewTaskDraft
 import com.ensydo.nativeapp.Phase
+import com.ensydo.nativeapp.backup.BackupHold
 import com.ensydo.nativeapp.reminders.AlarmBook
 import com.ensydo.nativeapp.reminders.ReminderActions
 import com.ensydo.nativeapp.screens.RealCore
@@ -194,6 +196,11 @@ class AccountInboxTest {
         assertTrue(vm.addTask("Buy milk", inbox = true))
         vm.logout()
         assertFalse(vm.states.value.logoutAsk)
+        // A backup asked for meanwhile would never end: none begins (SOqbKiwX).
+        assertTrue(vm.states.value.loggingOut)
+        vm.downloadBackup(Uri.parse("content://com.ensydo.test/backup.zip"))
+        assertFalse(vm.states.value.backup.running)
+        assertNull(BackupHold.run)
         until("asked about the unsynced change") { vm.states.value.logoutUnsynced != null }
         assertEquals(Phase.Ready, vm.states.value.phase)
         vm.logout(force = true)

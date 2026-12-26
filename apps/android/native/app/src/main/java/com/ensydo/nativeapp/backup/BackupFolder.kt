@@ -143,6 +143,7 @@ object BackupFolder {
         val e = prefs(c).edit().remove(KEY_TREE).remove(KEY_LAST).remove(KEY_OWNER).remove(KEY_NAME).remove(KEY_TOLD)
         for (k in madeKeys(c)) e.remove(k)
         e.apply()
+        BackupNotice.clear(c)
     }
 
     private fun madeKeys(c: Context) = prefs(c).all.keys.filter { it.startsWith(MADE) }

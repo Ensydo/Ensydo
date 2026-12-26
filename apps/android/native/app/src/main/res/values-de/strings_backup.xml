@@ -48,4 +48,9 @@
     <string name="backup_lost_title">Sicherungen angehalten</string>
     <string name="backup_lost_body">Die App kann keine Sicherungen mehr im Ordner %1$s ablegen: Er wurde gelöscht, oder der Zugriff der App darauf wurde entzogen. Wähle unter „Sicherung“ in den Einstellungen wieder einen Ordner.</string>
     <string name="backup_folder_lost">Die App kann keine Sicherungen mehr in %1$s ablegen: Der Ordner wurde gelöscht, oder der Zugriff der App darauf wurde entzogen. Wähle wieder einen Ordner.</string>
+    <string name="backup_progress">%1$s von %2$s</string>
+    <string name="channel_backup_running">Laufende Sicherungen</string>
+    <string name="backup_saved">Sicherung gespeichert</string>
+    <string name="backup_failed_title">Sicherung fehlgeschlagen</string>
+    <string name="backup_failed_body">In den Einstellungen unter Sicherung erneut versuchen.</string>
 </resources>

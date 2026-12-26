@@ -22,6 +22,9 @@ import java.io.FileOutputStream
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import javax.crypto.spec.SecretKeySpec
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -35,6 +38,7 @@ import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
 
 /**
  * Get started's Turn on backups in a local profile, on the real core (`-PrustLib`, skipped without
@@ -117,6 +121,10 @@ class TurnOnBackupsRealCoreTest {
         until("backups on") { vm.backupsOn.value == true }
         assertFalse(app.getSharedPreferences("ensydo", android.content.Context.MODE_PRIVATE).getBoolean(com.ensydo.nativeapp.ui.account.RecoveryUnsaved.KEY + me, true))
         until("the first backup") { !ui().backup.running && ui().backup.last != null }
+        // The job that kept the app going ends with it, and a quick one says nothing.
+        assertNull(BackupHold.run)
+        until("its job over") { WorkManager.getInstance(app).getWorkInfosForUniqueWork(BackupHold.NAME).get().let { it.isNotEmpty() && it.all { w -> w.state.isFinished } } }
+        assertEquals(emptyList<String>(), app.getSystemService(android.app.NotificationManager::class.java).activeNotifications.mapNotNull { it.tag }.filter { it.startsWith("backup") })
         assertFalse(ui().backup.failed)
         assertEquals(1, files.size)
 
@@ -126,6 +134,66 @@ class TurnOnBackupsRealCoreTest {
         until("the second folder's backup") { ui().backup.folder?.uri == other.toString() && !ui().backup.running && ui().backup.last != null }
         assertFalse(ui().backup.failed)
         assertNull(ui().backup.keyFor)
+    }
+
+    /** A local profile with its recovery key noted, and a picked file whose first piece runs [onWrite]. */
+    private fun downloading(uri: Uri, onWrite: () -> Unit): AppViewModel {
+        val zip = File(app.cacheDir, "download-${System.nanoTime()}.zip")
+        shadowOf(app.contentResolver).registerOutputStreamSupplier(uri) {
+            object : FileOutputStream(zip) {
+                override fun write(b: ByteArray, off: Int, len: Int) {
+                    onWrite()
+                    super.write(b, off, len)
+                }
+            }
+        }
+        val vm = AppViewModel(app).also { store.put("app", it) }
+        seen = { vm.states.value.backup.toString() }
+        until("signed out") { vm.states.value.phase == Phase.SignedOut }
+        vm.getStarted()
+        until("known that they're off") { vm.backupsOn.value == false }
+        vm.localRecoveryKey(KeyFor.Download)
+        until("the key shown") { vm.states.value.accountSettings.recovery.key != null }
+        vm.saveRecoveryKey(vm.states.value.accountSettings.recovery.key!!.value)
+        until("the key kept") { vm.states.value.backup.recoveryKnown == true }
+        return vm
+    }
+
+    // SOqbKiwX
+    // @feature:backup.download
+    @Test
+    fun aLongDownloadShowsHowFarItIsUntilItsSaved() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val uri = Uri.parse("content://$AUTHORITY/long.zip")
+        val vm = downloading(uri) { ShadowSystemClock.advanceBy(BackupHold.STEP_MS, TimeUnit.MILLISECONDS) }
+        val bars = mutableListOf<BackupProgress>()
+        val watch = CoroutineScope(Dispatchers.Unconfined).launch { vm.states.collect { s -> s.backup.progress?.let(bars::add) } }
+        vm.downloadBackup(uri)
+        until("the download") { vm.states.value.backup.done != null || vm.states.value.backup.failed }
+        watch.cancel()
+        val size = vm.states.value.backup.done!!
+        assertEquals("the copy to the picked file is part of it", BackupProgress(size, size), bars.last())
+        assertNull(vm.states.value.backup.progress)
+    }
+
+    // @feature:backup.download
+    @Test
+    fun aFileBeingWrittenIsHeldToItsEndAlsoWhenTheScreensClose() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val uri = Uri.parse("content://$AUTHORITY/held.zip")
+        val writing = CountDownLatch(1)
+        val go = CountDownLatch(1)
+        val vm = downloading(uri) {
+            writing.countDown()
+            go.await(20, TimeUnit.SECONDS)
+        }
+        vm.downloadBackup(uri)
+        until("being written") { writing.count == 0L }
+        store.clear()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue("still held", BackupHold.run != null)
+        go.countDown()
+        until("over") { BackupHold.run == null }
     }
 
     // @feature:backup.restore

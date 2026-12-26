@@ -62,6 +62,7 @@ object BackupZip {
      * into [out], stored, at [time] (ms). An attachment's file that's gone or can't be read by
      * now is left out and counted (the web's `missing`). [stopped] is asked between pieces: once
      * it's true, [Stopped] is thrown and the zip is left unfinished (the caller deletes it).
+     * [progress] hears how many bytes are written, after each piece.
      */
     fun write(
         out: OutputStream,
@@ -70,8 +71,9 @@ object BackupZip {
         time: Long,
         files: List<Pair<FileEntry, File>> = emptyList(),
         stopped: () -> Boolean = { false },
+        progress: (Long) -> Unit = {},
     ): Written {
-        val counted = Counting(out)
+        val counted = Counting(out, progress)
         var zipped = 0
         var missing = 0
         ZipOutputStream(counted).use { zip ->
@@ -110,9 +112,10 @@ object BackupZip {
      * A backup zipped by [write] into [temp] first, checked (it ends as a zip, its first entries the
      * manifest and the records, its size what was written), and only then copied into the file the
      * user picked, opened by [open]: a backup that fails before that never touches that file, so
-     * an earlier good one there stays. What [write] wrote; [temp] is deleted either way.
+     * an earlier good one there stays. [copied] hears how many bytes are in that file. What [write]
+     * wrote; [temp] is deleted either way.
      */
-    fun writeVia(temp: File, open: () -> OutputStream, write: (OutputStream) -> Written): Written {
+    fun writeVia(temp: File, open: () -> OutputStream, copied: (Long) -> Unit = {}, write: (OutputStream) -> Written): Written {
         try {
             temp.parentFile?.mkdirs()
             val written = temp.outputStream().use(write)
@@ -122,7 +125,7 @@ object BackupZip {
                 val names = zip.entries().toList().take(2).map { it.name }
                 if (names != listOf(MANIFEST, RECORDS)) throw NotABackup("entries")
             }
-            open().use { out -> temp.inputStream().use { it.copyTo(out, 64 * 1024) } }
+            Counting(open(), copied).use { out -> temp.inputStream().use { it.copyTo(out, 64 * 1024) } }
             return written
         } finally {
             temp.delete()
@@ -269,7 +272,7 @@ object BackupZip {
 
     private fun u32(b: ByteArray, at: Int): Long = u16(b, at) or (u16(b, at + 2) shl 16)
 
-    private class Counting(out: OutputStream) : FilterOutputStream(out) {
+    private class Counting(out: OutputStream, private val progress: (Long) -> Unit) : FilterOutputStream(out) {
         var count = 0L
 
         override fun write(b: Int) {
@@ -280,6 +283,7 @@ object BackupZip {
         override fun write(b: ByteArray, off: Int, len: Int) {
             out.write(b, off, len)
             count += len
+            progress(count)
         }
     }
 
