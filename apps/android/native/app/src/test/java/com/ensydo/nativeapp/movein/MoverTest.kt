@@ -42,6 +42,7 @@ class MoverTest {
         assumeTrue(RealCore.available)
         Vault.testKey = SecretKeySpec(ByteArray(32) { 7 }, "AES")
         MoveGate.forget()
+        MoveGate.successor = { true }
         File(app.dataDir, "app_webview").mkdirs()
     }
 
@@ -49,6 +50,7 @@ class MoverTest {
     fun noKey() {
         Vault.testKey = null
         MoveGate.forget()
+        MoveGate.successor = { false }
     }
 
     private class Stop : Error()
@@ -69,7 +71,7 @@ class MoverTest {
     private fun binding(user: String, master: String): Pair<String, String> {
         val f = File(app.cacheDir, "scratch-${System.nanoTime()}.db")
         val key = newStorageKey(DeviceKeys.random32())
-        MoveIn.open(f.path, key, DeviceKeys.random32()).use { it.bindLocal(user, master, null); it.finish() }
+        MoveIn.open(f.path, key, DeviceKeys.random32(), user).use { it.bindLocal(user, master, null); it.finish() }
         return SqliteStore.open(f.path, key, DeviceKeys.random32()).use { meta(it, "sealedMasterKey")!! to meta(it, "sessionKeyCopy")!! }
     }
 
@@ -143,9 +145,10 @@ class MoverTest {
             assertNull(meta(s, "localKey"))
         }
         // Its kept attachment, but not the cache.
-        val kept = Transfers.keptOf(app)
+        val kept = Transfers.heldOf(app)
         assertArrayEquals(ByteArray(1000) { it.toByte() }, File(kept, "kept.kept").readBytes())
         assertEquals(listOf("kept.kept"), kept.list()!!.toList())
+        assertEquals(File(kept, "kept.kept"), Transfers.copyOf(app, "kept.kept"))
     }
 
     @Test
@@ -191,7 +194,7 @@ class MoverTest {
     }
 
     private fun clean() {
-        for (f in listOf(app.noBackupFilesDir, Transfers.localOf(app), Transfers.keptOf(app))) f.listFiles()?.forEach { it.deleteRecursively() }
+        for (f in listOf(app.noBackupFilesDir, Transfers.localOf(app), Transfers.heldOf(app))) f.listFiles()?.forEach { it.deleteRecursively() }
         MoveGate.forget()
     }
 
@@ -236,6 +239,39 @@ class MoverTest {
         assertTrue(MoveGate.settled(app))
         assertNull(DeviceKeys(app).session())
         assertFalse(db.exists())
+    }
+
+    /** Tasks are there, and who they belong to is lost or broken: never "nothing to move". */
+    @Test
+    fun tasksWithoutAnOwnerArentNothing() {
+        val old = account()
+        for ((me, why) in listOf(null to "whose", "{broken" to "me", "{}" to "me", """{"id":5}""" to "me")) {
+            if (me == null) old.local.remove("ensydo:me") else old.local["ensydo:me"] = me
+            assertEquals(Moved.Failed(why), move(old))
+            assertFalse(MoveGate.settled(app))
+            assertFalse(db.exists())
+        }
+        // What only belongs to an account's helpers is nobody's tasks.
+        val helpers = FakeOldData()
+        for (d in listOf("ensydo-u1-ai", "ensydo-u1-meaning")) helpers.table(d, "rows", emptyList())
+        assertEquals(Moved.Done(0), move(helpers))
+    }
+
+    /** Logged out of a profile on this phone only: its tasks are its only copy, and it opens again. */
+    @Test
+    fun aLocalProfileLoggedOutOfOpensAgain() {
+        val old = localProfile()
+        old.local["ensydo:local-left"] = old.local.remove("ensydo:me")!!
+        assertEquals(Moved.Done(0), move(old))
+        assertEquals(Session("", "", "p1", "", local = true), DeviceKeys(app).session())
+        assertEquals(mapOf("a" to "Only here"), moved { titles(it) })
+    }
+
+    /** The test app beside the old one has no old data: its WebView's folder is its own (drawings). */
+    @Test
+    fun anotherAppIdNeverMoves() {
+        MoveGate.successor = { it.packageName == "com.ensydo.app" }
+        assertTrue(MoveGate.settled(app))
     }
 
     /** "Can't read" is never "nothing there". */
@@ -305,7 +341,11 @@ class MoverTest {
         old.local.keys.removeAll { "token" in it }
         assertEquals(Moved.Done(0), move(old))
         assertNull(DeviceKeys(app).session())
-        assertEquals(5, moved { titles(it).size })
+        moved {
+            assertEquals(5, titles(it).size)
+            // Nobody else signs in over them (the core refuses: `a_store_owned_by_another_user…`).
+            assertEquals("u1", meta(it, "storeOwner"))
+        }
     }
 
     @Test
@@ -317,6 +357,50 @@ class MoverTest {
             assertEquals(mapOf("a" to "Good"), titles(it))
             assertEquals("{}", meta(it, "cursors"))
         }
+        // Known after the process ended, and said until they've seen it; the count stays.
+        MoveGate.forget()
+        assertTrue(MoveGate.settled(app))
+        assertTrue(MoveGate.untold(app))
+        assertEquals(Moved.Done(1), move(old))
+        MoveGate.hear(app)
+        MoveGate.forget()
+        assertFalse(MoveGate.untold(app))
+        assertEquals(1, MoveGate.unreadable(app))
+    }
+
+    /** Sealed rows and no key that opens them: never a new, empty store taken for the old one. */
+    @Test
+    fun aStoreThatMostlyDoesntOpenWaitsForThePerson() {
+        val old = account()
+        old.table("ensydo-u1", "records", listOf(row("a", "Good"), JSONObject().put("id", "x"), JSONObject().put("id", "y")))
+        assertEquals(Moved.Locked(local = false), move(old))
+        assertFalse(MoveGate.settled(app))
+        assertFalse(db.exists())
+        assertNull(DeviceKeys(app).session())
+    }
+
+    /** The device's copy of the master key is broken: the tasks move, the app asks for the password. */
+    @Test
+    fun aBindingThatDoesntOpenIsLeftOut() {
+        val old = account()
+        val (_, another) = binding("u1", newKey())
+        old.dbs["ensydo-u1"]!!["meta"]!!.first { it.getString("key") == "sessionKeyCopy" }.put("value", Vault.seal(another))
+        assertEquals(Moved.Done(0), move(old))
+        moved {
+            assertEquals(5, titles(it).size)
+            assertTrue(meta(it, "sealedMasterKey").isNullOrEmpty())
+            assertEquals("u1", meta(it, "storeOwner"))
+        }
+    }
+
+    /** A full disk at the start of a new installation: the app opens all the same. */
+    @Test
+    fun aMarkerThatCantBeWrittenDoesntStopTheStart() {
+        File(app.dataDir, "app_webview").deleteRecursively()
+        MoveGate.dir(app).deleteRecursively()
+        MoveGate.dir(app).writeText("in the way")
+        assertTrue(MoveGate.settled(app))
+        MoveGate.dir(app).delete()
     }
 
     /** Nothing of the old app's is in a file here in the clear. */

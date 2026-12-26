@@ -18,7 +18,7 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MoveInScreenshotTest {
     private fun capture(name: String, ended: Moved?) =
-        captureRoboImage("screenshots/move-in-$name.png") { EnsydoTheme { MoveInScreen(ended, { 0.4f }, {}) } }
+        captureRoboImage("screenshots/move-in-$name.png") { EnsydoTheme { MoveInScreen(ended, { 0.4f }) {} } }
 
     // @feature:app.move-in
     @Test
@@ -29,6 +29,11 @@ class MoveInScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun failed() = capture("failed-light", Moved.Failed("store"))
+
+    // @feature:app.move-in
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun leftBehind() = capture("left-light", Moved.Done(3))
 
     // @feature:app.move-in
     @Test
@@ -45,5 +50,14 @@ class MoveInScreenTest : NotesComposeTest() {
         assertEquals(0, rule.onAllNodes(hasTestTag("move-in-progress")).fetchSemanticsNodes().size)
         rule.onNodeWithTag("move-in-retry").performClick()
         assertEquals(1, tried)
+    }
+
+    // @feature:app.move-in
+    @Test
+    fun whatWasLeftBehindIsSaidBeforeTheAppOpens() {
+        var on = 0
+        rule.setContent { EnsydoTheme { MoveInScreen(Moved.Done(2), { 1f }, onContinue = { on++ }) {} } }
+        rule.onNodeWithTag("move-in-continue").performClick()
+        assertEquals(1, on)
     }
 }
