@@ -32,7 +32,11 @@ class OpenCard : ViewModel() {
     }
 
     /** Where the open card stands in a [window] of this size. */
-    fun place(window: IntSize): CardOrigin = from?.takeIf { it.first == window }?.second ?: CardOrigin.None
+    private fun place(window: IntSize): CardOrigin = from?.takeIf { it.first == window }?.second ?: CardOrigin.None
+
+    /** [card], open in a [window] that changed around it: the same one, at its place there and with the title saved since. */
+    fun moved(card: CardRequest, window: IntSize): CardRequest =
+        card.moved(open?.takeIf { it.nonce == card.nonce }?.task ?: card.task, place(window))
 
     fun shows(card: CardRequest?, window: IntSize) {
         // (Opened again it's the same card: its first place counts. A place in the list goes with the screen.)
@@ -62,6 +66,6 @@ internal fun KeepCardOpen(ui: Chrome, kept: OpenCard, window: IntSize = LocalWin
         if (opened[0] == window) return@LaunchedEffect
         opened[0] = window
         val card = ui.card ?: return@LaunchedEffect
-        ui.card = card.copy(origin = kept.place(window))
+        ui.card = kept.moved(card, window)
     }
 }

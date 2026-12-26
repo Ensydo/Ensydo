@@ -217,7 +217,11 @@ data class CardRequest(
     /** What a new task's title starts with (an example on the empty Inbox). */
     val text: String = "",
 ) {
-    internal val hand = CardHand()
+    internal var hand = CardHand()
+        private set
+
+    /** The same open card, its title and place as they are now (OpenCard.kt). */
+    internal fun moved(task: Task?, origin: CardOrigin): CardRequest = copy(task = task, origin = origin).also { it.hand = hand }
 }
 
 /** Right above ([before]) or below task [id] of the list on screen (the core's add `Place.beside`), or of [group] of the view on screen. */
@@ -1440,7 +1444,8 @@ fun TaskCardOverlay(
             val ride = geo.ride
 
             val measured = if (m <= 0f) ms[1].measure(Constraints(minWidth = cw, maxWidth = cw, maxHeight = maxCard)) else null
-            if (measured != null) geo.restH = measured.height.toFloat()
+            // (Full screen it isn't measured: turned there, it goes back to no higher than this window lets it be.)
+            geo.restH = measured?.height?.toFloat() ?: min(geo.restH, maxCard.toFloat())
             val restH = geo.restH
             if (geo.firstH == 0f) geo.firstH = restH
 

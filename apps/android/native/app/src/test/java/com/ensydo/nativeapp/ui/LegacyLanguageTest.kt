@@ -47,6 +47,16 @@ class LegacyLanguageTest {
         assertEquals("de", now.locales[0].language)
     }
 
+    /** Android sets the process's language back to the system's with each turn: day headings turned English. */
+    @Test
+    fun turnedTheProcessStillSpeaksTheChosenLanguage() {
+        LegacyLanguage.write(context, LocaleList.forLanguageTags("de"))
+        LegacyLanguage.wrap(context)
+        Locale.setDefault(Locale.ENGLISH)
+        LegacyLanguage.turned()
+        assertEquals("de", Locale.getDefault().language)
+    }
+
     // @feature:settings.language
     @Test
     fun systemLeavesTheContextAsItIs() {
