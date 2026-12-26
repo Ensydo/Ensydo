@@ -21,7 +21,7 @@ import org.json.JSONObject
  * task (a burst of comments shows as its latest), on the activity channel; what a catch-up
  * brought late, one quiet summary ("12 updates while you were away") on a channel that doesn't
  * alert, counting what it told before. A tap opens the task (its link, through the app's links);
- * a swipe marks its news seen on every device (the web's `notificationclose`).
+ * a tap or a swipe marks its news seen on every device (the web's `notificationclick`, `notificationclose`).
  * Which and how they read is the core's ([Notice], notices.rs) and [NoticeWords]; this only posts.
  */
 // @feature:updates.shared-notices
@@ -66,7 +66,7 @@ object ActivityNotices {
             val id = n.taskId.hashCode()
             val b = builder(c, CHANNEL, NoticeWords.title(r, n), NoticeWords.body(r, n))
                 .setWhen(n.at)
-                .setContentIntent(open(c, n.link, id))
+                .setContentIntent(open(c, n.link, id, told(listOf(n))))
                 .setDeleteIntent(AlarmReceiver.activitySeen(c, told(listOf(n)), id))
             Notices.notify(c, TAG, id, b.build())
         }
@@ -79,13 +79,13 @@ object ActivityNotices {
             prefs.edit().putInt(AWAY_COUNT, count).apply()
             val b = builder(c, QUIET_CHANNEL, NoticeWords.awayTitle(r, count), NoticeWords.awayBody(r, late))
                 .setOnlyAlertOnce(true)
-                .setContentIntent(Notices.open(c, AWAY.hashCode()))
+                .setContentIntent(Notices.open(c, AWAY.hashCode()) { TapSeen.news(it, told(late)) })
                 .setDeleteIntent(AlarmReceiver.activitySeen(c, told(late), AWAY.hashCode()))
             Notices.notify(c, TAG, AWAY.hashCode(), b.build())
         }
     }
 
-    /** Where [events]' records are, for a swipe to mark seen (the core takes each space's furthest). */
+    /** Where [events]' records are, for a tap or a swipe to mark seen (the core takes each space's furthest). */
     private fun told(events: List<Notice>): JSONArray {
         val a = JSONArray()
         for (n in events) n.told?.let { a.put(JSONObject().put("space", it.space).put("seq", it.seq)) }
@@ -111,10 +111,10 @@ object ActivityNotices {
     }
 
     /** Opens the app at the task's link (MainActivity's VIEW intents); the app alone without one. */
-    private fun open(c: Context, link: String, code: Int): PendingIntent {
-        if (link.isEmpty()) return Notices.open(c, code)
+    private fun open(c: Context, link: String, code: Int, told: JSONArray): PendingIntent {
+        if (link.isEmpty()) return Notices.open(c, code) { TapSeen.news(it, told) }
         val i = Intent(Intent.ACTION_VIEW, Uri.parse(link), c, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        return PendingIntent.getActivity(c, code, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        return PendingIntent.getActivity(c, code, TapSeen.news(i, told), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 }

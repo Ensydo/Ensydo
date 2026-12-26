@@ -1368,6 +1368,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         }
     }
 
+    /** A notification tapped (TapSeen): [event] marks what it told of seen, once the core is unlocked. */
+    fun noticeSeen(event: JSONObject) = reminderActions.send(event)
+
     /** The session whose wake subscription this start kept up ([wakeOnce]); main thread only. */
     private var wakeKept: Session? = null
 

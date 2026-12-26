@@ -152,6 +152,33 @@ class NoticesTest {
         assertEquals("https://app.ensydo.com/routines", tapped(n))
     }
 
+    /** What a tap on [n] marks seen, as MainActivity takes it off its intent. */
+    private fun seenByTap(n: Notification): Pair<List<String>, Long>? = TapSeen.take(shadowOf(n.contentIntent).savedIntent, now)?.let { e ->
+        assertEquals("reminder seen", e.getString("feature") + " " + e.getString("event"))
+        (0 until e.getJSONArray("ids").length()).map { e.getJSONArray("ids").getString(it) } to e.getLong("at")
+    }
+
+    /** Tapped is seen, as swiped away: the other devices drop theirs (3L8uZLdF). */
+    // @feature:reminders.notifications @feature:habits.reminders
+    @Test
+    fun aTapSeesTheReminderOnce() {
+        val at = now / minute * minute
+        alarms(alarm("t1", at - minute))
+        val n = shown().single()
+        assertEquals(listOf("t1") to at - minute, seenByTap(n))
+        // Taken off the intent: a rotation doesn't send it again.
+        assertNull(seenByTap(n))
+        alarms(alarm("h1", at, source = "habit", habit = true), alarm("h2", at, source = "habit", habit = true))
+        assertEquals(listOf("h1", "h2") to at, seenByTap(shown().single { it.channelId == Alarms.ROUTINES_CHANNEL }))
+    }
+
+    /** Recents hands the first intent over again: that's no tap. */
+    @Test
+    fun recentsSeesNothing() {
+        val i = TapSeen.reminders(Intent(), listOf("t1"), now).addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)
+        assertNull(TapSeen.take(i, now))
+    }
+
     @Test
     fun eachShowsOnceAndTheAlarmIsForTheNext() {
         val next = now + 2 * hour

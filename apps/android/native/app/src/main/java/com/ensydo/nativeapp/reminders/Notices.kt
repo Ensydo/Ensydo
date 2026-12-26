@@ -96,18 +96,21 @@ object Notices {
         else -> a.list
     }
 
-    internal fun open(c: Context, code: Int): PendingIntent = PendingIntent.getActivity(
+    internal fun open(c: Context, code: Int, with: (Intent) -> Intent = { it }): PendingIntent = PendingIntent.getActivity(
         c,
         code,
-        Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+        with(Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
-    /** Opens the app at a task, or at a view: [extra] is [OldIntents]' name for it, [value] its ID or name (the web's `openTask`). */
-    internal fun openAt(c: Context, extra: String, value: String, code: Int): PendingIntent = PendingIntent.getActivity(
+    /**
+     * Opens the app at a task, or at a view: [extra] is [OldIntents]' name for it, [value] its ID or name
+     * (the web's `openTask`); [with] adds what the tap saw ([TapSeen]).
+     */
+    internal fun openAt(c: Context, extra: String, value: String, code: Int, with: (Intent) -> Intent = { it }): PendingIntent = PendingIntent.getActivity(
         c,
         code,
-        Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra(extra, value),
+        with(Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra(extra, value)),
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
@@ -125,8 +128,10 @@ object Notices {
             .setShowWhen(true)
             .setAutoCancel(true)
             .setCategory(Notification.CATEGORY_REMINDER)
-            .setContentIntent(if (a.habit) openAt(c, OldIntents.VIEW, "routines", id) else openAt(c, OldIntents.TASK, a.id, id))
-            // Swiped away: seen, so other devices drop theirs.
+            // Tapped or swiped away: seen, so other devices drop theirs.
+            .setContentIntent(
+                openAt(c, if (a.habit) OldIntents.VIEW else OldIntents.TASK, if (a.habit) "routines" else a.id, id) { TapSeen.reminders(it, listOf(a.id), a.at) },
+            )
             .setDeleteIntent(AlarmReceiver.seen(c, listOf(a.id), a.at, id))
             .addAction(Notification.Action.Builder(null, c.getString(R.string.notif_done), AlarmReceiver.done(c, a, id)).build())
         sub(c, a)?.let(b::setSubText)
@@ -207,7 +212,7 @@ object Notices {
             .setStyle(style)
             .setAutoCancel(true)
             .setCategory(Notification.CATEGORY_REMINDER)
-            .setContentIntent(openAt(c, OldIntents.VIEW, "routines", minute))
+            .setContentIntent(openAt(c, OldIntents.VIEW, "routines", minute) { i -> TapSeen.reminders(i, group.map { it.id }, group.first().at) })
             .setDeleteIntent(AlarmReceiver.seen(c, group.map { it.id }, group.first().at, minute))
         lockScreen(c, b, R.string.lock_routine)
         notify(c, TAG_ROUTINES, minute, b.build())

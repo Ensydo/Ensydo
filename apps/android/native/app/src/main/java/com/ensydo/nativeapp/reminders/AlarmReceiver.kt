@@ -73,11 +73,11 @@ class AlarmReceiver : BroadcastReceiver() {
                 }
                 SEEN -> {
                     val ids = intent.getStringArrayExtra(EXTRA_IDS).orEmpty()
-                    if (ids.isNotEmpty()) ReminderActions.run(c, event("seen").put("now", now).put("ids", JSONArray(ids.toList())).put("at", intent.getLongExtra(EXTRA_AT, 0L)))
+                    if (ids.isNotEmpty()) ReminderActions.run(c, TapSeen.remindersSeen(ids.toList(), intent.getLongExtra(EXTRA_AT, 0L), now))
                 }
                 // @feature:updates.shared-notices
                 ACTIVITY_SEEN -> intent.getStringExtra(EXTRA_TOLD)?.let { told ->
-                    ReminderActions.seen(c, JSONObject().put("feature", "updates").put("event", "seen").put("now", now).put("told", JSONArray(told)))
+                    ReminderActions.seen(c, TapSeen.newsSeen(JSONArray(told), now))
                 }
                 WRITE -> {
                     Notices.arm(c)
