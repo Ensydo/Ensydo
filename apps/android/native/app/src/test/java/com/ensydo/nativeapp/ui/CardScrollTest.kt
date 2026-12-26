@@ -1,12 +1,14 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.foundation.ScrollState
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.unit.dp
@@ -254,13 +256,14 @@ class CardScrollTest {
     @Test
     fun whatsWrittenInComesBackInSightWhenTheWindowTurns() {
         var size by mutableStateOf(IntSize(411, 914))
+        val room = ScrollState(0)
         compose.setContent {
             val turned = object : WindowInfo {
                 override val isWindowFocused = true
                 override val containerSize = size
             }
             CompositionLocalProvider(LocalWindowInfo provides turned) {
-                Column(Modifier.testTag("room").height(if (size.height > size.width) 400.dp else 60.dp).verticalScroll(rememberScrollState())) {
+                Column(Modifier.testTag("room").height(100.dp).verticalScroll(room)) {
                     Box(Modifier.height(200.dp))
                     var value by remember { mutableStateOf(TextFieldValue("Half a comment")) }
                     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
@@ -273,9 +276,12 @@ class CardScrollTest {
                 }
             }
         }
-        compose.onNodeWithTag("field").performClick()
-        // Partly out of it already, which is when Compose doesn't follow by itself.
+        compose.onNodeWithTag("field").performScrollTo().performClick()
+        // Out of sight, which is when Compose doesn't follow by itself.
+        compose.runOnIdle { room.dispatchRawDelta(-1_000f) }
+        compose.onNodeWithTag("field").assertIsNotDisplayed()
         compose.runOnIdle { size = IntSize(914, 411) }
+        compose.waitForIdle()
         compose.mainClock.advanceTimeBy(500)
         compose.onNodeWithTag("field").assertIsDisplayed()
     }
