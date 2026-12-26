@@ -32,7 +32,8 @@ describe('the Google Play upload (RDNowZFa)', () => {
     // Published, not "publish ran": a release that isn't out has no bundle to read (gGCekgZA).
     expect(jobs.get('play')).toMatch(/needs\.publish\.result == 'success'/);
     for (const [name, text] of jobs)
-      if (name !== 'play') expect(text.slice(0, 400), name).not.toMatch(/\bplay\b/);
+      if (name !== 'play')
+        expect(/^ {4}needs: .*$/m.exec(text)?.[0] ?? '', name).not.toMatch(/\bplay\b(?!-)/);
   });
 
   it('has its key only in env, not in the install, and skips the upload without it', () => {
@@ -57,6 +58,25 @@ describe('the Google Play upload (RDNowZFa)', () => {
     expect(runOf(step('Upload to Google Play'))).toMatch(
       /^run: node packages\/release\/src\/gh-release\.ts play-upload "\$TAG"\n/,
     );
+  });
+});
+
+describe('the Google Play upload before a release (RnuUe3AC)', () => {
+  it('has its key only in env of the step that uses it, not in the install', () => {
+    for (const [job, last] of [
+      ['play-first', 'Upload to Google Play'],
+      ['play-cert', "Play's signing key"],
+    ] as const) {
+      const steps = stepsOf(job);
+      expect(steps.map((s) => s.name)).toContain('Install');
+      const withKey = steps.filter((s) => s.text.includes('secrets.'));
+      expect(withKey.map((s) => s.name)).toEqual([last]);
+      expect(steps.at(-1)).toBe(withKey[0]);
+      const { text } = withKey[0]!;
+      expect(text.match(/secrets\.\w+/g)).toEqual(['secrets.PLAY_SERVICE_ACCOUNT_B64']);
+      expect(runOf(text)).not.toContain('secrets.');
+      expect(text).not.toMatch(/continue-on-error/);
+    }
   });
 });
 
