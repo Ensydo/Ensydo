@@ -1,5 +1,7 @@
 # The drawing editor (Dm6amjU1): a drawing on a task, drawn on, closed, its Undo; drawn on without a
 # network; turned; its app ended while drawing.
+# (First, so that the turns later only turn: see `turn` in inspect.sh.)
+turn upright
 files
 wait 2000
 tap "row:Renew passport"
