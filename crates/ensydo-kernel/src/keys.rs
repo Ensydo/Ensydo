@@ -444,6 +444,33 @@ pub fn unwrap_master_key(
     Ok(open_passphrase_slot(rng, blob, passphrase)?.0)
 }
 
+/// A passphrase slot's wrapping key and the master key in it, sealed with either label.
+fn open_slot(
+    slot: &PassphraseSlot,
+    passphrase: &str,
+) -> Result<(Key, Zeroizing<Vec<u8>>), KeyError> {
+    let kek = derive_kek(passphrase, &from_base64(&slot.salt)?, &slot.kdf)?;
+    let aad = if old_slot(slot.labels) {
+        OLD_AAD_PASSPHRASE
+    } else {
+        AAD_PASSPHRASE
+    };
+    let mk = open(kek.as_slice(), &slot.nonce, &slot.ciphertext, aad)
+        .ok_or(KeyError::WrongPassphrase)?;
+    Ok((kek, mk))
+}
+
+/// The master key in a passphrase slot, where nothing is sealed again ([`open_passphrase_slot`]).
+///
+/// # Errors
+/// [`KeyError::WrongPassphrase`], [`KeyError::KdfMemory`].
+pub fn open_passphrase(
+    slot: &PassphraseSlot,
+    passphrase: &str,
+) -> Result<Zeroizing<Vec<u8>>, KeyError> {
+    Ok(open_slot(slot, passphrase)?.1)
+}
+
 /// `openPassphraseSlot`: the master key, and for a slot sealed with todo's labels the same slot
 /// sealed again with Ensydo's (checked by opening it), for the caller to save.
 ///
@@ -457,15 +484,8 @@ pub fn open_passphrase_slot(
     let UnlockSlot::Passphrase(slot) = &blob.passphrase else {
         return Err(KeyError::WrongPassphrase);
     };
-    let kek = derive_kek(passphrase, &from_base64(&slot.salt)?, &slot.kdf)?;
+    let (kek, mk) = open_slot(slot, passphrase)?;
     let old = old_slot(slot.labels);
-    let aad = if old {
-        OLD_AAD_PASSPHRASE
-    } else {
-        AAD_PASSPHRASE
-    };
-    let mk = open(kek.as_slice(), &slot.nonce, &slot.ciphertext, aad)
-        .ok_or(KeyError::WrongPassphrase)?;
     if !old {
         return Ok((mk, None));
     }

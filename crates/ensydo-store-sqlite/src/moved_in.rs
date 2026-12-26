@@ -4,7 +4,8 @@
 //! it in place. The old data is only ever read.
 //!
 //! - [`storage_key`]: which storage key the old rows are opened with, as the web app's
-//!   `Keyring.keepWith` decides (`apps/web/src/lib/local-key.ts`). The new store keeps it.
+//!   `Keyring.keepWith` decides (`apps/web/src/lib/local-key.ts`). The new store keeps it, unless
+//!   the account had to sign in first ([`signed_in`]): then it's in the key that log-in's store has.
 //! - [`MoveIn`]: the rows, in pages: [`MoveIn::records`] and [`MoveIn::meta`] write,
 //!   [`MoveIn::check_records`] compares a second read of the source, [`MoveIn::finish`] checks
 //!   the file and folds its journal in.
@@ -32,8 +33,9 @@ use crate::{META, Nonces, Result, SqliteReader, SqliteStore, failed};
 /// The old database's meta values the storage key doesn't seal (`local-key.ts` `PLAIN_META`):
 /// its keys and its own bookkeeping. They're taken over by [`storage_key`], [`MoveIn::bind`] and
 /// [`MoveIn::bind_local`], never copied as they are.
-const NOT_COPIED: [&str; 8] = [
+const NOT_COPIED: [&str; 9] = [
     STORE_OWNER,
+    MOVED_OVER,
     "localKey",
     "localKeyMk",
     "atRest",
@@ -77,8 +79,14 @@ pub struct OldKey<'a> {
 /// What [`storage_key`] decided. Its `Debug` names the choice, never the key.
 #[derive(Clone, PartialEq, Eq)]
 pub enum KeyChoice {
-    /// This one (as stored, base64).
-    Use(Zeroizing<String>),
+    /// This one.
+    Use {
+        /// As stored (base64).
+        key: Zeroizing<String>,
+        /// The master key's copy holds it: a row that doesn't open with it is broken, never
+        /// sealed with another key.
+        confirmed: bool,
+    },
     /// The master key has to decide first: sign in, or the recovery key.
     NeedsMaster,
     /// The Keystore's key isn't the one the master key's copy holds: nothing is moved.
@@ -92,7 +100,7 @@ pub enum KeyChoice {
 impl std::fmt::Debug for KeyChoice {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
-            Self::Use(_) => "Use",
+            Self::Use { .. } => "Use",
             Self::NeedsMaster => "NeedsMaster",
             Self::Mismatch => "Mismatch",
             Self::Lost => "Lost",
@@ -117,17 +125,82 @@ pub fn storage_key(old: OldKey<'_>) -> KeyChoice {
             open_key_labelled(master, &sealed, &format!("local:{}", old.db))
         })
         .map(|(key, _)| Zeroizing::new(ensydo_kernel::encoding::to_base64(&key)));
+    let confirmed = |key| KeyChoice::Use {
+        key,
+        confirmed: true,
+    };
     match (old.stored.filter(|_| set(old.stored)), copied) {
-        (Some(stored), Some(copied)) if *stored == **copied => KeyChoice::Use(copied),
+        (Some(stored), Some(copied)) if *stored == **copied => confirmed(copied),
         (Some(_), Some(_)) if old.wrapped => KeyChoice::Mismatch,
-        (_, Some(copied)) => KeyChoice::Use(copied),
-        (Some(stored), None) if old.wrapped || !has_copy => {
-            KeyChoice::Use(Zeroizing::new(stored.to_owned()))
-        }
+        (_, Some(copied)) => confirmed(copied),
+        (Some(stored), None) if old.wrapped || !has_copy => KeyChoice::Use {
+            key: Zeroizing::new(stored.to_owned()),
+            confirmed: false,
+        },
         (_, None) if has_copy => KeyChoice::NeedsMaster,
         (_, None) if old.wrapped => KeyChoice::Lost,
         (_, None) => KeyChoice::New,
     }
+}
+
+/// In a store moved after a log-in ([`MoveIn::over`]): it may be moved over again, as nobody has
+/// used it until the shell says the move is through.
+const MOVED_OVER: &str = "movedOver";
+
+/// What [`signed_in`] found.
+#[derive(Clone, PartialEq, Eq)]
+pub enum SignedIn {
+    /// Just signed in: the sealed master key and its device copy, for the moved store.
+    Bound {
+        /// As meta `sealedMasterKey`.
+        sealed: String,
+        /// As meta `sessionKeyCopy`.
+        copy: String,
+    },
+    /// It holds no binding, or not theirs: they have to sign in again.
+    Unbound,
+    /// It holds records of its own: nothing may take its place.
+    InUse,
+}
+
+impl std::fmt::Debug for SignedIn {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Bound { .. } => "Bound",
+            Self::Unbound => "Unbound",
+            Self::InUse => "InUse",
+        })
+    }
+}
+
+/// The store at `path`, where `user_id` has just signed in and nothing has synced: the moved
+/// store takes its place and keeps its key and binding. Its journal is folded in when this returns.
+///
+/// # Errors
+/// The store doesn't open with `key`.
+pub fn signed_in(
+    path: &str,
+    key: LocalKey,
+    seed: &Zeroizing<[u8; 32]>,
+    user_id: &str,
+) -> Result<SignedIn> {
+    let store = SqliteStore::open(path, key, seed)?;
+    if store.count("records")? != 0 && SqliteReader::get_meta(&store, MOVED_OVER)?.is_none() {
+        return Ok(SignedIn::InUse);
+    }
+    let sealed = SqliteReader::get_meta(&store, "sealedMasterKey")?;
+    let copy = SqliteReader::get_meta(&store, DEVICE_COPY)?;
+    store
+        .db
+        .query_row("pragma wal_checkpoint(truncate)", [], |_| Ok(()))
+        .map_err(failed)?;
+    Ok(sealed
+        .zip(copy)
+        .filter(|(sealed, copy)| account::open_binding(sealed, copy, user_id).is_some())
+        .map_or(SignedIn::Unbound, |(sealed, copy)| SignedIn::Bound {
+            sealed,
+            copy,
+        }))
 }
 
 /// How many rows of a page were taken and how many don't open.
@@ -142,6 +215,8 @@ pub struct Counts {
 /// A store being filled from the old app's database, in a file of its own.
 pub struct MoveIn {
     store: SqliteStore,
+    /// What the old rows open with, where that isn't the store's own key.
+    old_key: Option<LocalKey>,
     /// Records written by this run, for [`MoveIn::finish`].
     moved: Cell<u64>,
     /// Records of the second read that were the same, for [`MoveIn::finish`].
@@ -174,10 +249,36 @@ impl MoveIn {
         store.set_meta(STORE_OWNER, user_id)?;
         Ok(Self {
             store,
+            old_key: None,
             moved: Cell::new(0),
             compared: Cell::new(0),
             lost: Cell::new(0),
         })
+    }
+
+    /// As [`MoveIn::open`], for a store that takes the place of the one its account just signed in
+    /// to ([`signed_in`]) and keeps that one's `key`: the old rows open with `old_key`.
+    ///
+    /// # Errors
+    /// As [`MoveIn::open`]'s.
+    pub fn over(
+        path: &str,
+        key: LocalKey,
+        old_key: LocalKey,
+        seed: &Zeroizing<[u8; 32]>,
+        user_id: &str,
+    ) -> Result<Self> {
+        let into = Self::open(path, key, seed, user_id)?;
+        into.store.set_meta(MOVED_OVER, "1")?;
+        Ok(Self {
+            old_key: Some(old_key),
+            ..into
+        })
+    }
+
+    /// What the old rows open with.
+    fn old_key(&self) -> &LocalKey {
+        self.old_key.as_ref().unwrap_or(&self.store.key)
     }
 
     /// Writes a page of the old `records`, in one transaction, each opened (or, from before rows
@@ -302,7 +403,7 @@ impl MoveIn {
         if !is_sealed_string(stored) {
             return Some(Zeroizing::new(stored.to_owned()));
         }
-        let opened = self.store.key.open_string(table, id, stored).ok()?;
+        let opened = self.old_key().open_string(table, id, stored).ok()?;
         Some(Zeroizing::new(opened))
     }
 
@@ -310,7 +411,7 @@ impl MoveIn {
     /// opened: its JSON, bytes in it as `{"$u8": base64}`.
     #[must_use]
     pub fn open_json(&self, table: &str, id: &str, sealed: &[u8]) -> Option<Zeroizing<String>> {
-        let plain = self.store.key.open_bytes(table, id, sealed).ok()?;
+        let plain = self.old_key().open_bytes(table, id, sealed).ok()?;
         let text = std::str::from_utf8(&plain).ok()?;
         Some(Zeroizing::new(text.to_owned()))
     }
@@ -361,7 +462,7 @@ impl MoveIn {
     /// An old meta value, opened; one from before they were sealed as it is.
     fn open_meta(&self, key: &str, value: &str) -> Option<String> {
         if is_sealed_string(value) {
-            self.store.key.open_string(META, key, value).ok()
+            self.old_key().open_string(META, key, value).ok()
         } else {
             Some(value.to_owned())
         }
@@ -371,7 +472,7 @@ impl MoveIn {
     fn open_old(&self, row: &Value) -> Option<LocalRecord> {
         let row = row.as_object()?;
         let r = if row.contains_key("ct") {
-            self.store.key.open_record(&sealed_row(row)?).ok()?
+            self.old_key().open_record(&sealed_row(row)?).ok()?
         } else {
             plain_row(row)?
         };
