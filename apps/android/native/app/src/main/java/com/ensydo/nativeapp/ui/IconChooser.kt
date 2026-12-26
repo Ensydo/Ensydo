@@ -311,10 +311,11 @@ private val WAVE = listOf("👋", "👋🏻", "👋🏼", "👋🏽", "👋🏾"
 @Composable
 private fun Chips(ids: List<String>, on: String?, tag: String, label: @Composable (String) -> String, onPick: (String) -> Unit) {
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val motion = LocalMotion.current
     // The picked chip in view, also when chips come before it (Recent, once something's picked).
     LaunchedEffect(on, ids) {
         val i = ids.indexOf(on)
-        if (i >= 0) listState.animateScrollToItem(i)
+        if (i >= 0) listState.scrollTo(i, motion)
     }
     LazyRow(
         state = listState,

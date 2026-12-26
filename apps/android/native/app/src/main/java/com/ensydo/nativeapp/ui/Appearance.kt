@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.database.ContentObserver
 import android.provider.Settings
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.TweenSpec
@@ -201,6 +203,12 @@ data class Motion(val reduced: Boolean = false) {
     fun <T> tween(durationMillis: Int, delayMillis: Int = 0, easing: Easing = FastOutSlowInEasing): TweenSpec<T> =
         TweenSpec(ms(durationMillis), ms(delayMillis), easing)
 }
+
+/** Scrolls there, at once with Animations off. (Compose's own scrolls follow only the phone's setting.) */
+suspend fun LazyListState.scrollTo(index: Int, motion: Motion) = if (motion.reduced) scrollToItem(index) else animateScrollToItem(index)
+
+/** Turns to [page], at once with Animations off. */
+suspend fun PagerState.turnTo(page: Int, motion: Motion) = if (motion.reduced) scrollToPage(page) else animateScrollToPage(page)
 
 val LocalMotion = staticCompositionLocalOf { Motion() }
 
