@@ -12,11 +12,20 @@
  * no review, with the changes as its notes) and commits. DRY=1 validates the edit and deletes it
  * instead of committing.
  *
+ * `play-first` (release.yml with play-only=true) puts only a commit's phone bundle there before its
+ * release exists, and `play-cert` says which key Play signs it with (docs/native-switch.md).
+ *
  * The key: a service account's JSON key, base64, in the secret PLAY_SERVICE_ACCOUNT_B64; without
- * it the step says so and does nothing (forks, self-hosters). The API calls are in
+ * it a release's step says so and does nothing (forks, self-hosters). The API calls are in
  * play-google.ts, loaded only here, so the other release steps stay on Node's built-ins.
  */
-import { createReadStream, createWriteStream, mkdtempSync, readdirSync } from 'node:fs';
+import {
+  createReadStream,
+  createWriteStream,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
@@ -161,6 +170,10 @@ export interface PublishOpts {
   log: (line: string) => void;
 }
 
+/** Play's answer to a bundle whose versionCode it already took once */
+export const usedBefore = (err: unknown) =>
+  /\bversion code\b.*\balready been used\b/i.test(messageOf(err));
+
 /** One bundle onto its internal track, in an edit of its own (a watch failure keeps the phone's) */
 export async function publish(
   edits: Edits,
@@ -176,10 +189,19 @@ export async function publish(
     if ((await edits.bundles(edit)).includes(b.code))
       o.log(`${b.name}: Play has versionCode ${b.code} already, not uploading it again`);
     else {
-      const code = await edits.upload(edit, b.file);
-      if (code !== b.code)
+      const code = await edits.upload(edit, b.file).catch((err: unknown) => {
+        // The list above has only the app's "current" bundles: one Play took before (an earlier
+        // build of the same commit) and doesn't list still goes onto the track.
+        if (usedBefore(err)) return null;
+        throw err;
+      });
+      if (code !== null && code !== b.code)
         throw new Error(`${b.name} is versionCode ${code}, the release says ${b.code}`);
-      o.log(`${b.name}: uploaded, versionCode ${code}`);
+      o.log(
+        code === null
+          ? `::warning::${b.name}: Play took versionCode ${b.code} before, using that bundle`
+          : `${b.name}: uploaded, versionCode ${code}`,
+      );
     }
     // Again on a rerun: Play keeps one mapping per versionCode, the new one replaces it.
     if (b.mapping) {
@@ -355,4 +377,115 @@ export async function uploadNative(
     throw new Error(`Google Play, ${name}: ${messageOf(err)}`);
   }
   return 'done';
+}
+
+export interface FirstDeps {
+  key: string | undefined;
+  edits: (key: string) => Promise<Edits>;
+  /** The text the commit's release will have (gh-release.ts releaseText), for the notes */
+  body: string;
+  log: (line: string) => void;
+}
+
+/**
+ * The step (`play-first <sha> <tag> <build> <dir>`): the phone's signed bundle in `dir`, and nothing
+ * else, onto the main app's internal track before its release exists. The release of the same commit
+ * afterwards finds the versionCode on Play and only sets the track again (`publish`). Asked for by
+ * hand, so a missing key or bundle is an error, not a skip.
+ */
+export async function uploadFirst(
+  o: { tag: string; sha: string; build: number; dir: string },
+  d: FirstDeps,
+): Promise<void> {
+  if (!d.key) throw new Error('no PLAY_SERVICE_ACCOUNT_B64 secret: nothing went to Google Play');
+  if (!Number.isInteger(o.build) || o.build <= 0) throw new Error(`${o.build} is no build number`);
+  const version = o.tag.replace(/^v/, '');
+  const name = `ensydo-${version}-${o.sha.slice(0, 7)}-play.aab`;
+  const files = readdirSync(o.dir);
+  if (files.length !== 1 || files[0] !== name)
+    throw new Error(`${o.dir} has ${files.join(', ') || 'nothing'}, not only ${name}`);
+  const notes = playNotes(d.body, version);
+  d.log(`release notes (${notes.length} characters):\n${notes}`);
+  try {
+    const b = { kind: 'phone' as const, name, code: o.build, file: join(o.dir, name) };
+    await publish(await d.edits(d.key), b, { version, notes, dry: false, log: d.log });
+  } catch (err) {
+    // No `cause`: a client's error object can carry its request, tokens included (messageOf).
+    // eslint-disable-next-line preserve-caught-error
+    throw new Error(`Google Play, ${name}: ${messageOf(err)}`);
+  }
+}
+
+/** A certificate's SHA-256 as 64 lower-case hex digits, from hex (colons or not) or base64; else null */
+export function fingerprint(s: string): string | null {
+  const hex = s.trim().replaceAll(':', '').toLowerCase();
+  if (/^[0-9a-f]{64}$/.test(hex)) return hex;
+  if (!/^[\w+/-]{43}=?$/.test(s.trim())) return null;
+  return Buffer.from(s.trim(), 'base64').toString('hex');
+}
+
+/** The certificates the server knows the app by, by their names (crates/ensydo-server/src/config.rs) */
+export function knownCerts(
+  config = join(import.meta.dirname, '../../../crates/ensydo-server/src/config.rs'),
+): Map<string, string> {
+  const text = readFileSync(config, 'utf8');
+  return new Map(
+    ['RELEASE_CERT_SHA256', 'OLD_RELEASE_CERT_SHA256'].map((name) => {
+      const hex = fingerprint(
+        new RegExp(`^pub const ${name}: &str = "([^"]*)";$`, 'm').exec(text)?.[1] ?? '',
+      );
+      if (!hex) throw new Error(`no ${name} in ${config}`);
+      return [hex, name];
+    }),
+  );
+}
+
+export interface CertDeps {
+  key: string | undefined;
+  /** The certificateSha256Hash of each key Play signed the bundle's APKs with (generatedapks.list) */
+  certs: (key: string, code: number) => Promise<string[]>;
+  known: Map<string, string>;
+  wait?: (ms: number) => Promise<unknown>;
+}
+
+/**
+ * The step (`play-cert <build>`): which key Google Play signs the app with, read from the APKs it
+ * made from the bundle `code`. `checked` false: Play gave no usable answer (no right to read it, no
+ * APKs yet), which must never read as "the same key"; the step then fails.
+ */
+export async function signedBy(
+  code: number,
+  { key, certs, known, wait = delay }: CertDeps,
+): Promise<{ checked: boolean; text: string }> {
+  const not = (why: string) => ({
+    checked: false,
+    text: `Play's signing key: NOT CHECKED (${why.replace(/\s+/g, ' ')}). It's in the Play Console under App integrity.`,
+  });
+  if (!key) return not('no PLAY_SERVICE_ACCOUNT_B64 secret');
+  let found: string[] = [];
+  let why = '';
+  // Play may still be making the APKs of a bundle it just took.
+  for (let n = 1; n <= 6; n++) {
+    why = 'Play lists no APKs of this version';
+    try {
+      found = await certs(key, code);
+    } catch (err) {
+      why = messageOf(err);
+      if (/\bpermissions?\b|\bforbidden\b|\bunauthori[sz]ed\b/i.test(why)) break;
+    }
+    if (found.length) break;
+    if (n < 6) await wait(20_000);
+  }
+  if (!found.length) return not(why);
+  const lines: string[] = [];
+  for (const raw of new Set(found)) {
+    const hex = fingerprint(raw);
+    if (!hex) return not(`Play's answer isn't a SHA-256: ${JSON.stringify(raw.slice(0, 100))}`);
+    const name = known.get(hex);
+    lines.push(
+      `${hex.toUpperCase().match(/../g)!.join(':')} is ${name ?? 'ANOTHER certificate, neither RELEASE_CERT_SHA256 nor OLD_RELEASE_CERT_SHA256'}`,
+    );
+  }
+  const several = lines.length > 1 ? `${lines.length} keys. ` : '';
+  return { checked: true, text: `Play's signing key: ${several}${lines.join('; ')}` };
 }

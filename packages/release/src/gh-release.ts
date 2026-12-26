@@ -33,6 +33,11 @@
  *   play-upload <tag>          the release's App Bundles onto Google Play's internal tracks (play.ts)
  *   play-native <tag> <dir>    the native Android app's signed bundle in <dir> onto its own Play
  *                              app's internal track (play.ts uploadNative)
+ *   play-first <sha> <tag> <build> <dir>   only the phone's signed bundle in <dir> onto the app's
+ *                              internal track, before the commit's release exists; writes nothing
+ *                              on GitHub (play.ts uploadFirst)
+ *   play-cert <build>          which certificate Google Play signs that build with; fails when it
+ *                              couldn't be read (play.ts signedBy)
  *
  * Env: GITHUB_REPOSITORY (owner/repo), TOKEN (the job's token), GITHUB_SHA (the workflow's
  * commit: `version` passes over commits whose release tool differs from it), IMAGE (the server image's name,
@@ -682,6 +687,34 @@ export async function main(argv: string[], env: NodeJS.ProcessEnv = process.env)
         log: c.log,
       });
       return 0;
+    }
+    case 'play-first': {
+      const c = ctxOf(env);
+      const [sha, tagName, build, dir] = a as [string, string, string, string];
+      const android = minAndroid();
+      // Only the native app: until the switch the main app's bundle has no business there early.
+      if (!android) throw new Refused(`${play.PACKAGE} isn't the native app in this commit`);
+      const o = { git: c.git, web: c.gh.web, image: image(), build: Number(build), android };
+      await play.uploadFirst(
+        { tag: tagName, sha, build: Number(build), dir },
+        {
+          key: env.PLAY_SERVICE_ACCOUNT_B64,
+          edits: async (k) => (await import('./play-google.ts')).googleEdits(k),
+          body: releaseText(o, sha, tagName),
+          log: c.log,
+        },
+      );
+      return 0;
+    }
+    case 'play-cert': {
+      const { checked, text } = await play.signedBy(Number(a[0]), {
+        key: env.PLAY_SERVICE_ACCOUNT_B64,
+        certs: async (k, code) => (await import('./play-google.ts')).googleCerts(k, code),
+        known: play.knownCerts(),
+      });
+      console.log(`${checked ? '::notice::' : '::error::'}${text}`);
+      if (env.GITHUB_STEP_SUMMARY) appendFileSync(env.GITHUB_STEP_SUMMARY, `${text}\n`);
+      return checked ? 0 : 1;
     }
     default:
       console.error(readFileSync(new URL(import.meta.url), 'utf8').split('*/')[0]);
