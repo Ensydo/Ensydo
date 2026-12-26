@@ -7,6 +7,7 @@ import com.ensydo.nativeapp.ui.fitWords
 import com.ensydo.nativeapp.ui.headSize
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.LocalMotion
+import com.ensydo.nativeapp.ui.turnTo
 import com.ensydo.nativeapp.ui.HeadPage
 import com.ensydo.nativeapp.ui.HeadScroll
 import com.ensydo.nativeapp.ui.TapAgain
@@ -195,6 +196,7 @@ fun CalendarScreen(
     var placingIn by rememberSaveable { mutableStateOf(false) }
     val range = if (placingIn || peeking && chosen == CalendarRange.Month) CalendarRange.Day else chosen
     val scope = rememberCoroutineScope()
+    val motion = LocalMotion.current
     // @feature:calendar.plan-mode
     val planState = rememberPlanState()
     val shownRange by rememberUpdatedState(range)
@@ -222,7 +224,7 @@ fun CalendarScreen(
     val addDay = {
         asks.days["${range.tag}:$anchor:${pager.currentPage}"]?.let { (days, today) -> dayToAdd(days, today) }?.let { onAdd(CalendarSpot(it, null)) }
     }
-    CalendarKeysOn(keys, calendarKeys(switcher, planState, pickRange, onLayers = { asks.layers++ }, onAddDay = { addDay() }) { by -> scope.launch { pager.animateScrollToPage(pager.currentPage + by) } })
+    CalendarKeysOn(keys, calendarKeys(switcher, planState, pickRange, onLayers = { asks.layers++ }, onAddDay = { addDay() }) { by -> scope.launch { pager.turnTo(pager.currentPage + by, motion) } })
     BackHandler(enabled = range != chosen) {
         peeking = false
         placingIn = false
@@ -240,7 +242,7 @@ fun CalendarScreen(
                 placingIn = false
                 coroutineScope {
                     launch { head.whole(whole) }
-                    if (turned) pager.scrollToPage(CENTRE) else pager.animateScrollToPage(CENTRE)
+                    if (turned) pager.scrollToPage(CENTRE) else pager.turnTo(CENTRE, motion)
                 }
             }
         }
@@ -494,6 +496,7 @@ private fun CalendarPages(
     val status = if (statusInset) WindowInsets.statusBars.asPaddingValues().calculateTopPadding() else 0.dp
     val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val scope = rememberCoroutineScope()
+    val motion = LocalMotion.current
     val month = range == CalendarRange.Month
     // The middle page: the anchor's month or run (null: today's).
     val centreKey = if (month) anchor?.take(7) else anchor
@@ -522,7 +525,7 @@ private fun CalendarPages(
     val goToday = {
         showHead()
         if (anchor == null) {
-            scope.launch { pager.animateScrollToPage(CENTRE) }
+            scope.launch { pager.turnTo(CENTRE, motion) }
         } else {
             onAnchor(null)
             scope.launch { pager.scrollToPage(CENTRE) }
