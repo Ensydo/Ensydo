@@ -13,10 +13,17 @@ import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -25,6 +32,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -33,10 +43,13 @@ import androidx.lifecycle.viewModelScope
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.MoveGate
 import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.OutlinedButton
+import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -56,10 +69,46 @@ class MoveInViewModel(app: Application) : AndroidViewModel(app) {
         tryAgain()
     }
 
-    fun tryAgain() {
+    /** What opened a profile most of whose tasks don't open: asked for once, not again for [moveTheRest]. Gone after that. */
+    private var opened: String? = null
+
+    fun tryAgain() = attempt(null, false)
+
+    /** With the recovery key or passphrase asked for. */
+    fun unlock(typed: String) = attempt(typed, false)
+
+    /** What opens comes along, and the rest stays behind: they know. */
+    fun moveTheRest() = attempt(opened, true)
+
+    private fun attempt(typed: String?, anyway: Boolean) {
         if (job?.isActive == true) return
+        opened = null
         _ended.value = null
-        job = viewModelScope.launch { _ended.value = Mover(getApplication()).run() }
+        job = viewModelScope.launch {
+            val ended = Mover(getApplication()).run(typed, anyway)
+            if (ended is Moved.Locked && ended.rest.some) opened = typed
+            _ended.value = ended
+        }
+    }
+
+    /** The app starts, to log in there; [then] once that's on the disk. */
+    fun logIn(rest: Moved.Rest, then: () -> Unit) = write(then) { waitForLogin(rest) }
+
+    /** The app starts without what [rest] says. */
+    fun goOnWithout(rest: Moved.Rest, then: () -> Unit) = write(then) { goOnWithout(rest) }
+
+    private fun write(then: () -> Unit, act: suspend Mover.() -> Unit) {
+        if (job?.isActive == true) return
+        job = viewModelScope.launch {
+            val written = try {
+                Mover(getApplication()).act()
+                true
+            } catch (e: IOException) {
+                false
+            }
+            // Only a full disk keeps a marker away.
+            if (written) then() else _ended.value = Moved.NoSpace
+        }
     }
 
     /** They know what was left behind: [then] the app starts. */
@@ -71,24 +120,25 @@ class MoveInViewModel(app: Application) : AndroidViewModel(app) {
     }
 }
 
+/** What the move's page asks for. */
+class MoveInActions(
+    val onContinue: () -> Unit = {},
+    val onLogIn: (Moved.Rest) -> Unit = {},
+    val onUnlock: (String) -> Unit = {},
+    val onMoveRest: () -> Unit = {},
+    val onWithout: (Moved.Rest) -> Unit = {},
+    val onTryAgain: () -> Unit = {},
+)
+
 /**
  * In the whole app's place until the data is here, in the look of Start syncing's move
- * (`LocalMovingScreen`): what's happening, or why not and Try again. [progress] is from 0 to 1;
+ * (`LocalMovingScreen`): what's happening, or why not and the way on. [progress] is from 0 to 1;
  * [ended] null while it moves. A move that left something behind says so, with Continue.
  */
 // @feature:app.move-in
 @Composable
-fun MoveInScreen(ended: Moved?, progress: () -> Float, onContinue: () -> Unit = {}, onTryAgain: () -> Unit) {
+fun MoveInScreen(ended: Moved?, progress: () -> Float, on: MoveInActions) {
     val c = LocalColors.current
-    // Done looks as it did a moment ago: the app takes its place at once.
-    val left = (ended as? Moved.Done)?.unreadable?.coerceAtMost(Int.MAX_VALUE.toLong())?.toInt() ?: 0
-    val stuck = left > 0 || ended != null && ended !is Moved.Done
-    val (title, text) = when {
-        left > 0 -> R.string.move_in_left_title to 0
-        !stuck -> R.string.move_in_title to R.string.move_in_text
-        ended == Moved.NoSpace -> R.string.move_in_space_title to R.string.move_in_space_text
-        else -> R.string.move_in_failed_title to R.string.move_in_failed_text
-    }
     Box(
         Modifier
             .fillMaxSize()
@@ -102,28 +152,134 @@ fun MoveInScreen(ended: Moved?, progress: () -> Float, onContinue: () -> Unit = 
             Modifier.widthIn(max = 420.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Txt(stringResource(title), Type.title, c.foreground, Modifier.fillMaxWidth().testTag("move-in-title"), maxLines = Int.MAX_VALUE, align = TextAlign.Center)
-            Spacer(Modifier.height(8.dp))
-            Txt(if (left > 0) leftBehind(left) else stringResource(text), Type.body, c.mutedForeground, Modifier.fillMaxWidth(), maxLines = Int.MAX_VALUE, align = TextAlign.Center)
-            Spacer(Modifier.height(48.dp))
-            if (left > 0) {
-                OutlinedButton(onContinue, Modifier.testTag("move-in-continue")) { Text(stringResource(R.string.action_continue)) }
-            } else if (stuck) {
-                OutlinedButton(onTryAgain, Modifier.testTag("move-in-retry")) { Text(stringResource(R.string.action_try_again)) }
-            } else {
-                CircularProgressIndicator(progress, Modifier.size(28.dp).testTag("move-in-progress"), color = c.primary, trackColor = c.border, strokeWidth = 3.dp)
+            when {
+                ended is Moved.Locked -> Locked(ended, on)
+                ended is Moved.Done && ended.unreadable > 0 -> {
+                    Says(stringResource(R.string.move_in_left_title), counted(R.plurals.move_in_left_text, ended.unreadable))
+                    Second(R.string.action_continue, "move-in-continue", on.onContinue)
+                }
+                // Done looks as it did a moment ago: the app takes its place at once.
+                ended == null || ended is Moved.Done -> {
+                    Says(stringResource(R.string.move_in_title), stringResource(R.string.move_in_text))
+                    CircularProgressIndicator(progress, Modifier.size(28.dp).testTag("move-in-progress"), color = c.primary, trackColor = c.border, strokeWidth = 3.dp)
+                }
+                else -> {
+                    val space = ended == Moved.NoSpace
+                    Says(
+                        stringResource(if (space) R.string.move_in_space_title else R.string.move_in_failed_title),
+                        stringResource(if (space) R.string.move_in_space_text else R.string.move_in_failed_text),
+                    )
+                    Second(R.string.action_try_again, "move-in-retry", on.onTryAgain)
+                }
             }
         }
     }
 }
 
 @Composable
-private fun leftBehind(n: Int) = pluralStringResource(R.plurals.move_in_left_text, n, n)
+private fun Says(title: String, text: String) {
+    val c = LocalColors.current
+    Txt(title, Type.title, c.foreground, Modifier.fillMaxWidth().testTag("move-in-title"), maxLines = Int.MAX_VALUE, align = TextAlign.Center)
+    Spacer(Modifier.height(8.dp))
+    Txt(text, Type.body, c.mutedForeground, Modifier.fillMaxWidth(), maxLines = Int.MAX_VALUE, align = TextAlign.Center)
+    Spacer(Modifier.height(48.dp))
+}
+
+@Composable
+private fun Second(text: Int, tag: String, onClick: () -> Unit) =
+    OutlinedButton(onClick, Modifier.testTag(tag)) { Text(stringResource(text)) }
+
+/** Only the person can go on: what's needed of them, and (but where a log-in brings everything) going on without. */
+@Composable
+private fun Locked(ended: Moved.Locked, on: MoveInActions) {
+    val c = LocalColors.current
+    val rest = ended.rest
+    when (ended.way) {
+        Moved.Way.SignIn -> {
+            Says(stringResource(R.string.move_in_login_title), stringResource(R.string.move_in_login_text))
+            Second(R.string.action_login, "move-in-login") { on.onLogIn(rest) }
+            return
+        }
+        Moved.Way.RecoveryKey, Moved.Way.Passphrase -> {
+            val passphrase = ended.way == Moved.Way.Passphrase
+            Says(
+                stringResource(if (passphrase) R.string.move_in_passphrase_title else R.string.move_in_recovery_title),
+                stringResource(if (passphrase) R.string.move_in_passphrase_text else R.string.move_in_recovery_text),
+            )
+            // Not kept in the activity's saved state: that goes to the disk.
+            var typed by remember { mutableStateOf("") }
+            val unlock = {
+                val secret = typed
+                typed = ""
+                if (secret.isNotBlank()) on.onUnlock(secret)
+            }
+            SheetField(
+                stringResource(if (passphrase) R.string.move_in_passphrase_label else R.string.recovery_key),
+                typed,
+                { typed = it },
+                "move-in-key",
+                keyboard = KeyboardType.Password,
+                ime = ImeAction.Done,
+                secret = true,
+                onDone = unlock,
+                inset = 0.dp,
+                autoCorrect = false,
+            )
+            if (ended.wrong) {
+                Txt(
+                    stringResource(if (passphrase) R.string.move_in_passphrase_wrong else R.string.pass_wrong_recovery_key),
+                    Type.xs,
+                    c.destructive,
+                    Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("move-in-wrong"),
+                    maxLines = Int.MAX_VALUE,
+                )
+            }
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(unlock, Modifier.testTag("move-in-unlock"), enabled = typed.isNotBlank()) { Text(stringResource(R.string.move_in_unlock)) }
+        }
+        Moved.Way.None -> {
+            Says(stringResource(R.string.move_in_locked_title), counted(R.plurals.move_in_locked_text, rest.entries))
+            if (rest.some) Second(R.string.move_in_rest, "move-in-rest", on.onMoveRest)
+        }
+    }
+    var asked by remember { mutableStateOf(false) }
+    Spacer(Modifier.height(8.dp))
+    TextButton({ asked = true }, Modifier.testTag("move-in-without")) { Text(stringResource(R.string.move_in_without), color = c.mutedForeground) }
+    if (asked) WithoutAlert(rest, { asked = false; on.onWithout(rest) }) { asked = false }
+}
+
+/** Asked once more, with what it means: nothing brings back what no server has. */
+@Composable
+private fun WithoutAlert(rest: Moved.Rest, onWithout: () -> Unit, onCancel: () -> Unit) {
+    val c = LocalColors.current
+    AlertDialog(
+        onDismissRequest = onCancel,
+        modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag("move-in-without-dialog"),
+        shape = RoundedCornerShape(EnsydoTokens.radius.card),
+        containerColor = c.popover,
+        titleContentColor = c.foreground,
+        textContentColor = c.mutedForeground,
+        title = { Text(stringResource(R.string.move_in_without_title)) },
+        text = { Text(counted(if (rest.local) R.plurals.move_in_without_local else R.plurals.move_in_without_account, rest.entries)) },
+        dismissButton = {
+            TextButton(onCancel, Modifier.testTag("move-in-without-cancel")) { Text(stringResource(R.string.action_cancel), color = c.foreground) }
+        },
+        confirmButton = {
+            TextButton(onWithout, Modifier.testTag("move-in-without-confirm")) { Text(stringResource(R.string.action_continue), color = c.destructive) }
+        },
+    )
+}
+
+@Composable
+private fun counted(text: Int, entries: Long): String {
+    val n = entries.coerceIn(1, Int.MAX_VALUE.toLong()).toInt()
+    return pluralStringResource(text, n, n)
+}
 
 @Preview(widthDp = 412, heightDp = 400)
 @Composable
-private fun MovingPreview() = EnsydoTheme { MoveInScreen(null, { 0.4f }) {} }
+private fun MovingPreview() = EnsydoTheme { MoveInScreen(null, { 0.4f }, MoveInActions()) }
 
 @Preview(widthDp = 412, heightDp = 400)
 @Composable
-private fun NoSpacePreview() = EnsydoTheme { MoveInScreen(Moved.NoSpace, { 0f }) {} }
+private fun NoSpacePreview() = EnsydoTheme { MoveInScreen(Moved.NoSpace, { 0f }, MoveInActions()) }
