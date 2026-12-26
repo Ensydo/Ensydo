@@ -55,8 +55,8 @@ use std::rc::Rc;
 #[cfg(feature = "screens")]
 use ensydo_kernel::account::AccountApi;
 use ensydo_kernel::account::{
-    DEVICE_COPY, LoginWrapKeys, Meta, bind_device, bind_local, is_bound, open_password_keys,
-    unlock_from_session, unlock_on_device,
+    DEVICE_COPY, LoginWrapKeys, Meta, STORE_OWNER, bind_device, bind_local, is_bound,
+    open_password_keys, unlock_from_session, unlock_on_device,
 };
 use ensydo_kernel::keys::{
     KeyError, PARAMS_BEFORE, checked_login_params, generate_key, unwrap_recovery_slot,
@@ -2666,8 +2666,9 @@ async fn open_session(
 /// Before a sign-in as `user_id` binds this device: a store whose key is another user's (a
 /// clear that failed left it) fails as `bound`, so nobody's records come under another account.
 /// Bound to the same user (signed in again) is fine, and so is a binding without this device's
-/// copy, which nothing can tell.
+/// copy, which nothing can tell unless the store says whose it is ([`refuse_owned`]).
 async fn refuse_bound(ctx: &mut Ctx, user_id: &str) -> Result<(), Failure> {
+    refuse_owned(ctx, user_id).await?;
     let failed = |e| Failure::from_engine(&e);
     let copy = ctx.meta.get_meta(DEVICE_COPY).await.map_err(failed)?;
     if copy.is_none_or(|c| c.is_empty())
@@ -2680,6 +2681,16 @@ async fn refuse_bound(ctx: &mut Ctx, user_id: &str) -> Result<(), Failure> {
         return Ok(());
     }
     Err(Failure::code("bound"))
+}
+
+/// A store that says it's another user's ([`STORE_OWNER`]) fails as `bound`, with or without
+/// its keys: its records, unsynced ones among them, would come under `user_id`.
+async fn refuse_owned(ctx: &Ctx, user_id: &str) -> Result<(), Failure> {
+    let owner = ctx.meta.get_meta(STORE_OWNER).await;
+    match owner.map_err(|e| Failure::from_engine(&e))? {
+        Some(owner) if !owner.is_empty() && owner != user_id => Err(Failure::code("bound")),
+        _ => Ok(()),
+    }
 }
 
 fn keep_master_key(ctx: &Ctx, master_key: &[u8]) -> Result<(), Failure> {
@@ -2717,7 +2728,7 @@ async fn unlock(ctx: &mut Ctx, user_id: &str) -> Result<Outcome, Failure> {
 
 /// [`Event::StartLocal`]: a new master key kept on this device, or the one it already holds. A
 /// sealed key that doesn't open is left as it is (`unlocked` false), never written over; with
-/// `kept`, an unbound store is `not_bound` (no new key).
+/// `kept`, an unbound store is `not_bound` (no new key). Another user's store is `bound`.
 async fn start_local(
     ctx: &mut Ctx,
     user_id: &str,
@@ -2735,6 +2746,7 @@ async fn start_local(
             unlocked: key.is_some(),
         });
     }
+    refuse_owned(ctx, user_id).await?;
     #[cfg(feature = "screens")]
     if kept {
         return Err(Failure::code("not_bound"));
