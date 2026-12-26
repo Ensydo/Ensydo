@@ -17,8 +17,7 @@
     "motion:check": "../../dev/heavy playwright test -c playwright.motion.config.ts",
     "tints": "node scripts/tints.ts",
     "i18n": "paraglide-js compile --project ./project.inlang --outdir ./src/lib/paraglide --strategy baseLocale",
-    "marketing:shots": "../../dev/heavy playwright test -c playwright.marketing.config.ts",
-    "play:shots": "../../dev/heavy playwright test -c playwright.play.config.ts"
+    "marketing:shots": "../../dev/heavy playwright test -c playwright.marketing.config.ts"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

@@ -1,6 +1,5 @@
 /**
- * What the marketing pictures share (marketing.spec.ts for the site, play.spec.ts for Google
- * Play): a signed-up demo account on the fixed day (demo.ts), in one language, ready on its first
+ * What the marketing pictures share (marketing.spec.ts for the site): a signed-up demo account on the fixed day (demo.ts), in one language, ready on its first
  * screen, and a picture of it taken only once nothing moves and no sync runs.
  */
 import { expect, type Browser, type Page } from '@playwright/test';
@@ -9,13 +8,11 @@ import { settled, setUp, tasks } from '../e2e/helpers';
 import { demo, NOW, type Demo } from './demo';
 import { TEXT, type Lang } from './text';
 
-/** desktop: the site's desktop shots; phone: the site's phone frames; android: the Android app's
- *  phone, as Google Play shows it (a Pixel's 412×915) */
-export type Layout = 'desktop' | 'phone' | 'android';
+/** desktop: the site's desktop shots; phone: the site's phone frames */
+export type Layout = 'desktop' | 'phone';
 export const VIEWPORT = {
   desktop: { width: 1440, height: 900 },
   phone: { width: 390, height: 844 },
-  android: { width: 412, height: 915 },
 } as const;
 
 const STILL = `*, *::before, *::after { caret-color: transparent !important; scroll-behavior: auto !important; }

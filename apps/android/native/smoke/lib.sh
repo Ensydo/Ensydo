@@ -357,6 +357,11 @@ sync_job_is() {
   adb shell dumpsys jobscheduler "$PKG" > "$OUT/jobscheduler.txt" 2>&1 || true
   return 1
 }
+# Whether the phone's clock is at $1 (seconds since 1970), give or take a minute.
+clock_at() {
+  local off=$(($(adb shell date +%s | tr -d '\r') - $1))
+  [ "${off#-}" -le 60 ]
+}
 # Sets the phone's clock to $1 (seconds since 1970), as root, with the network's time off so it stays.
 clock_to() {
   as_root
@@ -364,8 +369,8 @@ clock_to() {
   adb shell settings put global auto_time 0
   adb shell date -u "$(date -u -d "@$1" +%m%d%H%M%Y.%S)" > /dev/null || true
   # Else through the alarm service (what Settings' own clock uses).
-  [ "$(adb shell date +%s | tr -d '\r')" -ge $(($1 - 60)) ] || adb shell cmd alarm set-time "$(($1 * 1000))" > /dev/null || true
-  [ "$(adb shell date +%s | tr -d '\r')" -ge $(($1 - 60)) ] || { echo "the phone's clock didn't move" >&2; return 1; }
+  clock_at "$1" || adb shell cmd alarm set-time "$(($1 * 1000))" > /dev/null || true
+  clock_at "$1" || { echo "the phone's clock didn't move" >&2; return 1; }
 }
 # Runs the background sync's job now, as Android does once its 15 minutes are up, and prints how
 # its run ended (SyncWork's line: Synced, Live, Skipped or Failed). WorkManager runs a periodic job

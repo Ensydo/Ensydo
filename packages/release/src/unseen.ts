@@ -51,8 +51,7 @@ const E2E_SPECS = /^apps\/web\/e2e\/.*\.spec\.ts$/;
 const ANDROID_APP = /^apps\/android\//;
 const MOTION = /^apps\/web\/(e2e-motion\/|playwright\.motion\.config\.ts$)/;
 const SCREENSHOTS = /^apps\/web\/(e2e-screenshots\/|playwright\.screenshots\.config\.ts$)/;
-// (with Google Play's pictures, playwright.play.config.ts: the same demo data)
-const MARKETING = /^apps\/web\/(e2e-marketing\/|playwright\.(marketing|play)\.config\.ts$)/;
+const MARKETING = /^apps\/web\/(e2e-marketing\/|playwright\.marketing\.config\.ts$)/;
 /**
  * /dev labs (1ur0Fwd4): their routes and the lab list Settings › Developer links (lib/dev-labs.ts,
  * plain data: unseen.test.ts holds it to that). Not the labs a spec opens (`/dev/<name>` anywhere
