@@ -694,6 +694,13 @@ describe('the release workflow (P0eiKjae)', () => {
       /check-unsigned\.sh "ensydo-\$\{TAG#v\}-\$\{SHA::7\}" from-phone from-watch unsigned\n/,
     );
     expect(job('android-sign')).toMatch(/sign\.sh unsigned signed\n/);
+    // And by the certificate the server names for App Links and passkeys, which every release had.
+    const cert = /RELEASE_CERT_SHA256: &str = "([0-9A-F:]+)"/.exec(
+      readFileSync(new URL('../../../crates/ensydo-server/src/config.rs', import.meta.url), 'utf8'),
+    )?.[1];
+    expect(job('android-sign')).toContain(
+      `APK_CERT_SHA256: ${cert?.replaceAll(':', '').toLowerCase()}\n`,
+    );
     // The Capacitor app is built for no release.
     expect(code).not.toMatch(/:app:assemblePlayRelease(?! :app:bundlePlayRelease)/);
     expect(job('android')).not.toMatch(/(?<!:wear:)(?:assemble|bundle)\w*Release/);
