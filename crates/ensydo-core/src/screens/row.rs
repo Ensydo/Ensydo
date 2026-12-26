@@ -16,9 +16,10 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use ensydo_kernel::areas::{
-    AreaList, DEFAULT_AREA, LabelGroup, SHARED_WITH_YOU, area_groups, list_labels,
+    AreaList, DEFAULT_AREA, LabelGroup, ListLabel, SHARED_WITH_YOU, area_groups, list_labels,
 };
 use ensydo_types::protocol::{SpaceInfo, SpaceRole};
+use indexmap::IndexMap;
 
 use super::browse::listed_lists;
 use super::list::sections_of;
@@ -264,10 +265,10 @@ pub(super) struct Looks {
     sections: BTreeMap<String, String>,
 }
 
-/// The [`Looks`] of `view`'s lists: their areas as the sidebar groups them
+/// Each list's label, by its id, in the sidebar's order: its area as the sidebar groups them
 /// (`areas.svelte.ts` `sidebarAreas`: not a routine's list, nor one the user only watches;
-/// `spaces` say which they own and which others are in) and labelled (`listLabels`).
-pub(super) fn looks_of(view: &ViewData, spaces: &[SpaceInfo]) -> Looks {
+/// `spaces` say which they own and which others are in) and its name there (`listLabels`).
+pub(super) fn labelled_lists(view: &ViewData, spaces: &[SpaceInfo]) -> IndexMap<String, ListLabel> {
     let area_lists: Vec<AreaList> = listed_lists(view)
         .into_iter()
         .filter(|l| role_in(spaces, &l.id) != SpaceRole::Viewer)
@@ -292,7 +293,12 @@ pub(super) fn looks_of(view: &ViewData, spaces: &[SpaceInfo]) -> Looks {
                 .collect(),
         })
         .collect();
-    let labels = list_labels(&label_groups);
+    list_labels(&label_groups)
+}
+
+/// The [`Looks`] of `view`'s lists, labelled by [`labelled_lists`].
+pub(super) fn looks_of(view: &ViewData, spaces: &[SpaceInfo]) -> Looks {
+    let labels = labelled_lists(view, spaces);
     let lists = view
         .all_lists
         .keys()

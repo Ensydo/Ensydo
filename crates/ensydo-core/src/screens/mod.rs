@@ -109,6 +109,7 @@ mod update;
 pub mod updates;
 pub mod views;
 mod views_patch;
+pub mod watch;
 pub mod when_text;
 pub mod window;
 pub mod zone;
@@ -345,6 +346,8 @@ pub enum ScreenKey {
     TodayCount,
     /// What the phone's Today widget shows, today and on the days after ([`glance`]).
     Glance,
+    /// What the phone hands to a paired watch ([`watch`]).
+    Watch,
     /// What a sync just brought in that the user hears about ([`notices`]): others' activity
     /// and the user's own edits on another device. Shown by the app for as long as it runs.
     Notices,
@@ -761,6 +764,8 @@ pub enum Screen {
     TodayCount(today::TodayCount),
     /// [`ScreenKey::Glance`].
     Glance(Box<glance::Glance>),
+    /// [`ScreenKey::Watch`].
+    Watch(Box<watch::Watch>),
     /// [`ScreenKey::Notices`].
     Notices(Box<notices::Notices>),
     /// [`ScreenKey::Bar`].
@@ -1609,6 +1614,7 @@ impl Screens {
             ScreenKey::Glance => {
                 Screen::Glance(Box::new(glance::build(v, self.settings_fields(), cx)))
             }
+            ScreenKey::Watch => Screen::Watch(Box::new(watch::build(v, cx, &self.spaces))),
             ScreenKey::Notices => {
                 let shared = self.shared_spaces();
                 // (Told at once, "Someone" while no address is known: a shell may tell only this
@@ -1920,6 +1926,7 @@ impl Screens {
             // Only a task Today picks (as it was or is now).
             ScreenKey::TodayCount => any(&|t| today::concerns(cx, t)),
             ScreenKey::Glance => any(&|t| glance::concerns(cx, t)),
+            ScreenKey::Watch => any(&|t| watch::concerns(t)),
             // What it tells comes from syncs ([`Screens::notices`]), not from what tasks are.
             ScreenKey::Notices => false,
             _ => true,
@@ -1946,6 +1953,8 @@ fn needs_spaces(key: &ScreenKey) -> bool {
             | ScreenKey::Area { .. }
             | ScreenKey::AreaBoard { .. }
             | ScreenKey::CalendarLayers
+            // Which lists the user only watches, and whose the others are.
+            | ScreenKey::Watch
             | ScreenKey::Alarms
             | ScreenKey::Invitations
             // Its people are asked again when a pull says they changed (`people_moved`).

@@ -184,6 +184,7 @@ fn shown() -> Vec<ScreenKey> {
         ScreenKey::Tiles,
         ScreenKey::TodayCount,
         ScreenKey::Glance,
+        ScreenKey::Watch,
         ScreenKey::Archive,
         ScreenKey::Trash,
         ScreenKey::Search {
