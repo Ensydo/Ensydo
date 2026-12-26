@@ -1805,17 +1805,6 @@ impl SyncEngineJs {
         })
     }
 
-    /// `filesChecked(ids)`
-    #[wasm_bindgen(js_name = "filesChecked")]
-    pub fn files_checked(&self, ids: JsValue) -> js_sys::Promise {
-        run(&self.inner, |e| async move {
-            e.files_checked(&strings(&ids))
-                .await
-                .map_err(|x| fail(&e, x))?;
-            Ok(JsValue::UNDEFINED)
-        })
-    }
-
     /// `staleKeyCount(spaceId)`
     #[wasm_bindgen(js_name = "staleKeyCount")]
     pub fn stale_key_count(&self, space_id: String) -> js_sys::Promise {
