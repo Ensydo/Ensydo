@@ -10,8 +10,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
@@ -26,6 +28,7 @@ import com.ensydo.nativeapp.screens.today.sampleTodayWithRoutines
 import com.ensydo.nativeapp.screens.upcoming.StripFixture
 import com.ensydo.nativeapp.screens.upcoming.UpcomingContent
 import com.ensydo.nativeapp.screens.upcoming.ViewSwitch
+import com.ensydo.nativeapp.screens.upcoming.sampleUpcoming
 import com.ensydo.nativeapp.screens.view.ViewPageContent
 import com.ensydo.nativeapp.screens.view.sampleTagView
 import com.ensydo.nativeapp.screens.view.viewEmpty
@@ -100,8 +103,8 @@ class SunkHeaderScreenshotTest : NotesComposeTest() {
     fun largeText() = shots("large", "D", "half" to 60, SCROLLED) { Work(it, LONG) }
 
     @Composable
-    private fun Work(state: LazyListState, title: String = "Work") = ListContent(
-        ScreenState.Ready(sampleDoneList.copy(name = title)), setOf("s2"), remember { Chrome() }, PageHead(title, LucidePaths.List, LocalColors.current.violet500), "route-list", state,
+    private fun Work(state: LazyListState, title: String = "Work", sections: String? = null) = ListContent(
+        ScreenState.Ready(sampleDoneList.copy(name = title, parts = sampleDoneList.parts.map { p -> (p.head as? PartHead.Section)?.let { h -> sections?.let { p.copy(head = h.copy(name = it)) } } ?: p })), setOf("s2"), remember { Chrome() }, PageHead(title, LucidePaths.List, LocalColors.current.violet500), "route-list", state,
         {}, { _, _ -> }, {}, {}, {}, {}, {},
         sections = SectionActions({ _, _ -> }, { _, _ -> }, {}),
     )
@@ -130,6 +133,37 @@ class SunkHeaderScreenshotTest : NotesComposeTest() {
     @Test
     @Config(qualifiers = NIGHT)
     fun staysDark() = shots("f-dark", "F", SCROLLED) { Work(it) }
+
+    // The titles that stay under it (ui/StuckHead.kt) -----------------------------------------------
+
+    /** This week's title stays, then Later pushes it out: in the look whose groups are one surface with their title. */
+    @Test
+    @Config(qualifiers = "$SHORT-xxhdpi")
+    fun titleStaysLight() = shots("title-stays-light", "F", "stays" to 330, "pushed" to 412, groups = "C") { Work(it) }
+
+    /** On its own band, and what shows behind the header is blurred. */
+    @Test
+    @Config(qualifiers = "$SHORT-night-xxhdpi")
+    fun titleStaysDark() = shots("title-stays-dark", "F", "stays" to 330, "pushed" to 425, groups = "B", dev = setOf("list-header-through=C")) { Work(it) }
+
+    /** A long name in large text takes one line, its ⋯ beside it. */
+    @Test
+    @Config(qualifiers = "de-$SHORT-xxhdpi", fontScale = 1.5f)
+    fun titleStaysLargeText() = shots("title-stays-large", "F", "stays" to 460, groups = "D") { Work(it, sections = LONG) }
+
+    @Test
+    @Config(qualifiers = "$SHORT-xxhdpi")
+    fun titleStaysRightToLeft() = shots("title-stays-rtl", "F", "stays" to 330, groups = "A") { CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) { Work(it) } }
+
+    @Test
+    @Config(qualifiers = "$SHORT-xxhdpi")
+    fun titleStaysToday() = shots("title-stays-today", "F", "routines" to 100, "pinned" to 330, groups = "D") {
+        TodayContent(ScreenState.Ready(sampleTodayWithRoutines), remember { Chrome() }, it, {}, { _, _ -> }, now = 0, onView = {})
+    }
+
+    @Test
+    @Config(qualifiers = "de-$SHORT-night-xxhdpi")
+    fun titleStaysUpcoming() = shots("title-stays-upcoming", "F", "day" to 330, dev = setOf(STRAIGHT)) { UpcomingContent(ScreenState.Ready(sampleUpcoming), remember { Chrome() }, it, {}, { _, _ -> }) }
 
     /** On the neutral groups' page, which is grey already. */
     @Test
@@ -248,6 +282,7 @@ class SunkHeaderScreenshotTest : NotesComposeTest() {
 
     private companion object {
         const val PHONE = "w412dp-h700dp-xxhdpi"
+        const val SHORT = "w412dp-h440dp"
         const val NIGHT = "w412dp-h700dp-night-xxhdpi"
         const val LONG = "Everything for the new flat before we move"
         val ONE = setOf("list-header-dark-light=0", "list-header-dark-dark=0")
