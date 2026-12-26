@@ -138,6 +138,7 @@ import com.ensydo.nativeapp.ui.lucide.CircleSlash
 import com.ensydo.nativeapp.ui.lucide.Tag
 import com.ensydo.nativeapp.ui.lucide.User
 import com.ensydo.nativeapp.ui.dates.WhenButtons
+import com.ensydo.nativeapp.ui.dates.WhenButtonsComing
 import com.ensydo.nativeapp.ui.dates.WhenModel
 import com.ensydo.nativeapp.ui.dates.repeatLabel
 import com.ensydo.nativeapp.ui.dates.WhenPage
@@ -1023,7 +1024,7 @@ fun TaskCardOverlay(
     // A new task's ⋯ offers what can be picked by hand before it's added: who, tags, priority
     // (always, so ⋯ doesn't come and go under the thumb as chips appear; the chips open them too).
     val attachOpen = remember { CardAttachOpen() }
-    val shown = LocalSynced.current.detailShown
+    val shown = bandActions(chains = onAddAgain != null)
     attachOpen.shown = "attach" in shown
     val draftMenu = if (task != null) emptyList() else buildList {
         if (onAssignee != null) add(CardMenuEntry("assign", stringResource(R.string.assign), LucidePaths.User) { onAssignee() })
@@ -1338,6 +1339,7 @@ fun TaskCardOverlay(
                     },
                     onSave = { close(add = true) },
                     onSaveAgain = { addAgain() },
+                    chains = isNew && onAddAgain != null,
                     dates = dates,
                     onWhen = onWhen,
                     onTags = onTags,
@@ -1566,6 +1568,8 @@ private fun CardContent(
     titleDx: Float,
     boxDx: Float,
     onSaveAgain: () -> Unit = {},
+    /** Another can follow this new one ([onSaveAgain]): there's a button for it. */
+    chains: Boolean = false,
     voice: VoiceInput? = null,
     connection: NestedScrollConnection,
     dragState: androidx.compose.foundation.gestures.DraggableState,
@@ -1830,83 +1834,90 @@ private fun CardContent(
                 .padding(start = 13.dp, end = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // The place: with a menu, a tap opens it (Move to, the web's `detail-place`).
-            var placing by remember { mutableStateOf(false) }
-            LaunchedEffect(asked.move) { if (asked.move > 0) placing = true }
-            if (placeMenu != null) {
-                val moveKey = LocalMoveKey.current
-                LaunchedEffect(moveKey) { moveKey.collect { placing = true } }
-            }
-            Box(Modifier.weight(1f)) {
-                // @feature:tasks.move
-                Row(
-                    if (placeMenu != null) {
-                        Modifier
-                            .clip(RoundedCornerShape(EnsydoTokens.radius.tile))
-                            .clickable(onClickLabel = stringResource(R.string.move_to)) { placing = true }
-                            .testTag("card-place")
-                    } else {
-                        Modifier
-                    },
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.size(32.dp).background(c.tile, RoundedCornerShape(EnsydoTokens.radius.tile)), contentAlignment = Alignment.Center) {
-                        // In the text's colour (ListIcon with no list colour), the Inbox's too.
-                        ListMark(inbox = inInbox, color = null, size = 18.dp, mono = c.foreground)
+            // (✓ and what's beside it are measured first: only the place's name gives way.)
+            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+                // The place: with a menu, a tap opens it (Move to, the web's `detail-place`).
+                var placing by remember { mutableStateOf(false) }
+                LaunchedEffect(asked.move) { if (asked.move > 0) placing = true }
+                if (placeMenu != null) {
+                    val moveKey = LocalMoveKey.current
+                    LaunchedEffect(moveKey) { moveKey.collect { placing = true } }
+                }
+                Box(Modifier.weight(1f)) {
+                    // @feature:tasks.move
+                    Row(
+                        if (placeMenu != null) {
+                            Modifier
+                                .clip(RoundedCornerShape(EnsydoTokens.radius.tile))
+                                .clickable(onClickLabel = stringResource(R.string.move_to)) { placing = true }
+                                .testTag("card-place")
+                        } else {
+                            Modifier
+                        },
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.size(32.dp).background(c.tile, RoundedCornerShape(EnsydoTokens.radius.tile)), contentAlignment = Alignment.Center) {
+                            // In the text's colour (ListIcon with no list colour), the Inbox's too.
+                            ListMark(inbox = inInbox, color = null, size = 18.dp, mono = c.foreground)
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f, fill = false).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Txt(listName, Type.row, c.foreground, Modifier.weight(1f, fill = false))
+                                // It opens Move to (a new task's place doesn't).
+                                if (placeMenu != null) Ico(LucidePaths.ChevronDown, c.foreground.copy(alpha = 0.6f), 14.dp, modifier = Modifier.testTag("card-place-more"))
+                            }
+                            if (sectionName != null) {
+                                Txt(sectionName.ifBlank { stringResource(R.string.untitled) }, Type.micro, c.mutedForeground, Modifier.testTag("card-section"))
+                            }
+                        }
                     }
-                    Spacer(Modifier.width(10.dp))
-                    Column(Modifier.weight(1f, fill = false).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Txt(listName, Type.row, c.foreground, Modifier.weight(1f, fill = false))
-                            // It opens Move to (a new task's place doesn't).
-                            if (placeMenu != null) Ico(LucidePaths.ChevronDown, c.foreground.copy(alpha = 0.6f), 14.dp, modifier = Modifier.testTag("card-place-more"))
-                        }
-                        if (sectionName != null) {
-                            Txt(sectionName.ifBlank { stringResource(R.string.untitled) }, Type.micro, c.mutedForeground, Modifier.testTag("card-section"))
-                        }
+                    placeMenu?.invoke(placing, { placing = false }) { send ->
+                        placing = false
+                        onMoved(send)
                     }
                 }
-                placeMenu?.invoke(placing, { placing = false }) { send ->
-                    placing = false
-                    onMoved(send)
+                // @feature:tasks.detail-actions
+                // The actions chosen for the band (Settings › Appearance), in the web's order.
+                val shown = bandActions(chains)
+                if (dates != null) {
+                    WhenButtons(dates, onWhen, due = "due" in shown, deadline = "deadline" in shown)
+                } else if (chains) {
+                    // (The core's word is still to come: they're there already, so nothing moves as it comes.)
+                    WhenButtonsComing(due = "due" in shown, deadline = "deadline" in shown)
                 }
-            }
-            // @feature:tasks.detail-actions
-            // The actions chosen for the band (Settings › Appearance), in the web's order.
-            val shown = LocalSynced.current.detailShown
-            if (dates != null) {
-                WhenButtons(dates, onWhen, due = "due" in shown, deadline = "deadline" in shown)
-            }
-            val toggleChecklist = { on: Boolean ->
-                // The line being typed is added first (its field's blur), before the mode changes (the web's order).
-                // The title has the focus meanwhile, and keeps it once the lines are gone: with nothing
-                // focused, the keyboard would close and open again (9hSUMEKu).
-                if (writes) focus.requestFocus() else focusManager.clearFocus()
-                focusChecklist = on
-                onChecklist(ChecklistTap.Mode(on))
-            }
-            LaunchedEffect(asked.checklist) { if (asked.checklist > 0) toggleChecklist(!checklist.on) }
-            LaunchedEffect(asked.comment) { if (asked.comment > 0) jump.asked++ }
-            CardQuickButtons(quick.before, onQuick)
-            if (checklist.allowed && "checklist" in shown) ChecklistToggle(checklist.on, toggleChecklist)
-            CompositionLocalProvider(LocalCardAttach provides attachOpen) { attachButton?.invoke() }
-            CardQuickButtons(quick.after, onQuick)
-            if (onMore != null) {
-                // ⋯, everything else that can be done to it: the last action before ✓ (the web's 40 wide, a 22 icon).
-                Box(
-                    Modifier
-                        .size(width = 40.dp, height = 44.dp)
-                        .tap(onClick = onMore)
-                        .testTag("detail-more")
-                        .guideAnchor(Guide.MORE)
-                        .semantics { contentDescription = moreLabel },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Ico(LucidePaths.Ellipsis, c.mutedForeground, 22.dp)
+                val toggleChecklist = { on: Boolean ->
+                    // The line being typed is added first (its field's blur), before the mode changes (the web's order).
+                    // The title has the focus meanwhile, and keeps it once the lines are gone: with nothing
+                    // focused, the keyboard would close and open again (9hSUMEKu).
+                    if (writes) focus.requestFocus() else focusManager.clearFocus()
+                    focusChecklist = on
+                    onChecklist(ChecklistTap.Mode(on))
+                }
+                LaunchedEffect(asked.checklist) { if (asked.checklist > 0) toggleChecklist(!checklist.on) }
+                LaunchedEffect(asked.comment) { if (asked.comment > 0) jump.asked++ }
+                CardQuickButtons(quick.before, onQuick)
+                if (checklist.allowed && "checklist" in shown) ChecklistToggle(checklist.on, toggleChecklist)
+                CompositionLocalProvider(LocalCardAttach provides attachOpen) { attachButton?.invoke() }
+                CardQuickButtons(quick.after, onQuick)
+                if (onMore != null) {
+                    // ⋯, everything else that can be done to it: the last action before ✓ (the web's 40 wide, a 22 icon).
+                    Box(
+                        Modifier
+                            .size(width = 40.dp, height = 44.dp)
+                            .tap(onClick = onMore)
+                            .testTag("detail-more")
+                            .guideAnchor(Guide.MORE)
+                            .semantics { contentDescription = moreLabel },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Ico(LucidePaths.Ellipsis, c.mutedForeground, 22.dp)
+                    }
                 }
             }
             // The buttons side by side, ✓ a little apart from them (the web's `data-quick-actions`).
             Spacer(Modifier.width(8.dp))
+            if (chains) AgainButton(enabled = title.isNotBlank(), onSaveAgain)
             if (voice != null && isNew && (voice.listening || title.isBlank())) {
                 VoiceButton(voice, title, onTitle)
             } else PressBox(
@@ -1923,6 +1934,29 @@ private fun CardContent(
             }
         }
     }
+}
+
+/** Add and start another, left of ✓ (or the mic): what Shift+Enter does, by touch ([AddAgain]); nothing to add yet: faint. */
+// @feature:tasks.add-again
+@Composable
+private fun AgainButton(enabled: Boolean, onClick: () -> Unit) {
+    val c = LocalColors.current
+    val label = stringResource(R.string.add_again)
+    PressBox(
+        onClick = onClick,
+        modifier = Modifier
+            .size(42.dp)
+            .graphicsLayer { alpha = if (enabled) 1f else 0.38f }
+            .testTag("new-task-again")
+            .semantics { contentDescription = label },
+        shape = CircleShape,
+        fill = c.again,
+        pressed = Ok.mix(c.primary, c.again, 0.12f),
+        enabled = enabled,
+    ) {
+        Ico(LucidePaths.Plus, c.primaryText, 24.dp)
+    }
+    Spacer(Modifier.width(8.dp))
 }
 
 /** What ⋯ asks of the card itself, counted: its checklist's toggle, its comment field, its Move to. */

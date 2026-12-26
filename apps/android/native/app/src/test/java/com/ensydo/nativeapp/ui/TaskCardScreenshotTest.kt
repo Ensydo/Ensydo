@@ -9,10 +9,17 @@ import com.ensydo.nativeapp.DateFact
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.WhenChip
 import com.ensydo.nativeapp.notes.NotesCore
+import androidx.compose.ui.test.assertHeightIsEqualTo
+import androidx.compose.ui.test.assertWidthIsEqualTo
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.notes.awaitNotes
 import com.ensydo.nativeapp.testing.composeRule
+import com.ensydo.nativeapp.ui.dates.WhenModel
+import com.ensydo.nativeapp.ui.dates.emptyCard
 import com.github.takahirom.roborazzi.captureRoboImage
+import org.json.JSONObject
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ExternalResource
@@ -130,4 +137,47 @@ class TaskCardScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun placeLight() = capture("task-card-place-light", trip, body = null, facts = tripFacts, section = "Weekend")
+
+    /** A new task's band at its fullest on a narrow phone: every button its size, the list's long name cut off. */
+    private fun captureNew(name: String, title: String) {
+        compose.setContent {
+            EnsydoTheme {
+                Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
+                    TaskCardOverlay(
+                        req = CardRequest(null, CardOrigin.None, text = title),
+                        listName = "Kitchen renovation and garden",
+                        inInbox = false,
+                        rowRect = { null },
+                        onSave = {},
+                        onAddAgain = { _, _, _, _ -> },
+                        onRename = { _, _ -> },
+                        notesCore = core,
+                        onDraftChecklist = { null },
+                        dates = WhenModel.parse(JSONObject(emptyCard)),
+                        onDone = {},
+                        onCheckOff = {},
+                        onUncheck = {},
+                    )
+                }
+            }
+        }
+        compose.awaitNotes()
+        for (tag in listOfNotNull("new-task-again", "new-task-save".takeIf { title.isNotEmpty() })) compose.onNodeWithTag(tag).assertWidthIsEqualTo(42.dp).assertHeightIsEqualTo(42.dp)
+        compose.onRoot().captureRoboImage("screenshots/$name.png")
+    }
+
+    // @feature:tasks.add-again
+    @Test
+    @Config(qualifiers = "w360dp-h700dp-xxhdpi")
+    fun againLight() = captureNew("new-task-again-light", "Call the venue")
+
+    // @feature:tasks.add-again
+    @Test
+    @Config(qualifiers = "w360dp-h700dp-night-xxhdpi")
+    fun againDark() = captureNew("new-task-again-dark", "Call the venue")
+
+    // @feature:tasks.add-again
+    @Test
+    @Config(qualifiers = "w360dp-h700dp-xxhdpi")
+    fun againEmpty() = captureNew("new-task-again-empty-light", "")
 }

@@ -10,6 +10,7 @@
     <string name="add_kind_habit">Routine</string>
     <string name="new_note">New note</string>
     <string name="add_kind_note">Note</string>
+    <string name="add_again">Add and start another</string>
     <string name="add_kind_task">Task</string>
     <!-- The native app's own, for TalkBack: what holding a place does; a sheet's and the open card's grip. -->
     <string name="nav_slot_choose">Choose what it opens</string>
