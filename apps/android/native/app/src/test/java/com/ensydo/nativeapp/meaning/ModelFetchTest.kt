@@ -130,6 +130,37 @@ class ModelFetchTest {
         }
     }
 
+    // Remove while a download waits for the lock (or hasn't seen its cancel yet): it writes nothing
+    // after the removal, not even a request for the model.
+    // @feature:search.by-meaning
+    @Test
+    fun aDownloadFromBeforeARemoveWritesNothingAfterIt() {
+        val dir = Files.createTempDirectory("models").toFile()
+        val asked = mutableListOf<String>()
+        val fetch = ModelFetch(dir) { url -> asked += url; ByteArrayInputStream(ByteArray(0)) }
+        val since = ModelFetch.removals()
+        ModelFetch.removing { dir.deleteRecursively() }
+        assertEquals(false, off { fetch.fetch(base, since = since) })
+        assertEquals(emptyList<String>(), asked)
+        assertEquals(false, dir.exists())
+    }
+
+    // An earlier model's files and a download cut off (the app killed while it wrote) go when a
+    // download starts: it holds the writer's lock, so nothing is writing them.
+    // @feature:search.by-meaning
+    @Test
+    fun aDownloadSweepsWhatIsNotTheModels() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val dir = Files.createTempDirectory("models").toFile()
+        val first = off { meaningDownloads(dir.path, base) }.first()
+        java.io.File(dir, "a6022dd8220ea6f6595562a1328ee216f4a94faa55362f2f4747c80f1e78772e").writeText("an earlier model")
+        java.io.File(dir, first.sha256 + ".part").writeText("cut off")
+        val fetch = ModelFetch(dir) { error("nothing is downloaded") }
+        assertEquals(false, off { fetch.fetch(base, stopped = { true }) })
+        assertEquals(emptyList<String>(), dir.list()!!.toList())
+        dir.deleteRecursively()
+    }
+
     // /api/instance's answer is read up to 64 KB: a longer one is no answer, and the last known place stays.
     // @feature:search.by-meaning
     @Test

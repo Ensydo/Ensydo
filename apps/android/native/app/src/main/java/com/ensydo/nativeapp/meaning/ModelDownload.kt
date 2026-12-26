@@ -26,6 +26,7 @@ import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 import java.util.zip.GZIPInputStream
@@ -34,6 +35,7 @@ import uniffi.ensydo_core_uniffi.ModelDownload
 import uniffi.ensydo_core_uniffi.meaningBaseOfInstance
 import uniffi.ensydo_core_uniffi.meaningDownloads
 import uniffi.ensydo_core_uniffi.meaningKeepDownload
+import uniffi.ensydo_core_uniffi.meaningSweep
 
 /**
  * Gets search by meaning's model (rOhEQvBu, RDDu4kBq): the files the core lists as missing
@@ -50,18 +52,34 @@ class ModelFetch(
 ) {
     /**
      * Downloads what's missing from [base]; [progress] gets the bytes so far and in all. False:
-     * [stopped] said to stop. Throws [IOException] (try again later) or [MeaningException] (a
-     * file that isn't the model's).
+     * [stopped] said to stop, or the model was removed ([removing]) since [since] (the download's
+     * start). Throws [IOException] (try again later) or [MeaningException] (a file that isn't the
+     * model's).
      */
-    fun fetch(base: String, progress: (Long, Long) -> Unit = { _, _ -> }, stopped: () -> Boolean = { false }): Boolean {
+    fun fetch(
+        base: String,
+        progress: (Long, Long) -> Unit = { _, _ -> },
+        stopped: () -> Boolean = { false },
+        since: Long = removals(),
+    ): Boolean {
         OffMain.check("ModelFetch.fetch")
         // One writer of the `.part` files at a time: a "Download now" replaces a waiting or running
         // download, and the one it replaces may still be writing until it sees it was stopped.
-        return writing.withLock { fetchAlone(base, progress, stopped) }
+        return writing.withLock {
+            // Removed while this one waited: its cancel may not have reached it yet.
+            if (removed.get() != since) false else fetchAlone(base, progress, stopped)
+        }
     }
 
     private fun fetchAlone(base: String, progress: (Long, Long) -> Unit, stopped: () -> Boolean): Boolean {
         dir.mkdirs()
+        // What isn't the model's goes (an earlier model's files, a download cut off): nothing else
+        // writes here while this holds the lock.
+        try {
+            rust { meaningSweep(dir.path) }
+        } catch (e: MeaningException) {
+            Log.w(TAG, "the models directory wasn't swept: ${e::class.simpleName}")
+        }
         val files = rust { meaningDownloads(dir.path, base) }
         val total = files.sumOf { it.download.toLong() }
         var done = 0L
@@ -124,8 +142,24 @@ class ModelFetch(
         private const val TAG = "EnsydoMeaning"
         private const val BUFFER = 64 * 1024
 
-        /** Held while the model's files are written ([fetch]): this process is their only writer. */
+        /** Held while the model's files are written ([fetch]) or removed ([removing]): this process is their only writer. */
         internal val writing = ReentrantLock()
+
+        /** Removals of the model so far ([removing]). */
+        private val removed = AtomicLong()
+
+        /** Removals so far: a download takes this as it starts, and [fetch] writes nothing once it's moved on. */
+        fun removals(): Long = removed.get()
+
+        /**
+         * Settings' Remove: [remove] deletes the model's files once no download writes them (one that
+         * was asked to stop may still be keeping its last file, which would come back after the
+         * removal), and a download that began before it writes nothing after it ([fetch]'s `since`).
+         */
+        fun <T> removing(remove: () -> T): T = writing.withLock {
+            removed.incrementAndGet()
+            remove()
+        }
 
         /** Progress at most every this many bytes. */
         private const val STEP = 1L shl 20
@@ -206,6 +240,8 @@ class MeaningDownloadWork(context: Context, params: WorkerParameters) : Worker(c
         val prefs = MeaningPrefs.of(c)
         if (!DevStore.onNow(c, DevSwitches.Meaning) || !prefs.on || MeaningFiles.lowRam(c)) return Result.success()
         val server = inputData.getString(SERVER) ?: return Result.success()
+        // Before anything that waits: a Remove from here on stops this download.
+        val since = ModelFetch.removals()
         return try {
             CoreLibrary.load()
             val base = ModelFetch.baseOf(server, prefs) ?: return Result.success()
@@ -213,6 +249,7 @@ class MeaningDownloadWork(context: Context, params: WorkerParameters) : Worker(c
                 base,
                 progress = { done, total -> setProgressAsync(workDataOf(DONE to done, TOTAL to total)) },
                 stopped = { isStopped },
+                since = since,
             )
             if (fetched) Result.success() else Result.retry()
         } catch (e: IOException) {
