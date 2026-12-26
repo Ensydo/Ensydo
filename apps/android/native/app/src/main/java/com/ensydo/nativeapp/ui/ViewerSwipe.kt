@@ -4,8 +4,11 @@ import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -17,6 +20,12 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -28,6 +37,7 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Velocity
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -210,3 +220,33 @@ internal fun Modifier.pdfSwipe(swipe: ViewerSwipe, list: LazyListState, onClose:
 /** TalkBack's way to the pull: a Close action on what's shown. */
 internal fun Modifier.closeAction(label: String, onClose: () -> Unit): Modifier =
     semantics { customActions = listOf(CustomAccessibilityAction(label) { onClose(); true }) }
+
+/** A keyboard scrolls [list]: the arrows by a few lines, Page Up and Page Down (and Space) by most of a screen, Home and End to its ends. */
+@Composable
+internal fun Modifier.scrollKeys(list: LazyListState): Modifier {
+    val source = remember { MutableInteractionSource() }
+    val scope = rememberCoroutineScope()
+    val line = with(LocalDensity.current) { 64.dp.toPx() }
+    return onKeyEvent { e ->
+        val screen = list.layoutInfo.viewportSize.height * 0.85f
+        val by = when (e.key) {
+            Key.DirectionDown -> line
+            Key.DirectionUp -> -line
+            Key.PageDown -> screen
+            Key.Spacebar -> if (e.isShiftPressed) -screen else screen
+            Key.PageUp -> -screen
+            Key.MoveHome, Key.MoveEnd -> 0f
+            else -> return@onKeyEvent false
+        }
+        // At its end the arrows go on to the buttons.
+        if (by > 0 && !list.canScrollForward || by < 0 && !list.canScrollBackward) return@onKeyEvent false
+        if (e.type == KeyEventType.KeyDown) {
+            when (e.key) {
+                Key.MoveHome -> scope.launch { list.scrollToItem(0) }
+                Key.MoveEnd -> scope.launch { list.scrollToItem((list.layoutInfo.totalItemsCount - 1).coerceAtLeast(0), Int.MAX_VALUE / 2) }
+                else -> list.dispatchRawDelta(by)
+            }
+        }
+        true
+    }.indication(source, FocusRing).focusable(interactionSource = source)
+}

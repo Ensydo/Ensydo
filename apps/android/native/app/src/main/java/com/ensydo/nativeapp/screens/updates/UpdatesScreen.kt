@@ -38,6 +38,7 @@ import com.ensydo.nativeapp.screens.reminders.sampleReminders
 import com.ensydo.nativeapp.screens.search.Ago
 import com.ensydo.nativeapp.screens.search.HitMark
 import com.ensydo.nativeapp.ui.ListGlyph
+import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.lucide.Sofa
 import com.ensydo.nativeapp.ui.lucide.MapPin
 import com.ensydo.nativeapp.nav.Route
@@ -188,6 +189,7 @@ private fun Missed(missed: List<MissedReminder>, actions: ReminderActions) {
                 Type.label,
                 c.primaryText,
                 Modifier.weight(1f).semantics { heading() },
+                maxLines = atLarge(),
             )
             if (unseen.isNotEmpty()) {
                 val long = stringResource(R.string.reminders_all_seen_long)

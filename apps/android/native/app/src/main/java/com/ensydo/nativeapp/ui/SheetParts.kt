@@ -187,6 +187,7 @@ internal fun SearchField(query: String, onQuery: (String) -> Unit, placeholder: 
         modifier = modifier,
         inset = 0.dp,
         placeholder = placeholder,
+        description = placeholder,
         leading = LucidePaths.Search,
         outlined = true,
         trailing = if (query.isEmpty()) null else ({

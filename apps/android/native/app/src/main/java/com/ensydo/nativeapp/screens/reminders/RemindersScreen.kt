@@ -44,7 +44,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -68,6 +72,7 @@ import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.PressBox
+import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.is24Hour
 import com.ensydo.nativeapp.ui.tokens.Radii
 import com.ensydo.nativeapp.ui.TaskBox
@@ -383,10 +388,10 @@ private fun ComingRow(r: ReminderRow, actions: ReminderActions) {
         ) {
             Row(Modifier.padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
-                    Txt(title(r), Type.rowTitle, c.foreground)
+                    Txt(title(r), Type.rowTitle, c.foreground, maxLines = atLarge())
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         SubjectMark(r)
-                        Txt(withList(noteText(r.note), r), Type.xs, c.mutedForeground)
+                        Txt(withList(noteText(r.note), r), Type.xs, c.mutedForeground, maxLines = atLarge())
                     }
                 }
                 Ico(LucidePaths.ChevronRight, c.subtleForeground, 16.dp)
@@ -428,24 +433,37 @@ internal fun MissedRow(m: MissedReminder, actions: ReminderActions, explain: Boo
             contentAlignment = Alignment.CenterStart,
         ) {
             Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
-                Txt(title(r), Type.rowTitle, c.foreground, maxLines = 2)
+                Txt(title(r), Type.rowTitle, c.foreground, maxLines = atLarge(4, usual = 2))
                 if (explain) {
                     val first = if (m.occs.size > 1) note else if (m.today) time else "$time ${words.time(r.time)}"
                     val rest = whyText(m.why)
-                    Row(Modifier.testTag("reminder-why")) {
-                        Txt(first, Type.xs, if (fresh) c.primaryText else c.mutedForeground)
-                        if (rest != null) Txt(" · $rest", Type.xs, c.mutedForeground)
-                    }
+                    When(first, rest?.let { " · $it" }, fresh, Modifier.testTag("reminder-why"))
                 } else {
-                    Row {
-                        Txt(time, Type.xs, if (fresh) c.primaryText else c.mutedForeground)
-                        Txt(" · " + withList(note, r), Type.xs, c.mutedForeground)
-                    }
+                    When(time, " · " + withList(note, r), fresh)
                 }
             }
         }
         MissedMenu(m, actions)
     } }
+}
+
+/** A missed one's time ([fresh]: in blue) and what's after it, as one line; with larger letters as one text that wraps. */
+@Composable
+private fun When(time: String, rest: String?, fresh: Boolean, modifier: Modifier = Modifier) {
+    val c = LocalColors.current
+    val ink = if (fresh) c.primaryText else c.mutedForeground
+    if (LocalDensity.current.fontScale > 1f) {
+        val text = buildAnnotatedString {
+            withStyle(SpanStyle(color = ink)) { append(time) }
+            append(rest.orEmpty())
+        }
+        BasicText(text, modifier, style = Type.xs.copy(color = c.mutedForeground), overflow = TextOverflow.Ellipsis, maxLines = atLarge())
+    } else {
+        Row(modifier) {
+            Txt(time, Type.xs, ink)
+            if (rest != null) Txt(rest, Type.xs, c.mutedForeground)
+        }
+    }
 }
 
 /** Why a missed one waits, in For you's words: "Planned Today", "Deadline Fri", "Routine, open today". */
