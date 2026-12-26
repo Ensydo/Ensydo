@@ -1,5 +1,8 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -155,6 +158,22 @@ class CardChecklistTest {
         compose.await { heard.any { "Mode" in it } }
         compose.waitForIdle()
         assertEquals(listOf("t1:Mode(on=true, body=)"), heard)
+    }
+
+    // TalkBack says whether it's on, and what a double tap does.
+    // @feature:tasks.checklist-mode
+    @Test
+    fun theBandsToggleSaysItsState() {
+        var on by mutableStateOf(false)
+        compose.setContent { EnsydoTheme { ChecklistToggle(on, {}) } }
+        val said = { compose.onNodeWithTag("checklist-toggle").fetchSemanticsNode().config }
+        assertEquals(ToggleableState.Off, said()[SemanticsProperties.ToggleableState])
+        assertEquals(Role.Switch, said()[SemanticsProperties.Role])
+        assertEquals("Turn into a checklist", said()[SemanticsActions.OnClick].label)
+        compose.runOnIdle { on = true }
+        compose.waitForIdle()
+        assertEquals(ToggleableState.On, said()[SemanticsProperties.ToggleableState])
+        assertEquals("Back to a plain description", said()[SemanticsActions.OnClick].label)
     }
 
     // Turning the checklist on opens the keyboard on its add field (Xy5okTUc).
