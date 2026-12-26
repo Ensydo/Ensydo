@@ -98,6 +98,15 @@ class ScreenHub : ScreenSource {
 
     override fun read(key: String): String? = driver?.screen(key)
 
+    /**
+     * Every text in the models that are on, the sidebar's included. The core words nothing itself
+     * (its screens hold the user's texts, ids and wire words), so whatever the user named is in
+     * here. Never on the main thread.
+     */
+    // @feature:feedback.screenshot-take
+    fun words(): Set<String> =
+        (watches.map { it.key }.distinct() + Driver.BROWSE).flatMapTo(HashSet()) { key -> read(key)?.let { texts(JSONObject(it)) }.orEmpty() }
+
     override val readers: CoreReaders? get() = driver
 
     override fun send(event: () -> JSONObject) {
@@ -171,6 +180,14 @@ class ScreenHub : ScreenSource {
                 val value = key.get(name)
                 if (value != JSONObject.NULL && value != false) put(name, value)
             }
+        }
+
+        /** Every text in [value], however deep. */
+        internal fun texts(value: Any?): Set<String> = when (value) {
+            is JSONObject -> value.keys().asSequence().flatMapTo(HashSet()) { texts(value.get(it)) }
+            is JSONArray -> (0 until value.length()).flatMapTo(HashSet()) { texts(value.get(it)) }
+            is String -> setOf(value.trim())
+            else -> emptySet()
         }
 
         /** A JSON value with its objects' fields sorted, as one string: equal keys, equal strings. */

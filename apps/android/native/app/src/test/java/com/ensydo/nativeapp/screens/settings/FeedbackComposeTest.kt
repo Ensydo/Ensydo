@@ -3,6 +3,7 @@ package com.ensydo.nativeapp.screens.settings
 import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.net.Uri
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
@@ -10,7 +11,10 @@ import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -19,6 +23,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -29,6 +35,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ApplicationProvider
 import com.ensydo.nativeapp.feedback.FeedbackDraft
@@ -39,6 +46,8 @@ import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.notes.inSight
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.Txt
+import com.ensydo.nativeapp.ui.Type
 import com.github.takahirom.roborazzi.captureRoboImage
 import java.io.File
 import org.junit.Assert.assertEquals
@@ -51,14 +60,23 @@ import org.robolectric.annotation.Config
 class FeedbackComposeTest : NotesComposeTest() {
     private val sent = mutableListOf<FeedbackDraft>()
     private var closed = 0
+    private val app = ApplicationProvider.getApplicationContext<Application>()
     private var state by mutableStateOf(FeedbackSend.Idle)
 
     private fun show(accountEmail: String? = null, local: Boolean = true) {
         rule.setContent {
             EnsydoTheme {
-                Column { FeedbackForm(state, accountEmail, local, "https://app.ensydo.com", { sent += it }, { closed++ }) }
+                Column { FeedbackForm(state, accountEmail, local, "https://app.ensydo.com", { emptySet() }, { sent += it }, { closed++ }) }
             }
         }
+    }
+
+    /** Settings' card with the sheet it opens, as the app has them. */
+    @Composable
+    private fun Card(onSend: (FeedbackDraft) -> Unit, onReset: () -> Unit) {
+        val door = rememberFeedbackDoor()
+        FeedbackSection { door.open(state, onReset) }
+        FeedbackSheet(door, state, null, true, "", { emptySet() }, onSend, onReset)
     }
 
     private fun tap(tag: String) = rule.onNode(hasTestTag(tag) and inSight).performClick()
@@ -204,7 +222,7 @@ class FeedbackComposeTest : NotesComposeTest() {
     @Test
     fun aFormClosedWhileItsMessageGoesIsTheSameOneAgainAndAFreshOneOnceItWent() {
         rule.setContent {
-            EnsydoTheme { Column { FeedbackSection(state, null, true, "", { sent += it; state = FeedbackSend.Sending }, { state = FeedbackSend.Idle }) } }
+            EnsydoTheme { Column { Card({ sent += it; state = FeedbackSend.Sending }) { state = FeedbackSend.Idle } } }
         }
         rule.onNodeWithTag("help-feedback-write").performClick()
         rule.waitForIdle()
@@ -227,10 +245,21 @@ class FeedbackComposeTest : NotesComposeTest() {
         assertEquals(0, rule.onAllNodes(hasText("Hi there")).fetchSemanticsNodes().size)
     }
 
+    @Test
+    fun signingOutClosesTheSheetAndLetsItsTextGo() {
+        val door = FeedbackDoor()
+        var resets = 0
+        door.signedOut { resets++ }
+        assertEquals(0, resets)
+        door.open(FeedbackSend.Refused) { resets++ }
+        val round = door.round
+        door.signedOut { resets++ }
+        assertEquals(listOf(false, true, 1), listOf(door.open, door.round > round, resets))
+    }
+
     // @feature:feedback.screenshot-redact
     @Test
     fun aScreenshotIsAddedBlackedOutSentAndRemoved() {
-        val app = ApplicationProvider.getApplicationContext<Application>()
         val file = File(app.filesDir, "picked.png")
         val phone = Bitmap.createBitmap(412, 915, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF7FB8E6.toInt()) }
         file.outputStream().use { phone.compress(Bitmap.CompressFormat.PNG, 100, it) }
@@ -245,7 +274,7 @@ class FeedbackComposeTest : NotesComposeTest() {
         rule.setContent {
             EnsydoTheme {
                 CompositionLocalProvider(LocalActivityResultRegistryOwner provides picker) {
-                    Column(Modifier.background(LocalColors.current.popover)) { FeedbackForm(state, null, true, "", { sent += it }, { closed++ }) }
+                    Column(Modifier.background(LocalColors.current.popover)) { FeedbackForm(state, null, true, "", { emptySet() }, { sent += it }, { closed++ }) }
                 }
             }
         }
@@ -301,6 +330,71 @@ class FeedbackComposeTest : NotesComposeTest() {
         tap("feedback-send")
         rule.waitForIdle()
         assertNull(sent.last().shot)
+    }
+
+    // @feature:feedback.screenshot-take
+    @Test
+    fun aScreenshotIsTakenGreyedOutAndIsOnlyThereAfterDone() {
+        rule.setContent {
+            EnsydoTheme {
+                Column(Modifier.fillMaxSize().background(LocalColors.current.background)) {
+                    Txt("Call the clinic", Type.row, LocalColors.current.foreground, Modifier.padding(24.dp))
+                    Card({ sent += it }) { }
+                }
+            }
+        }
+        rule.onNodeWithTag("help-feedback-write").performClick()
+        rule.waitForIdle()
+        fun files() = File(app.cacheDir, "feedback").list().orEmpty().size
+        /** The view behind's title, in what's kept at [path]: whether it can be read. */
+        fun read(path: String): Boolean {
+            val b = BitmapFactory.decodeFile(path)
+            val px = rule.density.density
+            for (y in 0 until (70 * px).toInt()) for (x in 0 until (200 * px).toInt()) if (Color.red(b.getPixel(x, y)) < 90) return true
+            return false
+        }
+        tap("feedback-take-screenshot")
+        await { count("picture-canvas") == 1 }
+        rule.onNodeWithTag("picture-hint").assertTextContains("Your own text is greyed out.", substring = true)
+        rule.onNodeWithTag("feedback-show-text").assertIsOff()
+        rule.onNodeWithTag("picture-editor").captureRoboImage("screenshots/feedback-take-greyed.png")
+        // Left: nothing is added, and nothing stays.
+        rule.onNodeWithTag("picture-close").performClick()
+        await { count("picture-canvas") == 0 && files() == 0 }
+        assertEquals(0, count("feedback-screenshot"))
+        // Done, as it is: greyed out.
+        tap("feedback-take-screenshot")
+        await { count("picture-canvas") == 1 }
+        rule.onNodeWithTag("picture-save").performClick()
+        await { count("feedback-screenshot") == 1 && count("picture-canvas") == 0 }
+        rule.onNodeWithTag("feedback-text").performTextInput("Hi")
+        tap("feedback-send")
+        rule.waitForIdle()
+        val grey = sent.last().shot!!
+        assertEquals(false, read(grey.sent))
+        // With its text, on purpose: remembered when it's opened again, and off again.
+        tap("feedback-redact")
+        await { count("picture-canvas") == 1 }
+        rule.onNodeWithTag("feedback-show-text").performClick()
+        await { count("picture-canvas") == 1 }
+        rule.onNodeWithTag("picture-hint").assertTextContains("Drag over anything private", substring = true)
+        rule.onNodeWithTag("picture-save").performClick()
+        await { count("picture-canvas") == 0 }
+        tap("feedback-send")
+        rule.waitForIdle()
+        assertEquals(true, read(sent.last().shot!!.sent))
+        assertEquals(false, read(sent.last().shot!!.source))
+        await { files() == 2 }
+        tap("feedback-redact")
+        await { count("picture-canvas") == 1 }
+        rule.onNodeWithTag("feedback-show-text").assertIsOn()
+        rule.onNodeWithTag("feedback-show-text").performClick()
+        await { count("picture-canvas") == 1 }
+        rule.onNodeWithTag("picture-save").performClick()
+        await { count("picture-canvas") == 0 }
+        tap("feedback-send")
+        rule.waitForIdle()
+        assertEquals(false, read(sent.last().shot!!.sent))
     }
 
     // @feature:feedback.thread

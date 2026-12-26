@@ -32,7 +32,26 @@ class AccountSheetComposeTest : NotesComposeTest() {
         onSite = { taps += "site" },
         onLogout = { taps += "logout" },
         onUpdate = { taps += "update" },
+        onFeedback = { taps += "feedback" },
+        onReplies = { taps += "replies" },
     )
+
+    // The web's row: Send feedback, or where a reply waits.
+    // @feature:feedback.send
+    // @feature:feedback.thread
+    @Test
+    fun sendFeedbackIsYourFeedbackWhileAReplyWaits() {
+        var view by mutableStateOf(previewAccount)
+        rule.setContent { EnsydoTheme { AccountSheetBody(view, actions) } }
+        rule.onNodeWithTag("menu-feedback").performClick()
+        rule.onNodeWithText(str(R.string.feedback_send)).assertExists()
+        rule.onNodeWithTag("menu-feedback-dot", useUnmergedTree = true).assertDoesNotExist()
+        view = previewAccount.copy(reply = true)
+        rule.onNodeWithText(str(R.string.feedback_yours)).assertExists()
+        rule.onNodeWithTag("menu-feedback-dot", useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag("menu-feedback").performClick()
+        assertEquals(listOf("feedback", "replies"), taps)
+    }
 
     // @feature:account.menu
     @Test
