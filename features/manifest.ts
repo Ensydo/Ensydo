@@ -36,6 +36,7 @@ export const APPS: Manifest['APPS'] = {
 export const FEATURES: Feature[] = [
   // Android (m6z6i52m): the login's Continue with the browser signs in and unlocks, and Play's install referrer (an invitation, or opened from the web) opens it; without the browser's key it asks for the password or a passkey instead of opening locked.
   { id: 'account.app-handoff', title: 'Continue an invitation or login between the browser and the Android app', web: 'done', android: 'done' },
+  { id: 'account.change-email', title: 'Change the email address, confirmed with a code sent to the new one', web: 'done', android: 'gap:pVLrTpsi' },
   { id: 'account.change-password', title: 'Change the password (other devices are logged out)', web: 'done', android: 'done' },
   { id: 'account.delete', title: 'Delete my account and all its data', web: 'done', android: 'done' },
   { id: 'account.email-confirm', title: 'Confirm my email address with the emailed link or code', web: 'done', android: 'done' },
@@ -73,7 +74,7 @@ export const FEATURES: Feature[] = [
   { id: 'app.lost-key', title: 'Tasks whose key the phone has lost stay, and a log-in or the recovery key opens them again', web: 'n/a:only an Android phone has a Keystore that loses its key', android: 'done' },
   { id: 'app.move-in', title: 'The update from the old Android app takes over its data by itself', web: 'n/a:only the Android app is replaced', android: 'partial:s0w7UGSM' },
   { id: 'areas.archive-delete', title: 'Archive or delete an area, choosing what happens to its lists', web: 'done', android: 'done' },
-  // Android: not yet the area's own routines as the board's first column; a column carries its first 60 cards (the core's COLUMN_CARDS), Show n more opens the list.
+  // Android: a column carries its first 60 cards (the core's COLUMN_CARDS), Show n more opens the list.
   { id: 'areas.board', title: 'Show an area as a board with a column per list', web: 'done', android: 'done' },
   // Android reorders areas with Move up and down in an area's ⋯ (no Arrange sheet); a member's
   // area offers no Archive or Delete there, and no Leave yet.
