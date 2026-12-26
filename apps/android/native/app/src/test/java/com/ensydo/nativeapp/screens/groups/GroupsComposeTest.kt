@@ -1,12 +1,20 @@
 package com.ensydo.nativeapp.screens.groups
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
@@ -14,6 +22,7 @@ import androidx.compose.ui.test.performTextReplacement
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.notes.inSight
+import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -229,6 +238,8 @@ class GroupsComposeTest : NotesComposeTest() {
         rule.onAllNodes(hasTestTag("group-invite-email") and inSight, useUnmergedTree = true)[0].performTextClearance()
         type("group-invite-email", "dan")
         await { shown("group-suggestion") }
+        // (The error above took its place on this small a screen.)
+        rule.onNodeWithTag("group-suggestion", useUnmergedTree = true).performScrollTo()
         tap("group-suggestion")
         await { screens.events("invite").any { it.getString("email") == "dan@x.test" } }
     }
@@ -298,5 +309,40 @@ class GroupsComposeTest : NotesComposeTest() {
             n.config.contains(androidx.compose.ui.semantics.SemanticsActions.OnLongClick) || n.children.any(::presses)
         assertTrue(managed in 1 until rows.size)
         assertEquals(managed, rows.count(::presses))
+    }
+
+    // Far down the page it came above what's in sight: nobody saw it, and TalkBack said nothing.
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "w360dp-h480dp-xhdpi")
+    fun everyFailureOnAGroupsPageComesIntoSight() {
+        val model = model()
+        var ui by mutableStateOf(GroupsUi())
+        val actions = GroupsViewModel(Fake())
+        rule.setContent { EnsydoTheme { GroupContent(ScreenState.Ready(model), model.groups[0].id, ui, actions, null) {} } }
+        comesIntoSight("group-page", "group-end", { ui }) { ui = it }
+    }
+
+    @Test
+    @org.robolectric.annotation.Config(qualifiers = "w360dp-h480dp-xhdpi")
+    fun everyFailureOnTheListOfGroupsComesIntoSight() {
+        val model = model().let { m -> m.copy(groups = List(12) { m.groups[0].copy(id = "g$it") }) }
+        var ui by mutableStateOf(GroupsUi())
+        val actions = GroupsViewModel(Fake())
+        rule.setContent { EnsydoTheme { GroupsContent(ScreenState.Ready(model), ui, actions, {}) {} } }
+        comesIntoSight("groups-list", "new-group-name", { ui }) { ui = it }
+    }
+
+    /** Each error twice in a row, the second without the page ever being told the first is over. */
+    private fun comesIntoSight(page: String, last: String, ui: () -> GroupsUi, set: (GroupsUi) -> Unit) {
+        val error = hasTestTag("groups-error") and inSight
+        for (e in GroupsError.entries.flatMap { listOf(it, it) }) {
+            rule.onNodeWithTag(page).performTouchInput { repeat(4) { swipeUp() } }
+            rule.waitForIdle()
+            rule.onNodeWithTag(last, useUnmergedTree = true).assertIsDisplayed()
+            rule.onAllNodes(error).assertCountEquals(0)
+            rule.runOnIdle { set(ui().copy(error = e, failures = ui().failures + 1)) }
+            rule.waitForIdle()
+            rule.onNode(error).assertExists("$e")
+        }
     }
 }
