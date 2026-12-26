@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
 import android.util.Log
+import com.ensydo.nativeapp.AppId
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -24,6 +25,13 @@ import org.json.JSONObject
 object BackupFolder {
     private const val TAG = "EnsydoBackup"
     private const val PREFS = "backup"
+
+    /**
+     * Installed as the Capacitor app (AppId), whose own BackupFiles keeps the folder and its lists
+     * under [PREFS] in another form, which would crash on ours: that file stays as it was, for the
+     * data move to read and for going back to that app.
+     */
+    private const val SUCCESSOR_PREFS = "backup-native"
     private const val KEY_TREE = "tree"
     private const val KEY_LAST = "last"
     private const val KEY_OWNER = "owner"
@@ -40,7 +48,9 @@ object BackupFolder {
     /** The last backup written to the folder: when, how big, and the backups of this install still there (document IDs, newest first). */
     data class Last(val at: Long, val bytes: Long, val missing: Int, val ids: List<String>)
 
-    private fun prefs(c: Context) = c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private fun prefs(c: Context) = c.applicationContext.getSharedPreferences(prefsName(c.packageName), Context.MODE_PRIVATE)
+
+    internal fun prefsName(id: String) = if (id == AppId.CAPACITOR) SUCCESSOR_PREFS else PREFS
 
     /** The folder [owner] picked, if the app may still write there. */
     private fun tree(c: Context, owner: String): Uri? {

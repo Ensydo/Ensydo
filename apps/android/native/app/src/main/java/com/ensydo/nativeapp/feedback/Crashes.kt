@@ -117,7 +117,9 @@ object Crashes {
     fun check(context: Context, now: Long = System.currentTimeMillis()) {
         val app = context.applicationContext
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val seen = prefs.getLong(SEEN, 0L)
+        // The first time, only what came after this version was installed: the system also keeps the
+        // Capacitor app's crashes, whose update this app may be.
+        val seen = if (prefs.contains(SEEN)) prefs.getLong(SEEN, 0L) else installed(app).also { prefs.edit().putLong(SEEN, it).apply() }
         val mark = File(app.filesDir, MARK)
         val marked = runCatching { mark.readText().trim().toLong() }.getOrNull()
         val file = File(app.filesDir, DETAILS)
@@ -134,6 +136,8 @@ object Crashes {
             ?: JSONObject().put("place", exit?.second ?: "app").put("at", newest)
         shown.value = newest
     }
+
+    private fun installed(app: Context) = runCatching { app.packageManager.getPackageInfo(app.packageName, 0).lastUpdateTime }.getOrDefault(0L)
 
     /** The system's record of this app's last crash, native crash or not responding (Android 11+): its time and place. */
     private fun exited(context: Context): Pair<Long, String>? {

@@ -13,7 +13,8 @@ host_server=${SMOKE_HOST_SERVER:?set SMOKE_HOST_SERVER}
 app_server=${SMOKE_APP_SERVER:?set SMOKE_APP_SERVER}
 SDK=${ANDROID_HOME:-$ANDROID_SDK_ROOT}
 IMAGE="system-images;android-35;google_apis;x86_64"
-PKG=com.ensydo.nativeapp
+# The ID it's built with (gradle.properties); another for an APK built with -PensydoAppId.
+PKG=${SMOKE_APP_ID:-$(sed -n 's/^ensydoAppId=//p' "$SMOKE/../gradle.properties")}
 export PATH="$SDK/cmdline-tools/latest/bin:$SDK/platform-tools:$SDK/emulator:$PATH"
 
 # The emulator's connection to adb drops now and then and is back within a second (its logcat: "adbd:

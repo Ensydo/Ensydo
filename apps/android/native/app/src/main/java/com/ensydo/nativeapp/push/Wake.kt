@@ -126,6 +126,9 @@ object Wake {
 
     private fun on(c: Context) = DevStore.onNow(c, DevSwitches.BackgroundSync)
 
+    /** Whether this app asked the saved distributor itself: it may be the Capacitor app's, before the native app as its update has the switch on. */
+    private fun ours(c: Context) = prefs(c).contains(UP_TRIED)
+
     private fun choice(c: Context) = prefs(c).getString(CHOICE, "auto")!!
 
     private fun distributors(c: Context): List<String> = try {
@@ -198,7 +201,7 @@ object Wake {
                 Log.w(TAG, "UnifiedPush register: ${e::class.simpleName}")
                 p.edit().putString(UP_ERROR, e::class.simpleName).commit()
             }
-        } else if (saved != null) {
+        } else if (saved != null && (now || on(c) || ours(c))) {
             runCatching { up.unregister(c) }.onFailure { Log.w(TAG, "UnifiedPush unregister: ${it::class.simpleName}") }
             p.edit().remove(UP_ENDPOINT).remove(UP_ERROR).remove(UP_VAPID).remove(UP_TRIED).commit()
         }
@@ -247,7 +250,7 @@ object Wake {
         // No server to wake a local profile: what may be registered goes.
         if (s.local) return true.also { register(c, s) }
         // Off, and nothing registered or sent to let go of: no request.
-        if (!on(c) && prefs(c).getString(SENT, null) == null && runCatching { up.saved(c) }.getOrNull() == null) return true
+        if (!on(c) && prefs(c).getString(SENT, null) == null && (!ours(c) || runCatching { up.saved(c) }.getOrNull() == null)) return true
         return try {
             val a = api(s)
             // A server from before instant sync: the 15-minute background sync only.
@@ -290,7 +293,10 @@ object Wake {
         val on = on(c)
         val p = prefs(c)
         if (p.contains(ON) && p.getBoolean(ON, false) == on) return
+        val first = !p.contains(ON)
         p.edit().putBoolean(ON, on).commit()
+        // Never on: nothing of this app's to let go. A registration there is the Capacitor app's, which it needs if it comes back.
+        if (first && !on && !ours(c)) return
         val s = session()
         if (s != null && !s.local) sync(c, s, now = true) else register(c, s)
     }

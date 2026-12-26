@@ -89,13 +89,16 @@ def wordData = ['eng', 'deu'].collect {
 }
 def drawingPage = findProperty('drawingPage') ? file(findProperty('drawingPage')) : null
 
+// The app's ID (gradle.properties, or -PensydoAppId): its own, or the Capacitor app's, whose update it then is.
+def capacitorId = 'com.ensydo.app'
+def appId = findProperty('ensydoAppId')
+if (!(appId in ['com.ensydo.nativeapp', capacitorId])) throw new GradleException("ensydoAppId is $appId: com.ensydo.nativeapp or $capacitorId")
+
 android {
     namespace 'com.ensydo.nativeapp'
     compileSdk rootProject.ext.compileSdkVersion
     defaultConfig {
-        // Its own ID while the Capacitor app (com.ensydo.app) is the one people use; it takes that
-        // ID over at the switch (apps/android/native/README.md).
-        applicationId 'com.ensydo.nativeapp'
+        applicationId appId
         minSdk 26
         targetSdk rootProject.ext.targetSdkVersion
         // From the release (release.yml's `android-native`, as the Capacitor app's: the build number
@@ -155,6 +158,8 @@ tasks.withType(Test).configureEach {
 // The copy is a generated asset folder of every variant: whatever reads the assets waits for it.
 androidComponents {
     onVariants(selector().all()) { variant ->
+        // The Capacitor app's launcher component goes on, so its icon on the home screen stays.
+        if (appId == capacitorId) variant.sources.manifests.addStaticManifestFile('src/successor/AndroidManifest.xml')
         def copy = tasks.register("mermaidAsset${variant.name.capitalize()}", MermaidAssets) {
             bundle = mermaidBundle
             inputs.files(files(mermaidBundle))

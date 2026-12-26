@@ -10,6 +10,15 @@ class BackupFolderTest {
     private fun made(id: String, written: Boolean = true, complete: Boolean = true) = Made(id, 0, written, complete)
 
     @Test
+    fun asTheCapacitorAppsSuccessorItLeavesThatAppsBackupSettingsAlone() {
+        // Its "backup" preferences hold lists in another form: going back to it must not crash on ours.
+        assertEquals("backup", BackupFolder.prefsName("com.ensydo.nativeapp"))
+        assertEquals("backup-native", BackupFolder.prefsName("com.ensydo.app"))
+        // Its channel is silent, and stays so.
+        assertEquals("backup-stopped", BackupNotice.channel("com.ensydo.app"))
+    }
+
+    @Test
     fun theFirstBackupDeletesNothingItDidntMake() {
         // Another phone's, a reinstall's or a download saved there aren't in the list: never dropped.
         assertEquals(emptyList<String>(), BackupFolder.toDrop(listOf(made("new")), "new"))

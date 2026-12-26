@@ -4021,7 +4021,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             val s = server.trim().trimEnd('/')
             val d = openCore(s, null) ?: return@launch
             flow = Flow.StartHandoff(s)
-            d.send { event("account", "startHandoff").put("now", at).put("server", s) }
+            d.send { event("account", "startHandoff").put("now", at).put("server", s).put("package", getApplication<Application>().packageName) }
         }
     }
 

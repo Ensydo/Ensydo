@@ -32,6 +32,10 @@ const CALLBACK_HOST: &str = "auth";
 /// The redirect as an App Link on the server's own host (`APP_LINK_CALLBACK`).
 const LINK_CALLBACK: &str = "/api/auth/app-callback";
 
+/// The app the server's links and sign-ins belong to (`ANDROID_PACKAGE` in the server's
+/// routes/auth.rs): the Capacitor app's ID, which the native app takes over at the switch.
+pub const ANDROID_PACKAGE: &str = "com.ensydo.app";
+
 /// The sign-in this app started in the browser, until its redirect comes back. Never in `Debug`.
 pub(super) struct Asked {
     /// The server's origin the browser was sent to: an App Link redirect must be on it.
@@ -58,7 +62,11 @@ pub fn login_redirect(url: &str) -> bool {
 
 /// [`super::Event::StartHandoff`]: a new sign-in through the browser on `server` (its origin);
 /// one asked before is dropped. [`Outcome::HandoffAsked`] with the page for the system browser.
-pub(super) fn ask(ctx: &mut Ctx, server: &str) -> Result<Outcome, Failure> {
+///
+/// Installed as [`ANDROID_PACKAGE`] (`package`), the app comes back as the Capacitor app does: by
+/// the App Link where the server has it verified, else by the scheme. Under any other ID its links
+/// aren't verified, and the page asks (`t=native`) for an intent bound to the native app's own ID.
+pub(super) fn ask(ctx: &mut Ctx, server: &str, package: &str) -> Result<Outcome, Failure> {
     let origin = Url::parse(server.trim())
         .ok()
         .filter(|u| matches!(u.scheme(), "https" | "http") && u.host().is_some())
@@ -67,14 +75,14 @@ pub(super) fn ask(ctx: &mut Ctx, server: &str) -> Result<Outcome, Failure> {
     let (verifier, challenge) = app_login_secret(&mut ctx.rng);
     let key = new_device_link_key(&mut ctx.rng).map_err(|e| key_failure(&e))?;
     let state = to_base64_url(&ctx.rng.array::<16>());
-    let hash = url::form_urlencoded::Serializer::new(String::new())
-        .append_pair("c", &challenge)
+    let mut hash = url::form_urlencoded::Serializer::new(String::new());
+    hash.append_pair("c", &challenge)
         .append_pair("s", &state)
-        .append_pair("k", &key.public_key)
-        // By the app's scheme, never the App Link: until this app takes over the Capacitor app's
-        // package, the server's assetlinks.json doesn't verify its links (`login_done`).
-        .append_pair("t", "native")
-        .finish();
+        .append_pair("k", &key.public_key);
+    if package != ANDROID_PACKAGE {
+        hash.append_pair("t", "native");
+    }
+    let hash = hash.finish();
     let url = format!("{origin}{HANDOFF_PATH}#{hash}");
     *ctx.handoff.borrow_mut() = Some(Asked {
         origin: origin.clone(),

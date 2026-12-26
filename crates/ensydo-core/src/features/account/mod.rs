@@ -839,6 +839,9 @@ pub enum Event {
         now: i64,
         /// The server to sign in to.
         server: String,
+        /// The app's ID on the phone (Android's `packageName`): it decides how the browser
+        /// sends it back ([`handoff::ANDROID_PACKAGE`]).
+        package: String,
     },
     /// The browser sent the app back (`finishLogin`, [`handoff::login_redirect`]): the session
     /// and the master key it handed over, [`Outcome::HandedOver`].
@@ -1905,7 +1908,9 @@ async fn run(ctx: &mut Ctx, event: Event) -> Result<Outcome, Failure> {
         #[cfg(feature = "screens")]
         Event::DropLink { .. } => device_link::drop_link(ctx).await,
         #[cfg(feature = "screens")]
-        Event::StartHandoff { server, .. } => handoff::ask(ctx, &server),
+        Event::StartHandoff {
+            server, package, ..
+        } => handoff::ask(ctx, &server, &package),
         #[cfg(feature = "screens")]
         Event::FinishHandoff { url, .. } => handoff::finish(ctx, url.expose()).await,
         #[cfg(feature = "screens")]
