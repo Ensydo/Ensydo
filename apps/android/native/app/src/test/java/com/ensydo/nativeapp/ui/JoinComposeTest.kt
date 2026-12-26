@@ -73,6 +73,28 @@ class JoinComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("join-expired-start").performClick()
         rule.onNodeWithTag("join-expired-login").performClick()
         assertEquals(listOf("start", "login"), taps)
+        assertFalse(rule.onAllNodes(androidx.compose.ui.test.hasTestTag("move-cancel")).fetchSemanticsNodes().isNotEmpty())
+    }
+
+    /** Expired over a local profile whose tasks wait for it: they can come back from there too. */
+    // @feature:account.app-handoff
+    @Test
+    fun anExpiredInvitationOverALocalProfileOffersKeepingThisDevice() {
+        rule.setContent {
+            EnsydoTheme { Column { JoinExpiredBody(onStart = { taps += "start" }, onLogin = { taps += "login" }, onKeepThisDevice = { taps += "keep" }) } }
+        }
+        rule.onNodeWithTag("move-cancel").assertTextContains("Keep using this device only").performClick()
+        assertEquals(listOf("keep"), taps)
+    }
+
+    /** Log in (or Start syncing's sign-up) while a local profile's tasks wait: the way back is there too (the web's move-cancel). */
+    // @feature:account.app-handoff
+    @Test
+    fun loggingInWhileTheTasksWaitOffersKeepingThisDevice() {
+        val waiting = UiState(phase = Phase.SignedOut, localMoving = true)
+        rule.setContent { EnsydoTheme { Column { SignInBody(waiting, onKeepThisDevice = { taps += "keep" }) { _, _, _ -> } } } }
+        rule.onNodeWithTag("move-cancel").assertTextContains("Keep using this device only").performClick()
+        assertEquals(listOf("keep"), taps)
     }
 
     // @feature:account.sign-up-invite-only

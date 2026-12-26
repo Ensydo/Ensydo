@@ -1456,6 +1456,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                             ui.sheet = null
                         },
                         onLogin = { vm.dropJoin(signIn = true) },
+                        onKeepThisDevice = if (state.localMoving) vm::keepThisDevice else null,
                     )
                     // @feature:account.forgot-password
                     state.reset != null -> ResetBody(

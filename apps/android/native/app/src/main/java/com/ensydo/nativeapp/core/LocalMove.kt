@@ -370,10 +370,32 @@ class LocalMove(
         broken = false
     }
 
-    /** Start syncing, tapped in the profile's account sheet. */
+    /** The invitation this Start syncing is for ([startSyncing]), kept with the move once packed. */
+    private var invite: MoveInvite? = null
+
+    /**
+     * The kept move's invitation put aside (dropped, or another one opened): a restart doesn't open
+     * it again. False when it couldn't be written (it stays).
+     */
+    // @feature:account.app-handoff
+    suspend fun forgetInvite(): Boolean {
+        val p = pending?.takeIf { it.invite != null } ?: return true
+        if (step != null) return false
+        val without = p.withoutInvite()
+        if (withContext(io) { runCatching { moves.write(without) } }.isFailure) {
+            Log.w(TAG, "the move's invitation couldn't be put aside")
+            return false
+        }
+        // (A step that started meanwhile wrote its own.)
+        if (pending === p) pending = without
+        return true
+    }
+
+    /** Start syncing, tapped in the profile's account sheet; [invite]: for an invitation opened over the profile. */
     // @feature:sync.start
-    fun startSyncing() {
+    fun startSyncing(invite: MoveInvite? = null) {
         if (step != null) return
+        this.invite = invite
         // A kept copy of this profile's that some of couldn't be opened, or one that can't be
         // read: never written over (Delete everything takes the first).
         if (pending != null || unreadable) return host.failed(if (unreadable) "device" else "kept")
@@ -703,7 +725,7 @@ class LocalMove(
             // Read back as kept: the store is cleared only for a bundle that's on disk.
             val kept = runCatching {
                 withContext(io) {
-                    moves.write(PendingMove(note.bundle, note.counts, note.userId))
+                    moves.write(PendingMove(note.bundle, note.counts, note.userId, invite = invite))
                     moves.read()
                 }
             }.getOrNull()
