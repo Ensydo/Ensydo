@@ -4,7 +4,8 @@
  * most steps land on quarter or half pixels (0.25rem = 4.25 px at 17 px) and everything after
  * them on fractions. Rounded each, so what stands still rests on
  * whole pixels at every text size (docs/motion.md, ENQAlKFk). Runs on Tailwind's output (CSS, or
- * the JS module Vite serves it in during dev); vite.config.ts.
+ * the JS module Vite serves it in during dev); vite.config.ts. Browsers without round() (Chromium
+ * before 125) get it taken out again: static/old-css.js.
  */
 export function wholePixels(css: string): string {
   return (
