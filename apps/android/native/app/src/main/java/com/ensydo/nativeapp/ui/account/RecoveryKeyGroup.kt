@@ -166,10 +166,13 @@ internal fun ColumnScope.NewRecoveryKeyBody(
     var fileError by remember { mutableStateOf<String?>(null) }
     val key = state.key
     // Each step starts at its top.
-    SheetForm(step = if (key == null) 0 else if (!confirming) 1 else 2) {
+    val step = if (key == null) 0 else if (!confirming) 1 else 2
+    val title = stringResource(listOf(R.string.recovery_key, R.string.rk_title, R.string.rk_confirm_title)[step])
+    val wrong = state.error?.let { newKeyMessage(it) }
+    SheetForm(step, title) {
         when {
             key == null -> {
-                SheetTitle(stringResource(R.string.recovery_key))
+                SheetTitle(title)
                 Txt(stringResource(R.string.keys_recovery_intro), Type.body, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), maxLines = 4)
                 SheetField(
                     stringResource(R.string.settings_password_current),
@@ -180,8 +183,9 @@ internal fun ColumnScope.NewRecoveryKeyBody(
                     KeyboardType.Password,
                     ImeAction.Done,
                     secret = true,
+                    error = wrong,
                 )
-                state.error?.let { FormLine(newKeyMessage(it), "key-error") }
+                wrong?.let { FormLine(it, "key-error") }
                 PrimaryButton(
                     stringResource(if (state.busy) R.string.status_saving else R.string.action_continue),
                     "key-continue",
@@ -189,7 +193,7 @@ internal fun ColumnScope.NewRecoveryKeyBody(
                 ) { actions.onNew(current) }
             }
             !confirming -> {
-                SheetTitle(stringResource(R.string.rk_title))
+                SheetTitle(title)
                 Txt(desc ?: stringResource(R.string.keys_recovery_new_desc), Type.body, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), maxLines = 6)
                 KeyBox(key)
                 RecoveryKeyActions(key, email, onError = { fileError = it })
@@ -200,7 +204,7 @@ internal fun ColumnScope.NewRecoveryKeyBody(
                 }
             }
             else -> {
-                SheetTitle(stringResource(R.string.rk_confirm_title))
+                SheetTitle(title)
                 Txt(stringResource(R.string.rk_confirm_desc), Type.body, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), maxLines = 4)
                 SheetField(
                     stringResource(R.string.rk_confirm),
@@ -211,8 +215,9 @@ internal fun ColumnScope.NewRecoveryKeyBody(
                     KeyboardType.Password,
                     ImeAction.Done,
                     capitals = KeyboardCapitalization.Characters,
+                    error = wrong,
                 )
-                state.error?.let { FormLine(newKeyMessage(it), "rk-confirm-error") }
+                wrong?.let { FormLine(it, "rk-confirm-error") }
                 PrimaryButton(
                     if (state.busy) stringResource(R.string.status_saving) else save ?: stringResource(R.string.keys_recovery_save),
                     "rk-save",
