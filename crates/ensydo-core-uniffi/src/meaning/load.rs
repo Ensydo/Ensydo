@@ -7,11 +7,13 @@
 //! the app, checked the same way by [`keep_download`], and only then renamed into place.
 //!
 //! The runtime ([`open_runtime`], with the `meaning` feature): ONNX Runtime linked into this
-//! library, whichever build it is (the code asks nothing of it but the C API). The model is opened
-//! from memory, so it can't name external data files; it may be ONNX or ORT format (ONNX Runtime
-//! tells them by their bytes). No custom operators are registered, no execution providers but the
-//! CPU, no profiling; ONNX Runtime's log goes nowhere (a logger that drops every message, the
-//! session at errors only) and its telemetry is off.
+//! library, our own minimal build (dev/onnxruntime), which reads only ONNX Runtime's format
+//! (`.ort`). The model is opened from the checked bytes in memory, read in place: the bytes are
+//! owned with the session and outlive it ([`Runtime`]), and are never mapped from the file (which
+//! could change after the check). From memory it can't name external data files. No custom
+//! operators are registered, no execution providers but the CPU, no profiling; ONNX Runtime's log
+//! goes nowhere (a logger that drops every message, the session at errors only) and its telemetry
+//! is off. The tokenizer is read the same way ([`super::tokenizer`]).
 
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
@@ -142,17 +144,26 @@ pub fn remove_all(dir: &Path) -> Result<(), MeaningError> {
     Ok(())
 }
 
-/// The model opened in ONNX Runtime, with its tokenizer.
+/// The model opened in ONNX Runtime, with its tokenizer. The session reads the model's bytes in
+/// place (`session.use_ort_model_bytes_directly` and `_for_initializers`: no copy of the 98 MB):
+/// they're the bytes [`read_checked`] checked, owned here, never changed or handed out, and
+/// dropped after the session (fields drop in the order they're declared: `model` is last).
 #[cfg(feature = "meaning")]
 pub struct Runtime {
-    /// The session.
-    pub session: ort::session::Session,
+    /// The session: borrows `model`'s bytes, so it's declared (and dropped) first.
+    pub(super) session: ort::session::Session,
     /// The tokenizer.
-    pub tokenizer: tokenizers::Tokenizer,
+    pub(super) tokenizer: super::tokenizer::Tokenizer,
     /// Tokens per text at most.
-    pub max_tokens: usize,
+    pub(super) max_tokens: usize,
     /// The vectors' length.
-    pub dims: usize,
+    pub(super) dims: usize,
+    /// The model's bytes, as checked: the session reads them until it's dropped.
+    #[expect(
+        dead_code,
+        reason = "only kept: ONNX Runtime reads them through the session"
+    )]
+    model: Vec<u8>,
 }
 
 /// ONNX Runtime's environment: one per process (ONNX Runtime allows no second), made at the first
@@ -176,8 +187,10 @@ fn environment() -> Result<ort::environment::Environment, MeaningError> {
     .map_err(|reason| MeaningError::Failed { reason })
 }
 
-/// Opens `model` from `dir`: both files read with [`read_checked`], the tokenizer from its JSON,
-/// the session from the model's bytes in memory.
+/// Opens `model` from `dir`: both files read with [`read_checked`], the tokenizer from its
+/// compact file ([`super::tokenizer`]), the session from the model's bytes in memory, which it
+/// keeps reading ([`Runtime`]). The model must be ONNX Runtime's format (`.ort`): our build reads
+/// no other.
 ///
 /// # Errors
 /// A file is absent or doesn't match, or the tokenizer or ONNX Runtime refuse it.
@@ -193,12 +206,8 @@ pub fn open_runtime(dir: &Path, model: &EmbeddingModel) -> Result<Runtime, Meani
             .ok_or_else(|| mismatch("a file is missing"))
     };
     let tok = file(Role::Tokenizer)?;
-    let tokenizer = {
-        let bytes = read_checked(&path_of(dir, tok), tok)?;
-        tokenizers::Tokenizer::from_bytes(&bytes).map_err(|e| MeaningError::failed(&e))?
-    };
-    // One text at a time on one thread: the tokenizer's own pool would only start threads.
-    tokenizers::utils::parallelism::set_parallelism(false);
+    let tokenizer = super::tokenizer::Tokenizer::from_bytes(read_checked(&path_of(dir, tok), tok)?)
+        .map_err(|e| MeaningError::failed(&e))?;
     let m = file(Role::Model)?;
     let bytes = read_checked(&path_of(dir, m), m)?;
     let env = environment()?;
@@ -214,13 +223,18 @@ pub fn open_runtime(dir: &Path, model: &EmbeddingModel) -> Result<Runtime, Meani
         .map_err(|e| fail(&e))?
         .with_intra_op_spinning(false)
         .map_err(|e| fail(&e))?
+        // The model's bytes read in place, its weights included: `Runtime` keeps them.
+        .with_config_entry("session.use_ort_model_bytes_directly", "1")
+        .map_err(|e| fail(&e))?
+        .with_config_entry("session.use_ort_model_bytes_for_initializers", "1")
+        .map_err(|e| fail(&e))?
         .commit_from_memory(&bytes)
         .map_err(|e| fail(&e))?;
-    drop(bytes);
     Ok(Runtime {
         session,
         tokenizer,
         max_tokens: model.max_tokens,
         dims: model.dims,
+        model: bytes,
     })
 }
