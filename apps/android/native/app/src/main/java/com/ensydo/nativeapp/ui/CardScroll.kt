@@ -1,5 +1,11 @@
 package com.ensydo.nativeapp.ui
 
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.delay
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.gestures.BringIntoViewSpec
@@ -166,7 +172,31 @@ internal fun Modifier.caretInSight(value: TextFieldValue, shown: VisualTransform
             text.getCursorRect(offset.coerceIn(0, text.layoutInput.text.length))
         }.collectLatest { caret -> if (caret != null) sight.bringIntoView(caret) }
     }
+    AfterWindowChange { if (focused) sight.bringIntoView() }
     return onFocusChanged { focused = it.isFocused }.bringIntoViewRequester(sight)
+}
+
+/**
+ * Runs [then] when the window has turned, folded or split, once the keyboard has come to rest in it
+ * (it goes and comes back with a turn): what was written in is somewhere else by then.
+ */
+@Composable
+internal fun AfterWindowChange(then: suspend () -> Unit) {
+    val window = LocalWindowInfo.current.containerSize
+    val seen = remember { arrayOf(window) }
+    val keyboard = WindowInsets.ime
+    val density = LocalDensity.current
+    val now by rememberUpdatedState(then)
+    LaunchedEffect(window) {
+        if (seen[0] == window) return@LaunchedEffect
+        seen[0] = window
+        withTimeoutOrNull(2_000) {
+            snapshotFlow { keyboard.getBottom(density) }.collectLatest {
+                delay(150)
+                now()
+            }
+        }
+    }
 }
 
 /** The scroller goes on this far under the chips' line, without taking the room. */

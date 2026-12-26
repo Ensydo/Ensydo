@@ -1,5 +1,23 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.platform.WindowInfo
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import android.view.View
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -229,6 +247,37 @@ class CardScrollTest {
         show("Proofread", chips, full = false)
         compose.onNodeWithTag("card-title").performClick()
         assertEquals(emptyList<String>(), writtenOutOfSight("card-title", " the footer of the letter before it goes out to everyone on Friday"))
+    }
+
+    /** Half a comment, and the phone turned: it was typed on under the chips, out of sight. */
+    // @feature:tasks.open-details
+    @Test
+    fun whatsWrittenInComesBackInSightWhenTheWindowTurns() {
+        var size by mutableStateOf(IntSize(411, 914))
+        compose.setContent {
+            val turned = object : WindowInfo {
+                override val isWindowFocused = true
+                override val containerSize = size
+            }
+            CompositionLocalProvider(LocalWindowInfo provides turned) {
+                Column(Modifier.testTag("room").height(if (size.height > size.width) 400.dp else 60.dp).verticalScroll(rememberScrollState())) {
+                    Box(Modifier.height(200.dp))
+                    var value by remember { mutableStateOf(TextFieldValue("Half a comment")) }
+                    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+                    BasicTextField(
+                        value,
+                        { value = it },
+                        Modifier.testTag("field").caretInSight(value, VisualTransformation.None) { layout },
+                        onTextLayout = { layout = it },
+                    )
+                }
+            }
+        }
+        compose.onNodeWithTag("field").performClick()
+        // Partly out of it already, which is when Compose doesn't follow by itself.
+        compose.runOnIdle { size = IntSize(914, 411) }
+        compose.mainClock.advanceTimeBy(500)
+        compose.onNodeWithTag("field").assertIsDisplayed()
     }
 
     private fun surface() = compose.onNodeWithTag("card-surface").fetchSemanticsNode().size.height

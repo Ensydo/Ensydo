@@ -24,7 +24,9 @@ shot comment-fold
 screen phone
 wait 3000
 see "Half a comment"
-# (Turning closed the keyboard: one Back closes the card.)
+# (The keyboard is still up: it closes first.)
+back
+wait 800
 back
 wait 1200
 # A sheet over the card.
@@ -89,6 +91,8 @@ wait 6000
 # Search with a word in it.
 tap nav-search
 wait 1200
+tap search-field
+wait 900
 type "page"
 wait 1500
 shot search-before
@@ -114,6 +118,9 @@ shot menu-upright
 turn side
 wait 3000
 shot menu-side
+swipe 80%,85% 80%,45%
+wait 900
+shot menu-side-end
 back
 wait 900
 shot list-side
