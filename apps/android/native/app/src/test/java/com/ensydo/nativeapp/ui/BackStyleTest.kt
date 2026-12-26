@@ -48,6 +48,20 @@ class BackStyleTest {
         }
     }
 
+    /** One that had faded under the finger ends transparent, most of it early (ksfwbE7V); one that stays solid goes off as it is. */
+    @Test
+    fun letGoWhatFadedGoesOnToNothing() {
+        for (s in pages().map { it.copy(fade = 0.6f) }) for (v in steps.drop(1)) {
+            val half = BackPages.top(s, v, Ease.Out.transform(0.5f)).alpha
+            assertTrue("${s.pick} at $v: $half", half <= 0.2f)
+            assertEquals("${s.pick} at $v", 0f, BackPages.top(s, v, 1f).alpha, 0.0001f)
+        }
+        for (s in (sheets + cards).map { it.copy(fade = 0.6f) }) for (v in steps.drop(1)) assertEquals("${s.pick} at $v", 0f, BackLayers.pose(s, v, 1f).alpha, 0.0001f)
+        val solid = pages().first { it.pick == "B" }
+        assertEquals(0f, solid.fade, 0f)
+        assertEquals(1f, BackPages.top(solid, 0.5f, 1f).alpha, 0f)
+    }
+
     /** The owner's: at the maximum the page is transparent and aside, the previous one in its place. */
     @Test
     fun slideAndFadeIsTransparentAtTheMaximum() {

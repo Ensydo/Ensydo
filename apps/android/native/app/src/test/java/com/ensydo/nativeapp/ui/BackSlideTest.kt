@@ -41,9 +41,39 @@ class BackSlideTest {
                 assertTrue("$what: below", b.second.x - a.second.x in -0.001f..0.03f)
             }
             val end = out.ms.toFloat()
-            assertTrue(what, BackSlide.top(s, out.v(end), out.gone(end)).away())
+            assertTrue(what, BackSlide.top(s, out.v(end), out.gone(end), out.fading(end)).away())
             assertEquals(what, 0f, BackSlide.under(s, out.v(end)).x, 0.0001f)
         }
+    }
+
+    /** From any point and speed, one that fades goes from the opacity it was left at to nothing, well before the page below is in place (ksfwbE7V). */
+    @Test
+    fun letGoItFadesFromWhereItWasToNothingBeforeTheSlideEnds() {
+        for (s in styles) for (v in listOf(0f, 0.01f, 0.3f, 0.5f, 0.9f, 1f)) for (speed in listOf(-0.01f, 0f, 0.002f, 0.05f)) {
+            val what = "$s from $v at $speed"
+            val out = SlideOut(s, v, speed)
+            val walk = (0..out.ms).map { t -> BackSlide.top(s, out.v(t.toFloat()), out.gone(t.toFloat()), out.fading(t.toFloat())).alpha }
+            if (s.fade == 0f) assertTrue("$what stays solid", walk.all { it == 1f })
+            if (s.fade == 0f || v == 0f || out.ms == 0) continue
+            assertEquals(what, 1f - s.fade * v, walk.first(), 0.001f)
+            walk.zipWithNext { a, b -> assertTrue("$what: $walk", a - b in 0f..0.04f) }
+            // (With the one below in place already, the fade is all that's left.)
+            val by = if (v == 1f) out.ms else minOf(BackSlide.FADE_MS, out.ms * 0.62f).toInt() + 1
+            assertTrue("$what: ${out.ms} ms", by <= BackSlide.FADE_MS + 1)
+            assertEquals("$what: $walk", 0f, walk[by], 0f)
+            // Its shadow goes with it, never stronger again.
+            val shadows = (0..out.ms).map { t -> BackSlide.shadow(s, out.v(t.toFloat()), out.gone(t.toFloat()), out.fading(t.toFloat())) }
+            assertTrue(what, shadows.zip(walk).all { (shadow, alpha) -> shadow <= 0.22f * alpha + 0.0001f })
+            assertEquals(what, 0f, shadows.last(), 0f)
+        }
+    }
+
+    /** The Back button has no opacity a finger left it at: it fades as it goes. */
+    @Test
+    fun theBackButtonFadesAlongTheWay() {
+        val s = BackStyle(BackSlide.PICK, 0.4f, 1f, 0.6f, under = 0.3f)
+        val out = SlideOut(s, 0f, 0f)
+        for (t in 0..out.ms) assertEquals(1f - out.v(t.toFloat()), BackSlide.top(s, out.v(t.toFloat()), out.gone(t.toFloat()), out.fading(t.toFloat())).alpha, 0.001f)
     }
 
     @Test

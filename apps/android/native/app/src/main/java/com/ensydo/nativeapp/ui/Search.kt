@@ -399,7 +399,7 @@ fun FloatSearchContent(
         closing = true
         focusManager.clearFocus()
         scope.launch {
-            lift.animateTo(0f, motion.tween(EnsydoTokens.duration.close, easing = Ease.In))
+            lift.animateTo(0f, motion.tween(EnsydoTokens.duration.close, easing = peek.closing))
             onClose()
             then()
         }

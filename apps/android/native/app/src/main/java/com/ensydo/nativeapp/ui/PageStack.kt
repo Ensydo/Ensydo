@@ -44,7 +44,7 @@ fun PageStack(stack: List<Route>, ui: Chrome, onBack: () -> Unit, page: @Composa
             if (top && leaving) NoTaps()
             if (!top) {
                 val slide = peek.style?.takeIf { it.slides }
-                if (slide != null) Box(Modifier.fillMaxSize().drawBehind { slideShade(slide, peek.value, peek.gone) })
+                if (slide != null) Box(Modifier.fillMaxSize().drawBehind { slideShade(slide, peek.value, peek.gone, peek.fading) })
                 else Box(Modifier.fillMaxSize().graphicsLayer { alpha = peek.style?.let { BackPages.dim(it, peek.value, peek.gone) } ?: (peek.value * (1f - peek.gone)) }.background(c.sheetScrim))
             }
         }
