@@ -87,3 +87,19 @@ outside inbox
 wait 2000
 shot shortcut-inbox
 tasks after
+# Unlocked with the card up, then locked again: what was typed isn't seen over the lock.
+app home
+outside lock
+outside panel
+wait 1500
+tap "New task"
+wait 2500
+type "Not for others"
+wait 800
+outside unlock
+wait 2500
+shot unlocked-card-up
+outside lock
+wait 2500
+shot locked-again
+outside unlock
