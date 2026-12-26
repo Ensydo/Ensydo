@@ -241,7 +241,7 @@ fun TaskRow(
         if (takesPlus) ui.plusBounds[task.id] = item else ui.plusBounds.remove(task.id)
         if (takesPlus && plusGroup != null) ui.plusGroups[task.id] = plusGroup else ui.plusGroups.remove(task.id)
         if (sub) ui.subBounds[task.id] = item else ui.subBounds.remove(task.id)
-        ui.landing?.came(task.id, item)
+        ui.landings.forEach { it.came(task.id, item) }
         if (moved) ui.plus.rowMoved()
     }
     Box(
@@ -250,7 +250,7 @@ fun TaskRow(
             .guideAnchor(Guide.ROW, task.id)
             .fillMaxWidth()
             .then(if (ground != null) Modifier.padding(horizontal = GROUP_MARGIN) else Modifier.padding(start = 8.dp + 24.dp * depth, end = 8.dp).then(bounds))
-            .graphicsLayer { alpha = if (ui.cardTaskId == task.id || ui.landing?.hides(task.id) == true) 0f else 1f }
+            .graphicsLayer { alpha = if (ui.cardTaskId == task.id || ui.landings.any { it.hides(task.id) }) 0f else 1f }
             .then(if (ground != null) Modifier.clipTo(ground) else Modifier.clip(RoundedCornerShape(EnsydoTokens.radius.row)))
             .drawBehind {
                 if (wash.value > 0f) {

@@ -171,10 +171,13 @@ class Chrome {
     /** The flash (its nonce) that starts as strong as a new task's place was lit. */
     var flashLit = 0L
 
-    /** The place in the list the open card's new task goes to, + let go there; and the one whose task was added, until its row is there. */
+    /** The place in the list the open card's new task goes to, + let go there; and those whose tasks were added, until their rows are there (Shift+Enter, twice at once: more than one). */
     // @feature:tasks.add-drag-plus
     var place by mutableStateOf<PlusPlace?>(null)
-    var landing by mutableStateOf<PlusPlace?>(null)
+    var landings by mutableStateOf(emptyList<PlusPlace>())
+
+    /** The newest of [landings]. */
+    val landing: PlusPlace? get() = landings.lastOrNull()
 
     /** How far the list is still drawn higher (px) for a card that went without riding out; it sinks back ([rememberPlusRoom]). */
     internal var sinking by mutableFloatStateOf(0f)

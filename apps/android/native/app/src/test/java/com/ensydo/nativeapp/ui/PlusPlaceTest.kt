@@ -41,6 +41,8 @@ import com.ensydo.nativeapp.screens.list.PartHead
 import com.ensydo.nativeapp.screens.list.PartRow
 import com.ensydo.nativeapp.screens.list.sampleList
 import com.ensydo.nativeapp.ui.lucide.List
+import kotlin.math.abs
+import kotlin.math.max
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -255,7 +257,7 @@ class PlusPlaceTest : NotesComposeTest() {
             rule.onNodeWithTag("new-task-save").performClick()
             step(16)
             val place = ui.landing!!
-            if (late) { step(600); assertNull(ui.card); arrives(); step(16) }
+            if (late) { step(200); arrives(); step(16) }
             // The row below (its writing) from frame to frame: it only comes up, a few px at a time.
             var last = Int.MAX_VALUE
             var frames = 0
@@ -453,6 +455,99 @@ class PlusPlaceTest : NotesComposeTest() {
         assertEquals("", next.title)
     }
 
+    /** Add another faster than the list follows: the rows below only make room, smoothly, and each task lands in its own place. */
+    // @feature:tasks.add-again
+    @Test
+    fun add_another_twice_at_once_moves_no_row_by_a_jump() {
+        chains = false
+        show()
+        // How many frames the row comes after the core's word (-1: the first two come at once), and the next one is sent after its card is there.
+        for (lag in listOf(0, 4, -1)) for (gap in listOf(1, 6, 14)) {
+            val at = "lag=$lag gap=$gap"
+            val ids = listOf("one", "two", "three").map { "$it-$lag-$gap" }
+            rule.runOnUiThread { rows = listOf("a", "b", "c", "d") }
+            step(500)
+            added = {}
+            dropBelow("a")
+            opened()
+            val due = mutableListOf<Pair<Int, () -> Unit>>()
+            var frame = 0
+            var low = Float.NaN
+            var then = 0L
+            fun frame() {
+                due.filter { it.first <= frame }.also { due -= it.toSet() }.forEach { rule.runOnUiThread(it.second) }
+                step()
+                frame++
+                val y = drawn("b")
+                val now = rule.mainClock.currentTime
+                if (!low.isNaN()) assertTrue("$at frame $frame: $low to $y", abs(y - low) <= 14f * (now - then) / 16)
+                low = y
+                then = now
+            }
+            ids.forEachIndexed { n, id ->
+                rule.onNodeWithTag("new-task-input").performTextInput(id)
+                frame()
+                rule.onNodeWithTag("new-task-again").performClick()
+                val nonce = ui.card!!.nonce
+                due += frame + 2 to { ui.adds.ended(id); word(id) }
+                val row = { comes(if (n == 0) "a" else ids[n - 1], id) }
+                if (lag >= 0 || n == 2) due += frame + 2 + max(lag, 0) to row
+                if (lag < 0 && n == 1) due += frame + 2 to { comes("a", ids[0]); row() }
+                var waits = 0
+                while (ui.card!!.nonce == nonce) { frame(); check(++waits < 60) }
+                repeat(gap) { frame() }
+            }
+            repeat(120) { frame() }
+            assertEquals(at, emptyList<PlusPlace>(), ui.landings)
+            assertEquals(at, listOf("a") + ids + listOf("b", "c", "d"), rows)
+            assertEquals(at, bounds("task-${ids.last()}").bottom, ui.place!!.rect()!!.top, 6f)
+            rule.runOnUiThread { ui.card = null }
+            step(1500)
+            assertFalse(ui.plusRoom!!.open)
+        }
+    }
+
+    /** The row comes just after its place stopped waiting: the rows below go on from where they're drawn. */
+    // @feature:tasks.add-drag-plus
+    @Test
+    fun a_row_that_comes_into_a_closing_gap_moves_none_by_a_jump() {
+        chains = false
+        show()
+        var closing = 0
+        for (late in 18..44 step 2) {
+            val id = "late-$late"
+            rule.runOnUiThread { rows = listOf("a", "b", "c", "d") }
+            step(500)
+            added = {}
+            dropBelow("a")
+            opened()
+            type("One")
+            rule.onNodeWithTag("new-task-save").performClick()
+            var low = drawn("b")
+            var then = rule.mainClock.currentTime
+            repeat(90) { frame ->
+                if (frame == late) {
+                    val share = ui.landing?.let { ui.plusRoom!!.shareAt(it) } ?: 0f
+                    if (share == 0f) return@repeat
+                    if (share < 1f) closing++
+                    rule.runOnUiThread { ui.adds.ended(id); word(id); comes("a", id) }
+                }
+                step()
+                val y = drawn("b")
+                val now = rule.mainClock.currentTime
+                assertTrue("late=$late frame $frame: $low to $y", abs(y - low) <= 14f * (now - then) / 16)
+                low = y
+                then = now
+            }
+            step(1000)
+            assertFalse(ui.plusRoom!!.open)
+        }
+        assertTrue("$closing came as it closed", closing >= 3)
+    }
+
+    /** Where the row [id] is drawn (its top, px in the root), the list's gaps and all. */
+    private fun drawn(id: String) = ui.plusRoom!!.drawnAt(ui, ui.rowBounds[id]!!.top)
+
     /** Low in the list, over the raised rows: the one added lands where the list is drawn, not under the card. */
     // @feature:tasks.add-again
     @Test
@@ -569,7 +664,7 @@ class PlusPlaceTest : NotesComposeTest() {
         step(16)
         val place = ui.landing!!
         rule.runOnUiThread { arrive("d", "other") }
-        step(600)
+        step(150)
         assertNull(place.id())
         assertTrue(ui.plusRoom!!.open)
         rule.runOnUiThread { ui.adds.ended(null) }
@@ -578,7 +673,7 @@ class PlusPlaceTest : NotesComposeTest() {
         assertFalse(ui.plusRoom!!.open)
     }
 
-    /** While the gap is still open with the card gone, a tap below it opens nothing: it would be the next row's. */
+    /** While the gap is still open with the card gone, a tap below it opens nothing (it would be the next row's); not for long, whatever the core says or doesn't. */
     // @feature:tasks.add-drag-plus
     @Test
     fun a_tap_on_a_row_drawn_elsewhere_opens_nothing() {
@@ -588,16 +683,23 @@ class PlusPlaceTest : NotesComposeTest() {
         opened()
         type("Call")
         rule.onNodeWithTag("new-task-save").performClick()
-        step(700)
-        assertNull(ui.card)
+        step(100)
+        // (The card gone at once: the gap is still whole.)
+        rule.runOnUiThread { ui.card = null }
+        step()
         assertTrue(ui.plusRoom!!.open)
         tapBelow("a")
         assertEquals(emptyList<String>(), tapped)
-        rule.runOnUiThread { arrive("d") }
-        step(2000)
-        assertFalse(ui.plusRoom!!.open)
+        var frames = 0
+        while (ui.plusRoom!!.open) { step(); check(++frames < 38) { "taps wait too long" } }
         tapBelow("a")
         assertEquals(listOf("b"), tapped)
+        // It comes after all: there like any other.
+        rule.runOnUiThread { arrive("a", "slow") }
+        step()
+        step(1000)
+        assertTrue(there("task-slow"))
+        assertFalse(ui.plusRoom!!.open)
     }
 
     private fun tapBelow(id: String) {
