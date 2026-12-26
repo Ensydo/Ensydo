@@ -280,7 +280,10 @@ and name come from the release as the Capacitor app's), `android-native-sign` si
 and `native-publish` puts the APK, the bundle and the R8 mapping on the rolling pre-release
 `native`, replacing the previous version's files. It is not attached to the `vX.Y.Z` release
 because servers offer phones the first `.apk` of that, which must stay the Capacitor app's update;
-servers skip `native` (a pre-release, neither `vX.Y.Z` nor `android-N`). Its Gradle dependencies are pinned
+servers skip `native` (a pre-release, neither `vX.Y.Z` nor `android-N`).
+The bundle also holds the core's function names, so Play shows a crash in Rust readably
+(`BundleSymbols` in `app/build.gradle` fails the build without them, or when a library for phones still
+has its own). Its Gradle dependencies are pinned
 (`gradle/verification-metadata.xml`, strict in CI and the release: `../README.md`, "Dependency
 verification"); after changing one, run `apps/android/scripts/verification-metadata.sh`. The server's update offer
 and Google Play come later; until then it is installed by hand, beside the Capacitor app (its own
