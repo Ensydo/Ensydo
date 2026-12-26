@@ -680,6 +680,89 @@ fn delete_trashes_each_with_its_subtasks() {
     assert!(w.fields("c").get("deletedAt").is_none_or(Value::is_null));
 }
 
+/// The routines stored: their ids and fields.
+fn routines(w: &World) -> Vec<(String, Value)> {
+    let of = |r: &LocalRecord| {
+        let p = r.payload.as_ref()?;
+        (p["type"] == "habit").then(|| (r.id.clone(), p["fields"].clone()))
+    };
+    w.records.values().filter_map(of).collect()
+}
+
+// @feature:onboarding.guide
+#[test]
+fn a_task_done_often_becomes_a_routine_and_one_undo_takes_both_back() {
+    let weekly = json!({ "freq": "weekly", "interval": 1, "days": [5, 1, 3] });
+    let mut w = world(
+        &[
+            list("l1"),
+            item("a", "l1", &json!({ "title": "Run", "repeat": weekly })),
+            item("a1", "l1", &json!({ "parent": "a" })),
+            item("b", "l1", &json!({})),
+        ],
+        &json!("unset"),
+    );
+    // One that doesn't repeat like a routine stays.
+    let notes = w.batch(BatchEvent::ToRoutine {
+        now: NOON,
+        id: "b".into(),
+    });
+    assert!(wrote(&notes).is_empty());
+    assert!(routines(&w).is_empty());
+
+    let notes = w.batch(BatchEvent::ToRoutine {
+        now: NOON,
+        id: "a".into(),
+    });
+    let u = undoable(&notes);
+    assert_eq!(u.toast, Toast::RoutineMade);
+    let made = routines(&w);
+    let [(id, f)] = made.as_slice() else {
+        panic!("{made:?}")
+    };
+    assert_eq!(f["name"], "Run");
+    assert_eq!(f["kind"], "build");
+    assert_eq!(f["startDate"], "2026-12-16");
+    assert_eq!(
+        f["often"],
+        json!({ "type": "times", "per": "day", "count": 1, "days": [1, 3, 5] })
+    );
+    assert!(wrote(&notes).contains(id));
+    for id in ["a", "a1"] {
+        assert!(w.fields(id)["deletedAt"].is_string(), "{id}");
+    }
+
+    let notes = w.batch(BatchEvent::Undo {
+        now: NOON,
+        undo: u.undo,
+    });
+    assert!(wrote(&notes).contains(id));
+    for id in ["a", "a1"] {
+        assert!(w.fields(id)["deletedAt"].is_null(), "{id}");
+    }
+    assert!(routines(&w)[0].1["deletedAt"].is_string());
+}
+
+#[test]
+fn a_task_that_cannot_be_trashed_leaves_no_routine() {
+    let daily = json!({ "freq": "daily", "interval": 1 });
+    let mut w = world(
+        &[list("l1"), item("a", "l1", &json!({ "repeat": daily }))],
+        &json!("unset"),
+    );
+    w.broken = Some("a");
+    let notes = w.batch(BatchEvent::ToRoutine {
+        now: NOON,
+        id: "a".into(),
+    });
+    assert!(
+        matches!(&notes[0], SyncOp::Done { error: Some(_), .. }),
+        "{notes:?}"
+    );
+    assert!(routines(&w)[0].1["deletedAt"].is_string());
+    assert!(w.fields("a").get("deletedAt").is_none_or(Value::is_null));
+}
+
 // @feature:tasks.delete
 #[test]
 fn the_trash_shows_trashed_tasks_and_restore_takes_each_out() {
