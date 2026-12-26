@@ -489,6 +489,7 @@ impl<S: Sharer, A: GroupsApi> Sharer for ForGroup<'_, S, A> {
                     sealed: req.sealed.clone(),
                     group: Some(self.group_id.to_owned()),
                     role: None,
+                    version: None,
                 };
                 self.s.share_key(space_id, &tagged).await
             }
@@ -506,8 +507,8 @@ impl<S: Sharer, A: GroupsApi> Sharer for ForGroup<'_, S, A> {
     async fn check_owner(&self, space_id: &str, user_id: &str) -> Result<()> {
         self.s.check_owner(space_id, user_id).await
     }
-    async fn make_owner(&self, space_id: &str, user_id: &str) -> Result<()> {
-        self.s.make_owner(space_id, user_id).await
+    async fn make_owner(&self, space_id: &str, user_id: &str, version: u64) -> Result<()> {
+        self.s.make_owner(space_id, user_id, version).await
     }
     async fn rekeyed(&self, space_id: &str, seen: &str) -> Result<()> {
         self.s.rekeyed(space_id, seen).await
@@ -532,6 +533,9 @@ impl<S: Sharer, A: GroupsApi> Sharer for ForGroup<'_, S, A> {
     }
     fn no_room(&self, err: &SharingError) -> bool {
         self.s.no_room(err)
+    }
+    fn newer_key(&self, err: &SharingError) -> bool {
+        self.s.newer_key(err)
     }
 }
 

@@ -196,6 +196,9 @@ export const PendingInviteSchema = v.object({
  */
 export const MAX_SHARE_SEALED = 32 * 1024;
 
+/** The version of a list's key as an app says it to the server. */
+const KeyVersionSchema = v.pipe(v.number(), v.safeInteger(), v.minValue(1));
+
 /** A list key on its way to another user (crypto_box, sender to recipient): an invitation or a new key version. */
 export const ShareRequestSchema = v.object({
   to: UuidSchema,
@@ -212,6 +215,8 @@ export const ShareRequestSchema = v.object({
    * an editor.
    */
   role: v.optional(v.picklist(['editor', 'viewer'])),
+  /** A key share's version, so the server can refuse a handover with an older one (CmUuvtst). */
+  version: v.optional(KeyVersionSchema),
 });
 
 /**
@@ -223,9 +228,14 @@ export const RoleRequestSchema = v.object({ role: v.picklist(['editor', 'viewer'
 /**
  * POST /api/spaces/:id/owner: the owner hands the list to another member (a person). `protocol`:
  * SYNC_PROTOCOL. Without it (an app that hands a list over without first telling the members
- * whose keys to take) the server answers `426 { error: 'update' }`.
+ * whose keys to take) the server answers `426 { error: 'update' }`. `version`: the key version the
+ * members were told with; `409 { error: 'newer_key' }` when the owner sent someone a newer one.
  */
-export const OwnerRequestSchema = v.object({ protocol: ProtocolSchema, to: UuidSchema });
+export const OwnerRequestSchema = v.object({
+  protocol: ProtocolSchema,
+  to: UuidSchema,
+  version: v.optional(KeyVersionSchema),
+});
 
 export const PullRequestSchema = v.object({
   /** SYNC_PROTOCOL; older builds don't send it */

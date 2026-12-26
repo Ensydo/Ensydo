@@ -43,6 +43,8 @@ export class World {
   /** Members of each list (space ID → user ID → role) */
   spaces = new Map<string, Map<string, SpaceRole>>();
   rekey = new Map<string, string>();
+  /** The newest key version each list's owner said they sent (the server's `spaces.key_version`) */
+  keyVersions = new Map<string, number>();
   /** Spaces the server lists as something else than a list (a profile) */
   kinds = new Map<string, SpaceKind>();
   /** Who deleted their account, per list they were in */
@@ -227,6 +229,7 @@ export class World {
       sealed: string;
       role?: 'editor' | 'viewer';
       group?: string;
+      version?: number;
     },
   ) {
     const role = this.roleOf(space, from);
@@ -244,6 +247,9 @@ export class World {
     // An invitation replaces the one before it.
     if (req.kind === 'invite') this.shares = this.shares.filter((s) => !open(s));
     this.send(from, req.to, space, req.kind as IncomingShare['kind'], req.sealed);
+    // As the server: the newest key the owner says they sent (CmUuvtst).
+    if (req.kind === 'key' && req.version)
+      this.keyVersions.set(space, Math.max(this.keyVersions.get(space) ?? 0, req.version));
     if (req.role === 'viewer') this.shares.at(-1)!.role = 'viewer';
     if (req.group) this.shares.at(-1)!.group = req.group;
   }
@@ -307,11 +313,14 @@ export class World {
         if (this.full.has(user) || this.full.has(space))
           throw Object.assign(new Error('413'), { status: 413 });
       },
-      makeOwner: async (space, user) => {
+      makeOwner: async (space, user, version) => {
         if (this.full.has(user) || this.full.has(space))
           throw Object.assign(new Error('413'), { status: 413 });
         const m = this.spaces.get(space)!;
         if (m.get(me) !== 'owner' || !m.has(user)) throw new Error('403');
+        if (version && (this.keyVersions.get(space) ?? 0) > version)
+          throw Object.assign(new Error('409'), { status: 409 });
+        this.keyVersions.delete(space);
         m.set(me, 'editor');
         m.set(user, 'owner');
       },

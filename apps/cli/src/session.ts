@@ -231,7 +231,7 @@ export class Api {
 
   async shareKey(
     spaceId: string,
-    req: { to: string; kind: 'invite' | 'key' | 'profile'; sealed: string },
+    req: { to: string; kind: 'invite' | 'key' | 'profile'; sealed: string; version?: number },
   ): Promise<void> {
     const res = await call(
       this.client.api.spaces[':id'].shares.$post({ param: { id: spaceId }, json: req }),
@@ -267,11 +267,11 @@ export class Api {
       throw new ApiError(`GET /spaces/${spaceId}/owner: HTTP ${status}`, status);
   }
 
-  async makeOwner(spaceId: string, userId: string): Promise<void> {
+  async makeOwner(spaceId: string, userId: string, version?: number): Promise<void> {
     const res = await call(
       this.client.api.spaces[':id'].owner.$post({
         param: { id: spaceId },
-        json: { protocol: SYNC_PROTOCOL, to: userId },
+        json: { protocol: SYNC_PROTOCOL, to: userId, version },
       }),
     );
     if (!res.ok)
