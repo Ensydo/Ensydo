@@ -6,6 +6,7 @@ import com.ensydo.nativeapp.ui.CardCalendar
 import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -80,5 +81,31 @@ class ForgetFilesTest {
         Thread { AppViewModel.signedOutHere(app, app.getSharedPreferences("forget-test", 0)) {} }.apply { start() }.join()
         assertEquals(null, backup.getString("tree", null))
         assertEquals(null, backup.getString("last", null))
+    }
+
+    // The account's index for search by meaning (its tasks' vectors, sealed) goes at a log-out;
+    // the model, public and the same for every account, stays (docs/crypto-details.md).
+    // @feature:search.by-meaning
+    @Test
+    fun logOutDeletesTheIndexForSearchByMeaning() {
+        val db = app.noBackupFilesDir.resolve(AppViewModel.DB)
+        val index = com.ensydo.nativeapp.meaning.MeaningFiles.indexOf(db)
+        val files = listOf(index, File(index.path + "-wal"), File(index.path + "-shm"))
+        for (f in files) f.apply { parentFile?.mkdirs() }.writeBytes(byteArrayOf(1, 2, 3))
+        val model = com.ensydo.nativeapp.meaning.MeaningFiles.modelsDir(app).apply { mkdirs() }
+        val kept = File(model, "a6022dd8").apply { writeBytes(byteArrayOf(4)) }
+        Thread { AppViewModel.signedOutHere(app, app.getSharedPreferences("forget-test", 0)) {} }.apply { start() }.join()
+        for (f in files) assertFalse(f.path, f.exists())
+        assertTrue("the model stays", kept.exists())
+    }
+
+    // Delete everything takes a local profile's index for search by meaning with it.
+    // @feature:search.by-meaning
+    @Test
+    fun deletingALocalProfileDeletesItsIndexForSearchByMeaning() {
+        val db = File(app.filesDir, "local-meaning.db").apply { writeText("db") }
+        val index = com.ensydo.nativeapp.meaning.MeaningFiles.indexOf(db).apply { writeBytes(byteArrayOf(1)) }
+        Thread { AppViewModel.deletedLocally(app, com.ensydo.nativeapp.core.DeviceKeys(app), db, move = false) }.apply { start() }.join()
+        assertFalse(index.exists())
     }
 }
