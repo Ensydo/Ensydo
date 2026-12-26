@@ -69,6 +69,7 @@ pub mod list_progress;
 pub mod members;
 pub mod notes;
 pub mod notices;
+pub mod offers;
 mod people;
 pub mod quick_add;
 pub mod quick_edit;
@@ -573,6 +574,16 @@ pub enum ScreenKey {
         #[serde(default)]
         ready: bool,
     },
+    /// The guide's offers in the first week ([`offers`]). Another list or layout shown is a new
+    /// key: hide the old one, and don't ask again once none is `left`.
+    Offers {
+        /// The list open; none: another view.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        list: Option<String>,
+        /// It's shown as a board.
+        #[serde(default)]
+        board: bool,
+    },
     /// Settings › Templates: the user's list templates ([`templates`]).
     Templates,
     /// Delete account: the shared lists the user owns, each handed to a member or deleted
@@ -840,6 +851,8 @@ pub enum Screen {
     Start(Box<start::StartScreen>),
     /// [`ScreenKey::Guide`].
     Guide(Box<guide::GuideScreen>),
+    /// [`ScreenKey::Offers`].
+    Offers(Box<offers::OffersScreen>),
     /// [`ScreenKey::Templates`].
     Templates(Box<templates::Templates>),
     /// [`ScreenKey::SettingsSearch`].
@@ -1503,6 +1516,13 @@ impl Screens {
                 self.settings_fields(),
                 state.as_ref(),
                 *ready,
+            ))),
+            ScreenKey::Offers { list, board } => Screen::Offers(Box::new(offers::build(
+                v,
+                self.settings_fields(),
+                cx,
+                list.as_deref(),
+                *board,
             ))),
             ScreenKey::Templates => Screen::Templates(Box::new(templates::build(v))),
             ScreenKey::SettingsSearch {

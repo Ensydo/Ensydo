@@ -61,8 +61,15 @@ impl World {
             before_merge: false,
         }));
         w.settle();
-        w.event(Event::Screens(ScreensEvent::Start {
-            now,
+        w.start_screens(me);
+        w.notes.clear();
+        w
+    }
+
+    /// Starts the screens: every record is read (again).
+    fn start_screens(&mut self, me: &str) {
+        self.event(Event::Screens(ScreensEvent::Start {
+            now: self.now,
             zone: "Europe/Berlin".into(),
             me: Some(me.into()),
             email: None,
@@ -74,9 +81,7 @@ impl World {
             week_starts_on: None,
             server: None,
         }));
-        w.settle();
-        w.notes.clear();
-        w
+        self.settle();
     }
 
     fn take(&mut self, requests: Vec<Request>) {
@@ -213,7 +218,7 @@ impl World {
         self.settle();
         let notes = std::mem::take(&mut self.notes);
         let Some(SyncOp::Done {
-            call: Call::Tips { due, allowed },
+            call: Call::Tips { due, allowed, .. },
             error: None,
         }) = notes.last()
         else {
@@ -360,4 +365,101 @@ fn the_switch_and_a_tip_seen_elsewhere_are_answered_again_from_the_settings() {
     let seen = w.fields()["tipsSeen"].clone();
     assert_eq!(seen["swipe"], json!("2026-12-01T00:00:00.000Z"));
     assert!(seen["add-drag"].is_string());
+}
+
+/// What `id` started on `task` answers, and whether a bubble may show after it.
+fn explain(w: &mut World, id: &str, task: &str) -> Option<String> {
+    w.notes.clear();
+    w.event(Event::Tips(TipsEvent::Explain {
+        now: w.now,
+        id: id.into(),
+        task: task.into(),
+    }));
+    w.settle();
+    match w.notes.last() {
+        Some(SyncOp::Done {
+            call: Call::Tips { explain, .. },
+            error: None,
+        }) => explain.clone(),
+        other => panic!("no tips answer: {other:?}"),
+    }
+}
+
+/// A world with these tasks in list `l1`.
+fn with_tasks(tasks: &[(&str, Value)]) -> World {
+    let mut w = World::new("u1", NOON);
+    for (id, fields) in tasks {
+        let record = LocalRecord {
+            id: (*id).into(),
+            space_id: "u1".into(),
+            key_id: "master".into(),
+            payload: json!({ "type": "item", "schema": 4, "t": "00000000100aadev1",
+                             "fields": fields })
+            .as_object()
+            .cloned(),
+            seq: 1,
+            dirty: false,
+            rev: 1,
+            synced: None,
+            pending: None,
+        };
+        w.records.insert((*id).into(), record);
+    }
+    w.start_screens("u1");
+    w
+}
+
+#[test]
+fn the_first_checklist_and_subtask_are_explained_even_on_the_first_start() {
+    let mut w = World::new("u1", NOON);
+    w.tips(|now| TipsEvent::Start { now });
+    let checklist = Some("explain-checklist".to_owned());
+    assert_eq!(explain(&mut w, "explain-checklist", "t1"), checklist);
+    assert_eq!(explain(&mut w, "swipe", "t1"), None, "not one of them");
+    // It counts for the daily gap of the others, not for the other explanation.
+    w.tips(|now| TipsEvent::Start { now });
+    assert!(!w.tips(|now| TipsEvent::Settings { now }).1);
+    assert!(explain(&mut w, "explain-subtask", "t1").is_some());
+
+    // Put away: not again in this start, and seen after the last snooze.
+    let hide = |now| TipsEvent::Hidden {
+        now,
+        id: "explain-checklist".into(),
+    };
+    w.tips(hide);
+    assert_eq!(explain(&mut w, "explain-checklist", "t1"), None);
+    assert_eq!(w.fields(), Value::Null, "snoozed, not seen");
+    w.tips(hide);
+    w.tips(hide);
+    assert!(w.fields()["tipsSeen"]["explain-checklist"].is_string());
+
+    // Got it: never again.
+    w.tips(|now| TipsEvent::Learned {
+        now,
+        id: "explain-subtask".into(),
+    });
+    assert_eq!(explain(&mut w, "explain-subtask", "t1"), None);
+}
+
+#[test]
+fn someone_who_used_checklists_or_subtasks_before_gets_no_explanation() {
+    let task = |more: Value| {
+        let mut f = json!({ "kind": "task", "title": "t", "order": "a0" });
+        f.as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        f
+    };
+    // The checklist just started is on the task itself: that's the first one.
+    let mut w = with_tasks(&[("t1", task(json!({ "checklistMode": true })))]);
+    assert!(explain(&mut w, "explain-checklist", "t1").is_some());
+    assert_eq!(explain(&mut w, "explain-checklist", "t2"), None);
+    assert!(w.fields()["tipsSeen"]["explain-checklist"].is_string());
+
+    let mut w = with_tasks(&[
+        ("t1", task(json!({}))),
+        ("t2", task(json!({ "parent": "t1" }))),
+    ]);
+    assert_eq!(explain(&mut w, "explain-subtask", "t3"), None);
+    assert!(w.fields()["tipsSeen"]["explain-subtask"].is_string());
 }

@@ -23,9 +23,11 @@ use std::rc::Rc;
 use ensydo_kernel::dates::add_days;
 use ensydo_kernel::evening::evening_cleared;
 use ensydo_kernel::js::truthy;
+use ensydo_kernel::keys::record_ids;
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::order::order_between;
 use ensydo_kernel::repo::complete::{complete_item, skip_changes, skip_item, undo_complete};
+use ensydo_kernel::repo::habits::{create_habit, update_habit};
 use ensydo_kernel::repo::items::{
     Moved, RandomIds, descendant_ids, duplicate_item, item_changes, move_tree, trash_tree,
     update_items, with_subtasks_along,
@@ -53,6 +55,7 @@ use crate::screens::arrange::{
 };
 use crate::screens::board::ColumnKey;
 use crate::screens::list::sections_of;
+use crate::screens::offers::{often_for, routine_like};
 use crate::screens::quick_edit::quick_date;
 use crate::screens::row::{DateFact, date_fact, fact_on, list_name};
 use crate::screens::smart_board::SmartOf;
@@ -352,6 +355,17 @@ pub enum Event {
         now: i64,
         /// The day they go to.
         to: RescheduleTo,
+    },
+    /// Make it a routine (the guide's offer, `toRoutine`): a routine named as task `id`, due as
+    /// often as it repeats (every day, or its days), the last of the user's own and starting
+    /// today; the task goes to the trash with its subtasks. One that doesn't repeat like that
+    /// ([`crate::screens::offers`]) stays as it is. Toast `offer_routine_done`; its Undo takes
+    /// both back.
+    ToRoutine {
+        /// The time (ms).
+        now: i64,
+        /// The task.
+        id: String,
     },
     /// Undo: puts back what the action numbered `undo` ([`Undoable::undo`]) did. One undone
     /// already, or dropped (more than [`KEPT`] since), does nothing.
@@ -654,6 +668,8 @@ pub enum Toast {
         /// The day they went to.
         day: Option<DateFact>,
     },
+    /// A task made a routine: `offer_routine_done`.
+    RoutineMade,
 }
 
 /// One action's inverse.
@@ -678,6 +694,8 @@ enum Back {
     /// A tag renamed or removed: each task's tags as they were, and the tag colours when they
     /// changed.
     Tags(Vec<(String, Obj)>, Option<Value>),
+    /// Make it a routine: the routine, which goes to the trash, and the ids trashed for it.
+    Routine(String, Vec<String>),
 }
 
 /// A task moved to another list with its subtasks: where it was, and each copy with the
@@ -804,6 +822,7 @@ pub fn update(
         | Event::Assign { now, .. }
         | Event::Unnest { now, .. }
         | Event::Reschedule { now, .. }
+        | Event::ToRoutine { now, .. }
         | Event::Undo { now, .. } => *now,
     };
     // Quick edit's options are the drops and moves they make; a priority stays itself.
@@ -953,7 +972,19 @@ pub fn update(
         Event::Reschedule { .. } => today_screen::overdue_picks(screens.view(), &cx),
         _ => Vec::new(),
     };
+    let last_routine = match &event {
+        Event::ToRoutine { .. } => screens
+            .view()
+            .habits
+            .last()
+            .and_then(|h| h.get("order"))
+            .and_then(Value::as_str)
+            .map(str::to_owned),
+        _ => None,
+    };
     let (kept, bridge) = (sharing.kept_members(), host.bridge());
+    #[expect(clippy::cast_precision_loss, reason = "ms of a date, far below 2^53")]
+    let at_ms = now as f64;
     let (undos, last) = (Rc::clone(&batches.undos), Rc::clone(&batches.last));
     host.run_task(now, fx, move |engine| async move {
         let _held = held;
@@ -973,7 +1004,7 @@ pub fn update(
             (None, _) => Err("the engine isn't open".to_owned()),
             (Some(_), Some(None)) => Ok(None),
             (Some(engine), Some(Some((n, back)))) => {
-                let undone = undo(&engine, back.clone(), &people, &mut wrote).await;
+                let undone = undo(&engine, back.clone(), at_ms, &people, &mut wrote).await;
                 if undone.is_err() {
                     again((n, back));
                 }
@@ -988,6 +1019,7 @@ pub fn update(
                     column,
                     unnest,
                     overdue,
+                    last_routine,
                 };
                 run(&engine, event, &at, &people, &mut wrote).await
             }
@@ -1192,6 +1224,8 @@ struct At<'a> {
     unnest: Unnest,
     /// A Reschedule's tasks: those Today shows overdue ([`today_screen::overdue_picks`]).
     overdue: Vec<String>,
+    /// A ToRoutine's: the order of the user's last routine.
+    last_routine: Option<String>,
 }
 
 /// What a Make it a task writes: each subtask's changes and its fields as they were, and its
@@ -2962,10 +2996,70 @@ async fn run(
             // No toast or Undo, as on the web.
             None
         }
+        Event::ToRoutine { now, id } => {
+            #[expect(clippy::cast_precision_loss, reason = "ms of a date, far below 2^53")]
+            let now = now as f64;
+            make_routine(engine, &id, now, at, wrote)
+                .await?
+                .map(|(routine, gone)| (Back::Routine(routine, gone), Toast::RoutineMade))
+        }
         // Handled by `undo`.
         Event::Undo { .. } => None,
     };
     Ok(done)
+}
+
+/// [`Event::ToRoutine`]: the routine made of task `id`, and the ids trashed for it.
+async fn make_routine(
+    engine: &Engine,
+    id: &str,
+    now: f64,
+    at: &At<'_>,
+    wrote: &mut Vec<String>,
+) -> Result<Option<(String, Vec<String>)>, String> {
+    let Some(task) = fields(engine, id).await? else {
+        return Ok(None);
+    };
+    let Some(repeat) = task.get("repeat").filter(|r| routine_like(Some(r))) else {
+        return Ok(None);
+    };
+    let order = order_between(at.last_routine.as_deref(), None).map_err(|e| e.to_string())?;
+    let mut values = Obj::new();
+    values.insert(
+        "name".into(),
+        task.get("title").cloned().unwrap_or_else(|| "".into()),
+    );
+    values.insert("kind".into(), "build".into());
+    values.insert("often".into(), often_for(repeat));
+    values.insert("amount".into(), Value::Null);
+    values.insert("reminders".into(), Value::Array(Vec::new()));
+    values.insert("order".into(), order.into());
+    values.insert("startDate".into(), at.today.into());
+    let routine = create_habit(engine, &values, None)
+        .await
+        .map_err(|e| e.to_string())?;
+    wrote.push(routine.clone());
+    let key = engine.id_key().await.map_err(|e| e.to_string())?;
+    wrote.push(record_ids::habit_prefs(key.as_slice(), &routine).map_err(|e| e.to_string())?);
+    match trash_tree(engine, id, now).await {
+        Ok(gone) => {
+            wrote.extend(gone.iter().cloned());
+            Ok(Some((routine, gone)))
+        }
+        // The task stays, so its routine doesn't: never both.
+        Err(e) => {
+            trash_routine(engine, &routine, now).await?;
+            Err(e.to_string())
+        }
+    }
+}
+
+/// Puts a routine into the trash (`unmake`).
+async fn trash_routine(engine: &Engine, id: &str, now: f64) -> Result<(), String> {
+    let at = iso_string(now).map_err(|e| e.to_string())?;
+    update_habit(engine, id, &one("deletedAt", at.into()))
+        .await
+        .map_err(|e| e.to_string())
 }
 
 /// Closes a task (`cancelled`: as won't do), a repeating one moved on: what its Undo puts back.
@@ -3048,6 +3142,7 @@ fn as_was<'k>(task: &Obj, keys: impl Iterator<Item = &'k (impl AsRef<str> + 'k +
 async fn undo(
     engine: &Rc<Engine>,
     back: Back,
+    now: f64,
     people: &People<'_>,
     wrote: &mut Vec<String>,
 ) -> Result<(), String> {
@@ -3058,16 +3153,13 @@ async fn undo(
             put_back(engine, fields, wrote).await?;
             complete_back(engine, tasks, wrote).await
         }
-        Back::Trash(ids) => {
-            let restore = ids
-                .into_iter()
-                .map(|id| {
-                    let mut c = Obj::new();
-                    c.insert("deletedAt".into(), Value::Null);
-                    (id, c)
-                })
-                .collect();
-            put_back(engine, restore, wrote).await
+        Back::Trash(ids) => untrash(engine, ids, wrote).await,
+        Back::Routine(routine, ids) => {
+            // The task first: if the rest fails, nothing is missing.
+            untrash(engine, ids, wrote).await?;
+            trash_routine(engine, &routine, now).await?;
+            wrote.push(routine);
+            Ok(())
         }
         Back::Fields(fields) => put_back(engine, fields, wrote).await,
         Back::Created(copies) => {
@@ -3097,6 +3189,15 @@ async fn undo(
             move_back(engine, trees, people, wrote).await
         }
     }
+}
+
+/// Takes tasks out of the trash again.
+async fn untrash(engine: &Engine, ids: Vec<String>, wrote: &mut Vec<String>) -> Result<(), String> {
+    let restore = ids
+        .into_iter()
+        .map(|id| (id, one("deletedAt", Value::Null)))
+        .collect();
+    put_back(engine, restore, wrote).await
 }
 
 /// Undoes a Done (or a Won't do closed as one): the plain ones reopened, in one write, then

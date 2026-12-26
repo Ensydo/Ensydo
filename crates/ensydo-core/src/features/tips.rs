@@ -13,16 +13,22 @@
 //! Each event ends in one [`SyncOp::Done`] for [`Call::Tips`]: the tips due now, and whether a
 //! bubble may show now. The shell shows the first due one whose button is in sight on a calm
 //! screen, and says so ([`Event::Shown`]).
+//!
+//! Two more explain a checklist and subtasks where one is first started ([`EXPLAIN`],
+//! [`Event::Explain`]): not for someone who used them before, and neither the first start nor the
+//! daily gap holds them back.
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::rc::Rc;
 
+use ensydo_kernel::js::truthy;
 use ensydo_kernel::repo::iso_string;
 use ensydo_kernel::repo::settings::{
     settings_fields, settings_record_id, update_settings, update_settings_with,
 };
 use ensydo_kernel::sync::storage::StorageAdapter as _;
+use ensydo_kernel::view::ViewData;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
@@ -30,6 +36,7 @@ use crate::boundary::{Effect, SyncOp};
 use crate::feature::Effects;
 use crate::features::sync::turns::Turns;
 use crate::features::sync::{self, Call, Engine};
+use crate::screens::Screens;
 
 /// The meta key of this device's counts.
 pub const KEY: &str = "tips";
@@ -46,6 +53,10 @@ pub const TIPS: [(&str, u32); 5] = [
     // A long list with sections scrolled through a lot: the jump menu lists them.
     ("go-sections", 3),
 ];
+/// The tips on what a checklist and a subtask are (`EXPLAIN`), shown at the first one's field.
+pub const EXPLAIN: [&str; 2] = [EXPLAIN_CHECKLIST, EXPLAIN_SUBTASK];
+const EXPLAIN_CHECKLIST: &str = "explain-checklist";
+const EXPLAIN_SUBTASK: &str = "explain-subtask";
 /// At most one bubble within this time, in ms (`GAP_MS`).
 pub const GAP_MS: i64 = 20 * 60 * 60 * 1000;
 /// A tip put away without Got it comes again this many more times (`tip-snooze.ts`).
@@ -97,6 +108,17 @@ pub enum Event {
         now: i64,
         /// The tip.
         id: String,
+    },
+    /// A checklist or a subtask was started: may `id` (of [`EXPLAIN`]) show at its field? The
+    /// answer's `explain` says so, and counts it as the last bubble shown. Used before, it's
+    /// learned instead. Not to be sent while another bubble shows.
+    Explain {
+        /// The time (ms).
+        now: i64,
+        /// The tip.
+        id: String,
+        /// The task it was started on.
+        task: String,
     },
     /// Settings › Help's Show all tips again.
     Reset {
@@ -177,8 +199,39 @@ fn known(id: &str) -> bool {
     TIPS.iter().any(|(t, _)| *t == id)
 }
 
+/// One of [`EXPLAIN`].
+fn explains(id: &str) -> bool {
+    EXPLAIN.contains(&id)
+}
+
+/// Whether the user has what `id` explains already (`usedBefore`): any subtask, or a checklist on
+/// another task than `task`.
+fn used_before(v: &ViewData, id: &str, task: &str) -> bool {
+    if id == EXPLAIN_SUBTASK {
+        return v.subtasks.values().any(|kids| !kids.is_empty());
+    }
+    v.tasks
+        .iter()
+        .any(|(id, t)| id != task && truthy(t.get("checklistMode")))
+}
+
+/// What an event ends in.
+struct Ran {
+    due: Vec<String>,
+    allowed: bool,
+    explain: Option<String>,
+    /// The settings record's id when it was written.
+    wrote: Option<String>,
+}
+
 /// Handles an [`Event`] on the engine (its store and the settings record).
-pub fn update(tips: &Tips, host: &mut sync::Host, event: Event, fx: &mut Effects<'_>) {
+pub fn update(
+    tips: &Tips,
+    screens: &Screens,
+    host: &mut sync::Host,
+    event: Event,
+    fx: &mut Effects<'_>,
+) {
     let now = match &event {
         Event::Start { now }
         | Event::Settings { now }
@@ -186,7 +239,12 @@ pub fn update(tips: &Tips, host: &mut sync::Host, event: Event, fx: &mut Effects
         | Event::Slow { now, .. }
         | Event::Learned { now, .. }
         | Event::Shown { now, .. }
+        | Event::Explain { now, .. }
         | Event::Hidden { now, .. } => *now,
+    };
+    let used = match &event {
+        Event::Explain { id, task, .. } => used_before(screens.view(), id, task),
+        _ => false,
     };
     let tips = tips.clone();
     host.run_task(now, fx, move |engine| async move {
@@ -194,12 +252,17 @@ pub fn update(tips: &Tips, host: &mut sync::Host, event: Event, fx: &mut Effects
             Some(engine) => {
                 let turn = tips.turns.turn();
                 turn.wait().await;
-                run(&engine, &tips, &event, now).await
+                run(&engine, &tips, &event, used, now).await
             }
             None => Err("the engine isn't open".to_owned()),
         };
         match ran {
-            Ok((due, allowed, wrote)) => {
+            Ok(Ran {
+                due,
+                allowed,
+                explain,
+                wrote,
+            }) => {
                 let mut out = Vec::new();
                 if let Some(id) = wrote {
                     out.push(Effect::Sync(SyncOp::Done {
@@ -213,7 +276,11 @@ pub fn update(tips: &Tips, host: &mut sync::Host, event: Event, fx: &mut Effects
                     out.push(Effect::Sync(SyncOp::PushSoon));
                 }
                 out.push(Effect::Sync(SyncOp::Done {
-                    call: Call::Tips { due, allowed },
+                    call: Call::Tips {
+                        due,
+                        allowed,
+                        explain,
+                    },
                     error: None,
                 }));
                 out
@@ -222,6 +289,7 @@ pub fn update(tips: &Tips, host: &mut sync::Host, event: Event, fx: &mut Effects
                 call: Call::Tips {
                     due: Vec::new(),
                     allowed: false,
+                    explain: None,
                 },
                 error: Some(e),
             })],
@@ -229,14 +297,14 @@ pub fn update(tips: &Tips, host: &mut sync::Host, event: Event, fx: &mut Effects
     });
 }
 
-/// The flow: the tips due, whether one may show, and the settings record's id when it was
-/// written.
+/// The flow; `used`: what an [`Event::Explain`] is about was used before.
 async fn run(
     engine: &Rc<Engine>,
     tips: &Tips,
     event: &Event,
+    used: bool,
     now: i64,
-) -> Result<(Vec<String>, bool, Option<String>), String> {
+) -> Result<Ran, String> {
     let e = |e: ensydo_kernel::sync::engine::EngineError| e.to_string();
     let storage = &engine.storage;
     let mut s = Stored::parse(
@@ -263,6 +331,7 @@ async fn run(
     // reset.
     let mut learned: Option<&str> = None;
     let mut reset = false;
+    let mut explain = None;
     match event {
         Event::Start { .. } => s.starts = s.starts.saturating_add(1),
         Event::Slow { id, .. } if known(id) && !seen.contains_key(id) => {
@@ -274,8 +343,27 @@ async fn run(
             s.last = now;
             tips.shown.borrow_mut().insert(id.clone());
         }
-        Event::Hidden { id, .. } if known(id) && s.snooze(id) && !seen.contains_key(id) => {
-            learned = Some(id);
+        Event::Explain { id, .. }
+            if explains(id)
+                && on
+                && !seen.contains_key(id)
+                && !tips.shown.borrow().contains(id) =>
+        {
+            if used {
+                learned = Some(id);
+            } else {
+                s.last = now;
+                explain = Some(id.clone());
+            }
+        }
+        Event::Hidden { id, .. } if known(id) || explains(id) => {
+            // Put away: not again in this start.
+            if explains(id) {
+                tips.shown.borrow_mut().insert(id.clone());
+            }
+            if s.snooze(id) && !seen.contains_key(id) {
+                learned = Some(id);
+            }
         }
         Event::Reset { .. } => {
             s = Stored {
@@ -290,6 +378,7 @@ async fn run(
         Event::Settings { .. }
         | Event::Slow { .. }
         | Event::Learned { .. }
+        | Event::Explain { .. }
         | Event::Hidden { .. } => {}
     }
     if s != before {
@@ -330,7 +419,12 @@ async fn run(
         None
     };
     let due = s.due(&seen, &tips.shown.borrow());
-    Ok((due, s.allowed(on, now), wrote))
+    Ok(Ran {
+        due,
+        allowed: s.allowed(on, now),
+        explain,
+        wrote,
+    })
 }
 
 #[cfg(test)]

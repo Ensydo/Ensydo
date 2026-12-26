@@ -244,6 +244,9 @@ pub enum Call {
         due: Vec<String>,
         /// A bubble may show now.
         allowed: bool,
+        /// The tip a [`crate::features::tips::Event::Explain`] may show now.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        explain: Option<String>,
     },
     /// [`crate::features::routine::Event::Set`] (`screens` feature).
     #[cfg(feature = "screens")]
