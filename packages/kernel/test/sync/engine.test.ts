@@ -3062,6 +3062,51 @@ describe('SyncEngine', () => {
       expect(done?.tags).toEqual(['home']);
     });
 
+    /** A push of `e` that the server stores, but whose answer is lost */
+    async function answerLost(server: FakeServer, e: SyncEngine) {
+      const real = server.transport();
+      const at = e as unknown as { transport: Transport };
+      const net = at.transport;
+      at.transport = {
+        ...real,
+        push: async (...args: Parameters<Transport['push']>) => {
+          await real.push(...args);
+          throw new Error('offline');
+        },
+      };
+      await e.sync().catch(() => undefined);
+      at.transport = net;
+    }
+
+    it("a line typed on after a push whose answer was lost is there once, beside another device's (o0uKtzqE)", async () => {
+      const { server, a, b, list } = await twoDevices();
+      const id = await createItem(a, list, { title: 'x', body: 'one', order: 'a0' });
+      await a.sync();
+      await b.sync();
+      const bodyOf = async (e: SyncEngine) =>
+        ((await e.storage.get(id))?.payload as ItemPayload).fields.body;
+      await updateItem(a, id, { body: 'one\nso' });
+      await answerLost(server, a);
+      await updateItem(a, id, { body: 'one\nsoi' });
+      await answerLost(server, a);
+      await updateItem(a, id, { body: 'one\nsoil' });
+      for (const e of [a, b, a]) await e.sync();
+      for (const e of [a, b]) expect(await bodyOf(e)).toBe('one\nsoil');
+
+      // Another device's line, written on what the server stored, stays.
+      await updateItem(a, id, { body: 'one\nsoil\npo' });
+      await answerLost(server, a);
+      await b.sync();
+      await updateItem(b, id, { body: 'zero\none\nsoil\npo' });
+      await b.sync();
+      await updateItem(a, id, { body: 'one\nsoil\npots' });
+      for (const e of [a, b, a]) await e.sync();
+      for (const e of [a, b]) {
+        expect(await bodyOf(e)).toContain('zero\none\nsoil');
+        expect(await bodyOf(e)).toContain('pots');
+      }
+    });
+
     it("undoing a repeating task's move on puts back its deadline, snooze and ticks", async () => {
       const { a, list } = await twoDevices();
       const fields = async (i: string) => {
