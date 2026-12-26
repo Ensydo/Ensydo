@@ -17,6 +17,7 @@
     <string name="rk_not_same">That\'s not the same key. Check it and try again.</string>
     <string name="rk_save_failed">Couldn\'t save your keys: the server didn\'t answer. Your recovery key is still the right one. Try again in a moment.</string>
     <string name="rk_show_again">Show the key again</string>
+    <string name="rk_finish">Finish setup</string>
     <string name="rk_text_failed">Couldn\'t save the file. Copy the key or save it as a PDF instead.</string>
     <string name="rk_save_pdf">Save as PDF</string>
     <string name="rk_pdf_failed">Couldn\'t make the PDF. Copy the key or download it as a text file instead.</string>

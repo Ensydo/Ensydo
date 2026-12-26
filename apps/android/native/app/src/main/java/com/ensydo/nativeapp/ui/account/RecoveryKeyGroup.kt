@@ -267,6 +267,6 @@ internal fun KeyBox(key: RecoveryKey) {
 }
 
 @Composable
-private fun FormLine(text: String, tag: String) {
+internal fun FormLine(text: String, tag: String) {
     Txt(text, Type.xs, LocalColors.current.destructive, Modifier.padding(horizontal = 20.dp, vertical = 4.dp).announced().testTag(tag), maxLines = 4)
 }
