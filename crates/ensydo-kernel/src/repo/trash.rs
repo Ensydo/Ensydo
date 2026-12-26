@@ -83,18 +83,27 @@ fn deleted_at(p: &Obj) -> &str {
         .unwrap_or("")
 }
 
+/// What [`purge_expired`] deleted for good.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Expired {
+    /// What it purged: tasks, lists and the rest, with the comments, logs and prefs that went
+    /// along (`purgeExpired` returns how many).
+    pub purged: Vec<String>,
+    /// The records of the lists purged, for the screens to read again.
+    pub in_lists: Vec<String>,
+}
+
 /// `purgeExpired`: purges what has been in the trash for more than TRASH_DAYS, by its
 /// `deletedAt` and by when this device first saw it there (`now`, ms, by this device's clock).
 /// Only where the user may: a shared list's owner deletes it, its editors purge in it. Spaces
-/// the server doesn't know yet are the user's. Returns how many it purged (comments, logs and
-/// prefs that went along included).
+/// the server doesn't know yet are the user's. Returns what it purged.
 ///
 /// # Errors
 /// The engine's.
 pub async fn purge_expired<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     now: f64,
-) -> Result<usize> {
+) -> Result<Expired> {
     let cutoff = now - TRASH_DAYS * DAY_MS;
     let roles: BTreeMap<String, SpaceRole> = engine
         .spaces()
@@ -191,7 +200,10 @@ pub async fn purge_expired<St: StorageAdapter, T: Transport, Sh: Shell>(
             .collect();
         engine.purge(&unique, &[], &[]).await?;
     }
+    let mut in_lists: Vec<String> = Vec::new();
     for id in &lists {
+        let records = engine.storage.by_space(id).await?;
+        in_lists.extend(records.into_iter().map(|r| r.id).filter(|r| r != id));
         engine.delete_space(id).await?;
     }
     for id in items.iter().chain(&lists) {
@@ -201,7 +213,11 @@ pub async fn purge_expired<St: StorageAdapter, T: Transport, Sh: Shell>(
         .storage
         .set_meta(META_TRASH_SEEN, &stringify(&Value::Object(still_seen)))
         .await?;
-    Ok(items.len() + lists.len())
+    items.extend(lists);
+    Ok(Expired {
+        purged: items,
+        in_lists,
+    })
 }
 
 #[cfg(test)]

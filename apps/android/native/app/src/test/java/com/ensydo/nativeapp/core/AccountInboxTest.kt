@@ -71,6 +71,7 @@ class AccountInboxTest {
     fun close() {
         stop()
         server.close()
+        AppViewModel.clock = System::currentTimeMillis
         AndroidHttp.letGo()
         Vault.testKey = null
     }
@@ -601,6 +602,119 @@ class AccountInboxTest {
         assertEquals(sent, server.files.entries.single().let { it.key to it.value.toList() })
     }
 
+    // @feature:attachments.remove
+    /** Nothing on a phone deleted a removed file: it stayed on the server for good (ZF7eDKR5). */
+    @Test
+    fun aRemovedFileGoesFromTheServerADayLaterAndOneTakenBackStays() {
+        assumeTrue(RealCore.available)
+        val vm = signedUp()
+        until("the Inbox open") { vm.states.value.browse?.inbox?.id?.let { it == vm.states.value.spaceId } == true }
+        val task = added(vm, "Passport")
+        val (gone, back) = listOf("gone.txt", "back.txt").map { attached(vm, task, it) }
+        vm.removeAttachment(task, gone)
+        vm.removeAttachment(task, back)
+        settle()
+        assertTrue(vm.attachments.restore(task, back, System.currentTimeMillis()))
+        settle()
+        synced(vm)
+        // Its Undo may still come.
+        assertEquals(setOf(gone, back), filesThere())
+
+        later(days = 2)
+        // However late: an Undo that still shows must find the file.
+        val toast = vm.undoToast.value!!
+        synced(vm)
+        assertEquals(setOf(gone, back), filesThere())
+
+        vm.undoGone(toast)
+        synced(vm)
+        until("the removed one gone") { gone !in filesThere() }
+        settle()
+        assertEquals(setOf(back), filesThere())
+    }
+
+    // @feature:history.trash
+    /** Without a server nothing emptied a phone's trash (ZF7eDKR5). Its files are the only copies: they stay. */
+    @Test
+    fun aLocalProfilesOldTrashGoesAfterThirtyDaysAndNothingElse() {
+        assumeTrue(RealCore.available)
+        lateinit var ids: List<String>
+        localProfileWithATask().let { vm ->
+            ids = listOf("Old", "Restored", "Kept").map { added(vm, it) }
+            val scan = attached(vm, ids[2], "scan.txt", server = false)
+            vm.trash(ids[0])
+            vm.trash(ids[1])
+            vm.removeAttachment(ids[2], scan)
+            settle()
+        }
+        val files = localFiles()
+        assertEquals(1, files.size)
+        // Seen in the trash first now: the thirty days count from here too.
+        later(days = 40)
+        openedOnce()
+        assertEquals(ids.toSet(), stored(ids))
+        later(days = 69)
+        openedOnce { vm -> vm.restoreTask(ids[1]) }
+        assertEquals(ids.toSet(), stored(ids))
+        later(days = 71)
+        openedOnce()
+        assertEquals(ids.drop(1).toSet(), stored(ids))
+        assertEquals(files, localFiles())
+    }
+
+    /** The app's clock, [days] from now. */
+    private fun later(days: Long) {
+        AppViewModel.clock = { System.currentTimeMillis() + days * 24 * 60 * 60 * 1000 }
+    }
+
+    /** Task [title], once it's written: its id. */
+    private fun added(vm: AppViewModel, title: String): String {
+        val before = vm.addEnds.newest
+        assertTrue(vm.addTask(title, inbox = true))
+        until("$title added") { vm.addEnds.newest != before }
+        return vm.addEnds.newest!!
+    }
+
+    /** File [name] on [task]: its id. */
+    private fun attached(vm: AppViewModel, task: String, name: String, server: Boolean = true): String {
+        fun there() = if (server) filesThere() else localFiles().map { it.removeSuffix(".local") }.toSet()
+        val before = there()
+        val uri = Uri.parse("content://scans/$name")
+        shadowOf(app.contentResolver).registerInputStreamSupplier(uri) { name.byteInputStream() }
+        vm.attachments.attachStaged(task, listOf(DraftFile(name, uri, name, name.length.toLong(), "text/plain")), System.currentTimeMillis())
+        until("$name there") { there().size > before.size && vm.files.uploads.value.isEmpty() }
+        return (there() - before).single()
+    }
+
+    private fun filesThere() = server.files.keys.map { it.substringAfterLast('/') }.toSet()
+
+    private fun localFiles() = Transfers.localOf(app).list().orEmpty().filter { it.endsWith(".local") }.toSet()
+
+    /** A sync, and what follows it. */
+    private fun synced(vm: AppViewModel) {
+        val before = server.asked.count { it == "POST /sync/pull" }
+        vm.sync()
+        until("a sync") { server.asked.count { it == "POST /sync/pull" } > before && vm.states.value.syncStatus == "idle" }
+        settle()
+    }
+
+    /** Starts the app anew, lets it settle, and closes it. */
+    private fun openedOnce(work: (AppViewModel) -> Unit = {}) {
+        stop()
+        val vm = start()
+        until("open") { vm.states.value.phase == Phase.Ready && vm.states.value.browse?.inbox != null }
+        settle()
+        work(vm)
+        settle()
+        stop()
+    }
+
+    /** Which of records [ids] this phone has (while the app is stopped). */
+    private fun stored(ids: List<String>): Set<String> =
+        SQLiteDatabase.openDatabase(app.noBackupFilesDir.resolve("ensydo.db").path, null, SQLiteDatabase.OPEN_READONLY).use { db ->
+            ids.filter { id -> db.rawQuery("select 1 from records where id = ?", arrayOf(id)).use { it.moveToFirst() } }.toSet()
+        }
+
     // @feature:account.change-email
     /** Another device moved the account: this one, still logged in, would call the right password wrong. */
     @Test
@@ -795,6 +909,9 @@ private class NewAccountServer : AutoCloseable {
         "POST /files/missing" -> json(missing(String(body, Charsets.UTF_8)))
         else -> if (ask.startsWith("PUT /spaces/") && "/files/" in ask) {
             files[ask.removePrefix("PUT ").substringBefore('?')] = body
+            json("{}")
+        } else if (ask.startsWith("DELETE /spaces/") && "/files/" in ask) {
+            files.remove(ask.removePrefix("DELETE "))
             json("{}")
         } else {
             404 to """{"error":"not_found"}""".toByteArray()
