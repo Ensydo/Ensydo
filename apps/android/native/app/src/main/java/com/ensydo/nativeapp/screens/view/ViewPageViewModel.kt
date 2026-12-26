@@ -5,8 +5,10 @@ import androidx.lifecycle.viewModelScope
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.list.DoneMode
+import com.ensydo.nativeapp.screens.list.KeptFolds
 import com.ensydo.nativeapp.screens.list.ListFilter
 import com.ensydo.nativeapp.screens.list.ListLook
+import com.ensydo.nativeapp.screens.list.ListStore
 import com.ensydo.nativeapp.screens.list.ViewConfig
 import com.ensydo.nativeapp.screens.smart.KeptLook
 import com.ensydo.nativeapp.screens.smart.LookedScreen
@@ -41,6 +43,8 @@ class ViewPageViewModel(
     boardOf: ((ListLook) -> String)? = null,
     /** Its model from the core's (the Notes view's is a screen of its own: [notesModel]). */
     parse: (JSONObject) -> ViewPageModel = ViewPageModel::parse,
+    /** This device's folded keys (its groups'); null: kept on this page only. */
+    store: ListStore? = null,
 ) : ViewModel() {
     /**
      * A view with a key of its own and no look kept (a tag's, a saved filter's): [key] carries
@@ -52,6 +56,10 @@ class ViewPageViewModel(
     private val screen = LookedScreen(viewModelScope, screens, keyOf, kept, io, parse, { it.count }, tasksAdded, boardOf)
 
     val state: StateFlow<ScreenState<ViewPageModel>> = screen.state
+
+    /** The groups folded away ([ViewPageModel.foldKey]), in this device's folded keys (the web's `TaskGroups`). */
+    // @feature:views.sort-group
+    val folds = KeptFolds(store, viewModelScope, io)
 
     /** The look the key carries now (its filter's query is what's typed in the page filter). */
     val look: StateFlow<ListLook?> = screen.look

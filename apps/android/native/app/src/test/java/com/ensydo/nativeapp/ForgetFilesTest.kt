@@ -81,4 +81,15 @@ class ForgetFilesTest {
         assertEquals(null, backup.getString("tree", null))
         assertEquals(null, backup.getString("last", null))
     }
+
+    // A group by tag is folded by the tag's name: the next person here doesn't read it (Z7G98xrG).
+    // @feature:account.logout
+    // @feature:views.sort-group
+    @Test
+    fun logOutForgetsTheFoldedGroups() {
+        val store = com.ensydo.nativeapp.screens.list.PrefsListStore(app)
+        store.setFolded("today:tag:#therapy", true)
+        Thread { AppViewModel.signedOutHere(app, app.getSharedPreferences("forget-test", 0)) {} }.apply { start() }.join()
+        assertEquals(emptySet<String>(), store.folded())
+    }
 }

@@ -9,6 +9,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.RouteScope
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.list.PrefsListStore
 import com.ensydo.nativeapp.screens.smart.KeptLook
 import com.ensydo.nativeapp.screens.smart.PrefsSmartLookStore
 import com.ensydo.nativeapp.screens.smart.SmartView
@@ -32,6 +33,7 @@ fun RouteScope.tagRoutes() {
                 KeptLook(PrefsSmartLookStore(context), SmartView.Tag, doneKey(tag = route.name)),
                 tasksAdded = vm.addEnds.added,
                 boardOf = { SmartView.Tag.boardKey(it, route.name) },
+                store = PrefsListStore(context),
             )
         }
         // The tag's colour as the core has it, the board's while it's one.

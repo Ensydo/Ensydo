@@ -167,6 +167,7 @@ fun UpcomingScreen(
     // @feature:board.column-width
     val columnWidth by vm.columnWidth.collectAsState()
     val scheduleFolded by vm.scheduleFold.folded.collectAsState()
+    val folds by vm.folds.folded.collectAsState()
     // @feature:views.page-filter
     val pageFilter = rememberPageFilter(ui, vm.look, vm::setQuery, slow = (state as? ScreenState.Ready)?.model?.windowed == true)
     // @feature:tags.filter
@@ -197,6 +198,8 @@ fun UpcomingScreen(
             pageFilter = pageFilter,
             again = again,
             onDoneOff = { vm.setDoneMode(DoneMode.Off) },
+            foldedGroups = folds,
+            onToggleFold = vm.folds::toggle,
         )
         // View options (4jaNp1Lu): Upcoming's sort and grouping, kept on this device.
         val options = if (asBoard) (boardState as? ScreenState.Ready)?.model?.board?.options else (state as? ScreenState.Ready)?.model?.options
@@ -252,6 +255,10 @@ fun UpcomingContent(
     again: TapAgain? = null,
     /** Completed's heading tapped: the section goes, the chip off (SmartView.svelte's DoneSection); null: none. */
     onDoneOff: (() -> Unit)? = null,
+    /** The groups folded away, by their key ([UpcomingModel.foldKey]). */
+    foldedGroups: Set<String> = emptySet(),
+    /** A group's heading tapped: folds or unfolds it; null: none folds. */
+    onToggleFold: ((key: String) -> Unit)? = null,
 ) {
     val c = LocalColors.current
     val look = headerLook()
@@ -270,7 +277,11 @@ fun UpcomingContent(
             onDispose { ui.viewInMore = false }
         }
     }
-    val ready = (state as? ScreenState.Ready)?.model
+    val whole = (state as? ScreenState.Ready)?.model
+    // The groups folded away without their rows: everything below lays out what's left.
+    // @feature:views.sort-group
+    val ready = remember(whole, foldedGroups) { whole?.folded(foldedGroups) }
+    val unfolded = rememberUnfolded(foldedGroups)
     // A row dragged to another day (tasks.drag-reorder): the task and its part; while it's held,
     // every day of the week, Later and No date show, the empty ones too (the web's `groupSlots`).
     var dragging by remember { mutableStateOf<Pair<String, String>?>(null) }
@@ -430,6 +441,8 @@ fun UpcomingContent(
     // The title of the section you're in, under a header that stays (6aetNYqr).
     val foldSchedule by rememberUpdatedState(onFoldSchedule)
     val doneOff by rememberUpdatedState(onDoneOff)
+    val fold by rememberUpdatedState(onToggleFold)
+    val headTap = remember { { m: UpcomingModel, p: ListPart -> if (p.head == PartHead.Completed) doneOff else fold?.let { f -> m.foldKey(p)?.takeIf { p.folded || p.rows.isNotEmpty() }?.let { k -> { f(k) } } } } }
     val nothing = emptyDay?.let { UpcomingModel.dayKey(it) }
     val sections = remember(model, starts, scheduleFolded, groups, gap, nothing) {
         model?.let { m ->
@@ -440,14 +453,14 @@ fun UpcomingContent(
                 indexOf = { k -> if (k == SCHEDULE_GROUP) first.takeIf { !schedule.isEmpty() } else starts.firstOrNull { it.second == k }?.first },
                 above = { k -> if (k == SCHEDULE_GROUP) groups?.look?.between ?: SECTION_GAP else 0.dp },
                 shift = gap::shown,
-                folded = { k -> k == SCHEDULE_GROUP && scheduleFolded },
+                folded = { k -> if (k == SCHEDULE_GROUP) scheduleFolded else m.parts.any { it.key == k && it.folded } },
                 // (The Schedule's days are groups of their own.)
                 cap = { k -> if (k == SCHEDULE_GROUP) null else groups?.cap(k) },
             ) { k, places ->
                 if (k == SCHEDULE_GROUP) {
                     ScheduleHead(scheduleFolded, foldSchedule?.let { { foldSchedule?.invoke() } })
                 } else {
-                    m.parts.firstOrNull { it.key == k }?.let { part -> part.head?.let { DayHead(part, it, groups, nothing, doneOff, STUCK, places) } }
+                    m.parts.firstOrNull { it.key == k }?.let { part -> part.head?.let { DayHead(part, it, groups, nothing, headTap(m, part), STUCK, places) } }
                 }
             }
         }
@@ -575,7 +588,7 @@ fun UpcomingContent(
                     item(key = "filter-bar", contentType = "filter-bar") { if (look == null) FilterBar(model.chips, chips) }
                 }
                 schedule(model.events, now, onOpenEvent, groups, scheduleFolded, scheduleOpened, onFoldSchedule)
-                upcoming(model, ui, onOpenTask, onCheck, groups, gap, nothing, onDoneOff)
+                upcoming(model, ui, onOpenTask, onCheck, groups, gap, nothing, headTap, unfolded)
             } else if (state is ScreenState.Loading) {
                 // No frame from the core yet: a spinner, as a list's (SGDiVQ6Z).
                 // @feature:lists.loading
@@ -667,7 +680,10 @@ private fun LazyListScope.upcoming(
     gap: DropGap,
     /** The part that says nothing is planned: a day without tasks picked in the week strip. */
     nothing: String?,
-    onDoneOff: (() -> Unit)?,
+    /** What tapping a part's heading does; null: nothing. */
+    headTap: (UpcomingModel, ListPart) -> (() -> Unit)?,
+    /** The groups just unfolded ([rememberUnfolded]). */
+    unfolded: Set<String>,
 ) {
     if (model.empty) item(key = "empty") { EmptyState(stringResource(R.string.empty_all)) }
     val headed = groups?.look?.headed == true
@@ -676,9 +692,10 @@ private fun LazyListScope.upcoming(
         if (h != null) {
             item(key = "gap:" + part.key, contentType = "gap") { Spacer(groupGlide(gap.landing.value).dropShift("gap:" + part.key, gap).height(groups?.look?.between ?: SECTION_GAP)) }
             item(key = "head:" + part.key, contentType = "head") {
-                Box(groupGlide(gap.landing.value).dropShift("head:" + part.key, gap).sticks(part.key)) { DayHead(part, h, groups, nothing, onDoneOff, "head:" + part.key, gap.places) }
+                Box(groupGlide(gap.landing.value).dropShift("head:" + part.key, gap).sticks(part.key)) { DayHead(part, h, groups, nothing, headTap(model, part), "head:" + part.key, gap.places) }
             }
         }
+        val opened = model.foldKey(part) in unfolded
         itemsIndexed(part.rows, key = { _, it -> part.key + "/" + it.task.id }, contentType = { _, it -> if (it.placeholder) "placeholder" else "task" }) { i, row ->
             val key = part.key + "/" + row.task.id
             val place = groupPlace(i, part.rows.size, headed && h != null)
@@ -692,7 +709,7 @@ private fun LazyListScope.upcoming(
                 onCheck = onCheck,
                 modifier = Modifier
                     .animateItem(
-                        fadeInSpec = rowArrives(ui, row.task.id),
+                        fadeInSpec = rowArrives(ui, row.task.id, opened),
                         placementSpec = rowGlides(gap.landing.value),
                         fadeOutSpec = rowLeaves(groups, gap.landing.value),
                     )
@@ -715,13 +732,13 @@ private fun LazyListScope.upcoming(
     }
 }
 
-/** The heading of [part], and that [nothing] is planned: in the heading's item, so the rows' indices stay as the core's. [key], [places]: as [GroupHead]'s. */
+/** The heading of [part], and that [nothing] is planned: in the heading's item, so the rows' indices stay as the core's. [onTap] folds it (Completed's: its chip off). [key], [places]: as [GroupHead]'s. */
 @Composable
-private fun DayHead(part: ListPart, head: PartHead, groups: PageGroups?, nothing: String?, onDoneOff: (() -> Unit)?, key: Any, places: State<Map<Any, GroupPlace>>) =
+private fun DayHead(part: ListPart, head: PartHead, groups: PageGroups?, nothing: String?, onTap: (() -> Unit)?, key: Any, places: State<Map<Any, GroupPlace>>) =
     GroupHead(groups, part.key, alone = part.rows.isEmpty(), key = key, moved = places) {
         Column {
-            PartHeadingRow(head, folded = false, onTap = onDoneOff?.takeIf { head == PartHead.Completed }, modifier = Modifier.testTag("section-" + part.key))
-            if (part.key == nothing && part.rows.isEmpty()) {
+            PartHeadingRow(head, folded = part.folded, onTap = onTap, modifier = Modifier.testTag("section-" + part.key))
+            if (part.key == nothing && part.rows.isEmpty() && !part.folded) {
                 Txt(
                     stringResource(R.string.upcoming_nothing),
                     Type.body,
