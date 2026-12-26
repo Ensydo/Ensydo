@@ -52,6 +52,7 @@ pub mod drafts;
 pub mod event_text;
 pub mod feed;
 pub mod filter_editor;
+pub mod glance;
 pub mod groups;
 pub mod guide;
 mod held;
@@ -337,6 +338,8 @@ pub enum ScreenKey {
     /// How many tasks Today has to do, for the Android quick-add notification
     /// ([`today::TodayCount`]).
     TodayCount,
+    /// What the phone's Today widget shows, today and on the days after ([`glance`]).
+    Glance,
     /// What a sync just brought in that the user hears about ([`notices`]): others' activity
     /// and the user's own edits on another device. Shown by the app for as long as it runs.
     Notices,
@@ -749,6 +752,8 @@ pub enum Screen {
     Tiles(Box<tiles::Tiles>),
     /// [`ScreenKey::TodayCount`].
     TodayCount(today::TodayCount),
+    /// [`ScreenKey::Glance`].
+    Glance(Box<glance::Glance>),
     /// [`ScreenKey::Notices`].
     Notices(Box<notices::Notices>),
     /// [`ScreenKey::Bar`].
@@ -1593,6 +1598,9 @@ impl Screens {
             ScreenKey::TodayCount => {
                 Screen::TodayCount(today::count(v, cx, &self.today_picks_of(v, cx)))
             }
+            ScreenKey::Glance => {
+                Screen::Glance(Box::new(glance::build(v, self.settings_fields(), cx)))
+            }
             ScreenKey::Notices => {
                 let shared = self.shared_spaces();
                 // (Told at once, "Someone" while no address is known: a shell may tell only this
@@ -1901,6 +1909,7 @@ impl Screens {
             ScreenKey::ShareLink { .. } | ScreenKey::CalendarLayers | ScreenKey::Tiles => false,
             // Only a task Today picks (as it was or is now).
             ScreenKey::TodayCount => any(&|t| today::concerns(cx, t)),
+            ScreenKey::Glance => any(&|t| glance::concerns(cx, t)),
             // What it tells comes from syncs ([`Screens::notices`]), not from what tasks are.
             ScreenKey::Notices => false,
             _ => true,
