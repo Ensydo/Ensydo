@@ -1261,6 +1261,60 @@ with_db!(
 );
 
 with_db!(
+    params_name_the_old_labels_while_the_login_slot_has_them,
+    async |url: String| {
+        let w = world(&url, &[("ENSYDO_EMAILS_VERIFIED", "true")]);
+        let email = "slot@example.com";
+        let signup = json!({ "email": email, "password": PASSWORD });
+        let a = w.post("/api/auth/password/signup", signup).await;
+        assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+        let labels = async || {
+            let a = w
+                .post("/api/auth/password/params", json!({ "email": email }))
+                .await;
+            assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+            a.json()["labels"].clone()
+        };
+        let login = async |body: Value| w.post("/api/auth/password/login", body).await.status;
+        // The hash is Ensydo's; no blob yet.
+        assert_eq!(labels().await, 2);
+        let db = w.pool.get().await.unwrap();
+        let recovery = json!({ "nonce": "RAAA", "ciphertext": "RBBB" });
+        for (passphrase, want) in [
+            (
+                json!({ "login": true, "nonce": "AAAA", "ciphertext": "BBBB" }),
+                1,
+            ),
+            (
+                json!({ "login": true, "nonce": "AAAA", "ciphertext": "BBBB", "labels": 2 }),
+                2,
+            ),
+            // A separate passphrase's slot: the password's keys don't open it anyway.
+            (
+                json!({ "salt": "AAAA", "nonce": "AAAA", "ciphertext": "BBBB" }),
+                2,
+            ),
+        ] {
+            let blob = json!({ "v": 2, "passphrase": passphrase, "recovery": recovery });
+            db.execute(
+                "insert into key_blobs (user_id, blob, rev) select id, $1::text::jsonb, 1 from users
+                 on conflict (user_id) do update set blob = excluded.blob",
+                &[&blob.to_string()],
+            )
+            .await
+            .unwrap();
+            assert_eq!(labels().await, want, "{blob}");
+            // The password signs in either way, and `oldPassword` alone doesn't.
+            let old = "the key from the old labels";
+            let both = json!({ "email": email, "password": PASSWORD, "oldPassword": old });
+            assert_eq!(login(both).await, StatusCode::OK);
+            let wrong = json!({ "email": email, "password": "wrong", "oldPassword": old });
+            assert_eq!(login(wrong).await, StatusCode::UNAUTHORIZED);
+        }
+    }
+);
+
+with_db!(
     a_second_step_under_way_ends_with_the_old_password,
     async |url: String| {
         use ensydo_server::two_step::{create_challenge, finish_challenge};

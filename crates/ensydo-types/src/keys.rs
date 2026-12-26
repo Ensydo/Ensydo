@@ -114,7 +114,7 @@ pub type PutKeys = KeysResponse;
 /// `LoginParamsSchema.labels`: `v.picklist([1, 2])`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum LoginLabels {
-    /// The server's hash may be from todo's labels: derive both.
+    /// The server's hash or the login slot may be from todo's labels: derive both.
     Legacy,
     /// Ensydo's labels only.
     Ensydo,
@@ -144,6 +144,6 @@ impl<'de> Deserialize<'de> for LoginLabels {
 pub struct LoginParams {
     /// What the login keys are derived with.
     pub kdf: KdfParams,
-    /// Which labels the server's hash may be from.
+    /// Which labels the server's hash and the login slot may be from.
     pub labels: LoginLabels,
 }
