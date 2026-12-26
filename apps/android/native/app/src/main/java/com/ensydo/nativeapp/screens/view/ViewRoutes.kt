@@ -9,6 +9,7 @@ import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.notes.UniffiNotesCore
 import com.ensydo.nativeapp.screens.RouteScope
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.list.PrefsListStore
 import com.ensydo.nativeapp.screens.smart.KeptLook
 import com.ensydo.nativeapp.screens.smart.PrefsSmartLookStore
 import com.ensydo.nativeapp.screens.smart.SmartView
@@ -23,7 +24,7 @@ fun RouteScope.viewRoutes() {
         if (route.kind == Route.ViewKind.Notes) {
             val context = LocalContext.current
             val notesVm = viewModel {
-                ViewPageViewModel(vm.screens, route::keyOf, KeptLook(PrefsSmartLookStore(context), SmartView.Notes), tasksAdded = vm.addEnds.added, parse = ::notesModel)
+                ViewPageViewModel(vm.screens, route::keyOf, KeptLook(PrefsSmartLookStore(context), SmartView.Notes), tasksAdded = vm.addEnds.added, parse = ::notesModel, store = PrefsListStore(context))
             }
             NotesViewScreen(notesVm, vm.screens, route.tag, ui, onOpenTask, onCheck)
         } else ViewPageScreen(
@@ -31,7 +32,7 @@ fun RouteScope.viewRoutes() {
             vm = LocalContext.current.let { context ->
                 viewModel {
                     val kind = SmartView.of(route.kind)
-                    ViewPageViewModel(vm.screens, route::keyOf, KeptLook(PrefsSmartLookStore(context), kind), tasksAdded = vm.addEnds.added, boardOf = { kind.boardKey(it) })
+                    ViewPageViewModel(vm.screens, route::keyOf, KeptLook(PrefsSmartLookStore(context), kind), tasksAdded = vm.addEnds.added, boardOf = { kind.boardKey(it) }, store = PrefsListStore(context))
                 }
             },
             head = viewHead(route.kind),
@@ -57,6 +58,7 @@ fun RouteScope.viewRoutes() {
                 KeptLook(PrefsSmartLookStore(context), SmartView.Filter, doneKey(filterId = route.id)),
                 tasksAdded = vm.addEnds.added,
                 boardOf = { SmartView.Filter.boardKey(it, route.id) },
+                store = PrefsListStore(context),
             )
         }
         // Its name as the core's model has it (`ViewScreen.name`), the board's while it's one.

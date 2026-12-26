@@ -1,6 +1,8 @@
 package com.ensydo.nativeapp.screens.routines
 
 import com.ensydo.nativeapp.ui.atLarge
+import androidx.compose.ui.semantics.collapse
+import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.stateDescription
 import com.ensydo.nativeapp.ui.lucide.CircleQuestionMark
@@ -149,6 +151,7 @@ fun RoutinesScreen(vm: RoutinesViewModel, layer: RoutineLayerViewModel, ui: Chro
     var filing by rememberSaveable { mutableStateOf<String?>(null) }
     val layersModel by vm.layers.collectAsState()
     val folded by vm.folded.collectAsState()
+    val foldedGroups by vm.groupFolds.folded.collectAsState()
     // @feature:habits.sidebar
     // A wide window has Layers beside the page (the web's sidebar); a phone in its sheet.
     val side = LocalConfiguration.current.screenWidthDp.dp >= PHONE
@@ -171,6 +174,8 @@ fun RoutinesScreen(vm: RoutinesViewModel, layer: RoutineLayerViewModel, ui: Chro
                 onView = remember { { viewMenu = true } },
                 onLayers = if (side) null else remember { { layers = true } },
                 onLegend = remember { { legend = true } },
+                folded = foldedGroups,
+                onToggleFold = vm.groupFolds::toggle,
                 viewMenu = {
                     RoutinesViewMenu(
                         viewMenu,
@@ -314,6 +319,10 @@ fun RoutinesContent(
     onFile: ((id: String, category: String?) -> Unit)? = null,
     /** A routine's Move to category… (TalkBack): its file sheet. */
     onFileSheet: ((id: String) -> Unit)? = null,
+    /** The groups folded away, by their key. */
+    folded: Set<String> = emptySet(),
+    /** A group's heading tapped: folds or unfolds it; null: none folds. */
+    onToggleFold: ((key: String) -> Unit)? = null,
     onOpen: (String) -> Unit,
 ) {
     val c = LocalColors.current
@@ -361,7 +370,7 @@ fun RoutinesContent(
                 ScreenState.Loading, ScreenState.Missing -> Unit
                 // Not a blank page that looks like it's still loading.
                 ScreenState.Failed -> item(key = "failed") { EmptyState(stringResource(R.string.crash_happened)) }
-                is ScreenState.Ready -> routines(state.model, c, grid, taps, categories, ideas, table, pan, files)
+                is ScreenState.Ready -> routines(state.model, c, grid, taps, categories, ideas, table, pan, files, folded, onToggleFold)
             }
         }
         if (drag != null) RoutineDragLayer(drag, model?.groups.orEmpty(), listState)
@@ -430,6 +439,8 @@ private fun LazyListScope.routines(
     table: TableDays?,
     pan: DaysPan,
     files: Files,
+    folded: Set<String>,
+    onToggleFold: ((String) -> Unit)?,
 ) {
     if (!model.any) {
         if (ideas != null) item(key = "ideas") { RoutineIdeas(ideas) }
@@ -445,7 +456,9 @@ private fun LazyListScope.routines(
     val columns = grid.columns
     for (g in model.groups) {
         val heading = heading(g.head, model.headed)
-        if (heading) item(key = "group:" + g.key, contentType = "group") { GroupHeading(g, c, categories, files.drag) }
+        if (heading) item(key = "group:" + g.key, contentType = "group") { GroupHeading(g, c, categories, files.drag, g.key in folded, onToggleFold?.let { { it(g.key) } }) }
+        // @feature:habits.categories
+        if (heading && g.key in folded) continue
         when (view) {
             RoutinesView.Table -> items(g.routines, key = { g.key + "/" + it.id }, contentType = { "routine" }) { r ->
                 RoutineRow(r, c, Modifier.padding(horizontal = 8.dp, vertical = 1.dp), table ?: TableDays(r.recent.size, r.recent.size), pan, onDay = { taps.onDay(r.id, it) }, drag = files.drag, onFile = files.sheet) { taps.onOpen(r.id) }
@@ -519,10 +532,10 @@ private fun DaysHeader(days: List<DayHead>, c: EnsydoColors, table: TableDays, p
 /**
  * A group's heading (`SectionHeader`): its name and how many, no line; a category's
  * with its ⋯ ([CategoryMenuButton]) when [categories] are managed here, and its name typed in
- * place while it's renamed.
+ * place while it's renamed. [onTap] folds its routines away, or shows them again: a chevron while [folded].
  */
 @Composable
-private fun GroupHeading(g: RoutineGroup, c: EnsydoColors, categories: CategoryMenus?, drag: RoutineDrag? = null) {
+private fun GroupHeading(g: RoutineGroup, c: EnsydoColors, categories: CategoryMenus?, drag: RoutineDrag? = null, folded: Boolean = false, onTap: (() -> Unit)? = null) {
     val name = when (val h = g.head) {
         is GroupHead.Category -> h.name.ifEmpty { stringResource(R.string.untitled) }
         is GroupHead.List -> h.name
@@ -574,10 +587,25 @@ private fun GroupHeading(g: RoutineGroup, c: EnsydoColors, categories: CategoryM
                     Type.listSection,
                 ) { categories.renamed(category.id, it) }
             } else {
-                Txt(name, Type.listSection, c.foreground, Modifier.semantics { heading() })
-                Spacer(Modifier.width(6.dp))
-                Txt(g.routines.size.toString(), Type.xs, c.mutedForeground)
-                Spacer(Modifier.weight(1f))
+                Row(
+                    Modifier
+                        .weight(1f)
+                        .then(if (onTap != null) Modifier.tap(onClick = onTap) else Modifier)
+                        .testTag("routine-group-head")
+                        .semantics(mergeDescendants = true) {
+                            heading()
+                            if (onTap != null) if (folded) expand { onTap(); true } else collapse { onTap(); true }
+                        },
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Txt(name, Type.listSection, c.foreground, Modifier.weight(1f, fill = false))
+                    Spacer(Modifier.width(6.dp))
+                    Txt(g.routines.size.toString(), Type.xs, c.mutedForeground)
+                    if (folded) {
+                        Spacer(Modifier.width(6.dp))
+                        Ico(LucidePaths.ChevronRight, c.subtleForeground, 14.dp)
+                    }
+                }
             }
             if (category != null && categories != null) {
                 CategoryMenuButton(

@@ -3,7 +3,7 @@ package com.ensydo.nativeapp.screens.list
 import kotlinx.coroutines.flow.MutableSharedFlow
 
 /** A device's list settings in memory, for the folds' tests: only the folded keys are kept. */
-internal class MemFolds(var keys: Set<String> = emptySet()) : ListStore {
+internal class MemFolds(var keys: Set<String> = emptySet(), override val foldTaps: MutableSharedFlow<FoldTap>? = null) : ListStore {
     override fun look(listId: String) = ListLook()
     override fun saveLook(listId: String, look: ListLook) = Unit
     override fun defaultView(): ViewConfig? = null

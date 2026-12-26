@@ -11,6 +11,7 @@ import com.ensydo.nativeapp.screens.list.ListFilters
 import com.ensydo.nativeapp.screens.list.ListModel
 import com.ensydo.nativeapp.screens.list.ListOptions
 import com.ensydo.nativeapp.screens.list.PartHead
+import com.ensydo.nativeapp.screens.list.groupFoldKey
 import com.ensydo.nativeapp.screens.view.groupKeyOf
 import com.ensydo.nativeapp.screens.routines.ListRoutine
 import com.ensydo.nativeapp.screens.titleLinks
@@ -20,6 +21,9 @@ import com.ensydo.nativeapp.ui.PlusGroup
 import com.ensydo.nativeapp.ui.plusGroupOf
 import org.json.JSONArray
 import org.json.JSONObject
+
+/** Today's name in the folds' keys, as the web's. */
+private const val VIEW = "today"
 
 /**
  * An external calendar's event as Today shows it (crates/ensydo-core/src/screens/calendars.rs
@@ -102,7 +106,14 @@ data class TodayGroup(
     val at: Int = -1,
     /** A [TodaySection.Group]'s heading, as a view's group's; null: none (grouping none). */
     val head: PartHead? = null,
+    /** Folded away on this device: how many [rows] it has, which are left out ([TodayModel.folded]); null: it isn't. */
+    val hidden: Int? = null,
 ) {
+    val folded: Boolean get() = hidden != null
+
+    /** How many rows it has, folded away or not. */
+    val size: Int get() = hidden ?: rows.size
+
     /** It has a heading (all but a group of grouping none). */
     val headed: Boolean get() = section != TodaySection.Group || head != null
 
@@ -183,6 +194,21 @@ data class TodayModel(
     val filters: ListFilters = ListFilters(),
 ) {
     val windowed: Boolean get() = count >= 0
+
+    /** The key [group] is folded by on this device (the web's); null: it doesn't fold (Completed, no heading). */
+    // @feature:views.sort-group
+    fun foldKey(group: TodayGroup): String? = when (group.section) {
+        TodaySection.Pinned -> groupFoldKey(VIEW, options.group, PartHead.Pinned)
+        TodaySection.Overdue -> "$VIEW:${options.group}:overdue"
+        TodaySection.Evening -> "$VIEW:${options.group}:evening"
+        TodaySection.List -> "$VIEW:${options.group}:${group.key.removePrefix("list:")}"
+        TodaySection.Group -> groupFoldKey(VIEW, options.group, group.head)
+        TodaySection.Done -> null
+    }
+
+    /** With the rows of the groups folded away ([folds]: their [foldKey]s) left out. */
+    fun folded(folds: Set<String>): TodayModel =
+        if (folds.isEmpty()) this else copy(groups = groups.map { g -> if (foldKey(g)?.let { it in folds } == true) g.copy(rows = emptyList(), hidden = g.rows.size) else g })
 
     /** What a drag shows: [groups] with the [slots] put in where the core says. */
     fun dragging(): TodayModel {

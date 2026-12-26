@@ -80,10 +80,11 @@ internal fun List<PartRow>.indexOfTask(id: String): Int =
  * A run of rows under one heading, in the order the core gave. [head] null: no heading (the tasks
  * without a section, or grouping none). [open] is how many of its tasks are open. [at]: a long
  * list's, where its first row is among the core's items (`screens/window.rs`); -1 when the whole
- * model was read.
+ * model was read. [folded]: its rows are left out, folded away on this device (a view's groups:
+ * [com.ensydo.nativeapp.screens.list.folded]; a list's page keeps the rows and leaves them out itself).
  */
 @Immutable
-data class ListPart(val key: String, val head: PartHead?, val rows: List<PartRow>, val open: Int, val at: Int = -1)
+data class ListPart(val key: String, val head: PartHead?, val rows: List<PartRow>, val open: Int, val at: Int = -1, val folded: Boolean = false)
 
 /**
  * View options as they apply (the core's `ListOptions`). [lines]: a title's lines, 0 for all;

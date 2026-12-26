@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.ScreenViewModel
+import com.ensydo.nativeapp.screens.list.KeptFolds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -134,6 +135,10 @@ class RoutinesViewModel(
     }
 
     private fun Set<String>.toggled(key: String) = if (key in this) this - key else this + key
+
+    /** The page's own groups folded away (the web's `ensydo:habit-categories-folded`), on this device. */
+    // @feature:habits.categories
+    val groupFolds = KeptFolds(looks::groupsFolded, looks::foldGroup, viewModelScope, Dispatchers.IO)
 
     /** The Layers sheet's model: the page's, with the rows its last taps set. */
     val layers: StateFlow<RoutineLayersModel?> = combine(_state, sets) { st, set -> (st as? ScreenState.Ready)?.model?.layers?.with(set.mapValues { it.value.set }) }
@@ -355,6 +360,11 @@ interface RoutinesViewStore {
 
     fun saveFolded(folded: Set<String>) = Unit
 
+    /** The page's groups folded away, by their key (the web's `ensydo:habit-categories-folded`, not synced). */
+    fun groupsFolded(): Set<String> = emptySet()
+
+    fun foldGroup(key: String, folded: Boolean) = Unit
+
     /** Keeps nothing: the defaults (a test, a preview). */
     object None : RoutinesViewStore {
         override fun load() = PageLook()
@@ -396,6 +406,13 @@ interface RoutinesViewStore {
 
             override fun saveFolded(folded: Set<String>) {
                 prefs.edit().putString("folded", folded.joinToString(",")).apply()
+            }
+
+            override fun groupsFolded() = list("groups-folded").toSet()
+
+            override fun foldGroup(key: String, folded: Boolean) {
+                val now = groupsFolded()
+                prefs.edit().putString("groups-folded", (if (folded) now + key else now - key).joinToString(",")).apply()
             }
         }
     }

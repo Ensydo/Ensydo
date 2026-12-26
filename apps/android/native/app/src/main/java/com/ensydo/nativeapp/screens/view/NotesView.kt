@@ -51,6 +51,8 @@ fun NotesViewScreen(vm: ViewPageViewModel, screens: ScreenSource, tag: String, u
             onView = { ui.headerMenu = HeaderMenu.View },
             chips = chips,
             pageFilter = pageFilter,
+            folded = vm.folds.folded.collectAsState().value,
+            onToggleFold = vm.folds::toggle,
         )
         // @feature:views.options
         SmartViewCard(ui, (state as? ScreenState.Ready)?.model?.options, vm::setView)

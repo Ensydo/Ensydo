@@ -93,6 +93,7 @@ import com.ensydo.nativeapp.ui.listHead
 import com.ensydo.nativeapp.ui.pageLine
 import com.ensydo.nativeapp.ui.pageTone
 import com.ensydo.nativeapp.ui.rememberPageGroups
+import com.ensydo.nativeapp.ui.rememberUnfolded
 import com.ensydo.nativeapp.ui.rowArrives
 import com.ensydo.nativeapp.ui.rowGlides
 import com.ensydo.nativeapp.ui.rowLeaves
@@ -213,6 +214,8 @@ fun ViewPageScreen(
             chips = if (smart) chips else null,
             pageFilter = pageFilter,
             onDoneOff = if (smart) ({ vm.setDoneMode(DoneMode.Off) }) else null,
+            folded = vm.folds.folded.collectAsState().value,
+            onToggleFold = vm.folds::toggle,
         )
         // @feature:views.options
         if (smart) {
@@ -258,8 +261,16 @@ fun ViewPageContent(
     pageFilter: PageFilter? = null,
     /** The Completed heading's tap: the section goes, the chip off (a list's, DoneSection.svelte); null: none. */
     onDoneOff: (() -> Unit)? = null,
+    /** The groups folded away, by their key ([ViewPageModel.foldKey]). */
+    folded: Set<String> = emptySet(),
+    /** A group's heading tapped: folds or unfolds it; null: none folds. */
+    onToggleFold: ((key: String) -> Unit)? = null,
 ) {
-    val model = (state as? ScreenState.Ready)?.model
+    val whole = (state as? ScreenState.Ready)?.model
+    // The groups folded away without their rows: everything below lays out what's left.
+    // @feature:views.sort-group
+    val model = remember(whole, folded) { whole?.folded(folded) }
+    val unfolded = rememberUnfolded(folded)
     val chip = chips != null && model?.chips?.any == true
     val density = LocalDensity.current
     val line = pageLine()
@@ -289,13 +300,17 @@ fun ViewPageContent(
 
     // The title of the section you're in, under a header that stays (6aetNYqr).
     val doneOff by rememberUpdatedState(onDoneOff)
+    val fold by rememberUpdatedState(onToggleFold)
+    // What tapping a group's heading does: folds it, or for Completed turns its chip off.
+    val headTap = remember { { m: ViewPageModel, p: ListPart -> if (p.head == PartHead.Completed) doneOff else fold?.let { f -> m.foldKey(p)?.let { k -> { f(k) } } } } }
     val sections = remember(starts, model, groups) {
         model?.let { m ->
             SectionHeads(
                 sectionOf = { index, _ -> starts.lastOrNull { it.first <= index }?.second },
                 indexOf = { k -> starts.firstOrNull { it.second == k }?.first },
+                folded = { k -> m.parts.any { it.key == k && it.folded } },
                 cap = { groups?.cap(it) },
-            ) { k, places -> m.parts.firstOrNull { it.key == k }?.let { part -> part.head?.let { ViewHead(part, it, groups, doneOff, STUCK, places) } } }
+            ) { k, places -> m.parts.firstOrNull { it.key == k }?.let { part -> part.head?.let { ViewHead(part, it, groups, headTap(m, part), STUCK, places) } } }
         }
     }
     val stuck = rememberStuckHead(ui, listState, sections)
@@ -331,7 +346,7 @@ fun ViewPageContent(
                     ListNotes(model.id.orEmpty(), model.description, ui.describe, onDescribe, notesCore, model.linked, onOpenTask)
                 }
             }
-            view(model, empty, ui, onOpenTask, onCheck, groups, onDoneOff)
+            view(model, empty, ui, onOpenTask, onCheck, groups, headTap, unfolded)
         } else if (state is ScreenState.Loading) {
             // No frame from the core yet: a spinner, as a list's (SGDiVQ6Z).
             // @feature:lists.loading
@@ -347,7 +362,10 @@ private fun LazyListScope.view(
     onOpenTask: (TaskRow) -> Unit,
     onCheck: (TaskRow, Boolean) -> Unit,
     groups: PageGroups?,
-    onDoneOff: (() -> Unit)?,
+    /** What tapping a part's heading does; null: nothing. */
+    headTap: (ViewPageModel, ListPart) -> (() -> Unit)?,
+    /** The groups just unfolded ([rememberUnfolded]). */
+    unfolded: Set<String>,
 ) {
     if (model.empty) item(key = "empty") { EmptyState(empty) }
     val headed = groups?.look?.headed == true
@@ -356,9 +374,10 @@ private fun LazyListScope.view(
         if (h != null) {
             item(key = "gap:" + part.key, contentType = "gap") { Spacer(groupGlide().height(groups?.look?.between ?: SECTION_GAP)) }
             item(key = "head:" + part.key, contentType = "head") {
-                Box(groupGlide().sticks(part.key)) { ViewHead(part, h, groups, onDoneOff) }
+                Box(groupGlide().sticks(part.key)) { ViewHead(part, h, groups, headTap(model, part)) }
             }
         }
+        val opened = model.foldKey(part) in unfolded
         itemsIndexed(part.rows, key = { _, it -> part.key + "/" + it.task.id }, contentType = { _, it -> if (it.placeholder) "placeholder" else "task" }) { i, row ->
             val place = groupPlace(i, part.rows.size, headed && h != null)
             if (row.placeholder) {
@@ -369,7 +388,7 @@ private fun LazyListScope.view(
                 task = row.task,
                 ui = ui,
                 onCheck = onCheck,
-                modifier = Modifier.animateItem(fadeInSpec = rowArrives(ui, row.task.id), placementSpec = rowGlides(), fadeOutSpec = rowLeaves(groups)),
+                modifier = Modifier.animateItem(fadeInSpec = rowArrives(ui, row.task.id, opened), placementSpec = rowGlides(), fadeOutSpec = rowLeaves(groups)),
             ) {
                 TaskRowView(
                     task = row.task,
@@ -391,11 +410,11 @@ private fun LazyListScope.view(
     }
 }
 
-/** The heading of [part]; [key], [places]: as [GroupHead]'s. */
+/** The heading of [part]; [onTap] folds it (Completed's: its chip off); [key], [places]: as [GroupHead]'s. */
 @Composable
-private fun ViewHead(part: ListPart, head: PartHead, groups: PageGroups?, onDoneOff: (() -> Unit)?, key: Any = part.key, places: State<Map<Any, GroupPlace>> = noPlaces) =
+private fun ViewHead(part: ListPart, head: PartHead, groups: PageGroups?, onTap: (() -> Unit)?, key: Any = part.key, places: State<Map<Any, GroupPlace>> = noPlaces) =
     GroupHead(groups, part.key, alone = part.rows.isEmpty(), key = key, moved = places) {
-        PartHeadingRow(head, folded = false, onTap = onDoneOff?.takeIf { head == PartHead.Completed }, modifier = Modifier.testTag("section-" + part.key))
+        PartHeadingRow(head, folded = part.folded, onTap = onTap, modifier = Modifier.testTag("section-" + part.key))
     }
 
 /** A note's preview lines at most (TaskRow.svelte's `line-clamp-3` in the Notes view). */

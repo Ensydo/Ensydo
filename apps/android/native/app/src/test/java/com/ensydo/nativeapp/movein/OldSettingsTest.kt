@@ -98,7 +98,7 @@ class OldSettingsTest {
         "list-defaults" to """{"view":$view,"width":"wide"}""",
         "board-column-w" to "900",
         "done-section" to "true",
-        "collapsed-sections" to """["s1","habits:l1","l1:s1:pinned","l1:s2:pinned","schedule:today","l1:tag:home"]""",
+        "collapsed-sections" to """["s1","habits:l1","l1:s1:pinned","l1:s2:pinned","schedule:today","l1:tag:#home","today:list:pinned","today:due:overdue","completed:2026-12-01"]""",
         "view-config" to """{"upcoming":$view}""",
         "view-done" to """{"someday":{"showDone":true,"doneSection":false},"tag:home":{"showDone":true,"doneSection":true},"filter:f1":{"showDone":false,"doneSection":false}}""",
         "show-done" to "true",
@@ -133,6 +133,7 @@ class OldSettingsTest {
         "habits-today-only" to "true",
         "routines-group-by" to quoted("list"),
         "routines-descriptions" to "true",
+        "habit-categories-folded" to """["health","list:l1"]""",
         "sidebar-folded" to """["a1","filters"]""",
         "emoji-skin" to "3",
         "recent-emojis" to """{"x":{"uses":1,"lastUsage":5},"y":{"uses":3,"lastUsage":9}}""",
@@ -228,7 +229,7 @@ class OldSettingsTest {
         assertFalse(prefs("list-looks").contains("look:view:today"))
         assertEquals(ViewConfig("due", "priority", "desc"), lists.defaultView())
         assertEquals(640, lists.defaultColumnWidth())
-        assertEquals(setOf("s1", "habits:l1", "l1:pinned", "schedule:today"), lists.folded())
+        assertEquals(setOf("s1", "habits:l1", "l1:pinned", "schedule:today", "l1:tag:#home", "today:list:pinned", "today:due:overdue"), lists.folded())
 
         val smart = PrefsSmartLookStore(app)
         assertEquals("board", smart.look(SmartView.Today).layout)
@@ -277,6 +278,7 @@ class OldSettingsTest {
         assertEquals("list", routines.load().by.core)
         assertTrue(routines.load().descriptions)
         assertEquals(setOf("area:a1"), routines.folded())
+        assertEquals(setOf("health", "list:l1"), routines.groupsFolded())
         runBlocking { Icons.load(app) }
         assertEquals(3, Icons.skin.value)
         assertEquals(listOf("y", "x"), Icons.recentEmoji.picked.value)
