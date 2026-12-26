@@ -143,6 +143,7 @@ import com.ensydo.nativeapp.ui.account.PasskeyFlows
 import com.ensydo.nativeapp.ui.account.NewRecoveryKeyState
 import com.ensydo.nativeapp.ui.account.RecoveryKeyActionsVm
 import com.ensydo.nativeapp.backup.BackupFolder
+import com.ensydo.nativeapp.backup.BackupHold
 import com.ensydo.nativeapp.backup.BackupUi
 import com.ensydo.nativeapp.backup.BackupWork
 import com.ensydo.nativeapp.backup.BackupZip
@@ -2293,7 +2294,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         data object BackupState : Flow
 
         /** A backup's entries written into [manifest] and [records] (`writeBackup`), then zipped into [uri], or a new file in the backup folder (null). */
-        data class WriteBackup(val uri: String?, val manifest: String, val records: String, val files: Boolean) : Flow
+        data class WriteBackup(val uri: String?, val manifest: String, val records: String, val files: Boolean, val hold: BackupHold.Run) : Flow
 
         /** The start screen's restore: a new local profile [session] with the backup's keys (`openBackup`). */
         data class OpenBackup(val session: Session) : Flow
@@ -3474,17 +3475,32 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     /** A backup made (`writeBackup`) and zipped into [uri], or into the backup folder (null). */
     private fun writeBackup(uri: String?) {
         val session = state.session ?: return
-        if (state.backup.running || state.phase != Phase.Ready || driver == null) return
+        // (During a log-out the core would never hear of it, and it would never end.)
+        if (state.backup.running || state.phase != Phase.Ready || state.loggingOut || driver == null) return
         // Not into the folder while a profile leaves its store ([LocalMove.Host.moving]): an empty
         // backup of the store just cleared would take the place of a full one.
         if (uri == null && state.localMoveBusy) return
         val id = java.util.UUID.randomUUID().toString()
-        val f = Flow.WriteBackup(uri, "backup-$id.json", "backup-$id.msgpack", files = prefs.getBoolean(BACKUP_FILES, true))
-        state = state.copy(backup = state.backup.copy(running = true, failed = false, done = null, missing = 0, skipped = 0))
+        val f = Flow.WriteBackup(uri, "backup-$id.json", "backup-$id.msgpack", files = prefs.getBoolean(BACKUP_FILES, true), hold = BackupHold.start(notify = uri == null))
+        state = state.copy(backup = state.backup.copy(running = true, progress = null, failed = false, done = null, missing = 0, skipped = 0))
+        viewModelScope.launch(Dispatchers.IO) { BackupHold.hold(getApplication(), f.hold) }
+        backing = f.hold
+        // Its job ends with it, also when a log-out or this model's end cuts it short; a file being
+        // written is written to its end, and the job with it.
+        viewModelScope.launch {
+            try {
+                states.first { !it.backup.running }
+            } finally {
+                if (!f.hold.writing) BackupHold.end(f.hold)
+            }
+        }
         accountFlow(f, { it }) { at ->
             event("account", "writeBackup").put("now", at).put("local", session.local).put("manifest", f.manifest).put("records", f.records)
         }
     }
+
+    /** The backup last begun: an earlier one, cut off by a log-out, changes nothing of it. */
+    private var backing: BackupHold.Run? = null
 
     private fun backupWritten(f: Flow.WriteBackup, note: AccountNote) {
         val app = getApplication<Application>()
@@ -3494,6 +3510,11 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         val local = state.session?.local == true
         // The folder's backups are the account's that asked for this one.
         val owner = state.session?.userId.orEmpty()
+        val ended = backupEnded
+        fun mine() = state.backup.running && backing === f.hold
+        val shown = viewModelScope.launch {
+            f.hold.progress.collect { if (it != null && mine()) state = state.copy(backup = state.backup.copy(progress = it)) }
+        }
         viewModelScope.launch {
             // @feature:backup.include-attachments
             val attached = if (note is AccountNote.BackupWritten && f.files) {
@@ -3504,33 +3525,50 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             } else {
                 null
             }
-            val written = if (note !is AccountNote.BackupWritten) {
-                Log.w(TAG, "backup: ${failure(note)}")
-                null
-            } else if (f.files && attached == null) {
-                null
-            } else {
-                val entries = attached?.backupFiles.orEmpty().map { it to Transfers.copyOf(app, it.file) }
-                val zip = { out: java.io.OutputStream -> BackupZip.write(out, manifest, records, System.currentTimeMillis(), entries) }
-                withContext(Dispatchers.IO) {
-                    // @feature:backup.auto-folder
-                    if (f.uri == null) return@withContext BackupFolder.write(app, owner, backupName(), note.skipped, zip)
-                    // Zipped and checked here first: the picked file is written only with a complete backup.
-                    PickedFile.write(app, android.net.Uri.parse(f.uri), File(dir, "backup-${f.manifest}.zip"), zip)
+            f.hold.writing = true
+            // To its end also when the app's screens close meanwhile, and in one piece: a cancelled
+            // scope takes no step after it.
+            val written = withContext(Dispatchers.IO + NonCancellable) {
+                val made = if (note !is AccountNote.BackupWritten) {
+                    Log.w(TAG, "backup: ${failure(note)}")
+                    null
+                } else if (f.files && attached == null) {
+                    null
+                } else {
+                    val entries = attached?.backupFiles.orEmpty().map { it to Transfers.copyOf(app, it.file) }
+                    val zip = { out: java.io.OutputStream ->
+                        val total = manifest.length() + records.length() + entries.sumOf { it.second.length() }
+                        BackupZip.write(out, manifest, records, System.currentTimeMillis(), entries) {
+                            // A download is zipped here first, then copied to the picked file: half of it each.
+                            f.hold.at(if (f.uri == null) it else it / 2, total)
+                        }
+                    }
+                    if (f.uri == null) {
+                        // @feature:backup.auto-folder
+                        BackupFolder.write(app, owner, backupName(), note.skipped, zip)
+                    } else {
+                        // Zipped and checked here first: the picked file is written only with a complete backup.
+                        val temp = File(dir, "backup-${f.manifest}.zip")
+                        var size = 0L
+                        PickedFile.write(app, android.net.Uri.parse(f.uri), temp, { f.hold.at((size + it) / 2, size) }) { out -> zip(out).also { size = it.bytes } }
+                    }
                 }
-            }
-            // The picked file, still empty when the backup failed before it: not left where the user looks.
-            if (written == null && f.uri != null) withContext(Dispatchers.IO) { PickedFile.dropIfEmpty(app, android.net.Uri.parse(f.uri)) }
-            withContext(Dispatchers.IO + NonCancellable) {
+                // The picked file, still empty when the backup failed before it: not left where the user looks.
+                if (made == null && f.uri != null) PickedFile.dropIfEmpty(app, android.net.Uri.parse(f.uri))
                 manifest.delete()
                 records.delete()
+                BackupHold.end(f.hold)
+                BackupHold.tell(app, f.hold, owner, made?.bytes)
+                made
             }
             val missing = (attached?.missing ?: 0) + (written?.missing ?: 0)
             // Read before the state is: what changes meanwhile (anything on screen) would be undone.
             val last = if (f.uri == null) withContext(Dispatchers.IO) { BackupFolder.last(app, owner) } else null
-            state = state.copy(
+            shown.cancel()
+            if (mine()) state = state.copy(
                 backup = state.backup.copy(
                     running = false,
+                    progress = null,
                     failed = written == null,
                     done = written?.bytes,
                     missing = missing,
@@ -3538,8 +3576,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                     last = if (f.uri == null) last else state.backup.last,
                 ),
             )
-            backupEnded?.complete(written != null)
-            backupEnded = null
+            ended?.complete(written != null)
+            if (backupEnded === ended) backupEnded = null
         }
     }
 
@@ -3662,7 +3700,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         if (withTimeoutOrNull(STATE_WAIT_MS) { states.first { it.phase == Phase.Ready } } == null) return false
         // Only into the folder this account or profile picked.
         val owner = state.session?.userId ?: return false
-        if (!withContext(Dispatchers.IO) { BackupFolder.due(app, owner) }) return false
+        // (A folder that's gone is told by [BackupRun], once, not as a failure at every start.)
+        if (!withContext(Dispatchers.IO) { BackupFolder.due(app, owner) && BackupFolder.lost(app, owner) == null }) return false
         // A local profile's backups open with its recovery key: none until it's noted.
         if (state.session?.local == true && !localKeyKnown()) return false
         if (state.backup.running) return false

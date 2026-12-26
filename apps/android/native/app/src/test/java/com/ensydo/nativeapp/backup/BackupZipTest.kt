@@ -120,7 +120,7 @@ class BackupZipTest {
         val out = ByteArrayOutputStream()
         // Stopped in the middle of the records: no more is written.
         assertThrows(BackupZip.Stopped::class.java) {
-            BackupZip.write(out, manifest, records, 1_797_332_400_000L, listOf(BackupZip.FileEntry(U1, U2, U3) to fa)) { ++asked > 3 }
+            BackupZip.write(out, manifest, records, 1_797_332_400_000L, listOf(BackupZip.FileEntry(U1, U2, U3) to fa), stopped = { ++asked > 3 })
         }
         assertEquals(4, asked)
         assertTrue("${out.size()}", out.size() < 300_000)

@@ -160,6 +160,13 @@ class BackupComposeTest : NotesComposeTest() {
         backup = backup.copy(running = true)
         rule.onNodeWithTag("backup-now").assertIsNotEnabled()
         rule.onNodeWithTag("backup-stop").assertIsNotEnabled()
+        // How far it is, once that's known.
+        assertEquals(0, count("backup-progress"))
+        backup = backup.copy(progress = BackupProgress(12_000_000, 230_000_000))
+        rule.onNodeWithText("12 MB of 230 MB").assertExists()
+        backup = backup.copy(running = false, progress = null)
+        rule.waitForIdle()
+        assertEquals(0, count("backup-progress"))
     }
 
     // @feature:backup.auto-folder
