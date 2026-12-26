@@ -170,6 +170,8 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import androidx.compose.ui.graphics.isUnspecified
 import androidx.compose.ui.graphics.lerp
@@ -736,14 +738,17 @@ fun TaskCardOverlay(
     LaunchedEffect(facts.unread) { if (facts.unread) hadUnread = true }
     val titles = remember { TitleDraft(task?.title, req.text) }
     if (!isNew) facts.title?.let(titles::take)
+    // Read where it's drawn or used, never in this body: a letter typed would compose the whole card
+    // (CardTypingWorkTest counts it).
     var title by titles::text
+    val titleNow = remember(titles) { { titles.text } }
     // @feature:onboarding.guide
-    if (isNew && !req.note) GuideDrafting(title) { title = it }
+    if (isNew && !req.note) GuideDrafting(titleNow) { title = it }
     // Add and start another (AddAgain.kt).
     val again = remember { AddAgain() }
+    // (Being added, its row keeps the title it was added with.)
+    if (place != null) OnTitle(titleNow) { if (!again.fired) place.title = it }
     SideEffect {
-        // (Being added, its row keeps the title it was added with.)
-        if (!again.fired) place?.title = title
         place?.note = req.note
         req.hand.full = { if (geo.phase == CardPhase.Full) geo.firstH else 0f }
     }
@@ -794,9 +799,12 @@ fun TaskCardOverlay(
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { commitTitle() }
     // And after a pause in typing, as on the web: Android may end the app right after it's left.
     if (!isNew) {
-        LaunchedEffect(title) {
-            delay(TITLE_SAVE_MS)
-            commitTitle()
+        val save by rememberUpdatedState { commitTitle() }
+        LaunchedEffect(titles) {
+            snapshotFlow { titles.text }.collectLatest {
+                delay(TITLE_SAVE_MS)
+                save()
+            }
         }
     }
 
@@ -1173,7 +1181,7 @@ fun TaskCardOverlay(
     CardMoreSheet(
         visible = moreOpen && geo.phase != CardPhase.Closing,
         entries = menu,
-        title = titles.stored ?: title.trim(),
+        title = titles.stored ?: remember(moreOpen) { Snapshot.withoutReadObservation { title.trim() } },
         set = if (order == null) null else MenuSet(
             onWhen = dates?.let { { onWhen(WhenPage.Main) } },
             whenChip = facts.whenChip,
@@ -1310,7 +1318,7 @@ fun TaskCardOverlay(
                     listName = listName,
                     sectionName = sectionName,
                     inInbox = inInbox,
-                    title = title,
+                    title = titleNow,
                     onTitle = { title = it },
                     // A new task's notes start empty, as the web's draft's.
                     body = if (isNew) notes.shown ?: "" else notes.shown,
@@ -1554,7 +1562,8 @@ private fun CardContent(
     listName: String,
     sectionName: String?,
     inInbox: Boolean,
-    title: String,
+    /** Reads the title: only [TitleField] composes on it, at every letter. */
+    title: () -> String,
     onTitle: (String) -> Unit,
     body: String?,
     bodyComing: Boolean,
@@ -1640,6 +1649,7 @@ private fun CardContent(
     // Only the card's own scroller's: what scrolls inside it (a table in the notes) keeps the usual one.
     val usual = LocalBringIntoViewSpec.current
     val full by remember(geo) { derivedStateOf { geo.m > 0f } }
+    val untitled by remember(title) { derivedStateOf { title().isBlank() } }
     Column(
         Modifier
             .fillMaxWidth()
@@ -1740,7 +1750,7 @@ private fun CardContent(
                         // A new task's title, or an existing one's to edit (kept when the card closes), its
                         // links pieces in it (TitleField).
                         TitleField(
-                            title = title,
+                            text = title,
                             onTitle = onTitle,
                             notesCore = notesCore,
                             links = links,
@@ -1923,8 +1933,8 @@ private fun CardContent(
             }
             // The buttons side by side, ✓ a little apart from them (the web's `data-quick-actions`).
             Spacer(Modifier.width(8.dp))
-            if (chains) AgainButton(enabled = title.isNotBlank(), onSaveAgain)
-            if (voice != null && isNew && (voice.listening || title.isBlank())) {
+            if (chains) AgainButton(enabled = !untitled, onSaveAgain)
+            if (voice != null && isNew && (voice.listening || untitled)) {
                 VoiceButton(voice, title, onTitle)
             } else PressBox(
                 onClick = onSave,
@@ -1940,6 +1950,13 @@ private fun CardContent(
             }
         }
     }
+}
+
+/** Hands on each new title as it's typed, in a composition of its own. */
+@Composable
+private fun OnTitle(title: () -> String, then: (String) -> Unit) {
+    val now = title()
+    SideEffect { then(now) }
 }
 
 /** Add and start another, left of ✓ (or the mic): what Shift+Enter does, by touch ([AddAgain]); nothing to add yet: faint. */
@@ -2024,7 +2041,7 @@ private fun Modifier.growBottom(extra: androidx.compose.ui.unit.Density.() -> Fl
 // @feature:tasks.title
 @Composable
 private fun TitleField(
-    title: String,
+    text: () -> String,
     onTitle: (String) -> Unit,
     notesCore: NotesCore,
     links: NoteLinkContext,
@@ -2048,6 +2065,7 @@ private fun TitleField(
 ) {
     val c = LocalColors.current
     val scope = rememberCoroutineScope()
+    val title = text()
     // @feature:tasks.quick-add-parsing
     // Quick add's marks, read off the main thread as the title changes; shown only while they're of the text on screen.
     var read by remember { mutableStateOf(QuickRead("", emptyList(), emptyList())) }
@@ -2058,7 +2076,10 @@ private fun TitleField(
         }
     }
     // Only the reading of the text and the kept words on screen: a mark just tapped goes at once.
-    val marks = if (read.text == title && read.kept == kept) read.marks else emptyList()
+    // (Derived: a reading that finds nothing, as most do, composes nothing.)
+    val marks by remember(text, keep) {
+        derivedStateOf { read.marks.takeIf { it.isNotEmpty() && read.text == text() && read.kept == keep?.kept?.toList().orEmpty() } ?: emptyList() }
+    }
     val marked = remember(marks, c) { MarkTransformation(marks, c.primary, c.destructive) }
     var pieces by remember { mutableStateOf(emptyList<NoteLink>()) }
     LaunchedEffect(title, notesCore) {

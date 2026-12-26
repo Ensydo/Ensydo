@@ -394,11 +394,11 @@ fun rememberVoiceInput(): VoiceInput? {
 
 /**
  * The mic in place of ✓ on a new task's card with nothing written (listening: its stop), and
- * the explanation before its first use. [title]: the title now; [onTitle] sets it.
+ * the explanation before its first use. [title] reads the title now; [onTitle] sets it.
  */
 // @feature:tasks.voice-add
 @Composable
-fun VoiceButton(voice: VoiceInput, title: String, onTitle: (String) -> Unit) {
+fun VoiceButton(voice: VoiceInput, title: () -> String, onTitle: (String) -> Unit) {
     val c = LocalColors.current
     val density = LocalDensity.current
     val current by rememberUpdatedState(title)
@@ -410,7 +410,7 @@ fun VoiceButton(voice: VoiceInput, title: String, onTitle: (String) -> Unit) {
     lateinit var tap: (again: Boolean) -> Unit
     // Listens; the on-device one gone since it was looked: looked again (once), explained if need be.
     fun listen(again: Boolean) {
-        if (!voice.start(current, set) && again) tap(false)
+        if (!voice.start(current(), set) && again) tap(false)
     }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) listen(true) else voice.note = R.string.voice_denied

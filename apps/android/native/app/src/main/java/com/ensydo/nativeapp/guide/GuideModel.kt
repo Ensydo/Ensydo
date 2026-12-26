@@ -53,9 +53,9 @@ data class GuideScreen(val begin: Boolean, val next: JSONObject?, val over: Bool
     }
 }
 
-/** The new task's card, as the guide sees it: what's [text]'s date, and whether typing has [paused]. */
+/** The new task's card, as the guide sees it: nothing written yet ([blank]), what the text's date is, and whether typing has [paused]. The text itself ([Guide.draft]) changes at every key, this doesn't. */
 @Immutable
-data class GuideDraft(val text: String, val kind: Typed, val paused: Boolean) {
+data class GuideDraft(val blank: Boolean, val kind: Typed, val paused: Boolean) {
     enum class Typed {
         Undated, Dated, Repeats;
 
