@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- account.app-handoff: an invitation opened over a local profile (ZOF216ix). The web's messages of the same name (apps/web/messages/de.json). -->
+<resources>
+    <string name="join_ask_local_desc">Sie würde ein Konto auf %1$s anlegen und die Aufgaben auf diesem Gerät dorthin verschieben. Mach nur weiter, wenn du eine Einladung erwartet hast.</string>
+    <string name="move_back">Nur auf diesem Gerät weitermachen</string>
+</resources>

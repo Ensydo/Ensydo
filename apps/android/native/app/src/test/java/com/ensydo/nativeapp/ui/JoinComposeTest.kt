@@ -115,4 +115,41 @@ class JoinComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("link-ask-cancel").performClick()
         assertEquals(listOf("false"), taps)
     }
+
+    // @feature:account.app-handoff
+    @Test
+    fun anInvitationOverALocalProfileSaysItsTasksMoveIn() {
+        rule.setContent { EnsydoTheme { LinkAskDialog(LinkAsk("https://app.ensydo.com", local = true), onAnswer = { taps += "$it" }) } }
+        rule.onNodeWithText("Join on app.ensydo.com?").assertIsDisplayed()
+        // Its own server: nothing about another one.
+        rule.onNodeWithText(
+            "It would make an account on app.ensydo.com and move the tasks on this device into it. Continue only if you expected an invitation.",
+        ).assertIsDisplayed()
+        rule.onNodeWithTag("link-ask-ok").performClick()
+        assertEquals(listOf("true"), taps)
+    }
+
+    // @feature:account.app-handoff
+    @Test
+    fun anInvitationOverALocalProfileOnAnotherServerSaysBoth() {
+        rule.setContent { EnsydoTheme { LinkAskDialog(LinkAsk("https://tasks.example", local = true), onAnswer = {}) } }
+        rule.onNodeWithText("This invitation is for another server than app.ensydo.com.", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("It would make an account on tasks.example and move", substring = true).assertIsDisplayed()
+    }
+
+    // @feature:account.app-handoff
+    @Test
+    fun theInvitationOverALocalProfileOffersKeepingThisDevice() {
+        val waiting = joining.copy(localMoving = true)
+        rule.setContent { EnsydoTheme { Column { SignInBody(waiting, onKeepThisDevice = { taps += "keep" }) { _, _, _ -> } } } }
+        rule.onNodeWithTag("move-cancel").assertTextContains("Keep using this device only").performClick()
+        assertEquals(listOf("keep"), taps)
+    }
+
+    // @feature:account.sign-up-invite-only
+    @Test
+    fun anInvitationWithNoTasksWaitingHasNoWayBack() {
+        rule.setContent { EnsydoTheme { Column { SignInBody(joining) { _, _, _ -> } } } }
+        assertFalse(rule.onAllNodes(androidx.compose.ui.test.hasTestTag("move-cancel")).fetchSemanticsNodes().isNotEmpty())
+    }
 }
