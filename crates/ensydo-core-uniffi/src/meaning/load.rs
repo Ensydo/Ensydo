@@ -1,0 +1,226 @@
+//! The model's files: the one place they are read, checked, kept and opened (rOhEQvBu). Every
+//! byte the runtime gets comes through [`read_checked`]: the file's size is checked first, then
+//! the whole file is read into memory (never more than its size) and its SHA-256 compared with
+//! the constants built into the core (`ensydo_core::meaning::model::MODEL`, the one place they're
+//! written), and only those bytes are handed on. That happens at every load, so a file changed on
+//! the disk after it was kept is refused, not run. A download is written to a temporary file by
+//! the app, checked the same way by [`keep_download`], and only then renamed into place.
+//!
+//! The runtime ([`open_runtime`], with the `meaning` feature): ONNX Runtime linked into this
+//! library, whichever build it is (the code asks nothing of it but the C API). The model is opened
+//! from memory, so it can't name external data files; it may be ONNX or ORT format (ONNX Runtime
+//! tells them by their bytes). No custom operators are registered, no execution providers but the
+//! CPU, no profiling; ONNX Runtime's log goes nowhere (a logger that drops every message, the
+//! session at errors only) and its telemetry is off.
+
+use std::io::Read as _;
+use std::path::{Path, PathBuf};
+
+use ensydo_core::meaning::model::{EmbeddingModel, ModelFile};
+use sha2::{Digest as _, Sha256};
+
+use super::MeaningError;
+
+/// Where a model file is kept: `<dir>/<its SHA-256>`.
+#[must_use]
+pub fn path_of(dir: &Path, file: &ModelFile) -> PathBuf {
+    dir.join(file.sha256)
+}
+
+/// Every file of `model` is in `dir` with its size (the hash is checked when it's read).
+#[must_use]
+pub fn present(dir: &Path, model: &EmbeddingModel) -> bool {
+    model.files.iter().all(|f| present_file(dir, f))
+}
+
+/// `file` is in `dir` with its size.
+#[must_use]
+pub fn present_file(dir: &Path, file: &ModelFile) -> bool {
+    std::fs::metadata(path_of(dir, file)).is_ok_and(|m| m.is_file() && m.len() == file.size)
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().fold(String::with_capacity(64), |mut s, b| {
+        use std::fmt::Write as _;
+        let _ = write!(s, "{b:02x}");
+        s
+    })
+}
+
+fn mismatch(what: &str) -> MeaningError {
+    MeaningError::Mismatch {
+        reason: what.to_owned(),
+    }
+}
+
+/// The file at `path`, whole, if it is exactly `file`: its size, then its SHA-256 over every byte
+/// read. Never reads more than `file.size` (plus one byte, to see a longer file).
+///
+/// # Errors
+/// [`MeaningError::Absent`] when there's no such file, [`MeaningError::Mismatch`] when its size or
+/// hash differ, [`MeaningError::Failed`] when it can't be read.
+#[expect(
+    clippy::disallowed_types,
+    reason = "the model's files are on the disk: read here, in the shell, never in the core"
+)]
+pub fn read_checked(path: &Path, file: &ModelFile) -> Result<Vec<u8>, MeaningError> {
+    let mut f = match std::fs::File::open(path) {
+        Ok(f) => f,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(MeaningError::Absent),
+        Err(e) => return Err(MeaningError::failed(&e)),
+    };
+    let len = f.metadata().map_err(|e| MeaningError::failed(&e))?.len();
+    if len != file.size {
+        return Err(mismatch("its size"));
+    }
+    let cap = usize::try_from(file.size).map_err(|_| mismatch("its size"))?;
+    let mut bytes = Vec::with_capacity(cap);
+    (&mut f)
+        .take(file.size.saturating_add(1))
+        .read_to_end(&mut bytes)
+        .map_err(|e| MeaningError::failed(&e))?;
+    if bytes.len() != cap {
+        return Err(mismatch("its size"));
+    }
+    if hex(&Sha256::digest(&bytes)) != file.sha256 {
+        return Err(mismatch("its SHA-256"));
+    }
+    Ok(bytes)
+}
+
+/// The file of `model` whose SHA-256 is `sha256`.
+///
+/// # Errors
+/// [`MeaningError::Mismatch`] when `model` has no such file.
+pub fn file_of<'m>(model: &'m EmbeddingModel, sha256: &str) -> Result<&'m ModelFile, MeaningError> {
+    model
+        .files
+        .iter()
+        .find(|f| f.sha256 == sha256)
+        .ok_or_else(|| mismatch("no file of the model has this hash"))
+}
+
+/// Keeps a downloaded file: `tmp` (written by the app, size capped) is checked as
+/// [`read_checked`] checks it, then renamed to [`path_of`] in `dir`. A file that doesn't match is
+/// deleted.
+///
+/// # Errors
+/// As [`read_checked`]; or the rename failed.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the model's files are on the disk"
+)]
+pub fn keep_download(dir: &Path, tmp: &Path, file: &ModelFile) -> Result<(), MeaningError> {
+    if let Err(e) = read_checked(tmp, file) {
+        let _ = std::fs::remove_file(tmp);
+        return Err(e);
+    }
+    std::fs::rename(tmp, path_of(dir, file)).map_err(|e| MeaningError::failed(&e))
+}
+
+/// Deletes the model's files from `dir`, and any other file there (an older model's, a download
+/// cut off): the directory holds only the model.
+///
+/// # Errors
+/// The directory can't be read, or a file can't be deleted.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the model's files are on the disk"
+)]
+pub fn remove_all(dir: &Path) -> Result<(), MeaningError> {
+    let entries = match std::fs::read_dir(dir) {
+        Ok(e) => e,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(MeaningError::failed(&e)),
+    };
+    for entry in entries {
+        let path = entry.map_err(|e| MeaningError::failed(&e))?.path();
+        if path.is_file() {
+            std::fs::remove_file(&path).map_err(|e| MeaningError::failed(&e))?;
+        }
+    }
+    Ok(())
+}
+
+/// The model opened in ONNX Runtime, with its tokenizer.
+#[cfg(feature = "meaning")]
+pub struct Runtime {
+    /// The session.
+    pub session: ort::session::Session,
+    /// The tokenizer.
+    pub tokenizer: tokenizers::Tokenizer,
+    /// Tokens per text at most.
+    pub max_tokens: usize,
+    /// The vectors' length.
+    pub dims: usize,
+}
+
+/// ONNX Runtime's environment: one per process (ONNX Runtime allows no second), made at the first
+/// load and kept; a session is what holds the model, and is dropped to free it.
+#[cfg(feature = "meaning")]
+static ENV: std::sync::OnceLock<Result<ort::environment::Environment, String>> =
+    std::sync::OnceLock::new();
+
+#[cfg(feature = "meaning")]
+fn environment() -> Result<ort::environment::Environment, MeaningError> {
+    ENV.get_or_init(|| {
+        let drop_all: ort::logging::LoggerFunction = std::sync::Arc::new(|_, _, _, _, _| {});
+        ort::init()
+            .with_name("ensydo")
+            .with_telemetry(false)
+            .with_logger(drop_all)
+            .build()
+            .map_err(|e| e.to_string())
+    })
+    .clone()
+    .map_err(|reason| MeaningError::Failed { reason })
+}
+
+/// Opens `model` from `dir`: both files read with [`read_checked`], the tokenizer from its JSON,
+/// the session from the model's bytes in memory.
+///
+/// # Errors
+/// A file is absent or doesn't match, or the tokenizer or ONNX Runtime refuse it.
+#[cfg(feature = "meaning")]
+pub fn open_runtime(dir: &Path, model: &EmbeddingModel) -> Result<Runtime, MeaningError> {
+    use ort::session::Session;
+
+    use ensydo_core::meaning::model::Role;
+
+    let file = |role| {
+        model
+            .file(role)
+            .ok_or_else(|| mismatch("a file is missing"))
+    };
+    let tok = file(Role::Tokenizer)?;
+    let tokenizer = {
+        let bytes = read_checked(&path_of(dir, tok), tok)?;
+        tokenizers::Tokenizer::from_bytes(&bytes).map_err(|e| MeaningError::failed(&e))?
+    };
+    // One text at a time on one thread: the tokenizer's own pool would only start threads.
+    tokenizers::utils::parallelism::set_parallelism(false);
+    let m = file(Role::Model)?;
+    let bytes = read_checked(&path_of(dir, m), m)?;
+    let env = environment()?;
+    let fail = |e: &dyn std::fmt::Display| MeaningError::failed(e);
+    let session = Session::builder(&env)
+        .map_err(|e| fail(&e))?
+        .with_log_level(ort::logging::LogLevel::Error)
+        .map_err(|e| fail(&e))?
+        // Two threads: indexing runs in the background on phones with little to spare.
+        .with_intra_threads(2)
+        .map_err(|e| fail(&e))?
+        .with_inter_threads(1)
+        .map_err(|e| fail(&e))?
+        .with_intra_op_spinning(false)
+        .map_err(|e| fail(&e))?
+        .commit_from_memory(&bytes)
+        .map_err(|e| fail(&e))?;
+    drop(bytes);
+    Ok(Runtime {
+        session,
+        tokenizer,
+        max_tokens: model.max_tokens,
+        dims: model.dims,
+    })
+}

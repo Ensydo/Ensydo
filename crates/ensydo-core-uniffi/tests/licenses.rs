@@ -24,6 +24,9 @@ fn the_android_licenses_list_the_crates_built_in() {
                 "ensydo-core-uniffi",
                 "--target",
                 target,
+                // What the app ships: with search by meaning's runtime.
+                "--features",
+                "meaning",
             ])
             .args([
                 "-e",

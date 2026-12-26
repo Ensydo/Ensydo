@@ -62,6 +62,17 @@ skip = [
   { crate = "rand_core@0.9.5", reason = "rand 0.9's, under opentelemetry_sdk" },
   { crate = "getrandom@0.3.4", reason = "rand 0.9's, under opentelemetry_sdk" },
   { crate = "r-efi@5.3.0", reason = "getrandom 0.3's on UEFI only; the server builds for Linux" },
+  # The model's tokenizer (tokenizers, search by meaning: ensydo-core-uniffi's `meaning` feature,
+  # the Android app only). Its SentencePiece normalizer's table (spm_precompiled) is read with
+  # base64 0.13 and nom 7, and it and rayon-cond are on itertools 0.14; the server's mail (lettre)
+  # is on base64 0.23 and nom 8, its telemetry's build-time macro (prost-derive) on itertools 0.15.
+  # Never in one build: the server doesn't link the tokenizer, nor the app the server's crates.
+  { crate = "base64@0.13.1", reason = "the tokenizer's (spm_precompiled), Android app only; the server's lettre is on 0.23" },
+  { crate = "nom@7.1.3", reason = "the tokenizer's (spm_precompiled), Android app only; the server's lettre is on 8" },
+  { crate = "itertools@0.14.0", reason = "the tokenizer's (tokenizers, rayon-cond), Android app only; the server's prost-derive is on 0.15" },
+  # And its regex engine (for the tokenizer's split patterns): tokenizers 0.22 is on fancy-regex
+  # 0.14, the kernel on 0.21. Both are in the Android library, only with the `meaning` feature.
+  { crate = "fancy-regex@0.14.0", reason = "the tokenizer's (tokenizers 0.22), with the `meaning` feature only; the kernel's is 0.21" },
 ]
 # The core is pure: no runtime, network or storage crates, and crypto only from RustCrypto
 # (AGENTS.md). A shell or server crate that needs one lists itself in `wrappers`, with the reason
