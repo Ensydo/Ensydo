@@ -1421,6 +1421,7 @@ private fun CardContent(
     LaunchedEffect(isNew) { if (isNew || selectTitle) focus.requestFocus() }
     // The band's toggle turned the checklist on: its add field takes the focus (the keyboard opens).
     var focusChecklist by remember { mutableStateOf(false) }
+    var writes by remember { mutableStateOf(false) }
     // Tab in the title: the description's end (the web's `focus('end')`).
     var notesEnd by remember { mutableIntStateOf(0) }
     var notesDrawn by remember { mutableStateOf(false) }
@@ -1442,6 +1443,7 @@ private fun CardContent(
     Column(
         Modifier
             .fillMaxWidth()
+            .onFocusChanged { writes = it.hasFocus }
             // @feature:attachments.add
             .cardPaste()
             .pointerInput(geo) {
@@ -1687,7 +1689,9 @@ private fun CardContent(
             }
             val toggleChecklist = { on: Boolean ->
                 // The line being typed is added first (its field's blur), before the mode changes (the web's order).
-                focusManager.clearFocus()
+                // The title has the focus meanwhile, and keeps it once the lines are gone: with nothing
+                // focused, the keyboard would close and open again (9hSUMEKu).
+                if (writes) focus.requestFocus() else focusManager.clearFocus()
                 focusChecklist = on
                 onChecklist(ChecklistTap.Mode(on))
             }
