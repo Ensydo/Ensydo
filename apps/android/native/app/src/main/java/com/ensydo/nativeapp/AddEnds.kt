@@ -19,6 +19,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 class AddEnds {
     private var sent = 0L
     private var ended = 0L
+    private val last = ArrayDeque<Pair<Long, String?>>()
     private val ends = MutableSharedFlow<Pair<Long, String?>>(extraBufferCapacity = 16)
 
     /** The new tasks' ids, as their adds end. */
@@ -27,6 +28,15 @@ class AddEnds {
     /** The newest new task: its row waits for its gap in the list ([com.ensydo.nativeapp.ui.rowArrives]). */
     var newest: String? = null
         private set
+
+    /** The number of the add just sent, for [over] and [idOf]. */
+    val latest: Long get() = sent
+
+    /** Whether the add [n] has ended. */
+    fun over(n: Long): Boolean = ended >= n
+
+    /** The new task's id of the add [n], one of the last few; null: not ended yet, or it failed. */
+    fun idOf(n: Long): String? = last.firstOrNull { it.first == n }?.second
 
     /** An add was sent to the core. */
     fun sent() {
@@ -37,6 +47,8 @@ class AddEnds {
     fun ended(id: String?) {
         ended++
         if (id != null) newest = id
+        last.addLast(ended to id)
+        if (last.size > KEPT) last.removeFirst()
         ends.tryEmit(ended to id)
     }
 
@@ -57,6 +69,10 @@ class AddEnds {
     suspend fun written(id: String): Boolean {
         val mine = sent + 1
         return ends.first { (n, added) -> added == id || n == mine && added == null }.second == id
+    }
+
+    private companion object {
+        const val KEPT = 16
     }
 }
 

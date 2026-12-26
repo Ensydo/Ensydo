@@ -364,7 +364,7 @@ fun Page(
     val list: @Composable () -> Unit = {
         LazyColumn(
             state = listState,
-            modifier = Modifier.fillMaxSize().glassSource(behind).onGloballyPositioned { plusRoom.placed(ui, it.boundsInRoot(), plusInset) }.then(plusRoom.parts(ui, listState)).testTag("tasks"),
+            modifier = Modifier.fillMaxSize().glassSource(behind).onGloballyPositioned { plusRoom.placed(ui, it.boundsInRoot(), plusInset) }.then(plusRoom.taps(ui)).then(plusRoom.parts(ui, listState)).testTag("tasks"),
             contentPadding = PaddingValues(bottom = 180.dp + barGrown() + nav),
         ) {
             // (Over the item after it: the page's round corners end below this one, and a heading there has a ground of its own.)

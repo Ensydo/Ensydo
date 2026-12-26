@@ -114,6 +114,19 @@ class OpenCardTest : NotesComposeTest() {
         assertEquals(CardOrigin.None, ui.card?.origin)
     }
 
+    /** Its place in the list goes with the screen: the card comes back as one from nowhere. */
+    // @feature:tasks.add-drag-plus
+    @Test
+    fun aCardLetGoInTheListComesBackWithoutItsPlace() {
+        show()
+        val spot = Rect(8f, 300f, 404f, 344f)
+        val place = PlusPlace(ui, PlusDrop(PlusSpot.End), spot, spot)
+        open(CardRequest(null, CardOrigin.Spot(place)))
+        turn()
+        assertEquals(CardOrigin.None, ui.card?.origin)
+        assertNull(ui.place)
+    }
+
     @Test
     fun aTitleTypedBackAfterLeavingTheAppIsSavedToo() {
         show()
@@ -130,12 +143,14 @@ class OpenCardTest : NotesComposeTest() {
     @Test
     fun aNewTasksCardStaysAndAClosedOneDoesnt() {
         show()
-        open(CardRequest(null, CardOrigin.None, section = "s1", note = true, listen = true, text = "Call Anna tomorrow"))
+        open(CardRequest(null, CardOrigin.None, section = "s1", note = true, listen = true, text = "Call Anna tomorrow", still = true, full = 300f))
         turn()
         assertEquals("s1" to true, ui.card?.let { it.section to it.note })
         assertEquals(false, ui.card?.listen)
         // The example it began with doesn't come over what was typed since.
         assertEquals("", ui.card?.text)
+        // (Nor does it fill the screen again, as the one before it did: Add and start another.)
+        assertEquals(0f, ui.card?.full)
         open(null)
         turn()
         assertNull(ui.card)

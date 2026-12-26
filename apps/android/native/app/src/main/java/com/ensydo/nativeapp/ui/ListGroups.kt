@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.lerp
 
@@ -267,7 +268,12 @@ fun GroupHead(groups: PageGroups?, group: String, alone: Boolean, key: Any = gro
 /** Every item glides to its new place, so sections move as one when another folds, not their rows alone. [unfolded]: it's in a group just opened ([rememberUnfolded]). */
 @Composable
 fun LazyItemScope.groupGlide(landing: Boolean = false, unfolded: Boolean = false): Modifier =
-    Modifier.animateItem(fadeInSpec = if (unfolded) oncePlaced() else null, placementSpec = if (landing) null else LocalMotion.current.tween(EnsydoTokens.duration.move, easing = Ease.Out), fadeOutSpec = null)
+    Modifier.animateItem(fadeInSpec = if (unfolded) oncePlaced() else null, placementSpec = rowGlides(landing), fadeOutSpec = null)
+
+/** How a row glides to its new place; not where something else moves it: a drop [landing], or a new task's place it comes into ([PlusRoom]). */
+@Composable
+fun rowGlides(landing: Boolean = false): FiniteAnimationSpec<IntOffset>? =
+    if (landing || LocalPlusHost.current?.landing != null) null else LocalMotion.current.tween(EnsydoTokens.duration.move, easing = Ease.Out)
 
 /** A row that leaves its group (ticked off, folded away) fades where it was while the others close up; it just goes in the plain list. */
 @Composable
@@ -277,7 +283,7 @@ fun rowLeaves(groups: PageGroups?, landing: Boolean = false): FiniteAnimationSpe
 /** The row of the task just added, and those of a group just [unfolded], show once what's below has made room, not on top of it; every other row is there at once. */
 @Composable
 fun rowArrives(ui: Chrome, id: String, unfolded: Boolean = false): FiniteAnimationSpec<Float>? =
-    if (unfolded || ui.newestAdded() == id) oncePlaced() else null
+    if (unfolded || (ui.landing == null && ui.adds.newest == id)) oncePlaced() else null
 
 /** Fades in as the items below come to rest. */
 @Composable

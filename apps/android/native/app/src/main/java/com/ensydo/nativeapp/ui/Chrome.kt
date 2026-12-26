@@ -1,5 +1,7 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.runtime.mutableFloatStateOf
+import com.ensydo.nativeapp.AddEnds
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -50,7 +52,7 @@ class Chrome {
     var addSection by mutableStateOf<(() -> Unit)?>(null)
 
     /** + while it's dragged into the list. */
-    val plus = PlusDrag()
+    val plus = PlusDrag().also { it.placed = { place != null || landing != null } }
 
     /** + shows once, by itself, that it can be dragged. */
     val plusDemo = PlusDemo()
@@ -160,11 +162,28 @@ class Chrome {
     /** After how many lines each row cuts its title (0: never), for the card that grows out of it. */
     val rowLines = HashMap<String, Int>()
 
-    /** The newest task added here ([com.ensydo.nativeapp.AddEnds.newest]), read as its row comes into the list. */
-    var newestAdded: () -> String? = { null }
+    /** The ends of the tasks added here, read as their rows come into the list. */
+    var adds = AddEnds()
 
     /** A row to flash (task id, nonce): the card just closed into it. */
     var flash by mutableStateOf<Pair<String, Long>?>(null)
+
+    /** The flash (its nonce) that starts as strong as a new task's place was lit. */
+    var flashLit = 0L
+
+    /** The place in the list the open card's new task goes to, + let go there; and the one whose task was added, until its row is there. */
+    // @feature:tasks.add-drag-plus
+    var place by mutableStateOf<PlusPlace?>(null)
+    var landing by mutableStateOf<PlusPlace?>(null)
+
+    /** How far the list is still drawn higher (px) for a card that went without riding out; it sinks back ([rememberPlusRoom]). */
+    internal var sinking by mutableFloatStateOf(0f)
+
+    /** The page's list, as it makes room for them. */
+    internal var plusRoom by mutableStateOf<PlusRoom?>(null)
+
+    /** The + grows back in its corner: the card that came from it went elsewhere. */
+    var plusGrows by mutableStateOf(false)
 
     /** A task the page on screen scrolls to and flashes (a move's Show), once its row is there. */
     var reveal by mutableStateOf<String?>(null)

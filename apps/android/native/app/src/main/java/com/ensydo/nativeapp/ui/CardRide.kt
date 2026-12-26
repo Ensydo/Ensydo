@@ -9,16 +9,16 @@ internal enum class CardWay(val ms: Int) {
     Fade(EnsydoTokens.duration.cardFade),
 }
 
-/** The open card's moving parts ([CardGeo]) at one moment. */
+/** The open card's moving parts ([CardGeo]) at one moment. [turned]: how far one that came out of its place in the list goes to the + instead, and whether the way home [turns] it there. */
 @Immutable
-internal data class CardPose(val ride: Float, val m: Float, val ty: Float, val body: Float, val veil: Float, val alpha: Float) {
+internal data class CardPose(val ride: Float, val m: Float, val ty: Float, val body: Float, val veil: Float, val alpha: Float, val turned: Float = 0f, val turns: Boolean = false) {
     fun to(o: CardPose, t: Float) =
-        CardPose(lerpF(ride, o.ride, t), lerpF(m, o.m, t), lerpF(ty, o.ty, t), lerpF(body, o.body, t), lerpF(veil, o.veil, t), lerpF(alpha, o.alpha, t))
+        CardPose(lerpF(ride, o.ride, t), lerpF(m, o.m, t), lerpF(ty, o.ty, t), lerpF(body, o.body, t), lerpF(veil, o.veil, t), lerpF(alpha, o.alpha, t), lerpF(turned, o.turned, t), turns)
 
     /** The card taken hold of here once the back gesture, or what follows it, has [moved] it that far (0 to 1) home: all of it on this one timeline. */
     fun ridden(moved: Float): CardPose {
         val left = 1f - moved
-        return CardPose(ride * left, m * left, ty * left, body * (1f - ((moved - 0.3f) / 0.6f).coerceIn(0f, 1f)), veil * left, alpha)
+        return CardPose(ride * left, m * left, ty * left, body * (1f - ((moved - 0.3f) / 0.6f).coerceIn(0f, 1f)), veil * left, alpha, if (turns) lerpF(turned, 1f, moved) else turned, turns)
     }
 
     companion object {

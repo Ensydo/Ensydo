@@ -90,6 +90,7 @@ import com.ensydo.nativeapp.ui.pageLine
 import com.ensydo.nativeapp.ui.pageTone
 import com.ensydo.nativeapp.ui.rememberPageGroups
 import com.ensydo.nativeapp.ui.rowArrives
+import com.ensydo.nativeapp.ui.rowGlides
 import com.ensydo.nativeapp.ui.rowLeaves
 import com.ensydo.nativeapp.ui.LayoutKeys
 
@@ -353,7 +354,7 @@ private fun LazyListScope.view(
                 task = row.task,
                 ui = ui,
                 onCheck = onCheck,
-                modifier = Modifier.animateItem(fadeInSpec = rowArrives(ui, row.task.id), placementSpec = LocalMotion.current.tween(EnsydoTokens.duration.move, easing = Ease.Out), fadeOutSpec = rowLeaves(groups)),
+                modifier = Modifier.animateItem(fadeInSpec = rowArrives(ui, row.task.id), placementSpec = rowGlides(), fadeOutSpec = rowLeaves(groups)),
             ) {
                 TaskRowView(
                     task = row.task,
