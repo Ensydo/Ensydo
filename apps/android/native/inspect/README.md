@@ -89,6 +89,7 @@ together: a target with a space needs them. The list is checked before the emula
 | `outside shortcuts`                                  | the shortcuts as Android has them, into `shortcuts.txt`                       |
 | `outside lock\|unlock`                               | locks the phone with a PIN, its screen on; unlocks it and takes the PIN away  |
 | `outside widgets`                                    | the widgets on the home screen, into `widgets.txt`                            |
+| `outside killed`                                     | ends the app's process as Android does in the background                      |
 | `outside reboot`                                     | restarts the phone, back to its home screen, the app not opened               |
 | `account invited`, `account new`                     | someone shares a list with it; signed out, signs in to an empty account       |
 
