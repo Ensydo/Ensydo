@@ -125,6 +125,8 @@ class QuickAddNoticeTest {
         off { QuickAddNotice.counted(c, TodayCount(2, Long.MAX_VALUE - 1)) }
         val n = nm.activeNotifications.single { it.id == QuickAddNotice.ID }.notification
         assertEquals("2 tasks today", n.extras.getCharSequence(Notification.EXTRA_TEXT))
+        val tap = org.robolectric.Shadows.shadowOf(n.contentIntent).savedIntent
+        assertEquals("https://app.ensydo.com/today", (OldIntents.take(tap) as OldIntents.Link).url)
         // Locked: the title only.
         assertEquals(Notification.VISIBILITY_PRIVATE, n.visibility)
         assertNull(n.publicVersion.extras.getCharSequence(Notification.EXTRA_TEXT))
