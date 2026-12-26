@@ -114,6 +114,7 @@ class Mover(
         one.withLock {
             if (MoveGate.settled(app)) return@withLock Moved.Done(MoveGate.unreadable(app))
             rest = Moved.Rest()
+            OldJobs.stop(app)
             val result = try {
                 _progress.value = 0f
                 if (MoveGate.isBack(app)) {

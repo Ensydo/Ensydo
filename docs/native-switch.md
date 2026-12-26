@@ -30,11 +30,15 @@ What the two share under one ID, and why going back still works:
   when another way is picked (`Wake.kt`). After an undo the Capacitor app registers again by itself if
   the native app had ended it; if it had taken it over, the Capacitor app may hold an address that no
   longer works, until its instant sync is turned off and on again. Its normal sync isn't affected.
-- **Notification channels.** The Capacitor app's `backup` channel is silent and stays so; the native
-  app tells of stopped backups on `backup-stopped`.
+- **Notification channels.** Reminders, activity and quick add go on with the Capacitor app's, so what
+  someone set for them stays. Its `backup` channel is silent and stays so, so the native app tells of
+  stopped backups on `backup-stopped`. The move deletes those the native app doesn't use
+  (`OldJobs.kt`); after an undo the Capacitor app makes them again and Android gives them their
+  settings back.
 - **The system's crash records.** The native app tells only of crashes after it was installed.
-- **WorkManager's database and the WebView's folder.** The work has other names, and the native app
-  never clears the WebView's data: the Capacitor app's is still there when it comes back.
+- **WorkManager's database and the WebView's folder.** The work has other names, and the move cancels
+  the Capacitor app's, which that app sets again when it comes back. The native app never clears the
+  WebView's data: the Capacitor app's is still there when it comes back.
 
 Of the preference files only `backup` had the same name (above).
 
@@ -179,10 +183,11 @@ The Capacitor app then opens on its own data, which the native app never changes
 - **Without an account,** the app is as it was on the day of the switch: tasks added since are only in
   the native app's store. They can take them along with a backup file made before the update back.
 
-The native app's files stay on the phone, unused. A second switch after an undo must not take them for
-the current data: the move has to look at the Capacitor app's data again. Now it doesn't: the mark
-that it's done stays, and what was changed in the Capacitor app after the undo would be missing. That
-has to be solved before switching a second time.
+**An undo release must not be followed by a second switch until moving again is built.** The native
+app's files stay on the phone, unused, and with them the mark that the move is done. A second native
+release would find that mark, open its own old store and never look at the Capacitor app's data again:
+what was changed there after the undo would be missing, and for someone without an account no server
+has it either.
 
 ## What changes for people
 
