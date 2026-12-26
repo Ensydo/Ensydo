@@ -15,6 +15,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.Ico
@@ -26,6 +29,7 @@ import com.ensydo.nativeapp.ui.SheetAction
 import com.ensydo.nativeapp.ui.SheetMenu
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.lucide.List
 import com.ensydo.nativeapp.ui.lucide.Lock
 import com.ensydo.nativeapp.ui.lucide.Users
@@ -50,7 +54,7 @@ fun ColumnScope.RoutineMove(m: RoutineMoveModel, onPick: (MovePick) -> Unit, tit
                 stringResource(R.string.habit_move),
                 Type.sheetTitle,
                 c.foreground,
-                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 8.dp),
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 8.dp).semantics { heading() },
             )
         }
         val look = sheetLook()
@@ -111,9 +115,9 @@ internal fun WhoCounts(mode: String, tag: String, onPick: (String) -> Unit) {
 private fun Place(icon: List<String>, label: String, picked: Boolean, tag: String, onClick: () -> Unit) {
     val c = LocalColors.current
     DropdownMenuItem(
-        text = { Txt(label, Type.row, c.foreground, maxLines = 1) },
+        text = { Txt(label, Type.row, c.foreground, maxLines = atLarge()) },
         onClick = onClick,
-        modifier = Modifier.testTag(tag),
+        modifier = Modifier.testTag(tag).semantics { selected = picked },
         leadingIcon = { Ico(icon, c.foreground, 18.dp) },
         trailingIcon = if (picked) ({ PickedCheck() }) else null,
         contentPadding = MenuDefaults.DropdownMenuItemContentPadding,

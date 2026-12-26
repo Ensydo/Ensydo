@@ -27,6 +27,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -39,6 +40,7 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.lucide.ChevronLeft
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
 import com.ensydo.nativeapp.ui.lucide.SkipForward
@@ -74,7 +76,7 @@ fun RoutineMonth(
         if (m.nav) {
             // The name and the arrows in the routine's colour (the web's history takes its parent's).
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Txt(monthName(m.month, m.thisYear), Type.bodyMedium, ink.ink, Modifier.weight(1f).testTag("routine-month-name"))
+                Txt(monthName(m.month, m.thisYear), Type.bodyMedium, ink.ink, Modifier.weight(1f).announced().testTag("routine-month-name"))
                 val prev = stringResource(R.string.month_previous)
                 val next = stringResource(R.string.month_next)
                 // `icon-sm`, finger-sized.
@@ -126,7 +128,10 @@ private fun MonthDayMark(d: MonthDay, words: String, ink: RoutineInk, c: EnsydoC
     // Read out as the web's `aria-label`, a button when it's one.
     val said = Modifier.clearAndSetSemantics {
         contentDescription = words
-        if (d.tap != null) role = Role.Button
+        d.tap?.let { t ->
+            role = Role.Button
+            onClick { onTap(t); true }
+        }
     }
     BoxWithConstraints(Modifier.fillMaxSize().testTag("routine-month-day").then(said)) {
         val tap = d.tap?.let { t -> Modifier.clip(CircleShape).tap { onTap(t) } } ?: Modifier
@@ -203,22 +208,4 @@ private val HEAVIER = setOf("missed", "open", "none", "skipped", "partial")
 /** The month last shown, kept outside the snapshot. */
 private class Last {
     var model: RoutineMonthModel? = null
-}
-
-/** `habit_day`: "Read, Yesterday: done" (`HabitHistory.svelte` `label`, `routineStateLabel`). */
-@Composable
-private fun dayWords(d: MonthDay, name: String, thisYear: Boolean): String {
-    val state = when (d.state) {
-        "done" -> stringResource(R.string.habit_state_done)
-        "partial" -> stringResource(R.string.habit_state_partial, num(d.amount ?: 0.0), num(d.need ?: 0.0))
-        "skipped" -> stringResource(R.string.habit_state_skipped)
-        "missed" -> stringResource(R.string.habit_state_missed)
-        "open" -> stringResource(R.string.habit_state_open)
-        "kept" -> stringResource(R.string.routine_card_kept)
-        "slip" -> stringResource(R.string.routine_card_slip)
-        "over" -> stringResource(R.string.routine_card_over)
-        "overdue" -> stringResource(R.string.routine_card_overdue_state)
-        else -> stringResource(R.string.habit_state_off)
-    }
-    return stringResource(R.string.habit_day, name, dayLabel(d.date, d.days, thisYear), state)
 }

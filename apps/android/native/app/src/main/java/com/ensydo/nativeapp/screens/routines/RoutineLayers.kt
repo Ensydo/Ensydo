@@ -23,6 +23,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import com.ensydo.nativeapp.ui.FocusRing
 import com.ensydo.nativeapp.ui.lucide.Layers
 import com.ensydo.nativeapp.ui.lucide.Users
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
@@ -188,7 +189,7 @@ private fun LayerRowItem(r: RoutineLayerRow, showAll: LayerAct?, taps: RowTaps, 
                     .heightIn(min = 44.dp)
                     .combinedClickable(
                         interactionSource = null,
-                        indication = null,
+                        indication = FocusRing,
                         role = Role.Switch,
                         onLongClickLabel = stringResource(R.string.show_row_only),
                         onLongClick = { menu = true },
