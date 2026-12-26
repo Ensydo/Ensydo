@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.movein
 
 import android.app.Application
+import android.content.ContextWrapper
 import android.util.Base64
 import androidx.test.core.app.ApplicationProvider
 import com.ensydo.nativeapp.AppViewModel
@@ -282,8 +283,13 @@ class MoverTest {
     /** The test app beside the old one has no old data: its WebView's folder is its own (drawings). */
     @Test
     fun anotherAppIdNeverMoves() {
-        MoveGate.successor = { it.packageName == "com.ensydo.app" }
-        assertTrue(MoveGate.settled(app))
+        MoveGate.successor = MoveGate::takesItsPlace
+        // Whichever of the two this build is.
+        val ids = { id: String -> object : ContextWrapper(app) { override fun getPackageName() = id } }
+        assertTrue(MoveGate.hasOldData(ids("com.ensydo.app")))
+        assertFalse(MoveGate.settled(ids("com.ensydo.app")))
+        assertFalse(MoveGate.hasOldData(ids("com.ensydo.nativeapp")))
+        assertTrue(MoveGate.settled(ids("com.ensydo.nativeapp")))
     }
 
     /** "Can't read" is never "nothing there". */
