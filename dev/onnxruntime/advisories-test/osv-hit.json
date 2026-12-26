@@ -1,1 +1,0 @@
-{ "vulns": [{ "id": "PYSEC-2099-1", "summary": "Out-of-bounds read in the ORT format loader" }] }

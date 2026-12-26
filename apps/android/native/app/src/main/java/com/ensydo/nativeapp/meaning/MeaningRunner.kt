@@ -225,9 +225,12 @@ class MeaningRunner internal constructor(
     /**
      * Settings' Remove: the model goes (the index stays, for when it's back). The cancel only asks:
      * the files go once a download that's writing them stopped ([ModelFetch.removing]), and one
-     * that hasn't started writing writes nothing after.
+     * that hasn't started writing writes nothing after. Only while it's off (Settings offers it
+     * only then, as the web's): on, the model would be downloaded again by itself ([refresh]), so
+     * a Remove then does nothing. A phone low on memory counts as off: nothing downloads there.
      */
     fun removeModel() = later(0) {
+        if (on() && !lowRam()) return@later
         downloads.cancel()
         val m = meaning
         ModelFetch.removing {
