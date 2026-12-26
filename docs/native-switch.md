@@ -164,16 +164,34 @@ Before it lands, all of this is on `main`:
    a real watch (or its emulator) paired: CI can't.
 3. The store texts and pictures for the native app (`apps/android/store/`).
 
-Then: stop the scheduled releases (`RELEASE_SCHEDULE`), or the next one takes the switch along by
-itself; rebase the branch and land it as any change; do a dry run of the release, which builds and
-signs everything and writes nothing; release by hand, and turn the schedule on again. The signing
-job refuses an APK whose certificate isn't the one of every release so far (`sign.sh`): Android
-would refuse it as an update.
+Then:
+
+1. Stop the scheduled releases (`RELEASE_SCHEDULE`), or the next one takes the switch along by itself.
+2. Rebase the branch and land it as any change.
+3. Do a dry run of the release on that commit: it builds and signs everything and writes nothing. The
+   signing job refuses an APK whose certificate isn't the one of every release so far (`sign.sh`):
+   Android would refuse it as an update.
+4. The owner tries that APK over the app on their own phone (below), then says go or no.
+5. Release by hand, the same commit, and turn the schedule on again.
+
+**The try on the owner's phone.** With `keep-signed-apk=true` the dry run keeps the signed APK for one
+day as the artifact `dry-run-signed-apk`. Anyone signed in to GitHub can download it while it's there,
+and it installs over everyone's app, so only with the owner's yes, only for the commit to be released,
+and it's deleted from the run once downloaded. (Or without that input: the owner signs
+`android-unsigned-phone`'s APK with `sign.sh` on their own computer. The key goes nowhere else.)
+
+- First sync, and make a backup file. Never uninstall the app: that deletes its data.
+- `adb install -r <apk>`, or open the APK on the phone. If Android refuses it, the certificates differ:
+  stop, nothing has changed on the phone.
+- Going back on that phone needs a Capacitor build with a higher number, as for everyone ("Undoing
+  it"): the next release after the switch is reverted. Until then the phone keeps the native app. If
+  the native app is fixed instead, the fix gets a higher number too, as every commit does.
 
 Whoever has our own APK is offered the update at once, by every server; there is no staged rollout
-there. To stop it, delete the `-play.apk` from the GitHub release: servers then don't offer that
-release any more. On Google Play it reaches the internal track first; other tracks are promoted by
-hand, best as a staged rollout.
+there. To stop it, delete the `-play.apk` from the GitHub release: servers stop offering it within
+about 5 minutes, one that can't reach GitHub within a day. Phones that have it keep it. On Google
+Play it reaches the internal track first; other tracks are promoted by hand, best as a staged
+rollout.
 
 After the first release with it, a maintainer removes the rolling pre-release `native` on GitHub
 (its last APK would stay there and never be updated).
