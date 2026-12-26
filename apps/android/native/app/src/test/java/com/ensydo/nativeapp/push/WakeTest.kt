@@ -318,6 +318,27 @@ class WakeTest {
         assertEquals("unregister", connector.last())
     }
 
+    /** A run that read the session before the log-out finished: its late sync asks nothing (security review). */
+    @Test
+    fun aLateSyncForALoggedOutSessionAsksNothing() {
+        sync()
+        endpoint("https://push.example/up/1")
+        sync()
+        offMain { Wake.unsubscribe(c, account) }
+        offMain { Wake.loggedOut(c) }
+        Wake.session = { null }
+        server.clear()
+        connector.clear()
+        assertTrue(offMain { Wake.sync(c, account) })
+        assertTrue(server.isEmpty())
+        assertTrue(connector.isEmpty())
+        // Nor once another account is signed in here.
+        Wake.session = { account.copy(userId = "u2", token = "token2") }
+        offMain { Wake.sync(c, account) }
+        assertTrue(server.isEmpty())
+        assertTrue(connector.isEmpty())
+    }
+
     @Test
     fun unsubscribingWithNothingSentAsksNothing() {
         sync()
