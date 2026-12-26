@@ -164,12 +164,16 @@ data class ListFilters(
 
 /**
  * What a page's filter bar shows (`TagFilterBar.svelte`): the core's [filters], and the Completed
- * chip with [doneCount] tasks in [mode] ([offersDone]: false where the page has none).
+ * chip with [doneCount] tasks in [mode] ([offersDone]: false where the page has none). A [board]
+ * has them or not, never in a section; a list's has a column for them ([doneColumn]).
  */
 @Immutable
-data class ChipBar(val filters: ListFilters, val doneCount: Int, val mode: DoneMode, val offersDone: Boolean = true) {
+data class ChipBar(val filters: ListFilters, val doneCount: Int, val mode: DoneMode, val offersDone: Boolean = true, val board: Boolean = false, val doneColumn: Boolean = false) {
     /** The Completed chip shows: offered, and there are completed tasks or it's on. */
     val doneChip: Boolean get() = offersDone && (doneCount > 0 || mode != DoneMode.Off)
+
+    /** What a tap on the Completed chip changes it to. */
+    val nextMode: DoneMode get() = if (board && mode != DoneMode.Off) DoneMode.Off else mode.next()
 
     /** Something is chosen for Reset to take back (the web's `filtered`): Completed counts only where the page offers it. */
     val filtered: Boolean get() = (offersDone && mode != DoneMode.Off) || filters.active

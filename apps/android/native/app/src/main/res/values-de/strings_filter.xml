@@ -17,4 +17,8 @@
     <string name="filter_kind_focus">Nur %1$s zeigen</string>
     <string name="filter_kind_show">%1$s zeigen</string>
     <string name="filter_kind_hide">%1$s ausblenden</string>
+    <string name="done_filter_column">Spalte „Erledigt“ zeigen</string>
+    <string name="done_filter_show">Erledigte Aufgaben an ihrem Platz zeigen</string>
+    <string name="done_filter_section">In einem Abschnitt Erledigt am Ende zeigen</string>
+    <string name="done_filter_hide">Erledigte Aufgaben ausblenden</string>
 </resources>

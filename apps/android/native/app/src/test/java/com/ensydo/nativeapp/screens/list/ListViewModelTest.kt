@@ -348,6 +348,23 @@ class ListViewModelTest {
         wait { if (store.look.showDone == false) true else null }
     }
 
+    /** A board shows its done tasks or not, tap by tap, and keeps the list layout's Completed section (eTJgNVCf). */
+    // @feature:views.completed-toggle
+    @Test
+    fun aBoardsCompletedChipOnlyShowsAndHides() {
+        val section = ListLook(showDone = true, doneSection = true, layout = "board")
+        val store = Mem(section)
+        val vm = ListViewModel(Boards(), "l", store, Dispatchers.Default)
+        runBlocking { withTimeout(5_000) { vm.state.first { it is ScreenState.Ready } } }
+        vm.cycleDone()
+        assertEquals(section.copy(showDone = false), vm.look.value)
+        vm.cycleDone()
+        vm.cycleDone()
+        vm.cycleDone()
+        assertEquals(section, vm.look.value)
+        wait { if (store.look == section) true else null }
+    }
+
     /** A list of 300 rows without sections, read by windows. */
     private class Long : Fake() {
         override fun read(key: String): String = """{"screen":"list","id":"l","name":"Work","options":{"group":"section","sort":"manual","dir":"asc",""" +
