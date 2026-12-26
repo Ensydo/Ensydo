@@ -66,6 +66,7 @@
   } = $props();
 
   const EyeIcon = $derived(shown ? Eye : EyeOff);
+  const indent = $derived(`${(phone ? 0.625 : 0.5) + depth * 0.75}rem`);
 </script>
 
 <ContextMenu.Root>
@@ -93,8 +94,8 @@
             phone ? 'px-2.5 [&_svg]:size-5' : 'px-[round(0.5rem,1px)] [&_svg]:size-4',
             '[&_svg]:shrink-0',
           )}
-          style:padding-inline-start={depth
-            ? `round(${(phone ? 0.625 : 0.5) + depth * 0.75}rem, 1px)`
+          style={depth
+            ? `padding-inline-start: ${indent}; padding-inline-start: round(${indent}, 1px)`
             : undefined}
           title={shown ? m.show_row_hide_tip() : m.show_row_show_tip()}
           onclick={(e) => (e.altKey && ononly ? ononly() : ontoggle())}

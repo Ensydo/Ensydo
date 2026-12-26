@@ -86,12 +86,14 @@
     },
     "apps/web": {
       // src/lib/drawing/android: the native app's drawing page, built by dev/drawing-page.vite.config.ts.
+      // static/old-css.js: app.html loads it in old browsers.
       "entry": [
         "dev/*.ts",
         "scripts/*.mjs",
         "playwright.*.config.ts",
         "src/lib/drawing/android/{page,no-mermaid}.ts",
         "src/lib/drawing/android/page.css",
+        "static/old-css.js",
       ],
       // svelte-check runs through dev/heavy (knip can't see it), the message-format plugin is
       // loaded by project.inlang/settings.json, and postgres by the e2e helpers' `node -e`
