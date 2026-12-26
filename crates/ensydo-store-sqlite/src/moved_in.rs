@@ -16,7 +16,7 @@
 use std::cell::Cell;
 
 use ensydo_core::features::sync::random::Stream;
-use ensydo_kernel::account::{self, DEVICE_COPY, Meta};
+use ensydo_kernel::account::{self, DEVICE_COPY, Meta, STORE_OWNER};
 use ensydo_kernel::keys::{SealedKey, open_key_labelled};
 use ensydo_kernel::local_crypto::{LocalKey, NONCE_BYTES, SealedRow, is_sealed_string};
 use ensydo_kernel::merge::Obj;
@@ -32,7 +32,8 @@ use crate::{META, Nonces, Result, SqliteReader, SqliteStore, failed};
 /// The old database's meta values the storage key doesn't seal (`local-key.ts` `PLAIN_META`):
 /// its keys and its own bookkeeping. They're taken over by [`storage_key`], [`MoveIn::bind`] and
 /// [`MoveIn::bind_local`], never copied as they are.
-const NOT_COPIED: [&str; 7] = [
+const NOT_COPIED: [&str; 8] = [
+    STORE_OWNER,
     "localKey",
     "localKeyMk",
     "atRest",
@@ -58,8 +59,8 @@ pub struct OldKey<'a> {
     pub db: &'a str,
 }
 
-/// What [`storage_key`] decided.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// What [`storage_key`] decided. Its `Debug` names the choice, never the key.
+#[derive(Clone, PartialEq, Eq)]
 pub enum KeyChoice {
     /// This one (as stored, base64).
     Use(Zeroizing<String>),
@@ -71,6 +72,18 @@ pub enum KeyChoice {
     Lost,
     /// The database never had one (from before rows were sealed): the store gets a new one.
     New,
+}
+
+impl std::fmt::Debug for KeyChoice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Use(_) => "Use",
+            Self::NeedsMaster => "NeedsMaster",
+            Self::Mismatch => "Mismatch",
+            Self::Lost => "Lost",
+            Self::New => "New",
+        })
+    }
 }
 
 /// The storage key the old rows are opened with. A key the Keystore opened is ours, unless the
@@ -116,18 +129,26 @@ pub struct MoveIn {
     store: SqliteStore,
     /// Records written by this run, for [`MoveIn::finish`].
     moved: Cell<u64>,
+    /// Records of the second read that were the same, for [`MoveIn::finish`].
+    compared: Cell<u64>,
     /// Old records that don't open, left out.
     lost: Cell<u64>,
 }
 
 impl MoveIn {
-    /// A new store at `path`, which must not hold one yet. `seed` as [`SqliteStore::open`]'s.
+    /// A new store at `path`, which must not hold one yet, that belongs to `user_id` from its
+    /// first moment, whatever keys come along ([`STORE_OWNER`]). `seed` as [`SqliteStore::open`]'s.
     ///
     /// # Errors
     /// SQLite can't set the file up, or it holds something already.
-    pub fn open(path: &str, key: LocalKey, seed: &Zeroizing<[u8; 32]>) -> Result<Self> {
+    pub fn open(
+        path: &str,
+        key: LocalKey,
+        seed: &Zeroizing<[u8; 32]>,
+        user_id: &str,
+    ) -> Result<Self> {
         let store = SqliteStore::open(path, key, seed)?;
-        if store.count_all()? != 0 {
+        if store.count("records")? != 0 || store.count("meta")? != 0 {
             return Err(failed("The file to move into isn't empty"));
         }
         // The one write that must survive a power cut, not only a crash.
@@ -135,9 +156,11 @@ impl MoveIn {
             .db
             .pragma_update(None, "synchronous", "full")
             .map_err(failed)?;
+        store.set_meta(STORE_OWNER, user_id)?;
         Ok(Self {
             store,
             moved: Cell::new(0),
+            compared: Cell::new(0),
             lost: Cell::new(0),
         })
     }
@@ -180,6 +203,7 @@ impl MoveIn {
             }
             counts.good += 1;
         }
+        self.compared.set(self.compared.get() + counts.good);
         Ok(counts)
     }
 
@@ -210,18 +234,20 @@ impl MoveIn {
     }
 
     /// Takes an account's binding over: the sealed master key and its device copy, so the app
-    /// starts unlocked. They must open: nothing is written otherwise.
+    /// starts unlocked. False when they don't open: nothing is written, and the app asks for the
+    /// password as the old one did.
     ///
     /// # Errors
-    /// They don't open, or SQLite failed.
-    pub fn bind(&self, user_id: &str, sealed: &str, copy: &str) -> Result<()> {
+    /// SQLite failed.
+    pub fn bind(&self, user_id: &str, sealed: &str, copy: &str) -> Result<bool> {
         if account::open_binding(sealed, copy, user_id).is_none() {
-            return Err(failed("The device's copy of the master key doesn't open"));
+            return Ok(false);
         }
         let tx = self.store.write()?;
         self.store.set_meta("sealedMasterKey", sealed)?;
         self.store.set_meta(DEVICE_COPY, copy)?;
-        tx.commit().map_err(failed)
+        tx.commit().map_err(failed)?;
+        Ok(true)
     }
 
     /// Takes a local profile's master key over (the old `localKeys`): bound to this device as
@@ -274,7 +300,7 @@ impl MoveIn {
         Some(Zeroizing::new(text.to_owned()))
     }
 
-    /// The file whole and sound: as many records as were written, `SQLite`'s own check, and its
+    /// The file whole and sound: as many records as were written and compared, `SQLite`'s own check, and its
     /// journal folded in, so the one file is all there is to put in place. The shell syncs the
     /// file and its folder afterwards. With a record left out, the next sync asks for everything
     /// again: past the old positions the server would never send its copy of it.
@@ -285,7 +311,10 @@ impl MoveIn {
         if self.lost.get() > 0 {
             self.store.set_meta(CURSORS, "{}")?;
         }
-        let kept = self.store.count_all()?;
+        if self.compared.get() != self.moved.get() {
+            return Err(failed("Not every moved record was compared"));
+        }
+        let kept = self.store.count("records")?;
         if kept != self.moved.get() {
             return Err(failed("The moved store doesn't hold every record written"));
         }
@@ -330,10 +359,12 @@ impl MoveIn {
 }
 
 impl SqliteStore {
-    /// How many records the store holds.
-    fn count_all(&self) -> Result<u64> {
+    /// How many rows `table` (a name of ours) holds.
+    fn count(&self, table: &'static str) -> Result<u64> {
         self.db
-            .query_row("select count(*) from records", [], |row| row.get(0))
+            .query_row(&format!("select count(*) from {table}"), [], |row| {
+                row.get(0)
+            })
             .map_err(failed)
     }
 }

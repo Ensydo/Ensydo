@@ -428,6 +428,7 @@ pub(super) async fn restore(ctx: &mut Ctx, text: &Sensitive) -> Result<Outcome, 
             user_id: bundle.user_id,
         });
     }
+    super::refuse_owned(ctx, &bundle.user_id).await?;
     bind_local(&mut ctx.rng, &ctx.meta, &bundle.user_id, key.as_slice())
         .await
         .map_err(|e| engine_failure(&e))?;

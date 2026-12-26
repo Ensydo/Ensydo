@@ -479,6 +479,19 @@ fn a_store_bound_to_another_user_takes_no_sign_in() {
     assert!(r.called("/auth/logout") && !r.called("/session/key"));
     assert_eq!(meta, before);
 
+    // Moved from the old app without its keys: only its owner is known.
+    let owned = BTreeMap::from([("storeOwner".to_owned(), "u2".to_owned())]);
+    meta.clone_from(&owned);
+    let r = sign_in(&mut meta);
+    assert_eq!(r.outcome(), &Outcome::Failed(Failure::code("bound")));
+    assert!(r.called("/auth/logout") && !r.called("/session/key"));
+    assert_eq!(meta, owned);
+
+    meta.clear();
+    meta.insert("storeOwner".to_owned(), "u1".to_owned());
+    let r = sign_in(&mut meta);
+    assert!(matches!(r.outcome(), Outcome::PasskeySignedIn { .. }));
+
     meta.clear();
     bind(&mut meta, "u1");
     for _ in 0..2 {
