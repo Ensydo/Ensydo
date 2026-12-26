@@ -70,6 +70,16 @@ class MoveInScreenshotTest {
 class MoveInScreenTest : NotesComposeTest() {
     // @feature:app.move-in
     @Test
+    fun aDeletionThatFailedIsSaidWithAnotherTry() {
+        val said = mutableListOf<String>()
+        rule.setContent { EnsydoTheme { StuckAlert({ said += "again" }) { said += "leave" } } }
+        rule.onNodeWithTag("move-in-stuck-again").performClick()
+        rule.onNodeWithTag("move-in-stuck-leave").performClick()
+        assertEquals(listOf("again", "leave"), said)
+    }
+
+    // @feature:app.move-in
+    @Test
     fun aFailedMoveOffersTryAgain() {
         var tried = 0
         rule.setContent { EnsydoTheme { MoveInScreen(Moved.Failed("store"), { 0f }, MoveInActions(onTryAgain = { tried++ })) } }

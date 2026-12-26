@@ -21,7 +21,8 @@ import org.json.JSONObject
  * `forget-…` what is to be deleted from the old data (movein/OldCopy.kt), `keep-…` a file that becomes one
  * when the phone is full, `joined-…` a local profile whose tasks went into an account. `waiting`: only a log-in can
  * open the old data, and whose it is; until they're `back` the app is there as for anyone else. `kept`
- * is what this app had of its own by then (movein/Leftovers.kt). A store or a session here without `began` is this app's own
+ * is what this app had of its own by then (movein/Leftovers.kt). `done`, `keep-…` and `forget-…` hold how
+ * the old app's data looked then ([stamp]): only another build of that app changes it. A store or a session here without `began` is this app's own
  * and never written over.
  */
 object MoveGate {
@@ -87,14 +88,32 @@ object MoveGate {
     /** [settle]: what stayed behind is somebody's, and nobody could read whose. */
     const val ANYONE = "?"
 
+    private const val GONE = "-"
+
     /** The spare file for [owner]'s deletion: noting one then needs no room (movein/OldCopy.kt). */
     fun spare(c: Context, owner: String) = File(dir(c), "keep-${Uri.encode(owner)}")
 
-    /** Everything is in place but [unreadable] entries of [owner]'s ([UNKNOWN], [ANYONE]), or there was nothing. */
-    fun settle(c: Context, unreadable: Long = 0, owner: String? = null) {
+    /** The files only the old app writes: its widget's list, and its preferences. */
+    private fun oldFiles(c: Context) = listOf(File(c.filesDir, "native/snapshot.json"), File(c.dataDir, "shared_prefs/ensydo-native.xml"))
+
+    /** When the old app last wrote its files, and their sizes: no name, no content. */
+    fun stamp(c: Context): String = oldFiles(c).joinToString(" ") { if (it.exists()) "${it.lastModified()}:${it.length()}" else GONE }
+
+    /** Whether the old app ran again after [stamp] was taken. A file that's gone isn't its doing: a deletion here was cut short. */
+    fun ranSince(c: Context, stamp: String): Boolean {
+        val then = stamp.split(' ')
+        val now = stamp(c).split(' ')
+        return then.size == now.size && now.indices.any { now[it] != GONE && now[it] != then[it] }
+    }
+
+    /**
+     * Everything is in place but [unreadable] entries of [owner]'s ([UNKNOWN], [ANYONE]), or there was
+     * nothing. [clock]: the old data's own, sealed as it's stored; the old app writes it anew with every change.
+     */
+    fun settle(c: Context, unreadable: Long = 0, owner: String? = null, clock: String? = null) {
         if (unreadable != 0L) write(left(c), "$unreadable\n${owner.orEmpty()}") else left(c).delete()
-        if (owner != null && owner != ANYONE) write(spare(c, owner))
-        write(done(c))
+        if (owner != null && owner != ANYONE) write(spare(c, owner), stamp(c))
+        write(done(c), JSONObject().put("owner", owner).put("clock", clock).put("files", stamp(c)).toString())
         // Only now: without them, and without `done`, the move would begin again over a store in use.
         for (f in listOf(back(c), waiting(c), kept(c))) f.delete()
     }
