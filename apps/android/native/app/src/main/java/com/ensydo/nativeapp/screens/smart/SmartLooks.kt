@@ -6,6 +6,7 @@ import com.ensydo.nativeapp.screens.list.ListLook
 import com.ensydo.nativeapp.screens.list.PrefsListStore
 import org.json.JSONException
 import org.json.JSONObject
+import java.text.Normalizer
 
 /**
  * The smart views whose look this device keeps (the web's `CONFIGURABLE`, workspace/views.ts),
@@ -92,6 +93,28 @@ fun lookKey(base: JSONObject, look: ListLook): String {
 interface SmartLookStore {
     fun look(view: SmartView): ListLook
     fun saveLook(view: SmartView, look: ListLook)
+
+    /**
+     * The Completed chip's choice of one tag's or saved filter's view, by its [doneKey] (only
+     * `showDone` and `doneSection` set); null: none made there yet.
+     */
+    // @feature:views.completed-toggle
+    fun done(key: String): ListLook? = null
+
+    /** Keeps [look]'s Completed choice for the view [key] names ([doneKey]). */
+    // @feature:views.completed-toggle
+    fun saveDone(key: String, look: ListLook) {}
+}
+
+/**
+ * The key a tag's view ([tag]) or a saved filter's ([filterId]) keeps its Completed choice under,
+ * each its own: the web's `#doneKey` (workspace/model.svelte.ts), `tag:` and the tag as tags are
+ * compared (the core's `tag_key`: NFC, lower case), or `filter:` and the filter's id.
+ */
+// @feature:views.completed-toggle
+fun doneKey(tag: String? = null, filterId: String? = null): String = when {
+    tag != null -> "tag:" + Normalizer.normalize(tag, Normalizer.Form.NFC).lowercase()
+    else -> "filter:" + requireNotNull(filterId)
 }
 
 /** [SmartLookStore] in the app's SharedPreferences: one JSON string per view. */
@@ -117,6 +140,30 @@ class PrefsSmartLookStore(context: Context) : SmartLookStore {
     override fun saveLook(view: SmartView, look: ListLook) {
         val kept = look.kept()
         prefs.edit().apply { if (kept.isEmpty) remove(view.id) else putString(view.id, kept.toJson(keep = true).toString()) }.apply()
+    }
+
+    // Each tag's and saved filter's Completed choice, as the web's `ensydo:view-done` keeps it:
+    // one JSON string `{"showDone":…,"doneSection":…}` per doneKey.
+    private val dones by lazy { app.getSharedPreferences("view-done", Context.MODE_PRIVATE) }
+
+    override fun done(key: String): ListLook? {
+        val s = dones.getString(key, null) ?: return null
+        return try {
+            val o = JSONObject(s)
+            ListLook(
+                showDone = if (o.has("showDone")) o.optBoolean("showDone") else null,
+                doneSection = if (o.has("doneSection")) o.optBoolean("doneSection") else null,
+            )
+        } catch (_: JSONException) {
+            null
+        }
+    }
+
+    override fun saveDone(key: String, look: ListLook) {
+        val o = JSONObject()
+        look.showDone?.let { o.put("showDone", it) }
+        look.doneSection?.let { o.put("doneSection", it) }
+        dones.edit().putString(key, o.toString()).apply()
     }
 }
 

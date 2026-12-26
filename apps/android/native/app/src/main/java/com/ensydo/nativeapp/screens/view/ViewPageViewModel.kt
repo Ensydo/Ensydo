@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.list.DoneMode
 import com.ensydo.nativeapp.screens.list.ListFilter
 import com.ensydo.nativeapp.screens.list.ListLook
 import com.ensydo.nativeapp.screens.list.ViewConfig
@@ -95,6 +96,9 @@ class ViewPageViewModel(
 
     /** The Completed chip's next stop. */
     fun cycleDone() = screen.cycleDone()
+
+    /** How completed tasks show (the Completed heading's tap: off). */
+    fun setDoneMode(mode: DoneMode) = screen.setDoneMode(mode)
 
     /** A filter chip's choice (tags, people): the session's, never kept on the device. */
     // @feature:tags.filter

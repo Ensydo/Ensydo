@@ -227,6 +227,7 @@ fun TodayScreen(
             pageFilter = pageFilter,
             onDrop = onDrop,
             onReschedule = onReschedule,
+            onDoneOff = { vm.setDoneMode(DoneMode.Off) },
         )
         // View options (4jaNp1Lu): Today's sort, grouping and Overdue place, kept on this device.
         val options = if (asBoard) (boardState as? ScreenState.Ready)?.model?.board?.options else (state as? ScreenState.Ready)?.model?.options
@@ -286,6 +287,8 @@ fun TodayContent(
     onDrop: ((id: String, to: Any) -> Unit)? = null,
     /** Overdue's Reschedule: the day picked ([RescheduleSheet]); null: no Reschedule. */
     onReschedule: ((to: String) -> Unit)? = null,
+    /** Completed's heading tapped: the section goes, the chip off (SmartView.svelte's DoneSection); null: none. */
+    onDoneOff: (() -> Unit)? = null,
 ) {
     val c = LocalColors.current
     val today = (state as? ScreenState.Ready)?.model?.date
@@ -367,7 +370,7 @@ fun TodayContent(
                     item(key = "filter-bar", contentType = "filter-bar") { if (look == null) FilterBar(model.chips, chips) }
                 }
                 schedule(model.events, now, onOpenEvent, groups, scheduleFolded, scheduleOpened, onFoldSchedule)
-                today(model, ui, onOpenTask, onCheck, routineTaps, faces, routinesFolded, routinesOpened, onFoldRoutines, groups, circles, rowDrag?.let { it::forGroup }, reschedule)
+                today(model, ui, onOpenTask, onCheck, routineTaps, faces, routinesFolded, routinesOpened, onFoldRoutines, groups, circles, rowDrag?.let { it::forGroup }, reschedule, onDoneOff)
             }
         }
     } }
@@ -514,10 +517,11 @@ private fun LazyListScope.today(
     dragOf: ((String) -> RowDrag?)? = null,
     /** Overdue's Reschedule button's tap; null: none. */
     reschedule: (() -> Unit)? = null,
+    onDoneOff: (() -> Unit)? = null,
 ) {
     // With Overdue on top, the groups up to it go above the routines (the web's `overdueFirst`).
     val split = model.aboveRoutines
-    for (group in model.groups.subList(0, split)) group(group, model.options.lines, ui, onOpenTask, onCheck, groups, model.options.group != "list", dragOf?.invoke(group.key), reschedule)
+    for (group in model.groups.subList(0, split)) group(group, model.options.lines, ui, onOpenTask, onCheck, groups, model.options.group != "list", dragOf?.invoke(group.key), reschedule, onDoneOff)
     // @feature:habits.today-strip
     val above = groups?.look?.between?.takeIf { model.events.count > 0 } ?: 0.dp
     if (circles == null) {
@@ -531,7 +535,7 @@ private fun LazyListScope.today(
     }
     // @feature:onboarding.empty-states
     if (model.empty) item(key = "empty") { TodayEmpty(model.allDone, ui.newTask) }
-    for (group in model.groups.subList(split, model.groups.size)) group(group, model.options.lines, ui, onOpenTask, onCheck, groups, model.options.group != "list", dragOf?.invoke(group.key), reschedule)
+    for (group in model.groups.subList(split, model.groups.size)) group(group, model.options.lines, ui, onOpenTask, onCheck, groups, model.options.group != "list", dragOf?.invoke(group.key), reschedule, onDoneOff)
 }
 
 /** A group of Today: its heading (none for grouping none) and its rows, cut to [lines] title lines (View options). */
@@ -547,8 +551,9 @@ private fun LazyListScope.group(
     drag: RowDrag?,
     /** Overdue's Reschedule button's tap; null: none. */
     reschedule: (() -> Unit)? = null,
+    onDoneOff: (() -> Unit)? = null,
 ) {
-    if (group.headed) item(key = "head:" + group.key, contentType = "head") { Box(groupGlide()) { SectionHead(group, groups, reschedule) } }
+    if (group.headed) item(key = "head:" + group.key, contentType = "head") { Box(groupGlide()) { SectionHead(group, groups, reschedule, onDoneOff) } }
     itemsIndexed(group.rows, key = { _, it -> group.key + "/" + it.id }, contentType = { _, it -> if (TodayRows.isPlaceholder(it)) "placeholder" else "task" }) { i, t ->
         val place = groupPlace(i, group.rows.size, group.headed && groups?.look?.headed == true)
         // A row outside the window read so far: its room, until its window comes.
@@ -588,7 +593,7 @@ private fun LazyListScope.group(
  * This evening with its moon. A gap above it, as above a list's sections.
  */
 @Composable
-private fun SectionHead(group: TodayGroup, groups: PageGroups?, reschedule: (() -> Unit)? = null) {
+private fun SectionHead(group: TodayGroup, groups: PageGroups?, reschedule: (() -> Unit)? = null, onDoneOff: (() -> Unit)? = null) {
     val c = LocalColors.current
     val tag = Modifier.testTag("section-" + group.key)
     Column {
@@ -600,7 +605,7 @@ private fun SectionHead(group: TodayGroup, groups: PageGroups?, reschedule: (() 
                 // @feature:tasks.reschedule
                 end = reschedule?.let { r -> { RescheduleButton(r) } },
             )
-            TodaySection.Done -> PartHeadingRow(PartHead.Completed, folded = false, onTap = null, modifier = tag)
+            TodaySection.Done -> PartHeadingRow(PartHead.Completed, folded = false, onTap = onDoneOff, modifier = tag)
             // Another grouping's (a day, a priority, a tag), as a view's group.
             TodaySection.Group -> group.head?.let { PartHeadingRow(it, folded = false, onTap = null, modifier = tag) }
             TodaySection.Evening -> HeadingRow(
