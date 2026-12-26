@@ -488,7 +488,7 @@ object ReminderActions {
     private fun goOn(c: Context) {
         QuickAddNotice.dropOldChannels(c)
         val session = DeviceKeys(c).session() ?: return
-        // @feature:sync.background
+        // @feature:reminders.push-choice
         SyncWork.follow(c, !session.local && DevStore.onNow(c, DevSwitches.BackgroundSync))
         // @feature:backup.auto-folder
         if (BackupFolder.folder(c, session.userId) != null) BackupWork.schedule(c)
