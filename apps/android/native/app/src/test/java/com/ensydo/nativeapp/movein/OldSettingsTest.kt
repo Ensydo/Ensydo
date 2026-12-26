@@ -112,6 +112,7 @@ class OldSettingsTest {
         "login-devices" to """{"ada@example.org":"device-token"}""",
         "backup-files" to "0",
         "reminders-asked" to "1",
+        "reminders-off" to "1",
         "backup-later" to "12",
         "backup-net" to "1",
         "local-since" to "1760000000000",
@@ -204,6 +205,7 @@ class OldSettingsTest {
         assertEquals("device-token", prefs("ensydo").getString("device:ada@example.org", null))
         assertFalse(prefs("ensydo").getBoolean("backupFiles", true))
         assertTrue(NotifyAsk.asked(app))
+        assertTrue(NotifyAsk.off(app))
         assertEquals(12L, prefs("ensydo-start").getLong("backup-later", 0))
         assertTrue(prefs("ensydo-start").getBoolean("backup-net", false))
         assertEquals(1_760_000_000_000L, prefs("ensydo-start").getLong("local-since", 0))
@@ -316,7 +318,7 @@ class OldSettingsTest {
         old.table("ensydo-p1", "records", emptyList())
         old.meta(
             "ensydo-p1",
-            "localKey" to STORAGE,
+            "localKey" to Base64.encodeToString(ByteArray(32) { 5 }, Base64.NO_WRAP),
             "localKeys" to JSONObject().put("masterKey", Base64.encodeToString(ByteArray(32) { 3 }, Base64.NO_WRAP)).put("recoveryKnown", false).toString(),
             "payloadSchema" to "4",
         )

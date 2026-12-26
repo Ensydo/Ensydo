@@ -109,6 +109,10 @@ class NotifyDevice(private val app: Application) : AndroidViewModel(app) {
         viewModelScope.launch(Dispatchers.IO) { runCatching { QuickAddNotice.set(app, on) } }
     }
 
-    /** The system's page that fixes [what]. */
-    fun fix(what: HealthFix): List<Intent> = Health.fix(app, what)
+    /** The system's page that fixes [what]; none when they were only off here and are on now. */
+    fun fix(what: HealthFix): List<Intent> {
+        if (what != HealthFix.Notifications || !NotifyAsk.backOn(app)) return Health.fix(app, what)
+        refresh()
+        return emptyList()
+    }
 }

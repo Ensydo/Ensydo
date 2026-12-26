@@ -42,7 +42,7 @@ object Health {
         val pm = c.getSystemService(PowerManager::class.java)
         val restricted = Build.VERSION.SDK_INT >= 28 &&
             runCatching { c.getSystemService(UsageStatsManager::class.java).appStandbyBucket >= UsageStatsManager.STANDBY_BUCKET_RESTRICTED }.getOrDefault(false)
-        val next = Alarms.next(AlarmBook.prefs(c), AlarmBook.load(c), System.currentTimeMillis())
+        val next = if (NotifyAsk.off(c)) null else Alarms.next(AlarmBook.prefs(c), AlarmBook.load(c), System.currentTimeMillis())
         return DeviceHealth(
             notifications = NotifyAsk.allowed(c),
             exactAlarms = Alarms.canExact(c),

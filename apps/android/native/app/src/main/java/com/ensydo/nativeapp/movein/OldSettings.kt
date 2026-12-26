@@ -226,6 +226,7 @@ internal class OldSettings(context: Context, private val local: JSONObject) {
                 for (email in devices?.keys()?.asSequence().orEmpty()) put("ensydo", "device:$email", devices?.opt(email) as? String)
                 put("ensydo", "backupFiles", raw("backup-files")?.let { it != "0" })
                 put("ensydo-notify", "asked", raw("reminders-asked")?.let { true })
+                put("ensydo-notify", "off", raw("reminders-off")?.takeIf { it == "1" }?.let { true })
                 put("ensydo-start", "backup-later", raw("backup-later")?.toLongOrNull())
                 put("ensydo-start", "backup-net", raw("backup-net")?.let { true })
                 put("ensydo-start", "local-since", raw("local-since")?.toLongOrNull()?.takeIf { it > 0 })

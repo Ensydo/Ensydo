@@ -36,7 +36,9 @@ object Notices {
         OffMain.check("Notices.arm")
         val prefs = AlarmBook.prefs(c)
         // A Done tapped and not written yet already settles its occurrence (x9r0Vqk6).
-        val plan = Alarms.plan(prefs, PendingActions.unsettled(AlarmBook.load(c), PendingActions.all(c)), System.currentTimeMillis())
+        // Turned off on this phone: none shows, and none is made up for when they're turned on.
+        val alarms = if (NotifyAsk.off(c)) emptyList() else AlarmBook.load(c)
+        val plan = Alarms.plan(prefs, PendingActions.unsettled(alarms, PendingActions.all(c)), System.currentTimeMillis())
         if (plan.due.isNotEmpty()) channels(c)
         // Routines due in the same minute come as one notice (more than one), the rest one by one.
         val (together, alone) = Alarms.joinRoutines(plan.due) { it.habit }
