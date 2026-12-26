@@ -25,8 +25,11 @@ What the two share under one ID, and why going back still works:
 
 - **The Keystore key** (`ensydo-vault`), on purpose: the native app can open what the Capacitor app
   sealed. Nothing may delete it.
-- **The UnifiedPush library's registration.** The native app leaves the Capacitor app's alone until
-  its own background sync is switched on (`Wake.kt`).
+- **The UnifiedPush library's registration.** Background sync is on unless someone turned it off, so
+  on its first start the native app takes the Capacitor app's registration over for itself, or ends it
+  when another way is picked (`Wake.kt`). After an undo the Capacitor app registers again by itself if
+  the native app had ended it; if it had taken it over, the Capacitor app may hold an address that no
+  longer works, until its instant sync is turned off and on again. Its normal sync isn't affected.
 - **Notification channels.** The Capacitor app's `backup` channel is silent and stays so; the native
   app tells of stopped backups on `backup-stopped`.
 - **The system's crash records.** The native app tells only of crashes after it was installed.
@@ -72,3 +75,68 @@ adb install -r app/build/outputs/apk/play/release/app-play-release.apk
 Both apps take the release's build number (`ENSYDO_VERSION_CODE` in `release.yml`), which only
 grows, so the first native release is above every Capacitor release before it, and a Capacitor
 build of a later release is above that one.
+
+## The switch
+
+It's one commit, kept ready on the branch `cloud/RnuUe3AC-switch` and landed only when the owner
+says so: `ensydoAppId` becomes `com.ensydo.app`, and `release.yml` signs and attaches the native
+app's `-play.apk` and `-play.aab` where the Capacitor app's were, so servers offer it to phones and
+the `play` job uploads it. The Capacitor app's `android` job then builds only the watch app; the
+rolling pre-release `native` and its jobs go. Until that commit, releases are as they were.
+It also makes app.ensydo.com (any server with App Link login) refuse the browser sign-in of
+`com.ensydo.nativeapp`: that answer is bound to the ID alone, and once nobody needs the real app
+under it, any app could be installed with that name.
+
+Before it lands, all of this is on `main`:
+
+1. The old app's data moves over on the first start, offline, without signing in again, and the
+   emulator test of it is green (`native/move/move.sh`).
+2. The phone side of the watch app, home screen widgets and quick add over other apps.
+3. The store texts and pictures for the native app (`apps/android/store/`).
+
+Then: rebase the branch, land it as any change, and let the next release go out. On Google Play it
+reaches the internal track first; other tracks are promoted by hand, best as a staged rollout.
+
+People who test `com.ensydo.nativeapp` keep that app beside the new one, but it gets no more updates:
+with an account they sign in to the new one and remove the old one (to sign in to the old one again,
+use the email and password: "Continue with the browser" no longer works there); without one, they
+move their tasks with a backup file first.
+
+## Undoing it
+
+Android never installs a lower version code, and Play takes none twice, so nobody goes back to an old
+release: the way back is a **new** release with the Capacitor app in it.
+
+1. `git revert` the switch's commit on `main`. Nothing else needs undoing: the Capacitor app is still
+   in the tree, built and tested by CI.
+2. Release. Its build number is higher, so phones and Play take it as any update.
+3. On Play, stop the native version's rollout first (_Halt rollout_), which keeps it from more
+   phones; those that have it get the new release.
+
+The Capacitor app then opens on its own data, which the native app never changes or deletes
+("What the two share", above), still signed in:
+
+- **With an account,** what was done in the native app comes back with the next sync, if the native
+  app had synced it. What it hadn't is lost with it, so ask people to sync first where that's possible.
+- **Without an account,** the app is as it was on the day of the switch: tasks added since are only in
+  the native app's store. They can take them along with a backup file made before the update back.
+
+The native app's files stay on the phone, unused. A second switch after an undo must not take them for
+the current data: the move has to look at the Capacitor app's data again. Now it doesn't: the mark
+that it's done stays, and what was changed in the Capacitor app after the undo would be missing. That
+has to be solved before switching a second time.
+
+## What changes for people
+
+|                    | Capacitor app                                       | native app                                                                                                            |
+| ------------------ | --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Android version    | 7 (API 24) and up                                   | 8 (API 26) and up; a phone on Android 7 keeps the last Capacitor version, which goes on working while the server does |
+| Processor          | any                                                 | 64-bit only (`arm64-v8a`, `x86_64`); a 32-bit phone keeps the last Capacitor version                                  |
+| APK from us        | 23 MB                                               | 80 MB: the Rust core and text recognition, uncompressed, for two processors. From Play a phone gets only its own part |
+| Permissions gone   |                                                     | data sync as a foreground service, access to the local network                                                        |
+| Permissions new    |                                                     | none that Android asks for                                                                                            |
+| Play: data safety  | `apps/android/store/data-safety.md`                 | the same answers: the same server, the same Firebase token, the same opt-in statistics                                |
+| Play: declarations | exact alarms (a calendar and reminder app), billing | the same; the foreground service declaration for data sync is no longer needed                                        |
+
+Google Play doesn't offer the update to a phone that can't take it. Our own APK is still offered there
+by the old app; Android then refuses to install it, and the old app goes on as before.
