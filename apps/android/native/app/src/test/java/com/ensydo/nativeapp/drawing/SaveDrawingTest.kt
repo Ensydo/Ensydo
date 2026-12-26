@@ -111,7 +111,8 @@ class SaveDrawingTest {
         fun draw(n: Int) {
             now = drawing(n)
             say("draft", "json" to now)
-            until { takenDir.walk().any { it.isFile && it.name.endsWith(".excalidraw") && it.readText() == now } }
+            // Written, and the drawing's own by now: the app does the two in one step of its file work, here a test could come in between.
+            until { takenDir.walk().any { it.isFile && it.name.endsWith(".excalidraw") && it.readText() == now && actions.drawings.has(it) } }
         }
     }
 
