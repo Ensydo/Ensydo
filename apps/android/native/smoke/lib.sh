@@ -20,19 +20,31 @@ export PATH="$SDK/cmdline-tools/latest/bin:$SDK/platform-tools:$SDK/emulator:$PA
 
 # The emulator's connection to adb drops now and then and is back within a second (its logcat: "adbd:
 # connection terminated: write failed"). What's asked in between ends with "device offline" before it
-# reached the device, so it's safe to ask again, taps too: twice, once the device is back.
+# reached the device, so it's safe to ask again, taps too: twice, once the device is back. A command it
+# drops in the middle of ends with 255 and not a word: only one that just reads is asked again then
+# (its half answer thrown away), as a tap may have got there.
 adb() {
-  local try code err
+  local try code err out='' again
   err=$(mktemp)
+  case "${1:-} ${2:-}" in
+    "shell dumpsys"* | "shell ps"* | "shell pidof"* | "shell getprop"* | "shell cat"* | "exec-out screencap"*) out=$(mktemp) ;;
+  esac
   for try in 1 2 3; do
-    code=0
-    command adb "$@" 2> "$err" || code=$?
-    { [ "$code" -ne 0 ] && [ "$try" -lt 3 ] && grep -qE "^(adb|error): device offline" "$err"; } || break
-    echo "adb: the device was offline for a moment, asking again (adb $1)" >&2
+    code=0 again=
+    if [ -n "$out" ]; then
+      command adb "$@" > "$out" 2> "$err" || code=$?
+      [ "$code" -ne 255 ] || [ -s "$err" ] || again="lost in the middle"
+    else
+      command adb "$@" 2> "$err" || code=$?
+    fi
+    [ "$code" -eq 0 ] || ! grep -qE "^(adb|error): device offline" "$err" || again="offline for a moment"
+    [ -n "$again" ] && [ "$try" -lt 3 ] || break
+    echo "adb: the device was $again, asking again (adb $1)" >&2
     timeout 60 adb wait-for-device || true
   done
+  [ -z "$out" ] || cat "$out"
   cat "$err" >&2
-  rm -f "$err"
+  rm -f "$err" "$out"
   return "$code"
 }
 

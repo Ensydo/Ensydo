@@ -68,22 +68,22 @@ describe("the native smoke's emulator download", () => {
 });
 
 /**
- * Runs one tap as the smoke does, with an adb whose first `failures` calls (but for
- * wait-for-device) print `error` and exit 1.
+ * Runs one tap (or `command`) as the smoke does, with an adb whose first `failures` calls (but for
+ * wait-for-device) print `error` and exit 1; without an `error`, half an answer, and exit 255.
  */
-function tap(failures: number, error: string) {
+function tap(failures: number, error: string, command = 'shell input tap 1 2') {
   const bin = join(dir, 'platform-tools');
   mkdirSync(bin, { recursive: true });
   const calls = join(dir, 'calls');
   writeFileSync(calls, '');
   writeFileSync(
     join(bin, 'adb'),
-    `#!/bin/sh\n[ "$1" != wait-for-device ] || exit 0\necho "$*" >> "${calls}"\n[ "$(wc -l < "${calls}")" -gt ${failures} ] || { echo "${error}" >&2; exit 1; }\necho "ran $*"\n`,
+    `#!/bin/sh\n[ "$1" != wait-for-device ] || exit 0\necho "$*" >> "${calls}"\n[ "$(wc -l < "${calls}")" -gt ${failures} ] || { ${error ? `echo "${error}" >&2; exit 1` : 'echo half; exit 255'}; }\necho "ran $*"\n`,
   );
   chmodSync(join(bin, 'adb'), 0o755);
   const run = spawnSync(
     'bash',
-    ['-c', 'set -euo pipefail; . "$1"; adb shell input tap 1 2; echo done', 'bash', lib],
+    ['-c', 'set -euo pipefail; . "$1"; adb $2; echo done', 'bash', lib, command],
     {
       encoding: 'utf8',
       env: {
@@ -120,6 +120,23 @@ describe("the native smoke's adb", () => {
     const { status, stderr, calls } = tap(1, 'error: closed');
     expect(status).not.toBe(0);
     expect(stderr).toContain('error: closed');
+    expect(calls).toHaveLength(1);
+  });
+
+  it.each(['shell dumpsys input_method', 'exec-out screencap -p'])(
+    'asks again when the connection broke in the middle of what only reads: %s',
+    (command) => {
+      const { status, stdout, stderr, calls } = tap(1, '', command);
+      expect(status).toBe(0);
+      expect(stdout).toBe(`ran ${command}\ndone\n`);
+      expect(stderr).toContain('lost in the middle');
+      expect(calls).toHaveLength(2);
+    },
+  );
+
+  it('asks once when the connection broke in the middle of a tap', () => {
+    const { status, calls } = tap(1, '');
+    expect(status).toBe(255);
     expect(calls).toHaveLength(1);
   });
 });
