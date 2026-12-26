@@ -14,7 +14,8 @@ import java.io.RandomAccessFile
  * profile: reminders, sync, backups, wakes and the app itself wait.
  *
  * The files are in `noBackupFilesDir/move/`: `began` before the first change to what this app keeps,
- * `done` once everything is in place, `left` how many entries aren't, `told` that the person knows. A store or a session here without `began` is this app's own
+ * `done` once everything is in place, `left` how many entries aren't and whose, `told` that the person knows,
+ * `forget-…` what is to be deleted from the old data (movein/OldCopy.kt). A store or a session here without `began` is this app's own
  * and never written over.
  */
 object MoveGate {
@@ -63,9 +64,15 @@ object MoveGate {
     /** The move starts to change what this app keeps: from now on it may write over it, until [settle]. */
     fun begin(c: Context) = write(began(c))
 
-    /** Everything is in place but [unreadable] entries, or there was nothing. */
-    fun settle(c: Context, unreadable: Long = 0) {
-        if (unreadable > 0) write(left(c), unreadable.toString()) else left(c).delete()
+    /** Whether the Capacitor app was here and its data may still be. */
+    fun hasOldData(c: Context) = successor(c) && oldData(c).exists()
+
+    /** Notes [name] on the disk, beside the others. */
+    fun mark(c: Context, name: String) = write(File(dir(c), name))
+
+    /** Everything is in place but [unreadable] entries of [owner]'s, or there was nothing. */
+    fun settle(c: Context, unreadable: Long = 0, owner: String? = null) {
+        if (unreadable > 0) write(left(c), "$unreadable\n${owner.orEmpty()}") else left(c).delete()
         write(done(c))
     }
 
@@ -74,8 +81,18 @@ object MoveGate {
      * A file that can't be read counts as one: it's only there when something was left.
      */
     fun unreadable(c: Context): Long = left(c).let { f ->
-        if (!f.exists()) 0 else runCatching { f.readText().toLong() }.getOrDefault(1).coerceAtLeast(1)
+        if (!f.exists()) 0 else runCatching { f.readText().substringBefore('\n').toLong() }.getOrDefault(1).coerceAtLeast(1)
     }
+
+    /** [unreadable], when they are [owner]'s. */
+    fun unreadable(c: Context, owner: String): Long = if (leftOwner(c) == owner) unreadable(c) else 0
+
+    /** [owner] deleted their old data: nothing of theirs is left behind there any more. */
+    fun leftGone(c: Context, owner: String) {
+        if (leftOwner(c) == owner && !left(c).delete()) throw IOException("can't delete a marker")
+    }
+
+    private fun leftOwner(c: Context): String? = runCatching { left(c).readText().substringAfter('\n', "") }.getOrNull()?.ifEmpty { null }
 
     @Volatile
     private var heard = false
