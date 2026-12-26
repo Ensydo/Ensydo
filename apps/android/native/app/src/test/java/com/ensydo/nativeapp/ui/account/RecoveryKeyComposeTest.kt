@@ -7,6 +7,9 @@ import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.hasTestTag
 import androidx.core.app.ActivityOptionsCompat
 import com.ensydo.nativeapp.notes.inSight
@@ -41,6 +44,12 @@ class RecoveryKeyComposeTest : NotesComposeTest() {
             onClose = { sent += "close" },
         )
         rule.setContent { EnsydoTheme { Column { NewRecoveryKeyBody(state, "a@example.com", actions) { sent += "cancel" } } } }
+        // TalkBack says each step's title as it comes, and an error stays with its field.
+        fun step(title: String) = rule.onNode(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, title)).assertExists()
+        fun error(tag: String, text: String) = rule.onNodeWithTag(tag).assert(SemanticsMatcher.expectValue(SemanticsProperties.Error, text))
+        step("Recovery key")
+        state = NewRecoveryKeyState(error = "wrong_password")
+        error("key-current", rule.onNodeWithTag("key-error").fetchSemanticsNode().config[SemanticsProperties.Text].single().text)
         rule.onNodeWithTag("key-continue").assertIsNotEnabled()
         rule.onNodeWithTag("key-current").performTextInput("hunter22")
         rule.onNodeWithTag("key-continue").performClick()
@@ -48,18 +57,21 @@ class RecoveryKeyComposeTest : NotesComposeTest() {
         // The core's answer: the key, with ways to keep it.
         state = NewRecoveryKeyState(key = key)
         rule.onNodeWithText("K7QM-2P4D-9XHV-RT3B\nWC8N-JF5A-6EZG-YS1K").assertIsDisplayed()
+        step("Save your recovery key")
         rule.onNodeWithTag("rk-copy").assertIsDisplayed()
         rule.onNodeWithTag("rk-download").assertIsDisplayed()
         rule.onNodeWithTag("rk-pdf").assertIsDisplayed()
         rule.onNodeWithTag("rk-next").performClick()
         // Out of sight now; typed in again.
         assertEquals(0, count("rk-key"))
+        step("Type your recovery key")
         rule.onNodeWithTag("rk-confirm").performTextInput("k7qm 2p4d")
         rule.onNodeWithTag("rk-save").performClick()
         assertEquals(listOf("new:hunter22", "save:k7qm 2p4d"), sent)
         // Not the same: the core says so, and the key can be shown again.
         state = state.copy(error = "not_same")
         rule.onNodeWithText("That's not the same key. Check it and try again.").assertIsDisplayed()
+        error("rk-confirm", "That's not the same key. Check it and try again.")
         rule.onNodeWithTag("rk-show-again").performClick()
         rule.onNodeWithTag("rk-key").assertIsDisplayed()
     }
