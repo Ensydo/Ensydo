@@ -32,6 +32,12 @@ sign() { "$signer" sign --ks "$OUT/apks/key" --ks-pass pass:android --out "$OUT/
 sign "$1" native
 sign "$RELEASED" released
 sign "$OLDEST" oldest
+# The way back (docs/native-switch.md): the Capacitor app in a later release, so numbered above the
+# native build (native-app.yml's `successor`). Android refuses a lower number.
+python3 "$MOVE/version-code.py" "$RELEASED" "$OUT/apks/undo-unaligned.apk" 2000000001
+"$(dirname "$signer")/zipalign" -f 4 "$OUT/apks/undo-unaligned.apk" "$OUT/apks/undo-unsigned.apk"
+sign "$OUT/apks/undo-unsigned.apk" undo
+rm "$OUT/apks/undo-unaligned.apk" "$OUT/apks/undo-unsigned.apk"
 
 # Connecting to a WebView has no time limit of its own in Playwright. Its log says where it stopped.
 old() {
@@ -55,6 +61,10 @@ fresh() { # <old apk>: the Capacitor app on a phone that never had one
 update() {
   device am force-stop "$PKG"
   adb install --no-incremental -r "$OUT/apks/native.apk"
+}
+undo() {
+  device am force-stop "$PKG"
+  adb install --no-incremental -r "$OUT/apks/undo.apk"
 }
 open_native() { device am start -W -n "$MAIN" > /dev/null; }
 # Waits for the move's own line in the log ($1: a pattern), up to $2 seconds.
@@ -113,8 +123,7 @@ case_local() {
   tap "task-$(task_id "With a file")"
   see "holiday.bin"
   shot local-file
-  device am force-stop "$PKG"
-  adb install --no-incremental -r -d "$OUT/apks/released.apk"
+  undo
   old sees "Only on this phone" "With a file"
 }
 
@@ -129,6 +138,32 @@ case_oldest() {
   see "Only on this phone"
   no_sign_in
   shot oldest
+}
+
+# Back to the old app with an account: its own data opens as it was, still signed in, it fetches
+# what changed meanwhile, and what both apps sent is there once.
+case_undo() {
+  new_account
+  "${cli[@]}" add "Task from the CLI"
+  fresh released
+  old sign-in "$email"
+  old add "Not synced yet"
+  network on
+  update
+  open_native
+  logged "moved, unreadable 0" 180
+  cli_sees "Not synced yet"
+  "${cli[@]}" add "Added after the update"
+  see "Added after the update" 150
+  network off
+  undo
+  old sees "Task from the CLI" "Not synced yet"
+  network on
+  old add --online "Added after going back"
+  old sees --online "Added after the update"
+  cli_sees "Added after going back"
+  [ "$("${cli[@]}" ls | grep -cF "Not synced yet")" -eq 1 ] || { echo "a task is there twice" >&2; return 1; }
+  shot undo
 }
 
 # A large account, and the app killed again and again in the middle.
@@ -206,7 +241,7 @@ done
 trap 'adb emu kill > /dev/null 2>&1 || true' EXIT
 
 failed=()
-for name in ${MOVE_CASES:-account local oldest killed nobody full}; do
+for name in ${MOVE_CASES:-account undo local oldest killed nobody full}; do
   echo "::group::$name"
   # Not `if (…)`: that would switch `set -e` off inside.
   set +e
