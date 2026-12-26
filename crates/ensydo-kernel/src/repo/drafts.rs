@@ -11,7 +11,7 @@ use indexmap::IndexMap;
 use serde_json::{Value, json};
 
 use super::comments::{CommentValues, create_comment};
-use super::items::{MAX_FORMER_IDS, create_item};
+use super::items::{MAX_FORMER_IDS, create_item, live_entries};
 use super::write::update_fields;
 use super::{Result, fail, fields_of, str_field, truthy, type_of};
 use crate::hlc::parse_hlc;
@@ -20,7 +20,7 @@ use crate::merge::{MERGE_STRATEGIES, Obj, Strategy};
 use crate::sync::engine::{Rescued, SyncEngine};
 use crate::sync::shell::Shell;
 use crate::sync::storage::{LocalRecord, StorageAdapter};
-use crate::sync::transport::{FileRef, FileTransport, Transport, TransportError};
+use crate::sync::transport::Transport;
 use ensydo_types::protocol::SpaceRole;
 
 /// `DATES`: the fields a draft's row calls "dates".
@@ -531,36 +531,18 @@ pub fn draft_fate(
     Value::Object(o)
 }
 
-/// `copyFiles`: copies files over to the new record (`item` in space `to`); leaves out those the
-/// server no longer has (purged with their task), fails on other failures.
+/// `copyFiles`: copies the files of `f`'s attachments over to the new record (`item` in space
+/// `to`), as a move does ([`crate::moved::copy_files`]). Returns the entries for it.
 async fn copy_files<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     from: &str,
     to: &str,
     item: &str,
-    attachments: Option<&Value>,
+    f: &Obj,
 ) -> Result<Obj> {
-    let mut out = Obj::new();
-    let Some(Value::Object(all)) = attachments else {
-        return Ok(out);
-    };
-    for (id, a) in all {
-        if truthy(a.get("fields").and_then(|f| f.get("deletedAt"))) {
-            continue;
-        }
-        let file = FileRef {
-            space: from.to_owned(),
-            id: id.clone(),
-        };
-        match engine.files()?.copy(&file, to, item, None).await {
-            Ok(()) => {
-                out.insert(id.clone(), a.clone());
-            }
-            Err(TransportError::Http { status: 404, .. }) => {}
-            Err(e) => return Err(e.into()),
-        }
-    }
-    Ok(out)
+    let entries = live_entries(f, "attachments");
+    crate::moved::copy_files(engine, from, to, item, entries.keys()).await?;
+    Ok(entries)
 }
 
 /// `live`: a list, section or task that's here and not in the trash.
@@ -641,14 +623,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> Restore<'_, St, T, Sh> {
                 values.insert("assignedBy".into(), Value::Null);
             }
             let copy = create_item(engine, &self.space_id, &values, None).await?;
-            let attachments = copy_files(
-                engine,
-                &k.space_id,
-                &self.space_id,
-                &copy,
-                f.get("attachments"),
-            )
-            .await?;
+            let attachments = copy_files(engine, &k.space_id, &self.space_id, &copy, f).await?;
             if !attachments.is_empty() {
                 let mut changes = Obj::new();
                 changes.insert("attachments".into(), Value::Object(attachments));
@@ -681,7 +656,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> Restore<'_, St, T, Sh> {
     }
 
     /// `restoreComment`: a kept comment, again: a new one on task `on_id` (in `on_space`), with
-    /// its files where they can be copied.
+    /// its files.
     async fn comment(&self, k: &Rescued, on_id: &str, on_space: &str) -> Result<()> {
         let engine = self.engine;
         let f = fields_of(&k.payload);
@@ -695,8 +670,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> Restore<'_, St, T, Sh> {
             uploaded: Vec::new(),
         };
         let id = create_comment(engine, on_id, values, &self.now).await?;
-        let attachments =
-            copy_files(engine, &k.space_id, on_space, &id, f.get("attachments")).await?;
+        let attachments = copy_files(engine, &k.space_id, on_space, &id, f).await?;
         let edited = f.get("editedAt").filter(|e| truthy(Some(e)));
         if !attachments.is_empty() || edited.is_some() {
             let mut changes = Obj::new();

@@ -1,0 +1,6 @@
+# A file a move can't copy keeps its entry
+
+- **When the server doesn't copy a file along (404), its entry stays on the task or comment, and the device uploads its own encrypted copy after the sync** (8cg0xMcF): a kept change brought over to a moved task, a draft restored, a comment moved, a move itself. The file is put on the list `restoreFiles` works off (meta `filesToCheck`). **Why:** the server copies only from a list the user can still read, and only until its cleanup a day after the purge. The entry was left out then, without a word, though the device that added the file still had it. A retry of the copy would be refused every time.
+- **Where no device has a copy, the entry stays too**: the task goes on showing the file by its name, and opening it says it couldn't be loaded. **Why:** the loss is visible where it matters and names the file; nobody has to catch a notice. It can be removed like any attachment.
+- **A move isn't stopped by a file the server doesn't have.** **Why:** with entries that stay, such a task could never be moved again.
+- Only this device's own copy goes up; nothing is fetched from a list the user has left. **Why:** they no longer have access to it, and the server refuses it anyway.

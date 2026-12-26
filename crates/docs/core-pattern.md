@@ -1498,10 +1498,10 @@ thread, through `Effect::Transfer(TransferOp)`, and the core seals or opens one 
   table, filled by `cachingUploads` and `getFile`). It's a cache: the shell drops a copy when it
   has no room and evicts the least recently used ones when it needs the space. A cancel or a
   failed record after the upload drops the copy again.
-- **`RestoreFiles { transfer }`** (`restoreFiles`, which the web runs after each sync and so
-  should the shell) uploads again what the server may have lost: after a restart every file it
+- **`RestoreFiles { transfer }`** (`restoreFiles`, which the web and the Android app run
+  after each sync) uploads again what the server may have lost: after a restart every file it
   has no record of (`missingFiles`, `POST /files/missing` in batches of 500), after a push of
-  records that waited the files of those (`filesToCheck`). The kernel's round
+  records that waited the files of those, and those a move couldn't copy (`filesToCheck`). The kernel's round
   (`restore_files_with`) decides; each file goes up streamed from its kept copy with the
   upload's tries, and a copy the shell no longer has (`Answer::FileFailed`) is skipped, as the
   web's `read` finding nothing is. A 5xx keeps the file for the next round, a 402 stops this
