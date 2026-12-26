@@ -25,6 +25,12 @@ def found(log, logcat, package):
     with open(logcat, encoding="utf-8", errors="replace") as f:
         lines = f.read().splitlines()
     signs = re.compile(rf"FATAL EXCEPTION|Fatal signal|ANR in {re.escape(package)}|am_anr.*{re.escape(package)}|am_crash.*{re.escape(package)}|panicked at")
+    # A panic in the core doesn't end the process: the app lives on and every call is refused (panic_boundary.rs).
+    refused = [i for i, line in enumerate(lines) if re.search(r"core refused a call|Poisoned", line)]
+    if refused:
+        bad += len(refused)
+        first = refused[0]
+        print("\n".join([f"=== {len(refused)} calls the core refused, the first:", *lines[max(0, first - 12) : first + 6]]))
     skip = 0
     for i, line in enumerate(lines):
         if i >= skip and signs.search(line):
