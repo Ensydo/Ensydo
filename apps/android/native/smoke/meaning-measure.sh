@@ -83,11 +83,24 @@ top() {
   sleep 1
 }
 # Back to the main screens (Search's button on the bar), from a sheet or Settings.
+# Back only on a dump that shows the app elsewhere: while the app is busy (a cold start,
+# the reading) uiautomator often gets no dump at all, and Back there would close the app.
 home() {
-  for _ in $(seq 1 6); do
+  local backs=0
+  for _ in $(seq 1 30); do
     dump > "$OUT/ui.xml"
+    if ! grep -q '<hierarchy' "$OUT/ui.xml"; then
+      sleep 1
+      continue
+    fi
+    if ! grep -qF "package=\"$PKG\"" "$OUT/ui.xml"; then
+      echo "the app isn't on screen" >&2
+      return 1
+    fi
     grep -q 'resource-id="nav-search"' "$OUT/ui.xml" && ! grep -q 'resource-id="open-settings"\|resource-id="settings-' "$OUT/ui.xml" && return 0
+    [ "$backs" -lt 6 ] || break
     back
+    backs=$((backs + 1))
   done
   echo "the main screens didn't come back" >&2
   return 1
