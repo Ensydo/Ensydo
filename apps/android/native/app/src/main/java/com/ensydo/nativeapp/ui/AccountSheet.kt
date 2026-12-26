@@ -62,6 +62,24 @@ import com.ensydo.nativeapp.ui.tokens.Radii
 enum class SyncShown { Synced, Syncing, Offline, Error }
 
 /**
+ * The sync engine's status (`idle`, `syncing`, `error`) and error as the card's four. Offline as
+ * the web's sync loop tells it: no network or a timeout (the transport's `offline`), a locked
+ * engine, or the server failing for now (5xx); any other failure is an error.
+ */
+internal fun syncShown(status: String, error: String?): SyncShown = when {
+    status == "syncing" -> SyncShown.Syncing
+    status == "error" && (error == "offline" || error == "Locked" || error?.let(SERVER_DOWN::containsMatchIn) == true) -> SyncShown.Offline
+    status == "error" -> SyncShown.Error
+    else -> SyncShown.Synced
+}
+
+/** The engine's message for a 5xx answer (`HTTP 503`, `HTTP 502 code`). */
+private val SERVER_DOWN = Regex("^HTTP 5\\d\\d\\b")
+
+/** Browse's dot (the web's browse-sync-dot): sync failed, not offline; never for this device only. */
+internal fun syncFailed(local: Boolean, status: String, error: String?) = !local && syncShown(status, error) == SyncShown.Error
+
+/**
  * What the account sheet shows: the account, where its sync stands and the theme. Taken from the
  * app's state as it is ([of]); nothing here is worked out from the data. [limit]: the server's
  * limit the last sync ran into, or its refusal of this version (the app's `syncLimit`).
@@ -91,12 +109,7 @@ data class AccountView(
         fun of(email: String, server: String, status: String, error: String?, theme: String, limit: SyncLimit? = null) = AccountView(
             email,
             server.substringAfter("://").trimEnd('/'),
-            when {
-                status == "syncing" -> SyncShown.Syncing
-                status == "error" && error == "offline" -> SyncShown.Offline
-                status == "error" -> SyncShown.Error
-                else -> SyncShown.Synced
-            },
+            syncShown(status, error),
             theme,
             limit,
         )

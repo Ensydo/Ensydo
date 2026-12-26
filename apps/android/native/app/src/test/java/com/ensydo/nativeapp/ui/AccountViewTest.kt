@@ -17,6 +17,18 @@ class AccountViewTest {
         assertEquals(SyncShown.Error, sync("error", "http_500"))
     }
 
+    // Offline as the web's sync loop tells it: no network, a locked engine, the server failing for now.
+    // @feature:sync.status
+    @Test
+    fun offlineAsTheWebTellsIt() {
+        assertEquals(SyncShown.Offline, sync("error", "Locked"))
+        assertEquals(SyncShown.Offline, sync("error", "HTTP 503"))
+        assertEquals(SyncShown.Offline, sync("error", "HTTP 502 bad_gateway"))
+        assertEquals(SyncShown.Error, sync("error", "HTTP 413 storage_full"))
+        assertEquals(SyncShown.Error, sync("error", "HTTP 426 update_required"))
+        assertEquals(SyncShown.Error, sync("error", null))
+    }
+
     // @feature:account.menu
     @Test
     fun serverWithoutItsScheme() {
