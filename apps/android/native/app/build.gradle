@@ -104,6 +104,49 @@ def wordData = ['eng', 'deu'].collect {
 }
 def drawingPage = findProperty('drawingPage') ? file(findProperty('drawingPage')) : null
 
+// The native libraries of a Play bundle (Q8tWZSYB): what phones get has no function names (they'd add ~18 MB per
+// processor to the core), and the names are beside it for Play, which then shows a crash in Rust readably.
+// Without the NDK's strip the Android plugin only warns and ships the names.
+abstract class BundleSymbols extends DefaultTask {
+    @InputFile @PathSensitive(PathSensitivity.NONE) abstract RegularFileProperty getBundle()
+    @Input abstract SetProperty<String> getAbis()
+
+    @TaskAction
+    void check() {
+        new java.util.zip.ZipFile(bundle.get().asFile).withCloseable { zip ->
+            def libraries = zip.entries().toList()*.name.findAll { it ==~ '[^/]+/lib/.+\\.so' }
+            if (abis.get().empty) throw new GradleException('No processor to check the bundle for')
+            abis.get().each { abi ->
+                if (!("base/lib/$abi/libensydo_core_uniffi.so".toString() in libraries)) throw new GradleException("No Rust core for $abi in the bundle")
+                def names = zip.getEntry("BUNDLE-METADATA/com.android.tools.build.debugsymbols/$abi/libensydo_core_uniffi.so.sym")
+                if (names == null || !('.symtab' in sections(zip, names))) {
+                    throw new GradleException("No function names of the Rust core for $abi in the bundle: Play couldn't read its crashes. Build the core with crates/dev/core-android.sh")
+                }
+            }
+            libraries.each { name ->
+                def left = sections(zip, zip.getEntry(name)).findAll { it == '.symtab' || it.startsWith('.debug') }
+                if (left) throw new GradleException("$name isn't stripped (${left.join(', ')}): is there an NDK (ANDROID_NDK_HOME, or under the SDK's ndk/)?")
+            }
+        }
+    }
+
+    /** The section names of an ELF file (64-bit, little-endian: the processors the app is built for). */
+    static List<String> sections(java.util.zip.ZipFile zip, java.util.zip.ZipEntry entry) {
+        def elf = java.nio.ByteBuffer.wrap(zip.getInputStream(entry).withCloseable { it.readAllBytes() }).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        if (elf.getInt(0) != 0x464c457f || elf.get(4) != (byte) 2) throw new GradleException("${entry.name} is no 64-bit library: the bundle is for arm64-v8a and x86_64 (name them to crates/dev/core-android.sh)")
+        def table = elf.getLong(0x28) as int
+        def size = elf.getShort(0x3a) & 0xffff
+        def count = elf.getShort(0x3c) & 0xffff
+        def texts = elf.getLong(table + (elf.getShort(0x3e) & 0xffff) * size + 0x18) as int
+        (0..<count).collect { i ->
+            def from = texts + elf.getInt(table + i * size)
+            def to = from
+            while (elf.get(to) != 0) to++
+            new String(elf.array(), from, to - from, 'US-ASCII')
+        }
+    }
+}
+
 // The app's ID (gradle.properties, or -PensydoAppId): its own, or the Capacitor app's, whose update it then is.
 def capacitorId = 'com.ensydo.app'
 def appId = findProperty('ensydoAppId')
@@ -112,6 +155,17 @@ if (!(appId in ['com.ensydo.nativeapp', capacitorId])) throw new GradleException
 android {
     namespace 'com.ensydo.nativeapp'
     compileSdk rootProject.ext.compileSdkVersion
+    // The NDK that strips the native libraries: one that's there (any version does, chosen as in
+    // crates/dev/core-android.sh), not the Android plugin's own default, which may not be installed (it then ships them unstripped).
+    def ndkHome = System.getenv('ANDROID_NDK_HOME') ? file(System.getenv('ANDROID_NDK_HOME'))
+        : new File(sdkDirectory, 'ndk').listFiles()?.findAll { it.directory }?.max { it.name.tokenize('.').collect { n -> n.padLeft(12, '0') }.join('.') }
+    // Both: the plugin takes a path only with the version that's there.
+    def ndkRevision = ndkHome && new File(ndkHome, 'source.properties').file
+        ? (new File(ndkHome, 'source.properties').text =~ /(?m)^Pkg\.Revision\s*=\s*(\S+)/).with { it.find() ? it.group(1) : null } : null
+    if (ndkRevision) {
+        ndkPath = ndkHome.path
+        ndkVersion = ndkRevision
+    }
     defaultConfig {
         applicationId appId
         minSdk 26
@@ -144,6 +198,8 @@ android {
             // unsigned (-PensydoUnsigned=true): apps/android/scripts/sign.sh signs it in
             // `android-native-sign`, which holds the keys and builds nothing.
             if (findProperty('ensydoUnsigned') != 'true') signingConfig signingConfigs.debug
+            // The function names of the native libraries, beside them in the bundle for Play (BundleSymbols checks it).
+            ndk.debugSymbolLevel 'SYMBOL_TABLE'
         }
     }
     sourceSets.main {
@@ -207,6 +263,16 @@ androidComponents {
             code.from(['ListenerService', 'Outbox', 'Phone', 'PhoneView', 'Repo'].collect { file("$rootDir/../android/wear/src/main/java/com/ensydo/wear/${it}.kt") })
         }
         variant.unitTest.sources.java.addGeneratedSourceDirectory(watch, WatchCode::getOutputDir)
+    }
+}
+
+androidComponents {
+    onVariants(selector().withFlavor('store', 'play').withBuildType('release')) { variant ->
+        def symbols = tasks.register('bundleSymbols', BundleSymbols) {
+            bundle = variant.artifacts.get(com.android.build.api.artifact.SingleArtifact.BUNDLE.INSTANCE)
+            abis = (file("$ensydoCore/jniLibs").list() ?: []) as Set
+        }
+        tasks.matching { it.name == 'bundlePlayRelease' }.configureEach { finalizedBy(symbols) }
     }
 }
 
