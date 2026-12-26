@@ -25,6 +25,7 @@ import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import uniffi.ensydo_core_uniffi.MoveIn
+import uniffi.ensydo_core_uniffi.MovedDraft
 import uniffi.ensydo_core_uniffi.oldDraft
 
 /**
@@ -34,7 +35,7 @@ import uniffi.ensydo_core_uniffi.oldDraft
  *
  * Before the move is settled only: nobody else writes to any of these places until then, so each
  * try starts them over ([clear]). Each part answers how many entries it couldn't take; those stay
- * in the old data. What is taken is noted ([MoveIn.took]), so that a move after an undo knows it again. A failure that may pass (the disk, the Keystore) throws, and the move is tried again.
+ * in the old data. What the last move took already isn't taken again after an undo ([MoveIn.hadBefore]). A failure that may pass (the disk, the Keystore) throws, and the move is tried again.
  */
 internal class Leftovers(
     private val app: Context,
@@ -104,23 +105,14 @@ internal class Leftovers(
                 key == NEW || key == NEW_FILES -> Unit
                 key.startsWith(COMMENT) -> {
                     val text = row(at, key, into)?.draft as? String
-                    if (text == null) bad++ else if (text.isNotBlank()) bad += comment(key.removePrefix(COMMENT), text, into)
+                    if (text == null) bad++ else if (text.isNotBlank() && rust { into.draft("commentDraft:${key.removePrefix(COMMENT)}", text) } == MovedDraft.OTHER) bad++
                 }
                 key.startsWith(DRAWING) -> if (row(at, key, into)?.let { drawing(key, it, into) } != true) bad++
                 else -> bad++
             }
         }
-        // One being written in this app already ([clearOwn] left it) keeps its place: there's only one.
-        if (NEW in keys || NEW_FILES in keys) bad += if (over && keptDraft.exists()) 1 else newTask(db, keys, into)
+        if (NEW in keys || NEW_FILES in keys) bad += newTask(db, keys, into)
         return bad
-    }
-
-    private fun comment(task: String, text: String, into: MoveIn): Long {
-        val value = JSONArray().put(JSONObject().put("key", "commentDraft:$task").put("value", text)).toString()
-        return rust {
-            into.took(DRAFT, "commentDraft:$task", text)
-            into.meta(value)
-        }.unreadable.toLong()
     }
 
     private suspend fun newTask(db: String, keys: List<Any>, into: MoveIn): Long {
@@ -133,6 +125,13 @@ internal class Leftovers(
         val second = if (NEW_FILES in keys) read(NEW_FILES).also { if (it == null) bad++ } else null
         val from = second ?: first
         val content = "$contents ${from?.files.orEmpty().map { "${it.optString("name")} ${it.optString("type")} ${it.optJSONObject("data")?.let(::bytes)?.let(::size)}" }}"
+        // Sent or thrown away here since the last move, or still being written.
+        if (rust { into.hadBefore(DRAFT, NEW, content) }) {
+            rust { into.took(DRAFT, NEW, content) }
+            return bad
+        }
+        // One being written in this app already ([clearOwn] left it) keeps its place: there's only one.
+        if (over && keptDraft.exists()) return 1
         rust { into.took(DRAFT, NEW, content) }
         val files = mutableListOf<DraftFile>()
         for (f in from?.files.orEmpty()) {
@@ -158,10 +157,15 @@ internal class Leftovers(
         val f = row.files.firstOrNull()
         if (owner.isNullOrEmpty() || f == null) return false
         val data = f.optJSONObject("data")?.let(::bytes) ?: return false
+        val content = "$p ${size(data)}"
+        if (rust { into.hadBefore(DRAFT, key, content) }) {
+            rust { into.took(DRAFT, key, content) }
+            return true
+        }
         val seen = p.optJSONArray("seen")?.let { a -> (0 until a.length()).mapNotNull { a.opt(it) as? String } }.orEmpty()
         val replaces = seen.lastOrNull()?.let { TakenFiles.Replaces(it, AttachActions.DRAWING_TYPE) }
         if (keep(row.at, f, AttachActions.drawingName(p.optString("name")), owner, replaces) == null) return false
-        rust { into.took(DRAFT, key, "$p ${size(data)}") }
+        rust { into.took(DRAFT, key, content) }
         return true
     }
 
@@ -252,29 +256,31 @@ internal class Leftovers(
             val at = e.optLong("at")
             // That others' news was seen: at worst it's shown once more.
             if (e.optString("type") == "activitySeen") continue
-            val done = when (e.optString("type")) {
+            val take = when (e.optString("type")) {
                 "add" -> add(user, e, qid, at)
-                "done", "snooze", "reminderSeen" -> action(e, at)?.let { PendingActions.adopt(app, qid.ifEmpty { "$at" }, it) } != null
-                else -> false
+                "done", "snooze", "reminderSeen" -> action(e, at)?.let { event -> { PendingActions.adopt(app, qid.ifEmpty { "$at" }, event) } }
+                else -> null
             }
-            if (done) took(into, "queue", qid.ifEmpty { "$at" }, e) else bad++
+            if (take == null) bad++ else if (!had(into, "queue", qid.ifEmpty { "$at" }, e)) take()
         }
         return bad
     }
 
-    private fun took(into: MoveIn?, kind: String, id: String, e: JSONObject) {
-        if (into != null) rust { into.took(kind, id, e.toString()) }
+    /** Whether the last move took it already; noted either way, for the next one. */
+    private fun had(into: MoveIn?, kind: String, id: String, e: JSONObject): Boolean {
+        if (into == null) return false
+        return rust { into.hadBefore(kind, id, e.toString()).also { into.took(kind, id, e.toString()) } }
     }
 
-    private fun add(user: String, e: JSONObject, qid: String, at: Long): Boolean {
+    /** What takes a task added outside the app; null when it isn't one. */
+    private fun add(user: String, e: JSONObject, qid: String, at: Long): (() -> Unit)? {
         val shared = e.optJSONObject("shared")
         val title = e.text("title").ifBlank { shared?.text("title").orEmpty() }.ifBlank { shared?.text("text").orEmpty() }
-        if (title.isBlank()) return false
+        if (title.isBlank()) return null
         val id = uuid(e.text("id").ifEmpty { qid }.ifEmpty { "$at $title" })
         val event = AppViewModel.event("add", "quick").put("now", at).put("typed", at).put("id", id).put("title", title)
         for (k in listOf("body", "link", "list", "orStart")) e.text(k).takeIf { it.isNotEmpty() }?.let { event.put(k, it) }
-        QuickAdds.adopt(app, user, id, event)
-        return true
+        return { QuickAdds.adopt(app, user, id, event) }
     }
 
     /** The core's event of a reminder's button. */
@@ -306,19 +312,17 @@ internal class Leftovers(
                 continue
             }
             val item = task.ifEmpty { uuid(id) }
-            val names = files.mapNotNull { f ->
-                val from = File(f.text("path")).takeIf { it.isFile && it.canonicalPath.startsWith(sharedDir.canonicalPath + "/") }
+            val there = files.map { f -> f to File(f.text("path")).takeIf { it.isFile && it.canonicalPath.startsWith(sharedDir.canonicalPath + "/") } }
+            bad += there.count { it.second == null }
+            if (had(into, "shared", id, share)) continue
+            val names = there.mapNotNull { (f, from) ->
+                if (from == null) return@mapNotNull null
                 val name = nameOf(f.text("name"), f.text("type"))
-                if (from == null) {
-                    bad++
-                    return@mapNotNull null
-                }
                 room(from.length())
                 val copy = taken.copy(name, item) { from.inputStream() }
                 if (copy == null || copy.length() != from.length()) throw IOException("can't keep a shared file")
                 name
             }
-            took(into, "shared", id, share)
             if (task.isNotEmpty() || names.isEmpty() && share.text("title").isBlank() && share.text("text").isBlank()) continue
             val event = AppViewModel.event("add", "shared").put("now", System.currentTimeMillis()).put("id", item)
                 .put("title", share.text("title")).put("text", share.text("text")).put("files", JSONArray(names))

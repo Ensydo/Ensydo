@@ -116,6 +116,8 @@ internal class LeftProfile(
      */
     private suspend fun guarded(id: String): Long {
         val file = tries(app, id)
+        // What's here of it isn't a try's: it came with the move before this one, and the old app may have changed it since.
+        if (!file.exists() && (OldCopy.isJoined(app, id) || moves.exists())) return since(id)
         val before = Tries.of(file)
         if (before.begun >= CUT_OFF) return given(id)
         MoveGate.note(file, "${before.copy(begun = before.begun + 1)}")
@@ -140,6 +142,14 @@ internal class LeftProfile(
             MoveGate.note(file, "${Tries(before.begun, before.failed + 1)}")
             throw e
         }
+    }
+
+    /** What's in the old data of a profile that came along before: only what stayed there then, if the old app wrote nothing in it since. */
+    private suspend fun since(id: String): Long {
+        if (!OldCopy.isJoined(app, id)) return all(id)
+        val shape = open(id) ?: return 0
+        val clock = if (tables(shape).has("meta")) Mover.values(source.meta("ensydo-$id"))["clock"] else null
+        return OldCopy.stayed(app, id, clock) ?: all(id)
     }
 
     /** All of [id]'s stays in the old data, so nothing here says that it came. */
@@ -234,7 +244,7 @@ internal class LeftProfile(
             if (moves.read()?.bundle != packed.bundle) throw IOException("the kept tasks read back differently")
         }
         step("left-kept")
-        OldCopy.noteJoined(app, id)
+        OldCopy.noteJoined(app, id, "$stays ${values["clock"].orEmpty()}")
         step("left")
         return stays
     }

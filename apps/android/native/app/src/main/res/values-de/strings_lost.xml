@@ -30,4 +30,16 @@
     <string name="lost_said_old_text">Was die ältere App auf diesem Handy hat, fehlt noch. Es kommt dazu, wenn du dich das nächste Mal anmeldest.</string>
     <string name="lost_goes_too">Damit werden auch deine Aufgaben auf diesem Handy gelöscht, die es gerade nicht öffnen kann.</string>
     <string name="lost_stays">Aufgaben eines anderen Kontos oder Profils, die dieses Handy nicht öffnen kann, bleiben darauf.</string>
+    <string name="lost_kept_title">Aufgaben, die auf diesem Handy aufbewahrt sind</string>
+    <string name="lost_kept_text">Gelöscht wurde nichts. So lassen sie sich wieder öffnen.</string>
+    <string name="lost_kept_note">Öffnen kannst du sie auf dem Startbildschirm, wenn niemand angemeldet ist.</string>
+    <string name="lost_kept_goes">Damit werden auch die Aufgaben anderer Konten oder Profile gelöscht, die auf diesem Handy aufbewahrt sind.</string>
+    <string name="lost_whose_kept">Ein anderes Konto</string>
+    <string name="lost_how_kept_account">Melde dich bei diesem Konto an, um sie zu öffnen, auch mit noch nicht synchronisierten Änderungen.</string>
+    <string name="lost_how_kept_local">Sie sind so, wie du sie verlassen hast.</string>
+    <string name="lost_open">Öffnen</string>
+    <string name="lost_delete_kept">Was nicht synchronisiert war, gibt es nur auf diesem Handy.</string>
+    <string name="set_aside_title">Auf diesem Handy sind noch die Aufgaben eines anderen Kontos</string>
+    <string name="set_aside_text">Manche Änderungen sind vielleicht noch nicht synchronisiert. Du kannst die Aufgaben beiseitelegen: Sie bleiben gesperrt auf diesem Handy und öffnen sich wieder, wenn sich dieses Konto hier anmeldet. Melde dich danach noch mal an oder fang noch mal neu an.</string>
+    <string name="set_aside_go">Beiseitelegen</string>
 </resources>

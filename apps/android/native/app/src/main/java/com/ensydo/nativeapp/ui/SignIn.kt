@@ -39,7 +39,8 @@ internal fun signInMessage(code: String, backup: Boolean = false): String = when
     // (invite_unreachable: the server of an invitation Google Play brought, said yes to.)
     "unreachable", "invite_unreachable" -> stringResource(R.string.login_unreachable)
     "locked" -> stringResource(R.string.session_expired)
-    "bound" -> stringResource(R.string.login_bound)
+    "bound", "bound_stays" -> stringResource(R.string.login_bound)
+    "aside_failed" -> stringResource(R.string.lost_not_now)
     else -> "${stringResource(R.string.login_failed)} ($code)"
 }
 

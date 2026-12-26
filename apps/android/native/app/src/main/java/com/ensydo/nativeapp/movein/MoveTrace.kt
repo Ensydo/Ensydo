@@ -24,7 +24,7 @@ internal object MoveTrace {
     fun note(c: Context, ended: Moved, step: String, entries: Long, server: String) {
         val before = read(c)
         val next = of(c, ended, step, entries, server, before)
-        val well = ended == Moved.Done(0)
+        val well = ended is Moved.Done && ended.whole
         // Nothing to tell of, or they've been asked about it already.
         if (well && (next.getJSONObject("moved").getInt("failed") == 0 || before?.optBoolean("asked") == true)) return drop(c)
         try {
