@@ -371,6 +371,10 @@ const SEALED_MK: &str = "sealedMasterKey";
 /// `DEVICE_COPY`: the meta key of the device copy of the session's local key (base64).
 pub const DEVICE_COPY: &str = "sessionKeyCopy";
 
+/// The meta key of whose store this is (a user id), kept beside the binding by a store that was
+/// filled from another app's: it holds without any key, so nobody else's sign-in takes it over.
+pub const STORE_OWNER: &str = "storeOwner";
+
 /// `deviceContext(userId)`
 fn device_context(user_id: &str) -> String {
     format!("device:{user_id}")

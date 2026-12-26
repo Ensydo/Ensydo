@@ -33,8 +33,8 @@ pub struct OldKeys {
     pub master_key: Option<String>,
 }
 
-/// Which storage key the old rows open with.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+/// Which storage key the old rows open with. Its `Debug` names the choice, never the key.
+#[derive(Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum OldStorageKey {
     /// This one; the new store keeps it.
     Use {
@@ -49,6 +49,18 @@ pub enum OldStorageKey {
     Lost,
     /// There never was one: make one with `new_storage_key`.
     New,
+}
+
+impl std::fmt::Debug for OldStorageKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Use { .. } => "Use",
+            Self::NeedsMaster => "NeedsMaster",
+            Self::Mismatch => "Mismatch",
+            Self::Lost => "Lost",
+            Self::New => "New",
+        })
+    }
 }
 
 /// The rules of the web app's `Keyring.keepWith` for the old storage key.
@@ -131,20 +143,20 @@ fn refused(reason: &str) -> StoreError {
 
 #[uniffi::export]
 impl MoveIn {
-    /// A new store in the file at `path`, which must not hold anything. `key` and `seed` as
-    /// `SqliteStore.open`'s.
+    /// A new store of `user_id`'s in the file at `path`, which must not hold anything. `key` and
+    /// `seed` as `SqliteStore.open`'s.
     ///
     /// # Errors
     /// The key or seed isn't one, or the file can't be used.
     #[uniffi::constructor]
-    pub fn open(path: &str, key: &str, seed: Vec<u8>) -> Result<Self, StoreError> {
+    pub fn open(path: &str, key: &str, seed: Vec<u8>, user_id: &str) -> Result<Self, StoreError> {
         let key = LocalKey::from_stored(key).map_err(|e| refused(&e.to_string()))?;
         let seed = Zeroizing::new(seed);
         let seed = Zeroizing::new(
             <[u8; 32]>::try_from(seed.as_slice())
                 .map_err(|_| refused("the seed isn't 32 bytes"))?,
         );
-        let into = store::MoveIn::open(path, key, &seed).map_err(|e| refused(&e.0))?;
+        let into = store::MoveIn::open(path, key, &seed, user_id).map_err(|e| refused(&e.0))?;
         Ok(Self(Mutex::new(Some(into))))
     }
 
@@ -172,11 +184,12 @@ impl MoveIn {
         self.with(|m| m.meta(page)).map(Into::into)
     }
 
-    /// Takes an account's device binding over, so the app starts unlocked.
+    /// Takes an account's device binding over, so the app starts unlocked; false when it doesn't
+    /// open the master key (nothing is written then).
     ///
     /// # Errors
-    /// It doesn't open the master key.
-    pub fn bind(&self, user_id: &str, sealed: &str, copy: &str) -> Result<(), StoreError> {
+    /// The store failed.
+    pub fn bind(&self, user_id: &str, sealed: &str, copy: &str) -> Result<bool, StoreError> {
         self.with(|m| m.bind(user_id, sealed, copy))
     }
 

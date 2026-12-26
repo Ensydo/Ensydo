@@ -114,7 +114,7 @@ fn moves_rows_the_web_app_sealed_and_plain_ones_and_they_read_the_same() {
         unreadable: 0,
     };
 
-    let into = MoveIn::open(&dir.file(), key(), &seed()).unwrap();
+    let into = MoveIn::open(&dir.file(), key(), &seed(), "u1").unwrap();
     let (first, rest) = rows.split_at(4);
     into.records(&page(first)).unwrap();
     into.records(&page(rest)).unwrap();
@@ -142,8 +142,9 @@ fn moves_rows_the_web_app_sealed_and_plain_ones_and_they_read_the_same() {
 #[test]
 fn the_file_alone_is_whole_after_finish() {
     let dir = Dir::new("journal");
-    let into = MoveIn::open(&dir.file(), key(), &seed()).unwrap();
+    let into = MoveIn::open(&dir.file(), key(), &seed(), "u1").unwrap();
     into.records(&page(&[plain("a", "t")])).unwrap();
+    into.check_records(&page(&[plain("a", "t")])).unwrap();
     into.finish().unwrap();
     // The app renames only the database.
     let moved = Dir::new("journal-moved");
@@ -155,7 +156,7 @@ fn the_file_alone_is_whole_after_finish() {
 #[test]
 fn a_row_that_doesnt_open_is_counted_and_left_out() {
     let dir = Dir::new("bad");
-    let into = MoveIn::open(&dir.file(), key(), &seed()).unwrap();
+    let into = MoveIn::open(&dir.file(), key(), &seed(), "u1").unwrap();
     let bad: Vec<Value> = fixture()["bad"]
         .as_array()
         .unwrap()
@@ -184,10 +185,11 @@ fn a_record_left_out_makes_the_next_sync_ask_for_everything() {
         let dir = Dir::new(&format!("cursors-{name}"));
         let mut rows = vec![plain("old", "a")];
         rows.extend(extra);
-        let into = MoveIn::open(&dir.file(), key(), &seed()).unwrap();
+        let into = MoveIn::open(&dir.file(), key(), &seed(), "u1").unwrap();
         into.records(&page(&rows)).unwrap();
         let cursors = json!({ "key": "cursors", "value": "{\"L\":7}" });
         into.meta(&page(&[cursors])).unwrap();
+        into.check_records(&page(&rows)).unwrap();
         assert_eq!(into.finish(), Ok(1));
         let store = SqliteStore::open(&dir.file(), key(), &seed()).unwrap();
         assert_eq!(store.get_meta("cursors").unwrap().as_deref(), Some(want));
@@ -197,7 +199,7 @@ fn a_record_left_out_makes_the_next_sync_ask_for_everything() {
 #[test]
 fn the_second_read_finds_a_missing_or_changed_record() {
     let dir = Dir::new("check");
-    let into = MoveIn::open(&dir.file(), key(), &seed()).unwrap();
+    let into = MoveIn::open(&dir.file(), key(), &seed(), "u1").unwrap();
     into.records(&page(&[plain("a", "one")])).unwrap();
     assert!(into.check_records(&page(&[plain("a", "two")])).is_err());
     let missing = into.check_records(&page(&[plain("secret-id", "secret title")]));
@@ -207,19 +209,47 @@ fn the_second_read_finds_a_missing_or_changed_record() {
     assert!(!broken.unwrap_err().0.contains("secret"));
 }
 
+/// A second read cut short proves nothing about the rest.
+#[test]
+fn a_store_that_wasnt_compared_whole_isnt_finished() {
+    let dir = Dir::new("short");
+    let into = MoveIn::open(&dir.file(), key(), &seed(), "u1").unwrap();
+    into.records(&page(&[plain("a", "one"), plain("b", "two")]))
+        .unwrap();
+    into.check_records(&page(&[plain("a", "one")])).unwrap();
+    assert!(into.finish().is_err());
+}
+
+/// Whose it is stays known without any key, also of a store that was only begun.
+#[test]
+fn a_moved_store_says_whose_it_is() {
+    let dir = Dir::new("owner");
+    let into = MoveIn::open(&dir.file(), key(), &seed(), "u1").unwrap();
+    // Not one the old database names.
+    into.meta(&page(&[json!({ "key": "storeOwner", "value": "u2" })]))
+        .unwrap();
+    into.finish().unwrap();
+    let store = SqliteStore::open(&dir.file(), key(), &seed()).unwrap();
+    assert_eq!(store.get_meta("storeOwner").unwrap().as_deref(), Some("u1"));
+    drop(store);
+    // Meta values alone (a run cut short) are something too.
+    assert!(MoveIn::open(&dir.file(), key(), &seed(), "u1").is_err());
+}
+
 #[test]
 fn doesnt_move_into_a_store_that_holds_something() {
     let dir = Dir::new("live");
-    let into = MoveIn::open(&dir.file(), key(), &seed()).unwrap();
+    let into = MoveIn::open(&dir.file(), key(), &seed(), "u1").unwrap();
     into.records(&page(&[plain("a", "t")])).unwrap();
+    into.check_records(&page(&[plain("a", "t")])).unwrap();
     into.finish().unwrap();
-    assert!(MoveIn::open(&dir.file(), key(), &seed()).is_err());
+    assert!(MoveIn::open(&dir.file(), key(), &seed(), "u1").is_err());
 }
 
 #[test]
 fn meta_values_come_along_but_the_old_keys_dont() {
     let dir = Dir::new("meta");
-    let into = MoveIn::open(&dir.file(), key(), &seed()).unwrap();
+    let into = MoveIn::open(&dir.file(), key(), &seed(), "u1").unwrap();
     let sealed = &fixture()["strings"][0];
     let id = sealed["id"].as_str().unwrap();
     let rows = [
@@ -258,9 +288,9 @@ fn an_accounts_binding_is_taken_over_only_if_it_opens() {
     let sealed = seal_key(&mut rng, &copy, &master, "device:u1").unwrap();
     let sealed = serde_json::to_string(&sealed).unwrap();
     let copy = to_base64(&copy);
-    let into = MoveIn::open(&dir.file(), key(), &seed()).unwrap();
-    assert!(into.bind("u2", &sealed, &copy).is_err());
-    into.bind("u1", &sealed, &copy).unwrap();
+    let into = MoveIn::open(&dir.file(), key(), &seed(), "u1").unwrap();
+    assert!(!into.bind("u2", &sealed, &copy).unwrap());
+    assert!(into.bind("u1", &sealed, &copy).unwrap());
     into.finish().unwrap();
     let store = SqliteStore::open(&dir.file(), key(), &seed()).unwrap();
     assert_eq!(store.get_meta("sealedMasterKey").unwrap(), Some(sealed));
@@ -271,7 +301,7 @@ fn an_accounts_binding_is_taken_over_only_if_it_opens() {
 fn a_local_profiles_master_key_is_bound_to_the_device() {
     let dir = Dir::new("local");
     let master = Xor(9).array::<32>();
-    let into = MoveIn::open(&dir.file(), key(), &seed()).unwrap();
+    let into = MoveIn::open(&dir.file(), key(), &seed(), "u1").unwrap();
     into.bind_local("u1", &master, Some("{\"slot\":1}"))
         .unwrap();
     into.finish().unwrap();
@@ -349,7 +379,7 @@ fn the_master_keys_copy_decides_about_a_plain_storage_key() {
 #[test]
 fn small_values_open_only_in_their_place() {
     let dir = Dir::new("values");
-    let into = MoveIn::open(&dir.file(), key(), &seed()).unwrap();
+    let into = MoveIn::open(&dir.file(), key(), &seed(), "u1").unwrap();
     let mut rng = Xor(1);
     let text = key()
         .seal_string(&mut rng, "localStorage", "ensydo:me-private", "hi")

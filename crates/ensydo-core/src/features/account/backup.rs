@@ -218,6 +218,7 @@ pub(super) async fn open_backup(
     if is_bound(&ctx.meta).await.map_err(failed)? {
         return Err(Failure::code("already_set_up"));
     }
+    super::refuse_owned(ctx, user_id).await?;
     let head = read_head(ctx, manifest, records).await?;
     let master_key = backup_key(&head.manifest, recovery_key)?;
     let slot = wrap_with_recovery_key(&mut ctx.rng, master_key.as_slice(), &recovery_key.0)
