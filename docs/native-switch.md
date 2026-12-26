@@ -188,6 +188,13 @@ Before it lands, all of this is on `main`:
 Then: rebase the branch, land it as any change, and let the next release go out. On Google Play it
 reaches the internal track first; other tracks are promoted by hand, best as a staged rollout.
 
+Our own old app's update offer opens the server's `/android?apk`, which has our own APK also where
+`/android` itself only shows Google Play (app.ensydo.com). So it doesn't matter there which key Play
+signs with: ours installs over ours. Never send these people to Play instead. With the same key Play
+updates them only if it has the version for them and their Google account once got Ensydo there; with
+another key Android refuses Play's version, and the only way to it is to remove the app and its local
+data ([Google](https://developer.android.com/google/play/app-updates)).
+
 People who test `com.ensydo.nativeapp` keep that app beside the new one, but it gets no more updates:
 with an account they sign in to the new one and remove the old one (to sign in to the old one again,
 use the email and password: "Continue with the browser" no longer works there); without one, they
@@ -230,5 +237,9 @@ has it either.
 | Play: data safety  | `apps/android/store/data-safety.md`                 | the same answers: the same server, the same Firebase token, the same opt-in statistics                                |
 | Play: declarations | exact alarms (a calendar and reminder app), billing | the same; the foreground service declaration for data sync is no longer needed                                        |
 
-Google Play doesn't offer the update to a phone that can't take it. Our own APK is still offered there
-by the old app; Android then refuses to install it, and the old app goes on as before.
+Google Play doesn't offer the update to a phone that can't take it. Our own APK neither, on Android 7: the
+release's text says the oldest Android it runs on (`ensydo-android: <n>`, the native app's `minSdk` once its
+ID is the Capacitor app's), and the server leaves it out of the list the old app asks for when Android names
+an older one in the request (`Dalvik/… Android 7.1`). The list is then empty: the page an offer opens has only
+the newest APK, so an older one that would still run isn't offered either. A 32-bit phone doesn't say so: it is still offered
+there; Android then refuses to install it, and the old app goes on as before.

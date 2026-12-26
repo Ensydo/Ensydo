@@ -2,7 +2,9 @@
 //! live on a GitHub repo (`ANDROID_RELEASES`), which may be private, so phones ask the server they
 //! use instead. The server reads the repo's release list, keeps the Android ones and points their
 //! assets at itself: a version's release (`v1.2.3`, its text names its build, `ensydo-build: <n>`)
-//! and the older per-commit `android-<build>` ones. Both reach the app as `android-<build>`. It
+//! and the older per-commit `android-<build>` ones. Both reach the app as `android-<build>`. A
+//! release that names the oldest Android its app runs on (`ensydo-android: <n>`) isn't offered to
+//! an older phone. It
 //! only ever fetches assets that list names, so it can't be used to reach anything else on the
 //! repo's host. Nothing here needs trusting the server: APKs are signed with the release key.
 
@@ -166,8 +168,17 @@ struct UpstreamAsset {
 struct Upstream {
     tag: String,
     build: f64,
+    /// The oldest Android its app runs on (`needs_android`).
+    android: Option<u32>,
     published: String,
     assets: Vec<UpstreamAsset>,
+}
+
+impl Upstream {
+    /// Whether a phone with this Android can install its app; one that didn't say can.
+    fn runs_on(&self, api: Option<u32>) -> bool {
+        api.zip(self.android).is_none_or(|(api, min)| api >= min)
+    }
 }
 
 #[expect(
@@ -224,17 +235,16 @@ const fn line_break(c: char) -> bool {
     matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}')
 }
 
-/// `/^ensydo-build: (\d+)\s*$/m.exec(body)?.[1]`: a line `ensydo-build: <n>`, whitespace after
-/// it up to the line's end.
-fn build_line(body: &str) -> Option<&str> {
-    const KEY: &str = "ensydo-build: ";
+/// `/^ensydo-build: (\d+)\s*$/m.exec(body)?.[1]`, for the key `ensydo-build: `: a line
+/// `<key><n>`, whitespace after it up to the line's end.
+fn number_line<'a>(body: &'a str, key: &str) -> Option<&'a str> {
     let starts = std::iter::once(0).chain(
         body.char_indices()
             .filter(|&(_, c)| line_break(c))
             .map(|(i, c)| i + c.len_utf8()),
     );
     starts.into_iter().find_map(|start| {
-        let rest = body.get(start..)?.strip_prefix(KEY)?;
+        let rest = body.get(start..)?.strip_prefix(key)?;
         let digits_end = rest
             .bytes()
             .position(|b| !b.is_ascii_digit())
@@ -258,8 +268,41 @@ pub fn release_build(tag: &str, body: &Value) -> Option<f64> {
     if !version_tag(tag) {
         return None;
     }
-    let digits = build_line(body.as_str()?)?;
+    let digits = number_line(body.as_str()?, "ensydo-build: ")?;
     digits.parse::<f64>().ok().filter(|n| n.is_finite())
+}
+
+/// The oldest Android a release's app runs on, as its API level: the `ensydo-android: <n>` line of
+/// its text (packages/release release-notes.ts, from the app's build.gradle). `None`: it says none.
+fn needs_android(body: &Value) -> Option<u32> {
+    number_line(body.as_str()?, "ensydo-android: ")?
+        .parse()
+        .ok()
+}
+
+/// The newest API level of the Android an old app's request came from (gXgCnBpY). The Capacitor
+/// app offers every newer build, whatever the phone, and asks with Android's own user agent:
+/// `Dalvik/2.1.0 (Linux; U; Android 7.1.1; …)`. `None` for anything else.
+#[must_use]
+pub fn android_api(user_agent: &str) -> Option<u32> {
+    let version = user_agent
+        .strip_prefix("Dalvik/")?
+        .split_once("; Android ")?
+        .1;
+    let end = version
+        .bytes()
+        .position(|b| !b.is_ascii_digit())
+        .unwrap_or(version.len());
+    let major: u32 = version.get(..end)?.parse().ok()?;
+    Some(match major {
+        ..=4 => return None,
+        5 => 22,
+        6 => 23,
+        7 => 25,
+        8 => 27,
+        9..=11 => major + 19,
+        12.. => major.checked_add(20)?,
+    })
 }
 
 /// JS truthiness.
@@ -499,6 +542,7 @@ impl Releases {
                 Upstream {
                     tag,
                     build,
+                    android: needs_android(field("body")),
                     published,
                     assets,
                 },
@@ -531,18 +575,30 @@ impl Releases {
     }
 
     /// The releases with their assets on this server, newest first, for the app's updater.
+    /// For a phone whose Android (`api`) is known, only those it can install, and none when the
+    /// download page, which can't tell the phone, would give it another (`latest`).
+    /// It asks only where Google Play didn't install it, so its page is the one with the APK
+    /// (`?apk`), also when the app is on Play: Play can't update an app that has another key, and may
+    /// not one it didn't install.
     ///
     /// # Errors
     /// The list can't be read, and no recent one is kept.
-    pub async fn releases(&self) -> Result<Vec<AppRelease>, String> {
+    pub async fn releases(
+        &self,
+        api: Option<u32>,
+        server_build: u64,
+    ) -> Result<Vec<AppRelease>, String> {
         let page = self
             .app_url
-            .join("/android")
-            .map_or_else(|_| "/android".to_owned(), |u| u.to_string());
-        Ok(self
-            .upstream()
-            .await?
+            .join("/android?apk")
+            .map_or_else(|_| "/android?apk".to_owned(), |u| u.to_string());
+        let list = self.upstream().await?;
+        if pick(&list, |a| is_apk(&a.name), server_build).is_some_and(|(r, _)| !r.runs_on(api)) {
+            return Ok(Vec::new());
+        }
+        Ok(list
             .iter()
+            .filter(|r| r.runs_on(api))
             .map(|r| AppRelease {
                 tag_name: r.tag.clone(),
                 html_url: page.clone(),
@@ -735,6 +791,44 @@ mod tests {
         );
         assert_eq!(release_build("v1.0.0", &json!(7)), None);
         assert_eq!(release_build("v1.0", &json!("ensydo-build: 7")), None);
+    }
+
+    #[test]
+    fn the_android_an_app_needs_and_a_phone_has() {
+        assert_eq!(
+            needs_android(&json!("x\n\nensydo-android: 26\nensydo-build: 7\n")),
+            Some(26)
+        );
+        for none in [
+            json!("ensydo-build: 7"),
+            json!("ensydo-android: 8.0"),
+            Value::Null,
+        ] {
+            assert_eq!(needs_android(&none), None);
+        }
+        let of = |v: &str| {
+            android_api(&format!(
+                "Dalvik/2.1.0 (Linux; U; Android {v}; Pixel Build/X)"
+            ))
+        };
+        assert_eq!(of("7.0"), Some(25));
+        assert_eq!(of("7.1.1"), Some(25));
+        assert_eq!(of("8.0.0"), Some(27));
+        assert_eq!(of("9"), Some(28));
+        assert_eq!(of("11"), Some(30));
+        assert_eq!(of("12"), Some(32));
+        assert_eq!(of("16"), Some(36));
+        assert_eq!(of("17"), Some(37));
+        for unknown in ["Baklava", "", "4294967295", "2.3"] {
+            assert_eq!(of(unknown), None, "{unknown}");
+        }
+        // Browsers name an Android that isn't the phone's ("Android 10; K").
+        assert_eq!(
+            android_api("Mozilla/5.0 (Linux; Android 7.0; K) Chrome/119"),
+            None
+        );
+        assert_eq!(android_api("Dalvik/2.1.0"), None);
+        assert_eq!(android_api(""), None);
     }
 
     #[test]

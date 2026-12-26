@@ -8,14 +8,14 @@ use std::sync::Arc;
 use axum::Json;
 use axum::extract::{OriginalUri, State};
 use axum::response::{IntoResponse, Response};
-use http::{HeaderValue, StatusCode, Uri, header};
+use http::{HeaderMap, HeaderValue, StatusCode, Uri, header};
 use serde::Serialize;
 use serde_json::json;
 
 use super::params::hono_param;
 use crate::http::{Api, AppRef, BuildError};
 use crate::outbound::Client;
-use crate::releases::{LatestApp, Platform, PlatformFile, Releases};
+use crate::releases::{LatestApp, Platform, PlatformFile, Releases, android_api};
 
 fn off() -> Response {
     (StatusCode::NOT_FOUND, Json(json!({ "error": "not_found" }))).into_response()
@@ -68,9 +68,18 @@ struct Latest {
     wear: Option<PlatformFile>,
 }
 
-async fn list(r: &Releases) -> Response {
-    match r.releases().await {
-        Ok(list) => cached(Json(list).into_response(), "public, max-age=60"),
+/// `user_agent`: a phone whose Android is too old for the app isn't offered it (`android_api`).
+async fn list(r: &Releases, build: u64, user_agent: Option<&HeaderValue>) -> Response {
+    let api = user_agent
+        .and_then(|ua| ua.to_str().ok())
+        .and_then(android_api);
+    match r.releases(api, build).await {
+        Ok(list) => {
+            let mut res = cached(Json(list).into_response(), "public, max-age=60");
+            res.headers_mut()
+                .insert(header::VARY, HeaderValue::from_static("user-agent"));
+            res
+        }
         Err(err) => failed(&err),
     }
 }
@@ -184,9 +193,13 @@ fn routes(api: Api, repo: Arc<Repo>) -> Result<Api, BuildError> {
         Arc::clone(&repo),
         repo,
     );
-    api.route("GET /api/app/releases", move || async move {
-        r1.with(|r| async move { list(&r).await }).await
-    })?
+    api.route(
+        "GET /api/app/releases",
+        move |State(state): State<AppRef>, headers: HeaderMap| async move {
+            r1.with(|r| async move { list(&r, state.build, headers.get(header::USER_AGENT)).await })
+                .await
+        },
+    )?
     .route(
         "GET /api/app/latest",
         move |State(state): State<AppRef>| async move {
@@ -287,9 +300,10 @@ mod tests {
         ])))
         .await;
 
-        let res = list(&r).await;
+        let res = list(&r, 0, None).await;
         assert_eq!(res.status(), StatusCode::OK);
         assert_eq!(header(&res, header::CACHE_CONTROL), "public, max-age=60");
+        assert_eq!(header(&res, header::VARY), "user-agent");
         assert_eq!(body(res).await.as_array().unwrap().len(), 3);
 
         let res = latest(&r, 11).await;
@@ -336,20 +350,55 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_phone_too_old_for_the_app_isnt_offered_it() {
+        let mut native = release(12, &[apk(12)]);
+        native["body"] = json!("ensydo-android: 26\nensydo-build: 12");
+        let r = repo(Some(json!([
+            native,
+            release(11, &[apk(11)]),
+            release(10, &[apk(10)])
+        ])))
+        .await;
+        let offered = async |build: u64, ua: Option<&str>| -> Vec<Value> {
+            let ua = ua.map(|ua| HeaderValue::from_str(ua).unwrap());
+            let list = body(list(&r, build, ua.as_ref()).await).await;
+            let tags = list.as_array().unwrap().iter();
+            tags.map(|x| x["tag_name"].clone()).collect()
+        };
+        let dalvik = |v: &str| format!("Dalvik/2.1.0 (Linux; U; Android {v}; Pixel Build/X)");
+        let all = ["android-12", "android-11", "android-10"];
+        for version in ["8.0.0", "8.1.0", "9", "12", "16", "17", "Baklava"] {
+            assert_eq!(offered(12, Some(&dalvik(version))).await, all, "{version}");
+        }
+        assert_eq!(offered(12, None).await, all);
+        assert_eq!(offered(12, Some("Ensydo")).await, all);
+        // The page would give it build 12.
+        for version in ["7.0", "7.1.2"] {
+            assert!(offered(12, Some(&dalvik(version))).await.is_empty());
+        }
+        // A server that still runs 11 has 11 on its page.
+        assert_eq!(offered(11, Some(&dalvik("7.0"))).await, all[1..]);
+    }
+
+    #[tokio::test]
     async fn no_repo_is_404_and_a_repo_that_cant_be_read_502() {
         let down = repo(None).await;
         for res in [
             latest(&down, 0).await,
-            list(&down).await,
+            list(&down, 0, None).await,
             latest_apk(&down, 0).await,
         ] {
             assert_eq!(res.status(), StatusCode::BAD_GATEWAY);
             assert_eq!(body(res).await, json!({ "error": "unavailable" }));
         }
-        let res = Repo::Off.with(|r| async move { list(&r).await }).await;
+        let res = Repo::Off
+            .with(|r| async move { list(&r, 0, None).await })
+            .await;
         assert_eq!(res.status(), StatusCode::NOT_FOUND);
         assert_eq!(body(res).await, json!({ "error": "not_found" }));
-        let res = Repo::NoClient.with(|r| async move { list(&r).await }).await;
+        let res = Repo::NoClient
+            .with(|r| async move { list(&r, 0, None).await })
+            .await;
         assert_eq!(res.status(), StatusCode::BAD_GATEWAY);
         // A repo with no APK yet: 404.
         let empty = repo(Some(json!([]))).await;
