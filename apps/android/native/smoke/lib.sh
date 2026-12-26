@@ -338,19 +338,25 @@ clock_to() {
 # its run ended (SyncWork's line: Synced, Live, Skipped or Failed). WorkManager runs a periodic job
 # only once its period is up by the wall clock, so the phone's clock moves on 16 minutes first.
 sync_job_run() {
-  local before last jobs id ns
+  local before last jobs id ns try
   before=$(adb logcat -d -s EnsydoSync:I | grep "run periodic:" | tail -1 || true)
   [ -n "$(sync_jobs)" ] || { echo "the background sync's job isn't set" >&2; return 1; }
   clock_to $(($(adb shell date +%s | tr -d '\r') + 960))
-  # Its ids after the clock moved, in case WorkManager set the job again on the time change.
-  jobs=$(sync_jobs)
-  [ -n "$jobs" ] || { echo "the background sync's job went when the clock moved" >&2; return 1; }
-  # Each is <namespace>:<id> (jobs.py); the namespace is empty before Android 14.
-  for id in $jobs; do
-    ns=${id%%:*}
-    adb shell cmd jobscheduler run -f ${ns:+-n "$ns"} "$PKG" "${id#*:}" > /dev/null
-  done
-  for _ in $(seq 1 60); do
+  for try in $(seq 0 59); do
+    # Forced again every 20 s until it ran: the app's process, started by this very run (or by the
+    # clock's change), takes `am kill` for a force-stop and sets its jobs again, which can drop the
+    # forced run before it began. The job set instead waits for a network Android has checked, which
+    # an emulator doesn't always have. Its ids are read each time, as they change with that.
+    if [ $((try % 10)) = 0 ]; then
+      jobs=$(sync_jobs)
+      [ "$try" = 0 ] || echo "the background sync's job hasn't run yet, running it again" >&2
+      [ -n "$jobs" ] || [ "$try" != 0 ] || { echo "the background sync's job went when the clock moved" >&2; return 1; }
+      # Each is <namespace>:<id> (jobs.py); the namespace is empty before Android 14.
+      for id in $jobs; do
+        ns=${id%%:*}
+        adb shell cmd jobscheduler run -f ${ns:+-n "$ns"} "$PKG" "${id#*:}" > /dev/null || true
+      done
+    fi
     last=$(adb logcat -d -s EnsydoSync:I | grep "run periodic:" | tail -1 || true)
     if [ -n "$last" ] && [ "$last" != "$before" ]; then
       echo "${last##*run periodic: }" | tr -d '\r'
