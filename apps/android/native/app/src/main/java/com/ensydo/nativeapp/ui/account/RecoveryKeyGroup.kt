@@ -94,7 +94,7 @@ private fun newKeyMessage(code: String): String = stringResource(
  */
 // @feature:backup.recovery-key-new
 @Composable
-fun RecoveryKeyGroup(state: NewRecoveryKeyState, email: String, actions: RecoveryKeyActionsVm, modifier: Modifier = Modifier) {
+fun RecoveryKeyGroup(state: NewRecoveryKeyState, email: String, actions: RecoveryKeyActionsVm, modifier: Modifier = Modifier, unsaved: Boolean = false) {
     val c = LocalColors.current
     var open by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(state.saved) { if (state.saved) open = false }
@@ -106,7 +106,7 @@ fun RecoveryKeyGroup(state: NewRecoveryKeyState, email: String, actions: Recover
                 label = {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Txt(stringResource(R.string.recovery_key), Type.row, c.foreground, maxLines = Int.MAX_VALUE)
-                        Txt(stringResource(R.string.settings_recovery_desc_password), Type.meta, c.mutedForeground, maxLines = Int.MAX_VALUE)
+                        Txt(stringResource(if (unsaved) R.string.recovery_unsaved_desc else R.string.settings_recovery_desc_password), Type.meta, c.mutedForeground, maxLines = Int.MAX_VALUE)
                     }
                 },
             ) {

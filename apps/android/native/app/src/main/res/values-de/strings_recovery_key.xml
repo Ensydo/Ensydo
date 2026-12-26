@@ -5,6 +5,7 @@
     <string name="status_saving">Wird gespeichert…</string>
     <string name="settings_backup_ways">Wenn du sonst nichts hast</string>
     <string name="settings_recovery_desc_password">Entsperrt deine Daten, falls du dein Passwort vergisst.</string>
+    <string name="recovery_unsaved_desc">Für dein Konto ist noch kein Wiederherstellungsschlüssel gespeichert. Ohne ihn sind deine Aufgaben weg, wenn du dein Passwort oder deine Passphrase vergisst.</string>
     <string name="keys_new">Neuer Schlüssel</string>
     <string name="keys_recovery_intro">Ein neuer Wiederherstellungsschlüssel ersetzt den, den du hast. Bestätige zuerst, dass du es bist.</string>
     <string name="keys_recovery_new_desc">Das ist dein neuer Wiederherstellungsschlüssel. Sobald du ihn bestätigst, funktioniert der alte nicht mehr. Ältere Sicherungen lassen sich nur mit dem alten Schlüssel öffnen, bewahr ihn also auf, bis du eine neue Sicherung gemacht hast.</string>

@@ -16,6 +16,7 @@ import com.ensydo.nativeapp.screens.smart.kept
 import com.ensydo.nativeapp.ui.LanguageChoice
 import com.ensydo.nativeapp.ui.LanguageStore
 import com.ensydo.nativeapp.ui.ThemeChoice
+import com.ensydo.nativeapp.ui.account.RecoveryUnsaved
 import java.io.IOException
 import org.json.JSONArray
 import org.json.JSONException
@@ -110,6 +111,7 @@ internal class OldSettings(context: Context, private val local: JSONObject) {
         const val OLD_BACKUP = "backup"
         const val OLD_PUSH = "ensydo-push"
         private const val APPEARANCE = "appearance"
+        private const val RECOVERY_UNSAVED = "ensydo:recovery-unsaved:"
 
         /** Views that aren't a list (the web's `SPECIAL`, workspace/views.ts). */
         private val SPECIAL = setOf(
@@ -254,6 +256,9 @@ internal class OldSettings(context: Context, private val local: JSONObject) {
                 put("times", "reminder", raw("last-time:reminder")?.takeIf(TIME::matches))
                 val devices = obj("login-devices")
                 for (email in devices?.keys()?.asSequence().orEmpty()) put("ensydo", "device:$email", devices?.opt(email) as? String)
+                // Start syncing's "Later" on the recovery key: Settings goes on asking (RecoveryUnsaved).
+                val unsaved = local.keys().asSequence().filter { it.startsWith(RECOVERY_UNSAVED) && it.length > RECOVERY_UNSAVED.length }
+                put("ensydo", RecoveryUnsaved.KEY, unsaved.map { it.removePrefix(RECOVERY_UNSAVED) }.toSet().ifEmpty { null })
                 put("ensydo", "backupFiles", raw("backup-files")?.let { it != "0" })
                 put("ensydo-notify", "asked", raw("reminders-asked")?.let { true })
                 put("ensydo-notify", "off", raw("reminders-off")?.takeIf { it == "1" }?.let { true })

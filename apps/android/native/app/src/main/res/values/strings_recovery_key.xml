@@ -5,6 +5,7 @@
     <string name="status_saving">Saving…</string>
     <string name="settings_backup_ways">If you have nothing else</string>
     <string name="settings_recovery_desc_password">Unlocks your data if you forget your password.</string>
+    <string name="recovery_unsaved_desc">No recovery key is saved for your account yet. Without one, a forgotten password or passphrase means your tasks are gone.</string>
     <string name="keys_new">New key</string>
     <string name="keys_recovery_intro">A new recovery key replaces the one you have. Confirm it\'s you first.</string>
     <string name="keys_recovery_new_desc">This is your new recovery key. Once you confirm it, the old one stops working. Older backups only open with the old key, so keep it until you\'ve made a new backup.</string>
