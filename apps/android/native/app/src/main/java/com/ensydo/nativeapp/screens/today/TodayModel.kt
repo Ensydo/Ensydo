@@ -5,6 +5,8 @@ import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.screens.calendar.CalendarEventModel
 import com.ensydo.nativeapp.screens.calendar.EventTime
 import com.ensydo.nativeapp.screens.RowRefs
+import com.ensydo.nativeapp.screens.list.DoneSplit
+import com.ensydo.nativeapp.screens.list.doneSplit
 import com.ensydo.nativeapp.screens.list.ChipBar
 import com.ensydo.nativeapp.screens.list.DoneMode
 import com.ensydo.nativeapp.screens.list.ListFilters
@@ -108,6 +110,8 @@ data class TodayGroup(
     val head: PartHead? = null,
     /** Folded away on this device: how many [rows] it has, which are left out ([TodayModel.folded]); null: it isn't. */
     val hidden: Int? = null,
+    /** Completed's counts of each kind, when some of its tasks won't be done. */
+    val completed: DoneSplit? = null,
 ) {
     val folded: Boolean get() = hidden != null
 
@@ -365,7 +369,7 @@ data class TodayModel(
                         rows,
                         at,
                     )
-                    h.has("done") -> TodayGroup("done", TodaySection.Done, null, rows, at = at)
+                    h.has("done") -> TodayGroup("done", TodaySection.Done, null, rows, at = at, completed = doneSplit(p))
                     list != null -> listGroup(list, rows, at).also { g -> dropOf(list)?.let { drops[g.key] = it } }
                     h.optJSONObject("heading")?.optString("name") == "evening" -> TodayGroup(EVENING, TodaySection.Evening, null, rows, at = at)
                     else -> TodayGroup("overdue", TodaySection.Overdue, null, rows, at = at)

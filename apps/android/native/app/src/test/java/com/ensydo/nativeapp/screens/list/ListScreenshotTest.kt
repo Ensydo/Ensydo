@@ -156,6 +156,19 @@ class ListScreenshotTest {
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun doneSection() = capture("list-done-section-light", model = sampleDoneList, folded = emptySet())
 
+    // Completed with won't-do tasks: how many of each, and the chips that show one kind.
+    private val wontDoList = sampleDoneList.copy(parts = sampleDoneList.parts.map { if (it.head == PartHead.Completed) it.copy(completed = DoneSplit(2, 1, DoneKind.All)) else it })
+
+    // @feature:tasks.wont-do
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun wontDoKindsLight() = capture("list-wont-do-kinds-light", model = wontDoList, folded = emptySet())
+
+    // @feature:tasks.wont-do
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun wontDoKindsDark() = capture("list-wont-do-kinds-dark", model = wontDoList, folded = emptySet())
+
     // The View options card over the list, as it opens: the same as the defaults.
     // @feature:views.options
     @Test

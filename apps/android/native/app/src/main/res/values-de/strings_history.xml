@@ -11,6 +11,9 @@
         <item quantity="other">Gelöschte Aufgaben und Listen bleiben %d Tage hier.</item>
     </plurals>
     <string name="wontdo_name">Nicht gemacht</string>
+    <string name="wontdo_count">%1$d nicht gemacht</string>
+    <string name="wontdo_kind_all">Alle</string>
+    <string name="wontdo_kind_done">Erledigt</string>
     <string name="empty_completed">Noch nichts erledigt.</string>
     <string name="empty_wontdo">Nichts als nicht gemacht markiert.</string>
 </resources>

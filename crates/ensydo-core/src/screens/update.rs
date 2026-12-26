@@ -214,6 +214,7 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
             from,
             to,
             all_tags,
+            done,
         } => {
             // Kept for a screen not shown yet too: a shell sends it before `Show`, so the first
             // model it reads is already the window (not a whole long list).
@@ -221,6 +222,7 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
                 from,
                 to: to.max(from),
                 all_tags,
+                done,
             };
             if s.windows.insert(key.clone(), at) != Some(at) && s.shown.contains_key(&key) {
                 fx.tell(Effect::Screens { changed: vec![key] });

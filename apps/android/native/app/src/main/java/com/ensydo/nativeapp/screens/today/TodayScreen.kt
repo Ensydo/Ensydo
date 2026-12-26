@@ -1,6 +1,8 @@
 package com.ensydo.nativeapp.screens.today
 
 import androidx.compose.ui.unit.Dp
+import com.ensydo.nativeapp.screens.list.LocalPickDoneKind
+import com.ensydo.nativeapp.screens.list.CompletedHeading
 import com.ensydo.nativeapp.screens.list.over
 import com.ensydo.nativeapp.ui.StuckHead
 import androidx.compose.runtime.State
@@ -214,7 +216,7 @@ fun TodayScreen(
     // @feature:board.column-width
     val columnWidth by vm.columnWidth.collectAsState()
     Box(Modifier.fillMaxSize()) {
-        if (asBoard) TodayBoard(boardState, ui, onOpenTask, onCheck, vm::showDone, taps, pageFilter, chips = chips, onOpenEvent = { openEvent = it }, onDropColumn = onDropColumn, columnWidth = columnWidth) else TodayContent(
+        if (asBoard) TodayBoard(boardState, ui, onOpenTask, onCheck, vm::showDone, taps, pageFilter, chips = chips, onOpenEvent = { openEvent = it }, onDropColumn = onDropColumn, columnWidth = columnWidth) else CompositionLocalProvider(LocalPickDoneKind provides remember(vm) { vm::doneKind }) { TodayContent(
             state,
             ui,
             rememberLazyListState(),
@@ -239,7 +241,7 @@ fun TodayScreen(
             onDoneOff = { vm.setDoneMode(DoneMode.Off) },
             folded = folds,
             onToggleFold = vm.folds::toggle,
-        )
+        ) }
         // View options (4jaNp1Lu): Today's sort, grouping and Overdue place, kept on this device.
         val options = if (asBoard) (boardState as? ScreenState.Ready)?.model?.board?.options else (state as? ScreenState.Ready)?.model?.options
         SmartViewCard(
@@ -671,7 +673,7 @@ private fun SectionTitle(group: TodayGroup, groups: PageGroups?, reschedule: (()
             // @feature:tasks.reschedule
             end = reschedule?.let { r -> { RescheduleButton(r) } },
         )
-        TodaySection.Done -> PartHeadingRow(PartHead.Completed, folded = false, onTap = onTap, modifier = tag)
+        TodaySection.Done -> CompletedHeading(group.completed, onTap, tag, chips = key != STUCK)
         // Another grouping's (a day, a priority, a tag), as a view's group.
         TodaySection.Group -> group.head?.let { PartHeadingRow(it, folded = group.folded, onTap = onTap, modifier = tag) }
         TodaySection.Evening -> HeadingRow(

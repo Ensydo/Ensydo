@@ -157,6 +157,15 @@ class ListModelTest {
         assertEquals(listOf(4 to "sec:s1", 6 to "sec:s2"), partStarts(m, setOf("s1")))
     }
 
+    /** The picked kind of Completed has no tasks: the list isn't empty, its other kind is there. */
+    // @feature:tasks.wont-do
+    @Test
+    fun aListWhoseCompletedShowsNoneOfAKindIsntEmpty() {
+        fun starts(split: DoneSplit?) = partStarts(sampleList.copy(parts = listOf(ListPart("done", PartHead.Completed, emptyList(), 0, completed = split))), emptySet()).single().first
+        // (An empty list says so in an item of its own above it.)
+        assertEquals(starts(null) - 1, starts(DoneSplit(0, 2, DoneKind.Done)))
+    }
+
     // @feature:habits.in-list
     @Test
     fun tasksWithoutAHeadingHaveRoomAfterTheRoutines() {

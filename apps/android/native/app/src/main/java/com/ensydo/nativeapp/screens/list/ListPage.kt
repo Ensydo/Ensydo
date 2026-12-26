@@ -228,7 +228,7 @@ fun ListPageScreen(
     // @feature:keys.layout
     LayoutKeys(ui, vm::setLayout)
     Box(Modifier.fillMaxSize()) {
-    ListContent(
+    CompositionLocalProvider(LocalPickDoneKind provides remember(vm) { vm::doneKind }) { ListContent(
         state = state,
         folded = folded,
         ui = ui,
@@ -259,7 +259,7 @@ fun ListPageScreen(
         onColumnWidthDrag = vm::dragColumnWidth,
         routineTaps = routineTaps,
         pageFilter = pageFilter,
-    )
+    ) }
     if (routines != null) RoutineLayer(routines, ui, routineOpen, { routineOpen = it }, local, all = true)
     }
 }
@@ -1052,7 +1052,8 @@ internal fun partStarts(model: ListModel, folded: Set<String>): List<Pair<Int, S
     return out
 }
 
-private fun isEmpty(model: ListModel) = model.parts.all { it.rows.isEmpty() && it.head !is PartHead.Section && it.head !is PartHead.Sublist }
+// (Completed's picked kind may have no tasks: its others are still there, with the chips.)
+private fun isEmpty(model: ListModel) = model.parts.all { it.rows.isEmpty() && it.head !is PartHead.Section && it.head !is PartHead.Sublist && it.completed == null }
 
 /**
  * The core's items (`ListPart.at` on) the rows among list items [first] to [last] are, as [list]
@@ -1128,6 +1129,8 @@ private fun PartHeading(
     val head = part.head ?: return
     // @feature:areas.page
     if (head is PartHead.Sublist) return com.ensydo.nativeapp.screens.area.SublistHeading(head, part.open, modifier)
+    // (Tapping it turns the Completed chip off; [editable]: not the one that stays under the header.)
+    if (head is PartHead.Completed) return CompletedHeading(part.completed, { onSetDone(DoneMode.Off) }, modifier, chips = editable)
     val key = foldKey(model, part)
     val isFolded = key != null && key in folded
     val section = (head as? PartHead.Section)?.takeIf { menus != null }
@@ -1135,7 +1138,6 @@ private fun PartHeading(
     val tap: (() -> Unit)? = when {
         renaming -> null
         key != null -> ({ onToggleFold(key) })
-        head is PartHead.Completed -> ({ onSetDone(DoneMode.Off) })
         else -> null
     }
     PartHeadingRow(
@@ -1201,13 +1203,17 @@ internal fun PartHeadingRow(
     count: Int? = null,
     /** What TalkBack says tapping it does (an area's list: Open …). */
     tapLabel: String? = null,
+    /** Its counts in words (Completed's, with won't-do tasks). */
+    counted: String? = null,
+    /** False: what it's in fills its group's ground (Completed's, with chips under it). */
+    filled: Boolean = true,
 ) {
     val look = groupLook(head)
-    val hint = if (head is PartHead.Group && head.kind == "day") dayHint(head) else null
+    val hint = if (head is PartHead.Group && head.kind == "day") dayHint(head) else counted
     HeadingRow(
         headingText(head), folded, onTap, modifier,
         icon = look.icon, iconColor = look.iconColor, iconFill = look.fill, tone = look.tone ?: tone, hint = hint,
-        title = title, end = end, background = background, lead = lead, folds = folds, count = count, tapLabel = tapLabel,
+        title = title, end = end, background = background, lead = lead, folds = folds, count = count, tapLabel = tapLabel, filled = filled,
     )
 }
 
@@ -1248,6 +1254,8 @@ internal fun HeadingRow(
     count: Int? = null,
     /** What TalkBack says tapping it does. */
     tapLabel: String? = null,
+    /** Fills its group's ground itself ([PartHeadingRow]). */
+    filled: Boolean = true,
 ) {
     val c = LocalColors.current
     // In groups (P8CiNqqg): over its group in line with the rows, or on it as its top.
@@ -1262,7 +1270,11 @@ internal fun HeadingRow(
     }
     Row(
         modifier
-            .then(if (ground != null) Modifier.padding(bottom = ground.look.gap).groundFill(ground, ground.tint.cap).padding(horizontal = GROUP_MARGIN) else Modifier)
+            .then(when {
+                ground == null -> Modifier
+                filled -> Modifier.padding(bottom = ground.look.gap).groundFill(ground, ground.tint.cap).padding(horizontal = GROUP_MARGIN)
+                else -> Modifier.padding(horizontal = GROUP_MARGIN)
+            })
             .fillMaxWidth()
             .height(headingHeight(ground != null))
             .then(if (ground == null) Modifier.background(background) else Modifier)

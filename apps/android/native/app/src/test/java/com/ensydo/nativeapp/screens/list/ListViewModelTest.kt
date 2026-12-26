@@ -423,6 +423,25 @@ class ListViewModelTest {
         assertEquals(windows(screens)[3], windows(screens)[4])
     }
 
+    /** A chip under Completed asks for that kind; the next look and window keep it. */
+    // @feature:tasks.wont-do
+    @Test
+    fun thePickedKindOfCompletedStaysAcrossLooksAndWindows() {
+        val screens = Long()
+        val vm = ListViewModel(screens, "l", Mem(), Dispatchers.Default)
+        runBlocking { withTimeout(5_000) { vm.state.first { it is ScreenState.Ready } } }
+        fun kinds() = screens.sent.filter { it.getString("event") == "window" }.map { it.getString("done") }
+        vm.doneKind(DoneKind.WontDo)
+        vm.doneKind(DoneKind.WontDo)
+        assertEquals(listOf("all", "wontdo"), kinds())
+        assertEquals(windows(screens)[0], windows(screens)[1])
+        vm.setFilter { it.withTag("work", FilterPick.In) }
+        wait { if (kinds().size == 3) true else null }
+        vm.window(100, 115)
+        vm.doneKind(DoneKind.All)
+        assertEquals(listOf("all", "wontdo", "wontdo", "wontdo", "all"), kinds())
+    }
+
     @Test
     fun aWholeModelAsksForTheWindowAgain() {
         val screens = Fake()
