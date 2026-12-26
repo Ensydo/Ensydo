@@ -1424,3 +1424,116 @@ fn a_new_tasks_links_take_their_pages_titles() {
     let notes = std::mem::take(&mut w.notes);
     assert!(!notes.contains(&SyncOp::PushSoon), "{notes:?}");
 }
+
+const QUICK: &str = "99999999-0000-4000-8000-000000000001";
+/// Work, of the fixture.
+const LIST: &str = "00000000-0000-4000-8000-00000000000b";
+
+/// `quick` as the shell sends it, with `more` on it; the task's record, by its id.
+fn quick(w: &mut World, now: i64, title: &str, more: &Value) -> Option<LocalRecord> {
+    let mut e =
+        json!({ "feature": "add", "event": "quick", "now": now, "id": QUICK, "title": title });
+    for (k, v) in more.as_object().into_iter().flatten() {
+        e[k] = v.clone();
+    }
+    w.notes.clear();
+    w.event(serde_json::from_value(e).unwrap());
+    w.settle();
+    added(&std::mem::take(&mut w.notes)).ok().map(|id| {
+        assert_eq!(id, QUICK, "the id the shell gave it");
+        w.records[&id].clone()
+    })
+}
+
+fn fields(r: &LocalRecord) -> Value {
+    r.payload.clone().unwrap()["fields"].clone()
+}
+
+/// Quick add over other apps (v6FsxR3e): the marks are read, the page shared with it is what the
+/// title links to, the rest its description.
+#[test]
+fn a_quick_add_links_the_page_and_keeps_the_description() {
+    let (mut w, c) = world_of("one-after-another");
+    let now = c["now"].as_i64().unwrap();
+    let r = quick(
+        &mut w,
+        now,
+        "Read this tomorrow #home",
+        &json!({ "body": " two\nlines ", "link": "https://example.com/a" }),
+    )
+    .unwrap();
+    let f = fields(&r);
+    assert_eq!(f["title"], "[Read this](https://example.com/a)");
+    assert_eq!(f["body"], "two\nlines");
+    assert_eq!(f["start"], json!({ "date": "2026-10-12", "time": null }));
+    assert_eq!(f["tags"], json!(["home"]));
+}
+
+/// Sent again after a cut (the shell keeps it until it's told): one task, as it is by now.
+#[test]
+fn a_quick_add_sent_again_is_one_task() {
+    let (mut w, c) = world_of("one-after-another");
+    let now = c["now"].as_i64().unwrap();
+    let first = quick(&mut w, now, "Milk", &json!({})).unwrap();
+    let count = w.records.len();
+    let again = quick(&mut w, now + 1000, "Milk", &json!({})).unwrap();
+    assert_eq!(w.records.len(), count);
+    assert_eq!(again.payload, first.payload, "not written again");
+    // Deleted for good meanwhile: it doesn't come back.
+    w.records.get_mut(QUICK).unwrap().payload = None;
+    let gone = quick(&mut w, now + 2000, "Milk", &json!({})).unwrap();
+    assert_eq!(gone.payload, None);
+}
+
+/// Nobody saw what was read: numbers that are often not a date stay the title's.
+#[test]
+fn a_quick_add_is_read_silently() {
+    let (mut w, c) = world_of("one-after-another");
+    let now = c["now"].as_i64().unwrap();
+    let r = quick(&mut w, now, "Dentist 12/24", &json!({})).unwrap();
+    assert_eq!(fields(&r)["title"], "Dentist 12/24");
+}
+
+/// The watch's list and day: a list that's there wins, one that's gone is the Inbox; the day
+/// only without a date or deadline typed.
+#[test]
+fn a_quick_adds_list_and_day() {
+    let start = |more: Value, title: &str| {
+        let (mut w, c) = world_of("one-after-another");
+        let now = c["now"].as_i64().unwrap();
+        let inbox = c["made"][0]["listId"].as_str().unwrap().to_owned();
+        let r = quick(&mut w, now, title, &more).unwrap();
+        (r.space_id.clone(), inbox, fields(&r))
+    };
+    let (at, inbox, f) = start(json!({ "list": "gone", "orStart": "2026-10-11" }), "Milk");
+    assert_eq!(at, inbox);
+    assert_eq!(f["start"], json!({ "date": "2026-10-11", "time": null }));
+    let (at, _, f) = start(
+        json!({ "list": LIST, "orStart": "2026-10-11" }),
+        "Milk tomorrow",
+    );
+    assert_eq!(at, LIST);
+    assert_eq!(f["start"]["date"], "2026-10-12", "the typed date");
+    let (_, _, f) = start(json!({ "orStart": "2026-10-11" }), "Report {in 5 days}");
+    assert_eq!(f["start"], Value::Null, "a deadline is date enough");
+    let (_, _, f) = start(json!({ "orStart": "soon" }), "Milk");
+    assert_eq!(f["start"], Value::Null, "not a day");
+}
+
+/// Nothing to add: told so, so the shell lets it go.
+#[test]
+fn a_blank_quick_add_is_refused() {
+    let (mut w, c) = world_of("one-after-another");
+    let now = c["now"].as_i64().unwrap();
+    assert!(quick(&mut w, now, "  ", &json!({})).is_none());
+    assert!(!w.records.contains_key(QUICK));
+}
+
+/// Only marks typed, with nobody there to ask for a title: they are the title, nothing is lost.
+#[test]
+fn a_quick_add_of_marks_only_keeps_them_as_the_title() {
+    let (mut w, c) = world_of("one-after-another");
+    let now = c["now"].as_i64().unwrap();
+    let f = fields(&quick(&mut w, now, " #home ", &json!({})).unwrap());
+    assert_eq!(f["title"], "#home");
+}
