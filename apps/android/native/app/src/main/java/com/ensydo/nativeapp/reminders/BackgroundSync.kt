@@ -93,6 +93,9 @@ object BackgroundSync {
         /** One sync; true once it ended well. */
         fun sync(): Boolean
 
+        /** Whether [sync] ran to its end, though it failed (offline, the server away): not cut short, no hang. */
+        val ended: Boolean get() = false
+
         /** Whether the server refused the session (401) in [sync]. */
         val refused: Boolean get() = false
 
@@ -200,6 +203,7 @@ object BackgroundSync {
             } ?: return failed(stop)
             try {
                 if (!steps.sync()) {
+                    if (steps.ended) SyncNotice.ran(c)
                     if (steps.refused) SyncNotice.refused(c)
                     return failed(stop)
                 }
@@ -245,12 +249,15 @@ object BackgroundSync {
     internal fun refusedUnlock(code: String?) = code == "unauthenticated" || code == "http_401"
 
     private class CoreSteps(private val d: Driver, private val notes: ReminderActions.Notes, private val deadline: Long) : Steps {
+        override var ended = false
+            private set
         override var refused = false
             private set
 
         override fun sync(): Boolean {
             d.send { com.ensydo.nativeapp.AppViewModel.event("sync", "sync").put("now", System.currentTimeMillis()) }
             val end = notes.await(SYNC_MS) { n -> n.takeIf { it == SyncNote.Synced || it is SyncNote.Failed && it.call == "sync" } }
+            ended = end is SyncNote.Failed
             refused = refusedSession((end as? SyncNote.Failed)?.error)
             if (end != SyncNote.Synced) Log.w(TAG, "the background sync didn't end well: ${(end as? SyncNote.Failed)?.error ?: "timeout"}")
             return end == SyncNote.Synced
