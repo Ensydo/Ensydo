@@ -1226,9 +1226,11 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// `unqueueDeletions`: drops queued purges and space deletions in the spaces `gone` picks.
     /// What was moved on from there: the move there waits for those copies in place of its own.
     pub(crate) async fn unqueue_deletions(&self, gone: impl Fn(&str) -> bool) -> Result<()> {
+        let mut unsent: Vec<String> = Vec::new();
         self.update_queue::<QueuedPurge>(meta::PURGES, |queue| {
             let (dropped, mut left): (Vec<_>, Vec<_>) =
                 queue.into_iter().partition(|p| gone(&p.purge.space_id));
+            unsent = dropped.iter().map(|p| p.purge.id.clone()).collect();
             let moved_on: BTreeMap<String, Vec<String>> = dropped
                 .into_iter()
                 .filter_map(|p| Some((p.purge.id, p.copies?)))
@@ -1261,6 +1263,14 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             left
         })
         .await?;
+        // They were never sent, so the others still have these: should the user be let into the
+        // list again, they come back with it, rather than staying hidden on this device alone.
+        {
+            let mut st = self.st();
+            for id in &unsent {
+                st.purged_here.remove(id);
+            }
+        }
         self.update_queue::<MoveBase>(meta::MOVE_BASES, |list| {
             list.into_iter().filter(|b| !gone(&b.space_id)).collect()
         })
