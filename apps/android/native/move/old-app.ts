@@ -120,6 +120,16 @@ try {
     }
   } else if (what === 'attach') {
     await inbox();
+    // Get started's guide points at the first task, and lies over the ones below it.
+    const guide = page.getByTestId('guide');
+    const shown = await guide.waitFor({ timeout: 5000 }).then(
+      () => true,
+      () => false,
+    );
+    if (shown) {
+      await guide.getByRole('button', { name: 'Skip' }).click();
+      await guide.waitFor({ state: 'hidden' });
+    }
     await page.getByTestId('task-title').filter({ hasText: rest[0]! }).first().click();
     await page.getByTestId('attach-input').first().setInputFiles(rest[1]!);
     await title(basename(rest[1]!)).waitFor();
