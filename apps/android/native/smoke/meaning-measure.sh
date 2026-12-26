@@ -39,7 +39,6 @@ note() {
 }
 data=/data/user/0/$PKG
 model_dir=$data/no_backup/meaning-model
-allowed=("${SMOKE_APP_SERVER#http://}")
 
 # The model's files: those model.rs pins, each here under its SHA-256 and with its size.
 files=()
@@ -106,17 +105,11 @@ home() {
   return 1
 }
 settings() {
-  home
-  tap nav-browse
-  tap account-open
-  tap open-settings
-  sleep 1
+  home && tap nav-browse && tap account-open && tap open-settings && sleep 1
 }
 # Settings › Assist & search, where search by meaning says how far it is.
 open_ai() {
-  settings
-  reach settings-section-ai
-  sleep 1
+  settings && reach settings-section-ai && sleep 1
 }
 status() {
   dump > "$OUT/ui-status.xml"
@@ -210,7 +203,8 @@ net_stop() {
   note "network, $1: packets to the test server ($SMOKE_APP_SERVER)" "$server"
   note "network, $1: packets on the phone itself (lo)" "$lo"
   note "network, $1: packets anywhere else" "$other"
-  local want=("${allowed[@]}")
+  # The server the app was given: adb's tunnel when the sign-in had to take it (lib.sh).
+  local want=("${SMOKE_APP_SERVER#http://}" "${app_server#http://}")
   [ "${2:-}" != none ] || want=()
   ends=$("${meaning[@]}" net "$OUT/net-$1.txt" "$uid" "${want[@]}" | tee "$OUT/net-$1-ends.txt") || true
   note "network, $1: sockets seen" "$(head -1 <<< "$ends")"
@@ -252,7 +246,7 @@ place_model() {
 # 5 s after the app (MeaningTiming.start) and says "Off" until then, so only a status 30 s on counts
 # as where it stopped.
 watch_reading() {
-  local what=$1 begin=$SECONDS end=$((SECONDS + cap)) pid was st=unknown last=0
+  local what=$1 begin=$SECONDS end=$((SECONDS + cap)) pid was st=unknown last=0 unknowns=0
   was=$(app_pid)
   while [ "$SECONDS" -lt "$end" ]; do
     pid=$(app_pid)
@@ -270,6 +264,10 @@ watch_reading() {
       echo "$(date +%T) $st" >> "$OUT/reading-$what.txt"
       [ "$st" != ready ] || break
       [ $((SECONDS - begin)) -lt 30 ] || case $st in failed* | off | low-memory | unavailable | absent | downloading) break ;; esac
+      # unknown for a minute in a row: Settings isn't on screen any more, so no status will come.
+      # (One alone is nothing: a busy app often gives uiautomator no dump at all.)
+      if [ "$st" = unknown ]; then unknowns=$((unknowns + 1)); else unknowns=0; fi
+      [ "$unknowns" -lt 6 ] || break
     fi
     sleep 3
   done
@@ -278,7 +276,7 @@ watch_reading() {
 # The peak of the samples named $1: PSS and RSS from dumpsys, the last VmHWM (the peak RSS).
 peaks() {
   awk -F'\t' -v w="$1" '$1 == w {
-      if ($4 > p) p = $4; if ($5 > r) r = $5; if ($8 != "?") h = $8; n++
+      if ($4 ~ /^[0-9]+$/ && $4 + 0 > p) p = $4 + 0; if ($5 ~ /^[0-9]+$/ && $5 + 0 > r) r = $5 + 0; if ($8 != "?") h = $8; n++
     } END { printf "%s %s %s %s\n", p + 0, r + 0, (h == "" ? "?" : h), n + 0 }' "$memory"
 }
 
@@ -319,10 +317,10 @@ finish() {
     echo "the app crashed, hung or was killed for memory:"
     echo "$found" | head -40
     grep -A 30 "FATAL EXCEPTION" "$OUT/logcat.txt" | head -60 || true
-    note "crashes, hangs and kills for memory" "$(wc -l <<< "$found")"
+    note "crashes, hangs and kills for memory: log lines" "$(wc -l <<< "$found")"
     code=1
   else
-    note "crashes, hangs and kills for memory" 0
+    note "crashes, hangs and kills for memory: log lines" 0
   fi
   report "$code"
   adb emu kill > /dev/null 2>&1 || true
