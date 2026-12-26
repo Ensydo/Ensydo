@@ -11,6 +11,7 @@ import {
   setUp,
   signUpWithCode,
   syncNow,
+  tasks,
   test,
   serverCli,
   emailHmacHex,
@@ -80,7 +81,7 @@ async function authenticator(page: Page) {
   });
 }
 
-/** A password account set up through the screens; the password also unlocks. */
+/** A password account set up through the screens; the password also unlocks. Its recovery key. */
 async function passwordAccount(page: Page, url: string, email: string, password: string) {
   await page.goto(url);
   await haveAccount(page);
@@ -93,6 +94,7 @@ async function passwordAccount(page: Page, url: string, email: string, password:
   await afterSetup(page);
   await addTask(page, 'Kept');
   await syncNow(page);
+  return key;
 }
 
 /** The new recovery key's form, once open: the current password, the key typed in again, saved. */
@@ -213,4 +215,37 @@ test('an API key, an agent and an admin blocking someone ask first after a while
   await expect(page.getByTestId('server-person')).toContainText("Blocked: can't sign in");
   await ctx.close();
   await other.close();
+});
+
+// @feature:account.unlock-recovery-key
+test("the recovery key's screen asks for the password after a while (QWh4XpM4)", async ({
+  browser,
+}) => {
+  const first = await browser.newContext(ownAddress());
+  const email = `e2e-reauth-recover-${Date.now()}@example.test`;
+  const key = await passwordAccount(await first.newPage(), '/', email, 'first-password');
+  serverCli(['set-password', email], { input: 'reset-password\n' });
+
+  // Signed in with the new password, and the recovery key takes a while to find.
+  const ctx = await browser.newContext(ownAddress());
+  const page = await ctx.newPage();
+  await page.goto('/');
+  await haveAccount(page);
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Password', { exact: true }).fill('reset-password');
+  await page.getByRole('button', { name: 'Log in', exact: true }).click();
+  await expect(page.getByText('Your password was reset.')).toBeVisible({ timeout: 20_000 });
+  const password = page.getByLabel('Password', { exact: true });
+  await expect(password).toHaveCount(0);
+  signedInLongAgo(email);
+  await page.getByLabel('Recovery key').fill(key);
+  await page.getByRole('button', { name: 'Unlock and save' }).click();
+
+  // Asked right there, and the recovery key stays typed in.
+  await expect(password).toBeVisible();
+  await password.fill('reset-password');
+  await page.getByRole('button', { name: 'Unlock and save' }).click();
+  await expect(tasks(page).filter({ hasText: 'Kept' })).toBeVisible({ timeout: 20_000 });
+  await first.close();
+  await ctx.close();
 });
