@@ -515,6 +515,11 @@ adb shell settings put global hide_error_dialogs 1
 for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
   adb shell settings put global "$scale" 0
 done
+# No on-screen keyboard: typed keys then go straight into the field. On a busy runner Google's keyboard
+# gave up on the app's answers and dropped letters ("http://loca", run 51900457536).
+for keyboard in $(device ime list -s | tr -d '\r'); do
+  device ime disable "$keyboard" > /dev/null
+done
 trap 'adb emu kill > /dev/null 2>&1 || true' EXIT
 
 failed=()
