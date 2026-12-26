@@ -1,5 +1,7 @@
 package com.ensydo.nativeapp.screens.upcoming
 
+import com.ensydo.nativeapp.screens.list.LocalPickDoneKind
+import com.ensydo.nativeapp.screens.list.CompletedHeading
 import com.ensydo.nativeapp.screens.list.over
 import androidx.compose.runtime.State
 import com.ensydo.nativeapp.ui.GroupPlace
@@ -187,7 +189,7 @@ fun UpcomingScreen(
                 columnWidth = columnWidth,
                 chips = chips,
             )
-        } else UpcomingContent(
+        } else CompositionLocalProvider(LocalPickDoneKind provides remember(vm) { vm::doneKind }) { UpcomingContent(
             state, ui, listState, onOpenTask, onCheck, vm::window, onDropDay = onDropDay, onOpenEvent = { openEvent = it },
             scheduleFolded = scheduleFolded,
             onFoldSchedule = vm.scheduleFold::toggle,
@@ -200,7 +202,7 @@ fun UpcomingScreen(
             onDoneOff = { vm.setDoneMode(DoneMode.Off) },
             foldedGroups = folds,
             onToggleFold = vm.folds::toggle,
-        )
+        ) }
         // View options (4jaNp1Lu): Upcoming's sort and grouping, kept on this device.
         val options = if (asBoard) (boardState as? ScreenState.Ready)?.model?.board?.options else (state as? ScreenState.Ready)?.model?.options
         SmartViewCard(
@@ -737,7 +739,8 @@ private fun LazyListScope.upcoming(
 private fun DayHead(part: ListPart, head: PartHead, groups: PageGroups?, nothing: String?, onTap: (() -> Unit)?, key: Any, places: State<Map<Any, GroupPlace>>) =
     GroupHead(groups, part.key, alone = part.rows.isEmpty(), key = key, moved = places) {
         Column {
-            PartHeadingRow(head, folded = part.folded, onTap = onTap, modifier = Modifier.testTag("section-" + part.key))
+            val tag = Modifier.testTag("section-" + part.key)
+            if (head == PartHead.Completed) CompletedHeading(part.completed, onTap, tag, chips = key != STUCK) else PartHeadingRow(head, folded = part.folded, onTap = onTap, modifier = tag)
             if (part.key == nothing && part.rows.isEmpty() && !part.folded) {
                 Txt(
                     stringResource(R.string.upcoming_nothing),

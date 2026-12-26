@@ -113,6 +113,7 @@ fn shown_of(keys: &[ScreenKey], window: Option<(u32, u32)>, records: Vec<LocalRe
                 from,
                 to,
                 all_tags: false,
+                done: screens::window::DoneKind::All,
             };
             assert!(core.update(Event::Screens(window)).is_empty());
         }
@@ -181,6 +182,7 @@ fn a_list_reads_by_windows_headings_among_its_rows() {
         from: 0,
         to: 120,
         all_tags: false,
+        done: screens::window::DoneKind::All,
     }));
     let v = json_of(&core, &key);
     // The head without its rows: 300 open rows and the headings of the pinned ones and the two
@@ -225,6 +227,7 @@ fn a_list_reads_by_windows_headings_among_its_rows() {
         from: 195,
         to: 210,
         all_tags: false,
+        done: screens::window::DoneKind::All,
     }));
     let told: Vec<&Request> = out
         .iter()
@@ -245,6 +248,7 @@ fn a_list_reads_by_windows_headings_among_its_rows() {
         from: 195,
         to: 210,
         all_tags: false,
+        done: screens::window::DoneKind::All,
     }));
     assert!(
         out.iter()
@@ -256,6 +260,7 @@ fn a_list_reads_by_windows_headings_among_its_rows() {
         from: 290,
         to: 400,
         all_tags: false,
+        done: screens::window::DoneKind::All,
     }));
     let w = items(&json_of(&core, &key));
     assert_eq!(w.len(), 13);
@@ -279,6 +284,7 @@ fn completed_tasks_in_their_section_and_a_view_by_list() {
         from: 301,
         to: 305,
         all_tags: false,
+        done: screens::window::DoneKind::All,
     }));
     let v = json_of(&core, &key);
     assert_eq!(v["count"].as_u64(), Some(354));
@@ -298,6 +304,7 @@ fn completed_tasks_in_their_section_and_a_view_by_list() {
         from: 0,
         to: 20,
         all_tags: false,
+        done: screens::window::DoneKind::All,
     }));
     let v = json_of(&core, &anytime);
     assert_eq!(v["screen"], "view");
@@ -335,6 +342,7 @@ fn other_screens_read_whole() {
         from: 0,
         to: 5,
         all_tags: false,
+        done: screens::window::DoneKind::All,
     }));
     assert!(
         out.iter()
@@ -385,6 +393,7 @@ fn upcoming_reads_by_windows_its_days_among_its_rows() {
         from: 0,
         to: 6,
         all_tags: false,
+        done: screens::window::DoneKind::All,
     }));
     let v = json_of(&core, &key);
     assert_eq!(v["screen"], "upcoming");
@@ -427,6 +436,7 @@ fn upcoming_reads_by_windows_its_days_among_its_rows() {
         from: 84,
         to: 88,
         all_tags: false,
+        done: screens::window::DoneKind::All,
     }));
     assert_eq!(
         items(&json_of(&core, &key)),
@@ -496,6 +506,7 @@ fn an_area_reads_by_windows_each_lists_heading_among_its_rows() {
         from: 0,
         to: 7,
         all_tags: false,
+        done: screens::window::DoneKind::All,
     }));
     let v = json_of(&core, &key);
     assert_eq!(v["screen"], "area");
@@ -544,6 +555,7 @@ fn an_area_reads_by_windows_each_lists_heading_among_its_rows() {
         from: 5,
         to: 10,
         all_tags: false,
+        done: screens::window::DoneKind::All,
     }));
     assert_eq!(
         items(&json_of(&core, &key)),
@@ -566,6 +578,7 @@ fn an_areas_list_page_reads_by_windows_with_its_lists_headings() {
         from: 0,
         to: 7,
         all_tags: false,
+        done: screens::window::DoneKind::All,
     }));
     let v = json_of(&core, &key);
     assert_eq!(v["screen"], "list");
@@ -700,6 +713,7 @@ fn today_reads_by_windows_its_parts_among_its_rows() {
         from: 6,
         to: 9,
         all_tags: false,
+        done: screens::window::DoneKind::All,
     }));
     assert_eq!(
         items(&json_of(&core, &key)),
@@ -815,6 +829,7 @@ fn a_head_has_every_tag_only_while_the_tags_sheet_is_open() {
             from: 0,
             to: 20,
             all_tags,
+            done: screens::window::DoneKind::All,
         }));
         json_of(&core, &key)["filters"].clone()
     };
@@ -829,4 +844,101 @@ fn a_head_has_every_tag_only_while_the_tags_sheet_is_open() {
     assert_eq!(all["tags"].as_array().map(Vec::len), Some(300));
     assert_eq!(all["tagsChip"], json!({ "first": 200, "more": 0 }));
     assert_eq!(read(false), few);
+}
+
+/// Won't-do tasks are counted apart in a Completed section, which shows the picked kind.
+// @feature:tasks.wont-do
+#[test]
+fn a_completed_section_counts_wont_do_apart_and_shows_the_picked_kind() {
+    use screens::window::DoneKind;
+    let look = screens::list::ListLook {
+        show_done: Some(true),
+        done_section: Some(true),
+        ..Default::default()
+    };
+    let key = list(look);
+    let task = |id: &str, extra: Value| {
+        let mut fields = json!({ "kind": "task", "title": id, "order": id });
+        fields
+            .as_object_mut()
+            .unwrap()
+            .extend(extra.as_object().unwrap().clone());
+        record(id, "l", "item", &fields)
+    };
+    let done = |n: u32| json!({ "completedAt": format!("2026-12-10T10:0{n}:00.000Z") });
+    let wont =
+        |n: u32| json!({ "completedAt": format!("2026-12-10T10:0{n}:00.000Z"), "cancelled": true });
+    let l = || record("l", "l", "list", &json!({ "name": "L", "order": "a" }));
+    let ask = |core: &mut Core, kind, from, to| {
+        core.update(Event::Screens(screens::Event::Window {
+            key: key.clone(),
+            from,
+            to,
+            all_tags: false,
+            done: kind,
+        }));
+        let v = json_of(core, &key);
+        (items(&v), v)
+    };
+    let last = |v: &Value| v["parts"].as_array().unwrap().last().unwrap().clone();
+
+    let mut core = shown_of(
+        std::slice::from_ref(&key),
+        Some((0, 60)),
+        vec![
+            l(),
+            task("open", json!({})),
+            task("d1", done(1)),
+            task("w1", wont(2)),
+            task("d2", done(3)),
+            task("w2", wont(4)),
+            task("d3", done(5)),
+        ],
+    );
+    let (all, v) = ask(&mut core, DoneKind::All, 0, 60);
+    assert_eq!(
+        last(&v)["completed"],
+        json!({ "done": 3, "wontdo": 2, "kind": "all" })
+    );
+    assert_eq!(v["count"], 7);
+    let of = |all: &[String], ids: &[&str]| {
+        all.iter()
+            .filter(|i| ids.iter().any(|id| **i == format!("row {id}")))
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+
+    // One kind: its rows in the same order, the heading's counts as before.
+    let (wontdo, v) = ask(&mut core, DoneKind::Wontdo, 0, 60);
+    let mut want = vec!["row open".to_owned(), "head \"completed\"".into()];
+    want[1] = all[1].clone();
+    let head = want.clone();
+    want.extend(of(&all, &["w1", "w2"]));
+    assert_eq!(wontdo, want);
+    assert_eq!(v["count"], 4);
+    assert_eq!(v["doneCount"], 5);
+    let part = last(&v);
+    assert_eq!((&part["rows"], &part["at"]), (&json!(2), &json!(2)));
+    assert_eq!(
+        part["completed"],
+        json!({ "done": 3, "wontdo": 2, "kind": "wontdo" })
+    );
+    let (done_only, v) = ask(&mut core, DoneKind::Done, 0, 60);
+    let mut want = head;
+    want.extend(of(&all, &["d1", "d2", "d3"]));
+    assert_eq!(done_only, want);
+    assert_eq!(v["count"], 5);
+    // Its window is of the rows shown.
+    let (some, v) = ask(&mut core, DoneKind::Done, 3, 4);
+    assert_eq!((some.as_slice(), &v["from"]), (&want[3..4], &json!(3)));
+
+    // None that won't be done: no counts apart, and every one shows whatever was picked.
+    let mut core = shown_of(
+        std::slice::from_ref(&key),
+        Some((0, 60)),
+        vec![l(), task("d1", done(1))],
+    );
+    let (all, v) = ask(&mut core, DoneKind::Wontdo, 0, 60);
+    assert_eq!(all.last().unwrap(), "row d1");
+    assert!(last(&v).get("completed").is_none());
 }

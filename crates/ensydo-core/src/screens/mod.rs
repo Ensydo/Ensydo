@@ -212,6 +212,10 @@ pub enum Event {
         /// and the chosen ones ([`window::TAGS`]).
         #[serde(default)]
         all_tags: bool,
+        /// Which of its tasks its Completed section shows (its chips, there while some won't be
+        /// done); every one unless it says.
+        #[serde(default)]
+        done: window::DoneKind,
     },
     /// The shell no longer draws it.
     Hide {

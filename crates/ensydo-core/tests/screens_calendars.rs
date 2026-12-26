@@ -903,6 +903,7 @@ fn upcoming_s_events_are_in_its_windowed_head() {
         from: 0,
         to: 10,
         all_tags: false,
+        done: screens::window::DoneKind::All,
     }));
     core.update(ev(screens::Event::Show { key: key.clone() }));
     let v: serde_json::Value =

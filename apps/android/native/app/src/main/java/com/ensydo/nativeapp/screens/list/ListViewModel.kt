@@ -71,8 +71,8 @@ class ListViewModel(
     /** The list's board (the core's board screen), read only while the list is laid out as one ([ListModel.board]). */
     val board: StateFlow<ScreenState<BoardModel>> = _board.asStateFlow()
 
-    /** The key shown now and the window asked of it (the core's items, from to before to; `allTags`: the Tags sheet is open). */
-    private class Asked(val key: String, val from: Int, val to: Int, val allTags: Boolean = false)
+    /** The key shown now and the window asked of it (the core's items, from to before to; `allTags`: the Tags sheet is open; `done`: which kind its Completed section shows). */
+    private data class Asked(val key: String, val from: Int, val to: Int, val allTags: Boolean = false, val done: DoneKind = DoneKind.All)
 
     /** Set for a new key (the look's thread) and moved by [window] (the main thread) only while that key is current. */
     private val asked = AtomicReference<Asked?>(null)
@@ -132,7 +132,7 @@ class ListViewModel(
                 // Asked before it's shown, so the core's first model is a window already: around
                 // the rows of the last look (a new look keeps the page where it was scrolled).
                 val last = asked.get()
-                val first = Asked(key, last?.from ?: 0, last?.to ?: FIRST, last?.allTags == true)
+                val first = last?.copy(key = key) ?: Asked(key, 0, FIRST)
                 asked.set(first)
                 send(first)
                 val watch = screens.watch(key) { changes.update { it + 1 } }
@@ -230,7 +230,7 @@ class ListViewModel(
         // (One far wider than the screen, read to find a task in, isn't kept: every change would write it all.)
         val wide = minOf(count, a.to) - a.from > hi - lo + WIDE
         if (!wide && a.from <= maxOf(0, lo - SLACK) && a.to >= minOf(count, hi + SLACK)) return
-        val next = Asked(a.key, maxOf(0, lo - AROUND), hi + AROUND, a.allTags)
+        val next = a.copy(from = maxOf(0, lo - AROUND), to = hi + AROUND)
         // A new look's key came meanwhile: this was the old one's (the new key reads around it).
         if (asked.compareAndSet(a, next)) send(next)
     }
@@ -240,17 +240,24 @@ class ListViewModel(
      * offers only while it's open, else the first few and the chosen ones.
      */
     // @feature:tags.filter
-    fun allTags(open: Boolean) {
+    fun allTags(open: Boolean) = ask { it.copy(allTags = open) }
+
+    /** A chip under Completed: which of its tasks it shows, for as long as the page is open. */
+    // @feature:tasks.wont-do
+    fun doneKind(kind: DoneKind) = ask { it.copy(done = kind) }
+
+    /** Asks again with [change], when that's another ask. */
+    private fun ask(change: (Asked) -> Asked) {
         while (true) {
             val a = asked.get() ?: return
-            if (a.allTags == open) return
-            val next = Asked(a.key, a.from, a.to, open)
+            val next = change(a)
+            if (next == a) return
             if (asked.compareAndSet(a, next)) return send(next)
         }
     }
 
     private fun send(a: Asked) {
-        screens.send { listWindow(a.key, a.from, a.to, a.allTags) }
+        screens.send { listWindow(a.key, a.from, a.to, a.allTags, a.done) }
     }
 
     /** Sets the look and keeps it on the device (the defaults are kept apart, once for every list). */
@@ -368,10 +375,10 @@ class ListViewModel(
 /** The first window: a phone's screens of rows, and some. */
 private const val FIRST = 60
 
-/** Asks for the items [from] to before [to] of the long screen [key], and with [allTags] every tag its filter offers; before it's shown, so its first model is a window already. */
-internal fun listWindow(key: String, from: Int = 0, to: Int = FIRST, allTags: Boolean = false): JSONObject =
+/** Asks for the items [from] to before [to] of the long screen [key], with [allTags] every tag its filter offers and the [done] kind of its completed tasks; before it's shown, so its first model is a window already. */
+internal fun listWindow(key: String, from: Int = 0, to: Int = FIRST, allTags: Boolean = false, done: DoneKind = DoneKind.All): JSONObject =
     JSONObject().put("feature", "screens").put("event", "window")
-        .put("key", JSONObject(key)).put("from", from).put("to", to).put("allTags", allTags)
+        .put("key", JSONObject(key)).put("from", from).put("to", to).put("allTags", allTags).put("done", done.id)
 
 /** How far past the rows shown a window reads, and how close they may come to its edge. */
 private const val AROUND = 40

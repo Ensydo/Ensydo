@@ -28,10 +28,12 @@
 //!
 //! The head's `parts` say, for each part (a list's with its `key`, an area's with its list's id), its heading, where its rows
 //! are among the items, how many and how many are open: the shell lays the whole screen out (folds, counts, the sticky heading) from them,
-//! and draws a row it hasn't read yet as a placeholder until its window comes. Its `filters` have
+//! and draws a row it hasn't read yet as a placeholder until its window comes. A Completed
+//! section with won't-do tasks counts them apart (`completed`, [`Completed`]) and holds only the
+//! kind the shell asked for ([`Window::done`]). Its `filters` have
 //! the first [`TAGS`] tags and the chosen ones; all of them while the shell's Tags sheet is open.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::Screen;
@@ -52,6 +54,42 @@ use crate::features::batch::{DropDay, TodayDrop};
 /// of them cross only while the sheet is open ([`Window::all_tags`]).
 pub const TAGS: usize = 30;
 
+/// Which of its tasks a Completed section shows (`DoneSection.svelte`'s chips): only while it has
+/// won't-do ones, else all of them whatever was picked.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum DoneKind {
+    /// All of them.
+    #[default]
+    All,
+    /// Those done.
+    Done,
+    /// Those that won't be done.
+    Wontdo,
+}
+
+impl DoneKind {
+    const fn shows(self, cancelled: bool) -> bool {
+        match self {
+            Self::All => true,
+            Self::Done => !cancelled,
+            Self::Wontdo => cancelled,
+        }
+    }
+}
+
+/// A Completed section's tasks counted apart, when some of them won't be done.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Completed {
+    /// How many are done.
+    pub done: usize,
+    /// How many won't be done.
+    pub wontdo: usize,
+    /// Which of them its rows are.
+    pub kind: DoneKind,
+}
+
 /// What the shell draws of a long screen ([`super::Event::Window`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Window {
@@ -61,6 +99,8 @@ pub struct Window {
     pub to: u32,
     /// Every tag the filter offers, for the open sheet; else the first [`TAGS`] and the chosen.
     pub all_tags: bool,
+    /// Which of its tasks its Completed section shows.
+    pub done: DoneKind,
 }
 
 /// The pinned group's key, for Upcoming's pinned tasks' heading.
@@ -137,36 +177,39 @@ pub enum Item<'a> {
 }
 
 /// A part's rows.
-#[derive(Clone, Copy)]
 enum Rows<'a> {
     List(&'a [ListRow]),
     Tasks(&'a [Row]),
     Plain(&'a [TaskRow]),
     Notes(&'a [NoteRow]),
+    /// Those of a Completed section's of the picked kind.
+    Picked(Vec<Item<'a>>),
 }
 
 impl<'a> Rows<'a> {
-    const fn len(self) -> usize {
+    const fn len(&self) -> usize {
         match self {
             Self::List(r) => r.len(),
             Self::Tasks(t) => t.len(),
             Self::Plain(t) => t.len(),
             Self::Notes(n) => n.len(),
+            Self::Picked(p) => p.len(),
         }
     }
 
     /// Its open tasks (top-level ones, in a list).
-    fn open(self) -> usize {
+    fn open(&self) -> usize {
         match self {
             Self::List(r) => r.iter().filter(|r| r.depth == 0 && !r.task.done).count(),
             Self::Tasks(t) => t.iter().filter(|t| !t.done).count(),
             Self::Plain(t) => t.iter().filter(|t| !t.done).count(),
             Self::Notes(n) => n.iter().filter(|n| !n.row.done).count(),
+            Self::Picked(_) => 0,
         }
     }
 
     /// Its rows in `range` as items.
-    fn items(self, range: std::ops::Range<usize>, out: &mut Vec<Item<'a>>) {
+    fn items(&self, range: std::ops::Range<usize>, out: &mut Vec<Item<'a>>) {
         match self {
             Self::List(r) => out.extend(r.get(range).into_iter().flatten().map(Item::Row)),
             Self::Tasks(t) => out.extend(
@@ -177,6 +220,17 @@ impl<'a> Rows<'a> {
             ),
             Self::Plain(t) => out.extend(t.get(range).into_iter().flatten().map(Item::Task)),
             Self::Notes(n) => out.extend(n.get(range).into_iter().flatten().map(Item::Note)),
+            Self::Picked(p) => out.extend(p.get(range).into_iter().flatten()),
+        }
+    }
+
+    /// Whether each of a Completed section's rows won't be done.
+    fn cancelled(&self) -> Vec<bool> {
+        match self {
+            Self::List(r) => r.iter().map(|r| r.task.cancelled).collect(),
+            Self::Tasks(t) => t.iter().map(|t| t.cancelled).collect(),
+            Self::Plain(t) => t.iter().map(|t| t.cancelled).collect(),
+            Self::Notes(_) | Self::Picked(_) => Vec::new(),
         }
     }
 }
@@ -187,6 +241,7 @@ struct Seg<'a> {
     head: Option<Item<'a>>,
     rows: Rows<'a>,
     open: usize,
+    completed: Option<Completed>,
 }
 
 impl<'a> Seg<'a> {
@@ -194,9 +249,41 @@ impl<'a> Seg<'a> {
         Self {
             key: None,
             head,
-            rows,
             open: rows.open(),
+            rows,
+            completed: None,
         }
+    }
+
+    /// A Completed section with won't-do tasks counts them apart and holds those of `kind`.
+    fn picked(mut self, kind: DoneKind) -> Self {
+        if !matches!(
+            self.head,
+            Some(Item::Done { .. } | Item::Head(PartHead::Completed))
+        ) {
+            return self;
+        }
+        let cancelled = self.rows.cancelled();
+        let wontdo = cancelled.iter().filter(|c| **c).count();
+        if wontdo == 0 {
+            return self;
+        }
+        self.completed = Some(Completed {
+            done: cancelled.len() - wontdo,
+            wontdo,
+            kind,
+        });
+        if kind != DoneKind::All {
+            let mut all = Vec::with_capacity(cancelled.len());
+            self.rows.items(0..cancelled.len(), &mut all);
+            self.rows = Rows::Picked(
+                all.into_iter()
+                    .zip(cancelled)
+                    .filter_map(|(row, c)| kind.shows(c).then_some(row))
+                    .collect(),
+            );
+        }
+        self
     }
 
     const fn len(&self) -> usize {
@@ -221,6 +308,9 @@ pub struct Part<'a> {
     pub rows: usize,
     /// How many of them are open (a list's: its heading's count).
     pub open: usize,
+    /// A Completed section's with won't-do tasks: how many of each, and which are shown.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub completed: Option<Completed>,
 }
 
 fn list_segments(l: &ListScreen) -> Vec<Seg<'_>> {
@@ -231,6 +321,7 @@ fn list_segments(l: &ListScreen) -> Vec<Seg<'_>> {
             head: p.head.as_ref().map(Item::Head),
             rows: Rows::List(&p.rows),
             open: p.open as usize,
+            completed: None,
         })
         .collect()
 }
@@ -244,6 +335,7 @@ fn area_segments(a: &AreaScreen) -> Vec<Seg<'_>> {
         head: Some(Item::Head(&COMPLETED)),
         rows: Rows::List(&a.done),
         open: 0,
+        completed: None,
     });
     a.lists
         .iter()
@@ -258,6 +350,7 @@ fn area_segments(a: &AreaScreen) -> Vec<Seg<'_>> {
             }),
             rows: Rows::List(&p.rows),
             open: p.open as usize,
+            completed: None,
         })
         .chain(done)
         .collect()
@@ -379,8 +472,8 @@ fn notes_segments(n: &NotesScreen) -> Vec<Seg<'_>> {
         .collect()
 }
 
-fn segments(screen: &Screen) -> Option<Vec<Seg<'_>>> {
-    match screen {
+fn segments(screen: &Screen, done: DoneKind) -> Option<Vec<Seg<'_>>> {
+    let segments = match screen {
         Screen::List(l) => Some(list_segments(l)),
         Screen::View(v) => Some(view_segments(v)),
         Screen::Upcoming(u) => Some(upcoming_segments(u)),
@@ -388,29 +481,28 @@ fn segments(screen: &Screen) -> Option<Vec<Seg<'_>>> {
         Screen::Today(t) => Some(today_segments(t)),
         Screen::Notes(n) => Some(notes_segments(n)),
         _ => None,
-    }
+    }?;
+    Some(segments.into_iter().map(|s| s.picked(done)).collect())
 }
 
-/// Long screen `screen`'s parts; `None` for any other screen.
-#[must_use]
-pub fn parts(screen: &Screen) -> Option<Vec<Part<'_>>> {
+/// `segments`' parts.
+fn parts<'a>(segments: &[Seg<'a>]) -> Vec<Part<'a>> {
     let mut at = 0;
-    Some(
-        segments(screen)?
-            .into_iter()
-            .map(|s| {
-                let first = at + usize::from(s.head.is_some());
-                at += s.len();
-                Part {
-                    key: s.key,
-                    head: s.head,
-                    at: first,
-                    rows: s.rows.len(),
-                    open: s.open,
-                }
-            })
-            .collect(),
-    )
+    segments
+        .iter()
+        .map(|s| {
+            let first = at + usize::from(s.head.is_some());
+            at += s.len();
+            Part {
+                key: s.key,
+                head: s.head,
+                at: first,
+                rows: s.rows.len(),
+                open: s.open,
+                completed: s.completed,
+            }
+        })
+        .collect()
 }
 
 /// Whether the shell reads `screen` by windows.
@@ -427,15 +519,12 @@ pub const fn is_long(screen: &Screen) -> bool {
     )
 }
 
-/// The items of long screen `screen` in `from..to` (within its items), and how many it has;
-/// `None` for any other screen.
-#[must_use]
-pub fn items(screen: &Screen, from: usize, to: usize) -> Option<(usize, Vec<Item<'_>>)> {
-    let segments = segments(screen)?;
+/// The items of `segments` in `from..to` (within their items), and how many they have.
+fn items<'a>(segments: &[Seg<'a>], from: usize, to: usize) -> (usize, Vec<Item<'a>>) {
     let count = segments.iter().map(Seg::len).sum();
     let mut out = Vec::new();
     let mut at = 0;
-    for s in &segments {
+    for s in segments {
         if let Some(head) = s.head {
             if (from..to).contains(&at) {
                 out.push(head);
@@ -452,7 +541,7 @@ pub fn items(screen: &Screen, from: usize, to: usize) -> Option<(usize, Vec<Item
             break;
         }
     }
-    Some((count, out))
+    (count, out)
 }
 
 /// Long screen `screen`'s JSON for the shell: its head with `count`, its `parts`, `doneCount`
@@ -563,8 +652,9 @@ pub fn json(screen: &Screen, window: Window) -> Option<serde_json::Result<String
         })),
         _ => return None,
     };
-    let (count, items) = items(screen, from, to)?;
-    let parts = parts(screen)?;
+    let segments = segments(screen, window.done)?;
+    let (count, items) = items(&segments, from, to);
+    let parts = parts(&segments);
     let done = match screen {
         Screen::List(l) => l.done.len(),
         Screen::View(v) => v.done_count as usize,

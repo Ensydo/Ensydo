@@ -7,6 +7,7 @@ import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.calendar.CalendarEventModel
 import com.ensydo.nativeapp.screens.calendar.EventHold
+import com.ensydo.nativeapp.screens.list.DoneKind
 import com.ensydo.nativeapp.screens.list.DoneMode
 import com.ensydo.nativeapp.screens.list.ListFilter
 import com.ensydo.nativeapp.screens.list.ViewConfig
@@ -138,6 +139,9 @@ class UpcomingViewModel(
     /** The Tags sheet opened or closed: the model has every tag only while it's open. */
     // @feature:tags.filter
     fun allTags(open: Boolean) = screen.allTags(open)
+
+    // @feature:tasks.wont-do
+    fun doneKind(kind: DoneKind) = screen.doneKind(kind)
 
     override fun onCleared() {
         events.close()

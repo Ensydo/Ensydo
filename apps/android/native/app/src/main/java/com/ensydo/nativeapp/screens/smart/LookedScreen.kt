@@ -5,6 +5,7 @@ import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.board.MAX_COLUMN_WIDTH
 import com.ensydo.nativeapp.screens.board.MIN_COLUMN_WIDTH
+import com.ensydo.nativeapp.screens.list.DoneKind
 import com.ensydo.nativeapp.screens.list.DoneMode
 import com.ensydo.nativeapp.screens.list.ListFilter
 import com.ensydo.nativeapp.screens.list.ListLook
@@ -105,8 +106,8 @@ class LookedScreen<T : Any>(
     /** What's typed in the page filter, kept apart so a keystroke before the look is read isn't lost. */
     @Volatile private var typed = ""
 
-    /** The key shown now and the window asked of it (the core's items, from to before to; `allTags`: the Tags sheet is open). */
-    private class Asked(val key: String, val from: Int, val to: Int, val allTags: Boolean = false)
+    /** The key shown now and the window asked of it (the core's items, from to before to; `allTags`: the Tags sheet is open; `done`: which kind its Completed section shows). */
+    private data class Asked(val key: String, val from: Int, val to: Int, val allTags: Boolean = false, val done: DoneKind = DoneKind.All)
 
     /** Set for a new key (the look's thread) and moved by [window] (the main thread) only while that key is current. */
     private val asked = AtomicReference<Asked?>(null)
@@ -124,7 +125,7 @@ class LookedScreen<T : Any>(
                     return@collectLatest
                 }
                 val last = asked.get()
-                val first = Asked(key, last?.from ?: 0, last?.to ?: FIRST, last?.allTags == true)
+                val first = last?.copy(key = key) ?: Asked(key, 0, FIRST)
                 asked.set(first)
                 send(first)
                 val changes = MutableStateFlow(0L)
@@ -214,7 +215,7 @@ class LookedScreen<T : Any>(
         val a = asked.get() ?: return
         val n = ((_state.value as? ScreenState.Ready)?.model?.let(count) ?: return).coerceAtLeast(0)
         if (a.from <= maxOf(0, lo - SLACK) && a.to >= minOf(n, hi + SLACK)) return
-        val next = Asked(a.key, maxOf(0, lo - AROUND), hi + AROUND, a.allTags)
+        val next = a.copy(from = maxOf(0, lo - AROUND), to = hi + AROUND)
         // A new look's key came meanwhile: this was the old one's (the new key reads around it).
         if (asked.compareAndSet(a, next)) send(next)
     }
@@ -224,17 +225,24 @@ class LookedScreen<T : Any>(
      * offers only while it's open, else the first few and the chosen ones.
      */
     // @feature:tags.filter
-    fun allTags(open: Boolean) {
+    fun allTags(open: Boolean) = ask { it.copy(allTags = open) }
+
+    /** A chip under Completed: which of its tasks it shows, for as long as the page is open. */
+    // @feature:tasks.wont-do
+    fun doneKind(kind: DoneKind) = ask { it.copy(done = kind) }
+
+    /** Asks again with [change], when that's another ask. */
+    private fun ask(change: (Asked) -> Asked) {
         while (true) {
             val a = asked.get() ?: return
-            if (a.allTags == open) return
-            val next = Asked(a.key, a.from, a.to, open)
+            val next = change(a)
+            if (next == a) return
             if (asked.compareAndSet(a, next)) return send(next)
         }
     }
 
     private fun send(a: Asked) {
-        screens.send { listWindow(a.key, a.from, a.to, a.allTags) }
+        screens.send { listWindow(a.key, a.from, a.to, a.allTags, a.done) }
     }
 
     /** Sets the look and keeps it on the device (without its filter: the session's). */

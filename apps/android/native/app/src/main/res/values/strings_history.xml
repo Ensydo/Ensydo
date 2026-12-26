@@ -11,6 +11,9 @@
         <item quantity="other">Deleted tasks and lists stay here for %d days.</item>
     </plurals>
     <string name="wontdo_name">Won’t do</string>
+    <string name="wontdo_count">%1$d won’t do</string>
+    <string name="wontdo_kind_all">All</string>
+    <string name="wontdo_kind_done">Done</string>
     <string name="empty_completed">Nothing done yet.</string>
     <string name="empty_wontdo">Nothing marked won’t do.</string>
 </resources>

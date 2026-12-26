@@ -76,15 +76,20 @@ class WindowRows(override val size: Int, private val lo: Int, private val read: 
 internal fun List<PartRow>.indexOfTask(id: String): Int =
     if (this is WindowRows) indexOfTask(id) else indexOfFirst { !it.placeholder && it.task.id == id }
 
+/** Completed's counts of each kind in a windowed [part] (`screens/window.rs`); null: none of its tasks won't be done. */
+internal fun doneSplit(part: JSONObject): DoneSplit? =
+    part.optJSONObject("completed")?.let { DoneSplit(it.getInt("done"), it.getInt("wontdo"), DoneKind.of(it.optString("kind"))) }
+
 /**
  * A run of rows under one heading, in the order the core gave. [head] null: no heading (the tasks
  * without a section, or grouping none). [open] is how many of its tasks are open. [at]: a long
  * list's, where its first row is among the core's items (`screens/window.rs`); -1 when the whole
  * model was read. [folded]: its rows are left out, folded away on this device (a view's groups:
  * [com.ensydo.nativeapp.screens.list.folded]; a list's page keeps the rows and leaves them out itself).
+ * [completed]: a Completed section's counts of each kind, when some of its tasks won't be done.
  */
 @Immutable
-data class ListPart(val key: String, val head: PartHead?, val rows: List<PartRow>, val open: Int, val at: Int = -1, val folded: Boolean = false)
+data class ListPart(val key: String, val head: PartHead?, val rows: List<PartRow>, val open: Int, val at: Int = -1, val folded: Boolean = false, val completed: DoneSplit? = null)
 
 /**
  * View options as they apply (the core's `ListOptions`). [lines]: a title's lines, 0 for all;
@@ -266,7 +271,7 @@ data class ListModel(
                 val hi = minOf(at + size, from + items.length())
                 val read = (lo until hi).map { partRow(items.getJSONObject(it - from).getJSONObject("row"), linked) }
                 val head = p.optJSONObject("head")?.optJSONObject("head")
-                ListPart(p.getString("key"), head(head), WindowRows(size, (lo - at).coerceAtLeast(0), read), p.getInt("open"), at)
+                ListPart(p.getString("key"), head(head), WindowRows(size, (lo - at).coerceAtLeast(0), read), p.getInt("open"), at, completed = doneSplit(p))
             }
             return ListModel(
                 id, json.getString("name"), options, out,

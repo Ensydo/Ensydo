@@ -2,10 +2,17 @@ package com.ensydo.nativeapp.screens.list
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -101,5 +108,40 @@ class SectionHeadingComposeTest : NotesComposeTest() {
             }
         }
         rule.waitForIdle()
+    }
+
+    /** Completed with won't-do tasks says how many of each, and its chips pick one kind. */
+    // @feature:tasks.wont-do
+    @Test
+    fun completedCountsWontDoApartAndItsChipsPickAKind() {
+        var kind by mutableStateOf(DoneKind.All)
+        rule.setContent {
+            EnsydoTheme {
+                CompositionLocalProvider(LocalPickDoneKind provides { kind = it }) { CompletedHeading(DoneSplit(4, 2, kind), onTap = {}) }
+            }
+        }
+        rule.onNodeWithText("4 · 2 won’t do", useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithTag("completed-kind-all").assertIsSelected()
+        rule.onNodeWithTag("completed-kind-wontdo").performClick()
+        rule.waitForIdle()
+        assertEquals(DoneKind.WontDo, kind)
+        rule.onNodeWithTag("completed-kind-wontdo").assertIsSelected()
+        rule.onNodeWithTag("completed-kind-all").assertIsNotSelected()
+    }
+
+    /** Without won't-do tasks, and on the title that stays under the header, there are no chips. */
+    // @feature:tasks.wont-do
+    @Test
+    fun completedHasChipsOnlyWhereTheyPickSomething() {
+        rule.setContent {
+            EnsydoTheme {
+                Column {
+                    CompletedHeading(null, onTap = {})
+                    CompletedHeading(DoneSplit(4, 2, DoneKind.All), onTap = {}, chips = false)
+                }
+            }
+        }
+        rule.onAllNodesWithTag("completed-kinds").assertCountEquals(0)
+        rule.onNodeWithText("4 · 2 won’t do", useUnmergedTree = true).assertIsDisplayed()
     }
 }

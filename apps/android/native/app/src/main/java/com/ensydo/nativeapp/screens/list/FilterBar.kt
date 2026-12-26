@@ -258,7 +258,7 @@ internal fun Chip(
     menu: Boolean = false,
     /** What a tap does, for TalkBack: where on or off doesn't say it. */
     does: String? = null,
-    icon: @Composable () -> Unit,
+    icon: (@Composable () -> Unit)?,
 ) {
     val ink = chipInk(on)
     FilterChip(

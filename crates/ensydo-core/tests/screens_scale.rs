@@ -214,6 +214,7 @@ fn loaded_with(
                 from: 0,
                 to: WINDOW,
                 all_tags: false,
+                done: screens::window::DoneKind::All,
             }));
         }
         core.update(Event::Screens(screens::Event::Show { key }));
@@ -697,6 +698,7 @@ fn crossing(tasks: usize) -> Vec<(ScreenKey, usize, usize)> {
                 from: 0,
                 to: WINDOW,
                 all_tags: false,
+                done: screens::window::DoneKind::All,
             }));
             core.update(Event::Screens(screens::Event::Show { key: key.clone() }));
             core.resolve(
