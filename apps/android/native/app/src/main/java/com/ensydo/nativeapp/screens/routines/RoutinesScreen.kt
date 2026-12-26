@@ -779,7 +779,8 @@ internal val sampleRoutines = RoutinesModel(
             GroupHead.None,
             listOf(
                 sampleRoutine("s", "Snacks", "avoid", "violet", 8.0, "kept", "kept", "kept", "kept", "kept", "kept"),
-                sampleRoutine("w", "Water the plants", "chore", null, null, "none", "none", "none", "none", "none", "open"),
+                sampleRoutine("w", "Water the plants", "chore", null, null, "none", "none", "none", "none", "none", "open")
+                    .copy(turn = "me", yourTurn = true, last = LastDone("Sam", you = false, days = 3)),
             ),
         ),
         RoutineGroup(

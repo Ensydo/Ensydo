@@ -80,6 +80,10 @@
         <item quantity="one">Best: %1$d day</item>
         <item quantity="other">Best: %1$d days</item>
     </plurals>
+    <string name="routine_card_turn">%1$s\'s turn</string>
+    <string name="routine_card_turn_you">Your turn</string>
+    <string name="routine_card_last">Last: %1$s, %2$s</string>
+    <string name="routine_card_last_you">Last: you, %1$s</string>
     <string name="routine_card_due_today">Due today</string>
     <plurals name="routine_card_due_in">
         <item quantity="one">Due in %1$d day</item>
