@@ -28,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -44,8 +45,10 @@ import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.NameAndMarks
 import com.ensydo.nativeapp.ui.PersonAvatar
 import com.ensydo.nativeapp.ui.TextButton
+import com.ensydo.nativeapp.ui.TitleAndValue
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.announced
@@ -288,59 +291,69 @@ private fun PersonRow(p: SharePerson, busy: Boolean, onDetails: (String) -> Unit
     ) {
         PersonAvatar(p.avatar, 36.dp, Type.label)
         Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Txt(name, Type.body, c.foreground, Modifier.weight(1f, fill = false), maxLines = atLarge())
-                if (p.agent) AgentBadge()
-                if (p.me) Txt("(" + stringResource(R.string.share_you) + ")", Type.body, c.mutedForeground)
-                // @feature:share.security-code
-                if (p.keyChanged) KeyWarning(14)
+        val words = @Composable {
+            Column {
+                NameAndMarks(6.dp, name = { Txt(name, Type.body, c.foreground, it, maxLines = atLarge()) }) {
+                    if (p.agent) AgentBadge()
+                    if (p.me) Txt("(" + stringResource(R.string.share_you) + ")", Type.body, c.mutedForeground)
+                    // @feature:share.security-code
+                    if (p.keyChanged) KeyWarning(14)
+                }
+                p.email?.let { Txt(it, Type.xs, c.mutedForeground, maxLines = atLarge()) }
             }
-            p.email?.let { Txt(it, Type.xs, c.mutedForeground, maxLines = atLarge()) }
         }
-        when {
-            p.invited && p.canRemove -> TextButton(onClick = { onRemove(p) }, enabled = !busy, modifier = Modifier.semantics { contentDescription = withdraw }.testTag("share-withdraw")) {
-                Text(stringResource(R.string.share_withdraw), color = c.mutedForeground)
-            }
-            hasMenu -> Box {
-                val role = roleWords(p.role)
-                val label = stringResource(R.string.share_role_label, name, role)
-                TextButton(
-                    onClick = { menu = true },
-                    enabled = !busy,
-                    contentPadding = PaddingValues(horizontal = 8.dp),
-                    modifier = Modifier.semantics { contentDescription = label }.testTag("share-member-role"),
-                ) {
-                    Text(role, color = c.mutedForeground)
-                    Spacer(Modifier.width(2.dp))
-                    Ico(LucidePaths.ChevronDown, c.mutedForeground, 14.dp)
+        val end = @Composable {
+            when {
+                p.invited && p.canRemove -> TextButton(onClick = { onRemove(p) }, enabled = !busy, modifier = Modifier.semantics { contentDescription = withdraw }.testTag("share-withdraw")) {
+                    Text(stringResource(R.string.share_withdraw), color = c.mutedForeground)
                 }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = RoundedCornerShape(Radii.radiusXl), modifier = Modifier.testTag("share-member-menu")) {
-                    if (p.canMakeOwner) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.share_make_owner)) },
-                            onClick = {
-                                menu = false
-                                onAsk(PeopleAsk.MakeOwner(p))
-                            },
-                            colors = menuItemColors(),
-                            modifier = Modifier.testTag("share-make-owner"),
-                        )
+                hasMenu -> Box {
+                    val role = roleWords(p.role)
+                    val label = stringResource(R.string.share_role_label, name, role)
+                    TextButton(
+                        onClick = { menu = true },
+                        enabled = !busy,
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                        modifier = Modifier.semantics { contentDescription = label }.testTag("share-member-role"),
+                    ) {
+                        Text(role, color = c.mutedForeground)
+                        Spacer(Modifier.width(2.dp))
+                        Ico(LucidePaths.ChevronDown, c.mutedForeground, 14.dp)
                     }
-                    if (p.canRemove) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.share_remove, p.email ?: name)) },
-                            onClick = {
-                                menu = false
-                                onAsk(PeopleAsk.Remove(p))
-                            },
-                            colors = menuItemColors(destructive = true),
-                            modifier = Modifier.testTag("share-remove"),
-                        )
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = RoundedCornerShape(Radii.radiusXl), modifier = Modifier.testTag("share-member-menu")) {
+                        if (p.canMakeOwner) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.share_make_owner)) },
+                                onClick = {
+                                    menu = false
+                                    onAsk(PeopleAsk.MakeOwner(p))
+                                },
+                                colors = menuItemColors(),
+                                modifier = Modifier.testTag("share-make-owner"),
+                            )
+                        }
+                        if (p.canRemove) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.share_remove, p.email ?: name)) },
+                                onClick = {
+                                    menu = false
+                                    onAsk(PeopleAsk.Remove(p))
+                                },
+                                colors = menuItemColors(destructive = true),
+                                modifier = Modifier.testTag("share-remove"),
+                            )
+                        }
                     }
                 }
+                else -> Txt(roleWords(p.role), Type.xs, c.mutedForeground, Modifier.padding(horizontal = 8.dp))
             }
-            else -> Txt(roleWords(p.role), Type.xs, c.mutedForeground, Modifier.padding(horizontal = 8.dp))
+        }
+        // (With larger letters the end goes under the name where it would leave it no room.)
+        if (LocalDensity.current.fontScale > 1f) {
+            TitleAndValue(Modifier.weight(1f), gap = 0.dp, title = words, value = end)
+        } else {
+            Box(Modifier.weight(1f)) { words() }
+            end()
         }
     }
 }
@@ -387,8 +400,7 @@ fun PersonDetails(p: SharePerson, onBack: () -> Unit, modifier: Modifier = Modif
             PersonAvatar(p.avatar, 48.dp, Type.sheetTitle)
             Spacer(Modifier.width(12.dp))
             Column {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Txt(name, Type.rowMedium, c.foreground, Modifier.weight(1f, fill = false), maxLines = atLarge())
+                NameAndMarks(6.dp, name = { Txt(name, Type.rowMedium, c.foreground, it, maxLines = atLarge()) }) {
                     if (p.agent) AgentBadge()
                 }
                 if (!p.agent) p.email?.let { Txt(it, Type.body, c.mutedForeground, maxLines = atLarge()) }

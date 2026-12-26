@@ -62,6 +62,20 @@ import com.ensydo.nativeapp.ui.dates.WhenPage
 import com.ensydo.nativeapp.ui.dates.sampleCard
 import com.ensydo.nativeapp.ui.lucide.List
 import com.ensydo.nativeapp.ui.lucide.Trash2
+import androidx.compose.ui.test.onAllNodesWithText
+import com.ensydo.nativeapp.screens.search.Ago
+import com.ensydo.nativeapp.screens.settings.AccessPart
+import com.ensydo.nativeapp.screens.settings.AccessState
+import com.ensydo.nativeapp.screens.settings.KeyRow
+import com.ensydo.nativeapp.screens.settings.KeysGroup
+import com.ensydo.nativeapp.screens.share.ListInvitePadding
+import com.ensydo.nativeapp.screens.share.SharePeople
+import com.ensydo.nativeapp.screens.share.SharePeopleContent
+import com.ensydo.nativeapp.screens.share.SharePeopleFixtures
+import com.ensydo.nativeapp.screens.share.SharePeopleState
+import com.ensydo.nativeapp.ui.account.AccountSettingsState
+import com.ensydo.nativeapp.ui.account.DevicesGroup
+import com.ensydo.nativeapp.ui.account.sampleDevices
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -70,6 +84,9 @@ import org.robolectric.annotation.Config
 
 private const val SMALL = "w360dp-h640dp-xxhdpi"
 private const val SMALL_GERMAN = "de-w360dp-h640dp-xxhdpi"
+
+/** Wide enough that a row keeps its button beside the name, which then has the least room. */
+private const val WIDE_GERMAN = "de-w448dp-h998dp-xxhdpi"
 
 /** A small phone with the system's large letters (46nos1xj): everything can be reached, and no text is cut or broken within a word. */
 @Config(qualifiers = SMALL, fontScale = 2f)
@@ -373,5 +390,34 @@ class LargeTextTest : NotesComposeTest() {
             // The circle around it, not the head, is what cut it.
             assertTrue("${n.size}", n.size.height >= Type.rowMedium.fontSize.value * 1.5f * density || n.config[SemanticsProperties.Text].single().text.toIntOrNull() == null)
         }
+    }
+
+    private fun assertWholeText(text: String) = rule.onAllNodesWithText(text, useUnmergedTree = true).fetchSemanticsNodes().also { assertTrue("no $text", it.isNotEmpty()) }.forEach(::assertWhole)
+
+    // @feature:account.logout-others
+    @Test
+    @Config(qualifiers = WIDE_GERMAN, fontScale = 2f)
+    fun `this phone's name is whole beside its badge`() {
+        show { DevicesGroup(AccountSettingsState(emailVerified = true, devices = sampleDevices), onLogOut = {}, onLogOutOthers = {}) }
+        for (name in listOf("Firefox auf Android", "Chrome auf Windows")) assertWholeText(name)
+        assertWhole("device-this")
+    }
+
+    // @feature:share.members
+    @Test
+    @Config(qualifiers = SMALL_GERMAN, fontScale = 2f)
+    fun `the names of a list's people are whole beside their badges and roles`() {
+        val people = SharePeopleState(people = SharePeople.parse(SharePeopleFixtures.owner()))
+        show { Column(ListInvitePadding.verticalScroll(rememberScrollState())) { SharePeopleContent(people, onDetails = {}, onAsk = {}, onRemove = {}, onWithdraw = {}) } }
+        for (name in listOf("Alice", "Bob Builder", "Helper", "dave")) assertWholeText(name)
+    }
+
+    // @feature:settings.api-keys
+    @Test
+    @Config(qualifiers = SMALL_GERMAN, fontScale = 2f)
+    fun `an API key's name and dates are whole beside Revoke`() {
+        val key = KeyRow("k1", "Nightly backup script", Ago(3, Ago.Unit.Day), true, Ago(1, Ago.Unit.Hour))
+        show { Column(Modifier.verticalScroll(rememberScrollState())) { KeysGroup(AccessPart.Keys, AccessState(keys = listOf(key)), agentName = null, onAdd = {}, onRevoke = {}) } }
+        assertWhole("api-key")
     }
 }
