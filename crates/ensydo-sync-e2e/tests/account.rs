@@ -666,6 +666,7 @@ fn two_step_sign_in() {
         json!({ "code": code }),
     );
     assert_eq!(status, 200, "{body}");
+    let backup = body["codes"][0].as_str().unwrap().to_owned();
 
     let mut other = Phone::new(&clock, "two");
     let Outcome::TwoStep { challenge } = other.sign_in(&server, &email, &PW) else {
@@ -697,6 +698,29 @@ fn two_step_sign_in() {
         },
     );
     signed_in(&out);
+    let Outcome::SignedIn { backup_left, .. } = &out else {
+        panic!("{out:?}")
+    };
+    assert_eq!(*backup_left, None);
+
+    // A backup code says how many are left.
+    let mut third = Phone::new(&clock, "three");
+    let Outcome::TwoStep { challenge } = third.sign_in(&server, &email, &PW) else {
+        panic!("no two-step")
+    };
+    let now = third.now();
+    let out = third.account(
+        &server,
+        AccountEvent::TwoStep {
+            now,
+            challenge,
+            code: backup.as_str().into(),
+        },
+    );
+    let Outcome::SignedIn { backup_left, .. } = &out else {
+        panic!("{out:?}")
+    };
+    assert_eq!(*backup_left, Some(9));
 }
 
 /// Settings › Two-step sign-in through the core's events: an old session must confirm it's

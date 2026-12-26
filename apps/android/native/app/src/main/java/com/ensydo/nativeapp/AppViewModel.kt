@@ -257,6 +257,9 @@ enum class Phase { Starting, SignedOut, Ready }
 @Immutable
 data class KeptMove(val broken: Boolean, val open: Boolean, val bound: Boolean = false)
 
+/** How an account left this phone because the person asked for it (the web's `loggedOut` and `accountDeleted`). */
+enum class LeftAccount { LoggedOut, Deleted }
+
 /**
  * The app's own state, as an immutable snapshot: the session, the open list's id, sync and
  * sign-in. What a screen lists comes from the core's screen for it (`screens/`), never from here.
@@ -298,6 +301,8 @@ data class UiState(
     val firstSyncPulled: Long? = null,
     val signingIn: Boolean = false,
     val signInError: String? = null,
+    /** What was just done to the account that was here: the start screen says it, until the next way in. */
+    val leftAccount: LeftAccount? = null,
     /**
      * Signed out although this device keeps a local profile (its start failed: the core or the
      * keystore). The start screen then only offers to open it again: a log-in would bind the store
@@ -1180,7 +1185,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             }
             unlockedAs = session
             // (An invitation put aside for it doesn't come back by itself.)
-            state = state.copy(phase = Phase.Ready, session = session, spaceId = userId, signingIn = false, localMoving = false, keptLocal = false, keptMove = null, join = null)
+            state = state.copy(phase = Phase.Ready, leftAccount = null, session = session, spaceId = userId, signingIn = false, localMoving = false, keptLocal = false, keptMove = null, join = null)
             driver?.let { startScreens(session, it) }
             // Its Inbox only once its own records are in ([ownAdded]): made before, it would be a second one.
             startLocal(userId, inbox = false)
@@ -1670,7 +1675,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         val inbox = named ?: kept.inbox
         reopen(kept, inbox)
         flow = Flow.Unlock(session)
-        state = state.copy(phase = Phase.Ready, session = session, inboxId = inbox, spaceId = kept.lastSpace ?: inbox ?: session.userId, keptLocal = false)
+        state = state.copy(phase = Phase.Ready, leftAccount = null, session = session, inboxId = inbox, spaceId = kept.lastSpace ?: inbox ?: session.userId, keptLocal = false)
         StartMarks.mark("ready")
         // @feature:sync.status
         if (!session.local) {
@@ -2569,6 +2574,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 state = state.copy(signingIn = false, signInError = "device")
                 return@launch
             }
+            // @feature:account.login-two-step
+            note.backupLeft?.let { left -> _undo.value = UndoToast(undo = 0, kind = "backupLeft", count = left, call = "account", note = true) }
             if (aside != null) return@launch startAnew()
             if (back) {
                 closeDriver()
@@ -2576,7 +2583,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 return@launch
             }
             unlockedAs = session
-            state = state.copy(phase = Phase.Ready, session = session, spaceId = session.userId, signingIn = false)
+            state = state.copy(phase = Phase.Ready, leftAccount = null, session = session, spaceId = session.userId, signingIn = false)
             driver?.let { startScreens(session, it) }
             startSync(session.userId)
             keepWayBack()
@@ -2817,7 +2824,13 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         // A profile that leaves its store is still moving until this is done ([LocalMove.Host.moving]).
         // The start screen's ways, once decided, stay: they aren't asked again ([askStartWays]).
         val way = state.startWay.takeIf { !local && localMove.pending != null }
-        state = UiState(phase = Phase.SignedOut, signingIn = local, localMoving = localMove.pending != null, localMoveBusy = state.localMoveBusy, startWays = state.startWays, startWay = way)
+        // @feature:account.logout @feature:account.delete
+        val left = when (gone.takeIf { !local && who != null }) {
+            OldCopy.What.Data -> LeftAccount.LoggedOut
+            OldCopy.What.Account -> LeftAccount.Deleted
+            else -> null
+        }
+        state = UiState(phase = Phase.SignedOut, signingIn = local, localMoving = localMove.pending != null, localMoveBusy = state.localMoveBusy, startWays = state.startWays, startWay = way, leftAccount = left)
         return forgotten
     }
 
@@ -3902,7 +3915,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 return@launch
             }
             unlockedAs = session
-            state = state.copy(phase = Phase.Ready, session = session, spaceId = session.userId, signingIn = false, keptLocal = false)
+            state = state.copy(phase = Phase.Ready, leftAccount = null, session = session, spaceId = session.userId, signingIn = false, keptLocal = false)
             if (!screens.on(d)) startScreens(session, d)
             val at = now()
             // As a local start's, with the backup's records before the Inbox is made (`restoreLocal`).

@@ -1369,6 +1369,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 // Not while Start syncing keeps a profile's tasks aside (a1jkqT0O).
                 restore = !state.localMoving,
                 lost = lost.stores.isNotEmpty(),
+                left = state.leftAccount,
             )
         }
         // @feature:backup.restore

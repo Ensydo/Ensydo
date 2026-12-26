@@ -14,4 +14,6 @@
     <string name="empty_plus_any">Tippe auf +, um eine Aufgabe oder Notiz hinzuzufügen.</string>
     <string name="empty_today_done">Alles erledigt für heute.</string>
     <string name="new_task">Neue Aufgabe</string>
+    <string name="login_logged_out">Du bist abgemeldet. Die Kopie deiner Daten auf diesem Gerät wurde gelöscht.</string>
+    <string name="delete_account_done">Dein Konto wurde gelöscht.</string>
 </resources>

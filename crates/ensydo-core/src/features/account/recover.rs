@@ -211,6 +211,7 @@ pub(super) async fn finish(
         device: waiting.device.clone(),
         recovery_key: None,
         revoked: None,
+        backup_left: None,
     })
 }
 

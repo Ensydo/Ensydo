@@ -72,6 +72,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.ensydo.nativeapp.KeptMove
+import com.ensydo.nativeapp.LeftAccount
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.Http
 import com.ensydo.nativeapp.core.HttpResponse
@@ -136,7 +137,7 @@ class StartActions(
  */
 // @feature:onboarding.start-choice
 @Composable
-fun StartScreen(busy: Boolean, error: String?, actions: StartActions, local: Boolean = true, accounts: Boolean = true, ways: StartWays? = StartWays.SyncAndLogIn, kept: Boolean = false, playTick: Boolean = false, keptMove: KeptMove? = null, restore: Boolean = true, lost: Boolean = false) {
+fun StartScreen(busy: Boolean, error: String?, actions: StartActions, local: Boolean = true, accounts: Boolean = true, ways: StartWays? = StartWays.SyncAndLogIn, kept: Boolean = false, playTick: Boolean = false, keptMove: KeptMove? = null, restore: Boolean = true, lost: Boolean = false, left: LeftAccount? = null) {
     val c = LocalColors.current
     var deleting by rememberSaveable { mutableStateOf(false) }
     if (deleting) {
@@ -204,6 +205,16 @@ fun StartScreen(busy: Boolean, error: String?, actions: StartActions, local: Boo
                     Type.xs,
                     c.destructive,
                     Modifier.fillMaxWidth().padding(bottom = 10.dp).announced().testTag("start-error"),
+                    maxLines = 3,
+                    align = TextAlign.Center,
+                )
+            } else if (left != null) {
+                // @feature:account.logout @feature:account.delete
+                Txt(
+                    stringResource(if (left == LeftAccount.Deleted) R.string.delete_account_done else R.string.login_logged_out),
+                    Type.xs,
+                    c.mutedForeground,
+                    Modifier.fillMaxWidth().padding(bottom = 10.dp).announced().testTag("start-left"),
                     maxLines = 3,
                     align = TextAlign.Center,
                 )

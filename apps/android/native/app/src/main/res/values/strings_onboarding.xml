@@ -14,4 +14,6 @@
     <string name="empty_plus_any">Tap + to add a task or note.</string>
     <string name="empty_today_done">All done for today.</string>
     <string name="new_task">New task</string>
+    <string name="login_logged_out">You\'re logged out. The copy of your data on this device was removed.</string>
+    <string name="delete_account_done">Your account was deleted.</string>
 </resources>

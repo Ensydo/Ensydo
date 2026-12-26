@@ -126,6 +126,8 @@ fun undoText(t: UndoToast): String? {
         "linkUnknown" -> stringResource(R.string.link_no_access)
         // @feature:account.app-handoff
         "signedInAs" -> stringResource(R.string.login_browser_signed_in, t.name)
+        // @feature:account.login-two-step
+        "backupLeft" -> pluralStringResource(R.plurals.two_step_backup_left, t.count, t.count)
         "handoffExpired" -> stringResource(R.string.login_browser_expired)
         // @feature:onboarding.usage-stats-offer
         "usageThanks" -> stringResource(R.string.usage_offer_thanks)

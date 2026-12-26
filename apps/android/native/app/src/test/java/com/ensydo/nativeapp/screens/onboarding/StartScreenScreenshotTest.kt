@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.onboarding
 
+import com.ensydo.nativeapp.LeftAccount
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Test
@@ -61,6 +62,13 @@ class StartScreenScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun logInOrSignUpLight() = capture("start-screen-signup-light", ways = StartWays.LogInOrSignUp)
+
+    // @feature:account.logout
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun loggedOutLight() = captureRoboImage("screenshots/start-screen-logged-out-light.png") {
+        EnsydoTheme { StartScreen(busy = false, error = null, actions = StartActions({}, {}, {}), left = LeftAccount.LoggedOut) }
+    }
 
     // A local profile kept here: Continue (riEC3FLV).
     // @feature:onboarding.local-mode

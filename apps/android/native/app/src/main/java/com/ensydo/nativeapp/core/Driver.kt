@@ -151,7 +151,7 @@ sealed interface AccountNote {
      * Signed in (or up) and unlocked: keep [token] as the session, and [device] for this email's
      * next sign-in. A sign-up's keys came with [recoveryKey], to show once and never keep. A
      * password reset says what else it ended ([revoked]). A passkey's sign-in names the account's
-     * [email] (the user typed none).
+     * [email] (the user typed none). A backup code used says how many are left ([backupLeft]).
      */
     class SignedIn(
         val userId: String,
@@ -160,6 +160,7 @@ sealed interface AccountNote {
         val recoveryKey: String? = null,
         val revoked: Revoked? = null,
         val email: String? = null,
+        val backupLeft: Int? = null,
     ) : AccountNote {
         override fun toString() = "SignedIn"
     }
@@ -1120,6 +1121,7 @@ internal fun accountResult(result: JSONObject): AccountNote = when (result.optSt
         result.optString("device").ifEmpty { null },
         result.optString("recoveryKey").ifEmpty { null },
         result.optJSONObject("revoked")?.let { Revoked(it.optInt("apiKeys"), it.optInt("agents"), it.optInt("passkeys")) },
+        backupLeft = if (result.has("backupLeft")) result.getInt("backupLeft") else null,
     )
     "passkeySignedIn" -> AccountNote.SignedIn(result.getString("userId"), result.getString("token"), null, email = result.getString("email"))
     "handoffAsked" -> AccountNote.HandoffAsked(result.getString("url"))
