@@ -52,6 +52,10 @@ pub struct ListRow {
     /// descriptions ([`ListOptions::notes`]) and it has one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
+    /// An open task with subtasks: its count folds them (`subtaskInfo`'s `folded`), `true` while
+    /// they're folded away ([`ListLook::folded_subtasks`]); `None`: nothing to fold.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fold: Option<bool>,
 }
 
 /// How this device shows a list (`list-looks.ts` `ListLook`, the parts a phone has): what the
@@ -97,6 +101,10 @@ pub struct ListLook {
     /// ([`ListScreen::notebook`]).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notebook: Option<bool>,
+    /// The tasks whose subtasks are folded on this device, for every list (the web's
+    /// `ensydo:folded-subtasks`): their subtasks aren't among the rows ([`fold_subtasks`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub folded_subtasks: Vec<String>,
 }
 
 /// A board column's width when nothing chose one (`board-column-width.ts` `COLUMN_WIDTH`), px.
@@ -618,6 +626,27 @@ pub(super) fn text(o: &Obj, key: &str) -> Option<String> {
     o.get(key).and_then(Value::as_str).map(str::to_owned)
 }
 
+/// Marks each open row with subtasks with its fold ([`ListRow::fold`]) and leaves out the rows
+/// under one whose subtasks are `folded` (`SubtaskRows.svelte`: none while `foldedSubtasks` has
+/// the parent). A subtask shown apart, in its own section, stays: it isn't under its parent.
+pub(super) fn fold_subtasks(rows: &mut Vec<ListRow>, view: &ViewData, folded: &[String]) {
+    // The depth of the folded row whose subtasks are being left out.
+    let mut under: Option<u32> = None;
+    rows.retain_mut(|r| {
+        if under.is_some_and(|d| r.depth > d && r.apart.is_none()) {
+            return false;
+        }
+        let kids = view
+            .subtasks
+            .get(&r.task.id)
+            .is_some_and(|k| k.iter().any(|k| view.tasks.contains_key(k)));
+        let shut = folded.contains(&r.task.id);
+        r.fold = (kids && !r.task.done).then_some(shut);
+        under = shut.then_some(r.depth);
+        true
+    });
+}
+
 /// Rows split into blocks: a top-level row and the rows of its subtasks under it.
 pub(super) fn blocks(rows: Vec<ListRow>) -> Vec<Vec<ListRow>> {
     let mut out: Vec<Vec<ListRow>> = Vec::new();
@@ -777,6 +806,7 @@ pub(super) fn build_with(
             apart: r.apart,
             task,
             description: None,
+            fold: None,
         })
     };
     let lone = |t: &Obj, section: Option<String>, pinned: bool| ListRow {
@@ -787,6 +817,7 @@ pub(super) fn build_with(
         task: placed(t, pinned),
         plus: false,
         description: None,
+        fold: None,
     };
     let by_id = |id: &str| -> Option<&Obj> { view.tasks.get(id) };
 
@@ -901,6 +932,10 @@ pub(super) fn build_with(
     let progress = (share * 1000.0).round().clamp(0.0, 1000.0) as u32;
     let done: Vec<Row> = list_done.into_iter().map(row).collect();
     let (mut rows, mut groups) = (rows, groups);
+    fold_subtasks(&mut rows, view, &look.folded_subtasks);
+    for g in &mut groups {
+        fold_subtasks(&mut g.rows, view, &look.folded_subtasks);
+    }
     let mut parts = parts_of(config.group, done_mode, &sections, &rows, &groups, &done);
     if config.notes.unwrap_or(false) {
         describe(&mut rows, view);
@@ -1048,6 +1083,7 @@ fn parts_of(
                 task: t.clone(),
                 plus: false,
                 description: None,
+                fold: None,
             })
             .collect::<Vec<_>>();
         out.push(ListPart {

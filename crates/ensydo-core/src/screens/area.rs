@@ -314,6 +314,7 @@ pub(super) fn build_with(
                 task: rows.row(t),
                 plus: false,
                 description: None,
+                fold: None,
             })
             .collect()
     } else {
@@ -408,6 +409,7 @@ fn list_parts(
                         task: rows.row(open.get(r.task)?),
                         plus: false,
                         description: None,
+                        fold: None,
                     })
                 })
                 .collect();
@@ -486,6 +488,7 @@ pub(super) fn add_lists(
         .into_iter()
         .map(|p| {
             let mut rows = p.rows;
+            super::list::fold_subtasks(&mut rows, view, &look.folded_subtasks);
             if notes {
                 describe(&mut rows, view);
             }
