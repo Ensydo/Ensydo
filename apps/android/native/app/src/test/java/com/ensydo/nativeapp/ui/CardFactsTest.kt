@@ -1,7 +1,11 @@
 package com.ensydo.nativeapp.ui
 
 import com.ensydo.nativeapp.CardFacts
+import com.ensydo.nativeapp.CardParent
 import com.ensydo.nativeapp.DateFact
+import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.notes.LinkedTask
+import com.ensydo.nativeapp.screens.CardModel
 import java.util.Locale
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -38,6 +42,30 @@ class CardFactsTest {
         assertEquals(3, w.left)
         assertTrue(w.repeat && !w.bell && !w.dueBy)
         assertFalse(f.isEmpty)
+    }
+
+    // @feature:tasks.subtasks
+    @Test
+    fun aSubtaskKnowsItsParent() {
+        val nothing = """{"day":null,"tone":null,"chip":null}"""
+        val f = CardFacts.parse(card(""""x":0""", nothing, ""","parent":"p","parentTitle":"Plan the trip""""))
+        assertEquals(CardParent("p", "Plan the trip"), f.parent)
+        // (A line above the title, not a chip.)
+        assertTrue(f.isEmpty)
+        // Without a title it's one all the same, and a done one's card opens ticked.
+        assertEquals(CardParent("p", "", done = true, listId = "l1"), CardFacts.parse(card(""""x":0""", nothing, ""","parent":"p","parentTitle":"","parentDone":true,"parentList":"l1"""")).parent)
+        // One that isn't here has no title.
+        assertNull(CardFacts.parse(card(""""x":0""", nothing, ""","parent":"p","parentTitle":null""")).parent)
+        assertNull(CardFacts.parse(card(""""x":0""", nothing)).parent)
+    }
+
+    // @feature:tasks.subtasks
+    @Test
+    fun aCardOpensItsParentAndItsLinksAsCards() {
+        val card = CardModel("Book", "", listOf(LinkedTask("c", "t2", "Pack", false, "l2")), CardFacts(parent = CardParent("p", "Trip", done = true, listId = "l1")))
+        assertEquals(TaskRow("p", "Trip", true, "l1"), card.known("p"))
+        assertEquals(TaskRow("t2", "Pack", false, "l2"), card.known("t2"))
+        assertNull(card.known("t9"))
     }
 
     @Test
