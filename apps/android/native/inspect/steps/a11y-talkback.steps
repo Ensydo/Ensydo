@@ -68,13 +68,21 @@ talkback menu
 wait 2000
 shot menu
 talkback to 40%,29%
-talkback activate
 wait 1500
+talkback activate
+wait 2500
 shot moves
 talkback activate
 wait 2500
 shot moved
 tasks moved
+# Settings, from a fresh start: whatever is open here is out of the way.
+talkback off
+app stop
+app start
+wait 6000
+talkback on
+wait 1500
 talkback find 84%,92%
 talkback activate
 wait 2000
