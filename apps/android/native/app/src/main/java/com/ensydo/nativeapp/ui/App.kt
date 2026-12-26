@@ -1391,9 +1391,10 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 val waiting = state.localWaiting?.tasks
                 val waitingFiles = state.localFilesWaiting
                 val unreadable = state.keptMove?.takeIf { !session.local }?.broken
-                val view = remember(session, state.syncStatus, state.syncError, state.syncLimit, theme, waiting, waitingFiles, unreadable, state.feedbackThreads.unread, state.browse?.me, state.update) {
+                val synced = lastSynced(state.lastSynced)
+                val view = remember(session, state.syncStatus, state.syncError, state.syncLimit, theme, waiting, waitingFiles, unreadable, state.feedbackThreads.unread, state.browse?.me, state.update, synced) {
                     AccountView.of(session.email, session.server, state.syncStatus, state.syncError, theme, state.syncLimit)
-                        .copy(local = session.local, waiting = waiting, waitingFiles = waitingFiles, unreadable = unreadable, reply = state.feedbackThreads.unread, avatar = state.browse?.me, update = state.update != null)
+                        .copy(local = session.local, waiting = waiting, waitingFiles = waitingFiles, unreadable = unreadable, reply = state.feedbackThreads.unread, avatar = state.browse?.me, update = state.update != null, synced = synced)
                 }
                 val actions = remember(vm, context) {
                     AccountActions(

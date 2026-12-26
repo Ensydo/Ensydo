@@ -27,6 +27,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
@@ -44,8 +49,10 @@ import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.CardAssignee
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.SyncLimit
+import com.ensydo.nativeapp.core.rust
 import com.ensydo.nativeapp.movein.OnlyInOldCopy
 import com.ensydo.nativeapp.movein.onlyInOldCopy
+import com.ensydo.nativeapp.screens.search.Ago
 import com.ensydo.nativeapp.ui.lucide.CircleQuestionMark
 import com.ensydo.nativeapp.ui.lucide.CloudCheck
 import com.ensydo.nativeapp.ui.lucide.CloudOff
@@ -61,6 +68,11 @@ import com.ensydo.nativeapp.ui.lucide.TriangleAlert
 import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 import com.ensydo.nativeapp.ui.tokens.FontWeights
 import com.ensydo.nativeapp.ui.tokens.Radii
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import uniffi.ensydo_core_uniffi.howLongAgo
 
 /** Where the account's sync stands, as the web's account card says it. */
 enum class SyncShown { Synced, Syncing, Offline, Error }
@@ -109,6 +121,8 @@ data class AccountView(
     val waitingFiles: Int = 0,
     /** A Start syncing's kept tasks that can't be read (`sync.start`): true for good, false for now; null: none. */
     val unreadable: Boolean? = null,
+    /** How long ago a sync last worked here; null: not known (none yet). */
+    val synced: LastSynced? = null,
 ) {
     companion object {
         /** The sync engine's status (`idle`, `syncing`, `error`) and error (`offline`) as the card's four. */
@@ -121,6 +135,29 @@ data class AccountView(
         )
     }
 }
+
+/** How long ago a sync last worked: [ago] as the core counts it (null: just now); not [counted] yet: nothing is said. */
+@Immutable
+data class LastSynced(val ago: Ago?, val counted: Boolean = true)
+
+/** How long ago [at] was (ms), as the core counts it, kept up while it's on screen; null: [at] isn't known. */
+@Composable
+internal fun lastSynced(at: Long?): LastSynced? {
+    var said by remember { mutableStateOf(LastSynced(null, counted = false)) }
+    // (A sync that ends meanwhile counts from its own time; until then the last words stay.)
+    LaunchedEffect(at) {
+        while (at != null) {
+            said = withContext(Dispatchers.Default) {
+                LastSynced(rust { howLongAgo(at, System.currentTimeMillis()) }?.let { Ago.parse(JSONObject(it)) })
+            }
+            delay(30_000)
+        }
+    }
+    return said.takeIf { at != null }
+}
+
+/** How long a changed sync state is read out for; shorter than the age is counted again. */
+private const val SAID_MS = 5_000L
 
 /** The account sheet's taps. */
 @Immutable
@@ -202,11 +239,23 @@ fun AccountSheetBody(view: AccountView, actions: AccountActions, start: @Composa
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 SyncIcon(view.sync, 14.dp)
+                val synced = view.synced
+                // Said as the state changes (syncing, synced), not each minute as the age moves on.
+                var quiet by remember(view.sync) { mutableStateOf(false) }
+                LaunchedEffect(view.sync) {
+                    delay(SAID_MS)
+                    quiet = true
+                }
                 Txt(
-                    stringResource(if (view.sync == SyncShown.Synced) detail else head),
+                    when {
+                        view.sync != SyncShown.Synced -> stringResource(head)
+                        synced?.counted == false -> ""
+                        synced != null -> stringResource(R.string.account_last_synced, timeAgo(synced.ago))
+                        else -> stringResource(detail)
+                    },
                     Type.xs,
                     c.mutedForeground,
-                    Modifier.weight(1f).announced().testTag("account-sync-text"),
+                    Modifier.weight(1f).then(if (quiet) Modifier else Modifier.announced()).testTag("account-sync-text"),
                     maxLines = atLarge(),
                 )
                 IconButton(

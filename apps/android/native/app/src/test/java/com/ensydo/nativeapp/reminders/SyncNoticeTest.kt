@@ -73,6 +73,31 @@ class SyncNoticeTest {
         assertEquals(1, told().size)
     }
 
+    // @feature:sync.status
+    @Test
+    fun whenASyncLastWorkedIsKeptUntilLogOut() {
+        fun good(): Long? {
+            var at: Long? = null
+            offMain { at = SyncNotice.lastGood(c) }
+            return at
+        }
+        offMain { SyncNotice.synced(c) }
+        assertNull("nothing is kept without an account", good())
+        offMain { SyncWork.schedule(c) }
+        assertNull("watched, but none yet", good())
+        offMain { SyncNotice.ran(c) }
+        assertNull("one that failed isn't it", good())
+        val before = now
+        offMain { SyncNotice.synced(c) }
+        assertTrue(good()!! >= before)
+        // Every one, not only one in ten minutes.
+        kept("goodAt", 5)
+        offMain { SyncNotice.synced(c) }
+        assertTrue(good()!! >= before)
+        offMain { SyncNotice.stop(c) }
+        assertNull(good())
+    }
+
     @Test
     fun aSyncThatWorksTakesItBack() {
         syncedAgo(3)

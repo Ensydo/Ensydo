@@ -38,6 +38,9 @@ object SyncNotice {
     /** The last sync that ran, or since when it's watched. */
     private const val KEY_SYNCED = "syncedAt"
     private const val KEY_TOLD = "staleTold"
+
+    /** The last sync that worked, for the account menu. */
+    private const val KEY_GOOD = "goodAt"
     private const val KEY_TRIED = "tried"
 
     /** When the ended session was told; there until a sync works. */
@@ -87,7 +90,19 @@ object SyncNotice {
     }
 
     /** A sync worked. */
-    fun synced(c: Context) = noted(c, KEY_TOLD, KEY_OUT)
+    @Synchronized
+    fun synced(c: Context) {
+        noted(c, KEY_TOLD, KEY_OUT)
+        val p = prefs(c)
+        if (p.contains(KEY_SYNCED)) p.edit().putLong(KEY_GOOD, System.currentTimeMillis()).apply()
+    }
+
+    /** When a sync last worked here, in the app or in the background; null: none yet. */
+    // @feature:sync.status
+    fun lastGood(c: Context): Long? {
+        OffMain.check("SyncNotice.lastGood")
+        return prefs(c).getLong(KEY_GOOD, 0).takeIf { it > 0 }
+    }
 
     /**
      * A sync ran and failed (offline, the server away, an error of its): what syncs isn't stuck, so
