@@ -145,4 +145,16 @@ class TakenFilesTest {
         hub.note(FilesNote.Done("attach", "task", "t4", null, "failed", "unreachable", null, null, null, null))
         assertEquals(listOf(true, false, false), attached)
     }
+
+    // @feature:capture.share-target
+    @Test
+    fun aKeptSharesFileMovesHereUnderItsOwnName() {
+        val from = File(root, "0").apply { writeText("pdf") }
+        val file = taken.adopt(from, "scan.pdf", "t1")!!
+        assertEquals(listOf("scan.pdf", "pdf"), listOf(file.name, file.readText()))
+        assertFalse(from.exists())
+        assertEquals(listOf(file to "t1"), taken.leftovers())
+        assertNull("gone meanwhile", taken.adopt(from, "scan.pdf", "t1"))
+        assertEquals(1, taken.leftovers().size)
+    }
 }

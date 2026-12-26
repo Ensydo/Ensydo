@@ -71,6 +71,7 @@ private object Shell {
         "com/ensydo/nativeapp/ui/IconsModel.kt" to "the icon picker's recently picked, by use (the web's UseFrecency)",
         "com/ensydo/nativeapp/ui/PlusRoom.kt" to "the drawn gaps for a dragged +, from the top",
         "com/ensydo/nativeapp/capture/QuickAdds.kt" to "the events waiting to be written, in the order they were made",
+        "com/ensydo/nativeapp/capture/KeptShares.kt" to "the shares waiting to be saved, in the order they came in",
     )
 
     /** JSON reads of a field's name that aren't a record's, and why. */
@@ -78,6 +79,7 @@ private object Shell {
         "com/ensydo/nativeapp/core/Driver.kt" to setOf("body"), // an HTTP request's body in the core's effect
         "com/ensydo/nativeapp/screens/list/ListLook.kt" to setOf("done"), // a view config's board Completed column, kept as the core wrote it
         "com/ensydo/nativeapp/store/ReviewPrompt.kt" to setOf("done"), // the core's own answer (its AllDone screen): nothing is left in the list
+        "com/ensydo/nativeapp/capture/KeptShares.kt" to setOf("title"), // what another app shared: no task yet
         "com/ensydo/app/QuickAddActivity.kt" to setOf("title", "body"), // what was typed on the card, back in its own fields: no task yet
     )
 
