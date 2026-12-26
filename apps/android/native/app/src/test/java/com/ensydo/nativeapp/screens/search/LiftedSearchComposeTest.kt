@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.AnnotatedString
 import com.ensydo.nativeapp.TaskRow
@@ -96,6 +97,29 @@ class LiftedSearchComposeTest : NotesComposeTest() {
     fun withoutRecentsOnlyTheField() {
         show(null)
         rule.onNodeWithTag("search-recents").assertDoesNotExist()
+    }
+
+    // The filter button: the kinds with an example each in the recents' place; a kind starts in the field.
+    // @feature:search.filters
+    @Test
+    fun theFilterButtonSaysHowFiltersWork() {
+        show(listOf(dentist))
+        rule.onNodeWithTag("search-filter-button").performClick()
+        rule.onNodeWithTag("search-filter-help").assertExists()
+        rule.onNodeWithTag("search-recents").assertDoesNotExist()
+        rule.onNodeWithTag("search-filter-button").performClick()
+        rule.onNodeWithTag("search-filter-help").assertDoesNotExist()
+        rule.onNodeWithTag("search-recents").assertExists()
+        rule.onNodeWithTag("search-filter-button").performClick()
+        rule.onNodeWithText("in:Groceries").performClick()
+        assertEquals(listOf("in:"), typed)
+        rule.onNodeWithTag("search-filter-help").assertDoesNotExist()
+        rule.onNodeWithTag("search-input").assertIsFocused()
+        // The keyboard's Search shows what's found, not the help.
+        rule.onNodeWithTag("search-filter-button").performClick()
+        rule.onNodeWithTag("search-filter-help").assertExists()
+        rule.onNodeWithTag("search-input").performImeAction()
+        rule.onNodeWithTag("search-filter-help").assertDoesNotExist()
     }
 
     // The X empties the field and keeps the search open; with nothing typed it closes it.

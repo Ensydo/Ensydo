@@ -484,6 +484,13 @@ fn a_filter_being_typed_offers_what_can_follow() {
         ["is:open", "is:done"]
     );
     assert_eq!(tokens(&search(r.clone(), "IS:d").options), ["is:done"]);
+    // In German too, as the German help shows it.
+    assert_eq!(tokens(&search(r.clone(), "is:erl").options), ["is:done"]);
+    assert_eq!(tokens(&search(r.clone(), "is:off").options), ["is:open"]);
+    assert_eq!(
+        titles(&search(r.clone(), "report in:work is:erledigt ")),
+        titles(&search(r.clone(), "report in:work is:done "))
+    );
     // What's on already isn't offered again; a finished word offers nothing.
     assert_eq!(
         tokens(&search(r.clone(), "is:done is:").options),

@@ -18,6 +18,15 @@
     <string name="search_filter_list">Liste</string>
     <string name="search_filter_person">Person</string>
     <string name="search_filter_status">Status</string>
+    <string name="search_filter">Filtern</string>
+    <string name="search_filter_by">Filtern nach</string>
+    <string name="search_filter_eg_tag">#arbeit</string>
+    <string name="search_filter_eg_list">in:Einkauf</string>
+    <string name="search_filter_eg_person">\@anna</string>
+    <string name="search_filter_eg_status">is:erledigt</string>
+    <string name="search_filter_help_type">Oder tipp einen Begriff ins Feld: es zeigt, was folgen kann.</string>
+    <string name="search_filter_help_example">#arbeit in:Einkauf is:offen Milch findet offene Aufgaben mit dem Tag arbeit, in Einkauf, die „Milch“ enthalten.</string>
+    <string name="search_filter_help_rule">Filter derselben Art sind Alternativen; verschiedene Arten müssen alle passen.</string>
     <string name="search_status_open">Offen</string>
     <string name="search_done">Erledigt</string>
     <string name="search_remove_filter">%1$s entfernen</string>
