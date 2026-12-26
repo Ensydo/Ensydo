@@ -17,8 +17,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -47,6 +49,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -60,6 +64,8 @@ import com.ensydo.nativeapp.screens.share.InviteAskDialog
 import com.ensydo.nativeapp.screens.share.NoMail
 import com.ensydo.nativeapp.screens.share.SharePending
 import com.ensydo.nativeapp.ui.Checkbox
+import com.ensydo.nativeapp.ui.announced
+import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.GreyPage
@@ -165,7 +171,7 @@ private fun ErrorLine(error: GroupsError, owner: String = "") {
         GroupsError.NoRoom -> stringResource(R.string.groups_leave_no_room, owner.ifEmpty { stringResource(R.string.untitled) })
         GroupsError.Offline -> stringResource(R.string.settings_offline)
     }
-    Txt(words, Type.row, LocalColors.current.destructive, Modifier.padding(start = 24.dp, end = 24.dp, bottom = 12.dp).testTag("groups-error"), maxLines = 4)
+    Txt(words, Type.row, LocalColors.current.destructive, Modifier.padding(start = 24.dp, end = 24.dp, bottom = 12.dp).announced().testTag("groups-error"), maxLines = 4)
 }
 
 /** A group's row: its first people's circles, its name, how many and "Owner", and ›. */
@@ -181,7 +187,7 @@ private fun GroupLine(g: GroupItem, onOpen: () -> Unit) {
                 }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Txt(g.name ?: stringResource(R.string.groups_unnamed), Type.rowMedium, c.foreground)
+                Txt(g.name ?: stringResource(R.string.groups_unnamed), Type.rowMedium, c.foreground, maxLines = atLarge())
                 val count = pluralStringResource(R.plurals.groups_people_count, g.count, g.count)
                 Txt(if (g.mine) "$count · ${stringResource(R.string.share_owner)}" else count, Type.meta, c.mutedForeground)
             }
@@ -216,6 +222,7 @@ private fun FieldRow(
             inset = 0.dp,
             modifier = Modifier.weight(1f),
             placeholder = placeholder,
+            description = placeholder,
             onDone = { if (enabled) onGo() },
         )
         if (quiet) {
@@ -393,24 +400,16 @@ private fun PersonLine(p: GroupPerson, busy: Boolean, onWithdraw: () -> Unit, on
         },
     )
     Box(Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("group-person")) {
-        PressBox(
-            onClick = { if (p.canManage && !busy) menu = true },
-            enabled = p.canManage && !busy,
-            onHold = if (p.canManage && !busy) ({ menu = true }) else null,
-            holdLabel = stringResource(R.string.share_role_label, name, role),
-            modifier = Modifier.fillMaxWidth(),
-            shape = RectangleShape,
-            contentAlignment = Alignment.CenterStart,
-        ) {
+        MemberBox(p.canManage, enabled = !busy, holdLabel = stringResource(R.string.share_role_label, name, role), onOpen = { menu = true }) {
             Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 PersonAvatar(p.avatar, 36.dp, Type.label)
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Txt(name, Type.row, c.foreground, Modifier.weight(1f, fill = false))
+                        Txt(name, Type.row, c.foreground, Modifier.weight(1f, fill = false), maxLines = atLarge())
                         if (p.me) Txt("(" + stringResource(R.string.share_you) + ")", Type.row, c.mutedForeground)
                     }
-                    p.email?.takeIf { it != name }?.let { Txt(it, Type.xs, c.mutedForeground) }
+                    p.email?.takeIf { it != name }?.let { Txt(it, Type.xs, c.mutedForeground, maxLines = atLarge()) }
                 }
                 when {
                     p.canWithdraw -> {
@@ -468,7 +467,7 @@ private fun PendingLine(w: SharePending, busy: Boolean, onWithdraw: () -> Unit) 
         Box(Modifier.background(c.fillQuiet, CircleShape).padding(9.dp), contentAlignment = Alignment.Center) { Ico(LucidePaths.Mail, c.mutedForeground, 18.dp) }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Txt(w.email, Type.row, c.foreground)
+            Txt(w.email, Type.row, c.foreground, maxLines = atLarge())
             Txt(stringResource(if (w.admin) R.string.share_pending_admin else R.string.share_pending_email), Type.xs, c.mutedForeground, maxLines = Int.MAX_VALUE)
         }
         if (w.canWithdraw) {
@@ -513,10 +512,28 @@ private fun Invite(group: GroupItem, ui: GroupsUi, actions: GroupsActions, serve
     // Nobody with that address, and the server can't email (ShareInviteNew.svelte): its address to pass on.
     ui.noMail?.let { address ->
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Txt(stringResource(R.string.share_new_none, address), Type.body, c.foreground, Modifier.testTag("group-invite-none"), maxLines = 3)
+            Txt(stringResource(R.string.share_new_none, address), Type.body, c.foreground, Modifier.announced().testTag("group-invite-none"), maxLines = 3)
             NoMail(server, tag = "group-invite")
         }
     }
+}
+
+/** A member's line: a tap or a hold opens its menu ([onOpen]) where they can be managed ([press]), else only its words: no button that does nothing. */
+@Composable
+private fun MemberBox(press: Boolean, enabled: Boolean, holdLabel: String, onOpen: () -> Unit, content: @Composable () -> Unit) {
+    if (!press) {
+        Box(Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}, contentAlignment = Alignment.CenterStart) { content() }
+        return
+    }
+    PressBox(
+        onClick = { if (enabled) onOpen() },
+        enabled = enabled,
+        onHold = if (enabled) onOpen else null,
+        holdLabel = holdLabel,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RectangleShape,
+        contentAlignment = Alignment.CenterStart,
+    ) { content() }
 }
 
 /** A contact to invite with one tap. */
@@ -529,7 +546,7 @@ private fun Suggestion(s: Contact, enabled: Boolean, onPick: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Ico(LucidePaths.User, c.mutedForeground, 18.dp)
-        Txt(s.email, Type.row, c.foreground, Modifier.weight(1f))
+        Txt(s.email, Type.row, c.foreground, Modifier.weight(1f), maxLines = atLarge())
     }
 }
 
@@ -588,13 +605,13 @@ private fun LeaveDialog(group: String, ownerName: String, owned: kotlin.collecti
         textContentColor = c.mutedForeground,
         title = { Text(stringResource(R.string.groups_leave_title, group)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(R.string.groups_leave_desc, group))
                 if (owned.isNotEmpty()) {
-                    Txt(stringResource(R.string.groups_leave_owned), Type.row, c.mutedForeground)
-                    for (l in owned) Txt(l.name.ifEmpty { stringResource(R.string.untitled) }, Type.row, c.foreground, Modifier.padding(start = 4.dp))
+                    Txt(stringResource(R.string.groups_leave_owned), Type.row, c.mutedForeground, maxLines = Int.MAX_VALUE)
+                    for (l in owned) Txt(l.name.ifEmpty { stringResource(R.string.untitled) }, Type.row, c.foreground, Modifier.padding(start = 4.dp), maxLines = atLarge())
                     Row(
-                        Modifier.fillMaxWidth().tap(role = Role.Checkbox) { handOver = !handOver }.testTag("group-hand-over"),
+                        Modifier.fillMaxWidth().tap(role = Role.Checkbox) { handOver = !handOver }.semantics { toggleableState = ToggleableState(handOver) }.testTag("group-hand-over"),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Checkbox(checked = handOver, onCheckedChange = null)

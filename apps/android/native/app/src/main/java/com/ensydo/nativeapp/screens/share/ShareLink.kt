@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
@@ -58,6 +59,8 @@ import com.ensydo.nativeapp.ui.OutlinedButton
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.announced
+import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.currentRowWords
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
@@ -161,10 +164,10 @@ fun ShareLink(screens: ScreenSource, listId: String, name: String, people: Share
                     Txt(stringResource(R.string.sharelink_view_only), Type.body, c.foreground)
                 }
                 Setting(stringResource(R.string.sharelink_expires)) {
-                    Pick("share-link-expiry", EXPIRIES, days, words = { expiryWords(it) }, enabled = !busy) { days = it }
+                    Pick("share-link-expiry", stringResource(R.string.sharelink_expires), EXPIRIES, days, words = { expiryWords(it) }, enabled = !busy) { days = it }
                 }
                 Setting(stringResource(R.string.sharelink_shows_as)) {
-                    Pick("share-link-layout", LAYOUTS, layout, words = { layoutWords(it) }, enabled = !busy) { picked = it }
+                    Pick("share-link-layout", stringResource(R.string.sharelink_shows_as), LAYOUTS, layout, words = { layoutWords(it) }, enabled = !busy) { picked = it }
                 }
                 Button(
                     onClick = {
@@ -197,7 +200,7 @@ fun ShareLink(screens: ScreenSource, listId: String, name: String, people: Share
                 }
             }
             Setting(stringResource(R.string.sharelink_shows_as)) {
-                Pick("share-link-layout", LAYOUTS, model.layout ?: listLayout, words = { layoutWords(it) }, enabled = !busy) {
+                Pick("share-link-layout", stringResource(R.string.sharelink_shows_as), LAYOUTS, model.layout ?: listLayout, words = { layoutWords(it) }, enabled = !busy) {
                     if (it != model.layout) vm.setLayout(it)
                 }
             }
@@ -209,7 +212,7 @@ fun ShareLink(screens: ScreenSource, listId: String, name: String, people: Share
                     TextButton(onClick = { menu = true }, enabled = !busy, modifier = Modifier.semantics { contentDescription = label }.testTag("share-link-change")) {
                         Text(stringResource(R.string.sharelink_change), color = c.mutedForeground)
                     }
-                    Menu(menu, { menu = false }, "share-link-change", EXPIRIES, { expiryWords(it) }) { vm.setExpiry(it) }
+                    Menu(menu, { menu = false }, "share-link-change", EXPIRIES, { expiryWords(it) }, null) { vm.setExpiry(it) }
                 }
                 TextButton(onClick = { asking = true }, enabled = !busy, modifier = Modifier.testTag("share-link-off")) {
                     Text(stringResource(R.string.sharelink_turn_off), color = c.destructive)
@@ -219,7 +222,7 @@ fun ShareLink(screens: ScreenSource, listId: String, name: String, people: Share
             Txt(stringResource(R.string.sharelink_owner_only), Type.xs, c.mutedForeground, maxLines = 3)
         }
         if (change.failed || (model.offline && model.owner)) {
-            Txt(stringResource(R.string.settings_offline), Type.body, c.destructive, Modifier.testTag("share-link-error"), maxLines = 3)
+            Txt(stringResource(R.string.settings_offline), Type.body, c.destructive, Modifier.announced().testTag("share-link-error"), maxLines = 3)
         }
     }
 
@@ -255,28 +258,30 @@ fun ShareLink(screens: ScreenSource, listId: String, name: String, people: Share
 @Composable
 private fun Setting(label: String, value: @Composable () -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Txt(label, Type.body, LocalColors.current.mutedForeground, Modifier.weight(1f))
+        Txt(label, Type.body, LocalColors.current.mutedForeground, Modifier.weight(1f), maxLines = atLarge())
         value()
     }
 }
 
 /** A choice as the people rows' role: its words with a chevron, opening a menu. */
 @Composable
-private fun <T> Pick(tag: String, options: List<T>, current: T, words: @Composable (T) -> String, enabled: Boolean, onPick: (T) -> Unit) {
+private fun <T> Pick(tag: String, label: String, options: List<T>, current: T, words: @Composable (T) -> String, enabled: Boolean, onPick: (T) -> Unit) {
     val c = LocalColors.current
     var menu by remember { mutableStateOf(false) }
+    // (The label beside it is a stop of its own.)
+    val said = stringResource(R.string.share_role_label, label, words(current))
     Box {
-        TextButton(onClick = { menu = true }, enabled = enabled, contentPadding = PaddingValues(horizontal = 8.dp), modifier = Modifier.testTag(tag)) {
+        TextButton(onClick = { menu = true }, enabled = enabled, contentPadding = PaddingValues(horizontal = 8.dp), modifier = Modifier.semantics { contentDescription = said }.testTag(tag)) {
             Text(words(current), color = c.foreground)
             Spacer(Modifier.width(2.dp))
             Ico(LucidePaths.ChevronDown, c.mutedForeground, 14.dp)
         }
-        Menu(menu, { menu = false }, tag, options, words, onPick)
+        Menu(menu, { menu = false }, tag, options, words, { it == current }, onPick)
     }
 }
 
 @Composable
-private fun <T> Menu(shown: Boolean, onDismiss: () -> Unit, tag: String, options: List<T>, words: @Composable (T) -> String, onPick: (T) -> Unit) {
+private fun <T> Menu(shown: Boolean, onDismiss: () -> Unit, tag: String, options: List<T>, words: @Composable (T) -> String, picked: ((T) -> Boolean)?, onPick: (T) -> Unit) {
     DropdownMenu(expanded = shown, onDismissRequest = onDismiss, shape = RoundedCornerShape(Radii.radiusXl), modifier = Modifier.semantics { testTagsAsResourceId = true }) {
         options.forEach { option ->
             DropdownMenuItem(
@@ -286,7 +291,7 @@ private fun <T> Menu(shown: Boolean, onDismiss: () -> Unit, tag: String, options
                     onPick(option)
                 },
                 colors = menuItemColors(),
-                modifier = Modifier.testTag("$tag-$option"),
+                modifier = Modifier.testTag("$tag-$option").semantics { picked?.let { selected = it(option) } },
             )
         }
     }

@@ -191,4 +191,15 @@ class SharePeopleComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("share-details-back").performClick()
         await { count("list-invite") == 1 && count("share-person-details") == 0 }
     }
+
+    /** Two "Withdraw" on one sheet: each says whose invitation (eTJgNVCf). */
+    // @feature:share.members
+    @Test
+    fun a_withdraw_says_whose_invitation() {
+        open(Fake(SharePeopleFixtures.owner()))
+        await { count("share-member") == 3 }
+        fun said(tag: String) = rule.onAllNodes(hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNodes().mapNotNull { it.config.getOrElse(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription) { emptyList() }.firstOrNull() }
+        assertEquals(listOf("Withdraw the invitation to dave@example.com"), said("share-withdraw"))
+        assertEquals(listOf("Withdraw the invitation to erin@example.com"), said("share-pending-withdraw"))
+    }
 }

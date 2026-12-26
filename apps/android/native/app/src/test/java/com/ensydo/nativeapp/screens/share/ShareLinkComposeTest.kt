@@ -143,4 +143,17 @@ class ShareLinkComposeTest : NotesComposeTest() {
         assertEquals(0, fake.sent.size)
         rule.onNode(hasTestTag("share-link-off") and inSight).assertIsEnabled()
     }
+
+    /** What the link's two choices are set to is said with what they are for (eTJgNVCf). */
+    // @feature:share.view-link
+    @Test
+    fun a_choice_says_what_it_is_for_and_its_menu_which_is_on() {
+        show(Fake(model()))
+        tap("share-link-start")
+        val said = rule.onNode(hasTestTag("share-link-layout") and inSight).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.ContentDescription].first()
+        assertEquals("Board", said.substringAfter(": "))
+        tap("share-link-layout")
+        val on = rule.onNode(androidx.compose.ui.test.isSelected()).fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsProperties.TestTag]
+        assertEquals("share-link-layout-board", on)
+    }
 }

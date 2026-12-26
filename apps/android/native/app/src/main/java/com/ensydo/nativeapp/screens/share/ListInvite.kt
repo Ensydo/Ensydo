@@ -35,6 +35,8 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -56,6 +58,8 @@ import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.account.ConfirmEmailBody
+import com.ensydo.nativeapp.ui.announced
+import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.lucide.Mail
 import com.ensydo.nativeapp.ui.lucide.User
 import com.ensydo.nativeapp.ui.lucide.UserPlus
@@ -247,7 +251,7 @@ fun ListInviteContent(
                 InviteError.Unconfirmed -> R.string.share_confirm_email_first
                 InviteError.Offline -> R.string.settings_offline
             }
-            Txt(stringResource(words), Type.body, c.destructive, Modifier.testTag("list-invite-error"), maxLines = 3)
+            Txt(stringResource(words), Type.body, c.destructive, Modifier.announced().testTag("list-invite-error"), maxLines = 3)
         }
         if (state.suggestions.isNotEmpty()) {
             Column(Modifier.fillMaxWidth().testTag("list-invite-suggestions")) {
@@ -264,7 +268,7 @@ fun ListInviteContent(
             }
         }
         state.noMail?.let { address ->
-            Txt(stringResource(R.string.share_new_none, address), Type.body, c.foreground, Modifier.testTag("list-invite-none"), maxLines = 3)
+            Txt(stringResource(R.string.share_new_none, address), Type.body, c.foreground, Modifier.announced().testTag("list-invite-none"), maxLines = 3)
             NoMail(server)
         }
         if (showSent && state.sent.isNotEmpty()) {
@@ -289,7 +293,7 @@ fun ListInviteContent(
 /** A section's header in the sheet: small, semibold, muted (as the sheets' field labels). */
 @Composable
 private fun SectionLabel(text: String) {
-    Txt(text, Type.label, LocalColors.current.mutedForeground, Modifier.padding(start = 4.dp, bottom = 4.dp))
+    Txt(text, Type.label, LocalColors.current.mutedForeground, Modifier.padding(start = 4.dp, bottom = 4.dp).semantics { heading() })
 }
 
 /** A person: a circle with [icon], their [email] (or name) with [under] it, and [trailing] words on the right. */
@@ -303,8 +307,8 @@ private fun PersonLine(icon: List<String>, email: String, trailing: String?, mod
     ) {
         Box(Modifier.size(28.dp).background(c.fillQuiet, CircleShape), contentAlignment = Alignment.Center) { Ico(icon, c.foreground, 15.dp) }
         Column(Modifier.weight(1f)) {
-            Txt(email, Type.body, c.foreground)
-            under?.let { Txt(it, Type.xs, c.mutedForeground) }
+            Txt(email, Type.body, c.foreground, maxLines = atLarge())
+            under?.let { Txt(it, Type.xs, c.mutedForeground, maxLines = atLarge()) }
         }
         trailing?.let { Txt(it, Type.xs, c.mutedForeground, maxLines = 2) }
     }

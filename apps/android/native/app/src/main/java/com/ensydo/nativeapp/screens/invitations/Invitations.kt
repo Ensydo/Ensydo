@@ -27,6 +27,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
@@ -44,6 +46,8 @@ import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.announced
+import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.drawShadowLayers
 import com.ensydo.nativeapp.ui.lucide.Mail
 import kotlinx.coroutines.delay
@@ -165,10 +169,10 @@ fun InvitationBannerContent(state: InvitationsState, actions: InvitationActions,
                 }
                 Txt(title, Type.rowSemibold, c.foreground, Modifier.testTag("invitation-banner-text"), maxLines = 3)
                 if (one != null) {
-                    one.shownEmail?.let { Txt(it, Type.xs, c.mutedForeground) }
+                    one.shownEmail?.let { Txt(it, Type.xs, c.mutedForeground, maxLines = atLarge()) }
                     Warning(one)
                 }
-                if (state.failed) Txt(stringResource(R.string.invite_unreadable), Type.xs, c.destructive, maxLines = 3)
+                if (state.failed) Txt(stringResource(R.string.invite_unreadable), Type.xs, c.destructive, Modifier.announced(), maxLines = 3)
             }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
@@ -189,7 +193,7 @@ private fun Warning(row: InvitationRow) {
     val c = LocalColors.current
     when {
         row.keyChanged -> Txt(stringResource(R.string.invite_key_changed), Type.xs, c.destructive, maxLines = 3)
-        !row.canAccept -> Txt(stringResource(R.string.invite_unreadable), Type.xs, c.destructive, maxLines = 3)
+        !row.canAccept -> Txt(stringResource(R.string.invite_unreadable), Type.xs, c.destructive, Modifier.announced(), maxLines = 3)
     }
 }
 
@@ -251,7 +255,7 @@ fun InvitationRows() {
     val actions = remember(vm) { vm.actions() }
     val c = LocalColors.current
     Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp).testTag("browse-invitations")) {
-        Txt(stringResource(R.string.nav_invitations), Type.label, c.mutedForeground, Modifier.padding(start = 4.dp, bottom = 6.dp))
+        Txt(stringResource(R.string.nav_invitations), Type.label, c.mutedForeground, Modifier.padding(start = 4.dp, bottom = 6.dp).semantics { heading() })
         InvitationList(state, actions)
     }
 }
