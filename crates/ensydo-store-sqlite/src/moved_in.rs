@@ -341,6 +341,54 @@ impl MoveIn {
         Ok(counts)
     }
 
+    /// [`MoveIn::records`] and [`MoveIn::check_records`] in one, for a copy of what can be read
+    /// (a store of its own that a backup is made from): a record the store doesn't give back as
+    /// it was is left out and counted, and the others still come.
+    ///
+    /// # Errors
+    /// The page isn't a list, or `SQLite` can't keep it.
+    pub fn copy_records(&self, page: &str) -> Result<Counts> {
+        let rows = rows(page)?;
+        let records: Vec<_> = rows.iter().filter_map(|row| self.open_old(row)).collect();
+        // All at once is far faster: one by one only where that shows a bad one.
+        let good = if self.put_same(&records)? {
+            records.len()
+        } else {
+            let mut good = 0;
+            for r in &records {
+                good += usize::from(self.put_same(std::slice::from_ref(r))?);
+            }
+            good
+        };
+        let counts = Counts {
+            good: u64::try_from(good).map_err(failed)?,
+            unreadable: u64::try_from(rows.len().saturating_sub(good)).map_err(failed)?,
+        };
+        self.moved.set(self.moved.get() + counts.good);
+        self.compared.set(self.compared.get() + counts.good);
+        self.lost.set(self.lost.get() + counts.unreadable);
+        Ok(counts)
+    }
+
+    /// Writes `records` if the store then gives each back as it is; else none of them, and false.
+    fn put_same(&self, records: &[LocalRecord]) -> Result<bool> {
+        let tx = self.store.write()?;
+        for r in records {
+            // (One the store refuses is as bad as one it changes.)
+            if self.store.put(r).is_err()
+                || SqliteReader::get(&self.store, &r.id)
+                    .ok()
+                    .flatten()
+                    .as_ref()
+                    != Some(r)
+            {
+                return Ok(false);
+            }
+        }
+        tx.commit().map_err(failed)?;
+        Ok(true)
+    }
+
     /// Writes the old `meta` values (sync positions, the clock, what waits to be done), but not
     /// the keys ([`NOT_COPIED`]). `unreadable` counts only those that hold work ([`WORK`]).
     ///

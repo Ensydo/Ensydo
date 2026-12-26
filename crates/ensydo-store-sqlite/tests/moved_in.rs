@@ -238,6 +238,29 @@ fn a_store_that_wasnt_compared_whole_isnt_finished() {
     assert!(into.finish().is_err());
 }
 
+/// A copy takes what the store keeps as it was, and goes on past the rest: a move would fail.
+#[test]
+fn a_copy_leaves_out_what_the_store_doesnt_give_back() {
+    let dir = Dir::new("copy");
+    let into = MoveIn::open(&dir.file(), key(), &seed(), "u1").unwrap();
+    // A stand-in for a record that never reads back the same: it's gone as soon as it's written.
+    rusqlite::Connection::open(dir.file())
+        .unwrap()
+        .execute_batch(
+            "create trigger gone after insert on records when new.id = 'b'
+             begin delete from records where id = 'b'; end",
+        )
+        .unwrap();
+    into.meta(&page(&[schema()])).unwrap();
+    let broken = json!({ "id": "d", "ct": { "$b": "AAAA" } });
+    let rows = [plain("a", "one"), plain("b", "two"), plain("c", "three")];
+    let counts = into.copy_records(&page(&rows)).unwrap();
+    assert_eq!((counts.good, counts.unreadable), (2, 1));
+    let counts = into.copy_records(&page(&[broken])).unwrap();
+    assert_eq!((counts.good, counts.unreadable), (0, 1));
+    assert_eq!(into.finish().unwrap(), 2);
+}
+
 /// Whose it is stays known without any key, also of a store that was only begun.
 #[test]
 fn a_moved_store_says_whose_it_is() {

@@ -12,6 +12,24 @@ class FakeOldData : OldData {
     val dbs = LinkedHashMap<String, LinkedHashMap<String, List<JSONObject>>>()
     var version = 130
 
+    /** Keys of rows the WebView itself can't read: every page with one of them fails. */
+    val broken = mutableSetOf<String>()
+
+    /** Keys of rows the page doesn't outlive, and how often each does that. */
+    val deadly = mutableMapOf<String, Int>()
+    private var lost = false
+
+    /** Another page. */
+    fun reopen() = apply { lost = false }
+
+    private fun read(key: String) {
+        val more = deadly[key] ?: return
+        if (more == 0) return
+        deadly[key] = more - 1
+        lost = true
+        throw OldDataException("renderer", lost = true)
+    }
+
     /** Runs before each answer: a test changes the source, or throws. */
     var before: (String, JSONObject) -> Unit = { _, _ -> }
     val asked = mutableListOf<String>()
@@ -25,6 +43,7 @@ class FakeOldData : OldData {
         table(db, "meta", values.map { (k, v) -> JSONObject().put("key", k).put("value", v) })
 
     override suspend fun ask(op: String, q: JSONObject): Any? {
+        if (lost) throw OldDataException("renderer", lost = true)
         before(op, q)
         asked += op
         val db = dbs[q.optString("db")]
@@ -51,11 +70,13 @@ class FakeOldData : OldData {
                 check(q.has("after"))
                 // Pages of two, so there are several.
                 val left = rows.filter { q.isNull("after") || it.getString(key) > q.getString("after") }
-                val page = left.take(2)
+                val page = left.take(minOf(2, q.optInt("limit", 2)))
+                for (r in page) read(r.getString(key))
+                for (r in page) if (r.getString(key) in broken) throw OldDataException("unreadable")
                 JSONObject().put("rows", JSONArray(page).toString()).put("last", if (page.size == left.size) JSONObject.NULL else page.last().getString(key))
             }
             "keys" -> JSONArray(rows.map { it.getString(key) })
-            "row" -> rows.find { it.getString(key) == q.getString("key") }?.let { plain(JSONObject(it.toString()), emptyList()).toString() }
+            "row" -> rows.find { it.getString(key) == q.getString("key") }?.also { read(it.getString(key)) }?.let { plain(JSONObject(it.toString()), emptyList()).toString() }
             "part" -> {
                 var v: Any = rows.first { it.getString(key) == q.getString("key") }
                 val at = q.getJSONArray("at")

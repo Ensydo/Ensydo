@@ -312,6 +312,15 @@ impl MoveIn {
         self.with(|m| m.check_records(page)).map(Into::into)
     }
 
+    /// Writes a page of `records` for a copy of what can be read, compared at once: one the
+    /// store doesn't give back as it was is left out, as unreadable.
+    ///
+    /// # Errors
+    /// It isn't a list, or the store failed.
+    pub fn copy_records(&self, page: &str) -> Result<MovedRows, StoreError> {
+        self.with(|m| m.copy_records(page)).map(Into::into)
+    }
+
     /// Writes a page of the old `meta` values; the old keys among them are left out.
     /// `unreadable` counts only those that hold something still to be done.
     ///
