@@ -531,22 +531,25 @@ describe('reminders.fixture.json', () => {
         };
       });
       // The native app's alarms: what fired in the last 12 h and still waits, and what comes in
-      // the horizon (as `native/snapshot.ts` gave the Capacitor app); floating but for a snooze.
+      // the horizon (as `native/snapshot.ts` gave the Capacitor app, but without the fired ones
+      // seen on any device, which that app took back itself); floating but for a snooze.
       const alarms = reminderTimeline(
         view.reminderRecords,
         now - LOOK_BACK,
         now + REMINDER_HORIZON_DAYS * DAY,
         now,
         1,
-      ).map((e) => ({
-        // (Their subjects are the Reminders tool's, checked there.)
-        id: e.id,
-        at: +e.at,
-        source: e.source,
-        occ: e.occ,
-        local: e.source === 'snooze' ? null : wallClock(e.at),
-        ...(e.type === 'habit' ? routineAlarm(e) : taskAlarm(e)),
-      }));
+      )
+        .filter((e) => +e.at > now || (view.remindersSeen.get(e.id) ?? -1) < +e.at)
+        .map((e) => ({
+          // (Their subjects are the Reminders tool's, checked there.)
+          id: e.id,
+          at: +e.at,
+          source: e.source,
+          occ: e.occ,
+          local: e.source === 'snooze' ? null : wallClock(e.at),
+          ...(e.type === 'habit' ? routineAlarm(e) : taskAlarm(e)),
+        }));
       // The overdue nudges riding along (as `native/snapshot.ts` gives them, from 12 h back): each morning's,
       // with what's overdue then; the shell words them (`nudge-text.ts`).
       const nudges = overdueNudges(
