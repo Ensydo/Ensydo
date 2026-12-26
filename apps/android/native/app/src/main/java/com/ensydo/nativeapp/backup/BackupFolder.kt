@@ -112,6 +112,7 @@ object BackupFolder {
      * same folder and its permission was still held: a prefs file copied to a new phone (which
      * doesn't get the permission) names the old phone's backups, which aren't this one's to delete.
      */
+    @Synchronized
     fun chosen(c: Context, uri: Uri, owner: String): Folder? {
         val before = prefs(c).getString(KEY_TREE, null)
         val same = before == uri.toString() && held(c, uri)
@@ -136,6 +137,7 @@ object BackupFolder {
     }
 
     /** No more backups to a folder (Stop backing up, a log-out): the permission let go, the last backup and the lists forgotten. */
+    @Synchronized
     fun forget(c: Context) {
         release(c, prefs(c).getString(KEY_TREE, null))
         val e = prefs(c).edit().remove(KEY_TREE).remove(KEY_LAST).remove(KEY_OWNER).remove(KEY_NAME).remove(KEY_TOLD)
@@ -178,7 +180,9 @@ object BackupFolder {
      * records it couldn't read); then the earlier backups this install made there for [owner] go but the one before
      * it and the newest complete one. The new file's document ID is written down before it's
      * filled, so a run cut off half-way is deleted by a later one. A failure deletes the
-     * half-written file and returns null.
+     * half-written file and returns null. When the folder is changed or let go meanwhile, the
+     * finished file stays in the one it went to and nothing is noted of it: the new folder has no
+     * backup yet.
      */
     fun write(c: Context, owner: String, name: String, skipped: Int = 0, write: (java.io.OutputStream) -> BackupZip.Written): BackupZip.Written? {
         val tree = tree(c, owner) ?: return null
@@ -190,15 +194,31 @@ object BackupFolder {
             null
         } ?: return null
         val id = DocumentsContract.getDocumentId(doc)
-        saveMade(c, owner, made(c, owner) + Made(id, System.currentTimeMillis(), written = false, complete = false))
+        val noted = synchronized(this) {
+            (tree(c, owner) == tree).also {
+                if (it) saveMade(c, owner, made(c, owner) + Made(id, System.currentTimeMillis(), written = false, complete = false))
+            }
+        }
+        if (!noted) {
+            delete(c, tree, id)
+            return null
+        }
         val written = try {
             (cr.openOutputStream(doc, "w") ?: throw java.io.IOException("no stream")).use(write)
         } catch (e: Exception) {
             Log.w(TAG, "the backup file couldn't be written: ${e::class.simpleName}")
-            if (delete(c, tree, id)) saveMade(c, owner, made(c, owner).filterNot { it.id == id })
+            if (delete(c, tree, id)) synchronized(this) { saveMade(c, owner, made(c, owner).filterNot { it.id == id }) }
             return null
         }
         val complete = written.missing == 0 && skipped == 0
+        synchronized(this) {
+            if (tree(c, owner) == tree) finished(c, owner, tree, id, written, complete)
+        }
+        return written
+    }
+
+    /** The backup [id] is written: noted as the last one, and the earlier ones it replaces go. */
+    private fun finished(c: Context, owner: String, tree: Uri, id: String, written: BackupZip.Written, complete: Boolean) {
         val now = System.currentTimeMillis()
         saveMade(c, owner, made(c, owner).map { if (it.id == id) it.copy(at = now, written = true, complete = complete) else it })
         val gone = toDrop(made(c, owner), id).filter { delete(c, tree, it) }.toSet()
@@ -209,7 +229,6 @@ object BackupFolder {
             KEY_LAST,
             JSONObject().put("at", last.at).put("bytes", last.bytes).put("missing", last.missing).put("ids", JSONArray(last.ids)).toString(),
         ).apply()
-        return written
     }
 
     /**

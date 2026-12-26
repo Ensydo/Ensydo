@@ -202,11 +202,69 @@ class TurnOnBackupsRealCoreTest {
         }
     }
 
+    @Test
+    fun aFolderPickedJustBeforeEverythingIsDeletedIsNotKept() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val vm = AppViewModel(app).also { store.put("app", it) }
+        fun ui() = vm.states.value
+        seen = { ui().backup.toString() }
+        until("signed out") { ui().phase == Phase.SignedOut }
+        vm.getStarted()
+        until("known that they're off") { vm.backupsOn.value == false }
+        vm.backupFolderChosen(tree)
+        until("the key shown") { ui().accountSettings.recovery.key != null }
+
+        // The second pick waits for the first one's forgetting, and the profile goes meanwhile.
+        val hold = CountDownLatch(1)
+        SlowForget.hold = hold
+        vm.recoveryKeyClosed()
+        until("being forgotten") { SlowForget.held }
+        vm.backupFolderChosen(tree)
+        val gone = vm.forgetHere(local = true)
+        hold.countDown()
+        until("gone") { gone.isCompleted && !ui().signingIn }
+        val end = System.currentTimeMillis() + 500
+        while (System.currentTimeMillis() < end) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(5)
+        }
+        assertNull(ui().backup.folder)
+        assertNull(app.getSharedPreferences(BackupFolder.prefsName(app.packageName), 0).getString("tree", null))
+        assertEquals(emptyList<Any>(), app.contentResolver.persistedUriPermissions)
+        assertTrue(WorkManager.getInstance(app).getWorkInfosForUniqueWork(BackupWork.NAME).get().all { it.state.isFinished })
+    }
+
+    @Test
+    fun aFolderPickedWhileABackupIsMadeGetsItsOwn() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val vm = AppViewModel(app).also { store.put("app", it) }
+        fun ui() = vm.states.value
+        seen = { ui().backup.toString() }
+        until("signed out") { ui().phase == Phase.SignedOut }
+        vm.getStarted()
+        until("known that they're off") { vm.backupsOn.value == false }
+        vm.backupFolderChosen(tree)
+        until("the key shown") { ui().accountSettings.recovery.key != null }
+        vm.saveRecoveryKey(ui().accountSettings.recovery.key!!.value)
+        until("the first backup") { !ui().backup.running && ui().backup.last != null }
+        assertEquals(1, files.size)
+
+        vm.backupNow()
+        assertTrue(ui().backup.running)
+        val other = DocumentsContract.buildTreeDocumentUri(AUTHORITY, "other")
+        vm.backupFolderChosen(other)
+        until("the other folder's backup") { ui().backup.folder?.uri == other.toString() && !ui().backup.running && ui().backup.last != null }
+        assertFalse(ui().backup.failed)
+        val owner = ui().session!!.userId
+        assertEquals("only its own is noted", 1, BackupFolder.made(app, owner).size)
+        assertEquals(1, BackupFolder.last(app, owner)!!.ids.size)
+    }
+
     /** The app, whose folder's forgetting can be held half-way: its permission let go, what was kept of it still there. */
     class SlowForget : Application() {
         override fun getSharedPreferences(name: String, mode: Int): SharedPreferences {
             val h = hold
-            if (h != null && name == "backup" && Throwable().stackTrace.any { it.className == BackupFolder::class.java.name && it.methodName == "forget" }) {
+            if (h != null && name == BackupFolder.prefsName(packageName) && Throwable().stackTrace.any { it.className == BackupFolder::class.java.name && it.methodName == "forget" }) {
                 // The first look is for the permission it lets go.
                 if (looked) {
                     held = true
