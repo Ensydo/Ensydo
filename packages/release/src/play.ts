@@ -25,6 +25,7 @@ import type { ReadableStream as WebStream } from 'node:stream/web';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createGunzip } from 'node:zlib';
 import { backoff, type Release, transient } from './common.ts';
+import { NATIVE_TITLE } from './release-notes.ts';
 import { versionCode, WEAR_AAB } from './wear.ts';
 
 /** The Play app */
@@ -96,11 +97,15 @@ function withoutCodes(line: string): string {
 /**
  * The release notes for Play, in English (the release's text has no German): the changes the
  * app's users see, as plain lines without scopes, task codes or markdown, cut at a whole line to
- * NOTES_MAX. A release with none says so in one line.
+ * NOTES_MAX. A release with none says so in one line. What only the native app has
+ * (release-notes.ts NATIVE_TITLE, its last section) is left out for the main app and comes first
+ * for the native one; without that section, once it is the main app, everything is the main app's.
  */
-export function playNotes(body: string, version: string): string {
+export function playNotes(body: string, version: string, app: 'main' | 'native' = 'main'): string {
   // The changes users see: up to the first fold (the internal changes, release-notes.ts).
-  const changes = (body.split(/^## Changes since .*$/m)[1] ?? '').split(/^<details>/m)[0]!;
+  const seen = (body.split(/^## Changes since .*$/m)[1] ?? '').split(/^<details>/m)[0]!;
+  const [everyone = '', native = ''] = seen.split(`### ${NATIVE_TITLE}\n`);
+  const changes = app === 'native' ? `${native}\n${everyone}` : everyone;
   const lines: string[] = [];
   for (const raw of changes.split('\n')) {
     const m = /^- (?:\*\*([\w-]+):\*\* )?(.+)$/.exec(raw.trim());
@@ -323,7 +328,7 @@ export async function uploadNative(
   if (!rel) throw new Error(`no release ${tag}`);
   const m = /^ensydo-build: (\d+)\s*$/m.exec(rel.body);
   if (!m) throw new Error(`${tag}'s text has no ensydo-build line`);
-  const notes = playNotes(rel.body, version);
+  const notes = playNotes(rel.body, version, 'native');
   const mapName = name.replace(/\.aab$/, '-mapping.txt.gz');
   let mapping: string | undefined;
   if (files.includes(mapName)) {

@@ -44,7 +44,7 @@ import { appendFileSync, existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { bump } from './conventional.ts';
-import { releaseNotes } from './release-notes.ts';
+import { NATIVE_ID_FILE, nativeApart, releaseNotes } from './release-notes.ts';
 import { Git } from './git.ts';
 import { GitHub, type GhRun } from './github.ts';
 import * as play from './play.ts';
@@ -338,6 +338,7 @@ export function releaseText(
     web: o.web,
     build: o.build,
     commits: o.git.commits(prev?.from ?? '', sha),
+    apart: nativeApart(o.git.file(sha, NATIVE_ID_FILE)),
   });
 }
 

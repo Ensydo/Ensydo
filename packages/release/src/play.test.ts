@@ -112,6 +112,28 @@ describe('playNotes', () => {
     );
   });
 
+  it("leaves the native app's lines out of the main app's notes until it is the main app", () => {
+    const info = {
+      ...{ version: '1.1.0', sha: 'abcdef0', prev: 'v1.0.0', image: 'i', web: 'w', build: 7 },
+      commits: [
+        {
+          subject: 'feat(android): only there',
+          body: '',
+          files: ['apps/android/native/app/src/main/A.kt'],
+        },
+        { subject: 'fix: for everyone', body: '', files: ['apps/web/src/a.ts'] },
+        { subject: 'test: more', body: '', files: [] },
+      ],
+    };
+    const apart = releaseNotes({ ...info, apart: true });
+    expect(play.playNotes(apart, '1.1.0')).toBe('• For everyone');
+    expect(play.playNotes(apart, '1.1.0', 'native')).toBe('• Only there\n• For everyone');
+    const only = releaseNotes({ ...info, apart: true, commits: info.commits.slice(0, 1) });
+    expect(play.playNotes(only, '1.1.0')).toBe('Ensydo 1.1.0: small fixes and improvements.');
+    // After the switch there is no such section, and the main app is the native one.
+    expect(play.playNotes(releaseNotes(info), '1.1.0')).toBe('• Only there\n• For everyone');
+  });
+
   it('stays within Play’s limit, cut at a whole line', () => {
     const many = Array.from({ length: 40 }, (_, i) => `- **web:** change number ${i} of many`);
     const notes = play.playNotes(`## Changes since v1\n\n${many.join('\n')}\n`, '1.0.0');
