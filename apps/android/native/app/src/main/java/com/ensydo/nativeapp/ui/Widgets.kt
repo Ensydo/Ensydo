@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Arrangement
 import android.text.format.DateFormat
-import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
@@ -14,10 +13,6 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.ui.input.key.isAltPressed
-import androidx.compose.ui.input.key.isCtrlPressed
-import androidx.compose.ui.input.key.isShiftPressed
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -483,17 +478,6 @@ internal fun Modifier.onEnterKey(act: () -> Unit): Modifier = onPreviewKeyEvent 
     val enter = e.key == Key.Enter || e.key == Key.NumPadEnter
     if (enter && e.type == KeyEventType.KeyDown) act()
     enter
-}
-
-/** Tab goes on to the next control and Shift+Tab back: a field that wraps would type a tab and keep the keyboard in it. */
-@Composable
-internal fun Modifier.tabLeaves(): Modifier {
-    val focus = LocalFocusManager.current
-    return onPreviewKeyEvent { e ->
-        if (e.key != Key.Tab || e.isCtrlPressed || e.isAltPressed) return@onPreviewKeyEvent false
-        if (e.type == KeyEventType.KeyDown) focus.moveFocus(if (e.isShiftPressed) FocusDirection.Previous else FocusDirection.Next)
-        true
-    }
 }
 
 /** What dragging a sheet's or card's grip does, for TalkBack: Expand while it's low, Collapse while it's [tall]. */
