@@ -10,6 +10,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.Phase
 import com.ensydo.nativeapp.core.MoveGate
+import com.ensydo.nativeapp.core.Session
 import com.ensydo.nativeapp.reminders.ReminderActions
 import com.ensydo.nativeapp.screens.RealCore
 import com.ensydo.shared.Vault
@@ -122,6 +123,23 @@ class OldCopyTest {
         assertTrue(run(old))
         assertEquals(before, all(old))
         assertTrue(files.all { it.exists() })
+    }
+
+    /** The old data waits for u1 to sign in again: nobody who signs out meanwhile takes it, nor ends the waiting. */
+    @Test
+    fun whileItWaitsForItsAccountNobodyElseTakesIt() {
+        File(MoveGate.dir(app), "done").delete()
+        MoveGate.forget()
+        MoveGate.waitFor(app, "u1", "https://a.example")
+        assertTrue(MoveGate.settled(app))
+        val old = old()
+        val before = all(old)
+        // u1 too: at another server the same ID is another account, and signed in at this one it wouldn't wait.
+        for (user in listOf("u2", "p2", "u1")) for (what in OldCopy.What.entries) ask(user, what)
+        assertEquals(emptyList<String>(), asked())
+        assertTrue(run(old))
+        assertEquals(before, all(old))
+        assertTrue(MoveGate.waitsFor(app, Session("https://a.example", "ada@example.org", "u1", "t")))
     }
 
     /** "Delete everything" of a profile that was left while nobody was signed in. */

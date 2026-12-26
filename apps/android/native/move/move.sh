@@ -118,13 +118,26 @@ case_local() {
   old sees "Only on this phone" "With a file"
 }
 
-# The oldest release there is, a large account, and the app killed again and again in the middle.
+# What the oldest release there is wrote. Without an account: today's server syncs with no app that old.
+case_oldest() {
+  fresh oldest
+  old start-local
+  old add "Only on this phone"
+  update
+  open_native
+  logged "moved, unreadable 0" 180
+  see "Only on this phone"
+  no_sign_in
+  shot oldest
+}
+
+# A large account, and the app killed again and again in the middle.
 case_killed() {
   local i
   new_account
   bulk "${INSPECT_TASKS:-3000}" 40
   "${cli[@]}" add "Task from the CLI"
-  fresh oldest
+  fresh released
   old sign-in "$email"
   old add "Not synced yet"
   network off
@@ -161,14 +174,20 @@ case_nobody() {
 
 # Hardly any space left: it says so, and goes on once there is some.
 case_full() {
-  local kb
+  local kb spare
   fresh released
   old start-local
   old add "Only on this phone"
   update
   device am force-stop "$PKG"
   kb=$(device df -k /data | awk 'NR==2 {print $4}' | tr -d '\r')
-  device fallocate -l "$(((kb - 3000) * 1024))" /data/local/tmp/fill
+  # The file system keeps some of what it calls free for itself: how much differs.
+  for spare in 3000 10000 20000 30000; do
+    device fallocate -l "$(((kb - spare) * 1024))" /data/local/tmp/fill && break
+    device rm -f /data/local/tmp/fill
+  done
+  device df -k /data
+  device ls /data/local/tmp/fill
   open_native
   see 'resource-id="move-in-retry"' 120
   shot full
@@ -187,7 +206,7 @@ done
 trap 'adb emu kill > /dev/null 2>&1 || true' EXIT
 
 failed=()
-for name in ${MOVE_CASES:-account local killed nobody full}; do
+for name in ${MOVE_CASES:-account local oldest killed nobody full}; do
   echo "::group::$name"
   # Not `if (…)`: that would switch `set -e` off inside.
   set +e

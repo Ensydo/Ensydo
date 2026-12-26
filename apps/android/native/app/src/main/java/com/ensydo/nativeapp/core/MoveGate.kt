@@ -96,6 +96,9 @@ object MoveGate {
         write(waiting(c), JSONObject().put("user", userId).put("server", server).toString())
     }
 
+    /** Whether the old data waits for its account, whoever that is. */
+    fun waits(c: Context): Boolean = !done(c).exists() && waiting(c).exists()
+
     /**
      * Whether the old data waits for this account. The same ID at another address is another
      * account: nothing says it's the same server's.
