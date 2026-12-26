@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="restore_sync_offer">Deine Aufgaben sind zurück. Synchronisiere sie, dann sind sie auch auf deinen anderen Geräten.</string>
+    <string name="restore_files_failed">Anhänge, die nicht wiederhergestellt werden konnten: %1$d. Behalte die Sicherung und stell sie noch einmal wieder her, um es erneut zu versuchen.</string>
 </resources>
