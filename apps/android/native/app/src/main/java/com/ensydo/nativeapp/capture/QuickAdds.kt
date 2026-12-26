@@ -53,6 +53,9 @@ object QuickAdds {
     @Volatile
     private var held = false
 
+    /** Whether the profile is leaving its store now (nothing is kept, [handOver]). */
+    fun leaving(): Boolean = held
+
     /**
      * Before the profile leaves its store: from now on (until [release]) nothing is kept, and what
      * is goes to the app's core, which is open, as do the reminders' buttons tapped before
@@ -87,18 +90,30 @@ object QuickAdds {
      * session is read under the lock [clear] and [handOver] take, so one typed while logging out is
      * either cleared with the rest or not kept. None for a local profile that isn't in its store
      * (a Start syncing cut short): it's kept aside, and the task would be left behind.
+     * The watch's ([com.ensydo.nativeapp.watch.WatchLink]) come with their [id], the [list] they
+     * go to and the date they [start] on unless the title names one.
      */
     @Synchronized
-    fun add(c: Context, title: String, body: String, link: String, at: Long): Kept {
+    fun add(
+        c: Context,
+        title: String,
+        body: String,
+        link: String,
+        at: Long,
+        id: String = UUID.randomUUID().toString(),
+        list: String = "",
+        start: String = "",
+    ): Kept {
         OffMain.check("QuickAdds.add")
         return try {
             val keys = DeviceKeys(c)
             val session = keys.session() ?: return Kept.SignedOut
             if (held || session.local && !ReminderActions.ownStore(keys, session)) return Kept.Failed
-            val id = UUID.randomUUID().toString()
             val event = AppViewModel.event("add", "quick").put("now", at).put("typed", at).put("id", id).put("title", title)
             if (body.isNotEmpty()) event.put("body", body)
             if (link.isNotEmpty()) event.put("link", link)
+            if (list.isNotEmpty()) event.put("list", list)
+            if (start.isNotEmpty()) event.put("orStart", start)
             val sealed = Vault.seal(JSONObject().put("user", session.userId).put("event", event).toString())
             if (prefs(c).edit().putString(id, sealed).commit()) Kept.Kept else Kept.Failed
         } catch (e: Exception) {
@@ -179,10 +194,14 @@ object QuickAdds {
         keeper.execute {
             val kept = add(app, title, body, link, at)
             then(kept)
-            if (kept == Kept.Kept) {
-                ReminderWork.later(app)
-                writer.execute { runCatching { ReminderActions.write(app, System.nanoTime() + WRITE_MS * 1_000_000) } }
-            }
+            if (kept == Kept.Kept) write(app)
         }
+    }
+
+    /** Has what's kept written now, on [writer]'s thread, and by the job should this process die first. */
+    fun write(c: Context) {
+        val app = c.applicationContext
+        ReminderWork.later(app)
+        writer.execute { runCatching { ReminderActions.write(app, System.nanoTime() + WRITE_MS * 1_000_000) } }
     }
 }

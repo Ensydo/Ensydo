@@ -7,7 +7,6 @@ import android.text.format.DateFormat
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.RowWords
 import com.ensydo.shared.Alarms
-import java.util.Locale
 
 /**
  * A calendar event's reminder on the phone (Rv6Ratd8, the web's `native/snapshot.ts`): its title,
@@ -24,7 +23,7 @@ object EventNotices {
         val b = Notification.Builder(c, Alarms.CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher_monochrome_ensydo)
             .setContentTitle(a.title.ifEmpty { c.getString(R.string.notif_untitled) })
-            .setContentText(line(c.resources, e, words(c)))
+            .setContentText(line(c.resources, e, RowWords.of(c, DateFormat.is24HourFormat(c))))
             .setWhen(a.at)
             .setShowWhen(true)
             .setAutoCancel(true)
@@ -57,18 +56,5 @@ object EventNotices {
         "tomorrow" -> r.getString(R.string.notif_day_tomorrow)
         "yesterday" -> r.getString(R.string.notif_day_yesterday)
         else -> words.day(e.start)
-    }
-
-    /** The day and time words, as the rows have them, in the phone's locale and clock. */
-    private fun words(c: Context): RowWords {
-        val r = c.resources
-        return RowWords(
-            r.getString(R.string.day_today),
-            r.getString(R.string.day_tomorrow),
-            r.getString(R.string.day_yesterday),
-            { "" },
-            r.configuration.locales[0] ?: Locale.getDefault(),
-            DateFormat.is24HourFormat(c),
-        )
     }
 }
