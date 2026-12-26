@@ -41,9 +41,9 @@ on:
         description: ID of an earlier run of this workflow whose APK and server to use (empty builds them)
         default: ''
       what:
-        description: Run the steps, time cold starts (inspect/start.sh), or record the baseline profile
+        description: Run the steps, time cold starts (inspect/start.sh), record the baseline profile, or update released Capacitor apps to this one (move/move.sh)
         type: choice
-        options: [steps, start, record]
+        options: [steps, start, record, move]
         default: steps
       compare:
         description: With start, the ID of an earlier run whose APK is timed beside this one's, as "before"
@@ -59,6 +59,7 @@ jobs:
     with:
       parts: true
       readable: ${{ inputs.what == 'record' }}
+      successor: ${{ inputs.what == 'move' }}
 
   inspect:
     needs: build
@@ -120,8 +121,31 @@ jobs:
           INSPECT_LANGUAGE: ${{ inputs.language }}
         run: apps/android/native/inspect/inspect.sh "$RUNNER_TEMP/ensydo-native.apk" "$RUNNER_TEMP/inspect"
 
+      # The newest release's APK of the Capacitor app and the oldest there is.
+      - name: Released apps to update
+        if: ${{ inputs.what == 'move' }}
+        timeout-minutes: 10
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for tag in v0.715.0 v0.690.0; do
+            gh release download "$tag" --repo Ensydo/Ensydo --pattern '*-play.apk' --output "$RUNNER_TEMP/$tag.apk"
+          done
+          corepack enable
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 pnpm install --frozen-lockfile --ignore-scripts --filter '@ensydo/android'
+      - name: Update them to this app
+        if: ${{ inputs.what == 'move' }}
+        timeout-minutes: 35
+        env:
+          SMOKE_CLI: node apps/cli/dist/ensydo.mjs
+          SMOKE_HOST_SERVER: http://127.0.0.1:8080
+          SMOKE_APP_SERVER: http://localhost:8080
+          INSPECT_TASKS: ${{ inputs.tasks }}
+          MOVE_CASES: ${{ inputs.steps }}
+        run: apps/android/native/move/move.sh "$RUNNER_TEMP/ensydo-native.apk" "$RUNNER_TEMP/inspect" "$RUNNER_TEMP/v0.715.0.apk" "$RUNNER_TEMP/v0.690.0.apk"
+
       - name: Cold starts
-        if: ${{ inputs.what != 'steps' }}
+        if: ${{ inputs.what == 'start' || inputs.what == 'record' }}
         timeout-minutes: 35
         env:
           SMOKE_CLI: node apps/cli/dist/ensydo.mjs
@@ -145,5 +169,6 @@ jobs:
             ${{ runner.temp }}/inspect
             !${{ runner.temp }}/inspect/cli-home
             !${{ runner.temp }}/inspect/*.apk
+            !${{ runner.temp }}/inspect/apks
           if-no-files-found: ignore
           retention-days: 14
