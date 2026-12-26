@@ -423,6 +423,9 @@ pub struct PasswordUser {
     pub login_kdf: KdfParams,
     /// Which labels the hash was made from: 2 Ensydo's, `None` todo's (or Ensydo's, unknown).
     pub labels: Option<i16>,
+    /// Whether the key blob's login slot is still sealed with todo's labels: the hash can move
+    /// before it (a password check, a second step never finished, a save that failed).
+    pub old_slot: bool,
 }
 
 /// A password user by (lower-cased) email: `findPasswordUser`.
@@ -436,8 +439,11 @@ pub async fn find_password_user(
 ) -> Result<Option<PasswordUser>, ApiError> {
     let row = db
         .query_opt(
-            "select id, password_hash, login_kdf, password_labels from users
-             where email_hmac = $1 and owner_id is null",
+            "select id, password_hash, login_kdf, password_labels,
+               exists (select 1 from key_blobs k where k.user_id = users.id
+                 and k.blob->'passphrase' ? 'login'
+                 and k.blob->'passphrase'->>'labels' is null) as old_slot
+             from users where email_hmac = $1 and owner_id is null",
             &[&key.email_lookup(email)?],
         )
         .await?;
@@ -453,6 +459,7 @@ pub async fn find_password_user(
         password_hash: row.try_get("password_hash")?,
         login_kdf,
         labels: row.try_get("password_labels")?,
+        old_slot: row.try_get("old_slot")?,
     }))
 }
 

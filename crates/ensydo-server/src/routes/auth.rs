@@ -809,8 +809,9 @@ pub(super) struct ParamsBody {
 }
 
 /// POST /api/auth/password/params: what the login keys are derived with, before login (core
-/// `deriveAllLoginKeys`), and whether the hash may still be from todo's labels. An unknown
-/// address gets what a new account would.
+/// `deriveAllLoginKeys`), and whether the hash or the login slot may still be from todo's labels:
+/// the app then derives those keys too, and without them it couldn't open such a slot. It says
+/// nothing about what a login takes. An unknown address gets what a new account would.
 pub(super) async fn password_params(
     State(state): State<AppRef>,
     client: ClientInfo,
@@ -828,7 +829,7 @@ pub(super) async fn password_params(
     let answer = match user {
         Some(u) if u.password_hash.is_some() => json!({
             "kdf": u.login_kdf,
-            "labels": if u.labels == Some(2) { 2 } else { 1 },
+            "labels": if u.labels == Some(2) && !u.old_slot { 2 } else { 1 },
         }),
         _ => json!({ "kdf": DEFAULT_KDF, "labels": 2 }),
     };
