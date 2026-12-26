@@ -41,6 +41,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.guide.Guide
+import com.ensydo.nativeapp.guide.guideAnchor
 import com.ensydo.nativeapp.ui.lucide.EllipsisVertical
 import com.ensydo.nativeapp.ui.lucide.Search
 import com.ensydo.nativeapp.ui.lucide.Settings2
@@ -225,11 +227,13 @@ internal class HeadButton(
     val tag: String,
     val onClick: () -> Unit,
     val menu: (@Composable () -> Unit)? = null,
+    /** The guide's name for it. */
+    val anchor: String? = null,
     val icon: @Composable (ink: Color) -> Unit,
 )
 
-internal fun headButton(icon: List<String>, label: String, tag: String, menu: (@Composable () -> Unit)? = null, onClick: () -> Unit) =
-    HeadButton(label, tag, onClick, menu) { Ico(icon, it, 20.dp) }
+internal fun headButton(icon: List<String>, label: String, tag: String, menu: (@Composable () -> Unit)? = null, anchor: String? = null, onClick: () -> Unit) =
+    HeadButton(label, tag, onClick, menu, anchor) { Ico(icon, it, 20.dp) }
 
 /** Search, when every page has it ([LocalPageSearch]). */
 @Composable
@@ -242,7 +246,7 @@ internal fun searchButton(): HeadButton? {
 @Composable
 internal fun pageButtons(onView: (() -> Unit)?, viewMenu: (@Composable () -> Unit)?, onMore: (() -> Unit)?): List<HeadButton> = listOfNotNull(
     searchButton(),
-    onView?.let { headButton(LucidePaths.Settings2, stringResource(R.string.view_options), "view-options", viewMenu, it) },
+    onView?.let { headButton(LucidePaths.Settings2, stringResource(R.string.view_options), "view-options", viewMenu, Guide.VIEW, it) },
     onMore?.let { headButton(LucidePaths.EllipsisVertical, stringResource(R.string.more), "more", onClick = it) },
 )
 
@@ -273,7 +277,7 @@ private fun HeaderAction(button: HeadButton, t: HeaderTones, shape: Shape, groun
                 val outline = shape.createOutline(size, layoutDirection, this)
                 onDrawBehind { drawOutline(outline, t.action, alpha = ground()) }
             })
-            .testTag(button.tag).semantics { contentDescription = button.label },
+            .guideAnchor(button.anchor).testTag(button.tag).semantics { contentDescription = button.label },
     ) {
         button.icon(t.ink)
     }

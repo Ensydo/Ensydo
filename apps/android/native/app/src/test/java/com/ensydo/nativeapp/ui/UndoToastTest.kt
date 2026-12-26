@@ -100,6 +100,13 @@ class UndoToastTest : NotesComposeTest() {
         rule.onNodeWithText("No longer a subtask of \"Plan the trip\"").assertExists()
     }
 
+    // @feature:onboarding.guide
+    @Test
+    fun aTaskMadeARoutineSaysWhereItWent() {
+        words(parse("""{"kind":"routineMade","count":1}"""))
+        rule.onNodeWithText("Now a routine, in Routines").assertExists()
+    }
+
     // @feature:tasks.reschedule
     @Test
     fun aRescheduleSaysHowManyAndTheDay() {

@@ -33,6 +33,7 @@ import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.performTextInput
 import com.ensydo.nativeapp.testing.composeRule
+import com.ensydo.nativeapp.tips.Tips
 import org.junit.Assert.assertTrue
 import org.junit.Assert.assertFalse
 import com.ensydo.nativeapp.screens.CardModel
@@ -187,6 +188,25 @@ class CardChecklistTest {
         compose.await { heard.any { "Mode" in it } }
         compose.waitForIdle()
         compose.onNodeWithTag("checklist-add").assertIsFocused()
+    }
+
+    // The first one ever is explained once: the core is asked, with the task it's on.
+    // @feature:onboarding.tips
+    @Test
+    fun turningItOnAsksForItsExplanation() {
+        val asked = mutableListOf<org.json.JSONObject>()
+        Tips.clear()
+        Tips.attach { build -> asked += build(); true }
+        try {
+            show(CardChecklist(allowed = true), answer = true)
+            compose.waitForIdle()
+            compose.onNodeWithTag("checklist-toggle").performClick()
+            compose.await { asked.any { it.getString("event") == "explain" } }
+            val e = asked.single { it.getString("event") == "explain" }
+            assertEquals("explain-checklist" to "t1", e.getString("id") to e.getString("task"))
+        } finally {
+            Tips.clear()
+        }
     }
 
     /** With no field focused in between, the keyboard would close and open again (9hSUMEKu). */

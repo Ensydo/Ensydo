@@ -212,7 +212,7 @@ fun TodayScreen(
     // @feature:tags.filter
     val chips = rememberChipTaps(vm.look, vm::cycleDone, vm::resetFilter, vm::setFilter, vm::allTags)
     // @feature:keys.layout
-    LayoutKeys(ui, vm::setLayout)
+    LayoutKeys(ui, onLayout = vm::setLayout)
     // @feature:board.column-width
     val columnWidth by vm.columnWidth.collectAsState()
     Box(Modifier.fillMaxSize()) {

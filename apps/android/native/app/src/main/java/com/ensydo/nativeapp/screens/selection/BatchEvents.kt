@@ -33,6 +33,12 @@ object BatchEvents {
     /** Make it a task (`unnest`): subtasks become tasks of their own, where the core puts them. */
     fun unnest(screens: ScreenSource, ids: List<String>) = send(screens, "unnest", ids)
 
+    /** Make it a routine (the guide's offer): task [id] becomes one, due as often as it repeats; one Undo. */
+    fun toRoutine(screens: ScreenSource, id: String) {
+        val at = System.currentTimeMillis()
+        screens.send { JSONObject().put("feature", "batch").put("event", "toRoutine").put("now", at).put("id", id) }
+    }
+
     /** Assign: to member [assignee], or unassigns them (null). */
     fun assign(screens: ScreenSource, ids: List<String>, assignee: String?) =
         send(screens, "assign", ids) { it.put("assignee", assignee ?: JSONObject.NULL) }

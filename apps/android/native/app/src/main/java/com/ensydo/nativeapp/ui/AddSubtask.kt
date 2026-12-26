@@ -38,6 +38,8 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.tips.Tips
+import com.ensydo.nativeapp.tips.tipAnchor
 import com.ensydo.nativeapp.ui.lucide.ListTree
 import com.ensydo.nativeapp.ui.lucide.Plus
 import kotlinx.coroutines.flow.first
@@ -115,6 +117,9 @@ internal fun SubtaskAddField(add: SubtaskAdd, subtasks: Int) {
         runCatching { requester.requestFocus() }
         keyboard?.show()
         add.focus = false
+        // The first one ever: what a subtask is, once.
+        // @feature:onboarding.tips
+        Tips.explain(Tips.EXPLAIN_SUBTASK, add.taskId)
     }
     // The added row pushes the field down, in a tall card with the keyboard up under its chips.
     val sight = remember { BringIntoViewRequester() }
@@ -156,6 +161,7 @@ internal fun SubtaskAddField(add: SubtaskAdd, subtasks: Int) {
                 }
                 .onEnterKey { addTyped() }
                 .tabLeaves()
+                .tipAnchor(Tips.SUBTASK)
                 .testTag("subtask-add")
                 .semantics { contentDescription = label },
             decorationBox = { inner ->

@@ -10,6 +10,8 @@ import com.ensydo.nativeapp.guide.GuideFacts
 import com.ensydo.nativeapp.guide.GuideCard
 import com.ensydo.nativeapp.guide.GuideHost
 import com.ensydo.nativeapp.guide.GuideTask
+import com.ensydo.nativeapp.guide.OfferHost
+import com.ensydo.nativeapp.guide.Offers
 import com.ensydo.nativeapp.reminders.ActivityNotices
 import com.ensydo.nativeapp.CardFiles
 import androidx.activity.compose.BackHandler
@@ -1282,8 +1284,19 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             },
             onCloseBrowse = { if (ui.barCard == BarCard.Browse) ui.barCard = null },
         )
+        val over = ui.sheet != null || ui.headerMenu != null || ui.barCard != null || ui.holdMenu || sheetsUp.intValue > 0 || pickingRows
+        // What it offers in the first week after (guide/Offers.kt).
+        if (ready) OfferHost(
+            vm.screens, guideReady, busy = over || ui.card != null || inSettings(shown),
+            list = { if (ui.keys.board == null) null else if (shown == Route.Inbox) state.inboxId else (shown as? Route.List)?.id }, board = { ui.keys.board == true },
+            barTop = barBottom + Bar.top(shape), onCalendar = { show(Route.Calendar) },
+            onRoutine = { BatchEvents.toRoutine(vm.screens, it) }, onBoard = { ui.keys.layout?.invoke("board") },
+        )
         // The one-time tips' bubble (tips/TipHost.kt), over the rest when the screen is calm.
-        if (ready) TipHost(Guide.running || ui.card != null || ui.sheet != null || ui.headerMenu != null || ui.barCard != null || ui.holdMenu || sheetsUp.intValue > 0 || pickingRows, inSettings(shown), onLeave = { vm.nav.leave(Route.Settings) }, onAll = { vm.nav.go(Route.Settings); vm.nav.go(Route.SettingsPage("help")) })
+        if (ready) TipHost(
+            Guide.running || ui.card != null || over, inSettings(shown),
+            onLeave = { vm.nav.leave(Route.Settings) }, onAll = { vm.nav.go(Route.Settings); vm.nav.go(Route.SettingsPage("help")) }, covered = over,
+        )
         // A list's Export: the system's picker asks where its file goes.
         // @feature:lists.export
         // @feature:areas.share-confirm

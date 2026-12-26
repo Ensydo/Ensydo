@@ -8,11 +8,14 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,8 +44,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.guide.Guide
+import com.ensydo.nativeapp.guide.Offers
+import com.ensydo.nativeapp.guide.guideRoom
 import com.ensydo.nativeapp.screens.settings.LocalSynced
 import com.ensydo.nativeapp.ui.Button
 import com.ensydo.nativeapp.ui.Ico
@@ -60,6 +67,12 @@ import kotlinx.coroutines.delay
 /** A bubble waits this long after the last touch, or its button coming (`CALM_MS`). */
 private const val CALM_MS = 1500L
 
+/** A bubble whose button never came into sight goes after this. */
+private const val NEVER_CAME_MS = 2000L
+
+/** A bubble whose button left goes after this: a card scrolling as the keyboard comes hides it for a moment. */
+private const val GONE_MS = 500L
+
 /** Sees every touch on the app ([Tips.touched], [Guide.touched]), before what's under it, taking none. */
 fun Modifier.tipTouches(): Modifier = pointerInput(Unit) {
     awaitPointerEventScope {
@@ -68,6 +81,7 @@ fun Modifier.tipTouches(): Modifier = pointerInput(Unit) {
             if (e.type == PointerEventType.Press) e.changes.firstOrNull()?.let {
                 Tips.touched(it.position)
                 Guide.touched(it.position)
+                Offers.touched(it.position)
             }
         }
     }
@@ -78,12 +92,21 @@ fun Modifier.tipTouches(): Modifier = pointerInput(Unit) {
  * and the screen is calm ([busy] false: no card, sheet or menu open; nothing touched for a moment;
  * its button in sight), it points at the button with Got it (seen) and All tips ([onAll]:
  * Settings › Help). A touch anywhere else puts it away, snoozed. A Help card's Try it shows its
- * bubble once Settings has closed ([inSettings], [onLeave]).
+ * bubble once Settings has closed ([inSettings], [onLeave]). What a checklist or a subtask is shows
+ * at its field, over the card, unless something is over that ([covered]).
  */
 // @feature:onboarding.tips
 @Composable
-fun TipHost(busy: Boolean, inSettings: Boolean, onLeave: () -> Unit, onAll: () -> Unit) {
+fun TipHost(busy: Boolean, inSettings: Boolean, onLeave: () -> Unit, onAll: () -> Unit, covered: Boolean = busy) {
     val shown = Tips.current
+    // (Read here, not by who calls: an offer coming draws only this again.)
+    val taken = busy || Offers.current != null
+    var away by remember { mutableStateOf(false) }
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { away = true }
+    LifecycleEventEffect(Lifecycle.Event.ON_START) {
+        if (away) Tips.back()
+        away = false
+    }
     val leave by rememberUpdatedState(onLeave)
     var window by remember { mutableStateOf<Rect?>(null) }
     // The settings record: tips switched off put the bubble away now, and the core answers again.
@@ -94,8 +117,8 @@ fun TipHost(busy: Boolean, inSettings: Boolean, onLeave: () -> Unit, onAll: () -
     // A tip due: once nothing was touched for a moment, the first one whose button is in sight
     // shows. A touch, or its button coming into sight, starts the wait again.
     val due = Tips.due
-    LaunchedEffect(due, Tips.allowed, busy, shown == null, window, Tips.touches, Tips.anchorTick) {
-        if (window == null || shown != null || !Tips.allowed || due.isEmpty() || busy) return@LaunchedEffect
+    LaunchedEffect(due, Tips.allowed, taken, shown == null, window, Tips.touches, Tips.anchorTick) {
+        if (window == null || shown != null || !Tips.allowed || due.isEmpty() || taken) return@LaunchedEffect
         delay(CALM_MS)
         due.firstOrNull { Tips.inSight(Tips.anchorOf[it]) != null }?.let(Tips::show)
     }
@@ -107,7 +130,10 @@ fun TipHost(busy: Boolean, inSettings: Boolean, onLeave: () -> Unit, onAll: () -
         },
     ) {
         val w = window
-        if (shown != null && w != null && !(busy || inSettings)) TipBubble(shown, w, onAll)
+        if (shown != null && w != null && !inSettings && !(if (Tips.explaining) covered else taken)) {
+            // Above the keyboard, which a card's field has open.
+            TipBubble(shown, guideRoom(w), onAll)
+        }
     }
 }
 
@@ -120,7 +146,20 @@ private fun TipBubble(shown: TipShown, window: Rect, onAll: () -> Unit) {
     // Its button gone once it was there (another page): put away, as a touch elsewhere would.
     var there by remember(shown) { mutableStateOf(false) }
     LaunchedEffect(shown, target == null) {
-        if (target != null) there = true else if (there && !shown.tried) Tips.hide()
+        if (target != null) {
+            there = true
+        } else if (there && !shown.tried) {
+            delay(GONE_MS)
+            Tips.hide()
+        }
+    }
+    // Its button or field not in sight yet (a card scrolling to it, the keyboard coming): nothing drawn until it is.
+    if (target == null && !shown.tried) {
+        LaunchedEffect(shown) {
+            delay(NEVER_CAME_MS)
+            Tips.hide()
+        }
+        return
     }
     var measured by remember(shown) { mutableStateOf<Size?>(null) }
     val margin = with(density) { 12.dp.toPx() }
@@ -142,14 +181,17 @@ private fun TipBubble(shown: TipShown, window: Rect, onAll: () -> Unit) {
         Modifier
             .offset { placed?.let { IntOffset(it.left.roundToInt(), it.top.roundToInt()) } ?: IntOffset(0, -100_000) }
             .widthIn(max = 288.dp)
+            .heightIn(max = with(density) { (window.height - 2 * margin).coerceAtLeast(0f).toDp() })
             .onGloballyPositioned {
                 measured = it.size.toSize()
                 Tips.bubble = it.boundsInRoot()
             }
             .background(c.foreground, RoundedCornerShape(Radii.radiusXl))
-            .padding(12.dp)
             .testTag("tip")
-            .semantics { liveRegion = LiveRegionMode.Polite },
+            .semantics { liveRegion = LiveRegionMode.Polite }
+            // Scrolls on a low screen; it also takes the touches on its text, which the card under it would get.
+            .verticalScroll(rememberScrollState())
+            .padding(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -198,6 +240,8 @@ internal fun tipText(shown: TipShown): String {
         "swipe" -> swipeText()
         "quick-add" -> stringResource(R.string.tip_quick_add)
         "go-sections" -> stringResource(R.string.tip_go_sections)
+        Tips.EXPLAIN_CHECKLIST -> stringResource(R.string.tip_explain_checklist)
+        Tips.EXPLAIN_SUBTASK -> stringResource(R.string.tip_explain_subtask)
         else -> ""
     }
 }

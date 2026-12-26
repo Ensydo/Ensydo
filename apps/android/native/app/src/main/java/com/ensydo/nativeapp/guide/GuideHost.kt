@@ -170,10 +170,8 @@ fun GuideHost(
         val all = window
         if (state == null || all == null) return@Box
         val density = LocalDensity.current
-        val ime = WindowInsets.ime.getBottom(density)
-        val sees = Rect(all.left, all.top, all.right, all.bottom - ime)
-        // The bubble keeps below the status bar: counted as room, it put the first row's bubble over the bar and the title (VGdZPQAR).
-        val room = Rect(sees.left, maxOf(sees.top, WindowInsets.statusBars.getTop(density).toFloat()), sees.right, sees.bottom)
+        val room = guideRoom(all)
+        val sees = room.copy(top = all.top)
         val rowsEnd = all.bottom - with(density) { barTop.toPx() }
         val inSight = (KEYS + listOfNotNull(task?.let { Guide.slot(it.place) })).filterTo(HashSet()) { key ->
             val r = Guide.at(key) ?: return@filterTo false
@@ -280,43 +278,11 @@ internal fun placeGuide(anchor: Rect?, w: Float, h: Float, window: Rect, margin:
 @Composable
 private fun Bubble(b: GuideBubble, task: GuideTask?, draft: GuideDraft?, beat: Beat, window: Rect, onShow: () -> Unit, onCloseBrowse: () -> Unit) {
     val c = LocalColors.current
-    val density = LocalDensity.current
     val at = Guide.at(b.anchor)
     // What it points at just went: nothing, until the next look says what now.
     if (b.anchor != null && at == null) return
-    var measured by remember { mutableStateOf<Size?>(null) }
-    val margin = with(density) { 12.dp.toPx() }
-    val gap = with(density) { 10.dp.toPx() }
-    val half = with(density) { 6.dp.toPx() }
-    val placed = measured?.let { s -> placeGuide(at, s.width, s.height, window, margin, gap, b.below, Guide.toast) }
-    if (placed?.arrow != null) {
-        val y = if (placed.under) placed.top - half else placed.top + measured!!.height - half
-        Box(
-            Modifier
-                .offset { IntOffset((placed.left + placed.arrow - half).roundToInt(), y.roundToInt()) }
-                .size(12.dp)
-                .rotate(45f)
-                .background(c.primary, RoundedCornerShape(2.dp)),
-        )
-    }
-    val plain = ButtonDefaults.textButtonColors(contentColor = c.onPrimary.copy(alpha = 0.85f))
-    val inverted = ButtonDefaults.buttonColors(containerColor = c.onPrimary, contentColor = c.primary)
-    Column(
-        Modifier
-            .offset { placed?.let { IntOffset(it.left.roundToInt(), it.top.roundToInt()) } ?: IntOffset(0, -100_000) }
-            .widthIn(max = 272.dp)
-            .heightIn(max = with(density) { (window.height - 2 * margin).coerceAtLeast(0f).toDp() })
-            .onGloballyPositioned {
-                measured = it.size.toSize()
-                Guide.bubble = it.boundsInRoot()
-            }
-            .background(c.primary, RoundedCornerShape(Radii.radiusXl))
-            .testTag("guide")
-            .semantics { liveRegion = LiveRegionMode.Polite }
-            .verticalScroll(rememberScrollState())
-            .padding(6.dp),
-    ) {
-        Txt(guideText(b, task, draft), Type.row, c.onPrimary, Modifier.padding(horizontal = 8.dp, vertical = 6.dp).testTag("guide-text"), maxLines = Int.MAX_VALUE)
+    val inverted = invertedOnAccent()
+    AccentBubble(at, b.below, guideText(b, task, draft), window, "guide", { Guide.bubble = it }) {
         if (b.dates) {
             FlowRow(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 for ((i, w) in listOf(R.string.guide_try_1, R.string.guide_try_2, R.string.guide_try_3).withIndex()) {
@@ -333,7 +299,7 @@ private fun Bubble(b: GuideBubble, task: GuideTask?, draft: GuideDraft?, beat: B
                     onCloseBrowse()
                 },
                 modifier = Modifier.testTag("guide-skip"),
-                colors = plain,
+                colors = quietOnAccent(),
             ) { Text(stringResource(R.string.guide_skip)) }
             if (b.button != GuideButton.None) {
                 Button(
@@ -369,6 +335,61 @@ private fun Bubble(b: GuideBubble, task: GuideTask?, draft: GuideDraft?, beat: B
                 buttons()
             }
         }
+    }
+}
+
+/** Where a bubble has room in the app's bounds [all]: below the status bar (counted as room, it put the first row's bubble over the bar and the title, VGdZPQAR) and above the keyboard. */
+@Composable
+internal fun guideRoom(all: Rect): Rect {
+    val density = LocalDensity.current
+    return Rect(all.left, maxOf(all.top, WindowInsets.statusBars.getTop(density).toFloat()), all.right, all.bottom - WindowInsets.ime.getBottom(density))
+}
+
+/** A bubble's quiet button, on the accent. */
+@Composable
+internal fun quietOnAccent() = ButtonDefaults.textButtonColors(contentColor = LocalColors.current.onPrimary.copy(alpha = 0.85f))
+
+/** A bubble's main button, the accent the other way round. */
+@Composable
+internal fun invertedOnAccent() = ButtonDefaults.buttonColors(containerColor = LocalColors.current.onPrimary, contentColor = LocalColors.current.primary)
+
+/** The guide's and the offers' bubble: [text] in the accent, pointing [at] what it's about (null: low in the middle), with its buttons in [content]. [onPlaced]: where it is (root). */
+@Composable
+internal fun AccentBubble(at: Rect?, below: Boolean, text: String, window: Rect, tag: String, onPlaced: (Rect) -> Unit, content: @Composable () -> Unit) {
+    val c = LocalColors.current
+    val density = LocalDensity.current
+    var measured by remember { mutableStateOf<Size?>(null) }
+    val margin = with(density) { 12.dp.toPx() }
+    val gap = with(density) { 10.dp.toPx() }
+    val half = with(density) { 6.dp.toPx() }
+    val placed = measured?.let { s -> placeGuide(at, s.width, s.height, window, margin, gap, below, Guide.toast) }
+    if (placed?.arrow != null) {
+        val y = if (placed.under) placed.top - half else placed.top + measured!!.height - half
+        Box(
+            Modifier
+                .offset { IntOffset((placed.left + placed.arrow - half).roundToInt(), y.roundToInt()) }
+                .size(12.dp)
+                .rotate(45f)
+                .background(c.primary, RoundedCornerShape(2.dp)),
+        )
+    }
+    Column(
+        Modifier
+            .offset { placed?.let { IntOffset(it.left.roundToInt(), it.top.roundToInt()) } ?: IntOffset(0, -100_000) }
+            .widthIn(max = 272.dp)
+            .heightIn(max = with(density) { (window.height - 2 * margin).coerceAtLeast(0f).toDp() })
+            .onGloballyPositioned {
+                measured = it.size.toSize()
+                onPlaced(it.boundsInRoot())
+            }
+            .background(c.primary, RoundedCornerShape(Radii.radiusXl))
+            .testTag(tag)
+            .semantics { liveRegion = LiveRegionMode.Polite }
+            .verticalScroll(rememberScrollState())
+            .padding(6.dp),
+    ) {
+        Txt(text, Type.row, c.onPrimary, Modifier.padding(horizontal = 8.dp, vertical = 6.dp).testTag("$tag-text"), maxLines = Int.MAX_VALUE)
+        content()
     }
 }
 

@@ -4,6 +4,7 @@ import android.view.KeyEvent
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -247,19 +248,27 @@ interface CalendarKeys {
 class KeyTargets {
     /** The page shows as a list or a board (its View options' Layout): `list` or `board`. */
     var layout by mutableStateOf<((String) -> Unit)?>(null)
+    /** Whether it shows as a board now; null: not a list, or not known yet (guide/Offers.kt). */
+    var board by mutableStateOf<Boolean?>(null)
     var calendar by mutableStateOf<CalendarKeys?>(null)
 }
 
-/** L and B on this page: [onLayout] with `list` or `board`, as its View options' Layout. */
+/** L and B on this page: [onLayout] with `list` or `board`, as its View options' Layout. [board]: a list's, whether it's a board now. */
 // @feature:keys.layout
 @Composable
-fun LayoutKeys(ui: Chrome, onLayout: (String) -> Unit) {
+fun LayoutKeys(ui: Chrome, board: Boolean? = null, onLayout: (String) -> Unit) {
     val latest by rememberUpdatedState(onLayout)
     DisposableEffect(ui) {
         val mine: (String) -> Unit = { latest(it) }
         ui.keys.layout = mine
-        onDispose { if (ui.keys.layout === mine) ui.keys.layout = null }
+        onDispose {
+            if (ui.keys.layout === mine) {
+                ui.keys.layout = null
+                ui.keys.board = null
+            }
+        }
     }
+    SideEffect { ui.keys.board = board }
 }
 
 /** The calendar's keys while it's on screen ([keys] null: a preview, none). */

@@ -4380,7 +4380,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                         if (trial == TrialStart.Started) sync()
                     }
                     // @feature:onboarding.tips
-                    is SyncNote.Tips -> Tips.answer(note.due, note.allowed)
+                    is SyncNote.Tips -> Tips.answer(note.due, note.allowed, note.explain)
                     // @feature:feedback.send
                     is SyncNote.Feedback -> {
                         val end = FeedbackSend.of(note.outcome)

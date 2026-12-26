@@ -237,7 +237,7 @@ export const FEATURES: Feature[] = [
   { id: 'onboarding.empty-states', title: 'Empty Inbox, Today and lists offer what to start with', web: 'done', android: 'done' },
   // Android: first task, tour, reminders, date, import, and a local profile's backup and Other devices steps; the apps' steps are the web's only
   { id: 'onboarding.get-started', title: 'Get started checklist: first task, tour, reminders, backups, import, date, apps; skip, later or hide', web: 'done', android: 'done' },
-  // Android: the seven first steps; the web's first-week offers (calendar, routine, board, lists) aren't made yet
+  // Android: the seven first steps, and the first week's offers (calendar, routine, board, lists)
   { id: 'onboarding.guide', title: 'Guided first steps on a task of my own, with bubbles that point to the next action', web: 'done', android: 'done' },
   // Android: the phone's cards with Try it, without the web's looping demo on each card
   { id: 'onboarding.help-tips', title: 'Help section with tip cards and Try it', web: 'done', android: 'done' },
@@ -247,7 +247,7 @@ export const FEATURES: Feature[] = [
   // Android: the web's screen (mark, tagline, ways in from the server's answer, Restore from backup); Sync my devices opens sign-up at once, where the web makes an empty local profile first and opens Start syncing over it (nothing to move, so the same account in the end); over a kept local profile both ways take its tasks out first, as Start syncing does, and after the log-in ask about them (sync.local-tasks-choice).
   { id: 'onboarding.start-choice', title: 'First start: choose Sync my devices or Just this device', web: 'done', android: 'done' },
   { id: 'onboarding.support-offer', title: 'One-time request to support Ensydo, and a Support row in the sidebar', web: 'done', android: 'n/a:this app is the Play build, where the web never asks for support either (support.ts: no links to pay there)' },
-  // Android: the bubbles at the faster way's button and Show all tips again; the quick-add tip comes only from its Help card, a board's jump menu isn't a tip's anchor, and the checklist's, subtask's and nest-drag's bubbles aren't made yet
+  // Android: the bubbles at the faster way's button and Show all tips again; the quick-add tip comes only from its Help card, a board's jump menu isn't a tip's anchor, and nest-drag's bubble points at the computer's sidebar, which the phone doesn't have
   { id: 'onboarding.tips', title: 'Occasional tips about faster ways, with a demo; reset all tips', web: 'done', android: 'done' },
   { id: 'onboarding.tour', title: 'Take the tour: sample lists to try every feature', web: 'done', android: 'done' },
   { id: 'onboarding.usage-stats-offer', title: 'Asked once whether to share anonymous usage statistics', web: 'done', android: 'done' },

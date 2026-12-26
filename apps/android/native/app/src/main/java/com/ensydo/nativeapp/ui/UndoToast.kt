@@ -67,6 +67,8 @@ fun undoText(t: UndoToast): String? {
         }
         "pinned" -> stringResource(if (t.unpinned) R.string.batch_unpin else R.string.batch_pin)
         "prioritized" -> stringResource(R.string.batch_priority)
+        // @feature:onboarding.guide
+        "routineMade" -> stringResource(R.string.offer_routine_done)
         "taskMade" -> stringResource(R.string.calendar_event_task_made)
         // @feature:tasks.unsaved-drafts
         "draftMoved" -> stringResource(R.string.drafts_kept_moved, t.name.ifEmpty { stringResource(R.string.untitled) })
