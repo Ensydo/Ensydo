@@ -13,6 +13,7 @@ import androidx.work.Worker
 import androidx.work.WorkerParameters
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.MoveGate
+import com.ensydo.nativeapp.reminders.NoticeGroup
 import com.ensydo.nativeapp.reminders.Notices
 import com.ensydo.nativeapp.reminders.ReminderActions
 import java.util.concurrent.TimeUnit
@@ -28,7 +29,7 @@ class MoveInWork(c: Context, params: WorkerParameters) : Worker(c, params) {
         val c = applicationContext
         return when (val ended = runBlocking { Mover(c).run() }) {
             is Moved.Done -> {
-                c.getSystemService(NotificationManager::class.java).cancel(TAG, ID)
+                NoticeGroup.cancel(c) { it.tag == TAG && it.id == ID }
                 if (ended.unreadable > 0) {
                     val n = ended.unreadable.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
                     tell(c, c.getString(R.string.move_in_left_title), c.resources.getQuantityString(R.plurals.move_in_left_text, n, n))
@@ -48,7 +49,7 @@ class MoveInWork(c: Context, params: WorkerParameters) : Worker(c, params) {
     ): Result {
         val nm = c.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, c.getString(R.string.channel_move_in), NotificationManager.IMPORTANCE_DEFAULT))
-        val n = Notification.Builder(c, CHANNEL)
+        val b = Notification.Builder(c, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_ensydo)
             .setContentTitle(title)
             .setContentText(body)
@@ -56,8 +57,7 @@ class MoveInWork(c: Context, params: WorkerParameters) : Worker(c, params) {
             .setAutoCancel(true)
             .setCategory(Notification.CATEGORY_ERROR)
             .setContentIntent(Notices.open(c, TAG.hashCode()))
-            .build()
-        Notices.notify(c, TAG, ID, n)
+        NoticeGroup.post(c, TAG, ID, b)
         return Result.failure()
     }
 
