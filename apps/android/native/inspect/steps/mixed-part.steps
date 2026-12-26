@@ -1,0 +1,155 @@
+# The phone and another person (their CLI: this version, or a release's after `guest released`) in each other's
+# lists. {} names the pictures.
+account invited
+guest edit "task:Book the cabin" --body "Ask for the lake side" --tag travel --priority high
+guest add "Water the garden" --list "Summer at the lake" --section Garden --start today --repeat daily
+guest attach "task:Book the cabin" file:
+app stop
+app start
+wait 6000
+tap nav-search
+wait 1200
+tap search-field
+wait 900
+type "updates"
+wait 1200
+tap "~Go to Updates"
+wait 2000
+tap "Accept"
+wait 2500
+tap "Save"
+wait 6000
+tap nav-browse
+wait 900
+swipe 50%,70% 50%,15%
+wait 900
+tap "~Summer at the lake"
+see "Water the garden"
+shot {}-joined
+# Both change one task, the phone without a network. A connection that's already open would outlive `offline on`,
+# so the app starts again without one.
+app stop
+offline on
+app start
+wait 5000
+see "Water the garden"
+tap "row:Book the cabin"
+wait 1500
+tap card-title
+wait 800
+key MOVE_END
+type " by Friday"
+wait 800
+tap new-task-save
+wait 1500
+guest edit "task:Book the cabin" --body "Ask for the lake side, with a boat" --priority low --deadline "in 3 days"
+guest comment "task:Book the cabin" "They want a deposit" --attach file:
+guest done "task:Water the garden"
+# A request cut off by the network goes on for up to a minute: adb's tunnel doesn't break it.
+offline off
+wait 65000
+shot {}-both-changed
+guest show "task:Book the cabin by Friday"
+guest ls "Summer at the lake"
+tap "row:Book the cabin by Friday"
+wait 2000
+shot {}-card
+finger down card-grip
+finger move +0%,-45% 300
+finger up
+wait 1500
+shot {}-card-comment
+tap comment-field
+wait 1200
+type "I will pay it"
+wait 600
+tap comment-send
+wait 5000
+back
+wait 1200
+guest show "task:Book the cabin by Friday"
+# The list is handed to the phone, which adds to it.
+guest owner "Summer at the lake" me:
+wait 25000
+tap new-task
+wait 1200
+type "Rent a boat"
+tap new-task-save
+wait 4000
+guest edit "task:Rent a boat" --body "The green one"
+tap more
+wait 1000
+tap list-menu-share
+wait 3000
+shot {}-owner
+guest members "Summer at the lake"
+# Taken out by its new owner, while they were still working in it.
+tap share-member-role
+wait 1000
+# (The menu is a window of its own, where only its words are known.)
+tap "~Remove guest"
+wait 1500
+shot {}-remove-ask
+tap share-people-ask-yes
+wait 6000
+shot {}-removed
+back
+wait 1500
+guest ls
+shot {}-alone
+# The phone's own list, shared by it.
+tap nav-browse
+wait 900
+swipe 50%,70% 50%,15%
+wait 900
+tap "~Groceries"
+wait 2000
+tap more
+wait 1000
+tap list-menu-share
+wait 2500
+fill list-invite-new-email guest:
+tap list-invite-new-add
+wait 6000
+shot {}-invited
+# (The first closes the keyboard.)
+back
+wait 900
+back
+wait 1500
+guest invites
+guest accept invite:
+guest done "task:Oat milk"
+guest add "Cheese" --list Groceries --section Fridge
+guest comment "task:Coffee beans" "Which ones?"
+guest edit "task:Coffee beans" --title "Coffee beans, whole" --section Bakery
+wait 25000
+shot {}-their-changes
+# A task moved out by the phone, and one moved in by them.
+tap "row:Cheese"
+wait 1500
+tap card-place
+wait 1300
+tap "~Website relaunch"
+wait 1500
+# (The move closes its card.)
+tap "~Website relaunch"[2]
+wait 6500
+guest ls Groceries
+guest add "Olives" --body "Green ones"
+guest attach "task:Olives" file:
+guest edit "task:Olives" --list Groceries
+wait 25000
+shot {}-moved
+tap "row:Olives"
+wait 2000
+shot {}-moved-card
+back
+wait 1500
+app stop
+app start
+wait 5000
+other ls Groceries
+other ls "Summer at the lake"
+other show "task:Book the cabin by Friday"
+shot {}-end

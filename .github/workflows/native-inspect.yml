@@ -113,11 +113,22 @@ jobs:
           command -v ffmpeg || { apt 60 update && apt 120 install -y --no-install-recommends ffmpeg; } ||
             echo "::warning::No ffmpeg: the recordings come as MP4 only, without their frames as pictures."
 
+      # For `guest released`: somebody whose app hasn't been updated yet.
+      - name: The newest release's CLI
+        if: ${{ inputs.what == 'steps' }}
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --repo Ensydo/Ensydo --pattern ensydo.mjs --output "$RUNNER_TEMP/released.mjs" ||
+            echo "::warning::No released CLI: the step guest released will fail."
+
       - name: Inspect
         if: ${{ inputs.what == 'steps' }}
         timeout-minutes: 30
         env:
           SMOKE_CLI: node apps/cli/dist/ensydo.mjs
+          SMOKE_RELEASED_CLI: ${{ runner.temp }}/released.mjs
           SMOKE_HOST_SERVER: http://127.0.0.1:8080
           SMOKE_APP_SERVER: http://10.0.2.2:8080
           INSPECT_SCRIPT: ${{ inputs.script }}

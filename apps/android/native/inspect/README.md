@@ -85,6 +85,7 @@ together: a target with a space needs them. The list is checked before the emula
 | `memory <name>`                                      | what the app holds in memory then, a line in `memory.txt`                     |
 | `guest busy`, `guest idle`                           | that person adds to both shared lists on and on, and stops                    |
 | `guest <CLI command>`                                | the person `account invited` made, on their own device: `guest edit …`        |
+| `guest released`                                     | before `account …`: that person has the newest release's CLI, not this one    |
 | `offline on\|off`                                    | the phone without any network, and back                                       |
 | `files`                                              | `hall.png`, `paint.txt` and `plan.excalidraw` on the phone, for the pickers   |
 | `outside new\|speak\|inbox\|today`                   | what each of the launcher icon's shortcuts starts                             |
@@ -97,15 +98,18 @@ together: a target with a space needs them. The list is checked before the emula
 | `outside reboot`                                     | restarts the phone, back to its home screen, the app not opened               |
 | `account invited`, `account new`                     | someone shares a list with it; signed out, signs in to an empty account       |
 | `account demo en\|de`                                | signed out, signs in to the store pictures' account, on its day (see below)   |
+| `account guest`                                      | another person, with nothing shared yet                                       |
 
 `<where>` is a testTag, a text or a content description in full (`nav-browse`), a part of one
 (`~Website`), a task by its title (`"row:Call the dentist"`, `"check:Call the dentist"` for its box), a
 place on the screen (`50%,80%`), or a way from where the finger was last (`+0%,-20%`). `[2]` after a
 target takes the second match, `@10%,50%` a place inside it. A tap waits up to 15 s for its target.
 
-`other` and `guest` take the CLI's `add`, `edit`, `done`, `reopen`, `cancel`, `rm`, `comment`, `list`, `area` and
-`section` (`ensydo --help`); `"task:<title>"` stands for a task's ID: `other done "task:Call the dentist"`, and
-`soon:3` for the time in three minutes: `other add "Pills" --start soon:3 --remind 0`.
+`other` and `guest` take the CLI's commands for tasks, lists and sharing (`CLI` in `words.py`; `ensydo --help`), what
+they print is in the run's log. `"task:<title>"` stands for a task's ID: `other done "task:Call the dentist"`,
+`soon:3` for the time in three minutes: `other add "Pills" --start soon:3 --remind 0`, `me:` and `guest:` for the
+two people's addresses (in `type` and `fill` too), `invite:` for the newest invitation and `file:` for a small file:
+`guest accept invite:`, `guest comment "task:Pills" "Here" --attach file:`.
 
 Animations take their real time: `wait` for one to end before you `shot`.
 
