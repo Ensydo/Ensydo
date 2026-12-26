@@ -318,6 +318,60 @@ describe('SyncEngine', () => {
       expect(project(await c.storage.all()).seen.get(list)).toBe(seq + 1);
     });
 
+    it.each(['a new epoch', 'the same epoch'])(
+      'after a restore (%s), texts changed since the dump stay as they are here, without the lines deleted since (S1AkmHuz)',
+      async (kind) => {
+        const server = new FakeServer();
+        server.epoch = E1;
+        let restart = false;
+        const plain = server.transport();
+        const engine = await SyncEngine.create({
+          storage: new MemoryStorage(),
+          transport: {
+            ...plain,
+            pull: async (cursors, epoch) => {
+              const page = await plain.pull(cursors, epoch);
+              if (!restart) return page;
+              restart = false;
+              return { ...page, restart: true };
+            },
+          },
+          userId,
+          masterKey: await generateKey(),
+          historyHoldMs: 0,
+        });
+        const was = 'one\ntwo\nthree\nfour';
+        const is = 'one\n2\nthree';
+        const list = await createList(engine, { name: 'Inbox', order: 'a0', inbox: true });
+        await updateList(engine, list, { description: was });
+        const task = await createItem(engine, list, { title: 'x', body: was, order: 'a0' });
+        await engine.sync();
+        const dump = { records: new Map(server.records), spaces: new Set(server.spaces) };
+        const seq = server.seq;
+        await updateItem(engine, task, { body: is });
+        await updateList(engine, list, { description: is });
+        await engine.sync();
+
+        Object.assign(server, { ...dump, seq });
+        if (kind === 'a new epoch') server.epoch = E2;
+        else restart = true;
+        await engine.sync();
+        const text = async (e: SyncEngine) => {
+          const fields = async (id: string) =>
+            (await e.storage.get(id))?.payload?.fields as Record<string, unknown>;
+          return [(await fields(task)).body, (await fields(list)).description];
+        };
+        expect(restart).toBe(false);
+        expect(await text(engine)).toEqual([is, is]);
+        expect(await engine.storage.dirty()).toEqual([]);
+        expect(server.records.size).toBeGreaterThanOrEqual(dump.records.size);
+        const pushes = server.pushes.length;
+        await engine.sync();
+        expect(server.pushes.length).toBe(pushes);
+        expect(await text(engine)).toEqual([is, is]);
+      },
+    );
+
     it('forgets deletions after 40 days', async () => {
       const server = new FakeServer();
       server.epoch = E1;
@@ -3105,6 +3159,79 @@ describe('SyncEngine', () => {
         expect(await bodyOf(e)).toContain('zero\none\nsoil');
         expect(await bodyOf(e)).toContain('pots');
       }
+    });
+
+    /** Two devices that complete the same occurrence, B later; `write` changes each one's copy */
+    async function completedTwice(
+      body: string,
+      notes: { before?: string; a?: string; b?: string },
+    ) {
+      const { server, a, b, list } = await twoDevices();
+      const tick = () => new Promise((r) => setTimeout(r, 5));
+      const id = await createItem(a, list, {
+        title: 'water plants',
+        body,
+        order: 'a0',
+        start: { date: '2026-10-11', time: null },
+        repeat: { freq: 'daily', interval: 1 },
+      });
+      await a.sync();
+      await b.sync();
+      const now = new Date(2026, 9, 11, 12, 0);
+      if (notes.before !== undefined) await updateItem(a, id, { body: notes.before });
+      const copy = (await completeItem(a, id, now))!;
+      if (notes.a !== undefined) await updateItem(a, copy, { body: notes.a });
+      await tick();
+      expect(await completeItem(b, id, now)).toBe(copy);
+      if (notes.b !== undefined) await updateItem(b, copy, { body: notes.b });
+      const bodyOf = async (e: SyncEngine) => {
+        const p = (await e.storage.get(copy))?.payload;
+        return p?.type === 'item' ? p.fields.body : undefined;
+      };
+      return { server, a, b, copy, bodyOf };
+    }
+
+    it.each([
+      ['a note in the older copy', { a: 'the big ones\nsoil' }, 'the big ones\nsoil'],
+      ['a note in the newer copy', { b: 'the big ones\npots' }, 'the big ones\npots'],
+      ['a note in the task, not synced', { before: 'the big ones\nsoil' }, 'the big ones\nsoil'],
+      ['a line deleted in the task, not synced', { before: '' }, undefined],
+      [
+        'one of two lines deleted in the task, not synced',
+        { before: 'the big ones' },
+        'the big ones',
+        'the big ones\nonly once',
+      ],
+      [
+        'a note in both',
+        { a: 'the big ones\nsoil', b: 'the big ones\npots' },
+        'the big ones\nsoil\npots',
+      ],
+    ])(
+      'two devices complete the same occurrence: %s stays (S1AkmHuz)',
+      async (_, notes, body, was = 'the big ones') => {
+        for (const first of ['a', 'b'] as const) {
+          const { server, a, b, bodyOf } = await completedTwice(was, notes);
+          const [x, y] = first === 'a' ? [a, b] : [b, a];
+          for (const e of [x, y, x]) await e.sync();
+          expect((await bodyOf(a)) || undefined).toBe(body);
+          expect((await bodyOf(b)) || undefined).toBe(body);
+          // Both have the same: nothing more to push.
+          const pushes = server.pushes.length;
+          for (const e of [a, b]) await e.sync();
+          expect(server.pushes.length).toBe(pushes);
+        }
+      },
+    );
+
+    it("a completed copy's line edited after its first push, whose answer was lost, is there once (S1AkmHuz)", async () => {
+      const { server, a, b, copy, bodyOf } = await completedTwice('the big ones', {
+        a: 'the big ones\nsoi',
+      });
+      await answerLost(server, a);
+      await updateItem(a, copy, { body: 'the big ones\nsoil' });
+      for (const e of [a, b, a]) await e.sync();
+      for (const e of [a, b]) expect(await bodyOf(e)).toBe('the big ones\nsoil');
     });
 
     it("undoing a repeating task's move on puts back its deadline, snooze and ticks", async () => {

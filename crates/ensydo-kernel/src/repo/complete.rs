@@ -2,6 +2,8 @@
 //! next occurrence. Dates of the host's zone come from the shell ([`Zone`]). Tests:
 //! `sync/engine.test.ts` on the shim.
 
+use std::cell::Cell;
+
 use serde_json::{Value, json};
 
 use super::items::{authored_by, split_end, update_item};
@@ -209,7 +211,10 @@ pub async fn complete_item<St: StorageAdapter, T: Transport, Sh: Shell>(
         update_item(engine, id, done_changes(now, cancelled)?).await?;
         return Ok(None);
     };
-    // The copy's ID is the occurrence's, so completions on two devices make one record.
+    // The copy's ID is the occurrence's, so completions on two devices make one record. Its notes
+    // keep the time they were written, and below it starts from what the task had synced: else a
+    // copy with the notes as they were, but completed later, would win over one with a line added
+    // (S1AkmHuz).
     let due = time_of(&p, "start");
     let date = date_of(&on.start);
     // (Or the one from todo's label, where this device has it already.)
@@ -251,6 +256,8 @@ pub async fn complete_item<St: StorageAdapter, T: Transport, Sh: Shell>(
     put("checklist", field("checklist"));
     let me = engine.personal_space().to_owned();
     let values = authored_by(&me, &values);
+    let written = time_of(&p, "body");
+    let made = Cell::new(false);
     let next = engine.edit_clock();
     let space_id = record.space_id;
     let refs = [
@@ -278,7 +285,18 @@ pub async fn complete_item<St: StorageAdapter, T: Transport, Sh: Shell>(
                     let mut out = Obj::new();
                     out.insert("type".into(), json!("item"));
                     out.insert("schema".into(), json!(PAYLOAD_SCHEMA));
-                    out.extend(fresh(&values, &next(""), "item"));
+                    let t = next("");
+                    out.extend(fresh(&values, &t, "item"));
+                    // Said too when it was emptied: else the other copy's old notes come back.
+                    if let (Some(body), Some(Value::Object(fields))) =
+                        (values.get("body"), out.get_mut("fields"))
+                    {
+                        fields.insert("body".into(), body.clone());
+                        if !written.is_empty() && written != t {
+                            out.insert("ts".into(), json!({ "body": written }));
+                        }
+                    }
+                    made.set(true);
                     return Ok(out);
                 }
                 let cur = cur
@@ -289,6 +307,9 @@ pub async fn complete_item<St: StorageAdapter, T: Transport, Sh: Shell>(
             true,
         )
         .await?;
+    if made.get() {
+        engine.start_from(&copy, record.synced.as_ref()).await?;
+    }
     Ok(Some(copy))
 }
 
