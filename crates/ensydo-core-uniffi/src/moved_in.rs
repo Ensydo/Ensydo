@@ -191,9 +191,10 @@ impl std::fmt::Debug for FreshStore {
 }
 
 /// What the store at `path` is to `user_id`, who has just signed in. Its journal is folded in.
+/// One that `key` doesn't open is [`FreshStore::Unbound`].
 ///
 /// # Errors
-/// The store doesn't open with `key`.
+/// The store failed: tried again.
 #[uniffi::export]
 pub fn fresh_store(
     path: &str,

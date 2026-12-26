@@ -25,6 +25,7 @@ use ensydo_kernel::random::Random;
 use ensydo_kernel::sync::engine::{EngineError, meta as kept};
 use ensydo_kernel::sync::storage::{LocalRecord, with_start};
 use ensydo_types::protocol::ServerRecord;
+use rusqlite::OptionalExtension;
 use serde_json::{Map, Value};
 use zeroize::Zeroizing;
 
@@ -144,7 +145,8 @@ pub fn storage_key(old: OldKey<'_>) -> KeyChoice {
 }
 
 /// In a store moved after a log-in ([`MoveIn::over`]): it may be moved over again, as nobody has
-/// used it until the shell says the move is through.
+/// used it until the shell says the move is through. Gone with its first normal open
+/// ([`SqliteStore::in_use`]).
 const MOVED_OVER: &str = "movedOver";
 
 /// What [`signed_in`] found.
@@ -176,8 +178,10 @@ impl std::fmt::Debug for SignedIn {
 /// The store at `path`, where `user_id` has just signed in and nothing has synced: the moved
 /// store takes its place and keeps its key and binding. Its journal is folded in when this returns.
 ///
+/// A store whose values don't open with `key` is nobody's here: [`SignedIn::Unbound`].
+///
 /// # Errors
-/// The store doesn't open with `key`.
+/// SQLite failed: that says nothing about the log-in, so it's tried again.
 pub fn signed_in(
     path: &str,
     key: LocalKey,
@@ -185,11 +189,14 @@ pub fn signed_in(
     user_id: &str,
 ) -> Result<SignedIn> {
     let store = SqliteStore::open(path, key, seed)?;
-    if store.count("records")? != 0 && SqliteReader::get_meta(&store, MOVED_OVER)?.is_none() {
+    if store.count("records")? != 0 && stored_meta(&store, MOVED_OVER)?.is_none() {
         return Ok(SignedIn::InUse);
     }
-    let sealed = SqliteReader::get_meta(&store, "sealedMasterKey")?;
-    let copy = SqliteReader::get_meta(&store, DEVICE_COPY)?;
+    let opened = |name| -> Result<Option<String>> {
+        let stored = stored_meta(&store, name)?;
+        Ok(stored.and_then(|v| store.key.open_string(META, name, &v).ok()))
+    };
+    let (sealed, copy) = (opened("sealedMasterKey")?, opened(DEVICE_COPY)?);
     store
         .db
         .query_row("pragma wal_checkpoint(truncate)", [], |_| Ok(()))
@@ -201,6 +208,17 @@ pub fn signed_in(
             sealed,
             copy,
         }))
+}
+
+/// The meta value `name` as it's stored, sealed.
+fn stored_meta(store: &SqliteStore, name: &str) -> Result<Option<String>> {
+    store
+        .db
+        .query_row("select value from meta where key = ?", [name], |row| {
+            row.get(0)
+        })
+        .optional()
+        .map_err(failed)
 }
 
 /// How many rows of a page were taken and how many don't open.
@@ -481,6 +499,17 @@ impl MoveIn {
 }
 
 impl SqliteStore {
+    /// The app opens the store for use: from now on it's never moved over again ([`signed_in`]).
+    ///
+    /// # Errors
+    /// SQLite failed.
+    pub fn in_use(&self) -> Result<()> {
+        self.db
+            .execute("delete from meta where key = ?", [MOVED_OVER])
+            .map(|_| ())
+            .map_err(failed)
+    }
+
     /// How many rows `table` (a name of ours) holds.
     fn count(&self, table: &'static str) -> Result<u64> {
         self.db

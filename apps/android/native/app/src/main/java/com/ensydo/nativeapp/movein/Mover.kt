@@ -74,8 +74,8 @@ sealed interface Moved {
     /** The phone is nearly full. */
     data object NoSpace : Moved
 
-    /** Not now: tried again. [reason]: the kind of failure, never content. */
-    data class Failed(val reason: String) : Moved
+    /** Not now: tried again. [reason]: the kind of failure, never content. [lasting]: not the first time, so they may go on without [rest]. */
+    data class Failed(val reason: String, val rest: Rest = Rest(), val lasting: Boolean = false) : Moved
 }
 
 /**
@@ -99,6 +99,9 @@ class Mover(
     private val keys = DeviceKeys(app)
     private val dir = MoveGate.dir(app)
 
+    /** Whose data this try is about, and how much, as far as it got. */
+    private var rest = Moved.Rest()
+
     /**
      * One try, off the main thread; how far it is: [progress]. A second caller waits for the first and finds it done.
      * [typed]: the recovery key or passphrase asked for ([Moved.Way]); [anyway]: they know that most of it doesn't open.
@@ -106,6 +109,7 @@ class Mover(
     suspend fun run(typed: String? = null, anyway: Boolean = false): Moved = withContext(Dispatchers.IO) {
         one.withLock {
             if (MoveGate.settled(app)) return@withLock Moved.Done(MoveGate.unreadable(app))
+            rest = Moved.Rest()
             val result = try {
                 _progress.value = 0f
                 if (MoveGate.isBack(app)) {
@@ -141,13 +145,34 @@ class Mover(
         }
     }
 
-    private fun failed(reason: String): Moved = if (free() < RESERVE) Moved.NoSpace else Moved.Failed(reason)
+    private fun failed(reason: String): Moved = if (free() < RESERVE) Moved.NoSpace else Moved.Failed(reason, rest)
 
     /** They go on without what [Moved.Rest] says: it stays in the old data, and this app starts. */
     suspend fun goOnWithout(rest: Moved.Rest) = withContext(Dispatchers.IO) {
         one.withLock {
-            if (!MoveGate.settled(app)) MoveGate.settle(app, rest.entries.coerceAtLeast(1), rest.owner)
+            if (!MoveGate.settled(app)) {
+                undo()
+                MoveGate.settle(app, if (rest.entries > 0) rest.entries else MoveGate.UNKNOWN, rest.owner ?: MoveGate.ANYONE)
+            }
             MoveGate.hear(app)
+        }
+    }
+
+    /** What the last try left here goes: the app starts as if there had been none. Cut short, the next start moves again. */
+    private fun undo() {
+        remove(withJournals(File(dir, AppViewModel.DB)))
+        if (MoveGate.isBack(app)) {
+            // The store and the session are the log-in's.
+            if (MoveGate.kept(app).exists()) Leftovers(app, NOBODY, {}, { _, _, _ -> }, over = true).clear()
+            return
+        }
+        // Without `began` nothing was written; and what's here is the app's own.
+        if (!MoveGate.hasBegun(app)) return
+        Leftovers(app, NOBODY, {}, { _, _, _ -> }).clear()
+        keys.forget()
+        remove(withJournals(target))
+        for (folder in listOf(Transfers.localOf(app), Transfers.heldOf(app))) {
+            if (!folder.deleteRecursively()) throw IOException("can't clear ${folder.name}")
         }
     }
 
@@ -164,6 +189,7 @@ class Mover(
     /** Null: the log-in didn't hold (the store or its key is gone). Then they're asked to log in again, and the old data waits. */
     private fun home(): Home? {
         val session = keys.kept()
+        if (session != null) rest = Moved.Rest(session.userId, server = session.server)
         val key = keys.keptKey()
         val store = if (session == null || key == null) FreshStore.Unbound else fresh(key, session.userId)
         if (session != null && key != null && store !is FreshStore.Unbound) return Home(session, key, store)
@@ -177,12 +203,8 @@ class Mover(
 
     /** What the app's own store is, under its gate: no core of the app's or a reminder's has it open. */
     private fun fresh(key: String, user: String): FreshStore = alone {
-        if (!target.exists()) return@alone FreshStore.Unbound
-        try {
-            rust { freshStore(target.path, key, DeviceKeys.random32(), user) }
-        } catch (_: StoreException) {
-            FreshStore.Unbound
-        }
+        // (A database that fails for now throws: that's tried again, not "sign in again".)
+        if (target.exists()) rust { freshStore(target.path, key, DeviceKeys.random32(), user) } else FreshStore.Unbound
     }
 
     /** Nobody else has the app's store open while [use] runs. Never suspends: the gate is a thread's. */
@@ -239,7 +261,8 @@ class Mover(
         val id = me?.opt("id") as? String
         if (id.isNullOrEmpty()) return Moved.Locked(Moved.Way.None, Moved.Rest(entries = count(old, about.getJSONArray("dbs"))))
         val who = Who(id, me.optBoolean("local"), local)
-        if (home != null && (home.session.userId != id || who.local)) return Moved.Failed("other")
+        if (home != null && (home.session.userId != id || who.local)) return failed("other")
+        rest = Moved.Rest(id, who.local, server(who))
         val db = "ensydo-$id"
         val shape = old.ask("open", JSONObject().put("db", db)) as JSONObject?
             // Signed in, and never opened here: only the session.
@@ -247,7 +270,7 @@ class Mover(
                 val session = if (home == null) session(who, null) else null
                 MoveGate.begin(app)
                 settings.keep(fill = home != null)
-                return done(id, session, outside(old, id, emptySet(), home))
+                return done(id, session, outside(old, id, emptySet(), home) + settings.unsent)
             }
         // Before version 3 (Dexie's times ten) the rows were of a format the server dropped, and the web app's upgrade does too.
         val tables = if (shape.getInt("version") < 30) JSONObject() else shape.getJSONObject("tables")
@@ -256,7 +279,7 @@ class Mover(
         val values = meta.flatMap { page -> JSONArray(page).objects().map { it.optString("key") to (it.opt("value") as? String) } }.toMap()
         val storage = opened(values["localKey"])
         val total = tables.optLong("records")
-        val rest = Moved.Rest(id, who.local, server(who), total)
+        val rest = rest.copy(entries = total).also { rest = it }
         // Nothing takes the place of records made here.
         if (home?.store == FreshStore.InUse) return Moved.Locked(Moved.Way.None, rest)
         // After a log-in, that one's: the old ones may be of a session long gone, or of a master key since replaced.
@@ -296,9 +319,7 @@ class Mover(
         room()
         var unreadable = 0L
         var work = 0L
-        val into = rust {
-            if (home == null) MoveIn.open(file.path, key, DeviceKeys.random32(), id) else MoveIn.over(file.path, home.key, key, DeviceKeys.random32(), id)
-        }
+        val into = rust { if (home == null) MoveIn.open(file.path, key, DeviceKeys.random32(), id) else MoveIn.over(file.path, home.key, key, DeviceKeys.random32(), id) }
         val session = into.use {
             // Half of the way each: writing, and the second read that compares.
             unreadable += records(old, db, total, tables, { progress(it * WRITTEN) }, into::records)
@@ -323,7 +344,7 @@ class Mover(
             // Its drafts go into the store too, so before it's finished.
             val applied = values["nativeApplied"]?.let { into.openText("meta", "nativeApplied", it) }
             work += outside(old, id, applied?.let(::names).orEmpty(), home) { if (tables.has("drafts")) drafts(db, into) else 0 }
-            work += settings.metas(into)
+            work += settings.metas(into) + typed(local, db, into)
             step("leftovers")
             into.finish()
             session
@@ -354,6 +375,30 @@ class Mover(
         step("store")
         settings.keep(fill = home != null)
         return done(id, session, unreadable).also { progress(1f) }
+    }
+
+    /** Titles and descriptions the old app hadn't stored when it closed (its kept-edits.ts): the core writes them at its first start. */
+    private fun typed(local: JSONObject, db: String, into: MoveIn): Long {
+        val pages = JSONArray()
+        var bad = 0L
+        for (key in local.keys()) {
+            if (!key.startsWith("$TYPED$db:")) continue
+            val page = local.text(key)?.let { into.openText("localStorage", key, it) }?.let(::edits)
+            if (page == null) bad++ else if (page.length() > 0) pages.put(page)
+        }
+        if (pages.length() == 0) return bad
+        val value = JSONArray().put(JSONObject().put("key", "typedEdits").put("value", pages.toString())).toString()
+        return bad + rust { into.meta(value) }.unreadable.toLong()
+    }
+
+    /** One page's edits; null when they aren't as the old app wrote them. */
+    private fun edits(json: String): JSONArray? {
+        val all = runCatching { JSONArray(json) }.getOrNull() ?: return null
+        for (i in 0 until all.length()) {
+            val e = all.optJSONObject(i) ?: return null
+            if (listOf("id", "from", "to").any { e.opt(it) !is String } || e.opt("field") !in listOf("title", "body")) return null
+        }
+        return all
     }
 
     /** What was still to be done, inside the old app ([inside]) and outside it; how much of it couldn't be taken. */
@@ -541,6 +586,9 @@ class Mover(
         private const val ME = "ensydo:me"
         private const val LOCAL_LEFT = "ensydo:local-left"
         private const val ME_PRIVATE = "ensydo:me-private"
+
+        /** Followed by the database and the page's own ID. */
+        internal const val TYPED = "ensydo:typed:"
 
         /** Rows asked for at once; the page stops at a megabyte before that. */
         private const val ROWS = 500

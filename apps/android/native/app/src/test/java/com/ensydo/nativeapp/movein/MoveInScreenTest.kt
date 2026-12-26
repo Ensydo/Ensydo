@@ -1,8 +1,12 @@
 package com.ensydo.nativeapp.movein
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import com.ensydo.nativeapp.notes.NotesComposeTest
@@ -31,6 +35,11 @@ class MoveInScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun failed() = capture("failed-light", Moved.Failed("store"))
+
+    // @feature:app.move-in
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun failedAgain() = capture("failed-again-light", Moved.Failed("store", Moved.Rest("u1"), lasting = true))
 
     // @feature:app.move-in
     @Test
@@ -67,6 +76,23 @@ class MoveInScreenTest : NotesComposeTest() {
         assertEquals(0, rule.onAllNodes(hasTestTag("move-in-progress")).fetchSemanticsNodes().size)
         rule.onNodeWithTag("move-in-retry").performClick()
         assertEquals(1, tried)
+    }
+
+    // @feature:app.move-in
+    @Test
+    fun afterASecondFailureTheyMayGoOnWithout() {
+        var ended by mutableStateOf<Moved>(Moved.Failed("store"))
+        var gone: Moved.Rest? = null
+        rule.setContent { EnsydoTheme { MoveInScreen(ended, { 0f }, MoveInActions(onWithout = { gone = it })) } }
+        rule.onNodeWithTag("move-in-without").assertDoesNotExist()
+        val rest = Moved.Rest("u1")
+        rule.runOnIdle { ended = Moved.Failed("store", rest, lasting = true) }
+        rule.onNodeWithTag("move-in-retry").assertExists()
+        rule.onNodeWithTag("move-in-without").performClick()
+        // Nobody could count it: said without a number.
+        rule.onNodeWithText("Everything from the old app stays behind", substring = true).assertExists()
+        rule.onNodeWithTag("move-in-without-confirm").performClick()
+        assertEquals(rest, gone)
     }
 
     // @feature:app.move-in

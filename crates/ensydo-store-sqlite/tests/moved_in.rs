@@ -319,6 +319,10 @@ fn an_accounts_binding_is_taken_over_only_if_it_opens() {
 
 /// After a log-in the old data takes the fresh store's place, with its binding; never a store in use.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a broken file, in a directory of its own"
+)]
 fn only_a_store_nothing_synced_into_gives_its_binding() {
     let dir = Dir::new("signed-in");
     let mut rng = Xor(6);
@@ -334,6 +338,13 @@ fn only_a_store_nothing_synced_into_gives_its_binding() {
     let bound = SignedIn::Bound { sealed, copy };
     assert_eq!(read(key(), "u1").unwrap(), bound);
     assert_eq!(read(key(), "u2").unwrap(), SignedIn::Unbound);
+    // Another key than the store's: the log-in didn't hold.
+    let other = LocalKey::from_stored(&to_base64(&[9; 32])).unwrap();
+    assert_eq!(read(other, "u1").unwrap(), SignedIn::Unbound);
+    // A database that fails says nothing about it: an error, so it's tried again.
+    let broken = Dir::new("broken");
+    std::fs::write(broken.file(), [b'x'; 8192]).unwrap();
+    assert!(signed_in(&broken.file(), key(), &seed(), "u1").is_err());
     let dir = Dir::new("in-use");
     let used = MoveIn::open(&dir.file(), key(), &seed(), "u1").unwrap();
     used.records(&page(&[plain("a", "t")])).unwrap();
@@ -365,11 +376,17 @@ fn the_old_rows_come_into_the_key_of_the_store_just_signed_in_to() {
     let first = rows[0]["id"].as_str().unwrap();
     assert!(read.get(first).unwrap().is_some());
     drop(read);
-    let again = LocalKey::from_stored(&to_base64(&[9; 32])).unwrap();
-    assert_eq!(
-        signed_in(&dir.file(), again, &seed(), "u1").unwrap(),
-        SignedIn::Unbound
-    );
+    let found = || {
+        let key = LocalKey::from_stored(&to_base64(&[9; 32])).unwrap();
+        signed_in(&dir.file(), key, &seed(), "u1").unwrap()
+    };
+    assert_eq!(found(), SignedIn::Unbound);
+    // The app opened it for use: what's written from now on is never moved over.
+    let key = LocalKey::from_stored(&to_base64(&[9; 32])).unwrap();
+    let used = SqliteStore::open(&dir.file(), key, &seed()).unwrap();
+    used.in_use().unwrap();
+    drop(used);
+    assert_eq!(found(), SignedIn::InUse);
 }
 
 #[test]

@@ -18,6 +18,7 @@ use ensydo_kernel::repo::comments::{CommentValues, create_comment};
 use ensydo_kernel::repo::drafts::{self, restore_draft};
 use ensydo_kernel::repo::items::{create_item, move_item, update_item};
 use ensydo_kernel::repo::lists::create_list;
+use ensydo_kernel::repo::typed_edits::{TYPED_EDITS, restore};
 use ensydo_kernel::sync::engine::{Options, RecordRef, Rescued, SyncEngine, space_key_id};
 use ensydo_kernel::sync::shell::{Received, Shell, ShellError, SyncStatus};
 use ensydo_kernel::sync::storage::{
@@ -1292,4 +1293,155 @@ fn pages_that_bring_nothing_new_end_a_sync() {
     srv.borrow_mut().always_more = false;
     sync(&a);
     assert_eq!(value(&a, &l, "name"), "L");
+}
+
+/// What the old Android app had typed and not stored, as the move brings it (`kept-edits.test.ts`
+/// has the same cases for the web app's own).
+fn typed(e: &Eng, id: &str, edits: &[(&str, &str, &str)]) {
+    let page: Vec<Value> = edits
+        .iter()
+        .map(|(field, from, to)| json!({"id": id, "field": field, "from": from, "to": to}))
+        .collect();
+    let pages = json!([page]).to_string();
+    e.storage.m.borrow_mut().insert(TYPED_EDITS.into(), pages);
+}
+fn waits(e: &Eng) -> bool {
+    let kept = e.storage.m.borrow().get(TYPED_EDITS).cloned();
+    kept.is_some_and(|v| !v.is_empty())
+}
+/// A task `Groceries` with the description `Milk`, then `now` where it changed since.
+fn groceries(e: &Eng, now: Value) -> String {
+    let (l, _) = list(e, "Home");
+    let id = task(
+        e,
+        &l,
+        json!({"title": "Groceries", "body": "Milk", "order": "a"}),
+    );
+    if now.as_object().is_some_and(|o| !o.is_empty()) {
+        edit(e, &id, now);
+    }
+    id
+}
+
+#[test]
+fn text_typed_before_the_update_is_written_once() {
+    let (srv, a) = setup();
+    let id = groceries(&a, json!({}));
+    sync(&a);
+    typed(
+        &a,
+        &id,
+        &[
+            ("title", "Groceries", "Groceries and more"),
+            ("body", "Milk", "Milk\nBread"),
+            ("title", "Groceries and more", "Groceries and more yet"),
+        ],
+    );
+    run(restore(&a)).unwrap();
+    assert_eq!(value(&a, &id, "title"), "Groceries and more yet");
+    assert_eq!(value(&a, &id, "body"), "Milk\nBread");
+    assert!(!waits(&a));
+    // A change like any other: it's on its way to the server.
+    assert!(local(&a, &id).dirty);
+    sync(&a);
+    settled(&srv, &[&a]);
+    // Nothing waits any more: nothing is written.
+    let rev = local(&a, &id).rev;
+    run(restore(&a)).unwrap();
+    assert_eq!(local(&a, &id).rev, rev);
+}
+
+#[test]
+fn text_typed_before_the_update_never_replaces_what_came_since() {
+    for (now, edits, title, body) in [
+        // A title changed since stays, a description is merged.
+        (
+            json!({"title": "Newer", "body": "Eggs\nMilk"}),
+            vec![
+                ("title", "Groceries", "Mine"),
+                ("body", "Milk", "Milk\nBread"),
+            ],
+            "Newer",
+            "Eggs\nMilk\nBread",
+        ),
+        // Both stored after all, then only the first.
+        (
+            json!({"body": "Milk and bread"}),
+            vec![
+                ("body", "Milk", "Milk and"),
+                ("body", "Milk and", "Milk and bread"),
+            ],
+            "Groceries",
+            "Milk and bread",
+        ),
+        (
+            json!({"body": "Milk and"}),
+            vec![
+                ("body", "Milk", "Milk and"),
+                ("body", "Milk and", "Milk and bread"),
+            ],
+            "Groceries",
+            "Milk and bread",
+        ),
+        // From the text it was typed over, not from a failed edit before it.
+        (
+            json!({"body": "Juice\nMilk\nRemote"}),
+            vec![
+                ("body", "Milk", "Milk\nEggs"),
+                ("body", "Milk\nRemote", "Milk\nRemote\nBread"),
+            ],
+            "Groceries",
+            "Juice\nMilk\nRemote\nBread",
+        ),
+    ] {
+        let (_, a) = setup();
+        let id = groceries(&a, now);
+        typed(&a, &id, &edits);
+        run(restore(&a)).unwrap();
+        assert_eq!(value(&a, &id, "title"), title);
+        assert_eq!(value(&a, &id, "body"), body);
+        assert!(!waits(&a));
+    }
+}
+
+#[test]
+fn text_that_cant_be_written_now_waits_and_isnt_merged_twice() {
+    let (_, a) = setup();
+    let id = groceries(&a, json!({"body": "Milk\nRemote"}));
+    let other = groceries(&a, json!({}));
+    typed(&a, &id, &[("body", "Milk", "Milk\nEggs")]);
+    let mut pages: Value = serde_json::from_str(&a.storage.m.borrow()[TYPED_EDITS]).unwrap();
+    let more = json!([{"id": other, "field": "title", "from": "Groceries", "to": "Shop"}]);
+    pages.as_array_mut().unwrap().push(more);
+    let all = pages.to_string();
+    a.storage.m.borrow_mut().insert(TYPED_EDITS.into(), all);
+    *a.storage.refuses.borrow_mut() = Some(id.clone());
+    run(restore(&a)).unwrap_err();
+    // The other one's is written all the same.
+    assert_eq!(value(&a, &other, "title"), "Shop");
+    assert_eq!(value(&a, &id, "body"), "Milk\nRemote");
+    // The app was closed right after the write went through: what's noted is what it became.
+    let noted = a.storage.m.borrow()[TYPED_EDITS].clone();
+    *a.storage.refuses.borrow_mut() = None;
+    for _ in 0..2 {
+        a.storage
+            .m
+            .borrow_mut()
+            .insert(TYPED_EDITS.into(), noted.clone());
+        run(restore(&a)).unwrap();
+        assert_eq!(value(&a, &id, "body"), "Milk\nRemote\nEggs");
+        assert!(!waits(&a));
+    }
+}
+
+#[test]
+fn text_typed_for_a_task_that_is_gone_is_dropped_and_an_unreadable_note_stays() {
+    let (_, a) = setup();
+    typed(&a, &uuid(5), &[("title", "Groceries", "Mine")]);
+    run(restore(&a)).unwrap();
+    assert!(!waits(&a));
+    let broken = "no JSON".to_owned();
+    a.storage.m.borrow_mut().insert(TYPED_EDITS.into(), broken);
+    run(restore(&a)).unwrap_err();
+    assert!(waits(&a));
 }

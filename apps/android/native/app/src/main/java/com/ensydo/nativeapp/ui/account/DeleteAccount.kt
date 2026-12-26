@@ -39,6 +39,7 @@ import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.ScreenSource
+import com.ensydo.nativeapp.movein.OnlyInOldCopy
 import com.ensydo.nativeapp.movein.onlyInOldCopy
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.Group
@@ -144,7 +145,7 @@ internal fun ColumnScope.DeleteAccountBody(
     onPick: (list: String, to: String?) -> Unit,
     onDelete: (password: String, lists: List<Handover>) -> Unit,
     onCancel: () -> Unit,
-    onlyInOldCopy: String? = onlyInOldCopy(),
+    onlyInOldCopy: OnlyInOldCopy = onlyInOldCopy(),
 ) {
     val c = LocalColors.current
     // The password stays in memory only: never in the saved state a rotation or process death writes.
@@ -158,7 +159,7 @@ internal fun ColumnScope.DeleteAccountBody(
     // Its own scroll: the lists, two fields and the button outgrow a small phone with the keyboard up.
     Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) {
         Txt(stringResource(R.string.delete_account_what), Type.body, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), maxLines = 8)
-        onlyInOldCopy?.let { Txt(it, Type.body, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 4.dp).testTag("delete-account-old-copy"), maxLines = 8) }
+        onlyInOldCopy.text?.let { Txt(it, Type.body, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 4.dp).testTag("delete-account-old-copy"), maxLines = 8) }
         val lists = model?.lists.orEmpty()
         if (lists.isNotEmpty()) {
             Column(Modifier.padding(vertical = 8.dp)) {
@@ -197,7 +198,7 @@ internal fun ColumnScope.DeleteAccountBody(
         PrimaryButton(
             stringResource(R.string.delete_account_confirm),
             "delete-account-confirm",
-            enabled = !busy && current && model?.ready == true && password.isNotEmpty() && typed.isNotEmpty(),
+            enabled = !busy && current && model?.ready == true && onlyInOldCopy.known && password.isNotEmpty() && typed.isNotEmpty(),
             destructive = true,
         ) {
             if (typed.trim().uppercase() != word.uppercase()) typedWrong = true

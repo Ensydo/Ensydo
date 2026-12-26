@@ -3,7 +3,8 @@
 //! (`repo/write.ts`), [`lists`] (`repo/lists.ts`), [`items`] (`repo/items.ts`), [`complete`]
 //! (`repo/complete.ts`), [`comments`], [`trash`], [`settings`], [`marks`], [`attachments`],
 //! [`calendars`], [`filters`], [`shown`], [`subtask_sections`], [`drafts`], [`templates`] and
-//! [`habits`]. The other module of `repo/` (moved) isn't ported yet.
+//! [`habits`]; [`typed_edits`] is the web app's `kept-edits.ts`. The other module of `repo/`
+//! (moved) isn't ported yet.
 //!
 //! Tested by `packages/kernel/test/sync/engine.test.ts` and the repo's tests on the WASM shim.
 //! Payloads are JSON objects ([`Obj`]), as the engine keeps them; values a TS caller leaves
@@ -25,6 +26,7 @@ pub mod shown;
 pub mod subtask_sections;
 pub mod templates;
 pub mod trash;
+pub mod typed_edits;
 pub mod write;
 
 pub(crate) use crate::js::truthy;
