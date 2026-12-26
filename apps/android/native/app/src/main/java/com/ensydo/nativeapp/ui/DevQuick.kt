@@ -248,7 +248,7 @@ private class QuickWindow(private val activity: Activity, private val size: Int)
         }
 
     // Another window opened or closed: the one that had the focus tells.
-    private val focus = ViewTreeObserver.OnWindowFocusChangeListener { post(::onTop) }
+    private val focus = ViewTreeObserver.OnWindowFocusChangeListener { post { onTop() } }
     private val watched = mutableListOf<View>()
 
     fun open(parent: CompositionContext, draw: @Composable () -> Unit) {
@@ -261,7 +261,12 @@ private class QuickWindow(private val activity: Activity, private val size: Int)
         content.setContent(draw)
         addView(content)
         activity.windowManager.addView(this, params)
-        onTop()
+    }
+
+    // (Not in [open]: it's attached only with the window's first frame, and [onTop] needs that.)
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        onTop(attached = true)
     }
 
     fun close() {
@@ -271,13 +276,14 @@ private class QuickWindow(private val activity: Activity, private val size: Int)
     }
 
     /** Above the windows opened since; a menu's belongs to the one it opened from, which this is above already. */
-    private fun onTop() {
+    private fun onTop(attached: Boolean = false) {
         if (!isAttachedToWindow || activity.isFinishing) return
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             // (Which windows there are can't be asked.)
             val decor = activity.window.decorView
             watch(listOf(decor))
-            if (!decor.hasWindowFocus()) again()
+            // (Just put up it is on top; again from there would never end.)
+            if (!attached && !decor.hasWindowFocus()) again()
             return
         }
         val windows = WindowInspector.getGlobalWindowViews().filter { v ->
