@@ -25,7 +25,11 @@ const NEVER: [&str; 6] = [
 #[test]
 fn ort_is_linked_from_our_build_with_nothing_fetched_or_loaded() {
     // The features `ort` and `ort-sys` are built with, in the app's build.
-    for target in ["aarch64-linux-android", "x86_64-linux-android"] {
+    for target in [
+        "aarch64-linux-android",
+        "armv7-linux-androideabi",
+        "x86_64-linux-android",
+    ] {
         let out = Command::new(env!("CARGO"))
             .current_dir(env!("CARGO_MANIFEST_DIR"))
             .args(["tree", "--locked", "-p", "ensydo-core-uniffi"])
