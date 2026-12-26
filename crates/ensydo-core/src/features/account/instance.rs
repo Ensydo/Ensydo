@@ -22,6 +22,11 @@ pub struct InstanceInfo {
     pub email: bool,
     /// It wakes the Android app through Firebase (else UnifiedPush only).
     pub fcm: bool,
+    /// Where search by meaning's model downloads from (`models`), as the server names it: a URL
+    /// or a path on the server (`crate::meaning::model::model_base` makes it whole). None: the
+    /// server offers no model.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub models: Option<String>,
 }
 
 /// `/api/instance`'s answer as the note reads it (`info?.x ?? default`).
@@ -46,6 +51,7 @@ pub fn instance_info(json: &Value) -> InstanceInfo {
         usage_stats: flag("usageStats", false),
         email: flag("email", true),
         fcm: flag("fcm", true),
+        models: text(json.get("models")),
     }
 }
 
@@ -69,7 +75,14 @@ mod tests {
                 usage_stats: true,
                 email: false,
                 fcm: false,
+                models: None,
             }
+        );
+        assert_eq!(
+            instance_info(&json!({"models": "/api/models"}))
+                .models
+                .as_deref(),
+            Some("/api/models")
         );
     }
 

@@ -19,6 +19,8 @@ pub mod features;
 #[cfg(feature = "markdown")]
 pub mod markdown;
 #[cfg(feature = "screens")]
+pub mod meaning;
+#[cfg(feature = "screens")]
 pub mod screens;
 pub mod trace;
 

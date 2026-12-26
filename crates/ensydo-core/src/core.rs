@@ -604,6 +604,17 @@ impl Core {
     }
 
     #[cfg(feature = "screens")]
+    /// Search by meaning's indexing: the tasks' texts after `input.after`, a page at a time
+    /// (`meaning::page`).
+    #[must_use]
+    pub fn meaning_page(
+        &self,
+        input: &crate::meaning::page::PageInput,
+    ) -> crate::meaning::page::Page {
+        self.screens.meaning_page(input)
+    }
+
+    #[cfg(feature = "screens")]
     /// The link to share of a list or task (`screens::link`).
     #[must_use]
     pub fn share_link(&self, input: screens::link::ShareInput) -> screens::link::ShareLink {

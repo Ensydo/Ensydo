@@ -90,11 +90,15 @@ tsify = { version = "0.5.8", default-features = false, features = ["js"] }
 # Most of the TS core's API is async (Promises), and some of it calls back into JS that is too
 # (`IdKeySource.idKey()`, `RekeyContext.listIdKey`): the shim awaits and returns Promises.
 wasm-bindgen-futures = "0.4.57"
-# Search by meaning on Android (rOhEQvBu, measuring only): ONNX Runtime for the embedding model,
-# its native library linked statically (ORT_LIB_LOCATION) or loaded at run time (load-dynamic).
+# Search by meaning on Android (rOhEQvBu): ONNX Runtime for the embedding model, pinned exactly (a
+# release candidate). Its library is linked statically from ORT_LIB_LOCATION, our own minimal
+# build: never `download-binaries` (fetches pyke's prebuilt one) nor `load-dynamic` (loads one at
+# run time). ensydo-core-uniffi's tests/meaning_link.rs and crates/dev/core-android.sh check it.
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "api-31"] }
-# The model's tokenizer (tokenizer.json), pure Rust: no onig, no parallelism, no download.
-tokenizers = { version = "1.0.1", default-features = false, features = ["serialize", "normalizers", "bpe", "unigram", "wordpiece", "unicode-scripts"] }
+# The model's tokenizer (tokenizer.json), pure Rust: no onig (fancy-regex for its patterns), no
+# progress bar, no download (no `http`). 0.22, not 1.x: 1.x's tk-encode pulls criterion, plotters
+# and jemalloc in as normal dependencies (and two more duplicates), for nothing we run.
+tokenizers = { version = "=0.22.2", default-features = false, features = ["fancy-regex"] }
 # The native binding (ensydo-core-uniffi): Rust as Kotlin (and later Swift) classes, for the
 # Android shell and its JVM test. Only the scaffolding macros: the bindings generator runs as a tool.
 uniffi = { version = "0.33.0", default-features = false, features = ["macro-scaffolding"] }

@@ -1165,6 +1165,7 @@ fn search_reads_the_spaces_once_not_per_letter() {
     let search = |query: &str| ScreenKey::Search {
         query: query.into(),
         opened: Vec::new(),
+        related: Vec::new(),
     };
     let spaces_asked = |out: &_| {
         asked(out)

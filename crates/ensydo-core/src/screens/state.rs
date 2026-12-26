@@ -189,6 +189,12 @@ impl Screens {
         self.builder.view()
     }
 
+    /// Every record was read for the current start.
+    #[must_use]
+    pub fn is_loaded(&self) -> bool {
+        self.loaded
+    }
+
     /// Quick add's preview, in the started context (UTC and English before a start).
     #[must_use]
     pub fn quick_add(&self, input: &quick_add::QuickAddInput) -> quick_add::QuickAddPreview {
