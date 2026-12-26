@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.screens.search
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Modifier
@@ -11,6 +12,7 @@ import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.screens.bar.BarChoice
 import com.ensydo.nativeapp.screens.bar.ChoiceKind
 import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.FilterHelp
 import com.ensydo.nativeapp.ui.FloatSearchContent
 import com.ensydo.nativeapp.ui.ListGlyph
 import com.ensydo.nativeapp.ui.LocalColors
@@ -20,6 +22,10 @@ import com.ensydo.nativeapp.ui.lucideGlyph
 import com.ensydo.nativeapp.ui.SearchCardContent
 import com.ensydo.nativeapp.ui.SearchPick
 import com.github.takahirom.roborazzi.captureRoboImage
+import androidx.test.core.app.ApplicationProvider
+import com.ensydo.nativeapp.ui.Icons
+import kotlinx.coroutines.runBlocking
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -33,6 +39,12 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SearchScreenshotTest {
+    // A list's icon is drawn once the icons are read.
+    @Before
+    fun icons() {
+        runBlocking { Icons.lucide(ApplicationProvider.getApplicationContext()) }
+    }
+
     private val pick = SearchPick({}, {})
 
     private fun task(id: String, title: String, done: Boolean = false) = TaskRow(id, title, done, "inbox", "Household")
@@ -159,6 +171,21 @@ class SearchScreenshotTest {
             }
         }
     }
+
+    private fun help(name: String) = captureRoboImage("screenshots/$name.png") {
+        EnsydoTheme {
+            Column(Modifier.background(LocalColors.current.background).padding(12.dp)) { FilterHelp(onKind = {}) }
+        }
+    }
+
+    // @feature:search.filters
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun filterHelpLight() = help("search-filter-help-light")
+
+    @Test
+    @Config(qualifiers = "de-w412dp-h915dp-night-xxhdpi")
+    fun filterHelpDark() = help("search-filter-help-dark")
 
     // The bar trial: no Search place, so the lifted field shows the recent ones.
     @Test
