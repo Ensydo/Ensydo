@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.core
 
 import android.content.Context
+import android.util.Log
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -13,16 +14,24 @@ import java.io.RandomAccessFile
  * profile: reminders, sync, backups, wakes and the app itself wait.
  *
  * The files are in `noBackupFilesDir/move/`: `began` before the first change to what this app keeps,
- * `done` once everything is in place. A store or a session here without `began` is this app's own
+ * `done` once everything is in place, `left` how many entries aren't, `told` that the person knows. A store or a session here without `began` is this app's own
  * and never written over.
  */
 object MoveGate {
     @Volatile
     private var known: File? = null
 
+    /** Only an installation that takes the Capacitor app's place has data of its; any other's WebView folder is this app's own. */
+    @androidx.annotation.VisibleForTesting
+    var successor: (Context) -> Boolean = { it.packageName == "com.ensydo.app" }
+
     fun dir(c: Context) = File(c.noBackupFilesDir, "move")
     private fun began(c: Context) = File(dir(c), "began")
     private fun done(c: Context) = File(dir(c), "done")
+
+    /** How many entries couldn't be moved, if any: the old data is their only place. */
+    private fun left(c: Context) = File(dir(c), "left")
+    private fun told(c: Context) = File(dir(c), "told")
 
     /** Where the Capacitor app's WebView kept its data: without it there was no such app here. */
     private fun oldData(c: Context) = File(c.dataDir, "app_webview")
@@ -36,10 +45,16 @@ object MoveGate {
         val done = done(c)
         if (known == done) return true
         if (!done.exists()) {
-            val old = oldData(c).exists()
+            val old = successor(c) && oldData(c).exists()
             val own = !began(c).exists() && DeviceKeys(c).inUse()
             if (old && !own) return false
-            settle(c)
+            // A full disk keeps the marker away, never the app: there was nothing, and the next start looks
+            // again. Remembered all the same: a WebView of this app's own may make that folder meanwhile.
+            try {
+                settle(c)
+            } catch (e: IOException) {
+                Log.w("EnsydoMove", "the marker couldn't be written")
+            }
         }
         known = done
         return true
@@ -48,13 +63,46 @@ object MoveGate {
     /** The move starts to change what this app keeps: from now on it may write over it, until [settle]. */
     fun begin(c: Context) = write(began(c))
 
-    /** Everything is in place, or there was nothing. */
-    fun settle(c: Context) = write(done(c))
+    /** Everything is in place but [unreadable] entries, or there was nothing. */
+    fun settle(c: Context, unreadable: Long = 0) {
+        if (unreadable > 0) write(left(c), unreadable.toString()) else left(c).delete()
+        write(done(c))
+    }
 
-    private fun write(f: File) {
+    /**
+     * How many entries of the old data couldn't be moved. While it isn't 0 the old data must stay.
+     * A file that can't be read counts as one: it's only there when something was left.
+     */
+    fun unreadable(c: Context): Long = left(c).let { f ->
+        if (!f.exists()) 0 else runCatching { f.readText().toLong() }.getOrDefault(1).coerceAtLeast(1)
+    }
+
+    @Volatile
+    private var heard = false
+
+    /** Whether the person still has to hear of [unreadable] (the move may have run while the app was closed). */
+    fun untold(c: Context): Boolean = !heard && successor(c) && left(c).exists() && !told(c).exists()
+
+    /** They have. A full disk only means they hear it again at the next start. */
+    fun hear(c: Context) {
+        heard = true
+        try {
+            write(told(c))
+        } catch (e: IOException) {
+            Log.w("EnsydoMove", "the marker couldn't be written")
+        }
+    }
+
+    private fun write(f: File, text: String = "") {
         val dir = f.parentFile!!
-        if (!dir.isDirectory && !dir.mkdirs()) throw IOException("can't make ${dir.name}")
-        FileOutputStream(f).use { it.fd.sync() }
+        if (!dir.isDirectory) {
+            if (!dir.mkdirs()) throw IOException("can't make ${dir.name}")
+            syncDir(dir.parentFile!!)
+        }
+        FileOutputStream(f).use {
+            it.write(text.toByteArray())
+            it.fd.sync()
+        }
         syncDir(dir)
     }
 
@@ -68,6 +116,7 @@ object MoveGate {
     @androidx.annotation.VisibleForTesting
     fun forget() {
         known = null
+        heard = false
     }
 }
 
