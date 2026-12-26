@@ -17,7 +17,8 @@ def found(log, logcat, package):
         steps = f.read().splitlines()
     for i, line in enumerate(steps):
         # What led there: the steps before it.
-        if re.match(r"\d+ \d+ (GONE|DIALOG|SLOW)", line):
+        # (A dialog about another app, as the phone's launcher, isn't ours.)
+        if re.match(r"\d+ \d+ (GONE|DIALOG.*Ensydo|SLOW \d{5})", line):
             bad += "SLOW" not in line
             print("\n".join(["---", *steps[max(0, i - 6) : i + 1]]))
     memory = [line for line in steps if " MEM " in line]
@@ -33,7 +34,8 @@ def found(log, logcat, package):
         print("\n".join([f"=== {len(refused)} calls the core refused, the first:", *lines[max(0, first - 12) : first + 6]]))
     skip = 0
     for i, line in enumerate(lines):
-        if i >= skip and signs.search(line):
+        # The process is named on the line or, of a Java crash, on one after it.
+        if i >= skip and signs.search(line) and ("panicked at" in line or any(package in near for near in lines[i : i + 14])):
             bad += 1
             print("\n".join(["=== " + line, *lines[i + 1 : i + 14]]))
             skip = i + 14

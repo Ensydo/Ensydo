@@ -12,6 +12,7 @@ import android.view.accessibility.AccessibilityNodeInfo;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -54,6 +55,8 @@ public final class Wander {
     private static boolean offline;
     private static final Map<String, Integer> used = new HashMap<>();
     private static final Point size = new Point();
+    /** How many parts of the screen the last look read. */
+    private static int read;
 
     private static final class Spot {
         AccessibilityNodeInfo node;
@@ -107,7 +110,8 @@ public final class Wander {
             random.setSeed(Long.parseLong(seed) * 1_000_003 + n);
             if (n % 100 == 0) memory();
             String now = pid();
-            if (!now.equals(pid)) {
+            // Another process of the app's (the calendars' reader) comes and goes beside it.
+            if (!Arrays.asList(now.split(" ")).contains(pid.split(" ")[0])) {
                 say("GONE its process " + pid + " ended by itself" + (now.isEmpty() ? "" : ", now " + now));
                 open();
                 pid = pid();
@@ -119,11 +123,13 @@ public final class Wander {
             }
             long asked = SystemClock.elapsedRealtime();
             AccessibilityNodeInfo root = ui.getRootInActiveWindow();
+            read = 0;
             List<Spot> spots = new ArrayList<>();
             String on = root == null ? "" : String.valueOf(root.getPackageName());
             if (on.equals(pkg)) collect(root, spots, false);
+            if (root == null && away % 20 == 19) say("BLIND the phone names no window");
             long took = SystemClock.elapsedRealtime() - asked;
-            if (took > 2000) say("SLOW " + took + " ms to read the screen");
+            if (took > 2000) say("SLOW " + took + " ms to read the screen, " + read + " parts");
             if (!on.equals(pkg)) {
                 away++;
                 outside(root, on, away);
@@ -314,6 +320,7 @@ public final class Wander {
     }
 
     private static void collect(AccessibilityNodeInfo node, List<Spot> into, boolean any) {
+        read++;
         if (node.getParent() == null) node.getBoundsInScreen(screen);
         if (into.isEmpty() && node.getParent() == null) size.set(Math.max(1, screen.right), Math.max(1, screen.bottom));
         Spot s = new Spot();
@@ -402,8 +409,8 @@ public final class Wander {
     }
 
     private static void memory() throws Exception {
-        String pid = pid();
-        String all = run("dumpsys meminfo " + pkg);
+        String pid = pid().split(" ")[0];
+        String all = run("dumpsys meminfo " + pid);
         java.util.regex.Matcher total = Pattern.compile("TOTAL( PSS:)?\\s+(\\d+)").matcher(all);
         java.util.regex.Matcher java = Pattern.compile("Java Heap:\\s+(\\d+)").matcher(all);
         java.util.regex.Matcher nat = Pattern.compile("Native Heap:\\s+(\\d+)").matcher(all);

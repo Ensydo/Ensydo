@@ -59,3 +59,37 @@ SQL
   python3 "$INSPECT/wander.py" titles "$OUT/tasks-end.json" "$OUT"/wander-*[0-9].txt || true
   return "$code"
 }
+
+# Adds $1 tasks, one after the other: typed, Enter, and Back at once or up to 0.7 s later, which leaves the app or
+# not. Fails when one of them isn't on the server then, or is there twice.
+hurry() {
+  local i missing= n
+  for i in $(seq 1 "$1"); do
+    app_open_on_list || return 1
+    locate new-task && device "input tap $px $py" && locate new-task-input && sleep 1 || return 1
+    device "input text hurry${i}z; input keyevent 66; sleep 0.$((i % 8)); input keyevent 4"
+    sleep 1
+  done
+  open_app
+  sleep 45
+  "${cli[@]}" ls --all --json > "$OUT/tasks-hurry.json"
+  for i in $(seq 1 "$1"); do
+    n=$(grep -o "\"title\": *\"hurry${i}z\"" "$OUT/tasks-hurry.json" | wc -l)
+    [ "$n" = 1 ] || missing+=" hurry${i}z:$n"
+  done
+  echo "$1 tasks added in a hurry, not there once:${missing:- none}"
+  [ -z "$missing" ]
+}
+# The app in front, no card open on it.
+app_open_on_list() {
+  local n
+  open_app
+  for n in 1 2 3; do
+    locate new-task 4 > /dev/null && return 0
+    device input keyevent 4
+    sleep 1
+    open_app
+  done
+  echo "no + on the screen"
+  return 1
+}
