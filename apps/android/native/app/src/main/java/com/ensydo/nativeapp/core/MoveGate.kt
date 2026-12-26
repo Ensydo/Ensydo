@@ -3,6 +3,7 @@ package com.ensydo.nativeapp.core
 import android.content.Context
 import android.net.Uri
 import android.util.Log
+import com.ensydo.nativeapp.AppId
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -30,8 +31,10 @@ object MoveGate {
     private var known: File? = null
 
     /** Only an installation that takes the Capacitor app's place has data of its; any other's WebView folder is this app's own. */
+    fun takesItsPlace(c: Context) = c.packageName == AppId.CAPACITOR
+
     @androidx.annotation.VisibleForTesting
-    var successor: (Context) -> Boolean = { it.packageName == "com.ensydo.app" }
+    var successor: (Context) -> Boolean = ::takesItsPlace
 
     fun dir(c: Context) = File(c.noBackupFilesDir, "move")
     private fun began(c: Context) = File(dir(c), "began")
