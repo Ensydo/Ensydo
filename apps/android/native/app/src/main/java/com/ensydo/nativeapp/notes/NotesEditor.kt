@@ -140,6 +140,10 @@ fun NotesEditor(
         if (!focused) writing(false)
     }
     val model by state.model.collectAsState()
+    // (Empty notes look the same before the core has opened them: what's around them stays put.)
+    if (model == null && markdown.isBlank() && placeholder != null) {
+        BasicText(placeholder, modifier.semantics { hideFromAccessibility() }, style = NotesLook.style(EMPTY_LINE, LocalColors.current.mutedForeground, done = false))
+    }
     model?.let {
         SideEffect(onDrawn)
         val clipboard = LocalClipboard.current
@@ -184,6 +188,9 @@ fun NotesEditor(
         )
     }
 }
+
+/** What empty notes are to the core: one paragraph with nothing in it. */
+private val EMPTY_LINE = NoteRow(listOf(0), RowKind.Paragraph, 0, 0, NoteMarker.None, 0, text = "", spans = emptyList())
 
 /**
  * The editor for a [model]: [isCurrent] says whether it still counts every edit sent (a field keeps

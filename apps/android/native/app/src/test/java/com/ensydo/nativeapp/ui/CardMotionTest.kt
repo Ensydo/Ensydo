@@ -38,7 +38,7 @@ class CardMotionTest : NotesComposeTest() {
     private lateinit var activity: ComponentActivity
     private lateinit var root: View
 
-    private fun show(origin: CardOrigin = CardOrigin.Row(row), motion: Motion = Motion(), task: TaskRow = this.task, rowLines: Int = 2, follows: Boolean = true, dev: DevState = DevState().with(DevSwitches.PredictiveBack, follows)) {
+    private fun show(origin: CardOrigin = CardOrigin.Row(row), motion: Motion = Motion(), task: TaskRow = this.task, rowLines: Int = 2, follows: Boolean = true, dev: DevState = DevState().with(DevSwitches.PredictiveBack, follows), full: Float = 0f) {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             root = LocalView.current
@@ -47,7 +47,7 @@ class CardMotionTest : NotesComposeTest() {
                 CompositionLocalProvider(LocalMotion provides motion, LocalDev provides dev) {
                     if (done.isEmpty()) {
                         TaskCardOverlay(
-                            req = CardRequest(if (origin is CardOrigin.Plus) null else task, origin),
+                            req = CardRequest(if (origin is CardOrigin.Plus) null else task, origin, still = full > 0f, full = full),
                             listName = "Inbox",
                             inInbox = true,
                             rowRect = { if (origin is CardOrigin.Row && inView) row else null },
@@ -275,6 +275,29 @@ class CardMotionTest : NotesComposeTest() {
         }
         step(900)
         assertEquals(412f, drawn().width, 0f)
+    }
+
+    // Add and start another from a full screen: the next card fills it too, and pulled down it's as high as that one was.
+    // @feature:tasks.add-again
+    @Test
+    fun theNextCardOfAFullScreenOneComesDownToACard() {
+        show(CardOrigin.Plus(Offset(360f, 800f)), full = 180f)
+        step(300)
+        assertEquals("it fills the screen", 412f, drawn().width, 0f)
+        rule.onNodeWithTag("card-band").performTouchInput { down(center) }
+        var least = height()
+        repeat(60) {
+            rule.onNodeWithTag("card-band").performTouchInput { moveBy(Offset(0f, 12.3f), 16) }
+            step()
+            least = minOf(least, height())
+        }
+        rule.onNodeWithTag("card-band").performTouchInput { up() }
+        repeat(60) {
+            step()
+            least = minOf(least, height())
+        }
+        assertTrue("it shrank to $least", least >= 100)
+        assertTrue("it's a card again: ${drawn().width}", drawn().width < 412f)
     }
 
     // @feature:tasks.open-details

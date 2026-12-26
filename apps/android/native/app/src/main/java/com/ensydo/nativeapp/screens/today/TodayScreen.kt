@@ -125,6 +125,7 @@ import com.ensydo.nativeapp.ui.pageInset
 import com.ensydo.nativeapp.ui.pageTone
 import com.ensydo.nativeapp.ui.rememberPageGroups
 import com.ensydo.nativeapp.ui.rowArrives
+import com.ensydo.nativeapp.ui.rowGlides
 import com.ensydo.nativeapp.ui.rowLeaves
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -567,7 +568,7 @@ private fun LazyListScope.group(
                     task = t,
                     ui = ui,
                     onCheck = onCheck,
-                    modifier = Modifier.animateItem(fadeInSpec = rowArrives(ui, t.id), placementSpec = LocalMotion.current.tween(EnsydoTokens.duration.move, easing = Ease.Out), fadeOutSpec = rowLeaves(groups)),
+                    modifier = Modifier.animateItem(fadeInSpec = rowArrives(ui, t.id), placementSpec = rowGlides(), fadeOutSpec = rowLeaves(groups)),
                 ) {
                     TaskRowView(
                         task = t,

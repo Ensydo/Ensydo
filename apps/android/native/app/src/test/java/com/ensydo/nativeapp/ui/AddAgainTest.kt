@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.ui.geometry.Offset
 import com.ensydo.nativeapp.AddEnds
 import com.ensydo.nativeapp.addedFromJson
 import com.ensydo.nativeapp.nav.Route
@@ -34,6 +35,25 @@ class AddAgainTest {
         val card = next.await()
         assertEquals(Beside("b", before = false), card?.beside)
         assertEquals("s1", card?.section)
+    }
+
+    // It stands where the one before it does, as large, with what was typed since that was sent.
+    // @feature:tasks.add-again
+    @Test
+    fun theNextStandsWhereTheOneBeforeDid() = runBlocking {
+        val ends = AddEnds()
+        val req = CardRequest(null, CardOrigin.Plus(Offset(300f, 700f)))
+        req.hand.full = { 480f }
+        req.hand.late = { typedSince("Milk ", "Milk and b") }
+        val next = async(start = CoroutineStart.UNDISPATCHED) { nextCard(req, ends) { ends.sent(); true } }
+        yield()
+        ends.ended("a")
+        val card = next.await()!!
+        assertTrue(card.still)
+        assertEquals(480f, card.full, 0f)
+        assertEquals(req.origin, card.origin)
+        assertEquals("and b", card.text)
+        assertEquals("", typedSince("Milk", "Mil"))
     }
 
     // The add failed: the card closes.

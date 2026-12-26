@@ -451,7 +451,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     // A task opened (or just added) goes first among the recent ones.
     // @feature:views.jump-to-recent
     LaunchedEffect(ui.card?.task?.id) { ui.card?.task?.id?.let { search.rememberTask(it) } }
-    ui.newestAdded = { vm.addEnds.newest }
+    ui.adds = vm.addEnds
     LaunchedEffect(Unit) { vm.addEnds.added.collect { search.rememberTask(it, added = true) } }
 
     val syncedNow = LocalSynced.current
@@ -496,7 +496,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         // @feature:tasks.add-drag-plus
         ui.plusDropsOn(route)
         // (A spot of the page before isn't this one's.)
-        LaunchedEffect(route) { ui.plus.drop = null }
+        LaunchedEffect(route) { ui.plus.drop = null; ui.place = null; ui.landing = null; ui.sinking = 0f }
         ui.dragOff = vm::dragOff
         ui.endTour = vm::endTour
         ui.takeTour = vm::takeTour
@@ -632,16 +632,16 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             )
         } else if (ready && !route.fullScreen) {
             val barTarget = when {
-                ui.searchLifted || ui.card != null || ui.sheet != null -> 0f
+                ui.searchLifted || ui.cardStands || ui.sheet != null -> 0f
                 ui.listDragging && !devOn(DevSwitches.IslandsSolid) -> STEPPED_BACK
                 else -> 1f
             }
             val barAlpha by animateFloatAsState(
                 barTarget,
-                if (ui.searchLifted) snap() else motion.tween(if (ui.card != null) EnsydoTokens.duration.sink else EnsydoTokens.duration.quick, easing = LinearEasing),
+                if (ui.searchLifted) snap() else motion.tween(if (ui.cardStands) EnsydoTokens.duration.sink else EnsydoTokens.duration.quick, easing = LinearEasing),
                 label = "barAlpha",
             )
-            val barSink by animateFloatAsState(if (ui.card != null) 1f else 0f, motion.tween(EnsydoTokens.duration.sink, easing = LinearEasing), label = "barSink")
+            val barSink by animateFloatAsState(if (ui.cardStands) 1f else 0f, motion.tween(EnsydoTokens.duration.sink, easing = LinearEasing), label = "barSink")
             // The lit place: the card's button, else the view's on screen
             // (Upcoming: Today's place when it came from there, else an Upcoming place; the new navigation's: [BarTrial.placeOf]).
             // @feature:views.phone-bar
@@ -888,6 +888,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                             scope.async {
                                 val settled = draft.copy(picks = picks.settled())
                                 vm.addTask(title, req.section, req.at, kept, settled, req.note, req.beside, req.pinned, req.inbox, NewCard(stage, cardList))
+                                    .also { if (it) (req.origin as? CardOrigin.Spot)?.place?.sent() }
                             }.await()
                         }
                     },
