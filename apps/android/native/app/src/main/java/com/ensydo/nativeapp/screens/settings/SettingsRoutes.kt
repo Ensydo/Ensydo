@@ -26,6 +26,7 @@ import com.ensydo.nativeapp.ui.DevStore
 import com.ensydo.nativeapp.ui.LanguageStore
 import com.ensydo.nativeapp.ui.LocalDev
 import com.ensydo.nativeapp.ui.SITE
+import com.ensydo.nativeapp.ui.SITE_DOWNLOADS
 import com.ensydo.nativeapp.ui.SITE_GUIDE
 import com.ensydo.nativeapp.ui.account.AccountSettingsSection
 import com.ensydo.nativeapp.ui.account.DeleteAccountSheet
@@ -38,6 +39,7 @@ import com.ensydo.nativeapp.ui.account.actions
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.account.RecoveryKeyActionsVm
 import com.ensydo.nativeapp.ui.openInBrowser
+import com.ensydo.shared.Installer
 
 /** The settings routes, registered with App.kt's Destination ([RouteScope]). */
 fun RouteScope.settingsRoutes() {
@@ -252,13 +254,12 @@ fun RouteScope.settingsRoutes() {
 @Composable
 private fun NoInvitations(content: @Composable () -> Unit) = CompositionLocalProvider(LocalInvitations provides null, content = content)
 
-/** The website's download page, and the code (the web's `site-links.ts`, `forge.ts` `REPO`). */
-private const val SITE_DOWNLOADS = "${SITE}download/"
+/** The code (the web's `forge.ts` `REPO`). */
 private const val SOURCE = "https://github.com/Ensydo/Ensydo"
 
 /**
  * Follows a link of Settings › About or Help: a page in the browser, the app's Play listing (in
- * the Play Store app, else the browser: the Capacitor app's `Installer.storePage`), or the
+ * the Play Store app, else the browser: `Installer.storePage`), or the
  * licenses' page.
  */
 private fun followLink(context: android.content.Context, link: SettingsLink, nav: Nav) {
@@ -269,14 +270,12 @@ private fun followLink(context: android.content.Context, link: SettingsLink, nav
         SettingsLink.Apps -> openInBrowser(context, SITE_DOWNLOADS)
         SettingsLink.Licenses -> nav.go(Route.Licenses)
         SettingsLink.Rate -> {
-            val pkg = context.packageName
-            val store = android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("market://details?id=$pkg"))
-                .setPackage("com.android.vending")
-                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-            try {
-                context.startActivity(store)
-            } catch (_: android.content.ActivityNotFoundException) {
-                openInBrowser(context, "https://play.google.com/store/apps/details?id=$pkg")
+            for (page in Installer.storePage(context.packageName)) {
+                try {
+                    return context.startActivity(page)
+                } catch (_: android.content.ActivityNotFoundException) {
+                    // No Play Store app: the browser's page next.
+                }
             }
         }
     }

@@ -40,6 +40,18 @@ class AccountSheetComposeTest : NotesComposeTest() {
         assertEquals(listOf("sync", "theme:dark", "settings", "help", "site"), taps)
     }
 
+    // @feature:platform.update
+    @Test
+    fun aNewerVersionOfTheAppIsOffered() {
+        var view by mutableStateOf(previewAccount)
+        rule.setContent { EnsydoTheme { AccountSheetBody(view, actions) } }
+        rule.onNodeWithTag("update-row").assertDoesNotExist()
+        view = previewAccount.copy(update = true)
+        rule.onNodeWithText(str(R.string.update_ready)).assertExists()
+        rule.onNodeWithTag("update-run").performClick()
+        assertEquals(listOf("update"), taps)
+    }
+
     // The account's circle is the profile's (the web's AccountAvatar), the email's letter before one is here.
     // @feature:account.profile
     @Test

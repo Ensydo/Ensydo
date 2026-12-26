@@ -15,4 +15,6 @@
     <string name="sync_update_detail">Your changes are kept on this device and sync once the app is updated.</string>
     <string name="notice_close">Close</string>
     <string name="update_app_short">Update</string>
+    <string name="update_app">Update the app</string>
+    <string name="update_ready">New version ready</string>
 </resources>

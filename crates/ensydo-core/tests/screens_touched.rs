@@ -178,6 +178,9 @@ fn shown() -> Vec<ScreenKey> {
             favourites: Vec::new(),
         },
         ScreenKey::ListProgress,
+        ScreenKey::AllDone {
+            task: "task1".into(),
+        },
         ScreenKey::Tiles,
         ScreenKey::TodayCount,
         ScreenKey::Archive,

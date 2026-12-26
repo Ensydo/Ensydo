@@ -19,6 +19,33 @@ pub struct ListProgress {
     pub lists: BTreeMap<String, u32>,
 }
 
+/// Whether a list has no open task left.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AllDone {
+    /// Nothing is open in the list, notes aside (they have no checkbox).
+    pub done: bool,
+}
+
+/// Whether the list task `id` is in has no open task: the moment a store's review card may come
+/// (`isAllDone` of the web's review-prompt.ts). A repeating task that moved on is open again. False
+/// for a task the view doesn't have.
+#[must_use]
+pub fn all_done(view: &ViewData, id: &str) -> AllDone {
+    let list = view
+        .tasks
+        .get(id)
+        .and_then(|t| t.get("listId").and_then(Value::as_str))
+        .and_then(|l| view.all_lists.get(l));
+    let open = |t: &String| {
+        let kind = view.tasks.get(t).and_then(|t| t.get("kind"));
+        kind.and_then(Value::as_str) == Some("task")
+    };
+    AllDone {
+        done: list.is_some_and(|l| !l.open.iter().any(open)),
+    }
+}
+
 /// Whether task `t` (as it was or is now) counts in a list's progress: a task (not a note) of its
 /// own, not a subtask.
 pub(super) fn concerns(t: &Obj) -> bool {

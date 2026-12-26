@@ -34,7 +34,7 @@ export const APPS: Manifest['APPS'] = {
 // One feature per line, so a diff shows each change whole.
 // prettier-ignore
 export const FEATURES: Feature[] = [
-  // Android (m6z6i52m): the login's Continue with the browser signs in and unlocks; Play's install referrer (an invitation, or opened from the web) doesn't reach the app yet, and without the browser's key it asks for the password or a passkey instead of opening locked.
+  // Android (m6z6i52m): the login's Continue with the browser signs in and unlocks, and Play's install referrer (an invitation, or opened from the web) opens it; without the browser's key it asks for the password or a passkey instead of opening locked.
   { id: 'account.app-handoff', title: 'Continue an invitation or login between the browser and the Android app', web: 'done', android: 'partial:m6z6i52m' },
   { id: 'account.change-password', title: 'Change the password (other devices are logged out)', web: 'done', android: 'done' },
   { id: 'account.delete', title: 'Delete my account and all its data', web: 'done', android: 'done' },
@@ -247,7 +247,7 @@ export const FEATURES: Feature[] = [
   { id: 'platform.android-download', title: 'Download page for the Android app', web: 'done', android: 'n/a:web page for getting the app' },
   { id: 'platform.extension-page', title: 'Page to get the browser extension', web: 'done', android: 'n/a:web page for getting the extension' },
   { id: 'platform.install-pwa', title: 'Install Ensydo as an app from the browser', web: 'done', android: 'n/a:web install' },
-  { id: 'platform.update', title: 'App updates itself; reload offered for a new version', web: 'done', android: 'n/a:web update flow' },
+  { id: 'platform.update', title: 'App updates itself; reload offered for a new version', web: 'done', android: 'done' },
   { id: 'reminders.default', title: 'Default reminder added when a task gets a time', web: 'done', android: 'done' },
   { id: 'reminders.device-health', title: 'Android checks and fixes for notifications, exact alarms, battery, unused-app pause', web: 'done', android: 'done' },
   { id: 'reminders.email', title: 'Email me when a reminder is due', web: 'done', android: 'done' },
@@ -294,7 +294,7 @@ export const FEATURES: Feature[] = [
   // Android: search finds every setting the app shows except Send diagnostics and usage statistics (they show only once the server's answer is in), and a found setting opens scrolled into view without the web's flash
   { id: 'settings.sections-nav', title: 'Settings sections, search and drill-in on phones, linkable by URL', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'settings.sidebar-counts', title: 'Show task counts and list progress in the sidebar', web: 'done', android: 'done', ios: 'done' },
-  { id: 'settings.support', title: 'Support Ensydo row and toggle', web: 'done', android: 'n/a:this app is the Play build, where the web hides Support too (billing.sells is false: no links to pay)' },
+  { id: 'settings.support', title: 'Support Ensydo row and toggle', web: 'done', android: 'n/a:the released app is the Play build, where the web hides Support too (billing.sells is false: no links to pay); the F-Droid build isn\'t released' },
   { id: 'settings.swipe-actions', title: 'Choose what swiping right and left does on a task', web: 'done', android: 'done' },
   { id: 'settings.templates', title: 'Manage templates (save a list as a template, use it, delete it)', web: 'done', android: 'done' },
   { id: 'settings.text-size', title: 'Choose text size from extra small to extra large', web: 'done', android: 'done' },

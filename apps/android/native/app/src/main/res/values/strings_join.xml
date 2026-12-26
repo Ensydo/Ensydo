@@ -13,6 +13,8 @@
     <!-- A link for another server than the app's, asked about first (BaHoIE74). -->
     <string name="join_ask_title">Join on %1$s?</string>
     <string name="join_ask_other">This invitation is for another server than %1$s.</string>
+    <string name="join_ask_login_title">Log in on %1$s?</string>
+    <string name="join_ask_login_other">This app was installed from a link to another server than %1$s.</string>
     <string name="join_ask_desc">Your account and tasks would be kept on %1$s. Continue only if you expected this.</string>
     <string name="reset_ask_title">Reset your password on %1$s?</string>
     <string name="reset_ask_desc">This link is for another server than %1$s. Continue only if you asked for it there.</string>
