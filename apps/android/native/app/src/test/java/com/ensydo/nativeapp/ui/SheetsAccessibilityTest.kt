@@ -28,8 +28,10 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -337,6 +339,22 @@ class SheetsAccessibilityTest : NotesComposeTest() {
         rule.waitForIdle()
         rule.onNodeWithContentDescription("Close").assertDoesNotExist()
         assertEquals(listOf("Tags"), headings())
+    }
+
+    /** The page behind a sheet is a stop for a screen reader where touching it closes the sheet, and only there. */
+    @Test
+    @Config(qualifiers = "+de")
+    fun `the page behind a sheet says it closes the sheet, in German too`() {
+        var closed = 0
+        var dismissible by mutableStateOf(true)
+        show { key(dismissible) { EnsydoSheet(visible = true, onDismiss = { closed++ }, dismissible = dismissible) { SheetTitle("Tags") } } }
+        rule.onNodeWithContentDescription("Tabelle schließen").assertDoesNotExist()
+        // The page behind it and the handle.
+        rule.onAllNodesWithContentDescription("Schließen").assertCountEquals(2)
+        rule.runOnIdle { dismissible = false }
+        rule.waitForIdle()
+        rule.onAllNodesWithContentDescription("Schließen").assertCountEquals(0)
+        assertEquals(0, closed)
     }
 
     private fun top() = rule.onNodeWithTag("sheet-top").fetchSemanticsNode().positionInRoot.y

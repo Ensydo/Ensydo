@@ -262,7 +262,8 @@ private fun SheetWindow(onDismiss: () -> Unit, dismissible: Boolean, secure: Boo
         properties = if (dismissible) {
             ModalBottomSheetProperties(securePolicy = if (secure) SecureFlagPolicy.SecureOn else SecureFlagPolicy.Inherit)
         } else {
-            ModalBottomSheetProperties(securePolicy = SecureFlagPolicy.SecureOn, shouldDismissOnBackPress = false)
+            // (Nor does the page behind it: a screen reader would stop there at a "Close sheet" that does nothing.)
+            ModalBottomSheetProperties(securePolicy = SecureFlagPolicy.SecureOn, shouldDismissOnBackPress = false, shouldDismissOnClickOutside = false)
         },
         shape = RoundedCornerShape(topStart = r, topEnd = r),
         containerColor = if (glass == null) c.popover else Color.Transparent,
