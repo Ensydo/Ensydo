@@ -1,0 +1,196 @@
+package com.ensydo.nativeapp.ui
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composer
+import androidx.compose.runtime.CompositionTracer
+import androidx.compose.runtime.InternalComposeTracingApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.CardFacts
+import com.ensydo.nativeapp.TaskRow
+import com.ensydo.nativeapp.core.ScreenSource
+import com.ensydo.nativeapp.guide.Beat
+import com.ensydo.nativeapp.guide.Guide
+import com.ensydo.nativeapp.guide.GuideDim
+import com.ensydo.nativeapp.guide.GuideDraft
+import com.ensydo.nativeapp.guide.GuideFacts
+import com.ensydo.nativeapp.guide.GuideHost
+import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.notes.NotesCore
+import com.ensydo.nativeapp.notes.UniffiNotesCore
+import java.util.concurrent.atomic.AtomicInteger
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import org.robolectric.annotation.Config
+
+/**
+ * What one typed key costs on a task's card: it composes the field it's typed in, not the card
+ * around it, and one line of a description, not all of them. Counted with Compose's own tracer
+ * (as `ListWorkTest`), so the app carries nothing for it. Run with `-i` it prints the numbers.
+ */
+@OptIn(InternalComposeTracingApi::class)
+@Config(qualifiers = "w412dp-h915dp-xxhdpi")
+class CardTypingWorkTest : NotesComposeTest() {
+    private val counts = java.util.TreeMap<String, Int>()
+    private var on = false
+
+    private inner class Counter : CompositionTracer {
+        override fun isTraceInProgress() = on
+        override fun traceEventStart(key: Int, dirty1: Int, dirty2: Int, info: String) {
+            if (info.startsWith(APP)) counts.merge(info.substringAfter(APP).substringBefore(" ("), 1, Int::plus)
+        }
+        override fun traceEventEnd() = Unit
+    }
+
+    @After
+    fun off() {
+        on = false
+        Guide.clear()
+    }
+
+    /** The core's answers to a key: each composes too, so they're waited for. */
+    private val reads = AtomicInteger()
+    private val kinds = AtomicInteger()
+    private val edits = AtomicInteger()
+    private val saved = mutableListOf<String>()
+
+    private val core = object : NotesCore by UniffiNotesCore("") {
+        private val real = UniffiNotesCore("")
+        override fun edit(doc: String, caret: String, edit: String): String = real.edit(doc, caret, edit).also { edits.incrementAndGet() }
+    }
+
+    /** What each of [keys] typed into [tag] composes, on average; the first ones, which warm up, not counted. */
+    private fun type(name: String, tag: String, keys: String): Map<String, Double> {
+        rule.onNodeWithTag(tag).performClick()
+        rule.waitForIdle()
+        keys.take(WARM).forEach { key(tag, it) }
+        counts.clear()
+        val start = System.nanoTime()
+        on = true
+        keys.drop(WARM).forEach { key(tag, it) }
+        on = false
+        val n = keys.length - WARM
+        val per = counts.mapValues { it.value.toDouble() / n }
+        println("$name: ${per.values.sum()} composed a key, ${(System.nanoTime() - start) / 1_000_000 / n} ms; $per")
+        return per
+    }
+
+    private fun key(tag: String, c: Char) {
+        val before = Triple(reads.get(), kinds.get(), edits.get())
+        rule.onNodeWithTag(tag).performTextInput(c.toString())
+        val note = tag.startsWith("notes")
+        await { (if (note) edits.get() > before.third else tag != "new-task-input" || reads.get() > before.first && (Guide.state == null || kinds.get() > before.second)) }
+        repeat(3) {
+            org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+            rule.waitForIdle()
+        }
+    }
+
+    private fun show(task: TaskRow?, body: String? = null, facts: CardFacts = CardFacts(), subtasks: List<TaskRow> = emptyList()) {
+        Composer.setTracer(Counter())
+        rule.setContent {
+            EnsydoTheme {
+                Box(Modifier.fillMaxSize()) {
+                    TaskCardOverlay(
+                        req = CardRequest(task, if (task == null) CardOrigin.Plus(Offset(360f, 800f)) else CardOrigin.None),
+                        listName = "Inbox",
+                        inInbox = true,
+                        rowRect = { null },
+                        onSave = {},
+                        quickMarks = { _, _ -> reads.incrementAndGet(); emptyList() },
+                        onAddAgain = { _, _, _, _ -> },
+                        onRename = { _, title -> saved += title },
+                        body = body,
+                        onBody = { _, md, _ -> saved += md },
+                        notesCore = core,
+                        facts = facts,
+                        onDone = {}, onCheckOff = {}, onUncheck = {},
+                        onTags = {}, onAssignee = {}, onPriority = { _, _ -> }, onDraftPriority = {},
+                        subtasks = subtasks,
+                    )
+                    GuideDim()
+                    GuideHost(noScreens, ready = true, GuideFacts(card = "new"), barTop = 90.dp, kindOf = { kinds.incrementAndGet(); GuideDraft.Typed.Undated }, onShow = {}, onCloseBrowse = {})
+                }
+            }
+        }
+        rule.waitForIdle()
+    }
+
+    private val noScreens = object : ScreenSource {
+        override fun watch(key: String, onChange: () -> Unit) = AutoCloseable {}
+        override fun read(key: String): String? = null
+        override fun send(event: () -> JSONObject) {}
+    }
+
+    private val task = TaskRow("t1", "Call", done = false, listId = "list")
+
+    private fun real() = assumeTrue("the Rust core is on the JVM only with -PrustLib", System.getProperty("jna.library.path") != null)
+
+    private fun note(rows: Int) = List(rows) { "- [ ] line number $it" }.joinToString("\n")
+
+    // @feature:tasks.title
+    @Test
+    fun `a letter of a new task's title composes the field, not the card`() {
+        real()
+        show(null)
+        val key = type("new task", "new-task-input", WORDS)
+        println(key)
+    }
+
+    // @feature:onboarding.guide
+    @Test
+    fun `nor does it with the guide's bubble beside it`() {
+        real()
+        Guide.attach { true }
+        Guide.answer(JSONObject().put("beat", Beat.Add.id))
+        show(null)
+        await { rule.mainClock.advanceTimeBy(100); count("guide") == 1 }
+        val key = type("new task, guide", "new-task-input", WORDS)
+        println(key)
+    }
+
+    // @feature:tasks.title
+    @Test
+    fun `a letter of a task's title leaves its long note, subtasks and chips alone`() {
+        real()
+        show(task, note(40), CardFacts(priority = 2, tags = listOf("home")), List(12) { TaskRow("s$it", "Step $it", done = false, listId = "list") })
+        await { count("notes-row-0") > 0 }
+        val key = type("title", "card-title", WORDS)
+        println(key)
+    }
+
+    // @feature:tasks.description
+    @Test
+    fun `a letter of a long note composes its own line`() {
+        real()
+        show(task, note(40), CardFacts(priority = 2, tags = listOf("home")), List(12) { TaskRow("s$it", "Step $it", done = false, listId = "list") })
+        await { count("notes-row-0") > 0 }
+        val key = type("note of 40 lines", "notes-row-3", WORDS)
+        println(key)
+    }
+
+    // @feature:tasks.description
+    @Test
+    fun `nor does a new task's first line of a note compose the card`() {
+        real()
+        show(null)
+        await { count("notes-row-0") > 0 }
+        val key = type("new task's note", "notes-row-0", WORDS)
+        println(key)
+    }
+
+    private companion object {
+        const val APP = "com.ensydo.nativeapp."
+        const val WARM = 4
+        const val WORDS = "Call the plumber"
+    }
+}

@@ -1,0 +1,102 @@
+# One round of `typing`, {}: how large the account is. The same twelve letters each time, two a step
+# (one frame each on this emulator): a new task's title, a word with a date in it, a task's title, its notes.
+tap nav-inbox
+wait 1500
+tap new-task
+wait 2000
+type "C"
+wait 800
+frames start new-title-{}
+type "al"
+type "l "
+type "th"
+type "e "
+type "pl"
+type "um"
+wait 1000
+frames stop
+frames start new-date-{}
+type " t"
+type "om"
+type "or"
+type "ro"
+type "w "
+type "5p"
+wait 1000
+frames stop
+shot new-{}
+profile start new-{}
+type " a"
+type "nd"
+type " a"
+type "sk"
+type " h"
+type "er"
+wait 500
+profile stop
+tap new-task-save
+wait 2500
+
+# A task with a description of seven lines, two subtasks and a comment
+tap nav-browse
+wait 1200
+reach "~Website relaunch"
+wait 500
+tap "~Website relaunch"
+wait 2000
+tap "row:Write the launch announcement"
+wait 2500
+tap card-title@98%,50%
+wait 1500
+type " a"
+wait 800
+frames start title-{}
+type "bo"
+type "ut"
+type " t"
+type "he"
+type " n"
+type "ew"
+wait 1000
+frames stop
+shot title-{}
+profile start title-{}
+type " o"
+type "ne"
+type " a"
+type "nd"
+type " s"
+type "o "
+wait 500
+profile stop
+tap notes-row-1
+wait 1500
+type "a"
+wait 800
+frames start notes-{}
+type "bo"
+type "ut"
+type " t"
+type "he"
+type " n"
+type "ew"
+wait 1000
+frames stop
+shot notes-{}
+profile start notes-{}
+type " o"
+type "ne"
+type " a"
+type "nd"
+type " s"
+type "o "
+wait 500
+profile stop
+back
+wait 1000
+back
+wait 2000
+# (Its old title back, for the next round.)
+wait 3000
+other edit "task:Write the launch announcement about the new one and so" --title "Write the launch announcement"
+wait 3000
