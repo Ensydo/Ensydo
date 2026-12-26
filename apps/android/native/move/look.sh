@@ -49,11 +49,17 @@ heard() {
 # With the largest letters a button may be further down: a finger looks for it, down and up again.
 eval "plain_$(declare -f tap)"
 tap() {
-  local try from to
+  local try from to spot
   if [ -n "$look" ]; then
     for try in $(seq 1 24); do
       dump > "$OUT/ui.xml"
-      [ -z "$(python3 "$SMOKE/uifind.py" "$OUT/ui.xml" "$1")" ] || break
+      spot=$(python3 "$SMOKE/uifind.py" "$OUT/ui.xml" "$1")
+      # Not where the tab bar lies over the page: the touch would be the bar's.
+      case $1 in
+        nav-*) ;;
+        *) ! grep -q 'resource-id="nav-browse"' "$OUT/ui.xml" || [ "${spot##* }" -lt $((height * 84 / 100)) ] 2> /dev/null || spot= ;;
+      esac
+      [ -z "$spot" ] || break
       if [ "$try" -lt 4 ]; then sleep 1; continue; fi
       from=65 to=40
       [ "$try" -lt 14 ] || { from=40; to=65; }
