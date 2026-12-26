@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.share
 
+import com.ensydo.nativeapp.ui.FieldAndButton
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -101,7 +102,7 @@ fun SomeoneNew(
             adding = open
         }
     }
-    Row(modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FieldAndButton(modifier.padding(top = 4.dp), { field ->
         SheetField(
             label = null,
             value = address,
@@ -113,11 +114,12 @@ fun SomeoneNew(
             keyboard = KeyboardType.Email,
             ime = ImeAction.Done,
             inset = 0.dp,
-            modifier = Modifier.weight(1f),
+            modifier = field,
             placeholder = stringResource(R.string.share_email_placeholder),
             description = stringResource(R.string.share_email_placeholder),
             onDone = { add() },
         )
+    }) {
         PrimaryButton(stringResource(R.string.share_add), "$tag-new-add", enabled = address.isNotBlank() && enabled, modifier = Modifier, onClick = add)
     }
 }

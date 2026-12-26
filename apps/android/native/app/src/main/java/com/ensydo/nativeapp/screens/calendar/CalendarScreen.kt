@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.calendar
 
+import com.ensydo.nativeapp.ui.atLarge
 import android.content.res.Resources
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
@@ -772,7 +773,7 @@ private fun viewMenuButton(
                     Triple("declined", R.string.calendar_show_declined, shows?.declined),
                 )) {
                     DropdownMenuItem(
-                        text = { Txt(stringResource(label), Type.row, c.foreground) },
+                        text = { Txt(stringResource(label), Type.row, c.foreground, maxLines = atLarge()) },
                         onClick = {
                             open = false
                             if (on == null) pending = pending + key else toggle(key, on)

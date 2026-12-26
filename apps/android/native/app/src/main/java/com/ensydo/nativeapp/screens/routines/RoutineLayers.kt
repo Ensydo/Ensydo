@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.routines
 
+import com.ensydo.nativeapp.ui.WordsAndActions
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -134,12 +135,10 @@ internal fun RoutineLayers(
             key(r.key) { LayerRowItem(r, showAll, taps, folded = r.key in folded) }
         }
         // How many are hidden with Show all, and Hide all (the web's ShowStatus).
-        Row(
+        WordsAndActions(
+            if (model.hidden > 0) stringResource(R.string.show_row_hidden, model.hidden) else "",
             Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp, top = 4.dp).testTag("routine-layers-status"),
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            val count = if (model.hidden > 0) stringResource(R.string.show_row_hidden, model.hidden) else ""
-            Txt(count, Type.body, c.mutedForeground, Modifier.weight(1f))
             // Stock Material 3 text buttons (ui/Material.kt styles them from the web's tokens).
             if (showAll != null) {
                 TextButton({ onAct(showAll) }, Modifier.testTag("routine-layers-show-all")) {

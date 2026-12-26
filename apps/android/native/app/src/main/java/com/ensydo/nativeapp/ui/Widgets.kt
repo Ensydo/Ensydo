@@ -1,5 +1,9 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
 import android.text.format.DateFormat
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.graphicsLayer
@@ -191,6 +195,40 @@ internal fun Modifier.announced() = semantics { liveRegion = LiveRegionMode.Poli
 /** [Txt]'s limit for a name or title of one line ([usual]): [lines] with larger letters, which would lose more of it. */
 @Composable
 internal fun atLarge(lines: Int = 3, usual: Int = 1) = if (LocalDensity.current.fontScale > 1f) lines else usual
+
+/** A field with its button beside it; with much larger letters under it, or its placeholder would be cut. [field] gets its width. */
+@Composable
+internal fun FieldAndButton(modifier: Modifier = Modifier, field: @Composable (Modifier) -> Unit, button: @Composable () -> Unit) {
+    if (LocalDensity.current.fontScale >= 1.5f) {
+        Column(modifier, horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            field(Modifier.fillMaxWidth())
+            button()
+        }
+    } else {
+        Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            field(Modifier.weight(1f))
+            button()
+        }
+    }
+}
+
+/** A short [text] and its [actions] at the line's end; with larger letters they go under it where they don't fit beside it. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun WordsAndActions(text: String, modifier: Modifier = Modifier, actions: @Composable () -> Unit) {
+    val ink = LocalColors.current.mutedForeground
+    if (LocalDensity.current.fontScale > 1f) {
+        FlowRow(modifier, horizontalArrangement = Arrangement.SpaceBetween, itemVerticalAlignment = Alignment.CenterVertically) {
+            Txt(text, Type.body, ink, maxLines = atLarge())
+            WordsRow { actions() }
+        }
+    } else {
+        Row(modifier, verticalAlignment = Alignment.CenterVertically) {
+            Txt(text, Type.body, ink, Modifier.weight(1f))
+            actions()
+        }
+    }
+}
 
 /** A line of words that wraps only with larger letters; at the usual size it stays one row. */
 @Composable
