@@ -26,6 +26,7 @@ import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.rememberUpdatedState
@@ -154,7 +155,8 @@ fun CardChecklistSection(
     val done = checklist.done
     var doneOpen by rememberSaveable { mutableStateOf(true) }
     // Not saved across a rotation: the blur as the old screen goes has added it already.
-    var typed by remember { mutableStateOf("") }
+    val line = remember { AddLine() }
+    SideEffect { line.drawn() }
     val addFocus = remember { FocusRequester() }
     LaunchedEffect(focusAdd) {
         if (focusAdd) {
@@ -165,8 +167,7 @@ fun CardChecklistSection(
     // The line typed below is added on Enter and when the field loses the focus, as the web's
     // `addTyped` on blur: the card's ✓, Back or the veil clear the focus first, so it's kept.
     fun addTyped() {
-        val t = typed.trim()
-        typed = ""
+        val t = line.take().trim()
         if (t.isNotEmpty()) onTap(ChecklistTap.Add(t))
     }
     Column(modifier.fillMaxWidth().testTag("checklist")) {
@@ -189,8 +190,8 @@ fun CardChecklistSection(
             }
             val add = stringResource(R.string.checklist_add)
             BasicTextField(
-                value = typed,
-                onValueChange = { typed = it.replace("\n", " ") },
+                value = line.text,
+                onValueChange = line::typed,
                 textStyle = Type.row.copy(color = c.foreground),
                 cursorBrush = SolidColor(c.primary),
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
@@ -204,10 +205,10 @@ fun CardChecklistSection(
                     .tabLeaves()
                     .testTag("checklist-add")
                     // (Once something is typed that is read, not this in its place.)
-                    .semantics { if (typed.isEmpty()) contentDescription = add },
+                    .semantics { if (line.text.isEmpty()) contentDescription = add },
                 decorationBox = { inner ->
                     Box {
-                        if (typed.isEmpty()) Txt(add, Type.row, c.mutedForeground)
+                        if (line.text.isEmpty()) Txt(add, Type.row, c.mutedForeground)
                         inner()
                     }
                 },

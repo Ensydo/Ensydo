@@ -226,6 +226,23 @@ class CardChecklistTest {
         assertEquals(listOf("t1:Add(text=Butter)"), heard)
     }
 
+    // A key right after Enter, before the screen has drawn the empty field: the line just sent isn't added a second time.
+    // @feature:tasks.checklist
+    @Test
+    fun aKeyRightAfterEnterDoesNotAddTheLineTwice() {
+        show()
+        compose.waitForIdle()
+        val field = compose.onNodeWithTag("checklist-add")
+        field.performClick()
+        field.performTextInput("Butter")
+        compose.waitForIdle()
+        enterThen(field, Key.Backspace)
+        compose.waitForIdle()
+        compose.onNodeWithTag("new-task-save").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("t1:Add(text=Butter)"), heard)
+    }
+
     // A line still being typed is added before the toggle turns the checklist off, as the web's blur does (Xy5okTUc).
     // @feature:tasks.checklist-mode
     @Test
