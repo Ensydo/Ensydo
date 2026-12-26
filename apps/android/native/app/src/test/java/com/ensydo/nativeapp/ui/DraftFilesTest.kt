@@ -167,6 +167,23 @@ class DraftFilesTest : NotesComposeTest() {
         assertEquals(emptyList<List<DraftFile>>(), homeless)
     }
 
+    // The task's add failed and its draft was kept: a photo that was still on its way is kept with it (QbaTq6d6).
+    @Test
+    fun aFileThatComesLateForAFailedAddIsKeptWithItsDraft() {
+        val drafts = DraftFiles()
+        val a = actions(drafts)
+        val key = drafts.open("u1")
+        photo(a, key)
+        val task = CompletableDeferred<String?>()
+        drafts.close(key, DraftFiles.Closed.Adding(task))
+        a.photoTaken(ok = true, now = 2)
+        val kept = drafts.open("u1")
+        drafts.keptAt(key, kept)
+        task.complete(null)
+        assertEquals(1, on(drafts, kept).size)
+        assertEquals(emptyList<List<DraftFile>>(), homeless)
+    }
+
     // The start's sweep runs while a task of this run is being added: its photo is that task's alone.
     @Test
     fun theSweepLeavesAPhotoWhoseTaskIsBeingAdded() {

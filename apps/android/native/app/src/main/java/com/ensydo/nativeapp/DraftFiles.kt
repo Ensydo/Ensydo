@@ -100,6 +100,9 @@ class DraftFiles {
         if (files == null || there == null || from == to) all else Cards(all.open - from + (to to there + files), all.closed + (from to Closed.Moved(to)))
     }
 
+    /** The card of [key] closed for an add that failed: what still comes for it goes to [to], where it's kept. */
+    fun keptAt(key: String, to: String) = held.update { all -> if (all.closed[key] is Closed.Adding) Cards(all.open, all.closed + (key to Closed.Moved(to))) else all }
+
     /** The account can't be opened any more: every card's files are let go, a photo stays on disk under its key. */
     fun letGo() = held.update { all -> Cards(closed = all.closed + all.open.keys.associateWith { Closed.Gone }) }
 
