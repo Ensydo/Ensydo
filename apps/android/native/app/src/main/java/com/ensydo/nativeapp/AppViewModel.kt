@@ -51,6 +51,7 @@ import com.ensydo.nativeapp.core.syncLimit
 import com.ensydo.nativeapp.core.AccountNote
 import com.ensydo.nativeapp.core.LocalMove
 import com.ensydo.nativeapp.core.LocalMoves
+import com.ensydo.nativeapp.core.MoveInvite
 import com.ensydo.nativeapp.core.LocalTasksAsk
 import com.ensydo.nativeapp.core.LocalCounts
 import com.ensydo.nativeapp.ui.Picked
@@ -1037,6 +1038,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     private var state: UiState
         get() = _states.value
         set(v) {
+            // An invitation's move that ended (Cancel, a failure, given up) takes the invitation with it.
+            if (v.startWay != StartWay.Join) localJoin = null
             _states.value = v
         }
 
@@ -1127,7 +1130,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             }
             forgetHere().join()
             // @feature:account.app-handoff
-            if (state.startWay == StartWay.Join) viewModelScope.launch { joinLeft() }
+            viewModelScope.launch { openKeptInvite() }
         }
 
         override suspend fun reopen(): Boolean {
@@ -2692,7 +2695,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             // more is taken until the move is over: it would be left behind.
             try {
                 val written = withContext(Dispatchers.IO) { QuickAdds.handOver(getApplication()) }
-                if (canStartSyncing) if (written) localMove.startSyncing() else localMoveHost.failed("failed")
+                if (canStartSyncing) if (written) localMove.startSyncing(localJoin) else localMoveHost.failed("failed")
             } finally {
                 quickAddsFirst = false
                 // It didn't start: what's typed is taken again, and no sheet waits for it.
@@ -4524,10 +4527,12 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             }
             // A sign-in waiting for its recovery key gives way: its session ends first.
             dropRecovery()
-            val ready = _states.first { it.phase != Phase.Starting && !it.signingIn }
+            // (A profile only busy for now, its quick adds handed over or its tasks moving: once that's over.)
+            val ready = idleProfile()
             // @feature:account.app-handoff
             // A local profile: asked first, then its tasks move into the account the invitation
-            // makes (the web's joinLocal, ZOF216ix); one that can't move now says what to do instead.
+            // makes (the web's joinLocal, ZOF216ix); one that can't move (kept here, but didn't
+            // open) says what to do instead.
             if (ready.localProfile) {
                 if (!canJoinLocal(ready)) {
                     state = state.copy(joinSignedIn = true)
@@ -4567,7 +4572,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         linkNo = null
         state = state.copy(linkAsk = null)
         // (Signed in, or signing in, meanwhile: not under it; over a local profile, only while it's still here.)
-        val free = if (local) state.localProfile && !state.signingIn else state.session == null && !state.signingIn && !state.keptLocal
+        val free = if (local) !state.signingIn else state.session == null && !state.signingIn && !state.keptLocal
         if (yes && go != null && free) viewModelScope.launch { go() }
         if (!yes && no != null) viewModelScope.launch { no() }
     }
@@ -4634,10 +4639,12 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     }
 
     /**
-     * The invitation a local profile said yes to ([joinLocal]): opened once its tasks left the
-     * store ([UiState.startWay] [StartWay.Join]). The token stays out of logs.
+     * The invitation a local profile said yes to ([joinLocal]), until Start syncing takes it
+     * ([LocalMove.startSyncing]): from then on it's kept with the move, sealed ([MoveInvite]), and a
+     * restart opens it again ([openKeptInvite]). Goes with [UiState.startWay] [StartWay.Join] (the
+     * [state] setter): a move that ended or was cancelled takes it along. The token stays out of logs.
      */
-    private var localJoin: Join? = null
+    private var localJoin: MoveInvite? = null
 
     /**
      * Whether the local profile here can move into an account now: open, and no move kept or under
@@ -4645,41 +4652,68 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
      */
     private fun canJoinLocal(s: UiState) = s.phase == Phase.Ready && s.session?.local == true && s.keptMove == null && !s.localMoveBusy && !localMove.busy
 
+    /** The app once nothing starts, signs in or moves (a profile's quick adds handed over, its tasks packed or a step of its move). */
+    private suspend fun idleProfile(): UiState {
+        while (true) {
+            val s = _states.first { it.phase != Phase.Starting && !it.signingIn && !it.localMoveBusy }
+            if (!localMove.busy) return s
+            delay(BUSY_POLL_MS)
+        }
+    }
+
     /**
      * An invitation over a local profile, said yes to (the web's `joinLocal`): Start syncing's move
      * takes its tasks out of the store as for any account, then the invitation's sign-up opens
-     * ([joinLeft]); the new account takes the tasks at once ([LocalMove.opened]). Anything that
+     * ([openKeptInvite]); the new account takes the tasks at once ([LocalMove.opened]). Anything that
      * stops the move (unsent comments answered with Cancel, a failure) ends it there, as Start
-     * syncing's own does.
+     * syncing's own does, and the invitation with it. A profile that left meanwhile (Start syncing
+     * tapped while it asked): the invitation opens over its kept tasks.
      */
     // @feature:account.app-handoff
-    private fun joinLocal(server: String, token: String) {
-        if (!canJoinLocal(state)) {
+    private suspend fun joinLocal(server: String, token: String) {
+        val now = idleProfile()
+        if (now.phase == Phase.SignedOut && now.localMoving && now.session == null && now.join == null && !now.keptLocal) {
+            return openJoin(server, token)
+        }
+        if (!canJoinLocal(now)) {
             state = state.copy(joinSignedIn = true)
             return
         }
-        localJoin = Join(server, token)
         state = state.copy(startWay = StartWay.Join)
+        localJoin = MoveInvite(server, token)
         startSyncing()
     }
 
-    /** The profile's tasks left the store for [joinLocal]: its invitation opens, once nothing else is busy. */
-    private suspend fun joinLeft() {
-        val now = states.first { !it.localMoveBusy && !it.signingIn }
-        val join = localJoin
-        if (now.startWay != StartWay.Join || now.phase != Phase.SignedOut || !now.localMoving || join == null) return
-        localJoin = null
-        state = state.copy(startWay = null)
-        openJoin(join.server, join.token)
+    /**
+     * The invitation kept with the move opens, once nothing else is busy: when the profile's tasks
+     * left the store for it ([LocalMove.Host.left]), or at a start that finds them kept. A link,
+     * Get started or a sign-in that came first wins: it stays aside then, and goes from the move.
+     */
+    // @feature:account.app-handoff
+    private suspend fun openKeptInvite() {
+        val now = states.first { !it.localMoveBusy && !it.signingIn && it.phase != Phase.Starting }
+        val invite = localMove.pending?.invite ?: return
+        val open = now.phase == Phase.SignedOut && now.localMoving && now.join == null && now.reset == null && now.linkAsk == null && recovering == null
+        if (state.startWay == StartWay.Join) state = state.copy(startWay = null)
+        if (!open) {
+            // Another invitation took its place. (Over the profile come back, the move and its
+            // invitation are gone already; under a question or another form, it stays for later.)
+            if (now.join != null) localMove.forgetInvite()
+            return
+        }
+        // Checked again right before: nothing took its place since.
+        if (state.join != null || !state.localMoving || state.signingIn || localMove.pending?.invite !== invite) return
+        openJoin(invite.server, invite.token)
     }
 
     /**
-     * The invitation's "Keep using this device only", while a local profile's tasks wait for it
-     * (the web's `cancelMove`): the invitation is put aside and the profile comes back as it was.
+     * "Keep using this device only" while a local profile's tasks wait (the web's `cancelMove`,
+     * on the invitation's form and on log-in and sign-up alike): the invitation is put aside and the
+     * profile comes back as it was, as Get started brings it back.
      */
     // @feature:account.app-handoff
     fun keepThisDevice() {
-        if (state.signingIn || state.join == null || !state.localMoving) return
+        if (state.signingIn || !state.localMoving || localMove.busy) return
         pendingSignUp = null
         closeDriver()
         state = state.copy(join = null, signingUp = false, signUpCodeTo = null, signInError = null)
@@ -4737,6 +4771,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         pendingSignUp = null
         state = state.copy(join = null, signingUp = false, signUpCodeTo = null, signInError = null)
         if (!signIn) closeDriver()
+        // @feature:account.app-handoff
+        // Kept with a move's tasks: a restart doesn't open it again.
+        viewModelScope.launch { localMove.forgetInvite() }
     }
 
     /** The "log out first" note was read. */
@@ -6069,11 +6106,16 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             kept.unreadable -> state = state.copy(phase = Phase.SignedOut, signInError = "device", keptLocal = true)
             // No profile kept here: a move kept aside (or one that can't be read) is said, with
             // its Delete, and Get started goes back to it (or reads it again).
-            else -> state = state.copy(
-                phase = Phase.SignedOut,
-                localMoving = localMove.pending != null || localMove.unreadable,
-                keptMove = if (localMove.unreadable) KeptMove(localMove.broken, open = false) else null,
-            )
+            else -> {
+                state = state.copy(
+                    phase = Phase.SignedOut,
+                    localMoving = localMove.pending != null || localMove.unreadable,
+                    keptMove = if (localMove.unreadable) KeptMove(localMove.broken, open = false) else null,
+                )
+                // @feature:account.app-handoff
+                // An invitation its tasks left for (the app closed before its sign-up was done): it opens again.
+                if (localMove.pending?.invite != null) viewModelScope.launch { openKeptInvite() }
+            }
         }
         lost.look(start = state.phase == Phase.SignedOut && !state.signingIn)
     }
@@ -6094,6 +6136,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
         /** How long the start screen waits for its server's answer before it offers Log in alone ([askStartWays]). */
         const val START_WAYS_WAIT = 1_500L
+
+        /** How often a link over a local profile looks whether its move's step is over ([idleProfile]). */
+        private const val BUSY_POLL_MS = 100L
 
         /** How long a capture's result waits for the core after a new start (then it's kept, with Try again). */
         private const val START_WAIT = 60_000L

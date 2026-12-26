@@ -227,8 +227,9 @@ internal fun ColumnScope.SignInBody(
         Modifier.align(Alignment.CenterHorizontally),
     ) { onMode(!up, server) }
     // @feature:account.app-handoff
-    // Opened over a local profile (the web's move-cancel): its tasks stay on this device instead.
-    if (joining && state.localMoving) {
+    // A local profile's tasks wait for an account (an invitation, or Start syncing; the web's
+    // move-cancel): they stay on this device instead.
+    if (state.localMoving) {
         TextAction(stringResource(R.string.move_back), "move-cancel", Modifier.align(Alignment.CenterHorizontally), enabled = !state.signingIn, onClick = onKeepThisDevice)
     }
     // @feature:account.privacy-note

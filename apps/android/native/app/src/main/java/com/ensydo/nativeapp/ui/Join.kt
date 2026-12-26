@@ -35,11 +35,12 @@ internal fun ColumnScope.JoinHeader(join: Join) {
 
 /**
  * The invitation was used, expired or withdrawn (the web's expired join screen): go on without an
- * account ([onStart]), or log in to an account there is ([onLogin]).
+ * account ([onStart]), or log in to an account there is ([onLogin]). [onKeepThisDevice]: opened
+ * over a local profile whose tasks wait for it, which comes back with it.
  */
 // @feature:account.sign-up-invite-only
 @Composable
-internal fun ColumnScope.JoinExpiredBody(onStart: () -> Unit, onLogin: () -> Unit) {
+internal fun ColumnScope.JoinExpiredBody(onStart: () -> Unit, onLogin: () -> Unit, onKeepThisDevice: (() -> Unit)? = null) {
     SheetTitle(stringResource(R.string.join_expired_title))
     Txt(
         stringResource(R.string.join_invalid),
@@ -50,6 +51,10 @@ internal fun ColumnScope.JoinExpiredBody(onStart: () -> Unit, onLogin: () -> Uni
     )
     PrimaryButton(stringResource(R.string.join_expired_start), "join-expired-start", onClick = onStart)
     TextAction(stringResource(R.string.action_login), "join-expired-login", Modifier.align(Alignment.CenterHorizontally), onClick = onLogin)
+    // @feature:account.app-handoff
+    if (onKeepThisDevice != null) {
+        TextAction(stringResource(R.string.move_back), "move-cancel", Modifier.align(Alignment.CenterHorizontally), onClick = onKeepThisDevice)
+    }
     Spacer(Modifier.height(8.dp))
 }
 
