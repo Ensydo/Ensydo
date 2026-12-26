@@ -71,7 +71,8 @@ object QuickAddNotice {
     /** Answered Hide 30 min: a swipe hides it, it doesn't ask again. */
     private const val HIDES = "hides"
 
-    const val CHANNEL = "quick-add"
+    /** The Capacitor app's too, so its update in place keeps what the person set for it. */
+    const val CHANNEL = "quick-add-2"
     const val ID = 7302
     /** The question, then its Undo, in the same place. */
     const val QUESTION_ID = 7303
