@@ -3741,6 +3741,28 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     private var backupChecked = false
 
     /**
+     * After each sync, as the web does: the files the server may lack (a restored server's, one
+     * whose record waited to be pushed, one a move couldn't copy) go up again from this device's
+     * copies. The core knows which and usually has none; what fails for now is left for the next
+     * sync. One round at a time.
+     */
+    private fun filesAgain() {
+        if (state.session?.local != false || filesAgainRuns) return
+        filesAgainRuns = true
+        viewModelScope.launch {
+            try {
+                val transfer = files.transferName()
+                val end = filesFlow(transfer) { event("files", "restoreFiles").put("now", now()).put("transfer", transfer) }
+                if (end?.outcome == "failed") Log.w(TAG, "files the server lacks didn't go up: ${end.code}")
+            } finally {
+                filesAgainRuns = false
+            }
+        }
+    }
+
+    private var filesAgainRuns = false
+
+    /**
      * Sends a files event for [transfer] and waits for its end (the core's `Done` for that
      * transfer); null when no core took it or it closed meanwhile (a log-out, a lock).
      */
@@ -4289,6 +4311,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                         accountInbox()
                         uploadReminders()
                         wakeOnce()
+                        filesAgain()
                         backupOnce()
                         usageSynced()
                         planSynced()
