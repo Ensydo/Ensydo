@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.movein
 
 import android.app.Application
+import android.content.Context
 import android.content.ContextWrapper
 import android.system.ErrnoException
 import android.system.OsConstants
@@ -15,6 +16,7 @@ import com.ensydo.nativeapp.core.MoveOpenException
 import com.ensydo.nativeapp.core.Session
 import com.ensydo.nativeapp.core.Transfers
 import com.ensydo.nativeapp.screens.RealCore
+import com.ensydo.nativeapp.ui.account.RecoveryUnsaved
 import com.ensydo.shared.Vault
 import java.io.File
 import javax.crypto.spec.SecretKeySpec
@@ -257,6 +259,16 @@ class MoverTest {
         assertTrue(MoveGate.settled(app))
         assertNull(DeviceKeys(app).session())
         assertFalse(db.exists())
+    }
+
+    /** Logged out after "Later" on the recovery key: Settings asks again once that account logs in here (434VYjvr). */
+    // @feature:backup.recovery-key
+    @Test
+    fun aKeyNeverSavedIsStillAskedForAfterALogOut() {
+        val old = FakeOldData()
+        old.local["ensydo:recovery-unsaved:u1"] = "1"
+        assertEquals(Moved.Done(0), move(old))
+        assertTrue(app.getSharedPreferences("ensydo", Context.MODE_PRIVATE).getBoolean(RecoveryUnsaved.KEY + "u1", false))
     }
 
     /** Tasks are there, and who they belong to is lost or broken: never "nothing to move". */

@@ -110,8 +110,12 @@ class TurnOnBackupsRealCoreTest {
 
         vm.backupFolderChosen(tree)
         until("the key shown again") { ui().accountSettings.recovery.key != null }
+        // A key made earlier and never saved: this one, saved, ends that Settings asks (434VYjvr).
+        val me = ui().session!!.userId
+        vm.recoveryUnsaved.shows(me)
         vm.saveRecoveryKey(ui().accountSettings.recovery.key!!.value)
         until("backups on") { vm.backupsOn.value == true }
+        assertFalse(app.getSharedPreferences("ensydo", android.content.Context.MODE_PRIVATE).getBoolean(com.ensydo.nativeapp.ui.account.RecoveryUnsaved.KEY + me, true))
         until("the first backup") { !ui().backup.running && ui().backup.last != null }
         assertFalse(ui().backup.failed)
         assertEquals(1, files.size)

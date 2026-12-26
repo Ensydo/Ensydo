@@ -62,6 +62,8 @@ fun RouteScope.settingsRoutes() {
                 onStartSync = { vm.startSyncing() },
                 // @feature:billing.plan
                 plan = state.plan?.page != null,
+                // @feature:backup.recovery-key
+                recoveryUnsaved = vm.recoveryUnsaved.of(state.session),
             ) { id, setting ->
                 // Calendars and Groups are pages of their own (CalendarsScreen, GroupsScreen), the
                 // others the core's sections, scrolled to a found [setting].
@@ -194,6 +196,7 @@ fun RouteScope.settingsRoutes() {
                         onPrivacyOpened = vm::privacyOpened,
                         // @feature:backup.recovery-key-new
                         recovery = remember(vm) { RecoveryKeyActionsVm(vm::newRecoveryKey, vm::saveRecoveryKey, vm::recoveryKeyClosed) },
+                        recoveryUnsaved = vm.recoveryUnsaved.of(session),
                         // @feature:settings.diagnostics
                         privacy = {
                             val model = (synced.state.collectAsState().value as? ScreenState.Ready)?.model

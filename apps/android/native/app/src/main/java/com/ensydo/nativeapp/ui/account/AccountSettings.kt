@@ -136,6 +136,8 @@ fun AccountSettingsSection(
     onPrivacyOpened: () -> Unit = {},
     /** The recovery key's New key (null: no recovery key group). */
     recovery: RecoveryKeyActionsVm? = null,
+    /** No recovery key is saved yet ([RecoveryUnsaved]): its row says so. */
+    recoveryUnsaved: Boolean = false,
     /** Settings › Privacy's switches (diagnostics, reports), above its links. */
     privacy: (@Composable () -> Unit)? = null,
     /** Delete account's form, in its sheet (null: no Delete account); `close` closes the sheet. */
@@ -214,7 +216,7 @@ fun AccountSettingsSection(
         passkeys?.invoke(Modifier.padding(top = 24.dp))
         // The ways back in after signing in (PrivacyPage.svelte: KeySettings before the devices).
         // @feature:backup.recovery-key-new
-        if (recovery != null) RecoveryKeyGroup(state.recovery, email, recovery, Modifier.padding(top = 24.dp))
+        if (recovery != null) RecoveryKeyGroup(state.recovery, email, recovery, Modifier.padding(top = 24.dp), unsaved = recoveryUnsaved)
         // @feature:account.logout-others
         DevicesGroup(state, onLogOutDevice, onLogOutOthers, Modifier.padding(top = 24.dp))
         // @feature:account.unlock-other-device

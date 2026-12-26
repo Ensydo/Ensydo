@@ -16,6 +16,7 @@ import com.ensydo.nativeapp.screens.smart.kept
 import com.ensydo.nativeapp.ui.LanguageChoice
 import com.ensydo.nativeapp.ui.LanguageStore
 import com.ensydo.nativeapp.ui.ThemeChoice
+import com.ensydo.nativeapp.ui.account.RecoveryUnsaved
 import java.io.IOException
 import org.json.JSONArray
 import org.json.JSONException
@@ -39,8 +40,11 @@ internal class OldSettings(context: Context, private val local: JSONObject) {
         }
     }
 
-    /** What's the device's whoever signs in: how the app looks and its language. */
-    fun looks() = write(mapOf(APPEARANCE to planned.prefs[APPEARANCE].orEmpty()))
+    /** What's the device's whoever signs in: how the app looks, its language, and whose recovery key was never saved. */
+    fun looks() {
+        write(mapOf(APPEARANCE to planned.prefs[APPEARANCE].orEmpty()))
+        write(mapOf(ENSYDO to planned.prefs[ENSYDO].orEmpty().filterKeys { it.startsWith(RecoveryUnsaved.KEY) }), fill = true)
+    }
 
     /** All of it that's kept in preferences. [fill]: the app was in use meanwhile, and what was chosen there stays. */
     fun keep(fill: Boolean = false) {
@@ -110,6 +114,8 @@ internal class OldSettings(context: Context, private val local: JSONObject) {
         const val OLD_BACKUP = "backup"
         const val OLD_PUSH = "ensydo-push"
         private const val APPEARANCE = "appearance"
+        private const val ENSYDO = "ensydo"
+        private const val RECOVERY_UNSAVED = "ensydo:recovery-unsaved:"
 
         /** Views that aren't a list (the web's `SPECIAL`, workspace/views.ts). */
         private val SPECIAL = setOf(
@@ -254,6 +260,9 @@ internal class OldSettings(context: Context, private val local: JSONObject) {
                 put("times", "reminder", raw("last-time:reminder")?.takeIf(TIME::matches))
                 val devices = obj("login-devices")
                 for (email in devices?.keys()?.asSequence().orEmpty()) put("ensydo", "device:$email", devices?.opt(email) as? String)
+                // Start syncing's "Later" on the recovery key: Settings goes on asking (RecoveryUnsaved).
+                val unsaved = local.keys().asSequence().filter { it.startsWith(RECOVERY_UNSAVED) && it.length > RECOVERY_UNSAVED.length }
+                for (key in unsaved) put(ENSYDO, RecoveryUnsaved.KEY + key.removePrefix(RECOVERY_UNSAVED), true)
                 put("ensydo", "backupFiles", raw("backup-files")?.let { it != "0" })
                 put("ensydo-notify", "asked", raw("reminders-asked")?.let { true })
                 put("ensydo-notify", "off", raw("reminders-off")?.takeIf { it == "1" }?.let { true })
