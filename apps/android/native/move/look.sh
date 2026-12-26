@@ -51,12 +51,12 @@ eval "plain_$(declare -f tap)"
 tap() {
   local try from to
   if [ -n "$look" ]; then
-    for try in 1 2 3 4 5 6 7 8 9 10 11 12; do
+    for try in $(seq 1 24); do
       dump > "$OUT/ui.xml"
       [ -z "$(python3 "$SMOKE/uifind.py" "$OUT/ui.xml" "$1")" ] || break
       if [ "$try" -lt 4 ]; then sleep 1; continue; fi
       from=65 to=40
-      [ "$try" -lt 9 ] || { from=40; to=65; }
+      [ "$try" -lt 14 ] || { from=40; to=65; }
       device input swipe $((width / 2)) $((height * from / 100)) $((width / 2)) $((height * to / 100)) 300
       sleep 1
     done

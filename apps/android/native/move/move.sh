@@ -475,7 +475,7 @@ case_copy() {
   open_native
   tap start-restore
   tap restore-pick
-  touch "~${zip##*/}"
+  touch "${zip##*/}"
   fill restore-key "$noted"
   shot copy-restore
   heard copy-restore 6
