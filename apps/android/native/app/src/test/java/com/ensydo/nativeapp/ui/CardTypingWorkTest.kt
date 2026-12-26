@@ -43,10 +43,16 @@ class CardTypingWorkTest : NotesComposeTest() {
     private val counts = java.util.TreeMap<String, Int>()
     private var on = false
 
+    /** How often the core's answer to a letter of a note was drawn: counted while warming up too. */
+    private var answers = 0
+
     private inner class Counter : CompositionTracer {
-        override fun isTraceInProgress() = on
+        override fun isTraceInProgress() = true
         override fun traceEventStart(key: Int, dirty1: Int, dirty2: Int, info: String) {
-            if (info.startsWith(APP)) counts.merge(info.substringAfter(APP).substringBefore(" ("), 1, Int::plus)
+            if (!info.startsWith(APP)) return
+            val name = info.substringAfter(APP).substringBefore(" (")
+            if (name == "notes.NotesEditorContent") answers++
+            if (on) counts.merge(name, 1, Int::plus)
         }
         override fun traceEventEnd() = Unit
     }
@@ -98,9 +104,11 @@ class CardTypingWorkTest : NotesComposeTest() {
 
     private fun key(tag: String, c: Char) {
         val before = Triple(reads.get(), kinds.get(), edits.get())
+        val drawn = answers
         rule.onNodeWithTag(tag).performTextInput(c.toString())
         val note = tag.startsWith("notes")
-        await { (if (note) edits.get() > before.third else tag != "new-task-input" || reads.get() > before.first && (Guide.state == null || kinds.get() > before.second)) }
+        // The core counts an edit before its answer is back: a late one would count as the next letter's.
+        await { (if (note) edits.get() > before.third && answers > drawn else tag != "new-task-input" || reads.get() > before.first && (Guide.state == null || kinds.get() > before.second)) }
         repeat(3) {
             org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
             rule.waitForIdle()
