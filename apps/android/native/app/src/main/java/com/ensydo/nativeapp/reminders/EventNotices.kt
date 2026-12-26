@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.res.Resources
 import android.text.format.DateFormat
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.capture.OldIntents
 import com.ensydo.nativeapp.ui.RowWords
 import com.ensydo.shared.Alarms
 import java.util.Locale
@@ -29,7 +30,7 @@ object EventNotices {
             .setShowWhen(true)
             .setAutoCancel(true)
             .setCategory(Notification.CATEGORY_EVENT)
-            .setContentIntent(Notices.open(c, id))
+            .setContentIntent(Notices.openAt(c, OldIntents.VIEW, "calendar", id))
         e.calendar.takeIf { it.isNotEmpty() }?.let(b::setSubText)
         Notices.lockScreen(c, b, R.string.lock_reminder)
         Notices.notify(c, Notices.TAG_ONE, id, b.build())
