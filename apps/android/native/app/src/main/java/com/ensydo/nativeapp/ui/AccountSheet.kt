@@ -73,8 +73,8 @@ internal fun syncShown(status: String, error: String?): SyncShown = when {
     else -> SyncShown.Synced
 }
 
-/** The engine's message for a 5xx answer (`HTTP 503`, `HTTP 502 code`). */
-private val SERVER_DOWN = Regex("^HTTP 5\\d\\d\\b")
+/** A 5xx answer: the engine's message (`HTTP 503`, `HTTP 502 code`) or an account call's code (`http_502`). */
+private val SERVER_DOWN = Regex("^(HTTP |http_)5\\d\\d\\b")
 
 /** Browse's dot (the web's browse-sync-dot): sync failed, not offline; never for this device only. */
 internal fun syncFailed(local: Boolean, status: String, error: String?) = !local && syncShown(status, error) == SyncShown.Error

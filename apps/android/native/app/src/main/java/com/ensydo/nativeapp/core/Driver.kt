@@ -302,10 +302,10 @@ sealed interface AccountNote {
     /**
      * It failed, with the core's code (`invalid_credentials`, `unreachable`, …); for `unsynced`,
      * [count] is how many changes haven't reached the server; for a password reset, the [step]
-     * it goes back to (`key`, `code`, `forgot`), if any.
+     * it goes back to (`key`, `code`, `forgot`), if any; [status]: the HTTP status, when the server answered.
      */
     @Immutable
-    data class Failed(val code: String, val count: Int? = null, val step: String? = null) : AccountNote
+    data class Failed(val code: String, val count: Int? = null, val step: String? = null, val status: Int? = null) : AccountNote
 
     /** Settings › Two-step sign-in's ends (`twoStepInfo`, `twoStepSetup`, `backupCodes`, `twoStepOff`, `reauthed`). */
     class TwoStepSettings(val end: com.ensydo.nativeapp.ui.account.TwoStepEnd) : AccountNote {
@@ -1067,6 +1067,7 @@ internal fun accountResult(result: JSONObject): AccountNote = when (result.optSt
         result.optString("code").ifEmpty { "failed" },
         if (result.has("count")) result.optInt("count") else null,
         result.optString("step").ifEmpty { null },
+        if (result.has("status")) result.optInt("status") else null,
     )
     in com.ensydo.nativeapp.ui.account.PasskeyEnd.OUTCOMES ->
         AccountNote.Passkeys(com.ensydo.nativeapp.ui.account.PasskeyEnd.parse(result))
