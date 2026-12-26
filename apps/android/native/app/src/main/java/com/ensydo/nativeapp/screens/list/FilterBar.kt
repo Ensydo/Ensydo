@@ -38,6 +38,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -128,6 +129,13 @@ internal fun FilterBar(
                 "filter-completed",
                 taps.onCycleDone,
                 count = bar.doneCount,
+                does = stringResource(
+                    when (bar.nextMode) {
+                        DoneMode.Off -> R.string.done_filter_hide
+                        DoneMode.Section -> R.string.done_filter_section
+                        DoneMode.Inline -> if (bar.doneColumn) R.string.done_filter_column else R.string.done_filter_show
+                    },
+                ),
                 icon = { ChipIcon(if (mode == DoneMode.Section) LucidePaths.ArrowDownToLine else LucidePaths.CircleCheck, mode != DoneMode.Off) },
             )
         }
@@ -248,6 +256,8 @@ internal fun Chip(
     onClick: () -> Unit,
     count: Int? = null,
     menu: Boolean = false,
+    /** What a tap does, for TalkBack: where on or off doesn't say it. */
+    does: String? = null,
     icon: @Composable () -> Unit,
 ) {
     val ink = chipInk(on)
@@ -266,7 +276,8 @@ internal fun Chip(
         colors = filterChipColors(),
         border = filterChipBorder(on),
         // (A chip is a checkbox to TalkBack, also one that opens a sheet.)
-        modifier = Modifier.heightIn(min = 32.dp).then(if (menu) Modifier.semantics { role = Role.DropdownList } else Modifier).testTag(tag),
+        modifier = Modifier.heightIn(min = 32.dp).then(if (menu) Modifier.semantics { role = Role.DropdownList } else Modifier)
+            .then(if (does != null) Modifier.semantics { onClick(does, null) } else Modifier).testTag(tag),
     )
 }
 

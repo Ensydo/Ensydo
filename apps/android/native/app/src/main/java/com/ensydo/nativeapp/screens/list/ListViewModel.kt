@@ -259,10 +259,14 @@ class ListViewModel(
         viewModelScope.launch(io) { store.saveLook(listId, next.copy(filter = null, defaultView = null, defaultColumnWidth = null)) }
     }
 
-    /** The Completed chip's next stop, from the stored look (so quick taps still go round). */
+    /**
+     * The Completed chip's next stop, from the stored look (so quick taps still go round). A board
+     * shows its done tasks or not, and keeps the list layout's place for them.
+     */
     fun cycleDone() {
         val look = _look.value ?: return
-        setLook(look.withDoneMode(look.doneMode.next()))
+        val board = (_state.value as? ScreenState.Ready)?.model?.board == true
+        setLook(if (board) look.copy(showDone = look.showDone != true) else look.withDoneMode(look.doneMode.next()))
     }
 
     fun setDoneMode(mode: DoneMode) {

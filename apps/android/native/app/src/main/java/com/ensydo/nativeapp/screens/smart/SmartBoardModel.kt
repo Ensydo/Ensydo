@@ -50,7 +50,7 @@ data class SmartBoardModel(
     val filters: ListFilters = ListFilters(),
 ) {
     /** The filter bar above the columns: Completed is on or off (a board has no Completed section). */
-    val chips: ChipBar get() = ChipBar(filters, doneCount, if (board.options.doneMode == DoneMode.Off) DoneMode.Off else DoneMode.Inline, offersDone)
+    val chips: ChipBar get() = ChipBar(filters, doneCount, if (board.options.doneMode == DoneMode.Off) DoneMode.Off else DoneMode.Inline, offersDone, board = true)
 
     /** When the core wants a `tick` (ms): the day's end, or sooner when one of the events ends. */
     val nextTickAt: Long? get() = listOfNotNull(nextDayAt, dayEvents?.nextChangeAt, weekEvents?.nextChangeAt).minOrNull()

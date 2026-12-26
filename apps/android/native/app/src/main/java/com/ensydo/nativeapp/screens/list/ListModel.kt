@@ -180,7 +180,7 @@ data class ListModel(
     val notebook: Boolean = false,
 ) {
     /** What the filter bar shows. */
-    val chips: ChipBar get() = ChipBar(filters, doneCount, options.doneMode)
+    val chips: ChipBar get() = ChipBar(filters, doneCount, if (board && options.doneMode == DoneMode.Section) DoneMode.Inline else options.doneMode, board = board, doneColumn = board)
 
     /** Read by windows ([count] and each part's `at` are the core's item indices). */
     val windowed: Boolean get() = count >= 0
