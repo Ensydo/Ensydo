@@ -67,6 +67,21 @@ class MoveInScreenshotTest {
 
     // @feature:app.move-in
     @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun joined() = capture("joined-light", Moved.Done(0, joined = true))
+
+    // @feature:app.move-in
+    @Test
+    @Config(qualifiers = "de-w412dp-h915dp-night-xxhdpi", fontScale = 1.5f)
+    fun joinedWithSomeLeftGermanLarge() = capture("joined-left-de-large-dark", Moved.Done(3, joined = true))
+
+    // @feature:app.move-in
+    @Test
+    @Config(qualifiers = "de-w412dp-h915dp-night-xxhdpi", fontScale = 1.5f)
+    fun apartGermanLarge() = capture("apart-de-large-dark", Moved.Locked(Moved.Way.None, Moved.Rest("u2", entries = 12, apart = true)))
+
+    // @feature:app.move-in
+    @Test
     @Config(qualifiers = "de-w412dp-h915dp-night-xxhdpi", fontScale = 1.5f)
     fun noSpaceGermanLarge() = capture("space-de-large-dark", Moved.NoSpace)
 
@@ -174,7 +189,7 @@ class MoveInScreenTest : NotesComposeTest() {
         var reports = 0
         rule.setContent { EnsydoTheme { MoveInScreen(ended, { 0f }, MoveInActions(onReport = { reports++ })) } }
         val rest = Moved.Rest("u1", server = "https://app.example.org", entries = 5)
-        for (well in listOf(null, Moved.Done(0))) {
+        for (well in listOf(null, Moved.Done(0), Moved.Done(0, joined = true))) {
             rule.runOnIdle { ended = well }
             rule.onNodeWithTag("move-in-report").assertDoesNotExist()
         }
@@ -183,6 +198,7 @@ class MoveInScreenTest : NotesComposeTest() {
             Moved.Failed("store", rest.copy(local = true), lasting = true) to "move-in-copy",
             Moved.NoSpace to "move-in-retry",
             Moved.Done(3) to "move-in-continue",
+            Moved.Done(3, joined = true) to "move-in-continue",
             Moved.Locked(Moved.Way.SignIn, rest) to "move-in-login",
         ) + Moved.Way.entries.map { Moved.Locked(it, rest) to null }
         for ((end, above) in ends) {
@@ -219,6 +235,26 @@ class MoveInScreenTest : NotesComposeTest() {
         rule.setContent { EnsydoTheme { MoveInScreen(Moved.Done(2), { 1f }, MoveInActions(onContinue = { on++ })) } }
         rule.onNodeWithTag("move-in-continue").performClick()
         assertEquals(1, on)
+    }
+
+    // @feature:app.move-in
+    @Test
+    fun aJoinedProfileIsSaidBeforeTheAppOpens() {
+        var on = 0
+        rule.setContent { EnsydoTheme { MoveInScreen(Moved.Done(0, joined = true), { 1f }, MoveInActions(onContinue = { on++ })) } }
+        rule.onNodeWithText("deleted for good", substring = true).assertExists()
+        rule.onNodeWithTag("move-in-continue").performClick()
+        assertEquals(1, on)
+    }
+
+    // @feature:app.move-in
+    @Test
+    fun whatCantBeJoinedIsntCalledUnreadable() {
+        val rest = Moved.Rest("u2", entries = 3, apart = true)
+        rule.setContent { EnsydoTheme { MoveInScreen(Moved.Locked(Moved.Way.None, rest), { 0f }, MoveInActions()) } }
+        rule.onNodeWithText("can’t be read", substring = true).assertDoesNotExist()
+        rule.onNodeWithText("stay on this phone", substring = true).assertExists()
+        rule.onNodeWithTag("move-in-without").assertExists()
     }
 
     // @feature:app.move-in

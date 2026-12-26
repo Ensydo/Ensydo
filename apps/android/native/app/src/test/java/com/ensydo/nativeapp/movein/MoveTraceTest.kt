@@ -143,6 +143,18 @@ class MoveTraceTest {
         assertNull(MoveTrace.take(app))
     }
 
+    /** Two copies joined with nothing left behind went well: no card, but for a try that failed before. */
+    // @feature:feedback.crash-report
+    @Test
+    fun aJoinThatWentWellIsNoFailure() {
+        MoveTrace.note(app, Moved.Done(0, joined = true), "session", 5, "")
+        assertFalse(file.exists())
+        MoveTrace.note(app, Moved.Failed("store"), "written", 5, "")
+        MoveGate.settle(app, 0, null)
+        MoveTrace.note(app, Moved.Done(0, joined = true), "session", 5, "")
+        assertEquals(1, MoveTrace.take(app)!!.getJSONObject("moved").getInt("failed"))
+    }
+
     /** It worked at a later try, perhaps with the app closed: the app's card asks, once, about the failure before. */
     // @feature:feedback.crash-report
     @Test

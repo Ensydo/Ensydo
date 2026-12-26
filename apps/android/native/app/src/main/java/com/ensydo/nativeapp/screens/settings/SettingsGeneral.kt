@@ -182,7 +182,7 @@ internal fun LazyListScope.data(onDelete: () -> Unit) {
             }
         }
         if (asking) {
-            val oldCopy = onlyInOldCopy()
+            val oldCopy = onlyInOldCopy(everything = true)
             AlertDialog(
                 onDismissRequest = { asking = false },
                 // Its buttons by tag in the emulator's tests, as LogoutDialog's.
