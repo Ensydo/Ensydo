@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.screens.board.bottomRoom
 import com.ensydo.nativeapp.ui.LocalListDrop
+import com.ensydo.nativeapp.ui.StuckHead
 import kotlin.math.abs
 
 /**
@@ -27,7 +28,7 @@ import kotlin.math.abs
  */
 // @feature:tasks.drag-reorder
 @Composable
-internal fun DragScroll(listState: LazyListState, top: Int, listTop: () -> Float, finger: () -> Float?, scrolled: () -> Unit) {
+internal fun DragScroll(listState: LazyListState, top: Int, listTop: () -> Float, finger: () -> Float?, scrolled: () -> Unit, stuck: StuckHead? = null) {
     val density = LocalDensity.current
     val drop by rememberUpdatedState(LocalListDrop.current)
     val room = with(density) { bottomRoom().toPx() }
@@ -53,11 +54,11 @@ internal fun DragScroll(listState: LazyListState, top: Int, listTop: () -> Float
         val height = listState.layoutInfo.viewportSize.height
         // The bar's top, where there is one: the page runs on under it.
         val bar = drop?.barTop?.let { it - from } ?: (height - room)
-        return edges.speed(y - from, top.toFloat(), bar.coerceAtMost(height.toFloat()))
+        return edges.speed(y - from, (top + (stuck?.cover ?: 0)).toFloat(), bar.coerceAtMost(height.toFloat()))
     }
     // Only where the page can still go that way: at its end no frames are asked for.
     fun going(s: Float) = (s < 0f && listState.canScrollBackward) || (s > 0f && listState.canScrollForward)
-    val atEdge by remember(edges, top, room) { derivedStateOf { going(speed()) } }
+    val atEdge by remember(edges, top, room, stuck) { derivedStateOf { going(speed()) } }
     LaunchedEffect(atEdge) {
         if (!atEdge) return@LaunchedEffect
         val most = with(density) { DRAG_SPEED.toPx() }

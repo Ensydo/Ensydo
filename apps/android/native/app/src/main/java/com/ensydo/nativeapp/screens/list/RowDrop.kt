@@ -1,5 +1,7 @@
 package com.ensydo.nativeapp.screens.list
 
+import com.ensydo.nativeapp.ui.StuckHead
+
 /**
  * Where a task row dragged on a list's page can be let go (the web's drag `#dropped`): a place
  * among the top-level rows of a part, as the core's batch `drop` takes it. This is only geometry
@@ -33,6 +35,12 @@ private const val PINNED = "pinned"
  * open one let go on it is checked off ([overDone]).
  */
 internal const val DONE = "done"
+
+/** What's [laid] out with the title that stays under the header in its own place's stead: it's what a finger is over. */
+internal fun StuckHead?.over(laid: List<LaidOut>): List<LaidOut> {
+    val (section, top, bottom) = this?.now() ?: return laid
+    return listOf(LaidOut("head:$section", top, bottom)) + laid.filter { it.key != "head:$section" }
+}
 
 /** An open task over Completed (the web's `COMPLETE`): let go there it's checked off, and nothing else of it changes. */
 internal val CHECKS_OFF = DropSlot(DONE, null, 0)
@@ -111,26 +119,27 @@ fun draggedOut(model: ListModel, part: String, id: String): Boolean =
  * tops are offered. Sorted otherwise, a task keeps its place in its own part. Pinned offers every
  * place whatever the sorting (while it shows: with nothing pinned there's no Pinned), but none to
  * a completed task ([done]). While no task is without a section their part isn't on the page: it's
- * offered where it would start, below Pinned (the web always shows it).
+ * offered where it would start, below Pinned (the web always shows it): by [own], the items'
+ * places in the list ([items] may have a title that stays under the header, [over]).
  */
-fun dropSlots(model: ListModel, folded: Set<String>, from: String, items: List<LaidOut>, out: String? = null, done: Boolean = from == DONE): List<DropSlot> {
+fun dropSlots(model: ListModel, folded: Set<String>, from: String, items: List<LaidOut>, out: String? = null, done: Boolean = from == DONE, own: List<LaidOut> = items): List<DropSlot> {
     // A subtask [out] dragged out of its parent (tasks.unnest) becomes a task of the part it shows
     // in: in manual order every place there, sorted only its top (the sorting places it). The other
     // parts take it as any task (in another section it stays a subtask, shown there). Where it
     // started, it stays.
     if (out != null) {
         val manual = model.options.sort == "manual"
-        val own = items.firstOrNull { it.key == "$from/$out" }
+        val start = items.firstOrNull { it.key == "$from/$out" }
         // Anywhere between its top task and the next one is where it is now: there it stays too
         // (the web's same place in the drag order).
         val rows = model.parts.firstOrNull { it.key == from }?.rows.orEmpty()
         val after = rows.indexOfTask(out).let { at -> if (at < 0) null else nextTop(rows, at) }
-        val places = dropSlots(model.copy(options = model.options.copy(sort = "manual")), folded, from, items)
+        val places = dropSlots(model.copy(options = model.options.copy(sort = "manual")), folded, from, items, own = own)
             .filter { it.part == from && !(after != null && (if (after < rows.size) it.before == rows[after].task.id else it.end)) }
             .let { all -> if (manual || from == PINNED) all else all.take(1).map { it.copy(before = null, end = false) } }
         // First, so a tie stays.
-        val others = dropSlots(model, folded, from, items).filter { it.part != from }
-        return listOfNotNull(own?.let { DropSlot(from, null, it.top, stays = true) }) + places + others
+        val others = dropSlots(model, folded, from, items, own = own).filter { it.part != from }
+        return listOfNotNull(start?.let { DropSlot(from, null, it.top, stays = true) }) + places + others
     }
     val manual = model.options.sort == "manual"
     val adopts = model.options.sort == "due" || model.options.sort == "priority"
@@ -160,7 +169,7 @@ fun dropSlots(model: ListModel, folded: Set<String>, from: String, items: List<L
         // After the part's last row.
         if (at == rows.lastIndex) out += DropSlot(part, null, item.bottom, end = true)
     }
-    if ("none" !in byKey && takes("none")) noneStarts(model, items)?.let { out += DropSlot("none", null, it) }
+    if ("none" !in byKey && takes("none")) noneStarts(model, own)?.let { out += DropSlot("none", null, it) }
     return out
 }
 
