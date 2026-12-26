@@ -6,6 +6,7 @@ wait 2000
 other add "Packing for the lake" --body "Bring the blue tent and the pump."
 other add "Schlüssel für Käthe" --body "Liegt unter der Fußmatte"
 wait 20000
+reach "row:Packing for the lake"
 tap "row:Packing for the lake"
 wait 1500
 shot plain
@@ -33,6 +34,7 @@ back
 wait 1200
 wait 3000
 tasks checklist
+reach "row:Packing for the lake"
 tap "row:Packing for the lake"
 wait 1500
 tap detail-more
@@ -49,6 +51,7 @@ wait 1200
 app stop
 app start
 wait 5000
+reach "row:Packing for the lake"
 tap "row:Packing for the lake"
 wait 2500
 shot after-restart
