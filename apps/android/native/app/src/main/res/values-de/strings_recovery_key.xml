@@ -17,6 +17,7 @@
     <string name="rk_not_same">Das ist nicht derselbe Schlüssel. Prüfe ihn und versuche es noch einmal.</string>
     <string name="rk_save_failed">Deine Schlüssel konnten nicht gespeichert werden: Der Server hat nicht geantwortet. Dein Wiederherstellungsschlüssel stimmt weiterhin. Versuch es gleich noch mal.</string>
     <string name="rk_show_again">Schlüssel wieder anzeigen</string>
+    <string name="rk_finish">Einrichtung abschließen</string>
     <string name="rk_text_failed">Die Datei ließ sich nicht speichern. Kopiere den Schlüssel oder speichere ihn als PDF.</string>
     <string name="rk_save_pdf">Als PDF speichern</string>
     <string name="rk_pdf_failed">Das PDF ließ sich nicht erstellen. Kopiere den Schlüssel oder lade ihn als Textdatei herunter.</string>
