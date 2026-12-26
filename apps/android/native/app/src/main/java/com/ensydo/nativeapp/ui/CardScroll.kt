@@ -4,7 +4,10 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.delay
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.imeAnimationTarget
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.ScrollState
@@ -15,6 +18,7 @@ import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -202,6 +206,31 @@ internal fun AfterWindowChange(then: suspend () -> Unit) {
 
 /** The scroller goes on this far under the chips' line, without taking the room. */
 internal val CARD_REACH = CHIPS_INTO
+
+/** A card lower than this can't hold its title, a line of notes, its chips and its bottom row: what's fixed of it, and its lines at the usual text size. */
+private val LOW_CARD = 140.dp
+private val LOW_CARD_TEXT = 120.dp
+
+/** Whether the window (on its side, with the keyboard that's there or coming) leaves a card less than that; [held]: as it was until now. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun lowCard(held: Boolean): Boolean {
+    val window = LocalWindowInfo.current.containerSize.height.toFloat()
+    val density = LocalDensity.current
+    val status = WindowInsets.statusBars
+    val keyboard = WindowInsets.imeAnimationTarget
+    val low by remember(window, density, status, keyboard) {
+        derivedStateOf {
+            with(density) {
+                val room = cardBottomLimit(window, keyboard.getBottom(density).toFloat(), this.density) - status.getTop(density) - 6.dp.toPx()
+                minOf(0.6f * window, room) < LOW_CARD.toPx() + LOW_CARD_TEXT.toPx() * fontScale.coerceAtLeast(1f)
+            }
+        }
+    }
+    val was = remember { booleanArrayOf(low) }
+    if (!held) was[0] = low
+    return was[0]
+}
 
 internal fun Modifier.reachUnder(chips: Boolean): Modifier = if (!chips) this else layout { measurable, cons ->
     val reach = CARD_REACH.roundToPx()
