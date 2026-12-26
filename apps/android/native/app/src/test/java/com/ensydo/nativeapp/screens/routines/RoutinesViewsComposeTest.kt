@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -110,6 +111,76 @@ class RoutinesViewsComposeTest : NotesComposeTest() {
         val base = """{"id":"a","name":"A","kind":"build","stats":{"total":0}}"""
         assertEquals(false, routine(org.json.JSONObject(base)).more)
         assertEquals(true, routine(org.json.JSONObject(base.dropLast(1) + ""","more":true}""")).more)
+    }
+
+    // @feature:habits.page @feature:habits.description
+    @Test
+    fun the_view_menu_groups_by_list_and_shows_descriptions() {
+        val by = mutableListOf<RoutinesGroupBy>()
+        val described = mutableListOf<Boolean>()
+        rule.setContent {
+            EnsydoTheme {
+                RoutinesViewMenu(
+                    true, RoutinesView.Table, onDismiss = {}, RoutinesDays.Auto, {},
+                    RoutinesGroupBy.Category, { by += it }, false, { described += it },
+                ) {}
+            }
+        }
+        rule.onNodeWithTag("routines-view-group-category").assertIsSelected()
+        rule.onNodeWithTag("routines-view-group-list").assertIsNotSelected()
+        rule.onNodeWithText("Group by").assertIsDisplayed()
+        rule.onNodeWithTag("routines-view-group-list").performClick()
+        rule.onNodeWithTag("routines-view-description").assertIsOff()
+        rule.onNodeWithTag("routines-view-description").performClick()
+        assertEquals(listOf(RoutinesGroupBy.List), by)
+        assertEquals(listOf(true), described)
+    }
+
+    // @feature:habits.description
+    @Test
+    fun a_card_and_a_table_row_show_the_description_the_core_gave() {
+        val r = sampleRoutines(RoutinesView.Week).groups[1].routines[0].copy(description = "Before breakfast")
+        val model = sampleRoutines(RoutinesView.Week)
+        rule.setContent {
+            EnsydoTheme { RoutineCard(r, RoutinesView.Week, model.today, model.days, null, LocalColors.current, onDay = {}, onRing = {}, onHold = {}) {} }
+        }
+        rule.onNodeWithTag("routine-card-description", useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithText("Before breakfast", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    // @feature:habits.description
+    @Test
+    fun a_table_row_shows_the_description_after_the_name() {
+        val r = sampleRoutines(RoutinesView.Table).groups[1].routines[0].copy(description = "Before breakfast")
+        // The table's 5 days at the least, as a phone's width leaves room for beside the names.
+        rule.setContent { EnsydoTheme { RoutineRow(r, LocalColors.current, table = TableDays(r.recent.size, 5)) {} } }
+        rule.onNodeWithTag("routine-row-description", useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithText("Before breakfast", useUnmergedTree = true).assertIsDisplayed()
+    }
+
+    // Kept on this device as the web's prefs (`routines-group-by`, `routines-descriptions`): a new start reads them back.
+    // @feature:habits.page @feature:habits.description
+    @Test
+    fun the_device_keeps_the_grouping_and_the_descriptions() {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        assertEquals(PageLook(), RoutinesViewStore.prefs(app).load())
+        RoutinesViewStore.prefs(app).save(PageLook(by = RoutinesGroupBy.List, descriptions = true))
+        val again = RoutinesViewStore.prefs(app).load()
+        assertEquals(RoutinesGroupBy.List, again.by)
+        assertEquals(true, again.descriptions)
+    }
+
+    @Test
+    fun the_look_keys_group_by_list_and_descriptions_and_the_cards_read_theirs() {
+        assertEquals(
+            """{"screen":"routines","look":{"by":"list","descriptions":true}}""",
+            RoutinesViewModel.key(PageLook(by = RoutinesGroupBy.List, descriptions = true)),
+        )
+        assertEquals("""{"screen":"routines"}""", RoutinesViewModel.key(PageLook(by = RoutinesGroupBy.Category)))
+        val base = """{"id":"a","name":"A","kind":"build","stats":{"total":0}}"""
+        assertEquals(null, routine(org.json.JSONObject(base)).description)
+        assertEquals("Twice", routine(org.json.JSONObject(base.dropLast(1) + ""","description":"Twice"}""")).description)
+        assertEquals(RoutinesGroupBy.Category, RoutinesGroupBy.of("people"))
     }
 
     // @feature:habits.page
