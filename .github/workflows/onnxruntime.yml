@@ -119,6 +119,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
       - name: The two copies
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -137,6 +140,12 @@ jobs:
             for f in "$a" "$b"; do echo "| $f | $(stat -c %s "$f") | $(sha256sum "$f" | cut -c1-64) |"; done
             echo
             if cmp -s "$a" "$b"; then echo "The two builds are byte for byte the same."; else echo "The two builds differ."; fi
+            source dev/onnxruntime/versions.env
+            if [ "$(sha256sum "$a" | cut -c1-64)" = "$LIB_SHA256_ARM64_V8A" ]; then
+              echo "Copy 1 is the committed library (versions.env's LIB_SHA256_ARM64_V8A)."
+            else
+              echo "Copy 1 is NOT the committed library (versions.env's LIB_SHA256_ARM64_V8A)."
+            fi
           } | tee -a "$GITHUB_STEP_SUMMARY"
           if ! cmp -s "$a" "$b"; then
             # Which members differ (an archive's members may share a name: ar xN would be needed for

@@ -70,6 +70,8 @@ fixed set of tasks and queries in English, German, French and Spanish (`equivale
 with the full library (the `onnxruntime` wheel) from the web's `.onnx`, and with our minimal build
 (`build.sh host`, the same flags for Linux x86_64, linked into `embed.c`) from the `.ort`. It fails
 unless each vector's cosine to its twin is at least 0.999 and every query ranks its top 5 the same.
+In run 51942437680: 42 vectors, max abs diff 8.4e-08, cosine 1.000000, all 12 queries' top 5 the
+same. (On x86_64: the arm64 kernels themselves are only checked by running the app.)
 
 ## How it's built and reaches the app
 
@@ -78,12 +80,25 @@ two runners) and the equivalence check when something here changes, or by hand, 
 two arm64-v8a libraries' bytes. It's no part of CI: the
 library takes about half an hour to build. The library and the model are the run's artifacts.
 
+- **Reproducible:** the two arm64-v8a copies of run 51942437680 are byte for byte the same,
+  75,508,084 bytes, SHA-256 `ca6f2904…6deace` (`LIB_SHA256_ARM64_V8A` in `versions.env`; the
+  compare job says whether a new build still matches it).
+- **Size** (the Rust core `libensydo_core_uniffi.so`, release, stripped, API 24; bytes):
+
+  | ABI         | without meaning | + tokenizer, `ort` (no library) | + our library | + pyke's prebuilt |
+  | ----------- | --------------: | ------------------------------: | ------------: | ----------------: |
+  | arm64-v8a   |      23,671,336 |                      24,774,120 |    27,659,472 |        45,544,016 |
+  | x86_64      |      26,386,160 |                      27,586,992 |    30,278,936 |        50,481,816 |
+  | armeabi-v7a |      15,939,884 |                      16,785,884 |    18,347,388 |                 – |
+
+  Our library itself adds 2.9 MB on arm64-v8a (pyke's full one 20.8 MB); search by meaning in all
+  4.0 MB. The model (98 MB `.ort`) is downloaded, not in the APK.
+
 Before it ships (not done yet):
 
-- **Reproducible:** if the two copies are byte for byte the same, the library's SHA-256 is committed
-  here and the app's release build checks the file it links against it, so a cache or an artifact
-  from anywhere else can't reach the signed release. If they differ, the release workflow builds it
-  itself, in its own job, from this directory.
+- **Release isolation:** the app's release build checks the library it links against
+  `LIB_SHA256_ARM64_V8A` (one per ABI), so a cache or an artifact from anywhere else can't reach the
+  signed release; or the release workflow builds it itself, in its own job, from this directory.
 - A cache, if wanted, is keyed by `hashFiles('dev/onnxruntime/**')` (commit, flags, toolchain, hash
   lists) and only for the workflows a pull request can't write to.
 
