@@ -3,4 +3,5 @@
 <resources>
     <string name="rename_tag">Rename</string>
     <string name="tag_rename_title">Rename tag</string>
+    <string name="tag_rename_merge">A tag called %1$s exists: the tasks will have only that one.</string>
 </resources>

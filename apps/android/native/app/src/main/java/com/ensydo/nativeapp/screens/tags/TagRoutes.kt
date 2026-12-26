@@ -63,6 +63,6 @@ fun RouteScope.tagRoutes() {
             onDropColumn = vm::dropColumn,
             smart = true,
         )
-        if (!below) TagSheets(page, onRename = vm::renameShownTag, onColor = vm::colorTag)
+        if (!below) TagSheets(page, onRename = vm::renameShownTag, onColor = vm::colorTag, screens = vm.screens)
     }
 }

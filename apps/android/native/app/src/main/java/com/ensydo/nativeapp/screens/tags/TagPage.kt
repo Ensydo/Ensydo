@@ -8,6 +8,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -18,6 +19,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.core.ScreenSource
+import com.ensydo.nativeapp.core.rust
+import com.ensydo.nativeapp.nav.Route
+import com.ensydo.nativeapp.screens.rememberCoreScreen
+import com.ensydo.nativeapp.screens.settings.parseTagSettings
 import com.ensydo.nativeapp.ui.ColorChoice
 import com.ensydo.nativeapp.ui.ColorPicker
 import com.ensydo.nativeapp.ui.ColorSwatches
@@ -32,12 +38,16 @@ import com.ensydo.nativeapp.ui.SheetForm
 import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.lucide.Palette
 import com.ensydo.nativeapp.ui.lucide.Pencil
 import com.ensydo.nativeapp.ui.lucide.X
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import uniffi.ensydo_core_uniffi.tagRenameMerges
 
 /** What a tag's ⋮ has open: its colour's sheet or the rename sheet. */
 enum class TagAsk { Colour, Rename }
@@ -112,6 +122,7 @@ fun TagSheets(
     page: TagPage,
     onRename: (from: String, to: String) -> Unit,
     onColor: (tag: String, color: String?) -> Unit,
+    screens: ScreenSource,
     colors: ColorPicker = CoreColorPicker,
 ) {
     val tag = page.tag
@@ -123,7 +134,9 @@ fun TagSheets(
     EnsydoSheet(visible = tag != null && page.ask == TagAsk.Rename, onDismiss = { page.ask = null }) {
         SheetForm {
             if (tag != null) {
-                TagRenameBody(tag) { name ->
+                // The tags in use, as Settings → Tags lists them: which one a name merges with.
+                val tags = rememberCoreScreen(screens, Route.Settings.coreKey, "settings", ::parseTagSettings).value
+                TagRenameBody(tag, tags.orEmpty().map { it.tag }) { name ->
                     page.ask = null
                     onRename(tag, name)
                 }
@@ -171,10 +184,22 @@ internal fun TagColourBody(tag: String, colour: TagColour?, colors: ColorPicker,
     }
 }
 
+/** Which of the tags in use renaming one to what's typed merges it with (the core's `rename_merges`); a test passes a fake. */
+internal fun interface TagMerges {
+    suspend fun with(tag: String, name: String, tags: List<String>): String?
+}
+
+/** The core's. */
+internal object CoreTagMerges : TagMerges {
+    override suspend fun with(tag: String, name: String, tags: List<String>): String? =
+        withContext(Dispatchers.Default) { rust { tagRenameMerges(tag, name, tags) } }
+}
+
 /** Rename tag: its name to change; Save sends it as typed (the core cleans it, and ignores one that changes nothing). */
 @Composable
-internal fun TagRenameBody(tag: String, onSave: (String) -> Unit) {
+internal fun TagRenameBody(tag: String, tags: List<String> = emptyList(), merges: TagMerges = CoreTagMerges, onSave: (String) -> Unit) {
     var name by rememberSaveable(tag) { mutableStateOf(tag) }
+    val merging by produceState<String?>(null, tag, name, tags) { value = if (tags.isEmpty()) null else merges.with(tag, name, tags) }
     Column(Modifier.testTag("tag-rename")) {
         SheetTitle(stringResource(R.string.tag_rename_title))
         // (The web's maxlength.)
@@ -187,11 +212,13 @@ internal fun TagRenameBody(tag: String, onSave: (String) -> Unit) {
             modifier = Modifier.padding(horizontal = 16.dp),
             onDone = { if (name.isNotBlank()) onSave(name) },
         )
+        // A name another tag has: which one (the web's `merging`), in the note's place.
+        val into = merging
         Txt(
-            stringResource(R.string.settings_tags_rename_note),
+            if (into != null) stringResource(R.string.tag_rename_merge, into) else stringResource(R.string.settings_tags_rename_note),
             Type.meta,
             LocalColors.current.mutedForeground,
-            Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
+            Modifier.padding(horizontal = 20.dp, vertical = 8.dp).announced().testTag(if (into != null) "tag-rename-merge" else "tag-rename-note"),
             maxLines = 4,
         )
         PrimaryButton(stringResource(R.string.action_save), "tag-rename-save", enabled = name.isNotBlank()) { onSave(name) }
