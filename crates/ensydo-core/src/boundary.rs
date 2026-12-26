@@ -646,7 +646,8 @@ pub enum SyncOp {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         code: Option<String>,
     },
-    /// The engine's `onReceived`: the records a sync brought in (ids only).
+    /// The engine's `onReceived`: the records a sync brought in (ids only); also what the daily
+    /// clean-up deleted for good ([`crate::features::history::Event::CleanUp`]).
     Received {
         /// Their ids.
         ids: Vec<String>,
