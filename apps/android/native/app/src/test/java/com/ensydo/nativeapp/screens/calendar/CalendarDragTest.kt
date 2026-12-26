@@ -80,7 +80,7 @@ class CalendarDragTest {
     }
 
     /** The fixture's one task block, "Release" at 9:00 to 9:30. */
-    private fun release() = compose.onAllNodes(hasTestTag("calendar-block") and hasAnyDescendant(hasText("Release"))).onFirst()
+    private fun release() = compose.onAllNodes(hasTestTag("calendar-block") and hasText("Release")).onFirst()
 
     private val day = days.days.indexOfFirst { d -> d.blocks.any { it.item.title == "Release" } }
     private val hour get() = with(compose.density) { HOUR.toPx() }
@@ -252,7 +252,7 @@ class CalendarDragTest {
     @Test
     fun aTapOnAnEventsBlockOpensItsDetailsNotACard() {
         show()
-        compose.onAllNodes(hasTestTag("calendar-block") and hasAnyDescendant(hasText(lunch.title))).onFirst()
+        compose.onAllNodes(hasTestTag("calendar-block") and hasText(lunch.title)).onFirst()
             .performTouchInput { click(center) }
         compose.waitForIdle()
         assertEquals(emptyList<Any>(), opens + adds)
@@ -265,7 +265,7 @@ class CalendarDragTest {
     @Test
     fun anEventsGuestsUnfoldAndItBecomesATask() {
         show()
-        compose.onAllNodes(hasTestTag("calendar-block") and hasAnyDescendant(hasText(lunch.title))).onFirst()
+        compose.onAllNodes(hasTestTag("calendar-block") and hasText(lunch.title)).onFirst()
             .performTouchInput { click(center) }
         compose.waitForIdle()
         // Who's invited, folded: the organizer, one more and the answers.

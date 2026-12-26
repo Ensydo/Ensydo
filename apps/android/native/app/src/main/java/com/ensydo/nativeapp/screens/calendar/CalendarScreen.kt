@@ -1,5 +1,13 @@
 package com.ensydo.nativeapp.screens.calendar
 
+import android.content.res.Resources
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import com.ensydo.nativeapp.ui.searchButton
 import com.ensydo.nativeapp.ui.rememberHeadScroll
 import com.ensydo.nativeapp.ui.headerLook
@@ -12,6 +20,7 @@ import com.ensydo.nativeapp.ui.HeadPage
 import com.ensydo.nativeapp.ui.HeadScroll
 import com.ensydo.nativeapp.ui.TapAgain
 import androidx.compose.animation.core.AnimationSpec
+import java.time.LocalDate
 import kotlinx.coroutines.coroutineScope
 import com.ensydo.nativeapp.ui.HeadButton
 import com.ensydo.nativeapp.ui.EnsydoTokens
@@ -126,6 +135,7 @@ import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.barGrown
+import com.ensydo.nativeapp.ui.dateFormat
 import com.ensydo.nativeapp.ui.lucide.CalendarDays
 import java.time.DayOfWeek
 import java.time.YearMonth
@@ -653,7 +663,7 @@ private fun CalendarPages(
     }
     // Go to a date: the stock M3 date grid in the app's sheet; a month's page or a run from that day.
     EnsydoSheet(visible = picking, onDismiss = { picking = false }) {
-        Txt(stringResource(R.string.calendar_jump), Type.sheetTitle, c.foreground, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+        Txt(stringResource(R.string.calendar_jump), Type.sheetTitle, c.foreground, Modifier.padding(horizontal = 20.dp, vertical = 8.dp).semantics { heading() })
         com.ensydo.nativeapp.ui.dates.Calendar(today, false, "calendar-jump") { date ->
             picking = false
             onAnchor(date)
@@ -735,7 +745,7 @@ private fun viewMenuButton(
                     } else {
                         null
                     },
-                    modifier = Modifier.testTag("calendar-view-${r.tag}"),
+                    modifier = Modifier.testTag("calendar-view-${r.tag}").semantics { selected = r == range },
                 )
             }
             if (onPick != null) HorizontalDivider(color = c.border)
@@ -752,7 +762,7 @@ private fun viewMenuButton(
                     } else {
                         null
                     },
-                    modifier = Modifier.testTag("calendar-plan"),
+                    modifier = Modifier.testTag("calendar-plan").semantics { toggleableState = ToggleableState(plan.state.on) },
                 )
             }
             if (open) {
@@ -783,7 +793,7 @@ private fun viewMenuButton(
                             }
                             false -> null
                         },
-                        modifier = Modifier.testTag("calendar-show-$key"),
+                        modifier = Modifier.testTag("calendar-show-$key").semantics { if (on != null) toggleableState = ToggleableState(on) },
                     )
                 }
             }
@@ -894,6 +904,7 @@ private fun MonthGrid(model: CalendarModel, onDay: (String) -> Unit, onAdd: (Cal
     }
     PlusOnto(slots)
     val newTask = stringResource(R.string.new_task)
+    val resources = LocalContext.current.resources
     val drag = MonthDrag(
         lift,
         // (Only while a chip is held: a drag cancelled leaves its last day behind.)
@@ -901,6 +912,8 @@ private fun MonthGrid(model: CalendarModel, onDay: (String) -> Unit, onAdd: (Cal
         ghost = lift.item?.title ?: newTask,
         add = { onAdd(CalendarSpot(it, null)) },
         addLabel = newTask,
+        said = { day, bars -> monthDaySays(resources, day, bars) },
+        locale = locale,
         aim = { target = dayAt(it) },
         drop = { item, finger ->
             target = null
@@ -923,9 +936,35 @@ private class MonthDrag(
     val ghost: String,
     val add: (String) -> Unit,
     val addLabel: String,
+    /** A day in words for TalkBack, with the bars over it ([monthDaySays]). */
+    val said: (MonthDay, List<MonthBar>) -> String,
+    val locale: Locale,
     val aim: (Offset) -> Unit,
     val drop: (MonthItem, Offset) -> Unit,
 )
+
+/** "Tuesday, 15 December, Today, Conference, Call mom, +2": a month's day with all that's on it, also what has no room. */
+internal fun monthDaySays(r: Resources, day: MonthDay, bars: List<MonthBar>): String {
+    val locale = r.configuration.locales[0]
+    val date = LocalDate.parse(day.date).format(dateFormat(locale, "EEEEdMMMM"))
+    val untitled = r.getString(R.string.untitled)
+    val items = day.items.map { item ->
+        val what = when {
+            item.kind == ItemKind.Deadline -> R.string.deadline
+            item.kind == ItemKind.Ghost -> R.string.calendar_repeats
+            item.kind == ItemKind.Task && item.done -> R.string.habit_state_done
+            else -> null
+        }
+        item.title.ifEmpty { untitled } + what?.let { " (${r.getString(it)})" }.orEmpty()
+    }
+    return buildList {
+        add(date)
+        if (day.today) add(r.getString(R.string.today))
+        bars.mapTo(this) { it.title.ifEmpty { untitled } }
+        addAll(items)
+        if (day.more > 0) add("+${day.more}")
+    }.joinToString(", ")
+}
 
 private fun Modifier.onPlacedWeeks(at: Array<LayoutCoordinates?>) = onPlaced { at[0] = it }
 
@@ -961,7 +1000,14 @@ private fun Week(week: MonthWeek, line: Color, onDay: (String) -> Unit, drag: Mo
         val lines = minOf(fit - 1, week.bars.maxOfOrNull { it.line + 1 } ?: 0)
         val col = maxWidth / 7
         Row(Modifier.fillMaxSize()) {
-            week.days.forEachIndexed { i, day -> Day(day, i, lines, fit, line, drag, Modifier.weight(1f).fillMaxHeight().clickable { onDay(day.date) }.semantics { customActions = listOf(CustomAccessibilityAction(drag.addLabel) { drag.add(day.date); true }) }) }
+            week.days.forEachIndexed { i, day ->
+                // TalkBack: its date and all that's on it (its number and the bars are drawn over it).
+                val said = remember(day, week.bars, drag.locale) { drag.said(day, week.bars.filter { it.over(i) }) }
+                Day(day, i, lines, fit, line, drag, Modifier.weight(1f).fillMaxHeight().clickable(role = Role.Button) { onDay(day.date) }.semantics {
+                    contentDescription = said
+                    customActions = listOf(CustomAccessibilityAction(drag.addLabel) { drag.add(day.date); true })
+                })
+            }
         }
         for (bar in week.bars) {
             if (bar.line >= lines) continue
@@ -970,10 +1016,12 @@ private fun Week(week: MonthWeek, line: Color, onDay: (String) -> Unit, drag: Mo
                 Modifier
                     .offset(x = col * bar.start + 1.dp, y = DAY_HEAD + LINE * bar.line)
                     .width(col * (bar.end - bar.start + 1) - 2.dp)
-                    .height(CHIP),
+                    .height(CHIP)
+                    // (Its days say it.)
+                    .semantics(mergeDescendants = true) { hideFromAccessibility() },
             )
         }
-        week.days.forEachIndexed { i, day -> DayNumber(day, Modifier.offset(x = col * i).width(col)) }
+        week.days.forEachIndexed { i, day -> DayNumber(day, Modifier.offset(x = col * i).width(col).semantics(mergeDescendants = true) { hideFromAccessibility() }) }
     }
 }
 
@@ -1077,6 +1125,8 @@ private fun Chip(item: MonthItem, modifier: Modifier = Modifier) {
         item.done,
         RoundedCornerShape(2.dp),
         modifier.fillMaxWidth().height(CHIP).testTag("calendar-month-item"),
+        // (Its day says it, monthDaySays.)
+        said = null,
     )
 }
 
@@ -1105,6 +1155,8 @@ internal fun Pill(
     modifier: Modifier,
     align: Alignment = Alignment.CenterStart,
     inner: PaddingValues = PaddingValues(horizontal = 2.dp),
+    /** What its icon says. */
+    said: String? = look.said?.let { stringResource(it) },
 ) {
     val outline = look.ring ?: look.dashed
     Box(
@@ -1143,7 +1195,7 @@ internal fun Pill(
                     look.ink,
                     with(LocalDensity.current) { look.style.fontSize.toDp() },
                     modifier = Modifier.testTag("calendar-item-icon"),
-                    description = look.said?.let { stringResource(it) },
+                    description = said,
                 )
                 Txt(title, style, look.ink)
             }

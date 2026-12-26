@@ -32,6 +32,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
@@ -40,6 +41,7 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.screens.routines.RoutineIcon
 import com.ensydo.nativeapp.screens.routines.routineInk
 import com.ensydo.nativeapp.ui.EnsydoTokens
+import com.ensydo.nativeapp.ui.FocusRing
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.AreaMark
 import com.ensydo.nativeapp.ui.ListMark
@@ -89,7 +91,7 @@ private fun rowName(r: LayerRow): String {
 internal fun CalendarLayers(model: CalendarLayersModel, onChange: (LayerChanges) -> Unit, modifier: Modifier = Modifier) {
     val c = LocalColors.current
     Column(modifier.fillMaxWidth().testTag("calendar-layers-sheet")) {
-        Txt(stringResource(R.string.calendar_layers), Type.sheetTitle, c.foreground, Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
+        Txt(stringResource(R.string.calendar_layers), Type.sheetTitle, c.foreground, Modifier.padding(horizontal = 20.dp, vertical = 8.dp).semantics { heading() })
         // How many are hidden with Show all, and Hide all (the web's ShowStatus, as Routines has it).
         Row(
             Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp).testTag("calendar-layers-hidden"),
@@ -122,7 +124,7 @@ private fun GroupHead(g: LayerGroup, onChange: (LayerChanges) -> Unit) {
     val title = groupTitle(g.id)
     val label = stringResource(if (g.allHidden) R.string.calendar_show_all_in else R.string.calendar_hide_all_in, title)
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Txt(title, Type.label, c.mutedForeground, Modifier.weight(1f))
+        Txt(title, Type.label, c.mutedForeground, Modifier.weight(1f).semantics { heading() })
         val eye = g.eye
         if (eye != null) {
             // A stock Material 3 icon button (ui/Material.kt styles it from the web's tokens).
@@ -154,7 +156,7 @@ private fun LayerRowItem(r: LayerRow, g: LayerGroup, onChange: (LayerChanges) ->
                 .heightIn(min = 44.dp)
                 .combinedClickable(
                     interactionSource = null,
-                    indication = null,
+                    indication = FocusRing,
                     role = Role.Switch,
                     onLongClickLabel = if (only != null) stringResource(R.string.show_row_only) else null,
                     onLongClick = if (only != null) ({ menu = true }) else null,

@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -54,6 +55,9 @@ import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PressBox
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.WordsRow
+import com.ensydo.nativeapp.ui.announced
+import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.lucide.CalendarClock
 import com.ensydo.nativeapp.ui.lucide.ListTodo
 import com.ensydo.nativeapp.ui.lucide.Plus
@@ -184,19 +188,19 @@ internal fun PlanBars(plan: PlanUi, count: Int?, modifier: Modifier = Modifier) 
                 stringResource(R.string.calendar_place, placing.title.ifEmpty { stringResource(R.string.untitled) }),
                 Type.body,
                 ink,
-                Modifier.weight(1f),
-                maxLines = 2,
+                Modifier.weight(1f).announced(),
+                maxLines = atLarge(4, usual = 2),
             )
             BarAction(stringResource(R.string.action_cancel), "calendar-place-cancel") { plan.state.placing = null }
         } else {
             Ico(LucidePaths.ListTodo, ink, 16.dp)
-            Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
+            WordsRow(Modifier.weight(1f)) {
                 Txt(stringResource(R.string.calendar_planning), Type.bodyMedium, ink)
                 Txt(
                     " · " + pluralStringResource(R.plurals.calendar_to_schedule_count, count ?: 0, count ?: 0),
                     Type.body,
                     ink,
-                    Modifier.weight(1f, fill = false),
+                    maxLines = atLarge(),
                 )
             }
             BarAction(stringResource(R.string.calendar_open_plan), "calendar-plan-open") { plan.state.sheet = true }
@@ -235,7 +239,8 @@ internal fun PlanSheet(plan: PlanUi, model: ScreenState<CalendarPlanModel>?) {
                 if (slot != null) "${clock(slot.start)} · ${relativeDay(slot.day, today)}" else stringResource(R.string.calendar_to_schedule),
                 Type.sheetTitle,
                 c.foreground,
-                Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                Modifier.padding(horizontal = 8.dp, vertical = 4.dp).semantics { heading() },
+                maxLines = atLarge(),
             )
             Txt(
                 stringResource(if (slot != null) R.string.calendar_place_slot else R.string.calendar_place_any),
