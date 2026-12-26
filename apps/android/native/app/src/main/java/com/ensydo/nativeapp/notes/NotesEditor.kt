@@ -286,7 +286,7 @@ fun NotesEditorContent(
     val copyCells by rememberUpdatedState(onCopyCells)
     val pasteCells by rememberUpdatedState(onPasteCells)
     val host = remember {
-        LineHost(seq = { now.value.seq }, isCurrent = { current() }, onCopyCells = { copyCells(it) }, onPasteCells = { pasteCells(it) }, onLeaveCells = { leaveCells() }, walking = { walking })
+        LineHost(seq = { now.value.seq }, isCurrent = { current() }, onCopyCells = { copyCells(it) }, onPasteCells = { pasteCells(it) }, onLeaveCells = { leaveCells() }, walking = { walking }, onWalk = { walking = true })
     }
     // Every field hears of every answer, the ones in lines that stayed the same too ([NoteField]).
     LaunchedEffect(model.seq) {
@@ -527,6 +527,8 @@ internal class LineHost(
     val onLeaveCells: () -> Unit,
     /** Whether Tab only passes through the notes. */
     val walking: () -> Boolean,
+    /** Tab went on from a line it changes nothing in: from here it only passes through. */
+    val onWalk: () -> Unit,
 ) {
     /** The fields on screen by their row's path: each hears its row, and the caret when it is there, in every new answer. */
     val fields = HashMap<List<Int>, (NoteRow, NoteCaret?) -> Unit>()
@@ -945,6 +947,7 @@ private fun NoteField(
                             e.key == Key.Enter && e.isCtrlPressed && linkAtCaret() != null -> { linkAtCaret()?.let(::openLink); true }
                             // Where a Tab changes nothing it goes on to the next control, so a keyboard gets out of the notes.
                             e.key == Key.Tab && row.cell == null && !code && (if (e.isShiftPressed) row.depth == 0 else firstItem || row.depth == 0 && !afterList) -> {
+                                host.onWalk()
                                 focus.moveFocus(if (e.isShiftPressed) FocusDirection.Previous else FocusDirection.Next)
                                 true
                             }
