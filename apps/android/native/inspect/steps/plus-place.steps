@@ -1,0 +1,87 @@
+# + let go between two tasks (tasks.add-drag-plus, d8W6HFBl): it turns into the new row and the card grows
+# out of it. Add, cancel, Shift+Enter, a place the keyboard would cover, a note. Read the videos frame by frame.
+app compile
+wait 8000
+tap nav-browse
+wait 900
+swipe 50%,70% 50%,15%
+wait 800
+tap "~Website relaunch"
+wait 1500
+record start add
+finger down new-task
+finger move 35%,45% 900
+wait 700
+finger up
+wait 1800
+type "Ask for three drafts"
+wait 900
+tap new-task-save
+wait 4000
+record stop
+shot added
+record start cancel
+finger down new-task
+finger move 35%,45% 900
+wait 700
+finger up
+wait 1800
+back
+wait 900
+back
+wait 3500
+record stop
+shot cancelled
+record start again
+finger down new-task
+finger move 35%,45% 900
+wait 700
+finger up
+wait 1800
+type "Colours that worked"
+wait 600
+key SHIFT_LEFT+ENTER
+wait 2000
+type "Fonts to try"
+wait 600
+tap new-task-save
+wait 4000
+record stop
+shot added-another
+record start low
+finger down new-task
+finger move 40%,76% 900
+wait 700
+finger up
+wait 2200
+type "Print the posters"
+wait 900
+tap new-task-save
+wait 4000
+record stop
+shot added-low
+record start low-cancel
+finger down new-task
+finger move 40%,76% 900
+wait 700
+finger up
+wait 2200
+back
+wait 900
+back-start left 40
+wait 700
+back-end release
+wait 3500
+record stop
+record start note
+finger down new-task
+finger move 85%,45% 900
+wait 700
+finger up
+wait 1800
+type "What the client said"
+wait 700
+tap new-task-save
+wait 4000
+record stop
+shot added-note
