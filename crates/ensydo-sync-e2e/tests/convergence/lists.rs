@@ -53,6 +53,8 @@ struct Edit {
     pushed: bool,
     /// Its user could write there: it must not get lost.
     sure: bool,
+    /// How often a repeating task had moved on then.
+    occurrence: u64,
 }
 
 /// What the user did to one task, wherever it went.
@@ -118,6 +120,14 @@ fn fields(p: &Obj) -> Obj {
         .and_then(Value::as_object)
         .cloned()
         .unwrap_or_default()
+}
+
+/// How often a repeating task moved on.
+fn occurrence(p: &Obj) -> u64 {
+    fields(p)
+        .get("occurrence")
+        .and_then(Value::as_u64)
+        .unwrap_or(0)
 }
 
 fn is(p: &Obj, kind: &str) -> bool {
@@ -467,6 +477,7 @@ impl Run {
             space: space.to_owned(),
             pushed: false,
             sure: sure.get(space).copied().unwrap_or(true),
+            occurrence: 0,
         };
         for (id, item) in &new {
             // What it was: itself, or what it was moved from.
@@ -496,12 +507,11 @@ impl Run {
                 if stamp.is_empty() || (stamp == old_stamp && value == prev) {
                     continue;
                 }
-                notes.push((
-                    item.key.clone(),
-                    0,
-                    name.into(),
-                    edit(value, stamp, was.map(|_| prev), &item.space),
-                ));
+                let e = Edit {
+                    occurrence: occurrence(&item.payload),
+                    ..edit(value, stamp, was.map(|_| prev), &item.space)
+                };
+                notes.push((item.key.clone(), 0, name.into(), e));
             }
             let lines = |f: &Obj| -> BTreeMap<String, Value> {
                 f.get("checklist")
@@ -1040,6 +1050,7 @@ impl Run {
                 sure: self.may_write(self.devices[d].person, &now.space),
                 space: now.space,
                 pushed: false,
+                occurrence: 0,
             };
             let task = self.tasks.entry(item.key).or_default();
             task.fields.entry("title").or_default().push(e);
@@ -1289,7 +1300,16 @@ impl Run {
                         .iter()
                         .any(|i| fields(&i.payload).get(*field).unwrap_or(&Value::Null) == v)
                 };
-                missing(&mut problems, key, field, edits, t.moves, &has, &kept);
+                // A date given on a device that was behind gives way to the task that had moved on
+                // further, even when it's newer
+                // (docs/decisions/a-stale-device-s-move-on-doesn-t-take-a-repeating-task-back.md).
+                let on = copies.iter().map(|i| occurrence(&i.payload)).min();
+                let edits: Vec<Edit> = edits
+                    .iter()
+                    .filter(|e| *field != "start" || on.is_none_or(|on| e.occurrence >= on))
+                    .cloned()
+                    .collect();
+                missing(&mut problems, key, field, &edits, t.moves, &has, &kept);
             }
             for (name, edits) in &t.comments {
                 let (comment, field) = name.split_once(' ').unwrap();
