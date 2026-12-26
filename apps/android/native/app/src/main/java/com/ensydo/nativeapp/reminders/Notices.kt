@@ -203,7 +203,8 @@ object Notices {
             .setCategory(Notification.CATEGORY_REMINDER)
             // Tapped or swiped away: seen, so other devices drop theirs.
             .setContentIntent(
-                openAt(c, if (a.habit) OldIntents.VIEW else OldIntents.TASK, if (a.habit) "routines" else a.id, id) { TapSeen.reminders(it, listOf(a.id), a.at) },
+                // (A routine's too: the link of its whole ID opens its details, screens/link.rs.)
+                openAt(c, OldIntents.TASK, a.id, id) { TapSeen.reminders(it, listOf(a.id), a.at) },
             )
             .setDeleteIntent(AlarmReceiver.seen(c, listOf(a.id), a.at, id))
             .addAction(Notification.Action.Builder(null, c.getString(R.string.notif_done), AlarmReceiver.done(c, a, id)).build())

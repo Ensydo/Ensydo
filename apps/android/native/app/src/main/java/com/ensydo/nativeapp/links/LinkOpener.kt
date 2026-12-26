@@ -86,7 +86,7 @@ class LinkOpener(
         val task = place.task
         val aim = if (task != null && place.comment != null) CommentAim(task, place.comment) else null
         _aim.value = aim
-        _arrival.value = LinkArrived(place.row, aim)
+        _arrival.value = LinkArrived(place.row, aim, place.id.takeIf { place.view == "habits" })
         return true
     }
 
@@ -108,9 +108,9 @@ class LinkOpener(
     }
 }
 
-/** A link that opened a place, the task whose card goes over it and the comment asked for there. Not a data class: the same link again is another one. */
+/** A link that opened a place, the task whose card goes over it and the comment asked for there, or the routine whose details do. Not a data class: the same link again is another one. */
 @Immutable
-class LinkArrived(val task: TaskRow?, val aim: CommentAim? = null)
+class LinkArrived(val task: TaskRow?, val aim: CommentAim? = null, val routine: String? = null)
 
 /** A comment a link asked for: comment [code] (the link's `#c-<code>`) of task [task] (its id). */
 @Immutable

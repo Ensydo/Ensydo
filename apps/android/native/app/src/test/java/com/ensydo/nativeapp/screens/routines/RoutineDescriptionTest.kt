@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.screens.routines
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -13,6 +14,7 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.notes.await
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.SheetField
@@ -60,6 +62,28 @@ class RoutineDescriptionTest : NotesComposeTest() {
         assertEquals(false, describing)
         // None and not typing: nothing shown.
         rule.onAllNodesWithTag("routine-description").fetchSemanticsNodes().let { assertEquals(0, it.size) }
+    }
+
+    /** Another routine's reminder tapped while a description is typed: it stays the one's it was typed for. */
+    // @feature:habits.description
+    @Test
+    fun aDescriptionBeingTypedStaysWithItsRoutine() {
+        val first = peopleSample("together")
+        val second = first.copy(routine = first.routine.copy(id = "other"))
+        var shown by mutableStateOf(first)
+        val typed = mutableListOf<Pair<String, String>>()
+        rule.setContent {
+            EnsydoTheme {
+                val m = shown
+                var describing by remember(m.routine.id) { mutableStateOf(m.routine.id == first.routine.id) }
+                RoutineDetails(ScreenState.Ready(m), describing = describing, onDescribing = { describing = it }, onDescribe = { typed += m.routine.id to it })
+            }
+        }
+        rule.onNodeWithTag("routine-description-input").performTextInput("Before breakfast")
+        shown = second
+        rule.await { rule.onAllNodesWithTag("routine-description-input").fetchSemanticsNodes().isEmpty() }
+        assertEquals(listOf(first.routine.id to "Before breakfast"), typed)
+        rule.onNodeWithTag("routine-description-input").assertDoesNotExist()
     }
 
     // @feature:habits.description

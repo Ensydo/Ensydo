@@ -51,10 +51,11 @@ open class RoutineSheetTest : NotesComposeTest() {
         }
     }
 
-    protected fun show() {
+    protected fun show(): RoutineLayerViewModel {
         val vm = RoutineLayerViewModel(screens)
         rule.setContent { Looked(look) { Box(Modifier.fillMaxSize()) { RoutineLayer(vm, remember { Chrome() }, open, { open = it }) } } }
         await { count("routine-menu-open") > 0 }
+        return vm
     }
 
     protected fun tap(tag: String, then: String) {
@@ -79,6 +80,17 @@ open class RoutineSheetTest : NotesComposeTest() {
         assertEquals(0, count("routine-move"))
         assertEquals(0, count("routine-menu"))
         assertEquals(1, count("routine-details"))
+    }
+
+    /** Another routine's reminder tapped while Share is open: the first one's picks don't wait for it. */
+    // @feature:habits.share
+    @Test
+    fun anotherRoutineOpenedDropsTheFirstsShare() {
+        val vm = show()
+        vm.openShare("h")
+        open = "h2"
+        rule.waitForIdle()
+        assertNull(vm.draft.value)
     }
 
     // @feature:habits.archive-delete

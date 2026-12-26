@@ -55,6 +55,20 @@ fn records() -> Vec<LocalRecord> {
             &json!({ "kind": "task", "title": "Call", "order": "b1" }),
         ),
         record(
+            "habtW4lkW4lk",
+            "u1",
+            "habit",
+            &json!({ "name": "Walk", "goal": { "per": "day", "count": 1 }, "order": "a0",
+                     "startDate": "2026-12-01" }),
+        ),
+        record(
+            "habtR3adR3ad",
+            "u1",
+            "habit",
+            &json!({ "name": "Read", "goal": { "per": "day", "count": 1 }, "order": "a1",
+                     "startDate": "2026-12-01", "archivedAt": "2026-12-20" }),
+        ),
+        record(
             "filtW0rkW0rk",
             "u1",
             "filter",
@@ -128,6 +142,17 @@ fn each_path_leads_to_its_view() {
     // Routines keep their name in code.
     assert_eq!(at("/routines"), json!({ "view": "habits" }));
     assert_eq!(at("/habits"), json!({}));
+    // A routine's reminder, tapped: its whole ID, as the old app's notices have it too.
+    assert_eq!(
+        at("/t/habtW4lkW4lk"),
+        json!({ "view": "habits", "id": "habtW4lkW4lk" })
+    );
+    // Archived since: its details show it all the same.
+    assert_eq!(
+        at("/t/habtR3adR3ad"),
+        json!({ "view": "habits", "id": "habtR3adR3ad" })
+    );
+    assert_eq!(at("/t/W4lkW4lk"), json!({ "unknown": true }));
     assert_eq!(at("/calendar"), json!({ "view": "calendar" }));
     assert_eq!(at("/assigned"), json!({ "view": "assigned" }));
     assert_eq!(at("/notes"), json!({ "view": "notes" }));

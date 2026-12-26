@@ -9,6 +9,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.list.PartHead
+import com.ensydo.nativeapp.screens.list.dayHint
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.PILL_GROWN
@@ -40,6 +42,20 @@ class UpcomingIslandComposeTest : NotesComposeTest() {
             state = rememberLazyListState()
             UpcomingContent(ScreenState.Ready(model), remember { Chrome() }, state, {}, { _, _ -> }, now = 0L)
         }
+    }
+
+    /** Tomorrow's heading has its weekday, a later day's names it already (KffMuG5y). */
+    // @feature:views.upcoming
+    @Test
+    fun tomorrows_date_names_its_weekday() {
+        val hints = mutableListOf<String?>()
+        rule.setContent {
+            hints.clear()
+            for ((date, days) in listOf("2026-12-17" to 1L, "2026-12-19" to 3L)) hints += dayHint(PartHead.Group("day", date, days, priority = 0, tag = null, listName = null))
+        }
+        rule.waitForIdle()
+        assertEquals("Thu, Dec 17", hints[0])
+        assertEquals(true, hints[1]?.startsWith("Dec 19"))
     }
 
     /** Item [index]'s top just above the grown pill's bottom. */
