@@ -146,13 +146,32 @@ object Aside {
         val used = dir(c).list().orEmpty().mapNotNull { it.removePrefix(GONE).toIntOrNull() }
         val n = (used.maxOrNull() ?: 0) + 1
         make(folder(c, n))
-        note(c, n, "aside")
+        note(c, n, "aside", files = ownsFiles(c))
         finish(c)
         Log.w(TAG, "a store whose key is gone was put aside")
         return n
     }
 
-    private fun note(c: Context, n: Int, what: String) = MoveGate.note(doing(c), JSONObject().put("n", n).put("what", what).toString())
+    /**
+     * Whether `local-files` are the lost store's. A Start syncing's kept move needs its files where they are (its tasks are
+     * in `local-move`); but one that doesn't open any more needs nothing, and a profile's own files never go with its deletion.
+     */
+    private fun ownsFiles(c: Context): Boolean {
+        val moves = LocalMoves(DeviceKeys(c).localMoveFile)
+        if (!moves.exists()) return true
+        val broken = try {
+            moves.read() == null
+        } catch (_: LocalMoves.Broken) {
+            true
+        }
+        return broken && owner(live(c, WAY_BACK), live(c, SESSION))?.local != false
+    }
+
+    /** Whether `local-files` belong to a store in place that doesn't open: nobody else's deletion takes them. True when it can't be said. */
+    fun needsFiles(c: Context): Boolean = runCatching { lost(c) && ownsFiles(c) }.getOrDefault(true)
+
+    private fun note(c: Context, n: Int, what: String, files: Boolean = true) =
+        MoveGate.note(doing(c), JSONObject().put("n", n).put("what", what).put("files", files).toString())
 
     private fun make(f: File) {
         if (!f.isDirectory && !f.mkdirs()) throw IOException("can't make a folder for a store")
@@ -168,8 +187,7 @@ object Aside {
         // The database last: beside it, its key and its journals are always where it's looked for.
         when (o.getString("what")) {
             "aside" -> {
-                // A Start syncing's kept move needs its files where they are (its tasks are in `local-move`).
-                val folders = if (DeviceKeys(c).localMoveFile.exists()) FOLDERS - "local-files" else FOLDERS
+                val folders = if (o.getBoolean("files")) FOLDERS else FOLDERS - "local-files"
                 for (name in listOf(SESSION, WAY_BACK, KEY) + JOURNALS + folders + AppViewModel.DB) put(live(c, name), File(to, name))
             }
             "out" -> {
@@ -221,6 +239,9 @@ object Aside {
 
     /** [s] has just logged in: [lost] comes back at the next start, before anything opens the store or syncs. */
     fun wait(c: Context, s: Session, lost: Lost) = await(c, lost.n, s.userId, s.server, 0)
+
+    /** The log-in [wait] was for couldn't be kept: nothing is to come back for it. */
+    fun waitNoMore(c: Context) = synchronized(this) { if (back(c).exists()) delete(back(c)) }
 
     private fun await(c: Context, n: Int, user: String, server: String, tries: Int) =
         MoveGate.note(back(c), JSONObject().put("n", n).put("user", user).put("server", server).put("tries", tries).toString())
@@ -278,16 +299,10 @@ object Aside {
 
     /** [n] opens with [key]: it takes its place, and what's there goes into its folder until it has opened. */
     private fun takeIn(c: Context, n: Int, key: String) {
-        sealed(c, File(folder(c, n), KEY), key)
+        DeviceKeys(c).writeSealed(File(folder(c, n), KEY), key)
         note(c, n, "out")
         finish(c)
         Log.i(TAG, "a store that was aside is back")
-    }
-
-    private fun sealed(c: Context, f: File, text: String) {
-        DeviceKeys(c).writeSealed(f, text)
-        MoveGate.sync(f)
-        MoveGate.syncDir(f.parentFile!!)
     }
 
     /** Another try after [Said.Failed]. */
@@ -320,7 +335,7 @@ object Aside {
             CameBack.Wrong -> Came.Wrong to at
             CameBack.Closed -> Came.Closed to at
             is CameBack.Ready -> {
-                sealed(c, File(from, SESSION), Session("", "", owner.userId, "", local = true).toJson())
+                DeviceKeys(c).writeSealed(File(from, SESSION), Session("", "", owner.userId, "", local = true).toJson())
                 takeIn(c, at, came.key)
                 Came.Back to at
             }
@@ -343,10 +358,9 @@ object Aside {
         MoveGate.syncDir(dir(c))
     }
 
-    /** The ones of [s], who deletes their data from this phone; another's stay. */
+    /** The ones of [s], who deletes their data from this phone; another's stay. Only renamed, so it's quick: [sweep] deletes them. */
     fun removeOf(c: Context, s: Session) {
         for (lost in list(c)) if (lost.n > 0 && lost.owner != null && same(lost.owner, s)) runCatching { synchronized(this) { if (!busy(c)) let(c, lost.n) } }
-        sweep(c)
     }
 
     /** Which of [list] go with [s]'s own data ([removeOf]), and which stay: how many of each. */
@@ -362,7 +376,8 @@ object Aside {
         sweep(c)
     }
 
-    private fun sweep(c: Context) {
+    /** What was let go is deleted, a deletion cut short too. */
+    fun sweep(c: Context) {
         for (f in dir(c).listFiles().orEmpty()) if (f.name.startsWith(GONE)) f.deleteRecursively()
     }
 }
