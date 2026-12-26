@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Paid sync's plan: its banners, Settings › Plan and the free trial (the web's messages of the same names, VGdZPQAR) -->
+    <string name="settings_plan">Plan</string>
+    <string name="plan_desc">Sync between your devices, a copy on the server, shared lists and agents.</string>
+    <string name="notice_sync_offer">Your free trial is waiting</string>
+    <string name="notice_sync_offer_detail">Your tasks, lists and routines on all your devices, end-to-end encrypted, free for %1$d days. Until then, changes stay on this device.</string>
+    <string name="notice_sync_offer_action">Start free trial</string>
+    <string name="notice_sync_none">Your lists aren\'t syncing</string>
+    <string name="notice_sync_paused">Sync is paused</string>
+    <string name="notice_sync_paused_play">Sync is paused for this account. Your changes stay on this device.</string>
+    <string name="notice_trial_paused_play">Your free trial ended. Your changes stay on this device; the copy on the server is deleted on %1$s.</string>
+    <string name="notice_trial_ends">Your free sync ends on %1$s</string>
+    <string name="notice_trial_ends_play">Your tasks stay on your devices after that too.</string>
+    <string name="notice_payment_failed">Your payment didn\'t go through</string>
+    <string name="notice_payment_failed_detail">Sync keeps running for now. Update your payment method to keep it going.</string>
+    <string name="notice_free_ends">Your free sync ends %1$s</string>
+    <string name="notice_free_ends_detail">Ask the server\'s admin, or choose a plan.</string>
+    <string name="notice_shared_paused">A shared list isn\'t syncing</string>
+    <string name="notice_shared_paused_detail">Its owner\'s sync is paused. Your changes stay on this device until it syncs again.</string>
+    <string name="rk_later">Later</string>
+    <string name="plan_name">Ensydo sync</string>
+    <string name="plan_none">No plan</string>
+    <string name="plan_none_desc">Your lists stay on this device until you choose a plan.</string>
+    <string name="plan_month">Monthly</string>
+    <string name="plan_year">Yearly</string>
+    <string name="plan_renews">Renews %1$s</string>
+    <string name="plan_ends">Ends %1$s</string>
+    <string name="plan_past_due">Payment didn\'t go through</string>
+    <string name="plan_paused">Paused</string>
+    <string name="plan_paused_desc">Your changes stay on this device until your plan is active again.</string>
+    <string name="plan_free">Free</string>
+    <string name="plan_free_until">Free until %1$s</string>
+    <string name="plan_free_given">Given by your server\'s admin.</string>
+    <string name="plan_free_admin">You run this server, so your sync is free.</string>
+    <string name="plan_trial_play">Your devices are in sync. We\'ll email you before the free time ends.</string>
+    <string name="plan_paid_play">Paid through Google Play.</string>
+    <string name="plan_ends_play">Cancelled in Google Play. Sync keeps running until then.</string>
+    <string name="trial_free">Free trial</string>
+    <string name="trial_since">Started %1$s</string>
+    <string name="trial_until">Ends %1$s</string>
+    <string name="plan_card">Card on file</string>
+    <string name="plan_card_none">None</string>
+    <string name="plan_e2e">End-to-end encrypted</string>
+    <string name="plan_e2e_desc">Only you and the people you share with can read your tasks, lists and routines.</string>
+    <string name="plan_trial_after_title">When the trial ends</string>
+    <string name="plan_trial_after">Sync stops and your tasks stay on your devices. The encrypted copy on the server is kept until %1$s, so a plan picks up where you left off, then it\'s deleted. Nothing is charged.</string>
+    <string name="plan_trial_after_short">Sync stops and your tasks stay on your devices. Nothing is charged.</string>
+    <string name="sync_trial_go">Start %1$d-day free trial</string>
+    <string name="sync_trial_note_play">Free until %1$s, no card. We\'ll email you before it ends.</string>
+    <string name="trial_offer_failed">Couldn\'t start the free trial. Try again.</string>
+    <plurals name="trial_days_left">
+        <item quantity="one">1 day left</item>
+        <item quantity="other">%1$d days left</item>
+    </plurals>
+</resources>

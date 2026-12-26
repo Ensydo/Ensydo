@@ -70,6 +70,8 @@ class SettingsPageArgs(
     val onLinkTitles: (Boolean) -> Unit = {},
     /** Your data: the tasks this phone has lost the key to (onboarding/LostScreen.kt `LostGroup`). */
     val lost: (@Composable () -> Unit)? = null,
+    /** Settings › Plan (PlanSettings.kt); null: none here (no billing, a preview). */
+    val plan: (@Composable () -> Unit)? = null,
 )
 
 /** A Settings page's rows, added to the page's list. */
@@ -89,6 +91,7 @@ val settingsPages: Map<String, SettingsPage> = mapOf(
     "help" to helpPage,
     "import" to importPage,
     "notifications" to notificationsPage,
+    "plan" to planPage,
     "privacy" to privacyPage,
     "profile" to profilePage,
     "tags" to tagsPage,

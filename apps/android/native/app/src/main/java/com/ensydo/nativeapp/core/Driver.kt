@@ -3,6 +3,7 @@ package com.ensydo.nativeapp.core
 import android.util.Log
 import androidx.compose.runtime.Immutable
 import com.ensydo.nativeapp.feedback.FeedbackThreads
+import com.ensydo.nativeapp.plan.PlanView
 import com.ensydo.nativeapp.ui.account.Devices
 import com.ensydo.nativeapp.ui.account.InstanceInfo
 import java.io.IOException
@@ -71,6 +72,10 @@ sealed interface SyncNote {
     /** The usage statistics' flow ended (`{"call":"usage","ask":…,"choice":…}`): whether to ask now, and what this device chose (null: not asked yet). */
     @Immutable
     data class Usage(val ask: Boolean, val choice: Boolean?) : SyncNote
+
+    /** The plan's flow ended (`{"call":"plan","view":…}`): its banners and Settings › Plan now. */
+    @Immutable
+    data class Plan(val view: PlanView) : SyncNote
 
     /** The tips' flow ended (`{"call":"tips","due":[…],"allowed":…}`): the tips due and whether one may show now. */
     @Immutable
@@ -971,6 +976,7 @@ internal fun syncNote(op: JSONObject): SyncNote = when (op.optString("op")) {
             call == "write" -> SyncNote.WriteDone
             call == "sync" -> SyncNote.Synced
             call == "usage" -> op.getJSONObject("call").let { c -> SyncNote.Usage(c.optBoolean("ask"), if (c.isNull("choice")) null else c.getBoolean("choice")) }
+            call == "plan" -> SyncNote.Plan(PlanView.parse(op.getJSONObject("call").getJSONObject("view")))
             call == "guide" -> op.getJSONObject("call").let { c -> SyncNote.Guide(c.optJSONObject("state"), c.optJSONObject("ended")) }
             call == "tips" -> op.getJSONObject("call").let { c -> SyncNote.Tips(c.optJSONArray("due")?.let { a -> List(a.length()) { a.getString(it) } }.orEmpty(), c.optBoolean("allowed")) }
             routine -> SyncNote.Checkin(op.getJSONObject("call").toString())

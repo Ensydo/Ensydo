@@ -16,6 +16,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.semantics.heading
+import com.ensydo.nativeapp.plan.LocalPlanBanners
+import com.ensydo.nativeapp.plan.PlanBanners
 import com.ensydo.nativeapp.screens.invitations.InvitationBanner
 import com.ensydo.nativeapp.screens.invitations.LocalInvitations
 import com.ensydo.nativeapp.screens.share.JoiningBanners
@@ -326,6 +328,7 @@ fun Page(
     val notice = LocalSyncNotice.current
     val usageOffer = LocalUsageOffer.current
     val restoreOffer = LocalRestoreSyncOffer.current
+    val planBanners = LocalPlanBanners.current
     val header: @Composable () -> Unit = {
         Column(
             Modifier
@@ -410,9 +413,14 @@ fun Page(
                 // A sync a limit held back says so under the title, until it's closed or a sync gets through
                 // (in the header's item: an item of its own moved every row's index, and a jump landed one early).
                 notice?.let { n -> SyncBanner(n, Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) }
-                // One offer at a time (the web's `feedback.banners`): the restore's first, it came first.
-                if (restoreOffer != null) RestoreSyncOffer(restoreOffer, Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp))
-                else usageOffer?.let { u -> UsageOffer(u, Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) }
+                // One offer at a time (the web's `feedback.banners`): the plan's first (where the account
+                // stands), then the restore's, it came first.
+                planBanners?.let { p -> PlanBanners(p, Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) }
+                when {
+                    planBanners?.offers == true -> {}
+                    restoreOffer != null -> RestoreSyncOffer(restoreOffer, Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp))
+                    else -> usageOffer?.let { u -> UsageOffer(u, Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) }
+                }
             } }
 
             // A new device's first sync stands in for the rows until it's through (sync.first-sync).
