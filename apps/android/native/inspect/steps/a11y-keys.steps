@@ -1,6 +1,6 @@
 # The app from a hardware keyboard: where Tab and the arrows go, whether the ring shows there, and that
 # Tab gets out of a note.
-other add "Pack the suitcase" --body "- [ ] Swimsuit"
+other add "Pack the suitcase" --top "--body=- [ ] Swimsuit"
 wait 6000
 include a11y-tab inbox
 key DPAD_DOWN
@@ -22,6 +22,7 @@ shot closed
 app stop
 app start
 wait 6000
+reach "row:Pack the suitcase"
 tap "row:Pack the suitcase"
 wait 1500
 tap "~Swimsuit@80%,30%"

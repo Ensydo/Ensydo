@@ -3,9 +3,10 @@
 # for words that are cut and buttons that can't be reached.
 other add "Bericht schreiben" --start "today 10:10"
 other add "Stromrechnung des letzten Jahres kontrollieren" --start "yesterday 09:00" --remind 0
-other add "Koffer packen" --body "- [ ] Badehose und Sonnencreme einpacken"
+other add "Koffer packen" --top "--body=- [ ] Badehose und Sonnencreme einpacken"
 wait 6000
 shot inbox
+reach "row:Koffer packen"
 tap "row:Koffer packen"
 wait 1500
 shot card
@@ -22,14 +23,16 @@ wait 900
 tap browse-calendar
 wait 1500
 shot month
-tap calendar-layers
+tap calendar-view
+wait 900
+shot calendar-views
+tap "Im Kalender zeigen"
 wait 1200
 shot calendar-layers
 back
 wait 900
 tap calendar-view
 wait 900
-shot calendar-views
 tap "Tag"
 wait 1500
 shot day
