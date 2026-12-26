@@ -248,7 +248,7 @@ internal fun dateFormat(locale: Locale, skeleton: String): DateTimeFormatter =
 
 /** A tap without a ripple (the web app has none; pressed states are fills), ringed while a keyboard has it in focus; TalkBack says [label] for what it does. */
 fun Modifier.tap(enabled: Boolean = true, role: Role? = Role.Button, label: String? = null, onClick: () -> Unit): Modifier =
-    this.clickable(interactionSource = null, indication = FocusRing, enabled = enabled, onClickLabel = label, role = role, onClick = onClick)
+    this.then(FocusHome).clickable(interactionSource = null, indication = FocusRing, enabled = enabled, onClickLabel = label, role = role, onClick = onClick)
 
 /** A box that fills with [pressed] while a finger is on it. */
 @Composable

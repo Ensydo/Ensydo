@@ -12,11 +12,19 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusEventModifierNode
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.FocusRequesterModifierNode
+import androidx.compose.ui.focus.FocusState
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.requestFocus
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.currentValueOf
+import androidx.compose.ui.platform.InspectorInfo
 import androidx.compose.ui.platform.LocalInputModeManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -27,13 +35,24 @@ import kotlinx.coroutines.launch
 /** The page under what opens over it: the focus goes back to where it was there ([keyFocus]). */
 @Stable
 class PageFocus(private val scope: CoroutineScope) {
-    internal val at = FocusRequester()
-    private var kept = false
+    /** What has the focus on the page now, and what gets it back. */
+    private var now: HomeNode? = null
+    private var back: HomeNode? = null
     private var over = 0
 
+    internal fun focused(node: HomeNode, has: Boolean) {
+        if (has) now = node else if (now === node) now = null
+    }
+
+    internal fun gone(node: HomeNode) {
+        if (now === node) now = null
+        if (back === node) back = null
+    }
+
     internal fun covered(keyboard: Boolean) {
-        // (One after the other, as a card opens its subtask's: the page's focus is the first one's.)
-        if (over++ == 0) kept = keyboard && at.saveFocusedChild()
+        // (One after the other, as a card opens its subtask's: the first goes before the second
+        // comes, and the page's focus is still the first one's.)
+        if (over++ == 0 && back == null && keyboard) back = now
     }
 
     internal fun left(keyboard: () -> Boolean) {
@@ -41,10 +60,48 @@ class PageFocus(private val scope: CoroutineScope) {
         scope.launch {
             // (Once what stood over it is gone, and unless another came.)
             withFrameNanos {}
-            if (over > 0 || !kept) return@launch
-            kept = false
-            if (keyboard()) at.restoreFocusedChild()
+            if (over > 0) return@launch
+            val node = back ?: return@launch
+            back = null
+            if (keyboard()) node.requestFocus()
         }
+    }
+}
+
+/**
+ * Tells [LocalPageFocus] when the tap right of it has the focus, and gives it back there. Not the
+ * page's own `saveFocusedChild`: a list between the page and its row takes no focus, and loses it.
+ */
+internal object FocusHome : ModifierNodeElement<HomeNode>() {
+    override fun create() = HomeNode()
+
+    override fun update(node: HomeNode) = Unit
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "focusHome"
+    }
+
+    override fun hashCode() = -1
+
+    override fun equals(other: Any?) = other === this
+}
+
+internal class HomeNode : Modifier.Node(), FocusEventModifierNode, FocusRequesterModifierNode, CompositionLocalConsumerModifierNode {
+    private var page: PageFocus? = null
+
+    override fun onFocusEvent(focusState: FocusState) {
+        if (focusState.isFocused) page = currentValueOf(LocalPageFocus)
+        page?.focused(this, focusState.isFocused)
+    }
+
+    // A list gives a row's node to another row.
+    override fun onReset() = leave()
+
+    override fun onDetach() = leave()
+
+    private fun leave() {
+        page?.gone(this)
+        page = null
     }
 }
 
@@ -55,10 +112,6 @@ fun rememberPageFocus(): PageFocus {
     val scope = rememberCoroutineScope()
     return remember { PageFocus(scope) }
 }
-
-/** The page itself, whose focus [LocalPageFocus] keeps. */
-@Composable
-internal fun Modifier.pageFocus(): Modifier = LocalPageFocus.current?.let { focusRequester(it.at).focusGroup() } ?: this
 
 /**
  * What stands over the page without a window of its own: opened from a keyboard it takes the focus
