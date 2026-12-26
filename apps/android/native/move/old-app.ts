@@ -33,7 +33,15 @@ if (!device) throw new Error('no emulator');
 await device.shell(`monkey -p ${PKG} -c android.intent.category.LAUNCHER 1`);
 const web = await device.webView({ pkg: PKG }, { timeout: 90_000 });
 say(`its WebView is there (${web.pid()})`);
-const page = await web.page();
+// It waits for the page's load event without a limit of its own, and never sees one when the app
+// shows "Please update Android System WebView" in its place.
+const page = await Promise.race([
+  web.page(),
+  new Promise<never>((_, no) => {
+    const late = () => no(new Error("the old app's page didn't load; is the WebView too old?"));
+    setTimeout(late, 90_000).unref();
+  }),
+]);
 page.setDefaultTimeout(60_000);
 say(`at ${page.url()}`);
 

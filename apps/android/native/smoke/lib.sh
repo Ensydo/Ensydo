@@ -12,7 +12,8 @@ read -ra cli <<< "${SMOKE_CLI:?set SMOKE_CLI}"
 host_server=${SMOKE_HOST_SERVER:?set SMOKE_HOST_SERVER}
 app_server=${SMOKE_APP_SERVER:?set SMOKE_APP_SERVER}
 SDK=${ANDROID_HOME:-$ANDROID_SDK_ROOT}
-IMAGE="system-images;android-35;google_apis;x86_64"
+IMAGE=${SMOKE_IMAGE:-"system-images;android-35;google_apis;x86_64"}
+GPU=${SMOKE_GPU:-swiftshader_indirect}
 # The ID it's built with (gradle.properties); another for an APK built with -PensydoAppId.
 PKG=${SMOKE_APP_ID:-$(sed -n 's/^ensydoAppId=//p' "$SMOKE/../gradle.properties")}
 export PATH="$SDK/cmdline-tools/latest/bin:$SDK/platform-tools:$SDK/emulator:$PATH"
@@ -67,7 +68,7 @@ boot_emulator() {
   mkdir -p "$ANDROID_AVD_HOME"
   install_emulator
   echo no | avdmanager create avd -n smoke -k "$IMAGE" -d pixel_6 --force > /dev/null
-  nohup emulator -avd smoke -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect \
+  nohup emulator -avd smoke -no-window -no-audio -no-boot-anim -no-snapshot -gpu "$GPU" \
     > "$OUT/emulator.log" 2>&1 &
   booted=
   for _ in $(seq 1 150); do
