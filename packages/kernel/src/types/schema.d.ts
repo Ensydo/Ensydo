@@ -16,6 +16,8 @@ import {
   DueSchema,
   ExpectedFieldsSchema,
   ExpectedPayloadSchema,
+  InviteTimesFieldsSchema,
+  InviteTimesPayloadSchema,
   FIELD_DEFAULTS,
   FILTER_DATES,
   FilterFieldsSchema,
@@ -216,6 +218,7 @@ export type PlacementPayload = v.InferOutput<typeof PlacementPayloadSchema>;
 export type OwnerPayload = v.InferOutput<typeof OwnerPayloadSchema>;
 export type InvitedPayload = v.InferOutput<typeof InvitedPayloadSchema>;
 export type ExpectedPayload = v.InferOutput<typeof ExpectedPayloadSchema>;
+export type InviteTimesPayload = v.InferOutput<typeof InviteTimesPayloadSchema>;
 export type ViewLinkPayload = v.InferOutput<typeof ViewLinkPayloadSchema>;
 export type ViewLinkFields = ViewLinkPayload['fields'];
 export type MemberPayload = v.InferOutput<typeof MemberPayloadSchema>;
@@ -266,6 +269,7 @@ export type FieldPayload =
   | OwnerPayload
   | InvitedPayload
   | ExpectedPayload
+  | InviteTimesPayload
   | ViewLinkPayload
   | MemberPayload
   | AgentPayload

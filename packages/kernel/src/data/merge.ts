@@ -111,6 +111,14 @@ export const MERGE_STRATEGIES: Record<FieldPayload['type'], Record<string, Strat
   owner: { list: 'lww', user: 'lww', next: 'lww', prior: 'lww', giver: 'lww', seen: 'max' },
   invited: { list: 'lww', email: 'lww', at: 'lww', done: 'lww' },
   expected: { list: 'lww', from: 'lww', publicKey: 'lww', at: 'lww', done: 'lww' },
+  inviteTimes: {
+    list: 'lww',
+    user: 'lww',
+    publicKey: 'lww',
+    invitedAt: 'max',
+    goneAt: 'max',
+    keyEpoch: 'lww',
+  },
   viewLink: {
     list: 'lww',
     link: 'lww',

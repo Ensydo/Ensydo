@@ -15,6 +15,7 @@ pub fn is_personal_only(kind: &str) -> bool {
             | "owner"
             | "invited"
             | "expected"
+            | "inviteTimes"
             | "viewLink"
             | "read"
             | "follow"
