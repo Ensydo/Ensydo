@@ -136,18 +136,29 @@ class PrefsListStore(context: Context) : ListStore {
 
     override val foldedSubtaskChanges: Flow<List<String>> get() = FOLDED_SUBTASK_CHANGES
 
-    private companion object {
-        const val LOOK = "look:"
+    companion object {
+        /**
+         * At log-out: the folded subtasks are the account's task ids, so they go (the web keeps
+         * `ensydo:folded-subtasks`; here they leave with the other places of the account). Blocking.
+         */
+        fun forgetFoldedSubtasks(context: Context) {
+            synchronized(FOLDED_SUBTASK_CHANGES) {
+                context.applicationContext.getSharedPreferences("list-looks", Context.MODE_PRIVATE).edit().remove(FOLDED_SUBTASKS).commit()
+                FOLDED_SUBTASK_CHANGES.tryEmit(emptyList())
+            }
+        }
+
+        private const val LOOK = "look:"
         /** The web's `ensydo:folded-subtasks`, as it keeps it: a JSON array of task ids. */
-        const val FOLDED_SUBTASKS = "folded-subtasks"
+        private const val FOLDED_SUBTASKS = "folded-subtasks"
         /** The latest only: a list that's slow to hear of them goes straight to the last. */
-        val FOLDED_SUBTASK_CHANGES = MutableSharedFlow<List<String>>(replay = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
-        const val DEFAULT_COLUMN_W = "default-column-w"
-        const val FOLDED = "folded"
-        const val DEFAULT_VIEW = "default-view"
+        private val FOLDED_SUBTASK_CHANGES = MutableSharedFlow<List<String>>(replay = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+        private const val DEFAULT_COLUMN_W = "default-column-w"
+        private const val FOLDED = "folded"
+        private const val DEFAULT_VIEW = "default-view"
 
         /** One for the app: each list page has a store of its own, and every open list hears it (the newest replayed, for a list whose watch starts after its look was read). */
-        val DEFAULT_VIEWS = MutableSharedFlow<ViewConfig>(replay = 1)
-        val DEFAULT_COLUMN_WIDTHS = MutableSharedFlow<Int>(replay = 1)
+        private val DEFAULT_VIEWS = MutableSharedFlow<ViewConfig>(replay = 1)
+        private val DEFAULT_COLUMN_WIDTHS = MutableSharedFlow<Int>(replay = 1)
     }
 }

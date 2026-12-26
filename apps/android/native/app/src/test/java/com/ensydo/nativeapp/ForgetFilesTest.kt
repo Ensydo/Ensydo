@@ -39,6 +39,8 @@ class ForgetFilesTest {
         start.edit().putBoolean("synced", true).commit()
         val dones = app.getSharedPreferences(com.ensydo.nativeapp.screens.smart.PrefsSmartLookStore.DONES, 0)
         dones.edit().putString("tag:therapy", "{\"showDone\":true}").commit()
+        val looks = app.getSharedPreferences("list-looks", 0)
+        looks.edit().putString("folded-subtasks", "[\"t1\"]").putString("look:l1", "{}").commit()
         var left: Int? = null
         var place: String? = "unset"
         var view: String? = "unset"
@@ -55,6 +57,9 @@ class ForgetFilesTest {
         assertEquals(null, view)
         // A tag's Completed choice names the tag (the web's `ensydo:view-done` in `PLACE_KEYS`).
         assertEquals(emptyMap<String, Any?>(), dones.all)
+        // The tasks folded here are the account's ids; a list's own look stays.
+        assertEquals(null, looks.getString("folded-subtasks", null))
+        assertEquals("{}", looks.getString("look:l1", null))
         assertEquals("the next account's guide waits for its own sync", false, start.contains("synced"))
     }
 

@@ -6075,6 +6075,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             // And each tag's and filter's Completed choice, kept by the tag's name (the web's
             // `ensydo:view-done` in `PLACE_KEYS`).
             runCatching { PrefsSmartLookStore.forgetDones(app) }
+            // And the tasks folded on this device: the account's task ids.
+            runCatching { com.ensydo.nativeapp.screens.list.PrefsListStore.forgetFoldedSubtasks(app) }
             // And what was searched for (the web's `recentSearches` in `PLACE_KEYS`).
             runCatching { SearchStore.forget(app) }
             // That it synced: the next account's guide waits for its own first sync.
