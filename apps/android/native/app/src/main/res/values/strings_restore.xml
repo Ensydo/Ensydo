@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- After the start screen's restore: sync offered once (sync-flow.svelte.ts offerSyncAfterRestore); words from apps/web/messages. -->
+<!-- After the start screen's restore: sync offered once (sync-flow.svelte.ts offerSyncAfterRestore), words from apps/web/messages; and the attachments it couldn't restore (the web's first restore says nothing of them), in the words of backup_restored_files_failed. -->
 <resources>
     <string name="restore_sync_offer">Your tasks are back. Sync them, and they\'re on your other devices too.</string>
+    <string name="restore_files_failed">Attachments that couldn\'t be restored: %1$d. Keep the backup, and restore it again to try them once more.</string>
 </resources>
