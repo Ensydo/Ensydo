@@ -27,10 +27,16 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.Txt
@@ -38,6 +44,7 @@ import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.rememberHaptics
 import java.text.DateFormatSymbols
 import java.util.Locale
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.distinctUntilChanged
 
 /** A wheel's row (the web's TimeWheel at phone size). */
@@ -93,11 +100,11 @@ fun TimeWheel(
     Box(modifier.fillMaxWidth().height(ROW * (2 * AROUND + 1)), contentAlignment = Alignment.Center) {
         if (band) WheelBand()
         Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-            Wheel(hours, hour, loop = true, tag = "time-hour", onMoving = turning("time-hour")) { emit(hr = it) }
+            Wheel(hours, hour, loop = true, tag = "time-hour", label = stringResource(R.string.time_hour), onMoving = turning("time-hour")) { emit(hr = it) }
             Txt(":", Type.sheetTitle, c.foreground, Modifier.padding(horizontal = 6.dp))
-            Wheel(minutes, minute, loop = true, tag = "time-minute", onMoving = turning("time-minute")) { emit(mi = it) }
+            Wheel(minutes, minute, loop = true, tag = "time-minute", label = stringResource(R.string.time_minute), onMoving = turning("time-minute")) { emit(mi = it) }
             if (!hours24) {
-                Wheel(ampm, pm, loop = false, tag = "time-ampm", Modifier.padding(start = 12.dp), onMoving = turning("time-ampm")) { emit(ap = it) }
+                Wheel(ampm, pm, loop = false, tag = "time-ampm", Modifier.padding(start = 12.dp), label = stringResource(R.string.time_ampm), onMoving = turning("time-ampm")) { emit(ap = it) }
             }
         }
     }
@@ -115,6 +122,27 @@ internal fun WheelBand() {
 }
 
 /**
+ * A wheel to TalkBack: one control named [label] with the picked value, which a swipe up or down
+ * (or the volume keys) turns by a row. Its rows aren't read on their own.
+ */
+internal fun Modifier.wheelSemantics(label: String, values: List<String>, index: Int, onPick: (Int) -> Unit): Modifier = clearAndSetSemantics {
+    contentDescription = label
+    stateDescription = values.getOrElse(index) { "" }
+    val last = values.lastIndex
+    progressBarRangeInfo = ProgressBarRangeInfo(index.toFloat(), 0f..last.toFloat(), (last - 1).coerceAtLeast(0))
+    setProgress { to ->
+        // (A step on a wheel of two is a twentieth: any change goes at least one row on.)
+        val i = when {
+            to > index -> maxOf(to.roundToInt(), index + 1)
+            to < index -> minOf(to.roundToInt(), index - 1)
+            else -> index
+        }.coerceIn(0, last)
+        if (i != index) onPick(i)
+        i != index
+    }
+}
+
+/**
  * One snapped column of [labels] (the web's `PickWheel` column): the middle row is picked, [onPick]
  * gets its index when it comes to rest on another. [loop]: it goes round. [label]: what a screen
  * reader calls it. [onMoving]: whether it's turning (false again once it has picked).
@@ -127,7 +155,7 @@ internal fun Wheel(
     tag: String,
     modifier: Modifier = Modifier,
     width: Dp = 64.dp,
-    label: String? = null,
+    label: String,
     onMoving: (Boolean) -> Unit = {},
     onPick: (Int) -> Unit,
 ) {
@@ -173,7 +201,7 @@ internal fun Wheel(
             .width(width)
             .height(ROW * (2 * AROUND + 1))
             .testTag(tag)
-            .then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier),
+            .wheelSemantics(label, labels, index) { pick(it) },
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         items(total) { k ->

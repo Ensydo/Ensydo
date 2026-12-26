@@ -44,6 +44,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -51,6 +53,7 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.ui.dates.wheelSemantics
 import java.time.LocalTime
 import android.content.Context
 import androidx.compose.runtime.rememberCoroutineScope
@@ -121,6 +124,7 @@ fun TimePicker(kind: String, onPick: (String) -> Unit, modifier: Modifier = Modi
             exact = last.takeLast(2).toInt() % 5 != 0
         }
     }
+    val exactly = stringResource(R.string.time_exact)
     val h = draft.take(2).toInt()
     val m = draft.takeLast(2).toInt()
     Column(modifier.testTag("time-picker"), verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -144,9 +148,9 @@ fun TimePicker(kind: String, onPick: (String) -> Unit, modifier: Modifier = Modi
                         draft = hhmm(t / 60, t % 60)
                     }
                 },
-                modifier = Modifier.testTag("time-exact"),
+                modifier = Modifier.testTag("time-exact").semantics { contentDescription = exactly },
             )
-            Txt(stringResource(R.string.time_exact), Type.row, c.mutedForeground, Modifier.weight(1f))
+            Txt(exactly, Type.row, c.mutedForeground, Modifier.weight(1f).clearAndSetSemantics {})
             PrimaryButton(stringResource(R.string.time_set, timeLabel(draft)), "time-set", modifier = Modifier) {
                 val time = draft
                 scope.launch { LastTimes.remember(context, kind, time) }
@@ -179,7 +183,7 @@ private fun Suggested(draft: String, onPick: (String) -> Unit) {
                                 .heightIn(min = 40.dp)
                                 .clip(shape)
                                 .background(if (on) c.state else c.fillQuiet, shape)
-                                .clickable { onPick(t) }
+                                .clickable(role = Role.Button) { onPick(t) }
                                 .testTag("time-suggest-$t")
                                 .semantics { selected = on },
                             contentAlignment = Alignment.Center,
@@ -240,8 +244,9 @@ private fun Wheel(values: List<String>, index: Int, tag: String, label: String, 
     val fling = rememberSnapFlingBehavior(state, SnapPosition.Center)
     val report by rememberUpdatedState(onIndex)
     val shown by rememberUpdatedState(index)
+    val motion = LocalMotion.current
     // Picked elsewhere (a common time, Exact): the wheel turns to it.
-    LaunchedEffect(index, values.size) { if (centered(state) != index) state.animateScrollToItem(index) }
+    LaunchedEffect(index, values.size) { if (centered(state) != index) state.scrollTo(index, motion) }
     LaunchedEffect(state) {
         snapshotFlow { state.isScrollInProgress }.distinctUntilChanged().filter { !it }.collect {
             val i = centered(state)
@@ -260,7 +265,7 @@ private fun Wheel(values: List<String>, index: Int, tag: String, label: String, 
                 drawRect(FADE, blendMode = BlendMode.DstIn)
             }
             .testTag(tag)
-            .semantics { contentDescription = label },
+            .wheelSemantics(label, values, index) { report(it) },
         contentPadding = PaddingValues(vertical = ROW * 2),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
