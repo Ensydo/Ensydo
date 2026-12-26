@@ -9,6 +9,7 @@ import com.ensydo.nativeapp.CardFiles
 import com.ensydo.nativeapp.AttachActions
 import androidx.test.core.app.ApplicationProvider
 import android.net.Uri
+import android.view.View
 import android.app.Application
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
@@ -21,11 +22,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performKeyInput
@@ -35,7 +39,13 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performTextInput
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -63,6 +73,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.annotation.Config
 import java.io.File
 import java.util.concurrent.Executors
 import javax.crypto.KeyGenerator
@@ -85,6 +96,7 @@ class KeptDraftCardTest : NotesComposeTest() {
     private var unlocked = true
     private var card by mutableIntStateOf(0)
     private lateinit var back: OnBackPressedDispatcher
+    private lateinit var view: View
 
     @After
     fun tearDown() {
@@ -97,6 +109,7 @@ class KeptDraftCardTest : NotesComposeTest() {
     /** [ownStart]: the notification's Speak (App.kt's `req.listen`); [picks]: each card's. */
     private fun show(store: KeptDrafts, files: (() -> CardFiles)? = null, ownStart: Boolean = false, picks: () -> DraftPicks? = { null }, owner: LifecycleOwner? = null) = rule.setContent {
         back = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
+        view = LocalView.current
         CompositionLocalProvider(LocalLifecycleOwner provides (owner ?: LocalLifecycleOwner.current)) {
             EnsydoTheme {
                 // A new card each time (App.kt's key of the request).
@@ -171,6 +184,79 @@ class KeptDraftCardTest : NotesComposeTest() {
         rule.waitForIdle()
         titleIs("")
         assertEquals(0, count("draft-restored"))
+    }
+
+    private fun keyboard(dp: Int) {
+        rule.runOnUiThread {
+            val px = (dp * view.resources.displayMetrics.density).toInt()
+            ViewCompat.dispatchApplyWindowInsets(view, WindowInsetsCompat.Builder().setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, px)).build())
+        }
+        rule.waitForIdle()
+    }
+
+    private fun box(tag: String) = rule.onNode(hasTestTag(tag) and inSight).fetchSemanticsNode().boundsInRoot
+
+    // On its side with the keyboard up, the chip lay on "Add a note": there it comes after the notes (KsYJVaWz).
+    // @feature:tasks.draft-kept
+    @Test
+    @Config(qualifiers = "w800dp-h360dp-land")
+    fun onALowCardItsChipComesAfterTheNotes() {
+        val store = memory()
+        store.keep(KeptDraft("Shop", list = "inbox"), store.account)
+        show(store)
+        await { count("draft-restored") > 0 && count("notes-row-0") > 0 }
+        for (up in listOf(0, 180)) {
+            keyboard(up)
+            rule.onNodeWithTag("draft-restored").performScrollTo()
+            rule.waitForIdle()
+            val band = box("card-band")
+            assertTrue("reached, over the bottom row: ${box("draft-restored")} $band", box("draft-restored").bottom <= band.top)
+            rule.onNodeWithTag("notes-row-0").performScrollTo()
+            rule.waitForIdle()
+            val note = box("notes-row-0")
+            val chip = rule.onNodeWithTag("draft-restored").fetchSemanticsNode()
+            assertTrue("the note is in sight: $note", note.height > 0 && note.bottom <= band.top + 1f)
+            assertTrue("under the note, not on it", chip.positionInRoot.y >= note.bottom)
+        }
+        rule.onNodeWithTag("draft-restored").performScrollTo().performClick()
+        await { count("draft-restored") == 0 }
+        titleIs("")
+    }
+
+    // Only the keyboard makes it low here, and a drag closes that: the chip moves once the card is let go.
+    // @feature:tasks.draft-kept
+    @Test
+    @Config(qualifiers = "w412dp-h600dp")
+    fun aDragThatClosesTheKeyboardMovesTheChipOnlyOnceItsOver() {
+        val store = memory()
+        store.keep(KeptDraft("Shop", list = "inbox"), store.account)
+        show(store)
+        await { count("draft-restored") > 0 && count("notes-row-0") > 0 }
+        val scrolls = hasTestTag("draft-restored") and hasAnyAncestor(hasScrollAction())
+        fun inBody() = rule.onAllNodes(scrolls, useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        assertFalse("room without the keyboard", inBody())
+        keyboard(350)
+        assertTrue("low over the keyboard", inBody())
+        val at = rule.onNodeWithTag("card-grip", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot.center
+        rule.onRoot().performTouchInput { down(at); moveBy(Offset(0f, -30f)) }
+        keyboard(0)
+        assertTrue("still under the finger", inBody())
+        rule.onRoot().performTouchInput { moveBy(Offset(0f, 28f)); advanceEventTime(500); moveBy(Offset(0f, 1f)); up() }
+        await { !inBody() }
+    }
+
+    // Upright there's room: it stays over the bottom row, whatever is scrolled.
+    // @feature:tasks.draft-kept
+    @Test
+    @Config(qualifiers = "w412dp-h915dp")
+    fun uprightItsChipStaysOverTheBottomRow() {
+        val store = memory()
+        store.keep(KeptDraft("Shop", list = "inbox"), store.account)
+        show(store)
+        await { count("draft-restored") > 0 }
+        keyboard(300)
+        val chip = box("draft-restored")
+        assertEquals("10 over the bottom row", 10f * view.resources.displayMetrics.density, box("card-band").top - chip.bottom, 1.5f)
     }
 
     // A restored one whose add failed before its card had closed was kept again: the card doesn't drop it (QbaTq6d6).

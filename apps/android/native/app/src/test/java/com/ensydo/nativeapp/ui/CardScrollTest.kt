@@ -35,6 +35,8 @@ import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -211,9 +213,11 @@ class CardScrollTest {
             val layout = results.single()
             val caret = layout.getCursorRect(layout.layoutInput.text.length)
             val top = field.fetchSemanticsNode().positionInRoot.y
-            // (The scroller goes on under the chips' line.)
+            // (The scroller goes on under the chips' line; on a low card they're in it, and it ends at the bottom row.)
+            val inIt = compose.onAllNodes(hasTestTag("detail-chips") and hasAnyAncestor(hasScrollAction()), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
             val view = compose.onNode(scroller).fetchSemanticsNode().boundsInRoot
-            val end = view.bottom - CARD_REACH.value * compose.density.density
+            val end = if (inIt) view.bottom else view.bottom - CARD_REACH.value * compose.density.density
+            assertTrue("over the bottom row", view.bottom <= compose.onNodeWithTag("card-band").fetchSemanticsNode().boundsInRoot.top + (if (inIt) 1f else CARD_REACH.value * compose.density.density + 1f))
             val out = top + caret.top < view.top - 1f || top + caret.bottom > end + 1f
             if (out) "$word: ${top + caret.top}..${top + caret.bottom} in ${view.top}..$end, scrolled ${scrolled()}" else null
         }

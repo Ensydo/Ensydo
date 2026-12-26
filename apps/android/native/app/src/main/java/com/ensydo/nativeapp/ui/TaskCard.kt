@@ -1669,7 +1669,24 @@ private fun CardContent(
     val chips = !facts.isEmpty || onRestart != null
     val density = LocalDensity.current
     val sticky = remember(scroll, density) { CardScroll(scroll, density) }
-    val intoView = remember(sticky, density, chips) { CardIntoView(sticky, density, chips) }
+    // A low card (a phone on its side) has no room for them over the band: they'd lie on the notes, so they come after them.
+    // (Not moved under the finger, nor as it closes: both close the keyboard.)
+    val held by remember(geo) { derivedStateOf { geo.phase == CardPhase.Drag || geo.phase == CardPhase.Closing } }
+    val footChips = chips && !lowCard(held)
+    val chipRow = @Composable { place: Modifier ->
+        // Its When chip opens the picker, as the band's date buttons do before a date is set.
+        CardChips(
+            facts,
+            bodyAlpha.then(place),
+            onWhen = dates?.let { { onWhen(WhenPage.Main) } },
+            onTags = onTags,
+            onAssignee = onAssignee,
+            onPriority = onPriorityChip,
+            onComments = comments?.let { { jump.asked++ } },
+            onRestart = onRestart,
+        )
+    }
+    val intoView = remember(sticky, density, footChips) { CardIntoView(sticky, density, footChips) }
     // Only the card's own scroller's: what scrolls inside it (a table in the notes) keeps the usual one.
     val usual = LocalBringIntoViewSpec.current
     val full by remember(geo) { derivedStateOf { geo.m > 0f } }
@@ -1721,8 +1738,8 @@ private fun CardContent(
                     // The band is measured first, so a long note never squeezes it.
                     .weight(1f, fill = full)
                     .then(if (full) Modifier else Modifier.heightIn(max = 360.dp))
-                    .reachUnder(chips)
-                    .footFade(sticky, chips)
+                    .reachUnder(footChips)
+                    .footFade(sticky, footChips)
                     .verticalScroll(scroll)
                     .sides(geo)
                     .padding(start = 12.dp, end = 16.dp),
@@ -1833,6 +1850,7 @@ private fun CardContent(
                     }
                     // What's under the notes comes with them, not before: it would jump down as they come.
                     Column(Modifier.shownWhen { notesDrawn || (body == null && !bodyComing) }) {
+                        if (chips && !footChips) chipRow(Modifier.padding(top = 11.5.dp))
                         // Its checklist, 16 under the notes (the web's heading's mt-4).
                         CardChecklistSection(
                             checklist,
@@ -1854,24 +1872,12 @@ private fun CardContent(
                         comments?.let { CompositionLocalProvider(LocalCommentsJump provides jump, LocalNoteLinks provides links) { it(bodyAlpha.padding(start = 2.dp, top = 24.dp)) } }
                     }
                     // (The web's chips sit 11.5 under the note.)
-                    Spacer(Modifier.height(if (!chips) 14.dp else 11.5.dp + CARD_REACH))
+                    Spacer(Modifier.height(if (!footChips) 14.dp else 11.5.dp + CARD_REACH))
                 }
             }
         }
         // The chips: in the footer over the band, so they stay on it when the card grows.
-        if (chips) {
-            // Its When chip opens the picker, as the band's date buttons do before a date is set.
-            CardChips(
-                facts,
-                bodyAlpha.sides(geo).padding(start = 12.dp, end = 4.dp, bottom = 10.dp),
-                onWhen = dates?.let { { onWhen(WhenPage.Main) } },
-                onTags = onTags,
-                onAssignee = onAssignee,
-                onPriority = onPriorityChip,
-                onComments = comments?.let { { jump.asked++ } },
-                onRestart = onRestart,
-            )
-        }
+        if (footChips) chipRow(Modifier.sides(geo).padding(start = 12.dp, end = 4.dp, bottom = 10.dp))
         // The band (TaskDetailFooter): 60 tall in its own shade out to the card's edges, the
         // place chip and ✓ 11 from the right; full screen, its shade goes under the navigation bar.
         val navBottom = WindowInsets.navigationBars
