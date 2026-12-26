@@ -83,6 +83,13 @@ pub struct Bin {
     /// The Trash: how many days what's deleted stays in it (`TRASH_DAYS`, its note).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keep_days: Option<u32>,
+    /// The Trash: what Empty trash deletes for good (`emptyTrash`): the tasks the user may delete
+    /// and their own lists, not what others own.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub empty_tasks: Vec<String>,
+    /// See [`empty_tasks`](Self::empty_tasks).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub empty_lists: Vec<String>,
 }
 
 /// Whole days until something deleted at `at` (ISO) is deleted for good.
@@ -146,8 +153,8 @@ pub fn build(view: &ViewData, cx: &Cx, spaces: &[SpaceInfo], which: Which) -> Bi
                 owned: which == Which::Trash && role_in(spaces, id) == SpaceRole::Owner,
             }
         })
-        .collect();
-    let tasks = match which {
+        .collect::<Vec<BinList>>();
+    let tasks: Vec<BinTask> = match which {
         Which::Archive => Vec::new(),
         Which::Trash => view
             .trashed_tasks
@@ -181,7 +188,11 @@ pub fn build(view: &ViewData, cx: &Cx, spaces: &[SpaceInfo], which: Which) -> Bi
         reason = "a whole number of days"
     )]
     let keep_days = (which == Which::Trash).then_some(TRASH_DAYS as u32);
+    let purged = tasks.iter().filter(|t| t.can_purge);
+    let owned = lists.iter().filter(|l| l.owned);
     Bin {
+        empty_tasks: purged.map(|t| t.id.clone()).collect(),
+        empty_lists: owned.map(|l| l.id.clone()).collect(),
         lists,
         tasks,
         keep_days,

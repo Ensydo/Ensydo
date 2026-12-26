@@ -20,15 +20,22 @@ class Purges {
     /** What was sent and hasn't ended (the core's thread ends them). */
     private val sent = mutableSetOf<String>()
 
-    /** [id]'s toast shows: hidden from now on. */
-    fun hide(id: String) = _hidden.update { it + id }
+    /** The toast of [ids] shows: hidden from now on. */
+    fun hide(ids: Collection<String>) = _hidden.update { it + ids }
 
-    /** [id]'s Undo: it stays in the Trash. */
-    fun keep(id: String) = _hidden.update { it - id }
+    /** The Undo of [ids]: they stay in the Trash. */
+    fun keep(ids: Collection<String>) = _hidden.update { it - ids.toSet() }
 
-    /** Whether [id] goes out now: hidden (no Undo took it back) and not on its way already. */
+    /** The store closes: what a toast still held back was never sent, and shows again at the next log-in. */
     @Synchronized
-    fun send(id: String): Boolean = id in _hidden.value && sent.add(id)
+    fun clear() {
+        sent.clear()
+        _hidden.value = emptySet()
+    }
+
+    /** Those of [ids] that go out now: hidden (no Undo took them back) and not on their way already. */
+    @Synchronized
+    fun send(ids: Collection<String>): List<String> = ids.filter { it in _hidden.value && sent.add(it) }
 
     /**
      * The writes of [ids] ended: those of them that were on their way are no longer hidden (one

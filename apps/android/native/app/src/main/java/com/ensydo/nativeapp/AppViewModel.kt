@@ -588,7 +588,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         }
         // A purge's Undo: it stays in the Trash.
         if (t.call == "purge") {
-            purges.keep(t.restore)
+            purges.keep(purgedBy(t))
             _undo.compareAndSet(t, null)
             return
         }
@@ -4019,7 +4019,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         // @feature:attachments.edit-picture
         // An edited new task's picture's original isn't kept over a lock: its toast goes with it.
         attachments.letGoStagedEdits()
-        _undo.update { t -> t?.takeUnless { it.call == AttachActions.STAGED_EDIT } }
+        // Nor does the Trash's: what it held back was never sent, so it stays there.
+        _undo.update { t -> t?.takeUnless { it.call == AttachActions.STAGED_EDIT || it.call == "purge" } }
+        purges.clear()
         fileTexts.reset()
         previews.reset()
         viewModelScope.launch(Dispatchers.IO) { FeedbackShots.sweep(getApplication()) }
@@ -6084,16 +6086,29 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     fun purgeLater(kind: String, id: String) {
         if (unlockedAs == null) return
         _undo.value?.let(::commitPurge)
-        purges.hide(id)
+        purges.hide(listOf(id))
         _undo.value = UndoToast(undo = 0, kind = kind, count = 1, call = "purge", restore = id)
+    }
+
+    /**
+     * Empty trash: [tasks] and the user's own [lists] in it, as [purgeLater] does one of them
+     * (the web's `emptyTrash`): one toast, one Undo.
+     */
+    // @feature:history.trash
+    fun emptyTrash(tasks: List<String>, lists: List<String>) {
+        if (unlockedAs == null || tasks.isEmpty() && lists.isEmpty()) return
+        _undo.value?.let(::commitPurge)
+        purges.hide(tasks + lists)
+        _undo.value = UndoToast(undo = 0, kind = "trashEmptied", count = tasks.size + lists.size, call = "purge", tasks = tasks, lists = lists)
     }
 
     /** A purge's toast went: unless its Undo took it back, the core deletes it for good (the history feature) or leaves it (sharing). */
     private fun commitPurge(t: UndoToast) {
-        if (t.call != "purge" || !purges.send(t.restore)) return
+        if (t.call != "purge") return
+        val ids = purges.send(purgedBy(t)).toSet()
+        if (ids.isEmpty()) return
         val at = now()
-        val id = t.restore
-        driver?.send { purgeEvent(t.kind, id, at) }
+        purgeEvents(t, ids, at).forEach { driver?.send(it) }
         if (t.kind == "listLeft") sync()
     }
 
@@ -6572,8 +6587,19 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             Route.Trash -> event("lists", "restore").put("now", at).put("id", id)
         }
 
-        /** What the Trash's Delete forever ([kind] `taskPurged`, `listPurged`) or Leave (`listLeft`) of [id] sends the core. */
+        /** The events a purge's toast [t] sends for those [ids] of it that go out (built on the core's thread): its tasks in one, each list in its own. */
         // @feature:history.trash
+        fun purgeEvents(t: UndoToast, ids: Set<String>, at: Long): List<() -> JSONObject> {
+            if (t.kind != "trashEmptied") return listOf({ purgeEvent(t.kind, t.restore, at) })
+            val tasks = t.tasks intersect ids
+            return listOfNotNull(tasks.takeIf { it.isNotEmpty() }?.let { { event("history", "purgeItems").put("now", at).put("ids", JSONArray(it)) } }) +
+                t.lists.filter { it in ids }.map { { purgeEvent("listPurged", it, at) } }
+        }
+
+        /** What a purge's toast deletes or leaves. */
+        fun purgedBy(t: UndoToast): List<String> = if (t.kind == "trashEmptied") t.tasks + t.lists else listOf(t.restore)
+
+        /** What the Trash's Delete forever ([kind] `taskPurged`, `listPurged`) or Leave (`listLeft`) of [id] sends the core. */
         fun purgeEvent(kind: String, id: String, at: Long): JSONObject = when (kind) {
             "taskPurged" -> event("history", "purgeItems").put("now", at).put("ids", JSONArray().put(id))
             "listPurged" -> event("history", "purgeList").put("now", at).put("id", id)
