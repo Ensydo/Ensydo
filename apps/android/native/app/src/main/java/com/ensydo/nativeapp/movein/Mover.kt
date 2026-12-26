@@ -1,0 +1,361 @@
+package com.ensydo.nativeapp.movein
+
+import android.content.Context
+import android.util.Log
+import com.ensydo.nativeapp.AppViewModel
+import com.ensydo.nativeapp.core.DeviceKeys
+import com.ensydo.nativeapp.core.MoveGate
+import com.ensydo.nativeapp.core.Session
+import com.ensydo.nativeapp.core.Transfers
+import com.ensydo.nativeapp.core.rust
+import com.ensydo.nativeapp.ui.DEFAULT_SERVER
+import com.ensydo.shared.Vault
+import java.io.File
+import java.io.IOException
+import java.security.MessageDigest
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+import uniffi.ensydo_core_uniffi.MoveIn
+import uniffi.ensydo_core_uniffi.MovedRows
+import uniffi.ensydo_core_uniffi.OldKeys
+import uniffi.ensydo_core_uniffi.OldStorageKey
+import uniffi.ensydo_core_uniffi.StoreException
+import uniffi.ensydo_core_uniffi.newStorageKey
+import uniffi.ensydo_core_uniffi.oldStorageKey
+
+/** How a try to move the Capacitor app's data ended. */
+sealed interface Moved {
+    /** Everything is in place (or there was nothing). [unreadable]: rows and files that couldn't be read, still in the old data. */
+    data class Done(val unreadable: Long) : Moved
+
+    /** Only the person can open it: the Keystore has lost its key. [local]: with the recovery key, else by signing in. */
+    data class Locked(val local: Boolean) : Moved
+
+    /** The phone is nearly full. */
+    data object NoSpace : Moved
+
+    /** Not now: tried again. [reason]: the kind of failure, never content. */
+    data class Failed(val reason: String) : Moved
+}
+
+/**
+ * Takes the Capacitor app's data over (task s0w7UGSM), once, at the first start after the update:
+ * reads the old WebView's storage ([OldPage]), fills a store beside the app's with it (the Rust
+ * core opens, seals and writes every row: `MoveIn`), reads the source again and compares, then puts
+ * the store, its key and the session in place, in that order.
+ *
+ * The old data is only read. Cut short anywhere, the next try starts over: nobody has used what
+ * the last one left ([MoveGate]). Nothing here logs a value; failures are kinds.
+ */
+class Mover(
+    context: Context,
+    private val open: suspend (suspend (OldData) -> Moved) -> Moved = { use -> OldPage.open(context, use) },
+    /** Bytes free where the store goes. */
+    private val free: () -> Long = { context.noBackupFilesDir.usableSpace },
+    /** Called after each step that changed something on the disk: the tests stop here. */
+    private val step: (String) -> Unit = {},
+) {
+    private val app = context.applicationContext
+    private val keys = DeviceKeys(app)
+    private val dir = MoveGate.dir(app)
+
+    /** One try, off the main thread; how far it is: [progress]. A second caller waits for the first and finds it done. */
+    suspend fun run(): Moved = withContext(Dispatchers.IO) {
+        one.withLock {
+            if (MoveGate.settled(app)) return@withLock Moved.Done(0)
+            val result = try {
+                _progress.value = 0f
+                open { old -> move(old) { _progress.value = it } }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Full) {
+                Moved.NoSpace
+            } catch (e: OldDataException) {
+                failed("read-${e.reason}")
+            } catch (_: StoreException) {
+                failed("store")
+            } catch (_: IOException) {
+                failed("disk")
+            } catch (_: JSONException) {
+                failed("shape")
+            } catch (e: Exception) {
+                // The Keystore's failures have many types; and whatever else, the start must go on to its way out.
+                failed(e::class.simpleName ?: "error")
+            }
+            when (result) {
+                is Moved.Done -> Log.i(TAG, "moved, unreadable ${result.unreadable}")
+                is Moved.Locked -> Log.w(TAG, "locked")
+                Moved.NoSpace -> Log.w(TAG, "no space")
+                is Moved.Failed -> Log.w(TAG, "failed: ${result.reason}")
+            }
+            result
+        }
+    }
+
+    private fun failed(reason: String): Moved = if (free() < RESERVE) Moved.NoSpace else Moved.Failed(reason)
+
+    private suspend fun move(old: OldData, progress: (Float) -> Unit): Moved {
+        val about = old.ask("about") as JSONObject
+        val local = about.getJSONObject("local")
+        val me = local.text("ensydo:me")?.let { runCatching { JSONObject(it) }.getOrNull() }
+        // `opt`: a number or an object there is no id.
+        val id = me?.opt("id") as? String
+        if (id.isNullOrEmpty()) return done(null, 0)
+        val who = Who(id, me.optBoolean("local"), local)
+        val db = "ensydo-$id"
+        val shape = old.ask("open", JSONObject().put("db", db)) as JSONObject?
+            // Signed in, and never opened here: only the session.
+            ?: return done(session(who, null), 0)
+        // Before version 3 (Dexie's times ten) the rows were of a format the server dropped, and the web app's upgrade does too.
+        val tables = if (shape.getInt("version") < 30) JSONObject() else shape.getJSONObject("tables")
+
+        val meta = if (shape.getJSONObject("tables").has("meta")) all(old, db, "meta") else emptyList()
+        val values = meta.flatMap { page -> JSONArray(page).objects().map { it.optString("key") to (it.opt("value") as? String) } }.toMap()
+        val storage = opened(values["localKey"])
+        val sealed = opened(values["sealedMasterKey"]).value
+        val copy = opened(values["sessionKeyCopy"]).value
+        val kept = values["localKeys"]?.let { runCatching { JSONObject(it) }.getOrNull() }
+        val master = opened(kept?.opt("masterKey") as? String).value
+        // A profile whose own key doesn't open: its records would, but what's written next couldn't be read elsewhere.
+        if (who.local && master == null) return Moved.Locked(local = true)
+        val choice = rust {
+            oldStorageKey(OldKeys(id, storage.value, storage.wrapped, values["localKeyMk"], sealed, copy, master))
+        }
+        val key = when (choice) {
+            is OldStorageKey.Use -> choice.key
+            OldStorageKey.New -> newStorageKey(DeviceKeys.random32())
+            OldStorageKey.NeedsMaster, OldStorageKey.Lost -> return Moved.Locked(who.local)
+            OldStorageKey.Mismatch -> return Moved.Failed("key-mismatch")
+        }
+
+        MoveGate.begin(app)
+        step("began")
+        val file = File(dir, AppViewModel.DB)
+        for (f in withJournals(file)) f.delete()
+        room()
+        val total = tables.optLong("records")
+        var unreadable = 0L
+        val into = MoveIn.open(file.path, key, DeviceKeys.random32())
+        val session = into.use {
+            // Half of the way each: writing, and the second read that compares.
+            unreadable += records(old, db, total, tables, { progress(it * WRITTEN) }, into::records)
+            step("written")
+            // (Its small values that don't open are caches and marks: made again.)
+            if (shape.getInt("version") >= 30) for (page in meta) into.meta(page)
+            if (who.local) {
+                // Its recovery slot only once its key was shown: before, nobody has the key to it.
+                into.bindLocal(id, master!!, kept?.optJSONObject("recovery")?.takeIf { kept.optBoolean("recoveryKnown") }?.toString())
+            } else if (sealed != null && copy != null) {
+                into.bind(id, sealed, copy)
+            }
+            val again = records(old, db, total, tables, { progress(WRITTEN + it * COMPARED) }, into::checkRecords)
+            if (again != unreadable) throw OldDataException("changed")
+            val session = session(who, into)
+            into.finish()
+            session
+        }
+        MoveGate.sync(file)
+        MoveGate.syncDir(dir)
+        step("checked")
+        if (tables.has("files")) unreadable += files(old, db, who.local) { progress(WRITTEN + COMPARED + it * FILES) }
+        step("files")
+
+        // In place, and nobody reads it before [done]: the key first, as the store is nothing without it.
+        val target = File(app.noBackupFilesDir, AppViewModel.DB)
+        keys.saveMovedKey(key)
+        step("key")
+        // A journal of another store beside it would be replayed into this one.
+        for (f in withJournals(target)) if (f.exists() && !f.delete()) throw IOException("can't replace ${f.name}")
+        if (!file.renameTo(target)) throw IOException("can't replace ${target.name}")
+        MoveGate.syncDir(app.noBackupFilesDir)
+        step("store")
+        return done(session, unreadable).also { progress(1f) }
+    }
+
+    /** The last two steps: who is signed in, and that everything is here. */
+    private fun done(session: Session?, unreadable: Long): Moved {
+        if (session != null) {
+            MoveGate.begin(app)
+            keys.saveMovedSession(session)
+            step("session")
+        }
+        MoveGate.settle(app)
+        return Moved.Done(unreadable)
+    }
+
+    private class Who(val id: String, val local: Boolean, val values: JSONObject)
+
+    /** A value the old app may have wrapped with the Keystore. [value] null: there's none, or the Keystore has lost its key. */
+    private class Opened(val value: String?, val wrapped: Boolean)
+
+    /** Throws when the Keystore fails for now: that's a retry, never "gone". */
+    private fun opened(stored: String?): Opened = when {
+        stored.isNullOrEmpty() -> Opened(null, false)
+        !Vault.isSealed(stored) -> Opened(stored, false)
+        else -> Opened(
+            try {
+                Vault.open(stored)
+            } catch (_: Vault.Gone) {
+                null
+            },
+            true,
+        )
+    }
+
+    /** Who is signed in; null when the account's token is gone: the store is theirs again once they have signed in. */
+    private fun session(who: Who, into: MoveIn?): Session? {
+        if (who.local) return Session("", "", who.id, "", local = true)
+        val v = who.values
+        val token = opened(v.text("ensydo:token-ks")).value ?: v.text("ensydo:token")?.takeIf { it.isNotEmpty() } ?: return null
+        val email = v.text(ME_PRIVATE)?.let { into?.openText("localStorage", ME_PRIVATE, it) }
+            ?.let { runCatching { JSONObject(it).opt("email") as? String }.getOrNull() }
+        return Session(v.text("ensydo:server")?.takeIf { it.isNotEmpty() } ?: DEFAULT_SERVER, email.orEmpty(), who.id, token)
+    }
+
+    /** Every page of [table], as the page gave it. */
+    private suspend fun all(old: OldData, db: String, table: String): List<String> = buildList { pages(old, db, table) { add(it) } }
+
+    private suspend fun pages(old: OldData, db: String, table: String, each: (String) -> Unit) {
+        var after: Any = JSONObject.NULL
+        while (true) {
+            val page = old.ask("rows", JSONObject().put("db", db).put("table", table).put("after", after).put("limit", ROWS)) as JSONObject
+            each(page.getString("rows"))
+            if (page.isNull("last")) return
+            after = page.get("last")
+        }
+    }
+
+    /** One read of every record through [take]; how many it couldn't read. As many as the database counts, or it throws. */
+    private suspend fun records(old: OldData, db: String, total: Long, tables: JSONObject, progress: (Float) -> Unit, take: (String) -> MovedRows): Long {
+        if (!tables.has("records")) return 0
+        var good = 0L
+        var bad = 0L
+        pages(old, db, "records") { page ->
+            room()
+            val n = take(page)
+            good += n.good.toLong()
+            bad += n.unreadable.toLong()
+            if (total > 0) progress(((good + bad).toFloat() / total).coerceAtMost(1f))
+        }
+        if (good + bad != total) throw OldDataException("count")
+        return bad
+    }
+
+    /**
+     * The attachments, still sealed as they were: a local profile's (their only copy) and those an
+     * account was told to keep. An account's others are a cache, fetched again when opened. Each is
+     * read back from the disk before it counts. How many couldn't be moved.
+     */
+    private suspend fun files(old: OldData, db: String, local: Boolean, progress: (Float) -> Unit): Long {
+        val ids = old.ask("keys", JSONObject().put("db", db).put("table", "files")) as JSONArray
+        val into = if (local) Transfers.localOf(app) else Transfers.keptOf(app)
+        if (!into.isDirectory && !into.mkdirs()) throw IOException("can't make ${into.name}")
+        var bad = 0L
+        for (i in 0 until ids.length()) {
+            progress(i.toFloat() / ids.length())
+            val id = ids.get(i) as? String
+            if (id == null || !Transfers.isBare(id)) {
+                bad++
+                continue
+            }
+            val at = JSONObject().put("db", db).put("table", "files").put("key", id)
+            val row = (old.ask("row", at) as String?)?.let(::JSONObject) ?: continue
+            if (!local && !row.optBoolean("keep")) continue
+            val data = row.optJSONObject("data")
+            if (data == null) {
+                bad++
+                continue
+            }
+            file(old, at, data, File(into, id + if (local) ".local" else ".kept"))
+        }
+        MoveGate.syncDir(into)
+        return bad
+    }
+
+    private suspend fun file(old: OldData, at: JSONObject, data: JSONObject, to: File) {
+        val size = if (data.has("\$big")) data.getLong("\$big") else -1
+        val tmp = File(to.path + ".tmp")
+        val read = MessageDigest.getInstance("SHA-256")
+        try {
+            tmp.outputStream().use { out ->
+                fun take(base64: String): Int {
+                    val bytes = android.util.Base64.decode(base64, android.util.Base64.NO_WRAP)
+                    read.update(bytes)
+                    out.write(bytes)
+                    return bytes.size
+                }
+                if (size < 0) {
+                    take(data.getString("\$b"))
+                } else {
+                    var from = 0L
+                    while (from < size) {
+                        room()
+                        val n = take(old.ask("part", JSONObject(at.toString()).put("at", data.getJSONArray("\$at")).put("from", from)) as String)
+                        if (n == 0) throw OldDataException("short")
+                        from += n
+                    }
+                    if (from != size) throw OldDataException("long")
+                }
+                out.fd.sync()
+            }
+            val written = MessageDigest.getInstance("SHA-256")
+            tmp.inputStream().use { s ->
+                val buf = ByteArray(1 shl 16)
+                while (true) {
+                    val n = s.read(buf)
+                    if (n < 0) break
+                    written.update(buf, 0, n)
+                }
+            }
+            if (!MessageDigest.isEqual(read.digest(), written.digest())) throw IOException("a file reads back differently")
+            if (!tmp.renameTo(to)) throw IOException("can't keep a file")
+        } finally {
+            tmp.delete()
+        }
+    }
+
+    /** Stops before the phone is full: other apps, and this one's old data, need what's left. */
+    private fun room() {
+        if (free() < RESERVE) throw Full()
+    }
+
+    private class Full : Exception()
+
+    private fun withJournals(db: File) = listOf("", "-wal", "-shm", "-journal").map { File(db.path + it) }
+
+    private fun JSONObject.text(key: String): String? = opt(key) as? String
+
+    private fun JSONArray.objects(): List<JSONObject> = (0 until length()).mapNotNull { optJSONObject(it) }
+
+    companion object {
+        private const val TAG = "EnsydoMove"
+        private const val ME_PRIVATE = "ensydo:me-private"
+
+        /** Rows asked for at once; the page stops at a megabyte before that. */
+        private const val ROWS = 500
+
+        /** Always left free (bytes). */
+        internal const val RESERVE = 48L shl 20
+
+        // How the bar is shared out.
+        private const val WRITTEN = 0.45f
+        private const val COMPARED = 0.35f
+        private const val FILES = 0.2f
+
+        /** One move at a time in the process: the start's and the background's. */
+        private val one = Mutex()
+
+        private val _progress = MutableStateFlow(0f)
+
+        /** How far the running move is, from 0 to 1, whoever started it. */
+        val progress: StateFlow<Float> = _progress
+    }
+}
