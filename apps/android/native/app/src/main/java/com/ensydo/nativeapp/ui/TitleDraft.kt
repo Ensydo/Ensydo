@@ -4,6 +4,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
+/** How long typing pauses before the title is saved (the web's `SAVE_DELAY_MS`). */
+internal const val TITLE_SAVE_MS = 300L
+
 /**
  * The title as it's typed on a task's card. It follows the task: a new name from elsewhere (another
  * device, someone the list is shared with) shows at once, unless something is typed here that isn't
@@ -22,12 +25,23 @@ internal class TitleDraft(stored: String?, text: String = "") {
     /** The title the core last gave: only a change is news, not what a save from here hasn't reached yet. */
     private var heard = stored
 
+    // Saved from here and not come back from the core yet, oldest first: one coming back late is no
+    // news, and must not replace what was typed since (nor eat the space just typed).
+    private val saves = ArrayDeque<String>()
+
     private val typed: Boolean get() = text.trim() != stored?.trim()
 
     /** The task's title from the core's card. */
     fun take(title: String) {
         if (title == heard) return
         heard = title
+        val echo = saves.indexOf(title.trim())
+        if (echo >= 0) {
+            repeat(echo + 1) { saves.removeFirst() }
+            return
+        }
+        // Theirs came in between: a save of ours that comes back after it is the newer one.
+        saves.clear()
         if (!typed) text = title
         stored = title
     }
@@ -38,6 +52,7 @@ internal class TitleDraft(stored: String?, text: String = "") {
         val now = text.trim()
         if (now.isEmpty() || !typed) return null
         stored = now
+        saves += now
         return now to was
     }
 }

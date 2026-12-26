@@ -792,6 +792,13 @@ fun TaskCardOverlay(
     }
     // The app left or the phone turned with the card open: the title is saved, as the notes are.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { commitTitle() }
+    // And after a pause in typing, as on the web: Android may end the app right after it's left.
+    if (!isNew) {
+        LaunchedEffect(title) {
+            delay(TITLE_SAVE_MS)
+            commitTitle()
+        }
+    }
 
     // Without a title, but with something else on it, it's added as "Unnamed task" (the web's `submit`).
     val unnamed = if (isNew) stringResource(if (req.note) R.string.unnamed_note else R.string.unnamed_task) else ""
