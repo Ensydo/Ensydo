@@ -83,6 +83,11 @@ together: a target with a space needs them. The list is checked before the emula
 | `guest <CLI command>`                                | the person `account invited` made, on their own device: `guest edit …`        |
 | `offline on\|off`                                    | the phone without any network, and back                                       |
 | `files`                                              | `hall.png`, `paint.txt` and `plan.excalidraw` on the phone, for the pickers   |
+| `outside new\|speak\|inbox\|today`                   | what each of the launcher icon's shortcuts starts                             |
+| `outside text\|share`                                | another app's selected text, or a link it shares, given to quick add          |
+| `outside panel\|tile`                                | quick settings with Ensydo's tile; a tap on that tile                         |
+| `outside shortcuts`                                  | the shortcuts as Android has them, into `shortcuts.txt`                       |
+| `outside lock\|unlock`                               | locks the phone with a PIN, its screen on; unlocks it and takes the PIN away  |
 | `account invited`, `account new`                     | someone shares a list with it; signed out, signs in to an empty account       |
 
 `<where>` is a testTag, a text or a content description in full (`nav-browse`), a part of one

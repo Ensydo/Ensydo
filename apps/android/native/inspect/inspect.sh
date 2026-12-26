@@ -304,6 +304,28 @@ profile() {
   esac
 }
 
+# What the app gives the phone outside its window (quick add's card, tile and shortcuts): each
+# started as the launcher, another app or the panel starts it.
+outside() {
+  local card="$PKG/com.ensydo.app.QuickAddActivity" main="$PKG/com.ensydo.app.MainActivity" tile="$PKG/com.ensydo.app.QuickAddTile"
+  case $1 in
+    new) device am start -W -a com.ensydo.app.NEW_TASK -n "$card" ;;
+    speak) device am start -W -a com.ensydo.app.SPEAK -n "$card" ;;
+    inbox) device am start -W -a android.intent.action.VIEW -n "$main" --es com.ensydo.app.ADD_TASK inbox ;;
+    today) device am start -W -a android.intent.action.VIEW -n "$main" --es com.ensydo.app.OPEN_VIEW today ;;
+    text) device am start -W -a android.intent.action.PROCESS_TEXT -t text/plain -n "$card" --es android.intent.extra.PROCESS_TEXT "'Return the library books'" ;;
+    share) device am start -W -a android.intent.action.SEND -t text/plain -n "$card" --es android.intent.extra.SUBJECT "'A page'" --es android.intent.extra.TEXT https://example.com/page ;;
+    panel) device cmd statusbar add-tile "$tile" && sleep 1 && device cmd statusbar expand-settings && sleep 2 ;;
+    tile) device cmd statusbar click-tile "$tile" ;;
+    shortcuts) device dumpsys shortcut > "$OUT/shortcuts.txt" ;;
+    lock) device locksettings set-pin 1234 && device input keyevent KEYCODE_SLEEP && sleep 2 && device input keyevent KEYCODE_WAKEUP && sleep 1 ;;
+    unlock)
+      device input keyevent KEYCODE_WAKEUP
+      device wm dismiss-keyguard && sleep 1 && device input text 1234 && device input keyevent KEYCODE_ENTER && sleep 1 &&
+        device locksettings clear --old 1234 ;;
+  esac
+}
+
 # $2 (5) cold starts, a line each in starts.txt; the first after a kill isn't timed.
 starts() {
   local line n
@@ -417,6 +439,7 @@ step() {
       esac ;;
     other) on_cli "$@" ;; # the account's other device
     guest) (as_guest && on_cli "$@") ;; # the person who shared a list (`account invited`)
+    outside) outside "$1" ;;
     offline) # no network at all, and back; airplane mode leaves adb's tunnel (sign_in), so that goes too
       if [ "$1" = on ]; then
         device cmd connectivity airplane-mode enable && adb reverse --remove-all
