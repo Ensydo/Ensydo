@@ -3,6 +3,7 @@ package com.ensydo.nativeapp.notes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,6 +27,9 @@ internal class NotesDraft {
 
     /** The editor has the focus, or what was typed in it is still on its way ([NotesEditor]'s `onWriting`). */
     var writing by mutableStateOf(false)
+
+    // (The card composes on this one alone, not on every letter in [pending].)
+    private val busy by derivedStateOf { writing || pending != null }
 
     /** The Markdown for the editor; null until there is one. A new [revision] of it replaces what the editor holds. */
     var shown: String? = null
@@ -93,7 +97,7 @@ internal class NotesDraft {
         }
         this.mode = mode
         stored = markdown
-        if (!answered && (writing || pending != null)) return
+        if (!answered && busy) return
         val md = news ?: return
         saved.clear()
         wrote = false

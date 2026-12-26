@@ -80,7 +80,7 @@ class VoiceTest : NotesComposeTest() {
             val context = LocalContext.current
             val v = androidx.compose.runtime.remember { voiceOf(context) { VoiceInfo(VoiceWhere.Phone) } }
             voice = v
-            EnsydoTheme { VoiceButton(v, title) { title = it } }
+            EnsydoTheme { VoiceButton(v, { title }) { title = it } }
         }
         rule.onNodeWithTag("voice-speak").performClick()
         rule.waitForIdle()
@@ -102,7 +102,7 @@ class VoiceTest : NotesComposeTest() {
             val context = LocalContext.current
             val v = androidx.compose.runtime.remember { voiceOf(context) { VoiceInfo(VoiceWhere.Phone) }.apply { asked = true } }
             voice = v
-            EnsydoTheme { VoiceButton(v, "") {} }
+            EnsydoTheme { VoiceButton(v, { "" }) {} }
         }
         rule.waitForIdle()
         rule.onNodeWithTag("voice-explain-where").assertExists()
@@ -145,7 +145,7 @@ class VoiceTest : NotesComposeTest() {
         val voice = voiceOf(app) { VoiceInfo(VoiceWhere.Service, "Speech") }
         // Said on-device before (in another language): the usual one listens now.
         voice.markExplained(VoiceWhere.Device)
-        rule.setContent { EnsydoTheme { VoiceButton(voice, "") {} } }
+        rule.setContent { EnsydoTheme { VoiceButton(voice, { "" }) {} } }
         rule.onNodeWithTag("voice-speak").performClick()
         rule.waitForIdle()
         rule.onNodeWithTag("voice-explain-where").assertExists()
@@ -163,7 +163,7 @@ class VoiceTest : NotesComposeTest() {
         // An app from before what was explained was kept: taken as the on-device one.
         app.getSharedPreferences("ensydo.voice", Context.MODE_PRIVATE).edit().putBoolean("explained", true).commit()
         assertEquals(VoiceWhere.Device, voice.explained)
-        rule.setContent { EnsydoTheme { VoiceButton(voice, "") {} } }
+        rule.setContent { EnsydoTheme { VoiceButton(voice, { "" }) {} } }
         rule.onNodeWithTag("voice-speak").performClick()
         rule.waitForIdle()
         assertFalse(voice.listening)
@@ -202,7 +202,7 @@ class VoiceTest : NotesComposeTest() {
         val answers = ArrayDeque(listOf(VoiceInfo(VoiceWhere.Device), VoiceInfo(VoiceWhere.Service, "Speech")))
         val voice = VoiceInput(app, where = { answers.removeFirst() }, hasOnDevice = { device }, io = Dispatchers.Unconfined)
         voice.markExplained(VoiceWhere.Device)
-        rule.setContent { EnsydoTheme { VoiceButton(voice, "") {} } }
+        rule.setContent { EnsydoTheme { VoiceButton(voice, { "" }) {} } }
         rule.waitForIdle()
         assertEquals(VoiceWhere.Device, voice.info?.where)
         device = false
@@ -230,7 +230,7 @@ class VoiceTest : NotesComposeTest() {
             override val lifecycle: Lifecycle get() = registry
         }
         owner.registry.currentState = Lifecycle.State.RESUMED
-        rule.setContent { CompositionLocalProvider(LocalLifecycleOwner provides owner) { EnsydoTheme { VoiceButton(voice, "") {} } } }
+        rule.setContent { CompositionLocalProvider(LocalLifecycleOwner provides owner) { EnsydoTheme { VoiceButton(voice, { "" }) {} } } }
         rule.onNodeWithTag("voice-speak").performClick()
         rule.waitForIdle()
         owner.registry.currentState = Lifecycle.State.STARTED
