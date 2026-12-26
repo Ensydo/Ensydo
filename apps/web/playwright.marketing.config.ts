@@ -9,8 +9,6 @@ import base from './playwright.config';
 export default defineConfig({
   ...base,
   testDir: 'e2e-marketing',
-  // play.spec.ts is Google Play's (playwright.play.config.ts)
-  testIgnore: 'play.spec.ts',
   expect: { timeout: 15_000 },
   timeout: 5 * 60_000,
   retries: 0,

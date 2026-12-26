@@ -1,4 +1,6 @@
-# play-pictures: the open task, then the routines, then Browse.
+# play-pictures: the open task pulled up to the whole screen, then the routines, then Browse.
+wait 1500
+swipe card-grip 50%,8%
 wait 2500
 shot task.{}
 back

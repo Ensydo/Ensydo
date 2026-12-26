@@ -1,11 +1,12 @@
 /**
- * Google Play's pictures (pictures.md): frames the app's screens (`pnpm play:shots` in apps/web,
- * e2e-marketing/play.spec.ts) for the phone screenshots and draws the feature graphic, English and
- * German, on the brand gradient. Chromium
- * (Playwright's) renders each picture from HTML, like assets/build.ts draws the icons.
+ * Google Play's pictures (pictures.md): frames the native app's screens (its inspection on an
+ * emulator on GitHub, native/inspect/steps/play-pictures.steps) for the phone screenshots and draws
+ * the feature graphic, English and German, on the brand gradient. Chromium (Playwright's) renders each picture from HTML, like assets/build.ts draws the icons.
  *
  *   node store/pictures.ts            frames what's in pictures/screens/
- *   node store/pictures.ts --shots    takes the screens first (a build and a test server, minutes)
+ *   node store/pictures.ts --shots    takes the screens first (needs `gh` and the branch pushed: the
+ *                                     inspection builds it, ~20 minutes)
+ *   node store/pictures.ts --from <folder>   takes them from an inspection already unpacked there
  *   node store/pictures.ts --wear     takes the watch's screens first (the watch's debug build and
  *                                     the running Wear OS emulator ANDROID_SERIAL, minutes)
  *
@@ -16,8 +17,18 @@
  */
 import { chromium } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -28,7 +39,7 @@ const SCREENS = join(OUT, 'screens');
 type Lang = 'en' | 'de';
 const LANGS: Lang[] = ['en', 'de'];
 
-/** The screenshots, in the listing's order: the screen (play.spec.ts) and its caption (≤ 5 words,
+/** The screenshots, in the listing's order: the screen (play-pictures.steps) and its caption (≤ 5 words,
  *  du-form in German, like the app). */
 const SHOTS: { scene: string; caption: Record<Lang, string> }[] = [
   { scene: 'today', caption: { en: 'Plan your day', de: 'Plane deinen Tag' } },
@@ -64,12 +75,33 @@ const TAGLINE: Record<Lang, string> = {
   de: 'Der private Aufgabenplaner.',
 };
 
-if (process.argv.includes('--shots'))
-  execFileSync('pnpm', ['play:shots'], {
-    cwd: join(repo, 'apps/web'),
-    stdio: 'inherit',
-    env: { ...process.env, PLAY_DIR: SCREENS },
-  });
+/** The inspection's pictures are `<nn>-<scene>.<lang>.png`; ours go by the scene. */
+function takeScreens(from: string) {
+  const files = readdirSync(from, { recursive: true, encoding: 'utf8' });
+  mkdirSync(SCREENS, { recursive: true });
+  for (const { scene } of SHOTS)
+    for (const lang of LANGS) {
+      const name = `${scene}.${lang}.png`;
+      const file = files.find((f) => basename(f).replace(/^\d+-/, '') === name);
+      if (!file) throw new Error(`${name} isn't in ${from}`);
+      copyFileSync(join(from, file), join(SCREENS, name));
+    }
+}
+const fromAt = process.argv.indexOf('--from');
+if (fromAt > 0) {
+  const from = process.argv[fromAt + 1];
+  if (!from) throw new Error('--from: name the folder of an unpacked inspection');
+  takeScreens(from);
+} else if (process.argv.includes('--shots')) {
+  const out = mkdtempSync(join(tmpdir(), 'play-pictures-'));
+  execFileSync(
+    join(here, '../native/inspect/run'),
+    ['--script', 'play-pictures', '--label', 'Google Play pictures', '--out', out],
+    { cwd: repo, stdio: 'inherit' },
+  );
+  takeScreens(out);
+  rmSync(out, { recursive: true, force: true });
+}
 
 if (process.argv.includes('--wear')) {
   if (!process.env.ANDROID_SERIAL)
@@ -118,34 +150,21 @@ const BASE = `
   html, body { width: 100%; height: 100%; }
   body { font-family: Inter, sans-serif; -webkit-font-smoothing: antialiased; overflow: hidden; }`;
 
-/** A phone around the screen: a dark body, the screen's corners, a status bar in the screen's
- *  own top colour with the time and a camera hole (the browser's screens have none). */
-const phone = (src: string, top: string, dark: boolean, w: number) => {
-  const k = w / 412;
-  const fg = dark ? '#fff' : '#1b1b1f';
-  return `<div class="phone" style="--k:${k}">
-    <div class="screen">
-      <div class="status" style="background:${top};color:${fg}">
-        <span>9:41</span><i class="cam"></i>
-        <svg viewBox="0 0 52 16" fill="${fg}"><path d="M2 12 9 4h0l7 8Z" opacity=".9"/><path d="M20 13 30 3v10Z"/><rect x="34" y="3.5" width="15" height="9" rx="2.2" fill="none" stroke="${fg}" stroke-width="1.4"/><rect x="36" y="5.5" width="10" height="5" rx="1"/></svg>
-      </div>
-      <img src="${src}">
-    </div>
+/** A phone around the screen: a dark body, the screen's corners and a camera hole in its status
+ *  bar (the emulator's own, which has none). */
+const phone = (src: string, w: number) => `<div class="phone" style="--k:${w / 412}">
+    <div class="screen"><img src="${src}"><i class="cam"></i></div>
   </div>`;
-};
 const PHONE_CSS = `
   .phone { --k: 1; width: calc(412px * var(--k) + 2 * 14px * var(--k)); padding: calc(14px * var(--k));
     background: #141a2e; border-radius: calc(54px * var(--k));
     box-shadow: 0 2px 4px rgb(16 24 40 / 0.12), 0 40px 80px -30px rgb(16 24 40 / 0.45); }
-  .screen { border-radius: calc(40px * var(--k)); overflow: hidden; background: #fff; }
-  .status { height: calc(30px * var(--k)); display: flex; align-items: center; justify-content: space-between;
-    padding: 0 calc(26px * var(--k)); font: 600 calc(14px * var(--k)) / 1 Inter; position: relative; }
-  .status svg { height: calc(13px * var(--k)); }
-  .cam { position: absolute; left: 50%; top: 50%; width: calc(14px * var(--k)); height: calc(14px * var(--k));
+  .screen { border-radius: calc(40px * var(--k)); overflow: hidden; background: #fff; position: relative; }
+  .cam { position: absolute; left: 50%; top: calc(24px * var(--k)); width: calc(14px * var(--k)); height: calc(14px * var(--k));
     translate: -50% -50%; border-radius: 50%; background: #0b0d14; }
   .screen img { display: block; width: 100%; }`;
 
-const screenshot = (caption: string, img: string, top: string, dark: boolean) => `
+const screenshot = (caption: string, img: string) => `
   <style>${BASE}${PHONE_CSS}
     body { background: ${LOOK.bg}; display: flex; flex-direction: column; align-items: center; }
     h1 { height: 350px; display: flex; align-items: center; justify-content: center; text-align: center;
@@ -153,9 +172,9 @@ const screenshot = (caption: string, img: string, top: string, dark: boolean) =>
       letter-spacing: -0.025em; text-wrap: balance; }
   </style>
   <h1>${caption}</h1>
-  ${phone(img, top, dark, 596)}`;
+  ${phone(img, 596)}`;
 
-const feature = (lang: Lang, screens: [string, string, boolean][]) => `
+const feature = (lang: Lang, screens: [string, string]) => `
   <style>${BASE}${PHONE_CSS}
     body { background: ${LOOK.bg}; position: relative; }
     .lockup { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
@@ -167,8 +186,8 @@ const feature = (lang: Lang, screens: [string, string, boolean][]) => `
     .side { position: absolute; top: 300px; }
     .side.l { left: -40px; rotate: -8deg; } .side.r { right: -40px; rotate: 8deg; }
   </style>
-  <div class="side l">${phone(...screens[0]!, 190)}</div>
-  <div class="side r">${phone(...screens[1]!, 190)}</div>
+  <div class="side l">${phone(screens[0], 190)}</div>
+  <div class="side r">${phone(screens[1], 190)}</div>
   <div class="lockup">
     <div class="name"><img src="${tile}">Ensydo</div>
     <div class="line">${TAGLINE[lang]}</div>
@@ -178,23 +197,9 @@ const browser = await chromium.launch();
 const written: string[] = [];
 try {
   const page = await browser.newPage({ deviceScaleFactor: 1 });
-  /** A screen as a data URL, with the colour of its top row and whether that's dark */
-  const screen = async (scene: string, lang: Lang): Promise<[string, string, boolean]> => {
-    const file = join(SCREENS, `${scene}.${lang}.png`);
-    if (!existsSync(file)) throw new Error(`${file} is missing: run with --shots first`);
-    const src = `data:image/png;base64,${b64(file)}`;
-    const [top, dark] = await page.evaluate(async (src) => {
-      const img = new Image();
-      img.src = src;
-      await img.decode();
-      const c = new OffscreenCanvas(img.width, 1),
-        g = c.getContext('2d')!;
-      g.drawImage(img, 0, 0);
-      const [r, gr, b] = g.getImageData(4, 0, 1, 1).data;
-      return [`rgb(${r} ${gr} ${b})`, 0.2126 * r! + 0.7152 * gr! + 0.0722 * b! < 128] as const;
-    }, src);
-    return [src, top, dark];
-  };
+  /** A screen as a data URL */
+  const screen = (scene: string, lang: Lang) =>
+    `data:image/png;base64,${b64(join(SCREENS, `${scene}.${lang}.png`))}`;
   const render = async (html: string, w: number, h: number, out: string, jpeg = false) => {
     await page.setViewportSize({ width: w, height: h });
     await page.setContent(html);
@@ -210,20 +215,15 @@ try {
   };
   for (const lang of LANGS) {
     if (phones) {
-      const screens = Object.fromEntries(
-        await Promise.all(SHOTS.map(async (s) => [s.scene, await screen(s.scene, lang)] as const)),
-      );
-      for (const [i, s] of SHOTS.entries()) {
-        const [src, top, dark] = screens[s.scene]!;
+      for (const [i, s] of SHOTS.entries())
         await render(
-          screenshot(s.caption[lang], src, top, dark),
+          screenshot(s.caption[lang], screen(s.scene, lang)),
           1080,
           1920,
           join(OUT, lang, `${i + 1}-${s.scene}.png`),
         );
-      }
       await render(
-        feature(lang, [screens['today']!, screens['calendar']!]),
+        feature(lang, [screen('today', lang), screen('calendar', lang)]),
         1024,
         500,
         join(OUT, `feature-${lang}.jpg`),

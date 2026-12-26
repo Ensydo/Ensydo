@@ -18,8 +18,8 @@ when the app or the icon changes. The texts are in `listing.md`.
 The icon is the launcher icon: the cube on its white tile (`apps/web/static/icons/icon.svg`, as the legacy
 launcher icons), written by `pnpm assets` (`assets/targets.ts`).
 
-Each screenshot is the real app on a Pixel-sized phone (412×915 at 3×, the phone bar, as the
-Android app shows it), in a drawn phone, with a short caption above it, large enough to read at
+Each screenshot is the native app on an emulated phone (1080×2400, its own status bar in the
+system's demo mode), in a drawn phone, with a short caption above it, large enough to read at
 Play's thumbnail size. English and German (du-form, like the app). The data is the site's demo
 account (`apps/web/e2e-marketing/demo.ts`, made-up tasks, a fixed day: Tuesday 10 Nov, 9:41).
 
@@ -40,15 +40,18 @@ The background is the brand gradient with white captions (the dark theme's deepe
 
 ## Making them
 
-From `apps/android`:
+From `apps/android`, on a pushed branch (the screens come from the app that branch builds):
 
 ```sh
-pnpm pictures --shots   # takes the screens (a build and a test server, a few minutes), then frames them
-pnpm pictures           # frames the screens already in store/pictures/screens/ (seconds)
+pnpm pictures --shots            # takes the screens (~20 minutes), then frames them
+pnpm pictures --from <folder>    # takes them from an inspection already unpacked there
+pnpm pictures                    # frames the screens already in store/pictures/screens/ (seconds)
 ```
 
-`--shots` runs `pnpm play:shots` in `apps/web` (`e2e-marketing/play.spec.ts`, the server and
-`TEST_INSTANCE` as for the e2e tests). Everything lands in `store/pictures/` (not committed):
+`--shots` runs the native app's inspection on GitHub (`native/inspect/run --script play-pictures`,
+[its README](../native/inspect/README.md); it needs `gh`): an emulator signs in to a fresh demo
+account on a throwaway server (`account demo en|de`) and walks through the scenes. Everything lands
+in `store/pictures/` (not committed, and nothing uploads it):
 
 - `<lang>/<n>-<scene>.png`: the screenshots, in the listing's order
 - `feature-<lang>.jpg`: the feature graphic
@@ -89,5 +92,6 @@ They land in `store/pictures/screens/wear/<scene>.<lang>.png` and, in the listin
 `store/pictures/<lang>/wear-<n>-<scene>.png`, on `index.html` under each language. A new screen:
 `WEAR` in `pictures.ts` and a step in `android/wear/dev/play-shots.sh`.
 
-A new caption or screen: `SHOTS` in `pictures.ts` and a test in `play.spec.ts`. A tablet set: a
-new viewport in `e2e-marketing/scene.ts` and a size in `pictures.ts`.
+A new caption or screen: `SHOTS` in `pictures.ts` and a `shot` in
+`native/inspect/steps/play-*.steps`. A tablet set: a tablet emulator for the inspection and a size
+in `pictures.ts`.
