@@ -7,6 +7,7 @@ import androidx.annotation.VisibleForTesting
 import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.capture.QuickAdds
 import com.ensydo.nativeapp.core.DeviceKeys
+import com.ensydo.nativeapp.core.MoveGate
 import com.ensydo.nativeapp.core.OffMain
 import com.ensydo.nativeapp.reminders.PendingActions
 import com.ensydo.nativeapp.reminders.ReminderActions
@@ -54,6 +55,9 @@ object WatchLink {
 
     /** Tasks from the watch that couldn't be handed on yet, each sealed ([later]). */
     private const val LATER = "later"
+
+    /** What the watch sent before the Capacitor app's data was here, each sealed ([hold]). */
+    private const val HELD = "held"
     private const val KEEP_SEEN = 200
 
     /** How often, and how far apart, a task that couldn't be kept is tried: the watch won't send it again. */
@@ -88,6 +92,7 @@ object WatchLink {
     /** Looks for a watch, once a start; whether there is (or was) one. Blocking, off the main thread. */
     fun look(c: Context): Boolean {
         OffMain.check("WatchLink.look")
+        resume(c)
         again(c)
         if (inUse(c)) {
             // The empty view of a log-out that didn't get there.
@@ -108,7 +113,7 @@ object WatchLink {
     @Synchronized
     fun publish(c: Context, model: WatchModel) {
         OffMain.check("WatchLink.publish")
-        if (!inUse(c)) return
+        if (!inUse(c) || !MoveGate.settled(c)) return
         // Read under the lock [signedOut] takes: a view worked out before a log-out never follows it.
         if (DeviceKeys(c).session() == null) return put(c, WatchView.signedOut())
         // Signed in (again): what the watch added meanwhile.
@@ -142,7 +147,8 @@ object WatchLink {
     @Synchronized
     fun empty(c: Context) {
         OffMain.check("WatchLink.empty")
-        if (DeviceKeys(c).session() == null) put(c, WatchView.signedOut())
+        // (Before the move nobody seems signed in, and the watch has the old app's view.)
+        if (MoveGate.settled(c) && DeviceKeys(c).session() == null) put(c, WatchView.signedOut())
     }
 
     private fun put(c: Context, view: JSONObject) {
@@ -179,7 +185,13 @@ object WatchLink {
         }
         if (m.qid in seen(c)) return true
         // Marked as taken only once it's kept.
-        if (!(if (path == ADD) add(c, m) else done(c, m))) return false
+        val at = System.currentTimeMillis()
+        val taken = when {
+            !MoveGate.settled(c) -> hold(c, path, data, at)
+            path == ADD -> add(c, m, at)
+            else -> done(c, m, at)
+        }
+        if (!taken) return false
         took(c, m.qid)
         // A watch the last start didn't see (it was away): from now on it has its view.
         if (!inUse(c)) {
@@ -200,10 +212,74 @@ object WatchLink {
         if (live != null) live.watch() else WatchWork.soon(c)
     }
 
-    private fun add(c: Context, m: WatchMessage): Boolean {
+    /**
+     * Keeps a message, sealed, until the Capacitor app's data is here ([MoveGate]) and [resume]
+     * takes it: nobody is signed in before that, and the watch won't send it again.
+     */
+    private fun hold(c: Context, path: String, data: ByteArray, at: Long): Boolean {
+        repeat(KEEP_TRIES) { n ->
+            if (n > 0) pause()
+            try {
+                val sealed = Vault.seal(HeldMessage(path, String(data, Charsets.UTF_8), at).json(), first = false)
+                val kept = synchronized(this) { prefs(c).edit().putString(HELD, JSONArray(strings(c, HELD) + sealed).toString()).commit() }
+                if (kept) {
+                    WatchWork.soon(c)
+                    return true
+                }
+            } catch (e: Exception) {
+                Log.w(TAG, "a message from the watch couldn't be put aside: ${e::class.simpleName}")
+            }
+        }
+        return false
+    }
+
+    /** Only one hands on what's held; not the object's own lock: a tick's core hands over the view meanwhile. */
+    private val resuming = Any()
+
+    /**
+     * Hands on what [hold] kept once the move is over and its account is signed in; whether nothing
+     * is left to try. It's the moved account's alone: it waits while that one's data does, and goes
+     * when another signs in instead.
+     */
+    fun resume(c: Context): Boolean {
+        OffMain.check("WatchLink.resume")
+        if (!MoveGate.settled(c)) return false
+        synchronized(resuming) {
+            val all = strings(c, HELD)
+            if (all.isEmpty()) return true
+            if (MoveGate.waits(c)) return false
+            val session = DeviceKeys(c).session() ?: return false
+            val ours = MoveGate.owner(c) == session.userId
+            // One after the other: a tick may be followed by another of the same task.
+            for (sealed in all) {
+                if (ours && !handOn(c, sealed)) return false
+                synchronized(this) { prefs(c).edit().putString(HELD, JSONArray(strings(c, HELD) - sealed).toString()).commit() }
+            }
+            return strings(c, HELD).isEmpty()
+        }
+    }
+
+    /** Whether [sealed] needs no other try. */
+    private fun handOn(c: Context, sealed: String): Boolean = try {
+        val held = HeldMessage.parse(Vault.open(sealed))
+        val m = WatchMessage.parse(held.body.toByteArray())
+        when {
+            m == null -> true
+            held.path == ADD -> add(c, m, held.at)
+            else -> done(c, m, held.at)
+        }
+    } catch (_: Vault.Gone) {
+        true
+    } catch (_: JSONException) {
+        true
+    } catch (e: Exception) {
+        Log.w(TAG, "a message from the watch couldn't be opened: ${e::class.simpleName}")
+        false
+    }
+
+    private fun add(c: Context, m: WatchMessage, at: Long): Boolean {
         val title = m.title.trim()
         if (title.isEmpty()) return true
-        val at = System.currentTimeMillis()
         // The task's id too, so it's one task however often it's sent.
         val id = runCatching { UUID.fromString(m.qid).toString() }.getOrElse { UUID.randomUUID().toString() }
         val start = m.start.takeIf(DATE::matches).orEmpty()
@@ -275,14 +351,17 @@ object WatchLink {
     @Synchronized
     fun forgetLater(c: Context) {
         OffMain.check("WatchLink.forgetLater")
-        prefs(c).edit().remove(LATER).commit()
+        val edit = prefs(c).edit().remove(LATER)
+        // What came before the move is the old data's account's: not this one's while that still waits.
+        if (!MoveGate.waits(c)) edit.remove(HELD)
+        edit.commit()
     }
 
     private fun laterOf(c: Context): List<String> = strings(c, LATER)
 
-    private fun done(c: Context, m: WatchMessage): Boolean {
+    private fun done(c: Context, m: WatchMessage, at: Long): Boolean {
         if (m.id.isEmpty() || DeviceKeys(c).session() == null) return true
-        ReminderActions.run(c, AppViewModel.event("reminder", "done").put("now", System.currentTimeMillis()).put("id", m.id).put("occ", m.occ))
+        ReminderActions.run(c, AppViewModel.event("reminder", "done").put("now", at).put("id", m.id).put("occ", m.occ))
         return true
     }
 

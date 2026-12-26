@@ -98,3 +98,13 @@ class WaitingAdd(val id: String, val title: String, val at: Long, val list: Stri
         }
     }
 }
+
+/** A message from the watch as it came ([WatchLink.hold]): its [path], its [body] and when ([at]). */
+class HeldMessage(val path: String, val body: String, val at: Long) {
+    fun json(): String = JSONObject().put("path", path).put("body", body).put("at", at).toString()
+
+    companion object {
+        /** Throws a [JSONException] when it isn't one. */
+        fun parse(json: String): HeldMessage = JSONObject(json).let { HeldMessage(it.getString("path"), it.getString("body"), it.getLong("at")) }
+    }
+}

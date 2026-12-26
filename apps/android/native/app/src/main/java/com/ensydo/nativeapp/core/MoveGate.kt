@@ -124,6 +124,10 @@ object MoveGate {
         for (f in listOf(back(c), waiting(c), kept(c))) f.delete()
     }
 
+    /** Whose data was moved, or stayed behind; null when nobody could read it or there was none. */
+    fun owner(c: Context): String? =
+        runCatching { JSONObject(done(c).readText()).opt("owner") as? String }.getOrNull()?.takeIf { it != ANYONE }
+
     private fun waiting(c: Context) = File(dir(c), "waiting")
     private fun back(c: Context) = File(dir(c), "back")
 

@@ -9,6 +9,7 @@ import androidx.work.testing.WorkManagerTestInitHelper
 import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.capture.QuickAdds
 import com.ensydo.nativeapp.core.DeviceKeys
+import com.ensydo.nativeapp.core.MoveGate
 import com.ensydo.nativeapp.core.Session
 import com.ensydo.nativeapp.reminders.Notices
 import com.ensydo.nativeapp.reminders.PendingActions
@@ -73,6 +74,10 @@ class WatchLinkTest {
     @After
     fun tearDown() {
         WatchLink.layer = Wear
+        MoveGate.successor = { it.packageName == "com.ensydo.app" }
+        MoveGate.dir(c).deleteRecursively()
+        File(c.dataDir, "app_webview").deleteRecursively()
+        MoveGate.forget()
         ReminderActions.live = null
         ReminderActions.liveClosed()
         QuickAdds.release()
@@ -347,6 +352,84 @@ class WatchLinkTest {
         assertFalse(send(WatchLink.ADD, "title" to "no qid"))
         // An empty title is taken but adds nothing.
         assertTrue(send(WatchLink.ADD, "qid" to "w3", "title" to "  "))
+        assertTrue(kept().isEmpty())
+    }
+
+    /** This app was just installed over the Capacitor app: nobody is signed in until its data is here. */
+    private fun updated() {
+        off { DeviceKeys(c).forget() }
+        MoveGate.dir(c).deleteRecursively()
+        File(c.dataDir, "app_webview").mkdirs()
+        MoveGate.successor = { true }
+        MoveGate.forget()
+        off { MoveGate.begin(c) }
+        assertFalse(MoveGate.settled(c))
+    }
+
+    private fun signIn(user: String) = off { DeviceKeys(c).save(Session("https://example.com", "$user@example.com", user, "token")) }
+
+    // @feature:capture.watch
+    @Test
+    fun whatTheWatchSendsBeforeTheMoveIsDoneAfterIt() {
+        ReminderActions.live = null
+        updated()
+        val before = System.currentTimeMillis()
+        repeat(2) { assertTrue(send(WatchLink.ADD, "qid" to "w1", "title" to "Milk")) }
+        assertTrue(send(WatchLink.DONE, "qid" to "w2", "id" to "a", "occ" to "2030-01-10"))
+        assertEquals(1, jobs(WatchWork.NOW).size)
+        val after = System.currentTimeMillis()
+        // Nothing says "signed out" on the watch meanwhile, and no title is readable on the disk.
+        off { WatchLink.look(c) }
+        assertTrue(off { ReminderActions.watch(c) })
+        assertTrue(puts.isEmpty())
+        assertFalse(off { WatchLink.resume(c) })
+        assertFalse(File(c.applicationInfo.dataDir).walk().filter { it.isFile }.any { it.readText().contains("Milk") })
+        ReminderActions.live = app
+        signIn("anna")
+        off { MoveGate.settle(c, owner = "anna") }
+        assertTrue(off { WatchLink.resume(c) })
+        assertEquals("Milk", kept().single().event.getString("title"))
+        val tick = ticked().single()
+        assertEquals("a", tick.getString("id"))
+        assertTrue(tick.getLong("now") in before..after)
+        // Once.
+        assertTrue(off { WatchLink.resume(c) })
+        assertEquals(listOf(1, 1), listOf(kept().size, ticked().size))
+    }
+
+    // @feature:capture.watch
+    @Test
+    fun whatCameBeforeTheMoveWaitsForItsAccount() {
+        updated()
+        assertTrue(send(WatchLink.ADD, "qid" to "w1", "title" to "Milk"))
+        off { MoveGate.waitFor(c, "anna", "https://example.com") }
+        assertTrue(MoveGate.settled(c))
+        assertFalse(off { WatchLink.resume(c) })
+        // Another one signs in meanwhile, and out again.
+        signIn("ben")
+        assertFalse(off { WatchLink.resume(c) })
+        off {
+            DeviceKeys(c).forget()
+            WatchLink.signedOut(c)
+        }
+        assertTrue(kept().isEmpty())
+        signIn("anna")
+        off { MoveGate.settle(c, owner = "anna") }
+        assertTrue(off { WatchLink.resume(c) })
+        assertEquals("Milk", kept().single().event.getString("title"))
+    }
+
+    // @feature:capture.watch
+    @Test
+    fun whatCameBeforeTheMoveNeverGoesToAnotherAccount() {
+        updated()
+        assertTrue(send(WatchLink.ADD, "qid" to "w1", "title" to "Milk"))
+        off { MoveGate.settle(c, owner = "anna") }
+        assertFalse(off { WatchLink.resume(c) })
+        signIn("ben")
+        assertTrue(off { WatchLink.resume(c) })
+        signIn("anna")
+        assertTrue(off { WatchLink.resume(c) })
         assertTrue(kept().isEmpty())
     }
 
