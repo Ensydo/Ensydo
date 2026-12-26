@@ -28,8 +28,10 @@ shot checklist-shown
 tap "~Torch"
 wait 1200
 shot checklist-tap
+# The first closes the keyboard, the second the card.
 back
 wait 1200
+back
 wait 3000
 tasks checklist
 reach "row:Packing for the lake"
