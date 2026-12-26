@@ -1166,6 +1166,13 @@ with_db!(deleting_the_account, async |url: String| {
         .get::<_, i32>("n");
     assert_eq!(members, 5);
 
+    // What the owner said of the list's key mustn't bind the next one (CmUuvtst).
+    db.execute(
+        "update spaces set key_version = 1000 where id = $1",
+        &[&shared],
+    )
+    .await
+    .unwrap();
     let done = delete(body, &token).await;
     assert_eq!(done.status, StatusCode::OK, "{}", done.body);
     assert_eq!(
@@ -1193,6 +1200,12 @@ with_db!(deleting_the_account, async |url: String| {
         .await
         .unwrap()
         .get("user_id");
+    let said: Option<i64> = db
+        .query_one("select key_version from spaces where id = $1", &[&shared])
+        .await
+        .unwrap()
+        .get("key_version");
+    assert_eq!(said, None);
     assert_eq!(owner, carol);
     let deleted: Vec<Uuid> = db
         .query(

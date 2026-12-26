@@ -2497,6 +2497,7 @@ export type AppType = HonoBase<
                     sealed: string;
                     group?: string | undefined;
                     role?: 'editor' | 'viewer' | undefined;
+                    version?: number | undefined;
                   };
                 } & {
                   param: {
@@ -2515,6 +2516,7 @@ export type AppType = HonoBase<
                     sealed: string;
                     group?: string | undefined;
                     role?: 'editor' | 'viewer' | undefined;
+                    version?: number | undefined;
                   };
                 } & {
                   param: {
@@ -2535,6 +2537,7 @@ export type AppType = HonoBase<
                     sealed: string;
                     group?: string | undefined;
                     role?: 'editor' | 'viewer' | undefined;
+                    version?: number | undefined;
                   };
                 } & {
                   param: {
@@ -2555,6 +2558,7 @@ export type AppType = HonoBase<
                     sealed: string;
                     group?: string | undefined;
                     role?: 'editor' | 'viewer' | undefined;
+                    version?: number | undefined;
                   };
                 } & {
                   param: {
@@ -2837,6 +2841,7 @@ export type AppType = HonoBase<
                   json: {
                     protocol?: number | undefined;
                     to: string;
+                    version?: number | undefined;
                   };
                 } & {
                   param: {
@@ -2852,6 +2857,7 @@ export type AppType = HonoBase<
                   json: {
                     protocol?: number | undefined;
                     to: string;
+                    version?: number | undefined;
                   };
                 } & {
                   param: {
@@ -2869,6 +2875,7 @@ export type AppType = HonoBase<
                   json: {
                     protocol?: number | undefined;
                     to: string;
+                    version?: number | undefined;
                   };
                 } & {
                   param: {

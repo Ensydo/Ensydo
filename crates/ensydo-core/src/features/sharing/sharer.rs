@@ -176,6 +176,9 @@ impl Sharer for CoreSharer {
         if let Some(role) = req.role {
             body.insert("role".into(), json!(role_name(role)));
         }
+        if let Some(version) = req.version {
+            body.insert("version".into(), json!(version));
+        }
         let body = Value::Object(body);
         self.call(
             Method::Post,
@@ -224,8 +227,13 @@ impl Sharer for CoreSharer {
         }
     }
 
-    async fn make_owner(&self, space_id: &str, user_id: &str) -> Result<(), EngineError> {
-        let body = json!({ "protocol": SYNC_PROTOCOL, "to": user_id });
+    async fn make_owner(
+        &self,
+        space_id: &str,
+        user_id: &str,
+        version: u64,
+    ) -> Result<(), EngineError> {
+        let body = json!({ "protocol": SYNC_PROTOCOL, "to": user_id, "version": version });
         self.call(
             Method::Post,
             &format!("/spaces/{}/owner", enc(space_id)),
@@ -289,5 +297,9 @@ impl Sharer for CoreSharer {
 
     fn no_room(&self, err: &SharingError) -> bool {
         matches!(err, SharingError::Engine(e) if Failure::status_of(e) == Some(413))
+    }
+
+    fn newer_key(&self, err: &SharingError) -> bool {
+        matches!(err, SharingError::Engine(e) if Failure::status_of(e) == Some(409))
     }
 }

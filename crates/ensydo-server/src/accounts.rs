@@ -262,6 +262,7 @@ async fn delete_in(
                         "the new owner of list {space} left meanwhile"
                     )));
                 }
+                forget_key_version(tx, space).await?;
                 deleted.handed_over.insert(space, heir);
                 continue;
             }
@@ -419,4 +420,18 @@ async fn delete_stored(store: Option<&Store>, stored: &[(Uuid, Uuid)]) {
             }
         }
     }
+}
+
+/// A list has a new owner: the key version noted was the one before's word, which must not bind
+/// the next one. In the transaction that changes the owner.
+pub(crate) async fn forget_key_version(
+    tx: &impl GenericClient,
+    space: Uuid,
+) -> Result<(), ApiError> {
+    tx.execute(
+        "update spaces set key_version = null where id = $1",
+        &[&space],
+    )
+    .await?;
+    Ok(())
 }

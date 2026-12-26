@@ -19,6 +19,7 @@ use uuid::Uuid;
 use super::auth::sign_in_added;
 use super::changes;
 use super::params::Ids;
+use crate::accounts::forget_key_version;
 use crate::auth::create_session;
 use crate::error::ApiError;
 use crate::http::{AppRef, Caller, ClientInfo, JsonBody, no_content};
@@ -362,6 +363,7 @@ pub(super) async fn delete(
                 )
                 .await?;
             if !promoted.is_empty() {
+                forget_key_version(&*tx, space).await?;
                 continue;
             }
         }

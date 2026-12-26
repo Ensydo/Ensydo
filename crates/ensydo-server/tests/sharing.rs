@@ -1840,6 +1840,125 @@ with_db!(
     }
 );
 
+// The server refuses a handover told with an older key than the newest the owner sent (CmUuvtst).
+with_db!(
+    a_handover_with_an_old_key_is_refused,
+    async |url: String| {
+        let w = world(&url);
+        let (ann, bob, cy) = (w.user("ann").await, w.user("bob").await, w.user("cy").await);
+        let db = w.pool.get().await.unwrap();
+        let list = w.list(&ann).await;
+        for user in [&bob, &cy] {
+            db.execute(
+                "insert into space_members (space_id, user_id, role) values ($1, $2, 'editor')",
+                &[&list, &user.id],
+            )
+            .await
+            .unwrap();
+        }
+        let known = async || -> Option<i64> {
+            db.query_one("select key_version from spaces where id = $1", &[&list])
+                .await
+                .unwrap()
+                .get(0)
+        };
+        let owner = async || -> Uuid {
+            db.query_one(
+                "select user_id from space_members where space_id = $1 and role = 'owner'",
+                &[&list],
+            )
+            .await
+            .unwrap()
+            .get(0)
+        };
+        let send = async |from: &User, to: &User, kind: &str, version: Value| {
+            let mut body = json!({ "to": to.sid, "kind": kind, "sealed": SEALED });
+            if !version.is_null() {
+                body["version"] = version;
+            }
+            let path = format!("/api/spaces/{list}/shares");
+            w.call(from, "POST", &path, Some(body)).await.status
+        };
+        let hand = async |from: &User, to: &User, version: Value| {
+            let mut body = json!({ "to": to.sid });
+            if !version.is_null() {
+                body["version"] = version;
+            }
+            w.call(
+                from,
+                "POST",
+                &format!("/api/spaces/{list}/owner"),
+                Some(body),
+            )
+            .await
+        };
+        let ok = StatusCode::NO_CONTENT;
+
+        // Apps from before don't say, and nothing is held against anyone.
+        assert_eq!(send(&ann, &bob, "key", Value::Null).await, ok);
+        assert_eq!(known().await, None);
+        // The newest counts, whatever comes after it.
+        for (version, then) in [(4, 4), (7, 7), (5, 7)] {
+            assert_eq!(send(&ann, &bob, "key", json!(version)).await, ok);
+            assert_eq!(known().await, Some(then));
+        }
+        assert_eq!(send(&ann, &cy, "key", Value::Null).await, ok);
+        assert_eq!(known().await, Some(7));
+
+        // Only the owner's key shares say it, and only a whole number JSON can name.
+        assert_eq!(
+            send(&bob, &cy, "key", json!(99)).await,
+            StatusCode::FORBIDDEN
+        );
+        let dan = w.user("dan").await;
+        for from in [&ann, &bob] {
+            assert_eq!(
+                send(from, &dan, "invite", json!(99)).await,
+                StatusCode::BAD_REQUEST
+            );
+        }
+        for bad in [
+            json!(0),
+            json!(-1),
+            json!(1.5),
+            json!(9_007_199_254_740_992_i64),
+            json!(1e300),
+            json!("7"),
+        ] {
+            let status = send(&ann, &bob, "key", bad.clone()).await;
+            assert_eq!(status, StatusCode::BAD_REQUEST, "{bad}");
+            let a = hand(&ann, &bob, bad.clone()).await;
+            assert_eq!(a.status, StatusCode::BAD_REQUEST, "{bad} {}", a.body);
+        }
+        assert_eq!(known().await, Some(7));
+
+        let a = hand(&ann, &bob, json!(6)).await;
+        assert_eq!(
+            (a.status, a.body.as_str()),
+            (StatusCode::CONFLICT, r#"{"error":"newer_key"}"#)
+        );
+        assert_eq!((owner().await, known().await), (ann.id, Some(7)));
+        // Asking first says nothing of keys, and forgets nothing.
+        let a = w
+            .get(&ann, &format!("/api/spaces/{list}/owner?to={}", bob.sid))
+            .await;
+        assert_eq!((a.status, known().await), (ok, Some(7)), "{}", a.body);
+
+        // The same is fine; the number was the last owner's word and goes with them.
+        let a = hand(&ann, &bob, json!(7)).await;
+        assert_eq!(a.status, ok, "{}", a.body);
+        assert_eq!((owner().await, known().await), (bob.id, None));
+        let a = hand(&bob, &cy, json!(1)).await;
+        assert_eq!(a.status, ok, "{}", a.body);
+
+        // Apps from before hand on as ever.
+        assert_eq!(send(&cy, &ann, "key", json!(9)).await, ok);
+        let a = hand(&cy, &ann, Value::Null).await;
+        assert_eq!(a.status, ok, "{}", a.body);
+        assert_eq!((owner().await, known().await), (ann.id, None));
+    }
+);
+
 with_db!(a_full_account_is_not_handed_a_list, async |url: String| {
     let w = world(&url);
     let (ann, bob) = (w.user("ann").await, w.user("bob").await);

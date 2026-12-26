@@ -311,6 +311,7 @@ const U4 = '00000000-0000-4000-8000-000000000004'; // an agent of U1
 const U5 = '00000000-0000-4000-8000-000000000005'; // OIDC with U2's address (052's dedupe)
 const L1 = '00000000-0000-4000-8000-0000000000a1'; // list shared with U2
 const L2 = '00000000-0000-4000-8000-0000000000a2'; // deleted list
+const L3 = '00000000-0000-4000-8000-0000000000a3'; // list whose owner said its key version
 const P1 = '00000000-0000-4000-8000-0000000000b1'; // U1's profile
 const S1 = '00000000-0000-4000-8000-0000000000c1';
 const BA1 = '00000000-0000-4000-8000-0000000000d1'; // U1's billing account
@@ -456,6 +457,7 @@ const SEED: [table: string, rows: Row[]][] = [
       { id: L1, kind: 'list', rekey_at: at },
       { id: L2, kind: 'list', deleted_at: at, reset_seq: 7 },
       { id: P1, kind: 'profile', _since: 9 },
+      { id: L3, kind: 'list', key_version: 3, _since: 68 },
     ],
   ],
   [
