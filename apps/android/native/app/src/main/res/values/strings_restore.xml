@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- After the start screen's restore: sync offered once (sync-flow.svelte.ts offerSyncAfterRestore); words from apps/web/messages. -->
+<resources>
+    <string name="restore_sync_offer">Your tasks are back. Sync them, and they\'re on your other devices too.</string>
+</resources>

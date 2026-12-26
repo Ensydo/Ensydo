@@ -1,0 +1,175 @@
+package com.ensydo.nativeapp.backup
+
+import android.app.Application
+import android.net.Uri
+import android.os.Looper
+import androidx.lifecycle.ViewModelStore
+import androidx.test.core.app.ApplicationProvider
+import androidx.work.testing.WorkManagerTestInitHelper
+import com.ensydo.nativeapp.AppViewModel
+import com.ensydo.nativeapp.Phase
+import com.ensydo.nativeapp.guide.Guide
+import com.ensydo.nativeapp.screens.RealCore
+import com.ensydo.nativeapp.screens.onboarding.StartWays
+import com.ensydo.nativeapp.tips.Tips
+import com.ensydo.shared.Vault
+import java.io.File
+import java.io.FileInputStream
+import java.io.FileOutputStream
+import javax.crypto.spec.SecretKeySpec
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+
+/**
+ * A backup restored into a new account, as the web does it (backup.spec.ts): on a fresh phone the
+ * start screen's Restore from backup sets it up without an account, and where sync is sold it's
+ * offered once (the web's `offerSyncAfterRestore`); its Start syncing takes the restored profile
+ * out of its store on its way into a new account (Start syncing's move, LocalMove). On the real
+ * core (`-PrustLib`, skipped without it); no server is asked.
+ */
+@RunWith(RobolectricTestRunner::class)
+class RestoreSyncOfferRealCoreTest {
+    private val app: Application = ApplicationProvider.getApplicationContext()
+    private val store = ViewModelStore()
+    private val zip by lazy { File(app.cacheDir, "phone-${System.nanoTime()}.zip") }
+    private val uri = Uri.parse("content://com.ensydo.test.restore/phone.zip")
+
+    @Before
+    fun setUp() {
+        Vault.testKey = SecretKeySpec(ByteArray(32) { 7 }, "AES")
+        WorkManagerTestInitHelper.initializeTestWorkManager(app)
+        shadowOf(app.contentResolver).registerOutputStreamSupplier(uri) { FileOutputStream(zip) }
+        shadowOf(app.contentResolver).registerInputStreamSupplier(uri) { FileInputStream(zip) }
+    }
+
+    @After
+    fun done() {
+        store.clear()
+        Tips.detach()
+        Guide.detach()
+        shadowOf(Looper.getMainLooper()).idle()
+        Vault.testKey = null
+    }
+
+    private fun until(what: String, done: () -> Boolean) {
+        val end = System.currentTimeMillis() + 20_000
+        while (!done()) {
+            check(System.currentTimeMillis() < end) { "never: $what" }
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(5)
+        }
+    }
+
+    /** A local profile with a task in a list of its own, downloaded as a backup on the old phone: its recovery key. */
+    private fun oldPhoneBackup(): String {
+        val old = AppViewModel(app).also { store.put("old", it) }
+        until("signed out") { old.states.value.phase == Phase.SignedOut }
+        old.getStarted()
+        until("its Inbox") { old.states.value.phase == Phase.Ready && old.states.value.inboxId != null }
+        old.localRecoveryKey(KeyFor.Download)
+        until("the key shown") { old.states.value.accountSettings.recovery.key != null }
+        val key = old.states.value.accountSettings.recovery.key!!.value
+        old.saveRecoveryKey(key)
+        until("the key kept") { old.states.value.backup.recoveryKnown == true }
+        old.downloadBackup(uri)
+        until("the download") { old.states.value.backup.done != null || old.states.value.backup.failed }
+        assertFalse(old.states.value.backup.failed)
+        store.clear()
+        shadowOf(Looper.getMainLooper()).idle()
+        Tips.detach()
+        Guide.detach()
+        // A new phone: nothing of the app's on it.
+        app.filesDir.deleteRecursively()
+        app.noBackupFilesDir.deleteRecursively()
+        File(app.dataDir, "databases").deleteRecursively()
+        for (f in File(app.dataDir, "shared_prefs").list().orEmpty()) app.getSharedPreferences(f.removeSuffix(".xml"), 0).edit().clear().commit()
+        return key
+    }
+
+    /** The new phone's start screen, where [ways] are what its server offers, with the backup picked. */
+    private fun newPhone(ways: StartWays): AppViewModel {
+        val vm = AppViewModel(app).also { store.put("new", it) }
+        until("signed out there") { vm.states.value.phase == Phase.SignedOut }
+        vm.askStartWays("https://example.org") { ways }
+        until("its ways") { vm.states.value.startWays == ways }
+        vm.restoreOpen(merge = false)
+        vm.restorePicked(uri)
+        until("the file read") { vm.states.value.restore.picked }
+        return vm
+    }
+
+    // @feature:backup.restore
+    @Test
+    fun aRestoreWhereSyncIsSoldOffersStartSyncingIntoANewAccount() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val key = oldPhoneBackup()
+        val vm = newPhone(StartWays.SyncAndLogIn)
+        vm.restoreRun(key)
+        until("the profile open") { vm.states.value.phase == Phase.Ready && !vm.states.value.restore.busy }
+        assertTrue(vm.states.value.session!!.local)
+        until("offered") { showsRestoreSyncOffer(vm.states.value) }
+
+        // Start syncing: the offer goes, and the restored profile leaves its store for the new
+        // account's sign-up, kept on this phone until an account has it.
+        vm.restoreSyncOfferView.onStart()
+        assertFalse(vm.states.value.restoreSyncOffer)
+        until("moved out") { vm.states.value.phase == Phase.SignedOut && vm.states.value.localMoving && !vm.states.value.signingIn && !vm.states.value.localMoveBusy }
+        assertFalse(showsRestoreSyncOffer(vm.states.value))
+    }
+
+    // @feature:backup.restore
+    @Test
+    fun itsCloseLeavesTheProfileAsItIs() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val key = oldPhoneBackup()
+        val vm = newPhone(StartWays.SyncAndLogIn)
+        vm.restoreRun(key)
+        until("offered") { showsRestoreSyncOffer(vm.states.value) }
+        vm.restoreSyncOfferView.onClose()
+        assertFalse(showsRestoreSyncOffer(vm.states.value))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(Phase.Ready, vm.states.value.phase)
+        assertTrue(vm.states.value.session!!.local)
+        assertFalse(vm.states.value.localMoving)
+    }
+
+    // @feature:backup.restore
+    @Test
+    fun whereSyncIsntSoldNothingIsOffered() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val key = oldPhoneBackup()
+        val vm = newPhone(StartWays.LogInOrSignUp)
+        vm.restoreRun(key)
+        until("the profile open") { vm.states.value.phase == Phase.Ready && !vm.states.value.restore.busy }
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(vm.states.value.restoreSyncOffer)
+    }
+
+    /** A wrong key: nothing is set up, nothing offered, and the backup can be tried again with the right one. */
+    // @feature:backup.restore
+    @Test
+    fun aWrongKeyKeepsNothingAndOffersNothing() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val key = oldPhoneBackup()
+        val vm = newPhone(StartWays.SyncAndLogIn)
+        vm.restoreRun("AAAA-BBBB-CCCC-DDDD-EEEE-FFFF-GGGG-HHHH")
+        until("refused") { !vm.states.value.restore.busy && vm.states.value.restore.error != null }
+        assertEquals(Phase.SignedOut, vm.states.value.phase)
+        assertNull(vm.states.value.session)
+        assertFalse(vm.states.value.restoreSyncOffer)
+        // The right one, again: in, and offered.
+        vm.restoreRun(key)
+        until("offered") { showsRestoreSyncOffer(vm.states.value) }
+        assertNotNull(vm.states.value.session)
+    }
+}
