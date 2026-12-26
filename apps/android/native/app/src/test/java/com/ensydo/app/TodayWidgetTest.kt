@@ -343,7 +343,7 @@ class TodayWidgetTest {
     }
 
     /** Nor for the sync in the background and the quick-add notification: a day without opening it goes on as before. */
-    // @feature:sync.background @feature:capture.quick-add-notification
+    // @feature:reminders.push-choice @feature:capture.quick-add-notification
     @Test
     fun theEndOfTheMoveStartsWhatRunsWithoutTheApp() {
         ReminderActions.live = null
