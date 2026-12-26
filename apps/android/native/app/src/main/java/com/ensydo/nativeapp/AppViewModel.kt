@@ -6801,6 +6801,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             runCatching { PrefsSmartLookStore.forgetDones(app) }
             // And the folded sections and groups, a tag's by its name (`collapsed-sections` in `PLACE_KEYS`).
             runCatching { PrefsListStore.forgetFolded(app) }
+            // And the tasks folded on this device: the account's task ids.
+            runCatching { PrefsListStore.forgetFoldedSubtasks(app) }
             // And what was searched for (the web's `recentSearches` in `PLACE_KEYS`).
             runCatching { SearchStore.forget(app) }
             // That it synced: the next account's guide waits for its own first sync.
