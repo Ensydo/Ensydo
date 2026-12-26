@@ -16,6 +16,7 @@ import android.widget.RemoteViews
 import com.ensydo.nativeapp.MainActivity
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.capture.OldIntents
+import com.ensydo.nativeapp.core.MoveGate
 import com.ensydo.nativeapp.core.OffMain
 import com.ensydo.nativeapp.reminders.AlarmReceiver
 import com.ensydo.nativeapp.reminders.Notices
@@ -165,6 +166,8 @@ class TodayWidget : AppWidgetProvider() {
             v.setTextViewText(R.id.widget_count, if (count == 0) "" else count.toString())
             val empty = when {
                 shown != null -> l.getString(R.string.today_none)
+                // The old app's data is on its way (MoveGate): nobody has to log in for it.
+                !MoveGate.settled(c) -> ""
                 GlanceBook.signedIn(c) == null -> l.getString(R.string.open_to_log_in)
                 // Signed in, and the core hasn't worked them out yet.
                 else -> ""
