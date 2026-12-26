@@ -459,6 +459,17 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             let deleted: Vec<String> = gone.into_iter().filter(|id| owned.contains(id)).collect();
             self.log_space_deletes(&deleted).await?;
         }
+        // A list this user could only view and may edit again: what was kept for it goes there now
+        // (`rejoin_moved`), before the push deletes what it was kept of.
+        let editable = |s: &SpaceInfo| s.role != SpaceRole::Viewer;
+        let before = self.spaces().await?;
+        if before
+            .iter()
+            .any(|was| !editable(was) && page.spaces.iter().any(|s| s.id == was.id && editable(s)))
+        {
+            let kept = crate::moved::rescued_ids(&self.rescued().await?);
+            self.look_at_moves(&kept).await?;
+        }
         self.storage
             .set_meta(
                 meta::SPACES,
