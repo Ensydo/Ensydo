@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The shortcut's icon: its glyph on the app's brand colour. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="oval"><solid android:color="@color/shortcut_background" /></shape>
+    </item>
+    <item android:drawable="@drawable/shortcut_inbox_glyph" android:gravity="center" android:width="22dp" android:height="22dp" />
+</layer-list>

@@ -143,7 +143,10 @@ export const FEATURES: Feature[] = [
   { id: 'capture.desktop-background', title: 'Desktop app keeps running in the tray, starts at login', web: 'done', android: 'n/a:desktop app only' },
   { id: 'capture.desktop-quick-add', title: 'Quick add window from any app', web: 'done', android: 'n/a:desktop app only' },
   { id: 'capture.extension', title: 'Browser extension saves the current page as a task', web: 'done', android: 'n/a:browser extension' },
+  { id: 'capture.launcher-shortcuts', title: 'Launcher shortcuts: New task, Speak a task, Add to Inbox, Today (Android)', web: 'done', android: 'done' },
   { id: 'capture.quick-add-notification', title: 'Silent notification to add a task without opening the app (Android)', web: 'done', android: 'done' },
+  { id: 'capture.quick-add-over-apps', title: 'Quick add over other apps, typed or spoken, also from selected text and the lock screen (Android)', web: 'done', android: 'done' },
+  { id: 'capture.quick-settings-tile', title: 'Quick Settings tile that opens quick add (Android)', web: 'done', android: 'done' },
   { id: 'capture.share-target', title: 'Share text, links or pictures from another app into Ensydo to save them as a task', web: 'done', android: 'done' },
   // Android: photos, files and drawings go with a comment and show under it; the paperclip also takes a photo or scans a document, and a picture of one's own comment can be edited.
   { id: 'comments.add', title: 'Comment on a task, with files and drawings', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },

@@ -489,10 +489,10 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         ui.openRoutines = { vm.nav.go(Route.Routines) }
         ui.newTask = { newTask() }
         ui.newTaskWith = { newTask(text = it); Guide.give(it) }
-        // @feature:capture.quick-add-notification
-        // The notification's Quick add and Speak: the new task card for the Inbox (Speak: listening).
+        // @feature:capture.launcher-shortcuts @feature:capture.quick-add-over-apps
+        // The launcher's Add to Inbox and quick add's Open in the app: the new task card for the Inbox.
         val quickAsk by vm.quickAddAsk.collectAsState()
-        LaunchedEffect(quickAsk, ready) { quickAsk?.takeIf { ready }?.let { ask -> ui.barCard = null; ui.cardTaskId = null; ui.card = CardRequest(null, CardOrigin.Plus(plusCenter), inbox = true, listen = ask.listen); vm.quickAddTaken(ask) } }
+        LaunchedEffect(quickAsk, ready) { quickAsk?.takeIf { ready }?.let { ask -> ui.barCard = null; ui.cardTaskId = null; ui.card = CardRequest(null, CardOrigin.Plus(plusCenter), inbox = true, text = ask.text); vm.quickAddTaken(ask) } }
         // @feature:tasks.add-drag-plus
         ui.plusDropsOn(route)
         // (A spot of the page before isn't this one's.)

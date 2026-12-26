@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Reminders (9XB7nBy1): one exact alarm for the next (a reminder app's own permission from
@@ -31,10 +32,6 @@
             android:configChanges="uiMode"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
             <!-- Text, a link or files shared from another app: an Inbox task of them (MainActivity.takeShare). -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
@@ -151,6 +148,72 @@
                 <data android:pathPrefix="/trash/t/" />
             </intent-filter>
         </activity>
+        <!-- The launcher's entry, by the Capacitor app's name for it: icons on home screens and
+             shortcuts pinned there name this component, so they work on after the update in place.
+             The launcher's shortcuts are app/shortcuts.xml (build.gradle writes the package into it);
+             what they ask is in capture/OldIntents.kt. -->
+        <activity-alias
+            android:name="com.ensydo.app.MainActivity"
+            android:targetActivity=".MainActivity"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
+        <!-- Quick add over other apps, named as the Capacitor app's (its class says why): the
+             launcher's shortcuts, the tile (a long press speaks), the share sheet and the text
+             selection menu. showWhenLocked: the tile and the notification start it on the lock
+             screen; opened anywhere else the card turns it off. It can only add, it shows no tasks. -->
+        <activity
+            android:name="com.ensydo.app.QuickAddActivity"
+            android:exported="true"
+            android:showWhenLocked="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:label="@string/new_task"
+            android:theme="@style/QuickAddTheme"
+            android:windowSoftInputMode="adjustResize|stateAlwaysVisible"
+            tools:targetApi="27">
+            <intent-filter>
+                <action android:name="com.ensydo.app.NEW_TASK" />
+                <action android:name="com.ensydo.app.SPEAK" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE_PREFERENCES" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+            <intent-filter android:label="@string/share_quick" android:icon="@drawable/shortcut_add">
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <intent-filter android:label="@string/process_text">
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+        <!-- The notification's Speak: what it hears is saved without a tap, so no other app may start it. -->
+        <activity-alias
+            android:name="com.ensydo.app.QuickAddHandsFree"
+            android:targetActivity="com.ensydo.app.QuickAddActivity"
+            android:exported="false" />
+        <service
+            android:name="com.ensydo.app.QuickAddTile"
+            android:exported="true"
+            android:icon="@drawable/ic_stat_ensydo"
+            android:label="@string/new_task"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
         <!-- The reminder alarm, its buttons, and what arms it again (reminders/AlarmReceiver.kt). -->
         <receiver android:name=".reminders.AlarmReceiver" android:exported="false">
             <intent-filter>
