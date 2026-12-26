@@ -1192,6 +1192,35 @@ fn what_is_typed_while_a_sync_brings_a_comment_over_is_there_after_it() {
 }
 
 #[test]
+fn what_was_deleted_or_moved_away_unsent_is_back_with_a_list_joined_again() {
+    let (srv, a) = setup();
+    let (l, _, moved) = one_task(&srv, &a);
+    let (l2, _) = list(&a, "L2");
+    let deleted = task(&a, &l, json!({"title": "t2", "order": "a1"}));
+    sync(&a);
+    let copy = run(move_item(&a, &moved, &l2, None)).unwrap();
+    run(a.purge(std::slice::from_ref(&deleted), &[], &[])).unwrap();
+    // Taken off the list before either got to the server, then invited again.
+    let mut members = srv.borrow_mut().spaces.insert(l.clone(), BTreeMap::new());
+    sync(&a);
+    assert!(payload(&a, &deleted).is_none() && payload(&a, &moved).is_none());
+    srv.borrow_mut()
+        .spaces
+        .insert(l.clone(), members.take().unwrap());
+    sync(&a);
+    // The others still have both there, so they're here too.
+    assert_eq!(value(&a, &deleted, "title"), "t2");
+    assert_eq!(value(&a, &moved, "title"), "v1");
+    assert_eq!(value(&a, &copy, "title"), "v1");
+    settled(&srv, &[&a]);
+    // Deleted here now, it's gone for everyone.
+    run(a.purge(std::slice::from_ref(&deleted), &[], &[])).unwrap();
+    sync(&a);
+    assert!(payload(&a, &deleted).is_none());
+    assert!(srv.borrow().rows[&(l, deleted)].data.is_none());
+}
+
+#[test]
 fn a_change_to_a_task_moved_here_is_kept_though_the_sync_ends_while_keeping_it() {
     let (srv, a) = setup();
     let (l, k, t) = one_task(&srv, &a);
