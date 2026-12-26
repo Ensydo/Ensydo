@@ -301,6 +301,9 @@ pub(crate) struct State {
     /// pushes until they're edited, for an hour at most (`REFUSED_MS`), so they don't hold up
     /// the rest. Still dirty.
     pub refused: BTreeMap<String, (u64, i64)>,
+    /// What went out in pushes without an answer, by ID, oldest first: the server may have stored
+    /// it. Where it did, that's what the text here was written on ([`SyncEngine::sent_base`]).
+    pub unanswered: BTreeMap<String, Vec<Obj>>,
     /// Purges the server refused by themselves, by ID: when (ms). They stay queued, and are sent
     /// again after `REFUSED_MS`.
     pub refused_purges: BTreeMap<String, i64>,
