@@ -126,6 +126,15 @@ impl PlanInfo {
     fn trial(&self) -> bool {
         self.trial == Some(true)
     }
+
+    /// Its times as this core reads them: one it can't (a year past 9999, say) is as none, so no
+    /// text waits for a date it never gets.
+    fn readable(mut self) -> Self {
+        let read = |t: Option<String>| t.filter(|t| ms(parse(t)).is_some());
+        self.until = read(self.until.take());
+        self.deletes = read(self.deletes.take());
+        self
+    }
 }
 
 /// What `/api/me` says of the plan (`Me`'s `plan` and `trialOpen`).
@@ -137,14 +146,17 @@ pub struct MePlan {
     pub trial_open: bool,
 }
 
-/// `/api/me`'s answer as this feature reads it.
+/// `/api/me`'s answer as this feature reads it. A `plan` it can't read is as none known (no
+/// billing): never a default plan, which would say sync is paused.
 #[must_use]
 pub fn me_plan(me: &Value) -> MePlan {
-    let plan = me.get("plan").map(|p| {
+    let plan = me.get("plan").and_then(|p| {
         if p.is_null() {
-            None
+            Some(None)
         } else {
-            Some(serde_json::from_value(p.clone()).unwrap_or_default())
+            serde_json::from_value::<PlanInfo>(p.clone())
+                .ok()
+                .map(|p| Some(p.readable()))
         }
     });
     MePlan {
@@ -1103,6 +1115,65 @@ mod tests {
         let m = me(Some(Some(ended)));
         assert!(show(&m, &[], now())[0].offer);
         assert!(!show(&m, &[], deletes - DAY / 2.0)[0].offer);
+    }
+
+    #[test]
+    fn a_plan_it_cant_read_is_no_billing_known_not_a_paused_one() {
+        let m = me_plan(&json!({"plan": {"plan": 7, "syncs": "yes"}}));
+        assert_eq!(m.plan, None);
+        assert!(show(&m, &[], now()).is_empty());
+        // As a server without billing: a list left out is someone else's shared one, never "paused".
+        assert_eq!(show(&m, &["l1"], now()), show(&me(None), &["l1"], now()));
+        assert_eq!(keys(&show(&m, &["l1"], now())), ["plan-shared"]);
+        assert_eq!(
+            page(
+                &m,
+                Offer {
+                    trial_days: 14,
+                    trial_keep_days: 30
+                },
+                now()
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn a_time_it_cant_read_is_as_none_never_a_text_without_its_date() {
+        let m = me_plan(
+            &json!({"plan": {"plan": "free", "status": "active", "syncs": true,
+            "trial": true, "until": "+010000-01-01T00:00:00.000Z",
+            "deletes": "not a time"}}),
+        );
+        let p = m.plan.clone().unwrap().unwrap();
+        assert_eq!((p.until, p.deletes), (None, None));
+        let o = Offer {
+            trial_days: 14,
+            trial_keep_days: 30,
+        };
+        let pg = page(&m, o, now()).unwrap();
+        for s in pg
+            .status
+            .iter()
+            .chain(pg.desc.iter())
+            .chain(pg.after.iter())
+        {
+            assert!(!s.message.ends_with("_until") || s.date.is_some(), "{s:?}");
+        }
+        for n in show(&m, &[], now()) {
+            for s in [&n.message, &n.detail] {
+                assert!(s.date.is_some() || !s.message.contains("ends"), "{s:?}");
+            }
+        }
+        // A readable one stays.
+        let m = me_plan(
+            &json!({"plan": {"plan": "free", "trial": true, "syncs": true,
+            "until": "2026-11-10T00:00:00Z"}}),
+        );
+        assert_eq!(
+            m.plan.unwrap().unwrap().until.as_deref(),
+            Some("2026-11-10T00:00:00Z")
+        );
     }
 
     #[test]
