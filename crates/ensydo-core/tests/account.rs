@@ -563,6 +563,23 @@ fn local_mode_never_writes_over_a_key_it_cannot_open() {
     assert_eq!(meta, kept);
 }
 
+/// An account's store moved from the old app without its keys: Get started makes no profile of
+/// its own in it.
+#[test]
+fn local_mode_starts_in_nobody_elses_store() {
+    let owned = BTreeMap::from([("storeOwner".to_owned(), "u1".to_owned())]);
+    let mut meta = owned.clone();
+    assert_eq!(
+        on_device(&mut meta, 1, start_local("u2")),
+        Outcome::Failed(Failure::code("bound"))
+    );
+    assert_eq!(meta, owned);
+    assert_eq!(
+        on_device(&mut meta, 2, start_local("u1")),
+        Outcome::Unlocked { unlocked: true }
+    );
+}
+
 #[test]
 fn deleting_a_local_profile_clears_it_without_a_server() {
     let mut meta = BTreeMap::new();
@@ -641,6 +658,17 @@ fn the_safety_code_is_the_webs_for_the_master_key() {
 fn a_store_bound_to_another_user_takes_no_password_sign_in() {
     let mut meta = BTreeMap::new();
     on_device(&mut meta, 1, start_local("local-profile"));
+    refuses_password_sign_in(meta);
+}
+
+/// The same for one that only says whose it is: moved from the old app without its keys.
+#[test]
+fn a_store_owned_by_another_user_takes_no_password_sign_in() {
+    let owned = [("storeOwner".to_owned(), "u2".to_owned())];
+    refuses_password_sign_in(BTreeMap::from(owned));
+}
+
+fn refuses_password_sign_in(mut meta: BTreeMap<String, String>) {
     let before = meta.clone();
     let mut core = Core::with_secrets(Secrets {
         seed: Zeroizing::new([2; 32]),
@@ -684,7 +712,12 @@ fn a_store_bound_to_another_user_takes_no_password_sign_in() {
         open = next;
     }
     assert_eq!(results.len(), 1, "{results:?}");
-    assert_eq!(results[0].1, Outcome::Failed(Failure::code("bound")));
-    assert_eq!(calls[2..], ["GET /me", "POST /auth/logout"], "{calls:?}");
+    let first = results.first().map(|r| &r.1);
+    assert_eq!(first, Some(&Outcome::Failed(Failure::code("bound"))));
+    assert_eq!(
+        calls.get(2..).unwrap_or_default(),
+        ["GET /me", "POST /auth/logout"],
+        "{calls:?}"
+    );
     assert_eq!(meta, before);
 }
