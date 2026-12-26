@@ -1,0 +1,34 @@
+# A reminder tapped is seen, as one swiped away is (3L8uZLdF): one tapped after the app was ended, one
+# while it's open, one left alone. In Reminders only the last still has its dot.
+other add "Take the pills" --start soon:2 --remind 0
+other add "Water the plants" --start soon:2 --remind 0
+other add "Ring the doorbell" --start soon:6 --remind 0
+wait 25000
+app home
+wait 2000
+app kill
+wait 130000
+swipe 50%,0% 50%,70%
+wait 2000
+shot notifications
+tap "~Take the pills"
+wait 6000
+shot tapped-from-closed
+wait 210000
+swipe 50%,0% 50%,70%
+wait 2000
+shot second-notification
+tap "~Ring the doorbell"
+wait 4000
+shot tapped-while-open
+tap nav-search
+wait 1200
+tap search-field
+wait 900
+type "updates"
+wait 1200
+tap "~Go to Updates"
+wait 2000
+tap "Reminders"
+wait 1500
+shot reminders
