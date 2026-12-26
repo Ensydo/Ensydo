@@ -930,10 +930,10 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     notesCore = notesCore,
                     links = links,
                     facts = card?.facts ?: req.task?.let(CardFacts::of) ?: picks?.card?.facts ?: CardFacts(),
-                    // The card has closed (its title kept): a task its notes link to opens in the card itself, from the core's task screen (with its list), else as its route.
+                    // The card has closed (its title kept): the task it's under, or one its notes link to, opens in the card itself, from the core's task screen (with its list), else as its route.
                     onOpenTask = { id ->
-                        val linked = card?.linked?.firstOrNull { it.id == id }
-                        if (linked != null) openTask(TaskRow(linked.id, linked.title, linked.done, linked.listId)) else vm.nav.go(Route.Card(id))
+                        val known = card?.known(id)
+                        if (known != null) openTask(known) else vm.nav.go(Route.Card(id))
                     },
                     onBody = { task, md, from -> vm.setBody(task.id, md, task.listId, from) },
                     onDone = { flashId ->

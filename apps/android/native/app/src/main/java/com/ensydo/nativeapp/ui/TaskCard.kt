@@ -1,5 +1,8 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.ui.unit.Dp
+import androidx.compose.foundation.layout.fillMaxHeight
+import com.ensydo.nativeapp.ui.lucide.CornerLeftUp
 import com.ensydo.nativeapp.guide.Guide
 import com.ensydo.nativeapp.guide.GuideDrafting
 import com.ensydo.nativeapp.guide.guideAnchor
@@ -239,6 +242,9 @@ private const val TITLE_LINE = 22.7f
 private const val TITLE_MID = TITLE_TOP + TITLE_LINE / 2f
 private const val BOX_X = 12f
 private const val TITLE_X = 42f
+
+/** A subtask's line with its parent, between the grip and the title: the web's 16, with room for a finger. */
+private const val PARENT_H = 24f
 
 /** How far a plain row is from the list's side. */
 private const val SPOT_X = 8f
@@ -1257,6 +1263,8 @@ fun TaskCardOverlay(
     val titleDx = rowOrigin?.let { (it.rect.left + 38f * px) - (edge + TITLE_X * px) } ?: 0f
     val boxDx = rowOrigin?.let { (it.rect.left + 8f * px) - (edge + BOX_X * px) } ?: 0f
     val intoRow = rowOrigin != null
+    // The title line's middle from the card's top: lower under a parent's line, so it still rides from and to its row's.
+    val titleMid = TITLE_MID * px + if (facts.parent != null) with(density) { parentHeight().toPx() } else 0f
 
     val closeLabel = stringResource(R.string.close_card)
     // What TalkBack says as the card opens: without it, the card comes in silence and the focus lands
@@ -1380,6 +1388,7 @@ fun TaskCardOverlay(
                     onSubtaskCheck = onSubtaskCheck,
                     // Through the close, so its title and notes are saved first (the web's edit.flush()).
                     onOpenSubtask = { sub -> close { onOpenSubtask(sub) } },
+                    onOpenParent = { openThroughClose.value(it) },
                     checklist = if (isNew) draftChecklist(draftMode, draftOpen, draftDone) else checklist,
                     attachButton = attachButton,
                     quick = quick,
@@ -1457,8 +1466,8 @@ fun TaskCardOverlay(
 
             val desiredTop = when (val o = req.origin) {
                 // The card's title line sits on the row's: the row's title centre is 22 below its
-                // top, the card's TITLE_MID below its own.
-                is CardOrigin.Row -> o.rect.top + (22f - TITLE_MID) * px
+                // top, the card's [titleMid] below its own.
+                is CardOrigin.Row -> o.rect.top + 22f * px - titleMid
                 is CardOrigin.Plus, is CardOrigin.Spot -> min(h - (barTop.value + 12f) * px, bottomLimit) - restH
                 CardOrigin.None -> (h - restH) / 2.5f
             }
@@ -1504,9 +1513,9 @@ fun TaskCardOverlay(
                 place != null && origin != null -> {
                     // On its row's line, and out of the + (or into it) as the +'s card is.
                     val line = origin.top + lerpF(plusR, 22f * px, geo.dropped)
-                    lerpF((line - (top + TITLE_MID * px)) * (1f - ride), (ridden.bottom - cardRect.bottom) * (1f - m), geo.turned)
+                    lerpF((line - (top + titleMid)) * (1f - ride), (ridden.bottom - cardRect.bottom) * (1f - m), geo.turned)
                 }
-                rowOrigin != null -> (((geo.back ?: rowOrigin.rect).top + 22f * px) - (top + TITLE_MID * px)) * (1f - ride)
+                rowOrigin != null -> (((geo.back ?: rowOrigin.rect).top + 22f * px) - (top + titleMid)) * (1f - ride)
                 // Out of the + (and back) the content's last row, the band, stays on the window's bottom edge.
                 req.origin is CardOrigin.Plus -> (ridden.bottom - cardRect.bottom) * (1f - m)
                 else -> 0f
@@ -1622,6 +1631,7 @@ private fun CardContent(
     subtaskProgress: Progress?,
     onSubtaskCheck: (Task, Boolean) -> Unit,
     onOpenSubtask: (Task) -> Unit,
+    onOpenParent: (String) -> Unit,
     checklist: CardChecklist,
     onChecklist: (ChecklistTap) -> Unit,
     attachButton: (@Composable () -> Unit)?,
@@ -1690,9 +1700,19 @@ private fun CardContent(
             contentAlignment = Alignment.Center,
         ) {
             // A row has no grip: it comes as the card leaves the row, and goes before it lands.
-            Box(Modifier.graphicsLayer { alpha = if (rowRide) ((geo.ride - 0.2f) / 0.4f).coerceIn(0f, 1f) else 1f }) {
+            Box(Modifier.graphicsLayer { alpha = if (rowRide) offRow(geo) else 1f }) {
                 Grip(width = 36.dp, color = c.mutedForeground.copy(alpha = 0.35f))
             }
+        }
+        facts.parent?.let { parent ->
+            ParentLine(
+                parent.title,
+                { onOpenParent(parent.id) },
+                Modifier
+                    .draggable(dragState, Orientation.Vertical, onDragStopped = { v -> onDragStopped(v) })
+                    .graphicsLayer { alpha = geo.body * if (rowRide) offRow(geo) else 1f }
+                    .sides(geo),
+            )
         }
         CompositionLocalProvider(LocalBringIntoViewSpec provides intoView) {
             Column(
@@ -2025,6 +2045,33 @@ internal fun cardBottomLimit(h: Float, ime: Float, px: Float): Float = min(h - 1
 /** The content's height while the card grows ([m] 0 → 1): from its top down to the growing box's bottom edge. */
 internal fun contentHeight(card: Rect, full: Rect, contentTop: Float, m: Float): Float =
     lerpRect(card, full, m).bottom - contentTop
+
+/** How much shows of what a row hasn't: it comes as the card leaves the row, and goes before it lands. */
+private fun offRow(geo: CardGeo): Float = ((geo.ride - 0.2f) / 0.4f).coerceIn(0f, 1f)
+
+/** [ParentLine]'s height: as tall as its text at the phone's text size. */
+@Composable
+private fun parentHeight(): Dp = PARENT_H.dp + lineGrowth(Type.xs)
+
+/** The task a subtask is under, above its title and from where the title starts (`TaskDetail.svelte`'s `parent-task`): a tap opens it. */
+// @feature:tasks.subtasks
+@Composable
+private fun ParentLine(title: String, onOpen: () -> Unit, modifier: Modifier) {
+    val c = LocalColors.current
+    Row(
+        modifier.fillMaxWidth().height(parentHeight()).padding(start = TITLE_X.dp, end = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Row(
+            Modifier.tap(label = stringResource(R.string.open_parent), onClick = onOpen).fillMaxHeight().testTag("parent-task"),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Ico(LucidePaths.CornerLeftUp, c.mutedForeground, 14.dp)
+            Txt(title.ifBlank { stringResource(R.string.untitled) }, Type.xs, c.mutedForeground)
+        }
+    }
+}
 
 /** Growing to full screen, pads both sides so what's inside keeps the card's width ([CardGeo.innerW]) and stays put. */
 private fun Modifier.sides(geo: CardGeo) = layout { measurable, cons ->

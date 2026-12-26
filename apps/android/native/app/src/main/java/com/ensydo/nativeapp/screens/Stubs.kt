@@ -82,6 +82,11 @@ data class CardModel(
     /** Its list is shared with the user to look at only. */
     val viewOnly: Boolean = false,
 ) {
+    /** Task [id] as this card knows it (the one it's under, or one it links to), so that it opens as a card too; null: neither. */
+    fun known(id: String): TaskRow? =
+        facts.parent?.takeIf { it.id == id }?.let { TaskRow(id, it.title, it.done, it.listId) }
+            ?: linked.firstOrNull { it.id == id }?.let { TaskRow(id, it.title, it.done, it.listId) }
+
     companion object {
         /** The core's task card. */
         fun parse(json: JSONObject) = CardModel(

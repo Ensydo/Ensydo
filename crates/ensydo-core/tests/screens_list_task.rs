@@ -363,7 +363,11 @@ fn done_is_newest_first_without_done_subtasks_of_open_tasks_and_drives_progress(
 fn card_view(task_fields: &Value, extra: Vec<Record>) -> ViewData {
     let mut records = vec![
         the_list("l", &json!({})),
-        item("p", "l", &json!({ "title": "Parent" })),
+        item(
+            "p",
+            "l",
+            &json!({ "title": "Parent", "completedAt": "2026-12-14T10:00:00.000Z" }),
+        ),
         item("t", "l", task_fields),
     ];
     records.extend(extra);
@@ -453,6 +457,8 @@ fn card_notes_checklist_subtasks_comments_attachments() {
     assert_eq!(c.created_by.as_deref(), Some("u2"));
     assert_eq!(c.parent.as_deref(), Some("p"));
     assert_eq!(c.parent_title.as_deref(), Some("Parent"));
+    assert!(c.parent_done);
+    assert_eq!(c.parent_list.as_deref(), Some("l"));
     assert_eq!(c.row.id, "t");
 }
 

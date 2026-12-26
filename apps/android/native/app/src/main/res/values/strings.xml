@@ -8,6 +8,7 @@
     <string name="overdue">Overdue</string>
     <string name="view_completed">Completed</string>
     <string name="untitled">Untitled</string>
+    <string name="open_parent">Open the parent task</string>
     <string name="day_today">Today</string>
     <string name="day_tomorrow">Tomorrow</string>
     <string name="day_yesterday">Yesterday</string>

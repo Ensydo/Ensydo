@@ -5,6 +5,7 @@
     <string name="overdue">Überfällig</string>
     <string name="view_completed">Erledigt</string>
     <string name="untitled">Ohne Titel</string>
+    <string name="open_parent">Übergeordnete Aufgabe öffnen</string>
     <string name="day_today">Heute</string>
     <string name="day_tomorrow">Morgen</string>
     <string name="day_yesterday">Gestern</string>
