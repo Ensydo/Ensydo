@@ -138,16 +138,20 @@ class ShortcutsTest {
             assertTrue(cls, c.packageManager.getActivityInfo(ComponentName(c.packageName, cls), 0).exported)
             classes += cls
         }
-        // The Capacitor app's names: what people pinned to a home screen opens these.
-        assertEquals(listOf("QuickAddActivity", "QuickAddActivity", "MainActivity", "MainActivity").map { "com.ensydo.app.$it" }, classes)
+        // The Capacitor app's names in its build: what people pinned to a home screen opens these.
+        val add = "com.ensydo.app.QuickAddActivity"
+        assertEquals(listOf(add, add, launcher, launcher), classes)
     }
 
-    /** The launcher's icon is the Capacitor app's component, which has the shortcuts. */
+    /** The launcher's component: built as com.ensydo.app the Capacitor app's, which the icon on the home screen names. */
+    private val launcher = "${c.packageName}.MainActivity"
+
+    /** It has the shortcuts: a launcher reads them there only. */
     // @feature:capture.launcher-shortcuts
     @Test
     fun theLauncherEntryKeepsItsName() {
         val main = c.packageManager.getLaunchIntentForPackage(c.packageName)!!.component!!
-        assertEquals("com.ensydo.app.MainActivity", main.className)
+        assertEquals(launcher, main.className)
         val info = c.packageManager.getActivityInfo(main, PackageManager.GET_META_DATA)
         assertEquals(R.xml.shortcuts, info.metaData.getInt("android.app.shortcuts"))
     }

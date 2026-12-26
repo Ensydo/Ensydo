@@ -307,7 +307,7 @@ profile() {
 # What the app gives the phone outside its window (quick add's card, tile and shortcuts): each
 # started as the launcher, another app or the panel starts it.
 outside() {
-  local card="$PKG/com.ensydo.app.QuickAddActivity" main="$PKG/com.ensydo.app.MainActivity" tile="$PKG/com.ensydo.app.QuickAddTile"
+  local card="$PKG/com.ensydo.app.QuickAddActivity" main="$PKG/com.ensydo.nativeapp.MainActivity" tile="$PKG/com.ensydo.app.QuickAddTile"
   case $1 in
     new) device am start -W -a com.ensydo.app.NEW_TASK -n "$card" ;;
     speak) device am start -W -a com.ensydo.app.SPEAK -n "$card" ;;

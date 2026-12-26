@@ -1025,6 +1025,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
         override fun moving(on: Boolean) {
             state = state.copy(localMoveBusy = on)
+            if (!on) QuickAdds.release()
             // Ordered with what's sent: what was sent before still goes in (and is packed).
             driver?.hold(if (on) ::writesWhileMoving else null)
             // It didn't leave: the way asked for on the start screen goes no further.
@@ -1256,14 +1257,16 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             viewModelScope.launch {
                 unlockedNow.first { it != null }
                 _states.first { it.inboxHere && !it.localMoveBusy }
-                val end = async(start = CoroutineStart.UNDISPATCHED) { withTimeoutOrNull(QUICK_ADD_MS) { addEnds.added.first { it == id } } }
+                // Its end, matched to it before it's sent. (Another's, should they mix: not written as
+                // far as known, and sent again; the core writes it once.)
+                val end = async(start = CoroutineStart.UNDISPATCHED) { addEnds.next() }
                 val sent = unlockedAs?.userId == user && driver?.send { event } == true
-                if (sent) addEnds.sent() else end.cancel()
-                ReminderActions.quickEnded(id, written = sent && end.await() != null)
+                if (sent) addEnds.sent()
+                val written = sent && withTimeoutOrNull(QUICK_ADD_MS) { end.await() } == id
+                end.cancel()
+                ReminderActions.quickEnded(id, written)
             }
         }
-
-        override fun moving(): Boolean = state.localMoveBusy
 
         // Others' news swiped away (ActivityNotices): sent as a reminder's is, once unlocked.
         override fun send(event: JSONObject) = reminder(event)
@@ -1294,6 +1297,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     private val waitingActions = mutableListOf<JSONObject>()
 
     init {
+        // A move of an app closed during it doesn't hold them any more.
+        QuickAdds.release()
         // Signed in and unlocked: the quick-add notification shows (when it's on).
         viewModelScope.launch {
             unlockedNow.collect { s ->
@@ -2230,7 +2235,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 keptDrafts.signedOut()
                 forgetToast()
                 val app = getApplication<Application>()
-                // No reminder of an account this phone can't open any more.
+                // No reminder of an account this phone can't open any more. (Tasks typed over other
+                // apps stay, sealed, for its next log-in: they were told as added. QuickAdds.)
                 viewModelScope.launch(Dispatchers.IO) {
                     runCatching { keys.forget() }
                     runCatching { Notices.clear(app) }
@@ -2393,8 +2399,24 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             state = state.copy(unsentComments = drafts)
             return
         }
-        localMove.startSyncing()
+        if (quickAddsFirst) return
+        quickAddsFirst = true
+        viewModelScope.launch {
+            // What was typed over other apps goes into the store before it's packed, and nothing
+            // more is taken until the move is over: it would be left behind.
+            try {
+                val written = withContext(Dispatchers.IO) { QuickAdds.handOver(getApplication()) }
+                if (canStartSyncing) if (written) localMove.startSyncing() else localMoveHost.failed("failed")
+            } finally {
+                quickAddsFirst = false
+                // It didn't start.
+                if (!localMove.busy) QuickAdds.release()
+            }
+        }
     }
+
+    /** Start syncing waits for [QuickAdds.handOver]; main thread only. */
+    private var quickAddsFirst = false
 
     // @feature:sync.local-tasks-choice
     fun addLocalTasks() = localMove.add()
@@ -5647,6 +5669,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
          * calls, and the process may die meanwhile. Blocking, off the main thread.
          */
         internal fun signedOutHere(app: Application, prefs: android.content.SharedPreferences, wake: (Application) -> Unit = { Wake.loggedOut(it) }) {
+            runCatching { QuickAdds.clear(app) }
             runCatching { Notices.clear(app) }
             runCatching { QuickAddNotice.refresh(app) }
             // The places of this account: the next one's start opens its own (the web's `forgetPlaces`).

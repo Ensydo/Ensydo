@@ -17,6 +17,9 @@ class OldIntentsTest {
     fun eachOpensWhatItDid() {
         assertEquals(OldIntents.Link("https://app.ensydo.com/today"), asked("com.ensydo.app.OPEN_VIEW", "today"))
         assertEquals(OldIntents.Link("https://app.ensydo.com/settings/notifications"), asked("com.ensydo.app.OPEN_SETTINGS", "notifications"))
+        // A notification the app before the update left.
+        assertEquals(OldIntents.Link("https://app.ensydo.com/t/0b5e2c1a-7d3f-4a86"), asked("com.ensydo.app.OPEN_TASK", "0b5e2c1a-7d3f-4a86"))
+        assertNull(asked("com.ensydo.app.OPEN_TASK", "a/../b"))
         assertEquals(OldIntents.NewTask(""), asked("com.ensydo.app.ADD_TASK", "inbox"))
         assertEquals(OldIntents.NewTask("half typed"), asked("com.ensydo.app.OPEN_DRAFT", "half typed"))
         assertNull(OldIntents.take(Intent(Intent.ACTION_MAIN)))

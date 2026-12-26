@@ -2,7 +2,7 @@
 outside shortcuts
 app home
 outside new
-see "New task"
+see "What needs doing?"
 wait 800
 shot card
 type "Call the plumber tomorrow"
@@ -23,7 +23,7 @@ back
 back
 outside panel
 shot tile
-outside tile
+tap "New task"
 wait 2000
 shot card-from-tile
 back
@@ -36,24 +36,48 @@ shot card-dark
 back
 back
 theme light
+# Shared text is under the lock when the phone is locked with it open.
+outside share
+wait 1500
+outside lock
+shot locked-over-shared
+outside unlock
+wait 1000
+shot shared-after-unlock
+back
+back
 # On a locked phone, the app closed.
 app stop
 outside lock
 shot locked
 outside panel
-outside tile
+wait 1500
+tap "New task"
 wait 2500
 shot locked-card
-type "Water the plants"
+type "Wash the curtains"
 key ENTER
 wait 4000
 shot locked-saved
 outside text
 wait 1500
 shot locked-selected-text
+back
+back
+# Open in app asks for the PIN first.
 outside unlock
-wait 1000
-shot unlocked
+outside lock
+outside panel
+wait 1500
+tap "New task"
+wait 2500
+type "Half typed"
+tap "Open in the app"
+wait 2000
+shot locked-open-in-app
+outside unlock
+wait 3000
+shot open-in-app
 app home
 outside today
 wait 3000

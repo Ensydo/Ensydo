@@ -30,7 +30,9 @@ class ReminderWork(c: Context, params: WorkerParameters) : Worker(c, params) {
         }
         // What a core failed MAX_TRIES times is dropped (PendingActions.tried); one that never got
         // as far as a core (not unlocked, say) waits for the next tap or the app's start.
-        return if (done || nothing(c) || runAttemptCount >= MAX_RUNS) Result.success() else Result.retry()
+        // A task typed over other apps is given up by no one: handed to the app's core, it's looked
+        // at again until it's off the disk.
+        return if (done && !QuickAdds.any(c) || nothing(c) || runAttemptCount >= MAX_RUNS) Result.success() else Result.retry()
     }
 
     private fun nothing(c: Context) = PendingActions.all(c).isEmpty() && !QuickAdds.any(c)

@@ -21,8 +21,9 @@ import org.json.JSONObject
  * one sent twice is one task. It stays until it's written: a typed task is never given up.
  *
  * Each is sealed with the Keystore, or not kept at all: what was typed is never on disk in the
- * clear. It belongs to the account signed in when it was typed: signing out takes it away
- * ([clear]), and another account's core never gets it ([waiting]).
+ * clear. It belongs to the account signed in when it was typed: logging out takes it away
+ * ([clear]), and another account's core never gets it ([waiting]). A session that merely ended
+ * (the password is asked for again) leaves it, sealed, for that account's next log-in.
  */
 object QuickAdds {
     private const val TAG = "EnsydoQuickAdd"
@@ -31,29 +32,70 @@ object QuickAdds {
     /** The write's time while the process still runs for the card that just closed. */
     private const val WRITE_MS = 9_000L
 
+    /** How long Start syncing waits for what's kept to be written. */
+    private const val HAND_OVER_MS = 10_000L
+
     /** What became of a task: [Kept] it will be written, [SignedOut] or [Failed] nothing was kept. */
     enum class Kept { Kept, SignedOut, Failed }
 
     /** One task: its [id], the [user] it's for, the core's [event]. */
-    class Entry(val id: String, val user: String, val event: JSONObject)
+    class Entry(val id: String, val user: String, val event: JSONObject) {
+        /** [event] as it's sent now: its dates are read as of when it was typed (`typed`). */
+        fun sent(): JSONObject = JSONObject(event.toString()).put("now", System.currentTimeMillis())
+    }
 
     private fun prefs(c: Context): SharedPreferences = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
+    /** The profile leaves its store (Start syncing, [handOver]): what's typed now would be left behind. */
+    @Volatile
+    private var held = false
+
+    /**
+     * Before the profile leaves its store: from now on (until [release]) nothing is kept, and what
+     * is goes to the app's core, which is open; whether it wrote it all within [ms]. The rest
+     * stays kept.
+     */
+    fun handOver(c: Context, ms: Long = HAND_OVER_MS): Boolean {
+        OffMain.check("QuickAdds.handOver")
+        // Under the lock: none is on its way to the disk once it's held.
+        synchronized(this) { held = true }
+        return try {
+            ReminderActions.write(c)
+            val until = System.nanoTime() + ms * 1_000_000
+            while (waiting(c).isNotEmpty()) {
+                if (System.nanoTime() >= until) return false
+                Thread.sleep(50)
+            }
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "the quick adds couldn't be handed over: ${e::class.simpleName}")
+            false
+        }
+    }
+
+    /** The profile stayed, or has left. Any thread (it waits for nothing). */
+    fun release() {
+        held = false
+    }
+
     /**
      * Keeps a task for the account signed in now: on disk, sealed, before this returns. The
-     * session is read under the lock [clear] takes, so one typed while signing out is either
-     * cleared with the rest or not kept.
+     * session is read under the lock [clear] and [handOver] take, so one typed while logging out is
+     * either cleared with the rest or not kept. None for a local profile that isn't in its store
+     * (a Start syncing cut short): it's kept aside, and the task would be left behind.
      */
     @Synchronized
     fun add(c: Context, title: String, body: String, link: String, at: Long): Kept {
         OffMain.check("QuickAdds.add")
         return try {
-            val user = DeviceKeys(c).session()?.userId ?: return Kept.SignedOut
+            val keys = DeviceKeys(c)
+            val session = keys.session() ?: return Kept.SignedOut
+            if (held || session.local && !ReminderActions.ownStore(keys, session)) return Kept.Failed
             val id = UUID.randomUUID().toString()
-            val event = AppViewModel.event("add", "quick").put("now", at).put("id", id).put("title", title)
+            val event = AppViewModel.event("add", "quick").put("now", at).put("typed", at).put("id", id).put("title", title)
             if (body.isNotEmpty()) event.put("body", body)
             if (link.isNotEmpty()) event.put("link", link)
-            val sealed = Vault.seal(JSONObject().put("user", user).put("event", event).toString())
+            val sealed = Vault.seal(JSONObject().put("user", session.userId).put("event", event).toString())
             if (prefs(c).edit().putString(id, sealed).commit()) Kept.Kept else Kept.Failed
         } catch (e: Exception) {
             Log.w(TAG, "a quick add couldn't be kept: ${e::class.simpleName}")
@@ -84,7 +126,7 @@ object QuickAdds {
             }
         }
         if (gone.isNotEmpty()) prefs(c).edit().apply { gone.forEach(::remove) }.commit()
-        return out.sortedBy { it.event.optLong("now") }
+        return out.sortedBy { it.event.optLong("typed") }
     }
 
     /** Whether anything is kept (opens nothing). */
@@ -100,7 +142,7 @@ object QuickAdds {
         prefs(c).edit().remove(id).commit()
     }
 
-    /** Signed out: nothing is written for the account that's gone. After its session went. */
+    /** Logged out: nothing is written for the account that's gone. After its session went. */
     @Synchronized
     fun clear(c: Context) {
         OffMain.check("QuickAdds.clear")
@@ -113,15 +155,12 @@ object QuickAdds {
     private val keeper = worker("ensydo-quick-keep")
     private val writer = worker("ensydo-quick-write")
 
-    /**
-     * Keeps a task off the main thread, says so to [then] (on [keeper]'s thread), and has it written.
-     * None while the app's profile moves out of its store (Start syncing): it would be left behind.
-     */
+    /** Keeps a task off the main thread, says so to [then] (on [keeper]'s thread), and has it written. */
     fun save(c: Context, title: String, body: String, link: String, then: (Kept) -> Unit) {
         val app = c.applicationContext
         val at = System.currentTimeMillis()
         keeper.execute {
-            val kept = if (ReminderActions.live?.moving() == true) Kept.Failed else add(app, title, body, link, at)
+            val kept = add(app, title, body, link, at)
             then(kept)
             if (kept == Kept.Kept) {
                 ReminderWork.later(app)

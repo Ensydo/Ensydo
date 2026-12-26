@@ -32,6 +32,15 @@
             android:configChanges="uiMode"
             android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- The launcher's shortcuts: app/shortcuts.xml (build.gradle writes the names into it);
+                 what they ask is in capture/OldIntents.kt. -->
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
             <!-- Text, a link or files shared from another app: an Inbox task of them (MainActivity.takeShare). -->
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
@@ -148,22 +157,6 @@
                 <data android:pathPrefix="/trash/t/" />
             </intent-filter>
         </activity>
-        <!-- The launcher's entry, by the Capacitor app's name for it: icons on home screens and
-             shortcuts pinned there name this component, so they work on after the update in place.
-             The launcher's shortcuts are app/shortcuts.xml (build.gradle writes the package into it);
-             what they ask is in capture/OldIntents.kt. -->
-        <activity-alias
-            android:name="com.ensydo.app.MainActivity"
-            android:targetActivity=".MainActivity"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-            <meta-data
-                android:name="android.app.shortcuts"
-                android:resource="@xml/shortcuts" />
-        </activity-alias>
         <!-- Quick add over other apps, named as the Capacitor app's (its class says why): the
              launcher's shortcuts, the tile (a long press speaks), the share sheet and the text
              selection menu. showWhenLocked: the tile and the notification start it on the lock
