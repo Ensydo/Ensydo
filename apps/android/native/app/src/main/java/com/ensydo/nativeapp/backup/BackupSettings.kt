@@ -337,7 +337,7 @@ internal fun ColumnScope.RestoreBody(restore: RestoreUi, actions: RestoreActions
                 DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT).format(Instant.parse(at).atZone(ZoneId.systemDefault()))
             }.getOrNull()
         }
-        if (date != null) Txt(stringResource(R.string.backup_file_info, date), Type.row, c.foreground, Modifier.padding(horizontal = 20.dp, vertical = 6.dp).testTag("restore-info"))
+        if (date != null) Txt(stringResource(R.string.backup_file_info, date), Type.row, c.foreground, Modifier.padding(horizontal = 20.dp, vertical = 6.dp).testTag("restore-info"), maxLines = Int.MAX_VALUE)
         SheetField(
             stringResource(R.string.recovery_key),
             key,
