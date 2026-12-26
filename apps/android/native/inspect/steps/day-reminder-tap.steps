@@ -8,19 +8,28 @@ app home
 wait 2000
 app kill
 wait 130000
-swipe 50%,0% 50%,70%
+key NOTIFICATION
 wait 2000
 shot notifications
+# The day's plan is there too, so they come as a group.
+tap "Expand"
+wait 1500
+shot notifications-open
 tap "~Take the pills"
 wait 6000
 shot tapped-from-closed
 wait 210000
-swipe 50%,0% 50%,70%
+key NOTIFICATION
 wait 2000
 shot second-notification
+tap "Expand"
+wait 1500
+shot second-open
 tap "~Ring the doorbell"
 wait 4000
 shot tapped-while-open
+back
+wait 1500
 tap nav-search
 wait 1200
 tap search-field
