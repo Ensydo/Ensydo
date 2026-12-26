@@ -180,7 +180,8 @@ main one (told by the paths a commit changes, `nativeOnly`; Google Play's notes 
 leave that section out, the native app's start with it), then
 the internal changes (internal types and the maintainers' tooling scopes, except breaking ones,
 which self-hosters and forks need) folded under them, and
-last, folded too, the build's data for tools (the commit, the image, `ensydo-build: <n>`).
+last, folded too, the build's data for tools (the commit, the image, the oldest Android
+the app runs on once it's the native one, `ensydo-android: <n>`, and `ensydo-build: <n>`).
 
 ## Quarantine
 

@@ -2,7 +2,7 @@
  * A version's text on GitHub (61hozKcS), for the people who read it: where to get the apps and how
  * to install them first, then what changed for them; the internal changes folded away under it, and
  * last, folded too, the lines meant for tools (`ensydo-build: <n>`, which the server and Play read,
- * crates/ensydo-server/src/releases.rs and play.ts).
+ * and `ensydo-android: <n>`, for the server: crates/ensydo-server/src/releases.rs and play.ts).
  */
 import {
   breaking,
@@ -110,6 +110,8 @@ export interface ReleaseInfo {
   /** The repo's web page */
   web: string;
   build: number;
+  /** The oldest Android the phone's app runs on, as its API level; without it, any (minAndroid) */
+  android?: number;
   commits: Commit[];
   /** Whether the native app is still one of its own (nativeApart) */
   apart?: boolean;
@@ -139,6 +141,6 @@ ${folded(
   'Build data (for tools)',
   `Built from ${r.sha}; the server image \`${r.image}:${r.version}\` is the image this release's e2e run tested. The rolling release \`extension\` always has the newest browser extensions.
 
-ensydo-build: ${r.build}`,
+${r.android ? `ensydo-android: ${r.android}\n` : ''}ensydo-build: ${r.build}`,
 )}`;
 }
