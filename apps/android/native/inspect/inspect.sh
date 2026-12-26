@@ -502,7 +502,7 @@ for n in "${!lines[@]}" end; do
     failed=$((failed + 1))
     shot "failed-$failed"
     # What follows a missed step is seldom worth its wait.
-    [ "$failed" -lt 3 ] || { echo "three steps failed, stopping" | tee -a "$OUT/log.txt"; ended=1; break; }
+    [ "$failed" -lt 8 ] || { echo "eight steps failed, stopping" | tee -a "$OUT/log.txt"; ended=1; break; }
   fi
 done
 rm -f "$OUT/step.log" "$OUT/words"
