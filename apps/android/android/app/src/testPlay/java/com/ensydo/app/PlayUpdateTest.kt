@@ -2,6 +2,7 @@ package com.ensydo.app
 
 import android.app.Activity
 import android.os.Looper
+import com.ensydo.shared.Installer
 import com.google.android.play.core.appupdate.testing.FakeAppUpdateManager
 import com.google.android.play.core.install.model.AppUpdateType
 import org.json.JSONObject

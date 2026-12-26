@@ -1,6 +1,7 @@
 package com.ensydo.app
 
 import android.app.Activity
+import com.ensydo.shared.Installer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
