@@ -4,10 +4,13 @@
 # kernels of required_operators_and_types.config, without telemetry, and offline: every file CMake
 # fetches comes from a local mirror filled from deps.sha256 after its SHA-256 is checked.
 #
-# usage: dev/onnxruntime/build.sh <work dir> <out dir>
-# needs: ANDROID_NDK_HOME (versions.env's NDK, checked), cmake and ninja (requirements.txt), git,
-# curl; python3 with requirements.txt. Writes <out>/libonnxruntime.a, its SHA-256 and the list of
-# what went into it.
+# usage: dev/onnxruntime/build.sh <work dir> <out dir> [<target>]
+# target: an Android ABI of versions.env's ANDROID_ABIS (the first one by default), or `host`: the
+# same library for this Linux machine, only for comparing its results with the full library's
+# (equivalence.py); never shipped.
+# needs: ANDROID_NDK_HOME (versions.env's NDK, checked; for host too, for its llvm-ar), cmake and
+# ninja (requirements.txt), git, curl; python3 with requirements.txt. Writes <out>/libonnxruntime.a,
+# its SHA-256 and the list of what went into it.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 # shellcheck source=versions.env
@@ -15,6 +18,10 @@ source "$here/versions.env"
 work=$(mkdir -p "$1" && cd "$1" && pwd)
 out=$(mkdir -p "$2" && cd "$2" && pwd)
 ndk=${ANDROID_NDK_HOME:?the NDK of versions.env}
+read -ra abis <<<"$ANDROID_ABIS"
+target=${3:-${abis[0]}}
+[ "$target" = host ] || [[ " ${abis[*]} " == *" $target "* ]] ||
+  { echo "target: host or one of $ANDROID_ABIS" >&2; exit 1; }
 
 grep -qx "Pkg.Revision = $NDK_VERSION" "$ndk/source.properties" ||
   { echo "the NDK isn't $NDK_VERSION" >&2; exit 1; }
@@ -49,8 +56,12 @@ mkdir -p "$work/no-sdk"
 flags=(
   --build_dir "$work/build" --config MinSizeRel --update --build --parallel
   --cmake_generator Ninja --skip_tests --skip_submodule_sync --skip_pip_install
-  --android --android_abi "$ANDROID_ABI" --android_api "$ANDROID_API"
+)
+[ "$target" = host ] || flags+=(
+  --android --android_abi "$target" --android_api "$ANDROID_API"
   --android_ndk_path "$ndk" --android_sdk_path "$work/no-sdk"
+)
+flags+=(
   --minimal_build --include_ops_by_config "$here/required_operators_and_types.config"
   --enable_reduced_operator_type_support --disable_ml_ops --no_telemetry
   --cmake_extra_defines onnxruntime_BUILD_UNIT_TESTS=OFF --compile_no_warning_as_error
@@ -77,5 +88,8 @@ rm -f "$out/libonnxruntime.a"
   echo end
 } | "$ar" -M
 "$here/check-no-telemetry.sh" "$out/libonnxruntime.a"
+# The C API's headers, for a program that links it directly (equivalence.py's embed.c).
+mkdir -p "$out/include"
+cp "$src"/include/onnxruntime/core/session/*.h "$out/include/"
 (cd "$out" && sha256sum libonnxruntime.a >libonnxruntime.a.sha256 && cat libonnxruntime.a.sha256)
 ls -l "$out/libonnxruntime.a"

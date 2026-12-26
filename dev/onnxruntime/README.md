@@ -26,12 +26,17 @@ to `*.events.data.microsoft.com`) on by default, Android included.
 - **Toolchain:** Android NDK r28 (28.0.13004108, the NDK ONNX Runtime's own CI uses), CMake 3.31.6,
   Ninja 1.13.0, on GitHub's `ubuntu-24.04` runner.
 - **Flags** (`build.sh`; the run writes them to `flags.txt` next to the library):
-  `--config MinSizeRel --android --android_abi arm64-v8a --android_api 24 --minimal_build
+  `--config MinSizeRel --android --android_abi <abi> --android_api 24 --minimal_build
 --include_ops_by_config required_operators_and_types.config --enable_reduced_operator_type_support
 --disable_ml_ops --no_telemetry --skip_tests --cmake_extra_defines onnxruntime_BUILD_UNIT_TESTS=OFF --compile_no_warning_as_error`,
   static libraries (no `--build_shared_lib`), no execution provider but the CPU one (no NNAPI,
   XNNPACK, WebGPU). A minimal build also turns RTTI off. `build.sh` merges the static libraries it
-  makes into one `libonnxruntime.a` (llvm-ar, deterministic).
+  makes into one `libonnxruntime.a` (llvm-ar, deterministic). Warnings don't fail the build
+  (`--compile_no_warning_as_error`, CMake's `--compile-no-warning-as-error`, for ONNX Runtime's own
+  targets and what it compiles in): 1.31.1 doesn't build for arm64 otherwise (an unused constant in
+  KleidiAI's half-precision GEMM, `halfgemm_kleidiai.cpp`, once the tests are off).
+- **ABIs:** `arm64-v8a`, `x86_64` (the emulator) and `armeabi-v7a` (`ANDROID_ABIS`), one library
+  each.
 - **No telemetry:** `--no_telemetry`, and `check-no-telemetry.sh` fails the build if the library has
   the 1DS SDK's symbols, its collector hosts, or the curl, TLS and SQLite code it brings. The
   workflow also runs it on the official 1.31.1 AAR, where it must fail (it does: 167 of the SDK's
@@ -58,10 +63,19 @@ LayerNormalization LessOrEqual Mul Neg Range Reshape Shape Sin Slice Softmax Spl
 Sub Transpose Unsqueeze Where`, and ONNX Runtime's own `DynamicQuantizeMatMul QuickGelu` (fused
   by the conversion), each only for the types the model uses.
 
+## Same results as the full library
+
+A reduced build can drop an operator or a type without failing to build. `equivalence.py` embeds a
+fixed set of tasks and queries in English, German, French and Spanish (`equivalence.json`) twice:
+with the full library (the `onnxruntime` wheel) from the web's `.onnx`, and with our minimal build
+(`build.sh host`, the same flags for Linux x86_64, linked into `embed.c`) from the `.ort`. It fails
+unless each vector's cosine to its twin is at least 0.999 and every query ranks its top 5 the same.
+
 ## How it's built and reaches the app
 
-`.github/workflows/onnxruntime.yml` runs `model.sh` and `build.sh` (twice, on two runners) when
-something here changes, or by hand, and compares the two libraries' bytes. It's no part of CI: the
+`.github/workflows/onnxruntime.yml` runs `model.sh`, `build.sh` for each ABI (arm64-v8a twice, on
+two runners) and the equivalence check when something here changes, or by hand, and compares the
+two arm64-v8a libraries' bytes. It's no part of CI: the
 library takes about half an hour to build. The library and the model are the run's artifacts.
 
 Before it ships (not done yet):
@@ -72,7 +86,6 @@ Before it ships (not done yet):
   itself, in its own job, from this directory.
 - A cache, if wanted, is keyed by `hashFiles('dev/onnxruntime/**')` (commit, flags, toolchain, hash
   lists) and only for the workflows a pull request can't write to.
-- The other ABIs (`armeabi-v7a`, `x86_64` for the emulator) are a matrix entry each.
 
 ## Security fixes
 
