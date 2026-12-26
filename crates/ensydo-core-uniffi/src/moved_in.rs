@@ -5,9 +5,11 @@
 use std::sync::Mutex;
 
 use ensydo_kernel::account::open_binding;
-use ensydo_kernel::encoding::from_base64;
+use ensydo_kernel::encoding::{from_base64, to_base64};
+use ensydo_kernel::keys::{open_passphrase, unwrap_recovery_slot};
 use ensydo_kernel::local_crypto::LocalKey;
 use ensydo_store_sqlite::moved_in as store;
+use ensydo_types::keys::{KeyBlob, RecoverySlot, UnlockSlot};
 use serde_json::{Map, Value};
 use zeroize::Zeroizing;
 
@@ -37,10 +39,12 @@ pub struct OldKeys {
 /// Which storage key the old rows open with. Its `Debug` names the choice, never the key.
 #[derive(Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum OldStorageKey {
-    /// This one; the new store keeps it.
+    /// This one; the new store keeps it, but one moved after a log-in ([`MoveIn::over`]).
     Use {
         /// As stored (base64), for [`MoveIn::open`] and the device's keys.
         key: String,
+        /// The master key says it's the right one: rows that don't open are broken.
+        confirmed: bool,
     },
     /// Sign in or type the recovery key first: the master key has to say which is ours.
     NeedsMaster,
@@ -92,14 +96,128 @@ pub fn old_storage_key(keys: OldKeys) -> OldStorageKey {
         db: &format!("ensydo-{}", keys.user_id),
     });
     match choice {
-        store::KeyChoice::Use(key) => OldStorageKey::Use {
+        store::KeyChoice::Use { key, confirmed } => OldStorageKey::Use {
             key: key.to_string(),
+            confirmed,
         },
         store::KeyChoice::NeedsMaster => OldStorageKey::NeedsMaster,
         store::KeyChoice::Mismatch => OldStorageKey::Mismatch,
         store::KeyChoice::Lost => OldStorageKey::Lost,
         store::KeyChoice::New => OldStorageKey::New,
     }
+}
+
+/// What a typed secret made of an old local profile's keys. Its `Debug` names the case, never the key.
+#[derive(Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum OldMaster {
+    /// The master key (base64), for [`OldKeys::master_key`] and [`MoveIn::bind_local`].
+    Opened {
+        /// As stored.
+        key: String,
+    },
+    /// Not this secret: it may be typed again.
+    Wrong,
+    /// Nothing is kept there that a typed secret could open.
+    Nothing,
+}
+
+impl std::fmt::Debug for OldMaster {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Opened { .. } => "Opened",
+            Self::Wrong => "Wrong",
+            Self::Nothing => "Nothing",
+        })
+    }
+}
+
+/// A local profile's master key out of its old keys (meta `localKeys`, JSON) with what the person
+/// typed: its recovery key, or for a profile from the time of the lock (`blob`) its passphrase or
+/// recovery key. As the web app's `loadLocalKeys` and the unlock screen after it.
+#[uniffi::export]
+#[must_use]
+pub fn old_local_master(local_keys: &str, typed: String) -> OldMaster {
+    let typed = Zeroizing::new(typed);
+    let Ok(kept) = serde_json::from_str::<Map<String, Value>>(local_keys) else {
+        return OldMaster::Nothing;
+    };
+    let slot = |v: Option<&Value>| serde_json::from_value::<RecoverySlot>(v?.clone()).ok();
+    let blob = kept
+        .get("blob")
+        .and_then(|b| serde_json::from_value::<KeyBlob>(b.clone()).ok());
+    let recovery = blob
+        .as_ref()
+        .map(|b| b.recovery.clone())
+        .or_else(|| slot(kept.get("recovery")));
+    let passphrase = blob.as_ref().and_then(|b| match &b.passphrase {
+        UnlockSlot::Passphrase(slot) => Some(slot),
+        UnlockSlot::Login(_) => None,
+    });
+    if recovery.is_none() && passphrase.is_none() {
+        return OldMaster::Nothing;
+    }
+    let opened = recovery
+        .and_then(|slot| unwrap_recovery_slot(&slot, &typed).ok())
+        .or_else(|| open_passphrase(passphrase?, &typed).ok());
+    opened.map_or(OldMaster::Wrong, |k| OldMaster::Opened {
+        key: to_base64(&k),
+    })
+}
+
+/// A store right after its account signed in, before its first sync: the old app's data takes its place.
+#[derive(Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum FreshStore {
+    /// What binds it to this device (the master key in it, sealed), for [`OldKeys`] and [`MoveIn::bind`].
+    Bound {
+        /// As meta `sealedMasterKey`.
+        sealed_master_key: String,
+        /// As meta `sessionKeyCopy`.
+        session_key_copy: String,
+    },
+    /// Nobody can open it, or not this user: they have to sign in again.
+    Unbound,
+    /// It holds records of its own: nothing may take its place.
+    InUse,
+}
+
+impl std::fmt::Debug for FreshStore {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Bound { .. } => "Bound",
+            Self::Unbound => "Unbound",
+            Self::InUse => "InUse",
+        })
+    }
+}
+
+/// What the store at `path` is to `user_id`, who has just signed in. Its journal is folded in.
+///
+/// # Errors
+/// The store doesn't open with `key`.
+#[uniffi::export]
+pub fn fresh_store(
+    path: &str,
+    key: &str,
+    seed: Vec<u8>,
+    user_id: &str,
+) -> Result<FreshStore, StoreError> {
+    let key = LocalKey::from_stored(key).map_err(|e| refused(&e.to_string()))?;
+    let found = store::signed_in(path, key, &seed_of(seed)?, user_id).map_err(|e| refused(&e.0))?;
+    Ok(match found {
+        store::SignedIn::Bound { sealed, copy } => FreshStore::Bound {
+            sealed_master_key: sealed,
+            session_key_copy: copy,
+        },
+        store::SignedIn::Unbound => FreshStore::Unbound,
+        store::SignedIn::InUse => FreshStore::InUse,
+    })
+}
+
+fn seed_of(seed: Vec<u8>) -> Result<Zeroizing<[u8; 32]>, StoreError> {
+    let seed = Zeroizing::new(seed);
+    <[u8; 32]>::try_from(seed.as_slice())
+        .map(Zeroizing::new)
+        .map_err(|_| refused("the seed isn't 32 bytes"))
 }
 
 /// How many rows of a page were taken, and how many can't be read.
@@ -152,12 +270,28 @@ impl MoveIn {
     #[uniffi::constructor]
     pub fn open(path: &str, key: &str, seed: Vec<u8>, user_id: &str) -> Result<Self, StoreError> {
         let key = LocalKey::from_stored(key).map_err(|e| refused(&e.to_string()))?;
-        let seed = Zeroizing::new(seed);
-        let seed = Zeroizing::new(
-            <[u8; 32]>::try_from(seed.as_slice())
-                .map_err(|_| refused("the seed isn't 32 bytes"))?,
-        );
-        let into = store::MoveIn::open(path, key, &seed, user_id).map_err(|e| refused(&e.0))?;
+        let into =
+            store::MoveIn::open(path, key, &seed_of(seed)?, user_id).map_err(|e| refused(&e.0))?;
+        Ok(Self(Mutex::new(Some(into))))
+    }
+
+    /// As [`MoveIn::open`], to take the place of the store its account just signed in to
+    /// ([`fresh_store`]) with that one's `key`: the old rows open with `old_key`.
+    ///
+    /// # Errors
+    /// As [`MoveIn::open`]'s.
+    #[uniffi::constructor]
+    pub fn over(
+        path: &str,
+        key: &str,
+        old_key: &str,
+        seed: Vec<u8>,
+        user_id: &str,
+    ) -> Result<Self, StoreError> {
+        let key = LocalKey::from_stored(key).map_err(|e| refused(&e.to_string()))?;
+        let old_key = LocalKey::from_stored(old_key).map_err(|e| refused(&e.to_string()))?;
+        let into = store::MoveIn::over(path, key, old_key, &seed_of(seed)?, user_id)
+            .map_err(|e| refused(&e.0))?;
         Ok(Self(Mutex::new(Some(into))))
     }
 
@@ -376,9 +510,11 @@ pub fn old_draft(contents: &str) -> OldDraft {
 
 #[cfg(test)]
 mod tests {
-    use super::{OldDraft, OldKeys, OldStorageKey, old_draft, old_storage_key};
+    use super::{
+        OldDraft, OldKeys, OldMaster, OldStorageKey, old_draft, old_local_master, old_storage_key,
+    };
     use ensydo_kernel::encoding::to_base64;
-    use ensydo_kernel::keys::seal_key;
+    use ensydo_kernel::keys::{generate_recovery_key, seal_key, wrap_with_recovery_key};
     use ensydo_kernel::random::Random;
     use serde_json::Value;
 
@@ -415,6 +551,7 @@ mod tests {
         };
         let ours = OldStorageKey::Use {
             key: to_base64(&storage),
+            confirmed: true,
         };
         assert_eq!(old_storage_key(keys(Some(to_base64(&session)), None)), ours);
         assert_eq!(
@@ -422,6 +559,28 @@ mod tests {
             OldStorageKey::NeedsMaster
         );
         assert_eq!(old_storage_key(keys(None, Some(to_base64(&master)))), ours);
+    }
+
+    #[test]
+    fn a_profiles_recovery_key_opens_its_master_key() {
+        let mut rng = Xor(5);
+        let master = rng.array::<32>();
+        let typed = generate_recovery_key(&mut rng).unwrap();
+        let slot = wrap_with_recovery_key(&mut rng, &master, &typed).unwrap();
+        let slot = serde_json::to_value(&slot).unwrap();
+        let kept =
+            serde_json::json!({"masterKey": "ks1:gone", "recovery": slot, "recoveryKnown": true})
+                .to_string();
+        let ours = OldMaster::Opened {
+            key: to_base64(&master),
+        };
+        assert_eq!(old_local_master(&kept, typed.clone()), ours);
+        assert_eq!(old_local_master(&kept, typed.to_lowercase()), ours);
+        let other = generate_recovery_key(&mut rng).unwrap();
+        assert_eq!(old_local_master(&kept, other), OldMaster::Wrong);
+        assert_eq!(old_local_master(&kept, String::new()), OldMaster::Wrong);
+        assert_eq!(old_local_master("{}", typed.clone()), OldMaster::Nothing);
+        assert_eq!(old_local_master("no", typed), OldMaster::Nothing);
     }
 
     #[test]
