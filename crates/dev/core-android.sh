@@ -78,7 +78,9 @@ if [ -n "${ORT_LIBS:-}" ]; then
     [ -f "$lib/libonnxruntime.a" ] || { echo "no ONNX Runtime for $abi: $lib/libonnxruntime.a" >&2; exit 1; }
     # Only the bytes reviewed in dev/onnxruntime/libs.sha256 are linked.
     ../dev/onnxruntime/check-lib.sh "$abi" "$lib/libonnxruntime.a"
-    ORT_LIB_LOCATION="$lib" cargo ndk --platform 24 -t "$abi" -o "$out/jniLibs" \
+    # ONNX Runtime is C++: ort-sys links the NDK's libc++_shared.so, which --link-libcxx-shared
+    # puts next to the core so the app ships it (the system has no libc++ an app may load).
+    ORT_LIB_LOCATION="$lib" cargo ndk --platform 24 -t "$abi" -o "$out/jniLibs" --link-libcxx-shared \
       build --locked --release -p ensydo-core-uniffi --features meaning
   done
 else
