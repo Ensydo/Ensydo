@@ -99,7 +99,8 @@ Not declared, and why:
 - **Data safety:** above.
 - **Advertising ID:** the app doesn't use it (no ads, no analytics SDK). If the console asks because
   of a library, answer **No**; check the merged manifest has no `AD_ID` permission first.
-- **Foreground service** (`FOREGROUND_SERVICE_DATA_SYNC`): _Network processing › Backing up,
+- **Foreground service** (`FOREGROUND_SERVICE_DATA_SYNC`): only for builds of the Capacitor app that are
+  still on a track; the native app has neither the permission nor such a service. _Network processing › Backing up,
   restoring_. Description as submitted: "The user turns on backups of their tasks into a
   folder they picked (Settings › Your data › Backup). The app then writes an encrypted backup file
   there when the user taps "Back up now" and automatically once a day while the app is in use.
