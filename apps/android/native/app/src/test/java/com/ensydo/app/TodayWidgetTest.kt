@@ -16,6 +16,7 @@ import com.ensydo.nativeapp.MainActivity
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.capture.OldIntents
 import com.ensydo.nativeapp.core.DeviceKeys
+import com.ensydo.nativeapp.core.MoveGate
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.core.Session
 import com.ensydo.nativeapp.reminders.AlarmReceiver
@@ -25,6 +26,7 @@ import com.ensydo.nativeapp.reminders.ReminderActions
 import com.ensydo.nativeapp.widget.GlanceBook
 import com.ensydo.nativeapp.widget.GlanceWatch
 import com.ensydo.shared.Vault
+import java.io.File
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.concurrent.CountDownLatch
@@ -303,6 +305,24 @@ class TodayWidgetTest {
         assertEquals("", text(R.id.widget_count))
         logOut()
         assertEquals("Open the app to log in", text(R.id.widget_empty))
+    }
+
+    /** Right after the update in place: nobody is signed in until the old app's data is here, and nobody has to. */
+    @Test
+    fun whileTheOldAppsDataMovesItAsksNobodyToLogIn() {
+        logOut()
+        MoveGate.forget()
+        File(MoveGate.dir(c), "done").delete()
+        File(c.dataDir, "app_webview").mkdirs()
+        MoveGate.successor = { true }
+        try {
+            assertEquals("", text(R.id.widget_empty))
+            off { MoveGate.settle(c) }
+            assertEquals("Open the app to log in", text(R.id.widget_empty))
+        } finally {
+            MoveGate.successor = { false }
+            MoveGate.forget()
+        }
     }
 
     // @feature:account.logout

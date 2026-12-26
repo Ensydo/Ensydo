@@ -455,6 +455,8 @@ object ReminderActions {
             }
         }
         Notices.arm(c)
+        // A widget placed under the old app has its tasks again, without the app being opened.
+        TodayWidget.update(c)
         // What that didn't get to.
         if (PendingActions.all(c).isNotEmpty() || QuickAdds.any(c)) ReminderWork.later(c)
     }
