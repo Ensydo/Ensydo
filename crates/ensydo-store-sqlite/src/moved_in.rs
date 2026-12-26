@@ -10,13 +10,15 @@
 //!   [`MoveIn::check_records`] compares a second read of the source, [`MoveIn::finish`] checks
 //!   the file and folds its journal in.
 //!
-//! What was taken is noted as keyed digests (`moved_rows`): should this move be undone and the old
-//! app be used again, another move tells by them what has changed there since.
+//! - [`MoveIn::again`]: a second move, after the first was undone and the old app was used again:
+//!   the native app's store as it was left is joined in (`moved_in/again.rs`).
 //!
 //! A row is JSON as the page writes it, bytes as `{"$b": base64}`. A row that doesn't open isn't
 //! written (a store with one could not be read at all) but counted, so the shell can say so and
 //! keep the old copy. Errors and counts never hold content.
 
+mod again;
+mod join;
 mod metas;
 
 use std::cell::Cell;
@@ -35,6 +37,8 @@ use rusqlite::{OptionalExtension, params};
 use serde_json::{Map, Value};
 use zeroize::Zeroizing;
 
+use self::again::Again;
+pub use self::again::{Binding, Draft};
 use self::metas::LISTS;
 use crate::{META, Nonces, Result, SqliteReader, SqliteStore, failed};
 
@@ -70,6 +74,9 @@ const WORK: [&str; 10] = [
 
 /// A local profile's recovery slot, as the native app keeps it.
 const LOCAL_RECOVERY: &str = "localRecovery";
+
+/// The kind of the notes on texts being written ([`MoveIn::took`]).
+const DRAFT: &str = "draft";
 
 /// The old storage key as the shell found it.
 #[derive(Clone, Copy)]
@@ -220,6 +227,29 @@ pub fn signed_in(
         }))
 }
 
+/// Takes what opens the master key without a password out of the store at `path`: its account was
+/// signed out in the old app after an undo. The records stay, unsent ones too, for its next log-in.
+/// Its journal is folded in when this returns.
+///
+/// # Errors
+/// SQLite failed.
+pub fn unbind(path: &str, key: LocalKey, seed: &Zeroizing<[u8; 32]>) -> Result<()> {
+    let store = SqliteStore::open(path, key, seed)?;
+    let tx = store.write()?;
+    for name in ["sealedMasterKey", DEVICE_COPY] {
+        store.set_meta(name, "")?;
+    }
+    tx.commit().map_err(failed)?;
+    let busy: i64 = store
+        .db
+        .query_row("pragma wal_checkpoint(truncate)", [], |row| row.get(0))
+        .map_err(failed)?;
+    if busy != 0 {
+        return Err(failed("The store is still in use"));
+    }
+    Ok(())
+}
+
 /// The meta value `name` as it's stored, sealed.
 fn stored_meta(store: &SqliteStore, name: &str) -> Result<Option<String>> {
     store
@@ -251,6 +281,8 @@ pub struct MoveIn {
     compared: Cell<u64>,
     /// Old records that don't open, left out.
     lost: Cell<u64>,
+    /// The native app's store, on a second move.
+    again: Option<Again>,
 }
 
 impl MoveIn {
@@ -281,6 +313,7 @@ impl MoveIn {
             moved: Cell::new(0),
             compared: Cell::new(0),
             lost: Cell::new(0),
+            again: None,
         })
     }
 
@@ -316,19 +349,23 @@ impl MoveIn {
     /// The page isn't a list, or SQLite failed. None of the page is kept then.
     pub fn records(&self, page: &str) -> Result<Counts> {
         let mut counts = Counts::default();
+        let mut written = 0;
         let tx = self.store.write()?;
         for row in rows(page)? {
-            if let Some(r) = self.open_old(&row) {
-                self.store.put(&r)?;
-                self.store
-                    .note_taken(&r.id, &digest(&self.store.key, &r)?)?;
-                counts.good += 1;
-            } else {
+            let Some(r) = self.open_old(&row) else {
                 counts.unreadable += 1;
+                continue;
+            };
+            let (id, taken) = (r.id.clone(), digest(&self.store.key, &r)?);
+            if let Some(r) = self.joined(r, &taken, Read::First)? {
+                self.store.put(&r)?;
+                written += 1;
             }
+            self.store.note_taken(&id, &taken)?;
+            counts.good += 1;
         }
         tx.commit().map_err(failed)?;
-        self.moved.set(self.moved.get() + counts.good);
+        self.moved.set(self.moved.get() + written);
         self.lost.set(self.lost.get() + counts.unreadable);
         Ok(counts)
     }
@@ -339,20 +376,21 @@ impl MoveIn {
     /// A record is missing or differs, the page isn't a list, or SQLite failed.
     pub fn check_records(&self, page: &str) -> Result<Counts> {
         let mut counts = Counts::default();
+        let mut same = 0;
         for row in rows(page)? {
             let Some(r) = self.open_old(&row) else {
                 counts.unreadable += 1;
                 continue;
             };
-            let taken = digest(&self.store.key, &r)?;
-            if SqliteReader::get(&self.store, &r.id)?.as_ref() != Some(&r)
-                || self.store.taken(&r.id)? != Some(taken)
-            {
+            let (id, taken) = (r.id.clone(), digest(&self.store.key, &r)?);
+            let r = self.joined(r, &taken, Read::Second)?;
+            if SqliteReader::get(&self.store, &id)? != r || self.store.taken(&id)? != Some(taken) {
                 return Err(failed("A moved record isn't the old one"));
             }
+            same += u64::from(r.is_some());
             counts.good += 1;
         }
-        self.compared.set(self.compared.get() + counts.good);
+        self.compared.set(self.compared.get() + same);
         Ok(counts)
     }
 
@@ -420,9 +458,13 @@ impl MoveIn {
             let value = key.zip(row.get("value").and_then(Value::as_str));
             let opened = value.and_then(|(key, value)| Some((key, self.open_meta(key, value)?)));
             if let Some((key, value)) = opened {
-                self.take_meta(key, &value)?;
+                self.take_meta(key, value)?;
                 counts.good += 1;
             } else if key.is_some_and(|k| WORK.contains(&k)) {
+                if self.again.is_some() {
+                    // Joined without it, what was still to be done there would be forgotten.
+                    return Err(failed("An old meta value that holds work doesn't open"));
+                }
                 counts.unreadable += 1;
             }
         }
@@ -430,15 +472,19 @@ impl MoveIn {
         Ok(counts)
     }
 
-    /// Keeps an old meta value as it is. The entries of a list are noted as taken, for the next move.
-    fn take_meta(&self, key: &str, value: &str) -> Result<()> {
+    /// Keeps an old meta value: as it is, or on a second move until it's joined
+    /// ([`MoveIn::finish`]). The entries of a list are noted as taken, for the next move.
+    fn take_meta(&self, key: &str, value: String) -> Result<()> {
         if LISTS.contains(&key) {
-            for entry in metas::entries(value).unwrap_or_default() {
+            for entry in metas::entries(key, Some(&value)).unwrap_or_default() {
                 let (id, taken) = entry_digest(&self.store.key, key, &entry)?;
                 self.store.note_taken(&id, &taken)?;
             }
         }
-        self.store.set_meta(key, value)
+        match &self.again {
+            Some(again) => again.take_meta(key, value),
+            None => self.store.set_meta(key, &value),
+        }
     }
 
     /// Takes an account's binding over: the sealed master key and its device copy, so the app
@@ -483,7 +529,10 @@ impl MoveIn {
         ))?
         .map_err(failed)?;
         if let Some(slot) = recovery {
-            self.store.set_meta(LOCAL_RECOVERY, slot)?;
+            match &self.again {
+                Some(again) => self.slot_again(again, slot)?,
+                None => self.store.set_meta(LOCAL_RECOVERY, slot)?,
+            }
             self.took(LOCAL_RECOVERY, "", slot)?;
         }
         tx.commit().map_err(failed)
@@ -530,8 +579,10 @@ impl MoveIn {
     /// # Errors
     /// One of them isn't so.
     pub fn finish(self) -> Result<u64> {
-        if self.lost.get() > 0 {
-            self.store.set_meta(kept::CURSORS, "{}")?;
+        if self.again.is_some() {
+            self.join_rest()?;
+        } else if self.lost.get() > 0 {
+            self.start_over()?;
         }
         if self.moved.get() > 0 && SqliteReader::get_meta(&self.store, kept::SCHEMA)?.is_none() {
             return Err(failed("The moved records' schema isn't known"));
@@ -562,6 +613,19 @@ impl MoveIn {
         Ok(kept)
     }
 
+    /// Every list pulled from its start. They stay named: only a list with a position is noticed
+    /// as gone (`pull.rs`).
+    fn start_over(&self) -> Result<()> {
+        let stored = SqliteReader::get_meta(&self.store, kept::CURSORS)?;
+        let known: Map<String, Value> = stored
+            .and_then(|v| serde_json::from_str(&v).ok())
+            .unwrap_or_default();
+        let from_start: Map<String, Value> =
+            known.into_iter().map(|(id, _)| (id, 0.into())).collect();
+        let from_start = Value::Object(from_start).to_string();
+        self.store.set_meta(kept::CURSORS, &from_start)
+    }
+
     /// An old meta value, opened; one from before they were sealed as it is.
     fn open_meta(&self, key: &str, value: &str) -> Option<String> {
         if is_sealed_string(value) {
@@ -589,6 +653,15 @@ fn extra_digest(key: &LocalKey, kind: &str, id: &str, content: &str) -> Result<(
     let id = format!("extra\0{kind}\0{id}");
     let taken = key.seen_digest(&id, content).map_err(failed)?;
     Ok((id, taken))
+}
+
+/// Which read of the old records a page is of.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Read {
+    /// [`MoveIn::records`]
+    First,
+    /// [`MoveIn::check_records`]
+    Second,
 }
 
 /// What `r` holds, as the next move knows it again ([`LocalKey::seen_digest`]): all but its
@@ -649,6 +722,20 @@ impl SqliteStore {
 }
 
 impl SqliteReader {
+    /// Every note of what the moves so far took.
+    fn each_taken(&self, mut f: impl FnMut(&str, &[u8; 32]) -> Result<()>) -> Result<()> {
+        let mut query = self
+            .db
+            .prepare_cached("select id, digest from moved_rows")
+            .map_err(failed)?;
+        let mut rows = query.query([]).map_err(failed)?;
+        while let Some(row) = rows.next().map_err(failed)? {
+            let id: String = row.get(0).map_err(failed)?;
+            f(&id, &row.get(1).map_err(failed)?)?;
+        }
+        Ok(())
+    }
+
     /// What the last move took under `id`; none if it took nothing.
     fn taken(&self, id: &str) -> Result<Option<[u8; 32]>> {
         self.db
