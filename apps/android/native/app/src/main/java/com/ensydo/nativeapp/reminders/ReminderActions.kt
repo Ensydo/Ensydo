@@ -5,6 +5,8 @@ import android.util.Log
 import com.ensydo.app.TodayWidget
 import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.backup.BackupFolder
+import com.ensydo.nativeapp.backup.BackupWork
 import com.ensydo.nativeapp.capture.QuickAddNotice
 import com.ensydo.nativeapp.capture.QuickAdds
 import com.ensydo.nativeapp.capture.TodayCount
@@ -24,6 +26,8 @@ import com.ensydo.nativeapp.core.OffMain
 import com.ensydo.nativeapp.core.Session
 import com.ensydo.nativeapp.core.SyncNote
 import com.ensydo.nativeapp.core.Transfers
+import com.ensydo.nativeapp.ui.DevStore
+import com.ensydo.nativeapp.ui.DevSwitches
 import com.ensydo.nativeapp.watch.WatchLink
 import com.ensydo.nativeapp.watch.WatchModel
 import com.ensydo.nativeapp.watch.WatchView
@@ -65,6 +69,12 @@ object ReminderActions {
      * so every step's wait ends by then, whatever is left.
      */
     private const val BUDGET_MS = 9_000L
+
+    /** After the move ([moved]): how long a try takes at most, a step of it, how often it's tried, and the wait between. */
+    private const val MOVED_MS = 90_000L
+    private const val MOVED_STEP_MS = 40_000L
+    private const val MOVED_TRIES = 3
+    private const val MOVED_PAUSE_MS = 1_000L
 
     /** Held while a core of its own is open; the app takes it before it opens its own. */
     val gate = ReentrantLock()
@@ -262,7 +272,7 @@ object ReminderActions {
                 done = notes.await(BUDGET_MS, match = ended)
                 if (done is SyncNote.Added) {
                     runCatching {
-                        keep(c, d, session, deadline)
+                        keep(c, d, session, notes)
                         // @feature:capture.quick-add-notification
                         todayCount(d, deadline)?.let { QuickAddNotice.counted(c, it) }
                         watchView(c, d, deadline)
@@ -409,7 +419,7 @@ object ReminderActions {
     private val disk = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "ensydo-actions").apply { isDaemon = true } }
 
     /** What the core said, as the steps wait for it; a wait ends early once [stop] says so. */
-    internal class Notes(val deadline: Long, val stop: () -> Boolean = { false }) : DriverListener {
+    internal class Notes(val deadline: Long, val stop: () -> Boolean = { false }, val stepMs: Long = STEP_MS) : DriverListener {
         val queue = LinkedBlockingQueue<Any>()
 
         override fun onSync(note: SyncNote) {
@@ -442,23 +452,48 @@ object ReminderActions {
         }
     }
 
-    /** The Capacitor app's data is here (movein/): its reminders worked out and armed, with the app closed. */
+    /**
+     * The Capacitor app's data is here (movein/): its reminders worked out and armed, with the app
+     * closed. In a job, so with a job's time: a first opening of years of tasks on a slow phone
+     * takes longer than a receiver has, and until the alarms are kept no reminder rings. The app
+     * opening ends it early (and arms them itself).
+     */
     fun moved(c: Context) {
         OffMain.check("ReminderActions.moved")
-        gate.withLock {
-            if (live != null) return
-            try {
-                // With what was tapped or typed under the old app and not applied (PendingActions, QuickAdds).
-                alone(c, PendingActions.all(c).map { it.qid to it.event }, System.nanoTime() + BUDGET_MS * 1_000_000)
-            } catch (e: Exception) {
-                Log.w(TAG, "the moved reminders wait for the app's start: ${e::class.simpleName}")
+        val stop = { appWaiting.get() > 0 || actionWaiting.get() > 0 }
+        for (tried in 1..MOVED_TRIES) {
+            var kept = false
+            gate.withLock {
+                if (live != null) return
+                try {
+                    // With what was tapped or typed under the old app and not applied (PendingActions, QuickAdds).
+                    val notes = Notes(System.nanoTime() + MOVED_MS * 1_000_000, stop, MOVED_STEP_MS)
+                    alone(c, PendingActions.all(c).map { it.qid to it.event }, notes) { kept = true }
+                } catch (e: Exception) {
+                    Log.w(TAG, "the moved reminders weren't worked out: ${e::class.simpleName}")
+                }
             }
+            if (kept || appWaiting.get() > 0 || DeviceKeys(c).session() == null) break
+            Thread.sleep(MOVED_PAUSE_MS)
         }
         Notices.arm(c)
         // A widget placed under the old app has its tasks again, without the app being opened.
         TodayWidget.update(c)
+        goOn(c)
         // What that didn't get to.
         if (PendingActions.all(c).isNotEmpty() || QuickAdds.any(c)) ReminderWork.later(c)
+    }
+
+    /** What the app's start sets, for someone who doesn't open it that day: the sync and the backup in the background, and the quick-add notification. */
+    private fun goOn(c: Context) {
+        QuickAddNotice.dropOldChannels(c)
+        val session = DeviceKeys(c).session() ?: return
+        // @feature:sync.background
+        SyncWork.follow(c, !session.local && DevStore.onNow(c, DevSwitches.BackgroundSync))
+        // @feature:backup.auto-folder
+        if (BackupFolder.folder(c, session.userId) != null) BackupWork.schedule(c)
+        // @feature:capture.quick-add-notification
+        QuickAddNotice.refresh(c)
     }
 
     /**
@@ -477,20 +512,24 @@ object ReminderActions {
      * ([PendingActions], by its qid; null: not kept) once written; false when it couldn't write
      * them all (signed out, not unlocked, no engine, a failure or the time up): the rest waits.
      */
-    private fun alone(c: Context, events: List<Pair<String?, JSONObject>>, deadline: Long): Boolean {
+    private fun alone(c: Context, events: List<Pair<String?, JSONObject>>, deadline: Long): Boolean = alone(c, events, Notes(deadline))
+
+    /** [kept] is told once the alarms are kept. */
+    private fun alone(c: Context, events: List<Pair<String?, JSONObject>>, notes: Notes, kept: () -> Unit = {}): Boolean {
+        val deadline = notes.deadline
         // Signed out: nothing to write to.
         val session = DeviceKeys(c).session() ?: return false
-        val notes = Notes(deadline)
         val d = open(c, session, notes) ?: return false
         try {
             var all = true
             for ((qid, event) in events) {
                 qid?.let { PendingActions.tried(c, it) }
                 d.send { event }
-                when (val done = notes.await(STEP_MS) { n -> n.takeIf { it is SyncNote.Ended && it.call == "reminder" || it is SyncNote.Failed && it.call == "reminder" } }) {
+                when (val done = notes.await(notes.stepMs) { n -> n.takeIf { it is SyncNote.Ended && it.call == "reminder" || it is SyncNote.Failed && it.call == "reminder" } }) {
                     // Off the disk the moment it's written: a kill after this doesn't write it twice.
                     is SyncNote.Ended -> qid?.let { written(c, it) }
                     else -> {
+                        if (done == null && notes.stop()) qid?.let { PendingActions.untried(c, it) }
                         Log.w(TAG, "a reminder's action wasn't written: ${(done as? SyncNote.Failed)?.error ?: "timeout"}")
                         all = false
                         break
@@ -500,7 +539,7 @@ object ReminderActions {
             val added = quickAdds(c, d, session, notes)
             if (QuickAdds.any(c)) all = false
             // The alarms as they are after the write (the screens follow it before the next note).
-            keep(c, d, session, deadline)
+            if (keep(c, d, session, notes)) kept()
             // @feature:capture.quick-add-notification
             if (added) todayCount(d, deadline)?.let { QuickAddNotice.counted(c, it) }
             watchView(c, d, deadline)
@@ -592,7 +631,7 @@ object ReminderActions {
     }
 
     /** Starts [d]'s screens with the alarms shown, unlocks it and opens its engine; false when one step didn't end well. */
-    internal fun ready(c: Context, d: Driver, session: Session, notes: Notes, stepMs: Long = STEP_MS): Boolean {
+    internal fun ready(c: Context, d: Driver, session: Session, notes: Notes, stepMs: Long = notes.stepMs): Boolean {
         val at = System.currentTimeMillis()
         d.send { AppViewModel.screensStart(session, at, c.getString(R.string.list_inbox)) }
         d.send { AppViewModel.event("screens", "show").put("key", JSONObject(AlarmsModel.KEY)) }
@@ -616,10 +655,13 @@ object ReminderActions {
         return true
     }
 
-    /** Keeps the core's alarms and the widget's tasks once it has them. */
-    private fun keep(c: Context, d: Driver, session: Session, deadline: Long) {
-        alarms(d, deadline)?.let { AlarmBook.save(c, it) }
-        glance(d, deadline)?.let { GlanceBook.save(c, session.userId, it) }
+    /** Keeps the core's alarms and the widget's tasks once it has them; whether the alarms are. */
+    private fun keep(c: Context, d: Driver, session: Session, notes: Notes): Boolean {
+        val kept = alarms(d, notes.deadline, notes.stop, notes.stepMs)?.let { AlarmBook.save(c, it) } == true
+        // (The caller arms, with the core closed.)
+        if (kept) Notices.settle(c)
+        glance(d, notes.deadline, notes.stop)?.let { GlanceBook.save(c, session.userId, it) }
+        return kept
     }
 
     /** The Today widget's tasks as the core has them now; null when they aren't worked out in time, or once [stop] says so. */
@@ -638,8 +680,8 @@ object ReminderActions {
      * The core's alarms screen once it has worked them out (within a step and [deadline]); null
      * when it didn't, or once [stop] says so.
      */
-    internal fun alarms(d: Driver, deadline: Long, stop: () -> Boolean = { false }): String? {
-        val until = minOf(System.nanoTime() + STEP_MS * 1_000_000, deadline)
+    internal fun alarms(d: Driver, deadline: Long, stop: () -> Boolean = { false }, stepMs: Long = STEP_MS): String? {
+        val until = minOf(System.nanoTime() + stepMs * 1_000_000, deadline)
         while (System.nanoTime() < until) {
             if (stop()) return null
             val json = d.screen(AlarmsModel.KEY)

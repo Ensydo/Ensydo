@@ -2,6 +2,7 @@ package com.ensydo.app
 
 import android.app.AlarmManager
 import android.app.Application
+import android.app.NotificationManager
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
@@ -10,11 +11,14 @@ import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.MainActivity
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.capture.OldIntents
+import com.ensydo.nativeapp.capture.QuickAddNotice
 import com.ensydo.nativeapp.core.DeviceKeys
 import com.ensydo.nativeapp.core.MoveGate
 import com.ensydo.nativeapp.core.ScreenSource
@@ -336,6 +340,21 @@ class TodayWidgetTest {
         assertEquals("", count())
         off { ReminderActions.moved(c) }
         assertEquals("2", count())
+    }
+
+    /** Nor for the sync in the background and the quick-add notification: a day without opening it goes on as before. */
+    // @feature:sync.background @feature:capture.quick-add-notification
+    @Test
+    fun theEndOfTheMoveStartsWhatRunsWithoutTheApp() {
+        ReminderActions.live = null
+        c.getSharedPreferences("ensydo-quick-add", Context.MODE_PRIVATE).edit().putBoolean("on", true).commit()
+        val work = WorkManager.getInstance(c)
+        assertEquals(0, work.getWorkInfosForUniqueWork("background-sync").get().size)
+        off { ReminderActions.moved(c) }
+        assertEquals(WorkInfo.State.ENQUEUED, work.getWorkInfosForUniqueWork("background-sync").get().single().state)
+        // No folder was picked for backups.
+        assertEquals(0, work.getWorkInfosForUniqueWork("backup-folder").get().size)
+        assertTrue(c.getSystemService(NotificationManager::class.java).activeNotifications.any { it.id == QuickAddNotice.ID })
     }
 
     // @feature:account.logout

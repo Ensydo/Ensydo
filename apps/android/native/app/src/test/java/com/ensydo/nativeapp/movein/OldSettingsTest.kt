@@ -4,7 +4,9 @@ import android.app.Application
 import android.content.Context
 import android.util.Base64
 import androidx.test.core.app.ApplicationProvider
+import com.ensydo.nativeapp.AppId
 import com.ensydo.nativeapp.AppViewModel
+import com.ensydo.nativeapp.backup.BackupFolder
 import com.ensydo.nativeapp.capture.QuickAddNotice
 import com.ensydo.nativeapp.core.DeviceKeys
 import com.ensydo.nativeapp.core.MoveGate
@@ -137,6 +139,53 @@ class OldSettingsTest {
         // Not carried.
         "updates-tab" to quoted("activity"),
     )
+
+    // @feature:backup.auto-folder
+    @Test
+    fun theBackupFolderComesAlongWithTheFilesItsAppMade() {
+        val files = listOf("c", "a", "b", "cut")
+        prefs(OldSettings.OLD_BACKUP).edit().putString("tree", "content://tree").putStringSet("made:u1", files.toSet()).commit()
+        // The successor's preferences, whatever ID the tests run under.
+        val new = prefs(BackupFolder.prefsName(AppId.CAPACITOR))
+        fun list(last: String?): List<String> {
+            new.edit().clear().commit()
+            keep(local(*listOfNotNull("me" to """{"id":"u1"}""", last?.let { "backup-last" to it }).toTypedArray()))
+            val a = JSONArray(new.getString("made:u1", "[]"))
+            return List(a.length()) { a.getJSONObject(it).run { getString("id") + (if (getBoolean("written")) " written" else "") + (if (getBoolean("complete")) " complete" else "") } }
+        }
+        // The last two finished ones, oldest first; the others were cut off.
+        val whole = list("""{"at":9,"bytes":5,"files":1,"missing":0,"ids":["c","b"]}""")
+        assertEquals(setOf("a", "cut"), whole.take(2).toSet())
+        assertEquals(listOf("b written", "c written complete"), whole.drop(2))
+        assertEquals("content://tree" to "u1", new.getString("tree", null) to new.getString("owner", null))
+        assertEquals(9L, JSONObject(new.getString("last", null)!!).getLong("at"))
+        // The last one lacks something: the one before may be the only good one, and is never deleted.
+        assertEquals(listOf("c written"), list("""{"at":9,"bytes":5,"files":1,"missing":2,"ids":["c","b"]}""").drop(2))
+        // Not known which are finished: none is ever deleted.
+        assertEquals(emptyList<String>(), list(null))
+        assertEquals(emptyList<String>(), list("""{"at":9,"missing":0,"ids":["other"]}"""))
+        assertEquals("content://tree", new.getString("tree", null))
+    }
+
+    @Test
+    fun aProfileWithoutAnAccountKeepsItsBackupFolder() {
+        prefs(OldSettings.OLD_BACKUP).edit().putString("tree", "content://tree").commit()
+        keep(local("local-left" to """{"id":"here"}"""))
+        assertEquals("here", prefs(BackupFolder.prefsName(AppId.CAPACITOR)).getString("owner", null))
+    }
+
+    // @feature:reminders.notifications
+    @Test
+    fun whichRemindersShowedAndHowSyncWakesComeAlong() {
+        prefs(OldSettings.OLD_NATIVE).edit().putLong("since", 5L).putString("sinceLocal", "2026-12-24T08:00").putStringSet("shown", setOf("t1|x")).commit()
+        prefs(OldSettings.OLD_PUSH).edit().putString("choice", "off").commit()
+        keep(local())
+        val alarms = prefs("ensydo-alarms")
+        assertEquals(5L, alarms.getLong("since", 0))
+        assertEquals("2026-12-24T08:00", alarms.getString("sinceLocal", null))
+        assertEquals(setOf("t1|x"), alarms.getStringSet("shown", null))
+        assertEquals("off", prefs("ensydo-wake").getString("choice", null))
+    }
 
     /** After a log-in the app was in use already: what was chosen there stays, and only what's missing comes. */
     @Test

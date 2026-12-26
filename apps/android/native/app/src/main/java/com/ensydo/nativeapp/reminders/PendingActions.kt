@@ -66,6 +66,13 @@ object PendingActions {
         save(c, all(c).mapNotNull { if (it.qid != qid) it else it.copy(tries = it.tries + 1).takeIf { e -> e.tries <= MAX_TRIES } })
     }
 
+    /** The app opened before the answer came: that wasn't a try. */
+    @Synchronized
+    fun untried(c: Context, qid: String) {
+        OffMain.check("PendingActions.untried")
+        save(c, all(c).map { if (it.qid != qid) it else it.copy(tries = maxOf(0, it.tries - 1)) })
+    }
+
     /** Signed out: nothing is written for the account that's gone. */
     @Synchronized
     fun clear(c: Context) {
