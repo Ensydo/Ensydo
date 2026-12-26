@@ -3,6 +3,7 @@ package com.ensydo.nativeapp.ui
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.exclude
 import androidx.compose.foundation.layout.only
@@ -284,7 +285,7 @@ private fun SheetWindow(onDismiss: () -> Unit, dismissible: Boolean, secure: Boo
     ) {
         // The sheet is a window of its own: the root's testTagsAsResourceId doesn't reach it, and
         // the smoke finds the sheet's fields by their tags.
-        Column(Modifier.windowInsetsPadding(sheetSides()).imePadding().semantics { testTagsAsResourceId = true }) {
+        Column(Modifier.clearOfSides().imePadding().semantics { testTagsAsResourceId = true }) {
             if (tried) SheetBack(peek, state, dismissible, onDismiss)
             if (!dismissible) handle(Modifier)
             CompositionLocalProvider(LocalColors provides remember(c, glass) { c.on(glass) }) { content() }
@@ -292,13 +293,17 @@ private fun SheetWindow(onDismiss: () -> Unit, dismissible: Boolean, secure: Boo
     }
 }
 
-/** What the system's buttons and the camera cover of a sheet at the window's sides: it's in the middle, so on a phone on its side mostly nothing. */
+/**
+ * Clear of what the system's buttons and the camera cover of a sheet at the window's sides: it's in the
+ * middle, so on a phone on its side mostly nothing. What's in the sheet has no sides left to keep clear of.
+ */
 @Composable
 @OptIn(ExperimentalMaterial3Api::class)
-private fun sheetSides(): WindowInsets {
+private fun Modifier.clearOfSides(): Modifier {
     val covered = WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)
     val beside = ((LocalWindowInfo.current.containerSize.width - with(LocalDensity.current) { BottomSheetDefaults.SheetMaxWidth.roundToPx() }) / 2).coerceAtLeast(0)
-    return remember(covered, beside) { covered.exclude(WindowInsets(left = beside, right = beside)) }
+    val own = remember(covered, beside) { covered.exclude(WindowInsets(left = beside, right = beside)) }
+    return windowInsetsPadding(own).consumeWindowInsets(covered)
 }
 
 /** How a glass sheet looks on [c]; null: sheets are solid. */

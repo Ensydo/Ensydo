@@ -163,17 +163,17 @@ internal fun Modifier.caretInSight(value: TextFieldValue, shown: VisualTransform
     val now by rememberUpdatedState(value)
     val transformation by rememberUpdatedState(shown)
     val laidOut by rememberUpdatedState(layout)
-    fun caret(): Rect? {
+    fun caret(selecting: Boolean = false): Rect? {
         val at = now
         val text = laidOut()
-        if (!focused || !at.selection.collapsed || text == null) return null
+        if (!focused || !(selecting || at.selection.collapsed) || text == null) return null
         val offset = transformation.filter(at.annotatedString).offsetMapping.originalToTransformed(at.selection.end)
         return text.getCursorRect(offset.coerceIn(0, text.layoutInput.text.length))
     }
     LaunchedEffect(sight) {
         snapshotFlow { caret() }.collectLatest { caret -> if (caret != null) sight.bringIntoView(caret) }
     }
-    AfterWindowChange { if (focused) sight.bringIntoView(caret()) }
+    AfterWindowChange { if (focused) sight.bringIntoView(caret(selecting = true)) }
     return onFocusChanged { focused = it.isFocused }.bringIntoViewRequester(sight)
 }
 
