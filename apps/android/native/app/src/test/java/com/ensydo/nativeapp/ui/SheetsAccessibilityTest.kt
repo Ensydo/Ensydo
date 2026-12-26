@@ -42,6 +42,9 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.backup.RestoreActions
+import com.ensydo.nativeapp.backup.RestoreBody
+import com.ensydo.nativeapp.backup.RestoreUi
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.notes.await
@@ -324,6 +327,16 @@ class SheetsAccessibilityTest : NotesComposeTest() {
         assertWhole("reminder-when")
         rule.onNodeWithTag("reminder-custom-start").performClick()
         assertWhole("reminder-other-when")
+    }
+
+    // @feature:backup.restore
+    @Test
+    @Config(qualifiers = "de-w360dp-h800dp-xhdpi", fontScale = 2f)
+    fun `which backup was picked can be read with the largest letters`() {
+        val restore = RestoreUi(open = true, picked = true, createdAt = "2026-12-26T09:19:00.000Z")
+        show { Column { RestoreBody(restore, RestoreActions(onPick = {}, onRun = {}, onClose = {}, onDrafts = {})) } }
+        val l = ArrayList<TextLayoutResult>().also { rule.onNodeWithTag("restore-info").fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(it) }.single()
+        assertTrue("the date is cut", (0 until l.lineCount).none(l::isLineEllipsized))
     }
 
     /** A sheet only its own button closes has no handle that says it does. */
