@@ -77,6 +77,7 @@ import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.NameAndMarks
 import com.ensydo.nativeapp.ui.PersonAvatar
 import com.ensydo.nativeapp.ui.PressBox
 import com.ensydo.nativeapp.ui.PrimaryButton
@@ -85,6 +86,7 @@ import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.WordsAndEnd
 import com.ensydo.nativeapp.ui.lucide.ArrowLeft
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
@@ -418,54 +420,56 @@ private fun PersonLine(p: GroupPerson, busy: Boolean, onWithdraw: () -> Unit, on
             Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 PersonAvatar(p.avatar, 36.dp, Type.label)
                 Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Txt(name, Type.row, c.foreground, Modifier.weight(1f, fill = false), maxLines = atLarge())
-                        if (p.me) Txt("(" + stringResource(R.string.share_you) + ")", Type.row, c.mutedForeground)
-                    }
-                    p.email?.takeIf { it != name }?.let { Txt(it, Type.xs, c.mutedForeground, maxLines = atLarge()) }
-                }
-                when {
-                    p.canWithdraw -> {
-                        val label = stringResource(R.string.share_withdraw_label, p.email ?: name)
-                        TextButton(onClick = onWithdraw, enabled = !busy, modifier = Modifier.semantics { contentDescription = label }.testTag("group-withdraw")) {
-                            Text(stringResource(R.string.share_withdraw), color = c.mutedForeground)
+                WordsAndEnd(words = {
+                    Column {
+                        NameAndMarks(6.dp, name = { Txt(name, Type.row, c.foreground, it, maxLines = atLarge()) }) {
+                            if (p.me) Txt("(" + stringResource(R.string.share_you) + ")", Type.row, c.mutedForeground)
                         }
+                        p.email?.takeIf { it != name }?.let { Txt(it, Type.xs, c.mutedForeground, maxLines = atLarge()) }
                     }
-                    p.canManage -> Box {
-                        val label = stringResource(R.string.share_role_label, name, role)
-                        TextButton(
-                            onClick = { menu = true },
-                            enabled = !busy,
-                            contentPadding = PaddingValues(horizontal = 8.dp),
-                            modifier = Modifier.semantics { contentDescription = label }.testTag("group-role"),
-                        ) {
-                            Text(role, color = c.mutedForeground)
-                            Spacer(Modifier.width(2.dp))
-                            Ico(LucidePaths.ChevronDown, c.mutedForeground, 14.dp)
+                }) {
+                    when {
+                        p.canWithdraw -> {
+                            val label = stringResource(R.string.share_withdraw_label, p.email ?: name)
+                            TextButton(onClick = onWithdraw, enabled = !busy, modifier = Modifier.semantics { contentDescription = label }.testTag("group-withdraw")) {
+                                Text(stringResource(R.string.share_withdraw), color = c.mutedForeground)
+                            }
                         }
-                        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = RoundedCornerShape(Radii.radiusXl), modifier = Modifier.testTag("group-menu")) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.share_make_owner)) },
-                                onClick = {
-                                    menu = false
-                                    onAsk(GroupAsk.Owner(p))
-                                },
-                                colors = menuItemColors(),
-                                modifier = Modifier.testTag("group-make-owner"),
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.share_remove, name)) },
-                                onClick = {
-                                    menu = false
-                                    onAsk(GroupAsk.Remove(p))
-                                },
-                                colors = menuItemColors(destructive = true),
-                                modifier = Modifier.testTag("group-remove"),
-                            )
+                        p.canManage -> Box {
+                            val label = stringResource(R.string.share_role_label, name, role)
+                            TextButton(
+                                onClick = { menu = true },
+                                enabled = !busy,
+                                contentPadding = PaddingValues(horizontal = 8.dp),
+                                modifier = Modifier.semantics { contentDescription = label }.testTag("group-role"),
+                            ) {
+                                Text(role, color = c.mutedForeground)
+                                Spacer(Modifier.width(2.dp))
+                                Ico(LucidePaths.ChevronDown, c.mutedForeground, 14.dp)
+                            }
+                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = RoundedCornerShape(Radii.radiusXl), modifier = Modifier.testTag("group-menu")) {
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.share_make_owner)) },
+                                    onClick = {
+                                        menu = false
+                                        onAsk(GroupAsk.Owner(p))
+                                    },
+                                    colors = menuItemColors(),
+                                    modifier = Modifier.testTag("group-make-owner"),
+                                )
+                                DropdownMenuItem(
+                                    text = { Text(stringResource(R.string.share_remove, name)) },
+                                    onClick = {
+                                        menu = false
+                                        onAsk(GroupAsk.Remove(p))
+                                    },
+                                    colors = menuItemColors(destructive = true),
+                                    modifier = Modifier.testTag("group-remove"),
+                                )
+                            }
                         }
+                        else -> Txt(role, Type.xs, c.mutedForeground, Modifier.padding(horizontal = 8.dp))
                     }
-                    else -> Txt(role, Type.xs, c.mutedForeground, Modifier.padding(horizontal = 8.dp))
                 }
             }
         }
@@ -480,14 +484,17 @@ private fun PendingLine(w: SharePending, busy: Boolean, onWithdraw: () -> Unit) 
         // As wide as a person's circle, so the addresses line up.
         Box(Modifier.background(c.fillQuiet, CircleShape).padding(9.dp), contentAlignment = Alignment.Center) { Ico(LucidePaths.Mail, c.mutedForeground, 18.dp) }
         Spacer(Modifier.width(12.dp))
-        Column(Modifier.weight(1f)) {
-            Txt(w.email, Type.row, c.foreground, maxLines = atLarge())
-            Txt(stringResource(if (w.admin) R.string.share_pending_admin else R.string.share_pending_email), Type.xs, c.mutedForeground, maxLines = Int.MAX_VALUE)
-        }
-        if (w.canWithdraw) {
-            val label = stringResource(R.string.share_withdraw_label, w.email)
-            TextButton(onClick = onWithdraw, enabled = !busy, modifier = Modifier.semantics { contentDescription = label }.testTag("group-pending-withdraw")) {
-                Text(stringResource(R.string.share_withdraw), color = c.mutedForeground)
+        WordsAndEnd(words = {
+            Column {
+                Txt(w.email, Type.row, c.foreground, maxLines = atLarge())
+                Txt(stringResource(if (w.admin) R.string.share_pending_admin else R.string.share_pending_email), Type.xs, c.mutedForeground, maxLines = Int.MAX_VALUE)
+            }
+        }) {
+            if (w.canWithdraw) {
+                val label = stringResource(R.string.share_withdraw_label, w.email)
+                TextButton(onClick = onWithdraw, enabled = !busy, modifier = Modifier.semantics { contentDescription = label }.testTag("group-pending-withdraw")) {
+                    Text(stringResource(R.string.share_withdraw), color = c.mutedForeground)
+                }
             }
         }
     }

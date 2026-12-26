@@ -68,7 +68,15 @@ import com.ensydo.nativeapp.screens.settings.AccessPart
 import com.ensydo.nativeapp.screens.settings.AccessState
 import com.ensydo.nativeapp.screens.settings.KeyRow
 import com.ensydo.nativeapp.screens.settings.KeysGroup
+import com.ensydo.nativeapp.screens.groups.GroupContent
+import com.ensydo.nativeapp.screens.groups.GroupsActions
+import com.ensydo.nativeapp.screens.groups.GroupsModel
+import com.ensydo.nativeapp.screens.groups.GroupsUi
+import com.ensydo.nativeapp.screens.share.ListInviteContent
 import com.ensydo.nativeapp.screens.share.ListInvitePadding
+import com.ensydo.nativeapp.screens.share.ListInviteState
+import com.ensydo.nativeapp.screens.share.Sent
+import com.ensydo.nativeapp.screens.share.SentVia
 import com.ensydo.nativeapp.screens.share.SharePeople
 import com.ensydo.nativeapp.screens.share.SharePeopleContent
 import com.ensydo.nativeapp.screens.share.SharePeopleFixtures
@@ -410,6 +418,33 @@ class LargeTextTest : NotesComposeTest() {
         val people = SharePeopleState(people = SharePeople.parse(SharePeopleFixtures.owner()))
         show { Column(ListInvitePadding.verticalScroll(rememberScrollState())) { SharePeopleContent(people, onDetails = {}, onAsk = {}, onRemove = {}, onWithdraw = {}) } }
         for (name in listOf("Alice", "Bob Builder", "Helper", "dave")) assertWholeText(name)
+        for (tag in listOf("share-agent-badge", "share-member-role", "share-withdraw", "share-pending")) rule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().also { assertTrue(tag, it.isNotEmpty()) }.forEach(::assertWhole)
+    }
+
+    // @feature:share.members
+    @Test
+    @Config(qualifiers = SMALL_GERMAN, fontScale = 2f)
+    fun `who was just invited to a list is whole beside how it stands`() {
+        show { ListInviteContent(ListInviteState(sent = listOf(Sent("erin@example.com", SentVia.Email))), null, onAdd = {}, onType = {}, onAnswer = {}) }
+        assertWhole("list-invite-sent-row")
+    }
+
+    // @feature:groups.manage
+    @Test
+    @Config(qualifiers = SMALL_GERMAN, fontScale = 2f)
+    fun `a group's people and invitations are whole beside their buttons`() {
+        val model = GroupsModel.parse(JSONObject(javaClass.getResource("/groups-settings.json")!!.readText()))
+        val none = java.lang.reflect.Proxy.newProxyInstance(javaClass.classLoader, arrayOf(GroupsActions::class.java)) { _, _, _ -> null } as GroupsActions
+        show { GroupContent(ScreenState.Ready(model), model.groups[0].id, GroupsUi(), none, null) {} }
+        for (tag in listOf("group-person", "group-pending")) {
+            for (i in rule.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().indices.also { assertTrue(tag, !it.isEmpty()) }) {
+                rule.onAllNodesWithTag(tag, useUnmergedTree = true)[i].performScrollTo()
+                // (Their circles hold a letter, not words.)
+                under(rule.onAllNodesWithTag(tag, useUnmergedTree = true)[i].fetchSemanticsNode())
+                    .filter { n -> n.config.getOrNull(SemanticsProperties.Text)?.any { it.length > 1 } == true }
+                    .forEach(::assertWhole)
+            }
+        }
     }
 
     // @feature:settings.api-keys
