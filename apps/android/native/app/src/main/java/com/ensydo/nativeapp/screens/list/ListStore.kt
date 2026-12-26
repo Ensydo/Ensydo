@@ -142,6 +142,17 @@ class PrefsListStore(context: Context) : ListStore {
     override val foldedSubtaskChanges: Flow<List<String>> get() = FOLDED_SUBTASK_CHANGES
 
     companion object {
+        /**
+         * At log-out: the folded subtasks are the account's task ids, so they go (the web keeps
+         * `ensydo:folded-subtasks`; here they leave with the other places of the account). Blocking.
+         */
+        fun forgetFoldedSubtasks(context: Context) {
+            synchronized(FOLDED_SUBTASK_CHANGES) {
+                context.applicationContext.getSharedPreferences("list-looks", Context.MODE_PRIVATE).edit().remove(FOLDED_SUBTASKS).commit()
+                FOLDED_SUBTASK_CHANGES.tryEmit(emptyList())
+            }
+        }
+
         private const val LOOK = "look:"
         /** The web's `ensydo:folded-subtasks`, as it keeps it: a JSON array of task ids. */
         private const val FOLDED_SUBTASKS = "folded-subtasks"
