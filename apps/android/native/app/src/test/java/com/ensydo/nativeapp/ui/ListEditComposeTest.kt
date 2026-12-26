@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
@@ -56,6 +57,16 @@ class ListEditComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("list-kind-board").performClick()
         rule.onNodeWithTag("list-save").performClick()
         assertEquals(listOf("Groceries" to "board"), saved)
+    }
+
+    /** The keyboard's Done creates it, as Enter in the web's form does: it only closed the keyboard. */
+    // @feature:lists.create
+    @Test
+    fun theKeyboardsDoneCreatesTheList() {
+        show(null)
+        rule.onNodeWithTag("list-name").performTextInput("Groceries")
+        rule.onNodeWithTag("list-name").performImeAction()
+        assertEquals(listOf("Groceries" to "list"), saved)
     }
 
     /** A board starts with its own icon (the web's `KIND_ICON`), back to List with none. */
