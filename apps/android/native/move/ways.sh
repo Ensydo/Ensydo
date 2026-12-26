@@ -1,7 +1,7 @@
 # shellcheck shell=bash
 # Every way into an account after the switch (EHKDBskl), cases of move.sh, which sources this: against
 # today's server and the ones in ways.yaml. Not in move.sh's own list: name them in MOVE_CASES
-# (`servers revoked twostep browser invited unsynced clock reset passkey`, about 30 minutes together).
+# (`servers revoked twostep browser invited unsynced clock reset passkey behind`, about 30 minutes together).
 
 ways() { docker compose -p ensydo-ways -f "$MOVE/ways.yaml" "$@"; }
 # From here on the phone's http://localhost:8080 is this server of ways.yaml, and so is the CLI's.
@@ -139,6 +139,39 @@ case_servers() {
     cli_signs_in "$version" "$email"
     cli_sees "Made in a new account"
   done
+}
+
+# A phone out of use for long, with the oldest release there is: its server was updated meanwhile and syncs
+# with it no more, so what's written on it stays there. Then the update: nobody signs in, and all of it goes.
+case_behind() {
+  serve v0.700.0
+  account
+  "${cli[@]}" add "Task from the CLI"
+  fresh oldest
+  old sign-in "$email"
+  old add --online "Synced long ago"
+  cli_sees "Synced long ago"
+  ways stop v0.700.0
+  serve updated
+  cli_signs_in behind "$email"
+  old add --online "Not synced yet"
+  # Long enough for it to have gone, had the server taken it.
+  sleep 15
+  "${cli[@]}" ls > "$OUT/behind.txt"
+  grep -F "Synced long ago" "$OUT/behind.txt"
+  ! grep -F "Not synced yet" "$OUT/behind.txt" || { echo "the server still syncs with the oldest release" >&2; return 1; }
+  "${cli[@]}" add "Added while it was away"
+  update
+  open_native
+  logged "moved, unreadable 0" 180
+  see "Not synced yet"
+  see "Synced long ago"
+  no_sign_in
+  cli_sees "Not synced yet"
+  see "Added while it was away" 150
+  once "Not synced yet"
+  once "Synced long ago"
+  shot behind
 }
 
 # The session ended on another device before the phone updated: it asks to log in again, and what had never
