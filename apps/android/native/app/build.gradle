@@ -196,7 +196,7 @@ android {
             // By default signed with the debug key, so CI's emulator installs it (the cold-start
             // number is taken on this build, not on a debuggable one). The release builds it
             // unsigned (-PensydoUnsigned=true): apps/android/scripts/sign.sh signs it in
-            // `android-native-sign`, which holds the keys and builds nothing.
+            // `android-sign`, which holds the keys and builds nothing.
             if (findProperty('ensydoUnsigned') != 'true') signingConfig signingConfigs.debug
             // The function names of the native libraries, beside them in the bundle for Play (BundleSymbols checks it).
             ndk.debugSymbolLevel 'SYMBOL_TABLE'
