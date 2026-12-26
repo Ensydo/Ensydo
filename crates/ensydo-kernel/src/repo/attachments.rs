@@ -17,7 +17,7 @@ use crate::hlc::parse_hlc;
 use crate::ids::new_id;
 use crate::merge::Obj;
 use crate::quickadd::text::{is_space, trim, trim_end};
-use crate::sync::engine::{EngineError, SyncEngine};
+use crate::sync::engine::{EngineError, FILE_WAIT_MS, FileCheck, SyncEngine};
 use crate::sync::shell::{Shell, ShellRandom};
 use crate::sync::storage::{LocalRecord, StorageAdapter};
 use crate::sync::transport::{
@@ -642,36 +642,50 @@ pub async fn restore_files_with<St: StorageAdapter, T: Transport, Sh: Shell>(
     if !restart && checks.is_empty() {
         return Ok(None);
     }
+    let refs = attachment_refs(&engine.storage.all().await?);
+    // A move puts its files on the list before it writes their record: those stay on it.
+    let waits = |c: &FileCheck| {
+        c.since
+            .is_some_and(|at| at.abs_diff(engine.wall()) < FILE_WAIT_MS)
+            && !refs
+                .iter()
+                .any(|r| r.id == c.file.id && r.space == c.file.space)
+    };
+    let done: Vec<FileRef> = checks
+        .iter()
+        .filter(|c| !waits(c))
+        .map(|c| c.file.clone())
+        .collect();
     let mut round = Round {
         out: Restored::default(),
         again: IndexSet::new(),
         paused: false,
     };
     if restart {
-        for r in missing_files(engine, None).await? {
+        for r in missing_files(engine, Some(refs.clone())).await? {
             upload(&put, &mut round, &r).await?;
         }
         if round.again.is_empty() {
             engine.files_restored().await?;
         }
     }
-    let ids: IndexSet<String> = checks.into_iter().map(|c| c.file.id).collect();
     // After a restart every missing file went up just now, these too.
-    if !ids.is_empty() && !restart {
+    if !restart {
         // Where the files are now: a record removed or moved since takes its files along.
-        let refs: Vec<AttachmentRef> = attachment_refs(&engine.storage.all().await?)
-            .into_iter()
-            .filter(|r| ids.contains(&r.id))
+        let of = refs
+            .iter()
+            .filter(|r| done.iter().any(|f| f.id == r.id))
+            .cloned()
             .collect();
-        for r in missing_files(engine, Some(refs)).await? {
+        for r in missing_files(engine, Some(of)).await? {
             upload(&put, &mut round, &r).await?;
         }
     }
-    if !ids.is_empty() {
-        let done: Vec<String> = ids
-            .into_iter()
-            .filter(|id| !round.again.contains(id))
-            .collect();
+    let done: Vec<FileRef> = done
+        .into_iter()
+        .filter(|f| !round.again.contains(&f.id))
+        .collect();
+    if !done.is_empty() {
         engine.files_checked(&done).await?;
     }
     Ok(Some(round.out))

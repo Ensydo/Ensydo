@@ -19,6 +19,8 @@ import { type FileRef, type FileTransport, type Transport } from './transport';
 /** A file to look for on the server, and the record it belongs to (filesToCheck) */
 export type FileCheck = FileRef & {
   item: string;
+  /** When a move put it there ahead of its record (ms) */
+  since?: number;
 };
 export type SyncStatus = 'idle' | 'syncing' | 'error';
 /** Where a record lives and which key encrypts it. */
@@ -595,8 +597,6 @@ export declare class SyncEngine {
   filesRestored(): Promise<void>;
   /** Files whose record reached the server late, to look for there (META_FILES_TO_CHECK). */
   filesToCheck(): Promise<FileCheck[]>;
-  /** These files were looked for (restoreFiles): off the list. */
-  filesChecked(ids: string[]): Promise<void>;
   /**
    * After a push the server took: the files of records it got for the first time whose
    * attachments were added a while ago (FILE_CHECK_AFTER_MS). Uploaded before their record, they

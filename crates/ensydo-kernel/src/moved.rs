@@ -450,21 +450,38 @@ pub(crate) async fn copy_files<St: StorageAdapter, T: Transport, Sh: Shell>(
         };
         match engine.files()?.copy(&file, to, item, None).await {
             Ok(()) => {}
-            Err(TransportError::Http { status: 404, .. }) => left.push(check(to, id, item)),
+            Err(e) if not_there(&e) => left.push(check(engine, to, id, item)),
             Err(e) => return Err(e.into()),
         }
     }
     engine.look_for_files(left).await
 }
 
-/// File `id` of `item` in list `space`, to look for on the server.
-fn check(space: &str, id: &str, item: &str) -> FileCheck {
+/// Whether the server doesn't have the file to copy (or doesn't say so to someone who left its
+/// list). One with attachments off (`files_off`) may have them all again tomorrow: that's an error,
+/// so nothing is purged meanwhile.
+pub(crate) fn not_there(e: &TransportError) -> bool {
+    matches!(e, TransportError::Http { status: 404, .. }) && !files_off(e)
+}
+
+fn files_off(e: &TransportError) -> bool {
+    matches!(e, TransportError::Http { code: Some(code), .. } if code == "files_off")
+}
+
+/// File `id` of `item` in list `space`, to look for on the server once `item` is written.
+fn check<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    space: &str,
+    id: &str,
+    item: &str,
+) -> FileCheck {
     FileCheck {
         file: FileRef {
             space: space.to_owned(),
             id: id.to_owned(),
         },
         item: item.to_owned(),
+        since: Some(engine.wall()),
     }
 }
 
@@ -499,13 +516,16 @@ async fn bring_files<St: StorageAdapter, T: Transport, Sh: Shell>(
     let (had, added): (Vec<String>, Vec<String>) = live_files(kept)
         .into_iter()
         .partition(|id| there.contains_key(id));
+    // Another device may have brought an entry over without its file, which this one has.
+    let had = had
+        .iter()
+        .map(|id| check(engine, &to.space_id, id, item))
+        .collect();
+    engine.look_for_files(had).await?;
     if from == to.space_id {
         return own_files(engine, kept, &added, to, item).await;
     }
     copy_files(engine, from, &to.space_id, item, &added).await?;
-    // Another device may have brought an entry over without its file, which this one has.
-    let had = had.iter().map(|id| check(&to.space_id, id, item)).collect();
-    engine.look_for_files(had).await?;
     Ok(kept.clone())
 }
 
@@ -541,9 +561,7 @@ async fn own_files<St: StorageAdapter, T: Transport, Sh: Shell>(
                     attachments.insert(own, entry);
                 }
             }
-            Err(TransportError::Http { status: 404, .. }) => {
-                left.push(check(&to.space_id, id, item));
-            }
+            Err(e) if not_there(&e) => left.push(check(engine, &to.space_id, id, item)),
             Err(e) => return Err(e.into()),
         }
     }
@@ -859,6 +877,7 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
     // A list the server doesn't know (not synced yet) is this user's own.
     let writable = |s: &str| roles.get(s) != Some(&SpaceRole::Viewer);
 
+    let mut waits: Option<TransportError> = None;
     let mut done: Vec<String> = Vec::new();
     for kept in rescued {
         let p = &kept.payload;
@@ -885,6 +904,8 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
                     "changes kept of {} are too large for {}",
                     kept.id, to.id
                 )),
+                // Kept until attachments are on again; what has no files goes on.
+                Err(EngineError::Transport(e)) if files_off(&e) => waits = Some(e),
                 Err(e) => return Err(e),
             },
             // The copy is here, in a list this user may only view by now: kept until it can be
@@ -1018,7 +1039,8 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
     if followed {
         join::join_copies(engine, None).await?;
     }
-    Ok(())
+    // Failed, so that the next sync looks at these again.
+    waits.map_or(Ok(()), |e| Err(e.into()))
 }
 
 #[cfg(test)]

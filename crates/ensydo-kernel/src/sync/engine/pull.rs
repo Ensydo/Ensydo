@@ -668,11 +668,11 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     ///
     /// # Errors
     /// When storage fails.
-    pub async fn files_checked(&self, ids: &[String]) -> Result<()> {
+    pub async fn files_checked(&self, files: &[FileRef]) -> Result<()> {
         self.update_queue::<FileCheck>(meta::FILES_TO_CHECK, |queue| {
             queue
                 .into_iter()
-                .filter(|f| !ids.contains(&f.file.id))
+                .filter(|f| !files.contains(&f.file))
                 .collect()
         })
         .await
@@ -714,6 +714,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                             id: id.clone(),
                         },
                         item: r.id.clone(),
+                        since: None,
                     });
                 }
             }
@@ -726,11 +727,10 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         if checks.is_empty() {
             return Ok(());
         }
-        let ids: BTreeSet<&str> = checks.iter().map(|c| c.file.id.as_str()).collect_set();
         self.update_queue::<FileCheck>(meta::FILES_TO_CHECK, |queue| {
             let mut next: Vec<FileCheck> = queue
                 .into_iter()
-                .filter(|f| !ids.contains(f.file.id.as_str()))
+                .filter(|f| !checks.iter().any(|c| c.file == f.file))
                 .collect();
             next.extend(checks.iter().cloned());
             next

@@ -232,6 +232,10 @@ pub struct FileCheck {
     pub file: FileRef,
     /// Its record.
     pub item: String,
+    /// When it was put on the list ahead of its record (ms): it stays there until a record here
+    /// names it, for [`FILE_WAIT_MS`] at most.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub since: Option<i64>,
 }
 
 /// `PullStats` (`SyncEngine.pulled`).
@@ -459,6 +463,9 @@ pub const MAX_RESCUED: usize = 500;
 pub const DELETION_LOG_MS: f64 = 40.0 * 24.0 * 60.0 * 60.0 * 1000.0;
 /// `FILE_CHECK_AFTER_MS`
 pub const FILE_CHECK_AFTER_MS: f64 = 60.0 * 60.0 * 1000.0;
+/// How long a file waits for the record that names it ([`FileCheck::since`]): a move or a draft
+/// being restored writes it after copying all its files. One cut off never does.
+pub const FILE_WAIT_MS: u64 = 24 * 60 * 60 * 1000;
 /// `MAX_PUSH_ROUNDS`
 pub const MAX_PUSH_ROUNDS: usize = 5;
 /// `REENCRYPT_STEP`

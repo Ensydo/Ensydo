@@ -134,4 +134,32 @@ describe('a duplicate whose file copies fail part-way', () => {
     expect(rows).toHaveLength(1);
     expect(listed).toEqual(rows);
   });
+
+  it('one the server lost leaves the others in the copy', async () => {
+    const store = fileStore();
+    const transport: Transport = { ...new FakeServer().transport(), files: store.files };
+    const engine = await SyncEngine.create({
+      storage: new MemoryStorage(),
+      transport,
+      userId: FAKE_USER_ID,
+      masterKey: await generateKey(),
+    });
+    const list = await createList(engine, { name: 'Inbox', order: 'a0', inbox: true });
+    const original = await createItem(engine, list, { title: 'trip', order: 'a0' });
+    const add = (name: string) =>
+      addAttachment(engine, original, { name, type: '', data: new Uint8Array([1]) });
+    const lost = await add('a.pdf');
+    await add('b.pdf');
+    const copy = store.files.copy;
+    store.files.copy = async (from, ...rest) => {
+      if (from.id === lost) throw new HttpError(404);
+      return copy(from, ...rest);
+    };
+    const { id: dup, filesLeft } = await duplicateItem(engine, original);
+    expect(filesLeft).toBe(true);
+    const copied = await engine.storage.get(dup);
+    if (copied?.payload?.type !== 'item') throw new Error('no copy');
+    const names = Object.values(copied.payload.fields.attachments ?? {}).map((a) => a.fields.name);
+    expect(names).toEqual(['b.pdf']);
+  });
 });
