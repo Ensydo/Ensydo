@@ -1,5 +1,9 @@
 package com.ensydo.nativeapp.screens.history
 
+import androidx.compose.foundation.layout.Box
+import com.ensydo.nativeapp.ui.sticks
+import com.ensydo.nativeapp.ui.rememberStuckHead
+import com.ensydo.nativeapp.ui.SectionHeads
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -81,7 +85,20 @@ fun CompletedContent(
         }
     }
     LaunchedEffect(model, nearEnd) { if (model?.more == true && nearEnd) more() }
-    Page(head, ui, listState, Modifier.testTag(Route.Completed.tag), more = false) {
+    // The day you're in, under a header that stays (6aetNYqr).
+    val fold by rememberUpdatedState(onFold)
+    val sections = remember(model) {
+        model?.let { m ->
+            val days = m.days.associateBy { it.day }
+            val starts = dayStarts(m)
+            SectionHeads(
+                sectionOf = { index, _ -> starts.lastOrNull { it.first <= index }?.second },
+                indexOf = { k -> starts.firstOrNull { it.second == k }?.first },
+                folded = { days[it]?.folded == true },
+            ) { k, _ -> days[k]?.let { d -> DayHead(d) { fold(d.day) } } }
+        }
+    }
+    Page(head, ui, listState, Modifier.testTag(Route.Completed.tag), more = false, stuck = rememberStuckHead(ui, listState, sections)) {
         if (model == null) return@Page
         if (model.hasWontdo || model.wontdo) {
             item(key = "tabs", contentType = "tabs") {
@@ -96,13 +113,7 @@ fun CompletedContent(
         }
         for (d in model.days) {
             item(key = "day:" + d.day, contentType = "head") {
-                HeadingRow(
-                    dayLabel(d.day, d.days, d.thisYear),
-                    d.folded,
-                    onTap = { onFold(d.day) },
-                    modifier = Modifier.testTag("completed-day-" + d.day),
-                    end = { Txt(d.count.toString(), Type.bar, c.mutedForeground, Modifier.padding(end = 12.dp)) },
-                )
+                Box(Modifier.sticks(d.day)) { DayHead(d) { onFold(d.day) } }
             }
             items(d.rows, key = { d.day + "/" + it.id }, contentType = { "task" }) { row ->
                 SwipeRow(task = row, ui = ui, onCheck = onCheck) {
@@ -111,6 +122,22 @@ fun CompletedContent(
             }
         }
     }
+}
+
+/** A day's heading: how many, folded by a tap. */
+@Composable
+private fun DayHead(d: CompletedDay, onFold: () -> Unit) = HeadingRow(
+    dayLabel(d.day, d.days, d.thisYear),
+    d.folded,
+    onTap = onFold,
+    modifier = Modifier.testTag("completed-day-" + d.day),
+    end = { Txt(d.count.toString(), Type.bar, LocalColors.current.mutedForeground, Modifier.padding(end = 12.dp)) },
+)
+
+/** The list item each day's heading is, after the page's header and the tabs. */
+internal fun dayStarts(model: CompletedModel): List<Pair<Int, String>> {
+    var i = 1 + if (model.hasWontdo || model.wontdo) 1 else 0
+    return model.days.map { d -> (i to d.day).also { i += 1 + d.rows.size } }
 }
 
 /** A Completed page with a few days, for previews and the screenshot test. */

@@ -87,16 +87,34 @@ internal class PlusRoom {
         private set
     private var width = 0f
 
+    private var inset = 0f
+
+    /** What a section's title that stays under the header ([StuckHead]) covers besides, px. */
+    private var cover = 0f
+
+    fun covered(ui: Chrome, by: Float) {
+        cover = by
+        ui.plus.top = top + inset + cover
+    }
+
     /** The list is at [bounds] (the root's px), its first [inset] px under the header. */
     fun placed(ui: Chrome, bounds: Rect, inset: Float) {
         top = bounds.top
         left = bounds.left
         width = bounds.width
-        ui.plus.top = bounds.top + inset
+        this.inset = inset
+        ui.plus.top = bounds.top + inset + cover
         ui.plus.width = bounds.width
     }
 
     val open by derivedStateOf { gaps.isNotEmpty() }
+
+    /** What's laid out at [y] (px in the list) is drawn this much lower. */
+    internal fun shiftAt(ui: Chrome, y: Float): Float {
+        var shift = -ui.plusLift()
+        if (open) for (cut in cuts(ui)) if (cut.at <= y) shift += cut.moves
+        return shift
+    }
 
     /** Opens the gaps at [spots] and closes the others. */
     suspend fun to(spots: Set<PlusSpot>, spec: AnimationSpec<Float>) {

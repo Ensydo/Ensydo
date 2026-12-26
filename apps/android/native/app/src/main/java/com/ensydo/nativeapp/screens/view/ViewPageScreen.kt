@@ -1,5 +1,12 @@
 package com.ensydo.nativeapp.screens.view
 
+import androidx.compose.runtime.State
+import com.ensydo.nativeapp.ui.GroupPlace
+import com.ensydo.nativeapp.ui.noPlaces
+import com.ensydo.nativeapp.ui.STUCK
+import com.ensydo.nativeapp.ui.sticks
+import com.ensydo.nativeapp.ui.rememberStuckHead
+import com.ensydo.nativeapp.ui.SectionHeads
 import com.ensydo.nativeapp.screens.list.ChipTaps
 import com.ensydo.nativeapp.screens.list.FilterBar
 import com.ensydo.nativeapp.screens.list.rememberChipTaps
@@ -57,13 +64,10 @@ import com.ensydo.nativeapp.screens.list.SectionJumpMenu
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ensydo.nativeapp.ui.Chrome
-import com.ensydo.nativeapp.ui.Ease
 import com.ensydo.nativeapp.ui.EmptyState
 import com.ensydo.nativeapp.ui.EnsydoTheme
-import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.ListGlyph
 import com.ensydo.nativeapp.ui.LocalColors
-import com.ensydo.nativeapp.ui.LocalMotion
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
@@ -283,6 +287,18 @@ fun ViewPageContent(
         }.collect { range -> if (range != null) onWindow(range.first, range.last + 1) }
     }
 
+    // The title of the section you're in, under a header that stays (6aetNYqr).
+    val doneOff by rememberUpdatedState(onDoneOff)
+    val sections = remember(starts, model, groups) {
+        model?.let { m ->
+            SectionHeads(
+                sectionOf = { index, _ -> starts.lastOrNull { it.first <= index }?.second },
+                indexOf = { k -> starts.firstOrNull { it.second == k }?.first },
+                cap = { groups?.cap(it) },
+            ) { k, places -> m.parts.firstOrNull { it.key == k }?.let { part -> part.head?.let { ViewHead(part, it, groups, doneOff, STUCK, places) } } }
+        }
+    }
+    val stuck = rememberStuckHead(ui, listState, sections)
     val look = headerLook()
     GroupedPage(groups) { Page(
         head,
@@ -293,6 +309,7 @@ fun ViewPageContent(
         filters = model?.takeIf { look != null && chip }?.let { m -> { if (chips != null) FilterBar(m.chips, chips) } },
         onView = onView,
         underHead = pageFilter.underHead(),
+        stuck = stuck,
         section = currentPart?.let { p -> p.head?.let { headIsland(p.key, it) } },
         onSection = { sectionsOpen = true },
         sectionMenu = model?.let { m ->
@@ -339,9 +356,7 @@ private fun LazyListScope.view(
         if (h != null) {
             item(key = "gap:" + part.key, contentType = "gap") { Spacer(groupGlide().height(groups?.look?.between ?: SECTION_GAP)) }
             item(key = "head:" + part.key, contentType = "head") {
-                Box(groupGlide()) {
-                    GroupHead(groups, part.key, alone = part.rows.isEmpty()) { PartHeadingRow(h, folded = false, onTap = onDoneOff?.takeIf { h == PartHead.Completed }, modifier = Modifier.testTag("section-" + part.key)) }
-                }
+                Box(groupGlide().sticks(part.key)) { ViewHead(part, h, groups, onDoneOff) }
             }
         }
         itemsIndexed(part.rows, key = { _, it -> part.key + "/" + it.task.id }, contentType = { _, it -> if (it.placeholder) "placeholder" else "task" }) { i, row ->
@@ -375,6 +390,13 @@ private fun LazyListScope.view(
         }
     }
 }
+
+/** The heading of [part]; [key], [places]: as [GroupHead]'s. */
+@Composable
+private fun ViewHead(part: ListPart, head: PartHead, groups: PageGroups?, onDoneOff: (() -> Unit)?, key: Any = part.key, places: State<Map<Any, GroupPlace>> = noPlaces) =
+    GroupHead(groups, part.key, alone = part.rows.isEmpty(), key = key, moved = places) {
+        PartHeadingRow(head, folded = false, onTap = onDoneOff?.takeIf { head == PartHead.Completed }, modifier = Modifier.testTag("section-" + part.key))
+    }
 
 /** A note's preview lines at most (TaskRow.svelte's `line-clamp-3` in the Notes view). */
 private const val NOTE_LINES = 3

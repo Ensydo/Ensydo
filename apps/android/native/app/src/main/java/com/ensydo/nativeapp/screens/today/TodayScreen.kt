@@ -1,5 +1,15 @@
 package com.ensydo.nativeapp.screens.today
 
+import androidx.compose.ui.unit.Dp
+import com.ensydo.nativeapp.screens.list.over
+import com.ensydo.nativeapp.ui.StuckHead
+import androidx.compose.runtime.State
+import com.ensydo.nativeapp.ui.GroupPlace
+import com.ensydo.nativeapp.ui.noPlaces
+import com.ensydo.nativeapp.ui.STUCK
+import com.ensydo.nativeapp.ui.sticks
+import com.ensydo.nativeapp.ui.rememberStuckHead
+import com.ensydo.nativeapp.ui.SectionHeads
 import com.ensydo.nativeapp.screens.list.ChipTaps
 import com.ensydo.nativeapp.screens.list.FilterBar
 import com.ensydo.nativeapp.screens.list.rememberChipTaps
@@ -84,16 +94,13 @@ import com.ensydo.nativeapp.RowMark
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.ScreenState
-import com.ensydo.nativeapp.ui.LocalMotion
 import com.ensydo.nativeapp.ui.Chrome
-import com.ensydo.nativeapp.ui.Ease
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.PageLoading
-import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.SwipeRow
 import com.ensydo.nativeapp.ui.TaskRow as TaskRowView
 import com.ensydo.nativeapp.ui.lucide.CalendarCheck
@@ -335,7 +342,32 @@ fun TodayContent(
             if (visible.isEmpty()) null else coreRange(m, l, visible.first().index, visible.last().index)
         }.collect { range -> if (range != null) onWindow(range.first, range.last + 1) }
     }
-    val rowDrag = todayDrag(listState, ready, onDrop, { dragging }, { dragging = it })
+    // The title of the section you're in, under a header that stays (6aetNYqr).
+    val foldSchedule by rememberUpdatedState(onFoldSchedule)
+    val foldRoutines by rememberUpdatedState(onFoldRoutines)
+    val taps by rememberUpdatedState(routineTaps)
+    val move by rememberUpdatedState(reschedule)
+    val doneOff by rememberUpdatedState(onDoneOff)
+    val sections = remember(model, heads, groups, scheduleFolded, routinesFolded, circles == null) {
+        model?.let { m ->
+            SectionHeads(
+                sectionOf = { _, key -> todaySectionOf(m, key) },
+                // (The circles have no title.)
+                indexOf = { k -> heads[k].takeIf { k != ROUTINES || circles == null } },
+                above = { k -> if (k == SCHEDULE) 0.dp else if (k == ROUTINES) aboveRoutines(m, groups) else groups?.look?.between ?: SECTION_GAP },
+                folded = { k -> k == SCHEDULE && scheduleFolded || k == ROUTINES && routinesFolded },
+                cap = { groups?.cap(it) },
+            ) { k, places ->
+                when (k) {
+                    SCHEDULE -> ScheduleHead(groups, scheduleFolded, foldSchedule?.let { { foldSchedule?.invoke() } }, STUCK, places)
+                    ROUTINES -> GroupHead(groups, k, alone = routinesFolded, key = STUCK, moved = places) { RoutinesHead(routinesFolded, { foldRoutines() }, taps.add) }
+                    else -> m.groups.firstOrNull { it.key == k }?.let { SectionTitle(it, groups, move, doneOff, STUCK, places) }
+                }
+            }
+        }
+    }
+    val stuck = rememberStuckHead(ui, listState, sections)
+    val rowDrag = todayDrag(listState, ready, onDrop, { dragging }, { dragging = it }, stuck)
     val look = headerLook()
     GroupedPage(groups) { Page(
         head,
@@ -353,6 +385,7 @@ fun TodayContent(
                 SectionJumpMenu({ todayJumpSections(m, layout?.order.orEmpty()) }, { k -> heads[k] }, listState, linePx - gapPx, currentKey, sectionsOpen) { sectionsOpen = false }
             }
         },
+        stuck = stuck,
         overlay = {
             // Where a lifted row would drop: a line under the group's heading.
             rowDrag?.slot?.let { s -> DropLine { (s.y - listState.layoutInfo.viewportStartOffset).toFloat() } }
@@ -437,7 +470,9 @@ private fun todayDrag(
     onDrop: ((String, Any) -> Unit)?,
     dragging: () -> Pair<String, String>?,
     setDragging: (Pair<String, String>?) -> Unit,
+    stuck: StuckHead? = null,
 ): TodayDragState? {
+    val stuckNow by rememberUpdatedState(stuck)
     val density = LocalDensity.current
     val insetPx = with(density) { pageInset().roundToPx() }
     val listDrop by rememberUpdatedState(LocalListDrop.current)
@@ -453,7 +488,7 @@ private fun todayDrag(
             val info = listState.layoutInfo
             val items = info.visibleItemsInfo.map { LaidOut(it.key, it.offset, it.offset + it.size) }
             val y = (st.finger - st.listTop).toInt() + info.viewportStartOffset
-            val next = nearestSlot(todaySlots(m, from, items), y)
+            val next = nearestSlot(todaySlots(m, from, stuckNow.over(items)), y)
             if (next != null && next.part != st.slot?.part) haptics.tick()
             st.slot = next
         }
@@ -488,7 +523,7 @@ private fun todayDrag(
         )
         st.also { it.aimAgain = ::aim }
     } ?: return null
-    DragScroll(listState, insetPx, { state.listTop }, { state.finger.takeIf { dragging() != null && !state.away } }, { state.aimAgain() })
+    DragScroll(listState, insetPx, { state.listTop }, { state.finger.takeIf { dragging() != null && !state.away } }, { state.aimAgain() }, stuck)
     return state
 }
 
@@ -524,7 +559,7 @@ private fun LazyListScope.today(
     val split = model.aboveRoutines
     for (group in model.groups.subList(0, split)) group(group, model.options.lines, ui, onOpenTask, onCheck, groups, model.options.group != "list", dragOf?.invoke(group.key), reschedule, onDoneOff)
     // @feature:habits.today-strip
-    val above = groups?.look?.between?.takeIf { model.events.count > 0 } ?: 0.dp
+    val above = aboveRoutines(model, groups)
     if (circles == null) {
         routineBlock(ROUTINES, model.routines, routinesFolded, routineTaps, faces, groups, above = above, unfolded = routinesOpened) {
             RoutinesHead(routinesFolded, onFoldRoutines, routineTaps.add)
@@ -538,6 +573,9 @@ private fun LazyListScope.today(
     if (model.empty) item(key = "empty") { TodayEmpty(model.allDone, ui.newTask) }
     for (group in model.groups.subList(split, model.groups.size)) group(group, model.options.lines, ui, onOpenTask, onCheck, groups, model.options.group != "list", dragOf?.invoke(group.key), reschedule, onDoneOff)
 }
+
+/** The room above the routines' heading: the Schedule's group comes before it. */
+private fun aboveRoutines(model: TodayModel, groups: PageGroups?): Dp = groups?.look?.between?.takeIf { model.events.count > 0 } ?: 0.dp
 
 /** A group of Today: its heading (none for grouping none) and its rows, cut to [lines] title lines (View options). */
 private fun LazyListScope.group(
@@ -595,31 +633,37 @@ private fun LazyListScope.group(
  */
 @Composable
 private fun SectionHead(group: TodayGroup, groups: PageGroups?, reschedule: (() -> Unit)? = null, onDoneOff: (() -> Unit)? = null) {
-    val c = LocalColors.current
-    val tag = Modifier.testTag("section-" + group.key)
     Column {
         Spacer(Modifier.height(groups?.look?.between ?: SECTION_GAP))
-        GroupHead(groups, group.key, alone = group.rows.isEmpty()) { when (group.section) {
-            TodaySection.Pinned -> PartHeadingRow(PartHead.Pinned, folded = false, onTap = null, modifier = tag)
-            TodaySection.Overdue -> PartHeadingRow(
-                PartHead.Group("overdue", null, 0, 0, null, null), folded = false, onTap = null, modifier = tag,
-                // @feature:tasks.reschedule
-                end = reschedule?.let { r -> { RescheduleButton(r) } },
-            )
-            TodaySection.Done -> PartHeadingRow(PartHead.Completed, folded = false, onTap = onDoneOff, modifier = tag)
-            // Another grouping's (a day, a priority, a tag), as a view's group.
-            TodaySection.Group -> group.head?.let { PartHeadingRow(it, folded = false, onTap = null, modifier = tag) }
-            TodaySection.Evening -> HeadingRow(
-                stringResource(R.string.this_evening), folded = false, onTap = null, modifier = tag,
-                icon = LucidePaths.Moon, iconColor = c.mutedForeground,
-            )
-            TodaySection.List -> HeadingRow(
-                group.name.orEmpty(), folded = false, onTap = null, modifier = tag,
-                tone = sectionTone(group.color, group.inbox),
-                lead = { ListMark(group.inbox, group.color, group.icon, size = headingIcon()) },
-            )
-        } }
+        Box(Modifier.sticks(group.key)) { SectionTitle(group, groups, reschedule, onDoneOff) }
     }
+}
+
+/** [SectionHead] without the gap; [key], [places]: as [GroupHead]'s. */
+@Composable
+private fun SectionTitle(group: TodayGroup, groups: PageGroups?, reschedule: (() -> Unit)?, onDoneOff: (() -> Unit)?, key: Any = group.key, places: State<Map<Any, GroupPlace>> = noPlaces) {
+    val c = LocalColors.current
+    val tag = Modifier.testTag("section-" + group.key)
+    GroupHead(groups, group.key, alone = group.rows.isEmpty(), key = key, moved = places) { when (group.section) {
+        TodaySection.Pinned -> PartHeadingRow(PartHead.Pinned, folded = false, onTap = null, modifier = tag)
+        TodaySection.Overdue -> PartHeadingRow(
+            PartHead.Group("overdue", null, 0, 0, null, null), folded = false, onTap = null, modifier = tag,
+            // @feature:tasks.reschedule
+            end = reschedule?.let { r -> { RescheduleButton(r) } },
+        )
+        TodaySection.Done -> PartHeadingRow(PartHead.Completed, folded = false, onTap = onDoneOff, modifier = tag)
+        // Another grouping's (a day, a priority, a tag), as a view's group.
+        TodaySection.Group -> group.head?.let { PartHeadingRow(it, folded = false, onTap = null, modifier = tag) }
+        TodaySection.Evening -> HeadingRow(
+            stringResource(R.string.this_evening), folded = false, onTap = null, modifier = tag,
+            icon = LucidePaths.Moon, iconColor = c.mutedForeground,
+        )
+        TodaySection.List -> HeadingRow(
+            group.name.orEmpty(), folded = false, onTap = null, modifier = tag,
+            tone = sectionTone(group.color, group.inbox),
+            lead = { ListMark(group.inbox, group.color, group.icon, size = headingIcon()) },
+        )
+    } }
 }
 
 /** The colour of a group of Today: its heading's own, or its list's; null: the page's. Completed is quiet. */
@@ -786,14 +830,7 @@ private fun LazyListScope.schedule(events: TodayEvents, now: Long, onOpen: (Stri
     if (events.count == 0) return
     item(key = "head:schedule", contentType = "head") {
         // Folded, the heading stands alone (its group's look: a block of its own).
-        Box(groupGlide()) {
-            GroupHead(groups, SCHEDULE, alone = folded) {
-                HeadingRow(
-                    stringResource(R.string.schedule), folded = folded, onTap = onFold, modifier = Modifier.testTag("section-schedule"),
-                    icon = LucidePaths.CalendarDays, iconColor = LocalColors.current.mutedForeground,
-                )
-            }
-        }
+        Box(groupGlide().sticks(SCHEDULE)) { ScheduleHead(groups, folded, onFold) }
     }
     if (folded) return
     val size = events.chips.size + events.rows.size
@@ -808,6 +845,16 @@ private fun LazyListScope.schedule(events: TodayEvents, now: Long, onOpen: (Stri
         item(key = "event:" + e.key, contentType = "event") { Grounded(groups, SCHEDULE, groupPlace(events.chips.size + i, size, headed).afterLine(nowBefore(events.rows, i, now))) { Box(groupGlide(unfolded = unfolded)) { EventRowView(e, onOpen) } } }
     }
 }
+
+/** The Schedule's heading; [key], [places]: as [GroupHead]'s. */
+@Composable
+private fun ScheduleHead(groups: PageGroups?, folded: Boolean, onFold: (() -> Unit)?, key: Any = SCHEDULE, places: State<Map<Any, GroupPlace>> = noPlaces) =
+    GroupHead(groups, SCHEDULE, alone = folded, key = key, moved = places) {
+        HeadingRow(
+            stringResource(R.string.schedule), folded = folded, onTap = onFold, modifier = Modifier.testTag("section-schedule"),
+            icon = LucidePaths.CalendarDays, iconColor = LocalColors.current.mutedForeground,
+        )
+    }
 
 /** A Today with every section, for previews and the screenshot test. */
 internal val sampleToday = TodayModel(

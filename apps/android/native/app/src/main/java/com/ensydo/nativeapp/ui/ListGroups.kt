@@ -190,6 +190,9 @@ class GroupTint(val fill: Color, val strong: Color, val cap: Color, val ink: Col
 @Immutable
 class PageGroups(val look: GroupLook, private val tints: Map<String, GroupTint>) {
     fun tint(key: String): GroupTint = tints.getValue(key)
+
+    /** The colour of [key]'s heading where it and its rows are one surface; null: they aren't. */
+    fun cap(key: String): Color? = if (look.headed && look.gap == 0.dp) tints[key]?.cap else null
 }
 
 /**
@@ -243,7 +246,7 @@ val LocalGroupLook = staticCompositionLocalOf<GroupLook?> { null }
 fun GroupedPage(groups: PageGroups?, content: @Composable () -> Unit) =
     CompositionLocalProvider(LocalGroupLook provides groups?.look) { GreyPage(groups?.look?.neutral == true) { content() } }
 
-private val noPlaces: State<Map<Any, GroupPlace>> = mutableStateOf(emptyMap())
+internal val noPlaces: State<Map<Any, GroupPlace>> = mutableStateOf(emptyMap())
 
 /** Draws [content] (a row, or a heading of a headed look) as an item of [group] of [groups], at [place], or where [moved] has item [key] now. */
 @Composable
