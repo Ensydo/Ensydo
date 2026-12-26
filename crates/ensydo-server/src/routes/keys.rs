@@ -189,6 +189,18 @@ async fn put_keys(
     let mut db = state.pool.get().await?;
     let tx = tokio_postgres::Client::transaction(&mut db).await?;
     logins::hold_session(&tx, user, session.id).await?;
+    // Set up elsewhere meanwhile comes first: that app then asks for what opens those keys.
+    if rev == 0
+        && tx
+            .query_opt("select 1 from key_blobs where user_id = $1", &[&user])
+            .await?
+            .is_some()
+    {
+        return Err(ApiError::refused(StatusCode::CONFLICT, "conflict"));
+    }
+    if rev != 0 || matches!(blob.passphrase, UnlockSlot::Login(_)) {
+        logins::hold_sign_in(&tx, session.id, rev == 0).await?;
+    }
     if let UnlockSlot::Login(slot) = &blob.passphrase {
         // A login slot is only on the account's login parameters: on others the password
         // wouldn't open it at the next login. An older app sends the stored slot back without
@@ -426,13 +438,17 @@ async fn revoke_other_sessions(
     State(state): State<AppRef>,
     caller: Caller,
 ) -> Result<Response, ApiError> {
-    let db = state.pool.get().await?;
-    let ended = db
+    let mut db = state.pool.get().await?;
+    let tx = tokio_postgres::Client::transaction(&mut db).await?;
+    // The user's row first, as every change to several of their sessions does (no deadlock).
+    logins::hold_session(&tx, caller.session.user.id, caller.session.id).await?;
+    let ended = tx
         .execute(
             "delete from sessions where user_id = $1 and id <> $2 and api_key_id is null",
             &[&caller.session.user.id, &caller.session.id],
         )
         .await?;
+    tx.commit().await?;
     Ok(Json(json!({ "ended": ended })).into_response())
 }
 

@@ -1276,15 +1276,19 @@ with_db!(starting_over_keeps_the_login, async |url: String| {
         .query_one("select email_hmac, role from users where id = $1", &[&ann])
         .await
         .unwrap();
-    let options = DeleteOptions {
+    let options = |old: &str| DeleteOptions {
         choose_all: false,
         restart: Some(Restart {
             hash: "new-hash".into(),
+            old_hash: Some(old.into()),
             kdf: None,
         }),
     };
+    // Not when the login changed since: the new password may be for the old address.
+    let late = delete_account(&w.state, ann, &[], &options("an older hash")).await;
+    assert_eq!(late.unwrap().unwrap_err(), DeleteError::LoginChanged);
     // The last admin may start over.
-    let done = delete_account(&w.state, ann, &[], &options)
+    let done = delete_account(&w.state, ann, &[], &options("not-a-hash"))
         .await
         .unwrap()
         .unwrap();

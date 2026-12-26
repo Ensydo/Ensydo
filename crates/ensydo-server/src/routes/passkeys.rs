@@ -497,7 +497,9 @@ pub(super) async fn reauth(
     )
     .await?;
     let db = state.pool.get().await?;
-    auth::mark_authed(&**db, caller.session.id).await?;
+    if !auth::mark_authed_by_passkey(&**db, caller.session.id).await? {
+        return Err(refused(StatusCode::UNAUTHORIZED, "password_required"));
+    }
     Ok(no_content())
 }
 
