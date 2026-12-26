@@ -1,0 +1,124 @@
+/**
+ * The Capacitor app on the emulator, filled as a person would: for move.sh, which then updates it
+ * to the native app. Drives the released APK's WebView (WebView debugging is always on on the
+ * emulator's userdebug system).
+ *
+ *   node old-app.ts sign-in <email>      logs in and waits for the first sync (ENSYDO_PASSWORD)
+ *   node old-app.ts start-local          Get started: tasks on this phone only
+ *   node old-app.ts add <title>...       new tasks in the Inbox
+ *   node old-app.ts attach <file>        a file on the newest task
+ *   node old-app.ts sees <title>...      fails unless the app shows them
+ *
+ * The released app allows no plain http, and the test server speaks nothing else: while this
+ * runs, it passes the page's requests on to SMOKE_HOST_SERVER itself. After it, the app is
+ * offline, so what `add` leaves behind hasn't been synced (`--online` passes them on there too).
+ */
+import { basename } from 'node:path';
+import { _android, type Page } from '@playwright/test';
+
+const PKG = 'com.ensydo.app';
+/** As the phone calls the server (move.sh's `adb reverse`); the page's requests to it end here. */
+const PHONE_SERVER = 'http://localhost:8080';
+const HOST_SERVER = process.env.SMOKE_HOST_SERVER ?? 'http://127.0.0.1:8080';
+const OUT = process.env.OUT ?? '.';
+
+const all = process.argv.slice(2);
+const online = all.includes('--online');
+const [what, ...rest] = all.filter((a) => a !== '--online');
+
+const [device] = await _android.devices();
+if (!device) throw new Error('no emulator');
+await device.shell(`monkey -p ${PKG} -c android.intent.category.LAUNCHER 1`);
+const web = await device.webView({ pkg: PKG }, { timeout: 90_000 });
+const page = await web.page();
+page.setDefaultTimeout(60_000);
+
+async function passOn(p: Page) {
+  const cdp = await p.context().newCDPSession(p);
+  await cdp.send('Page.setBypassCSP', { enabled: true });
+  await p.route(`${PHONE_SERVER}/**`, async (route) => {
+    const r = route.request();
+    const headers = await r.allHeaders();
+    for (const h of ['host', 'connection', 'content-length', 'accept-encoding']) delete headers[h];
+    try {
+      const body = r.postDataBuffer();
+      const res = await fetch(r.url().replace(PHONE_SERVER, HOST_SERVER), {
+        method: r.method(),
+        headers,
+        body: body ? new Uint8Array(body) : undefined,
+        signal: AbortSignal.timeout(30_000),
+      });
+      const answer = Object.fromEntries(res.headers);
+      for (const h of ['content-encoding', 'content-length', 'transfer-encoding']) delete answer[h];
+      answer['access-control-allow-origin'] ??= 'https://localhost';
+      await route.fulfill({
+        status: res.status,
+        headers: answer,
+        body: Buffer.from(await res.arrayBuffer()),
+      });
+    } catch {
+      await route.abort().catch(() => {});
+    }
+  });
+}
+
+/** The Inbox, from wherever the app opened. */
+async function inbox() {
+  await page.getByTestId('fab-add').waitFor();
+  if ((await page.getByRole('heading', { level: 1 }).first().textContent())?.trim() === 'Inbox')
+    return;
+  await page.getByTestId('fab-go').click();
+  await page.getByText('Inbox', { exact: true }).last().click();
+}
+
+const title = (t: string) => page.getByText(t, { exact: true }).first();
+
+try {
+  if (what === 'sign-in') {
+    await passOn(page);
+    await page.getByTestId('start-login').click();
+    const server = page.locator('#server');
+    const change = page.getByTestId('login-server-change');
+    await server.or(change).first().waitFor();
+    if (!(await server.isVisible())) await change.click();
+    await server.fill(PHONE_SERVER);
+    await page.locator('#email').fill(rest[0]!);
+    await page.locator('#password').fill(process.env.ENSYDO_PASSWORD!);
+    await page.locator('#password').press('Enter');
+    await page.waitForFunction(() => !!localStorage.getItem('ensydo:me'));
+    await inbox();
+    await title('Task from the CLI').waitFor({ timeout: 180_000 });
+  } else if (what === 'start-local') {
+    await page.getByRole('button', { name: 'Get started' }).click();
+    await inbox();
+  } else if (what === 'add') {
+    if (online) await passOn(page);
+    await inbox();
+    for (const t of rest) {
+      await page.getByTestId('fab-add').click();
+      const card = page.getByTestId('new-task-sheet').or(page.getByTestId('new-task-card')).first();
+      await card.getByLabel('Title').fill(t);
+      await card.getByLabel('Title').press('Enter');
+      await card.waitFor({ state: 'hidden' });
+      await title(t).waitFor();
+    }
+  } else if (what === 'attach') {
+    await inbox();
+    await page.getByTestId('task-title').first().click();
+    await page.getByTestId('attach-input').first().setInputFiles(rest[0]!);
+    await title(basename(rest[0]!)).waitFor();
+  } else if (what === 'sees') {
+    await inbox();
+    for (const t of rest) await title(t).waitFor();
+  } else {
+    throw new Error(`what is ${what}?`);
+  }
+  // Its writes are on the disk before the app is stopped.
+  await page.waitForTimeout(3000);
+  console.log(`old app: ${what} done`);
+} catch (e) {
+  await page.screenshot({ path: `${OUT}/old-app-failed.png` }).catch(() => {});
+  throw e;
+} finally {
+  await device.close();
+}
