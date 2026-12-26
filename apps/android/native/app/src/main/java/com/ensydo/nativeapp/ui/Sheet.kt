@@ -262,7 +262,12 @@ private fun SheetWindow(onDismiss: () -> Unit, dismissible: Boolean, secure: Boo
                     if (moving) risen = true
                     if (hidden && risen && up()) {
                         Log.w("EnsydoSheet", "came to rest hidden while it stays: up again")
-                        state.show()
+                        try {
+                            state.show()
+                        } catch (e: CancellationException) {
+                            // A finger or another ride stopped it: the guard keeps watching. Gone: it ends.
+                            ensureActive()
+                        }
                     }
                 }
         }
