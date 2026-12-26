@@ -111,6 +111,8 @@ import com.ensydo.nativeapp.ui.lucide.Search
 import com.ensydo.nativeapp.ui.lucide.Settings2
 import com.ensydo.nativeapp.ui.lucide.Layers
 import com.ensydo.nativeapp.ui.tokens.TextSizes
+import com.ensydo.nativeapp.backup.LocalRestoreSyncOffer
+import com.ensydo.nativeapp.backup.RestoreSyncOffer
 
 /** Title, mark and colour of the page a place shows; a list with an emoji for its icon has [emoji]. */
 data class PageHead(
@@ -323,7 +325,7 @@ fun Page(
     val retry = LocalFirstSyncRetry.current
     val notice = LocalSyncNotice.current
     val usageOffer = LocalUsageOffer.current
-    val restoreOffer = com.ensydo.nativeapp.backup.LocalRestoreSyncOffer.current
+    val restoreOffer = LocalRestoreSyncOffer.current
     val header: @Composable () -> Unit = {
         Column(
             Modifier
@@ -409,7 +411,7 @@ fun Page(
                 // (in the header's item: an item of its own moved every row's index, and a jump landed one early).
                 notice?.let { n -> SyncBanner(n, Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) }
                 // One offer at a time (the web's `feedback.banners`): the restore's first, it came first.
-                if (restoreOffer != null) com.ensydo.nativeapp.backup.RestoreSyncOffer(restoreOffer, Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp))
+                if (restoreOffer != null) RestoreSyncOffer(restoreOffer, Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp))
                 else usageOffer?.let { u -> UsageOffer(u, Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) }
             } }
 

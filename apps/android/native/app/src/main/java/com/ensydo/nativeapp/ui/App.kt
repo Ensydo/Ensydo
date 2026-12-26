@@ -153,6 +153,8 @@ import com.ensydo.nativeapp.screens.tags.tagRoutes
 import com.ensydo.nativeapp.screens.today.todayRoutes
 import com.ensydo.nativeapp.screens.upcoming.upcomingRoutes
 import com.ensydo.nativeapp.screens.view.viewRoutes
+import com.ensydo.nativeapp.backup.LocalRestoreSyncOffer
+import com.ensydo.nativeapp.backup.showsRestoreSyncOffer
 
 
 /** What the screens that have no data in the native app yet say. */
@@ -546,7 +548,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     LocalFirstSync provides FirstSyncView.of(r, state), LocalFirstSyncRetry provides vm::sync,
                     LocalSyncNotice provides state.syncLimit?.takeUnless { state.syncNoticeClosed }?.let { SyncNoticeView(it, onUpdate = vm::updateNow, onClose = vm::closeSyncNotice) },
                     LocalUsageOffer provides if (state.usageOffer) UsageOfferView(vm::answerUsage) else null,
-                    com.ensydo.nativeapp.backup.LocalRestoreSyncOffer provides vm.restoreSyncOfferView.takeIf { com.ensydo.nativeapp.backup.showsRestoreSyncOffer(state) },
+                    LocalRestoreSyncOffer provides vm.restoreSyncOfferView.takeIf { showsRestoreSyncOffer(state) },
                 ) {
                     Destination(
                         route = r,

@@ -140,6 +140,7 @@ import com.ensydo.nativeapp.backup.BackupWork
 import com.ensydo.nativeapp.backup.BackupZip
 import com.ensydo.nativeapp.backup.KeyFor
 import com.ensydo.nativeapp.backup.PickedFile
+import com.ensydo.nativeapp.backup.RestoreSyncOfferView
 import com.ensydo.nativeapp.backup.RestoreUi
 import com.ensydo.nativeapp.backup.backupName
 import com.ensydo.nativeapp.backup.offersSyncAfterRestore
@@ -3554,7 +3555,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         state = if (note is AccountNote.Restored) {
             // The first restore's sheet closes on the new profile; a merge says what it did.
             // @feature:backup.restore
-            // A fresh device's: sync is offered once, the way into a new account with what came back.
+            // A fresh device's: sync is offered once, the way into a new account with what came back
+            // (with attachments, once they're in: restoreAttachments). It reads the start screen's
+            // ways as they were decided: an answer that came too late (Log in) offers nothing.
             state.copy(
                 restore = if (first) RestoreUi() else RestoreUi(open = r.open, merge = true, result = note),
                 restoreSyncOffer = state.restoreSyncOffer || (first && offersSyncAfterRestore(state.startWays)),
@@ -3588,7 +3591,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         val zip = restoreFile(RESTORE_ZIP)
         val account = state.session?.local == false
         restoringFiles = true
-        if (first) state = state.copy(restore = RestoreUi(), restoreSyncOffer = state.restoreSyncOffer || offersSyncAfterRestore(state.startWays))
+        if (first) state = state.copy(restore = RestoreUi())
         viewModelScope.launch {
             // An account's lists must be on the server before their files.
             var reachable = account && syncOnce()
@@ -3628,6 +3631,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             dropRestoreFiles()
             if (first) {
                 if (failed > 0) Log.w(TAG, "restore: $failed attachments not restored")
+                // Only now, as on the web: Start syncing refuses while a restore's attachments go in.
+                state = state.copy(restoreSyncOffer = state.restoreSyncOffer || offersSyncAfterRestore(state.startWays))
                 return@launch
             }
             val r = state.restore
@@ -3638,7 +3643,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
     /** The restore's sync offer's buttons ([UiState.restoreSyncOffer]): Start syncing, or ×. */
     // @feature:backup.restore
-    val restoreSyncOfferView = com.ensydo.nativeapp.backup.RestoreSyncOfferView(
+    val restoreSyncOfferView = RestoreSyncOfferView(
         onStart = {
             state = state.copy(restoreSyncOffer = false)
             startSyncing("restore")
