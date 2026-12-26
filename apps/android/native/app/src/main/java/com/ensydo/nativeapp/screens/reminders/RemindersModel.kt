@@ -184,7 +184,8 @@ data class RemindersModel(
             )
         }
 
-        private fun note(n: JSONObject) = ReminderNote(
+        /** What a reminder is for (the core's `Note`); a notification's too ([com.ensydo.nativeapp.reminders.AlarmsModel]). */
+        internal fun note(n: JSONObject) = ReminderNote(
             said = n.optString("said", "nothing"),
             source = n.text("source"),
             `when` = n.optJSONObject("when")?.let { NoteWhen(fact(it.optJSONObject("day")), it.text("time")) },

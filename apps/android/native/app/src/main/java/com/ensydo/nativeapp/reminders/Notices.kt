@@ -4,15 +4,21 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
-import android.content.res.Resources
 import android.content.Intent
+import android.content.res.Configuration
+import android.content.res.Resources
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
+import androidx.compose.ui.graphics.toArgb
 import com.ensydo.app.TodayWidget
 import com.ensydo.nativeapp.MainActivity
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.capture.OldIntents
 import com.ensydo.nativeapp.core.OffMain
+import com.ensydo.nativeapp.screens.reminders.noticeText
+import com.ensydo.nativeapp.ui.EnsydoColors
+import com.ensydo.nativeapp.ui.RowWords
 import com.ensydo.nativeapp.widget.GlanceBook
 import com.ensydo.shared.Alarms
 
@@ -133,8 +139,8 @@ object Notices {
         NoticeGroup.cancel(c) { it.tag == TAG_ONE && it.id == notificationId(id) }
     }
 
-    /** The line under the title: what the reminder is for. */
-    private fun line(c: Context, a: Alarm): String = c.getString(
+    /** The line under the title: what the reminder is for (a list kept before it had a [Alarm.note]: only its kind). */
+    private fun line(c: Context, a: Alarm, words: RowWords): String = a.note?.let { noticeText(c.resources, words, it) } ?: c.getString(
         when (a.source) {
             "deadline" -> R.string.reminders_deadline
             "snooze" -> R.string.reminders_snoozed
@@ -177,9 +183,6 @@ object Notices {
         val b = Notification.Builder(c, if (a.habit) Alarms.ROUTINES_CHANNEL else Alarms.CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_ensydo)
             .setContentTitle(title)
-            .setContentText(line(c, a))
-            .setWhen(a.at)
-            .setShowWhen(true)
             .setAutoCancel(true)
             .setCategory(Notification.CATEGORY_REMINDER)
             // Tapped or swiped away: seen, so other devices drop theirs.
@@ -188,19 +191,55 @@ object Notices {
             )
             .setDeleteIntent(AlarmReceiver.seen(c, listOf(a.id), a.at, id))
             .addAction(Notification.Action.Builder(null, c.getString(R.string.notif_done), AlarmReceiver.done(c, a, id)).build())
+        val words = RowWords.of(c, a.timeFormat)
+        decorate(c, b, a, line(c, a, words))
         sub(c, a)?.let(b::setSubText)
         if (!a.habit) {
             b.addAction(
                 Notification.Action.Builder(null, c.getString(R.string.notif_snooze, SNOOZE_MINUTES), AlarmReceiver.snooze(c, a, "short", id)).build(),
             )
             b.addAction(
-                Notification.Action.Builder(null, c.getString(R.string.notif_snooze_morning), AlarmReceiver.snooze(c, a, "morning", id)).build(),
+                Notification.Action.Builder(null, c.getString(R.string.notif_snooze_morning, words.time(MORNING)), AlarmReceiver.snooze(c, a, "morning", id)).build(),
             )
         }
         lockScreen(c, b, if (a.habit) R.string.lock_routine else R.string.lock_reminder)
         mark(b, listOf(a))
         NoticeGroup.post(c, TAG_ONE, id, b)
     }
+
+    /**
+     * What the header and the opened notification say besides the title (the Capacitor app's
+     * `decorate`, yS5JGtyB): the [body] line, a countdown to the task's time while it's ahead (else
+     * when it was due), the list's or the routine's colour, a routine's goal as segments, a
+     * task's description or how much of its checklist is done.
+     */
+    private fun decorate(c: Context, b: Notification.Builder, a: Alarm, body: String) {
+        if (body.isNotEmpty()) b.setContentText(body)
+        val until = Alarms.instant(a.until)
+        if (until > System.currentTimeMillis()) {
+            b.setWhen(until).setUsesChronometer(true).setChronometerCountDown(true)
+        } else {
+            b.setWhen(a.at)
+        }
+        b.setShowWhen(true)
+        val accent = EnsydoColors(night(c)).accentInk(a.color)?.toArgb()
+        accent?.let(b::setColor)
+        val goal = a.goal?.takeIf { it.total > 1 }
+        val more = a.notes.ifEmpty { a.checked?.let { c.getString(R.string.notif_checked, it.done, it.total) }.orEmpty() }
+        when {
+            goal != null && Build.VERSION.SDK_INT >= 36 -> b.setStyle(
+                Notification.ProgressStyle()
+                    .setProgressSegments(List(goal.total) { Notification.ProgressStyle.Segment(1).apply { accent?.let(::setColor) } })
+                    .setProgress(goal.done.coerceIn(0, goal.total)),
+            )
+            goal != null -> b.setProgress(goal.total, goal.done.coerceIn(0, goal.total), false)
+            more.isNotEmpty() -> b.setStyle(Notification.BigTextStyle().bigText(if (body.isEmpty()) more else "$body\n$more"))
+        }
+    }
+
+    /** The shade is dark now. */
+    private fun night(c: Context) =
+        c.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
 
     /**
      * The morning's overdue nudge (`nudge-text.ts` `nudgeNotification`): "3 overdue, 1 routine
@@ -310,4 +349,7 @@ object Notices {
 
     /** The short snooze's length, for its button: the core's (`features/reminder.rs` SHORT_MS). */
     private const val SNOOZE_MINUTES = 15
+
+    /** When the long snooze ends, for its button: the core's (`features/reminder.rs` MORNING). */
+    private const val MORNING = "09:00"
 }

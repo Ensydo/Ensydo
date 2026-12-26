@@ -3,9 +3,9 @@ package com.ensydo.nativeapp.reminders
 import android.app.Notification
 import android.content.Context
 import android.content.res.Resources
-import android.text.format.DateFormat
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.capture.OldIntents
+import com.ensydo.nativeapp.screens.reminders.sentenceDay
 import com.ensydo.nativeapp.ui.RowWords
 import com.ensydo.shared.Alarms
 
@@ -24,7 +24,7 @@ object EventNotices {
         val b = Notification.Builder(c, Alarms.CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_ensydo)
             .setContentTitle(a.title.ifEmpty { c.getString(R.string.notif_untitled) })
-            .setContentText(line(c.resources, e, RowWords.of(c, DateFormat.is24HourFormat(c))))
+            .setContentText(line(c.resources, e, RowWords.of(c, a.timeFormat)))
             .setWhen(a.at)
             .setShowWhen(true)
             .setAutoCancel(true)
@@ -43,19 +43,11 @@ object EventNotices {
         val d = e.start
         val time = d.time
         val line = when {
-            e.allDay || time == null -> r.getString(R.string.notif_event_all_day, dayWord(r, e, words))
+            e.allDay || time == null -> r.getString(R.string.notif_event_all_day, sentenceDay(r, words, d))
             d.days == 0 -> r.getString(R.string.notif_at, words.time(time))
             else -> r.getString(R.string.notif_at_day, words.day(d), words.time(time))
         }
         val place = e.location?.trim().orEmpty()
         return if (place.isEmpty()) line else "$line · $place"
-    }
-
-    /** `dayWord`: "today", "tomorrow", "yesterday" in the line's own words, else the day's label. */
-    private fun dayWord(r: Resources, e: EventNote, words: RowWords): String = when (e.start.word) {
-        "today" -> r.getString(R.string.notif_day_today)
-        "tomorrow" -> r.getString(R.string.notif_day_tomorrow)
-        "yesterday" -> r.getString(R.string.notif_day_yesterday)
-        else -> words.day(e.start)
     }
 }

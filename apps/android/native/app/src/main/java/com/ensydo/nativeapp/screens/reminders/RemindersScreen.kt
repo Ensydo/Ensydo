@@ -39,6 +39,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -557,54 +558,9 @@ private fun withList(line: String, r: ReminderRow): String {
     }
 }
 
-/** A day inside a sentence: "today", "tomorrow", "yesterday", else as its word says ("Monday", "26 Dec"). */
-@Composable
-private fun sentenceDay(d: DateFact): String = when (d.word) {
-    "today" -> stringResource(R.string.notif_day_today)
-    "tomorrow" -> stringResource(R.string.notif_day_tomorrow)
-    "yesterday" -> stringResource(R.string.notif_day_yesterday)
-    else -> currentRowWords().day(d)
-}
-
-@Composable
-private fun whenText(w: NoteWhen?): String {
-    if (w == null) return ""
-    val day = w.day?.let { sentenceDay(it) }
-    val time = w.time?.let { currentRowWords().time(it) }
-    return listOfNotNull(day, time).joinToString(" ")
-}
-
-private fun number(n: Double): String = if (n == Math.floor(n)) n.toLong().toString() else n.toString()
-
 /** What a row says it's for (`reminderNote`), from the core's facts. */
 @Composable
-internal fun noteText(n: ReminderNote): String {
-    val words = currentRowWords()
-    return when (n.said) {
-        "source" -> stringResource(
-            when (n.source) {
-                "deadline" -> R.string.reminders_deadline
-                "snooze" -> R.string.reminders_snoozed
-                "habit" -> R.string.reminders_habit
-                "streak" -> R.string.reminders_streak
-                else -> R.string.reminders_start
-            },
-        )
-        "overdue" -> stringResource(R.string.notif_overdue, whenText(n.`when`))
-        "deadline" -> stringResource(R.string.notif_deadline, whenText(n.`when`))
-        "snoozed" -> stringResource(R.string.reminders_snoozed)
-        "snoozedAt" -> stringResource(R.string.notif_snoozed_at, words.time(n.time.orEmpty()))
-        "snoozedWas" -> stringResource(R.string.notif_snoozed_was, whenText(n.`when`))
-        "due" -> stringResource(R.string.notif_due, n.day?.let { sentenceDay(it) }.orEmpty())
-        "at" -> stringResource(R.string.notif_at, words.time(n.time.orEmpty()))
-        "atDay" -> stringResource(R.string.notif_at_day, n.day?.let { words.day(it) }.orEmpty(), words.time(n.time.orEmpty()))
-        "routine" -> stringResource(R.string.reminders_habit)
-        "routineStreak" -> stringResource(R.string.reminders_streak)
-        "routineGoal" -> stringResource(R.string.reminders_routine_goal, number(n.count), number(n.target))
-        "routineOpen" -> stringResource(R.string.reminders_routine_open)
-        else -> ""
-    }
-}
+internal fun noteText(n: ReminderNote): String = noteText(LocalResources.current, currentRowWords(), n)
 
 private fun sampleRow(
     id: String,

@@ -21,13 +21,14 @@
 //! closed. A calendar's fetch, or a change to its record (its setting, hidden, removed), works
 //! the alarms out again, and those of a calendar that no longer notifies are gone.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ensydo_kernel::habits::HabitRecord;
 use ensydo_kernel::nudge::{candidates, mornings_from, nudge_setting, overdue_head};
 use ensydo_kernel::reminders::{
     REMINDER_HORIZON_DAYS, Scheduled, Source, TimelineEntry, reminder_timeline, scheduled_reminders,
 };
+use ensydo_kernel::routines::{Track, day_progress};
 use ensydo_kernel::tasks::Obj;
 use ensydo_kernel::view::ViewData;
 use ensydo_kernel::zone::Zone as _;
@@ -36,8 +37,11 @@ use serde_json::Value;
 
 use super::Cx;
 use super::arrange::plain_title;
-use super::reminders::{Subject, subject};
+use super::glance::time_format;
+use super::reminders::{Note, Subject, counts_to, note, reminded_earlier, subject};
+use super::routine_taps::step_of;
 use super::row::{DateFact, fact_on};
+use super::watch;
 
 /// How far back reminders still show: the Capacitor app's `LOOK_BACK_MS` (`Reminders.kt`).
 pub const LOOK_BACK_MS: f64 = 12.0 * 3_600_000.0;
@@ -61,6 +65,33 @@ pub struct Alarm {
     pub local: Option<String>,
     /// What it's of; `None` when that isn't in the view.
     pub subject: Option<Subject>,
+    /// What its notification says under the title (`reminder-text.ts` `taskLine`,
+    /// `routineLine`): the facts, the shell words them. A routine's counts are in taps.
+    pub note: Note,
+    /// The start's or the deadline's wall clock (`YYYY-MM-DDTHH:mm`) while it's still ahead of
+    /// the reminder: its notification counts down to it (`countdownTo`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub until: Option<String>,
+    /// The start of a task's description as plain text, for the opened notification. Content:
+    /// never in a log.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub notes: Option<String>,
+    /// Without a description, its checklist's progress.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checked: Option<Progress>,
+    /// A routine's goal for the day in taps, when it's more than one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub goal: Option<Progress>,
+}
+
+/// So many done, of so many.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Progress {
+    /// Done.
+    pub done: usize,
+    /// Of.
+    pub total: usize,
 }
 
 /// Task titles a nudge names; the rest are counted (`nudge-text.ts` `NUDGE_TITLES`).
@@ -169,6 +200,8 @@ pub struct Alarms {
     /// The first one still to come (a reminder or a nudge): a tick then works the list out
     /// again from that moment.
     pub next_change_at: Option<f64>,
+    /// The clock its times are shown on: the synced setting, `auto`, `24` or `12`.
+    pub time_format: String,
 }
 
 /// The alarms at `cx.now`, from the records that have a part in reminders (any others are
@@ -181,6 +214,7 @@ pub fn build(
     all: &[HabitRecord<'_>],
     watched: &BTreeSet<String>,
     view: &ViewData,
+    settings: Option<&Obj>,
     cx: &Cx,
     events: &dyn Fn(f64, f64) -> Vec<serde_json::Map<String, Value>>,
 ) -> Alarms {
@@ -196,16 +230,43 @@ pub fn build(
         &cx.tz,
     )
     .unwrap_or_default();
-    let alarm = |e: &TimelineEntry| Alarm {
-        id: e.id.clone(),
-        at: e.at,
-        source: e.source.name().to_owned(),
-        occ: e.occ.clone(),
-        local: (e.source != Source::Snooze)
-            .then(|| format!("{}T{}", cx.tz.local_date(e.at), cx.tz.local_time(e.at))),
-        subject: subject(view, e),
-    };
-    let reminders: Vec<Alarm> = timeline.iter().map(alarm).collect();
+    // What a repeat's or a routine's many alarms share is worked out once.
+    let mut details: BTreeMap<&str, Details> = BTreeMap::new();
+    let mut tracks: BTreeMap<&str, Option<Tapped<'_>>> = BTreeMap::new();
+    let mut reminders: Vec<Alarm> = Vec::with_capacity(timeline.len());
+    for e in &timeline {
+        let habit = e.kind == "habit";
+        let (note, goal) = if habit {
+            let track = tracks
+                .entry(&e.id)
+                .or_insert_with(|| Tapped::of(view, &e.id));
+            routine_said(track.as_ref(), e, cx)
+        } else {
+            (note(view, e, cx), None)
+        };
+        let more = if habit {
+            Details::default()
+        } else {
+            details
+                .entry(&e.id)
+                .or_insert_with(|| Details::of(view.tasks.get(&e.id)))
+                .clone()
+        };
+        reminders.push(Alarm {
+            id: e.id.clone(),
+            at: e.at,
+            source: e.source.name().to_owned(),
+            occ: e.occ.clone(),
+            local: (e.source != Source::Snooze)
+                .then(|| format!("{}T{}", cx.tz.local_date(e.at), cx.tz.local_time(e.at))),
+            subject: subject(view, e),
+            note,
+            until: counts_to(view, e, cx),
+            notes: more.notes,
+            checked: more.checked,
+            goal,
+        });
+    }
     let nudges = nudges_of(all, watched, cx);
     // The same days as the reminders': from 12 h back to the horizon ahead.
     let events: Vec<EventAlarm> = events(now - LOOK_BACK_MS, (LOOK_BACK_MS + ahead) / DAY_MS)
@@ -226,7 +287,85 @@ pub fn build(
         nudges,
         events,
         next_change_at,
+        time_format: time_format(settings),
     }
+}
+
+/// What a task's opened notification adds (`snapshot.ts` `expanded`): its description's start,
+/// else its checklist's progress.
+#[derive(Clone, Default)]
+struct Details {
+    notes: Option<String>,
+    checked: Option<Progress>,
+}
+
+impl Details {
+    fn of(t: Option<&Obj>) -> Self {
+        let notes = t.and_then(watch::notes);
+        let checked = t
+            .filter(|_| notes.is_none())
+            .and_then(watch::checked)
+            .map(|(done, total)| Progress { done, total });
+        Self { notes, checked }
+    }
+}
+
+/// A routine of the view with its track and how much a tap adds.
+struct Tapped<'a> {
+    routine: &'a Obj,
+    track: Track,
+    step: f64,
+}
+
+impl<'a> Tapped<'a> {
+    fn of(view: &'a ViewData, id: &str) -> Option<Self> {
+        let routine = view
+            .habits
+            .iter()
+            .find(|h| h.get("id").and_then(Value::as_str) == Some(id))?;
+        Some(Self {
+            routine,
+            track: Track::from_json(routine.get("data").unwrap_or(&Value::Null)),
+            step: step_of(routine),
+        })
+    }
+}
+
+/// A routine's line on its notification (`routineLine`), for its own day, a coming one too, and
+/// its goal then: both in taps (`snapshot.ts`: 20 pages, 5 a tap, are 4).
+fn routine_said(t: Option<&Tapped<'_>>, e: &TimelineEntry, cx: &Cx) -> (Note, Option<Progress>) {
+    let streak = e.source == Source::Streak;
+    let Some(t) = t else {
+        let note = if streak {
+            Note::RoutineStreak
+        } else {
+            Note::Routine
+        };
+        return (note, None);
+    };
+    let day = cx.tz.local_date(e.at);
+    let target = (day_progress(&t.track, &day).need / t.step).ceil();
+    let checked_in = t.track.data.checkins.get(&day).map_or(0.0, |d| d.count);
+    let count = (checked_in / t.step).floor();
+    let note = if streak {
+        Note::RoutineStreak
+    } else if target > 1.0 && count > 0.0 {
+        Note::RoutineGoal { count, target }
+    } else if reminded_earlier(t.routine, e, cx) {
+        Note::RoutineOpen
+    } else {
+        Note::Routine
+    };
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "whole and not negative; `as` stops at the type's ends"
+    )]
+    let goal = (target > 1.0).then_some(Progress {
+        done: count.max(0.0) as usize,
+        total: target as usize,
+    });
+    (note, goal)
 }
 
 /// The nudges over the alarms' days (`snapshot.ts`: `HORIZON_DAYS + 1` from 12 h back), each with

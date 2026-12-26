@@ -2,6 +2,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { cwd, env } from 'node:process';
 import {
   addDays,
+  checklistItems,
+  dayProgress,
   follows,
   MAX_REMINDERS,
   formatHlc,
@@ -11,13 +13,18 @@ import {
   project,
   REMINDER_HORIZON_DAYS,
   reminderTimeline,
+  resolveHabits,
+  type ItemFields,
   type LocalRecord,
+  type ReminderSource,
   type TimelineEntry,
 } from '@ensydo/kernel';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ALL_DAY_REMINDERS, eveningReminders, TIMED_REMINDERS } from './dates';
 import { plainTitle } from './links';
+import { notePreview } from './notes';
 import { reminderNote } from './reminder-rows';
+import { countdownTo, forOccurrence, laterReminder, routineLine, taskLine } from './reminder-text';
 import { COMING_DAYS, MISSED_DAYS } from './workspace/reminders.svelte';
 
 // A row's line as facts (the core has the facts, the shells the words): each message says which
@@ -91,12 +98,16 @@ function noteFacts(line: string, e: TimelineEntry, inView: boolean) {
     case 'notif_at_day':
       return { said: 'atDay', dated: true, date: dayOf(a.day!, own), time: a.time };
     case 'reminders_habit':
+    case 'notif_routine_first':
       return { said: 'routine' };
     case 'reminders_streak':
+    case 'notif_routine_streak':
       return { said: 'routineStreak' };
     case 'reminders_routine_open':
+    case 'notif_routine_open':
       return { said: 'routineOpen' };
     case 'reminders_routine_goal':
+    case 'notif_routine_goal':
       return { said: 'routineGoal', count: a.count, target: a.target };
   }
   throw new Error(line);
@@ -184,9 +195,24 @@ const RECORDS = [
   }),
   record('s1', 'l', { type: 'section', fields: { name: 'One', order: 'a0' } }),
   record('s2', 'l', { type: 'section', fields: { name: 'Two', order: 'a1' } }),
-  task('timed', 'a0', { start: due(0, '09:00'), reminders: [0, -15], section: 's1' }),
+  task('timed', 'a0', {
+    start: due(0, '09:00'),
+    reminders: [0, -15],
+    section: 's1',
+    body: '# Bring\n\n- the **keys**\n- [ ] the bag\n\n' + 'and more '.repeat(40),
+  }),
   task('morning', 'a1', { start: due(0), reminders: [9 * 60, -DAY / 60_000 + 9 * 60] }),
-  task('tomorrow', 'a2', { start: due(1, '08:00'), reminders: [-30], section: 's2' }),
+  task('tomorrow', 'a2', {
+    start: due(1, '08:00'),
+    reminders: [-30],
+    section: 's2',
+    checklistMode: true,
+    checklist: [
+      { id: 'c1', text: 'one', done: true },
+      { id: 'c2', text: 'two', done: false },
+      { id: 'c3', text: ' ', done: false },
+    ],
+  }),
   task('deadline', 'a3', {
     deadline: due(2, '17:00'),
     deadlineReminders: [-60, -24 * 60],
@@ -246,6 +272,30 @@ const RECORDS = [
     type: 'habitLog',
     fields: { habit: 'water', user: ME, year: 2026, days: { [TODAY]: checkin } },
   }),
+  // An amount, a few of it a tap: 10 of 20 pages, 5 a tap, are 2 of 4
+  record('pages', ME, {
+    type: 'habit',
+    fields: {
+      name: 'Pages',
+      goal: { per: 'day', count: 1 },
+      amount: { target: 20, unit: 'pages', step: 5 },
+      order: 'a3',
+      startDate: TODAY,
+    },
+  }),
+  record('pages-prefs', ME, {
+    type: 'habitPrefs',
+    fields: { habit: 'pages', reminders: ['10:30', '20:30'] },
+  }),
+  record('pages-log', ME, {
+    type: 'habitLog',
+    fields: {
+      habit: 'pages',
+      user: ME,
+      year: 2026,
+      days: { [TODAY]: { ...checkin, fields: { count: 10 } } },
+    },
+  }),
   task('trashed list', 'a0', { start: due(0, '11:00'), reminders: [0] }, 'gone'),
   record('inboxed', ME, {
     type: 'item',
@@ -268,6 +318,48 @@ const local = (r: (typeof RECORDS)[number]): LocalRecord =>
     synced: null,
     pending: null,
   }) as unknown as LocalRecord;
+
+type Reminding = Pick<TimelineEntry, 'id' | 'at' | 'source' | 'occ'> & { type: 'item' | 'habit' };
+/** What a task's notification says (`native/snapshot.ts`): its line, countdown and opened text */
+function taskAlarm(e: Reminding) {
+  const f = RECORDS.find((r) => r.id === e.id)!.payload.fields as unknown as ItemFields;
+  const of = forOccurrence(f, e.occ);
+  const source = e.source as ReminderSource;
+  const until = countdownTo(of, source, e.at);
+  const text = notePreview(f.body ?? '', 6).join(' ');
+  const lines = f.checklistMode ? checklistItems(f.checklist).filter((l) => l.text.trim()) : [];
+  return {
+    note: noteFacts(taskLine(of, source, e.at), e as TimelineEntry, true),
+    until: until ? wallClock(until) : null,
+    notes: text.length > 200 ? `${text.slice(0, 200).trimEnd()}…` : text || null,
+    checked:
+      !text && lines.length
+        ? { done: lines.filter((l) => l.done).length, total: lines.length }
+        : null,
+    goal: null,
+  };
+}
+/** The same of a routine's, its counts in taps */
+function routineAlarm(e: Reminding) {
+  const h = resolveHabits(RECORDS.map(local)).get(e.id)!;
+  const step = Math.max(1, h.routine.amount.step);
+  const day = localDate(e.at);
+  const target = Math.ceil(dayProgress(h.data, day).need / step);
+  const count = Math.floor((h.data.checkins[day]?.count ?? 0) / step);
+  const line = routineLine({
+    count,
+    target,
+    later: laterReminder(h.reminders, e.at),
+    streak: e.source === 'streak',
+  });
+  return {
+    note: noteFacts(line, e as TimelineEntry, true),
+    until: null,
+    notes: null,
+    checked: null,
+    goal: target > 1 ? { done: count, total: target } : null,
+  };
+}
 
 /** Moments in Berlin: before the first, mid-morning, the evening, three days on */
 const MOMENTS = ['2026-12-15T06:00', '2026-12-15T11:00', '2026-12-15T19:30', '2026-12-18T12:00'];
@@ -451,6 +543,7 @@ describe('reminders.fixture.json', () => {
         source: e.source,
         occ: e.occ,
         local: e.source === 'snooze' ? null : wallClock(e.at),
+        ...(e.type === 'habit' ? routineAlarm(e) : taskAlarm(e)),
       }));
       // The overdue nudges riding along (as `native/snapshot.ts` gives them, from 12 h back): each morning's,
       // with what's overdue then; the shell words them (`nudge-text.ts`).

@@ -17,6 +17,7 @@ use serde_json::Value;
 
 use super::Cx;
 use super::arrange::plain_title;
+use super::glance::time_format;
 use super::list::sections_of;
 use super::notes::note_preview;
 use super::row::{AreaName, DateFact, date_fact, labelled_lists};
@@ -53,6 +54,13 @@ pub struct Watch {
     pub lists: Vec<WatchList>,
     /// When the day changes (ms): it's of another day from then on.
     pub next_day_at: Option<i64>,
+    /// The clock its times are shown on: the synced setting, `auto`, `24` or `12`.
+    #[serde(default = "auto")]
+    pub time_format: String,
+}
+
+fn auto() -> String {
+    "auto".to_owned()
 }
 
 /// A task on the watch.
@@ -125,7 +133,7 @@ fn cut(text: &str, max: usize) -> String {
 }
 
 /// `details`: the start of a task's description.
-fn notes(t: &Obj) -> Option<String> {
+pub(super) fn notes(t: &Obj) -> Option<String> {
     let whole = note_preview(text(t, "body"), NOTES_LINES).join(" ");
     if whole.is_empty() {
         return None;
@@ -138,8 +146,8 @@ fn notes(t: &Obj) -> Option<String> {
     })
 }
 
-/// `details`: the start of a task's checklist, while it shows one.
-fn checklist(t: &Obj) -> Option<WatchChecklist> {
+/// A task's checklist lines with text, while it shows one.
+fn lines(t: &Obj) -> Option<Vec<&Obj>> {
     if !truthy(t.get("checklistMode")) {
         return None;
     }
@@ -150,8 +158,23 @@ fn checklist(t: &Obj) -> Option<WatchChecklist> {
         .filter_map(Value::as_object)
         .filter(|l| !text(l, "text").trim().is_empty())
         .collect();
-    let done = |l: &Obj| truthy(l.get("done"));
-    (!all.is_empty()).then(|| WatchChecklist {
+    (!all.is_empty()).then_some(all)
+}
+
+fn done(l: &Obj) -> bool {
+    truthy(l.get("done"))
+}
+
+/// How many lines of a task's checklist are done, of how many; `None` without one.
+pub(super) fn checked(t: &Obj) -> Option<(usize, usize)> {
+    let all = lines(t)?;
+    Some((all.iter().filter(|l| done(l)).count(), all.len()))
+}
+
+/// `details`: the start of a task's checklist, while it shows one.
+fn checklist(t: &Obj) -> Option<WatchChecklist> {
+    let all = lines(t)?;
+    Some(WatchChecklist {
         lines: all
             .iter()
             .take(MAX_CHECKLIST)
@@ -250,7 +273,7 @@ pub(super) fn concerns(t: &Obj) -> bool {
 /// What the watch shows now. `spaces` say which lists the user owns and which they only watch
 /// (nothing can be added to those).
 #[must_use]
-pub fn build(view: &ViewData, cx: &Cx, spaces: &[SpaceInfo]) -> Watch {
+pub fn build(view: &ViewData, settings: Option<&Obj>, cx: &Cx, spaces: &[SpaceInfo]) -> Watch {
     let today = cx.today.as_str();
     let last = add_days(today, UPCOMING_DAYS);
     let mut now: Vec<&Obj> = Vec::new();
@@ -312,5 +335,6 @@ pub fn build(view: &ViewData, cx: &Cx, spaces: &[SpaceInfo]) -> Watch {
             .take(MAX_LISTS)
             .collect(),
         next_day_at: cx.tz.next_midnight(cx.now),
+        time_format: time_format(settings),
     }
 }

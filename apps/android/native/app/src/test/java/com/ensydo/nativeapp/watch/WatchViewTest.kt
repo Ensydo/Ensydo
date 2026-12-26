@@ -49,6 +49,13 @@ class WatchViewTest {
         assertTrue(a.getString("due"), Regex("0?9:00( AM)?").matches(a.getString("due")))
     }
 
+    // @feature:capture.watch @feature:settings.formats
+    @Test
+    fun itsTimesAreOnThePickedClock() {
+        val m = model(today = listOf(task("a", due = due("2030-01-10", "19:05", "today", 0))))
+        assertEquals(listOf("19:05", "7:05 PM"), listOf("24", "12").map { rows(view(m.put("timeFormat", it)), "today").single().getString("due") })
+    }
+
     // @feature:capture.watch
     @Test
     fun aDateIsSaidWhereThePageDoesnt() {

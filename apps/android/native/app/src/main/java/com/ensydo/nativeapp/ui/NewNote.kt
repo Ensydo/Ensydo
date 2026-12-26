@@ -8,8 +8,8 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import java.text.DateFormat
-import java.util.Date
+import java.time.LocalDate
+import java.util.Locale
 
 /**
  * Whether [shown] is a notebook (a list whose look is the Notebook preset) or the Notes view (the
@@ -23,7 +23,8 @@ internal fun bookLayout(shown: Route?, ui: Chrome): Boolean {
 }
 
 /** A new note's title, "New note" and today's date (the web's `${m.new_note()} ${formatDate(now())}`). */
-internal fun newNoteTitle(word: String, now: Date = Date()): String = "$word ${DateFormat.getDateInstance(DateFormat.SHORT).format(now)}"
+internal fun newNoteTitle(word: String, dateFormat: String, locale: Locale, today: LocalDate = LocalDate.now()): String =
+    "$word ${numericDate(today, dateFormat, locale)}"
 
 /**
  * + in a notebook or the Notes view (S0eHUMHo): the note is made at once as [title] where the
