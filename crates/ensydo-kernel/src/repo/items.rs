@@ -15,6 +15,7 @@ use super::{Result, fail, field_defaults, fields_of, iso_string, str_field, trut
 use crate::ids::new_id;
 use crate::js::{canonical_json, cmp_utf16};
 use crate::merge::{Obj, merge_payloads, set_fields};
+use crate::moved::copy_files;
 use crate::order::order_between;
 use crate::repeat::split_repeat;
 use crate::sync::engine::{RecordRef, SyncEngine, meta};
@@ -877,7 +878,7 @@ struct Target<'a> {
 }
 
 /// Entries of `values[field]` not deleted.
-fn live_entries(values: &Obj, field: &str) -> Obj {
+pub(super) fn live_entries(values: &Obj, field: &str) -> Obj {
     values
         .get(field)
         .and_then(Value::as_object)
@@ -966,22 +967,11 @@ async fn copy_item<St: StorageAdapter, T: Transport, Sh: Shell>(
     for c in &comment_records {
         moved.push(ids.copy_id(&c.id, &copy).await?);
     }
-    for file_id in attachments.keys() {
-        let from = FileRef {
-            space: record.space_id.clone(),
-            id: file_id.clone(),
-        };
-        engine.files()?.copy(&from, list_id, &copy, None).await?;
-    }
+    copy_files(engine, &record.space_id, list_id, &copy, attachments.keys()).await?;
     for (c, to) in comment_records.iter().zip(&moved) {
         let p = c.payload.clone().unwrap_or_default();
-        for file_id in live_entries(fields_of(&p), "attachments").keys() {
-            let from = FileRef {
-                space: record.space_id.clone(),
-                id: file_id.clone(),
-            };
-            engine.files()?.copy(&from, list_id, to, None).await?;
-        }
+        let files = live_entries(fields_of(&p), "attachments");
+        copy_files(engine, &record.space_id, list_id, to, files.keys()).await?;
     }
     let r = RecordRef {
         space_id: list_id.to_owned(),

@@ -23,7 +23,7 @@ use crate::merge::{
 use crate::repo::items::{CopyIds, MAX_FORMER_IDS, NoMoved, move_tree, update_item};
 use crate::repo::write::{key_id_for, update_fields};
 use crate::repo::{fail, fields_of, str_field, truthy, type_of};
-use crate::sync::engine::{EngineError, RecordRef, Rescued, SyncEngine};
+use crate::sync::engine::{EngineError, FileCheck, RecordRef, Rescued, SyncEngine};
 use crate::sync::shell::Shell;
 use crate::sync::storage::{LocalRecord, StorageAdapter};
 use crate::sync::transport::{FileRef, FileTransport, Transport, TransportError};
@@ -427,31 +427,45 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> CopyIds for MovedIds<'_, St, T
     }
 }
 
-/// `copyFiles`: copies files to another list's space (under `item` there); leaves out those the
-/// server no longer has (purged with their task a day ago), fails on other failures. Returns the
-/// IDs copied.
-async fn copy_files<St: StorageAdapter, T: Transport, Sh: Shell>(
+/// `copyFiles`: copies files to another list's space (under `item` there). One the server doesn't
+/// copy (404: its list was left, or it was cleaned up a day after its task's purge) keeps its
+/// entry in the record all the same: it's put on the list of files to look for (`filesToCheck`),
+/// so `restoreFiles` uploads this device's own copy after the sync. Without one here, the entry
+/// says which file is missing, rather than nothing (8cg0xMcF).
+///
+/// # Errors
+/// The engine's; a file copy's other than a 404.
+pub(crate) async fn copy_files<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     from: &str,
     to: &str,
     item: &str,
-    file_ids: &[String],
-) -> crate::repo::Result<BTreeSet<String>> {
-    let mut copied = BTreeSet::new();
+    file_ids: impl IntoIterator<Item = &String>,
+) -> crate::repo::Result<()> {
+    let mut left = Vec::new();
     for id in file_ids {
         let file = FileRef {
             space: from.to_owned(),
             id: id.clone(),
         };
         match engine.files()?.copy(&file, to, item, None).await {
-            Ok(()) => {
-                copied.insert(id.clone());
-            }
-            Err(TransportError::Http { status: 404, .. }) => {}
+            Ok(()) => {}
+            Err(TransportError::Http { status: 404, .. }) => left.push(check(to, id, item)),
             Err(e) => return Err(e.into()),
         }
     }
-    Ok(copied)
+    engine.look_for_files(left).await
+}
+
+/// File `id` of `item` in list `space`, to look for on the server.
+fn check(space: &str, id: &str, item: &str) -> FileCheck {
+    FileCheck {
+        file: FileRef {
+            space: space.to_owned(),
+            id: id.to_owned(),
+        },
+        item: item.to_owned(),
+    }
 }
 
 /// A payload's attachments, empty if none.
@@ -463,22 +477,17 @@ fn attachments_of(p: &Obj) -> Obj {
         .unwrap_or_default()
 }
 
-/// `p` with its attachments filtered to those `keep` says yes to.
-fn with_attachments(p: &Obj, keep: impl Fn(&str) -> bool) -> Obj {
-    let attachments: Obj = attachments_of(p)
-        .into_iter()
-        .filter(|(id, _)| keep(id))
-        .collect();
-    let mut fields = fields_of(p).clone();
-    fields.insert("attachments".into(), Value::Object(attachments));
-    let mut out = p.clone();
-    out.insert("fields".into(), Value::Object(fields));
-    out
+/// The IDs of a payload's attachments that weren't removed.
+fn live_files(p: &Obj) -> Vec<String> {
+    attachments_of(p)
+        .iter()
+        .filter(|(_, a)| !truthy(a.get("fields").and_then(|f| f.get("deletedAt"))))
+        .map(|(id, _)| id.clone())
+        .collect()
 }
 
 /// `bringFiles`: a kept record's attachments that the copy (`to`) lacks: their files are in the
-/// old list's space. Copied over to the copy's (under `item`); those that
-/// can't be are left out of what's merged.
+/// old list's space. Copied over to the copy's (under `item`, [`copy_files`]).
 async fn bring_files<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     kept: &Obj,
@@ -486,31 +495,24 @@ async fn bring_files<St: StorageAdapter, T: Transport, Sh: Shell>(
     to: &LocalRecord,
     item: &str,
 ) -> crate::repo::Result<Obj> {
-    let mine = attachments_of(kept);
     let there = to.payload.as_ref().map(attachments_of).unwrap_or_default();
-    let added: Vec<String> = mine
-        .iter()
-        .filter(|(id, a)| {
-            !there.contains_key(*id) && !truthy(a.get("fields").and_then(|f| f.get("deletedAt")))
-        })
-        .map(|(id, _)| id.clone())
-        .collect();
-    if added.is_empty() {
-        return Ok(kept.clone());
-    }
+    let (had, added): (Vec<String>, Vec<String>) = live_files(kept)
+        .into_iter()
+        .partition(|id| there.contains_key(id));
     if from == to.space_id {
         return own_files(engine, kept, &added, to, item).await;
     }
-    let copied = copy_files(engine, from, &to.space_id, item, &added).await?;
-    Ok(with_attachments(kept, |id| {
-        !added.iter().any(|a| a == id) || copied.contains(id)
-    }))
+    copy_files(engine, from, &to.space_id, item, &added).await?;
+    // Another device may have brought an entry over without its file, which this one has.
+    let had = had.iter().map(|id| check(&to.space_id, id, item)).collect();
+    engine.look_for_files(had).await?;
+    Ok(kept.clone())
 }
 
 /// `kept` with a file of its own for each of `added`, in the list both are in: the other copy of
 /// the task had them, which is gone since it was joined ([`join`]), and the server deletes its files
 /// with it. Under IDs every device derives the same. One the server doesn't have (or a server from
-/// before new IDs) stays as it is.
+/// before new IDs) stays as it is, and is looked for ([`copy_files`]).
 async fn own_files<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     kept: &Obj,
@@ -518,7 +520,11 @@ async fn own_files<St: StorageAdapter, T: Transport, Sh: Shell>(
     to: &LocalRecord,
     item: &str,
 ) -> crate::repo::Result<Obj> {
+    if added.is_empty() {
+        return Ok(kept.clone());
+    }
     let mut attachments = attachments_of(kept);
+    let mut left = Vec::new();
     for id in added {
         let own = moved_record_id(id, item)?;
         let file = FileRef {
@@ -535,10 +541,13 @@ async fn own_files<St: StorageAdapter, T: Transport, Sh: Shell>(
                     attachments.insert(own, entry);
                 }
             }
-            Err(TransportError::Http { status: 404, .. }) => {}
+            Err(TransportError::Http { status: 404, .. }) => {
+                left.push(check(&to.space_id, id, item));
+            }
             Err(e) => return Err(e.into()),
         }
     }
+    engine.look_for_files(left).await?;
     let mut out = kept.clone();
     if let Some(Value::Object(fields)) = out.get_mut("fields") {
         fields.insert("attachments".into(), Value::Object(attachments));
@@ -600,20 +609,10 @@ pub async fn move_comment<St: StorageAdapter, T: Transport, Sh: Shell>(
         return Err(fail(format!("No comment {}", r.id)));
     };
     let id = MovedIds(engine).copy_id(&r.id, to_id).await?;
-    let files: Vec<String> = attachments_of(p)
-        .iter()
-        .filter(|(_, a)| !truthy(a.get("fields").and_then(|f| f.get("deletedAt"))))
-        .map(|(id, _)| id.clone())
-        .collect();
-    let copied = copy_files(engine, &r.space_id, to_space, &id, &files).await?;
-    let base = if truthy(fields_of(p).get("attachments")) {
-        with_attachments(p, |f| !files.iter().any(|x| x == f) || copied.contains(f))
-    } else {
-        p.clone()
-    };
+    copy_files(engine, &r.space_id, to_space, &id, &live_files(p)).await?;
     let clock = engine.edit_clock();
     let next = set_fields(
-        &base,
+        p,
         &[("item".to_owned(), Some(json!(to_id)))],
         &mut |previous: &str| clock(previous),
     )?;

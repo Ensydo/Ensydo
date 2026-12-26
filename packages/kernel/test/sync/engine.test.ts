@@ -53,6 +53,7 @@ import {
   trashTree,
   purgeExpired,
   purgeItems,
+  restoreFiles,
   purgeList,
   updateItem,
   updateItems,
@@ -6826,6 +6827,124 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
     await b.sync();
     expect(Object.keys((await fieldsOf(b, copy)).attachments ?? {})).toEqual(['f1']);
     expect(copied).toEqual([`${from}/f1 to ${to}`]);
+  });
+
+  describe("a file the server doesn't copy any more (8cg0xMcF)", () => {
+    const file = { name: 'a.txt', type: 'text/plain', size: 1, key: 'k', addedAt: 'x' };
+    const entry = (e: SyncEngine) => ({ f1: { t: e.now(), fields: file } });
+    /** The file store: the lists in `left` answer 404, as after leaving one */
+    const store = (e: SyncEngine, server: FakeServer, left: string[]) => {
+      const there = new Map<string, string>();
+      const files = {
+        copy: async (f: { space: string; id: string }, to: string, item: string) => {
+          if (left.includes(f.space) || !there.has(`${f.space}/${f.id}`)) throw new HttpError(404);
+          there.set(`${to}/${f.id}`, item);
+        },
+        put: async (space: string, id: string, item: string) => {
+          if (there.has(`${space}/${id}`)) throw new HttpError(409);
+          there.set(`${space}/${id}`, item);
+        },
+        missing: async (asked: { space: string; id: string }[]) =>
+          asked.filter((f) => !there.has(`${f.space}/${f.id}`)),
+      } as unknown as NonNullable<Transport['files']>;
+      (e as unknown as { transport: Transport }).transport = { ...server.transport(), files };
+      return there;
+    };
+    const copy = async () => new Uint8Array([1]);
+    const live = (attachments: object | undefined) =>
+      Object.entries((attachments ?? {}) as Record<string, { fields: { deletedAt?: string } }>)
+        .filter(([, a]) => !a.fields.deletedAt)
+        .map(([id]) => id);
+
+    it('added while another device moved the task: goes along, uploaded from here', async () => {
+      const { server, engines, from, to } = await devices();
+      const [a, b] = engines as [SyncEngine, SyncEngine];
+      const x = await createItem(a, from, { title: 'x', order: 'a0' });
+      for (const e of [a, b]) await e.sync();
+      const there = store(b, server, [from]);
+      there.set(`${from}/f1`, x);
+      await updateItem(b, x, { attachments: entry(b) });
+      const moved = await moveTree(a, x, to);
+      await a.sync();
+      await b.sync();
+      expect(live((await fieldsOf(b, moved)).attachments)).toEqual(['f1']);
+      expect(await restoreFiles(b, copy)).toEqual({ uploaded: 1, failed: 0 });
+      expect(there.get(`${to}/f1`)).toBe(moved);
+      expect(await restoreFiles(b, copy)).toBeNull();
+      await a.sync();
+      expect(live((await fieldsOf(a, moved)).attachments)).toEqual(['f1']);
+    });
+
+    it('without a copy here the task still says which file is missing', async () => {
+      const { server, engines, from, to } = await devices();
+      const [a, b] = engines as [SyncEngine, SyncEngine];
+      const x = await createItem(a, from, { title: 'x', order: 'a0' });
+      for (const e of [a, b]) await e.sync();
+      store(b, server, [from]);
+      await updateItem(b, x, { attachments: entry(b) });
+      const moved = await moveTree(a, x, to);
+      await a.sync();
+      await b.sync();
+      expect(await restoreFiles(b, async () => undefined)).toEqual({ uploaded: 0, failed: 0 });
+      expect((await fieldsOf(b, moved)).attachments?.f1?.fields.name).toBe('a.txt');
+    });
+
+    it('brought over without its file by another device: the one with a copy uploads it', async () => {
+      const { server, engines, from, to } = await devices();
+      const [a, b] = engines as [SyncEngine, SyncEngine];
+      const x = await createItem(a, from, { title: 'x', order: 'a0' });
+      for (const e of [a, b]) await e.sync();
+      const there = store(b, server, [from]);
+      const mine = entry(b);
+      await updateItem(b, x, { attachments: mine });
+      const moved = await moveTree(a, x, to);
+      await updateItem(a, moved, { attachments: mine });
+      await a.sync();
+      await b.sync();
+      expect(await restoreFiles(b, copy)).toEqual({ uploaded: 1, failed: 0 });
+      expect(there.get(`${to}/f1`)).toBe(moved);
+    });
+
+    it("a move isn't held up by it: the task and its comment go with their files", async () => {
+      const { server, engines, from, to } = await devices(1);
+      const [a] = engines as [SyncEngine];
+      const x = await createItem(a, from, { title: 'x', order: 'a0' });
+      await updateItem(a, x, { attachments: entry(a) });
+      const c = await createComment(a, x, { body: 'c', author: userId });
+      const r = (await a.storage.get(c))!;
+      if (r.payload?.type !== 'comment') throw new Error('no comment');
+      await a.write({ spaceId: from, id: c, keyId: r.keyId }, (cur) => ({
+        ...(cur as typeof r.payload & object),
+        fields: {
+          ...r.payload!.fields,
+          attachments: { f2: { t: a.now(), fields: file } },
+        } as never,
+      }));
+      await a.sync();
+      const there = store(a, server, []);
+      const moved = await moveTree(a, x, to);
+      expect(await restoreFiles(a, copy)).toEqual({ uploaded: 2, failed: 0 });
+      expect(there.get(`${to}/f1`)).toBe(moved);
+      const comment = (await a.storage.all()).find((r) => r.payload?.type === 'comment')!;
+      expect(there.get(`${to}/f2`)).toBe(comment.id);
+    });
+
+    it('a draft of a list that was left: restored with its file', async () => {
+      const { server, engines, from, to } = await devices();
+      const [a, b] = engines as [SyncEngine, SyncEngine];
+      const x = await createItem(a, from, { title: 'x', order: 'a0' });
+      for (const e of [a, b]) await e.sync();
+      const there = store(b, server, [from]);
+      await updateItem(b, x, { title: 'changed', attachments: entry(b) });
+      await purgeItems(a, [x]);
+      await a.sync();
+      await b.sync();
+      const [draft] = drafts(await b.rescued(), await b.storage.all());
+      const again = await restoreDraft(b, draft!.id, to, new Date().toISOString());
+      expect(live((await fieldsOf(b, again)).attachments)).toEqual(['f1']);
+      expect(await restoreFiles(b, copy)).toEqual({ uploaded: 1, failed: 0 });
+      expect([...there.values()]).toContain(again);
+    });
   });
 
   it('a file removed before the move stays removed when another device edited the task', async () => {
