@@ -55,6 +55,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
@@ -204,7 +205,7 @@ fun Page(
     overlay: @Composable BoxScope.() -> Unit = {},
     /**
      * The section under the pill (C3b, 3KkysFsI): while there is one the pill grows a row naming it,
-     * which opens [sectionMenu] ([onSection]); null folds the row away. Headings don't stick.
+     * which opens [sectionMenu] ([onSection]); null folds the row away. Headings stay only under a header that does ([stuck]).
      */
     section: IslandSection? = null,
     onSection: (() -> Unit)? = null,
@@ -226,6 +227,8 @@ fun Page(
      * as Sync now is the account sheet's (sN06fpU9).
      */
     more: Boolean = true,
+    /** The section titles that stay under a header that does ([rememberStuckHead]); null: they scroll away. */
+    stuck: StuckHead? = null,
     content: LazyListScope.() -> Unit,
 ) {
     val motion = LocalMotion.current
@@ -360,8 +363,9 @@ fun Page(
     // @feature:tasks.add-drag-plus
     val plusRoom = rememberPlusRoom(ui, listState)
     val plusInset = if (pinned == null) with(density) { pageInset(flat).toPx() } else 0f
+    LaunchedEffect(plusRoom, stuck) { if (stuck == null) plusRoom.covered(ui, 0f) else snapshotFlow { stuck.cover }.collect { plusRoom.covered(ui, it.toFloat()) } }
     // @feature:search.open-shortcut
-    val list: @Composable () -> Unit = {
+    val list: @Composable () -> Unit = { CompositionLocalProvider(LocalStuckHead provides stuck) {
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize().glassSource(behind).onGloballyPositioned { plusRoom.placed(ui, it.boundsInRoot(), plusInset) }.then(plusRoom.taps(ui)).then(plusRoom.parts(ui, listState)).testTag("tasks"),
@@ -402,7 +406,7 @@ fun Page(
             // A new device's first sync stands in for the rows until it's through (sync.first-sync).
             if (first == null) content() else item(key = "first-sync") { FirstSync(first, retry, Modifier.fillParentMaxHeight(0.7f)) }
         }
-    }
+    } }
     val rows: @Composable () -> Unit = { PullSearch(listState, ui) {
         if (morph != null && tones != null) {
             UnderMorph({
@@ -419,8 +423,10 @@ fun Page(
         // The header that stays, over the rows but under the search field a pull brings. TalkBack reads it
         // before the rows; it takes the touches on it (without a click of its own, which would hide its heading).
         if (tones != null && flat == SUNK_STAYS) {
+            val through = throughLook(tones)
+            // (Their ground starts where the header's ends, or begins to fade.)
+            if (stuck != null && first == null) StuckTitles(stuck, above = if (through?.faded == true) BELOW + SUNK_CORNER - TUCK - TIGHT else SUNK_CORNER - TUCK - TIGHT)
             Box(Modifier.semantics { isTraversalGroup = true; traversalIndex = -1f }.pointerInput(Unit) { detectTapGestures { } }) {
-                val through = throughLook(tones)
                 if (through == null) sunkHeader(tones) else {
                     SunkHeader(flat, head, tones, buttons, ground = Modifier.sunkThrough(tones, through, rememberPane(behind, through.glass.blur, c.background)))
                 }

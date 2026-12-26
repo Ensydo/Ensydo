@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.routines
 
+import com.ensydo.nativeapp.ui.sticks
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -108,7 +109,7 @@ fun LazyListScope.routineBlock(
     head: @Composable () -> Unit,
 ) {
     if (routines.isEmpty()) return
-    item(key = "$key:head", contentType = "routines-head") { Box(groupGlide().padding(top = above)) { GroupHead(groups, group, alone = folded) { head() } } }
+    item(key = "$key:head", contentType = "routines-head") { Box(groupGlide().padding(top = above).sticks(group)) { GroupHead(groups, group, alone = folded) { head() } } }
     if (folded) return
     itemsIndexed(routines, key = { _, it -> "$key/" + it.id }, contentType = { _, _ -> "routine" }) { i, r ->
         Grounded(groups, group, groupPlace(i, routines.size, groups?.look?.headed == true)) { ListRoutineRow(r, taps, faces[r.listId].orEmpty(), groupGlide(unfolded = unfolded), swipe = true) }

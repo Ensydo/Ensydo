@@ -1,5 +1,10 @@
 package com.ensydo.nativeapp.screens.list
 
+import com.ensydo.nativeapp.ui.SUNK_STAYS
+import com.ensydo.nativeapp.ui.STUCK
+import com.ensydo.nativeapp.ui.sticks
+import com.ensydo.nativeapp.ui.rememberStuckHead
+import com.ensydo.nativeapp.ui.SectionHeads
 import android.content.res.Configuration
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
@@ -347,8 +352,10 @@ fun ListContent(
     // The section under the pill (C3b, 3KkysFsI): the part whose range covers the grown pill's
     // bottom. Only its key is read here, so the page recomposes when it changes, not per frame.
     val linePx = with(density) { line.roundToPx() }
-    SectionInSight(model, folded, menus, listState, linePx)
-    RevealTask(ui, model, folded, listState, linePx, onToggleFold, onWindow)
+    val staying = headerLook() == SUNK_STAYS
+    SectionInSight(model, folded, menus, listState, linePx, covers = staying)
+    // (A row's section stays over it there.)
+    RevealTask(ui, model, folded, listState, if (staying) linePx + with(density) { headingHeight(true).roundToPx() } else linePx, onToggleFold, onWindow)
     val starts = remember(model, folded) { model?.takeIf { !it.board }?.let { partStarts(it, folded) }.orEmpty() }
     val currentKey by remember(starts, linePx) {
         derivedStateOf { sectionAt(listState.layoutInfo.visibleItemsInfo, linePx) { index, _ -> starts.lastOrNull { it.first <= index }?.second } }
@@ -447,6 +454,35 @@ fun ListContent(
     }
     // An open task over Completed: nothing makes room, Completed is lit (the web's `#overDone`).
     val overDone = remember { derivedStateOf { slot == CHECKS_OFF } }
+    // The title of the section you're in, under a header that stays (6aetNYqr).
+    val fold by rememberUpdatedState(onToggleFold)
+    val doneTo by rememberUpdatedState(onSetDone)
+    val taps by rememberUpdatedState(routineTaps)
+    val heads = remember(model, folded, starts, groups, menus, gap) {
+        model?.takeIf { !it.board }?.let { m ->
+            val routines = ITEMS_ABOVE until ITEMS_ABOVE + routineItems(m.routines, routinesFoldKey(m) in folded)
+            val parts = m.parts.associateBy { it.key }
+            SectionHeads(
+                sectionOf = { index, _ -> if (index in routines) ROUTINES_GROUP else starts.lastOrNull { it.first <= index }?.second },
+                indexOf = { k -> if (k == ROUTINES_GROUP) routines.first.takeIf { !routines.isEmpty() } else starts.firstOrNull { it.second == k }?.first },
+                above = { k -> if (k == ROUTINES_GROUP) groups?.look?.between ?: SECTION_GAP else 0.dp },
+                shift = gap::shown,
+                folded = { k -> if (k == ROUTINES_GROUP) routinesFoldKey(m) in folded else parts[k]?.let { isFolded(m, it, folded) } == true },
+                cap = { groups?.cap(it) },
+            ) { k, places ->
+                val part = parts[k]
+                if (k == ROUTINES_GROUP) {
+                    GroupHead(groups, k, alone = routinesFoldKey(m) in folded, key = STUCK, moved = places) { RoutinesHeading(m, folded, { fold(it) }, taps.add) }
+                } else if (part != null) {
+                    GroupHead(groups, k, alone = isFolded(m, part, folded) || part.rows.isEmpty(), key = STUCK, moved = places) {
+                        PartHeading(m, part, folded, { fold(it) }, { doneTo(it) }, menus, Modifier.testTag("section-$k").litOver(k, overDone), editable = false)
+                    }
+                }
+            }
+        }
+    }
+    val stuck = rememberStuckHead(ui, listState, heads)
+    val stuckNow by rememberUpdatedState(stuck)
     // (The model still on screen is the one from before the drop: Completed is offered until the new one is here.)
     val offer = rememberDoneOffer(!draggingDone && (dragging != null || (landing != null && landing === model)))
     fun clearLift() {
@@ -475,7 +511,8 @@ fun ListContent(
         val items = info.visibleItemsInfo.map { LaidOut(it.key, it.offset, it.offset + it.size) }
         val y = (finger - listTop).toInt() + info.viewportStartOffset
         val h = lifted?.second ?: 0
-        val next = if (!draggingDone && overDone(items, y)) CHECKS_OFF else nearestGap(dropSlots(m, shownFolded, from, items, id.takeIf { draggingOut }, draggingDone), y, liftedPlace()[1], h)
+        val seen = stuckNow.over(items)
+        val next = if (!draggingDone && overDone(seen, y)) CHECKS_OFF else nearestGap(dropSlots(m, shownFolded, from, seen, id.takeIf { draggingOut }, draggingDone, own = items), y, liftedPlace()[1], h)
         if (next != null && next.copy(y = 0) != slot?.copy(y = 0)) haptics.tick()
         slot = next
     }
@@ -553,7 +590,7 @@ fun ListContent(
             )
         }
     }
-    DragScroll(listState, insetPx, { listTop }, { finger.takeIf { dragging != null && !away } }, ::aim)
+    DragScroll(listState, insetPx, { listTop }, { finger.takeIf { dragging != null && !away } }, ::aim, stuck)
 
     // The list's ⋮ (Edit, Archive, Delete) works on the model on screen.
     DisposableEffect(ui, model) {
@@ -587,6 +624,7 @@ fun ListContent(
                         SectionJumpMenu({ m.parts.mapNotNull { p -> p.head?.let { JumpSection(p.key, headingText(it), p.open) } } }, { k -> headingIndex(m, folded, k) }, listState, linePx, currentKey, sectionsOpen) { sectionsOpen = false }
                     }
                 },
+                stuck = stuck,
             ) {
                 if (model != null) {
                     // Always an item (an empty one without a description), so the rows' indices stay put.
@@ -752,18 +790,7 @@ private fun LazyListScope.list(
     // @feature:habits.in-list
     val routinesKey = routinesFoldKey(model)
     routineBlock("routines", model.routines, routinesKey in folded, routineTaps, faces, groups, ROUTINES_GROUP, above = groups?.look?.between ?: SECTION_GAP, unfolded = routinesKey in unfolded) {
-        val add = routineTaps.add
-        HeadingRow(
-            stringResource(R.string.list_habits),
-            routinesKey in folded,
-            { onToggleFold(routinesKey) },
-            Modifier.testTag("habits-heading"),
-            icon = LucidePaths.Repeat,
-            iconColor = LocalColors.current.mutedForeground,
-            end = add?.let { a ->
-                { HeadingIconButton(LucidePaths.Plus, stringResource(R.string.habit_add_to_list, model.name), "list-habits-add", LocalColors.current.mutedForeground, a) }
-            },
-        )
+        RoutinesHeading(model, folded, onToggleFold, routineTaps.add)
     }
     // The first tasks have no heading: room, so they don't read as routines (as after Pinned).
     if (gapAfterRoutines(model)) item(key = "after:routines", contentType = "gap") { Spacer(groupGlide().height(groups?.look?.between ?: PINNED_GAP)) }
@@ -783,7 +810,7 @@ private fun LazyListScope.list(
         if (gapBefore(part)) item(key = "gap:" + part.key, contentType = "gap") { Spacer(groupGlide(gap.landing.value).dropShift("gap:" + part.key, gap).height(above)) }
         if (part.head != null) {
             item(key = "head:" + part.key, contentType = "head") {
-                Box(groupGlide(gap.landing.value).dropShift("head:" + part.key, gap).plusTarget(ui, plusSpotOf(part.head, isFolded))) {
+                Box(groupGlide(gap.landing.value).dropShift("head:" + part.key, gap).plusTarget(ui, plusSpotOf(part.head, isFolded)).sticks(part.key)) {
                     GroupHead(groups, part.key, alone = isFolded || part.rows.isEmpty(), key = "head:" + part.key, moved = gap.places) {
                         PartHeading(model, part, folded, onToggleFold, onSetDone, menus, Modifier.testTag("section-" + part.key).litOver(part.key, overDone))
                     }
@@ -902,7 +929,13 @@ class DropGap(
     val places: State<Map<Any, GroupPlace>> = mutableStateOf(emptyMap()),
     /** The let-go row was laid out anew while it stands in the gap: its own top in the root, without its shift. */
     val placed: (Float) -> Unit = {},
-)
+) {
+    /** The items' ways to their shifts, by key ([dropShift]). */
+    internal val gliding = HashMap<Any, () -> Float>()
+
+    /** How far the item of [key] is drawn from its place now, px. */
+    internal fun shown(key: Any): Int = gliding[key]?.invoke()?.toInt() ?: shifts.value[key] ?: 0
+}
 
 /** The places ([DropGap.places]) while the row of item [key] (`<part>/<task>`) is lifted over [slot]. */
 internal fun liftPlaces(model: ListModel, folded: Set<String>, key: String, slot: DropSlot, headed: Boolean): Map<Any, GroupPlace> =
@@ -961,9 +994,14 @@ internal fun Modifier.dropShift(key: Any, gap: DropGap): Modifier {
         val at = rest
         if (at != null) y.snapTo(at) else if (snap) y.snapTo(target) else y.animateTo(target, spec)
     }
+    val shown = { if (gap.settled.value) 0f else rest ?: y.value }
+    DisposableEffect(key, gap) {
+        gap.gliding[key] = shown
+        onDispose { if (gap.gliding[key] === shown) gap.gliding.remove(key) }
+    }
     // Measured outside the shift, or the row would follow its own answer.
     val placed = if (rest != null) Modifier.onGloballyPositioned { gap.placed(it.positionInRoot().y) } else Modifier
-    return then(placed).graphicsLayer { translationY = if (gap.settled.value) 0f else rest ?: y.value }
+    return then(placed).graphicsLayer { translationY = shown() }
 }
 
 /** A one-line task row's height (ui/ListScreen.kt `TaskRow`: 7 + 30 + 7 dp), a placeholder's. */
@@ -1051,6 +1089,23 @@ internal fun walk(model: ListModel, folded: Set<String>, on: (ListPart, Int) -> 
         if (!isFolded(model, part, folded)) i += part.rows.size
         if (gapAfter(part)) i++
     }
+}
+
+/** The routines' block's heading: folded by a tap, + for a new one in this list. */
+@Composable
+private fun RoutinesHeading(model: ListModel, folded: Set<String>, onToggleFold: (String) -> Unit, add: (() -> Unit)?) {
+    val key = routinesFoldKey(model)
+    HeadingRow(
+        stringResource(R.string.list_habits),
+        key in folded,
+        { onToggleFold(key) },
+        Modifier.testTag("habits-heading"),
+        icon = LucidePaths.Repeat,
+        iconColor = LocalColors.current.mutedForeground,
+        end = add?.let { a ->
+            { HeadingIconButton(LucidePaths.Plus, stringResource(R.string.habit_add_to_list, model.name), "list-habits-add", LocalColors.current.mutedForeground, a) }
+        },
+    )
 }
 
 /**
