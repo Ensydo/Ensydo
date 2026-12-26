@@ -318,6 +318,60 @@ case_join() {
   [ "$("${cli[@]}" ls | grep -cE "Not synced yet|Made meanwhile|Task from the CLI")" -eq 3 ] || { echo "a task is there twice, or missing" >&2; return 1; }
 }
 
+# A profile without an account stayed on the phone when somebody logged in: the old app asked what becomes
+# of its tasks and got no answer. The new app has both, asks the same, and Add brings them in.
+case_left() {
+  new_account
+  "${cli[@]}" add "Task from the CLI"
+  head -c 400000 /dev/urandom > "$OUT/holiday.bin"
+  fresh released
+  old start-local
+  old add "Made before the account" "With a file"
+  old attach "With a file" "$OUT/holiday.bin"
+  old log-out
+  old sign-in --asked "$email"
+  network off
+  update
+  open_native
+  logged "moved, unreadable 0" 180
+  see 'resource-id="local-tasks-add"' 120
+  shot left-asked
+  network on
+  tap local-tasks-add
+  see "Made before the account" 120
+  see "Task from the CLI"
+  shot left
+  cli_sees "Made before the account"
+  cli_sees "With a file"
+  [ "$("${cli[@]}" ls | grep -cE "Made before the account|With a file|Task from the CLI")" -eq 3 ] || { echo "a task is there twice, or missing" >&2; return 1; }
+}
+
+# What was on its way when the phone updated: a new task half typed, and one from quick add that the old
+# app hadn't taken in yet.
+case_unsaved() {
+  fresh released
+  old start-local
+  old add "Only on this phone"
+  old write "Half typed"
+  device am force-stop "$PKG"
+  device am start -W -n "$PKG/.QuickAddActivity" -a com.ensydo.app.NEW_TASK > /dev/null
+  see 'resource-id="com.ensydo.app:id/qa_title"'
+  type_text "From quick add"
+  see "From quick add"
+  # Stopped before its background work gets to it.
+  device "input keyevent KEYCODE_ENTER; sleep 1; am force-stop $PKG"
+  device "test -s /data/data/$PKG/files/native/queue.json" || { echo "nothing was waiting" >&2; return 1; }
+  update
+  open_native
+  logged "moved, unreadable 0" 180
+  see "Only on this phone"
+  see "From quick add"
+  shot unsaved
+  tap new-task
+  see "Half typed"
+  shot unsaved-draft
+}
+
 # Hardly any space left: it says so, and goes on once there is some.
 case_full() {
   local kb spare
@@ -523,7 +577,7 @@ done
 trap 'adb emu kill > /dev/null 2>&1 || true' EXIT
 
 failed=()
-for name in ${MOVE_CASES:-account undo local oldest killed logout nobody lostkey join full placed}; do
+for name in ${MOVE_CASES:-account undo local oldest killed logout nobody lostkey join full left unsaved placed}; do
   echo "::group::$name"
   # Not `if (…)`: that would switch `set -e` off inside.
   set +e
