@@ -1086,7 +1086,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         override suspend fun deleteFiles() {
             // A profile that's here (or whose store another one's kept move is bound to) keeps its own.
             if (state.localProfile || state.keptMove?.bound == true) return
-            withContext(Dispatchers.IO) { runCatching { Transfers.localOf(getApplication()).deleteRecursively() } }
+            withContext(Dispatchers.IO) { runCatching { if (!Aside.needsFiles(getApplication())) Transfers.localOf(getApplication()).deleteRecursively() } }
         }
 
         override fun filesWaiting(n: Int) {
@@ -1100,11 +1100,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             withContext(Dispatchers.IO + NonCancellable) {
                 // (Before the session: after that nothing says who it was.)
                 if (profile != null) runCatching { OldCopy.joined(getApplication(), profile) }
-                runCatching { keys.forget() }.onFailure { Log.w(TAG, "the session couldn't be forgotten: ${it::class.simpleName}") }
+                // (Its store was cleared: there's nothing to come back to.)
+                runCatching { keys.forget(data = true) }.onFailure { Log.w(TAG, "the session couldn't be forgotten: ${it::class.simpleName}") }
             }
             forgetHere().join()
-            // (Its store was cleared: what's left opens nothing.)
-            withContext(Dispatchers.IO) { keys.forgetWayBack() }
         }
 
         override suspend fun reopen(): Boolean {
@@ -1132,6 +1131,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         override fun ownAdded() {
             val at = now()
             driver?.send { event("lists", "ensureInbox").put("now", at) }
+            // Its own keys are in only now.
+            keepWayBack()
             // Once this step is over.
             if (state.startWay != null) viewModelScope.launch {
                 yield()
@@ -1377,6 +1378,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     private suspend fun openCore(server: String, token: String?): Driver? =
         // NonCancellable: opening isn't cut off halfway; a view model cleared meanwhile closes it ([unclaimed]).
         opened(withContext(Dispatchers.IO + NonCancellable) { openOffMain(server, token, room = true) })
+            // One that made room is listed under another number now.
+            .also { viewModelScope.launch { lost.look() } }
 
     /** The store and a core over it; not the app's yet ([opened]). */
     private fun openOffMain(server: String, token: String?, room: Boolean = false): Result<Pair<Driver, Http>> = runCatching {
@@ -1607,6 +1610,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                     keys.localProfile().also { if (fresh) GetStartedViewModel.localStarted(getApplication()) }
                 }
             }
+            if (!asItIs) lost.look()
             val session = read.getOrNull() ?: run {
                 Log.w(TAG, "the local profile couldn't be read or kept: ${read.exceptionOrNull()?.let { it::class.simpleName }}")
                 state = state.copy(signingIn = false, signInError = "device", startWay = null)
@@ -1954,7 +1958,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     }
 
     /** Which account flow is running, so its end knows what it ended. */
-    private sealed interface Flow {
+    @VisibleForTesting
+    internal sealed interface Flow {
         /** Signing in, or (with [signUp]) the sign-up itself. */
         data class SignIn(val server: String, val email: String, val signUp: Boolean = false) : Flow
 
@@ -2198,7 +2203,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         state = state.copy(signingIn = false)
     }
 
-    private fun signedIn(f: Flow.SignIn, note: AccountNote) {
+    @VisibleForTesting
+    internal fun signedIn(f: Flow.SignIn, note: AccountNote) {
         // @feature:account.unlock-recovery-key
         if (note is AccountNote.NeedsRecoveryKey) {
             // Signed in on the core, which keeps the session until the recovery key opens the data.
@@ -2279,12 +2285,18 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             // @feature:app.move-in
             // The old app's data waits for this account: it takes this empty store's place before a sync fills it.
             // (With a new recovery key the account just got new keys: they open nothing old.)
-            val back = note.recoveryKey == null && withContext(Dispatchers.IO) { MoveGate.waitsFor(getApplication(), session) }
+            // Whether one waits has to be known: taken for "none", the first sync would fill the empty store in its place.
+            val waits = withContext(Dispatchers.IO) {
+                runCatching {
+                    if (note.recoveryKey != null) null to false else Aside.waitsFor(getApplication(), session) to MoveGate.waitsFor(getApplication(), session)
+                }
+            }
             // @feature:app.lost-key
             // This phone's own store of the account, whose key it lost, is newer than the old app's: first.
-            val aside = if (note.recoveryKey != null) null else withContext(Dispatchers.IO) { runCatching { Aside.waitsFor(getApplication(), session) }.getOrNull() }
+            val (aside, back) = waits.getOrDefault(null to false)
             val saved = withContext(Dispatchers.IO) {
                 runCatching {
+                    waits.getOrThrow()
                     if (aside != null) {
                         // Noted before the session is: no start in between syncs into this empty store.
                         Aside.wait(getApplication(), session, aside)
@@ -2303,7 +2315,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 Log.w(TAG, "the session couldn't be kept: ${saved.exceptionOrNull()?.let { it::class.simpleName }}")
                 // The server made a session this phone can't keep: it ends rather than stays (best effort).
                 val h = http
-                withContext(Dispatchers.IO) { runCatching { h?.json("POST", "/auth/logout") } }
+                withContext(Dispatchers.IO) {
+                    if (aside != null) runCatching { Aside.waitNoMore(getApplication()) }
+                    runCatching { h?.json("POST", "/auth/logout") }
+                }
                 closeDriver()
                 state = state.copy(signingIn = false, signInError = "device")
                 return@launch
@@ -2451,6 +2466,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 {
                     oldCopyGoes()
                     deletedLocally(getApplication(), keys, File(dbPath()), move)
+                    runCatching { Aside.sweep(getApplication()) }
                     viewModelScope.launch(Dispatchers.Main) { state = state.copy(signingIn = false) }
                 }
             },
@@ -2468,8 +2484,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             // A local profile's goes with its store (above), after it.
             if (!local) {
                 oldCopyGoes()
-                runCatching { keys.forget() }
-                if (gone != null) runCatching { keys.forgetWayBack() }
+                runCatching { keys.forget(data = gone != null) }
                 // The attachments this account was told to keep: a log-out takes them, as in the old app.
                 if (gone != null) runCatching { Transfers.heldOf(app).deleteRecursively() }
             }
@@ -3431,6 +3446,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             for (e in waitingActions) driver?.send { e }
             waitingActions.clear()
             driver?.send { event("lists", "ensureInbox").put("now", at) }
+            // The backup's keys are in only now.
+            keepWayBack()
             writeKept()
         }
         // @feature:backup.include-attachments

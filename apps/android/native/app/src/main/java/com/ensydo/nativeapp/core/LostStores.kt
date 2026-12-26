@@ -42,6 +42,7 @@ class LostStores(private val app: Context, private val scope: CoroutineScope) {
     suspend fun look(start: Boolean = false) {
         val found = withContext(Dispatchers.IO) { runCatching { Aside.list(app) }.getOrDefault(emptyList()) }
         _state.update { it.copy(stores = found, page = if (start) found.any { s -> s.n == 0 } else it.page && (it.failed || found.isNotEmpty())) }
+        withContext(Dispatchers.IO) { runCatching { Aside.sweep(app) } }
     }
 
     /** What a start's [Aside.begin] had to say. */

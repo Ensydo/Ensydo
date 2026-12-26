@@ -151,6 +151,23 @@ fn another_master_key_or_user_or_storage_key_opens_nothing_and_changes_nothing()
     assert_eq!(store.get_meta("sealedMasterKey").unwrap(), Some(old.0));
 }
 
+/// What lay beside the store was another account's: its storage key opens the store all the same.
+#[test]
+fn a_store_bound_to_somebody_else_never_becomes_the_log_ins() {
+    let (dir, mut rng) = (Dir::new("bound"), Xor(13));
+    let (path, key, master) = (dir.file(), stored(&mut rng), generate_key(&mut rng));
+    let store = open(&path, &key);
+    let other = generate_key(&mut rng);
+    let theirs = binding(&mut rng, "u2", other.as_slice());
+    bind(&store, &theirs);
+    drop(store);
+    let mine = binding(&mut rng, "u1", master.as_slice());
+    let right = LocalKey::from_stored(&key).unwrap();
+    assert!(!come_back(&path, right, &seed(), "u1", Some((&mine.0, &mine.1))).unwrap());
+    let store = open(&path, &key);
+    assert_eq!(store.get_meta("sealedMasterKey").unwrap(), Some(theirs.0));
+}
+
 #[test]
 fn a_local_profile_comes_back_with_the_recovery_key_it_was_shown() {
     let (dir, mut rng) = (Dir::new("local"), Xor(13));
