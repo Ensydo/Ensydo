@@ -609,3 +609,61 @@ impl Shell for Quiet {
     }
     async fn pause_for_page(&self) {}
 }
+
+/// Every note of a finished store: its ID, and the digest in base64.
+fn notes(file: &str) -> Vec<(String, String)> {
+    let db = rusqlite::Connection::open(file).unwrap();
+    let mut query = db
+        .prepare("select id, digest from moved_rows order by id")
+        .unwrap();
+    query
+        .query_map([], |row| {
+            Ok((row.get(0)?, to_base64(&row.get::<_, Vec<u8>>(1)?)))
+        })
+        .unwrap()
+        .collect::<Result<_, _>>()
+        .unwrap()
+}
+
+#[test]
+fn what_was_taken_is_noted_for_a_move_after_an_undo() {
+    let dir = Dir::new("notes");
+    let into = MoveIn::open(&dir.file(), key(), &seed(), "u1").unwrap();
+    let rows = page(&[plain("old", "a"), json!({ "id": "broken" })]);
+    into.records(&rows).unwrap();
+    into.check_records(&rows).unwrap();
+    let metas = [
+        schema(),
+        json!({ "key": "typedEdits", "value": r#"[{"id":"old","title":"b"}]"# }),
+        json!({ "key": "rescued", "value": "no list" }),
+    ];
+    into.meta(&page(&metas)).unwrap();
+    into.bind_local("u1", &Xor(9).array::<32>(), Some("{\"slot\":1}"))
+        .unwrap();
+    into.took("queue", "q1", "A quick add").unwrap();
+    into.finish().unwrap();
+    // The next move compares with these, perhaps a later version's: ID and digest may never change.
+    let want = [
+        (
+            "extra\0localRecovery\0",
+            "tGPQL5zeEtg4CkxafI56xf6tFbR396VnG5vLP6LZ5jk=",
+        ),
+        (
+            "extra\0queue\0q1",
+            "8w8LHGtCmuoNJ/LTfF7iVOa8ZpnWjpEH8Yvmz+rWCpk=",
+        ),
+        (
+            "meta\0typedEdits\0i0kCUA31CjGfAC/24UP+P9I/PUKMrzb5/Jwz9r/CeG0=",
+            "i0kCUA31CjGfAC/24UP+P9I/PUKMrzb5/Jwz9r/CeG0=",
+        ),
+        ("old", "SROLzC5WOizJJ+6ZAZOcd5SoyCc4d0cTRJHv7gE/JLU="),
+    ];
+    assert_eq!(
+        notes(&dir.file()),
+        want.map(|(id, digest)| (id.to_owned(), digest.to_owned()))
+    );
+    let store = SqliteStore::open(&dir.file(), key(), &seed()).unwrap();
+    store.clear().unwrap();
+    drop(store);
+    assert_eq!(notes(&dir.file()), []);
+}

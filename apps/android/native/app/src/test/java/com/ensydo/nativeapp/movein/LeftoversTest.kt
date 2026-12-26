@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.movein
 
 import android.app.Application
+import android.database.sqlite.SQLiteDatabase
 import android.util.Base64
 import androidx.core.content.FileProvider
 import androidx.test.core.app.ApplicationProvider
@@ -281,6 +282,26 @@ class LeftoversTest {
         old.local["ensydo:me"] = """{"id":"p2","local":true}"""
         assertEquals(Moved.Done(0), move(old))
         assertEquals(listOf(SHARE), QuickAdds.waiting(app).map { it.id })
+    }
+
+    /** What the store notes as taken: a move after an undo (native-switch.md) knows it by that. */
+    private fun notes(): Set<String> = SQLiteDatabase.openDatabase(db.path, null, SQLiteDatabase.OPEN_READWRITE).use { d ->
+        d.rawQuery("select id from moved_rows where id like 'extra%'", null).use { c -> buildSet { while (c.moveToNext()) add(c.getString(0).replace('\u0000', ' ')) } }
+    }
+
+    @Test
+    fun whatIsTakenIsNotedAndWhatIsLeftIsnt() {
+        val old = profile()
+        old.drafts(
+            draft("comment:t1", "Words"),
+            draft("new", JSONObject().put("title", "Paint")),
+            draft("drawing:d1", JSONObject().put("name", "Plan").put("owner", JSONObject().put("id", "t2")), file("Plan", AttachActions.DRAWING_TYPE, byteArrayOf(1))),
+            draft("drawing:d2", JSONObject().put("name", "Nobody's"), file("Plan", AttachActions.DRAWING_TYPE, byteArrayOf(1))),
+        )
+        native("native/queue.json", JSONArray(listOf(entry("add", "q1").put("title", "Milk"), entry("done", "q2").put("itemId", "t1"), entry("add", "q3"))))
+        native("shared/pending.json", JSONArray(listOf(share("s1", "t1", "a.pdf" to byteArrayOf(1)))))
+        assertEquals(Moved.Done(2), move(old))
+        assertEquals(setOf("extra draft commentDraft:t1", "extra draft new", "extra draft drawing:d1", "extra queue q1", "extra queue q2", "extra shared s1"), notes())
     }
 
     @Test
