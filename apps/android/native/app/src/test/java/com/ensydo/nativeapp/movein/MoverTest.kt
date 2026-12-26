@@ -186,7 +186,7 @@ class MoverTest {
     fun killedAnywhereTheNextStartHasEverything() {
         val steps = mutableListOf<String>()
         for (local in listOf(false, true)) {
-            for (at in listOf("began", "written", "leftovers", "checked", "files", "key", "store", "session")) {
+            for (at in listOf("began", "written", "leftovers", "checked", "files", "key", "store", "way-back", "session")) {
                 clean()
                 val old = if (local) localProfile() else account()
                 assertThrows(Stop::class.java) { runBlocking { mover(old, step = { if (it == at) throw Stop() }).run() } }
@@ -201,7 +201,7 @@ class MoverTest {
                 assertEquals(if (local) "p1" else "u1", keys.session()!!.userId)
             }
         }
-        assertEquals(16, steps.size)
+        assertEquals(18, steps.size)
     }
 
     private fun clean() {
@@ -529,7 +529,7 @@ class MoverTest {
     /** Killed after each step of the way back: the old data is whole, and the next start finishes. */
     @Test
     fun killedOnTheWayBackTheNextStartFinishes() {
-        for (at in listOf("began", "written", "leftovers", "checked", "files", "store")) {
+        for (at in listOf("began", "written", "leftovers", "checked", "files", "store", "way-back")) {
             clean()
             Vault.testKey = SecretKeySpec(ByteArray(32) { 7 }, "AES")
             val old = lockedOut()
@@ -624,7 +624,7 @@ class MoverTest {
     /** It fails each time: they go on without, and nothing of a try cut short is taken for the app's own. */
     @Test
     fun goingOnAfterAFailureStartsAsNew() {
-        for (at in listOf("began", "written", "leftovers", "checked", "files", "key", "store", "session")) {
+        for (at in listOf("began", "written", "leftovers", "checked", "files", "key", "store", "way-back", "session")) {
             clean()
             val old = account()
             assertThrows(at, Stop::class.java) { runBlocking { mover(old, step = { if (it == at) throw Stop() }).run() } }
