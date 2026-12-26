@@ -70,7 +70,7 @@ class Mover(
     /** One try, off the main thread; how far it is: [progress]. A second caller waits for the first and finds it done. */
     suspend fun run(): Moved = withContext(Dispatchers.IO) {
         one.withLock {
-            if (MoveGate.settled(app)) return@withLock Moved.Done(0)
+            if (MoveGate.settled(app)) return@withLock Moved.Done(MoveGate.unreadable(app))
             val result = try {
                 _progress.value = 0f
                 open { old -> move(old) { _progress.value = it } }
@@ -105,10 +105,19 @@ class Mover(
     private suspend fun move(old: OldData, progress: (Float) -> Unit): Moved {
         val about = old.ask("about") as JSONObject
         val local = about.getJSONObject("local")
-        val me = local.text("ensydo:me")?.let { runCatching { JSONObject(it) }.getOrNull() }
+        // Nobody signed in: a profile on this phone only that was logged out of kept its tasks here
+        // (no lock: the old start screen's Continue opened it), so it opens again.
+        val known = local.text(ME) ?: local.text(LOCAL_LEFT)
+        if (known == null) {
+            // Tasks, and nothing says whose: never taken for nothing to move.
+            val dbs = about.getJSONArray("dbs")
+            if ((0 until dbs.length()).any { isAccounts(dbs.getString(it)) }) return Moved.Failed("whose")
+            return done(null, 0)
+        }
+        val me = runCatching { JSONObject(known) }.getOrNull()
         // `opt`: a number or an object there is no id.
         val id = me?.opt("id") as? String
-        if (id.isNullOrEmpty()) return done(null, 0)
+        if (id.isNullOrEmpty()) return Moved.Failed("me")
         val who = Who(id, me.optBoolean("local"), local)
         val db = "ensydo-$id"
         val shape = old.ask("open", JSONObject().put("db", db)) as JSONObject?
@@ -126,12 +135,11 @@ class Mover(
         val master = opened(kept?.opt("masterKey") as? String).value
         // A profile whose own key doesn't open: its records would, but what's written next couldn't be read elsewhere.
         if (who.local && master == null) return Moved.Locked(local = true)
-        val choice = rust {
-            oldStorageKey(OldKeys(id, storage.value, storage.wrapped, values["localKeyMk"], sealed, copy, master))
-        }
+        val found = rust { OldKeys(id, storage.value, storage.wrapped, values["localKeyMk"], sealed, copy, master) }
+        val choice = rust { oldStorageKey(found) }
         val key = when (choice) {
             is OldStorageKey.Use -> choice.key
-            OldStorageKey.New -> newStorageKey(DeviceKeys.random32())
+            OldStorageKey.New -> rust { newStorageKey(DeviceKeys.random32()) }
             OldStorageKey.NeedsMaster, OldStorageKey.Lost -> return Moved.Locked(who.local)
             OldStorageKey.Mismatch -> return Moved.Failed("key-mismatch")
         }
@@ -139,11 +147,11 @@ class Mover(
         MoveGate.begin(app)
         step("began")
         val file = File(dir, AppViewModel.DB)
-        for (f in withJournals(file)) f.delete()
+        remove(withJournals(file))
         room()
         val total = tables.optLong("records")
         var unreadable = 0L
-        val into = MoveIn.open(file.path, key, DeviceKeys.random32())
+        val into = rust { MoveIn.open(file.path, key, DeviceKeys.random32(), id) }
         val session = into.use {
             // Half of the way each: writing, and the second read that compares.
             unreadable += records(old, db, total, tables, { progress(it * WRITTEN) }, into::records)
@@ -158,6 +166,8 @@ class Mover(
             }
             val again = records(old, db, total, tables, { progress(WRITTEN + it * COMPARED) }, into::checkRecords)
             if (again != unreadable) throw OldDataException("changed")
+            // Nothing, or most of it, opens: that's the wrong key, not a few broken rows.
+            if (unreadable * 2 > total) return Moved.Locked(who.local)
             val session = session(who, into)
             into.finish()
             session
@@ -173,7 +183,7 @@ class Mover(
         keys.saveMovedKey(key)
         step("key")
         // A journal of another store beside it would be replayed into this one.
-        for (f in withJournals(target)) if (f.exists() && !f.delete()) throw IOException("can't replace ${f.name}")
+        remove(withJournals(target))
         if (!file.renameTo(target)) throw IOException("can't replace ${target.name}")
         MoveGate.syncDir(app.noBackupFilesDir)
         step("store")
@@ -187,7 +197,7 @@ class Mover(
             keys.saveMovedSession(session)
             step("session")
         }
-        MoveGate.settle(app)
+        MoveGate.settle(app, unreadable)
         return Moved.Done(unreadable)
     }
 
@@ -251,12 +261,12 @@ class Mover(
 
     /**
      * The attachments, still sealed as they were: a local profile's (their only copy) and those an
-     * account was told to keep. An account's others are a cache, fetched again when opened. Each is
+     * account was told to keep (perhaps the last copy). An account's others are a cache, fetched again when opened. Each is
      * read back from the disk before it counts. How many couldn't be moved.
      */
     private suspend fun files(old: OldData, db: String, local: Boolean, progress: (Float) -> Unit): Long {
         val ids = old.ask("keys", JSONObject().put("db", db).put("table", "files")) as JSONArray
-        val into = if (local) Transfers.localOf(app) else Transfers.keptOf(app)
+        val into = if (local) Transfers.localOf(app) else Transfers.heldOf(app)
         if (!into.isDirectory && !into.mkdirs()) throw IOException("can't make ${into.name}")
         var bad = 0L
         for (i in 0 until ids.length()) {
@@ -329,6 +339,13 @@ class Mover(
 
     private class Full : Exception()
 
+    /** A person's database, not one of its helpers' (the AI's, the search by meaning's). */
+    private fun isAccounts(db: String) = db.startsWith("ensydo-") && !db.endsWith("-ai") && !db.endsWith("-meaning")
+
+    private fun remove(files: List<File>) {
+        for (f in files) if (f.exists() && !f.delete()) throw IOException("can't replace ${f.name}")
+    }
+
     private fun withJournals(db: File) = listOf("", "-wal", "-shm", "-journal").map { File(db.path + it) }
 
     private fun JSONObject.text(key: String): String? = opt(key) as? String
@@ -337,6 +354,8 @@ class Mover(
 
     companion object {
         private const val TAG = "EnsydoMove"
+        private const val ME = "ensydo:me"
+        private const val LOCAL_LEFT = "ensydo:local-left"
         private const val ME_PRIVATE = "ensydo:me-private"
 
         /** Rows asked for at once; the page stops at a megabyte before that. */

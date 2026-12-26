@@ -89,7 +89,7 @@ class MainActivity : ComponentActivity() {
         StartMarks.mark("activity")
         // The first start after the update from the Capacitor app: its data moves first (movein/).
         // Before anything asks who is signed in; one file's check, before strict mode is on.
-        moving = !MoveGate.settled(this)
+        moving = !MoveGate.settled(this) || MoveGate.untold(this)
         if (moving) {
             installSplashScreen()
             enableEdgeToEdge()
@@ -224,9 +224,9 @@ class MainActivity : ComponentActivity() {
         val vm = ViewModelProvider(this)[MoveInViewModel::class.java]
         setContent {
             val ended = vm.ended.collectAsState().value
-            LaunchedEffect(ended) { if (ended is Moved.Done) recreate() }
+            LaunchedEffect(ended) { if (ended is Moved.Done && ended.unreadable == 0L) recreate() }
             val progress = Mover.progress.collectAsState()
-            EnsydoTheme { MoveInScreen(ended, { progress.value }, vm::tryAgain) }
+            EnsydoTheme { MoveInScreen(ended, { progress.value }, onContinue = { vm.goOn(::recreate) }, onTryAgain = vm::tryAgain) }
         }
     }
 

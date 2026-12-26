@@ -2261,6 +2261,18 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 keptMoveSaid(session)
                 followStartWay()
             }
+            // Get started over the tasks of an account that moved here from the old app without its
+            // session: they wait for that account. The profile just made holds nothing and goes.
+            session.local && state.keptMove == null && (note as? AccountNote.Failed)?.code == "bound" -> {
+                Log.w(TAG, "the store is another account's")
+                closeDriver()
+                // Gone before a log-in is offered: it must never take that log-in's session with it.
+                state = UiState(phase = Phase.SignedOut, signingIn = true, startWays = state.startWays)
+                viewModelScope.launch {
+                    withContext(Dispatchers.IO) { runCatching { keys.forget() } }
+                    state = state.copy(signingIn = false, signInError = "bound")
+                }
+            }
             // A local profile whose key this device can't open (the keystore lost it): nothing
             // to sign in to; the data stays as it is, and the start screen says so.
             session.local -> {
