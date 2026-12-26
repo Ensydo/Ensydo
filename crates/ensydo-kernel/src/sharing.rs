@@ -451,6 +451,24 @@ fn wipe_keys(value: &mut Value) {
     }
 }
 
+/// `profileKeySettled(engine, spaceId)`: whether the profile space's key may be given to others:
+/// its record is on the server. Until then another of the user's devices may have made one too,
+/// and that one wins: whoever got this one would keep it (a profile's key can't be swapped) and
+/// never read the profile. Asked right before each [`seal_space_key`] of a profile; while it's
+/// `false`, the sending waits for the next sync.
+///
+/// # Errors
+/// The engine's.
+pub async fn profile_key_settled<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    space_id: &str,
+) -> Result<bool> {
+    match engine.current_key_id(space_id).await? {
+        Some(key_id) => engine.key_on_server(&key_id).await,
+        None => Ok(false),
+    }
+}
+
 /// `sealSpaceKey(engine, spaceId, recipient, extra)`: a list's keys sealed to a user (an
 /// invitation or a new key version): the newest one, and the older ones this device has as long
 /// as they fit in [`MAX_SHARE_SEALED`] (the oldest left out first). `extra`: the message's

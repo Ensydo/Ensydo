@@ -193,6 +193,13 @@ export declare const canSeal: <
   kemPublicKey: string;
 };
 /**
+ * Whether the profile space's key may be given to others: its record is on the server. Until then
+ * another of the user's devices may have made one too, and that one wins; whoever got this one
+ * would never read the profile. Ask right before sealing it; while it's false, the sending waits
+ * for the next sync.
+ */
+export declare function profileKeySettled(engine: SyncEngine, spaceId: string): Promise<boolean>;
+/**
  * A list's keys, encrypted for a user: an invitation or a new key version. The newest one, and
  * the older ones this device has as long as they fit (oldest left out first).
  */

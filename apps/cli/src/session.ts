@@ -51,6 +51,7 @@ import {
   rekeyLists,
   alignSubtaskSections,
   registerIdentity,
+  profileKeySettled,
   sealSpaceKey,
   SYNC_PROTOCOL,
   SyncEngine,
@@ -692,19 +693,19 @@ export async function sync({ engine, api, storage, session }: Opened): Promise<v
 const SUBTASKS_ALIGNED = 'subtasksAligned';
 const ALIGN_EVERY_MS = 12 * 60 * 60 * 1000;
 
-const PROFILE_SPACE = 'profileSpace';
+export const PROFILE_SPACE = 'profileSpace';
 /**
  * Meta: the shared lists the profile went out for; renamed by the identity reset (M51bVT2d) and by
  * share box v2 (oy3ABmLw: migration 059 deleted the profile shares sealed before).
  */
-const PROFILE_SENT = 'profileSentFor:kem';
+export const PROFILE_SENT = 'profileSentFor:kem';
 
 /**
  * An agent's name is its profile (it has no email): it goes to everyone in its shared lists, like
  * the web app does for people. Only looked at again when its shared lists or their member counts
  * change, so a command doesn't ask for every list's members.
  */
-async function shareAgentProfile({
+export async function shareAgentProfile({
   engine,
   api,
   storage,
@@ -733,9 +734,14 @@ async function shareAgentProfile({
   const has = new Set([...members, ...invited].map((u) => u.id));
   // Someone without a key yet (after the identity reset), or whose member record hasn't come yet,
   // keeps what they have and gets it later.
-  const waiting = [...people.values()].some((u) => !named.has(u.id) && !has.has(u.id));
+  let waiting = [...people.values()].some((u) => !named.has(u.id) && !has.has(u.id));
   for (const u of named.values()) {
     if (has.has(u.id)) continue;
+    // Not a key that may still lose to one made elsewhere: sent after the next sync.
+    if (!(await profileKeySettled(engine, space))) {
+      waiting = true;
+      break;
+    }
     const sealed = await sealSpaceKey(engine, space, u);
     await api.shareKey(space, { to: u.id, kind: 'profile', sealed });
   }

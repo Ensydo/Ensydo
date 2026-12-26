@@ -1,6 +1,7 @@
 import {
   canSeal,
   ensureProfile,
+  profileKeySettled,
   sealSpaceKey,
   type Me,
   type SyncEngine,
@@ -111,15 +112,21 @@ export class Profiles {
     if (sentTo === this.sentTo) return changed;
     const { members: inProfile, invited } = await api.getMembers(space);
     const has = new Set([...inProfile, ...invited].map((u) => u.id));
+    let waiting = false;
     for (const user of named.values()) {
       if (has.has(user.id)) continue;
+      // Not a key that may still lose to one another device made: sent after the next sync.
+      if (!(await profileKeySettled(engine, space))) {
+        waiting = true;
+        break;
+      }
       const sealed = await sealSpaceKey(engine, space, user);
       await api.shareKey(space, { to: user.id, kind: 'profile', sealed });
     }
     // No shared list with them any more: they don't get updates.
     for (const u of [...inProfile, ...invited])
       if (u.id !== me.id && !people[u.id]) await api.removeMember(space, u.id);
-    this.sentTo = sentTo;
+    if (!waiting) this.sentTo = sentTo;
     return changed;
   }
 }

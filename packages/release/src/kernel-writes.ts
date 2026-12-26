@@ -52,6 +52,7 @@ export const READS = new Set([
   'openSpaceKey',
   'ownAvatar',
   'peekKey',
+  'profileKeySettled',
   'readAttachment',
   'sealSpaceKey',
   'settingsFields',

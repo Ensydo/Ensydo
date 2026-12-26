@@ -54,7 +54,13 @@ async function setUp(user: Partial<Me> & { local?: boolean } = {}) {
     profiles.people = view;
     return profiles.of(me);
   };
-  return { engine, host, profiles, own };
+  /** The keys made here reach the server, as a push leaves their records. */
+  const pushKeys = async () => {
+    const all = await engine.storage.all();
+    const keys = all.filter((r) => r.payload?.type === 'key').map((r) => r.id);
+    await engine.storage.modify(keys, (r) => r && { ...r, dirty: false, seq: 7, rev: r.rev + 1 });
+  };
+  return { engine, host, profiles, own, pushKeys };
 }
 
 const person = async (id: string, email: string) => {
@@ -122,7 +128,15 @@ describe('Profiles', () => {
       members: [{ id: me }, { id: bob }],
       invited: [{ id: '00000000-0000-4000-8000-000000000009' }],
     } as unknown as MembersResponse;
-    await t.profiles.sync({ [l1]: [a, { id: me, email: 'me@example.test' }], [l2]: [b, a] });
+    const people = { [l1]: [a, { id: me, email: 'me@example.test' }], [l2]: [b, a] };
+    await t.profiles.sync(people);
+    // Its key was made just now: one another device made may still win, so nobody gets it yet
+    // (d34ycVJj). Who shares no list any more is taken out all the same.
+    expect(server.shared).toEqual([]);
+    expect(server.removed).toEqual(['00000000-0000-4000-8000-000000000009']);
+    server.removed = [];
+    await t.pushKeys();
+    await t.profiles.sync(people);
     // Bob has it already; Ann gets it; the one invited without a shared list any more doesn't.
     expect(server.shared).toEqual([{ space: t.profiles.space, to: ann, kind: 'profile' }]);
     expect(server.removed).toEqual(['00000000-0000-4000-8000-000000000009']);
@@ -140,6 +154,8 @@ describe('Profiles', () => {
     // this device doesn't even have): no member record names them.
     const madeUp = await person(ann, 'x@example.test');
     const people = { [l1]: [{ id: me, email: 'me@example.test' }, madeUp], l9: [madeUp] };
+    await t.profiles.sync(people as never);
+    await t.pushKeys();
     await t.profiles.sync(people as never);
     expect(server.shared).toEqual([]);
     // Once the list names them (they joined, its member record came with the sync), they get it.

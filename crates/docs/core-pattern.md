@@ -1361,7 +1361,9 @@ keyChanged }` (the row as shown) reads the shares again and refuses, writing not
   (its cursor at 0) and none held here. A space the server just handed out that no pull has
   listed yet may be another device's, made a moment ago: it's remembered and waits for the next
   sync (`no_profile` until then). What this leaves is two devices minting for an empty space
-  between the same two pulls. Its key goes to everyone in a shared list whom the list's member
+  between the same two pulls; the key that loses then was given to nobody, as it's only sent
+  once its record is on the server (`profileKeySettled`; until then the next sync tries again).
+  It goes to everyone in a shared list whom the list's member
   record names with their keys (`vouched`, `sealSpaceKey` with `kind: 'profile'`), worked out on
   every run from what this device holds, and those in no shared list any more are taken out. A
   list's people are asked of the server again only when its members tag changed (kept as they

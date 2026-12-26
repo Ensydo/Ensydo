@@ -2000,6 +2000,65 @@ fn the_profile_is_made_once_and_goes_to_the_people_of_shared_lists() {
     assert!(alice.warnings.is_empty(), "{:?}", alice.warnings);
 }
 
+/// Two of Alice's devices make the profile's key between the same two pulls, while Bob is in her
+/// list already. The phone's loses: it must not have gone to Bob, who would keep it and never
+/// read her name (d34ycVJj).
+#[test]
+fn a_profile_key_that_loses_to_another_devices_goes_to_nobody() {
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let (mut alice, mut bob, list) = start(&server);
+    let _ = invite(&server, &mut alice, &list, "bob", None);
+    let inv = invitation(&server, &mut bob);
+    let _ = accept(&server, &mut bob, &inv.share_id);
+    assert_eq!(bob.sync(&server), None);
+    let clock = Clock::new();
+    let mut tablet = Phone::new(&clock, "alice-tablet");
+    let out = tablet.sign_in(&server, &email("alice"), &PW);
+    assert!(matches!(out, AccountOutcome::SignedIn { .. }), "{out:?}");
+    assert_eq!(tablet.open(&server), None);
+    follow(&server, &mut alice, "alice");
+    follow(&server, &mut tablet, "alice");
+
+    // The server hands the space out to the tablet; the next pulls of both list it empty, and
+    // both make its key, the phone first.
+    let made = |out: Outcome| match out {
+        Outcome::ProfileSynced {
+            space_id,
+            made: true,
+            ..
+        } => space_id,
+        other => panic!("not made: {other:?}"),
+    };
+    let _ = sync_with_profile(&server, &mut tablet);
+    let space = made(sync_with_profile(&server, &mut alice));
+    assert_eq!(made(sync_with_profile(&server, &mut tablet)), space);
+    let lost = profile_of(&alice, &space).0;
+    assert_ne!(lost, profile_of(&tablet, &space).0, "two keys");
+
+    // The tablet's is on the server first; the phone takes it, and one of them sends it to Bob.
+    let _ = sync_with_profile(&server, &mut tablet);
+    let _ = sync_with_profile(&server, &mut alice);
+    assert_ne!(profile_of(&alice, &space).0, lost);
+    let now = alice.now();
+    let out = alice.sharing(
+        &server,
+        &SharingEvent::UpdateProfile {
+            now,
+            changes: json!({ "name": "Alice" }).as_object().unwrap().clone(),
+        },
+    );
+    assert!(matches!(out, Outcome::ProfileUpdated { .. }), "{out:?}");
+    let _ = sync_with_profile(&server, &mut alice);
+    assert_eq!(bob.sync(&server), None);
+    let now = bob.now();
+    let out = bob.sharing(&server, &SharingEvent::ReceiveShares { now, ask: None });
+    assert!(matches!(out, Outcome::Received { .. }), "{out:?}");
+    assert_eq!(bob.sync(&server), None);
+    assert_eq!(profile_of(&bob, &space).1, Some(json!("Alice")));
+}
+
 /// Bob's Drafts screen as his app shows it now.
 fn drafts_screen(phone: &Phone) -> Vec<ensydo_core::screens::drafts::DraftRow> {
     use ensydo_core::screens::{Screen, ScreenKey};
