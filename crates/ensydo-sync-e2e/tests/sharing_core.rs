@@ -1405,6 +1405,53 @@ fn the_next_owner_takes_the_waiting_key_before_removing_the_old_owner() {
     assert_eq!(key_version(&carol, &list), 3);
 }
 
+/// CmUuvtst: the server knows a newer key than Alice told the members with (another device of hers
+/// sent it right before the handover). Her app makes a newer one and tells everyone again; when
+/// that never catches up, the list stays hers.
+#[test]
+fn a_handover_the_server_refuses_for_a_newer_key_tells_everyone_again() {
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let (mut alice, mut bob, list) = shared(&server);
+    assert_eq!(alice.sync(&server), None);
+    let newest_sent = |version: u32| {
+        server.exec(&format!(
+            "update spaces set key_version = {version} where id = '{list}'"
+        ));
+    };
+    let owner = || {
+        server.text(&format!(
+            "select user_id::text from space_members where space_id = '{list}' and role = 'owner'"
+        ))
+    };
+    let path = format!("/spaces/{list}/owner");
+    let hand_over = |alice: &mut Phone| {
+        let event = ensydo_core::Event::Sharing(SharingEvent::MakeOwner {
+            now: alice.now(),
+            list: list.clone(),
+            user: bob.user_id.clone(),
+        });
+        let mut asked = 0;
+        drive(&server, alice, event, |_, method, p| {
+            asked += u32::from(p == path && method == "post");
+        });
+        asked
+    };
+
+    newest_sent(1000);
+    assert_eq!(hand_over(&mut alice), 3);
+    assert_eq!(owner(), alice.user_id);
+
+    let held = key_version(&alice, &list);
+    newest_sent(u32::try_from(held).unwrap() + 1);
+    assert_eq!(hand_over(&mut alice), 2);
+    assert_eq!(owner(), bob.user_id);
+    assert_eq!(key_version(&alice, &list), held + 1);
+    assert_eq!(bob.sync(&server), None);
+    assert_eq!(key_version(&bob, &list), held + 1);
+}
+
 /// The address of the server the links are on, as the app has it.
 const SITE: &str = "https://ensydo.example.test";
 

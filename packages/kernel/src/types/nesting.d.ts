@@ -23,6 +23,8 @@ export interface SharingApi {
       group?: string;
       /** (6p0xZrPZ) An invitation to read only */
       role?: MemberRole;
+      /** A key share's version (see `makeOwner`) */
+      version?: number;
     },
   ): Promise<void>;
   /** Removes a member or withdraws an invitation. */
@@ -37,8 +39,11 @@ export interface SharingApi {
    * account has no room for the list). Missing: `makeOwner` alone says.
    */
   checkOwner?(spaceId: string, userId: string): Promise<void>;
-  /** Makes another member the owner; this user becomes an editor. */
-  makeOwner(spaceId: string, userId: string): Promise<void>;
+  /**
+   * Makes another member the owner; this user becomes an editor. `version`: the key version the
+   * members were told with. An error with status 409 says that this user sent a newer one since.
+   */
+  makeOwner(spaceId: string, userId: string, version?: number): Promise<void>;
   /** Clears a list's rekey mark (`SpaceInfo.rekey`, the value seen) after a new key version. */
   rekeyed(spaceId: string, seen: string): Promise<void>;
   /**

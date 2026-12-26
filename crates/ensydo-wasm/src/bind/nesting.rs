@@ -58,6 +58,8 @@ pub(crate) struct JsSharer {
     refusals: RefCell<BTreeSet<String>>,
     /// Those that said there's no room (`no_room`).
     full: RefCell<BTreeSet<String>>,
+    /// Those that said things changed meanwhile (`newer_key`).
+    changed: RefCell<BTreeSet<String>>,
 }
 
 impl JsSharer {
@@ -70,6 +72,7 @@ impl JsSharer {
             obj: obj.clone(),
             refusals: RefCell::new(BTreeSet::new()),
             full: RefCell::new(BTreeSet::new()),
+            changed: RefCell::new(BTreeSet::new()),
         })
     }
 
@@ -111,6 +114,11 @@ impl JsSharer {
             {
                 self.full.borrow_mut().insert(m.clone());
             }
+            if status.map(f64::to_bits) == Some(409.0_f64.to_bits())
+                && let EngineError::Other(m) = &err
+            {
+                self.changed.borrow_mut().insert(m.clone());
+            }
             err
         })
     }
@@ -127,6 +135,12 @@ impl JsSharer {
             other => carry(&self.engine, self.fail(other)),
         }
     }
+}
+
+/// A key version as JS's number.
+#[expect(clippy::cast_precision_loss, reason = "key versions stay below 2^53")]
+fn version_js(version: u64) -> JsValue {
+    JsValue::from_f64(version as f64)
 }
 
 /// A role as TS's string.
@@ -236,6 +250,9 @@ impl Sharer for JsSharer {
         if let Some(role) = req.role {
             entries.push(("role", role_name(role).into()));
         }
+        if let Some(version) = req.version {
+            entries.push(("version", version_js(version)));
+        }
         let req = object(&entries).map_err(|e| carry(&self.engine, e))?;
         self.api("shareKey", &[&space_id.into(), &req]).await?;
         Ok(())
@@ -270,9 +287,17 @@ impl Sharer for JsSharer {
         Ok(())
     }
 
-    async fn make_owner(&self, space_id: &str, user_id: &str) -> Result<(), EngineError> {
-        self.api("makeOwner", &[&space_id.into(), &user_id.into()])
-            .await?;
+    async fn make_owner(
+        &self,
+        space_id: &str,
+        user_id: &str,
+        version: u64,
+    ) -> Result<(), EngineError> {
+        self.api(
+            "makeOwner",
+            &[&space_id.into(), &user_id.into(), &version_js(version)],
+        )
+        .await?;
         Ok(())
     }
 
@@ -317,6 +342,13 @@ impl Sharer for JsSharer {
     fn no_room(&self, err: &SharingError) -> bool {
         match err {
             SharingError::Engine(EngineError::Other(m)) => self.full.borrow().contains(m),
+            _ => false,
+        }
+    }
+
+    fn newer_key(&self, err: &SharingError) -> bool {
+        match err {
+            SharingError::Engine(EngineError::Other(m)) => self.changed.borrow().contains(m),
             _ => false,
         }
     }

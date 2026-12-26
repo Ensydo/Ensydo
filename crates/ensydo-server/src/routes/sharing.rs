@@ -352,6 +352,8 @@ pub(super) struct ShareBody {
     group: Option<String>,
     #[serde(default, deserialize_with = "present")]
     role: Option<String>,
+    #[serde(default, deserialize_with = "present")]
+    version: Option<f64>,
 }
 
 impl ShareBody {
@@ -375,6 +377,7 @@ impl ShareBody {
             sealed: self.sealed,
             group,
             role,
+            version: checks::key_version(self.version)?,
         })
     }
 }
@@ -580,6 +583,8 @@ pub(super) struct OwnerBody {
     #[serde(default, deserialize_with = "present")]
     protocol: Option<f64>,
     to: String,
+    #[serde(default, deserialize_with = "present")]
+    version: Option<f64>,
 }
 
 /// POST /api/spaces/:id/owner: the owner hands the list to another member. Apps that don't say
@@ -592,6 +597,7 @@ pub(super) async fn make_owner(
 ) -> Result<Response, ApiError> {
     let protocol = checks::protocol(body.protocol)?;
     let to = checks::body_uuid(&body.to, "to")?;
+    let version = checks::key_version(body.version)?;
     let space = path_id(&id)?;
     if protocol.unwrap_or(0.0) < SYNC_PROTOCOL {
         return Err(refused(StatusCode::UPGRADE_REQUIRED, "update"));
@@ -599,7 +605,12 @@ pub(super) async fn make_owner(
     let users = {
         let mut db = state.pool.get().await?;
         let by = caller.session.user.id;
-        let handover = lists::Handover { space, by, to };
+        let handover = lists::Handover {
+            space,
+            by,
+            to,
+            version,
+        };
         lists::make_owner(&mut db, state.files.as_deref(), handover, false).await?
     };
     notify(&state, &users, Some(caller.session.id)).await;
@@ -617,7 +628,12 @@ pub(super) async fn check_owner(
     let to = checks::body_uuid(query.get("to").map_or("", String::as_str), "to")?;
     let (space, by) = (path_id(&id)?, caller.session.user.id);
     let mut db = state.pool.get().await?;
-    let handover = lists::Handover { space, by, to };
+    let handover = lists::Handover {
+        space,
+        by,
+        to,
+        version: None,
+    };
     lists::make_owner(&mut db, state.files.as_deref(), handover, true).await?;
     Ok(no_content())
 }

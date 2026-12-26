@@ -207,11 +207,11 @@ export function sharingApi(client: Client): SharingApi {
       if (!res.ok && status !== 404 && status !== 405)
         throw new ApiError(`check owner: HTTP ${status}`, status);
     },
-    async makeOwner(spaceId, userId) {
+    async makeOwner(spaceId, userId, version) {
       const res = await call(
         client.api.spaces[':id'].owner.$post({
           param: { id: spaceId },
-          json: { protocol: SYNC_PROTOCOL, to: userId },
+          json: { protocol: SYNC_PROTOCOL, to: userId, version },
         }),
       );
       if (!res.ok) throw new ApiError(`make owner: HTTP ${res.status}`, res.status);
