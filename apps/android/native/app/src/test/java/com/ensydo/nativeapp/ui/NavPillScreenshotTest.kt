@@ -17,7 +17,7 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class NavPillScreenshotTest {
-    private fun capture(name: String) = captureRoboImage("screenshots/$name.png") {
+    private fun capture(name: String, syncDot: Boolean = false) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
             Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                 val scope = rememberCoroutineScope()
@@ -33,6 +33,7 @@ class NavPillScreenshotTest {
                     onHoldPick = {},
                     browse = {},
                     search = {},
+                    syncDot = syncDot,
                 )
             }
         }
@@ -45,4 +46,15 @@ class NavPillScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun dark() = capture("nav-pill-dark")
+
+    // Sync failed: Browse's dot (the web's browse-sync-dot).
+    // @feature:sync.status
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun syncDot() = capture("nav-pill-sync-dot", syncDot = true)
+
+    // @feature:sync.status
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun syncDotDark() = capture("nav-pill-sync-dot-dark", syncDot = true)
 }
