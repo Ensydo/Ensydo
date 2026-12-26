@@ -40,6 +40,7 @@ import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.ActionRow
 import com.ensydo.nativeapp.ui.SheetForm
+import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.largestLetters
 import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.TextAction
@@ -114,7 +115,7 @@ fun RecoveryKeyGroup(state: NewRecoveryKeyState, email: String, actions: Recover
         }
         if (state.saved) {
             Row(
-                Modifier.padding(horizontal = 16.dp, vertical = 6.dp).testTag("key-recovery-saved"),
+                Modifier.padding(horizontal = 16.dp, vertical = 6.dp).announced().testTag("key-recovery-saved"),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Ico(LucidePaths.Check, c.success, 14.dp, modifier = Modifier.padding(top = 2.dp))
@@ -261,5 +262,5 @@ internal fun KeyBox(key: RecoveryKey) {
 
 @Composable
 private fun FormLine(text: String, tag: String) {
-    Txt(text, Type.xs, LocalColors.current.destructive, Modifier.padding(horizontal = 20.dp, vertical = 4.dp).testTag(tag), maxLines = 4)
+    Txt(text, Type.xs, LocalColors.current.destructive, Modifier.padding(horizontal = 20.dp, vertical = 4.dp).announced().testTag(tag), maxLines = 4)
 }

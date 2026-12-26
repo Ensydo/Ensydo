@@ -23,6 +23,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -36,6 +38,7 @@ import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.TextAction
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.openInBrowser
 import com.ensydo.nativeapp.ui.lucide.Lock
 import com.ensydo.nativeapp.ui.lucide.Server
@@ -81,7 +84,7 @@ internal fun PrivacySheet(visible: Boolean, info: InstanceInfo?, onDismiss: () -
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp).testTag("privacy-dialog"),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Txt(stringResource(R.string.privacy_title), Type.sheetTitle, LocalColors.current.foreground)
+            Txt(stringResource(R.string.privacy_title), Type.sheetTitle, LocalColors.current.foreground, Modifier.semantics { heading() }, maxLines = atLarge())
             PrivacyNote(info)
         }
     }
@@ -134,6 +137,7 @@ internal fun PrivacyNote(info: InstanceInfo?, modifier: Modifier = Modifier) {
                                 Type.body.copy(textDecoration = TextDecoration.Underline),
                                 c.foreground,
                                 Modifier.tap(onClick = { openInBrowser(context, "mailto:$email") }).testTag("privacy-operator-email"),
+                                maxLines = atLarge(),
                             )
                         }
                     }
@@ -220,7 +224,7 @@ private fun NoteCard(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Ico(icon, tint, 16.dp)
-            Txt(stringResource(title), Type.body.copy(fontWeight = FontWeights.fontSemibold), c.foreground)
+            Txt(stringResource(title), Type.body.copy(fontWeight = FontWeights.fontSemibold), c.foreground, Modifier.semantics { heading() }, maxLines = atLarge())
         }
         Txt(stringResource(lead), Type.body, c.mutedForeground, maxLines = LINES)
         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -240,7 +244,7 @@ private fun NoteCard(
 private fun Section(@StringRes title: Int, @StringRes vararg paragraphs: Int, tag: String? = null) {
     val c = LocalColors.current
     Column(if (tag != null) Modifier.testTag(tag) else Modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Txt(stringResource(title), Type.body.copy(fontWeight = FontWeights.fontSemibold), c.foreground)
+        Txt(stringResource(title), Type.body.copy(fontWeight = FontWeights.fontSemibold), c.foreground, Modifier.semantics { heading() }, maxLines = atLarge())
         paragraphs.forEach { Txt(stringResource(it), Type.body, c.foreground, maxLines = LINES) }
     }
 }

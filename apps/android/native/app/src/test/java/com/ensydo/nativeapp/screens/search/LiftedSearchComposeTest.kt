@@ -1,8 +1,11 @@
 package com.ensydo.nativeapp.screens.search
 
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -109,5 +112,27 @@ class LiftedSearchComposeTest : NotesComposeTest() {
         rule.onNodeWithContentDescription("Close search").performClick()
         rule.waitForIdle()
         assertEquals(1, closed)
+    }
+
+    // TalkBack: a done task says so (only its look does otherwise), the heads are headings to jump
+    // to, and the backdrop is no nameless button (the X and Back close it).
+    // @feature:search.recent
+    @Test
+    fun talkBackHearsWhatIsDoneAndNoNamelessBackdrop() {
+        val done = recent.copy(query = "water", recent = false, tasks = listOf(Hit(TaskRow("a", "Water the plants", true, "inbox"), emptyList(), null, 0)))
+        rule.setContent {
+            EnsydoTheme {
+                FloatSearchContent("water", done, emptyList(), SearchPick({}, {}), onType = {}, onPick = { "" }, onUnpick = {}, onRemember = {}, onClose = {}, animate = false, searches = emptyList())
+            }
+        }
+        rule.onNodeWithTag("search-task").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "done"))
+        rule.onNodeWithText("Last open").assertDoesNotExist()
+        rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)).assertCountEquals(1)
+        val nameless = SemanticsMatcher("a button that says nothing") {
+            it.config.contains(SemanticsActions.OnClick) && !it.config.contains(SemanticsProperties.HideFromAccessibility) &&
+                it.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty() && it.config.getOrNull(SemanticsProperties.ContentDescription).isNullOrEmpty() &&
+                !it.config.contains(SemanticsProperties.EditableText)
+        }
+        rule.onAllNodes(nameless).assertCountEquals(0)
     }
 }

@@ -25,6 +25,7 @@ import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.QuietAction
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.TriangleAlert
 import com.ensydo.nativeapp.ui.tokens.ControlsTouch
@@ -88,6 +89,6 @@ private fun Check(ok: Boolean, okText: Int, offText: Int, tag: String, onFix: ()
 private fun TestLater(sent: Boolean, onTestLater: () -> Unit) {
     Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         QuietAction(stringResource(R.string.native_check_test), "native-test", onClick = onTestLater)
-        if (sent) Txt(stringResource(R.string.native_check_test_sent), Type.meta, LocalColors.current.mutedForeground, Modifier.testTag("native-test-sent"), maxLines = 2)
+        if (sent) Txt(stringResource(R.string.native_check_test_sent), Type.meta, LocalColors.current.mutedForeground, Modifier.announced().testTag("native-test-sent"), maxLines = 2)
     }
 }

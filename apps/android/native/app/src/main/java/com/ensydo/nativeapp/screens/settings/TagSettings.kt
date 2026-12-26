@@ -29,6 +29,8 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
@@ -45,6 +47,7 @@ import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
 import com.ensydo.nativeapp.ui.tap
 import kotlinx.coroutines.CoroutineScope
@@ -120,15 +123,16 @@ private fun TagSettingRow(
     picks: Mutex,
 ) {
     val c = LocalColors.current
+    val state = stringResource(if (expanded) R.string.detail_actions_expanded else R.string.detail_actions_collapsed)
     Column(Modifier.fillMaxWidth().testTag("settings-tag-row")) {
         Row(
-            Modifier.fillMaxWidth().tap(onClick = onToggle).padding(horizontal = 16.dp, vertical = 12.dp),
+            Modifier.fillMaxWidth().tap(onClick = onToggle).semantics { stateDescription = state }.padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             // The tag's colour as a small dot, as on the web (TagSettings.svelte).
             Box(Modifier.size(10.dp).background(c.tint(t.color), CircleShape).testTag("settings-tag-dot"))
-            Txt(t.tag, Type.row, c.foreground, Modifier.weight(1f))
+            Txt(t.tag, Type.row, c.foreground, Modifier.weight(1f), maxLines = atLarge())
             Txt(t.open.toString(), Type.meta, c.mutedForeground)
             Ico(LucidePaths.ChevronRight, c.mutedForeground, 16.dp, modifier = Modifier.rotate(if (expanded) 90f else 0f))
         }
@@ -152,26 +156,28 @@ private fun TagEditor(t: TagSetting, onClose: () -> Unit, actions: TagSettingsAc
         if (pending == 0) choice = next
     }
     Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Txt(stringResource(R.string.tag_name), Type.row, c.foreground)
-            Box(
-                Modifier
-                    .fillMaxWidth()
-                    .background(c.fillQuiet, RoundedCornerShape(EnsydoTokens.radius.control))
-                    .padding(horizontal = 12.dp, vertical = 11.dp),
-            ) {
-                BasicTextField(
-                    value = name,
-                    // The web's maxlength.
-                    onValueChange = { name = it.take(64) },
-                    singleLine = true,
-                    textStyle = Type.input.copy(color = c.foreground),
-                    cursorBrush = SolidColor(c.primary),
-                    keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false),
-                    modifier = Modifier.fillMaxWidth().testTag("settings-tag-name"),
-                )
-            }
-        }
+        BasicTextField(
+            value = name,
+            // The web's maxlength.
+            onValueChange = { name = it.take(64) },
+            singleLine = true,
+            textStyle = Type.input.copy(color = c.foreground),
+            cursorBrush = SolidColor(c.primary),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false),
+            modifier = Modifier.fillMaxWidth().testTag("settings-tag-name"),
+            decorationBox = { field ->
+                // (The label is part of the field: TalkBack says it with the name.)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Txt(stringResource(R.string.tag_name), Type.row, c.foreground)
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .background(c.fillQuiet, RoundedCornerShape(EnsydoTokens.radius.control))
+                            .padding(horizontal = 12.dp, vertical = 11.dp),
+                    ) { field() }
+                }
+            },
+        )
         val panel = choice?.panel
         if (panel != null) {
             ColorSwatches(panel) { pick ->

@@ -32,6 +32,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -59,10 +60,12 @@ import com.ensydo.nativeapp.ui.SwitchRow
 import com.ensydo.nativeapp.ui.TextAction
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.Mail
 import com.ensydo.nativeapp.ui.lucide.MessageSquareText
 import com.ensydo.nativeapp.ui.lucide.ShieldCheck
+import com.ensydo.nativeapp.ui.tabLeaves
 import kotlinx.coroutines.delay
 
 /** The web's `FEEDBACK_TEXT_MAX`. */
@@ -170,6 +173,7 @@ internal fun ColumnScope.FeedbackForm(
     var making by remember { mutableStateOf(false) }
     val busy = state == FeedbackSend.Sending
     val emailOk = accountEmail != null || feedbackEmailOk(email)
+    val shownState = stringResource(if (details) R.string.detail_actions_expanded else R.string.detail_actions_collapsed)
     SheetTitle(stringResource(R.string.feedback_send))
     Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
         FeedbackText(text, { text = it.take(TEXT_MAX) }, stringResource(R.string.feedback_placeholder), "feedback-text", 112.dp)
@@ -178,7 +182,7 @@ internal fun ColumnScope.FeedbackForm(
         TextAction(
             stringResource(R.string.feedback_see_sent),
             "feedback-see-sent",
-            Modifier.padding(horizontal = 4.dp),
+            Modifier.padding(horizontal = 4.dp).semantics { stateDescription = shownState },
             style = Type.meta,
         ) { details = !details }
         if (details) Details(if (info) shown else null, if (local) null else home.substringAfter("://").trimEnd('/'), shot != null)
@@ -205,7 +209,7 @@ internal fun ColumnScope.FeedbackForm(
             else -> null
         }
         if (problem != null) {
-            Txt(problem, Type.meta, c.destructive, Modifier.padding(horizontal = 20.dp, vertical = 4.dp).testTag("feedback-problem"), maxLines = 4)
+            Txt(problem, Type.meta, c.destructive, Modifier.padding(horizontal = 20.dp, vertical = 4.dp).announced().testTag("feedback-problem"), maxLines = 4)
         }
         PrimaryButton(
             stringResource(R.string.feedback_send_go),
@@ -234,7 +238,7 @@ internal fun FeedbackText(value: String, onChange: (String) -> Unit, hint: Strin
         textStyle = Type.input.copy(color = c.foreground),
         cursorBrush = SolidColor(c.primary),
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences, imeAction = ImeAction.Default),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp).heightIn(min = min, max = max).testTag(tag).semantics { contentDescription = hint },
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 5.dp).heightIn(min = min, max = max).tabLeaves().testTag(tag).semantics { contentDescription = hint },
         decorationBox = { field ->
             Box(
                 Modifier.fillMaxWidth().heightIn(min = min)

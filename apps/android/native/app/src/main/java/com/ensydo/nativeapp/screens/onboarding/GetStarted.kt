@@ -31,7 +31,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
@@ -50,6 +52,7 @@ import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PressBox
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.drawShadowLayers
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
@@ -57,6 +60,7 @@ import com.ensydo.nativeapp.ui.lucide.ChevronUp
 import com.ensydo.nativeapp.ui.lucide.Rocket
 import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 import com.ensydo.nativeapp.ui.tokens.Radii
+import com.ensydo.nativeapp.ui.wrappedAlign
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -390,7 +394,7 @@ fun GetStartedView(m: StartModel, folded: Boolean, expanded: Boolean, actions: S
             if (card != null) {
                 val fold = stringResource(R.string.start_fold)
                 Column(Modifier.padding(start = 14.dp, end = 14.dp, top = 8.dp, bottom = 14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    PressBox(actions.fold, Modifier.fillMaxWidth().heightIn(min = 36.dp).testTag("start-fold").semantics { contentDescription = fold }, shape = RoundedCornerShape(Radii.radiusControl)) {
+                    PressBox(actions.fold, Modifier.fillMaxWidth().heightIn(min = 36.dp).testTag("start-fold").semantics { onClick(label = fold, action = null) }, shape = RoundedCornerShape(Radii.radiusControl)) {
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Txt(stringResource(R.string.start_title), Type.label, c.mutedForeground, Modifier.weight(1f))
                             Txt(progress, Type.label, c.mutedForeground, Modifier.testTag("start-progress"))
@@ -399,13 +403,14 @@ fun GetStartedView(m: StartModel, folded: Boolean, expanded: Boolean, actions: S
                     }
                     val w = words(card)
                     Column(Modifier.testTag("start-step-$card"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Txt(w.title, Type.rowSemibold, c.foreground)
+                        Txt(w.title, Type.rowSemibold, c.foreground, maxLines = atLarge())
                         if (w.desc.isNotEmpty()) Txt(w.desc, Type.body, c.mutedForeground, maxLines = 4)
                         StepButtons(card, w, primary = true, actions)
                     }
                 }
             } else {
-                PressBox(actions.toggle, Modifier.fillMaxWidth().heightIn(min = ControlsTouch.control).testTag("start-toggle"), shape = RoundedCornerShape(Radii.radiusPage)) {
+                val state = stringResource(if (expanded) R.string.detail_actions_expanded else R.string.detail_actions_collapsed)
+                PressBox(actions.toggle, Modifier.fillMaxWidth().heightIn(min = ControlsTouch.control).semantics { stateDescription = state }.testTag("start-toggle"), shape = RoundedCornerShape(Radii.radiusPage)) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         StartRing(m.done, m.total)
                         Txt(stringResource(R.string.start_title), Type.rowMedium, c.foreground, Modifier.weight(1f))
@@ -448,9 +453,9 @@ private fun StepItem(s: StartStep, actions: StepActions) {
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             if (s.checked) {
-                Txt(w.title, Type.rowMedium.copy(textDecoration = TextDecoration.LineThrough), c.mutedForeground, Modifier.semantics { contentDescription = "${w.title} ($state)" })
+                Txt(w.title, Type.rowMedium.copy(textDecoration = TextDecoration.LineThrough), c.mutedForeground, Modifier.semantics { contentDescription = "${w.title} ($state)" }, maxLines = atLarge())
             } else {
-                Txt(w.title, Type.rowMedium, c.foreground)
+                Txt(w.title, Type.rowMedium, c.foreground, maxLines = atLarge())
                 if (w.desc.isNotEmpty()) Txt(w.desc, Type.body, c.mutedForeground, maxLines = 4)
                 StepButtons(s.id, w, primary = false, actions, open = true)
             }
@@ -492,7 +497,7 @@ private fun StartButton(text: String, tag: String, kind: StartButtonKind, onClic
         StartButtonKind.Ghost -> c.mutedForeground
     }
     PressBox(onClick, Modifier.heightIn(min = ControlsTouch.control).testTag(tag), shape = shape, fill = fill) {
-        Txt(text, Type.bodyMedium, ink, Modifier.padding(horizontal = 16.dp))
+        Txt(text, Type.bodyMedium, ink, Modifier.padding(horizontal = 16.dp), maxLines = atLarge(), align = wrappedAlign())
     }
 }
 

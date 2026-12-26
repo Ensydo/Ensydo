@@ -53,6 +53,16 @@ class DevicesComposeTest : NotesComposeTest() {
         rule.onNodeWithText("Last active 5 minutes ago · logged in 2 hours ago").assertIsDisplayed()
     }
 
+    /** Each "Log out" says of which device (eTJgNVCf). */
+    // @feature:account.logout-others
+    @Test
+    fun logOutSaysWhichDevice() {
+        section(AccountSettingsState(emailVerified = true, devices = sampleDevices))
+        val said = rule.onAllNodesWithTag("device-logout").fetchSemanticsNodes().mapNotNull { it.config.getOrElse(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription) { emptyList() }.firstOrNull() }
+        assertEquals(sampleDevices.rows.size, said.toSet().size)
+        assertEquals("Log out, Chrome on Windows", said[1])
+    }
+
     // @feature:account.logout-others
     @Test
     fun logOutAsksThenEndsThatDevice() {

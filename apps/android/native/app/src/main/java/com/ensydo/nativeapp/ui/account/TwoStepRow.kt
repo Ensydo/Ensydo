@@ -38,6 +38,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -52,6 +54,8 @@ import com.ensydo.nativeapp.ui.QuietAction
 import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.SheetForm
+import com.ensydo.nativeapp.ui.announced
+import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.largestLetters
 import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.TextAction
@@ -136,15 +140,15 @@ fun TwoStepRow(state: TwoStepState, on: TwoStepActions) {
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 Ico(LucidePaths.ShieldCheck, c.success, 14.dp)
-                Txt("${stringResource(R.string.two_step_method)} · ${stringResource(R.string.two_step_on_badge)}", Type.meta, c.success)
+                Txt("${stringResource(R.string.two_step_method)} · ${stringResource(R.string.two_step_on_badge)}", Type.meta, c.success, maxLines = atLarge())
             }
             info != null ->
-                Txt("${stringResource(R.string.two_step_method)} · ${stringResource(R.string.two_step_off)}", Type.meta, c.mutedForeground, Modifier.testTag("two-step-state"))
+                Txt("${stringResource(R.string.two_step_method)} · ${stringResource(R.string.two_step_off)}", Type.meta, c.mutedForeground, Modifier.testTag("two-step-state"), maxLines = atLarge())
             state.loadFailed -> Txt(stringResource(R.string.settings_offline), Type.meta, c.destructive, maxLines = 3)
             else -> Txt(stringResource(R.string.loading), Type.meta, c.mutedForeground)
         }
         if (state.sheet == null && state.error != null) {
-            Txt(twoStepMessage(state.error), Type.meta, c.destructive, Modifier.testTag("two-step-error"), maxLines = 3)
+            Txt(twoStepMessage(state.error), Type.meta, c.destructive, Modifier.announced().testTag("two-step-error"), maxLines = 3)
         }
     }
 
@@ -279,7 +283,7 @@ internal fun ColumnScope.SetupBody(setup: TwoStepEnd.Setup, state: TwoStepState,
     val busy = state.busy
     SheetTitle(stringResource(R.string.two_step))
     PrimaryButton(stringResource(R.string.two_step_open_app), "two-step-open-app") { openAuthenticator(context, setup.uri) }
-    Txt(stringResource(R.string.two_step_or_type), Type.meta, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 4.dp))
+    Txt(stringResource(R.string.two_step_or_type), Type.meta, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), maxLines = atLarge())
     KeyBox(setup.grouped, "two-step-key")
     TextAction(
         stringResource(if (copied) R.string.two_step_copied else R.string.two_step_copy),
@@ -324,7 +328,7 @@ internal fun ColumnScope.CodesBody(codes: TwoStepEnd.Codes, onDone: () -> Unit) 
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Ico(LucidePaths.ShieldCheck, c.success, 18.dp)
-        Txt(stringResource(R.string.two_step_codes_title), Type.sheetTitle, c.foreground, maxLines = Int.MAX_VALUE)
+        Txt(stringResource(R.string.two_step_codes_title), Type.sheetTitle, c.foreground, Modifier.semantics { heading() }, maxLines = Int.MAX_VALUE)
     }
     Txt(stringResource(R.string.two_step_codes_desc), Type.body, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), maxLines = 6)
     // Two to a line, as the web's grid; one with the largest letters, else a code is cut.

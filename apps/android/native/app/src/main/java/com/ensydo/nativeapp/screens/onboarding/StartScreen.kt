@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -84,6 +85,8 @@ import com.ensydo.nativeapp.ui.Ok
 import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.announced
+import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.lucide.ShieldCheck
 import com.ensydo.nativeapp.ui.tap
 import com.ensydo.nativeapp.ui.tokens.FontWeights
@@ -200,7 +203,7 @@ fun StartScreen(busy: Boolean, error: String?, actions: StartActions, local: Boo
                     stringResource(said),
                     Type.xs,
                     c.destructive,
-                    Modifier.fillMaxWidth().padding(bottom = 10.dp).testTag("start-error"),
+                    Modifier.fillMaxWidth().padding(bottom = 10.dp).announced().testTag("start-error"),
                     maxLines = 3,
                     align = TextAlign.Center,
                 )
@@ -217,7 +220,7 @@ fun StartScreen(busy: Boolean, error: String?, actions: StartActions, local: Boo
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         Ico(LucidePaths.ShieldCheck, c.mutedForeground, size = 14.dp)
-                        Txt(stringResource(R.string.start_caption), Type.xs, c.mutedForeground, maxLines = 2)
+                        Txt(stringResource(R.string.start_caption), Type.xs, c.mutedForeground, maxLines = atLarge(4, 2))
                     }
                 } else if (accounts) {
                     // Without Get started, the first way with an account is the one big button:
@@ -234,37 +237,38 @@ fun StartScreen(busy: Boolean, error: String?, actions: StartActions, local: Boo
                 }
                 // The ways with an account as one row of quiet links (the web's), always as tall
                 // as one: what the server's answer puts in it moves nothing.
-                if (accounts) Row(
-                    Modifier.padding(top = 26.dp).fillMaxWidth().heightIn(min = 44.dp).testTag("start-ways"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
-                ) {
-                    when {
-                        // The big button says it already.
-                        !local && ways != StartWays.SyncAndLogIn -> Unit
-                        ways == StartWays.SyncAndLogIn -> {
-                            if (local) {
-                                QuietLink(stringResource(R.string.start_sync_link), "start-create", !busy, actions.onSync)
-                                Txt("·", Type.body, c.mutedForeground)
+                if (accounts) Box(Modifier.padding(top = 26.dp).fillMaxWidth().heightIn(min = 44.dp).testTag("start-ways"), contentAlignment = Alignment.Center) {
+                    FlowRow(
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
+                    ) {
+                        when {
+                            // The big button says it already.
+                            !local && ways != StartWays.SyncAndLogIn -> Unit
+                            ways == StartWays.SyncAndLogIn -> {
+                                if (local) {
+                                    QuietLink(stringResource(R.string.start_sync_link), "start-create", !busy, actions.onSync)
+                                    Txt("·", Type.body, c.mutedForeground, Modifier.clearAndSetSemantics {})
+                                }
+                                QuietLink(stringResource(R.string.action_login), "start-login", !busy, actions.onLogin)
                             }
-                            QuietLink(stringResource(R.string.action_login), "start-login", !busy, actions.onLogin)
+                            ways == StartWays.LogInOrSignUp -> QuietLink(stringResource(R.string.start_have_account), "start-login", !busy, actions.onLogin)
+                            ways == StartWays.LogIn -> QuietLink(stringResource(R.string.action_login), "start-login", !busy, actions.onLogin)
+                            else -> Unit
                         }
-                        ways == StartWays.LogInOrSignUp -> QuietLink(stringResource(R.string.start_have_account), "start-login", !busy, actions.onLogin)
-                        ways == StartWays.LogIn -> QuietLink(stringResource(R.string.action_login), "start-login", !busy, actions.onLogin)
-                        else -> Unit
                     }
                 }
                 // @feature:sync.start
                 // Delete only for kept tasks that will never come back here (they can't be read
                 // any more, or the store is another's): not beside "try again in a moment".
                 val deletes = keptMove != null && (keptMove.broken || keptMove.bound)
-                if (keptMove != null && (keptMove.open || deletes)) Row(
+                if (keptMove != null && (keptMove.open || deletes)) FlowRow(
                     Modifier.padding(top = 18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterHorizontally),
                 ) {
                     if (keptMove.open) QuietLink(stringResource(R.string.start_open_as_is), "start-open-as-is", !busy, actions.onOpenAsItIs)
-                    if (keptMove.open && deletes) Txt("·", Type.body, c.mutedForeground)
+                    if (keptMove.open && deletes) Txt("·", Type.body, c.mutedForeground, Modifier.clearAndSetSemantics {})
                     if (deletes) QuietLink(stringResource(R.string.start_delete_kept), "start-delete-kept", !busy) { deleting = true }
                 }
                 // @feature:backup.restore
@@ -331,7 +335,7 @@ private val BUTTON_TEXT = Type.rowSemibold.copy(fontSize = TextSizes.textBase, l
 private fun QuietLink(text: String, tag: String, enabled: Boolean, onClick: () -> Unit) {
     val c = LocalColors.current
     Box(Modifier.tap(enabled = enabled, onClick = onClick).heightIn(min = 44.dp).testTag(tag), contentAlignment = Alignment.Center) {
-        Txt(text, Type.bodyMedium, c.foreground, align = TextAlign.Center)
+        Txt(text, Type.bodyMedium, c.foreground, maxLines = atLarge(), align = TextAlign.Center)
     }
 }
 
@@ -340,7 +344,7 @@ private fun QuietLink(text: String, tag: String, enabled: Boolean, onClick: () -
 private fun FootLink(text: String, tag: String, enabled: Boolean, onClick: () -> Unit) {
     val c = LocalColors.current
     Box(Modifier.tap(enabled = enabled, onClick = onClick).heightIn(min = 44.dp).testTag(tag), contentAlignment = Alignment.Center) {
-        Txt(text, Type.body, c.mutedForeground, align = TextAlign.Center)
+        Txt(text, Type.body, c.mutedForeground, maxLines = atLarge(), align = TextAlign.Center)
     }
 }
 

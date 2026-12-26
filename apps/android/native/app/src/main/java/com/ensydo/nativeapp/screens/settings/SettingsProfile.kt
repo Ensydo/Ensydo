@@ -49,6 +49,7 @@ import com.ensydo.nativeapp.ui.SecondaryButton
 import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.colorName
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.tokens.TextSizes
@@ -198,7 +199,7 @@ fun ProfileSettings(profile: OwnProfile?, onChange: (ProfileChange) -> Unit, mod
                     stringResource(R.string.profile_picture_error),
                     Type.meta,
                     c.destructive,
-                    Modifier.padding(horizontal = 16.dp, vertical = 4.dp).testTag("profile-picture-error"),
+                    Modifier.announced().padding(horizontal = 16.dp, vertical = 4.dp).testTag("profile-picture-error"),
                     maxLines = Int.MAX_VALUE,
                 )
             }
