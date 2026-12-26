@@ -72,7 +72,7 @@ jobs:
 
       - name: The native library
         run: |
-          ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" crates/dev/core-android.sh out/native
+          CARGO_PROFILE_RELEASE_STRIP=symbols ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" crates/dev/core-android.sh out/native
           {
             echo "### The native library per ABI (bytes)"
             echo

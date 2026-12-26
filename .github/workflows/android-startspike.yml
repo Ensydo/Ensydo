@@ -64,7 +64,7 @@ jobs:
       # The emulator's ABI only.
       - name: The native libraries
         run: |
-          ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" crates/dev/core-android.sh out/native x86_64
+          CARGO_PROFILE_RELEASE_STRIP=symbols ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" crates/dev/core-android.sh out/native x86_64
           # The spike's JNI library (mode jni500), into the same jniLibs
           (cd apps/android/startspike/jni && ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME" \
             cargo ndk --platform 28 -t x86_64 -o "$GITHUB_WORKSPACE/out/native/jniLibs" build --locked --release)
