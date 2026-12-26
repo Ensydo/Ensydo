@@ -66,4 +66,29 @@ class QuickAddToldTest {
         assertNull(told)
         assertFalse(told == false)
     }
+
+    // An event that isn't an add failed as one: the count is off from then on, the id isn't.
+    // @feature:capture.quick-add-over-apps
+    @Test
+    fun aTaskNamedByTheShellIsKnownByItsId() = runBlocking {
+        val ends = AddEnds()
+        ends.ended(null)
+        val told = async(start = CoroutineStart.UNDISPATCHED) { ends.written("t1") }
+        ends.sent()
+        ends.ended("other")
+        yield()
+        assertFalse(told.isCompleted)
+        ends.ended("t1")
+        assertEquals(true, told.await())
+    }
+
+    // @feature:capture.quick-add-over-apps
+    @Test
+    fun oneTheCoreFailedIsNotWritten() = runBlocking {
+        val ends = AddEnds()
+        val told = async(start = CoroutineStart.UNDISPATCHED) { ends.written("t1") }
+        ends.sent()
+        ends.ended(null)
+        assertEquals(false, told.await())
+    }
 }

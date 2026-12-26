@@ -1257,12 +1257,12 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             viewModelScope.launch {
                 unlockedNow.first { it != null }
                 _states.first { it.inboxHere && !it.localMoveBusy }
-                // Its end, matched to it before it's sent. (Another's, should they mix: not written as
-                // far as known, and sent again; the core writes it once.)
-                val end = async(start = CoroutineStart.UNDISPATCHED) { addEnds.next() }
+                // Its end, listened for before it's sent. (One that isn't told is sent again; the
+                // core writes it once.)
+                val end = async(start = CoroutineStart.UNDISPATCHED) { addEnds.written(id) }
                 val sent = unlockedAs?.userId == user && driver?.send { event } == true
                 if (sent) addEnds.sent()
-                val written = sent && withTimeoutOrNull(QUICK_ADD_MS) { end.await() } == id
+                val written = sent && withTimeoutOrNull(QUICK_ADD_MS) { end.await() } == true
                 end.cancel()
                 ReminderActions.quickEnded(id, written)
             }
@@ -1506,8 +1506,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     private fun followStartWay() {
         if (state.startWay == null) return
         startSyncing("start")
-        // Not asked about unsent comments, and nothing moves: it can't go on.
-        if (state.unsentComments == null && !localMove.busy) state = state.copy(startWay = null)
+        // Not asked about unsent comments, and nothing moves nor is about to: it can't go on.
+        if (state.unsentComments == null && !quickAddsFirst && !localMove.busy) state = state.copy(startWay = null)
     }
 
     /** [UiState.startWay]'s sheet shows now. */
@@ -2409,8 +2409,11 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 if (canStartSyncing) if (written) localMove.startSyncing() else localMoveHost.failed("failed")
             } finally {
                 quickAddsFirst = false
-                // It didn't start.
-                if (!localMove.busy) QuickAdds.release()
+                // It didn't start: what's typed is taken again, and no sheet waits for it.
+                if (!localMove.busy) {
+                    QuickAdds.release()
+                    if (state.startWay != null) state = state.copy(startWay = null)
+                }
             }
         }
     }

@@ -48,6 +48,16 @@ class AddEnds {
         val mine = sent + 1
         return ends.first { it.first == mine }.second
     }
+
+    /**
+     * Whether task [id] (named by the shell: quick add over other apps) was written; called before
+     * its add is sent, it suspends until that ends. The id says so, never the count: that one may
+     * be off (an event that isn't an add fails as one), and only tells a failure early.
+     */
+    suspend fun written(id: String): Boolean {
+        val mine = sent + 1
+        return ends.first { (n, added) -> added == id || n == mine && added == null }.second == id
+    }
 }
 
 /**

@@ -84,6 +84,9 @@ class QuickAddsTest {
 
     private fun waiting() = off { QuickAdds.waiting(c) }
 
+    /** Whether any is on disk, whoever's. */
+    private fun onDisk() = c.getSharedPreferences("ensydo-quick-adds", 0).all.isNotEmpty()
+
     /** Everything the app keeps on disk, as text. */
     private fun disk() = File(c.applicationInfo.dataDir).walk().filter { it.isFile }.joinToString("\n") { it.readText() }
 
@@ -108,7 +111,7 @@ class QuickAddsTest {
         Vault.testKey = javax.crypto.spec.SecretKeySpec(ByteArray(5), "AES")
         val kept = runCatching { add("A secret") }.getOrNull()
         assertTrue("$kept", kept != QuickAdds.Kept.Kept)
-        assertFalse(off { QuickAdds.any(c) })
+        assertFalse(onDisk())
         assertFalse(disk().contains("A secret"))
     }
 
@@ -117,9 +120,9 @@ class QuickAddsTest {
     fun signingOutTakesThemAway() {
         add("Buy milk")
         off { logOut() }
-        assertFalse(off { QuickAdds.any(c) })
+        assertFalse(onDisk())
         assertEquals(QuickAdds.Kept.SignedOut, add("Too late"))
-        assertFalse(off { QuickAdds.any(c) })
+        assertFalse(onDisk())
     }
 
     /** One on its way to the disk while the account signs out is cleared with the rest, or not kept. */
@@ -138,7 +141,7 @@ class QuickAddsTest {
                 logOut()
             }
             typing.join()
-            assertFalse(off { QuickAdds.any(c) })
+            assertFalse(onDisk())
         }
     }
 
@@ -148,10 +151,13 @@ class QuickAddsTest {
         add("Anna's")
         signIn("ben")
         assertTrue(waiting().isEmpty())
-        assertFalse(off { QuickAdds.any(c) })
         ReminderActions.live = app
-        off { ReminderActions.write(c) }
+        // Nothing left for him: no job comes back for it.
+        assertTrue(off { ReminderActions.write(c) } && !off { QuickAdds.any(c) })
         assertTrue(sent.isEmpty())
+        // Anna's session had merely ended: hers is there after her log-in.
+        signIn("anna")
+        assertEquals("Anna's", waiting().single().event.getString("title"))
     }
 
     /** A backup of another phone, a lost Keystore key: it can never be opened again. */
@@ -162,7 +168,7 @@ class QuickAddsTest {
         newKey()
         signIn("anna")
         assertTrue(waiting().isEmpty())
-        assertFalse(off { QuickAdds.any(c) })
+        assertFalse(onDisk())
     }
 
     /** The app's core gets each once, and it's on disk until it's written; one not written is sent again. */
@@ -249,7 +255,7 @@ class QuickAddsTest {
         }
         add("Buy milk")
         assertTrue(off { QuickAdds.handOver(c) })
-        assertFalse(off { QuickAdds.any(c) })
+        assertFalse(onDisk())
         assertEquals(QuickAdds.Kept.Failed, add("Meanwhile"))
         QuickAdds.release()
         assertEquals(QuickAdds.Kept.Kept, add("After"))
@@ -262,6 +268,17 @@ class QuickAddsTest {
         add("Buy milk")
         assertFalse(off { QuickAdds.handOver(c, 100) })
         assertEquals(1, waiting().size)
+    }
+
+    /** A Keystore that fails for now: the task isn't in the store, so the profile doesn't leave without it. */
+    // @feature:capture.quick-add-over-apps
+    @Test
+    fun oneThatDoesntOpenForNowKeepsTheProfileWhereItIs() {
+        ReminderActions.live = app
+        add("Buy milk")
+        c.getSharedPreferences("ensydo-quick-adds", 0).edit().putString("other", "not sealed").commit()
+        assertFalse(off { QuickAdds.handOver(c, 100) })
+        assertTrue(onDisk())
     }
 
     /** A Start syncing cut short: the profile's tasks are kept aside, so its store takes none. */
