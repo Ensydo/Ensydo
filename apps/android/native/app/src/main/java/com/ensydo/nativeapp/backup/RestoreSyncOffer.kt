@@ -6,7 +6,9 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import com.ensydo.nativeapp.Phase
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.screens.onboarding.StartWays
 import com.ensydo.nativeapp.ui.Banner
 
@@ -41,5 +43,5 @@ fun RestoreSyncOffer(view: RestoreSyncOfferView, modifier: Modifier = Modifier) 
 }
 
 /** Whether [s] shows the restore's sync offer: asked for, and still the profile on this device only it restored, open. */
-fun showsRestoreSyncOffer(s: com.ensydo.nativeapp.UiState): Boolean =
-    s.restoreSyncOffer && s.phase == com.ensydo.nativeapp.Phase.Ready && s.session?.local == true
+fun showsRestoreSyncOffer(s: UiState): Boolean =
+    s.restoreSyncOffer && s.phase == Phase.Ready && s.session?.local == true
