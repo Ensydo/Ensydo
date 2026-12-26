@@ -144,8 +144,11 @@ object MoveGate {
     fun waitsFor(c: Context, s: Session): Boolean {
         if (s.local || done(c).exists() || !waiting(c).exists()) return false
         val who = runCatching { JSONObject(waiting(c).readText()) }.getOrNull() ?: return false
-        return who.optString("user") == s.userId && address(who.optString("server")) == address(s.server)
+        return who.optString("user") == s.userId && sameServer(who.optString("server"), s.server)
     }
+
+    /** Whether two addresses are one server's, however they were typed. */
+    fun sameServer(a: String, b: String) = address(a) == address(b)
 
     private fun address(server: String) = server.trim().trimEnd('/').lowercase(Locale.ROOT)
 

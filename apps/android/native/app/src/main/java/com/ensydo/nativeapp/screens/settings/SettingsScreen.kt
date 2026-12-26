@@ -131,6 +131,7 @@ fun SettingsScreen(
     onProfile: ((ProfileChange) -> Unit)? = null,
     safetyCode: (@Composable () -> Unit)? = null,
     backup: (@Composable () -> Unit)? = null,
+    lost: (@Composable () -> Unit)? = null,
     /** The item a search result opens the page scrolled to (SettingsFocus.kt). */
     setting: String? = null,
     onExport: () -> Unit = {},
@@ -206,6 +207,7 @@ fun SettingsScreen(
         onProfile = onProfile,
         safetyCode = safetyCode,
         backup = backup,
+        lost = lost,
         onExport = onExport,
         profileHint = profileHint,
         feedback = feedback,
@@ -272,6 +274,7 @@ fun SettingsContent(
     safetyCode: (@Composable () -> Unit)? = null,
     /** Your data's backup and restore (backup/BackupSettings.kt). */
     backup: (@Composable () -> Unit)? = null,
+    lost: (@Composable () -> Unit)? = null,
     /** Appearance's buttons in task details: one switched on or off. */
     onDetailAction: (String, Boolean) -> Unit = { _, _ -> },
     /** The item a search result opens the page scrolled to (SettingsFocus.kt). */
@@ -294,7 +297,7 @@ fun SettingsContent(
     SettingsFrame { Page(sectionHead(page), ui, list, Modifier.testTag(Route.SettingsPage(page).tag), more = false) {
         backToSettings(onBack)
         sectionDesc(page)
-        val args = SettingsPageArgs(look, synced, onChange, onSync, onSyncAll, language, onLanguage, device, onDevice, onTest, version, onLink, onResetTips, onDeleteLocal, account, tags, bar, onBarPick, dev, onDev, onDeveloper, onFix, onTestLater, access, emails, onEmails, onProfile, onQuickAdd, templates, safetyCode, onWake, backup, onDetailAction, onExport, profileHint, imports, feedback, ui.takeTour, ui.restartGuide, linkTitles, onLinkTitles)
+        val args = SettingsPageArgs(look, synced, onChange, onSync, onSyncAll, language, onLanguage, device, onDevice, onTest, version, onLink, onResetTips, onDeleteLocal, account, tags, bar, onBarPick, dev, onDev, onDeveloper, onFix, onTestLater, access, emails, onEmails, onProfile, onQuickAdd, templates, safetyCode, onWake, backup, onDetailAction, onExport, profileHint, imports, feedback, ui.takeTour, ui.restartGuide, linkTitles, onLinkTitles, lost)
         // Sections not built in this app yet show NotYet.
         settingsPages[page]?.invoke(this, args) ?: item(key = "not-yet", contentType = "stub") { NotYet() }
     } }

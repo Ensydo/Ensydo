@@ -2,6 +2,8 @@ package com.ensydo.nativeapp.movein
 
 import android.content.Context
 import android.util.Log
+import uniffi.ensydo_core_uniffi.SqliteStore
+import com.ensydo.nativeapp.core.CoreLibrary
 import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.core.DeviceKeys
 import com.ensydo.nativeapp.core.MoveGate
@@ -373,6 +375,13 @@ class Mover(
         }
         MoveGate.syncDir(app.noBackupFilesDir)
         step("store")
+        // @feature:app.lost-key
+        // From the first day; one that can't be written now is at the app's next unlock.
+        runCatching {
+            CoreLibrary.load()
+            val kept = keys.keptKey()!!
+            SqliteStore.open(target.path, kept, DeviceKeys.random32()).use { keys.writeWayBack(it, kept, id, server(who), who.local) }
+        }.onFailure { Log.w(TAG, "no way back kept yet: ${it::class.simpleName}") }
         settings.keep(fill = home != null)
         return done(id, session, unreadable, values["clock"]).also { progress(1f) }
     }

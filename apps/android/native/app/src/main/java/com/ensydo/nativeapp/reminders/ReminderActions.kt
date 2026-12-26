@@ -12,6 +12,7 @@ import com.ensydo.nativeapp.core.BrowseModel
 import com.ensydo.nativeapp.core.ClosingStores
 import com.ensydo.nativeapp.core.StoreClosed
 import com.ensydo.nativeapp.core.CoreLibrary
+import com.ensydo.nativeapp.core.Aside
 import com.ensydo.nativeapp.core.DeviceKeys
 import com.ensydo.nativeapp.core.Driver
 import com.ensydo.nativeapp.core.DriverListener
@@ -522,8 +523,14 @@ object ReminderActions {
             Log.w(TAG, "store-close-wait: a store still closing, tried again later")
             return null
         }
+        // Only the app's own start brings a store back or puts one aside (Aside): the action stays on disk.
+        val key = if (Aside.busy(c)) null else keys.keptKey()
+        if (key == null) {
+            Log.w(TAG, "a core of its own: the store's key isn't here")
+            return null
+        }
         CoreLibrary.load()
-        val store = SqliteStore.open(db.absolutePath, keys.storageKey(db), DeviceKeys.random32())
+        val store = SqliteStore.open(db.absolutePath, key, DeviceKeys.random32())
         val http = Http(session.server, session.token)
         val d = Driver(Core.withSeed(DeviceKeys.random32()), store, http, notes, if (files) Transfers.of(c, http) else null)
         val ready = try {

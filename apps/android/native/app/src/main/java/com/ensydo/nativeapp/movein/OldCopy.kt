@@ -23,6 +23,7 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
+import com.ensydo.nativeapp.core.Aside
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.DeviceKeys
 import com.ensydo.nativeapp.core.MoveGate
@@ -347,11 +348,22 @@ class OnlyInOldCopy(
 @Composable
 fun onlyInOldCopy(): OnlyInOldCopy {
     val c = LocalContext.current.applicationContext
-    // Only where the old app was is there anything to read.
-    val n by produceState(if (MoveGate.successor(c)) null else 0L) {
-        if (value == null) value = withContext(Dispatchers.IO) { DeviceKeys(c).session()?.let { OldCopy.onlyThere(c, it.userId) } ?: 0L }
+    // Only where the old app was, or a store lost its key, is there anything to read.
+    val n by produceState(if (MoveGate.successor(c) || Aside.any) null else Triple(0L, 0, 0)) {
+        if (value == null) value = withContext(Dispatchers.IO) {
+            val s = DeviceKeys(c).session()
+            val (goes, stays) = s?.let { runCatching { Aside.with(c, it) }.getOrNull() } ?: (0 to 0)
+            Triple(s?.let { OldCopy.onlyThere(c, it.userId) } ?: 0L, goes, stays)
+        }
     }
-    return n?.let { onlyInOldCopy(it) } ?: OnlyInOldCopy(null, known = false)
+    val (old, goes, stays) = n ?: return OnlyInOldCopy(null, known = false)
+    // @feature:app.lost-key
+    val said = listOfNotNull(
+        onlyInOldCopy(old).text,
+        if (goes > 0) stringResource(R.string.lost_goes_too) else null,
+        if (stays > 0) stringResource(R.string.lost_stays) else null,
+    )
+    return OnlyInOldCopy(said.joinToString("\n\n").ifEmpty { null })
 }
 
 /** [n] of them ([MoveGate.UNKNOWN]: some), said. */
