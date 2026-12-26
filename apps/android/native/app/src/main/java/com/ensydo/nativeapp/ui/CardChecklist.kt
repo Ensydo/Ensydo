@@ -64,6 +64,9 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.ImeAction
@@ -119,7 +122,9 @@ fun ChecklistToggle(on: Boolean, onToggle: (Boolean) -> Unit, modifier: Modifier
             .testTag("checklist-toggle")
             .semantics {
                 contentDescription = label
-                stateDescription = hint
+                role = Role.Switch
+                toggleableState = ToggleableState(on)
+                onClick(hint, null)
             },
         shape = RoundedCornerShape(EnsydoTokens.radius.control),
     ) { Ico(LucidePaths.ListChecks, if (on) c.foreground else c.mutedForeground, 22.dp) }
