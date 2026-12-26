@@ -6,6 +6,7 @@ import android.util.Log
 import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.core.DeviceKeys
 import com.ensydo.nativeapp.core.OffMain
+import com.ensydo.nativeapp.reminders.PendingActions
 import com.ensydo.nativeapp.reminders.ReminderActions
 import com.ensydo.nativeapp.reminders.ReminderWork
 import com.ensydo.shared.Vault
@@ -54,8 +55,9 @@ object QuickAdds {
 
     /**
      * Before the profile leaves its store: from now on (until [release]) nothing is kept, and what
-     * is goes to the app's core, which is open; whether it wrote it all within [ms]. The rest
-     * stays kept.
+     * is goes to the app's core, which is open, as do the reminders' buttons tapped before
+     * ([PendingActions]: they'd go with the store's leave, unwritten); whether it wrote it all
+     * within [ms]. The rest stays kept.
      */
     fun handOver(c: Context, ms: Long = HAND_OVER_MS): Boolean {
         OffMain.check("QuickAdds.handOver")
@@ -64,7 +66,7 @@ object QuickAdds {
         return try {
             ReminderActions.write(c)
             val until = System.nanoTime() + ms * 1_000_000
-            while (any(c)) {
+            while (any(c) || PendingActions.all(c).isNotEmpty()) {
                 if (System.nanoTime() >= until) return false
                 Thread.sleep(50)
             }
