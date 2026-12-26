@@ -13,6 +13,11 @@ read) can't be ruled out: it's named in that line too, to be looked at, never sk
 that didn't answer (no file, not JSON, an error instead of a list) fails it with a different line:
 not checked isn't "no advisories". A newer release with no advisory only warns.
 
+advisories-reviewed.json lists the ids of such to-be-looked-at advisories that someone has looked
+at and ruled out, each with why: they're no longer reported. It never hides an advisory whose
+range covers our version. Advisories are other people's text: each is printed on one line, so
+nothing in one can start a workflow command of its own.
+
 usage: python3 -I advisories.py <version> <latest.json> <github.json> <repo.json> <osv.json>
        (a missing file: that source didn't answer)
        python3 -I advisories.py --self-test   (the cases in advisories-test/)
@@ -26,6 +31,12 @@ import re
 import sys
 
 LOOK = "look at this one: it names no package or no version range that can be read"
+REVIEWED = pathlib.Path(__file__).parent / "advisories-reviewed.json"
+
+
+def one_line(text) -> str:
+    """Someone else's text on one line: a line break in it could start a workflow command."""
+    return " ".join(str(text or "").split())
 
 
 def version(v: str) -> tuple[int, ...]:
@@ -54,10 +65,11 @@ def in_range(v: tuple[int, ...], spec: str) -> bool:
     return True
 
 
-def covering(ours: tuple[int, ...], advisories: list, own: bool = False) -> list[str]:
+def covering(ours: tuple[int, ...], advisories: list, own: bool = False,
+             reviewed: dict | None = None) -> list[str]:
     """The advisories that cover [ours]. [own]: microsoft/onnxruntime's own, which are about this
     library whatever package they name: one with no package name or no version range (or a range
-    that can't be read) is reported to be looked at, not skipped."""
+    that can't be read) is reported to be looked at, not skipped, unless [reviewed] names it."""
     hits = []
     for a in advisories:
         if a.get("withdrawn_at"):
@@ -78,10 +90,11 @@ def covering(ours: tuple[int, ...], advisories: list, own: bool = False) -> list
                 look = True
             if hit:
                 break
+        if not hit and look and a.get("ghsa_id") in (reviewed or {}):
+            continue
         if hit or look:
-            ids = a.get("ghsa_id", "?") + (f" ({a['cve_id']})" if a.get("cve_id") else "")
-            summary = (a.get("summary") or "").strip()
-            hits.append(f"{ids}: {summary}" + ("" if hit else f" ({LOOK})"))
+            ids = one_line(a.get("ghsa_id") or "?") + (f" ({one_line(a['cve_id'])})" if a.get("cve_id") else "")
+            hits.append(f"{ids}: {one_line(a.get('summary'))}" + ("" if hit else f" ({LOOK})"))
     return hits
 
 
@@ -99,16 +112,16 @@ def unanswered(latest, github, repo, osv) -> list[str]:
     return out
 
 
-def check(ver: str, latest, github, repo, osv) -> tuple[int, list[str]]:
+def check(ver: str, latest, github, repo, osv, reviewed: dict | None = None) -> tuple[int, list[str]]:
     ours = version(ver)
     missing = unanswered(latest, github, repo, osv)
     hits = []
     if isinstance(github, list):
         hits += covering(ours, github)
     if isinstance(repo, list):
-        hits += covering(ours, repo, own=True)
+        hits += covering(ours, repo, own=True, reviewed=reviewed)
     if "OSV" not in missing:
-        hits += [f"{v['id']}: {(v.get('summary') or '').strip()}" for v in osv.get("vulns") or []]
+        hits += [f"{one_line(v.get('id') or '?')}: {one_line(v.get('summary'))}" for v in osv.get("vulns") or []]
     # One entry per advisory: OSV also lists GitHub's under their GHSA ids.
     seen = list({h.split(":")[0].split(" ")[0]: h for h in reversed(hits)}.values())[::-1]
     not_checked = (f"::error::ONNX Runtime {ver} wasn't checked for advisories: "
@@ -140,8 +153,9 @@ def self_test() -> int:
     bad = 0
     for c in cases:
         got = [answer(here / c[k]) if c[k] else None for k in ("latest", "github", "repo", "osv")]
-        rc, lines = check(c["version"], *got)
+        rc, lines = check(c["version"], *got, reviewed=c.get("reviewed", {}))
         ok = (rc == c["rc"] and len(lines) == c.get("lines", 1)
+              and not any("\n" in line or "\r" in line for line in lines)
               and all(s in lines[0] for s in c["says"])
               and not any(s in lines[0] for s in c.get("not", [])))
         bad += not ok
@@ -156,7 +170,8 @@ def main() -> int:
     if len(paths) != 4:
         print(__doc__, file=sys.stderr)
         return 2
-    rc, lines = check(ver, *(answer(pathlib.Path(p)) for p in paths))
+    reviewed = json.loads(REVIEWED.read_text())
+    rc, lines = check(ver, *(answer(pathlib.Path(p)) for p in paths), reviewed=reviewed)
     print("\n".join(lines))
     return rc
 
