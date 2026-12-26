@@ -9,6 +9,11 @@
 //! reports on, and never in local mode (no server): it goes to the app's server's
 //! `POST /api/problem-reports` without the session ([`Api::post_anonymous`]), tied to no one.
 //!
+//! The same report for the older Android app's data that couldn't be taken over ([`Moved`],
+//! SLPcqq4V): fixed words and numbers of ours only. Where that fails the app has no core running, so
+//! the shell builds it with [`build`], sends it once the person said so, and [`went`] says how it
+//! ended.
+//!
 //! Each event ends in one [`SyncOp::Done`] for [`Call::Report`]: the report, and whether it went.
 
 use ensydo_kernel::redact::redact;
@@ -71,6 +76,54 @@ pub struct Crash {
     /// How long the app had been open (ms).
     #[serde(default)]
     pub uptime: i64,
+    /// Not a crash: the move from the older Android app didn't go as it should.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub moved: Option<Moved>,
+}
+
+/// How the move from the older Android app went, as the app noted it: no names, no addresses, no
+/// keys, nothing of what was moved but how much.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Moved {
+    /// How it ended.
+    pub end: MoveEnd,
+    /// The kind of failure ([`token`]), the last one's when it worked after one; empty: none.
+    #[serde(default)]
+    pub reason: String,
+    /// How far it got ([`token`]).
+    #[serde(default)]
+    pub step: String,
+    /// How many tries failed.
+    #[serde(default)]
+    pub failed: u32,
+    /// How many entries the old app had, 0 when nobody could count them.
+    #[serde(default)]
+    pub entries: u64,
+    /// How many of them weren't moved.
+    #[serde(default)]
+    pub left: u64,
+    /// The old app's version.
+    #[serde(default)]
+    pub from: String,
+    /// Android's version.
+    #[serde(default)]
+    pub android: String,
+}
+
+/// How a move ended.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum MoveEnd {
+    /// It didn't work.
+    #[default]
+    Failed,
+    /// The phone is too full.
+    NoSpace,
+    /// The old data doesn't open.
+    Locked,
+    /// It worked, or most of it did.
+    Done,
 }
 
 /// The errors whose message can't hold what a person wrote: the runtime's own words about our
@@ -104,6 +157,52 @@ pub fn our_name(text: &str, max: usize) -> String {
         .take(max)
         .collect();
     if out.is_empty() { "-".to_owned() } else { out }
+}
+
+/// One word of ours (a kind of failure, a step): only `[a-z0-9-]`, at most 40.
+#[must_use]
+pub fn token(text: &str) -> String {
+    text.to_lowercase()
+        .chars()
+        .filter(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == '-')
+        .take(40)
+        .collect()
+}
+
+/// A version's number only: `[0-9.]`, at most 20.
+fn number(text: &str) -> String {
+    text.chars()
+        .take_while(|c| c.is_ascii_digit() || *c == '.')
+        .take(20)
+        .collect()
+}
+
+/// A move's report in one line, and its kind: the end, the reason and the step.
+fn move_words(m: &Moved) -> (String, String) {
+    let end = match m.end {
+        MoveEnd::Failed => "failed",
+        MoveEnd::NoSpace => "no space",
+        MoveEnd::Locked => "locked",
+        MoveEnd::Done if m.left > 0 => "partly",
+        MoveEnd::Done => "done after a failure",
+    };
+    let reason = token(&m.reason);
+    let what = if reason.is_empty() {
+        end.to_owned()
+    } else {
+        format!("{end} {reason}")
+    };
+    let or = |v: String| if v.is_empty() { "-".to_owned() } else { v };
+    let message = format!(
+        "move {what}, step {}, failed tries {}, entries {}, not moved {}, from {}, android {}",
+        or(token(&m.step)),
+        m.failed,
+        m.entries,
+        m.left,
+        or(number(&m.from)),
+        or(number(&m.android)),
+    );
+    (format!("move {what}"), message)
 }
 
 /// At most `max` UTF-16 units of `text` (JS's `slice`), never half a character.
@@ -261,6 +360,22 @@ pub fn kind(place: &str, name: &str, frames: &[String]) -> String {
 /// error's name).
 #[must_use]
 pub fn build(crash: &Crash, version: &str) -> Value {
+    if let Some(moved) = &crash.moved {
+        let (kind, message) = move_words(moved);
+        return json!({
+            "kind": kind,
+            // The servers know no word of its own for it.
+            "source": "crash",
+            "where": "move",
+            "message": message,
+            "stack": [],
+            "version": our_name(version, 40),
+            "platform": "android",
+            "screen": "/move",
+            "at": crash.at,
+            "uptime": 0,
+        });
+    }
     let place = our_name(&crash.place, 60);
     let stack = clean_stack(&crash.frames);
     let named = if crash.message.is_empty() || !message_safe(&crash.name, crash.cause) {
@@ -283,6 +398,13 @@ pub fn build(crash: &Crash, version: &str) -> Value {
     })
 }
 
+/// Whether a report the server answered with `status` is done with: taken, or refused for good.
+/// Too many at once, a server's error or no answer: not now.
+#[must_use]
+pub fn went(status: Option<u16>) -> bool {
+    status.is_some_and(|s| (200..300).contains(&s) || ((400..500).contains(&s) && s != 429))
+}
+
 /// Handles an [`Event`]: builds the report, and sends it when asked to (never in local mode).
 pub fn update(host: &mut sync::Host, event: Event, fx: &mut Effects<'_>) {
     let Event::Report {
@@ -295,18 +417,14 @@ pub fn update(host: &mut sync::Host, event: Event, fx: &mut Effects<'_>) {
     let report = build(&crash, &version);
     let api = Api::new(host.bridge());
     host.run_task(now, fx, move |_| async move {
-        let sent =
-            if send && !local {
-                let status = api
-                    .post_anonymous(None, "/problem-reports", &json!({ "reports": [report] }))
-                    .await;
-                // Sent, or refused for good: done; offline or too many: not now.
-                Some(status.is_some_and(|s| {
-                    (200..300).contains(&s) || ((400..500).contains(&s) && s != 429)
-                }))
-            } else {
-                None
-            };
+        let sent = if send && !local {
+            let status = api
+                .post_anonymous(None, "/problem-reports", &json!({ "reports": [report] }))
+                .await;
+            Some(went(status))
+        } else {
+            None
+        };
         vec![Effect::Sync(SyncOp::Done {
             call: Call::Report { report, sent },
             error: None,

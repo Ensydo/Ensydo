@@ -8,6 +8,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import com.ensydo.nativeapp.RecoveryKey
 import com.ensydo.nativeapp.notes.NotesComposeTest
@@ -15,6 +16,7 @@ import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.account.NewRecoveryKeyState
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -162,6 +164,35 @@ class MoveInScreenTest : NotesComposeTest() {
         assertEquals(0, rule.onAllNodes(hasTestTag("move-in-progress")).fetchSemanticsNodes().size)
         rule.onNodeWithTag("move-in-retry").performClick()
         assertEquals(1, tried)
+    }
+
+    /** Each end that isn't well offers it, under what helps them. */
+    // @feature:feedback.crash-report
+    @Test
+    fun everyEndThatIsntWellOffersSendReport() {
+        var ended by mutableStateOf<Moved?>(null)
+        var reports = 0
+        rule.setContent { EnsydoTheme { MoveInScreen(ended, { 0f }, MoveInActions(onReport = { reports++ })) } }
+        val rest = Moved.Rest("u1", server = "https://app.example.org", entries = 5)
+        for (well in listOf(null, Moved.Done(0))) {
+            rule.runOnIdle { ended = well }
+            rule.onNodeWithTag("move-in-report").assertDoesNotExist()
+        }
+        val ends = listOf(
+            Moved.Failed("store") to "move-in-retry",
+            Moved.Failed("store", rest.copy(local = true), lasting = true) to "move-in-copy",
+            Moved.NoSpace to "move-in-retry",
+            Moved.Done(3) to "move-in-continue",
+            Moved.Locked(Moved.Way.SignIn, rest) to "move-in-login",
+        ) + Moved.Way.entries.map { Moved.Locked(it, rest) to null }
+        for ((end, above) in ends) {
+            rule.runOnIdle { ended = end }
+            val report = rule.onNodeWithTag("move-in-report").performScrollTo()
+            val top = report.fetchSemanticsNode().positionInRoot.y
+            if (above != null) assertTrue("$end", rule.onNodeWithTag(above).fetchSemanticsNode().positionInRoot.y < top)
+            report.performClick()
+        }
+        assertEquals(ends.size, reports)
     }
 
     // @feature:app.move-in

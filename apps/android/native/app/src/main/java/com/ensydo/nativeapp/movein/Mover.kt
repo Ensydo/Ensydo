@@ -99,11 +99,21 @@ class Mover(
     /** Bytes free where the store goes. */
     private val free: () -> Long = { context.noBackupFilesDir.usableSpace },
     /** Called after each step that changed something on the disk: the tests stop here. */
-    private val step: (String) -> Unit = {},
+    step: (String) -> Unit = {},
 ) {
     private val app = context.applicationContext
     private val keys = DeviceKeys(app)
     private val dir = MoveGate.dir(app)
+
+    private val onStep = step
+
+    /** How far this try got, for a report ([MoveTrace]). */
+    private var reached = ""
+
+    private fun step(name: String) {
+        reached = name
+        onStep(name)
+    }
 
     /** Whose data this try is about, and how much, as far as it got. */
     private var rest = Moved.Rest()
@@ -116,6 +126,7 @@ class Mover(
         one.withLock {
             if (MoveGate.settled(app)) return@withLock Moved.Done(MoveGate.unreadable(app))
             rest = Moved.Rest()
+            reached = "open"
             OldJobs.stop(app)
             OldSave.clear(app)
             val result = try {
@@ -151,6 +162,7 @@ class Mover(
                 Moved.NoSpace -> Log.w(TAG, "no space")
                 is Moved.Failed -> Log.w(TAG, "failed: ${result.reason}")
             }
+            MoveTrace.note(app, result, reached, rest.entries, rest.server)
             result
         }
     }
@@ -235,7 +247,7 @@ class Mover(
     private suspend fun fill(old: OldData, folder: File, typed: String?, losses: Losses): OldSave.Filled? {
         losses.at = ""
         val local = (old.ask("about") as JSONObject).getJSONObject("local")
-        val beside = LeftProfile(app, old, local, source(old, local), step)
+        val beside = LeftProfile(app, old, local, source(old, local), ::step)
         val me = (local.text(ME) ?: beside.asItself())?.let { runCatching { JSONObject(it) }.getOrNull() }
         val id = me?.opt("id") as? String
         if (id.isNullOrEmpty() || !me.optBoolean("local")) return null
@@ -357,6 +369,7 @@ class Mover(
                 MoveGate.settle(app, if (rest.entries > 0) rest.entries else MoveGate.UNKNOWN, rest.owner ?: MoveGate.ANYONE, other = rest.other, others = if (rest.other == null) 0 else MoveGate.UNKNOWN, server = rest.server)
             }
             MoveGate.hear(app)
+            MoveTrace.drop(app)
         }
     }
 
@@ -447,10 +460,11 @@ class Mover(
         anyway: Boolean,
         progress: (Float) -> Unit,
     ): Moved {
+        reached = "read"
         val local = about.getJSONObject("local")
         // Nobody signed in: a profile on this phone only that was logged out of kept its tasks here
         // (no lock: the old start screen's Continue opened it), so it opens again.
-        val beside = LeftProfile(app, old, local, source(old, local), step)
+        val beside = LeftProfile(app, old, local, source(old, local), ::step)
         val known = local.text(ME) ?: beside.asItself()
         if (known == null) {
             // Signed in, and the old data has gone meanwhile.

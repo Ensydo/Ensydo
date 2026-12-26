@@ -118,6 +118,11 @@ the last try left is then removed here, never the old data. Someone without an a
 what doesn't move as the app's normal backup file (`SaveCopy`, `OldSave`): only what can't be read is
 left out, with its number on the screen, and the file opens with the recovery key.
 
+A move that didn't go well is in the phone's log only, so its page offers **Send report** (`MoveTrace`), the
+crash report's sheet: a fixed set of our own words and numbers, shown first and sent only on that tap
+([what's in it](architecture/telemetry.md#crash-reports-you-agree-to-and-always-send)). `trace` in the same folder
+keeps how the tries went. When a later try works, perhaps with the app closed, the app's crash card asks about it once, unless they had already answered.
+
 Titles and descriptions the old app hadn't stored yet (its `kept-edits.ts`) come along as the store's
 `typedEdits`; the core writes them at its first start (`repo/typed_edits.rs` in the kernel): a title
 changed since stays as it is, a description is merged.
@@ -142,7 +147,7 @@ there, so what was changed in between isn't moved (only recorded, see `done` abo
 `native-inspect.yml` with `what: move` runs `apps/android/native/move/move.sh`: it installs
 released APKs of the Capacitor app, fills them through their own UI (`old-app.ts`), updates them to
 this native app (all signed anew with one throwaway key) and checks what's there. `steps` picks the
-cases (empty: `account undo local oldest killed logout nobody lostkey join full left unsaved placed copy`; only by name: `running`, `heavy`, `wide` and
+cases (empty: `account undo local oldest killed logout nobody lostkey join full left unsaved placed copy retried`; only by name: `running`, `heavy`, `wide` and
 `look:<case>`, in large German with TalkBack, which needs an image with Google's apps: 36 and up), `run` takes the native APK of an
 earlier run instead of building it.
 `compare` names the phones, one job each, as Android's API levels: `["26","28-small","30","31","33","36","37.2"]`

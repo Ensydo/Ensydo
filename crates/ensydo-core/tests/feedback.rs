@@ -615,6 +615,7 @@ fn crash() -> Crash {
         cause: false,
         at: NOW,
         uptime: 12_345,
+        moved: None,
     }
 }
 
@@ -756,6 +757,60 @@ impl World {
             })
             .unwrap_or_else(|| panic!("no report note: {notes:?}"))
     }
+}
+
+#[test]
+fn a_move_s_report_holds_only_our_words_and_numbers() {
+    let crash: Crash = serde_json::from_value(json!({
+        "place": "move",
+        "at": 5,
+        "uptime": 9,
+        "frames": ["at secret"],
+        "message": "Buy milk",
+        "moved": {
+            "end": "failed", "reason": "read-QuotaExceededError", "step": "written", "failed": 2,
+            "entries": 1204, "left": 3, "from": "2026.12.1-rc me@example.org", "android": "14 Buy milk",
+        },
+    }))
+    .unwrap();
+    assert_eq!(
+        report::build(&crash, "2026.12.3"),
+        json!({
+            "kind": "move failed read-quotaexceedederror",
+            "source": "crash",
+            "where": "move",
+            "message": "move failed read-quotaexceedederror, step written, failed tries 2, entries 1204, not moved 3, from 2026.12.1, android 14",
+            "stack": [],
+            "version": "2026.12.3",
+            "platform": "android",
+            "screen": "/move",
+            "at": 5,
+            "uptime": 0,
+        })
+    );
+    // The server cleans it once more: nothing in it looks like a value.
+    let message = report::build(&crash, "2026.12.3")["message"].clone();
+    assert_eq!(report::clean_message(message.as_str().unwrap()), message);
+    let end = |end: &str, left: u64| {
+        let moved = json!({ "place": "move", "at": 5, "moved": { "end": end, "left": left } });
+        report::build(&serde_json::from_value(moved).unwrap(), "1")["kind"].clone()
+    };
+    assert_eq!(end("noSpace", 0), "move no space");
+    assert_eq!(end("locked", 4), "move locked");
+    assert_eq!(end("done", 4), "move partly");
+    assert_eq!(end("done", 0), "move done after a failure");
+    // Anything typed or named in the reason is cut to letters and never longer than a word.
+    assert_eq!(report::token("/data/user/0/Büro 'x'"), "datauser0brox");
+    assert_eq!(report::token(&"x".repeat(90)).len(), 40);
+}
+
+#[test]
+fn a_report_is_done_with_once_the_server_took_or_refused_it() {
+    let went = [204, 400, 413].map(|s| report::went(Some(s)));
+    assert_eq!(went, [true; 3]);
+    assert!(!report::went(None));
+    assert!(!report::went(Some(429)));
+    assert!(!report::went(Some(502)));
 }
 
 #[test]

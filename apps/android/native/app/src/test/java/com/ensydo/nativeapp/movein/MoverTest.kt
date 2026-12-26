@@ -344,6 +344,7 @@ class MoverTest {
     fun aNearlyFullPhoneIsSaidAndTriedAgain() {
         val old = account()
         assertEquals(Moved.NoSpace, runBlocking { mover(old, { Mover.RESERVE - 1 }).run() })
+        assertEquals("noSpace", MoveTrace.of(app, Moved.NoSpace).getJSONObject("moved").getString("end"))
         assertFalse(db.exists())
         assertEquals(Moved.Done(0), move(old))
     }

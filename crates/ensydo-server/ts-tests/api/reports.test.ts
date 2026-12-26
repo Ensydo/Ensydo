@@ -53,6 +53,25 @@ describe('usage statistics', () => {
 });
 
 describe('client errors and problem reports', () => {
+  // The body as the core builds it (crates/ensydo-core/tests/feedback.rs).
+  it('takes the Android app’s report of a move that failed', async () => {
+    const moved = {
+      kind: 'move failed read-quotaexceedederror',
+      source: 'crash',
+      where: 'move',
+      message:
+        'move failed read-quotaexceedederror, step written, failed tries 2, entries 1204, not moved 3, from 2026.12.1, android 14',
+      stack: [],
+      version: '2026.12.3',
+      platform: 'android',
+      screen: '/move',
+      at: 5,
+      uptime: 0,
+    };
+    const res = await new Client().json('/api/problem-reports', 'POST', { reports: [moved] });
+    expect(res.status).toBe(204);
+  });
+
   const error = { at: Date.now(), where: 'sync', message: 'failed for a@b.example' };
   const problem = {
     kind: 'sync failed',
