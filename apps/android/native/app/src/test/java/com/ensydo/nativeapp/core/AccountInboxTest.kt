@@ -11,6 +11,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.test.core.app.ApplicationProvider
 import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.LinkAsk
+import com.ensydo.nativeapp.DraftFile
 import com.ensydo.nativeapp.DraftLine
 import com.ensydo.nativeapp.NewCard
 import com.ensydo.nativeapp.NewTaskDraft
@@ -30,6 +31,7 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.URLEncoder
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CopyOnWriteArraySet
 import javax.crypto.spec.SecretKeySpec
@@ -546,6 +548,30 @@ class AccountInboxTest {
 
     private fun start() = ViewModelProvider.create(store, viewModelFactory { initializer { AppViewModel(app) } })[AppViewModel::class]
 
+    // @feature:attachments.add
+    /** A server restored from an older dump lost the file: this device has its copy, and nothing sent it again (8cg0xMcF). */
+    @Test
+    fun aFileTheServerLostGoesUpAgainAfterASync() {
+        assumeTrue(RealCore.available)
+        val vm = signedUp()
+        until("the Inbox open") { vm.states.value.browse?.inbox?.id?.let { it == vm.states.value.spaceId } == true }
+        assertTrue(vm.addTask("Passport", inbox = true))
+        until("its task") { vm.addEnds.newest != null }
+        val task = vm.addEnds.newest!!
+        val scan = Uri.parse("content://scans/1")
+        shadowOf(app.contentResolver).registerInputStreamSupplier(scan) { "my passport".byteInputStream() }
+        vm.attachments.attachStaged(task, listOf(DraftFile("d1", scan, "scan.txt", 11, "text/plain")), System.currentTimeMillis())
+        until("the file there") { server.files.size == 1 }
+        val sent = server.files.entries.single().let { it.key to it.value.toList() }
+        until("it's on the task") { vm.files.uploads.value.isEmpty() }
+
+        server.files.clear()
+        server.epoch = "restored"
+        vm.sync()
+        until("the file there again") { server.files.isNotEmpty() }
+        assertEquals(sent, server.files.entries.single().let { it.key to it.value.toList() })
+    }
+
     // @feature:account.change-email
     /** Another device moved the account: this one, still logged in, would call the right password wrong. */
     @Test
@@ -675,6 +701,13 @@ private class NewAccountServer : AutoCloseable {
     /** The records pushed, by space and id, and the lists they made. */
     private val records = LinkedHashMap<Pair<Any?, Any?>, Map<String, Any?>>()
     val lists = CopyOnWriteArraySet<String>()
+
+    /** The files uploaded (sealed), by path. */
+    val files = ConcurrentHashMap<String, ByteArray>()
+
+    /** Another one: the server's database was restored. */
+    @Volatile
+    var epoch = "first"
     private var seq = 0L
 
     init {
@@ -725,7 +758,20 @@ private class NewAccountServer : AutoCloseable {
         "GET /groups" -> json("""{"groups":[]}""")
         "POST /sync/pull" -> if (down) 503 to ByteArray(0) else 200 to pack(pull(Unpack(body).value() as Map<*, *>))
         "POST /sync/push" -> if (down) 503 to ByteArray(0) else 200 to pack(push(Unpack(body).value() as Map<*, *>))
-        else -> 404 to """{"error":"not_found"}""".toByteArray()
+        "POST /files/missing" -> json(missing(String(body, Charsets.UTF_8)))
+        else -> if (ask.startsWith("PUT /spaces/") && "/files/" in ask) {
+            files[ask.removePrefix("PUT ").substringBefore('?')] = body
+            json("{}")
+        } else {
+            404 to """{"error":"not_found"}""".toByteArray()
+        }
+    }
+
+    /** Which of the files asked about aren't here. */
+    private fun missing(ask: String): String {
+        val asked = org.json.JSONObject(ask).getJSONArray("files")
+        val gone = (0 until asked.length()).map { asked.getJSONObject(it) }.filter { !files.containsKey("/spaces/${it.getString("space")}/files/${it.getString("id")}") }
+        return org.json.JSONObject().put("missing", org.json.JSONArray(gone)).toString()
     }
 
     private fun json(body: String) = 200 to body.toByteArray()
@@ -741,6 +787,7 @@ private class NewAccountServer : AutoCloseable {
             "purged" to emptyList<Any>(),
             "cursors" to spaces.associateWith { seq },
             "more" to false,
+            "epoch" to epoch,
         )
     }
 
