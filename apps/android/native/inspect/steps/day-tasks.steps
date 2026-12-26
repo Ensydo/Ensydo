@@ -53,6 +53,9 @@ wait 1300
 shot places
 tap "~Groceries"
 wait 1500
+shot place-sections
+tap "~Groceries"[2]
+wait 1500
 shot after-place
 back
 wait 1200

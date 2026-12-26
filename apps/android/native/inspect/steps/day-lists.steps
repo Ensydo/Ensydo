@@ -1,0 +1,113 @@
+# Lists, sections, reminders and repeats: a list made here with a section, renamed, its tasks moved and
+# the section deleted and back; a reminder that comes while the app was ended, done from its
+# notification; a repeating task checked off and undone.
+tap nav-browse
+wait 900
+swipe 50%,70% 50%,15%
+wait 900
+tap browse-new
+wait 1500
+shot new
+tap "List"
+wait 1500
+shot new-list
+fill list-name "Garden"
+wait 500
+key ENTER
+wait 2500
+shot list-made
+hold new-task 900
+wait 900
+shot plus-held
+tap "Section"
+wait 1500
+type "Spring"
+key ENTER
+wait 1500
+shot section-made
+tap new-task
+wait 1200
+type "Sow the peas"
+tap new-task-save
+wait 2000
+other add "Prune the roses" --list Garden --section Spring
+wait 30000
+shot from-desk
+tasks garden
+tap nav-browse
+wait 900
+tap ~Groceries
+wait 1500
+tap "Section menu"
+wait 1200
+shot section-menu
+tap section-rename
+wait 1200
+type " and freezer"
+key ENTER
+wait 1500
+shot section-renamed
+tap "Section menu"
+wait 1200
+tap section-move-down
+wait 1500
+shot section-moved
+tap "Section menu"
+wait 1200
+tap section-delete
+wait 1500
+shot section-deleted
+tap undo-toast-undo
+wait 2000
+shot section-back
+tasks groceries
+# Repeating: done, undone, done again; its next date each time.
+tap nav-slot-0
+wait 1500
+tap "check:Water the plants"
+wait 1500
+tap undo-toast-undo
+wait 3000
+shot repeat-undone
+tasks repeat-undone
+# Reminders: one while the app is open, one after it was ended.
+other add "Take the pills" --start soon:2 --remind 0
+other add "Ring the doorbell" --start soon:5 --remind 0
+wait 25000
+shot before-reminder
+app home
+wait 2000
+app kill
+wait 120000
+swipe 50%,0% 50%,70%
+wait 2000
+shot notification
+tap "~Done"
+wait 4000
+shot notification-done
+back
+wait 1000
+app start
+wait 5000
+shot after-reminder
+tasks after-reminder
+wait 150000
+shot second-while-open
+swipe 50%,0% 50%,70%
+wait 2000
+shot second-notification
+tap "~Ring the doorbell"
+wait 4000
+shot second-opened
+tap nav-search
+wait 1200
+tap search-field
+wait 900
+type "updates"
+wait 1200
+tap "~Go to Updates"
+wait 2000
+shot updates
+tap "Reminders"
+wait 1500
+shot reminders
