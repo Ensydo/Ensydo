@@ -1,0 +1,91 @@
+# About two minutes of the day in `heavy`, {}: which of them.
+aim nav-slot-1
+frames start today-{}
+tap +0%,+0%
+wait 2500
+frames stop
+frames start today-scroll-{}
+swipe 50%,75% 50%,30% 150
+wait 900
+swipe 50%,75% 50%,30% 150
+wait 900
+swipe 50%,30% 50%,75% 150
+wait 900
+frames stop
+tap nav-browse
+wait 1500
+aim ~Upcoming
+frames start upcoming-{}
+tap +0%,+0%
+wait 2500
+frames stop
+frames start upcoming-scroll-{}
+swipe 50%,75% 50%,30% 150
+wait 900
+swipe 50%,75% 50%,30% 150
+wait 900
+swipe 50%,75% 50%,30% 150
+wait 900
+frames stop
+tap nav-slot-3
+wait 2500
+tap nav-browse
+wait 1500
+aim "~Load 5000"
+frames start list-{}
+tap +0%,+0%
+wait 3000
+frames stop
+frames start list-scroll-{}
+swipe 50%,75% 50%,30% 150
+wait 900
+swipe 50%,75% 50%,30% 150
+wait 900
+swipe 50%,75% 50%,30% 150
+wait 900
+frames stop
+tap "~task-[9]"
+wait 2500
+swipe 50%,75% 50%,35%
+wait 1200
+back
+wait 1500
+swipe 50%,70% 50%,40% 150
+wait 900
+tap "~task-[10]"
+wait 2500
+back
+wait 1500
+tap nav-browse
+wait 1500
+swipe 50%,85% 50%,25% 80
+wait 700
+swipe 50%,85% 50%,25% 80
+wait 900
+reach "~Load 150"
+tap "~Load 150"
+wait 2500
+frames start shared-{}
+wait 8000
+frames stop
+swipe 50%,70% 50%,40% 150
+wait 900
+tap "~task-[9]"
+wait 2500
+back
+wait 1500
+tap nav-search
+wait 1500
+tap search-field
+wait 1500
+frames start search-{}
+type "inv"
+type "oice"
+wait 2500
+frames stop
+shot search-{}
+back
+wait 1200
+back
+wait 1200
+memory part-{}

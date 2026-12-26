@@ -57,6 +57,9 @@ describe('the inspection steps', () => {
     'guest login',
     'offline',
     'account old',
+    'seed heavy 60',
+    'guest asleep',
+    'memory',
     'frames start',
     'profile stop now',
     "tap ~Don't",
@@ -244,5 +247,67 @@ describe('fingers on the touch screen', () => {
       'print(twice == 2 * once, both == reports * 2)',
     ].join('\n');
     expect(run(code)).toBe('True True');
+  });
+});
+
+describe('how long the screen took', () => {
+  const ruler = (code: string) => {
+    const { status, stdout, stderr } = spawnSync(
+      'python3',
+      // Pictures of ten by ten points, all of one brightness but for the first `lit` ones.
+      ['-c', `import ruler\npic = lambda lit: bytes([200] * lit + [20] * (100 - lit))\n${code}`],
+      { encoding: 'utf8', cwd: inspect, env: { ...process.env, PYTHONDONTWRITEBYTECODE: '1' } },
+    );
+    expect(stderr).toBe('');
+    expect(status).toBe(0);
+    return stdout.trim();
+  };
+  const shown =
+    'at, shown = [0, 100, 150, 900, 2000], [pic(0), pic(5), pic(60), pic(80), pic(80)]\n';
+
+  it('is until it looks as it does in the end', () => {
+    expect(ruler(`${shown}print(ruler.there(at, shown, 1))`)).toBe('900');
+    expect(ruler(`${shown}print(ruler.there(at, shown, 3))`)).toBe('900');
+  });
+
+  it('names the stretches in which it moved', () => {
+    expect(ruler(`${shown}print(ruler.runs(at, shown, 1))`)).toBe('0-50 800-800');
+  });
+
+  it("finds a small change where the finger is, not the encoder's noise", () => {
+    expect(ruler('print(ruler.first_change([pic(0), pic(0), pic(2)], 1, [0, 1]))')).toBe('2');
+    expect(ruler('print(ruler.first_change([bytes([20] * 100), bytes([24] * 100)], 1))')).toBe(
+      'None',
+    );
+  });
+
+  it('starts at a few letters or the finger, not only once the whole page changes', () => {
+    const typed = '[pic(0), pic(1), pic(4), pic(90)]';
+    expect(ruler(`ruler.SAME = 0.1\nprint(ruler.first_change(${typed}, 1, least=0.02))`)).toBe('2');
+  });
+});
+
+describe('what the app holds in memory', () => {
+  it("is its own processes' and its WebView's, once", () => {
+    const dump = [
+      'Total RSS by process:',
+      '    900,000K: com.ensydo.app (pid 1 / activities)',
+      '',
+      'Total PSS by process:',
+      '    204,800K: com.ensydo.app (pid 1 / activities)',
+      '    102,400K: com.google.android.webview:sandboxed_process0:org.x (pid 2)',
+      '     51,200K: com.android.systemui (pid 3)',
+      '     10,240K: webview_zygote (pid 4)',
+      '',
+      'Total PSS by OOM adjustment:',
+      '    204,800K: Foreground',
+      '        204,800K: com.ensydo.app (pid 1 / activities)',
+    ].join('\n');
+    const { stdout } = spawnSync(
+      'python3',
+      [join(inspect, '../smoke/measure.py'), 'all', file(dump), 'com.ensydo.app'],
+      { encoding: 'utf8' },
+    );
+    expect(stdout).toBe('300 MB (the app 200, its WebView 100)\n');
   });
 });

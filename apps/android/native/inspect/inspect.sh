@@ -7,6 +7,7 @@
 #   INSPECT_SCRIPT  a file of steps/ without its ending (default: tour), or
 #   INSPECT_STEPS   the steps themselves, separated by new lines or " ;; "
 #   INSPECT_TASKS   this many more tasks in the account (seed.sh)
+#   INSPECT_ANDROID  the emulator's Android as its API level (35); before 29 there's no held finger, theme or language
 #   INSPECT_THEME light|dark, INSPECT_FONT (1.0), INSPECT_LANGUAGE (en, de)
 # A step is data: words.py splits it into words and checks each, and no shell ever runs it.
 set -euo pipefail
@@ -14,6 +15,10 @@ INSPECT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 APK=$1
 OUT=$2
 mkdir -p "$OUT"
+if [ -n "${INSPECT_ANDROID:-}" ]; then
+  [[ $INSPECT_ANDROID =~ ^[2-9][0-9]$ ]] || { echo "not an API level: $INSPECT_ANDROID" >&2; exit 2; }
+  export SMOKE_IMAGE="system-images;android-$INSPECT_ANDROID;google_apis;x86_64"
+fi
 # shellcheck source=../smoke/lib.sh
 . "$INSPECT/../smoke/lib.sh"
 # shellcheck source=seed.sh
@@ -50,6 +55,7 @@ edge=       # the side a held Back gesture came from
 recording=  # the running recording's name
 measuring=  # the name of the stretch `frames` measures
 profiling=  # and of the one `profile` records
+editing=    # the process of `guest busy`
 talking=    # set while TalkBack is on
 access_ready=
 
@@ -350,9 +356,6 @@ starts() {
   done
 }
 
-# The person who shares a list with the account: their CLI, in a home of its own (in a subshell).
-as_guest() { export XDG_CONFIG_HOME="$OUT/cli-home/guest"; }
-
 # The CLI with these words; task:<title> stands for that task's id, soon:<n> for the time in n minutes.
 on_cli() {
   local words=() word
@@ -420,7 +423,8 @@ step() {
     frames) frames "$@" ;;
     profile) profile "$@" ;;
     starts) starts "$@" ;;
-    seed) bulk "$1" "${2:-40}" ;;
+    seed) if [ "$1" = heavy ]; then heavy; else bulk "$1" "${2:-40}"; fi ;;
+    memory) memory | sed "s/^/$1: /" | tee -a "$OUT/memory.txt" ;;
     theme) set_theme "$1" ;;
     font) set_font "$1" ;;
     language) set_language "$1" ;;
@@ -454,7 +458,12 @@ step() {
           "${cli[@]}" signup "$host_server" "$email" < /dev/null && sign_in "" Inbox ;;
       esac ;;
     other) on_cli "$@" ;; # the account's other device
-    guest) (as_guest && on_cli "$@") ;; # the person who shared a list (`account invited`)
+    guest) # the person who shared a list (`account invited`, `seed heavy`)
+      case $1 in
+        busy) guest_edits > "$OUT/guest-edits.log" 2>&1 & editing=$! ;;
+        idle) [ -z "$editing" ] || { kill "$editing"; wait "$editing" 2> /dev/null || true; editing=; } ;;
+        *) (as_guest && on_cli "$@") ;;
+      esac ;;
     outside) outside "$1" ;;
     offline) # no network at all, and back; airplane mode leaves adb's tunnel (sign_in), so that goes too
       if [ "$1" = on ]; then
@@ -481,6 +490,7 @@ step() {
 finish() {
   local code=$?
   [ -z "$recording" ] || record stop || true
+  [ -z "$editing" ] || kill "$editing" 2> /dev/null || true
   adb logcat -d -b main,system,crash > "$OUT/logcat.txt" 2> /dev/null || true
   if [ "$code" -ne 0 ]; then
     shot zz-last 2> /dev/null || true
@@ -510,10 +520,11 @@ as_root
 for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
   device settings put global "$scale" 1
 done
-device cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural
+# Before Android 10 there is only the bar with its three buttons.
+[ "$(api)" -lt 29 ] || device cmd overlay enable-exclusive --category com.android.internal.systemui.navbar.gestural
 device settings put secure show_ime_with_hard_keyboard 1
 install_app "$APK"
-set_theme "$theme"
+[ "$(api)" -lt 29 ] || set_theme "$theme"
 set_font "$font"
 [ "$language" = en ] || set_language "$language"
 measure
