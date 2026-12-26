@@ -79,7 +79,7 @@ class LinkOpenerTest {
     fun aCommentsLinkOpensItsTaskAndAsksForTheCommentUntilItsShown() = runBlocking {
         val opener = LinkOpener(Core(), Nav()) {}
         assertTrue(opener.open("https://app.ensydo.com/t/M1lkM1lk#c-C0mment1", fresh = false))
-        assertEquals("Milk", opener.card.value?.title)
+        assertEquals("Milk", opener.arrival.value?.task?.title)
         assertEquals(CommentAim("t1", "C0mment1"), opener.aim.value)
         opener.aimed()
         assertNull(opener.aim.value)
@@ -96,9 +96,14 @@ class LinkOpenerTest {
         val opener = LinkOpener(Core(), nav) {}
         assertTrue(opener.open(urlOf(view("https://app.ensydo.com/t/M1lkM1lk")), fresh = false))
         assertEquals(listOf(Route.Inbox, Route.List("l1")), nav.stack.value)
-        assertEquals("Milk", opener.card.value?.title)
-        opener.cardOpened()
-        assertNull(opener.card.value)
+        assertEquals("Milk", opener.arrival.value?.task?.title)
+        val first = opener.arrival.value!!
+        // Another link meanwhile: the first one's end isn't its.
+        assertTrue(opener.open("https://app.ensydo.com/t/M1lkM1lk", fresh = false))
+        opener.arrived(first)
+        assertEquals("Milk", opener.arrival.value?.task?.title)
+        opener.arrived(opener.arrival.value!!)
+        assertNull(opener.arrival.value)
         assertTrue(nav.back())
         assertEquals(Route.Inbox, nav.current)
     }
