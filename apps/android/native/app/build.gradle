@@ -187,6 +187,29 @@ tasks.withType(Test).configureEach {
     if (findProperty('rustLib')) systemProperty 'jna.library.path', findProperty('rustLib')
 }
 
+// The watch app's own code for what it says to the phone (../android/wear, a build of its own),
+// for the Play build's unit tests: WatchTogetherTest runs it against this app's side (zG8Su6os).
+// Another file here: packages/release native-sees.ts NATIVE_FIXED too.
+abstract class WatchCode extends DefaultTask {
+    @InputFiles @PathSensitive(PathSensitivity.NAME_ONLY) abstract ConfigurableFileCollection getCode()
+    @OutputDirectory abstract DirectoryProperty getOutputDir()
+    @javax.inject.Inject abstract FileSystemOperations getFiles()
+
+    @TaskAction
+    void copyCode() {
+        files.sync { from(code); into(outputDir) }
+    }
+}
+androidComponents {
+    onVariants(selector().withFlavor('store', 'play')) { variant ->
+        if (variant.unitTest == null) return
+        def watch = tasks.register("watchCode${variant.name.capitalize()}", WatchCode) {
+            code.from(['ListenerService', 'Outbox', 'Phone', 'PhoneView', 'Repo'].collect { file("$rootDir/../android/wear/src/main/java/com/ensydo/wear/${it}.kt") })
+        }
+        variant.unitTest.sources.java.addGeneratedSourceDirectory(watch, WatchCode::getOutputDir)
+    }
+}
+
 // The copy is a generated asset folder of every variant: whatever reads the assets waits for it.
 androidComponents {
     onVariants(selector().all()) { variant ->
