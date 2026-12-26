@@ -5,10 +5,15 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -23,6 +28,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -32,20 +38,28 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
-import com.ensydo.nativeapp.notes.await
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.notes.await
+import com.ensydo.nativeapp.screens.list.ChipBar
 import com.ensydo.nativeapp.screens.list.ChipTaps
+import com.ensydo.nativeapp.screens.list.DoneMode
 import com.ensydo.nativeapp.screens.list.FilterBar
 import com.ensydo.nativeapp.screens.list.sampleFilteredList
+import com.ensydo.nativeapp.ui.dates.OtherReminder
+import com.ensydo.nativeapp.ui.dates.TimeWheel
 import com.ensydo.nativeapp.ui.dates.WhenContent
+import com.ensydo.nativeapp.ui.dates.WhenEdit
 import com.ensydo.nativeapp.ui.dates.WhenModel
 import com.ensydo.nativeapp.ui.dates.WhenPage
 import com.ensydo.nativeapp.ui.dates.emptyCard
 import com.ensydo.nativeapp.ui.dates.reminderCard
 import com.ensydo.nativeapp.ui.dates.repeatCard
 import com.ensydo.nativeapp.ui.dates.sampleCard
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -122,6 +136,126 @@ class SheetsAccessibilityTest : NotesComposeTest() {
         assertEquals(listOf(null, "Not print", null), rows("tag-filter-row").map { it.at(SemanticsProperties.StateDescription) })
     }
 
+    /** Checked says it for two of its three states: what a tap does tells them apart. */
+    // @feature:views.completed-toggle
+    @Test
+    fun `the Completed chip says what a tap does`() {
+        var bar by mutableStateOf(sampleFilteredList.chips)
+        fun does(mode: DoneMode, board: Boolean = false, column: Boolean = false): String? {
+            rule.runOnIdle { bar = ChipBar(bar.filters, 2, mode, board = board, doneColumn = column) }
+            rule.waitForIdle()
+            return rule.onNodeWithTag("filter-completed").fetchSemanticsNode().at(SemanticsActions.OnClick)!!.label
+        }
+        var taps = 0
+        show { FilterBar(bar, ChipTaps(onCycleDone = { taps++ })) }
+        assertEquals("Show completed tasks in their places", does(DoneMode.Off))
+        assertEquals("Show them in a Completed section at the end", does(DoneMode.Inline))
+        assertEquals("Hide completed tasks", does(DoneMode.Section))
+        // A board has no such section, and a list's has a column for them.
+        assertEquals("Hide completed tasks", does(DoneMode.Inline, board = true))
+        assertEquals("Show completed tasks in their places", does(DoneMode.Off, board = true))
+        assertEquals("Show the Completed column", does(DoneMode.Off, board = true, column = true))
+        rule.onNodeWithTag("filter-completed").performClick()
+        rule.runOnIdle { assertEquals(1, taps) }
+    }
+
+    private fun turn(tag: String, to: Float) {
+        rule.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.SetProgress) { set: (Float) -> Boolean -> set(to) }
+        rule.waitForIdle()
+    }
+
+    private fun value(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().at(SemanticsProperties.StateDescription)
+
+    /** Each wheel is one control with a value, turned by a row as TalkBack does it: by a step of its range. */
+    // @feature:tasks.due-date
+    @Test
+    fun `TalkBack turns the time's wheels`() {
+        var time by mutableStateOf("11:55")
+        show { TimeWheel(time, hours24 = false, onChange = { time = it }) }
+        fun step(tag: String, by: Int) {
+            val range = rule.onNodeWithTag(tag).fetchSemanticsNode().at(SemanticsProperties.ProgressBarRangeInfo)!!
+            val all = range.range.endInclusive - range.range.start
+            turn(tag, range.current + by * (if (range.steps > 0) all / (range.steps + 1) else all / 20))
+        }
+        assertEquals(listOf("Hour", "Minute", "AM or PM"), listOf("time-hour", "time-minute", "time-ampm").map { rule.onNodeWithTag(it).fetchSemanticsNode().at(SemanticsProperties.ContentDescription)!!.single() })
+        assertEquals(listOf("11", "55", "AM"), listOf("time-hour", "time-minute", "time-ampm").map(::value))
+        // (Only the wheels and the colon: the rows aren't read.)
+        assertEquals(listOf(":"), all().flatMap(::words))
+        step("time-hour", -1)
+        assertEquals("10:55", time)
+        step("time-minute", -1)
+        assertEquals("10:50", time)
+        step("time-ampm", 1)
+        assertEquals("22:50", time)
+        assertEquals("PM", value("time-ampm"))
+        step("time-ampm", -1)
+        assertEquals("10:50", time)
+        turn("time-hour", 0f)
+        assertEquals("00:50", time)
+        assertEquals("12", value("time-hour"))
+    }
+
+    // @feature:habits.reminders
+    @Test
+    fun `TalkBack turns a routine's reminder time`() {
+        show { TimePicker("reminder", {}) }
+        assertNamed()
+        val hour = value("time-hour")
+        val at = rule.onNodeWithTag("time-hour").fetchSemanticsNode().at(SemanticsProperties.ProgressBarRangeInfo)!!.current
+        turn("time-hour", at + 1)
+        assertTrue(value("time-hour") != hour)
+        assertEquals(at + 1, rule.onNodeWithTag("time-hour").fetchSemanticsNode().at(SemanticsProperties.ProgressBarRangeInfo)!!.current)
+    }
+
+    /** Compose's own scrolls follow the phone's setting only: with the app's Animations off, the page is there at once. */
+    @Test
+    fun `with Animations off a list and a pager are there at once`() {
+        fun after(motion: Motion): Pair<Int, Int> {
+            rule.mainClock.autoAdvance = false
+            rule.runOnIdle {
+                scope.launch { list.scrollTo(0, Motion(reduced = true)); pager.turnTo(0, Motion(reduced = true)); launch { list.scrollTo(30, motion) }; launch { pager.turnTo(3, motion) } }
+            }
+            rule.mainClock.advanceTimeBy(64)
+            val there = rule.runOnIdle { list.firstVisibleItemIndex to pager.currentPage }
+            rule.mainClock.autoAdvance = true
+            rule.waitForIdle()
+            assertEquals(30 to 3, rule.runOnIdle { list.firstVisibleItemIndex to pager.currentPage })
+            return there
+        }
+        show {
+            scope = rememberCoroutineScope()
+            Column {
+                LazyColumn(Modifier.height(200.dp), list) { items(100) { Box(Modifier.size(40.dp)) } }
+                HorizontalPager(pager, Modifier.height(100.dp)) { Box(Modifier.size(40.dp)) }
+            }
+        }
+        assertEquals(30 to 3, after(Motion(reduced = true)))
+        assertTrue(after(Motion()) != (30 to 3))
+    }
+
+    private val list = LazyListState()
+    private val pager = PagerState { 5 }
+    private lateinit var scope: CoroutineScope
+
+    /** The tile around a tile's × takes taps itself: the × is 48 dp on its own, beside its 32 dp circle too. */
+    // @feature:tasks.due-date
+    @Test
+    fun `a tap beside a tile's clear button still clears it`() {
+        val edits = ArrayList<WhenEdit>()
+        show { WhenContent(WhenModel.parse(JSONObject(sampleCard)), WhenPage.Main, { edits += it }, {}, read = { null }) }
+        val clears = all().filter { it.at(SemanticsProperties.TestTag)?.endsWith("-clear") == true && it.at(SemanticsProperties.TestTag) != "when-clear" }
+        assertTrue(clears.isNotEmpty())
+        for (n in clears) {
+            val tag = n.at(SemanticsProperties.TestTag)!!
+            val size = with(rule.density) { n.size.width.toDp() to n.size.height.toDp() }
+            assertTrue("$tag is $size", size.first >= 47.5.dp && size.second >= 47.5.dp)
+        }
+        val before = edits.size
+        rule.onNodeWithTag(clears.first().at(SemanticsProperties.TestTag)!!).performTouchInput { click(Offset(2f, centerY)) }
+        rule.waitForIdle()
+        assertEquals(before + 1, edits.size)
+    }
+
     /** The label is read with the field; what's typed isn't replaced by it. */
     // @feature:lists.edit
     @Test
@@ -163,6 +297,31 @@ class SheetsAccessibilityTest : NotesComposeTest() {
             rule.waitForIdle()
             assertNamed()
         }
+    }
+
+    /** What the sheet says about a deadline or a reminder is there whole at the largest text size. */
+    @Test
+    @Config(fontScale = 2f)
+    fun `no date is cut off at double text size`() {
+        var page by mutableStateOf(WhenPage.Deadline)
+        val answer = """{"timed":true,"days":[0,1],"units":[1,60,1440],"most":60,"amount":30,"minutes":30,
+            "word":{"kind":"before","amount":30,"unit":"minute"},
+            "fires":{"date":"2026-12-30","time":"09:30","days":7,"word":"date"},"canAdd":true}"""
+        val cards = mapOf(WhenPage.Reminders to reminderCard)
+        show { key(page) { WhenContent(WhenModel.parse(JSONObject(cards[page] ?: sampleCard)), page, {}, {}, other = { _, _, _ -> OtherReminder.parse(answer) }) } }
+        fun assertWhole(tag: String) {
+            val nodes = rows(tag)
+            assertTrue(tag, nodes.isNotEmpty())
+            for (n in nodes) {
+                val l = ArrayList<TextLayoutResult>().also { n.config[SemanticsActions.GetTextLayoutResult].action!!(it) }.single()
+                assertTrue("${words(n)} is cut", (0 until l.lineCount).none(l::isLineEllipsized))
+            }
+        }
+        assertWhole("deadline-words")
+        rule.runOnIdle { page = WhenPage.Reminders }
+        assertWhole("reminder-when")
+        rule.onNodeWithTag("reminder-custom-start").performClick()
+        assertWhole("reminder-other-when")
     }
 
     /** A sheet only its own button closes has no handle that says it does. */
