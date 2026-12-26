@@ -73,6 +73,7 @@ together: a target with a space needs them. The list is checked before the emula
 | `screen <width>x<height>`, `screen phone`            | another screen, in dp (`915x411` on its side, `1280x800` a tablet); back      |
 | `turn side\|upright`                                 | the phone turned, a camera hole and the three buttons at its sides; back      |
 | `app start\|stop\|home`                              | opens it, kills it (the next start is cold), goes to the home screen          |
+| `app kill`                                           | ends it in the background, as Android does: `app start` brings back its place |
 | `app compile`                                        | compiles its baseline profile's code, as after a night on a phone             |
 | `frames start <name>`, `frames stop`                 | what this stretch costs the app's threads (see "Smoothness")                  |
 | `profile start <name>`, `profile stop`               | which functions its busiest threads run meanwhile                             |

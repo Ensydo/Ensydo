@@ -393,6 +393,7 @@ step() {
       case $1 in
         start) open_app ;;
         stop) device am force-stop "$PKG" ;; # the next start is cold
+        kill) kill_app ;; # as Android does to an app in the background: it comes back where it was
         compile) # its baseline profile, as a phone has it after a night (or from Google Play)
           compile && open_app ;;
         home) device input keyevent KEYCODE_HOME ;;

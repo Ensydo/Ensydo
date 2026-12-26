@@ -1,0 +1,94 @@
+# Notes, checklists, files and search: a checklist typed and ticked, a file and a picture on the same
+# task, both there after a restart; then search finds a checklist line, a description, a German word
+# without its umlaut, a done task and a file's name.
+files
+wait 2000
+other add "Packing for the lake" --body "Bring the blue tent and the pump."
+other add "Schlüssel für Käthe" --body "Liegt unter der Fußmatte"
+wait 20000
+tap "row:Packing for the lake"
+wait 1500
+shot plain
+tap detail-more
+wait 1300
+tap menu-checklist
+wait 1500
+shot checklist-on
+type "Sleeping bags"
+key ENTER
+wait 700
+type "Torch"
+key ENTER
+wait 700
+type "Matches"
+wait 700
+shot checklist-typed
+back
+wait 900
+shot checklist-shown
+tap "~Torch"
+wait 1200
+shot checklist-tap
+back
+wait 1200
+wait 3000
+tasks checklist
+tap "row:Packing for the lake"
+wait 1500
+tap detail-more
+wait 1300
+tap menu-attach
+wait 1300
+tap "Files"
+wait 4000
+tap "paint.txt"
+wait 3000
+shot attached
+back
+wait 1200
+app stop
+app start
+wait 5000
+tap "row:Packing for the lake"
+wait 2500
+shot after-restart
+back
+wait 1500
+tap nav-search
+wait 1200
+tap search-field
+wait 900
+type "torch"
+wait 1500
+shot search-checklist
+tap search-clear
+wait 700
+type "blue tent"
+wait 1500
+shot search-body
+tap search-clear
+wait 700
+type "schluessel"
+wait 1500
+shot search-umlaut
+tap search-clear
+wait 700
+type "butter"
+wait 1500
+shot search-done
+tap search-clear
+wait 700
+type "paint.txt"
+wait 1500
+shot search-file
+tap search-clear
+wait 700
+type "dentsit"
+wait 1500
+shot search-typo
+tap ~dentist
+wait 2000
+shot search-opened
+back
+wait 1500
+shot search-back
