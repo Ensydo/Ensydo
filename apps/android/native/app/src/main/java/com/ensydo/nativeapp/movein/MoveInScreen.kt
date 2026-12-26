@@ -148,7 +148,11 @@ fun MoveInScreen(ended: Moved?, progress: () -> Float, on: MoveInActions) {
             .fillMaxSize()
             .background(c.background)
             .safeDrawingPadding()
-            .semantics { liveRegion = LiveRegionMode.Polite }
+            .semantics {
+                liveRegion = LiveRegionMode.Polite
+                // Beside the app's root, which sets it for everything else: the emulator's checks find it by its tags.
+                testTagsAsResourceId = true
+            }
             .testTag("move-in"),
         contentAlignment = Alignment.Center,
     ) {
