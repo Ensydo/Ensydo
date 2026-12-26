@@ -24,7 +24,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * Today at the phone's 412 dp, light and dark, against the recorded images in app/screenshots
- * (`./gradlew :app:recordRoborazziRelease` records them anew after a change on purpose).
+ * (`./gradlew :app:recordRoborazziPlayRelease` records them anew after a change on purpose).
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

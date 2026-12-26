@@ -16,7 +16,7 @@ import org.robolectric.annotation.Config
 
 /**
  * Edit list's sheet at the phone's 412 dp: the icon's tile beside the name, and its second page,
- * Icon and colour (`./gradlew :app:recordRoborazziRelease` records them anew after a change on
+ * Icon and colour (`./gradlew :app:recordRoborazziPlayRelease` records them anew after a change on
  * purpose).
  */
 class ListEditScreenshotTest : NotesComposeTest() {

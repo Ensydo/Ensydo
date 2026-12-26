@@ -34,7 +34,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * A list at the phone's 412 dp, light and dark, against the recorded images in app/screenshots
- * (`./gradlew :app:recordRoborazziRelease` records them anew after a change on purpose): sections
+ * (`./gradlew :app:recordRoborazziPlayRelease` records them anew after a change on purpose): sections
  * (one empty, one folded), the filter bar with the Completed chip, the View options card (the
  * web's phone card) and rows with their descriptions.
  */

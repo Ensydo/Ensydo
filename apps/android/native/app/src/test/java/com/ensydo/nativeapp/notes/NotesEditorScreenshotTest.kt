@@ -18,7 +18,7 @@ import org.robolectric.annotation.GraphicsMode
 /**
  * The editor at the phone's 412 dp, light and dark, on the rows the core makes of the sample note
  * (src/test/resources/notes-sample.json: `markdown_open` of notes-sample.md), against the recorded
- * images in app/screenshots (`./gradlew :app:recordRoborazziRelease` records them anew).
+ * images in app/screenshots (`./gradlew :app:recordRoborazziPlayRelease` records them anew).
  */
 /** The tasks the sample note links to that the core's task card lists (the third, `Unkn0wn1`, isn't one: it shows its code). */
 val sampleLinks = NoteLinkContext(
