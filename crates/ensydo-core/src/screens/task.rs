@@ -354,6 +354,12 @@ pub struct TaskCard {
     pub parent: Option<String>,
     /// Its parent's title.
     pub parent_title: Option<String>,
+    /// Its parent is done: the parent's card, opened from here, starts ticked.
+    #[serde(default)]
+    pub parent_done: bool,
+    /// Its parent's list: opening the parent in the card writes to that list.
+    #[serde(default)]
+    pub parent_list: Option<String>,
     /// The When chip (`task-detail/menu-model.ts`).
     pub when: When,
     /// Won't do is on its menu (`TaskMenu.svelte`): a task not given up already.
@@ -1296,6 +1302,14 @@ fn card_with(view: &ViewData, cx: &Cx, id: &str, t: &Obj, index: &mut LinkIndex)
         assigned_by: text(t, "assignedBy"),
         completed_by: text(t, "completedBy"),
         completed_at: text(t, "completedAt"),
+        parent_done: parent
+            .as_ref()
+            .and_then(|p| view.tasks.get(p))
+            .is_some_and(|p| truthy(p.get("completedAt"))),
+        parent_list: parent
+            .as_ref()
+            .and_then(|p| view.tasks.get(p))
+            .and_then(|p| text(p, "listId")),
         parent_title: parent
             .as_ref()
             .and_then(|p| view.tasks.get(p))

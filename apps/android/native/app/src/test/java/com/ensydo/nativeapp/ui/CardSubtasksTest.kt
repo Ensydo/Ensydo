@@ -4,19 +4,22 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.semantics.SemanticsProperties
+import com.ensydo.nativeapp.CardFacts
+import com.ensydo.nativeapp.CardParent
 import com.ensydo.nativeapp.Progress
 import com.ensydo.nativeapp.TaskRow
-import com.ensydo.nativeapp.screens.CardModel
 import com.ensydo.nativeapp.notes.NotesCore
 import com.ensydo.nativeapp.notes.awaitNotes
+import com.ensydo.nativeapp.screens.CardModel
 import com.ensydo.nativeapp.testing.composeRule
 import com.ensydo.nativeapp.ui.lucide.List
 import com.github.takahirom.roborazzi.captureScreenRoboImage
@@ -66,13 +69,18 @@ class CardSubtasksTest {
     private var red: Color? = null
     private var root: android.view.View? = null
 
-    private fun show(listGlyph: ListGlyph? = null, listColor: String? = null) = compose.setContent {
+    private fun show(
+        listGlyph: ListGlyph? = null,
+        listColor: String? = null,
+        facts: CardFacts = CardFacts(),
+        origin: CardOrigin = CardOrigin.None,
+    ) = compose.setContent {
         EnsydoTheme {
             root = androidx.compose.ui.platform.LocalView.current
             red = LocalColors.current.tint("red")
             Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                 TaskCardOverlay(
-                    req = CardRequest(task, CardOrigin.None),
+                    req = CardRequest(task, origin),
                     listName = "Travel",
                     inInbox = false,
                     listGlyph = listGlyph,
@@ -89,6 +97,8 @@ class CardSubtasksTest {
                     subtaskProgress = Progress(1, 2),
                     onSubtaskCheck = { sub, done -> heard += "check:${sub.id}:$done" },
                     onOpenSubtask = { heard += "open:${it.id}" },
+                    onOpenTask = { heard += "task:$it" },
+                    facts = facts,
                 )
             }
         }
@@ -123,6 +133,32 @@ class CardSubtasksTest {
         compose.runOnUiThread { root.draw(android.graphics.Canvas(shot)) }
         val pixels = IntArray(shot.width * shot.height).also { shot.getPixels(it, 0, shot.width, 0, 0, shot.width, shot.height) }
         assertTrue(pixels.any { it == red!!.toArgb() })
+    }
+
+    // A subtask's card names the task it's under, above its title; a tap opens that one, through the close.
+    // @feature:tasks.subtasks
+    @Test
+    fun theParentAboveTheTitleOpens() {
+        show(facts = CardFacts(parent = CardParent("p", "Summer")))
+        compose.waitForIdle()
+        compose.onNodeWithText("Summer").assertExists()
+        val parent = compose.onNodeWithTag("parent-task").getUnclippedBoundsInRoot()
+        val title = compose.onNodeWithTag("card-check").getUnclippedBoundsInRoot()
+        assert(parent.bottom <= title.top) { "$parent $title" }
+        compose.onNodeWithTag("parent-task").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("task:p"), heard)
+    }
+
+    // The card's title line still rests on its row's, with the parent's line above it.
+    // @feature:tasks.subtasks
+    @Test
+    fun theTitleStaysOnItsRowsLineUnderAParent() {
+        val px = compose.density.density
+        show(facts = CardFacts(parent = CardParent("p", "Summer")), origin = CardOrigin.Row(Rect(8f * px, 400f * px, 404f * px, 444f * px)))
+        compose.waitForIdle()
+        val box = compose.onNodeWithTag("card-check").getUnclippedBoundsInRoot()
+        assertEquals(422f, (box.top.value + box.bottom.value) / 2f, 1f)
     }
 
     // @feature:tasks.subtasks

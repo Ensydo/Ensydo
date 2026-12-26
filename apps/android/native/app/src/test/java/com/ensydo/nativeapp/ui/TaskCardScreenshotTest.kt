@@ -132,6 +132,11 @@ class TaskCardScreenshotTest {
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun chipsLight() = capture("task-card-chips-light", trip, body = null, facts = tripFacts)
 
+    // @feature:tasks.subtasks
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun parentLight() = capture("task-card-parent-light", short, body = null, facts = shortFacts.copy(parent = com.ensydo.nativeapp.CardParent("p", "Close the books")))
+
     /** Where it is: its list with a calm ⌄, its section small under it (docs/design.md, "An open task's place and band"). */
     // @feature:tasks.move
     @Test

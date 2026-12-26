@@ -72,6 +72,8 @@ data class CardFacts(
     val wontDoAsks: Boolean = false,
     /** Skip this one is on its ⋯ menu: an open repeating task with a next occurrence (`skip`). */
     val skip: Boolean = false,
+    /** A subtask's parent, named above its title; null for none, or one that isn't here. */
+    val parent: CardParent? = null,
 ) {
     val isEmpty: Boolean get() = whenChip == null && !pinned && priority == 0 && tags.isEmpty() && comments == 0 && assignee == null
 
@@ -102,10 +104,16 @@ data class CardFacts(
                 wontDo = card.optBoolean("wontDo"),
                 wontDoAsks = card.optBoolean("wontDoAsks"),
                 skip = card.optBoolean("skip"),
+                // (An empty title is a parent too: "Untitled". None at all: this device doesn't have it.)
+                parent = card.text("parent")?.takeUnless { card.isNull("parentTitle") }?.let { CardParent(it, card.getString("parentTitle"), card.optBoolean("parentDone"), card.text("parentList")) },
             )
         }
     }
 }
+
+/** The task a subtask is under: what its own card opens with. */
+@Immutable
+data class CardParent(val id: String, val title: String, val done: Boolean = false, val listId: String? = null)
 
 /**
  * Who a task is assigned to (the core's `Assignee`): their name (empty without a shared profile),
