@@ -104,6 +104,10 @@ internal fun LinkAskDialog(ask: LinkAsk, onAnswer: (Boolean) -> Unit) {
             Text(
                 if (ask.reset) {
                     stringResource(R.string.reset_ask_desc, home)
+                } else if (ask.local) {
+                    // @feature:account.app-handoff
+                    // Over a local profile, also for the app's own server: an account there, the tasks moving in.
+                    (if (ask.server == LinkAsk.HOME) "" else stringResource(R.string.join_ask_other, home) + " ") + stringResource(R.string.join_ask_local_desc, ask.host)
                 } else {
                     stringResource(if (ask.login) R.string.join_ask_login_other else R.string.join_ask_other, home) + " " + stringResource(R.string.join_ask_desc, ask.host)
                 },

@@ -9,6 +9,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.test.core.app.ApplicationProvider
 import com.ensydo.nativeapp.AppViewModel
+import com.ensydo.nativeapp.LinkAsk
 import com.ensydo.nativeapp.DraftLine
 import com.ensydo.nativeapp.NewCard
 import com.ensydo.nativeapp.NewTaskDraft
@@ -25,6 +26,7 @@ import java.io.File
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.net.Socket
+import java.net.URLEncoder
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CopyOnWriteArraySet
 import javax.crypto.spec.SecretKeySpec
@@ -196,6 +198,71 @@ class AccountInboxTest {
         assertNull(vm.states.value.logoutUnsynced)
     }
 
+    // @feature:account.app-handoff
+    /**
+     * An invitation opened over a local profile (ZOF216ix, BaHoIE74; the web's app-handoff.spec):
+     * asked first, Cancel changes nothing; with a yes the profile's tasks leave and the invitation's
+     * sign-up opens, whose "Keep using this device only" brings them back; opened again, the new
+     * account takes them in. Without it the app only said to delete or move them first.
+     */
+    @Test
+    fun anInvitationOverALocalProfileMakesItsAccountAndTheTasksMoveIn() {
+        assumeTrue(RealCore.available)
+        val vm = start()
+        until("signed out") { vm.states.value.phase == Phase.SignedOut }
+        vm.getStarted()
+        until("its Inbox") { vm.states.value.phase == Phase.Ready && vm.states.value.browse?.inbox != null }
+        val profile = vm.states.value.session!!.userId
+        until("added") { vm.addTask("Came along today", inbox = true) }
+        fun today() = vm.states.value.browse?.smart?.any { it.view == "today" && it.today == 1 } == true
+        until("its task") { today() }
+        val link = "com.ensydo.app://join?server=${URLEncoder.encode(server.url, "UTF-8")}&token=invited-here"
+
+        // Asked first, also for its own server: Cancel leaves everything as it was.
+        vm.openLink(link)
+        until("asked") { vm.states.value.linkAsk != null }
+        assertEquals(LinkAsk(server.url, local = true), vm.states.value.linkAsk)
+        assertFalse(vm.states.value.joinSignedIn)
+        vm.answerLink(false)
+        settle()
+        assertEquals(profile, vm.states.value.session?.userId)
+        assertEquals(Phase.Ready, vm.states.value.phase)
+        assertNull(vm.states.value.join)
+        assertFalse(DeviceKeys(app).localMoveFile.exists())
+
+        // A yes: the tasks leave the store, then the invitation's form for its address.
+        fun joinOpened() {
+            vm.openLink(link)
+            until("asked") { vm.states.value.linkAsk?.local == true }
+            vm.answerLink(true)
+            until("the invitation") { vm.states.value.join?.email == "a@example.org" && !vm.states.value.signingIn }
+            assertEquals(server.url, vm.states.value.join?.server)
+            assertEquals(Phase.SignedOut, vm.states.value.phase)
+            assertTrue(vm.states.value.localMoving)
+            assertTrue(DeviceKeys(app).localMoveFile.exists())
+        }
+        joinOpened()
+        // Keep using this device only: the profile comes back, the invitation doesn't by itself.
+        vm.keepThisDevice()
+        until("the profile back") { vm.states.value.phase == Phase.Ready && vm.states.value.session?.userId == profile && today() }
+        assertNull(vm.states.value.join)
+        assertNull(vm.states.value.startWay)
+
+        // Opened again: the account, then the task moves in.
+        joinOpened()
+        vm.signUp(server.url, "a@example.org", "a long enough password")
+        until("signed up") { vm.states.value.phase == Phase.Ready && vm.states.value.session?.local == false }
+        assertTrue(server.signUps.single().contains("\"invited-here\""))
+        until("its task moved in") { today() && !DeviceKeys(app).localMoveFile.exists() }
+        assertNull(vm.states.value.localTasks)
+    }
+
+    /** Lets what was started run its course. */
+    private fun settle() = repeat(25) {
+        shadowOf(Looper.getMainLooper()).idle()
+        Thread.sleep(20)
+    }
+
     /** The lists on the server once this device has synced twice more (a second Inbox would be a second list). */
     private fun inboxesOnTheServer(vm: AppViewModel): Int {
         repeat(2) {
@@ -241,6 +308,9 @@ private class NewAccountServer : AutoCloseable {
     val url = "http://127.0.0.1:${socket.localPort}"
     val asked = CopyOnWriteArrayList<String>()
 
+    /** The sign-ups' bodies. */
+    val signUps = CopyOnWriteArrayList<String>()
+
     @Volatile
     var down = false
 
@@ -265,6 +335,7 @@ private class NewAccountServer : AutoCloseable {
         val (method, path) = lines.first().split(' ')
         val ask = "$method ${path.removePrefix("/api")}"
         asked += ask
+        if (ask == "POST /auth/password/signup") signUps += String(body, Charsets.UTF_8)
         val (status, answer) = answer(ask, body)
         s.getOutputStream().run {
             write("HTTP/1.1 $status Status\r\nContent-Length: ${answer.size}\r\nConnection: close\r\n\r\n".toByteArray())
@@ -276,6 +347,7 @@ private class NewAccountServer : AutoCloseable {
     private fun answer(ask: String, body: ByteArray): Pair<Int, ByteArray> = when (ask) {
         "GET /auth/methods" -> json("""{"password":true,"signup":"open"}""")
         "POST /auth/password/signup" -> json("""{"token":"tok"}""")
+        "POST /auth/invitation" -> json("""{"from":"Ann","email":"a@example.org"}""")
         "GET /me" -> json("""{"id":"$USER","email":"a@example.org"}""")
         "PUT /keys" -> json("""{"rev":1}""")
         "PUT /session/key", "PUT /identity", "PUT /reminders" -> json("{}")

@@ -127,6 +127,8 @@ internal fun ColumnScope.SignInBody(
     onPasskey: ((String) -> Unit)? = null,
     /** "Continue with the browser", with the server to sign in to; null: not offered. */
     onBrowser: ((String) -> Unit)? = null,
+    /** An invitation opened over a local profile, whose tasks wait for it: back to that profile. */
+    onKeepThisDevice: () -> Unit = {},
     onSubmit: (String, String, String) -> Unit,
 ) {
     var server by rememberSaveable { mutableStateOf(DEFAULT_SERVER) }
@@ -224,6 +226,11 @@ internal fun ColumnScope.SignInBody(
         "signin-mode",
         Modifier.align(Alignment.CenterHorizontally),
     ) { onMode(!up, server) }
+    // @feature:account.app-handoff
+    // Opened over a local profile (the web's move-cancel): its tasks stay on this device instead.
+    if (joining && state.localMoving) {
+        TextAction(stringResource(R.string.move_back), "move-cancel", Modifier.align(Alignment.CenterHorizontally), enabled = !state.signingIn, onClick = onKeepThisDevice)
+    }
     // @feature:account.privacy-note
     if (!up) {
         TextAction(stringResource(R.string.privacy), "login-privacy", Modifier.align(Alignment.CenterHorizontally), style = Type.xs) { privacy = true }

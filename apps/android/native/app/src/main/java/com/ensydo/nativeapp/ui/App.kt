@@ -1309,7 +1309,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 }
             }
             // The kept profile's tasks left the store: the way tapped over it opens.
-            val left = state.startWay.takeIf { state.localMoving && !state.localMoveBusy && !state.signingIn }
+            val left = state.startWay.takeIf { it != StartWay.Join && state.localMoving && !state.localMoveBusy && !state.signingIn }
             LaunchedEffect(left) {
                 if (left != null) {
                     vm.startWayShown()
@@ -1482,6 +1482,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                         passwordState = password,
                         onPasskey = vm::signInWithPasskey,
                         onBrowser = vm::signInWithBrowser,
+                        onKeepThisDevice = vm::keepThisDevice,
                     )
                 }
             }

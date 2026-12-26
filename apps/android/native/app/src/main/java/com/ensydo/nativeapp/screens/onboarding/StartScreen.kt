@@ -290,8 +290,11 @@ fun StartScreen(busy: Boolean, error: String?, actions: StartActions, local: Boo
  */
 enum class StartWays { SyncAndLogIn, LogInOrSignUp, LogIn }
 
-/** A way with an account, tapped on the start screen. */
-enum class StartWay { Sync, LogIn }
+/**
+ * A way with an account, tapped on the start screen; [Join]: an invitation opened over a local
+ * profile, its sign-up opened by the view model once the profile's tasks left (account.app-handoff).
+ */
+enum class StartWay { Sync, LogIn, Join }
 
 /**
  * [StartWays] from the server's answers, the calls the web's start screen makes: `GET
