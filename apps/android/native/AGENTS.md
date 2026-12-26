@@ -102,12 +102,12 @@ ScreenViewModel<FooModel>(screens, Route.Foo.coreKey)` with `parse = FooModel.pa
 6. **Test it:**
    - the model's parse on a JSON shaped like the core's (`FooModelTest`, Robolectric for org.json);
    - a screenshot of `FooContent` light and dark at `w412dp` (`FooScreenshotTest`, Roborazzi):
-     `./gradlew :app:recordRoborazziRelease` records `app/screenshots/*.png`, commit them;
+     `./gradlew :app:recordRoborazziPlayRelease` records `app/screenshots/*.png`, commit them;
    - a test that draws with Compose takes its rule from `composeRule()` (`testing/MainThreadDispatcher.kt`),
      not `createComposeRule()`: that one can write Compose's state off the main thread and miss a redraw;
    - what a user does on it, in the emulator smoke (`smoke/smoke.sh`) when it's a main path.
      To see it on the real app (gestures, keyboard, system bars, video): [inspect/](inspect/README.md).
-7. **Check:** `./gradlew :app:verifyRoborazziRelease :app:assembleRelease` (the unit tests, and
+7. **Check:** `./gradlew :app:verifyRoborazziPlayRelease :app:assemblePlayRelease` (the unit tests, and
    the screenshots compared with the committed ones, as CI does), then look at the screenshots against the web's screen at
    412 dp, light and dark.
 
@@ -118,7 +118,7 @@ emulator, take minutes on a 4-core Linux machine, and seconds once warm. So run 
 when they're green, and let CI add the emulator smoke, which needs KVM:
 
 1. the core: `crates/dev/core-android.sh apps/android/native/build/rust-core x86_64` (~2 min cold);
-2. `./gradlew :app:verifyRoborazziRelease` in `apps/android/native` (~2 min cold, seconds warm):
+2. `./gradlew :app:verifyRoborazziPlayRelease` in `apps/android/native` (~2 min cold, seconds warm):
    the unit and model tests and the screenshots compared;
 3. a Rust change: `cargo test -p <crate>` and `cargo clippy -p <crate> --all-targets` in `crates/`.
 
@@ -132,9 +132,9 @@ Mermaid (the notes' diagrams) is copied into the assets from the web's `node_mod
 from the repo root, or `-PensydoCore=<dir>`):
 
 ```sh
-./gradlew :app:verifyRoborazziRelease              # unit and model tests, screenshots compared (CI)
-./gradlew :app:testReleaseUnitTest                 # the same without comparing the screenshots
-./gradlew :app:recordRoborazziRelease              # records the screenshots anew (a change on purpose)
-./gradlew :app:assembleRelease                     # the APK
+./gradlew :app:verifyRoborazziPlayRelease          # unit and model tests, screenshots compared (CI)
+./gradlew :app:testPlayReleaseUnitTest             # the same without comparing the screenshots
+./gradlew :app:recordRoborazziPlayRelease          # records the screenshots anew (a change on purpose)
+./gradlew :app:assemblePlayRelease                 # the APK
 pnpm tokens:android                                # (repo root) Tokens.kt from the web's CSS
 ```

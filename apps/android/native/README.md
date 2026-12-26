@@ -260,8 +260,8 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
 pnpm install --frozen-lockfile --filter @ensydo/web                     # Mermaid, which the build copies into the assets (diagrams)
 crates/dev/core-android.sh apps/android/native/build/rust-core x86_64   # the core, and its Kotlin bindings
 cd apps/android/native
-./gradlew :app:assembleRelease          # app/build/outputs/apk/release/app-release.apk (debug-signed)
-./gradlew :app:testReleaseUnitTest      # the shell's JVM tests
+./gradlew :app:assemblePlayRelease      # app/build/outputs/apk/play/release/app-play-release.apk (debug-signed)
+./gradlew :app:testPlayReleaseUnitTest  # the shell's JVM tests
 ```
 
 `core-android.sh` needs cargo-ndk, the NDK, the Rust target of each ABI (`x86_64` for the

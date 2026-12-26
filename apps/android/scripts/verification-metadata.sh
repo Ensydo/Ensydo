@@ -41,6 +41,8 @@ EOF
 # cached module's parent POMs and BOMs again, and leaves them out of the file (a cold build then
 # failed on guava-parent, junit-bom and kotlinx-coroutines-bom). Only the wrapper's Gradle
 # download is reused.
+# --rerun-tasks: a task that is up to date in a used build folder resolves nothing (the licence list
+# reads every library's POM, which then were missing).
 gradle() {
   local dir=$1 log home rc=0
   shift
@@ -48,7 +50,7 @@ gradle() {
   home=$(mktemp -d)
   [ -d "$user_home/wrapper" ] && ln -s "$user_home/wrapper" "$home/wrapper"
   (cd "$dir" && GRADLE_USER_HOME=$home ENSYDO_ALLOW_UNSIGNED=1 ./gradlew --no-daemon \
-    --console=plain --continue --init-script "$here/maven-central-mirror.gradle" \
+    --console=plain --continue --rerun-tasks --init-script "$here/maven-central-mirror.gradle" \
     --write-verification-metadata sha256 help "$@") 2>&1 | tee "$log" || true
   grep -qE 'Could not (resolve|GET|HEAD|download) ' "$log" && rc=1
   rm -rf "$log" "$home"
@@ -76,6 +78,6 @@ gradle android \
 # The native app (its own build; :shared is the Capacitor app's module)
 empty native
 gradle native -PensydoCore="$core" -PensydoUnsigned=true \
-  :shared:testDebugUnitTest :app:verifyRoborazziRelease :app:assembleRelease :app:bundleRelease
+  :shared:testDebugUnitTest :app:verifyRoborazziPlayRelease :app:assemblePlayRelease :app:bundlePlayRelease :app:noGoogleInFoss :app:testFossReleaseUnitTest --tests '*.store.*' --tests '*.push.*'
 
 echo "written: android/gradle/verification-metadata.xml native/gradle/verification-metadata.xml"

@@ -16,6 +16,8 @@ buildscript {
         classpath 'com.android.tools.build:gradle:8.13.0'
         classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:$kotlinVersion"
         classpath "org.jetbrains.kotlin:compose-compiler-gradle-plugin:$kotlinVersion"
+        // FCM's Firebase project, once the app is com.ensydo.app (app/build.gradle).
+        classpath 'com.google.gms:google-services:4.4.4'
         // Screenshot tests on the JVM (Robolectric): app/src/test/…/screens, recorded under app/screenshots.
         classpath 'io.github.takahirom.roborazzi:roborazzi-gradle-plugin:1.82.0'
         // The open-source licenses of what the app ships (its dependencies' POMs), as a raw

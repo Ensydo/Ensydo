@@ -24,7 +24,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * An area's page at the phone's 412 dp, light and dark, against the recorded images in app/screenshots
- * (`./gradlew :app:recordRoborazziRelease` records them anew after a change on purpose).
+ * (`./gradlew :app:recordRoborazziPlayRelease` records them anew after a change on purpose).
  */
 // @feature:areas.page
 @RunWith(RobolectricTestRunner::class)

@@ -19,7 +19,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * History's Completed at the phone's 412 dp, light and dark, against the recorded images in
- * app/screenshots (`./gradlew :app:recordRoborazziRelease` records them anew).
+ * app/screenshots (`./gradlew :app:recordRoborazziPlayRelease` records them anew).
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

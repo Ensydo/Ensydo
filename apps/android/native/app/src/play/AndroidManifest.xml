@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- ML Kit's document scanner is locked to portrait, which implies a required portrait screen:
+         Play would leave out landscape-only devices (tablets, Chromebooks), as in the Capacitor
+         app (JbH78Bzq). -->
+    <uses-feature android:name="android.hardware.screen.portrait" android:required="false" />
+    <application>
+        <!-- No token from Google before FCM is picked for an account (push/Fcm.kt). -->
+        <meta-data android:name="firebase_messaging_auto_init_enabled" android:value="false" />
+        <!-- Wakes through FCM (push/Wake.kt). -->
+        <service android:name=".push.FcmService" android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>

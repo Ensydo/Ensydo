@@ -750,18 +750,18 @@ jobs:
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
           export ENSYDO_VERSION_CODE="$BUILD" ENSYDO_VERSION_NAME="${TAG#v}"
-          ./gradlew --no-daemon --init-script ../maven-central-mirror.gradle --dependency-verification=strict -PensydoCore="$RUNNER_TEMP/rust-core" -PmermaidJs="$RUNNER_TEMP/mermaid/mermaid.min.js" -PwordData="$RUNNER_TEMP/words" -PdrawingPage="$RUNNER_TEMP/drawing-page" -PensydoUnsigned=true :app:assembleRelease :app:bundleRelease
+          ./gradlew --no-daemon --init-script ../maven-central-mirror.gradle --dependency-verification=strict -PensydoCore="$RUNNER_TEMP/rust-core" -PmermaidJs="$RUNNER_TEMP/mermaid/mermaid.min.js" -PwordData="$RUNNER_TEMP/words" -PdrawingPage="$RUNNER_TEMP/drawing-page" -PensydoUnsigned=true :app:assemblePlayRelease :app:bundlePlayRelease
           out="$GITHUB_WORKSPACE/native-files"
           stem="ensydo-native-${TAG#v}-${SHA::7}"
           mkdir -p "$out"
-          apk=app/build/outputs/apk/release/app-release-unsigned.apk
+          apk=app/build/outputs/apk/play/release/app-play-release-unsigned.apk
           for abi in arm64-v8a x86_64; do
             # (Not `unzip | grep -q`: grep stops at the match, and pipefail then fails on unzip's SIGPIPE.)
             grep -qx "lib/$abi/libensydo_core_uniffi.so" <(unzip -Z1 "$apk") || { echo "no core for $abi in the APK" >&2; exit 1; }
           done
           cp "$apk" "$out/$stem.apk"
-          cp app/build/outputs/bundle/release/app-release.aab "$out/$stem.aab"
-          gzip -9c app/build/outputs/mapping/release/mapping.txt > "$out/$stem-mapping.txt.gz"
+          cp app/build/outputs/bundle/playRelease/app-play-release.aab "$out/$stem.aab"
+          gzip -9c app/build/outputs/mapping/playRelease/mapping.txt > "$out/$stem-mapping.txt.gz"
           ls -l "$out"
 
       - name: Upload the unsigned files

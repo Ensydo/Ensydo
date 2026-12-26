@@ -32,7 +32,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * The Routines page, a routine's details and a day's sheets at the phone's 412 dp, light and dark, against the
- * recorded images in app/screenshots (`./gradlew :app:recordRoborazziRelease` records them anew).
+ * recorded images in app/screenshots (`./gradlew :app:recordRoborazziPlayRelease` records them anew).
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
