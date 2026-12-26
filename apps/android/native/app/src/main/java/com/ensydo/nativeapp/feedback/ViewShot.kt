@@ -12,6 +12,7 @@ import android.graphics.Path
 import android.graphics.Picture
 import android.graphics.Rect
 import android.graphics.RectF
+import android.graphics.Region
 import android.graphics.fonts.Font
 import android.graphics.text.MeasuredText
 import com.ensydo.nativeapp.R
@@ -199,6 +200,22 @@ internal class GreyCanvas(bitmap: Bitmap, private val own: Set<String>) : Canvas
     override fun drawCircle(cx: Float, cy: Float, radius: Float, paint: Paint) = super.drawCircle(cx, cy, radius, fill(paint))
 
     override fun drawPath(path: Path, paint: Paint) = super.drawPath(path, fill(paint))
+
+    override fun drawArc(oval: RectF, startAngle: Float, sweepAngle: Float, useCenter: Boolean, paint: Paint) = super.drawArc(oval, startAngle, sweepAngle, useCenter, fill(paint))
+
+    override fun drawArc(left: Float, top: Float, right: Float, bottom: Float, startAngle: Float, sweepAngle: Float, useCenter: Boolean, paint: Paint) =
+        super.drawArc(left, top, right, bottom, startAngle, sweepAngle, useCenter, fill(paint))
+
+    override fun drawDoubleRoundRect(outer: RectF, outerRx: Float, outerRy: Float, inner: RectF, innerRx: Float, innerRy: Float, paint: Paint) =
+        super.drawDoubleRoundRect(outer, outerRx, outerRy, inner, innerRx, innerRy, fill(paint))
+
+    override fun drawDoubleRoundRect(outer: RectF, outerRadii: FloatArray, inner: RectF, innerRadii: FloatArray, paint: Paint) =
+        super.drawDoubleRoundRect(outer, outerRadii, inner, innerRadii, fill(paint))
+
+    override fun drawRegion(region: Region, paint: Paint) = super.drawRegion(region, fill(paint))
+
+    override fun drawVertices(mode: VertexMode, vertexCount: Int, verts: FloatArray, vertOffset: Int, texs: FloatArray?, texOffset: Int, colors: IntArray?, colorOffset: Int, indices: ShortArray?, indexOffset: Int, indexCount: Int, paint: Paint) =
+        super.drawVertices(mode, vertexCount, verts, vertOffset, texs, texOffset, colors, colorOffset, indices, indexOffset, indexCount, fill(paint))
 
     companion object {
         /** How much of a text's colour its bar keeps (the web's 22 %). */

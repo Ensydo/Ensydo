@@ -212,7 +212,12 @@ internal fun FeedbackScreenshot(shot: FeedbackShot?, words: () -> Set<String>, e
         ) { boxes, showText ->
             notCovered = false
             scope.launch {
-                val made = make { FeedbackShots.blackOut(open, boxes, showText) }
+                // Kept going when the phone turns meanwhile: a copy nobody has isn't left behind.
+                val made = withContext(NonCancellable) { make { FeedbackShots.blackOut(open, boxes, showText) } }
+                if (!isActive) {
+                    if (made != null) withContext(NonCancellable + Dispatchers.IO) { File(made.sent).delete() }
+                    return@launch
+                }
                 if (made == null) {
                     // The editor stays, with the parts: closed, the picture without them would look ready to send.
                     notCovered = true
@@ -221,7 +226,7 @@ internal fun FeedbackScreenshot(shot: FeedbackShot?, words: () -> Set<String>, e
                 changed(made)
                 editing = false
                 taken = null
-                withContext(Dispatchers.IO) { if (open.sent.isNotEmpty()) File(open.sent).delete() }
+                withContext(NonCancellable + Dispatchers.IO) { if (open.sent.isNotEmpty()) File(open.sent).delete() }
             }
         }
     }
