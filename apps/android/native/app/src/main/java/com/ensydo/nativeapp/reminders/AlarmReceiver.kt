@@ -40,6 +40,9 @@ class AlarmReceiver : BroadcastReceiver() {
         /** Others' news swiped away ([ActivityNotices]): seen, so other devices drop theirs too. */
         const val ACTIVITY_SEEN = "com.ensydo.nativeapp.ACTIVITY_SEEN"
 
+        /** What's kept on disk to be written is written now (the Today widget's ticks). */
+        const val WRITE = "com.ensydo.nativeapp.ACTIONS_WRITE"
+
         /** Settings' test reminder, a minute after it was asked for ([Health.testLater]). */
         const val TEST = "com.ensydo.nativeapp.REMINDER_TEST"
 
@@ -61,7 +64,7 @@ class AlarmReceiver : BroadcastReceiver() {
             when (action) {
                 DONE -> if (id != null) {
                     Notices.dismiss(c, id)
-                    ReminderActions.run(c, event("done").put("now", now).put("id", id).put("occ", intent.getStringExtra(EXTRA_OCC).orEmpty()))
+                    ReminderActions.run(c, doneEvent(id, intent.getStringExtra(EXTRA_OCC).orEmpty(), now))
                 }
                 SNOOZE -> if (id != null) {
                     Notices.dismiss(c, id)
@@ -75,11 +78,20 @@ class AlarmReceiver : BroadcastReceiver() {
                 ACTIVITY_SEEN -> intent.getStringExtra(EXTRA_TOLD)?.let { told ->
                     ReminderActions.seen(c, JSONObject().put("feature", "updates").put("event", "seen").put("now", now).put("told", JSONArray(told)))
                 }
+                WRITE -> {
+                    Notices.arm(c)
+                    ReminderActions.writeWaiting(c)
+                }
                 TEST -> Notices.test(c)
                 // FIRE, a restart, an update, the clock, the zone, the exact-alarm permission.
                 else -> Notices.arm(c)
             }
         }
+
+        /** The core's Done of task [id]'s occurrence [occ] (its day; empty: it has none). */
+        internal fun doneEvent(id: String, occ: String, now: Long) = event("done").put("now", now).put("id", id).put("occ", occ)
+
+        internal fun write(c: Context): Intent = Intent(WRITE).setClass(c, AlarmReceiver::class.java)
 
         private fun event(name: String) = JSONObject().put("feature", "reminder").put("event", name)
 

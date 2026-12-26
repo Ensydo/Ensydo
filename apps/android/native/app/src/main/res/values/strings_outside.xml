@@ -19,4 +19,6 @@
     <string name="process_text">Add to Ensydo</string>
     <string name="today">Today</string>
     <string name="open_to_log_in">Open the app to log in</string>
+    <string name="widget_description">Today\'s and overdue tasks</string>
+    <string name="today_none">Nothing due today</string>
 </resources>

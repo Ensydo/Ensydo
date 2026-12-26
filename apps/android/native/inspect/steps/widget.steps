@@ -1,0 +1,58 @@
+# The Today widget, placed as a user places it: its rows, taps, dark, German, after a restart, signed out.
+app home
+# The first hold only brings the launcher's own hint up, which covers the menu.
+hold "~Ensydo" 1200
+wait 1000
+shot hint
+app home
+wait 5000
+hold "~Ensydo" 1200
+wait 1500
+shot icon-menu
+tap "Widgets"
+wait 2500
+shot picker
+tap "~Today"
+wait 1500
+shot add-button
+tap "~Add"
+wait 2500
+shot placing
+app home
+wait 2000
+outside widgets
+shot placed
+tap "~Water the plants"
+wait 3000
+shot row-opened
+app home
+wait 1000
+tap "Done"
+wait 3000
+shot ticked
+app stop
+wait 1000
+shot app-stopped
+tasks ticked
+tap "New task"
+wait 2000
+shot quick-add
+type "Wash the curtains today"
+key ENTER
+wait 5000
+app home
+wait 1000
+shot added
+theme dark
+wait 2000
+shot dark
+theme light
+language de
+wait 4000
+app home
+shot german
+language en
+wait 3000
+app home
+outside reboot
+shot after-reboot
