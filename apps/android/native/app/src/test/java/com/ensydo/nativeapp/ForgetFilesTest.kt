@@ -34,19 +34,23 @@ class ForgetFilesTest {
         val dir = CardCalendar.dirOf(app).apply { mkdirs() }
         File(dir, "Pay rent.ics").writeText("BEGIN:VCALENDAR Pay rent")
         val prefs = app.getSharedPreferences("forget-test", 0)
-        prefs.edit().putString(com.ensydo.nativeapp.core.ColdStart.LAST_SPACE, "list:1").commit()
+        prefs.edit().putString(com.ensydo.nativeapp.core.ColdStart.LAST_SPACE, "list:1").putString(com.ensydo.nativeapp.core.ColdStart.LAST_VIEW, "upcoming").commit()
         val start = app.getSharedPreferences("ensydo-start", 0)
         start.edit().putBoolean("synced", true).commit()
         var left: Int? = null
         var place: String? = "unset"
+        var view: String? = "unset"
         Thread {
             AppViewModel.signedOutHere(app, prefs) {
                 left = dir.list()?.size ?: 0
                 place = prefs.getString(com.ensydo.nativeapp.core.ColdStart.LAST_SPACE, null)
+                // The view shown last too (the web's `ensydo:view` in `PLACE_KEYS`).
+                view = prefs.getString(com.ensydo.nativeapp.core.ColdStart.LAST_VIEW, null)
             }
         }.apply { start() }.join()
         assertEquals(0, left)
         assertEquals(null, place)
+        assertEquals(null, view)
         assertEquals("the next account's guide waits for its own sync", false, start.contains("synced"))
     }
 
