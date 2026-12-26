@@ -38,7 +38,7 @@ class ViewPageScreenTest {
     @get:Rule
     val chain: RuleChain = RuleChain.outerRule(activity).around(compose)
 
-    private fun show(model: ViewPageModel, opened: MutableList<String> = mutableListOf()) {
+    private fun show(model: ViewPageModel, opened: MutableList<String> = mutableListOf(), onDoneOff: (() -> Unit)? = null) {
         compose.setContent {
             EnsydoTheme {
                 ViewPageContent(
@@ -50,6 +50,7 @@ class ViewPageScreenTest {
                     rememberLazyListState(),
                     onOpenTask = { opened += it.id },
                     onCheck = { _, _ -> },
+                    onDoneOff = onDoneOff,
                 )
             }
         }
@@ -98,5 +99,15 @@ class ViewPageScreenTest {
     fun saysSoWhenNoOpenTaskHasTheTag() {
         show(sampleTagView.copy(parts = listOf(ListPart("all", null, emptyList(), 0))))
         compose.onNodeWithText("No open tasks with this tag").assertIsDisplayed()
+    }
+
+    // @feature:views.completed-toggle
+    @Test
+    fun tappingCompletedsHeadingTurnsTheSectionOff() {
+        var off = 0
+        show(sampleTagView, onDoneOff = { off++ })
+        compose.onNodeWithTag("section-done").performClick()
+        compose.waitForIdle()
+        assertEquals(1, off)
     }
 }

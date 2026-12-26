@@ -12,6 +12,7 @@ import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.smart.KeptLook
 import com.ensydo.nativeapp.screens.smart.PrefsSmartLookStore
 import com.ensydo.nativeapp.screens.smart.SmartView
+import com.ensydo.nativeapp.screens.smart.doneKey
 import com.ensydo.nativeapp.screens.view.ViewPageScreen
 import com.ensydo.nativeapp.screens.view.ViewPageViewModel
 import com.ensydo.nativeapp.screens.view.tagEmpty
@@ -21,14 +22,14 @@ import com.ensydo.nativeapp.screens.view.tagHead
 fun RouteScope.tagRoutes() {
     // @feature:tags.view
     on<Route.Tag> { route ->
-        // Its look (View options, the Completed chip, List or Board) is kept on this device, one for
-        // every tag (the web's `view-config` and `view:tag` by kind; Sk7dTdLv).
+        // Its look (View options, List or Board) is kept on this device, one for every tag (the web's
+        // `view-config` and `view:tag` by kind; Sk7dTdLv); the Completed chip's, each tag its own.
         val context = LocalContext.current
         val tagVm = viewModel {
             ViewPageViewModel(
                 vm.screens,
                 route::keyOf,
-                KeptLook(PrefsSmartLookStore(context), SmartView.Tag),
+                KeptLook(PrefsSmartLookStore(context), SmartView.Tag, doneKey(tag = route.name)),
                 tasksAdded = vm.addEnds.added,
                 boardOf = { SmartView.Tag.boardKey(it, route.name) },
             )

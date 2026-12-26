@@ -12,6 +12,7 @@ import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.smart.KeptLook
 import com.ensydo.nativeapp.screens.smart.PrefsSmartLookStore
 import com.ensydo.nativeapp.screens.smart.SmartView
+import com.ensydo.nativeapp.screens.smart.doneKey
 
 /** The view routes, registered with App.kt's Destination ([RouteScope]). */
 fun RouteScope.viewRoutes() {
@@ -46,14 +47,14 @@ fun RouteScope.viewRoutes() {
     // A saved filter's page, with its description under its title (GiCPzQ4c).
     // @feature:notes.list-description
     on<Route.Filter> { route ->
-        // Its look (View options, the Completed chip, List or Board) is kept on this device, one
-        // for every saved filter (the web's `configKind` `filter`; Sk7dTdLv).
+        // Its look (View options, List or Board) is kept on this device, one for every saved filter
+        // (the web's `configKind` `filter`; Sk7dTdLv); the Completed chip's, each filter its own.
         val context = LocalContext.current
         val filterVm = viewModel {
             ViewPageViewModel(
                 vm.screens,
                 { SmartView.Filter.key(it, route.id) },
-                KeptLook(PrefsSmartLookStore(context), SmartView.Filter),
+                KeptLook(PrefsSmartLookStore(context), SmartView.Filter, doneKey(filterId = route.id)),
                 tasksAdded = vm.addEnds.added,
                 boardOf = { SmartView.Filter.boardKey(it, route.id) },
             )
