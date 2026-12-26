@@ -23,6 +23,9 @@ import com.ensydo.nativeapp.core.OffMain
 import com.ensydo.nativeapp.core.Session
 import com.ensydo.nativeapp.core.SyncNote
 import com.ensydo.nativeapp.core.Transfers
+import com.ensydo.nativeapp.watch.WatchLink
+import com.ensydo.nativeapp.watch.WatchModel
+import com.ensydo.nativeapp.watch.WatchView
 import com.ensydo.nativeapp.widget.GlanceBook
 import com.ensydo.nativeapp.widget.GlanceModel
 import java.io.File
@@ -126,6 +129,10 @@ object ReminderActions {
 
         /** Sends an event that isn't a reminder's (a notification of others' news swiped away) once the core is unlocked. */
         fun send(event: JSONObject) = Unit
+
+        /** Hands the watch its view now, and after every change from here on ([WatchLink]). */
+        fun watch() = Unit
+
         /** The backup folder's daily backup, if it's due, by [until] ([System.nanoTime]): true once one was written ([com.ensydo.nativeapp.backup.BackupWork]). */
         fun backup(until: Long): Boolean = false
     }
@@ -257,6 +264,7 @@ object ReminderActions {
                         keep(c, d, session, deadline)
                         // @feature:capture.quick-add-notification
                         todayCount(d, deadline)?.let { QuickAddNotice.counted(c, it) }
+                        watchView(c, d, deadline)
                         if (!session.local) {
                             push(d, notes)
                         }
@@ -475,6 +483,7 @@ object ReminderActions {
             keep(c, d, session, deadline)
             // @feature:capture.quick-add-notification
             if (added) todayCount(d, deadline)?.let { QuickAddNotice.counted(c, it) }
+            watchView(c, d, deadline)
             // Just this device: nothing to push.
             if (session.local) return all
             push(d, notes)
@@ -624,6 +633,54 @@ object ReminderActions {
             Thread.sleep(POLL_MS)
         }
         return null
+    }
+
+    /** Hands the watch its view ([WatchLink]), if this phone has one, from a core of its own; false when it isn't worked out in time. */
+    // @feature:capture.watch
+    private fun watchView(c: Context, d: Driver, deadline: Long, stop: () -> Boolean = { false }): Boolean {
+        if (!WatchLink.inUse(c)) return true
+        return try {
+            watchModel(d, deadline, stop)?.let { WatchLink.publish(c, it) } != null
+        } catch (e: Exception) {
+            // The write it follows went well all the same.
+            Log.w(TAG, "the watch's view failed: ${e::class.simpleName}")
+            false
+        }
+    }
+
+    /** The core's `watch` screen once it has worked it out (within a step and [deadline]); null when it didn't, or once [stop] says so. */
+    internal fun watchModel(d: Driver, deadline: Long, stop: () -> Boolean): WatchModel? {
+        d.send { AppViewModel.event("screens", "show").put("key", JSONObject(WatchView.KEY)) }
+        val until = minOf(System.nanoTime() + STEP_MS * 1_000_000, deadline)
+        while (System.nanoTime() < until && !stop()) {
+            d.screen(WatchView.KEY)?.let(WatchModel::parse)?.let { return it }
+            Thread.sleep(POLL_MS)
+        }
+        return null
+    }
+
+    /**
+     * The watch's view now ([com.ensydo.nativeapp.watch.WatchWork]): from the app's core when it's
+     * open, else one of its own, which the app's start or a reminder's action ends early. False:
+     * to be tried again.
+     */
+    // @feature:capture.watch
+    fun watch(c: Context): Boolean {
+        OffMain.check("ReminderActions.watch")
+        live?.let { return true.also { _ -> it.watch() } }
+        val stop = { appWaiting.get() > 0 || actionWaiting.get() > 0 }
+        return gate.withLock {
+            // The app may have opened while this waited.
+            live?.let { return true.also { _ -> it.watch() } }
+            val session = DeviceKeys(c).session() ?: return true.also { WatchLink.empty(c) }
+            val deadline = System.nanoTime() + BUDGET_MS * 1_000_000
+            val d = open(c, session, Notes(deadline, stop)) ?: return false
+            try {
+                watchView(c, d, deadline, stop)
+            } finally {
+                d.closeAndWait(closing)
+            }
+        }
     }
 
     private const val POLL_MS = 20L

@@ -27,6 +27,8 @@ import com.ensydo.nativeapp.push.Wake
 import com.ensydo.nativeapp.screens.updates.NoticesModel
 import com.ensydo.nativeapp.ui.DevStore
 import com.ensydo.nativeapp.ui.DevSwitches
+import com.ensydo.nativeapp.watch.WatchLink
+import com.ensydo.nativeapp.watch.WatchModel
 import com.ensydo.nativeapp.widget.GlanceBook
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
@@ -95,6 +97,9 @@ object BackgroundSync {
 
         /** What the sync brought in to tell (updates.shared-notices), said to the core as told; null when it isn't worked out in time. */
         fun notices(): NoticesModel? = null
+
+        /** The core's `watch` screen now ([WatchLink]); null when it isn't worked out in time. */
+        fun watch(): WatchModel? = null
     }
 
     /** The session kept on this device (a test sets its own). */
@@ -194,6 +199,8 @@ object BackgroundSync {
                 steps.glance()?.let { if (GlanceBook.save(c, s.userId, it)) TodayWidget.update(c) }
                 // Others' news in shared lists, as notifications (the app isn't open).
                 steps.notices()?.let { runCatching { ActivityNotices.post(c, it.events) } }
+                // @feature:capture.watch
+                if (WatchLink.inUse(c)) steps.watch()?.let { runCatching { WatchLink.publish(c, it) } }
                 saved
             } finally {
                 steps.close()
@@ -252,6 +259,8 @@ object BackgroundSync {
             Log.w(TAG, "the notices weren't worked out in time")
             return null
         }
+
+        override fun watch(): WatchModel? = ReminderActions.watchModel(d, deadline, notes.stop)
 
         // The store closed before the gate lets go: the app opens it next.
         override fun close() {
