@@ -41,8 +41,15 @@ rm "$OUT/apks/undo-unaligned.apk" "$OUT/apks/undo-unsigned.apk"
 
 # Connecting to a WebView has no time limit of its own in Playwright. Its log says where it stopped.
 old() {
-  local log="$OUT/old-app-$(date +%s)-$1.log" code=0
-  DEBUG=pw:android,pw:protocol timeout -k 5 300 node "$MOVE/old-app.ts" "$@" 2> "$log" || code=$?
+  local log="$OUT/old-app-$(date +%s)-$1.log" code
+  for _ in 1 2 3; do
+    code=0
+    DEBUG=pw:android,pw:protocol timeout -k 5 300 node "$MOVE/old-app.ts" "$@" 2> "$log" || code=$?
+    # The connection dropped before the app was touched, so it's safe to start again.
+    [ "$code" -eq 75 ] || break
+    echo "old-app.ts $1: lost the emulator before its first tap" >&2
+    timeout 60 adb wait-for-device || true
+  done
   # Whole pages and scripts are in it: the start of each line will do.
   cut -c1-400 "$log" | tail -n 4000 > "$log.short" && mv "$log.short" "$log"
   [ "$code" -eq 0 ] || { grep -v ' pw:' "$log" | tail -n 30 >&2; echo "old-app.ts $1: exit $code" >&2; }
