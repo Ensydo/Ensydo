@@ -1,11 +1,13 @@
 package com.ensydo.nativeapp.backup
 
 import android.app.Application
+import android.content.SharedPreferences
 import android.net.Uri
 import android.os.Looper
 import android.provider.DocumentsContract
 import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.Phase
@@ -17,6 +19,8 @@ import com.ensydo.shared.Vault
 import java.io.File
 import java.io.FileInputStream
 import java.io.FileOutputStream
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import javax.crypto.spec.SecretKeySpec
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -30,6 +34,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 
 /**
  * Get started's Turn on backups in a local profile, on the real core (`-PrustLib`, skipped without
@@ -39,6 +44,7 @@ import org.robolectric.Shadows.shadowOf
 // @feature:backup.local-setup
 // @feature:backup.auto-folder
 @RunWith(RobolectricTestRunner::class)
+@Config(application = TurnOnBackupsRealCoreTest.SlowForget::class)
 class TurnOnBackupsRealCoreTest {
     private val app: Application = ApplicationProvider.getApplicationContext()
     private val tree = DocumentsContract.buildTreeDocumentUri(AUTHORITY, "root")
@@ -60,12 +66,18 @@ class TurnOnBackupsRealCoreTest {
         Guide.detach()
         shadowOf(Looper.getMainLooper()).idle()
         Vault.testKey = null
+        SlowForget.hold = null
+        SlowForget.looked = false
+        SlowForget.held = false
     }
+
+    /** The backups' state, for a step that never came. */
+    private var seen: () -> String = { "" }
 
     private fun until(what: String, done: () -> Boolean) {
         val end = System.currentTimeMillis() + 20_000
         while (!done()) {
-            check(System.currentTimeMillis() < end) { "never: $what" }
+            check(System.currentTimeMillis() < end) { "never: $what (${seen()})" }
             shadowOf(Looper.getMainLooper()).idle()
             Thread.sleep(5)
         }
@@ -76,6 +88,7 @@ class TurnOnBackupsRealCoreTest {
         assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
         val vm = AppViewModel(app).also { store.put("app", it) }
         fun ui() = vm.states.value
+        seen = { ui().backup.toString() }
         until("signed out") { ui().phase == Phase.SignedOut }
         vm.getStarted()
         until("known that they're off") { vm.backupsOn.value == false }
@@ -151,6 +164,66 @@ class TurnOnBackupsRealCoreTest {
         // Known without a visit to Settings: Get started waits for it.
         until("known that they're off here") { vm.backupsOn.value == false }
         assertTrue(app.getSharedPreferences("ensydo-start", 0).contains("local-since"))
+    }
+
+    // MN4fQo8M: the folder shown but not kept, so no backup was ever made.
+    @Test
+    fun aFolderPickedWhileTheLastOneIsForgottenIsKept() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val vm = AppViewModel(app).also { store.put("app", it) }
+        fun ui() = vm.states.value
+        seen = { ui().backup.toString() }
+        until("signed out") { ui().phase == Phase.SignedOut }
+        vm.getStarted()
+        until("known that they're off") { vm.backupsOn.value == false }
+        vm.backupFolderChosen(tree)
+        until("the key shown") { ui().accountSettings.recovery.key != null }
+
+        val hold = CountDownLatch(1)
+        SlowForget.hold = hold
+        vm.recoveryKeyClosed()
+        until("being forgotten") { SlowForget.held }
+        vm.backupFolderChosen(tree)
+        // The pick waits for it; before, it overtook it here and was forgotten with the last one.
+        val end = System.currentTimeMillis() + 500
+        while (System.currentTimeMillis() < end) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(5)
+        }
+        assertNull("picked before the last one was forgotten", ui().backup.folder)
+        hold.countDown()
+        until("the key shown again") { ui().accountSettings.recovery.key != null }
+        vm.saveRecoveryKey(ui().accountSettings.recovery.key!!.value)
+        until("the first backup") { !ui().backup.running && ui().backup.last != null }
+        assertFalse(ui().backup.failed)
+        assertEquals(tree.toString(), BackupFolder.folder(app, ui().session!!.userId)?.uri)
+        until("the daily job set") {
+            WorkManager.getInstance(app).getWorkInfosForUniqueWork(BackupWork.NAME).get().any { !it.state.isFinished }
+        }
+    }
+
+    /** The app, whose folder's forgetting can be held half-way: its permission let go, what was kept of it still there. */
+    class SlowForget : Application() {
+        override fun getSharedPreferences(name: String, mode: Int): SharedPreferences {
+            val h = hold
+            if (h != null && name == "backup" && Throwable().stackTrace.any { it.className == BackupFolder::class.java.name && it.methodName == "forget" }) {
+                // The first look is for the permission it lets go.
+                if (looked) {
+                    held = true
+                    h.await(10, TimeUnit.SECONDS)
+                }
+                looked = true
+            }
+            return super.getSharedPreferences(name, mode)
+        }
+
+        companion object {
+            @Volatile var hold: CountDownLatch? = null
+
+            @Volatile var looked = false
+
+            @Volatile var held = false
+        }
     }
 
     private companion object {
