@@ -4016,6 +4016,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                         }
                         if (note.call == "sync") {
                             syncDone(false)
+                            // It ran: nothing is stuck, as the background's.
+                            if (state.session?.local == false) viewModelScope.launch(Dispatchers.IO) { SyncNotice.ran(getApplication()) }
                             // Off screen the background runs ask this core to sync: only here is the refusal seen.
                             if (!shown && state.session?.local == false && BackgroundSync.refusedSession(note.error)) {
                                 viewModelScope.launch(Dispatchers.IO) { SyncNotice.refused(getApplication()) }
