@@ -15,7 +15,7 @@ import org.json.JSONObject
 /**
  * Links to views and tasks the app is opened with (views.url-links, the web's routes.ts): the core
  * reads where one leads ([LinkPlace]), the place goes on the back stack ([Nav.open]) and its task's
- * card opens over it ([card], which the app's screens open as a tap on its row does). A task or list
+ * card opens over it ([arrival], which the app's screens make way for: `LinkArrival`). A task or list
  * this device doesn't have is said so ([onUnknown]).
  */
 // @feature:views.url-links
@@ -24,14 +24,15 @@ class LinkOpener(
     private val nav: Nav,
     private val onUnknown: () -> Unit,
 ) {
-    private val _card = MutableStateFlow<TaskRow?>(null)
+    private val _arrival = MutableStateFlow<LinkArrived?>(null)
 
-    /** The task a link opened, until its card is open ([cardOpened]). */
-    val card: StateFlow<TaskRow?> = _card.asStateFlow()
+    /** The latest link that opened a place, until its page is seen and its task's card is open ([arrived]). */
+    val arrival: StateFlow<LinkArrived?> = _arrival.asStateFlow()
 
-    /** The card of [card] opened. */
-    fun cardOpened() {
-        _card.value = null
+    /** [link] is shown, its task's card open; a later one stays asked for. */
+    fun arrived(link: LinkArrived) {
+        // (The card that closed for it has let go of the comment it asks for.)
+        if (_arrival.compareAndSet(link, null) && link.aim != null) _aim.value = link.aim
     }
 
     private val _aim = MutableStateFlow<CommentAim?>(null)
@@ -83,8 +84,9 @@ class LinkOpener(
         if (routes.isEmpty() && place.row == null) return false
         nav.open(routes, fresh)
         val task = place.task
-        _aim.value = if (task != null && place.comment != null) CommentAim(task, place.comment) else null
-        place.row?.let { _card.value = it }
+        val aim = if (task != null && place.comment != null) CommentAim(task, place.comment) else null
+        _aim.value = aim
+        _arrival.value = LinkArrived(place.row, aim)
         return true
     }
 
@@ -105,6 +107,10 @@ class LinkOpener(
         const val LOAD_WAIT_MS = 50L
     }
 }
+
+/** A link that opened a place, the task whose card goes over it and the comment asked for there. Not a data class: the same link again is another one. */
+@Immutable
+class LinkArrived(val task: TaskRow?, val aim: CommentAim? = null)
 
 /** A comment a link asked for: comment [code] (the link's `#c-<code>`) of task [task] (its id). */
 @Immutable
