@@ -62,4 +62,10 @@
     <string name="calendar_all_day_add">Add a task on %1$s</string>
     <!-- TalkBack, on an hour's label: "Add a task at 9 AM, Mon 21". -->
     <string name="calendar_add_at">Add a task at %1$s, %2$s</string>
+    <!-- TalkBack, on a task in the calendar: "Move to 9:15 AM", "Move to Wed 16"; what it says once moved. -->
+    <string name="calendar_move_to">Move to %1$s</string>
+    <string name="calendar_moved_to">Moved to %1$s</string>
+    <string name="calendar_move_all_day">Move to all day</string>
+    <string name="calendar_moved_all_day">Moved to all day</string>
+    <string name="calendar_end_at">End at %1$s</string>
 </resources>

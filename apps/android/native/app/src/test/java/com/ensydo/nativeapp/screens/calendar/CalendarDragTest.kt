@@ -4,8 +4,11 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
@@ -55,6 +58,7 @@ class CalendarDragTest {
     private val days = CalendarDaysModel.parse(JSONObject(javaClass.getResource("/calendar-days.json")!!.readText()))
     private val moves = mutableListOf<Triple<String, String, Int?>>()
     private val resizes = mutableListOf<Pair<String, Int>>()
+    private val dayMoves = mutableListOf<Pair<String, String>>()
     private val adds = mutableListOf<CalendarSpot>()
     private val opens = mutableListOf<com.ensydo.nativeapp.TaskRow>()
     private val made = mutableListOf<Pair<String, String>>()
@@ -71,6 +75,7 @@ class CalendarDragTest {
                 daysOf = { from -> if (from == null || from == days.from) ScreenState.Ready(days) else ScreenState.Loading },
                 onMove = { id, date, minute -> moves += Triple(id, date, minute) },
                 onResize = { id, end -> resizes += id to end },
+                onMoveDay = { id, date -> dayMoves += id to date },
                 onAdd = { adds += it },
                 onOpen = { opens += it },
                 eventOf = { key -> if (key == lunch.key) ScreenState.Ready(lunch) else ScreenState.Missing },
@@ -122,6 +127,66 @@ class CalendarDragTest {
         val (id, end) = resizes.single()
         assertEquals("rel", id)
         assertEquals(10 * 60.0 + 30, end.toDouble(), 2.0)
+    }
+
+    private fun SemanticsNodeInteraction.actions() = fetchSemanticsNode().config.getOrElse(SemanticsActions.CustomActions) { emptyList() }
+
+    private fun SemanticsNodeInteraction.act(label: String) {
+        val action = actions().single { it.label.replace('\u202f', ' ') == label }
+        compose.runOnIdle { assertTrue(action.action()) }
+        compose.waitForIdle()
+    }
+
+    private fun named(date: java.time.LocalDate) =
+        "${date.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.US)} ${date.dayOfMonth}"
+
+    // @feature:calendar.drag-move
+    @Test
+    fun talkBackMovesABlockWithoutADrag() {
+        show()
+        val date = java.time.LocalDate.parse(days.days[day].date)
+        assertEquals(
+            listOf("Move to 8:00 AM", "Move to 8:45 AM", "Move to 9:15 AM", "Move to 10:00 AM") +
+                listOf("Move to ${named(date.minusDays(1))}", "Move to ${named(date.plusDays(1))}", "Move to all day", "End at 9:15 AM", "End at 9:45 AM"),
+            release().actions().map { it.label.replace('\u202f', ' ') },
+        )
+        release().act("Move to 9:15 AM")
+        release().act("Move to all day")
+        assertEquals(listOf(Triple("rel", "$date", 9 * 60 + 15), Triple("rel", "$date", null)), moves)
+        release().act("Move to ${named(date.plusDays(1))}")
+        assertEquals(listOf("rel" to "${date.plusDays(1)}"), dayMoves)
+        release().act("End at 9:45 AM")
+        assertEquals(listOf("rel" to 9 * 60 + 45), resizes)
+        // An event isn't the app's to move.
+        val events = days.days.flatMap { it.blocks }.filter { it.item.kind == ItemKind.Event }.map { it.item.title }
+        assertTrue(events.isNotEmpty())
+        for (title in events) assertEquals(emptyList<Any>(), compose.onAllNodes(hasTestTag("calendar-block") and hasText(title)).onFirst().actions())
+    }
+
+    // @feature:calendar.drag-move
+    @Test
+    fun talkBackMovesAnAllDayTask() {
+        show()
+        val (date, item) = days.days.firstNotNullOf { d -> d.untimed.firstOrNull { it.kind == ItemKind.Task && it.taskId != null }?.let { d.date to it } }
+        val chip = compose.onAllNodes(hasText(item.title) and hasAnyAncestor(hasTestTag("calendar-all-day"))).onFirst()
+        chip.act("Move to 9:00 AM")
+        assertEquals(listOf(Triple(item.taskId, date, 9 * 60)), moves.toList())
+        val before = java.time.LocalDate.parse(date).minusDays(1)
+        chip.act("Move to ${named(before)}")
+        assertEquals(listOf(item.taskId to "$before"), dayMoves.toList())
+    }
+
+    // @feature:calendar.drag-move
+    @Test
+    fun theTimesABlockIsOfferedStayInItsDay() {
+        assertEquals(listOf(9 * 60 + 15, 10 * 60, 10 * 60 + 15, 11 * 60 + 15), timesAround(10 * 60 + 10))
+        assertEquals(listOf(15, 60), timesAround(0))
+        assertEquals(listOf(22 * 60 + 45, 23 * 60 + 30), timesAround(23 * 60 + 45))
+        val block = days.days[day].blocks.first { it.item.title == "Release" }
+        assertEquals(listOf(615), endsAround(block.copy(start = 600, end = 600, point = true)))
+        assertEquals(listOf(630), endsAround(block.copy(start = 600, end = 615)))
+        assertEquals(emptyList<Int>(), endsAround(block.copy(start = 0, end = 60)))
+        assertEquals(listOf(23 * 60 + 45), endsAround(block.copy(start = 1380, end = 1440)))
     }
 
     // @feature:calendar.drag-move
