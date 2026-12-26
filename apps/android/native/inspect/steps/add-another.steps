@@ -1,0 +1,60 @@
+# The button left of ✓ on a new task's card: adds it and opens the next one below it (tasks.add-again,
+# cZDmecA5). On a narrow phone, from + tapped and from + let go in the list, light and dark. The
+# keyboard never goes between two cards: read the videos frame by frame.
+app compile
+wait 8000
+screen 360x800
+app start
+wait 6000
+tap nav-browse
+wait 900
+swipe 50%,70% 50%,15%
+wait 800
+tap "~Website relaunch"
+wait 1500
+tap new-task
+wait 2000
+shot empty
+type "Ask for three drafts"
+wait 900
+shot typed
+record start tapped
+tap new-task-again
+wait 2500
+type "Colours that worked"
+wait 900
+tap new-task-again
+wait 2500
+type "Fonts to try"
+wait 900
+tap new-task-save
+wait 4000
+record stop
+shot added
+record start dropped
+finger down new-task
+finger move 35%,45% 900
+wait 700
+finger up
+wait 1800
+type "Print the posters"
+wait 700
+tap new-task-again
+wait 2500
+type "Book the hall"
+wait 700
+tap new-task-again
+wait 2500
+back
+wait 900
+back
+wait 3500
+record stop
+shot dropped
+theme dark
+wait 3000
+tap new-task
+wait 2000
+type "Call the venue"
+wait 900
+shot typed-dark

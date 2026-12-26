@@ -9,10 +9,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertHeightIsEqualTo
+import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.CardChecklist
 import com.ensydo.nativeapp.CardFacts
 import com.ensydo.nativeapp.TaskRow
@@ -205,6 +208,43 @@ class CardDetailActionsTest {
         compose.waitForIdle()
         tag("menu-when").assertDoesNotExist()
         tag("menu-deadline").assertExists()
+    }
+
+    // Five buttons with ✓ at most beside Add and start another (cZDmecA5): none shrinks, the rest are in ⋯.
+    // @feature:tasks.detail-actions
+    // @feature:tasks.add-again
+    @Test
+    @Config(qualifiers = "w360dp-h700dp-xxhdpi")
+    fun allOfThemChosenANewTasksBandStillFits() {
+        compose.setContent {
+            EnsydoTheme {
+                CompositionLocalProvider(LocalSynced provides SettingsModel(detailShown = listOf("due", "deadline", "priority", "assign", "tags", "checklist", "attach", "pin"))) {
+                    TaskCardOverlay(
+                        req = CardRequest(null, CardOrigin.None, text = "Call the venue"),
+                        listName = "Kitchen renovation and garden",
+                        inInbox = false,
+                        rowRect = { null },
+                        onSave = {},
+                        onAddAgain = { _, _, _, _ -> },
+                        onRename = { _, _ -> },
+                        dates = WhenModel.parse(JSONObject(emptyCard)),
+                        onDone = {},
+                        onCheckOff = {},
+                        onUncheck = {},
+                        onWhen = {},
+                        onTags = {},
+                        onAssignee = {},
+                    )
+                }
+            }
+        }
+        compose.waitForIdle()
+        for (t in listOf("when-open", "deadline-open", "detail-more")) tag(t).assertWidthIsEqualTo(40.dp)
+        for (t in listOf("new-task-again", "new-task-save")) tag(t).assertWidthIsEqualTo(42.dp).assertHeightIsEqualTo(42.dp)
+        for (t in listOf("quick-priority", "quick-assign", "quick-tags", "checklist-toggle")) tag(t).assertDoesNotExist()
+        tag("detail-more").performClick()
+        compose.waitForIdle()
+        for (t in listOf("menu-assign", "menu-tags", "menu-checklist")) tag(t).assertExists()
     }
 
     // A new task's ⋯ left them out, so with the default buttons a file couldn't be attached to it.
