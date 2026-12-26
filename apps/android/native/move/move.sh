@@ -29,19 +29,28 @@ sign "$1" native
 sign "$RELEASED" released
 sign "$OLDEST" oldest
 
-old() { node "$MOVE/old-app.ts" "$@"; }
+# Connecting to a WebView has no time limit of its own in Playwright. Its log says where it stopped.
+old() {
+  local log="$OUT/old-app-$(date +%s)-$1.log" code=0
+  DEBUG=pw:android,pw:protocol timeout -k 5 300 node "$MOVE/old-app.ts" "$@" 2> "$log" || code=$?
+  # Whole pages and scripts are in it: the start of each line will do.
+  cut -c1-400 "$log" | tail -n 4000 > "$log.short" && mv "$log.short" "$log"
+  [ "$code" -eq 0 ] || { grep -v ' pw:' "$log" | tail -n 30 >&2; echo "old-app.ts $1: exit $code" >&2; }
+  return "$code"
+}
 network() {
   if [ "$1" = on ]; then adb reverse tcp:8080 "tcp:${host_server##*:}" > /dev/null; else adb reverse --remove-all; fi
 }
 fresh() { # <old apk>: the Capacitor app on a phone that never had one
   adb uninstall "$PKG" > /dev/null 2>&1 || true
   device sh -c "'rm -f /data/local/tmp/fill'"
-  adb install -r -g "$OUT/apks/$1.apk" > /dev/null
+  # Whole, not streamed while it runs: the app mustn't wait for adb.
+  adb install --no-incremental -r -g "$OUT/apks/$1.apk" > /dev/null
   adb logcat -c
 }
 update() {
   device am force-stop "$PKG"
-  adb install -r "$OUT/apks/native.apk"
+  adb install --no-incremental -r "$OUT/apks/native.apk"
 }
 open_native() { device am start -W -n "$MAIN" > /dev/null; }
 # Waits for the move's own line in the log ($1: a pattern), up to $2 seconds.
@@ -101,7 +110,7 @@ case_local() {
   see "holiday.bin"
   shot local-file
   device am force-stop "$PKG"
-  adb install -r -d "$OUT/apks/released.apk"
+  adb install --no-incremental -r -d "$OUT/apks/released.apk"
   old sees "Only on this phone" "With a file"
 }
 
