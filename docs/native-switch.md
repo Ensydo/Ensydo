@@ -136,12 +136,17 @@ there, so what was changed in between isn't moved (only recorded, see `done` abo
 `native-inspect.yml` with `what: move` runs `apps/android/native/move/move.sh`: it installs
 released APKs of the Capacitor app, fills them through their own UI (`old-app.ts`), updates them to
 this native app (all signed anew with one throwaway key) and checks what's there. `steps` picks the
-cases (`account undo local oldest killed logout nobody lostkey join full`; empty: all), `run` takes the native APK of an
+cases (empty: `account undo local oldest killed logout nobody lostkey join full left unsaved placed copy`; only by name: `running`, `heavy`, `wide` and
+`look:<case>`, in large German with TalkBack, which needs an image with Google's apps: 36 and up), `run` takes the native APK of an
 earlier run instead of building it.
+`compare` names the phones, one job each, as Android's API levels: `["26","28-small","30","31","33","36","37.2"]`
+(empty: 36 alone; `-small` is a phone of 360 by 640 dp). Below 36 the emulator first gets a newer WebView, as
+phones have it from Play: the ones in those images are too old for the Capacitor app. `lostkey` and `join`
+run from 31 on only.
 
 The ways into an account are cases of their own (`ways.sh`, its servers in `ways.yaml`: older releases
 and one that takes only invited people); name them, an empty `steps` leaves them out: `servers revoked twostep`,
-`browser invited unsynced`, `clock reset passkey` (a run takes about three). A real passkey needs a
+`browser invited unsynced`, `clock reset passkey` (a run takes about three). They have only been tried on 36, and `browser` and `reset` need its Chrome. A real passkey needs a
 phone: the emulator has none, so its case ends at Android's own sheet and logs in another way after it.
 
 ## Version codes
