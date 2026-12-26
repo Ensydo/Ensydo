@@ -6,6 +6,7 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import androidx.test.core.app.ApplicationProvider
+import com.ensydo.nativeapp.capture.OldIntents
 import com.ensydo.nativeapp.ui.ActivityFixtures
 import com.ensydo.shared.Alarms
 import com.ensydo.shared.Vault
@@ -104,6 +105,20 @@ class NoticesTest {
         assertEquals("Inbox", n.extras.getCharSequence(Notification.EXTRA_SUB_TEXT).toString())
     }
 
+    /** The link a tap on [n] opens the app at, as MainActivity reads its intent. */
+    private fun tapped(n: Notification) = (OldIntents.take(shadowOf(n.contentIntent).savedIntent) as? OldIntents.Link)?.url
+
+    // @feature:reminders.notifications
+    @Test
+    fun aTapOpensWhatTheReminderIsAbout() {
+        val task = "0b6d6a4e-7f0e-4a53-9a55-0c8f3a1b2c3d"
+        alarms(alarm(task, now - minute / 2), alarm("t2", now - minute / 2), alarm("h1", now - minute / 2, source = "habit", habit = true))
+        assertEquals(
+            setOf("https://app.ensydo.com/t/$task", "https://app.ensydo.com/t/t2", "https://app.ensydo.com/routines"),
+            shown().map(::tapped).toSet(),
+        )
+    }
+
     @Test
     fun routinesDueInTheSameMinuteShowAsOne() {
         val at = now / minute * minute
@@ -114,6 +129,7 @@ class NoticesTest {
         val n = shown().single()
         assertEquals("2 routines to do", n.extras.getString(Notification.EXTRA_TITLE))
         assertEquals("Read, Walk", n.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+        assertEquals("https://app.ensydo.com/routines", tapped(n))
     }
 
     @Test
@@ -154,6 +170,7 @@ class NoticesTest {
         assertEquals(listOf("Pay rent · Untitled task · Call Bo · Vet · +2 more", "Water plants: due 3 days ago"), lines)
         assertEquals(emptyList<String>(), actions(n))
         assertEquals("Overdue tasks", n.publicVersion.extras.getString(Notification.EXTRA_TITLE))
+        assertEquals("https://app.ensydo.com/today", tapped(n))
     }
 
     // @feature:reminders.overdue-digest
