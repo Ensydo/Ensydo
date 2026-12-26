@@ -346,6 +346,9 @@ case_full() {
 boot_emulator
 as_root
 adb shell svc power stayon true
+# The screen's dump stays off the disk, which case_full fills.
+adb shell "mkdir -p /data/local/tmp/ui && mount -t tmpfs tmpfs /data/local/tmp/ui"
+dump() { adb shell uiautomator dump /data/local/tmp/ui/ui.xml > /dev/null 2>&1 && adb shell cat /data/local/tmp/ui/ui.xml || true; }
 # The emulator's launcher stops answering on a slow runner, and Android's dialog about it covers the app.
 adb shell settings put global hide_error_dialogs 1
 for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
