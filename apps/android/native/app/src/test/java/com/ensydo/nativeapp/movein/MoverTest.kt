@@ -4,6 +4,7 @@ import android.app.Application
 import android.util.Base64
 import androidx.test.core.app.ApplicationProvider
 import com.ensydo.nativeapp.AppViewModel
+import com.ensydo.nativeapp.KeptDrafts
 import com.ensydo.nativeapp.core.DeviceKeys
 import com.ensydo.nativeapp.core.MoveGate
 import com.ensydo.nativeapp.core.MoveOpenException
@@ -247,9 +248,9 @@ class MoverTest {
     @Test
     fun tasksWithoutAnOwnerArentNothing() {
         val old = account()
-        for ((me, why) in listOf(null to "whose", "{broken" to "me", "{}" to "me", """{"id":5}""" to "me")) {
+        for (me in listOf(null, "{broken", "{}", """{"id":5}""")) {
             if (me == null) old.local.remove("ensydo:me") else old.local["ensydo:me"] = me
-            assertEquals(Moved.Failed(why), move(old))
+            assertEquals(Moved.Locked(Moved.Way.None, Moved.Rest(entries = 5)), move(old))
             assertFalse(MoveGate.settled(app))
             assertFalse(db.exists())
         }
@@ -320,8 +321,9 @@ class MoverTest {
     fun aLostKeystoreKeyWaitsForThePerson() {
         val (account, local) = account() to localProfile()
         Vault.testKey = SecretKeySpec(ByteArray(32) { 8 }, "AES")
-        assertEquals(Moved.Locked(local = false), move(account))
-        assertEquals(Moved.Locked(local = true), move(local))
+        // No master key opens a copy of the storage key that isn't there; the account's server has the rest.
+        assertEquals(Moved.Locked(Moved.Way.None, Moved.Rest("u1", server = SERVER, entries = 5)), move(account))
+        assertEquals(Moved.Locked(Moved.Way.RecoveryKey, Moved.Rest("p1", local = true, entries = 1)), move(local))
         assertFalse(MoveGate.settled(app))
         assertFalse(db.exists())
     }
@@ -395,10 +397,200 @@ class MoverTest {
     fun aStoreThatMostlyDoesntOpenWaitsForThePerson() {
         val old = account()
         old.table("ensydo-u1", "records", listOf(row("a", "Good"), JSONObject().put("id", "x"), JSONObject().put("id", "y")))
-        assertEquals(Moved.Locked(local = false), move(old))
+        assertEquals(Moved.Locked(Moved.Way.None, Moved.Rest("u1", server = SERVER, entries = 2, some = true)), move(old))
         assertFalse(MoveGate.settled(app))
         assertFalse(db.exists())
         assertNull(DeviceKeys(app).session())
+        // They're told, and take what opens.
+        assertEquals(Moved.Done(2), runBlocking { mover(old).run(anyway = true) })
+        assertEquals(mapOf("a" to "Good"), moved { titles(it) })
+        assertEquals("u1", DeviceKeys(app).session()!!.userId)
+    }
+
+    /** An account whose Keystore key is gone, on a phone that only a log-in opens it on. */
+    private fun lockedOut(vararg change: Pair<String, String?>): FakeOldData {
+        val old = account()
+        val meta = old.dbs["ensydo-u1"]!!["meta"]!!.associate { it.getString("key") to it.getString("value") } +
+            mapOf("localKey" to Vault.seal(STORAGE), "localKeyMk" to STORAGE_COPY) + change.toMap().filterValues { it != null }.mapValues { it.value!! }
+        old.meta("ensydo-u1", *meta.map { it.key to it.value }.toTypedArray())
+        Vault.testKey = SecretKeySpec(ByteArray(32) { 8 }, "AES")
+        return old
+    }
+
+    private val rest = Moved.Rest("u1", server = SERVER, entries = 5)
+
+    /** The app's own log-in (AppViewModel.signedIn), as far as it goes before the old data comes. */
+    private fun logIn(master: String = MASTER, records: String? = null): Session {
+        val (sealed, copy) = binding("u1", master)
+        MoveIn.open(db.path, DeviceKeys(app).storageKey(db), DeviceKeys.random32(), "u1").use {
+            assertTrue(it.bind("u1", sealed, copy))
+            if (records != null) it.records(records)
+            it.finish()
+        }
+        val session = Session(SERVER, "ada@example.org", "u1", "new-token")
+        assertTrue(MoveGate.waitsFor(app, session))
+        MoveGate.comeBack(app)
+        assertTrue("without the session it only waits", MoveGate.settled(app))
+        DeviceKeys(app).saveMovedSession(session)
+        assertFalse(MoveGate.settled(app))
+        assertNull(DeviceKeys(app).session())
+        return session
+    }
+
+    private fun markers() = MoveGate.dir(app).list().orEmpty().toSet()
+
+    private fun waiting(old: FakeOldData) {
+        assertEquals(Moved.Locked(Moved.Way.SignIn, rest), move(old))
+        assertFalse(MoveGate.settled(app))
+        runBlocking { mover(old).waitForLogin(rest) }
+        assertTrue(MoveGate.settled(app))
+        assertNull(DeviceKeys(app).session())
+    }
+
+    /** The phone lost its key: after the log-in everything is there, what no server has too. */
+    @Test
+    fun aLogInBringsTheOldDataAlong() {
+        val old = lockedOut()
+        waiting(old)
+        val key = DeviceKeys(app).storageKey(db)
+        // What this app has of its own meanwhile stays.
+        val draft = File(app.noBackupFilesDir, KeptDrafts.FILE).apply { writeText("mine") }
+        val profile = File(app.noBackupFilesDir, "device/local-move").apply { writeText("a profile's tasks") }
+        val session = logIn()
+        assertEquals(Moved.Done(0), move(old))
+        assertTrue(MoveGate.settled(app))
+        assertEquals(session, DeviceKeys(app).session())
+        assertEquals("the store's key isn't replaced", key, DeviceKeys(app).storageKey(db))
+        moved {
+            assertEquals(setOf("a", "b", "c", "d", "e"), titles(it).keys)
+            assertEquals("Not synced 🎉", titles(it)["b"])
+            assertFalse(meta(it, "sealedMasterKey").isNullOrEmpty())
+            assertEquals("""{"L":7}""", meta(it, "cursors"))
+        }
+        assertEquals("mine", draft.readText())
+        assertEquals("a profile's tasks", profile.readText())
+        assertEquals(setOf("began", "done"), markers())
+    }
+
+    /** The same ID at another address is another account; so is another ID, and a profile. */
+    @Test
+    fun onlyTheAccountItWaitsForGetsIt() {
+        waiting(lockedOut())
+        val ours = Session(SERVER, "", "u1", "t")
+        assertTrue(MoveGate.waitsFor(app, ours))
+        assertTrue(MoveGate.waitsFor(app, ours.copy(server = "HTTPS://Ensydo.example.org/")))
+        assertFalse(MoveGate.waitsFor(app, ours.copy(server = "https://other.example.org")))
+        assertFalse(MoveGate.waitsFor(app, ours.copy(userId = "u2")))
+        assertFalse(MoveGate.waitsFor(app, Session("", "", "u1", "", local = true)))
+        // Someone else signs in: they have the app, and it goes on waiting.
+        DeviceKeys(app).save(ours.copy(userId = "u2"))
+        assertTrue(MoveGate.settled(app))
+        assertEquals("u2", DeviceKeys(app).session()!!.userId)
+        assertTrue(MoveGate.waitsFor(app, ours))
+    }
+
+    /** The account's keys are others now: a storage key beside the copy, in the clear, isn't taken for it. */
+    @Test
+    fun aMasterKeyThatDoesntOpenTheCopyImportsNothing() {
+        for (plain in listOf(null, STORAGE)) {
+            clean()
+            Vault.testKey = SecretKeySpec(ByteArray(32) { 7 }, "AES")
+            val old = lockedOut()
+            waiting(old)
+            if (plain != null) old.meta("ensydo-u1", "localKey" to plain, "localKeyMk" to STORAGE_COPY)
+            logIn(master = newKey())
+            val before = db.readBytes()
+            assertEquals(Moved.Locked(Moved.Way.None, rest), move(old))
+            assertFalse(MoveGate.settled(app))
+            assertArrayEquals(before, db.readBytes())
+            // They go on without it, in the account they signed in to.
+            runBlocking { mover(old).goOnWithout(rest) }
+            assertTrue(MoveGate.settled(app))
+            assertEquals("new-token", DeviceKeys(app).session()!!.token)
+            assertEquals(5, MoveGate.unreadable(app, "u1"))
+            assertEquals(emptyMap<String, String>(), moved { titles(it) })
+        }
+    }
+
+    /** Killed after each step of the way back: the old data is whole, and the next start finishes. */
+    @Test
+    fun killedOnTheWayBackTheNextStartFinishes() {
+        for (at in listOf("began", "written", "leftovers", "checked", "files", "store")) {
+            clean()
+            Vault.testKey = SecretKeySpec(ByteArray(32) { 7 }, "AES")
+            val old = lockedOut()
+            waiting(old)
+            val session = logIn()
+            val whole = old.dbs.toString()
+            assertThrows(at, Stop::class.java) { runBlocking { mover(old, step = { if (it == at) throw Stop() }).run() } }
+            MoveGate.forget()
+            assertFalse(at, MoveGate.settled(app))
+            assertNull(at, DeviceKeys(app).session())
+            assertEquals(at, whole, old.dbs.toString())
+            assertEquals(at, Moved.Done(0), move(old))
+            assertEquals(at, session, DeviceKeys(app).session())
+            assertEquals(at, 5, moved { titles(it).size })
+        }
+    }
+
+    /** The log-in's store went before the old data came: they log in again, and it still waits. */
+    @Test
+    fun aLogInThatDidntHoldIsAskedForAgain() {
+        val old = lockedOut()
+        waiting(old)
+        logIn()
+        assertTrue(db.delete())
+        assertEquals(Moved.Done(0), move(old))
+        assertTrue(MoveGate.settled(app))
+        assertNull(DeviceKeys(app).session())
+        logIn()
+        assertEquals(Moved.Done(0), move(old))
+        assertEquals(5, moved { titles(it).size })
+    }
+
+    @Test
+    fun aStoreWithATaskInItIsntReplaced() {
+        val old = lockedOut()
+        waiting(old)
+        logIn(records = "[${row("mine", "Made here")}]")
+        assertEquals(Moved.Locked(Moved.Way.None, rest), move(old))
+        runBlocking { mover(old).goOnWithout(rest) }
+        assertEquals(mapOf("mine" to "Made here"), moved { titles(it) })
+    }
+
+    /** The master key says it's the right key: what opens moves, the rest is counted, and a sync fetches it. */
+    @Test
+    fun mostlyBrokenRowsUnderAKeyThatsRightAreCounted() {
+        val old = lockedOut()
+        old.table("ensydo-u1", "records", listOf(row("a", "Good", dirty = true), JSONObject().put("id", "x"), JSONObject().put("id", "y")))
+        val ended = move(old) as Moved.Locked
+        assertEquals(Moved.Way.SignIn, ended.way)
+        runBlocking { mover(old).waitForLogin(ended.rest) }
+        logIn()
+        assertEquals(Moved.Done(2), move(old))
+        moved {
+            assertEquals(mapOf("a" to "Good"), titles(it))
+            assertEquals("{}", meta(it, "cursors"))
+        }
+        assertEquals(2, MoveGate.unreadable(app, "u1"))
+    }
+
+    /** A profile on this phone only, its Keystore key gone: its recovery key opens it, and no other. */
+    @Test
+    fun aRecoveryKeyOpensAProfile() {
+        val old = localProfile()
+        val kept = JSONObject().put("masterKey", Vault.seal(MASTER)).put("recovery", JSONObject(RECOVERY_SLOT)).put("recoveryKnown", true)
+        old.dbs["ensydo-p1"]!!["meta"]!!.first { it.getString("key") == "localKeys" }.put("value", kept.toString())
+        Vault.testKey = SecretKeySpec(ByteArray(32) { 8 }, "AES")
+        val asked = Moved.Locked(Moved.Way.RecoveryKey, Moved.Rest("p1", local = true, entries = 1))
+        assertEquals(asked, move(old))
+        assertEquals(asked.copy(wrong = true), runBlocking { mover(old).run("ABCD-EFGH") })
+        assertFalse(MoveGate.settled(app))
+        assertFalse(db.exists())
+        assertEquals(Moved.Done(0), runBlocking { mover(old).run(RECOVERY_KEY.lowercase()) })
+        assertEquals(mapOf("a" to "Only here"), moved { titles(it) })
+        assertEquals("p1", DeviceKeys(app).session()!!.userId)
+        for (f in app.noBackupFilesDir.walk().filter { it.isFile }) assertFalse(f.name, RECOVERY_KEY in f.readBytes().toString(Charsets.ISO_8859_1))
     }
 
     /** The device's copy of the master key is broken: the tasks move, the app asks for the password. */
@@ -437,5 +629,17 @@ class MoverTest {
             val text = f.readBytes().toString(Charsets.ISO_8859_1)
             for (secret in listOf(storage, master, "the-token", "ada@example.org", "Synced", "Not synced")) assertFalse("${f.name} holds a secret or a title", secret in text)
         }
+    }
+
+    private companion object {
+        const val SERVER = "https://ensydo.example.org"
+
+        // Made by ensydo-kernel for these tests: a master key, a storage key and its copy under that
+        // master key (meta `localKeyMk`), a recovery key and the master key's slot under it.
+        const val MASTER = "y85zb02NmN/Kt5w5XxEHbVff4NtkpE0rE6nkJaHsD90="
+        const val STORAGE = "yk85A2P5kDNDh7RZZwEbRZPKq0zkp5z/nn/rmndLsfQ="
+        const val STORAGE_COPY = """{"nonce":"5dB95cT3FoTR1jeFlOlOkuNMZHi4dW0f","ciphertext":"ObyeJx8ks9hZbQIIl5RTFz5z79kUOKvWKO+9I/c6fPEB1N2WuTdgPN2llX/PuckP"}"""
+        const val RECOVERY_KEY = "ABCD-EFGH-JKMN-PQRS-TVWX-YZ01-2345-6789"
+        const val RECOVERY_SLOT = """{"nonce":"k9GRNO4NMSmjea8JfBKgTzzePJyhAEIM","ciphertext":"8MrUDTvjJHGWnioRC+7nLlSg955P9DZ5UuywbsFGsxNiO46WhItA/wL/dG3hHz8K","labels":2}"""
     }
 }

@@ -6,6 +6,8 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.RandomAccessFile
+import java.util.Locale
+import org.json.JSONObject
 
 /**
  * Whether the Capacitor app's data has been taken over (movein/Move.kt; both apps are
@@ -15,7 +17,9 @@ import java.io.RandomAccessFile
  *
  * The files are in `noBackupFilesDir/move/`: `began` before the first change to what this app keeps,
  * `done` once everything is in place, `left` how many entries aren't and whose, `told` that the person knows,
- * `forget-…` what is to be deleted from the old data (movein/OldCopy.kt). A store or a session here without `began` is this app's own
+ * `forget-…` what is to be deleted from the old data (movein/OldCopy.kt). `waiting`: only a log-in can
+ * open the old data, and whose it is; until they're `back` the app is there as for anyone else. `kept`
+ * is what this app had of its own by then (movein/Leftovers.kt). A store or a session here without `began` is this app's own
  * and never written over.
  */
 object MoveGate {
@@ -46,6 +50,8 @@ object MoveGate {
         val done = done(c)
         if (known == done) return true
         if (!done.exists()) {
+            // Not remembered: the account that waits may sign in at any time.
+            if (waiting(c).exists()) return !isBack(c)
             val old = successor(c) && oldData(c).exists()
             val own = !began(c).exists() && DeviceKeys(c).inUse()
             if (old && !own) return false
@@ -74,7 +80,49 @@ object MoveGate {
     fun settle(c: Context, unreadable: Long = 0, owner: String? = null) {
         if (unreadable > 0) write(left(c), "$unreadable\n${owner.orEmpty()}") else left(c).delete()
         write(done(c))
+        // Only now: without them, and without `done`, the move would begin again over a store in use.
+        for (f in listOf(back(c), waiting(c), kept(c))) f.delete()
     }
+
+    private fun waiting(c: Context) = File(dir(c), "waiting")
+    private fun back(c: Context) = File(dir(c), "back")
+
+    /** What this app had of its own when the account came back: the move leaves it alone. */
+    fun kept(c: Context) = File(dir(c), "kept")
+
+    /** The old data waits for [userId] to sign in at [server]; until then the app starts without it. */
+    fun waitFor(c: Context, userId: String, server: String) {
+        back(c).delete()
+        write(waiting(c), JSONObject().put("user", userId).put("server", server).toString())
+    }
+
+    /**
+     * Whether the old data waits for this account. The same ID at another address is another
+     * account: nothing says it's the same server's.
+     */
+    fun waitsFor(c: Context, s: Session): Boolean {
+        if (s.local || done(c).exists() || !waiting(c).exists()) return false
+        val who = runCatching { JSONObject(waiting(c).readText()) }.getOrNull() ?: return false
+        return who.optString("user") == s.userId && address(who.optString("server")) == address(s.server)
+    }
+
+    private fun address(server: String) = server.trim().trimEnd('/').lowercase(Locale.ROOT)
+
+    /** They signed in: once their session is kept too, the move comes before anything else ([settled] is false). */
+    fun comeBack(c: Context) = write(back(c))
+
+    /** Back, and signed in. Without the session (killed in between, or let go) the old data only waits. */
+    fun isBack(c: Context): Boolean = back(c).exists() && DeviceKeys(c).kept()?.let { waitsFor(c, it) } == true
+
+    /** Their log-in didn't hold: the old data waits again. */
+    fun waitAgain(c: Context) {
+        kept(c).delete()
+        if (back(c).exists() && !back(c).delete()) throw IOException("can't delete a marker")
+        syncDir(dir(c))
+    }
+
+    /** Writes [text] to one of the files here, on the disk when it returns. */
+    fun note(f: File, text: String) = write(f, text)
 
     /**
      * How many entries of the old data couldn't be moved. While it isn't 0 the old data must stay.

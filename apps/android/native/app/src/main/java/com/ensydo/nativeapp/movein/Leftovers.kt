@@ -43,6 +43,8 @@ internal class Leftovers(
     private val room: (Long) -> Unit,
     /** Writes the bytes [data] stands for (`$b`, or `$big` of the row at `at`) to a file, checked. */
     private val write: suspend (at: JSONObject, data: JSONObject, to: File) -> Unit,
+    /** The account signed in to this app before its old data came: what the app has of its own stays. */
+    private val over: Boolean = false,
 ) {
     private val takenDir = TakenFiles.dirOf(app)
     private val taken = TakenFiles(takenDir)
@@ -50,9 +52,23 @@ internal class Leftovers(
 
     /** What a try cut short left. (A tapped reminder's action keeps its ID, so it isn't there twice.) */
     fun clear() {
+        if (over) return clearOwn()
         taken.forget()
         QuickAdds.clear(app)
         if (keptDraft.exists() && !keptDraft.delete()) throw IOException("can't replace ${keptDraft.name}")
+    }
+
+    /** Of a try cut short, only what it made itself: what was there before the first one is noted on the disk. (Quick adds keep their IDs.) */
+    private fun clearOwn() {
+        val noted = MoveGate.kept(app)
+        if (!noted.exists()) {
+            val there = takenDir.listFiles().orEmpty().map { it.name } + listOfNotNull(keptDraft.name.takeIf { keptDraft.exists() })
+            MoveGate.note(noted, JSONArray(there).toString())
+            return
+        }
+        val own = JSONArray(noted.readText()).let { a -> (0 until a.length()).map(a::getString) }
+        val made = takenDir.listFiles().orEmpty().filter { it.name !in own } + listOf(keptDraft).filter { it.name !in own }
+        for (f in made) if (!f.deleteRecursively()) throw IOException("can't replace ${f.name}")
     }
 
     /** Everything taken is on the disk. */
@@ -89,7 +105,8 @@ internal class Leftovers(
                 else -> bad++
             }
         }
-        if (NEW in keys || NEW_FILES in keys) bad += newTask(db, keys, into)
+        // One being written in this app already ([clearOwn] left it) keeps its place: there's only one.
+        if (NEW in keys || NEW_FILES in keys) bad += if (over && keptDraft.exists()) 1 else newTask(db, keys, into)
         return bad
     }
 
