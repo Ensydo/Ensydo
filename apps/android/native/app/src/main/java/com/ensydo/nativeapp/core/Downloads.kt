@@ -7,6 +7,7 @@ import android.os.Build
 import android.provider.MediaStore
 import androidx.annotation.ChecksSdkIntAtLeast
 import androidx.annotation.RequiresApi
+import com.ensydo.nativeapp.reminders.DownloadNotice
 import java.io.File
 
 /**
@@ -19,9 +20,10 @@ object Downloads {
     @get:ChecksSdkIntAtLeast(api = Build.VERSION_CODES.Q)
     val direct: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
 
-    /** Copies [file] into Downloads as [name] ([mime]); its `content:` URI, or null when that failed. */
+    /** Copies [file] into Downloads as [name] ([mime]); its `content:` URI, or null when that failed. A notification tells it ([DownloadNotice]). */
     @RequiresApi(Build.VERSION_CODES.Q)
     fun save(context: Context, file: File, name: String, mime: String): Uri? {
+        val turn = DownloadNotice.turn()
         val resolver = context.contentResolver
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, name.ifEmpty { file.name })
@@ -36,7 +38,7 @@ object Downloads {
         } catch (e: Exception) {
             runCatching { resolver.delete(uri, null, null) }
             null
-        }
+        }?.also { runCatching { DownloadNotice.show(context, it, name.ifEmpty { file.name }, mime, turn) } }
     }
 
     /** Copies [file] to [uri] (one the user picked); false when that failed. */
