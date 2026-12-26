@@ -133,16 +133,57 @@ fails twice, or its tries were cut off four times (`left-tries`), it stays too.
 same tasks to it again makes their lists, and the tasks in them, twice. Nothing is missing
 ([NTAfPqfC](https://app.ensydo.com/t/NTAfPqfC)).
 
-**Open before the switch:** after going back to the Capacitor app and updating again, `done` is still
-there, so what was changed in between isn't moved (only recorded, see `done` above).
+### After an undo: moving again
+
+When `done` is there and the Capacitor app ran since (the times and sizes in `done` differ), both apps may
+have what the other doesn't, so the start joins them (`MoveAgain`; `moved_in/again.rs` in
+`ensydo-store-sqlite`; [decision](decisions/a-second-switch-joins-both-apps-data.md)):
+
+- **The same account or profile on both sides:** a new store is made of both, beside them. Neither is
+  written. The first move noted a keyed digest of every old record it took (`moved_rows`), so an old record that
+  is unchanged since adds nothing. One changed on one side only is taken from there; one changed on both is merged as sync merges, and where
+  that leaves a doubt, the other version goes to the kept versions (`rescued`). Lists' sync positions go back, so the server says again
+  what was deleted there.
+- **A deletion not sent yet gives way** to what the other app changed in that record or list since: sent, it would
+  delete that change for good.
+- **The swap:** the joined store is read back and compared with the merge worked out a second time. Then `ready` is written,
+  and from there the move only goes forward: this app's store becomes `before.db`, the joined one takes its
+  place, the session follows, `done` comes last. `before.db` goes once the app has opened the joined store
+  (and with that account's log-out or Delete everything). A try cut off before `ready` starts again from
+  the two untouched sources.
+- **Somebody else in the Capacitor app now:** never joined. This app's store is set aside with its key
+  (`aside/<n>/`), and the old app's data comes as at a first move. An account set aside keeps no session and opens after
+  its log-in; a profile without an account opens with a tap on the start screen. If its owner is the one in the old app at a
+  later switch, it comes back first and is joined.
+- **Nobody signed in in the Capacitor app any more:** an account that came from there is signed out here
+  too. Its store stays, with what it hadn't sent, and opens after its log-in. Somebody else who logs in is asked
+  first and sets it aside.
+- **Two different master keys:** nothing is sent until the password says which one is the account's.
+- **A key that doesn't open the old data:** both sides stay as they are, and the app says so.
+
+In the log: `joined: N left out, M kept apart`, then `moved, unreadable N`; `EnsydoAside` for what is set
+aside and comes back.
+
+**Known limits:**
+
+- Without an account, something deleted for good in one app only may come back: no server knows of the
+  deletion. The app says so after the join.
+- A first move that never finished (`waiting`) goes on waiting for its account; it isn't joined.
+- An account whose copy nothing could open again isn't set aside: the app says that the two can't be put together.
+- What is set aside takes its tasks, files, unwritten taps and the new-task draft along; its quick adds wait where they are. The backup folder, saved places and the search
+  history go, as at a log-out.
+- A store that comes back leaves its new-task draft behind when another one is being written: there's room for one.
+- A profile without an account that the old app had left beside a signed-in account can come a second time as a
+  kept Start syncing when this app's copy of it was set aside. Its tasks may then be there twice; none is missing.
 
 ### Proving it on an emulator
 
 `native-inspect.yml` with `what: move` runs `apps/android/native/move/move.sh`: it installs
 released APKs of the Capacitor app, fills them through their own UI (`old-app.ts`), updates them to
 this native app (all signed anew with one throwaway key) and checks what's there. `steps` picks the
-cases (`account undo local oldest killed logout nobody lostkey join full`; empty: all), `run` takes the native APK of an
-earlier run instead of building it.
+cases (`account undo local oldest killed logout nobody lostkey join full left unsaved placed copy again again-local
+again-other`; empty: all), `run` takes the native APK of an earlier run instead of building it. The three `again` cases are the
+switch, the undo and the switch once more: with an account, without one, and with somebody else logged in in between.
 
 The ways into an account are cases of their own (`ways.sh`, its servers in `ways.yaml`: older releases
 and one that takes only invited people); name them, an empty `steps` leaves them out: `servers revoked twostep`,
@@ -199,13 +240,10 @@ The Capacitor app then opens on its own data, which the native app never changes
 - **With an account,** what was done in the native app comes back with the next sync, if the native
   app had synced it. What it hadn't is lost with it, so ask people to sync first where that's possible.
 - **Without an account,** the app is as it was on the day of the switch: tasks added since are only in
-  the native app's store. They can take them along with a backup file made before the update back.
+  the native app's store until a second switch. They can take them along with a backup file made before the update back.
 
-**An undo release must not be followed by a second switch until moving again is built.** The native
-app's files stay on the phone, unused, and with them the mark that the move is done. A second native
-release would find that mark, open its own old store and never look at the Capacitor app's data again:
-what was changed there after the undo would be missing, and for someone without an account no server
-has it either.
+The native app's files stay on the phone meanwhile, unused. A second switch later joins them with what was
+done in the Capacitor app since ([moving again](#after-an-undo-moving-again)), so what an undo leaves behind comes back then.
 
 ## What changes for people
 
