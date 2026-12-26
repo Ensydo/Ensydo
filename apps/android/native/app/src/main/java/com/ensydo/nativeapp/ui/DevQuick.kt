@@ -238,13 +238,16 @@ private class QuickWindow(private val activity: Activity, private val size: Int)
         }
     }
 
+    /** It's put up; attached only from its first frame on. */
+    private val up get() = parent != null
+
     var at: IntOffset
         get() = IntOffset(params.x, params.y)
         set(v) {
             if (v == at) return
             params.x = v.x
             params.y = v.y
-            if (isAttachedToWindow) activity.windowManager.updateViewLayout(this, params)
+            if (up) activity.windowManager.updateViewLayout(this, params)
         }
 
     // Another window opened or closed: the one that had the focus tells.
@@ -263,16 +266,17 @@ private class QuickWindow(private val activity: Activity, private val size: Int)
         activity.windowManager.addView(this, params)
     }
 
-    // (Not in [open]: it's attached only with the window's first frame, and [onTop] needs that.)
+    // (Not in [open]: it's attached only with the window's first frame, and [onTop] needs that; once
+    // that frame is done, as it may take the window down and put it up again.)
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        onTop(attached = true)
+        post { onTop(attached = true) }
     }
 
     fun close() {
         watch(emptyList())
         content.disposeComposition()
-        if (isAttachedToWindow) activity.windowManager.removeViewImmediate(this)
+        if (up) activity.windowManager.removeViewImmediate(this)
     }
 
     /** Above the windows opened since; a menu's belongs to the one it opened from, which this is above already. */

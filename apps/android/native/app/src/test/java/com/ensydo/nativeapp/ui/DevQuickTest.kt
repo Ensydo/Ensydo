@@ -173,6 +173,15 @@ class DevQuickTest : NotesComposeTest() {
     }
 
     @Test
+    fun switchedOffItsWindowGoes() {
+        show()
+        assertEquals(2, windows().size)
+        dev = DevState(shown = true)
+        rule.waitForIdle()
+        assertTrue(WindowInspector.getGlobalWindowViews().none { it.isQuick() })
+    }
+
+    @Test
     fun talkBackMovesIt() {
         show()
         val store = DevStore.of(ApplicationProvider.getApplicationContext())
