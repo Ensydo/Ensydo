@@ -85,6 +85,33 @@ class SwitchAccessibilityTest : NotesComposeTest() {
 
     // @feature:app.move-in
     @Test
+    fun savingACopySaysWhatHappens() {
+        var copying by mutableStateOf<Copying?>(Copying.Reading)
+        val failed = Moved.Failed("test", Moved.Rest(local = true), lasting = true)
+        rule.setContent { EnsydoTheme { MoveInScreen(failed, { 0.4f }, MoveInActions(), copying) } }
+        for (step in listOf(Copying.Reading, Copying.Writing, Copying.Saved(0), Copying.Saved(3, newKey = true))) {
+            rule.runOnIdle { copying = step }
+            val title = rule.onNodeWithTag("move-in-title").assert(heading).fetchSemanticsNode().config[SemanticsProperties.Text].joinToString { it.text }
+            rule.onNodeWithTag("move-in").assert(pane(title))
+            if (step is Copying.Busy) rule.onNodeWithTag("move-in-copying").assert(hasContentDescription(title))
+        }
+        for (step in listOf(Copying.Failed, Copying.NoSpace)) {
+            rule.runOnIdle { copying = step }
+            rule.onNodeWithTag("move-in-copy-failed").assert(spoken)
+        }
+    }
+
+    // The copy is saved, then the phone is too full to go on without the rest: the page and its name both say that.
+    // @feature:app.move-in
+    @Test
+    fun aFullPhoneAfterASavedCopyIsSaidInBothPlaces() {
+        rule.setContent { EnsydoTheme { MoveInScreen(Moved.NoSpace, { 0f }, MoveInActions(), Copying.Saved(0)) } }
+        val title = rule.onNodeWithTag("move-in-title").fetchSemanticsNode().config[SemanticsProperties.Text].single().text
+        rule.onNodeWithTag("move-in").assert(pane(title))
+    }
+
+    // @feature:app.move-in
+    @Test
     fun aWrongKeyIsSaidAndStaysWithItsField() {
         rule.setContent { EnsydoTheme { MoveInScreen(Moved.Locked(Moved.Way.RecoveryKey, wrong = true), { 0f }, MoveInActions()) } }
         val wrong = rule.onNodeWithTag("move-in-wrong").assert(spoken).fetchSemanticsNode().config[SemanticsProperties.Text].single().text
