@@ -1,0 +1,113 @@
+{
+ "version": "1.0",
+ "truncation": null,
+ "padding": null,
+ "added_tokens": [],
+ "normalizer": {
+  "type": "Lowercase"
+ },
+ "pre_tokenizer": {
+  "type": "Whitespace"
+ },
+ "post_processor": {
+  "type": "TemplateProcessing",
+  "single": [
+   {
+    "SpecialToken": {
+     "id": "[CLS]",
+     "type_id": 0
+    }
+   },
+   {
+    "Sequence": {
+     "id": "A",
+     "type_id": 0
+    }
+   },
+   {
+    "SpecialToken": {
+     "id": "[SEP]",
+     "type_id": 0
+    }
+   }
+  ],
+  "pair": [
+   {
+    "SpecialToken": {
+     "id": "[CLS]",
+     "type_id": 0
+    }
+   },
+   {
+    "Sequence": {
+     "id": "A",
+     "type_id": 0
+    }
+   },
+   {
+    "SpecialToken": {
+     "id": "[SEP]",
+     "type_id": 0
+    }
+   },
+   {
+    "Sequence": {
+     "id": "B",
+     "type_id": 1
+    }
+   },
+   {
+    "SpecialToken": {
+     "id": "[SEP]",
+     "type_id": 1
+    }
+   }
+  ],
+  "special_tokens": {
+   "[CLS]": {
+    "id": "[CLS]",
+    "ids": [
+     0
+    ],
+    "tokens": [
+     "[CLS]"
+    ]
+   },
+   "[SEP]": {
+    "id": "[SEP]",
+    "ids": [
+     1
+    ],
+    "tokens": [
+     "[SEP]"
+    ]
+   }
+  }
+ },
+ "decoder": null,
+ "model": {
+  "type": "WordLevel",
+  "vocab": {
+   "[CLS]": 0,
+   "[SEP]": 1,
+   "[UNK]": 2,
+   "milk": 3,
+   "cheese": 4,
+   "butter": 5,
+   "yogurt": 6,
+   "milch": 7,
+   "käse": 8,
+   "train": 9,
+   "ticket": 10,
+   "hotel": 11,
+   "trip": 12,
+   "zug": 13,
+   "reise": 14,
+   "dentist": 15,
+   "doctor": 16,
+   "teeth": 17,
+   "arzt": 18
+  },
+  "unk_token": "[UNK]"
+ }
+}

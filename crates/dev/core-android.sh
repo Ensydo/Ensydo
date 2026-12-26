@@ -14,6 +14,12 @@
 # Needs cargo-ndk, the NDK (ANDROID_NDK_HOME, or the newest under $ANDROID_HOME/ndk), the Rust
 # targets of those ABIs (rustup target add aarch64-linux-android armv7-linux-androideabi
 # x86_64-linux-android) and uniffi-bindgen at the uniffi version in Cargo.lock (core-kotlin.sh).
+#
+# Search by meaning's runtime (rOhEQvBu) is in only when ORT_LIBS names a directory with our own
+# ONNX Runtime build for every ABI asked (dev/onnxruntime): <ORT_LIBS>/<rust target>/libonnxruntime.a,
+# linked statically (`--features meaning`, ORT_LIB_LOCATION per ABI). Without it the core is built
+# without the runtime and search by meaning says it's unavailable. Nothing is ever downloaded for
+# it, and a library that would load ONNX Runtime at run time is refused below.
 set -euo pipefail
 out=$(realpath -m "${1:?usage: core-android.sh <out> [abi ...]}")
 shift
@@ -33,14 +39,45 @@ if [ -e "$out" ] && [ ! -d "$out/jniLibs" ]; then
   exit 1
 fi
 rm -rf "$out" && mkdir -p "$out/jniLibs"
-targets=()
-for abi in "${abis[@]}"; do targets+=(-t "$abi"); done
 # The release profile unwinds here: the workspace's `panic = "abort"` is for the WASM's size, and
 # on Android a panic must become a Kotlin exception, not end the app (ensydo-core-uniffi's
 # panic_boundary.rs; its lib.rs refuses an Android build that aborts).
 export CARGO_PROFILE_RELEASE_PANIC=unwind
+if [ -n "${ORT_PREFER_DYNAMIC_LINK:-}" ]; then
+  echo "ORT_PREFER_DYNAMIC_LINK is set: ONNX Runtime is linked statically, never loaded" >&2
+  exit 1
+fi
+unset ORT_LIB_LOCATION ORT_LIB_PATH
+rust_target() {
+  case "$1" in
+    arm64-v8a) echo aarch64-linux-android ;;
+    armeabi-v7a) echo armv7-linux-androideabi ;;
+    x86_64) echo x86_64-linux-android ;;
+    x86) echo i686-linux-android ;;
+    *) echo "unknown ABI $1" >&2; exit 1 ;;
+  esac
+}
 # --platform: the app's minSdkVersion (apps/android/android/variables.gradle).
-cargo ndk --platform 24 "${targets[@]}" -o "$out/jniLibs" build --locked --release -p ensydo-core-uniffi
+if [ -n "${ORT_LIBS:-}" ]; then
+  for abi in "${abis[@]}"; do
+    lib="$ORT_LIBS/$(rust_target "$abi")"
+    [ -f "$lib/libonnxruntime.a" ] || { echo "no ONNX Runtime for $abi: $lib/libonnxruntime.a" >&2; exit 1; }
+    ORT_LIB_LOCATION="$lib" cargo ndk --platform 24 -t "$abi" -o "$out/jniLibs" \
+      build --locked --release -p ensydo-core-uniffi --features meaning
+  done
+else
+  targets=()
+  for abi in "${abis[@]}"; do targets+=(-t "$abi"); done
+  cargo ndk --platform 24 "${targets[@]}" -o "$out/jniLibs" build --locked --release -p ensydo-core-uniffi
+fi
+# ONNX Runtime is inside the library, never a library of its own the app would load.
+readelf=$(find "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt" -name llvm-readelf -type f | head -1)
+for so in "$out"/jniLibs/*/libensydo_core_uniffi.so; do
+  if "${readelf:?no llvm-readelf in the NDK}" -d "$so" | grep -i 'NEEDED.*onnxruntime'; then
+    echo "$so needs a separate ONNX Runtime library" >&2
+    exit 1
+  fi
+done
 
 # The bindings come from the host's debug build: the release libraries are stripped, and with
 # their symbols go the metadata uniffi-bindgen reads. They're the same Kotlin for every target.

@@ -5,7 +5,8 @@
 use ensydo_core::screens::Cx;
 use ensydo_core::screens::browse::ListIcon;
 use ensydo_core::screens::search::{
-    Ago, AgoUnit, FilterKind, FilterOption, HitSource, ListMark, SearchResults, ago, build,
+    Ago, AgoUnit, FilterKind, FilterOption, HitSource, ListMark, RelatedHit, SearchResults, ago,
+    build_related,
 };
 use ensydo_core::screens::zone::Tz;
 use ensydo_kernel::view::{Record, ViewOptions, project};
@@ -54,6 +55,15 @@ fn search(records: Vec<Record>, query: &str) -> SearchResults {
 }
 
 fn search_opened(records: Vec<Record>, query: &str, opened: &[&str]) -> SearchResults {
+    search_with(records, query, opened, &[])
+}
+
+fn search_with(
+    records: Vec<Record>,
+    query: &str,
+    opened: &[&str],
+    related: &[RelatedHit],
+) -> SearchResults {
     let opened: Vec<String> = opened.iter().map(|&id| id.to_owned()).collect();
     let watched = IndexMap::new();
     let view = project(
@@ -76,7 +86,7 @@ fn search_opened(records: Vec<Record>, query: &str, opened: &[&str]) -> SearchRe
         people: std::sync::Arc::default(),
         emails: std::sync::Arc::default(),
     };
-    build(&view, &cx, query, &opened)
+    build_related(&view, &cx, query, &opened, related)
 }
 
 fn titles(r: &SearchResults) -> Vec<&str> {
@@ -555,4 +565,73 @@ fn found_lists_and_list_chips_carry_their_icon_and_colour() {
             .mark
             .is_none()
     );
+}
+
+fn hit(id: &str, row: usize, key: &str) -> RelatedHit {
+    RelatedHit {
+        id: id.into(),
+        row,
+        key: key.into(),
+    }
+}
+
+/// The key of a task's texts as the index has it.
+fn key_of(texts: &[&str]) -> String {
+    ensydo_core::meaning::pieces::texts_key(texts)
+}
+
+// The related tasks come after the found ones, none of them twice, with what they matched by
+// (n232y15P, FloatSearch.svelte's `near`).
+// @feature:search.by-meaning
+#[test]
+fn related_tasks_follow_the_found_ones_with_what_they_matched_by() {
+    let mut r = base();
+    r.push(task("a", "inbox", "Buy milk", &json!({})));
+    r.push(task(
+        "b",
+        "inbox",
+        "Groceries",
+        &json!({ "body": "Eggs and *cheese*" }),
+    ));
+    r.push(task("c", "work", "Dairy order", &json!({})));
+    r.push(task(
+        "d",
+        "inbox",
+        "Old",
+        &json!({ "deletedAt": "2026-12-01T10:00:00.000Z" }),
+    ));
+    r.push(task("e", "inbox", "Cows", &json!({})));
+    let related = [
+        hit("a", 0, &key_of(&["Buy milk"])),
+        hit("b", 1, &key_of(&["Groceries", "Eggs and cheese"])),
+        hit("d", 0, &key_of(&["Old"])),
+        // Changed since it was indexed: shown, its piece not named.
+        hit("c", 0, "stale"),
+        hit("e", 0, &key_of(&["Cows"])),
+    ];
+    let found = search_with(r.clone(), "milk", &[], &related);
+    assert_eq!(titles(&found), ["Buy milk"]);
+    let near: Vec<&str> = found.related.iter().map(|t| t.row.title.as_str()).collect();
+    // Three at most after found tasks (rules.ts `withWords`).
+    assert_eq!(near, ["Groceries", "Dairy order", "Cows"]);
+    let why = found.related[0].why.as_ref().unwrap();
+    assert_eq!(why.text, "Eggs and cheese");
+    assert_eq!(
+        serde_json::to_value(why.kind).unwrap(),
+        json!("body"),
+        "the shell words it"
+    );
+    assert!(found.related[1].why.is_none());
+
+    // The filters hold for them too.
+    let only_work = search_with(r.clone(), "in:work zebra", &[], &related);
+    assert!(only_work.tasks.is_empty());
+    let near: Vec<&str> = only_work
+        .related
+        .iter()
+        .map(|t| t.row.title.as_str())
+        .collect();
+    assert_eq!(near, ["Dairy order"]);
+    // Nothing typed: no related tasks.
+    assert!(search_with(r, "", &[], &related).related.is_empty());
 }
