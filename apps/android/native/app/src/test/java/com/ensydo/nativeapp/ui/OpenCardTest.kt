@@ -151,6 +151,16 @@ class OpenCardTest : NotesComposeTest() {
         assertEquals(listOf("Write the long report now"), renamed)
     }
 
+    /** The app ended by Android right after it was left: the title typed last was lost. */
+    @Test
+    fun aTitleIsSavedAfterAPauseInTyping() {
+        show()
+        open(CardRequest(task, CardOrigin.None))
+        rule.onNodeWithTag("card-title").performTextReplacement("Write it now")
+        rule.mainClock.advanceTimeBy(TITLE_SAVE_MS + 100)
+        assertEquals(listOf("Write it now"), renamed)
+    }
+
     @Test
     fun aNewNameFromElsewhereLeavesWhatsTypedAlone() {
         show()
