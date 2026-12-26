@@ -91,7 +91,8 @@ Before it lands, all of this is on `main`:
 
 1. The old app's data moves over on the first start, offline, without signing in again, and the
    emulator test of it is green (`native/move/move.sh`).
-2. The phone side of the watch app, home screen widgets and quick add over other apps.
+2. Home screen widgets and quick add over other apps, and the phone side of the watch app tried once with
+   a real watch (or its emulator) paired: CI can't.
 3. The store texts and pictures for the native app (`apps/android/store/`).
 
 Then: rebase the branch, land it as any change, and let the next release go out. On Google Play it

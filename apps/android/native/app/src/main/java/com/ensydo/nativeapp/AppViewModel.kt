@@ -205,6 +205,9 @@ import com.ensydo.nativeapp.screens.list.deviceLook
 import com.ensydo.nativeapp.screens.list.listKey
 import com.ensydo.nativeapp.screens.list.listWindow
 import com.ensydo.nativeapp.screens.list.withPreset
+import com.ensydo.nativeapp.watch.WatchLink
+import com.ensydo.nativeapp.watch.WatchModel
+import com.ensydo.nativeapp.watch.WatchView
 import uniffi.ensydo_core_uniffi.joinLink
 import uniffi.ensydo_core_uniffi.deviceLink
 import uniffi.ensydo_core_uniffi.ScannedLink
@@ -1258,6 +1261,26 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         }
     }
 
+    /** The watch's view follows the core while it's open, on a phone that has a watch ([WatchLink]); main thread only. */
+    // @feature:capture.watch
+    private var watchWatch: AutoCloseable? = null
+    private val watchDirty = AtomicBoolean()
+
+    private fun followWatch() {
+        if (watchWatch == null && !cleared) watchWatch = screens.watch(WatchView.KEY) { watchChanged() }
+    }
+
+    private fun watchChanged() {
+        if (!watchDirty.compareAndSet(false, true)) return
+        runCatching {
+            alarmWork.execute {
+                watchDirty.set(false)
+                val model = screens.read(WatchView.KEY)?.let(WatchModel::parse) ?: return@execute
+                runCatching { WatchLink.publish(getApplication(), model) }
+            }
+        }
+    }
+
     /**
      * The launcher's Add to Inbox and quick add's Open in the app (MainActivity): the new task card
      * for the Inbox; taken by the app once it's ready ([quickAddTaken]).
@@ -1312,6 +1335,18 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
         // Others' news swiped away (ActivityNotices): sent as a reminder's is, once unlocked.
         override fun send(event: JSONObject) = reminder(event)
+
+        // The watch asked for its view, or its day changed (WatchLink).
+        override fun watch() {
+            viewModelScope.launch {
+                // The core has the time it was last told: off screen that may be yesterday's.
+                val at = now()
+                driver?.send { event("screens", "tick").put("now", at) }
+                followWatch()
+                watchChanged()
+            }
+        }
+
         // The folder's daily backup while this core is open (BackupWork), by [until].
         // @feature:backup.auto-folder
         override fun backup(until: Long): Boolean = runBlocking(Dispatchers.Main) {
@@ -1402,6 +1437,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             }
             // Photos and scans left from an earlier run: empty ones go, ones whose upload never succeeded are offered again.
             attachments.sweep(began)
+            // Whether there is a watch to keep up to date (Play services calls).
+            launch { if (withContext(Dispatchers.IO) { WatchLink.look(getApplication()) }) followWatch() }
             // What the attach button offers on this phone, once (package manager and Play services calls).
             launch(Dispatchers.IO) { attachSourcesNow.value = AttachSources.of(getApplication()) }
             // A photo of a device link's code the app never read (it holds the link's secret).
@@ -2348,6 +2385,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                     runCatching { keys.forget() }
                     runCatching { Notices.clear(app) }
                     runCatching { QuickAddNotice.refresh(app) }
+                    runCatching { WatchLink.signedOut(app, ended = true) }
                 }
                 state = UiState(phase = Phase.SignedOut, signInError = "locked", startWays = state.startWays)
             }
@@ -5754,6 +5792,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         alarmsWatch.close()
         todayCountWatch.close()
         glanceWatch.close()
+        watchWatch?.close()
         activity.close()
         alarmWork.shutdown()
     }
@@ -5842,6 +5881,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             runCatching { QuickAdds.clear(app) }
             runCatching { GlanceBook.clear(app) }
             runCatching { TodayWidget.update(app) }
+            runCatching { WatchLink.forgetLater(app) }
         }
 
         /** How long a quick add's end is waited for before it's left on disk to be sent again. */
@@ -5864,6 +5904,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             runCatching { QuickAdds.clear(app) }
             runCatching { Notices.clear(app) }
             runCatching { QuickAddNotice.refresh(app) }
+            runCatching { WatchLink.signedOut(app) }
             // The places of this account: the next one's start opens its own (the web's `forgetPlaces`).
             runCatching { prefs.edit().remove(LAST_SPACE).remove(INBOX).remove(LAST_VIEW).apply() }
             // And what was searched for (the web's `recentSearches` in `PLACE_KEYS`).

@@ -13,5 +13,12 @@
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
+        <!-- The watch app's new tasks and ticks (watch/WatchLink.kt). Exported for Google Play services: the library drops every call that isn't from it (checked by its signature). -->
+        <service android:name=".watch.WearService" android:exported="true">
+            <intent-filter>
+                <action android:name="com.google.android.gms.wearable.MESSAGE_RECEIVED" />
+                <data android:scheme="wear" android:host="*" android:pathPrefix="/ensydo" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

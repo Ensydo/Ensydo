@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.ui
 
+import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
@@ -80,6 +81,21 @@ class RowWords(
     }
 
     private fun date(d: DateFact): LocalDate? = runCatching { LocalDate.parse(d.date) }.getOrNull()
+
+    companion object {
+        /** The words outside a composition (a notification, the watch), in the phone's locale; no deadline counts down there. */
+        fun of(c: Context, hours24: Boolean): RowWords {
+            val r = c.resources
+            return RowWords(
+                r.getString(R.string.day_today),
+                r.getString(R.string.day_tomorrow),
+                r.getString(R.string.day_yesterday),
+                { "" },
+                r.configuration.locales[0] ?: Locale.getDefault(),
+                hours24,
+            )
+        }
+    }
 }
 
 /** On a 24-hour clock: the time format Settings › General picked (synced), or (`auto`) the phone's. */
