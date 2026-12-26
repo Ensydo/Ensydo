@@ -180,6 +180,27 @@ export class Account {
   }
 
   /**
+   * The keys kept from this login, checked with the server again: they may have waited for the
+   * recovery key while the password or the email changed, on another device or in another tab.
+   * Null without any; throws once they're out of date, and the password is asked for then.
+   */
+  private async heldLoginKey(): Promise<LoginKeys | null> {
+    const keys = this.loginKey;
+    if (!keys) return null;
+    const failed = await api.verifyPassword(keys.authKey, keys.old?.authKey);
+    if (failed === 'invalid_credentials') return this.askPassword();
+    if (failed) throw new Error(passwordErrorText(failed));
+    return keys;
+  }
+
+  /** Drops the keys kept from the login, so that the recovery key's screen asks for the password. */
+  private async askPassword(cause?: unknown): Promise<never> {
+    this.loginKey = null;
+    await this.host.refreshMe();
+    throw new Error(m.reauth_cancelled(), { cause });
+  }
+
+  /**
    * Checks the login password with the server and changes nothing (the email change asks for it
    * before the code goes out, nLGOWYoo). Null when right.
    */
@@ -567,6 +588,8 @@ export class Account {
       return;
     }
     try {
+      // Out of date by now (heldLoginKey): the slot stays as it is.
+      if (await api.verifyPassword(loginKey.authKey, loginKey.old?.authKey)) return;
       const saved = await replacePassphraseSlot(
         api.account,
         { blob: this.blob, rev: this.rev },
@@ -787,7 +810,7 @@ export class Account {
     await this.loadKeys();
     const masterKey = await unwrapWithRecoveryKey(this.blob!, recoveryKey);
     await this.relabel(masterKey, { recoveryKey });
-    const login = this.loginKey ?? (await this.checkedLoginKey(password));
+    const login = (await this.heldLoginKey()) ?? (await this.checkedLoginKey(password));
     const slot = await wrapWithLoginKey(masterKey, login.wrapKey, login.kdf);
     let saved;
     try {
@@ -797,9 +820,7 @@ export class Account {
       // The sign-in is from a while ago, or the email changed on another device since: this slot
       // may be wrapped for the old address, so it isn't sent again. The password is asked for (the
       // recovery key stays typed in), and its keys are made for the address as it is now.
-      this.loginKey = null;
-      await this.host.refreshMe();
-      throw new Error(m.reauth_cancelled(), { cause: err });
+      return await this.askPassword(err);
     }
     if (!saved) {
       await this.loadKeys();
