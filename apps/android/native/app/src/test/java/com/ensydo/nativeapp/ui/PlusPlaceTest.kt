@@ -33,6 +33,7 @@ import androidx.core.graphics.createBitmap
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.notes.FakeNotesCore
+import com.ensydo.nativeapp.notes.NotesCore
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.list.ListContent
@@ -57,6 +58,16 @@ import org.robolectric.annotation.GraphicsMode
 @Config(qualifiers = "w412dp-h915dp-mdpi")
 @OptIn(ExperimentalTestApi::class)
 class PlusPlaceTest : NotesComposeTest() {
+    /** How long a card's notes take to open (ms). */
+    private var slowNotes = 0L
+
+    private class SlowNotes(private val ms: Long, private val core: NotesCore = FakeNotesCore()) : NotesCore by core {
+        override fun open(markdown: String): String {
+            Thread.sleep(ms)
+            return core.open(markdown)
+        }
+    }
+
     private val ui = Chrome()
     private var rows by mutableStateOf(listOf("a", "b", "c", "d"))
     private val newest get() = ui.adds.newest
@@ -132,7 +143,7 @@ class PlusPlaceTest : NotesComposeTest() {
                                         if (chains) word(newest!!)
                                     },
                                     onRename = { _, _ -> },
-                                    notesCore = FakeNotesCore(),
+                                    notesCore = remember { SlowNotes(slowNotes) },
                                     onDone = { ui.card = null },
                                     onCheckOff = {}, onUncheck = {},
                                 )
@@ -461,10 +472,13 @@ class PlusPlaceTest : NotesComposeTest() {
     fun add_another_twice_at_once_moves_no_row_by_a_jump() {
         chains = false
         show()
-        // How many frames the row comes after the core's word (-1: the first two come at once), and the next one is sent after its card is there.
-        for (lag in listOf(0, 4, -1)) for (gap in listOf(1, 6, 14)) {
-            val at = "lag=$lag gap=$gap"
-            val ids = listOf("one", "two", "three").map { "$it-$lag-$gap" }
+        // How many frames the row comes after the core's word (-1: the first two come at once), and the next one is sent
+        // after its card is there; and how long (ms) that card's notes take to open, which it waits for before it sends.
+        val ways = listOf(0, 4, -1).flatMap { lag -> listOf(1, 6, 14).map { Triple(lag, it, 0L) } } + Triple(0, 1, 50L) + Triple(4, 6, 50L)
+        for ((lag, gap, slow) in ways) {
+            val at = "lag=$lag gap=$gap slow=$slow"
+            val ids = listOf("one", "two", "three").map { "$it-$lag-$gap-$slow" }
+            slowNotes = slow
             rule.runOnUiThread { rows = listOf("a", "b", "c", "d") }
             step(500)
             added = {}
@@ -487,13 +501,20 @@ class PlusPlaceTest : NotesComposeTest() {
             ids.forEachIndexed { n, id ->
                 rule.onNodeWithTag("new-task-input").performTextInput(id)
                 frame()
-                rule.onNodeWithTag("new-task-again").performClick()
                 val nonce = ui.card!!.nonce
-                due += frame + 2 to { ui.adds.ended(id); word(id) }
-                val row = { comes(if (n == 0) "a" else ids[n - 1], id) }
-                if (lag >= 0 || n == 2) due += frame + 2 + max(lag, 0) to row
-                if (lag < 0 && n == 1) due += frame + 2 to { comes("a", ids[0]); row() }
+                var sent = false
+                // (The core tells of it only once it was sent, and that's when the card's notes have settled, off the main thread.)
+                added = {
+                    sent = true
+                    due += frame + 2 to { ui.adds.ended(id); word(id) }
+                    val row = { comes(if (n == 0) "a" else ids[n - 1], id) }
+                    if (lag >= 0 || n == 2) due += frame + 2 + max(lag, 0) to row
+                    if (lag < 0 && n == 1) due += frame + 2 to { comes("a", ids[0]); row() }
+                }
+                rule.onNodeWithTag("new-task-again").performClick()
                 var waits = 0
+                while (!sent) { Thread.sleep(10); frame(); check(++waits < 500) }
+                waits = 0
                 while (ui.card!!.nonce == nonce) { frame(); check(++waits < 60) }
                 repeat(gap) { frame() }
             }
