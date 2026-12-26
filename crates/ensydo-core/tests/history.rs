@@ -11,6 +11,7 @@
 
 use std::collections::BTreeMap;
 
+use ensydo_core::features::files::Event as FilesEvent;
 use ensydo_core::features::history::Event as HistoryEvent;
 use ensydo_core::features::sync::{Call, Event as SyncEvent};
 use ensydo_core::screens::{Event as ScreensEvent, Language, ScreenKey};
@@ -39,6 +40,8 @@ struct World {
     members: Value,
     /// The lists whose people were asked for, in order.
     asked: Vec<String>,
+    /// What was asked about files, in order.
+    files_asked: Vec<String>,
 }
 
 impl World {
@@ -103,6 +106,7 @@ impl World {
             now,
             members: json!({ "members": [], "invited": [] }),
             asked: Vec::new(),
+            files_asked: Vec::new(),
         };
         w.event(Event::Sync(SyncEvent::Open {
             now,
@@ -169,9 +173,16 @@ impl World {
 
     /// The server: who's in a list, nothing else.
     fn serve(&mut self, op: &ServerOp) -> Answer {
-        let ServerOp::Fetch { path, .. } = op else {
+        let ServerOp::Fetch { method, path, .. } = op else {
             panic!("not a fetch: {op:?}")
         };
+        if path.contains("/files/") {
+            self.files_asked.push(format!("{method:?} {path}"));
+            return Answer::Response {
+                status: 200,
+                body: br#"{"missing":[]}"#.to_vec(),
+            };
+        }
         let list = path
             .strip_suffix("/members")
             .and_then(|p| p.rsplit('/').next())
@@ -441,6 +452,118 @@ fn a_trashed_list_is_deleted_for_good_with_its_tasks() {
     assert!(!w.records.contains_key("l2"));
     assert!(!w.records.contains_key("t3"));
     assert_eq!(trash(&w), (vec![], vec!["t1".to_owned()]));
+}
+
+/// A day and the thirty of the trash, in ms.
+const DAY: i64 = 24 * 60 * 60 * 1000;
+
+/// The clean-up `days` after noon: what it told.
+fn cleaned_up(w: &mut World, days: i64) -> Vec<SyncOp> {
+    w.now = NOON + days * DAY;
+    let now = w.now;
+    w.history(HistoryEvent::CleanUp { now })
+}
+
+// @feature:history.trash
+#[test]
+fn what_was_in_the_trash_for_thirty_days_goes_by_itself() {
+    let mut w = world();
+    // First seen in the trash now, by this device's clock: that counts as well as when it was.
+    assert_eq!(cleaned_up(&mut w, 0), vec![]);
+    assert_eq!(cleaned_up(&mut w, 29), vec![]);
+    assert_eq!(trash(&w), (vec!["l2".to_owned()], vec!["t1".to_owned()]));
+    let notes = cleaned_up(&mut w, 31);
+    // No `Done`: a tap's end isn't mistaken for it.
+    let [SyncOp::Received { ids }, SyncOp::PushSoon] = notes.as_slice() else {
+        panic!("{notes:?}")
+    };
+    // The task with its comment, the list with its task; the others stay.
+    for id in ["t1", "c1", "l2", "t3"] {
+        assert!(ids.iter().any(|x| x == id), "{id}: {ids:?}");
+        assert!(!w.records.contains_key(id), "{id}");
+    }
+    assert!(w.records.contains_key("l1") && w.records.contains_key("t2"));
+    // The Trash shown follows.
+    assert_eq!(trash(&w), (vec![], vec![]));
+}
+
+// @feature:history.trash
+#[test]
+fn the_clean_up_runs_once_a_day_however_often_its_sent() {
+    let mut w = world();
+    cleaned_up(&mut w, 0);
+    cleaned_up(&mut w, 30);
+    // Due by now, but the last one was less than a day ago.
+    w.now = NOON + 31 * DAY - 1;
+    let now = w.now;
+    assert_eq!(w.history(HistoryEvent::CleanUp { now }), vec![]);
+    assert!(w.records.contains_key("t1"));
+    assert!(!cleaned_up(&mut w, 32).is_empty());
+    assert!(!w.records.contains_key("t1"));
+}
+
+// @feature:history.trash
+#[test]
+fn what_came_out_of_the_trash_or_isnt_the_users_stays() {
+    let space =
+        |id: &str, role: &str| json!({ "id": id, "kind": "list", "role": role, "members": 2 });
+    // An editor's list in the trash is its owner's to delete, a viewer's tasks aren't theirs.
+    let mut w = world_in(&json!([space("l1", "viewer"), space("l2", "editor")]));
+    cleaned_up(&mut w, 0);
+    assert_eq!(cleaned_up(&mut w, 31), vec![]);
+    assert!(w.records.contains_key("t1") && w.records.contains_key("l2"));
+    // Taken out and put in again: its thirty days start over.
+    let mut w = world();
+    cleaned_up(&mut w, 0);
+    let again = json!("2027-01-10T11:00:00.000Z");
+    let t1 = w.records.get_mut("t1").unwrap();
+    t1.payload.as_mut().unwrap()["fields"]["deletedAt"] = again;
+    cleaned_up(&mut w, 31);
+    assert!(w.records.contains_key("t1"));
+    assert!(!w.records.contains_key("l2"));
+}
+
+// @feature:attachments.remove
+#[test]
+fn a_removed_file_is_deleted_with_a_server_and_never_a_local_profiles() {
+    for local in [false, true] {
+        let mut w = world();
+        if local {
+            w.event(Event::Files(FilesEvent::Local { now: NOON }));
+        }
+        let entry = |deleted: Value| {
+            json!({ "t": "00000000100aadev1", "fields": {
+                "name": "a.txt", "type": "text/plain", "size": 1, "key": "k",
+                "addedAt": TRASHED, "deletedAt": deleted,
+            }})
+        };
+        // One removed, one there, one removed here and still on another task.
+        let on = |w: &mut World, id: &str, files: Value| {
+            let task = w.records.get_mut(id).unwrap();
+            task.payload.as_mut().unwrap()["fields"]["attachments"] = files;
+        };
+        on(
+            &mut w,
+            "t2",
+            json!({ "gone": entry(json!(TRASHED)), "there": entry(Value::Null), "both": entry(json!(TRASHED)) }),
+        );
+        on(&mut w, "t1", json!({ "both": entry(Value::Null) }));
+        w.meta.insert(
+            "spaces".into(),
+            json!([{ "id": "l1", "kind": "list", "role": "owner", "members": 1 }]).to_string(),
+        );
+        let notes = cleaned_up(&mut w, 0);
+        assert!(
+            !notes.iter().any(|n| matches!(n, SyncOp::Warn { .. })),
+            "{notes:?}"
+        );
+        let asked: Vec<&str> = if local {
+            vec![]
+        } else {
+            vec!["Post /files/missing", "Delete /spaces/l1/files/gone"]
+        };
+        assert_eq!(w.files_asked, asked, "local: {local}");
+    }
 }
 
 // @feature:history.trash

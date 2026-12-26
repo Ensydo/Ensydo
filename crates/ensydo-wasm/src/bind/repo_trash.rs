@@ -20,11 +20,11 @@ pub fn purge_list(engine: &SyncEngineJs, id: String) -> js_sys::Promise {
 pub fn purge_expired(engine: &SyncEngineJs, now: &JsValue) -> js_sys::Promise {
     let now = time_ms(now);
     run(engine, |e| async move {
-        let n = trash::purge_expired(&e, now).await.map_err(on(&e))?;
+        let expired = trash::purge_expired(&e, now).await.map_err(on(&e))?;
         #[expect(
             clippy::cast_precision_loss,
             reason = "a count of records, far below 2^53"
         )]
-        Ok(JsValue::from(n as f64))
+        Ok(JsValue::from(expired.purged.len() as f64))
     })
 }

@@ -2144,6 +2144,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             feedback("start")
             val at = now()
             driver?.send { event("screens", "tick").put("now", at) }
+            // (An account's comes after its next sync.)
+            if (state.session?.local == true) cleanUp()
         } else {
             // What's shown (and Today) is kept for the next cold start to show at once.
             driver?.send { event("screens", "keep") }
@@ -2610,6 +2612,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 viewModelScope.launch(Dispatchers.IO) { Aside.opened(getApplication()) }
                 localMove.opened(session, newAccount = false)
                 keptMoveSaid(session)
+                // (Only now: before `startLocal` there's no engine it could wait for.)
+                if (session.local) cleanUp()
                 followStartWay()
             }
             // Get started over the tasks of an account that moved here from the old app without its
@@ -3776,6 +3780,22 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     private var filesAgainRuns = false
 
     /**
+     * The daily clean-up, as the web's (the core's `cleanUp`, which runs once a day at most): what
+     * was in the trash for 30 days, and removed attachments' files on the server. An account's
+     * only after a sync that got through, so what other devices did is here; a local profile's
+     * when it opens or shows again. Not while a profile's records move, or can't be read for now.
+     */
+    // @feature:history.trash
+    private fun cleanUp() {
+        if (unlockedAs == null || localMove.busy || localMove.unreadable && !localMove.broken) return
+        // An Undo still shown (its toast waits while it's covered or the phone sleeps) must find
+        // its file: the next sync or start looks again.
+        if (_undo.value?.note == false) return
+        val at = now()
+        driver?.send { event("history", "cleanUp").put("now", at) }
+    }
+
+    /**
      * Sends a files event for [transfer] and waits for its end (the core's `Done` for that
      * transfer); null when no core took it or it closed meanwhile (a log-out, a lock).
      */
@@ -4325,6 +4345,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                         uploadReminders()
                         wakeOnce()
                         filesAgain()
+                        cleanUp()
                         backupOnce()
                         usageSynced()
                         planSynced()
@@ -6761,7 +6782,11 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
         fun event(feature: String, name: String): JSONObject = JSONObject().put("feature", feature).put("event", name)
 
-        fun now(): Long = System.currentTimeMillis()
+        fun now(): Long = clock()
+
+        /** The time the core is told (the tests' own, days ahead). */
+        @androidx.annotation.VisibleForTesting
+        internal var clock: () -> Long = System::currentTimeMillis
 
         /** The core's batch `drop` of task [id] at [slot] of list [listId]; a step out of Pinned ([UNPINS]) only unpins it (`pin`), so its section stays. */
         fun dropEvent(id: String, listId: String, slot: DropSlot, at: Long): JSONObject {
