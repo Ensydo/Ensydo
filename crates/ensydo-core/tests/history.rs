@@ -841,6 +841,7 @@ fn search_key(query: &str) -> ScreenKey {
     ScreenKey::Search {
         query: query.into(),
         opened: Vec::new(),
+        related: Vec::new(),
     }
 }
 

@@ -157,10 +157,12 @@ fn keys() -> Vec<ScreenKey> {
         ScreenKey::Search {
             query: "t3".into(),
             opened: Vec::new(),
+            related: Vec::new(),
         },
         ScreenKey::Search {
             query: "1 is:open".into(),
             opened: Vec::new(),
+            related: Vec::new(),
         },
     ]
 }

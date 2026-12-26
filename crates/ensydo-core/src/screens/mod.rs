@@ -399,6 +399,10 @@ pub enum ScreenKey {
         /// first among the recent ones, with nothing typed.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         opened: Vec<String>,
+        /// The tasks search by meaning found related to `query` (the binding's `Meaning.search`),
+        /// best first: shown after the found ones ([`search::RelatedTask`]).
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        related: Vec<search::RelatedHit>,
     },
     /// A view of tasks from every list: Anytime, Someday, a saved filter.
     View {
@@ -1768,8 +1772,13 @@ impl Screens {
                     Screen::SmartBoard(Box::new(b))
                 })
             }
-            ScreenKey::Search { query, opened } => {
-                let found = search::build_from(&rows, v, cx, query, opened, Some(&self.calendars));
+            ScreenKey::Search {
+                query,
+                opened,
+                related,
+            } => {
+                let found =
+                    search::build_from(&rows, v, cx, query, opened, Some(&self.calendars), related);
                 let shared = self.shared_spaces();
                 let unnamed = search::unnamed_lists(v, cx, &self.emails, &shared, &found);
                 self.note_lists(key, unnamed);
@@ -1887,7 +1896,9 @@ impl Screens {
             ScreenKey::Completed { .. } => any(&|t| completed::concerns(t)),
             // (Read again when what's kept changes: titles and fates go with it.)
             ScreenKey::Drafts => false,
-            ScreenKey::Search { query, .. } => any(&|t| search::concerns(v, cx, query, t)),
+            ScreenKey::Search { query, related, .. } => {
+                any(&|t| search::concerns(v, cx, query, t) || search::is_related(related, t))
+            }
             ScreenKey::View { view, .. } => any(&|t| views::concerns(v, cx, view, t)),
             ScreenKey::SmartBoard { of, .. } => match of {
                 // (A card's subtasks are the board's too: a subtask's change reaches its parent's.)
