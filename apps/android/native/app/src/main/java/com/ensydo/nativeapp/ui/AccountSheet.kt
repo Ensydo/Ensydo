@@ -51,6 +51,7 @@ import com.ensydo.nativeapp.ui.lucide.CloudCheck
 import com.ensydo.nativeapp.ui.lucide.CloudOff
 import com.ensydo.nativeapp.ui.lucide.Globe
 import com.ensydo.nativeapp.ui.lucide.LogOut
+import com.ensydo.nativeapp.ui.lucide.MessageSquareText
 import com.ensydo.nativeapp.ui.lucide.RefreshCw
 import com.ensydo.nativeapp.ui.lucide.Settings
 import com.ensydo.nativeapp.ui.lucide.SunMoon
@@ -134,11 +135,15 @@ class AccountActions(
     val onUpdate: () -> Unit = {},
     /** Start syncing, for a profile on this device only (`sync.start`). */
     val onStartSync: (() -> Unit)? = null,
+    /** Send feedback, over the view that's open. */
+    val onFeedback: () -> Unit = {},
+    /** Your feedback, where a reply waits. */
+    val onReplies: () -> Unit = {},
 )
 
 /**
  * The account menu, as the web's phone sheet (AccountSheet, `lib/account-menu.ts`): the account
- * and its sync, Sync now, the theme; Settings; Help & tips and the website; Log out. Get the apps
+ * and its sync, Sync now, the theme; Settings; Send feedback, Help & tips and the website; Log out. Get the apps
  * is left out, as the web leaves it out inside an app.
  */
 // @feature:account.menu
@@ -346,6 +351,10 @@ fun AccountSheetBody(view: AccountView, actions: AccountActions, start: @Composa
         start()
         MenuRow(LucidePaths.Settings, stringResource(R.string.settings_title), tag = "open-settings", sub = if (view.reply) stringResource(R.string.feedback_new_reply) else null, subTag = "settings-reply", onClick = actions.onSettings)
         GroupGap()
+        // @feature:feedback.send
+        // @feature:feedback.thread
+        if (view.reply) MenuRow(LucidePaths.MessageSquareText, stringResource(R.string.feedback_yours), tag = "menu-feedback", dot = true, onClick = actions.onReplies)
+        else MenuRow(LucidePaths.MessageSquareText, stringResource(R.string.feedback_send), tag = "menu-feedback", onClick = actions.onFeedback)
         MenuRow(LucidePaths.CircleQuestionMark, stringResource(R.string.menu_help), tag = "menu-help", onClick = actions.onHelp)
         MenuRow(LucidePaths.Globe, stringResource(R.string.app_menu_site), tag = "app-menu-site", onClick = actions.onSite)
         // @feature:account.logout

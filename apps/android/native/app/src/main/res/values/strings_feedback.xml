@@ -50,4 +50,9 @@
     <string name="feedback_redact_failed">Couldn’t black it out. Try again, or remove the screenshot.</string>
     <string name="feedback_never_sent_shot">The screenshot goes as you see it, without what you black out. Nothing else is sent of your tasks, lists, tags, comments, files or keys.</string>
     <string name="feedback_only_message_shot">Only your message and the screenshot. No device info.</string>
+    <string name="feedback_take_screenshot">Take screenshot</string>
+    <string name="feedback_take_hint">Your tasks’ and lists’ text is greyed out, and you see it before it’s sent.</string>
+    <string name="feedback_take_failed">Couldn’t take a screenshot.</string>
+    <string name="feedback_redact_hint_greyed">Your own text is greyed out. Drag over anything else private to black it out. Only this copy is sent.</string>
+    <string name="feedback_show_text">Show task and list text</string>
 </resources>

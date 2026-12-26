@@ -162,7 +162,7 @@ export const FEATURES: Feature[] = [
   { id: 'feedback.crash-report', title: 'After a crash, asked once to send a report of that error', web: 'done', android: 'done' },
   { id: 'feedback.offline-queue', title: 'Feedback written offline is sent when online', web: 'done', android: 'done' },
   { id: 'feedback.screenshot-redact', title: 'Send a screenshot with feedback and black out private parts', web: 'done', android: 'done' },
-  { id: 'feedback.screenshot-take', title: 'Feedback takes the screenshot itself, with own text greyed', web: 'done', android: 'gap:h9UFBinY' },
+  { id: 'feedback.screenshot-take', title: 'Feedback takes the screenshot itself, with own text greyed', web: 'done', android: 'done' },
   { id: 'feedback.send', title: 'Send feedback with optional screenshot, device info and email', web: 'done', android: 'done' },
   { id: 'feedback.thread', title: 'See my earlier feedback and the team\'s replies and fix status', web: 'done', android: 'done' },
   { id: 'groups.manage', title: 'Create, rename, end and leave groups; invite and remove members', web: 'done', android: 'done' },

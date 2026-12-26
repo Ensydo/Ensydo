@@ -106,6 +106,8 @@ import com.ensydo.nativeapp.screens.settings.LocalSynced
 import com.ensydo.nativeapp.tips.TipHost
 import com.ensydo.nativeapp.tips.tipTouches
 import com.ensydo.nativeapp.screens.settings.SettingsViewModel
+import com.ensydo.nativeapp.screens.settings.feedbackEmail
+import com.ensydo.nativeapp.screens.settings.rememberFeedbackDoor
 import com.ensydo.nativeapp.screens.search.CoreCommand
 import com.ensydo.nativeapp.screens.search.sendTaskCommand
 import com.ensydo.nativeapp.screens.search.SearchStore
@@ -117,6 +119,7 @@ import com.ensydo.nativeapp.screens.bar.ChoiceKind
 import com.ensydo.nativeapp.screens.search.SearchEventSheet
 import com.ensydo.nativeapp.screens.search.SearchViewModel
 import com.ensydo.nativeapp.screens.selection.SelectionViewModel
+import com.ensydo.nativeapp.screens.settings.FeedbackSheet
 import com.ensydo.nativeapp.screens.members.AssigneesModel
 import com.ensydo.nativeapp.screens.selection.BatchEvents
 import com.ensydo.nativeapp.screens.rememberCoreScreen
@@ -290,6 +293,12 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             ui.sheet = null
         }
     }
+
+    // Send feedback's sheet: the account menu and Settings open it.
+    // @feature:feedback.send
+    val feedbackDoor = rememberFeedbackDoor()
+    val onFeedback = remember(feedbackDoor, vm) { { feedbackDoor.open(vm.feedback.value, vm::feedbackReset) } }
+    LaunchedEffect(signedOut) { if (signedOut) feedbackDoor.signedOut(vm::feedbackReset) }
 
     // The bar's four places, as this device stores them, and the core's model of them.
     // @feature:views.phone-bar
@@ -557,6 +566,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                         ui = pageUi,
                         onOpenTask = { openTask(it) },
                         onSignIn = { ui.sheet = SheetKind.SignIn },
+                        onFeedback = onFeedback,
                         below = below,
                     )
                 }
@@ -1396,10 +1406,24 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                             ui.sheet = null
                             vm.startSyncing()
                         },
+                        onFeedback = {
+                            ui.sheet = null
+                            onFeedback()
+                        },
+                        onReplies = {
+                            ui.sheet = null
+                            vm.nav.go(Route.Settings)
+                            vm.nav.go(Route.SettingsPage("yourfeedback"))
+                        },
                     )
                 }
                 AccountSheetBody(view, actions) { StartMenuRow(ui.start) { ui.sheet = null; openPlace(Place.Inbox) } }
             }
+        }
+        // @feature:feedback.send
+        if (session != null && ready) {
+            val sending by vm.feedback.collectAsState()
+            FeedbackSheet(feedbackDoor, sending, feedbackEmail(session), session.local, session.server, vm.screens::words, vm::sendFeedback, vm::feedbackReset)
         }
         // @feature:account.sign-up-invite-only
         // An invitation the app was opened with opens its sign-up.
@@ -1566,13 +1590,14 @@ private fun Destination(
     ui: Chrome,
     onOpenTask: (TaskRow) -> Unit,
     onSignIn: () -> Unit,
+    onFeedback: () -> Unit,
     below: Boolean = false,
 ) {
     // Remembered, with the state read through [current], so the screens' lambdas stay the same
     // while sync changes the state, and the screens skip as they did in a `when`.
     val current = rememberUpdatedState(state)
-    remember(route, vm, synced, barPlaces, ui, onOpenTask, onSignIn, below) {
-        RouteScope(route, vm, synced, barPlaces, current, ui, onOpenTask, onSignIn, below)
+    remember(route, vm, synced, barPlaces, ui, onOpenTask, onSignIn, onFeedback, below) {
+        RouteScope(route, vm, synced, barPlaces, current, ui, onOpenTask, onSignIn, onFeedback, below)
     }.apply {
         areaRoutes()
         binRoutes()

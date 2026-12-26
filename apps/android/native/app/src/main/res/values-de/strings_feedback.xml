@@ -49,4 +49,9 @@
     <string name="feedback_redact_failed">Schwärzen hat nicht geklappt. Versuch es nochmal oder entferne den Screenshot.</string>
     <string name="feedback_never_sent_shot">Der Screenshot geht so raus, wie du ihn siehst, ohne das Geschwärzte. Sonst wird nichts von deinen Aufgaben, Listen, Tags, Kommentaren, Dateien oder Schlüsseln gesendet.</string>
     <string name="feedback_only_message_shot">Nur deine Nachricht und der Screenshot. Keine Geräteinfos.</string>
+    <string name="feedback_take_screenshot">Screenshot machen</string>
+    <string name="feedback_take_hint">Der Text deiner Aufgaben und Listen wird ausgegraut, und du siehst alles vor dem Senden.</string>
+    <string name="feedback_take_failed">Der Screenshot hat nicht geklappt.</string>
+    <string name="feedback_redact_hint_greyed">Deine eigenen Texte sind ausgegraut. Zieh über alles andere Private, um es zu schwärzen. Nur diese Fassung wird gesendet.</string>
+    <string name="feedback_show_text">Text von Aufgaben und Listen zeigen</string>
 </resources>
