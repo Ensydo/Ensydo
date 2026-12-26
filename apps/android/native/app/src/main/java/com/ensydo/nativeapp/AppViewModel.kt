@@ -391,9 +391,11 @@ data class Join(
 /**
  * A join link, a [reset] link, or the Play link the app was installed from ([login]: no invitation,
  * a browser signed in there) that leads to another server than the app's: any page or app can make one, and a password typed after it goes there. Nothing is sent to [server] before a yes.
+ * [local]: a join link opened over a local profile, asked about on any server, as it would make an
+ * account there and move the profile's tasks into it (the web's `askJoin`, ZOF216ix).
  */
 @Immutable
-data class LinkAsk(val server: String, val reset: Boolean = false, val login: Boolean = false) {
+data class LinkAsk(val server: String, val reset: Boolean = false, val login: Boolean = false, val local: Boolean = false) {
     /** The server's origin without the scheme, whole. */
     val host: String get() = server.substringAfter("://")
 
@@ -1125,6 +1127,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 runCatching { keys.forget(data = true) }.onFailure { Log.w(TAG, "the session couldn't be forgotten: ${it::class.simpleName}") }
             }
             forgetHere().join()
+            // @feature:account.app-handoff
+            if (state.startWay == StartWay.Join) viewModelScope.launch { joinLeft() }
         }
 
         override suspend fun reopen(): Boolean {
@@ -1141,7 +1145,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 return false
             }
             unlockedAs = session
-            state = state.copy(phase = Phase.Ready, session = session, spaceId = userId, signingIn = false, localMoving = false, keptLocal = false, keptMove = null)
+            // (An invitation put aside for it doesn't come back by itself.)
+            state = state.copy(phase = Phase.Ready, session = session, spaceId = userId, signingIn = false, localMoving = false, keptLocal = false, keptMove = null, join = null)
             driver?.let { startScreens(session, it) }
             // Its Inbox only once its own records are in ([ownAdded]): made before, it would be a second one.
             startLocal(userId, inbox = false)
@@ -4502,8 +4507,18 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             // A sign-in waiting for its recovery key gives way: its session ends first.
             dropRecovery()
             val ready = _states.first { it.phase != Phase.Starting && !it.signingIn }
-            // Signed in, or a local profile kept here: an invitation can't sign up over it.
-            if (ready.session != null || ready.keptLocal) {
+            // @feature:account.app-handoff
+            // A local profile: asked first, then its tasks move into the account the invitation
+            // makes (the web's joinLocal, ZOF216ix); one that can't move now says what to do instead.
+            if (ready.localProfile) {
+                if (!canJoinLocal(ready)) {
+                    state = state.copy(joinSignedIn = true)
+                    return@launch
+                }
+                return@launch askThen(LinkAsk(link.server, local = true)) { joinLocal(link.server, link.token) }
+            }
+            // Signed in: an invitation can't sign up over it.
+            if (ready.session != null) {
                 state = state.copy(joinSignedIn = true)
                 return@launch
             }
@@ -4529,11 +4544,13 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     fun answerLink(yes: Boolean) {
         val go = linkYes
         val no = linkNo
+        val local = state.linkAsk?.local == true
         linkYes = null
         linkNo = null
         state = state.copy(linkAsk = null)
-        // (Signed in, or signing in, meanwhile: not under it.)
-        if (yes && go != null && state.session == null && !state.signingIn && !state.keptLocal) viewModelScope.launch { go() }
+        // (Signed in, or signing in, meanwhile: not under it; over a local profile, only while it's still here.)
+        val free = if (local) state.localProfile && !state.signingIn else state.session == null && !state.signingIn && !state.keptLocal
+        if (yes && go != null && free) viewModelScope.launch { go() }
         if (!yes && no != null) viewModelScope.launch { no() }
     }
 
@@ -4596,6 +4613,59 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             token != null -> openJoin(ref.server, token)
             asked && freeForPlay() -> state = state.copy(join = Join(ref.server, "", expired = true))
         }
+    }
+
+    /**
+     * The invitation a local profile said yes to ([joinLocal]): opened once its tasks left the
+     * store ([UiState.startWay] [StartWay.Join]). The token stays out of logs.
+     */
+    private var localJoin: Join? = null
+
+    /**
+     * Whether the local profile here can move into an account now: open, and no move kept or under
+     * way. One kept here that didn't open ([UiState.keptLocal]) says to delete or move it instead.
+     */
+    private fun canJoinLocal(s: UiState) = s.phase == Phase.Ready && s.session?.local == true && s.keptMove == null && !s.localMoveBusy && !localMove.busy
+
+    /**
+     * An invitation over a local profile, said yes to (the web's `joinLocal`): Start syncing's move
+     * takes its tasks out of the store as for any account, then the invitation's sign-up opens
+     * ([joinLeft]); the new account takes the tasks at once ([LocalMove.opened]). Anything that
+     * stops the move (unsent comments answered with Cancel, a failure) ends it there, as Start
+     * syncing's own does.
+     */
+    // @feature:account.app-handoff
+    private fun joinLocal(server: String, token: String) {
+        if (!canJoinLocal(state)) {
+            state = state.copy(joinSignedIn = true)
+            return
+        }
+        localJoin = Join(server, token)
+        state = state.copy(startWay = StartWay.Join)
+        startSyncing()
+    }
+
+    /** The profile's tasks left the store for [joinLocal]: its invitation opens, once nothing else is busy. */
+    private suspend fun joinLeft() {
+        val now = states.first { !it.localMoveBusy && !it.signingIn }
+        val join = localJoin
+        if (now.startWay != StartWay.Join || now.phase != Phase.SignedOut || !now.localMoving || join == null) return
+        localJoin = null
+        state = state.copy(startWay = null)
+        openJoin(join.server, join.token)
+    }
+
+    /**
+     * The invitation's "Keep using this device only", while a local profile's tasks wait for it
+     * (the web's `cancelMove`): the invitation is put aside and the profile comes back as it was.
+     */
+    // @feature:account.app-handoff
+    fun keepThisDevice() {
+        if (state.signingIn || state.join == null || !state.localMoving) return
+        pendingSignUp = null
+        closeDriver()
+        state = state.copy(join = null, signingUp = false, signUpCodeTo = null, signInError = null)
+        start(asItIs = false)
     }
 
     private suspend fun openJoin(server: String, token: String) {
