@@ -47,7 +47,8 @@ pub enum MeaningError {
     /// This build has no runtime for the model.
     #[error("this build can't run the model")]
     Unavailable,
-    /// A model file isn't the one built in: the app deletes it and downloads it again.
+    /// A model file isn't the one built in: a kept one is deleted here (`load::read_kept`), a
+    /// download refused (`load::keep_download`), so the next download fetches it again.
     #[error("a model file doesn't match ({reason})")]
     Mismatch {
         /// What differs.
@@ -198,7 +199,8 @@ pub struct Meaning {
 impl Meaning {
     /// Opens the index in the file at `path` (`<the account's database>-meaning`), sealed with
     /// `key` (the storage key as stored, as `SqliteStore.open` takes it), and reads it into
-    /// memory; blocks that don't open (another model's, a broken write) are deleted. `seed`: 32
+    /// memory; blocks that don't open (another model's, a broken write) are deleted, and so are
+    /// the files in `models_dir` that aren't this model's ([`load::sweep`]). `seed`: 32
     /// fresh random bytes, for the nonces. `models_dir`: the directory the model's files are kept
     /// in (theirs alone; public files, kept across accounts).
     ///
@@ -366,6 +368,9 @@ impl Meaning {
             .into_iter()
             .map(|(id, sealed)| MeaningRow { id, sealed })
             .collect();
+        let dir = PathBuf::from(models_dir);
+        // An earlier model's files go (not a download being written now: no `.part`).
+        let _ = load::sweep(&dir, model, false);
         let mut index = MeaningIndex::new(model.id, model.dims);
         let drop = index.open(&key, &rows);
         if !drop.is_empty() {
@@ -374,7 +379,7 @@ impl Meaning {
         }
         Ok(Self {
             model,
-            dir: PathBuf::from(models_dir),
+            dir,
             open_runtime: runtime.unwrap_or(open_runtime),
             available: runtime.is_some() || cfg!(feature = "meaning"),
             store: Mutex::new(Store {
@@ -578,6 +583,17 @@ pub fn meaning_keep_download(
 ) -> Result<(), MeaningError> {
     let file = load::file_of(&MODEL, sha256)?;
     load::keep_download(Path::new(models_dir), Path::new(tmp), file)
+}
+
+/// Deletes every file in `models_dir` that isn't the model's: an earlier model's, a download cut
+/// off ([`load::sweep`]). Only while nothing writes the model's files: the download calls it as it
+/// starts, holding its writer lock (`ModelFetch.writing`).
+///
+/// # Errors
+/// The directory can't be read, or a file can't be deleted.
+#[uniffi::export]
+pub fn meaning_sweep(models_dir: &str) -> Result<(), MeaningError> {
+    load::sweep(Path::new(models_dir), &MODEL, true)
 }
 
 /// The model's whole download, in bytes (Settings' "Not downloaded yet (… MB)", the web's

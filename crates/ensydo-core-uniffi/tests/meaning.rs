@@ -18,7 +18,9 @@ use ensydo_core::meaning::model::{EmbeddingModel, ModelFile, Role};
 use ensydo_core::meaning::page::{Page, PageInput, PageItem};
 use ensydo_core::meaning::pieces::texts_key;
 use ensydo_core_uniffi::meaning::embed::Embed;
-use ensydo_core_uniffi::meaning::load::{check_streamed, keep_download, path_of, read_checked};
+use ensydo_core_uniffi::meaning::load::{
+    check_streamed, keep_download, path_of, read_checked, read_kept, sweep,
+};
 use ensydo_core_uniffi::meaning::{Meaning, MeaningError, Pages};
 use serde_json::Value;
 
@@ -379,6 +381,110 @@ fn downloads_list_what_is_missing_and_remove_deletes_the_model() {
     ));
 }
 
+// A kept file that isn't the model's (a changed byte, same size) was refused at every load and
+// never fetched again (the download lists by size): it's deleted, so the next download gets it.
+#[test]
+fn a_kept_file_that_does_not_match_is_deleted_and_downloaded_again() {
+    let d = dir("kept-mismatch");
+    let models = d.join("models");
+    install(&models, &TINY);
+    let m = open(&d, KEY, &TINY);
+    let file = &TINY.files[0];
+    assert_eq!(read_kept(&models, file).unwrap().len(), 6568);
+    assert!(path_of(&models, file).exists(), "a file that matches stays");
+
+    let path = path_of(&models, file);
+    let mut bytes = std::fs::read(&path).unwrap();
+    bytes[500] ^= 1;
+    std::fs::write(&path, &bytes).unwrap();
+    assert!(
+        m.downloads("https://models.example/m").is_empty(),
+        "same size"
+    );
+    assert!(matches!(
+        read_kept(&models, file),
+        Err(MeaningError::Mismatch { .. })
+    ));
+    assert!(!path.exists());
+    assert!(!m.state().unwrap().present);
+    let again = m.downloads("https://models.example/m");
+    assert_eq!(
+        again.iter().map(|f| f.sha256.as_str()).collect::<Vec<_>>(),
+        [file.sha256]
+    );
+
+    // Another size: deleted too; an absent one is only absent.
+    std::fs::write(&path, b"short").unwrap();
+    assert!(matches!(
+        read_kept(&models, file),
+        Err(MeaningError::Mismatch { .. })
+    ));
+    assert!(!path.exists());
+    assert!(matches!(
+        read_kept(&models, file),
+        Err(MeaningError::Absent)
+    ));
+}
+
+// An earlier model's files (the web's a6022dd8…/4f2842d5… an earlier build downloaded, ~123 MB)
+// were kept for good: what isn't the model's goes when the index opens, a download being written
+// (`.part`) only when the download itself sweeps, holding its writer lock.
+#[test]
+fn files_that_are_not_the_models_are_swept() {
+    let d = dir("sweep");
+    let models = d.join("models");
+    install(&models, &TINY);
+    let old = [
+        "a6022dd8220ea6f6595562a1328ee216f4a94faa55362f2f4747c80f1e78772e",
+        "4f2842d568e2724370aec203652a42ac783c7937f8347a1a2cc7506d71f1582f",
+        "a6022dd8220ea6f6595562a1328ee216f4a94faa55362f2f4747c80f1e78772e.part",
+        "stray",
+    ];
+    for name in old {
+        std::fs::write(models.join(name), b"an earlier model").unwrap();
+    }
+    let part = models.join(format!("{}.part", TINY.files[1].sha256));
+    std::fs::write(&part, b"being written").unwrap();
+    std::fs::create_dir(models.join("sub")).unwrap();
+
+    let m = open(&d, KEY, &TINY);
+    for name in old {
+        assert!(!models.join(name).exists(), "{name} is swept");
+    }
+    assert!(part.exists(), "a download being written stays");
+    assert!(m.state().unwrap().present);
+    assert!(models.join("sub").is_dir());
+
+    // The download's own sweep, under its lock: a cut-off download goes too.
+    sweep(&models, &TINY, true).unwrap();
+    assert!(!part.exists());
+    for f in &TINY.files {
+        assert!(path_of(&models, f).exists());
+    }
+    assert!(m.state().unwrap().present);
+    // No directory: nothing to do.
+    sweep(&d.join("none"), &TINY, true).unwrap();
+}
+
+// The binding's sweep is the app's model's: it keeps only that model's files.
+#[test]
+fn the_apps_sweep_keeps_only_the_apps_model() {
+    use ensydo_core::meaning::model::MODEL;
+    use ensydo_core_uniffi::meaning::meaning_sweep;
+    let d = dir("sweep-app");
+    let models = d.join("models");
+    let kept = path_of(&models, &MODEL.files[1]);
+    std::fs::write(&kept, b"not checked here").unwrap();
+    std::fs::write(models.join("026da8b2.part"), b"x").unwrap();
+    std::fs::write(models.join(format!("{}.part", MODEL.files[0].sha256)), b"x").unwrap();
+    meaning_sweep(models.to_str().unwrap()).unwrap();
+    let left: Vec<_> = std::fs::read_dir(&models)
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    assert_eq!(left, [kept]);
+}
+
 #[cfg(not(feature = "meaning"))]
 #[test]
 fn without_the_runtime_search_by_meaning_is_unavailable_and_finds_nothing() {
@@ -451,5 +557,9 @@ mod runtime {
             Err(MeaningError::Mismatch { .. })
         ));
         assert!(!m.state().unwrap().loaded);
+        // Deleted, so the next download fetches it again (it was listed by its size only).
+        assert!(!path.exists());
+        assert!(!m.state().unwrap().present);
+        assert_eq!(m.downloads("https://models.example/m").len(), 1);
     }
 }
