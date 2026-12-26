@@ -7,12 +7,14 @@ import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.core.DeviceKeys
 import com.ensydo.nativeapp.core.MoveGate
 import com.ensydo.nativeapp.core.OffMain
+import com.ensydo.nativeapp.core.Session
 import com.ensydo.nativeapp.reminders.PendingActions
 import com.ensydo.nativeapp.reminders.ReminderActions
 import com.ensydo.nativeapp.reminders.ReminderWork
 import com.ensydo.shared.Vault
 import java.io.IOException
 import java.util.UUID
+import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import org.json.JSONException
 import org.json.JSONObject
@@ -29,10 +31,17 @@ import org.json.JSONObject
  * ([clear]), and another account's core never gets it ([waiting]). A session that merely ended
  * (the password is asked for again) leaves it, sealed, for that account's next log-in, whoever
  * is signed in meanwhile.
+ *
+ * One typed while the old app's data is still moving ([MoveGate]) is sealed too, but whose it is
+ * isn't known yet ([hold]): it goes to the account whose data that was ([claim]), and when nothing
+ * says whose, the next one to sign in is asked ([offer]).
  */
 object QuickAdds {
     private const val TAG = "EnsydoQuickAdd"
     private const val PREFS = "ensydo-quick-adds"
+
+    /** Before the id of one typed during the move: nobody's yet ([hold], [claim]). */
+    private const val HELD = "moving:"
 
     /** The write's time while the process still runs for the card that just closed. */
     private const val WRITE_MS = 9_000L
@@ -40,8 +49,8 @@ object QuickAdds {
     /** How long Start syncing waits for what's kept to be written. */
     private const val HAND_OVER_MS = 10_000L
 
-    /** What became of a task: [Kept] it will be written; else nothing was kept ([Moving]: the old app's data isn't here yet, [MoveGate]). */
-    enum class Kept { Kept, Moving, SignedOut, Failed }
+    /** What became of a task: [Kept] it will be written, [Later] once the old app's data is here ([hold]); else nothing was kept ([Moving]: that data isn't here yet, [MoveGate]). */
+    enum class Kept { Kept, Later, Moving, SignedOut, Failed }
 
     /** One task: its [id], the [user] it's for, the core's [event]. */
     class Entry(val id: String, val user: String, val event: JSONObject) {
@@ -113,17 +122,160 @@ object QuickAdds {
             if (!MoveGate.settled(c)) return Kept.Moving
             val session = keys.session() ?: return Kept.SignedOut
             if (held || session.local && !ReminderActions.ownStore(keys, session)) return Kept.Failed
-            val event = AppViewModel.event("add", "quick").put("now", at).put("typed", at).put("id", id).put("title", title)
-            if (body.isNotEmpty()) event.put("body", body)
-            if (link.isNotEmpty()) event.put("link", link)
+            val event = event(id, title, body, link, at)
             if (list.isNotEmpty()) event.put("list", list)
             if (start.isNotEmpty()) event.put("orStart", start)
             val sealed = Vault.seal(JSONObject().put("user", session.userId).put("event", event).toString(), first = false)
-            if (prefs(c).edit().putString(id, sealed).commit()) Kept.Kept else Kept.Failed
+            // In one commit with the one it was offered as ([offer]), if it was: it's there once.
+            if (prefs(c).edit().putString(id, sealed).remove(HELD + id).commit()) Kept.Kept else Kept.Failed
         } catch (e: Exception) {
             Log.w(TAG, "a quick add couldn't be kept: ${e::class.simpleName}")
             Kept.Failed
         }
+    }
+
+    /**
+     * Keeps a task typed while the old app's data is still moving ([add] said [Kept.Moving]):
+     * sealed with the key the old app left (none is made here: nothing may make one before the
+     * move), and nobody's until the move is over ([claim]). Without that key nothing is kept.
+     */
+    @Synchronized
+    private fun hold(c: Context, id: String, title: String, body: String, link: String, at: Long): Kept {
+        OffMain.check("QuickAdds.hold")
+        return try {
+            val sealed = Vault.seal(JSONObject().put("event", event(id, title, body, link, at)).toString(), first = false)
+            if (prefs(c).edit().putString(HELD + id, sealed).commit()) Kept.Later else Kept.Moving
+        } catch (e: Exception) {
+            Log.w(TAG, "a quick add couldn't be kept during the move: ${e::class.simpleName}")
+            Kept.Moving
+        }
+    }
+
+    /** Whose what was typed during the move is, seen from who is signed in now. */
+    private enum class Whose { Theirs, Anothers, Unsaid }
+
+    /**
+     * The data's that moved: [Whose.Theirs] when it was [s]'s, account and server; [Whose.Anothers]
+     * when it was another account's, or waits for one. [Whose.Unsaid] when nobody was signed in to
+     * the old app, nobody could read who, or it was a profile on this phone that is no more.
+     * Throws when it can't be read for now.
+     */
+    private fun whose(c: Context, s: Session): Whose {
+        if (MoveGate.waits(c)) return if (MoveGate.waitsFor(c, s)) Whose.Theirs else Whose.Anothers
+        val moved = MoveGate.moved(c) ?: return Whose.Unsaid
+        val same = moved.owner == s.userId
+        return when {
+            // A profile's ID is made on its phone: it alone says so. Else the account's server isn't known.
+            moved.server == null -> if (s.local && same) Whose.Theirs else Whose.Unsaid
+            !s.local && same && MoveGate.sameServer(moved.server, s.server) -> Whose.Theirs
+            else -> Whose.Anothers
+        }
+    }
+
+    private fun heldKeys(c: Context): List<String> = prefs(c).all.keys.filter { it.startsWith(HELD) }
+
+    /**
+     * Gives the account signed in now what was typed while its data moved here ([hold]). Another
+     * account never gets it, nor hears of it: it stays, sealed, for the one it was moved for. What's
+     * nobody's for sure is asked about instead ([offer]). Whether one couldn't be opened for now (it stays).
+     */
+    private fun claim(c: Context, s: Session): Boolean {
+        val keys = heldKeys(c)
+        if (keys.isEmpty() || !MoveGate.settled(c)) return false
+        val theirs = try {
+            whose(c, s) == Whose.Theirs
+        } catch (e: Exception) {
+            Log.w(TAG, "whose the quick adds from the move are couldn't be read: ${e::class.simpleName}")
+            return true
+        }
+        if (!theirs) return false
+        var shut = false
+        val edit = prefs(c).edit()
+        for (key in keys) {
+            try {
+                val event = opened(c, key) ?: continue
+                // In one commit: it's there once, whenever the process dies.
+                edit.putString(key.removePrefix(HELD), Vault.seal(JSONObject().put("user", s.userId).put("event", event).toString(), first = false))
+                edit.remove(key)
+            } catch (e: Exception) {
+                Log.w(TAG, "a quick add from the move couldn't be opened: ${e::class.simpleName}")
+                shut = true
+            }
+        }
+        return !edit.commit() || shut
+    }
+
+    /**
+     * The event held under [key]; null when there's none, or this phone's key can't open it (it stays:
+     * nobody was told), or no task is in it (it goes). Throws when it doesn't open for now.
+     */
+    private fun opened(c: Context, key: String): JSONObject? {
+        val sealed = prefs(c).getString(key, null) ?: return null
+        return try {
+            JSONObject(Vault.open(sealed)).getJSONObject("event")
+        } catch (_: Vault.Gone) {
+            null
+        } catch (_: JSONException) {
+            null.also { prefs(c).edit().remove(key).commit() }
+        }
+    }
+
+    /**
+     * The oldest one typed during the move that nothing says whose it is, for the card to ask the
+     * account signed in now: Save adds it to theirs, Back deletes it ([drop]), a tap beside the card
+     * leaves it for the app's next start ([notNow]). Its id.
+     */
+    fun offer(c: Context): String? {
+        OffMain.check("QuickAdds.offer")
+        // After what the last card left to do ([drop]).
+        return keeper.submit(Callable { next(c.applicationContext) }).get()
+    }
+
+    /** Those whose card was closed without an answer since the app started. */
+    private val later = mutableSetOf<String>()
+
+    @Synchronized
+    private fun next(c: Context): String? = try {
+        val keys = heldKeys(c)
+        val s = if (keys.isEmpty() || held || !MoveGate.settled(c)) null else DeviceKeys(c).session()
+        if (s == null || s.local && !ReminderActions.ownStore(DeviceKeys(c), s) || whose(c, s) != Whose.Unsaid) {
+            null
+        } else {
+            keys.filterNot { it.removePrefix(HELD) in later }.mapNotNull { k -> opened(c, k)?.let { k to it.optLong("typed") } }.minByOrNull { it.second }?.first?.removePrefix(HELD)
+        }
+    } catch (e: Exception) {
+        Log.w(TAG, "the quick adds from the move couldn't be looked at: ${e::class.simpleName}")
+        null
+    }
+
+    /** The one [offer]ed, for the card, off the main thread ([then] is on [keeper]'s); null when it can't be shown. */
+    fun offered(c: Context, id: String, then: (JSONObject?) -> Unit) {
+        val app = c.applicationContext
+        keeper.execute { then(if (next(app) == id) runCatching { opened(app, HELD + id) }.getOrNull() else null) }
+    }
+
+    /** The one [offer]ed isn't wanted: it goes. */
+    fun drop(c: Context, id: String) {
+        val app = c.applicationContext
+        keeper.execute { synchronized(this) { prefs(app).edit().remove(HELD + id).commit() } }
+    }
+
+    /** The one [offer]ed is asked about again at the app's next start. */
+    fun notNow(id: String) {
+        keeper.execute { synchronized(this) { later += id } }
+    }
+
+    /** For tests: the app starts again. */
+    @androidx.annotation.VisibleForTesting
+    @Synchronized
+    fun restarted() = later.clear()
+
+    /** The core's event of a task typed [at]. */
+    private fun event(id: String, title: String, body: String, link: String, at: Long): JSONObject {
+        val event = AppViewModel.event("add", "quick").put("now", at).put("typed", at).put("id", id).put("title", title)
+        if (body.isNotEmpty()) event.put("body", body)
+        if (link.isNotEmpty()) event.put("link", link)
+        return event
     }
 
     /**
@@ -151,11 +303,12 @@ object QuickAdds {
     @Synchronized
     private fun look(c: Context): Pair<List<Entry>, Boolean> {
         val none = emptyList<Entry>() to false
-        val kept = prefs(c).all
-        if (kept.isEmpty()) return none
-        val user = DeviceKeys(c).session()?.userId ?: return none
+        if (prefs(c).all.isEmpty()) return none
+        val session = DeviceKeys(c).session() ?: return none
+        val user = session.userId
+        var shut = claim(c, session)
+        val kept = prefs(c).all.filterKeys { !it.startsWith(HELD) }
         val gone = mutableListOf<String>()
-        var shut = false
         val out = kept.mapNotNull { (id, sealed) ->
             try {
                 val o = JSONObject(Vault.open(sealed as String))
@@ -189,11 +342,25 @@ object QuickAdds {
         prefs(c).edit().remove(id).commit()
     }
 
-    /** Logged out: nothing is written for the account that's gone. After its session went. */
+    /**
+     * Logged out ([who] was signed in): nothing is written for the account that's gone. After its
+     * session went. What was typed during the move ([hold]) goes with it when it was theirs or
+     * nobody's; it stays while that isn't over (each try starts over with this, movein/Leftovers.kt),
+     * when it's another account's, and when a profile only leaves its store ([handOver]).
+     * [all]: Delete everything.
+     */
     @Synchronized
-    fun clear(c: Context) {
+    fun clear(c: Context, who: Session? = null, all: Boolean = false) {
         OffMain.check("QuickAdds.clear")
-        prefs(c).edit().clear().commit()
+        val stays = !all && (held || !MoveGate.settled(c) || anothers(c, who))
+        prefs(c).edit().apply { prefs(c).all.keys.filterNot { stays && it.startsWith(HELD) }.forEach(::remove) }.commit()
+    }
+
+    /** Whether what was typed during the move may be another account's than [who]'s. */
+    private fun anothers(c: Context, who: Session?): Boolean = try {
+        if (who != null) whose(c, who) == Whose.Anothers else MoveGate.waits(c) || MoveGate.moved(c) != null
+    } catch (_: Exception) {
+        true
     }
 
     private fun worker(name: String) = Executors.newSingleThreadExecutor { Thread(it, name).apply { isDaemon = true } }
@@ -202,14 +369,15 @@ object QuickAdds {
     private val keeper = worker("ensydo-quick-keep")
     private val writer = worker("ensydo-quick-write")
 
-    /** Keeps a task off the main thread, says so to [then] (on [keeper]'s thread), and has it written. */
-    fun save(c: Context, title: String, body: String, link: String, then: (Kept) -> Unit) {
+    /** Keeps a task off the main thread, says so to [then] (on [keeper]'s thread), and has it written. [id]: the card's own, so saved twice it's one task; the kept one's when it was opened with that ([offer]). */
+    fun save(c: Context, title: String, body: String, link: String, id: String = UUID.randomUUID().toString(), then: (Kept) -> Unit) {
         val app = c.applicationContext
         val at = System.currentTimeMillis()
         keeper.execute {
-            val kept = add(app, title, body, link, at)
+            val kept = add(app, title, body, link, at, id).let { if (it == Kept.Moving) hold(app, id, title, body, link, at) else it }
             then(kept)
-            if (kept == Kept.Kept) write(app)
+            // (The move may have ended while it was being held, and looked for it already.)
+            if (kept == Kept.Kept || kept == Kept.Later && MoveGate.settled(app)) write(app)
         }
     }
 

@@ -10,6 +10,7 @@ import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.core.DeviceKeys
 import com.ensydo.nativeapp.core.LocalCounts
 import com.ensydo.nativeapp.core.LocalMoves
+import com.ensydo.nativeapp.core.MoveGate
 import com.ensydo.nativeapp.core.PendingMove
 import com.ensydo.nativeapp.core.Session
 import com.ensydo.nativeapp.reminders.Notices
@@ -49,8 +50,9 @@ class QuickAddsTest {
         WorkManagerTestInitHelper.initializeTestWorkManager(c)
         off {
             Notices.clear(c)
-            QuickAdds.clear(c)
+            QuickAdds.clear(c, all = true)
         }
+        QuickAdds.restarted()
         QuickAdds.release()
         signIn("anna")
     }
@@ -60,7 +62,7 @@ class QuickAddsTest {
         ReminderActions.live = null
         ReminderActions.liveClosed()
         QuickAdds.release()
-        off { QuickAdds.clear(c) }
+        off { QuickAdds.clear(c, all = true) }
     }
 
     private fun newKey() {
@@ -321,5 +323,216 @@ class QuickAddsTest {
         assertEquals(QuickAdds.Kept.Failed, add("Buy milk"))
         off { LocalMoves(DeviceKeys(c).localMoveFile).delete() }
         assertEquals(QuickAdds.Kept.Kept, add("Buy milk"))
+    }
+
+    /** The old app's data isn't here yet, and nobody is signed in. */
+    private fun moving(then: () -> Unit) {
+        off { DeviceKeys(c).forget() }
+        MoveGate.forget()
+        MoveGate.dir(c).deleteRecursively()
+        File(c.dataDir, "app_webview").mkdirs()
+        MoveGate.successor = { true }
+        try {
+            then()
+        } finally {
+            MoveGate.successor = { false }
+            MoveGate.forget()
+            MoveGate.dir(c).deleteRecursively()
+        }
+    }
+
+    /** As the card does it. */
+    private fun save(title: String): QuickAdds.Kept {
+        val said = java.util.concurrent.SynchronousQueue<QuickAdds.Kept>()
+        QuickAdds.save(c, title, "", "", then = said::put)
+        return said.poll(10, java.util.concurrent.TimeUnit.SECONDS)!!
+    }
+
+    private val home = "https://example.com"
+
+    /** The move of [owner]'s data ends. */
+    private fun moved(owner: String?, server: String? = home) = off { MoveGate.settle(c, owner = owner, server = server) }
+
+    private fun offer() = off { QuickAdds.offer(c) }
+
+    private fun logOut(user: String, local: Boolean = false) = off {
+        DeviceKeys(c).forget()
+        AppViewModel.signedOutHere(c as Application, c.getSharedPreferences("quick-test", 0), session(user, local)) {}
+    }
+
+    private fun session(user: String, local: Boolean = false) =
+        if (local) Session("", "", user, "", local = true) else Session(home, "$user@example.com", user, "token")
+
+    // @feature:capture.quick-add-over-apps
+    @Test
+    fun oneTypedDuringTheMoveIsForWhomTheDataWas() = moving {
+        assertEquals(QuickAdds.Kept.Later, save("Buy milk"))
+        assertFalse(disk().contains("milk"))
+        // Each try of the move starts over.
+        off { QuickAdds.clear(c) }
+        assertEquals(0, waiting().size)
+        moved("anna")
+        // Another account: nothing says it's there, and its log-out leaves it.
+        signIn("bert")
+        assertEquals(0, waiting().size)
+        assertFalse(off { QuickAdds.any(c) })
+        assertEquals(null, offer())
+        logOut("bert")
+        assertTrue(onDisk())
+        // The same ID at another server is another account.
+        off { DeviceKeys(c).save(Session("https://other.example", "anna@example.com", "anna", "token")) }
+        assertEquals(0, waiting().size)
+        assertEquals(null, offer())
+        signIn("anna")
+        assertEquals("Buy milk", waiting().single().event.getString("title"))
+        assertEquals("anna", waiting().single().user)
+        // Hers for good: once, and gone with her log-out.
+        logOut("anna")
+        assertFalse(onDisk())
+    }
+
+    /** Nobody was signed in, it couldn't be read who, or it was a profile on this phone that is no more. */
+    // @feature:capture.quick-add-over-apps
+    @Test
+    fun oneNobodySaysWhoseIsAskedAbout() {
+        for ((owner, server) in listOf(null to null, MoveGate.ANYONE to null, "old-local" to "", "old-local" to null, "anna" to null)) moving {
+            save("Buy milk")
+            moved(owner, server)
+            signIn("anna")
+            assertEquals("$owner", 0, waiting().size)
+            assertFalse(off { QuickAdds.any(c) })
+            val id = offer()!!
+            // Save: once, as hers, with its id.
+            assertEquals(QuickAdds.Kept.Kept, off { QuickAdds.add(c, "Buy oat milk", "", "", 1, id) })
+            assertEquals(null, offer())
+            assertEquals(id, waiting().single().id)
+            off { QuickAdds.remove(c, id) }
+            assertFalse(onDisk())
+        }
+    }
+
+    /** The oldest first; the closed card's goes, and no other. */
+    // @feature:capture.quick-add-over-apps
+    @Test
+    fun askedAboutOneAfterTheOther() = moving {
+        save("First")
+        Thread.sleep(5)
+        save("Second")
+        moved(null)
+        signIn("anna")
+        val first = offer()!!
+        assertEquals("First", titleOf(first))
+        QuickAdds.drop(c, first)
+        val second = offer()!!
+        assertEquals("Second", titleOf(second))
+        // Not now: another start of the app asks again.
+        QuickAdds.notNow(second)
+        assertEquals(null, offer())
+        QuickAdds.restarted()
+        assertEquals(second, offer())
+        QuickAdds.drop(c, second)
+        assertEquals(null, offer())
+        assertFalse(onDisk())
+    }
+
+    /** What it holds, as the card gets it. */
+    private fun titleOf(id: String): String {
+        val said = java.util.concurrent.LinkedBlockingQueue<String>()
+        QuickAdds.offered(c, id) { said.put(it?.optString("title") ?: "none") }
+        return said.poll(10, java.util.concurrent.TimeUnit.SECONDS)!!
+    }
+
+    /** Nobody was told of it: it isn't thrown away in silence, and the others are asked about. */
+    // @feature:capture.quick-add-over-apps
+    @Test
+    fun oneItsKeyIsGoneForStays() = moving {
+        val key = Vault.testKey
+        newKey()
+        save("Lost")
+        Vault.testKey = key
+        save("Buy milk")
+        moved(null)
+        signIn("anna")
+        val id = offer()!!
+        assertEquals("Buy milk", titleOf(id))
+        QuickAdds.drop(c, id)
+        assertEquals(null, offer())
+        assertFalse(off { QuickAdds.any(c) })
+        assertTrue(onDisk())
+    }
+
+    /** Whose the data was can't be read for now: that isn't "nobody's". */
+    // @feature:capture.quick-add-over-apps
+    @Test
+    fun aMarkerThatCantBeReadAsksNobody() = moving {
+        save("Buy milk")
+        moved("anna")
+        val done = File(MoveGate.dir(c), "done")
+        val text = done.readText()
+        // A folder in its place: reading it fails, whoever runs the test.
+        done.delete()
+        done.mkdir()
+        signIn("bert")
+        assertEquals(null, offer())
+        assertTrue(waiting().isEmpty())
+        logOut("bert")
+        assertTrue(onDisk())
+        done.delete()
+        done.writeText(text)
+        signIn("anna")
+        assertEquals("Buy milk", waiting().single().event.getString("title"))
+    }
+
+    /** The profile the data was of is the one signed in: nothing to ask. */
+    // @feature:capture.quick-add-over-apps
+    @Test
+    fun aLocalProfilesOwnIsAdded() = moving {
+        save("Buy milk")
+        off { DeviceKeys(c).save(session("local", local = true)) }
+        moved("local", null)
+        assertEquals("Buy milk", waiting().single().event.getString("title"))
+    }
+
+    // @feature:capture.quick-add-over-apps
+    @Test
+    fun nobodysGoesWithALogOutButNotWhenAProfileOnlyLeavesItsStore() = moving {
+        save("Buy milk")
+        moved(null)
+        // Start syncing: the profile's store is packed, then its session goes.
+        off { DeviceKeys(c).save(session("local", local = true)) }
+        ReminderActions.live = app
+        off { QuickAdds.handOver(c, 100) }
+        assertEquals(null, offer())
+        logOut("local", local = true)
+        QuickAdds.release()
+        signIn("anna")
+        assertTrue(offer() != null)
+        logOut("anna")
+        assertFalse(onDisk())
+    }
+
+    /** The old data waits for its account's log-in: so does what was typed. */
+    // @feature:capture.quick-add-over-apps
+    @Test
+    fun oneTypedDuringTheMoveWaitsWithTheOldData() = moving {
+        assertEquals(QuickAdds.Kept.Later, save("Buy milk"))
+        off { MoveGate.waitFor(c, "anna", home) }
+        signIn("bert")
+        assertEquals(0, waiting().size)
+        assertEquals(null, offer())
+        logOut("bert")
+        assertTrue(onDisk())
+        // Back with new keys: the old data goes on waiting, and she types it no second time.
+        signIn("anna")
+        assertEquals("Buy milk", waiting().single().event.getString("title"))
+    }
+
+    // @feature:capture.quick-add-over-apps
+    @Test
+    fun deleteEverythingTakesAnothersToo() = moving {
+        save("Buy milk")
+        moved("anna")
+        off { AppViewModel.deletedLocally(c as Application, DeviceKeys(c), File(c.filesDir, "no.db"), move = false) }
+        assertFalse(onDisk())
     }
 }

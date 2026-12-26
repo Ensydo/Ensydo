@@ -354,7 +354,7 @@ class Mover(
         one.withLock {
             if (!MoveGate.settled(app)) {
                 undo()
-                MoveGate.settle(app, if (rest.entries > 0) rest.entries else MoveGate.UNKNOWN, rest.owner ?: MoveGate.ANYONE, other = rest.other, others = if (rest.other == null) 0 else MoveGate.UNKNOWN)
+                MoveGate.settle(app, if (rest.entries > 0) rest.entries else MoveGate.UNKNOWN, rest.owner ?: MoveGate.ANYONE, other = rest.other, others = if (rest.other == null) 0 else MoveGate.UNKNOWN, server = rest.server)
             }
             MoveGate.hear(app)
         }
@@ -454,7 +454,7 @@ class Mover(
         val known = local.text(ME) ?: beside.asItself()
         if (known == null) {
             // Signed in, and the old data has gone meanwhile.
-            if (home != null) return done(home.session.userId, null, 0, beside.take(home.session.userId, alone = false, again = false))
+            if (home != null) return done(home.session.userId, null, 0, beside.take(home.session.userId, alone = false, again = false), server = home.session.server)
             // Tasks, and nothing says whose: never taken for nothing to move.
             val dbs = about.getJSONArray("dbs")
             if ((0 until dbs.length()).any { isAccounts(dbs.getString(it)) && dbs.getString(it) != beside.done() }) return Moved.Locked(Moved.Way.None, Moved.Rest(entries = count(old, dbs)))
@@ -477,7 +477,7 @@ class Mover(
                 val session = if (home == null) session(who, null) else null
                 MoveGate.begin(app)
                 settings.keep(fill = home != null)
-                return done(id, session, outside(old, id, emptySet(), home) + settings.unsent, beside.take(id, who.local, again = home == null))
+                return done(id, session, outside(old, id, emptySet(), home) + settings.unsent, beside.take(id, who.local, again = home == null), server = server(who))
             }
         // Before version 3 (Dexie's times ten) the rows were of a format the server dropped, and the web app's upgrade does too.
         val tables = if (shape.getInt("version") < 30) JSONObject() else shape.getJSONObject("tables")
@@ -595,7 +595,7 @@ class Mover(
         }
         step("way-back")
         settings.keep(fill = home != null)
-        return done(id, session, unreadable, stays, values["clock"]).also { progress(1f) }
+        return done(id, session, unreadable, stays, values["clock"], server(who)).also { progress(1f) }
     }
 
     /** Titles and descriptions the old app hadn't stored when it closed (its kept-edits.ts): the core writes them at its first start. */
@@ -636,14 +636,14 @@ class Mover(
         runCatching { JSONArray(json) }.getOrNull()?.let { a -> (0 until a.length()).mapNotNull { a.opt(it) as? String }.toSet() }.orEmpty()
 
     /** The last two steps: who is signed in, and that everything of [owner]'s is here. */
-    private fun done(owner: String?, session: Session?, unreadable: Long, stays: Stays, clock: String? = null): Moved {
+    private fun done(owner: String?, session: Session?, unreadable: Long, stays: Stays, clock: String? = null, server: String? = null): Moved {
         if (session != null) {
             MoveGate.begin(app)
             keys.saveMovedSession(session)
             step("session")
         }
         // Another profile's are noted as that one's: this account's log-out neither speaks of them nor forgets them.
-        MoveGate.settle(app, unreadable, owner, clock, stays.whose, stays.n)
+        MoveGate.settle(app, unreadable, owner, clock, stays.whose, stays.n, server)
         LeftProfile.over(app)
         return Moved.Done(unreadable + stays.n)
     }

@@ -290,8 +290,8 @@ object WatchLink {
                     QuickAdds.write(c)
                     return true
                 }
-                // ([handle] holds it before it gets here.)
-                QuickAdds.Kept.Moving -> return false
+                // ([handle] holds it before it gets here; only quick add's card keeps one for later.)
+                QuickAdds.Kept.Moving, QuickAdds.Kept.Later -> return false
                 // Nobody to write it for, unless the account it moves to is on its way.
                 QuickAdds.Kept.SignedOut -> if (!QuickAdds.leaving() || later(c, title, at, id, m.list, start)) return true
                 // The profile is on its way to an account (Start syncing): it waits for that.

@@ -33,6 +33,7 @@ import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
+import android.window.OnBackInvokedDispatcher
 import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
@@ -44,6 +45,7 @@ import com.ensydo.nativeapp.capture.OldIntents
 import com.ensydo.nativeapp.capture.QuickAdds
 import com.ensydo.nativeapp.ui.LegacyLanguage
 import java.util.Locale
+import java.util.UUID
 import kotlin.math.abs
 import kotlin.math.sin
 
@@ -108,6 +110,11 @@ class QuickAddActivity : Activity() {
 
     /** On its way to the disk: a second tap doesn't add it again. */
     private var saving = false
+    /** The task's id: the card's from its start, so one saved again after a rotation is the same task. */
+    private lateinit var id: String
+    /** The id of the kept task the card was opened with ([EXTRA_OFFERED]), and whether it's in the fields. */
+    private var offered: String? = null
+    private var filled = true
     /** Opened on the lock screen: the only time it may show over it. */
     private var overLock = false
     /** The phone unlocked: with the card up, it isn't resumed for that. */
@@ -154,7 +161,7 @@ class QuickAddActivity : Activity() {
 
         val root = findViewById<View>(R.id.qa_root)
         val card = findViewById<View>(R.id.qa_card)
-        root.setOnClickListener { finish() }
+        root.setOnClickListener { close() }
         card.setOnClickListener {}
         // Edge to edge: the card sits on the keyboard, or on the navigation bar.
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
@@ -216,8 +223,15 @@ class QuickAddActivity : Activity() {
         updateMic()
 
         // Made anew (a rotation): what was shared is in the fields already, its link may have been removed.
-        if (state == null) takeShared(intent) else shown(state.getString(LINK).orEmpty())
-        updateSave()
+        offered = intent.getStringExtra(EXTRA_OFFERED)
+        id = offered ?: state?.getString(ID) ?: UUID.randomUUID().toString()
+        // It would hand over its text and leave none here, before the app has it.
+        if (offered != null) expand.visibility = View.GONE
+        filled = offered == null || state?.getBoolean(FILLED) == true
+        if (!filled) takeOffered(offered!!) else if (state == null) takeShared(intent) else shown(state.getString(LINK).orEmpty())
+        // Back is a no to it; a tap beside the card, or leaving the app, isn't.
+        if (offered != null && Build.VERSION.SDK_INT >= 33) onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, ::refuse)
+        enable()
         title.requestFocus()
         if (speak) listen()
         else title.postDelayed({ imm.showSoftInput(title, InputMethodManager.SHOW_IMPLICIT) }, 50)
@@ -227,6 +241,8 @@ class QuickAddActivity : Activity() {
         super.onSaveInstanceState(out)
         out.putBoolean(OVER_LOCK, overLock)
         out.putString(LINK, link)
+        out.putBoolean(FILLED, filled)
+        out.putString(ID, id)
     }
 
     override fun onResume() {
@@ -263,21 +279,42 @@ class QuickAddActivity : Activity() {
         }
     }
 
+    @Deprecated("Android 13 and later ask the callback of onCreate")
+    override fun onBackPressed() = refuse()
+
+    /** Back: one that was [offered] isn't wanted. (Not before it was seen, nor while it's being added.) */
+    private fun refuse() {
+        if (offered != null && filled && !saving) QuickAdds.drop(this, id)
+        finish()
+    }
+
+    /** A tap beside the card is easily a slip: one that was [offered] is asked about again at the app's next start. */
+    private fun close() {
+        if (offered != null) QuickAdds.notNow(id)
+        finish()
+    }
+
+    /** What was [offered] isn't in the fields yet: nothing typed meanwhile would be lost under it. */
+    private fun enable() {
+        for (v in listOf(title, body, voice)) v.isEnabled = filled
+        updateSave()
+    }
+
     private fun text(): String = title.text.toString().trim()
 
     private fun updateSave() {
-        val ok = text().isNotEmpty() && !saving
+        val ok = text().isNotEmpty() && !saving && filled
         save.isEnabled = ok
         save.alpha = if (ok) 1f else 0.4f
     }
 
     private fun save() {
         val t = text()
-        if (t.isEmpty() || saving) return
+        if (t.isEmpty() || saving || !filled) return
         stopListening()
         saving = true
         updateSave()
-        QuickAdds.save(this, t, body.text.toString().trim(), link) { kept -> runOnUiThread { saved(kept) } }
+        QuickAdds.save(this, t, body.text.toString().trim(), link, id) { kept -> runOnUiThread { saved(kept) } }
     }
 
     /** Kept on the phone: the card goes. Not kept: it says so and stays, with what was typed. */
@@ -285,13 +322,15 @@ class QuickAddActivity : Activity() {
         saving = false
         val said = when (kept) {
             QuickAdds.Kept.Kept -> R.string.added
+            QuickAdds.Kept.Later -> R.string.quick_add_later
             QuickAdds.Kept.Moving -> R.string.quick_add_moving
             QuickAdds.Kept.SignedOut -> R.string.open_to_log_in
             QuickAdds.Kept.Failed -> R.string.quick_add_failed
         }
         // (Its application's context: the card may be gone by now.)
-        Toast.makeText(applicationContext, getString(said), if (kept == QuickAdds.Kept.Moving) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
-        if (kept == QuickAdds.Kept.Kept) finish() else updateSave()
+        val long = kept == QuickAdds.Kept.Moving || kept == QuickAdds.Kept.Later
+        Toast.makeText(applicationContext, getString(said), if (long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
+        if (kept == QuickAdds.Kept.Kept || kept == QuickAdds.Kept.Later) finish() else updateSave()
     }
 
     private fun openInApp() {
@@ -323,6 +362,7 @@ class QuickAddActivity : Activity() {
             return
         }
         startActivity(i)
+        // The app has it now.
         finish()
     }
 
@@ -342,6 +382,24 @@ class QuickAddActivity : Activity() {
         title.setSelection(title.length())
         body.setText(s.body)
         shown(s.link)
+    }
+
+    /** One typed while the old app's data moved that nothing says whose it is: is it theirs? ([QuickAdds.offer]) */
+    private fun takeOffered(id: String) {
+        QuickAdds.offered(this, id) { event ->
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (event == null) return@runOnUiThread finish()
+                filled = true
+                title.setText(event.optString("title"))
+                title.setSelection(title.length())
+                body.setText(event.optString("body"))
+                shown(event.optString("link"))
+                enable()
+                title.requestFocus()
+                imm.showSoftInput(title, InputMethodManager.SHOW_IMPLICIT)
+            }
+        }
     }
 
     /** The card of a share or selected text: with a description, and the [shared] link if there's one. */
@@ -573,14 +631,23 @@ class QuickAddActivity : Activity() {
         private const val REQUEST_MIC = 1
         private const val OVER_LOCK = "overLock"
         private const val LINK = "link"
+        private const val FILLED = "filled"
+        private const val ID = "id"
+        /** The id of a kept task to ask about, never its text ([QuickAdds.offer]). Another app can't know one. */
+        private const val EXTRA_OFFERED = "com.ensydo.app.OFFERED"
+
+        /** The card filled in with the kept task [id], over the app. */
+        fun offer(c: Context, id: String): Intent =
+            Intent(c, QuickAddActivity::class.java).putExtra(EXTRA_OFFERED, id).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+
         private const val HOLD_MS = 350L
         private const val MAX_SILENCES = 3
         /** SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED and ERROR_LANGUAGE_UNAVAILABLE (API 31). */
         private const val ERROR_LANGUAGE_NOT_SUPPORTED = 12
         private const val ERROR_LANGUAGE_UNAVAILABLE = 13
 
-        /** Text of another app's (shared, selected). */
-        private fun carriesText(i: Intent): Boolean = i.action == Intent.ACTION_SEND || i.action == Intent.ACTION_PROCESS_TEXT
+        /** Text of another app's (shared, selected), or a kept task's. */
+        private fun carriesText(i: Intent): Boolean = i.action == Intent.ACTION_SEND || i.action == Intent.ACTION_PROCESS_TEXT || i.hasExtra(EXTRA_OFFERED)
 
         private fun speakAtStart(i: Intent): Boolean =
             i.action == ACTION_SPEAK || i.action == TileService.ACTION_QS_TILE_PREFERENCES
