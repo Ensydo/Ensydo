@@ -18,7 +18,6 @@
     <string name="notice_free_ends_detail">Ask the server\'s admin, or choose a plan.</string>
     <string name="notice_shared_paused">A shared list isn\'t syncing</string>
     <string name="notice_shared_paused_detail">Its owner\'s sync is paused. Your changes stay on this device until it syncs again.</string>
-    <string name="rk_later">Later</string>
     <string name="plan_name">Ensydo sync</string>
     <string name="plan_none">No plan</string>
     <string name="plan_none_desc">Your lists stay on this device until you choose a plan.</string>

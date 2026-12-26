@@ -18,7 +18,6 @@
     <string name="notice_free_ends_detail">Frag den Admin deines Servers oder wähl einen Tarif.</string>
     <string name="notice_shared_paused">Eine geteilte Liste wird nicht synchronisiert</string>
     <string name="notice_shared_paused_detail">Bei ihrem Besitzer ist die Synchronisierung pausiert. Deine Änderungen bleiben auf diesem Gerät, bis sie weitergeht.</string>
-    <string name="rk_later">Später</string>
     <string name="plan_name">Ensydo sync</string>
     <string name="plan_none">Kein Tarif</string>
     <string name="plan_none_desc">Deine Listen bleiben auf diesem Gerät, bis du einen Tarif wählst.</string>
