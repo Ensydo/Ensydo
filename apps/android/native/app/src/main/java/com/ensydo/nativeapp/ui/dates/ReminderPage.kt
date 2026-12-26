@@ -103,8 +103,8 @@ internal fun ReminderPage(m: WhenModel, deadline: Boolean, onEdit: (WhenEdit) ->
                     Spacer(Modifier.width(12.dp))
                     Column(Modifier.weight(1f)) {
                         val fires = s.fires?.let { f -> longDate(f, locale) + (f.time?.let { ", " + words.time(it) } ?: "") } ?: ""
-                        Txt(fires, Type.row, if (red) c.destructive else c.foreground, Modifier.testTag("reminder-when"), maxLines = 1)
-                        Txt(reminderLabel(s.word, words), Type.meta, c.mutedForeground, maxLines = 1)
+                        Txt(fires, Type.row, if (red) c.destructive else c.foreground, Modifier.testTag("reminder-when"), maxLines = 2)
+                        Txt(reminderLabel(s.word, words), Type.meta, c.mutedForeground, maxLines = 2)
                     }
                     PressBox(
                         onClick = { onEdit(WhenEdit.Reminder(deadline, s.minutes, on = false)) },
@@ -221,7 +221,7 @@ private fun OtherPart(due: DateFact, r: Reminders, deadline: Boolean, other: Oth
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             val fires = now.fires?.let { f -> longDate(f, locale) + (f.time?.let { ", " + words.time(it) } ?: "") } ?: ""
-            Txt(fires, Type.rowSemibold, if (deadline) c.destructive else c.foreground, Modifier.weight(1f).padding(start = 2.dp).testTag("reminder-other-when"), maxLines = 1)
+            Txt(fires, Type.rowSemibold, if (deadline) c.destructive else c.foreground, Modifier.weight(1f).padding(start = 2.dp).testTag("reminder-other-when"), maxLines = 2)
             AddButton(enabled = now.canAdd && !pending && moving.isEmpty(), deadline = deadline) {
                 onEdit(WhenEdit.Reminder(deadline, now.minutes, on = true))
                 open = false

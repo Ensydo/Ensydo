@@ -98,6 +98,7 @@ import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PressBox
+import com.ensydo.nativeapp.ui.SmallButton
 import com.ensydo.nativeapp.ui.SheetHead
 import com.ensydo.nativeapp.ui.SheetPages
 import com.ensydo.nativeapp.ui.Txt
@@ -447,7 +448,7 @@ private fun DeadlinePage(m: WhenModel, onEdit: (WhenEdit) -> Unit, show: (WhenPa
             if (d.time != null) append(", ").append(words.time(d.time))
             if (m.countdown != null) append(" · ").append(words.deadline(DateFact(d.date, null, d.days, d.word), m.countdown))
         }
-        Txt(text, Type.body, if (m.tone == "late") c.foreground else c.destructive, Modifier.padding(horizontal = 20.dp).padding(bottom = 6.dp).testTag("deadline-words"))
+        Txt(text, Type.body, if (m.tone == "late") c.foreground else c.destructive, Modifier.padding(horizontal = 20.dp).padding(bottom = 6.dp).testTag("deadline-words"), maxLines = 2)
     }
     TileRows(2, if (large) 1 else 2, joined, Modifier.padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 8.dp)) { i, shape ->
         if (i == 0) PageTile(
@@ -652,11 +653,7 @@ private fun RowScope.PageTile(
             }
         }
         if (value != null && enabled) Box(contentAlignment = Alignment.CenterEnd) {
-            PressBox(
-                onClick = onClear,
-                modifier = Modifier.padding(end = 6.dp).size(32.dp).testTag("$name-clear").semantics { contentDescription = clear },
-                shape = CircleShape,
-            ) { Ico(LucidePaths.X, c.mutedForeground, 14.dp) }
+            SmallButton(clear, onClear, Modifier.testTag("$name-clear"), end = 6.dp) { Ico(LucidePaths.X, c.mutedForeground, 14.dp) }
         }
     }
 }
