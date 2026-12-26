@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.ui
 
+import android.content.res.Configuration
 import android.os.LocaleList
 import androidx.test.core.app.ApplicationProvider
 import java.util.Locale
@@ -9,6 +10,7 @@ import org.junit.Assert.assertSame
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
 /** Settings › Language before Android 13: the app's own per-app language (LegacyLanguage). */
@@ -31,6 +33,18 @@ class LegacyLanguageTest {
         val wrapped = LegacyLanguage.wrap(context)
         assertEquals("de", wrapped.resources.configuration.locales[0].language)
         assertEquals("de", Locale.getDefault().language)
+    }
+
+    /** Its activity isn't made anew when the phone turns: German stayed laid out for the phone upright. */
+    @Test
+    fun inTheChosenLanguageTheScreensSizeIsStillTheWindows() {
+        LegacyLanguage.write(context, LocaleList.forLanguageTags("de"))
+        RuntimeEnvironment.setQualifiers("w400dp-h800dp-port")
+        val wrapped = LegacyLanguage.wrap(context)
+        RuntimeEnvironment.setQualifiers("w800dp-h400dp-land")
+        val now = wrapped.resources.configuration
+        assertEquals(800 to Configuration.ORIENTATION_LANDSCAPE, now.screenWidthDp to now.orientation)
+        assertEquals("de", now.locales[0].language)
     }
 
     // @feature:settings.language
