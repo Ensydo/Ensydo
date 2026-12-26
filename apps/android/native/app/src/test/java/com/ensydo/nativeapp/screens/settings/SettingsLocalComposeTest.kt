@@ -2,7 +2,10 @@ package com.ensydo.nativeapp.screens.settings
 
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.click
@@ -87,6 +90,21 @@ class SettingsLocalComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("settings-start-sync").assertContentDescriptionEquals("Start syncing").performClick()
         rule.onNodeWithTag("settings-section-profile").performTouchInput { click(centerLeft + Offset(40f, 0f)) }
         assertEquals(listOf("sync", "profile"), did)
+    }
+
+    /** Start syncing's "Later" on the recovery key (434VYjvr): on top until one is saved, to where it's made. */
+    // @feature:backup.recovery-key
+    @Test
+    fun anUnsavedRecoveryKeyIsSaidOnTop() {
+        val opened = mutableListOf<String>()
+        var unsaved by mutableStateOf(true)
+        rule.setContent { EnsydoTheme { SettingsHome(SearchCore(), sectionsSample(), remember { Chrome() }, recoveryUnsaved = unsaved) { id, _ -> opened += id } } }
+        assertEquals(1, texts("No recovery key is saved for your account yet. Without one, a forgotten password or passphrase means your tasks are gone."))
+        rule.onNodeWithTag("settings-recovery-unsaved").performClick()
+        assertEquals(listOf("privacy"), opened)
+        unsaved = false
+        rule.waitForIdle()
+        assertEquals(0, count("settings-recovery-unsaved"))
     }
 
     // @feature:sync.start

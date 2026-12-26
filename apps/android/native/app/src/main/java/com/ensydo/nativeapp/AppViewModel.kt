@@ -148,6 +148,7 @@ import com.ensydo.nativeapp.backup.backupName
 import com.ensydo.nativeapp.backup.offersSyncAfterRestore
 import com.ensydo.nativeapp.ui.account.RecoveryCheckActions
 import com.ensydo.nativeapp.ui.account.RecoveryCheckState
+import com.ensydo.nativeapp.ui.account.RecoveryUnsaved
 import com.ensydo.nativeapp.reminders.AlarmsModel
 import com.ensydo.nativeapp.reminders.BackgroundSync
 import com.ensydo.nativeapp.reminders.Notices
@@ -1205,6 +1206,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
     // Lazy: SharedPreferences are read and written on Dispatchers.IO only.
     private val prefs by lazy { app.getSharedPreferences("ensydo", 0) }
+
+    /** Whose recovery key isn't saved yet: Settings asks. */
+    val recoveryUnsaved = RecoveryUnsaved { prefs }
 
     init {
         // The view shown, kept for the next cold start (the web's `keepView`); the stack the app
@@ -2480,6 +2484,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         }
         twoStep = null
         pendingSignUp = null
+        if (note.recoveryKey != null) recoveryUnsaved.shows(note.userId)
         state = state.copy(
             twoStep = false,
             signingUp = false,
@@ -3267,6 +3272,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     private fun recoveryKeySaved(note: AccountNote) {
         recoveryKeySavedHere(note)
         if (note is AccountNote.RecoveryKeySaved) {
+            state.session?.let { recoveryUnsaved.saved(it.userId) }
             localKeySaved()
             keepWayBack()
         }
@@ -3933,6 +3939,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     }
 
     private fun recoveryKeyChecked(note: AccountNote) {
+        if (note is AccountNote.RecoveryKeyChecked && note.right) state.session?.let { recoveryUnsaved.saved(it.userId) }
         val r = state.recoveryCheck
         state = state.copy(
             recoveryCheck = when {
@@ -5470,6 +5477,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
     /** The recovery key is saved (or the user moved on): it leaves the screen and memory. */
     fun recoveryKeyDone() {
+        recoveryUnsaved.kept()
         state = state.copy(recoveryKey = null)
     }
 

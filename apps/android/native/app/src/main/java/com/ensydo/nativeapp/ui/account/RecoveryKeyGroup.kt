@@ -94,7 +94,7 @@ private fun newKeyMessage(code: String): String = stringResource(
  */
 // @feature:backup.recovery-key-new
 @Composable
-fun RecoveryKeyGroup(state: NewRecoveryKeyState, email: String, actions: RecoveryKeyActionsVm, modifier: Modifier = Modifier) {
+fun RecoveryKeyGroup(state: NewRecoveryKeyState, email: String, actions: RecoveryKeyActionsVm, modifier: Modifier = Modifier, unsaved: Boolean = false) {
     val c = LocalColors.current
     var open by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(state.saved) { if (state.saved) open = false }
@@ -106,7 +106,7 @@ fun RecoveryKeyGroup(state: NewRecoveryKeyState, email: String, actions: Recover
                 label = {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Txt(stringResource(R.string.recovery_key), Type.row, c.foreground, maxLines = Int.MAX_VALUE)
-                        Txt(stringResource(R.string.settings_recovery_desc_password), Type.meta, c.mutedForeground, maxLines = Int.MAX_VALUE)
+                        Txt(stringResource(if (unsaved) R.string.recovery_unsaved_desc else R.string.settings_recovery_desc_password), Type.meta, c.mutedForeground, maxLines = Int.MAX_VALUE)
                     }
                 },
             ) {
@@ -134,7 +134,7 @@ fun RecoveryKeyGroup(state: NewRecoveryKeyState, email: String, actions: Recover
             }
         },
     ) {
-        NewRecoveryKeyBody(state, email, actions) {
+        NewRecoveryKeyBody(state, email, actions, unsaved = unsaved) {
             open = false
             actions.onClose()
         }
@@ -145,7 +145,7 @@ fun RecoveryKeyGroup(state: NewRecoveryKeyState, email: String, actions: Recover
  * The new key's form (KeySettings.svelte, RecoveryKeyForm.svelte): the current password first;
  * then the key with ways to keep it and "I saved it"; then, the key out of sight, typed in again
  * before it replaces the old one. [desc] and [save]: a local profile's words (Settings › Your data's
- * backup, whose key is made without a password), else an account's.
+ * backup, whose key is made without a password), else an account's. [unsaved]: there's no saved key for it to replace.
  */
 // @feature:backup.recovery-key-new
 // @feature:backup.recovery-key
@@ -156,6 +156,7 @@ internal fun ColumnScope.NewRecoveryKeyBody(
     actions: RecoveryKeyActionsVm,
     desc: String? = null,
     save: String? = null,
+    unsaved: Boolean = false,
     onCancel: () -> Unit,
 ) {
     val c = LocalColors.current
@@ -173,7 +174,7 @@ internal fun ColumnScope.NewRecoveryKeyBody(
         when {
             key == null -> {
                 SheetTitle(title)
-                Txt(stringResource(R.string.keys_recovery_intro), Type.body, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), maxLines = 4)
+                Txt(stringResource(if (unsaved) R.string.reauth_title else R.string.keys_recovery_intro), Type.body, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), maxLines = 4)
                 SheetField(
                     stringResource(R.string.settings_password_current),
                     current,
