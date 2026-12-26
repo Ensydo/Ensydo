@@ -8,6 +8,7 @@ use ensydo_kernel::account::open_binding;
 use ensydo_kernel::encoding::from_base64;
 use ensydo_kernel::local_crypto::LocalKey;
 use ensydo_store_sqlite::moved_in as store;
+use serde_json::{Map, Value};
 use zeroize::Zeroizing;
 
 use crate::StoreError;
@@ -262,12 +263,124 @@ impl MoveIn {
     }
 }
 
+/// A new task the old app was given and hadn't added, as this app keeps one.
+#[derive(Debug, Default, PartialEq, Eq, uniffi::Record)]
+pub struct OldDraft {
+    /// Its title, as typed.
+    pub title: String,
+    /// What the title says that isn't to be read as a date or a tag.
+    pub ignored: Vec<String>,
+    /// Its notes.
+    pub body: String,
+    /// Whether a line of its checklist is being written.
+    pub checklist_mode: bool,
+    /// Its checklist, in order.
+    pub lines: Vec<OldDraftLine>,
+    /// What was picked by hand (JSON); what the title says is read from it again.
+    pub picks: String,
+    /// The list picked for it.
+    pub list: Option<String>,
+}
+
+/// A line of an [`OldDraft`]'s checklist.
+#[derive(Debug, PartialEq, Eq, uniffi::Record)]
+pub struct OldDraftLine {
+    /// Its id.
+    pub id: String,
+    /// Its text.
+    pub text: String,
+    /// Whether it's ticked off.
+    pub done: bool,
+}
+
+/// The old app's kept new task (its JSON) as this app keeps one. What doesn't read is left empty.
+#[uniffi::export]
+#[must_use]
+pub fn old_draft(contents: &str) -> OldDraft {
+    let c: Map<String, Value> = serde_json::from_str(contents).unwrap_or_default();
+    let given = |key: &str| c.get(key).filter(|v| !v.is_null());
+    let text = |key: &str| {
+        let t = c.get(key).and_then(Value::as_str);
+        t.unwrap_or_default().to_owned()
+    };
+    let flag = |key: &str| c.get(key).and_then(Value::as_bool).unwrap_or(false);
+
+    let mut picks = Map::new();
+    // Picked with the date button, not read from the title: then all of them count, the empty ones too.
+    if flag("picked") {
+        // Called `due` in an older version.
+        let start = c.get("start").or_else(|| c.get("due"));
+        picks.insert("start".into(), start.cloned().unwrap_or_default());
+        picks.insert("someday".into(), flag("someday").into());
+        picks.insert("evening".into(), flag("evening").into());
+        let repeat = c.get("repeat").cloned().unwrap_or_default();
+        picks.insert("repeat".into(), repeat);
+        let reminders = c.get("reminders").filter(|v| v.is_array()).cloned();
+        let none = || Value::Array(Vec::new());
+        picks.insert("reminders".into(), reminders.unwrap_or_else(none));
+    }
+    for (key, from) in [
+        ("deadline", "deadline"),
+        ("deadlineReminders", "deadlineReminders"),
+        ("duration", "duration"),
+        ("tags", "tags"),
+        ("assignee", "assignee"),
+        ("priority", "pickedPriority"),
+    ] {
+        let empty = |v: &&Value| v.as_array().is_some_and(Vec::is_empty);
+        if let Some(v) = given(from).filter(|v| !empty(v)) {
+            picks.insert(key.into(), v.clone());
+        }
+    }
+
+    let mut lines: Vec<(&str, &String, &Value)> = c
+        .get("lines")
+        .and_then(Value::as_object)
+        .into_iter()
+        .flatten()
+        .filter(|(_, l)| l.is_object() && l.get("deletedAt").is_none_or(Value::is_null))
+        .map(|(id, l)| {
+            let order = l.get("order").and_then(Value::as_str);
+            (order.unwrap_or_default(), id, l)
+        })
+        .collect();
+    lines.sort_by_key(|(order, id, _)| (*order, *id));
+
+    OldDraft {
+        title: text("title"),
+        ignored: c
+            .get("ignored")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|v| v.as_str().map(str::to_owned))
+            .collect(),
+        body: text("body"),
+        checklist_mode: flag("checklistMode"),
+        lines: lines
+            .into_iter()
+            .map(|(_, id, l)| OldDraftLine {
+                id: id.clone(),
+                text: l
+                    .get("text")
+                    .and_then(Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned(),
+                done: l.get("done").is_some_and(|d| !d.is_null()),
+            })
+            .collect(),
+        picks: Value::Object(picks).to_string(),
+        list: Some(text("listId")).filter(|l| !l.is_empty()),
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{OldKeys, OldStorageKey, old_storage_key};
+    use super::{OldDraft, OldKeys, OldStorageKey, old_draft, old_storage_key};
     use ensydo_kernel::encoding::to_base64;
     use ensydo_kernel::keys::seal_key;
     use ensydo_kernel::random::Random;
+    use serde_json::Value;
 
     struct Xor(u64);
     impl Random for Xor {
@@ -309,5 +422,46 @@ mod tests {
             OldStorageKey::NeedsMaster
         );
         assert_eq!(old_storage_key(keys(None, Some(to_base64(&master)))), ours);
+    }
+
+    #[test]
+    fn a_given_up_task_comes_as_the_app_keeps_one() {
+        let d = old_draft(
+            r#"{"title":"Shed tomorrow","ignored":["tomorrow",1],"body":"b","checklistMode":true,"listId":"L",
+            "picked":true,"due":{"date":"2027-01-04"},"pickedPriority":2,"tags":[],"duration":30,"assignee":null,
+            "lines":{"b":{"text":"First","order":"a1","done":null},"a":{"text":"Second","order":"a2","done":"x"},
+            "c":{"text":"Gone","order":"a0","deletedAt":"x"}}}"#,
+        );
+        assert_eq!((d.title.as_str(), d.body.as_str()), ("Shed tomorrow", "b"));
+        assert_eq!(d.ignored, ["tomorrow"]);
+        assert!(d.checklist_mode);
+        assert_eq!(d.list.as_deref(), Some("L"));
+        let lines: Vec<_> = d.lines.iter().map(|l| (l.id.as_str(), l.done)).collect();
+        assert_eq!(lines, [("b", false), ("a", true)]);
+        let picks: Value = serde_json::from_str(&d.picks).unwrap();
+        assert_eq!(
+            picks,
+            serde_json::json!({"start": {"date": "2027-01-04"}, "someday": false, "evening": false,
+                "repeat": null, "reminders": [], "duration": 30, "priority": 2})
+        );
+    }
+
+    /// Dates the title says are read from it again.
+    #[test]
+    fn what_wasnt_picked_isnt_a_pick() {
+        let d =
+            old_draft(r#"{"title":"Call tomorrow","start":{"date":"2026-12-27"},"picked":false}"#);
+        assert_eq!(d.picks, "{}");
+    }
+
+    #[test]
+    fn what_doesnt_read_is_an_empty_draft() {
+        for bad in ["", "[]", "not JSON"] {
+            let empty = OldDraft {
+                picks: "{}".into(),
+                ..OldDraft::default()
+            };
+            assert_eq!(old_draft(bad), empty);
+        }
     }
 }

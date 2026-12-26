@@ -46,22 +46,28 @@ class FakeOldData : OldData {
                 JSONObject().put("rows", JSONArray(page).toString()).put("last", if (page.size == left.size) JSONObject.NULL else page.last().getString(key))
             }
             "keys" -> JSONArray(rows.map { it.getString(key) })
-            "row" -> rows.find { it.getString(key) == q.getString("key") }?.let { row ->
-                val out = JSONObject(row.toString())
-                row.optJSONObject("data")?.getString("\$b")?.let { b ->
-                    val bytes = Base64.decode(b, Base64.NO_WRAP)
-                    if (bytes.size > BIG) out.put("data", JSONObject().put("\$big", bytes.size).put("\$at", JSONArray(listOf("data"))))
-                }
-                out.toString()
-            }
+            "row" -> rows.find { it.getString(key) == q.getString("key") }?.let { plain(JSONObject(it.toString()), emptyList()).toString() }
             "part" -> {
-                val row = rows.first { it.getString(key) == q.getString("key") }
-                val bytes = Base64.decode(row.getJSONObject("data").getString("\$b"), Base64.NO_WRAP)
+                var v: Any = rows.first { it.getString(key) == q.getString("key") }
+                val at = q.getJSONArray("at")
+                for (i in 0 until at.length()) v = if (v is JSONArray) v.get(at.getInt(i)) else (v as JSONObject).get(at.getString(i))
+                val bytes = Base64.decode((v as JSONObject).getString("\$b"), Base64.NO_WRAP)
                 val from = q.getInt("from")
                 Base64.encodeToString(bytes.copyOfRange(from, minOf(from + 3 * BIG, bytes.size)), Base64.NO_WRAP)
             }
             else -> throw OldDataException("missing")
         }
+    }
+
+    /** The page's `plain`: bytes over [BIG] as `$big`, to be asked for in parts. */
+    private fun plain(v: Any, at: List<Any>): Any {
+        if (v is JSONArray) return JSONArray((0 until v.length()).map { plain(v.get(it), at + it) })
+        if (v !is JSONObject) return v
+        val b = v.opt("\$b") as? String
+        if (b == null) return JSONObject().apply { for (k in v.keys()) put(k, plain(v.get(k), at + k)) }
+        val size = Base64.decode(b, Base64.NO_WRAP).size
+        if (size <= BIG) return v
+        return JSONObject().put("\$big", size).put("\$at", JSONArray(at)).put("\$blob", v.opt("\$blob"))
     }
 
     companion object {

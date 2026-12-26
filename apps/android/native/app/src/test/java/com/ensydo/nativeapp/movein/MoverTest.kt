@@ -177,7 +177,7 @@ class MoverTest {
     fun killedAnywhereTheNextStartHasEverything() {
         val steps = mutableListOf<String>()
         for (local in listOf(false, true)) {
-            for (at in listOf("began", "written", "checked", "files", "key", "store", "session")) {
+            for (at in listOf("began", "written", "leftovers", "checked", "files", "key", "store", "session")) {
                 clean()
                 val old = if (local) localProfile() else account()
                 assertThrows(Stop::class.java) { runBlocking { mover(old, step = { if (it == at) throw Stop() }).run() } }
@@ -192,7 +192,7 @@ class MoverTest {
                 assertEquals(if (local) "p1" else "u1", keys.session()!!.userId)
             }
         }
-        assertEquals(14, steps.size)
+        assertEquals(16, steps.size)
     }
 
     private fun clean() {

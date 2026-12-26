@@ -3,6 +3,7 @@ package com.ensydo.nativeapp.reminders
 import android.content.Context
 import android.content.SharedPreferences
 import com.ensydo.nativeapp.core.OffMain
+import java.io.IOException
 import java.util.UUID
 import org.json.JSONArray
 import org.json.JSONException
@@ -33,6 +34,14 @@ object PendingActions {
         val e = Entry(UUID.randomUUID().toString(), event, 0)
         save(c, all(c) + e)
         return e
+    }
+
+    /** Keeps [event], one the Capacitor app hadn't applied, under its own [qid]: once, however often the move is tried. */
+    @Synchronized
+    fun adopt(c: Context, qid: String, event: JSONObject) {
+        OffMain.check("PendingActions.adopt")
+        val list = all(c).filterNot { it.qid == qid } + Entry(qid, event, 0)
+        if (!prefs(c).edit().putString(LIST, encode(list)).commit()) throw IOException("a reminder's action couldn't be kept")
     }
 
     /** What's waiting, in the order tapped. */
