@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.routines
 
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -143,7 +144,12 @@ fun DayMark(
 @Composable
 fun RoutineIcon(icon: String?, color: Color, size: Dp) {
     when {
-        icon != null && icon.startsWith("emoji:") -> Txt(icon.removePrefix("emoji:"), TextStyle(fontSize = TextSizes.textBase), color)
+        icon != null && icon.startsWith("emoji:") -> {
+            // An icon as the others: larger letters leave its size, or it's cut in the box it's in.
+            val density = LocalDensity.current
+            val size = if (density.fontScale > 1f) with(density) { TextSizes.textBase.value.dp.toSp() } else TextSizes.textBase
+            Txt(icon.removePrefix("emoji:"), TextStyle(fontSize = size), color)
+        }
         icon != null && icon.startsWith("lucide:") -> {
             // Lucide's icons are read once, off the main thread; until then, the room it takes. A
             // name this Lucide doesn't have (a newer app's icon) draws the target.

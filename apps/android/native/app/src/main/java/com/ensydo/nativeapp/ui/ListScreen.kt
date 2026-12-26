@@ -1,5 +1,9 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
@@ -668,7 +672,21 @@ private fun PageTitle(head: PageHead, modifier: Modifier = Modifier, nameModifie
             GlyphMark(head.emoji?.let { ListGlyph.Emoji(it) } ?: ListGlyph.Lucide(head.icon), head.color, 24.dp)
         }
         Spacer(Modifier.width(8.dp))
-        Txt(head.title, Type.title, LocalColors.current.foreground, nameModifier.weight(1f, fill = false))
+        val ink = LocalColors.current.foreground
+        val scale = LocalDensity.current.fontScale
+        if (scale <= 1f) {
+            Txt(head.title, Type.title, ink, nameModifier.weight(1f, fill = false))
+        } else {
+            // The header is one line: a long name in smaller letters rather than cut, down to the usual size.
+            BasicText(
+                head.title,
+                nameModifier.weight(1f, fill = false),
+                style = Type.title.copy(color = ink),
+                overflow = TextOverflow.Ellipsis,
+                maxLines = 1,
+                autoSize = TextAutoSize.StepBased(minFontSize = Type.title.fontSize / scale, maxFontSize = Type.title.fontSize, stepSize = 0.5.sp),
+            )
+        }
         // @feature:share.view-link
         if (head.linkMark != null) {
             Spacer(Modifier.width(4.dp))

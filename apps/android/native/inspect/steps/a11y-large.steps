@@ -130,7 +130,7 @@ shot start
 swipe 50%,80% 50%,20%
 wait 900
 shot start-end
-reach start-create
-tap start-create
+reach start-login
+tap start-login
 wait 1500
 shot sign-up

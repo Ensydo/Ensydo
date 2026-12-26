@@ -140,7 +140,7 @@ fun ShareLink(screens: ScreenSource, listId: String, name: String, people: Share
                 Ico(LucidePaths.Link2, if (model.on) c.foreground else c.mutedForeground, 16.dp)
             }
             Column(Modifier.weight(1f)) {
-                Txt(stringResource(R.string.sharelink_anyone), Type.body, c.foreground)
+                Txt(stringResource(R.string.sharelink_anyone), Type.body, c.foreground, maxLines = atLarge())
                 Txt(stateWords(model), Type.xs, c.mutedForeground, Modifier.testTag("share-link-state"), maxLines = 3)
             }
             if (model.owner && !model.on && !creating) {

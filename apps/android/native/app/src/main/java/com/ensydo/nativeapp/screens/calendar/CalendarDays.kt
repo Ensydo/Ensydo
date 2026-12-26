@@ -1,5 +1,7 @@
 package com.ensydo.nativeapp.screens.calendar
 
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.State
@@ -110,6 +112,19 @@ import java.util.Locale
 internal val HOUR = 48.dp
 /** The hour labels' gutter. */
 private val GUTTER = 46.dp
+/** [GUTTER], or wider where larger letters' hours need it. */
+private val LocalGutter = compositionLocalOf { GUTTER }
+
+@Composable
+private fun gutterFor(labels: List<String>): Dp {
+    val density = LocalDensity.current
+    if (density.fontScale <= 1f) return GUTTER
+    val measurer = rememberTextMeasurer()
+    return remember(labels, density) { with(density) { maxOf(GUTTER, labels.maxOf { measurer.measure(it, Type.micro).size.width }.toDp() + 8.dp) } }
+}
+
+/** Half an hour label's height: what puts its middle on the hour's line. */
+private val HALF_LABEL: Dp @Composable get() = with(LocalDensity.current) { maxOf(7.dp, 7.sp.toDp()) }
 /** Room at the grid's right edge. */
 private val EDGE = 4.dp
 /** A block's least height in the hour grid: a line of its text, larger letters' too. */
@@ -262,9 +277,11 @@ internal fun DaysGrid(
     val resources = LocalContext.current.resources
     val dayNames = model.days.map { "${weekdayName(it.weekday)} ${it.day}" }
     val hourLabels = List(24) { hourLabel(it) }
-    CompositionLocalProvider(LocalHour provides hour) { Box(modifier.fillMaxSize().onPlaced { lift.at = it }) {
+    val gutter = gutterFor(hourLabels)
+    val halfLabel = HALF_LABEL
+    CompositionLocalProvider(LocalHour provides hour, LocalGutter provides gutter) { Box(modifier.fillMaxSize().onPlaced { lift.at = it }) {
         Column(Modifier.fillMaxSize().testTag("calendar-days")) {
-            Row(Modifier.fillMaxWidth().padding(start = GUTTER, end = EDGE)) {
+            Row(Modifier.fillMaxWidth().padding(start = gutter, end = EDGE)) {
                 model.days.forEachIndexed { i, day -> DayHead(day, model.routines, Modifier.weight(1f), stretches[i]) }
             }
             AllDay(
@@ -286,7 +303,7 @@ internal fun DaysGrid(
                 onMove = onMove,
             )
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().onPlaced { geo.view = it }) {
-                val col = (maxWidth - GUTTER - EDGE) / n
+                val col = (maxWidth - gutter - EDGE) / n
                 // All 24 hours on screen at the least (the web's `minHour`).
                 val least = ((maxHeight - bottom) / 24).value
                 SideEffect { zoom.min = least }
@@ -313,9 +330,9 @@ internal fun DaysGrid(
                                 hourLabels[h],
                                 Type.micro,
                                 c.mutedForeground,
-                                Modifier.width(GUTTER - 6.dp).offset(y = hour * h - 7.dp).graphicsLayer {
+                                Modifier.width(gutter - 6.dp).offset(y = hour * h - halfLabel).graphicsLayer {
                                     // (Where +'s time stands, beside it, the hour's own would touch it.)
-                                    alpha = if (plusAt.value?.minute?.let { hour * (abs(it - h * 60) / 60f) < 14.dp } == true) 0f else 1f
+                                    alpha = if (plusAt.value?.minute?.let { hour * (abs(it - h * 60) / 60f) < halfLabel * 2 } == true) 0f else 1f
                                 }.semantics {
                                     // A new task at this hour, TalkBack's way to drop + here.
                                     customActions = hourActions[h]
@@ -325,7 +342,7 @@ internal fun DaysGrid(
                         }
                         PlusTime(plusAt)
                         Box(
-                            Modifier.padding(start = GUTTER, end = EDGE).fillMaxSize()
+                            Modifier.padding(start = gutter, end = EDGE).fillMaxSize()
                                 .onPlaced { geo.hours = it }
                                 // @feature:calendar.add-task
                                 // An empty hour tapped: a new task at the half hour under the finger
@@ -501,7 +518,7 @@ private fun PlusTime(at: State<Aim?>) {
         clock(start).filter { it.isDigit() || !it.isLetter() && !it.isWhitespace() }.trim('.'),
         Type.micro,
         c.foreground,
-        Modifier.width(GUTTER - 6.dp).offset(y = LocalHour.current * (start / 60f) - 7.dp).background(c.background).testTag("calendar-plus-time"),
+        Modifier.width(LocalGutter.current - 6.dp).offset(y = LocalHour.current * (start / 60f) - HALF_LABEL).background(c.background).testTag("calendar-plus-time"),
         align = TextAlign.End,
     )
 }
@@ -576,7 +593,8 @@ private fun DayHead(day: DaysDay, routines: List<RingRoutine>, modifier: Modifie
     ) {
         Txt(weekdayName(day.weekday), Type.micro, if (day.today) c.today else c.mutedForeground)
         Box(
-            Modifier.size(26.dp).then(if (day.today) Modifier.background(c.today, CircleShape) else Modifier),
+            // (Larger letters make it larger, or its number falls outside.)
+            Modifier.size(with(LocalDensity.current) { maxOf(26.dp, 26.sp.toDp()) }).then(if (day.today) Modifier.background(c.today, CircleShape) else Modifier),
             contentAlignment = Alignment.Center,
         ) {
             Txt(day.day.toString(), Type.rowMedium, if (day.today) c.background else c.foreground)
@@ -609,7 +627,7 @@ private fun AllDay(
     val tap by rememberUpdatedState(onTap)
     val barLines = model.bars.maxOfOrNull { it.line + 1 } ?: 0
     val addLabels = model.days.map { stringResource(R.string.calendar_all_day_add, "${weekdayName(it.weekday)} ${it.day}") }
-    BoxWithConstraints(Modifier.onPlaced { geo.allDay = it }.fillMaxWidth().padding(start = GUTTER, end = EDGE, bottom = 4.dp).testTag("calendar-all-day")) {
+    BoxWithConstraints(Modifier.onPlaced { geo.allDay = it }.fillMaxWidth().padding(start = LocalGutter.current, end = EDGE, bottom = 4.dp).testTag("calendar-all-day")) {
         val col = maxWidth / model.days.size.coerceAtLeast(1)
         Row(Modifier.fillMaxWidth().padding(top = ALL_DAY_LINE * barLines)) {
             for ((i, day) in model.days.withIndex()) {

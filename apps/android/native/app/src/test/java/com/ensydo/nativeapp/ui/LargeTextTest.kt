@@ -1,5 +1,20 @@
 package com.ensydo.nativeapp.ui
 
+import com.ensydo.nativeapp.screens.calendar.CALENDAR_CENTRE
+import com.ensydo.nativeapp.screens.calendar.CALENDAR_PAGES
+import com.ensydo.nativeapp.screens.calendar.CalendarContent
+import com.ensydo.nativeapp.screens.calendar.CalendarDaysModel
+import com.ensydo.nativeapp.screens.calendar.CalendarLayers
+import com.ensydo.nativeapp.screens.calendar.CalendarLayersModel
+import com.ensydo.nativeapp.screens.calendar.CalendarRange
+import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.routines.RoutineRow
+import com.ensydo.nativeapp.screens.routines.RoutinesView
+import com.ensydo.nativeapp.screens.routines.TableDays
+import com.ensydo.nativeapp.screens.routines.sampleRoutines
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -45,6 +60,7 @@ import com.ensydo.nativeapp.ui.dates.WhenContent
 import com.ensydo.nativeapp.ui.dates.WhenModel
 import com.ensydo.nativeapp.ui.dates.WhenPage
 import com.ensydo.nativeapp.ui.dates.sampleCard
+import com.ensydo.nativeapp.ui.lucide.List
 import com.ensydo.nativeapp.ui.lucide.Trash2
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -70,9 +86,11 @@ class LargeTextTest : NotesComposeTest() {
     private fun bounds(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
 
     /** Every text under [tag] shows in full, its lines ending between words. */
-    private fun assertWhole(tag: String) {
-        val texts = under(rule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode()).filter { it.config.getOrNull(SemanticsProperties.Text) != null }
-        assertTrue("no text in $tag", texts.isNotEmpty())
+    private fun assertWhole(tag: String) = assertWhole(rule.onNodeWithTag(tag, useUnmergedTree = true).fetchSemanticsNode())
+
+    private fun assertWhole(node: SemanticsNode) {
+        val texts = under(node).filter { it.config.getOrNull(SemanticsProperties.Text) != null }
+        assertTrue("no text in ${node.config.getOrNull(SemanticsProperties.TestTag)}", texts.isNotEmpty())
         for (n in texts) {
             val layouts = mutableListOf<TextLayoutResult>()
             rule.runOnIdle { n.config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action?.invoke(layouts) }
@@ -264,6 +282,90 @@ class LargeTextTest : NotesComposeTest() {
         for (day in 0..6) {
             assertWhole("plan-hours-from-$day")
             assertWhole("plan-hours-to-$day")
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "de-w411dp-h914dp-xxhdpi", fontScale = 2f)
+    fun `a long page title shrinks to its line, and a short one doesn't`() {
+        show {
+            Column {
+                PageHeadRow(PageHead("Datenschutz & Sicherheit", LucidePaths.List, Color.Black), "long")
+                PageHeadRow(PageHead("Tags", LucidePaths.List, Color.Black), "short")
+                Txt("Tags", Type.title, Color.Black, Modifier.testTag("full"))
+            }
+        }
+        // (The header's height is fixed, less than a line's spacing: the letters fit it.)
+        fun width(tag: String): Float {
+            val layouts = mutableListOf<TextLayoutResult>()
+            rule.runOnIdle { rule.onNodeWithTag(tag).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts) }
+            val l = layouts.single()
+            assertTrue("$tag is cut", !l.isLineEllipsized(0))
+            return l.getLineRight(0) - l.getLineLeft(0)
+        }
+        assertTrue(width("long") > 0f)
+        assertEquals(width("full"), width("short"), 1f)
+    }
+
+    // @feature:groups.manage
+    @Test
+    @Config(qualifiers = "de-w411dp-h914dp-xxhdpi", fontScale = 2f)
+    fun `a field's placeholder isn't cut by its button`() {
+        show {
+            FieldAndButton(Modifier.testTag("both"), { field ->
+                SheetField(label = null, value = "", onChange = {}, tag = "field", inset = 0.dp, modifier = field, placeholder = "Name einer neuen Gruppe")
+            }) { PrimaryButton("Erstellen", "go", enabled = true, modifier = Modifier) {} }
+        }
+        assertWhole("both")
+        assertTrue(bounds("go").top >= bounds("field").bottom)
+    }
+
+    // @feature:habits.table-swipe-days
+    @Test
+    @Config(qualifiers = "de-w411dp-h914dp-xxhdpi", fontScale = 2f)
+    fun `a routine's name wraps beside its days`() {
+        val r = sampleRoutines(RoutinesView.Table).groups[1].routines[0].copy(name = "Zwanzig Seiten lesen", description = null)
+        show { RoutineRow(r, LocalColors.current, table = TableDays(r.recent.size, 5)) {} }
+        assertWhole("routine-name")
+    }
+
+    // @feature:calendar.layers
+    @Test
+    @Config(qualifiers = "de-w411dp-h914dp-xxhdpi", fontScale = 2f)
+    fun `the calendar's layers are whole`() {
+        val layers = CalendarLayersModel.parse(JSONObject(javaClass.getResource("/calendar-layers.json")!!.readText()))
+        show { Column(Modifier.verticalScroll(rememberScrollState())) { CalendarLayers(layers, {}) } }
+        assertWhole("screen")
+    }
+
+    // @feature:calendar.views
+    @Test
+    @Config(qualifiers = "de-w411dp-h914dp-xxhdpi", fontScale = 2f)
+    fun `a day's hours are whole, and its number is in its circle`() {
+        val run = CalendarDaysModel.parse(JSONObject(javaClass.getResource("/calendar-days.json")!!.readText()))
+        show {
+            CalendarContent(
+                rememberPagerState(initialPage = CALENDAR_CENTRE) { CALENDAR_PAGES },
+                monthOf = { ScreenState.Loading },
+                range = CalendarRange.ThreeDays,
+                anchor = null,
+                onRange = {},
+                onAnchor = {},
+                now = { java.time.LocalTime.of(10, 0) },
+                daysOf = { ScreenState.Ready(run) },
+                layersOf = { ScreenState.Loading },
+                onLayers = {},
+                onDay = {},
+                onOpen = {},
+            )
+        }
+        val hours = rule.onAllNodesWithTag("calendar-hour-label", useUnmergedTree = true).fetchSemanticsNodes()
+        assertTrue(hours.isNotEmpty())
+        hours.forEach(::assertWhole)
+        rule.onAllNodesWithTag("calendar-day-head", useUnmergedTree = true).fetchSemanticsNodes().flatMap(::under).filter { it.config.getOrNull(SemanticsProperties.Text) != null }.forEach { n ->
+            assertWhole(n)
+            // The circle around it, not the head, is what cut it.
+            assertTrue("${n.size}", n.size.height >= Type.rowMedium.fontSize.value * 1.5f * density || n.config[SemanticsProperties.Text].single().text.toIntOrNull() == null)
         }
     }
 }
