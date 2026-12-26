@@ -59,11 +59,16 @@ wait 1200
 record stop
 wait 800
 shot dragged
+# (The drag ends at the list's top, where no title has to stay.)
+swipe 50%,80% 50%,45% 700
+wait 1500
+shot stuck-again
 record start fold
 tap stuck-head
 wait 1500
 shot folded
-tap stuck-head
+# (Folded, the list fits the screen: the title is in its place again.)
+tap ~Content
 wait 1500
 record stop
 wait 800
