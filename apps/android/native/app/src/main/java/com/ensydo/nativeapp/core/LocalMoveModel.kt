@@ -107,8 +107,8 @@ class PendingMove(
         if (invite != null) put("invite", JSONObject().put("server", invite.server).put("token", invite.token))
     }.toString()
 
-    /** The invitation put aside (dropped, or another one opened): a restart doesn't open it again. */
-    fun withoutInvite() = PendingMove(bundle, counts, userId, join, into, moved, added, skipped, arrived)
+    /** With [invite] kept instead of this one's (null: put aside, a restart doesn't open it again). */
+    fun withInvite(invite: MoveInvite?) = PendingMove(bundle, counts, userId, join, into, moved, added, skipped, arrived, invite)
 
     /** Answered for the account [into]: what an Add into another one gave back doesn't count there, and it's added anew. */
     fun answered(join: Boolean, into: String) =
