@@ -173,6 +173,52 @@ logged() {
   echo "the move never logged: $1" >&2
   return 1
 }
+# "Send report" on the move's page: what's in it says $1, and nothing has gone. $2: the shot.
+# Without an account it would go to the real server, so those cases only look at it.
+report_shown() {
+  tap move-in-report
+  tap asked-report-see
+  see "$1"
+  shot "$2"
+}
+# Again when the sheet moved under the first tap: the system bars restart while the disk is full.
+not_now() {
+  for _ in 1 2 3; do
+    tap asked-report-not-now
+    sleep 2
+    whole_screen || return 1
+    grep -q 'resource-id="asked-report-not-now"' "$OUT/ui.xml" || return 0
+  done
+  echo "Not now doesn't close the report" >&2
+  return 1
+}
+# Sent to the account's own server, which this run has: offline it says so, then it goes.
+report_sent() { # <what's in it> <shot>
+  network off
+  report_shown "$1" "$2"
+  tap asked-report-send
+  see 'resource-id="asked-report-problem"'
+  shot "$2-offline"
+  network on
+  tap asked-report-send
+  gone_well "$2" "$1"
+}
+gone_well() { # <shot> <what the server's log says of it>
+  # The thank-you is gone after a moment: the sheet with it, and no problem said.
+  local end=$((SECONDS + 60))
+  while [ "$SECONDS" -lt "$end" ]; do
+    whole_screen || return 1
+    # The app also thanks for one the server refused: the server's log has those it took.
+    if ! grep -qE 'resource-id="asked-report-(send|problem)"' "$OUT/ui.xml" &&
+      docker compose -p ensydo-native-smoke logs --no-color 2> /dev/null | grep "client report" | grep -F "$2" > /dev/null; then
+      return 0
+    fi
+    sleep 1
+  done
+  shot "$1-not-sent"
+  echo "the report didn't go" >&2
+  return 1
+}
 no_sign_in() {
   whole_screen || return 1
   ! grep -qE 'resource-id="(start-login|signin-email|move-in-retry)"' "$OUT/ui.xml" || { echo "it asks to sign in, or the move failed" >&2; return 1; }
@@ -373,6 +419,8 @@ case_join() {
   lose_key
   update
   open_native
+  see 'resource-id="move-in-login"' 120
+  report_sent "move locked signin" join-report
   tap move-in-login
   # The start screen, with or without its log-in sheet over it.
   see 'resource-id="start-go"'
@@ -489,10 +537,46 @@ case_full() {
   see 'resource-id="move-in-retry"' 120
   shot full
   heard full 4
+  report_shown "move no space" full-report
+  not_now
   device rm /data/local/tmp/fill
   tap move-in-retry
   see "Only on this phone" 120
   shot full-then-moved
+}
+
+# A try that failed, then one that worked: the app's crash card asks about it, once.
+case_retried() {
+  local data=/data/data/$PKG owner
+  new_account
+  "${cli[@]}" add "Task from the CLI"
+  fresh released
+  old sign-in "$email"
+  old add "Not synced yet"
+  network off
+  update
+  owner=$(device stat -c %U "$data" | tr -d '\r')
+  device "mkdir -p $data/no_backup/ensydo.db/in-the-way && chown -R $owner:$owner $data/no_backup && restorecon -R $data/no_backup"
+  open_native
+  logged "failed: disk" 180
+  see 'resource-id="move-in-retry"'
+  device rm -r "$data/no_backup/ensydo.db"
+  network on
+  tap move-in-retry
+  logged "moved, unreadable 0" 180
+  # The card goes by itself after some seconds.
+  tap crash-report
+  tap asked-report-see
+  see "move done after a failure disk"
+  shot retried-report
+  tap asked-report-send
+  gone_well retried "move done after a failure disk"
+  device am force-stop "$PKG"
+  open_native
+  see "Not synced yet" 120
+  sleep 5
+  whole_screen
+  ! grep -q 'resource-id="crash-toast"' "$OUT/ui.xml" || { echo "it asks again" >&2; return 1; }
 }
 
 # Types a new recovery key again, as it stood there. It's in no log.
@@ -530,6 +614,8 @@ case_copy() {
   see 'resource-id="move-in-retry"'
   shot copy-failed
   heard copy-failed 4
+  report_shown "move failed disk" copy-report
+  not_now
   tap move-in-retry
   # From the second time on.
   see 'resource-id="move-in-copy"' 180
@@ -1098,7 +1184,7 @@ trap 'adb emu kill > /dev/null 2>&1 || true' EXIT
 device df -h /data
 
 failed=() ran=0
-for name in ${MOVE_CASES:-account undo local oldest killed logout nobody lostkey join full left unsaved placed copy}; do
+for name in ${MOVE_CASES:-account undo local oldest killed logout nobody lostkey join full left unsaved placed copy retried}; do
   look=
   [[ $name != look:* ]] || look=1
   name=${name#look:}

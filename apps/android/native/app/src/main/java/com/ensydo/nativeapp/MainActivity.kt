@@ -66,7 +66,9 @@ import com.ensydo.nativeapp.screens.routines.RoutineGiven
 import com.ensydo.nativeapp.screens.settings.LocalSynced
 import com.ensydo.nativeapp.screens.settings.SettingsModel
 import com.ensydo.nativeapp.screens.settings.SettingsViewModel
+import com.ensydo.nativeapp.ui.AskedReportSheet
 import com.ensydo.nativeapp.ui.EnsydoApp
+import com.ensydo.nativeapp.ui.shownServer
 import com.ensydo.nativeapp.ui.Appearance
 import com.ensydo.nativeapp.ui.AppearanceStore
 import com.ensydo.nativeapp.ui.DevState
@@ -275,9 +277,15 @@ class MainActivity : ComponentActivity() {
                     onSaveCopy = vm::saveCopy,
                     onCopyKey = vm::keyTyped,
                     onCopyCancel = vm::cancelCopy,
+                    onReport = vm::report,
                 )
             }
-            EnsydoTheme { MoveInScreen(ended, { progress.value }, on, copying) }
+            val report = vm.report.collectAsState().value
+            EnsydoTheme {
+                MoveInScreen(ended, { progress.value }, on, copying)
+                // No settings here: nothing to turn off.
+                AskedReportSheet(report != null, report, shownServer(vm.reportServer), vm::sendReport, vm::reportAnswered, onNever = null)
+            }
         }
     }
 
