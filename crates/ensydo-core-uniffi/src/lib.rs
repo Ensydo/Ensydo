@@ -17,6 +17,8 @@ use zeroize::Zeroizing;
 
 mod fuzzy;
 mod markdown;
+#[cfg(feature = "meaning")]
+mod meaning_probe;
 mod moved_in;
 mod storage_key;
 mod way_back;
@@ -24,6 +26,8 @@ pub use markdown::{
     MarkdownError, markdown_copy, markdown_copy_html, markdown_edit, markdown_open, markdown_parse,
     markdown_rows, markdown_serialize,
 };
+#[cfg(feature = "meaning")]
+pub use meaning_probe::meaning_probe;
 pub use moved_in::{MoveIn, MovedRows, OldKeys, OldStorageKey, old_storage_key};
 pub use storage_key::{KeyError, new_storage_key};
 pub use way_back::{
