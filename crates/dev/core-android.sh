@@ -11,15 +11,17 @@
 #
 #   crates/dev/core-android.sh <out> [abi ...]     (default: arm64-v8a armeabi-v7a x86_64)
 #
-# Needs cargo-ndk, the NDK (ANDROID_NDK_HOME, or the newest under $ANDROID_HOME/ndk), the Rust
-# targets of those ABIs (rustup target add aarch64-linux-android armv7-linux-androideabi
-# x86_64-linux-android) and uniffi-bindgen at the uniffi version in Cargo.lock (core-kotlin.sh).
+# Needs cargo-ndk, the NDK (ANDROID_NDK_HOME, or the newest under $ANDROID_HOME/ndk; with ORT_LIBS
+# the one dev/onnxruntime/versions.env names), the Rust targets of those ABIs (rustup target add
+# aarch64-linux-android armv7-linux-androideabi x86_64-linux-android) and uniffi-bindgen at the
+# uniffi version in Cargo.lock (core-kotlin.sh).
 #
 # Search by meaning's runtime (rOhEQvBu) is in only when ORT_LIBS names a directory with our own
 # ONNX Runtime build for every ABI asked (dev/onnxruntime): <ORT_LIBS>/<rust target>/libonnxruntime.a,
-# linked statically (`--features meaning`, ORT_LIB_LOCATION per ABI). Without it the core is built
-# without the runtime and search by meaning says it's unavailable. Nothing is ever downloaded for
-# it, and a library that would load ONNX Runtime at run time is refused below.
+# linked statically (`--features meaning`, ORT_LIB_LOCATION per ABI), each checked against
+# dev/onnxruntime/libs.sha256 first and the app's libraries for telemetry after. Without it the
+# core is built without the runtime and search by meaning says it's unavailable. Nothing is ever
+# downloaded for it, and a library that would load ONNX Runtime at run time is refused below.
 set -euo pipefail
 out=$(realpath -m "${1:?usage: core-android.sh <out> [abi ...]}")
 shift
@@ -59,9 +61,18 @@ rust_target() {
 }
 # --platform: the app's minSdkVersion (apps/android/android/variables.gradle).
 if [ -n "${ORT_LIBS:-}" ]; then
+  # The core is built and linked with the NDK our ONNX Runtime was built with (its versions.env).
+  want_ndk=$(. ../dev/onnxruntime/versions.env && echo "$NDK_VERSION")
+  have_ndk=$(sed -n 's/^Pkg.Revision *= *//p' "$ANDROID_NDK_HOME/source.properties" 2>/dev/null || true)
+  if [ "$have_ndk" != "$want_ndk" ]; then
+    echo "search by meaning needs the NDK $want_ndk (dev/onnxruntime/versions.env), not ${have_ndk:-none} in $ANDROID_NDK_HOME" >&2
+    exit 1
+  fi
   for abi in "${abis[@]}"; do
     lib="$ORT_LIBS/$(rust_target "$abi")"
     [ -f "$lib/libonnxruntime.a" ] || { echo "no ONNX Runtime for $abi: $lib/libonnxruntime.a" >&2; exit 1; }
+    # Only the bytes reviewed in dev/onnxruntime/libs.sha256 are linked.
+    ../dev/onnxruntime/check-lib.sh "$abi" "$lib/libonnxruntime.a"
     ORT_LIB_LOCATION="$lib" cargo ndk --platform 24 -t "$abi" -o "$out/jniLibs" \
       build --locked --release -p ensydo-core-uniffi --features meaning
   done
@@ -71,13 +82,20 @@ else
   cargo ndk --platform 24 "${targets[@]}" -o "$out/jniLibs" build --locked --release -p ensydo-core-uniffi
 fi
 # ONNX Runtime is inside the library, never a library of its own the app would load.
-readelf=$(find "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt" -name llvm-readelf -type f | head -1)
+# (llvm-readelf is a link to llvm-readobj in NDK r28, so links count too.)
+readelf=$(find "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt" -name llvm-readelf \( -type f -o -type l \) | head -1)
+[ -n "$readelf" ] || { echo "no llvm-readelf in the NDK" >&2; exit 1; }
 for so in "$out"/jniLibs/*/libensydo_core_uniffi.so; do
-  if "${readelf:?no llvm-readelf in the NDK}" -d "$so" | grep -i 'NEEDED.*onnxruntime'; then
+  needed=$("$readelf" -d "$so")
+  if grep -i 'NEEDED.*onnxruntime' <<<"$needed"; then
     echo "$so needs a separate ONNX Runtime library" >&2
     exit 1
   fi
 done
+# And none of its telemetry is in the app's library (ours is built without it).
+if [ -n "${ORT_LIBS:-}" ]; then
+  ../dev/onnxruntime/check-no-telemetry.sh --app "$out"/jniLibs/*/libensydo_core_uniffi.so
+fi
 
 # The bindings come from the host's debug build: the release libraries are stripped, and with
 # their symbols go the metadata uniffi-bindgen reads. They're the same Kotlin for every target.

@@ -1,0 +1,8 @@
+# Our ONNX Runtime per Android ABI (README.md): the SHA-256 and size of the libonnxruntime.a that
+# build.sh makes for it. Every build so far made these same bytes (onnxruntime.yml runs
+# 51942437680 and 51946128810; arm64-v8a twice in each). check-lib.sh checks a library against
+# this list, and the app's build links only one that passes (crates/dev/core-android.sh).
+# <abi> <sha256> <bytes>
+arm64-v8a ca6f2904bfe966236ed0893a12744cde9ff7bf32afed165b9566a2a3e35deace 75508084
+armeabi-v7a cdeb013c6ea25dac43a51b4c6070c70bd23097d836eadc0efafb39312e6ccf53 67803412
+x86_64 2aa0163573e0e0ca07d462b50c906e47a9c652cde40a1780adba9147b95331b5 69870750
