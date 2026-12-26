@@ -253,6 +253,12 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             ids = displaced.keys().cloned().collect();
             kept.extend(std::mem::take(&mut displaced));
         }
+        if !self.st().unanswered.is_empty() {
+            let mut st = self.st();
+            for id in ready.keys() {
+                st.unanswered.remove(id);
+            }
+        }
         let received: Vec<Received> = received.into_values().collect();
         self.check_moves(&received).await?;
         // Only against a server that says which records it has in the trash: against an older
@@ -1078,7 +1084,11 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     Some(c) if !c.dirty && kind(cp) == "settings" => Some(merge_base(cp)?),
                     _ => None,
                 };
-                let base = own.as_ref().or(cur.and_then(|c| c.synced.as_ref()));
+                let sent = self.sent_base(&r.id, payload)?;
+                let base = own
+                    .as_ref()
+                    .or(sent.as_ref())
+                    .or(cur.and_then(|c| c.synced.as_ref()));
                 let merged =
                     keep_moved_on(merge_payloads(cp, payload, base)?, cp, payload, || {
                         self.edit_clock()

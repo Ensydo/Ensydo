@@ -16,7 +16,7 @@ use super::{
     parse_key_id,
 };
 use crate::js::stringify_fields;
-use crate::merge::merge_base;
+use crate::merge::{Obj, merge_base};
 use crate::record_crypto::{RecordAddress, encrypt_json};
 use crate::sync::shell::{Shell, ShellRandom};
 use crate::sync::storage::{LocalRecord, StorageAdapter};
@@ -25,6 +25,8 @@ use crate::sync::trash_mark::{in_trash, trash_mark, trash_parent_id, trashed_ane
 
 /// How many refused records are set aside at most ([`SyncEngine::push_or_split`]).
 pub(super) const MAX_REFUSED: usize = 10;
+/// How many versions sent without an answer are kept of a record ([`SyncEngine::sent_base`]).
+const MAX_UNANSWERED: usize = 32;
 /// How long a refused record waits before it's sent again as it is.
 pub(super) const REFUSED_MS: i64 = 60 * 60 * 1000;
 
@@ -58,7 +60,7 @@ impl PushTargets {
     }
 }
 
-fn type_of(p: Option<&crate::merge::Obj>) -> Option<&str> {
+fn type_of(p: Option<&Obj>) -> Option<&str> {
     p.and_then(|p| p.get("type")).and_then(Value::as_str)
 }
 
@@ -484,6 +486,44 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         Ok(())
     }
 
+    /// Keeps what a push without an answer sent (`State::unanswered`), as merge bases.
+    fn keep_unanswered(&self, batch: &[(PushRecord, LocalRecord)]) -> Result<()> {
+        for (_, local) in batch {
+            let Some(payload) = local
+                .payload
+                .as_ref()
+                .filter(|p| type_of(Some(p)) != Some("key"))
+            else {
+                continue;
+            };
+            let base = merge_base(payload)?;
+            let mut st = self.st();
+            let sent = st.unanswered.entry(local.id.clone()).or_default();
+            if !sent.contains(&base) {
+                if sent.len() >= MAX_UNANSWERED {
+                    sent.remove(0);
+                }
+                sent.push(base);
+            }
+        }
+        Ok(())
+    }
+
+    /// The version a push without an answer sent that the server has now, if it does: what the
+    /// one here was written on, so it's the merge base. Against the older one a line typed on
+    /// since would be there twice, half and whole.
+    pub(crate) fn sent_base(&self, id: &str, payload: &Obj) -> Result<Option<Obj>> {
+        let st = self.st();
+        let Some(sent) = st.unanswered.get(id) else {
+            return Ok(None);
+        };
+        let now = merge_base(payload)?;
+        Ok(sent
+            .iter()
+            .find(|s| s.get("type") == now.get("type") && s.get("fields") == now.get("fields"))
+            .cloned())
+    }
+
     /// `pushBatch`: sends one request and takes the server's answer in: seqs, conflicts, spaces
     /// paused, full or deleted.
     async fn push_batch(&self, batch: &[(PushRecord, LocalRecord)]) -> Result<()> {
@@ -496,7 +536,22 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             purges: Vec::new(),
             delete_spaces: Vec::new(),
         };
-        let res = self.transport().push(&request).await?;
+        let res = match self.transport().push(&request).await {
+            Ok(res) => res,
+            Err(err) => {
+                let refused = matches!(
+                    err,
+                    TransportError::Http {
+                        status: 400..=499,
+                        ..
+                    }
+                );
+                if !refused {
+                    self.keep_unanswered(batch)?;
+                }
+                return Err(err.into());
+            }
+        };
         {
             let mut st = self.st();
             for id in res.paused.iter().flatten() {
@@ -511,7 +566,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         let seqs: IndexMap<String, u64> =
             res.accepted.iter().map(|a| (a.id.clone(), a.seq)).collect();
         // The merge bases, worked out before the transaction (`mergeBase` inside it in TS).
-        let mut bases: BTreeMap<&str, Option<crate::merge::Obj>> = BTreeMap::new();
+        let mut bases: BTreeMap<&str, Option<Obj>> = BTreeMap::new();
         for id in seqs.keys() {
             if let Some((_, pushed)) = sent.get(id.as_str()) {
                 let base = match &pushed.payload {
@@ -540,6 +595,12 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 }))
             })
             .await?;
+        {
+            let mut st = self.st();
+            for id in seqs.keys() {
+                st.unanswered.remove(id);
+            }
+        }
         self.base_moved_on(&seqs).await?;
         let accepted: Vec<LocalRecord> = batch
             .iter()
