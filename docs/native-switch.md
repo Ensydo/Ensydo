@@ -195,6 +195,9 @@ updates them only if it has the version for them and their Google account once g
 another key Android refuses Play's version, and the only way to it is to remove the app and its local
 data ([Google](https://developer.android.com/google/play/app-updates)).
 
+After the first release with it, a maintainer removes the rolling pre-release `native` on GitHub
+(its last APK would stay there and never be updated).
+
 People who test `com.ensydo.nativeapp` keep that app beside the new one, but it gets no more updates:
 with an account they sign in to the new one and remove the old one (to sign in to the old one again,
 use the email and password: "Continue with the browser" no longer works there); without one, they
