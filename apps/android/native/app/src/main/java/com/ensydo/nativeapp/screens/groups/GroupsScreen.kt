@@ -63,6 +63,8 @@ import com.ensydo.nativeapp.ui.Checkbox
 import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.GreyPage
+import com.ensydo.nativeapp.ui.LocalMotion
+import com.ensydo.nativeapp.ui.scrollTo
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
@@ -277,8 +279,9 @@ fun GroupContent(state: ScreenState<GroupsModel>, id: String, ui: GroupsUi, acti
     var ask by remember { mutableStateOf<GroupAsk?>(null) }
     val groupName = group?.name ?: stringResource(R.string.groups_unnamed)
     val list = rememberLazyListState()
+    val motion = LocalMotion.current
     // The error line is the page's first row: leaving is the last, so its failure scrolls up to it.
-    LaunchedEffect(ui.error) { if (ui.error == GroupsError.NoRoom) list.animateScrollToItem(0) }
+    LaunchedEffect(ui.error) { if (ui.error == GroupsError.NoRoom) list.scrollTo(0, motion) }
     GreyPage { Column(Modifier.fillMaxSize().testTag(Route.Group(id).tag)) {
         Bar(groupName, "group-back", onBack)
         if (group == null) return@Column
