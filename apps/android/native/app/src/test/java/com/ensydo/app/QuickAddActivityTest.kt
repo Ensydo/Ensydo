@@ -20,6 +20,7 @@ import com.ensydo.nativeapp.capture.OldIntents
 import com.ensydo.nativeapp.capture.QuickAdds
 import com.ensydo.nativeapp.core.DeviceKeys
 import com.ensydo.nativeapp.core.MoveGate
+import com.ensydo.nativeapp.core.Session
 import com.ensydo.nativeapp.reminders.ReminderActions
 import com.ensydo.shared.Vault
 import java.util.concurrent.TimeUnit
@@ -54,7 +55,8 @@ class QuickAddActivityTest {
         Vault.testKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
         WorkManagerTestInitHelper.initializeTestWorkManager(c)
         offMain {
-            QuickAdds.clear(c)
+            QuickAdds.clear(c, all = true)
+            QuickAdds.restarted()
             DeviceKeys(c).forget()
             DeviceKeys(c).localProfile()
         }
@@ -169,6 +171,19 @@ class QuickAddActivityTest {
         assertEquals(View.GONE, a.findViewById<View>(R.id.qa_link_row).visibility)
     }
 
+    /** Turned while it's being kept, and saved again on the new card: one task. */
+    // @feature:capture.quick-add-over-apps
+    @Test
+    fun savedAgainAfterARotationItsOneTask() {
+        val at = Robolectric.buildActivity(QuickAddActivity::class.java, Intent().setClass(c, QuickAddActivity::class.java)).setup()
+        at.get().titleField.setText("Buy milk")
+        at.get().save.performClick()
+        val a = at.recreate().get()
+        a.save.performClick()
+        until { a.isFinishing }
+        assertEquals(1, queued().size)
+    }
+
     /** While it's being kept, Open in app would hand over a second one. */
     // @feature:capture.quick-add-over-apps
     @Test
@@ -279,15 +294,105 @@ class QuickAddActivityTest {
         assertFalse(a.isFinishing)
     }
 
-    /** Right after the update in place nobody is signed in yet, and nobody has to log in: it says so, and what was typed stays (hoEu9rUE). */
+    /** Right after the update in place nobody is signed in yet, and nobody has to log in: what was typed is kept for after the move (hoEu9rUE). */
     // @feature:capture.quick-add-over-apps
     @Test
-    fun whileTheOldAppsDataMovesItSaysSo() {
-        offMain { DeviceKeys(c).forget() }
-        MoveGate.forget()
-        File(MoveGate.dir(c), "done").delete()
-        File(c.dataDir, "app_webview").mkdirs()
-        MoveGate.successor = { true }
+    fun whileTheOldAppsDataMovesItsKeptForLater() = moving {
+        val a = open()
+        a.titleField.setText("Buy milk")
+        a.save.performClick()
+        until { a.isFinishing }
+        assertEquals("Saved. It’s added once your tasks have moved.", ShadowToast.getTextOfLatestToast())
+        assertEquals(0, queued().size)
+        offMain {
+            MoveGate.settle(c, owner = "local")
+            DeviceKeys(c).save(Session("", "", "local", "", local = true))
+        }
+        assertEquals("Buy milk", queued().single().getString("title"))
+    }
+
+    /** One nothing says whose it is, after the move: its id. */
+    private fun offered(link: String = ""): String {
+        val said = java.util.concurrent.SynchronousQueue<QuickAdds.Kept>()
+        QuickAdds.save(c, "Buy milk", "", link, then = said::put)
+        assertEquals(QuickAdds.Kept.Later, said.poll(10, TimeUnit.SECONDS))
+        offMain {
+            MoveGate.settle(c)
+            DeviceKeys(c).localProfile()
+        }
+        return offMain { QuickAdds.offer(c) }!!
+    }
+
+    // @feature:capture.quick-add-over-apps
+    @Test
+    fun anOfferedOneFillsTheCardAndSaveAddsIt() = moving {
+        val id = offered("https://example.com/a")
+        val intent = QuickAddActivity.offer(c, id)
+        assertFalse(intent.extras.toString().contains("milk"))
+        // Never over the lock.
+        shadowOf(c.getSystemService(KeyguardManager::class.java)).setKeyguardLocked(true)
+        // Its text isn't there yet (the store is busy): nothing is typed now that would be lost under it.
+        val a = synchronized(QuickAdds) { open(intent).also { assertFalse(it.titleField.isEnabled || it.save.isEnabled) } }
+        assertFalse(shadowOf(a).showWhenLocked)
+        until { a.titleField.text.isNotEmpty() }
+        assertTrue(a.titleField.isEnabled && a.save.isEnabled)
+        assertEquals("Buy milk", a.titleField.text.toString())
+        assertEquals(View.VISIBLE, a.findViewById<View>(R.id.qa_link_row).visibility)
+        // The app would have the only copy, in memory.
+        assertEquals(View.GONE, a.findViewById<View>(R.id.qa_expand).visibility)
+        a.save.performClick()
+        until { a.isFinishing }
+        val e = queued().single()
+        assertEquals(id, e.getString("id"))
+        assertEquals("https://example.com/a", e.getString("link"))
+        assertEquals(null, offMain { QuickAdds.offer(c) })
+    }
+
+    /** Back is a no; leaving the app, turning the phone or a tap beside the card isn't. */
+    // @feature:capture.quick-add-over-apps
+    @Test
+    fun anOfferedOneGoesOnlyWithBack() = moving {
+        val id = offered()
+        val at = Robolectric.buildActivity(QuickAddActivity::class.java, QuickAddActivity.offer(c, id)).setup()
+        until { at.get().titleField.text.isNotEmpty() }
+        at.get().titleField.setText("Buy oat milk")
+        val a = at.recreate().get()
+        assertEquals("Buy oat milk", a.titleField.text.toString())
+        at.pause().stop().destroy()
+        assertEquals(id, offMain { QuickAdds.offer(c) })
+        val again = open(QuickAddActivity.offer(c, id))
+        until { again.titleField.text.isNotEmpty() }
+        again.findViewById<View>(R.id.qa_root).performClick()
+        assertTrue(again.isFinishing)
+        // Not again at once, but at the app's next start.
+        assertEquals(null, offMain { QuickAdds.offer(c) })
+        QuickAdds.restarted()
+        assertEquals(id, offMain { QuickAdds.offer(c) })
+        val last = open(QuickAddActivity.offer(c, id))
+        until { last.titleField.text.isNotEmpty() }
+        @Suppress("DEPRECATION")
+        last.onBackPressed()
+        assertTrue(last.isFinishing)
+        offMain { QuickAdds.offer(c) }
+        QuickAdds.restarted()
+        assertEquals(null, offMain { QuickAdds.offer(c) })
+        assertEquals(0, queued().size)
+    }
+
+    /** An id that's nobody's (or another app's guess): nothing to show. */
+    // @feature:capture.quick-add-over-apps
+    @Test
+    fun aCardForNothingCloses() {
+        val a = open(QuickAddActivity.offer(c, "nothing"))
+        until { a.isFinishing }
+    }
+
+    /** No key to seal it with: the card stays, with what was typed, and says why. */
+    // @feature:capture.quick-add-over-apps
+    @Test
+    fun whileTheDataMovesOneThatCantBeSealedStaysOnTheCard() = moving {
+        val key = Vault.testKey
+        Vault.testKey = null
         try {
             val a = open()
             a.titleField.setText("Buy milk")
@@ -296,13 +401,20 @@ class QuickAddActivityTest {
             assertEquals("Your tasks are still moving. Open Ensydo, then try again.", ShadowToast.getTextOfLatestToast())
             assertEquals("Buy milk", a.titleField.text.toString())
             assertFalse(a.isFinishing)
-            offMain {
-                MoveGate.settle(c)
-                DeviceKeys(c).localProfile()
-            }
-            a.save.performClick()
-            until { a.isFinishing }
-            assertEquals("Buy milk", queued().single().getString("title"))
+        } finally {
+            Vault.testKey = key
+        }
+    }
+
+    /** As right after the update in place: the old app's data is there and not moved yet. */
+    private fun moving(then: () -> Unit) {
+        offMain { DeviceKeys(c).forget() }
+        MoveGate.forget()
+        File(MoveGate.dir(c), "done").delete()
+        File(c.dataDir, "app_webview").mkdirs()
+        MoveGate.successor = { true }
+        try {
+            then()
         } finally {
             MoveGate.successor = { false }
             MoveGate.forget()

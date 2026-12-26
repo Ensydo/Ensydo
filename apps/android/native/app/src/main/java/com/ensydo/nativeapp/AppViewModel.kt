@@ -173,6 +173,7 @@ import com.ensydo.nativeapp.screens.history.KeptDraft
 import com.ensydo.nativeapp.screens.history.draftKeptToast
 import kotlinx.coroutines.async
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -184,6 +185,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.delay
@@ -1438,6 +1440,18 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     /** Now is the moment to ask Play for its review card; collected while the activity is on screen, which leaves it when the person is busy. */
     val reviewMoments = reviewAsks.asSharedFlow()
 
+    /**
+     * The ids of what was typed into quick add while the old app's data moved and nothing says
+     * whose it is, one at a time: the activity on screen opens its card ([QuickAdds.offer]).
+     */
+    // @feature:capture.quick-add-over-apps
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val quickAddOffers: kotlinx.coroutines.flow.Flow<String> get() = unlockedNow.mapLatest { s ->
+        if (s == null) return@mapLatest null
+        _states.first { it.inboxHere && !takesNone(it) }
+        withContext(Dispatchers.IO) { QuickAdds.offer(getApplication()) }
+    }.filterNotNull()
+
     /** The activity asks Play for its card. */
     suspend fun reviewAsked() = review.asked()
 
@@ -2607,7 +2621,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 // The attachments this account was told to keep: a log-out takes them, as in the old app.
                 if (gone != null) runCatching { Transfers.heldOf(app).deleteRecursively() }
             }
-            signedOutHere(app, prefs)
+            signedOutHere(app, prefs, who)
             lost.look()
         }
         // Signing in or Get started waits for a deleted profile's files (signingIn).
@@ -6164,7 +6178,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             // Its attachments, kept on this phone (sealed).
             runCatching { Transfers.localOf(app).deleteRecursively() }
             // What was typed for it, and what the widget kept, while its session was still here (signedOutHere may have run before).
-            runCatching { QuickAdds.clear(app) }
+            runCatching { QuickAdds.clear(app, all = true) }
             runCatching { GlanceBook.clear(app) }
             runCatching { TodayWidget.update(app) }
             runCatching { WatchLink.forgetLater(app) }
@@ -6186,8 +6200,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
          * registration ([wake]: Wake.loggedOut), last: it may wait behind a wake sync's network
          * calls, and the process may die meanwhile. Blocking, off the main thread.
          */
-        internal fun signedOutHere(app: Application, prefs: android.content.SharedPreferences, wake: (Application) -> Unit = { Wake.loggedOut(it) }) {
-            runCatching { QuickAdds.clear(app) }
+        internal fun signedOutHere(app: Application, prefs: android.content.SharedPreferences, who: Session? = null, wake: (Application) -> Unit = { Wake.loggedOut(it) }) {
+            runCatching { QuickAdds.clear(app, who) }
             runCatching { Notices.clear(app) }
             runCatching { QuickAddNotice.refresh(app) }
             runCatching { WatchLink.signedOut(app) }

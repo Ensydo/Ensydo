@@ -116,13 +116,13 @@ object MoveGate {
     /**
      * Everything is in place but [unreadable] entries of [owner]'s ([UNKNOWN], [ANYONE]), or there was
      * nothing. [clock]: the old data's own, sealed as it's stored; the old app writes it anew with every change.
-     * [others] more are the profile [other]'s, beside it.
+     * [others] more are the profile [other]'s, beside it. [server]: the account's; a profile on this phone only has none (""), nor is one noted when nobody could read it.
      */
-    fun settle(c: Context, unreadable: Long = 0, owner: String? = null, clock: String? = null, other: String? = null, others: Long = 0) {
+    fun settle(c: Context, unreadable: Long = 0, owner: String? = null, clock: String? = null, other: String? = null, others: Long = 0, server: String? = null) {
         val rest = listOf(unreadable to owner, others to other).filter { it.first != 0L }.map { "${it.first}\n${it.second.orEmpty()}" }
         if (rest.isNotEmpty()) write(left(c), rest.joinToString("\n")) else left(c).delete()
         if (owner != null && owner != ANYONE) write(spare(c, owner), stamp(c))
-        write(done(c), JSONObject().put("owner", owner).put("clock", clock).put("files", stamp(c)).toString())
+        write(done(c), JSONObject().put("owner", owner).put("server", server?.takeIf { it.isNotEmpty() }).put("clock", clock).put("files", stamp(c)).toString())
         // Only now: without them, and without `done`, the move would begin again over a store in use.
         for (f in listOf(back(c), waiting(c), kept(c))) f.delete()
     }
@@ -130,6 +130,17 @@ object MoveGate {
     /** Whose data was moved, or stayed behind; null when nobody could read it or there was none. */
     fun owner(c: Context): String? =
         runCatching { JSONObject(done(c).readText()).opt("owner") as? String }.getOrNull()?.takeIf { it != ANYONE }
+
+    /** Whose data was moved: the user ID, and their server (none for a profile on this phone only, or when it isn't known). */
+    class Moved(val owner: String, val server: String?)
+
+    /** As `done` says it, in one read; null when it names nobody. Throws when it can't be read now: that's no "nobody". */
+    fun moved(c: Context): Moved? {
+        if (!done(c).exists()) return null
+        val o = JSONObject().let { none -> done(c).readText().let { runCatching { JSONObject(it) }.getOrDefault(none) } }
+        val owner = (o.opt("owner") as? String)?.takeIf { it != ANYONE } ?: return null
+        return Moved(owner, (o.opt("server") as? String)?.takeIf { it.isNotEmpty() })
+    }
 
     private fun waiting(c: Context) = File(dir(c), "waiting")
     private fun back(c: Context) = File(dir(c), "back")
