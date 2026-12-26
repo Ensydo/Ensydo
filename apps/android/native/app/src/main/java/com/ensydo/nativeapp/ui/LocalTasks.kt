@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -32,8 +33,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.input.ImeAction
@@ -66,6 +67,7 @@ class LocalTasksActions(val onAdd: () -> Unit, val onKeep: () -> Unit, val onDel
 fun LocalTasksScreen(ask: LocalTasksAsk, email: String, actions: LocalTasksActions) {
     val c = LocalColors.current
     var deleting by rememberSaveable { mutableStateOf(false) }
+    val title = stringResource(R.string.local_tasks_title_phone)
     val offline = ask.retry && ask.error?.let(::offlineOnly) == true
     // Back never reaches the app under it: Not now where it's offered, else nothing.
     BackHandler { if (ask.offline) actions.onNotNow() }
@@ -76,6 +78,8 @@ fun LocalTasksScreen(ask: LocalTasksAsk, email: String, actions: LocalTasksActio
             // Nothing under it is tapped (its own buttons first: consumed after them).
             .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Main).changes.forEach { it.consume() } } }
             .safeDrawingPadding()
+            .semantics { paneTitle = title }
+            .keyFocus()
             .testTag("local-tasks"),
         contentAlignment = Alignment.Center,
     ) {
@@ -83,7 +87,7 @@ fun LocalTasksScreen(ask: LocalTasksAsk, email: String, actions: LocalTasksActio
             Modifier.widthIn(max = 420.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Txt(stringResource(R.string.local_tasks_title_phone), Type.title, c.foreground, Modifier.fillMaxWidth(), maxLines = 3, align = TextAlign.Center)
+            Txt(title, Type.title, c.foreground, Modifier.fillMaxWidth().semantics { heading() }, maxLines = 3, align = TextAlign.Center)
             Spacer(Modifier.height(8.dp))
             Txt(madeText(ask.counts, email), Type.body, c.mutedForeground, Modifier.fillMaxWidth().testTag("local-tasks-made"), maxLines = 6, align = TextAlign.Center)
             if (ask.partly) {
@@ -114,7 +118,7 @@ fun LocalTasksScreen(ask: LocalTasksAsk, email: String, actions: LocalTasksActio
                     ),
                     Type.xs,
                     if (waits) c.mutedForeground else c.destructive,
-                    Modifier.testTag("local-tasks-error"),
+                    Modifier.announced().testTag("local-tasks-error"),
                     maxLines = 3,
                 )
             }
@@ -157,6 +161,7 @@ fun LocalTasksScreen(ask: LocalTasksAsk, email: String, actions: LocalTasksActio
 @Composable
 fun LocalMovingScreen() {
     val c = LocalColors.current
+    val title = stringResource(R.string.local_moving_title)
     BackHandler {}
     Box(
         Modifier
@@ -165,12 +170,15 @@ fun LocalMovingScreen() {
             // Nothing under it is tapped: a change now would be lost with the store.
             .pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() } } }
             .safeDrawingPadding()
-            .semantics { liveRegion = LiveRegionMode.Polite }
+            .semantics { paneTitle = title }
+            // Nor with a keyboard: it has the focus itself, and Tab doesn't leave it.
+            .keyFocus()
+            .focusable()
             .testTag("local-moving"),
         contentAlignment = Alignment.Center,
     ) {
         Column(Modifier.widthIn(max = 420.dp).fillMaxWidth().padding(horizontal = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Txt(stringResource(R.string.local_moving_title), Type.title, c.foreground, Modifier.fillMaxWidth(), maxLines = 3, align = TextAlign.Center)
+            Txt(title, Type.title, c.foreground, Modifier.fillMaxWidth().semantics { heading() }, maxLines = 3, align = TextAlign.Center)
             Spacer(Modifier.height(8.dp))
             Txt(stringResource(R.string.local_moving_text), Type.body, c.mutedForeground, Modifier.fillMaxWidth(), maxLines = 3, align = TextAlign.Center)
             PageLoading()
@@ -196,7 +204,7 @@ internal fun LocalTasksDeleteDialog(onDelete: () -> Unit, onCancel: () -> Unit) 
         textContentColor = c.mutedForeground,
         title = { Text(stringResource(R.string.local_tasks_delete_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(stringResource(R.string.local_tasks_delete_text))
                 SheetField(
                     stringResource(R.string.delete_account_type, word),
@@ -237,7 +245,7 @@ internal fun UnsentCommentsDialog(count: Int, onContinue: () -> Unit, onCancel: 
         shape = RoundedCornerShape(EnsydoTokens.radius.card),
         containerColor = c.popover,
         textContentColor = c.mutedForeground,
-        text = { Text(pluralStringResource(R.plurals.sync_start_drafts, count, count)) },
+        text = { DialogText(pluralStringResource(R.plurals.sync_start_drafts, count, count)) },
         dismissButton = {
             TextButton(onClick = onCancel, modifier = Modifier.testTag("unsent-comments-cancel")) {
                 Text(stringResource(R.string.action_cancel), color = c.foreground)

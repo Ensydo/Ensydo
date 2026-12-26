@@ -27,6 +27,7 @@ import com.ensydo.nativeapp.core.Aside
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.DeviceKeys
 import com.ensydo.nativeapp.core.MoveGate
+import com.ensydo.nativeapp.ui.DialogText
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.TextButton
@@ -407,7 +408,7 @@ internal fun StuckAlert(onAgain: () -> Unit, onLater: () -> Unit) {
         titleContentColor = c.foreground,
         textContentColor = c.mutedForeground,
         title = { Text(stringResource(R.string.move_in_stuck_title)) },
-        text = { Text(stringResource(R.string.move_in_stuck_text)) },
+        text = { DialogText(stringResource(R.string.move_in_stuck_text)) },
         dismissButton = {
             TextButton(onLater, Modifier.testTag("move-in-stuck-leave")) { Text(stringResource(R.string.move_in_stuck_leave), color = c.mutedForeground) }
         },
