@@ -3950,7 +3950,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         val at = now()
         viewModelScope.launch {
             closeDriver()
-            val device = withContext(Dispatchers.IO) { prefs.getString(DEVICE_PREFIX + e, null) }
+            val device = withContext(Dispatchers.IO) {
+                // (The old app kept them by the address in small letters.)
+                prefs.getString(DEVICE_PREFIX + e, null) ?: prefs.getString(DEVICE_PREFIX + e.lowercase(Locale.ROOT), null)
+            }
             val s = server.trim().trimEnd('/')
             val d = openCore(s, null) ?: return@launch
             flow = Flow.SignIn(s, e)
