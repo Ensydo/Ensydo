@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Search by meaning (rOhEQvBu): the web's messages of the same name (apps/web/messages/en.json). -->
+<resources>
+    <string name="search_related">Related</string>
+    <string name="ai_meaning_desc">Search also finds related tasks, in any language, with a model on this device.</string>
+    <string name="ai_meaning_off">Off on this device.</string>
+    <string name="ai_meaning_absent">Not downloaded yet (%1$s).</string>
+    <string name="ai_meaning_waiting_app">Downloads by itself on Wi-Fi while charging (%1$s).</string>
+    <string name="ai_meaning_downloading">Downloading… %1$d%%</string>
+    <string name="ai_meaning_indexing">Reading your tasks… %1$d of %2$d</string>
+    <string name="ai_meaning_ready">Ready.</string>
+    <string name="ai_meaning_unavailable">This server doesn\'t offer it.</string>
+    <string name="ai_meaning_failed">That didn\'t work: %1$s</string>
+    <string name="ai_download_now">Download now</string>
+    <string name="ai_remove_model">Remove the downloaded model</string>
+</resources>

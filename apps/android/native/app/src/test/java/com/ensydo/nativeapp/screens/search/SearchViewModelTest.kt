@@ -86,6 +86,43 @@ class SearchViewModelTest {
         waitFor { core.watching.isEmpty() }
     }
 
+    // @feature:search.by-meaning
+    @Test
+    fun theTasksRelatedByMeaningGoIntoTheSearchsKey() {
+        val core = Fake()
+        val asked = CopyOnWriteArrayList<String>()
+        val hits = """[{"id":"m","row":{},"key":"a0"}]"""
+        val related = object : RelatedSource {
+            override fun related(text: String): String? = hits.also { asked += text }
+
+            override fun searchable() = true
+        }
+        val vm = SearchViewModel(core, related = related)
+        vm.hold()
+        // Under three letters nothing is asked by meaning.
+        vm.type("mi")
+        waitFor { SearchViewModel.keyOf("mi") in core.watching }
+        // Three or more: asked once typing stops, and the key carries what it found.
+        vm.type("milk")
+        waitFor { SearchViewModel.keyOf("milk", related = hits) in core.watching }
+        assertEquals(listOf("milk"), asked.toList())
+        assertFalse(SearchViewModel.keyOf("milk") in core.watching)
+        vm.release()
+        waitFor { core.watching.isEmpty() }
+    }
+
+    // @feature:search.by-meaning
+    @Test
+    fun withoutAModelTheSearchDoesNotWaitForIt() {
+        val core = Fake()
+        val vm = SearchViewModel(core)
+        vm.hold()
+        vm.type("milk")
+        waitFor { SearchViewModel.keyOf("milk") in core.watching }
+        assertEquals(SearchViewModel.keyOf("milk"), SearchViewModel.keyOf("milk", related = "[]"))
+        vm.release()
+    }
+
     // @feature:search.filters
     @Test
     fun aPickedFilterIsAChipInPlaceOfWhatWasTyped() {
