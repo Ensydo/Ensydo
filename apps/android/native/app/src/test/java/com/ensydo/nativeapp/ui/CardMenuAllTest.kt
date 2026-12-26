@@ -24,6 +24,7 @@ import com.ensydo.nativeapp.CardFacts
 import com.ensydo.nativeapp.DateFact
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.WhenChip
+import com.ensydo.nativeapp.notes.FakeNotesCore
 import com.ensydo.nativeapp.testing.composeRule
 import com.ensydo.nativeapp.ui.dates.WhenModel
 import com.ensydo.nativeapp.ui.lucide.Bell
@@ -147,6 +148,8 @@ open class CardMenuAllDTest {
         ),
         comments = if (task == null) null else { m -> Box(m) },
         startMore = true,
+        // (The real one is on the JVM only with -PrustLib: without it the empty description isn't drawn.)
+        notesCore = FakeNotesCore(),
     )
 
     private fun node(id: String) = compose.onNodeWithTag("menu-$id", useUnmergedTree = true)
