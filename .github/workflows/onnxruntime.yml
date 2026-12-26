@@ -2,11 +2,11 @@
 # into the Rust core through the `ort` crate. Only our own build may ship (no prebuilt, no official
 # AAR: their telemetry is on by default), so it's built here from a pinned commit, with every
 # download checked by SHA-256, offline, without telemetry and with only the model's operators.
-# What and why: dev/onnxruntime/README.md. Not a gate and not part of CI: it runs when what it
-# builds changes (dev/onnxruntime) or by hand. It builds the library for each of the app's ABIs,
-# arm64-v8a twice, on two runners, comparing the bytes: the same bytes mean a release can check
-# the library against a committed SHA-256 instead of building it again. And it checks that the
-# minimal library embeds a fixed set of texts as the full one does (equivalence).
+# What and why: dev/onnxruntime/README.md. Not a gate and not part of CI: it runs on a pull
+# request that changes what it builds (dev/onnxruntime) or by hand. It builds the library for each
+# of the app's ABIs, arm64-v8a twice, on two runners, comparing the bytes: the same bytes mean a
+# release can check the library against a committed SHA-256 instead of building it again. And it
+# checks that the minimal library embeds a fixed set of texts as the full one does (equivalence).
 name: ONNX Runtime
 
 permissions:
@@ -16,10 +16,12 @@ concurrency:
   group: onnxruntime-${{ github.ref }}
   cancel-in-progress: false
 
+# A pull request that changes what it builds, or by hand. A pull request's run has the read-only
+# token and no secrets like every other, and nothing it makes reaches a release
+# (dev/onnxruntime/README.md, "Release plan").
 on:
-  push:
-    branches:
-      - lane4-ort-min
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - 'dev/onnxruntime/**'
       - '.github/workflows/onnxruntime.yml'
@@ -29,6 +31,7 @@ jobs:
   # The model in ORT format (the only format a minimal build reads) and its operators, checked
   # against what's committed; and the telemetry check shown to find the official AAR's.
   model:
+    if: ${{ !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
