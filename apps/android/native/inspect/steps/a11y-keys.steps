@@ -12,7 +12,7 @@ key ENTER
 wait 1800
 shot opened
 include a11y-tab card
-include a11y-tab card-on
+include a11y-tab cardtwo
 key SHIFT_LEFT+TAB
 wait 500
 shot card-back
@@ -36,7 +36,7 @@ wait 900
 tap browse-calendar
 wait 1500
 include a11y-tab month
-include a11y-tab month-on
+include a11y-tab monthtwo
 key DPAD_RIGHT
 wait 500
 key DPAD_DOWN
