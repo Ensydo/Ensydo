@@ -6,7 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The actions apps offer to TalkBack (its Actions menu), on the emulator (inspect.sh builds it and
+ * The actions apps offer to TalkBack (its Actions menu), on the emulator (talkback.sh builds it and
  * runs it with app_process, as `uiautomator` itself runs):
  *
  *   Access list          each node with actions of its own: its bounds, tag, words and their labels
@@ -22,6 +22,9 @@ public final class Access {
         try {
             UiAutomation ui = (UiAutomation) wrapper.getMethod("getUiAutomation").invoke(shell);
             code = run(ui, args);
+        } catch (Exception e) {
+            // The exit below would swallow it.
+            e.printStackTrace(System.out);
         } finally {
             wrapper.getMethod("disconnect").invoke(shell);
             System.exit(code);

@@ -2,7 +2,7 @@
 # Starts the native app's inspection on GitHub, waits for it and unpacks what it saw (README.md).
 #   apps/android/native/inspect/run [--script <name> | --steps '<steps>'] [--ref <branch>]
 #     [--theme light|dark] [--font 1.0] [--language en|de] [--run <run ID>] [--label <text>]
-#     [--tasks <n>] [--what steps|start|record|move|watch] [--compare <run ID>]
+#     [--tasks <n>] [--what steps|start|record|move|watch] [--compare <run ID, or move's phones as '["26","36"]'>]
 #     [--android <API level>] [--out <folder>]
 # Exits 1 when the run is red (a step failed); what it saw is unpacked all the same.
 set -euo pipefail
@@ -36,11 +36,16 @@ while [ "$status" != completed ]; do
   status=$(gh api "repos/$repo/actions/runs/$id" --jq .status 2> /dev/null || true)
 done
 conclusion=$(gh api "repos/$repo/actions/runs/$id" --jq .conclusion)
-artifact=$(gh api "repos/$repo/actions/runs/$id/artifacts?per_page=100" \
-  --jq '.artifacts[] | select(.name == "native-inspect") | .id')
-[ -n "$artifact" ] || { echo "$conclusion, and it left nothing to look at" >&2; exit 1; }
-gh api "repos/$repo/actions/artifacts/$artifact/zip" > "$out/native-inspect.zip"
-unzip -qo "$out/native-inspect.zip" -d "$out"
-rm "$out/native-inspect.zip"
+# One, or one for each phone of `--what move --compare '[…]'`: those go into a folder each.
+artifacts=$(gh api "repos/$repo/actions/runs/$id/artifacts?per_page=100" \
+  --jq '.artifacts[] | select(.name | test("^native-inspect(-|$)")) | "\(.id) \(.name)"')
+[ -n "$artifacts" ] || { echo "$conclusion, and it left nothing to look at" >&2; exit 1; }
+while read -r artifact name; do
+  into=$out
+  [ "$name" = native-inspect ] || into=$out/${name#native-inspect-}
+  gh api "repos/$repo/actions/artifacts/$artifact/zip" > "$out/native-inspect.zip"
+  unzip -qo "$out/native-inspect.zip" -d "$into"
+  rm "$out/native-inspect.zip"
+done <<< "$artifacts"
 echo "$conclusion: $out"
 [ "$conclusion" = success ]
