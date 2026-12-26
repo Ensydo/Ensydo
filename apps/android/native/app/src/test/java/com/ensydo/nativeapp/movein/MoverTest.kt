@@ -2,6 +2,8 @@ package com.ensydo.nativeapp.movein
 
 import android.app.Application
 import android.content.ContextWrapper
+import android.system.ErrnoException
+import android.system.OsConstants
 import android.util.Base64
 import androidx.test.core.app.ApplicationProvider
 import com.ensydo.nativeapp.AppViewModel
@@ -329,6 +331,38 @@ class MoverTest {
         assertEquals(Moved.NoSpace, runBlocking { mover(old, { Mover.RESERVE - 1 }).run() })
         assertFalse(db.exists())
         assertEquals(Moved.Done(0), move(old))
+    }
+
+    /** Chromium deletes the localStorage it can't open, as on a full disk: then nothing says whose the tasks are. */
+    @Test
+    fun aFullPhonesOldDataIsntEvenOpened() {
+        val old = account()
+        var opened = false
+        // Even where the phone says there's room.
+        val full = Mover(app, { use -> OldPage.open(app, room = { false }) { opened = true; use(old) } }, { Long.MAX_VALUE })
+        assertEquals(Moved.NoSpace, runBlocking { full.run() })
+        assertThrows(Full::class.java) { runBlocking { full.copy() } }
+        assertFalse(opened)
+        assertFalse(MoveGate.settled(app))
+        assertEquals(Moved.Done(0), move(old))
+    }
+
+    @Test
+    fun whatATryLeftMakesRoomForTheNext() {
+        val old = account()
+        val left = File(MoveGate.dir(app).apply { mkdirs() }, AppViewModel.DB).apply { writeText("half") }
+        val next = Mover(app, { use -> if (left.exists()) throw OldDataException(OldPage.NO_ROOM) else use(old) }, { Long.MAX_VALUE })
+        assertEquals(Moved.Done(0), runBlocking { next.run() })
+    }
+
+    @Test
+    fun theRoomIsTried() {
+        val dir = app.noBackupFilesDir
+        val fails = { errno: Int -> OldPage.hasRoom(dir) { throw ErrnoException("posix_fallocate", errno) } }
+        assertTrue(OldPage.hasRoom(dir) {})
+        assertFalse(fails(OsConstants.ENOSPC))
+        assertTrue(fails(OsConstants.EOPNOTSUPP))
+        assertFalse(File(dir, "room").exists())
     }
 
     /** Another phone's files, or the Keystore reset: nothing is moved or taken for empty. */
