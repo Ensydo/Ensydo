@@ -203,6 +203,17 @@ pub const MERGE_STRATEGIES: &[(&str, &[(&str, Strategy)])] = &[
         ],
     ),
     (
+        "inviteTimes",
+        &[
+            ("list", L),
+            ("user", L),
+            ("publicKey", L),
+            ("invitedAt", M),
+            ("goneAt", M),
+            ("keyEpoch", L),
+        ],
+    ),
+    (
         "viewLink",
         &[
             ("list", L),

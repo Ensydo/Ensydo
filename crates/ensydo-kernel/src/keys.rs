@@ -1297,6 +1297,24 @@ pub mod record_ids {
             &format!("{list_id}:{from}"),
         )
     }
+    /// What the user, as a list's owner, said of a person with this public key: when they invited
+    /// them and when they were gone (`invite_times.rs`). `epoch`: of the identity keys.
+    ///
+    /// # Errors
+    /// As [`agent`].
+    pub fn invite_times(
+        id_key: &[u8],
+        list_id: &str,
+        user_id: &str,
+        public_key: &str,
+        epoch: u32,
+    ) -> Result<String, KeyError> {
+        keyed_id(
+            id_key,
+            "ensydo invite times record",
+            &format!("{list_id}:{user_id}:{public_key}:{epoch}"),
+        )
+    }
     /// `viewLinkRecordId`.
     ///
     /// # Errors

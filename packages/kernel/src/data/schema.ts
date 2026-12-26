@@ -676,6 +676,32 @@ export const ExpectedPayloadSchema = v.object({
 });
 
 /**
+ * What the user, as a list's owner, said of a person with one public key (7sJk3b7t; personal
+ * space, one record per list, person, key and generation of identity keys): when they invited them and when they were gone.
+ * Another device of the owner that noted someone as gone while they were invited again takes
+ * that back only by this record (invite_times.rs), which neither a former member nor the server
+ * can write. A list's own member record doesn't show it: who was just taken out still has its key.
+ */
+export const InviteTimesFieldsSchema = v.object({
+  list: v.string(),
+  user: v.string(),
+  publicKey: v.pipe(v.string(), v.maxLength(64)),
+  /** ms, the latest of all devices */
+  invitedAt: v.optional(v.number()),
+  /** ms, the latest of all devices */
+  goneAt: v.optional(v.number()),
+  /** The generation of identity keys it's from (in the ID too: an earlier one counts for nothing) */
+  keyEpoch: v.number(),
+});
+
+export const InviteTimesPayloadSchema = v.object({
+  type: v.literal('inviteTimes'),
+  schema: v.literal(PAYLOAD_SCHEMA),
+  ...STAMPS,
+  fields: InviteTimesFieldsSchema,
+});
+
+/**
  * The list's live read-only link (1i6f9mqd; personal space, ID from
  * viewLinkRecordId, one per list): what any of the owner's devices needs to copy the link again,
  * re-seal it after a key rotation and turn it off (view-links.ts). The token and the secret are
@@ -1437,6 +1463,7 @@ export const PayloadSchema = v.variant('type', [
   OwnerPayloadSchema,
   InvitedPayloadSchema,
   ExpectedPayloadSchema,
+  InviteTimesPayloadSchema,
   ViewLinkPayloadSchema,
   MemberPayloadSchema,
   AgentPayloadSchema,
@@ -1533,6 +1560,7 @@ export const FIELD_DEFAULTS = {
   owner: { next: null, prior: null },
   invited: { done: false },
   expected: { done: false },
+  inviteTimes: {},
   viewLink: { expiresAt: null, off: false, rekeyed: false },
   member: { removed: false },
   agent: { deletedAt: null },

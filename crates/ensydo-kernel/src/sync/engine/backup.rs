@@ -1110,7 +1110,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         let str_field = |k: &str| field_str(&p, k).map(str::to_owned);
         match kind.as_str() {
             // Addresses invited on the old server (invited) too: its pending shares aren't here.
-            "contact" | "agent" | "seen" | "looked" | "device" | "invited" | "expected" => Ok(None),
+            "contact" | "agent" | "seen" | "looked" | "device" | "invited" | "expected"
+            | "inviteTimes" => Ok(None),
             "key" => {
                 // A profile's key, like the contact that names it, is about the old server's
                 // users.

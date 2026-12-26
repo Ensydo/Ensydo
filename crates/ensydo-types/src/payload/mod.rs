@@ -92,6 +92,8 @@ pub enum Payload {
     Invited(Box<StampedPayload<InvitedFields>>),
     /// `ExpectedPayloadSchema`
     Expected(Box<StampedPayload<ExpectedFields>>),
+    /// `InviteTimesPayloadSchema`
+    InviteTimes(Box<StampedPayload<InviteTimesFields>>),
     /// `ViewLinkPayloadSchema`
     ViewLink(Box<StampedPayload<ViewLinkFields>>),
     /// `MemberPayloadSchema`
@@ -147,7 +149,7 @@ pub enum PayloadError {
 }
 
 /// The record types this version knows, as `type` says them.
-pub const PAYLOAD_TYPES: [&str; 30] = [
+pub const PAYLOAD_TYPES: [&str; 31] = [
     "key",
     "list",
     "item",
@@ -158,6 +160,7 @@ pub const PAYLOAD_TYPES: [&str; 30] = [
     "owner",
     "invited",
     "expected",
+    "inviteTimes",
     "viewLink",
     "member",
     "agent",

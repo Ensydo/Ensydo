@@ -22,13 +22,17 @@ use indexmap::IndexMap;
 
 use serde_json::{Value, json};
 
+use crate::invite_times::{
+    clock_ms, end_invitation_at, invitation_done, invited_since, note_gone_at, note_invited_now,
+    note_out,
+};
 use crate::js::{cmp_utf16, stringify};
 use crate::keys::{moved_record_id, record_ids};
 use crate::legacy_labels::{old_keyed_record_ids, old_moved_id, old_personal_area_ids};
 use crate::members::{
-    ask_rewrite, confirm_keys, ever_shared, held_key_version, held_version, keys_said, list_owner,
-    named_with_key, note_list_owner, noted_in, set_list_owner, unasked, vouch, vouch_for_self,
-    vouch_invited, vouched,
+    ask_rewrite, confirm_keys, ever_shared, gone_with_key, held_key_version, held_version,
+    keys_said, list_owner, named_with_key, note_list_owner, noted_in, set_list_owner, unasked,
+    vouch, vouch_for_self, vouch_invited, vouched,
 };
 use crate::merge::{Obj, set_fields};
 use crate::order::order_between;
@@ -432,6 +436,10 @@ async fn invite<S: Sharer>(
     };
     s.share_key(&list.id, &req).await?;
     vouch_for_self(engine, &list.id).await?;
+    // First: another device of the owner may be noting them as gone right now.
+    if owns(engine, &list.id).await? {
+        note_invited_now(engine, &list.id, user).await?;
+    }
     vouch_invited(engine, &list.id, user).await?;
     Ok(())
 }
@@ -648,11 +656,19 @@ fn truthy(f: &Obj, name: &str) -> bool {
     crate::js::truthy(f.get(name))
 }
 
+/// Whom a list's member records named ([`people_named`]) and the clock then (ms).
+struct Known {
+    named: BTreeSet<String>,
+    at: f64,
+}
+
 /// The people a list's member records name. Read before the server is asked who is in the list
 /// ([`rotate_for`]): an invitation is noted here once the server has it, so whoever is named by
 /// then and not listed is gone, and someone invited a moment later isn't taken for gone.
-async fn people_named<S: Sharer>(s: &S, space_id: &str) -> Result<BTreeSet<String>> {
-    Ok(s.engine()
+async fn people_named<S: Sharer>(s: &S, space_id: &str) -> Result<Known> {
+    let at = clock_ms(s.engine())?;
+    let named = s
+        .engine()
         .storage
         .by_space(space_id)
         .await
@@ -665,12 +681,19 @@ async fn people_named<S: Sharer>(s: &S, space_id: &str) -> Result<BTreeSet<Strin
                 .unwrap_or_default()
                 .to_owned()
         })
-        .collect())
+        .collect();
+    Ok(Known { named, at })
 }
 
-/// `markGone`: notes in a list that these people it names are gone. Not for a record from before
-/// the identity reset.
-async fn mark_gone<S: Sharer>(s: &S, space_id: &str, gone: &BTreeSet<String>) -> Result<()> {
+/// `markGone`: notes in a list that these people it names are gone, and for this user's devices
+/// that they were `at` that time, the clock from before the server was asked. Not for a record
+/// from before the identity reset.
+async fn mark_gone<S: Sharer>(
+    s: &S,
+    space_id: &str,
+    gone: &BTreeSet<String>,
+    at: f64,
+) -> Result<()> {
     let engine = s.engine();
     let epoch = f64::from(engine.identity_epoch().await?);
     let mut seen = BTreeSet::new();
@@ -686,41 +709,53 @@ async fn mark_gone<S: Sharer>(s: &S, space_id: &str, gone: &BTreeSet<String>) ->
         }
         let f = fields_of(p);
         let user = str_field(f, "user").unwrap_or_default();
-        if truthy(f, "removed") || !gone.contains(user) || seen.contains(user) {
-            continue;
-        }
-        seen.insert(user.to_owned());
-        if key_epoch_of(f) < epoch {
+        if !gone.contains(user) || seen.contains(user) {
             continue;
         }
         let public_key = str_field(f, "publicKey").unwrap_or_default();
+        let old = key_epoch_of(f) < epoch;
+        if truthy(f, "removed") {
+            // By another app, which may have noted no time: an invitation from before is over.
+            if !old {
+                end_invitation_at(engine, space_id, user, public_key, at).await?;
+            }
+            continue;
+        }
+        seen.insert(user.to_owned());
+        if old {
+            continue;
+        }
+        note_gone_at(engine, space_id, user, public_key, at).await?;
         vouch(engine, space_id, user, public_key, true).await?;
     }
     Ok(())
 }
 
 /// `rotateFor`: a new key for a list, sent to its members if the list says they're in it with
-/// that key; returns the others. `named`: [`people_named`] from before `listed`, everyone the
+/// that key; returns the others. `before`: [`people_named`] from before `listed`, everyone the
 /// server lists who stays.
 async fn rotate_for<S: Sharer>(
     s: &S,
     space_id: &str,
-    named: BTreeSet<String>,
+    before: Known,
     listed: &[UserInfo],
 ) -> Result<Vec<UserInfo>> {
     let engine = s.engine();
-    let mut gone = named;
+    let Known {
+        named: mut gone,
+        at,
+    } = before;
     gone.remove(s.me());
     for p in listed {
         gone.remove(&p.id);
     }
-    mark_gone(s, space_id, &gone).await?;
+    mark_gone(s, space_id, &gone, at).await?;
     // Syncs before and after, and returns once the server has the new key.
     let version = rotate_space_key(engine, space_id).await?;
     // Again: those syncs may have brought other copies of these records. Only the same people:
     // someone invited meanwhile, by an editor or on another device, isn't in `listed` but is in
     // the list. (Whoever was gone stays gone, whatever the server lists by now.)
-    mark_gone(s, space_id, &gone).await?;
+    mark_gone(s, space_id, &gone, at).await?;
     // Asked again: who joined meanwhile holds only the key before.
     let people = s.members(space_id).await?;
     let mut skipped = Vec::new();
@@ -838,7 +873,7 @@ async fn remove_from<S: Sharer>(
     removed: &mut BTreeSet<String>,
 ) -> Result<bool> {
     let engine = s.engine();
-    let mut named = people_named(s, id).await?;
+    let mut before = people_named(s, id).await?;
     let mut people = s.members(id).await?;
     let Some(them) = people.everyone().find(|p| p.user.id == user_id).cloned() else {
         return Ok(false);
@@ -857,7 +892,7 @@ async fn remove_from<S: Sharer>(
         let held = s.state().rotations.lock().await;
         // The server drops what someone sent once they're out: the old owner's newest key too.
         if take_waiting(s, id).await? {
-            named = people_named(s, id).await?;
+            before = people_named(s, id).await?;
             people = s.members(id).await?;
         }
         Some(held)
@@ -866,12 +901,19 @@ async fn remove_from<S: Sharer>(
     };
     s.remove_member(id, user_id).await?;
     removed.insert(id.to_owned());
-    vouch(engine, id, &them.user.id, &them.user.public_key, true).await?;
     if owner {
+        // Before anything that may fail or be cut off: from here on they're out.
+        note_out(engine, id, &them.user.id, &them.user.public_key).await?;
+        vouch(engine, id, &them.user.id, &them.user.public_key, true).await?;
+        // Again, above an invitation that another device of this user noted.
+        engine.sync().await?;
+        note_out(engine, id, &them.user.id, &them.user.public_key).await?;
         let listed = users(people.everyone().filter(|p| p.user.id != user_id));
-        named.insert(user_id.to_owned());
-        rotate_for(s, id, named, &listed).await?;
+        before.named.insert(user_id.to_owned());
+        rotate_for(s, id, before, &listed).await?;
         clear_rekey(s, id).await?;
+    } else {
+        vouch(engine, id, &them.user.id, &them.user.public_key, true).await?;
     }
     Ok(was_member)
 }
@@ -930,9 +972,9 @@ pub async fn rotate_list_key<S: Sharer>(s: &S, list_id: &str) -> Result<()> {
 /// [`rotate_list_key`] for a caller that holds the lock and took the waiting keys
 /// ([`take_waiting`]).
 async fn new_list_key<S: Sharer>(s: &S, list_id: &str) -> Result<()> {
-    let named = people_named(s, list_id).await?;
+    let before = people_named(s, list_id).await?;
     let people = s.members(list_id).await?;
-    rotate_for(s, list_id, named, &users(people.everyone())).await?;
+    rotate_for(s, list_id, before, &users(people.everyone())).await?;
     Ok(())
 }
 
@@ -1519,6 +1561,25 @@ async fn others_hold<S: Sharer>(
     Ok(true)
 }
 
+/// Someone the list says is gone, though this user, its owner, invited them again after that: a
+/// device of theirs noted them as gone while another one sent the invitation (7sJk3b7t). Written
+/// into the list anew if the server, asked after that was seen, still names them with that key;
+/// else they're out. Whether the list vouches for them now.
+async fn back_in<S: Sharer>(s: &S, id: &str, user: &UserInfo) -> Result<bool> {
+    let engine = s.engine();
+    if !gone_with_key(engine, id, user).await? || !invited_since(engine, id, user).await? {
+        return Ok(false);
+    }
+    let people = s.members(id).await?;
+    let same = |p: &Person| p.user.id == user.id && p.user.public_key == user.public_key;
+    if !people.everyone().any(same) {
+        note_out(engine, id, &user.id, &user.public_key).await?;
+        return Ok(false);
+    }
+    vouch_invited(engine, id, user).await?;
+    Ok(vouched(engine, id, user).await?)
+}
+
 /// `everyoneHolds`: whether everyone in a list holds its newest key version, as the list says.
 /// Those whose record says an older version, or none, get the newest key again (once per
 /// version: their invitation may have come from someone without it yet); a viewer counts once it
@@ -1531,17 +1592,21 @@ async fn everyone_holds<S: Sharer>(s: &S, id: &str, version: u64) -> Result<bool
         if p.user.id == s.me() {
             continue;
         }
-        if !sealable(&p.user) || !vouched(engine, id, &p.user).await? {
+        if !sealable(&p.user)
+            || !(vouched(engine, id, &p.user).await? || back_in(s, id, &p.user).await?)
+        {
             all = false;
             continue;
         }
         // A viewer can't write a member record to say which version they hold.
         if p.role == Some(SpaceRole::Viewer) {
             send_again(s, id, &p.user, version).await?;
+            invitation_done(engine, id, &p.user).await?;
             continue;
         }
         let held = held_version(engine, id, &p.user.id).await?;
         if held >= version {
+            invitation_done(engine, id, &p.user).await?;
             continue;
         }
         all = false;

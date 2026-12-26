@@ -565,6 +565,20 @@ pub async fn named_with_key<St: StorageAdapter, T: Transport, Sh: Shell>(
         .is_some_and(|m| !m.removed && m.public_key.as_deref() == Some(public_key)))
 }
 
+/// Whether the list says that someone with this public key was taken out or left.
+///
+/// # Errors
+/// The engine's.
+pub(crate) async fn gone_with_key<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    list_id: &str,
+    user: &UserInfo,
+) -> Result<bool> {
+    Ok(member_record(engine, list_id, &user.id)
+        .await?
+        .is_some_and(|m| m.removed && m.public_key.as_deref() == Some(user.public_key.as_str())))
+}
+
 /// `notedIn(engine, listId, userId)`: whether the list has a member record about a user.
 ///
 /// # Errors
