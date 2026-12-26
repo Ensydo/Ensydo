@@ -57,4 +57,9 @@
     <string name="calendar_repeats">Wiederholung, noch keine Aufgabe</string>
     <string name="calendar_all_day_add">Aufgabe am %1$s hinzufügen</string>
     <string name="calendar_add_at">Aufgabe um %1$s hinzufügen, %2$s</string>
+    <string name="calendar_move_to">Auf %1$s verschieben</string>
+    <string name="calendar_moved_to">Auf %1$s verschoben</string>
+    <string name="calendar_move_all_day">Auf ganztägig setzen</string>
+    <string name="calendar_moved_all_day">Jetzt ganztägig</string>
+    <string name="calendar_end_at">Um %1$s enden lassen</string>
 </resources>

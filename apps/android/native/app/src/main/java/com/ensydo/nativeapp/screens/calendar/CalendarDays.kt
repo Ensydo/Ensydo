@@ -283,6 +283,7 @@ internal fun DaysGrid(
                     val home = to != null && to.minute == null && days[to.day].untimed.any { it.key == item.key }
                     if (to != null && !home && item.taskId != null) move(item.taskId, days[to.day].date, to.minute)
                 },
+                onMove = onMove,
             )
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().onPlaced { geo.view = it }) {
                 val col = (maxWidth - GUTTER - EDGE) / n
@@ -420,7 +421,7 @@ internal fun DaysGrid(
                                             },
                                         )
                                     }
-                                    key(b.item.key) { Block(b, Modifier.offset(x = col * i).width(col), held, lift) }
+                                    key(b.item.key) { Block(b, Modifier.offset(x = col * i).width(col), held, lift, blockMoves(b, day.date, onMove, onResize)) }
                                 }
                             }
                             // An all-day chip over the hours: where its top would go.
@@ -471,7 +472,7 @@ private data class Aim(val day: Int, val minute: Int?) {
 private data class Making(val day: Int, val start: Float, val end: Int, val moved: Boolean)
 
 /** A minute as the core snaps a drop (`calendar::snapped`), only to draw where it'll go. */
-private fun shown(minute: Int): Int = (Math.round(minute / 15f) * 15).coerceIn(0, 24 * 60 - 15)
+internal fun shown(minute: Int): Int = (Math.round(minute / 15f) * 15).coerceIn(0, 24 * 60 - 15)
 
 /** A new task's start as the core picks it (`calendar::new_at`), only to draw it. */
 private fun newShown(minute: Float): Int = ((minute / 30).toInt() * 30).coerceIn(0, 24 * 60 - 30)
@@ -602,6 +603,7 @@ private fun AllDay(
     onTap: (String) -> Unit,
     onAim: (Offset) -> Unit,
     onDrop: (MonthItem, Offset) -> Unit,
+    onMove: (String, String, Int?) -> Unit,
 ) {
     val c = LocalColors.current
     val tap by rememberUpdatedState(onTap)
@@ -634,7 +636,8 @@ private fun AllDay(
                         key(item.key) {
                             val chip = Modifier.fillMaxWidth().height(ALL_DAY_CHIP).opens(item.task(), item.event())
                             // @feature:calendar.drag-move
-                            Item(item, if (item.kind == ItemKind.Task && item.taskId != null) chip.lifts(item, lift, onAim, onDrop) else chip)
+                            val moves = chipMoves(item, day.date, onMove)
+                            Item(item, if (moves.isNotEmpty()) chip.semantics { customActions = moves }.lifts(item, lift, onAim, onDrop) else chip)
                         }
                     }
                     val more = day.untimed.size - shown
@@ -718,7 +721,7 @@ private class Held(val aim: (Offset, Float) -> Unit, val drop: (Offset, Float) -
  * The travel is read in the layout phase, so a drag recomposes only when it starts and ends.
  */
 @Composable
-private fun Block(b: DayBlock, modifier: Modifier, held: Held?, lift: Lift) {
+private fun Block(b: DayBlock, modifier: Modifier, held: Held?, lift: Lift, moves: List<CustomAccessibilityAction>) {
     val c = LocalColors.current
     val haptic = LocalHapticFeedback.current
     // A new Held each time the grid is drawn; the gestures keep running across them.
@@ -775,8 +778,11 @@ private fun Block(b: DayBlock, modifier: Modifier, held: Held?, lift: Lift) {
                         Modifier.tap { task?.let { open(it) } ?: event?.let { details(it) } }
                     },
                 )
-                // TalkBack: when it is, which only its place in the grid shows.
-                .semantics(mergeDescendants = true) { stateDescription = said }
+                // TalkBack: when it is, which only its place in the grid shows, and a drag's moves.
+                .semantics(mergeDescendants = true) {
+                    stateDescription = said
+                    if (moves.isNotEmpty()) customActions = moves
+                }
                 .width(w - 2.dp)
                 .onPlaced { self[0] = it }
                 .layout { m, k ->
