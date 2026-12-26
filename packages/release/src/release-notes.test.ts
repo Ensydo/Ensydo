@@ -152,6 +152,13 @@ describe('releaseNotes', () => {
     expect(text.match(/^ensydo-build: (\d+)\s*$/m)?.[1]).toBe('42');
   });
 
+  it('says the oldest Android its app runs on, when there is one', () => {
+    expect(releaseNotes(info)).not.toContain('ensydo-android');
+    expect(releaseNotes({ ...info, android: 26 })).toMatch(
+      /\n\nensydo-android: 26\nensydo-build: 42\n\n<\/details>$/,
+    );
+  });
+
   it('without a release before it, or any commit', () => {
     const text = releaseNotes({ ...info, prev: '', commits: [] });
     expect(text).toContain('## Changes since the start\n\nNo changes.\n');
