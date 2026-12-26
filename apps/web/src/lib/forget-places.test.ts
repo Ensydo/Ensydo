@@ -65,6 +65,8 @@ describe('forgetPlaces', () => {
       ['ensydo:calendar-plan-filters', '{"lists":[],"tags":["therapy"],"priority":0}'],
       // A tag group folded in Today grouped by tag (TaskGroups' fold key, arrange's `#<tag>`).
       ['ensydo:collapsed-sections', '["today:tag:#therapy"]'],
+      // A tag's Completed choice, kept by its name (model.svelte.ts's `#doneKey`).
+      ['ensydo:view-done', '{"tag:therapy":{"showDone":true,"doneSection":false}}'],
       ['ensydo:theme', 'dark'],
     ]);
     vi.stubGlobal('localStorage', {
