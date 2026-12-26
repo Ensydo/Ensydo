@@ -7,6 +7,11 @@
     <string name="move_in_failed_text">Nichts ist verloren. Alles aus der alten App ist noch auf diesem Handy. Versuch es noch mal.</string>
     <string name="move_in_space_title">Zu wenig freier Speicher</string>
     <string name="move_in_space_text">Deine Aufgaben brauchen für den Umzug etwas mehr Platz. Gib auf diesem Handy Speicher frei und versuch es noch mal. Nichts ist verloren.</string>
+    <string name="move_in_left_title">Fast alles ist da</string>
+    <plurals name="move_in_left_text">
+        <item quantity="one">%d Eintrag aus der alten App war nicht lesbar und ist nicht mit umgezogen. Er ist noch auf diesem Handy.</item>
+        <item quantity="other">%d Einträge aus der alten App waren nicht lesbar und sind nicht mit umgezogen. Sie sind noch auf diesem Handy.</item>
+    </plurals>
     <string name="channel_move_in">App-Update</string>
     <string name="move_in_notice_title">Öffne Ensydo, um das Update abzuschließen</string>
     <string name="move_in_notice_body">Deine Aufgaben konnten noch nicht in die neue App umziehen. Bis dahin klingeln Erinnerungen auf diesem Handy nicht.</string>

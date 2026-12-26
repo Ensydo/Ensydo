@@ -26,9 +26,13 @@ import kotlinx.coroutines.runBlocking
 class MoveInWork(c: Context, params: WorkerParameters) : Worker(c, params) {
     override fun doWork(): Result {
         val c = applicationContext
-        return when (runBlocking { Mover(c).run() }) {
+        return when (val ended = runBlocking { Mover(c).run() }) {
             is Moved.Done -> {
                 c.getSystemService(NotificationManager::class.java).cancel(TAG, ID)
+                if (ended.unreadable > 0) {
+                    val n = ended.unreadable.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                    tell(c, c.getString(R.string.move_in_left_title), c.resources.getQuantityString(R.plurals.move_in_left_text, n, n))
+                }
                 ReminderActions.moved(c)
                 Result.success()
             }
@@ -37,13 +41,16 @@ class MoveInWork(c: Context, params: WorkerParameters) : Worker(c, params) {
         }
     }
 
-    private fun tell(c: Context): Result {
+    private fun tell(
+        c: Context,
+        title: String = c.getString(R.string.move_in_notice_title),
+        body: String = c.getString(R.string.move_in_notice_body),
+    ): Result {
         val nm = c.getSystemService(NotificationManager::class.java)
         nm.createNotificationChannel(NotificationChannel(CHANNEL, c.getString(R.string.channel_move_in), NotificationManager.IMPORTANCE_DEFAULT))
-        val body = c.getString(R.string.move_in_notice_body)
         val n = Notification.Builder(c, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_ensydo)
-            .setContentTitle(c.getString(R.string.move_in_notice_title))
+            .setContentTitle(title)
             .setContentText(body)
             .setStyle(Notification.BigTextStyle().bigText(body))
             .setAutoCancel(true)
