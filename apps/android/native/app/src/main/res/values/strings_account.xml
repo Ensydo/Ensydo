@@ -7,6 +7,7 @@
     <string name="sync_offline">Offline</string>
     <string name="account_error_head">Sync failed</string>
     <string name="account_synced_detail">Everything is on the server.</string>
+    <string name="account_last_synced">Last synced %1$s</string>
     <string name="account_syncing_detail">Sending and fetching changes</string>
     <string name="account_offline_detail">Changes stay on this device and sync when you\'re back online.</string>
     <string name="account_error_detail">Your changes are safe on this device. Try again.</string>
