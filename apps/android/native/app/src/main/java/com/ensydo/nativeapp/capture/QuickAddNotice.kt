@@ -12,6 +12,7 @@ import android.content.Intent
 import android.net.Uri
 import android.util.Log
 import androidx.compose.runtime.Immutable
+import com.ensydo.app.QuickAddActivity
 import com.ensydo.nativeapp.MainActivity
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.DeviceKeys
@@ -37,15 +38,15 @@ data class TodayCount(val count: Int, val until: Long?) {
     }
 }
 
-/** The notification's Quick add ([listen] false) or Speak, for the app to open its new task card. */
+/** The app's new task card for the Inbox, asked for from outside it ([OldIntents.NewTask]): [text] is typed in it already. */
 @Immutable
-data class QuickAddAsk(val listen: Boolean, val nonce: Long = System.nanoTime())
+data class QuickAddAsk(val text: String = "", val nonce: Long = System.nanoTime())
 
 /**
  * The quick-add notification (capture.quick-add-notification, the Capacitor app's QuickAdd.kt): a
  * silent notification that stays, titled Today with today's count (the core's [TodayCount]), with
- * a New task reply field, Quick add (the app's new task card, for the Inbox) and Speak (that card,
- * already listening). The typed title goes to the core's `add` ([ReminderActions.add]: the app's
+ * a New task reply field, Quick add (the card over other apps, [QuickAddActivity]) and Speak (that
+ * card already listening, saved when you stop talking). The typed title goes to the core's `add` ([ReminderActions.add]: the app's
  * core when it's open, else one of its own), off the main thread. On by default; Settings ›
  * Notifications turns it off.
  *
@@ -84,10 +85,6 @@ object QuickAddNotice {
     const val UNDO = "com.ensydo.nativeapp.QUICK_ADD_UNDO"
     /** The 30 minutes are over. */
     const val WAKE = "com.ensydo.nativeapp.QUICK_ADD_WAKE"
-
-    /** MainActivity's: the new task card (Quick add), [EXTRA_LISTEN] listening (Speak). */
-    const val NEW_TASK = "com.ensydo.nativeapp.QUICK_ADD_NEW_TASK"
-    const val EXTRA_LISTEN = "listen"
 
     /** Swipes that bring it straight back; the next one asks. */
     const val FREE_SWIPES = 2
@@ -239,10 +236,13 @@ object QuickAddNotice {
     private fun broadcast(c: Context, action: String, code: Int): PendingIntent =
         PendingIntent.getBroadcast(c, code, Intent(c, QuickAddReceiver::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
 
-    /** The app's new task card for the Inbox; [listen]: already listening (Speak). */
+    /** Quick add over whatever is on screen; [listen]: Speak, hands-free (its alias: only this app can start it). */
     fun newTaskIntent(c: Context, listen: Boolean): Intent =
-        Intent(c, MainActivity::class.java).setAction(NEW_TASK).putExtra(EXTRA_LISTEN, listen)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        if (listen) {
+            Intent(QuickAddActivity.ACTION_SPEAK).setClassName(c, QuickAddActivity.HANDS_FREE).putExtra(QuickAddActivity.EXTRA_HANDS_FREE, true)
+        } else {
+            Intent(c, QuickAddActivity::class.java)
+        }.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     private fun channel(c: Context): String {
         val nm = c.getSystemService(NotificationManager::class.java)

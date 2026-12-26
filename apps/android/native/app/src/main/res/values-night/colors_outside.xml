@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="qa_surface">#FF1F1F23</color>
+    <color name="qa_on_surface">#FFE6E1E5</color>
+    <color name="qa_muted">#FFA0A0AB</color>
+    <color name="qa_accent">#FFAFB6FF</color>
+    <color name="qa_on_accent">#FF1A1F5C</color>
+    <color name="qa_high">#FFFF6369</color>
+    <color name="qa_medium">#FFFBBF24</color>
+    <color name="qa_low">#FF60A5FA</color>
+    <color name="widget_bg">#F21F1F23</color>
+    <color name="widget_text">#FFE6E1E5</color>
+    <color name="widget_muted">#FFA0A0AB</color>
+    <color name="widget_late">#FFFF6369</color>
+    <color name="widget_check">#FF8E8E99</color>
+</resources>

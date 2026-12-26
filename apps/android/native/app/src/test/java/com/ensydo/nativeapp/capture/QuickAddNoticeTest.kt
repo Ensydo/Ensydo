@@ -4,8 +4,8 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
-import com.ensydo.nativeapp.MainActivity
 import androidx.test.core.app.ApplicationProvider
+import com.ensydo.app.QuickAddActivity
 import com.ensydo.nativeapp.reminders.ReminderActions
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -132,14 +132,16 @@ class QuickAddNoticeTest {
 
     // @feature:capture.quick-add-notification
     @Test
-    fun quickAddAndSpeakOpenTheAppsNewTaskCard() {
+    fun quickAddAndSpeakOpenTheCardOverOtherApps() {
         val n = QuickAddNotice.build(c)
-        for ((action, listen) in listOf(n.actions[1] to false, n.actions[2] to true)) {
-            val opened: Intent = shadowOf(action.actionIntent).savedIntent
-            assertEquals(MainActivity::class.java.name, opened.component?.className)
-            assertEquals(QuickAddNotice.NEW_TASK, opened.action)
-            assertEquals(listen, opened.getBooleanExtra(QuickAddNotice.EXTRA_LISTEN, !listen))
-        }
+        val quick: Intent = shadowOf(n.actions[1].actionIntent).savedIntent
+        assertEquals(QuickAddActivity::class.java.name, quick.component?.className)
+        assertNull(quick.action)
+        // Speak saves what it hears by itself: through the component no other app can start.
+        val speak: Intent = shadowOf(n.actions[2].actionIntent).savedIntent
+        assertEquals(QuickAddActivity.HANDS_FREE, speak.component?.className)
+        assertEquals(QuickAddActivity.ACTION_SPEAK, speak.action)
+        assertTrue(speak.getBooleanExtra(QuickAddActivity.EXTRA_HANDS_FREE, false))
     }
 
     // @feature:capture.quick-add-notification

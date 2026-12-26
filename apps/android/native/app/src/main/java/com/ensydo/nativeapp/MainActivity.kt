@@ -29,8 +29,8 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.ensydo.nativeapp.capture.OldIntents
 import com.ensydo.nativeapp.capture.QuickAddAsk
-import com.ensydo.nativeapp.capture.QuickAddNotice
 import com.ensydo.nativeapp.capture.SharedIn
 import com.ensydo.nativeapp.core.DeviceKeys
 import com.ensydo.nativeapp.core.PasskeyHost
@@ -101,7 +101,7 @@ class MainActivity : ComponentActivity() {
         // A link that opened the app; not again when the activity is only made anew (a rotation).
         if (savedInstanceState == null) openLink(intent, started = true)
         if (savedInstanceState == null) takeShare(intent)
-        if (savedInstanceState == null) takeQuickAdd(intent)
+        if (savedInstanceState == null) takeOld(intent, started = true)
         // A crash ends the process: noted, and told of once at the next start (the crash card).
         Crashes.install(this)
         if (savedInstanceState == null) lifecycleScope.launch(Dispatchers.IO) { Crashes.check(applicationContext) }
@@ -219,14 +219,18 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         openLink(intent)
         takeShare(intent)
-        takeQuickAdd(intent)
+        takeOld(intent)
     }
 
-    /** The quick-add notification's Quick add or Speak: the new task card, listening for Speak. Not again from Recents. */
-    // @feature:capture.quick-add-notification
-    private fun takeQuickAdd(intent: Intent?) {
-        if (intent?.action != QuickAddNotice.NEW_TASK || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
-        ViewModelProvider(this)[AppViewModel::class.java].quickAddAsk.value = QuickAddAsk(intent.getBooleanExtra(QuickAddNotice.EXTRA_LISTEN, false))
+    /** The launcher's shortcuts (Add to Inbox, Today) and quick add's Open in the app, asked as the Capacitor app's were. */
+    // @feature:capture.launcher-shortcuts @feature:capture.quick-add-over-apps
+    private fun takeOld(intent: Intent?, started: Boolean = false) {
+        val vm = ViewModelProvider(this)[AppViewModel::class.java]
+        when (val asked = OldIntents.take(intent)) {
+            is OldIntents.Link -> vm.openLink(asked.url, fresh = started)
+            is OldIntents.NewTask -> vm.quickAddAsk.value = QuickAddAsk(asked.text)
+            null -> Unit
+        }
     }
 
     /** Text, a link or files shared from another app: an Inbox task of them (the core's), its card opened. */
