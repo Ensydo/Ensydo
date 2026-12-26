@@ -74,7 +74,7 @@ class WatchLinkTest {
     @After
     fun tearDown() {
         WatchLink.layer = Wear
-        MoveGate.successor = { it.packageName == "com.ensydo.app" }
+        MoveGate.successor = MoveGate::takesItsPlace
         MoveGate.dir(c).deleteRecursively()
         File(c.dataDir, "app_webview").deleteRecursively()
         MoveGate.forget()
