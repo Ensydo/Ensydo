@@ -68,22 +68,28 @@ describe("the native smoke's emulator download", () => {
 });
 
 /**
- * Runs one tap as the smoke does, with an adb whose first `failures` calls (but for
- * wait-for-device) print `error` and exit 1.
+ * Runs one adb call (a tap) as the smoke does, with an adb whose first `failures` calls (but for
+ * wait-for-device) print `error` and exit 1, after `cut`, the part of the answer that still came.
  */
-function tap(failures: number, error: string) {
+function tap(failures: number, error: string, call = 'shell input tap 1 2', cut = '') {
   const bin = join(dir, 'platform-tools');
   mkdirSync(bin, { recursive: true });
   const calls = join(dir, 'calls');
   writeFileSync(calls, '');
   writeFileSync(
     join(bin, 'adb'),
-    `#!/bin/sh\n[ "$1" != wait-for-device ] || exit 0\necho "$*" >> "${calls}"\n[ "$(wc -l < "${calls}")" -gt ${failures} ] || { echo "${error}" >&2; exit 1; }\necho "ran $*"\n`,
+    `#!/bin/sh\n[ "$1" != wait-for-device ] || exit 0\necho "$*" >> "${calls}"\n[ "$(wc -l < "${calls}")" -gt ${failures} ] || { printf '%s' '${cut}'; printf '%s' '${error}' >&2; exit 1; }\necho "ran $*"\n`,
   );
   chmodSync(join(bin, 'adb'), 0o755);
   const run = spawnSync(
     'bash',
-    ['-c', 'set -euo pipefail; . "$1"; adb shell input tap 1 2; echo done', 'bash', lib],
+    [
+      '-c',
+      'set -euo pipefail; . "$1"; shift; adb "$@"; echo done',
+      'bash',
+      lib,
+      ...call.split(' '),
+    ],
     {
       encoding: 'utf8',
       env: {
@@ -120,6 +126,27 @@ describe("the native smoke's adb", () => {
     const { status, stderr, calls } = tap(1, 'error: closed');
     expect(status).not.toBe(0);
     expect(stderr).toContain('error: closed');
+    expect(calls).toHaveLength(1);
+  });
+
+  // The connection drops while the device answers: adb ends without a word.
+  it('asks a question again when its answer was cut off, and gives only the whole one', () => {
+    const { status, stdout, stderr, calls } = tap(1, '', 'shell dumpsys input_method', 'mInputSh');
+    expect(status).toBe(0);
+    expect(stdout).toBe('ran shell dumpsys input_method\ndone\n');
+    expect(stderr).toContain('cut off');
+    expect(calls).toHaveLength(2);
+  });
+
+  it('fails the run when a question gets no whole answer in three tries', () => {
+    const { status, calls } = tap(9, '', 'shell dumpsys input_method', 'mInputSh');
+    expect(status).not.toBe(0);
+    expect(calls).toHaveLength(3);
+  });
+
+  it('never repeats a tap that was cut off', () => {
+    const { status, calls } = tap(1, '');
+    expect(status).not.toBe(0);
     expect(calls).toHaveLength(1);
   });
 });

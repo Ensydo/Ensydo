@@ -21,18 +21,38 @@ export PATH="$SDK/cmdline-tools/latest/bin:$SDK/platform-tools:$SDK/emulator:$PA
 # The emulator's connection to adb drops now and then and is back within a second (its logcat: "adbd:
 # connection terminated: write failed"). What's asked in between ends with "device offline" before it
 # reached the device, so it's safe to ask again, taps too: twice, once the device is back.
+# When it drops while the device answers, adb ends without a word and half the answer. A tap may have
+# gone through by then and isn't repeated; a question that changes nothing (dumpsys) is, and
+# only its whole answer is given.
 adb() {
-  local try code err
+  local try code err out='' why
   err=$(mktemp)
+  [ "$1 ${2:-}" != "shell dumpsys" ] || out=$(mktemp)
   for try in 1 2 3; do
     code=0
-    command adb "$@" 2> "$err" || code=$?
-    { [ "$code" -ne 0 ] && [ "$try" -lt 3 ] && grep -qE "^(adb|error): device offline" "$err"; } || break
-    echo "adb: the device was offline for a moment, asking again (adb $1)" >&2
+    if [ -n "$out" ]; then
+      command adb "$@" > "$out" 2> "$err" || code=$?
+    else
+      command adb "$@" 2> "$err" || code=$?
+    fi
+    { [ "$code" -ne 0 ] && [ "$try" -lt 3 ]; } || break
+    if grep -qE "^(adb|error): device offline" "$err"; then
+      why="the device was offline for a moment"
+    elif [ -n "$out" ]; then
+      why="the answer was cut off"
+    else
+      break
+    fi
+    echo "adb: $why, asking again (adb $1)" >&2
     timeout 60 adb wait-for-device || true
   done
   cat "$err" >&2
   rm -f "$err"
+  if [ -n "$out" ]; then
+    # Its reader may have seen enough (grep -q) and be gone.
+    cat "$out" 2> /dev/null || true
+    rm -f "$out"
+  fi
   return "$code"
 }
 
