@@ -11,6 +11,7 @@ import com.ensydo.nativeapp.screens.titleLinks
 import com.ensydo.nativeapp.ui.ListGlyph
 import com.ensydo.nativeapp.ui.listGlyph
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 
 /** What a part's heading says; the screen words it. */
@@ -47,6 +48,9 @@ data class PartRow(
     val plus: Boolean = false,
     /** A subtask in another section than its parent: a row of its own there. */
     val apart: Boolean = false,
+    /** An open task with subtasks: whether they're folded away (the core's `fold`); null: none to fold. */
+    // @feature:tasks.subtask-fold
+    val fold: Boolean? = null,
 )
 
 /**
@@ -322,6 +326,7 @@ data class ListModel(
             description = r.optString("description").ifEmpty { null },
             plus = r.optBoolean("plus"),
             apart = !r.isNull("apart"),
+            fold = if (r.has("fold")) r.optBoolean("fold") else null,
         )
 
         internal fun partRows(a: JSONArray, linked: RowRefs): List<PartRow> =
@@ -331,4 +336,12 @@ data class ListModel(
 
         private fun strings(a: JSONArray?): List<String> = if (a == null) emptyList() else (0 until a.length()).map { a.getString(it) }
     }
+}
+
+/** A task's card (the core's `{"screen":"task"}`) read for its parent's id: none for a task that isn't a subtask, or a card that can't be read. */
+// @feature:tasks.subtask-fold
+internal fun cardParent(card: String): String? = try {
+    JSONObject(card).optString("parent").takeIf { it.isNotEmpty() }
+} catch (_: JSONException) {
+    null
 }

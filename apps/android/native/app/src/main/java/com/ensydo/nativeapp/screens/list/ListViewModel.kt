@@ -23,7 +23,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONException
 import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicReference
@@ -119,6 +121,10 @@ class ListViewModel(
         // Use for new lists on another list (this one kept open behind it) re-keys this one too.
         viewModelScope.launch(io) {
             store.defaultViews.collect { view -> _look.update { it?.copy(defaultView = view) } }
+        }
+        // @feature:tasks.subtask-fold
+        viewModelScope.launch(io) {
+            store.foldedSubtaskChanges.collect { ids -> _look.update { it?.copy(foldedSubtasks = ids) } }
         }
         viewModelScope.launch(io) {
             store.defaultColumnWidths.collect { w -> _look.update { it?.copy(defaultColumnWidth = w) } }
@@ -256,7 +262,7 @@ class ListViewModel(
     /** Sets the look and keeps it on the device (the defaults are kept apart, once for every list). */
     fun setLook(next: ListLook) {
         _look.value = next
-        viewModelScope.launch(io) { store.saveLook(listId, next.copy(filter = null, defaultView = null, defaultColumnWidth = null)) }
+        viewModelScope.launch(io) { store.saveLook(listId, next.copy(filter = null, defaultView = null, defaultColumnWidth = null, foldedSubtasks = emptyList())) }
     }
 
     /**
@@ -358,6 +364,52 @@ class ListViewModel(
         }
     }
 
+    /** Folds task [id]'s subtasks away, or unfolds them (`subtaskInfo`'s `ontoggle`): for every list, on this device. */
+    // @feature:tasks.subtask-fold
+    fun toggleSubtasks(id: String) {
+        val look = _look.value ?: return
+        val fold = id !in look.foldedSubtasks
+        _look.value = look.copy(foldedSubtasks = if (fold) look.foldedSubtasks + id else look.foldedSubtasks - id)
+        // ([io] is one at a time: a fold and an unfold right after it are saved in that order.)
+        viewModelScope.launch(io) { store.setSubtasksFolded(id, fold) }
+    }
+
+    /**
+     * Before task [id] is shown in the list (a move's "Show in list"): its folded parents' subtasks
+     * unfold, so its row is there (`navigation.svelte.ts` `unfoldFor`). Its parents come from its card.
+     */
+    // @feature:tasks.subtask-fold
+    fun unfoldFor(id: String) {
+        if (_look.value?.foldedSubtasks.isNullOrEmpty()) return
+        viewModelScope.launch(io) {
+            var at = id
+            repeat(MAX_DEPTH) {
+                val parent = parentOf(at) ?: return@launch
+                if (parent in _look.value?.foldedSubtasks.orEmpty()) {
+                    _look.update { it?.copy(foldedSubtasks = it.foldedSubtasks - parent) }
+                    store.setSubtasksFolded(parent, false)
+                }
+                at = parent
+            }
+        }
+    }
+
+    /** Task [id]'s parent, from its card (the core's `{"screen":"task"}`); none for a task that isn't a subtask. */
+    private suspend fun parentOf(id: String): String? {
+        val key = JSONObject().put("screen", "task").put("id", id).toString()
+        val changed = Channel<Unit>(Channel.CONFLATED)
+        val watch = screens.watch(key) { changed.trySend(Unit) }
+        return try {
+            withTimeoutOrNull(PARENT_MS) {
+                var card: String? = null
+                while (card == null) { changed.receive(); card = screens.read(key) }
+                cardParent(card)
+            }
+        } finally {
+            watch.close()
+        }
+    }
+
     fun toggleFold(key: String) {
         val on = key !in _folded.value
         _folded.update { if (on) it + key else it - key }
@@ -379,3 +431,7 @@ private const val SLACK = 10
 
 /** How many more rows than are shown a window may hold and stay. */
 private const val WIDE = 4 * AROUND
+
+/** How many parents up [ListViewModel.unfoldFor] looks, and how long it waits for each one's card. */
+private const val MAX_DEPTH = 32
+private const val PARENT_MS = 2000L

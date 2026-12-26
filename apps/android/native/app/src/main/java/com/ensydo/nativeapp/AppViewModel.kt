@@ -5384,6 +5384,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         if (unlockedAs == null) return
         val at = now()
         driver?.send { subtaskEvent(parent, text, at) }
+        // Its subtasks unfold, so the new one shows (`actions.svelte.ts` `addSubtask`'s `unfold`).
+        // @feature:tasks.subtask-fold
+        viewModelScope.launch(Dispatchers.IO) { listStore.setSubtasksFolded(parent, false) }
     }
 
     /**

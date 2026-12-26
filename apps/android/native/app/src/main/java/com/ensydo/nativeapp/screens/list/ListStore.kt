@@ -1,10 +1,12 @@
 package com.ensydo.nativeapp.screens.list
 
 import android.content.Context
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.emptyFlow
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 
@@ -48,10 +50,20 @@ interface ListStore {
     /** The lists this device shows as notebooks (their look's [ListLook.notebook]): what's added or moved into one is a note. */
     // @feature:notes.notebook
     fun notebooks(): List<String> = emptyList()
+
+    /** The tasks whose subtasks are folded on this device, for every list (the web's `ensydo:folded-subtasks`). */
+    // @feature:tasks.subtask-fold
+    fun foldedSubtasks(): List<String> = emptyList()
+    /** Folds task [id]'s subtasks (or unfolds them) in those saved now, and tells [foldedSubtaskChanges]. */
+    fun setSubtasksFolded(id: String, folded: Boolean) {}
+
+    /** Each change of [foldedSubtasks] once saved: every open list re-keys with it. */
+    val foldedSubtaskChanges: Flow<List<String>> get() = emptyFlow()
 }
 
 /** List [listId]'s look as its page starts with it: this device's defaults for lists travel in every list's look (the core measures against them). */
-fun ListStore.deviceLook(listId: String): ListLook = look(listId).copy(defaultView = defaultView(), defaultColumnWidth = defaultColumnWidth())
+fun ListStore.deviceLook(listId: String): ListLook =
+    look(listId).copy(defaultView = defaultView(), defaultColumnWidth = defaultColumnWidth(), foldedSubtasks = foldedSubtasks())
 
 /** [ListStore] in the app's SharedPreferences: one JSON string per list, and the folded keys. */
 class PrefsListStore(context: Context) : ListStore {
@@ -108,8 +120,28 @@ class PrefsListStore(context: Context) : ListStore {
         k.removePrefix(LOOK).takeIf { k.startsWith(LOOK) && v is String && runCatching { JSONObject(v).optBoolean("notebook") }.getOrDefault(false) }
     }
 
+    override fun foldedSubtasks(): List<String> = subtaskFolds(prefs.getString(FOLDED_SUBTASKS, null))
+
+    override fun setSubtasksFolded(id: String, folded: Boolean) {
+        // (Each list page's store is its own: one lock for the app keeps two taps' changes, and
+        // tells them in the order they were saved.)
+        synchronized(FOLDED_SUBTASK_CHANGES) {
+            val now = foldedSubtasks()
+            val next = if (folded) (if (id in now) now else now + id) else now - id
+            if (next == now) return
+            prefs.edit().putString(FOLDED_SUBTASKS, JSONArray(next).toString()).apply()
+            FOLDED_SUBTASK_CHANGES.tryEmit(next)
+        }
+    }
+
+    override val foldedSubtaskChanges: Flow<List<String>> get() = FOLDED_SUBTASK_CHANGES
+
     private companion object {
         const val LOOK = "look:"
+        /** The web's `ensydo:folded-subtasks`, as it keeps it: a JSON array of task ids. */
+        const val FOLDED_SUBTASKS = "folded-subtasks"
+        /** The latest only: a list that's slow to hear of them goes straight to the last. */
+        val FOLDED_SUBTASK_CHANGES = MutableSharedFlow<List<String>>(replay = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
         const val DEFAULT_COLUMN_W = "default-column-w"
         const val FOLDED = "folded"
         const val DEFAULT_VIEW = "default-view"

@@ -392,7 +392,8 @@ private fun RowBody(task: Task, showList: Boolean, lines: Int, description: Stri
     val described = description != null
     // @feature:attachments.upload-progress
     val coming = rowUpload(task.id)
-    val items = remember(task, showList, words, c, described, shows, coming) { rowDetails(task, showList, words, c, described, shows, coming) }
+    val fold = LocalRowFold.current
+    val items = remember(task, showList, words, c, described, shows, coming, fold) { rowDetails(task, showList, words, c, described, shows, coming, fold) }
     val untitled = task.title.isBlank()
     val untitledWord = stringResource(R.string.untitled)
     // Its links as their text, a link to a task as its chip (the web's TitleText.svelte).
@@ -468,7 +469,8 @@ private fun RowBody(task: Task, showList: Boolean, lines: Int, description: Stri
 private sealed interface Detail {
     /** A date: its icons, its words, its colour and weight. */
     data class When(val icons: List<List<String>>, val trailing: List<String>?, val text: String, val color: Color, val strong: Boolean) : Detail
-    data class Progress(val done: Int, val total: Int) : Detail
+    /** [fold]: its subtasks fold with a tap on it ([FoldCount]); [both]: a checklist counted too. */
+    data class Progress(val done: Int, val total: Int, val fold: RowFold? = null, val both: Boolean = false) : Detail
     /** Its list: its icon and its name (null: untitled), after its area's where the core says one ([listLabel]). */
     data class InList(val name: String?, val area: RowArea?, val mark: RowMark?) : Detail
     data class InSection(val name: String) : Detail
@@ -483,7 +485,7 @@ private sealed interface Detail {
  * What a row's details show, in the web's order (TaskRow.svelte `meta`), from the core's row:
  * which date, its tone and icons are the core's `when`; Kotlin only words and colours them.
  */
-private fun rowDetails(task: Task, showList: Boolean, words: RowWords, c: EnsydoColors, described: Boolean, shows: RowShows, coming: Float? = null): List<Detail> {
+private fun rowDetails(task: Task, showList: Boolean, words: RowWords, c: EnsydoColors, described: Boolean, shows: RowShows, coming: Float? = null, fold: RowFold? = null): List<Detail> {
     val out = ArrayList<Detail>(5)
     task.`when`?.takeIf { shows.date }?.let { w ->
         val color = when (w.tone) {
@@ -503,7 +505,7 @@ private fun rowDetails(task: Task, showList: Boolean, words: RowWords, c: Ensydo
         out += Detail.When(icons, if (w.deadline) LucidePaths.Hourglass else null, text, color, w.tone != "plain")
     }
     // (Without counts, its subtasks alone: a checklist's items are one.)
-    (if (shows.counts) task.progress else task.subtasks ?: task.progress)?.takeIf { it.total > 0 }?.let { out += Detail.Progress(it.done, it.total) }
+    (if (shows.counts) task.progress else task.subtasks ?: task.progress)?.takeIf { it.total > 0 }?.let { out += Detail.Progress(it.done, it.total, fold, shows.counts && task.subtasks != null) }
     if (showList && (task.listName != null || task.listMark != null)) out += Detail.InList(task.listName, task.area, task.listMark)
     task.sectionName?.let { out += Detail.InSection(it) }
     task.tags.firstOrNull()?.takeIf { shows.tags }?.let { out += Detail.Tags(it, task.tags.size - 1, task.tagColor) }
@@ -576,7 +578,7 @@ private fun RowDetails(items: List<Detail>) {
                         Txt(item.text, meta.copy(fontWeight = if (item.strong) FontWeight.Medium else meta.fontWeight), item.color, if (item.trailing != null) said(stringResource(R.string.deadline_label, item.text)) else Modifier)
                     }
                 }
-                is Detail.Progress -> Row(verticalAlignment = Alignment.CenterVertically) {
+                is Detail.Progress -> if (item.fold != null) FoldCount(item.done, item.total, item.both, item.fold, quiet, meta) else Row(verticalAlignment = Alignment.CenterVertically) {
                     ProgressRing(item.done, item.total, quiet, 12.dp)
                     Spacer(Modifier.width(2.dp))
                     Txt("${item.done}/${item.total}", meta, quiet)

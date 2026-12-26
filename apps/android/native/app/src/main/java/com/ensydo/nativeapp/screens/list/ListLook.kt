@@ -118,6 +118,9 @@ data class ListLook(
     /** View options' Notebook (the web's `ListLook.notebook`, 1Gbh2nbZ): a notebook on this device; unset: not one. */
     // @feature:notes.notebook
     val notebook: Boolean? = null,
+    /** The tasks whose subtasks are folded on this device, for every list ([ListStore.foldedSubtasks]); in each list's key, never kept with its look. */
+    // @feature:tasks.subtask-fold
+    val foldedSubtasks: List<String> = emptyList(),
 ) {
     /** How completed tasks show under this look (off when unset). */
     val doneMode: DoneMode
@@ -129,7 +132,7 @@ data class ListLook(
 
     val isEmpty: Boolean get() =
         view == null && showDone == null && doneSection == null && defaultView == null && layout == null &&
-            columnWidth == null && defaultColumnWidth == null && notebook == null && (filter == null || filter.isEmpty)
+            columnWidth == null && defaultColumnWidth == null && notebook == null && (filter == null || filter.isEmpty) && foldedSubtasks.isEmpty()
 
     /** The Completed chip's setting: written as the web does. Off leaves `doneSection` as it is. */
     fun withDoneMode(mode: DoneMode): ListLook = when (mode) {
@@ -166,6 +169,7 @@ data class ListLook(
         defaultColumnWidth?.let { o.put("defaultColumnWidth", it) }
         notebook?.let { o.put("notebook", it) }
         if (!keep) filter?.takeIf { !it.isEmpty }?.let { o.put("filter", it.toJson()) }
+        if (!keep && foldedSubtasks.isNotEmpty()) o.put("foldedSubtasks", JSONArray(foldedSubtasks))
     }
 
     companion object {
