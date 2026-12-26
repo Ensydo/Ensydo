@@ -25,6 +25,15 @@ zeroize.workspace = true
 serde_json.workspace = true
 # The device link's QR code (`qr_code`), drawn by the app.
 qrcodegen.workspace = true
+# Search by meaning (rOhEQvBu, measuring the app's size only): ONNX Runtime and the tokenizer.
+ort = { workspace = true, optional = true }
+tokenizers = { workspace = true, optional = true }
+
+[features]
+# ONNX Runtime linked into this library (ORT_LIB_LOCATION: a static libonnxruntime.a).
+meaning = ["dep:ort", "dep:tokenizers"]
+# ONNX Runtime's libonnxruntime.so loaded at run time, from the APK (the onnxruntime-android AAR).
+meaning-dynamic = ["meaning", "ort/load-dynamic"]
 
 [lints]
 workspace = true
