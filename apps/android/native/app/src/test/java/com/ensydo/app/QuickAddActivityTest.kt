@@ -19,9 +19,11 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.capture.OldIntents
 import com.ensydo.nativeapp.capture.QuickAdds
 import com.ensydo.nativeapp.core.DeviceKeys
+import com.ensydo.nativeapp.core.MoveGate
 import com.ensydo.nativeapp.reminders.ReminderActions
 import com.ensydo.shared.Vault
 import java.util.concurrent.TimeUnit
+import java.io.File
 import javax.crypto.KeyGenerator
 import org.json.JSONObject
 import org.junit.After
@@ -275,6 +277,36 @@ class QuickAddActivityTest {
         assertEquals("Open the app to log in", ShadowToast.getTextOfLatestToast())
         assertEquals("Buy milk", a.titleField.text.toString())
         assertFalse(a.isFinishing)
+    }
+
+    /** Right after the update in place nobody is signed in yet, and nobody has to log in: it says so, and what was typed stays (hoEu9rUE). */
+    // @feature:capture.quick-add-over-apps
+    @Test
+    fun whileTheOldAppsDataMovesItSaysSo() {
+        offMain { DeviceKeys(c).forget() }
+        MoveGate.forget()
+        File(MoveGate.dir(c), "done").delete()
+        File(c.dataDir, "app_webview").mkdirs()
+        MoveGate.successor = { true }
+        try {
+            val a = open()
+            a.titleField.setText("Buy milk")
+            a.save.performClick()
+            until { a.save.isEnabled }
+            assertEquals("Your tasks are still moving. Open Ensydo, then try again.", ShadowToast.getTextOfLatestToast())
+            assertEquals("Buy milk", a.titleField.text.toString())
+            assertFalse(a.isFinishing)
+            offMain {
+                MoveGate.settle(c)
+                DeviceKeys(c).localProfile()
+            }
+            a.save.performClick()
+            until { a.isFinishing }
+            assertEquals("Buy milk", queued().single().getString("title"))
+        } finally {
+            MoveGate.successor = { false }
+            MoveGate.forget()
+        }
     }
 
     // @feature:capture.quick-add-over-apps

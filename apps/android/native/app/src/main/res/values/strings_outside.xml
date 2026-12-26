@@ -18,6 +18,7 @@
     <string name="share_quick">Quick add to Ensydo</string>
     <string name="process_text">Add to Ensydo</string>
     <string name="today">Today</string>
+    <string name="quick_add_moving">Your tasks are still moving. Open Ensydo, then try again.</string>
     <string name="open_to_log_in">Open the app to log in</string>
     <string name="widget_description">Today\'s and overdue tasks</string>
     <string name="today_none">Nothing due today</string>
