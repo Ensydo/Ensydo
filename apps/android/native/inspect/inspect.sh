@@ -394,7 +394,7 @@ step() {
       fi
       lift ;;
     back) device input keyevent KEYCODE_BACK ;;
-    key) device input keyevent "KEYCODE_$1" ;;
+    key) case $1 in *+*) device input keycombination $(printf 'KEYCODE_%s ' ${1//+/ }) ;; *) device input keyevent "KEYCODE_$1" ;; esac ;;
     # adb's `input text` takes plain characters only; titles with others come from `other add`.
     type) device "input text '${1// /%s}'" ;;
     fill) fill "$1" "$2" ;;
