@@ -33,13 +33,15 @@
   },
   "workspaces": {
     ".": {
-      // crates/dev/core-bench.mjs, the core's timings, run by hand; the feature-parity manifest,
+      // crates/dev/core-bench.mjs, the core's timings, and meaning-tokenizer/web.mjs, the web
+      // tokenizer's parity check, both run by hand; the feature-parity manifest,
       // which packages/release src/features.ts imports by its path at run time; dev/cloud's
       // agent-state script, run by dev/cloud/init in cloud sessions; the iOS app's colours.
       "entry": [
         "dev/*.ts",
         "dev/cloud/*.mjs",
         "crates/dev/*.mjs",
+        "crates/dev/meaning-tokenizer/web.mjs",
         "features/manifest.ts",
         "apps/ios/{scripts,inspect}/*.ts",
       ],
