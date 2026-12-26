@@ -144,6 +144,7 @@ object Notices {
         }
         Alarms.set(c, AlarmBook.prefs(c), 0, AlarmReceiver.fire(c))
         NoticeGroup.cancel(c) { it.tag == TAG_ONE || it.tag == TAG_ROUTINES }
+        DownloadNotice.clear(c)
         AlarmBook.clear(c)
         if (taps) PendingActions.clear(c)
         ActivityNotices.clear(c)

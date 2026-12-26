@@ -20,4 +20,7 @@
     <string name="channel_activity">Activity in shared lists</string>
     <string name="channel_activity_quiet">Activity while you were away</string>
     <string name="lock_activity">New activity</string>
+    <string name="channel_downloads">Downloads</string>
+    <string name="download_saved">Saved to Downloads · tap to open</string>
+    <string name="lock_download">Download complete</string>
 </resources>

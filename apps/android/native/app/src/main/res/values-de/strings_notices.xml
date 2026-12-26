@@ -19,4 +19,7 @@
     <string name="channel_activity">Aktivität in geteilten Listen</string>
     <string name="channel_activity_quiet">Aktivität, während du weg warst</string>
     <string name="lock_activity">Neue Aktivität</string>
+    <string name="channel_downloads">Downloads</string>
+    <string name="download_saved">In Downloads gespeichert · Tippen zum Öffnen</string>
+    <string name="lock_download">Download abgeschlossen</string>
 </resources>
