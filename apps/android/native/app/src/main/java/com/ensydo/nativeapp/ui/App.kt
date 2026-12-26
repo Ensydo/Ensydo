@@ -164,9 +164,6 @@ import com.ensydo.nativeapp.backup.LocalRestoreSyncOffer
 import com.ensydo.nativeapp.backup.restoreBanner
 
 
-/** What the screens that have no data in the native app yet say. */
-const val NOT_YET = "Not in the native app yet"
-
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun EnsydoApp(vm: AppViewModel) {

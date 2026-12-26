@@ -257,6 +257,7 @@ jobs:
           export JAVA_HOME="$JAVA_HOME_21_X64"
           ./gradlew --no-daemon --init-script ../maven-central-mirror.gradle --dependency-verification=strict -PensydoCore="$RUNNER_TEMP/rust-core" -PensydoReadable="$READABLE" -PensydoCoreNames=true :app:assemblePlayRelease
           cp app/build/outputs/apk/play/release/app-play-release.apk "$RUNNER_TEMP/ensydo-native.apk"
+          ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}" ../scripts/check-identity.sh "$RUNNER_TEMP/ensydo-native.apk"
           # The source's names for a profile (inspect/names.py); none without R8.
           if [ -f app/build/outputs/mapping/playRelease/mapping.txt ]; then cp app/build/outputs/mapping/playRelease/mapping.txt "$RUNNER_TEMP/mapping.txt"; fi
 
