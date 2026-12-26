@@ -7,8 +7,10 @@ import androidx.test.core.app.ApplicationProvider
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.reminders.AlarmReceiver
 import com.ensydo.nativeapp.reminders.ReminderActions
+import com.ensydo.nativeapp.reminders.TapSeen
 import com.ensydo.nativeapp.ui.account.DeviceName
 import java.util.concurrent.CopyOnWriteArrayList
+import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -141,6 +143,25 @@ class NoticesModelTest {
         assertNull(watch.others.value)
         assertNull(watch.own.value)
         assertEquals(listOf("noticesTold", "ownGone"), core.sent.map { it.getString("event") })
+        watch.close()
+    }
+
+    /** The tap opens the task's link and sees the news, as a swipe does (3L8uZLdF). */
+    // @feature:updates.shared-notices
+    @Test
+    fun aTappedNotificationMarksItsNewsSeen() {
+        val c = ApplicationProvider.getApplicationContext<Context>()
+        val watch = ActivityWatch(c, Core(""), { false }) { it.run() }
+        val m = NoticesModel.parse(JSONObject("""{"events":[${notice("c1", "comment", "Plan")}]}"""))!!
+        Thread { watch.take(m, inView = false) }.apply { start() }.join()
+        val posted = Shadows.shadowOf(c.getSystemService(NotificationManager::class.java)).allNotifications.single()
+        val tap = Shadows.shadowOf(posted.contentIntent).savedIntent
+        val swipe = Shadows.shadowOf(posted.deleteIntent).savedIntent
+        val e = TapSeen.take(tap, 5L)!!
+        assertEquals("updates seen", e.getString("feature") + " " + e.getString("event"))
+        assertEquals(JSONArray(swipe.getStringExtra("told")).toString(), e.getJSONArray("told").toString())
+        assertEquals(1, e.getJSONArray("told").length())
+        assertNull(TapSeen.take(tap, 5L))
         watch.close()
     }
 
