@@ -110,6 +110,9 @@ describe('pr-gates (bCYc3fwG)', () => {
     expect(native('apps/android/native/app/src/main/java/x/Driver.kt')).toBe(true);
     expect(native('apps/android/android/shared/src/x.kt')).toBe(true);
     expect(native('apps/android/android/variables.gradle')).toBe(true);
+    // The watch app's side of what it says to the phone, which the unit tests run (WatchTogetherTest).
+    expect(native('apps/android/android/wear/src/main/java/com/ensydo/wear/Outbox.kt')).toBe(true);
+    expect(native('apps/android/android/wear/src/main/java/com/ensydo/wear/Page.kt')).toBe(false);
     expect(native('crates/ensydo-core-uniffi/src/lib.rs')).toBe(true);
     expect(native('crates/ensydo-server/src/main.rs')).toBe(true);
     expect(native('apps/cli/src/x.ts')).toBe(true);
