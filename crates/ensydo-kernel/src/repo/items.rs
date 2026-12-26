@@ -15,10 +15,10 @@ use super::{Result, fail, field_defaults, fields_of, iso_string, str_field, trut
 use crate::ids::new_id;
 use crate::js::{canonical_json, cmp_utf16};
 use crate::merge::{Obj, merge_payloads, set_fields};
-use crate::moved::copy_files;
+use crate::moved::{copy_files, not_there};
 use crate::order::order_between;
 use crate::repeat::split_repeat;
-use crate::sync::engine::{RecordRef, SyncEngine, meta};
+use crate::sync::engine::{EngineError, RecordRef, SyncEngine, meta};
 use crate::sync::shell::{Shell, ShellRandom};
 use crate::sync::storage::{LocalRecord, StorageAdapter};
 use crate::sync::transport::{FileRef, FileTransport, Transport, TransportError};
@@ -1508,17 +1508,19 @@ async fn copy_one<St: StorageAdapter, T: Transport, Sh: Shell>(
 ) -> Result<String> {
     let live = live_entries(values, "attachments");
     let copy = new_id(&mut ShellRandom(&engine.shell));
-    // Each file copied under a new ID for the copy; one that fails leaves the rest behind, the
-    // ones copied so far stay in the copy.
+    // Each file copied under a new ID for the copy. One the server doesn't have is left out; any
+    // other failure leaves the rest behind too, the ones copied so far stay in the copy.
     let mut attachments = Obj::new();
     for (file_id, a) in &live {
         match copy_file_anew(engine, space_id, file_id, &copy).await {
             Ok(new) => {
                 attachments.insert(new, a.clone());
             }
-            Err(_) => {
+            Err(e) => {
                 *files_left = true;
-                break;
+                if !matches!(&e, EngineError::Transport(e) if not_there(e)) {
+                    break;
+                }
             }
         }
     }

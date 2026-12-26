@@ -111,11 +111,13 @@ export declare function missingFiles(
 >;
 /**
  * Uploads again the attachments the server may have lost and `read` has (this device's encrypted
- * copies), in two cases:
+ * copies), in three cases:
  * - after a restart (a restored database, docs/architecture.md "Sync epoch"): every file of the
  *   records here the server has no record of, then clears the engine's mark;
  * - after a push the server took for records that waited (the engine's filesToCheck): their
- *   files, uploaded first, may have been cleaned up as orphans meanwhile (hlkvLLvN).
+ *   files, uploaded first, may have been cleaned up as orphans meanwhile (hlkvLLvN);
+ * - after a move or a restored draft whose files the server didn't copy (also filesToCheck,
+ *   8cg0xMcF).
  *
  * Null when there was nothing to do. Throws when the server can't be reached (the mark and the
  * list stay, so the next call tries again); files it refuses (no longer allowed, over the quota)

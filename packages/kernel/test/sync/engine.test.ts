@@ -6836,7 +6836,10 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
     const store = (e: SyncEngine, server: FakeServer, left: string[]) => {
       const there = new Map<string, string>();
       const files = {
-        copy: async (f: { space: string; id: string }, to: string, item: string) => {
+        copy: async (
+          f: { space: string; id: string },
+          { space: to, item }: { space: string; item: string },
+        ) => {
           if (left.includes(f.space) || !there.has(`${f.space}/${f.id}`)) throw new HttpError(404);
           there.set(`${to}/${f.id}`, item);
         },
@@ -6927,6 +6930,89 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
       expect(there.get(`${to}/f1`)).toBe(moved);
       const comment = (await a.storage.all()).find((r) => r.payload?.type === 'comment')!;
       expect(there.get(`${to}/f2`)).toBe(comment.id);
+    });
+
+    it('a round between the refused copy and the write of its record loses nothing', async () => {
+      const { server, engines, from, to } = await devices(1);
+      const [a] = engines as [SyncEngine];
+      const x = await createItem(a, from, { title: 'x', order: 'a0' });
+      await updateItem(a, x, { attachments: entry(a) });
+      const sub = await createItem(a, from, { title: 'sub', order: 'a0', parent: x });
+      await updateItem(a, sub, { attachments: { f2: { t: a.now(), fields: file } } as never });
+      await a.sync();
+      const there = store(a, server, []);
+      const { files } = (a as unknown as { transport: Transport }).transport;
+      const refuse = files!.copy.bind(files);
+      const between: unknown[] = [];
+      files!.copy = async (f, ...rest) => {
+        if (f.id === 'f2') between.push(await restoreFiles(a, copy));
+        return refuse(f, ...rest);
+      };
+      const moved = await moveTree(a, x, to);
+      // The old list's, which it still names; the new one's wait for their records.
+      expect(between).toEqual([{ uploaded: 2, failed: 0 }]);
+      // (f2, back in the old list, was copied from there.)
+      expect(await restoreFiles(a, copy)).toEqual({ uploaded: 1, failed: 0 });
+      expect(there.get(`${to}/f1`)).toBe(moved);
+      expect(there.has(`${to}/f2`)).toBe(true);
+      expect(await restoreFiles(a, copy)).toBeNull();
+    });
+
+    it('a file whose record never came is looked for a day, then no more', async () => {
+      const { server, engines, from, to } = await devices(1);
+      const [a] = engines as [SyncEngine];
+      const x = await createItem(a, from, { title: 'x', order: 'a0' });
+      await updateItem(a, x, { attachments: entry(a) });
+      const sub = await createItem(a, from, { title: 'sub', order: 'a0', parent: x });
+      await updateItem(a, sub, { attachments: { f2: { t: a.now(), fields: file } } as never });
+      await a.sync();
+      store(a, server, []);
+      const { files } = (a as unknown as { transport: Transport }).transport;
+      const refuse = files!.copy.bind(files);
+      files!.copy = async (f, ...rest) => {
+        if (f.id === 'f2') throw new HttpError(500);
+        return refuse(f, ...rest);
+      };
+      await expect(moveTree(a, x, to)).rejects.toThrow();
+      await restoreFiles(a, copy);
+      const [left] = await a.filesToCheck();
+      expect(left).toMatchObject({ space: to, id: 'f1' });
+      await a.storage.setMeta(
+        'filesToCheck',
+        JSON.stringify([{ ...left!, since: left!.since! - 25 * 3600_000 }]),
+      );
+      await restoreFiles(a, copy);
+      expect(await a.filesToCheck()).toEqual([]);
+    });
+
+    it('a server with attachments off stops the move, and a kept change waits', async () => {
+      const { server, engines, from, to } = await devices();
+      const [a, b] = engines as [SyncEngine, SyncEngine];
+      const x = await createItem(a, from, { title: 'x', order: 'a0' });
+      const y = await createItem(a, from, { title: 'y', order: 'a1' });
+      for (const e of [a, b]) await e.sync();
+      const there = store(b, server, []);
+      const { files } = (b as unknown as { transport: Transport }).transport;
+      const works = files!.copy.bind(files);
+      files!.copy = async () => {
+        throw new HttpError(404, 'files_off');
+      };
+      there.set(`${from}/f1`, x);
+      await updateItem(b, x, { attachments: entry(b) });
+      await expect(moveTree(b, x, to)).rejects.toThrow();
+      expect((await b.storage.get(x))?.payload).toBeDefined();
+      await updateItem(b, y, { title: 'y2' });
+      const [mx, my] = [await moveTree(a, x, to), await moveTree(a, y, to)];
+      await a.sync();
+      await b.sync();
+      // What has no files is brought over; what has them waits.
+      expect((await fieldsOf(b, my)).title).toBe('y2');
+      expect(live((await fieldsOf(b, mx)).attachments)).toEqual([]);
+      expect((await b.rescued()).map((r) => r.id)).toEqual([x]);
+      files!.copy = works;
+      await b.sync();
+      expect(live((await fieldsOf(b, mx)).attachments)).toEqual(['f1']);
+      expect(there.get(`${to}/f1`)).toBe(mx);
     });
 
     it('a draft of a list that was left: restored with its file', async () => {
