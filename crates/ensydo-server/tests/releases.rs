@@ -249,7 +249,7 @@ async fn lists_android_releases_newest_first_with_assets_on_this_server() {
     let list = releases(&base, None).releases().await.unwrap();
     let tags: Vec<&str> = list.iter().map(|x| x.tag_name.as_str()).collect();
     assert_eq!(tags, ["android-12", "android-11", "android-10"]);
-    assert_eq!(list[0].html_url, "https://ensydo.example/android");
+    assert_eq!(list[0].html_url, "https://ensydo.example/android?apk");
     assert_eq!(
         serde_json::to_value(&list[0].assets[1]).unwrap(),
         json!({

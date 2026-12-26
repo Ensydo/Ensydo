@@ -530,15 +530,18 @@ impl Releases {
         }
     }
 
-    /// The releases with their assets on this server, newest first, for the app's updater.
+    /// The releases with their assets on this server, newest first, for the app's updater. It asks
+    /// only where Google Play didn't install it, so its page is the one with the APK (`?apk`), also
+    /// when the app is on Play: Play can't update an app that has another key, and may not one it didn't
+    /// install.
     ///
     /// # Errors
     /// The list can't be read, and no recent one is kept.
     pub async fn releases(&self) -> Result<Vec<AppRelease>, String> {
         let page = self
             .app_url
-            .join("/android")
-            .map_or_else(|_| "/android".to_owned(), |u| u.to_string());
+            .join("/android?apk")
+            .map_or_else(|_| "/android?apk".to_owned(), |u| u.to_string());
         Ok(self
             .upstream()
             .await?

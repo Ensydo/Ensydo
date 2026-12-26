@@ -13,8 +13,9 @@
    * The Android app's download page, to send people to (and where the app's update toast opens):
    * the newest APK this server runs the code of, from `/api/app/latest`
    * (crates/ensydo-server/src/releases.rs), with a QR code for when it's opened on a computer. On a
-   * server whose app is on Google Play (vRcXnnYn) the Play listing instead, no APK. Like /support,
-   * it doesn't start the app.
+   * server whose app is on Google Play (vRcXnnYn) the Play listing instead, no APK, except with
+   * `?apk`, where an app Play didn't install opens its update: Play may not be able to update that one
+   * (croQgLEH). Like /support, it doesn't start the app.
    */
   interface Latest {
     tag: string;
@@ -30,6 +31,7 @@
   let handle = $state<string | null>(null);
   const onAndroid = typeof navigator !== 'undefined' && /Android/i.test(navigator.userAgent);
   const host = location.host;
+  const apk = new URLSearchParams(location.search).has('apk');
   /**
    * An invitation opened in this browser (app.keepJoinToken): the join page's "Sign up in the app"
    * came here because the app wasn't installed; once it is, this opens the invitation there.
@@ -37,13 +39,15 @@
   const joinToken = onAndroid ? localStorage.getItem(JOIN_KEY) : null;
   // Dark on white in both themes: phone cameras read that best.
   const qr = $derived(
-    renderSVG(play ? PLAY_LISTING : location.origin + location.pathname, { border: 2 }),
+    renderSVG(play ? PLAY_LISTING : location.origin + location.pathname + (apk ? '?apk' : ''), {
+      border: 2,
+    }),
   );
 
   onMount(() => {
     document.getElementById('boot-shell')?.remove();
     void androidApp().then((kind) => {
-      if (kind === 'play') {
+      if (kind === 'play' && !apk) {
         play = true;
         if (joinToken)
           void joinHandle(joinToken).then(

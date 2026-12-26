@@ -202,6 +202,15 @@ about 5 minutes, one that can't reach GitHub within a day. Phones that have it k
 Play it reaches the internal track first; other tracks are promoted by hand, best as a staged
 rollout.
 
+That offer opens the server's `/android?apk`, which has our own APK also where `/android` itself only
+shows Google Play (app.ensydo.com). So it doesn't matter to them which key Play signs with: ours
+installs over ours. Never send them to Play instead. With the same key Play updates them only if it
+has the version for them and their Google account once got Ensydo there; with another key Android
+refuses Play's version, and the only way to it is to remove the app and its local data
+([Google](https://developer.android.com/google/play/app-updates)). A browser that kept the web app
+from before `?apk` still shows Google Play the first time; opening the offer again helps. So
+`?apk` is best released before the switch, not with it.
+
 After the first release with it, a maintainer removes the rolling pre-release `native` on GitHub
 (its last APK would stay there and never be updated).
 
