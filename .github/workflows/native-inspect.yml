@@ -106,6 +106,55 @@ jobs:
         uses: ./.github/actions/native-server
         with:
           run-id: ${{ inputs.run || github.run_id }}
+      # This branch only (RnuUe3AC): the switch as APKs for a spare phone, all signed with one
+      # throwaway key: 1 the released old app, 2 the native app over it, 3 the old app again.
+      # The watch app for the watch at that phone (zG8Su6os).
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: The watch app for the pair
+        if: ${{ inputs.what == 'move' }}
+        timeout-minutes: 25
+        env:
+          ENSYDO_ALLOW_UNSIGNED: '1'
+          ENSYDO_VERSION_CODE: '2000000001'
+          ENSYDO_VERSION_NAME: switch-test
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile --filter '@ensydo/android...'
+          mkdir -p apps/web/build
+          echo '<!doctype html><html><head><title>Ensydo</title></head></html>' > apps/web/build/index.html
+          (cd apps/android && pnpm exec cap sync android)
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          cd apps/android/android
+          ./gradlew --no-daemon --init-script ../maven-central-mirror.gradle --console=plain --dependency-verification=strict :wear:assembleRelease
+          cp wear/build/outputs/apk/release/wear-release-unsigned.apk "$RUNNER_TEMP/watch.apk"
+      - name: The pair for a spare phone
+        if: ${{ inputs.what == 'move' }}
+        timeout-minutes: 10
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pair="$RUNNER_TEMP/pair"; mkdir "$pair"; cd "$RUNNER_TEMP"
+          gh release download v0.715.0 --repo Ensydo/Ensydo --pattern '*-play.apk' --output old.apk
+          keytool -genkeypair -keystore key -storepass android -keypass android -alias move -keyalg RSA -keysize 2048 -validity 3650 -dname CN=test
+          tools=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1 | xargs dirname)
+          python3 "$GITHUB_WORKSPACE/apps/android/native/move/version-code.py" old.apk back.apk 2000000001
+          sign() { "$tools/zipalign" -P 16 -f 4 "$1" aligned.apk; "$tools/apksigner" sign --ks key --ks-pass pass:android --out "$pair/$2" aligned.apk; rm -f "$pair/$2.idsig"; }
+          sign old.apk 1-old-app.apk
+          sign ensydo-native.apk 2-native-app.apk
+          sign back.apk 3-old-app-again.apk
+          sign watch.apk 4-watch-app.apk
+          for f in "$pair"/*.apk; do "$tools/aapt2" dump badging "$f" | grep -E '^package|^native-code'; "$tools/apksigner" verify --print-certs "$f" | grep SHA-256; done
+          unzip -Z1 "$pair/2-native-app.apk" | grep libensydo_core
+      - name: Upload the pair
+        if: ${{ inputs.what == 'move' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: switch-test-pair
+          path: ${{ runner.temp }}/pair
+          if-no-files-found: error
+          retention-days: 14
       # The recordings as pictures too (inspect.sh). Only an extra: a slow mirror costs the pictures, not the run.
       - name: ffmpeg
         run: |
