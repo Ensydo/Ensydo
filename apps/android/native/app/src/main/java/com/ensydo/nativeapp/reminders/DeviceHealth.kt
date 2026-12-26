@@ -30,7 +30,15 @@ data class DeviceHealth(
     val restricted: Boolean,
     /** The next reminder: its title ("" untitled) and when it fires (ms); null when none is coming. */
     val next: Pair<String, Long>?,
+    /** The background sync's last run; null while it isn't set (off, or no account). */
+    val background: BackgroundRuns? = null,
+    /** How many seconds after its time the last reminder came; null: none came yet. */
+    val lastLate: Long? = null,
 )
+
+/** The background sync's [last] run: when it started and how it ended; null: none yet. */
+@Immutable
+data class BackgroundRuns(val last: Pair<Long, BackgroundSync.Outcome>?)
 
 /** A check's Fix: the system's page for it. */
 enum class HealthFix { Notifications, ExactAlarms, Battery, Unused }
@@ -51,6 +59,8 @@ object Health {
             keptIfUnused = if (Build.VERSION.SDK_INT >= 30) runCatching { c.packageManager.isAutoRevokeWhitelisted }.getOrNull() else null,
             restricted = restricted,
             next = next?.let { (it.nudge?.let { o -> Notices.nudgeText(c.resources, o)?.first } ?: it.title) to it.at },
+            background = SyncNotice.background(c),
+            lastLate = AlarmBook.prefs(c).getLong(LATE, -1).takeIf { it >= 0 },
         )
     }
 
@@ -75,9 +85,26 @@ object Health {
         OffMain.check("Health.testLater")
         val at = now + TEST_IN_MS
         val am = c.getSystemService(AlarmManager::class.java)
+        AlarmBook.prefs(c).edit().putLong(TEST_AT, at).apply()
         val pi = AlarmReceiver.test(c)
         if (Alarms.canExact(c)) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi) else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
     }
 
+    /** The test reminder's alarm went off: shown, and how late it came kept as any reminder's. */
+    fun testCame(c: Context) {
+        val at = AlarmBook.prefs(c).getLong(TEST_AT, 0)
+        if (Notices.test(c) && at > 0) came(c, at)
+    }
+
+    /** A reminder due [at] was shown now. */
+    fun came(c: Context, at: Long) {
+        val late = (System.currentTimeMillis() - at).coerceAtLeast(0)
+        AlarmBook.prefs(c).edit().putLong(LATE, (late + 500) / 1000).apply()
+    }
+
     const val TEST_IN_MS = 60_000L
+
+    /** In [AlarmBook.prefs], so a log-out takes them along: how late the last reminder came (s), when the test one is due. */
+    private const val LATE = "lastLate"
+    private const val TEST_AT = "testAt"
 }

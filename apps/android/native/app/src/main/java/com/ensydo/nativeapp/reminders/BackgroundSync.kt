@@ -337,7 +337,9 @@ object BackgroundSync {
  */
 class SyncWork(c: Context, params: WorkerParameters) : Worker(c, params) {
     override fun doWork(): Result {
+        val at = System.currentTimeMillis()
         val out = BackgroundSync.run(applicationContext) { isStopped }
+        SyncNotice.ranInBackground(applicationContext, at, out)
         // The outcome only (the smoke run reads it): which run, and how it ended.
         Log.i(TAG, "run ${if (NOW in tags) "now" else "periodic"}: $out")
         return when (out) {
