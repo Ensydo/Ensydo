@@ -1,6 +1,6 @@
 # The app from a hardware keyboard: where Tab and the arrows go, whether the ring shows there, and that
 # Tab gets out of a note.
-other add "Pack the suitcase" --top "--body=- [ ] Swimsuit"
+other add "Pack the suitcase" --top --start "today 10:10" "--body=- [ ] Swimsuit"
 wait 6000
 include a11y-tab inbox
 key DPAD_DOWN
@@ -34,6 +34,7 @@ app start
 wait 6000
 tap nav-browse
 wait 900
+shot browse
 tap browse-calendar
 wait 1500
 include a11y-tab month
@@ -53,6 +54,7 @@ tap nav-browse
 wait 900
 tap account-open
 wait 1200
+shot account
 tap open-settings
 wait 1500
 include a11y-tab settings
@@ -60,3 +62,26 @@ key ENTER
 wait 1500
 shot settings-enter
 include a11y-tab page
+app stop
+app start
+wait 6000
+tap "Skip"
+wait 1500
+shot inbox-plain
+tap nav-browse
+wait 900
+tap browse-calendar
+wait 1500
+tap calendar-view
+wait 700
+tap "Day"
+wait 1500
+shot day
+actions day
+act "~Move to 10:15"
+wait 1500
+shot day-moved
+actions day-moved
+act "~End at"
+wait 1500
+shot day-ended
