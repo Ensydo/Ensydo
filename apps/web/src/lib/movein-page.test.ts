@@ -133,3 +133,69 @@ test("a refused session's keys go without its tasks", async () => {
   expect((await page('keys', { db: 'ensydo-u1', table: 'records' })).ok).toEqual(['a']);
   expect(await names()).toEqual(['ensydo-p1', 'ensydo-u1']);
 });
+
+/** Cache Storage as the old app left it: search by meaning's model and the app's own shell. */
+function fakeCaches(files: Record<string, Record<string, Uint8Array>>) {
+  const made: string[] = [];
+  const caches = {
+    has: async (name: string) => name in files,
+    open: async (name: string) => {
+      made.push(name);
+      files[name] ??= {};
+      return {};
+    },
+    match: async (key: string, o?: { cacheName?: string }) => {
+      const bytes = o?.cacheName ? files[o.cacheName]?.[key] : undefined;
+      return bytes ? new Response(new Blob([bytes as BlobPart])) : undefined;
+    },
+    delete: async (name: string) => delete files[name],
+  };
+  Object.assign(globalThis, { caches });
+  return made;
+}
+
+const sha = 'a'.repeat(64);
+const modelKey = `/ensydo-model/${sha}`;
+
+// @feature:search.by-meaning
+test("the move's page reads the old app's model, in parts, and only that cache", async () => {
+  const file = new Uint8Array(3 * (1 << 18) + 5).map((_, i) => i % 251);
+  const files = { 'ensydo-model': { [modelKey]: file }, 'shell-1': { '/x': new Uint8Array(1) } };
+  const made = fakeCaches(files);
+  const page = open('page.js');
+  expect(await page('cached', { key: modelKey })).toEqual({ id: 1, ok: file.length });
+  const a = (await page('cachedPart', { key: modelKey, from: 0 })).ok as string;
+  const b = (await page('cachedPart', { key: modelKey, from: 3 << 18 })).ok as string;
+  const back = Buffer.concat([Buffer.from(a, 'base64'), Buffer.from(b, 'base64')]);
+  expect(new Uint8Array(back)).toEqual(file);
+  // No other key, cache or file, and no way to delete.
+  expect(await page('cached', { key: '/x' })).toMatchObject({ error: 'missing' });
+  expect(await page('cached', { key: `/ensydo-model/${'b'.repeat(64)}` })).toMatchObject({
+    ok: null,
+  });
+  expect(await page('dropCache', { cache: 'ensydo-model' })).toMatchObject({ error: 'missing' });
+  expect(made).toEqual([]);
+});
+
+// @feature:search.by-meaning
+test("no model in the old app: asking doesn't make its cache", async () => {
+  const files: Record<string, Record<string, Uint8Array>> = {};
+  const made = fakeCaches(files);
+  const page = open('page.js');
+  expect(await page('cached', { key: modelKey })).toMatchObject({ ok: null });
+  expect(made).toEqual([]);
+  expect(Object.keys(files)).toEqual([]);
+});
+
+// @feature:search.by-meaning
+test("the page that deletes takes the old app's model and nothing else", async () => {
+  const files = {
+    'ensydo-model': { [modelKey]: new Uint8Array(4) },
+    'shell-1': { '/x': new Uint8Array(1) },
+  };
+  fakeCaches(files);
+  const page = open('page.js', 'forget.js');
+  expect(await page('dropCache', { cache: 'shell-1' })).toMatchObject({ error: 'missing' });
+  expect(await page('dropCache', { cache: 'ensydo-model' })).toMatchObject({ ok: null });
+  expect(Object.keys(files)).toEqual(['shell-1']);
+});

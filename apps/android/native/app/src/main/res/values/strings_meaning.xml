@@ -13,4 +13,5 @@
     <string name="ai_meaning_failed">That didn\'t work: %1$s</string>
     <string name="ai_download_now">Download now</string>
     <string name="ai_remove_model">Remove the downloaded model</string>
+    <string name="ai_meaning_low_memory">This phone has too little memory for it: search finds tasks by their words only.</string>
 </resources>

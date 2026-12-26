@@ -13,4 +13,5 @@
     <string name="ai_meaning_failed">Das hat nicht geklappt: %1$s</string>
     <string name="ai_download_now">Jetzt laden</string>
     <string name="ai_remove_model">Geladenes Modell entfernen</string>
+    <string name="ai_meaning_low_memory">Dieses Telefon hat zu wenig Arbeitsspeicher dafür: Die Suche findet Aufgaben nur nach ihren Wörtern.</string>
 </resources>

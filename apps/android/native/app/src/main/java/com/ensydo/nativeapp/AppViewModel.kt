@@ -85,6 +85,7 @@ import com.ensydo.nativeapp.feedback.reportEvent
 import com.ensydo.nativeapp.ui.DEFAULT_SERVER
 import com.ensydo.nativeapp.meaning.MeaningFiles
 import com.ensydo.nativeapp.meaning.MeaningHub
+import com.ensydo.nativeapp.meaning.MeaningRunner
 import com.ensydo.nativeapp.core.DriverListener
 import com.ensydo.nativeapp.core.FilesHub
 import com.ensydo.nativeapp.core.FilesNote
@@ -2156,7 +2157,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         // The screens the app has open show on this core too.
         screens.attach(d)
         // @feature:search.by-meaning
-        MeaningHub.attach(getApplication(), d, session, File(dbPath())) { keys.storageKey(File(dbPath())) }
+        // Only the key there is: the runner never makes one.
+        MeaningHub.attach(getApplication(), d, session, File(dbPath())) { MeaningRunner.keyOf(getApplication(), keys) }
     }
 
     /**
@@ -6445,6 +6447,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             runCatching { keys.deleteLocal(db, move) }.onFailure { Log.w(TAG, "the local profile's files: ${it::class.simpleName}") }
             // Its index for search by meaning (sealed with the store's key); the model stays.
             runCatching { MeaningFiles.forget(db) }
+            runCatching { MeaningFiles.signedOut(app) }
             // Its attachments, kept on this phone (sealed).
             runCatching { Transfers.localOf(app).deleteRecursively() }
             // What was typed for it, and what the widget kept, while its session was still here (signedOutHere may have run before).
@@ -6495,6 +6498,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             forgetFiles(app)
             // The account's index for search by meaning; the model (public) stays, as on the web.
             runCatching { MeaningFiles.forget(app.noBackupFilesDir.resolve(DB)) }
+            runCatching { MeaningFiles.signedOut(app) }
             runCatching { wake(app) }
         }
 

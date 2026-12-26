@@ -32,7 +32,7 @@ import kotlin.math.roundToLong
 /**
  * Settings › Assist & search (AiPage.svelte; RDDu4kBq): search by meaning on or off on this
  * device, where its model stands (the download's progress shows only here), Download now, and
- * Remove the downloaded model. Behind its developer switch until it's done. Ask isn't on this app.
+ * Remove the downloaded model. On a phone Android calls low on memory it stays off, and says why. Behind its developer switch until it's done. Ask isn't on this app.
  */
 internal val aiPage: SettingsPage = { _ ->
     item(key = "meaning", contentType = "group") {
@@ -53,7 +53,9 @@ internal val aiPage: SettingsPage = { _ ->
 internal fun MeaningGroup(status: MeaningStatus, onSwitch: (Boolean) -> Unit, onDownload: () -> Unit, onRemove: () -> Unit) {
     Column(Modifier.testTag("settings-meaning")) {
         Group(stringResource(R.string.ai_meaning)) {
-            SwitchRow(stringResource(R.string.ai_meaning), status !is MeaningStatus.Off, "meaning-search", stringResource(R.string.ai_meaning_desc)) { onSwitch(it) }
+            // A phone low on memory: it can't be turned on, and the row below says why (not the old app's: a native rule).
+            val low = status is MeaningStatus.LowMemory
+            SwitchRow(stringResource(R.string.ai_meaning), status !is MeaningStatus.Off && !low, "meaning-search", stringResource(R.string.ai_meaning_desc), enabled = !low) { onSwitch(it) }
             val words = statusWords(status)
             val label: @Composable () -> Unit = {
                 Txt(words, Type.row, LocalColors.current.foreground, Modifier.padding(vertical = 4.dp), maxLines = 3)
@@ -82,6 +84,7 @@ private fun removeAction(onRemove: () -> Unit): @Composable () -> Unit = {
 @Composable
 private fun statusWords(status: MeaningStatus): String = when (status) {
     is MeaningStatus.Off -> stringResource(R.string.ai_meaning_off)
+    MeaningStatus.LowMemory -> stringResource(R.string.ai_meaning_low_memory)
     MeaningStatus.Unavailable -> stringResource(R.string.ai_meaning_unavailable)
     is MeaningStatus.Absent -> megabytes(status.bytes).let {
         stringResource(if (status.auto) R.string.ai_meaning_waiting_app else R.string.ai_meaning_absent, it)

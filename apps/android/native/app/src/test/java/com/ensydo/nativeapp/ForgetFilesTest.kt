@@ -105,9 +105,12 @@ class ForgetFilesTest {
         for (f in files) f.apply { parentFile?.mkdirs() }.writeBytes(byteArrayOf(1, 2, 3))
         val model = com.ensydo.nativeapp.meaning.MeaningFiles.modelsDir(app).apply { mkdirs() }
         val kept = File(model, "a6022dd8").apply { writeBytes(byteArrayOf(4)) }
+        val prefs = com.ensydo.nativeapp.meaning.MeaningPrefs.of(app).apply { knownBase = "https://tasks.example/models" }
         Thread { AppViewModel.signedOutHere(app, app.getSharedPreferences("forget-test", 0)) {} }.apply { start() }.join()
         for (f in files) assertFalse(f.path, f.exists())
         assertTrue("the model stays", kept.exists())
+        // Where that account's server said the model is goes too (the download it asked for stops).
+        assertEquals(null, prefs.knownBase)
     }
 
     // Delete everything takes a local profile's index for search by meaning with it.
@@ -116,7 +119,9 @@ class ForgetFilesTest {
     fun deletingALocalProfileDeletesItsIndexForSearchByMeaning() {
         val db = File(app.filesDir, "local-meaning.db").apply { writeText("db") }
         val index = com.ensydo.nativeapp.meaning.MeaningFiles.indexOf(db).apply { writeBytes(byteArrayOf(1)) }
+        val prefs = com.ensydo.nativeapp.meaning.MeaningPrefs.of(app).apply { knownBase = "https://ensydo.example/models" }
         Thread { AppViewModel.deletedLocally(app, com.ensydo.nativeapp.core.DeviceKeys(app), db, move = false) }.apply { start() }.join()
         assertFalse(index.exists())
+        assertEquals(null, prefs.knownBase)
     }
 }
