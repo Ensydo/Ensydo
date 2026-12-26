@@ -1,0 +1,69 @@
+# A new task's ⋯ in look {} (D, E or F): the one-tap days and a priority, each added and
+# read back from the other device (`tasks`). For `draft-menu`, with Developer already shown.
+tap nav-browse
+wait 900
+tap account-open
+wait 900
+tap open-settings
+wait 1200
+swipe 50%,80% 50%,20%
+wait 700
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-developer
+wait 1200
+reach dev-sheets-{}
+tap dev-sheets-{}
+wait 700
+tap nav-slot-0
+wait 1200
+# {} for today
+tap new-task
+wait 1200
+type "{} for today"
+wait 900
+tap detail-more
+wait 1300
+shot menu-{}
+tap menu-day-today
+wait 1300
+shot picked-today-{}
+tap new-task-save
+wait 1800
+# {} this evening
+tap new-task
+wait 1200
+type "{} this evening"
+wait 900
+tap detail-more
+wait 1300
+tap menu-day-evening
+wait 1300
+shot picked-evening-{}
+# Opened again, it says what is set.
+tap detail-more
+wait 1300
+shot again-{}
+back
+wait 900
+tap new-task-save
+wait 1800
+# {} for tomorrow with high
+tap new-task
+wait 1200
+type "{} for tomorrow with high"
+wait 900
+tap detail-more
+wait 1300
+tap menu-day-tomorrow
+wait 1300
+tap detail-more
+wait 1300
+tap menu-priority-3
+wait 1300
+shot picked-both-{}
+tap new-task-save
+wait 1800
+wait 3000
+shot added-{}
+tasks draft-{}
