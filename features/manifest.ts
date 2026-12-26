@@ -115,10 +115,10 @@ export const FEATURES: Feature[] = [
   // Android: into a new account by restoring, then Start syncing; the account gets keys of its own (the web keeps the backup's), so backups from before the move restore as a local profile but don't merge into it (other_keys).
   { id: 'backup.restore', title: 'Restore from a backup into a new account, new device, local mode or the current account (merge)', web: 'done', android: 'done' },
   { id: 'billing.payment-return', title: 'Confirm payment after returning from the payment page', web: 'done', android: 'n/a:web payment return page' },
-  { id: 'billing.plan', title: 'See plan, choose monthly or yearly, manage billing', web: 'done', android: 'gap:VGdZPQAR' },
-  { id: 'billing.plan-notices', title: 'Banners for paused sync, failed payment, trial ending', web: 'done', android: 'gap:VGdZPQAR' },
+  { id: 'billing.plan', title: 'See plan, choose monthly or yearly, manage billing', web: 'done', android: 'partial:H4wPz55r' },
+  { id: 'billing.plan-notices', title: 'Banners for paused sync, failed payment, trial ending', web: 'done', android: 'done' },
   { id: 'billing.play', title: 'Buy Sync through Google Play', web: 'n/a:Google Play\'s billing belongs to the Android app', android: 'gap:H4wPz55r' },
-  { id: 'billing.trial', title: 'Start a free trial; see days left and what happens when it ends', web: 'done', android: 'gap:VGdZPQAR' },
+  { id: 'billing.trial', title: 'Start a free trial; see days left and what happens when it ends', web: 'done', android: 'done' },
   { id: 'board.add-card', title: 'Add a card at the end of a column', web: 'done', android: 'done' },
   { id: 'board.cards', title: 'Drag cards between columns; card shows dates, tags, subtasks', web: 'done', android: 'done' },
   { id: 'board.column-width', title: 'Set the board column width', web: 'done', android: 'done' },
