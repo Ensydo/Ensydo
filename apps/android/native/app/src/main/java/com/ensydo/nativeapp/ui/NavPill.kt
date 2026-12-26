@@ -1191,6 +1191,17 @@ private fun PlusButton(
         // A tick at each new place while it's dragged.
         snapshotFlow { (ui.plus.drop ?: ui.plus.slot) to ui.plus.over }.collect { (place, over) -> if ((place != null || over != null) && !ui.plusDemo.playing) haptics.tick() }
     }
+    val grown = remember { Animatable(0f) }
+    val grows = motion.tween<Float>(EnsydoTokens.duration.open, easing = Ease.Menu)
+    LaunchedEffect(ui.plusAway, ui.plusGrows) {
+        grown.snapTo(0f)
+        if (ui.plusAway || !ui.plusGrows) return@LaunchedEffect
+        try {
+            grown.animateTo(1f, grows)
+        } finally {
+            ui.plusGrows = false
+        }
+    }
     PlusDemoPlays(ui, calm && !ui.holdMenu && ui.card == null && ui.sheet == null && ui.headerMenu == null && !ui.searchLifted, LocalDensity.current.density) { coords[0]?.takeIf { it.isAttached }?.boundsInRoot() }
     Box(
         modifier
@@ -1280,13 +1291,20 @@ private fun PlusButton(
                     }
                 }
             }
+            // (The card has it: it was let go in the list. Back at once from there, else it grows in its corner.)
+            .graphicsLayer {
+                val s = if (ui.plusAway) 0f else if (ui.plusGrows) grown.value else 1f
+                alpha = if (s == 0f) 0f else 1f
+                scaleX = s
+                scaleY = s
+            }
             .plusFollows(ui)
             // (Inside the way it follows: larger, it would run ahead of the finger.)
             .graphicsLayer {
-                val s = 1f + 0.06f * p
+                val s = 1f + (PLUS_PRESSED - 1f) * p
                 scaleX = s
                 scaleY = s
-                translationY = -3.dp.toPx() * p
+                translationY = -PLUS_UP.dp.toPx() * p
             },
     ) {
         Canvas(Modifier.fillMaxSize()) {

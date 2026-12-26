@@ -27,12 +27,12 @@ class OpenCard : ViewModel() {
      */
     fun again(window: IntSize): CardRequest? {
         val origin = from?.takeIf { it.first == window }?.second ?: CardOrigin.None
-        return open?.copy(origin = origin, more = false, listen = false, selectTitle = false, text = "", still = true)
+        return open?.copy(origin = origin, more = false, listen = false, selectTitle = false, text = "", still = true, full = 0f)
     }
 
     fun shows(card: CardRequest?, window: IntSize) {
-        // (Opened again it's the same card: its first place counts.)
-        if (card?.nonce != open?.nonce) from = card?.let { window to it.origin }
+        // (Opened again it's the same card: its first place counts. A place in the list goes with the screen.)
+        if (card?.nonce != open?.nonce) from = card?.let { window to if (it.origin is CardOrigin.Spot) CardOrigin.None else it.origin }
         open = card
     }
 

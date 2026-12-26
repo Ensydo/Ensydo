@@ -167,11 +167,19 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.first
+import androidx.compose.ui.graphics.isUnspecified
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.geometry.lerp
+import com.ensydo.nativeapp.ui.lucide.Plus
 
-/** Where a card comes from: a row's box, the + (a new task), or nowhere (a search result). */
+/** Where a card comes from: a row's box, the + (a new task), the place in the list + was let go on, or nowhere (a search result). */
 sealed interface CardOrigin {
     data class Row(val rect: Rect) : CardOrigin
     data class Plus(val center: Offset) : CardOrigin
+    data class Spot(val place: PlusPlace) : CardOrigin
     data object None : CardOrigin
 }
 
@@ -201,9 +209,13 @@ data class CardRequest(
     val selectTitle: Boolean = false,
     /** Open already, without a ride: the screen was built again around it (OpenCard.kt). */
     val still: Boolean = false,
+    /** With [still]: it fills the screen (Add and start another from a card that does), and is this high (px) once it doesn't; 0: it doesn't. */
+    val full: Float = 0f,
     /** What a new task's title starts with (an example on the empty Inbox). */
     val text: String = "",
-)
+) {
+    internal val hand = CardHand()
+}
 
 /** Right above ([before]) or below task [id] of the list on screen (the core's add `Place.beside`), or of [group] of the view on screen. */
 data class Beside(val id: String, val before: Boolean, val group: PlusGroup? = null)
@@ -221,13 +233,19 @@ private const val TITLE_MID = TITLE_TOP + TITLE_LINE / 2f
 private const val BOX_X = 12f
 private const val TITLE_X = 42f
 
+/** How far a plain row is from the list's side. */
+private const val SPOT_X = 8f
+
 /** How long typing in the notes pauses before they're written (the web's editor: 300 ms). */
 
 /** How long a confirmed new task's card waits for its id, then for its row, before it goes back into the + instead. */
 private const val ADDED_WAIT_MS = 250L
 
-/** The same for a card dropped into the list on screen (+ dragged in): it has no + to go back into, and its row is where it was dropped, so it waits longer for it. */
+/** The same for a card for a place in the list on screen without a + to go back into (TalkBack's Add below): its row is there, so it waits longer for it. */
 private const val DROPPED_WAIT_MS = 1000L
+
+/** How far the + has turned into its row when the card starts to grow out of it. */
+private const val DROPPED_ENOUGH = 0.95f
 
 /** A frame at 60 Hz. */
 private const val FRAME_MS = 16f
@@ -249,12 +267,23 @@ class CardGeo(private val scope: CoroutineScope) {
     var veil by mutableFloatStateOf(0f)
     var body by mutableFloatStateOf(1f)
     var alpha by mutableFloatStateOf(1f)
+    /** [CardOrigin.Spot]'s: how far the + has turned into its row (it does before the card grows out of it), and how far the card goes to the + instead of that row. */
+    var dropped by mutableFloatStateOf(1f)
+    var turned by mutableFloatStateOf(0f)
+    internal var spot = false
+    /** The + is its row now: the card leaves it. */
+    internal var onRow: () -> Unit = {}
+    /** How much of its row the card's insides still have. */
+    internal val rowed: Float get() = (1f - ride) * if (spot) 1f - turned else 1f
     var phase by mutableStateOf(CardPhase.Opening)
     /** Where the card rides back to on closing: its row now, which may have moved since it opened (dZMelzwY). */
     var back by mutableStateOf<Rect?>(null)
 
     // Measured by the layout.
     var restH = 0f
+
+    /** The same as it opened, with nothing written yet: as high as the next new task's is. */
+    var firstH = 0f
     var cardTop = 0f
     var screenH = 0f
     var density = 1f
@@ -314,6 +343,12 @@ class CardGeo(private val scope: CoroutineScope) {
     /** The card comes: its ride (or its rise) and the veil, which a close or a drag takes over where they are. */
     fun open(ms: Int, easing: Easing) {
         opening = scope.launch {
+            if (dropped < 1f) {
+                launch { animate(dropped, 1f, animationSpec = motion.tween(EnsydoTokens.duration.move, easing = Ease.Menu)) { v, _ -> dropped = v } }
+                // (Not at its very end: the two are one movement.)
+                snapshotFlow { dropped }.first { it >= DROPPED_ENOUGH }
+            }
+            onRow()
             launch { animate(veil, 1f, animationSpec = motion.tween(EnsydoTokens.duration.veilIn, easing = Ease.InOut)) { v, _ -> veil = v } }
             animate(ride, 1f, animationSpec = motion.tween(ms, easing = easing)) { v, _ -> ride = v }
             if (phase == CardPhase.Opening) phase = CardPhase.Rest
@@ -439,7 +474,7 @@ class CardGeo(private val scope: CoroutineScope) {
 
     /** The card as it's drawn. */
     internal var pose: CardPose
-        get() = CardPose(ride, m, ty, body, veil, alpha)
+        get() = CardPose(ride, m, ty, body, veil, alpha, turned, turns = spot)
         set(p) {
             ride = p.ride
             m = p.m
@@ -447,6 +482,7 @@ class CardGeo(private val scope: CoroutineScope) {
             body = p.body
             veil = p.veil
             alpha = p.alpha
+            turned = p.turned
         }
 
     /** Where the card was as the back gesture took hold of it ([pull]), whether it stays full screen when that's taken back, and what the finger has done since. */
@@ -468,6 +504,8 @@ class CardGeo(private val scope: CoroutineScope) {
             stop()
             if (home != null) back = home
             if (phase == CardPhase.Opening) phase = CardPhase.Rest
+            // (Open, it's nowhere near its row: straight to the +.)
+            if (spot && ride >= 1f) turned = 1f
             Held(pose, full = phase == CardPhase.Full || (phase == CardPhase.Drag && goesFull)).also { held = it }
         }
         h.moved = k
@@ -488,7 +526,7 @@ class CardGeo(private val scope: CoroutineScope) {
         val h = held ?: return
         held = null
         if (phase == CardPhase.Closing) return
-        val returns = TakenBack(h.from, CardPose.rest(h.full), h.moved, h.faded, h.speed.at(now))
+        val returns = TakenBack(h.from, CardPose.rest(h.full).copy(turned = h.from.turned), h.moved, h.faded, h.speed.at(now))
         val i0 = heldIme
         val spec = motion.tween<Float>(returns.ms, easing = LinearEasing)
         // Its place is the finger's again at once ([drag] takes [job]); its ride plays on, as while it opens.
@@ -503,9 +541,13 @@ class CardGeo(private val scope: CoroutineScope) {
             phase = if (h.full) CardPhase.Full else CardPhase.Rest
             heldIme = 0f
         }
+        val dropped0 = dropped
+        onRow()
         opening = scope.launch {
             animate(0f, 1f, animationSpec = spec) { t, _ ->
                 val p = returns.at(t)
+                dropped = lerpF(dropped0, 1f, t)
+                turned = p.turned
                 ride = p.ride
                 body = p.body
                 veil = p.veil
@@ -654,7 +696,29 @@ fun TaskCardOverlay(
     val haptics = rememberHaptics()
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
-    val geo = remember { CardGeo(scope) }
+    // The place in the list it stands for (+ let go there).
+    val place = (req.origin as? CardOrigin.Spot)?.place
+    // How much of that the list goes along with, on the ways out that don't ride back.
+    val stays = remember { mutableFloatStateOf(1f) }
+    val geo = remember {
+        CardGeo(scope).also {
+            it.spot = place != null
+            // (From its first frame: it stands where the one before it did.)
+            if (req.still) {
+                it.ride = 1f
+                it.veil = 1f
+                it.restH = req.full
+                it.firstH = req.full
+                it.m = if (req.full > 0f) 1f else 0f
+                it.phase = if (req.full > 0f) CardPhase.Full else CardPhase.Rest
+            }
+            if (place == null) return@also
+            if (!req.still) it.dropped = 0f
+            it.onRow = { place.face = true }
+            place.raised = { min(it.ride, stays.floatValue) }
+        }
+    }
+    DisposableEffect(place) { onDispose { place?.gone() } }
     geo.density = density.density
     geo.motion = motion
     // How it goes with the back gesture (a style being tried, ui/BackStyle.kt).
@@ -672,6 +736,14 @@ fun TaskCardOverlay(
     var title by remember { mutableStateOf(task?.title ?: req.text) }
     // @feature:onboarding.guide
     if (isNew && !req.note) GuideDrafting(title) { title = it }
+    // Add and start another (AddAgain.kt).
+    val again = remember { AddAgain() }
+    SideEffect {
+        // (Being added, its row keeps the title it was added with.)
+        if (!again.fired) place?.title = title
+        place?.note = req.note
+        req.hand.full = { if (geo.phase == CardPhase.Full) geo.firstH else 0f }
+    }
     val keep = remember { if (task == null && quickMarks != null) QuickKeep(quickMarks) else null }
     SideEffect { keep?.by = marksBy }
     // A new task's checklist, written on its card before it's added (the web's draft `lines`).
@@ -751,15 +823,21 @@ fun TaskCardOverlay(
     /** [leaving]: the task goes (Delete; a new one: Esc, nothing added), so the card fades rather than riding back into its row. [add]: a new one's ✓ (else it's kept). [byBack]: from where the back gesture has it. */
     fun close(leaving: Boolean = false, add: Boolean = false, byBack: Boolean = false, then: (() -> Unit)? = null) {
         if (geo.phase == CardPhase.Closing) return
-        if (task == null && add && (title.isNotBlank() || draftNow().filled) && !mayAdd()) {
+        // Being added already (Add and start another): it only closes, onto that task's place.
+        val sent = again.fired
+        val late = req.hand.late()
+        val adds = task == null && add && !sent
+        if (adds && (title.isNotBlank() || draftNow().filled) && !mayAdd()) {
             // (The keyboard goes, it would cover why.)
             focus.clearFocus()
             return
         }
         geo.stop()
+        req.hand.leaving = true
         // A new task confirmed from the +: its id is listened for before it's added, so the card
         // can close into its row once that's on screen.
-        val adding = if (task == null && awaitAdded != null && add && (title.isNotBlank() || draftNow().filled) && geo.m < 0.5f && geo.ty < 1f) {
+        val filled = adds && (title.isNotBlank() || draftNow().filled)
+        val adding = if (place == null && adds && awaitAdded != null && (title.isNotBlank() || draftNow().filled) && geo.m < 0.5f && geo.ty < 1f) {
             scope.async(start = CoroutineStart.UNDISPATCHED) { awaitAdded() }
         } else {
             null
@@ -774,13 +852,56 @@ fun TaskCardOverlay(
         geo.phase = CardPhase.Closing
         val row = if (leaving) null else task?.let { rowRect(it.id) }
         // The gesture had the card on its ride home: that goes on, at the finger's speed.
-        val way = if (row != null) CardWay.Row else if (req.origin is CardOrigin.Plus) CardWay.Plus else CardWay.Fade
+        val way = if (row != null) CardWay.Row else if (req.origin is CardOrigin.Plus || place != null) CardWay.Plus else CardWay.Fade
         val rest = if (home) geo.letGo(way, SystemClock.uptimeMillis()) else null
         geo.drop()
+        // Its place gets a row.
+        val lands = filled || sent
+        if (place != null) {
+            if (lands) {
+                place.add()
+            } else {
+                place.cancel()
+            }
+        }
         scope.launch {
+            if (place != null && !away && (geo.m < 0.5f || home)) {
+                val sending = launch {
+                    val goes = filled && addNew()
+                    kept?.closed(notesSettled[0], added = goes || sent, next = late)
+                    if (filled && !goes) place.cancel()
+                }
+                if (rest != null) {
+                    playOut(rest) { null }
+                } else {
+                    val from = geo.pose
+                    // (Open, it's nowhere near either: straight there.)
+                    val turned = if (from.ride < 1f) from.turned else if (lands) 0f else 1f
+                    peek.settle(EnsydoTokens.duration.cardPlus)
+                    launch { animate(from.veil, 0f, animationSpec = motion.tween(EnsydoTokens.duration.cardPlus, easing = Ease.InOut)) { v, _ -> geo.veil = v } }
+                    animate(0f, 1f, animationSpec = motion.tween(EnsydoTokens.duration.cardPlus, easing = LinearEasing)) { k, _ ->
+                        val left = 1f - Ease.InOut.transform(k)
+                        geo.ride = from.ride * left
+                        geo.m = from.m * left
+                        geo.ty = from.ty * left
+                        geo.turned = lerpF(if (lands) 0f else 1f, turned, left)
+                        if (lands) geo.body = from.body * (1f - ((k - 0.15f) / 0.4f).coerceIn(0f, 1f))
+                    }
+                }
+                sending.join()
+                // (Into its row: the + is still to come back. Else the card is the + again.)
+                place.back(grows = lands)
+                onDone(null)
+                then?.invoke()
+                return@launch
+            }
+            if (place != null) {
+                place.back(grows = true)
+                launch { animate(1f, 0f, animationSpec = motion.tween(EnsydoTokens.duration.cardExit, easing = Ease.InOut)) { v, _ -> stays.floatValue = v } }
+            }
             if (rest != null) {
                 // (A new task's notes catch up meanwhile: the card doesn't wait for them.)
-                val keeping = if (task == null) launch { kept?.closed(notesSettled[0]) } else null
+                val keeping = if (task == null) launch { kept?.closed(notesSettled[0], added = sent, next = late) } else null
                 playOut(rest) { task?.let { rowRect(it.id) } }
                 keeping?.join()
                 onDone(task?.id?.takeIf { rest.way == CardWay.Row })
@@ -788,15 +909,16 @@ fun TaskCardOverlay(
                 return@launch
             }
             if (!away) launch { animate(geo.veil, 0f, animationSpec = motion.tween(EnsydoTokens.duration.ride, easing = Ease.InOut)) { v, _ -> geo.veil = v } }
-            val sent = task == null && add && addNew()
-            if (task == null) kept?.closed(notesSettled[0], added = sent)
+            val goes = adds && addNew()
+            if (task == null) kept?.closed(notesSettled[0], added = goes || sent, next = late)
+            if (filled && !goes) place?.cancel()
             // Its row: there once the list has the task (a frame or two after the add) and between
             // the app bar and the + or the bar (not under one), else the card goes back into the +.
             val top = statusInsets.getTop(density) + 56f * px
             val bottom = geo.screenH - rowsEnd.value * px
             // (Its time runs from the add, not from the tap: the notes may take a moment before it.)
-            val dropped = req.origin is CardOrigin.None && req.at == null && !req.inbox
-            val wait = if (dropped) DROPPED_WAIT_MS else ADDED_WAIT_MS
+            val beside = req.origin is CardOrigin.None && req.at == null && !req.inbox
+            val wait = if (beside) DROPPED_WAIT_MS else ADDED_WAIT_MS
             val added = adding?.let { withTimeoutOrNull(wait) { it.await() } }
             adding?.cancel()
             val addedRow = added?.let { id ->
@@ -869,11 +991,16 @@ fun TaskCardOverlay(
 
     // @feature:tasks.add-again
     // Shift+Enter (AddAgain.kt): added, and the next card follows; nothing typed: it closes.
-    val again = remember { AddAgain() }
-    fun addAgain() = again.fire(scope, onAddAgain.takeIf { task == null && title.isNotBlank() && mayAdd() }, { close(add = true) }, { kept?.added() }) {
-        notesSettled[0]?.invoke()
-        notes.flush()?.let(saveNotes)
-        Triple(title.trim(), keep?.kept?.toList().orEmpty(), draftNow()).takeIf { it.first.isNotEmpty() }
+    fun addAgain() {
+        if (geo.phase == CardPhase.Closing) return
+        again.fire(scope, onAddAgain.takeIf { task == null && title.isNotBlank() && mayAdd() }, { close(add = true) }, { kept?.added(); place?.addNext() }) {
+            notesSettled[0]?.invoke()
+            notes.flush()?.let(saveNotes)
+            val now = title
+            place?.title = now
+            req.hand.late = { typedSince(now, title) }
+            Triple(now.trim(), keep?.kept?.toList().orEmpty(), draftNow()).takeIf { it.first.isNotEmpty() }
+        }
     }
 
     var moreOpen by remember { mutableStateOf(startMore) }
@@ -972,6 +1099,11 @@ fun TaskCardOverlay(
 
     fun flingOff(v: Float) {
         if (geo.phase == CardPhase.Closing) return
+        // From its place in the list: back into the + with the gap closing, however it closes.
+        if (place != null) {
+            close()
+            return
+        }
         // Opened from a row that's still on screen: back into it, as a tap outside closes.
         if (req.origin is CardOrigin.Row && task?.let { rowRect(it.id) }?.let { it.top > 0f && it.bottom < geo.screenH } == true) {
             close()
@@ -982,8 +1114,9 @@ fun TaskCardOverlay(
         // A new task is kept for the next one, once its notes have caught up with the last keystroke.
         if (task != null) commit()
         geo.phase = CardPhase.Closing
+        req.hand.leaving = true
         scope.launch {
-            if (task == null) kept?.closed(notesSettled[0])
+            if (task == null) kept?.closed(notesSettled[0], added = again.fired, next = req.hand.late())
             launch { animate(geo.veil, 0f, animationSpec = motion.tween(EnsydoTokens.duration.enter, easing = Ease.Out)) { x, _ -> geo.veil = x } }
             val target = geo.screenH - geo.cardTop + 24f * px
             val ms = if (v > 0.01f) ((target - geo.ty) / v).toInt().coerceIn(100, 400) else 300
@@ -1001,15 +1134,14 @@ fun TaskCardOverlay(
             return@LaunchedEffect
         }
         if (req.still) {
-            geo.ride = 1f
-            geo.veil = 1f
-            geo.phase = CardPhase.Rest
+            if (place != null) animate(place.step, 1f, animationSpec = motion.tween(EnsydoTokens.duration.open, easing = Ease.Menu)) { v, _ -> place.step = v }
+            place?.after?.flying = false
             return@LaunchedEffect
         }
         // The ride starts the frame after the tap; the veil fades in over 380 ms.
         val (ms, easing) = when (req.origin) {
             is CardOrigin.Row -> 510 to Ease.Sheet
-            is CardOrigin.Plus -> 340 to Ease.Sheet
+            is CardOrigin.Plus, is CardOrigin.Spot -> 340 to Ease.Sheet
             CardOrigin.None -> 450 to Ease.Out
         }
         geo.open(ms, easing)
@@ -1095,6 +1227,8 @@ fun TaskCardOverlay(
     // Title and box start on the row's: x offsets and scales the ride takes back to 1.
     // A new task's card closes into its row once added ([geo.back]): from then on it rides as one opened from it.
     val rowOrigin = (req.origin as? CardOrigin.Row) ?: geo.back?.takeIf { isNew }?.let { CardOrigin.Row(it) }
+        // (As wide as the list's plain rows; where it is moves it as it's laid out.)
+        ?: place?.let { CardOrigin.Row(Rect(SPOT_X * px, 0f, max(it.width, 100f * px) - SPOT_X * px, 44f * px)) }
     val titleDx = rowOrigin?.let { (it.rect.left + 38f * px) - (edge + TITLE_X * px) } ?: 0f
     val boxDx = rowOrigin?.let { (it.rect.left + 8f * px) - (edge + BOX_X * px) } ?: 0f
     val intoRow = rowOrigin != null
@@ -1137,14 +1271,30 @@ fun TaskCardOverlay(
                                 cornerRadius = CornerRadius(r + 0.5f),
                             )
                         }
-                        drawRoundRect(c.taskCard.copy(alpha = geo.alpha), cornerRadius = CornerRadius(r))
+                        val ground = if (place == null || place.lit.isUnspecified) c.taskCard else lerp(c.taskCard, place.lit, plusFace(geo.ride) * (1f - geo.turned))
+                        val plus = if (place == null) 0f else spotPlus(geo)
+                        if (plus > 0f) drawShadowLayers(c.shadowPlus, Offset.Zero, size, r, alpha = plus)
+                        drawRoundRect(ground.copy(alpha = geo.alpha), cornerRadius = CornerRadius(r))
+                        if (plus > 0f) drawRoundRect(c.primary.copy(alpha = plus), cornerRadius = CornerRadius(r))
                         if (req.origin is CardOrigin.Plus && !intoRow) {
                             // A copy of the +'s face fades as the window grows out of it.
                             val face = plusFace(geo.ride)
                             if (face > 0f) drawRoundRect(c.primary.copy(alpha = face), cornerRadius = CornerRadius(r))
                         }
                     },
-                )
+                    contentAlignment = Alignment.Center,
+                ) {
+                    if (place != null) Ico(
+                        LucidePaths.Plus, c.onPrimary, Bar.plus / 2, stroke = 2.5f,
+                        modifier = Modifier.graphicsLayer {
+                            val p = spotPlus(geo)
+                            alpha = p
+                            scaleX = lerpF(0.5f, 1f, p)
+                            scaleY = scaleX
+                            rotationZ = 90f * (1f - p)
+                        },
+                    )
+                }
                 // 1: the content.
                 CardContent(
                     geo = geo,
@@ -1174,7 +1324,7 @@ fun TaskCardOverlay(
                     done = task?.done == true,
                     rowRide = rowOrigin != null,
                     row = geo.back ?: rowOrigin?.rect,
-                    rowLines = task?.let { rowLines(it.id) } ?: 2,
+                    rowLines = task?.let { rowLines(it.id) } ?: if (place != null) 1 else 2,
                     titleDx = titleDx,
                     boxDx = boxDx,
                     connection = connection,
@@ -1274,16 +1424,18 @@ fun TaskCardOverlay(
             val measured = if (m <= 0f) ms[1].measure(Constraints(minWidth = cw, maxWidth = cw, maxHeight = maxCard)) else null
             if (measured != null) geo.restH = measured.height.toFloat()
             val restH = geo.restH
+            if (geo.firstH == 0f) geo.firstH = restH
 
             val desiredTop = when (val o = req.origin) {
                 // The card's title line sits on the row's: the row's title centre is 22 below its
                 // top, the card's TITLE_MID below its own.
                 is CardOrigin.Row -> o.rect.top + (22f - TITLE_MID) * px
-                is CardOrigin.Plus -> min(h - (barTop.value + 12f) * px, bottomLimit) - restH
+                is CardOrigin.Plus, is CardOrigin.Spot -> min(h - (barTop.value + 12f) * px, bottomLimit) - restH
                 CardOrigin.None -> (h - restH) / 2.5f
             }
             val top = desiredTop.coerceIn(minTop, max(minTop, bottomLimit - restH))
             geo.cardTop = top
+            place?.cover = top
             val fullBottom = if (imeB > 0f) h - imeB else h
             // Full screen: the title 10 lower than on the card (FloatTaskCard's 22 top padding to 12).
             val contentTop = if (m > 0f) lerpF(top, st + 10f * px, m) else top
@@ -1302,6 +1454,7 @@ fun TaskCardOverlay(
             val origin: Rect? = if (intoRow && req.origin is CardOrigin.Plus) geo.back else when (val o = req.origin) {
                 is CardOrigin.Row -> geo.back ?: o.rect
                 is CardOrigin.Plus -> Rect(o.center, plusR)
+                is CardOrigin.Spot -> lerpRect(lerpRect(o.place.from, o.place.rect() ?: o.place.home, geo.dropped), o.place.home, geo.turned)
                 CardOrigin.None -> null
             }
             // The ride and the growth to full screen add up, so either goes on when the other is cut short.
@@ -1309,6 +1462,7 @@ fun TaskCardOverlay(
             val box = if (m > 0f) lerpRect(ridden, fullRect, m) else ridden
             geo.middle = TransformOrigin(box.center.x / w, (box.center.y + geo.ty) / h)
             val rideRadius = when {
+                place != null -> lerpF(lerpF(lerpF(plusR, EnsydoTokens.radius.row.toPx(), geo.dropped), plusR, geo.turned), 18f * px, ride)
                 intoRow -> lerpF(8f * px, 18f * px, ride)
                 req.origin is CardOrigin.Plus -> lerpF(plusR, 18f * px, ride)
                 else -> 18f * px
@@ -1318,6 +1472,11 @@ fun TaskCardOverlay(
             val rise = if (req.origin == CardOrigin.None) 12f * px * (1f - ride) else 0f
             val ty = geo.ty + rise
             val rideDy = when {
+                place != null && origin != null -> {
+                    // On its row's line, and out of the + (or into it) as the +'s card is.
+                    val line = origin.top + lerpF(plusR, 22f * px, geo.dropped)
+                    lerpF((line - (top + TITLE_MID * px)) * (1f - ride), (ridden.bottom - cardRect.bottom) * (1f - m), geo.turned)
+                }
                 rowOrigin != null -> (((geo.back ?: rowOrigin.rect).top + 22f * px) - (top + TITLE_MID * px)) * (1f - ride)
                 // Out of the + (and back) the content's last row, the band, stays on the window's bottom edge.
                 req.origin is CardOrigin.Plus -> (ridden.bottom - cardRect.bottom) * (1f - m)
@@ -1328,6 +1487,7 @@ fun TaskCardOverlay(
             )
             val radius = geo.radius
             val fade = geo.alpha * when {
+                place != null -> 1f - spotPlus(geo)
                 req.origin == CardOrigin.None -> ride
                 // The other half of the +'s face, which fades as the content comes.
                 req.origin is CardOrigin.Plus && !intoRow -> 1f - plusFace(ride)
@@ -1338,17 +1498,43 @@ fun TaskCardOverlay(
                     alpha = if (req.origin == CardOrigin.None) ride else 1f
                 }
                 content.placeWithLayer(contentX.roundToInt(), (contentTop + ty).roundToInt()) {
+                    val rideDx = if (place != null && origin != null) (origin.left - SPOT_X * px) * geo.rowed else 0f
+                    translationX = rideDx
                     translationY = rideDy
                     clip = true
                     shape = RectShape(
-                        Rect(box.left - contentX, box.top - contentTop - rideDy, box.right - contentX, box.bottom - contentTop - rideDy),
+                        Rect(box.left - contentX - rideDx, box.top - contentTop - rideDy, box.right - contentX - rideDx, box.bottom - contentTop - rideDy),
                         radius,
                     )
                     alpha = fade
                 }
             }
         }
+        place?.after?.let { FlyingTitle(it, place, from = { Offset(edge + TITLE_X * px, geo.cardTop + TITLE_TOP * px) }) }
     }
+}
+
+/** The title just added with Shift+Enter on its way from the card ([from]) into its row in the list, as [next]'s place opens below it. */
+// @feature:tasks.add-again
+@Composable
+private fun FlyingTitle(added: PlusPlace, next: PlusPlace, from: () -> Offset) {
+    if (!added.flying) return
+    Txt(
+        added.title,
+        Type.rowTitle,
+        LocalColors.current.foreground,
+        Modifier
+            .clearAndSetSemantics { }
+            .layout { measurable, cons ->
+                val to = added.rect()
+                val p = measurable.measure(Constraints(maxWidth = ((to?.width ?: cons.maxWidth.toFloat()) - 46f * density).roundToInt().coerceAtLeast(1)))
+                layout(0, 0) {
+                    val end = to?.let { Offset(it.left + 38f * density, it.top + (it.height - p.height) / 2f) } ?: from()
+                    val at = lerp(from(), end, next.step)
+                    p.place(at.x.roundToInt(), at.y.roundToInt())
+                }
+            },
+    )
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -1418,7 +1604,11 @@ private fun CardContent(
     val c = LocalColors.current
     val scroll = rememberScrollState()
     val focus = remember { FocusRequester() }
-    LaunchedEffect(isNew) { if (isNew || selectTitle) focus.requestFocus() }
+    LaunchedEffect(isNew) {
+        // (The keyboard comes with the card, not while the + still turns into its row.)
+        if (geo.dropped < 0.5f) snapshotFlow { geo.dropped }.first { it >= 0.5f }
+        if (isNew || selectTitle) focus.requestFocus()
+    }
     // The band's toggle turned the checklist on: its add field takes the focus (the keyboard opens).
     var focusChecklist by remember { mutableStateOf(false) }
     var writes by remember { mutableStateOf(false) }
@@ -1515,9 +1705,9 @@ private fun CardContent(
                         ) {
                             val ride = Modifier.graphicsLayer {
                                 if (rowRide) {
-                                    val k = 1f - geo.ride
+                                    val k = geo.rowed
                                     translationX = boxDx * k
-                                    val s = lerpF(19f / 20f, 1f, geo.ride)
+                                    val s = lerpF(1f, 19f / 20f, k)
                                     scaleX = s
                                     scaleY = s
                                     transformOrigin = TransformOrigin(0f, 0f)
@@ -1529,9 +1719,9 @@ private fun CardContent(
                             .weight(1f)
                             .graphicsLayer {
                                 if (rowRide) {
-                                    val k = 1f - geo.ride
+                                    val k = geo.rowed
                                     translationX = titleDx * k
-                                    val s = lerpF(16f / 16.5f, 1f, geo.ride)
+                                    val s = lerpF(1f, 16f / 16.5f, k)
                                     scaleX = s
                                     scaleY = s
                                     transformOrigin = TransformOrigin(0f, 0f)
@@ -1747,6 +1937,9 @@ private class CardAsked(val subtaskAdd: SubtaskAdd? = null) {
 /** How much of the +'s face shows on the window growing out of it. */
 private fun plusFace(ride: Float): Float = (1f - ride * 2.5f).coerceIn(0f, 1f)
 
+/** How much of the + the card is: while the + turns into its place in the list, and on its way back into the +. */
+private fun spotPlus(geo: CardGeo): Float = plusFace(geo.ride) * max(1f - geo.dropped, geo.turned)
+
 /** How much of the row's own line breaks shows on the title as it rides: all at the row, none from half way on. */
 internal fun rowBreaks(ride: Float): Float = 1f - ((ride - 0.2f) / 0.25f).coerceIn(0f, 1f)
 
@@ -1855,7 +2048,7 @@ private fun TitleField(
     val riding by remember(geo) { derivedStateOf { geo.ride < 1f } }
     val twin = row != null && riding && pieces.isEmpty() && title.isNotBlank()
     var rowLines by remember { mutableIntStateOf(1) }
-    fun breaks() = if (twin && (rowLines > 1 || (layout?.lineCount ?: 1) > 1)) rowBreaks(geo.ride) else 0f
+    fun breaks() = if (twin && (rowLines > 1 || (layout?.lineCount ?: 1) > 1)) rowBreaks(1f - geo.rowed) else 0f
     Box(modifier) {
         if (twin && row != null) {
             BasicText(

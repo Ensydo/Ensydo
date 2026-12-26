@@ -88,6 +88,10 @@ internal const val PLUS_ROOM_DP = 52f
 private const val HOME_IN = 12f
 private const val HOME_OUT = 28f
 
+/** The pressed +: that much larger, and higher (dp). */
+internal const val PLUS_PRESSED = 1.06f
+internal const val PLUS_UP = 3f
+
 /** How near an edge the list scrolls, and how near +'s place it doesn't (dp). */
 private const val EDGE = 72f
 private const val HOME_STILL = 48f
@@ -115,8 +119,11 @@ class PlusDrag {
         private set
 
     fun rowMoved() {
-        if (at != null) moves++
+        if (at != null || placed()) moves++
     }
+
+    /** A new task's card stands for a place in the list, or its row is on its way there: that goes with its gap too ([PlusPlace]). */
+    internal var placed: () -> Boolean = { false }
 
     /** Px per dp. */
     internal var px = 1f
@@ -128,6 +135,9 @@ class PlusDrag {
     /** Where the rows are clear of the header (px in the root), and the page's width. */
     internal var top = 0f
     internal var width = 0f
+
+    /** + as it's drawn under the finger: where it has followed to, pressed (NavPill.kt). */
+    internal fun lifted(): Rect = home.translate(follow.x, follow.y - PLUS_UP * px).inflate((PLUS_PRESSED - 1f) / 2f * home.width)
 
     /** The finger has been away from +'s place: back there, it cancels. */
     internal var away = false
@@ -195,12 +205,12 @@ internal fun plusSpotAt(spots: Map<PlusSpot, Float>, y: Float, top: Float = Floa
     return seen.minByOrNull { abs(it.value - y) }?.key
 }
 
-/** The new task's (or [note]'s) card + let go on [spot] opens. */
-internal fun cardAt(spot: PlusSpot, note: Boolean = false, groups: Map<String, PlusGroup> = emptyMap()): CardRequest = when (spot) {
-    is PlusSpot.Next -> CardRequest(null, CardOrigin.None, beside = spot.beside.copy(group = groups[spot.beside.id]), note = note)
-    is PlusSpot.Section -> CardRequest(null, CardOrigin.None, section = spot.id, note = note)
-    PlusSpot.Pinned -> CardRequest(null, CardOrigin.None, pinned = true, note = note)
-    PlusSpot.End -> CardRequest(null, CardOrigin.None, note = note)
+/** The new task's (or [note]'s) card + let go on [spot] opens; it grows from there when it was dragged there ([origin]). */
+internal fun cardAt(spot: PlusSpot, note: Boolean = false, groups: Map<String, PlusGroup> = emptyMap(), origin: CardOrigin = CardOrigin.None): CardRequest = when (spot) {
+    is PlusSpot.Next -> CardRequest(null, origin, beside = spot.beside.copy(group = groups[spot.beside.id]), note = note)
+    is PlusSpot.Section -> CardRequest(null, origin, section = spot.id, note = note)
+    PlusSpot.Pinned -> CardRequest(null, origin, pinned = true, note = note)
+    PlusSpot.End -> CardRequest(null, origin, note = note)
 }
 
 /** + can be dragged into the rows of [route] (not where what a new task gets may not show it: a saved filter, Assigned to me); let go there, a new task's or note's card opens at the spot; on the Inbox target, one for the Inbox. */
@@ -219,7 +229,8 @@ internal fun Chrome.plusDropsOn(route: Route) {
     onPlusDrop = { drop ->
         barCard = null
         cardTaskId = null
-        card = drop?.let { cardAt(it.spot, it.note, plusGroups) } ?: CardRequest(null, CardOrigin.None, inbox = true)
+        val origin = place?.takeIf { it.drop === drop }?.let { CardOrigin.Spot(it) } ?: CardOrigin.None
+        card = drop?.let { cardAt(it.spot, it.note, plusGroups, origin) } ?: CardRequest(null, CardOrigin.None, inbox = true)
     }
 }
 
@@ -322,12 +333,15 @@ internal fun Chrome.plusLetGo(): Boolean {
     val over = plus.over
     // (Over the calendar's header it's still a drag: past its days a drop adds nothing.)
     val outside = plusSlots.isNotEmpty() && plus.inList
+    // (Before the drag ends: the gap stays open.)
+    if (dragged && drop != null && over == null && slot == null) place = PlusPlace(this, drop, plus.lifted(), plus.home)
     plusEnd()
     if (!dragged || over == null && drop == null && slot == null && !outside) return false
     when {
         slot != null -> newTaskAt(slot)
         over == PlusOver.Inbox || drop != null -> onPlusDrop(drop)
     }
+    if (!plusAway) place = null
     return true
 }
 
@@ -365,8 +379,8 @@ internal fun Modifier.plusTarget(ui: Chrome, spot: PlusSpot?, above: Boolean = f
     DisposableEffect(ui, spot) { onDispose { ui.plusHeads.remove(spot) } }
     return onGloballyPositioned {
         val r = it.boundsInRoot()
-        ui.plusHeads[spot] = if (above) r.copy(bottom = r.top) else r
-        ui.plus.rowMoved()
+        val at = if (above) r.copy(bottom = r.top) else r
+        if (ui.plusHeads.put(spot, at) != at) ui.plus.rowMoved()
     }
 }
 
