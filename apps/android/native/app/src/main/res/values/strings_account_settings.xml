@@ -11,6 +11,13 @@
     <string name="email_code_sent">We sent a 6-digit code to %1$s. It works for 15 minutes.</string>
     <string name="email_confirm_no_mail">This server can\'t send email, so there\'s no code to confirm with.</string>
     <string name="email_verified">Your email is confirmed. People can share lists with you now.</string>
+    <string name="email_change">Change email</string>
+    <string name="email_change_new">New email</string>
+    <string name="email_change_hint_code">We send a code to the new address. Your account moves once you type it here.</string>
+    <string name="email_change_taken">Another account signs in with that address.</string>
+    <string name="email_change_same">That\'s the address you have now.</string>
+    <string name="email_change_done">Done: you sign in with %1$s now.</string>
+    <string name="signup_other_email">Another address</string>
     <string name="settings_account">Password</string>
     <string name="settings_password_desc">Logs you in and unlocks your data.</string>
     <string name="settings_password_changed">Password changed. Your other devices were logged out.</string>

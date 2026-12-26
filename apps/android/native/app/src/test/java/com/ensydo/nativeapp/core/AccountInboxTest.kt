@@ -539,6 +539,63 @@ class AccountInboxTest {
 
     private fun start() = ViewModelProvider.create(store, viewModelFactory { initializer { AppViewModel(app) } })[AppViewModel::class]
 
+    // @feature:account.change-email
+    /** Another device moved the account: this one, still logged in, would call the right password wrong. */
+    @Test
+    fun anAddressChangedOnAnotherDeviceIsHeardAtTheNextVisitToSettings() {
+        assumeTrue(RealCore.available)
+        signedUp().let { vm ->
+            vm.accountSettingsShown()
+            until("confirmed") { vm.states.value.accountSettings.emailVerified == true }
+            vm.accountSettingsLeft()
+            server.email = "b@example.org"
+            vm.accountSettingsShown()
+            until("the new address") { vm.states.value.session?.email == "b@example.org" }
+            until("it's kept") { DeviceKeys(app).session()?.email == "b@example.org" }
+        }
+        stop()
+        val vm = start()
+        until("signed in") { vm.states.value.phase == Phase.Ready }
+        assertEquals("b@example.org", vm.states.value.session?.email)
+    }
+
+    // @feature:account.change-email
+    /** The server moved the account, and its answer got lost: the address is asked for once the network is back. */
+    @Test
+    fun anEmailChangeWhoseAnswerGotLostIsFoundOutOnceOnline() {
+        assumeTrue(RealCore.available)
+        val vm = signedUp()
+        until("its Inbox") { vm.states.value.browse?.inbox != null }
+        server.cut = true
+        vm.changeEmail(" B@example.org ", "a long enough password", "123456")
+        until("it failed") { vm.states.value.accountSettings.emailChange.error != null }
+        assertEquals("b@example.org", server.email)
+        assertEquals("a@example.org", vm.states.value.session?.email)
+        until("asked in vain") { "GET /me" in server.asked.dropWhile { it != "POST /auth/email/change" } }
+        server.cut = false
+        until("the new address") {
+            vm.online()
+            vm.states.value.session?.email == "b@example.org"
+        }
+        assertEquals("b@example.org", vm.states.value.accountSettings.emailChange.done)
+        assertNull(vm.states.value.accountSettings.emailChange.error)
+    }
+
+    // @feature:account.change-email
+    /** The form opened again while a change still runs stays busy: a second one can't overtake it. */
+    @Test
+    fun theFormOpenedAgainWhileTheAddressChangesStaysBusy() {
+        assumeTrue(RealCore.available)
+        val vm = signedUp()
+        until("its Inbox") { vm.states.value.browse?.inbox != null }
+        vm.changeEmail("b@example.org", "a long enough password", "123456")
+        until("it runs") { vm.states.value.accountSettings.emailChange.busy }
+        vm.accountFormOpened()
+        assertTrue(vm.states.value.accountSettings.emailChange.busy)
+        until("moved") { vm.states.value.session?.email == "b@example.org" }
+        assertFalse(vm.states.value.accountSettings.emailChange.busy)
+    }
+
     private fun signedUp(): AppViewModel {
         val vm = start()
         until("signed out") { vm.states.value.phase == Phase.SignedOut }
@@ -578,6 +635,14 @@ private class NewAccountServer : AutoCloseable {
 
     @Volatile
     var down = false
+
+    /** The account's address. */
+    @Volatile
+    var email = "a@example.org"
+
+    /** The connection breaks once an email change went through, before its answer. */
+    @Volatile
+    var cut = false
 
     /** The tokens of sessions that ended. */
     val refused = CopyOnWriteArraySet<String>()
@@ -631,6 +696,7 @@ private class NewAccountServer : AutoCloseable {
             "/sync/" in ask && syncs != null -> syncs!!.let { it.first to it.second.toByteArray() }
             else -> answer(ask, body)
         }
+        if (cut && (ask == "POST /auth/email/change" || ask == "GET /me")) return
         s.getOutputStream().run {
             write("HTTP/1.1 $status Status\r\nContent-Length: ${answer.size}\r\nConnection: close\r\n\r\n".toByteArray())
             write(answer)
@@ -643,7 +709,8 @@ private class NewAccountServer : AutoCloseable {
         "POST /auth/password/signup" -> json("""{"token":"tok"}""")
         "POST /auth/invitation" -> json("""{"from":"Ann","email":"a@example.org"}""")
         "POST /auth/password/login" -> json("""{"token":"tok2"}""")
-        "GET /me" -> json("""{"id":"$user","email":"a@example.org"}""")
+        "GET /me" -> json("""{"id":"$user","email":"$email","emailVerified":true}""")
+        "POST /auth/email/change" -> json("{}").also { email = org.json.JSONObject(String(body, Charsets.UTF_8)).getString("email") }
         "PUT /keys" -> json("""{"rev":1}""").also { blob = org.json.JSONObject(String(body, Charsets.UTF_8)).getJSONObject("blob").toString() }
         "GET /keys" -> blob?.let { json("""{"blob":$it,"rev":1}""") } ?: (404 to """{"error":"not_found"}""".toByteArray())
         "PUT /session/key", "PUT /identity", "PUT /reminders" -> json("{}")

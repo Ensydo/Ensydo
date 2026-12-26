@@ -346,6 +346,30 @@ pub enum Event {
         /// The new one.
         next: Password,
     },
+    /// Moves a password account to a new address (`EmailStatus.svelte`, `account.changeEmail`).
+    /// Without a `code`: checks the password, then mails a code to the new address
+    /// ([`Outcome::CodeSent`]); a server without mail needs none, so there the address changes at
+    /// once. With the `code`: changes it ([`Outcome::EmailChanged`]). The address salts the login
+    /// keys, so the login slot is wrapped again and sent along; the master key stays, and so do
+    /// the other devices' sessions: they hear the address from [`Event::EmailStatus`]. Fails with `invalid_credentials`, `email_taken`,
+    /// `same_email`, `wrong_code`, `expired_code`, ….
+    #[cfg(feature = "screens")]
+    ChangeEmail {
+        /// The time.
+        now: i64,
+        /// The account's email.
+        email: String,
+        /// The new one.
+        to: String,
+        /// The account's password, which stays.
+        password: Password,
+        /// The code mailed to the new address.
+        #[serde(default)]
+        code: Option<Sensitive>,
+        /// The language of the mails.
+        #[serde(default)]
+        locale: Option<String>,
+    },
     /// Settings › Two-step sign-in: whether it's on (`GET /api/two-step`, the web's `getTwoStep`);
     /// [`Outcome::TwoStepInfo`].
     #[cfg(feature = "screens")]
@@ -904,6 +928,7 @@ impl Event {
             | Self::NewBackupCodes { now, .. }
             | Self::TurnOffTwoStep { now, .. }
             | Self::ReauthPassword { now, .. }
+            | Self::ChangeEmail { now, .. }
             | Self::ReminderEmails { now, .. }
             | Self::SetReminderEmails { now, .. }
             | Self::Sessions { now, .. }
@@ -965,6 +990,8 @@ impl Event {
             Self::CheckLocal { .. } => Call::CheckLocal,
             Self::SignOut { .. } => Call::SignOut,
             Self::ChangePassword { .. } => Call::ChangePassword,
+            #[cfg(feature = "screens")]
+            Self::ChangeEmail { .. } => Call::ChangeEmail,
             #[cfg(feature = "screens")]
             Self::TwoStepInfo { .. } => Call::TwoStepInfo,
             #[cfg(feature = "screens")]
@@ -1111,6 +1138,9 @@ pub enum Call {
     SignOut,
     /// [`Event::ChangePassword`]
     ChangePassword,
+    /// [`Event::ChangeEmail`]
+    #[cfg(feature = "screens")]
+    ChangeEmail,
     /// [`Event::TwoStepInfo`]
     #[cfg(feature = "screens")]
     TwoStepInfo,
@@ -1454,6 +1484,12 @@ pub enum Outcome {
     },
     /// The password changed.
     PasswordChanged,
+    /// [`Event::ChangeEmail`]: the account signs in with this address now.
+    #[cfg(feature = "screens")]
+    EmailChanged {
+        /// It, as the server keeps it.
+        email: String,
+    },
     /// [`Event::TwoStepInfo`]: whether two-step sign-in is on.
     #[cfg(feature = "screens")]
     TwoStepInfo {
@@ -1571,6 +1607,9 @@ pub enum Outcome {
     EmailStatus {
         /// Whether it is.
         verified: bool,
+        /// The address, as the server has it: another one than the shell's after a change whose
+        /// answer got lost ([`Event::ChangeEmail`]).
+        email: Option<String>,
     },
     /// [`Event::ReminderEmails`]: whether reminders can be emailed, and whether they are.
     #[cfg(feature = "screens")]
@@ -1959,6 +1998,26 @@ async fn run(ctx: &mut Ctx, event: Event) -> Result<Outcome, Failure> {
             ..
         } => change_password(ctx, &email, &current, &next).await,
         #[cfg(feature = "screens")]
+        Event::ChangeEmail {
+            email,
+            to,
+            password,
+            code,
+            locale,
+            ..
+        } => {
+            let to = to.trim().to_lowercase();
+            if code.is_none() {
+                // The password first: a wrong one mails nothing.
+                two_step::reauth(&ctx.api, &email, &password).await?;
+                let purpose = EmailCodePurpose::Change;
+                if email_code(&ctx.api, purpose, Some(to.clone()), locale.clone()).await? {
+                    return Ok(Outcome::CodeSent { sent: true });
+                }
+            }
+            change_email(ctx, &email, to, &password, code, locale).await
+        }
+        #[cfg(feature = "screens")]
         Event::TwoStepInfo { .. } => Ok(Outcome::TwoStepInfo {
             info: two_step::info(&ctx.api).await?,
         }),
@@ -2091,7 +2150,8 @@ async fn run(ctx: &mut Ctx, event: Event) -> Result<Outcome, Failure> {
                 .get("emailVerified")
                 .and_then(Value::as_bool)
                 .ok_or_else(|| Failure::code("bad_answer"))?;
-            Ok(Outcome::EmailStatus { verified })
+            let email = me.get("email").and_then(Value::as_str).map(str::to_owned);
+            Ok(Outcome::EmailStatus { verified, email })
         }
         #[cfg(feature = "screens")]
         Event::ReminderEmails { .. } => {
@@ -2160,29 +2220,8 @@ async fn run(ctx: &mut Ctx, event: Event) -> Result<Outcome, Failure> {
             locale,
             ..
         } => {
-            let mut body = Map::new();
-            let purpose = match purpose {
-                EmailCodePurpose::Confirm => "confirm",
-                EmailCodePurpose::Change => "change",
-            };
-            body.insert("purpose".to_owned(), Value::String(purpose.to_owned()));
-            if let Some(email) = email {
-                body.insert("email".to_owned(), Value::String(email));
-            }
-            if let Some(locale) = locale {
-                body.insert("locale".to_owned(), Value::String(locale));
-            }
-            let body = Value::Object(body);
-            match ctx
-                .api
-                .fetch(Method::Post, "/auth/email/code", Some(&body))
-                .await?
-            {
-                (204 | 200, _) => Ok(Outcome::CodeSent { sent: true }),
-                // No mail on this server.
-                (404, _) => Ok(Outcome::CodeSent { sent: false }),
-                (status, json) => Err(Failure::of(status, &json)),
-            }
+            let sent = email_code(&ctx.api, purpose, email, locale).await?;
+            Ok(Outcome::CodeSent { sent })
         }
         Event::ConfirmEmail { code, .. } => {
             let body = serde_json::json!({ "code": code });
@@ -2890,51 +2929,9 @@ async fn change_password(
     let old = ctx.api.login_keys(email, current, &params, false).await?;
     let (fresh, send_kdf) = new_password_keys(&ctx.api, email, next, &params).await?;
     for _ in 0..2 {
-        let stored = {
-            use ensydo_kernel::account::AccountApi as _;
-            ctx.api
-                .get_keys()
-                .await
-                .map_err(|e| Failure::from_engine(&e))?
-        };
-        let master_key = ctx.master_key.borrow().clone();
-        // Without the master key the login slot can't follow the password: the new password
-        // would sign in but no longer open the data. Unlock first.
-        if master_key.is_none() && stored.as_ref().is_some_and(|s| uses_login_key(&s.blob)) {
-            return Err(Failure::code("locked"));
-        }
-        let keys = match (stored, master_key) {
-            (Some(stored), Some(master_key)) if uses_login_key(&stored.blob) => {
-                let slot = wrap_with_login_key(
-                    &mut ctx.rng,
-                    master_key.as_slice(),
-                    fresh.now.wrap_key.as_slice(),
-                    &fresh.kdf,
-                )
-                .map_err(|e| key_failure(&e))?;
-                let blob = KeyBlob {
-                    passphrase: UnlockSlot::Login(slot),
-                    ..stored.blob
-                };
-                Some(json!({ "blob": blob, "rev": stored.rev }))
-            }
-            _ => None,
-        };
-        let mut body = Map::new();
-        body.insert("current".into(), old.now.auth_key.clone().into());
+        let keys = rewrapped(ctx, &fresh).await?;
+        let mut body = login_body(&old, &fresh, send_kdf, keys)?;
         body.insert("password".into(), fresh.now.auth_key.clone().into());
-        if let Some(keys) = keys {
-            body.insert("keys".into(), keys);
-        }
-        if send_kdf {
-            let kdf = serde_json::to_value(fresh.kdf).map_err(|_| Failure::code("encode"))?;
-            body.insert("kdf".into(), kdf);
-        }
-        insert(
-            &mut body,
-            "oldCurrent",
-            old.old.as_ref().map(|o| o.auth_key.clone()),
-        );
         let (status, json) = ctx
             .api
             .fetch(
@@ -2948,6 +2945,133 @@ async fn change_password(
             409 => {}
             200..300 => return Ok(Outcome::PasswordChanged),
             _ => return Err(Failure::of(status, &json)),
+        }
+    }
+    Err(Failure::code("conflict"))
+}
+
+/// The key blob with its login slot wrapped for a `fresh` login, as the server takes it (`keys`);
+/// `None` when no login opens it. `locked` without the master key: the slot couldn't follow, and
+/// the new login would sign in but no longer open the data.
+async fn rewrapped(ctx: &mut Ctx, fresh: &AllLoginKeys) -> Result<Option<Value>, Failure> {
+    let stored = {
+        use ensydo_kernel::account::AccountApi as _;
+        ctx.api
+            .get_keys()
+            .await
+            .map_err(|e| Failure::from_engine(&e))?
+    };
+    let Some(stored) = stored.filter(|s| uses_login_key(&s.blob)) else {
+        return Ok(None);
+    };
+    let master_key = ctx.master_key.borrow().clone();
+    let master_key = master_key.ok_or_else(|| Failure::code("locked"))?;
+    let slot = wrap_with_login_key(
+        &mut ctx.rng,
+        master_key.as_slice(),
+        fresh.now.wrap_key.as_slice(),
+        &fresh.kdf,
+    )
+    .map_err(|e| key_failure(&e))?;
+    let blob = KeyBlob {
+        passphrase: UnlockSlot::Login(slot),
+        ..stored.blob
+    };
+    Ok(Some(json!({ "blob": blob, "rev": stored.rev })))
+}
+
+/// What a change of the login sends beside its new password: the current login's proof, the new
+/// one's parameters (`send_kdf`) and the [`rewrapped`] keys.
+fn login_body(
+    old: &AllLoginKeys,
+    fresh: &AllLoginKeys,
+    send_kdf: bool,
+    keys: Option<Value>,
+) -> Result<Map<String, Value>, Failure> {
+    let mut body = Map::new();
+    body.insert("current".into(), old.now.auth_key.clone().into());
+    if let Some(keys) = keys {
+        body.insert("keys".into(), keys);
+    }
+    if send_kdf {
+        let kdf = serde_json::to_value(fresh.kdf).map_err(|_| Failure::code("encode"))?;
+        body.insert("kdf".into(), kdf);
+    }
+    insert(
+        &mut body,
+        "oldCurrent",
+        old.old.as_ref().map(|o| o.auth_key.clone()),
+    );
+    Ok(body)
+}
+
+/// `requestEmailCode`: whether the code was mailed; `false` on a server without mail.
+async fn email_code(
+    api: &Api,
+    purpose: EmailCodePurpose,
+    email: Option<String>,
+    locale: Option<String>,
+) -> Result<bool, Failure> {
+    let purpose = match purpose {
+        EmailCodePurpose::Confirm => "confirm",
+        EmailCodePurpose::Change => "change",
+    };
+    let mut body = Map::new();
+    insert(&mut body, "purpose", Some(purpose.to_owned()));
+    insert(&mut body, "email", email);
+    insert(&mut body, "locale", locale);
+    let body = Value::Object(body);
+    match api
+        .fetch(Method::Post, "/auth/email/code", Some(&body))
+        .await?
+    {
+        (204 | 200, _) => Ok(true),
+        // No mail on this server.
+        (404, _) => Ok(false),
+        (status, json) => Err(Failure::of(status, &json)),
+    }
+}
+
+/// `changeEmail` (account.svelte.ts): the login of the new address `to`, derived with the same
+/// password, and the keys wrapped for it; the server swaps both at once.
+#[cfg(feature = "screens")]
+async fn change_email(
+    ctx: &mut Ctx,
+    email: &str,
+    to: String,
+    password: &Password,
+    code: Option<Sensitive>,
+    locale: Option<String>,
+) -> Result<Outcome, Failure> {
+    let params = login_params(&ctx.api, email).await?;
+    let old = ctx.api.login_keys(email, password, &params, false).await?;
+    let (fresh, send_kdf) = new_password_keys(&ctx.api, &to, password, &params).await?;
+    for _ in 0..2 {
+        let keys = rewrapped(ctx, &fresh).await?;
+        let mut body = login_body(&old, &fresh, send_kdf, keys)?;
+        body.insert("password".into(), fresh.now.auth_key.clone().into());
+        body.insert("email".into(), to.clone().into());
+        insert(&mut body, "locale", locale.clone());
+        insert(
+            &mut body,
+            "code",
+            code.as_ref().map(|c| c.expose().to_owned()),
+        );
+        let (status, json) = ctx
+            .api
+            .fetch(
+                Method::Post,
+                "/auth/email/change",
+                Some(&Value::Object(body)),
+            )
+            .await?;
+        if (200..300).contains(&status) {
+            return Ok(Outcome::EmailChanged { email: to });
+        }
+        let failure = Failure::of(status, &json);
+        // Another device changed the keys meanwhile: once more.
+        if failure.code != "keys_changed" {
+            return Err(failure);
         }
     }
     Err(Failure::code("conflict"))

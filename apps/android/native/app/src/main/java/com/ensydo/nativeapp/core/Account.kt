@@ -126,6 +126,14 @@ class DeviceKeys(context: Context) {
         writeSealed(sessionFile, session.toJson())
     }
 
+    /** The account of [session], if it's still the one kept here, signs in with [email] now (`changeEmail`). */
+    fun readdress(session: Session, email: String): Unit = synchronized(WAY_BACK) {
+        OffMain.check("DeviceKeys.readdress")
+        val now = kept() ?: return
+        if (now.local || now.userId != session.userId || now.token != session.token || now.email == email) return
+        writeSealed(sessionFile, now.copy(email = email).toJson())
+    }
+
     /**
      * Notes with the session kept here that the server [ended] it (or that it works after all), if it's still
      * [session]: whatever stops the app before it let go of the account, its next start does that before anything

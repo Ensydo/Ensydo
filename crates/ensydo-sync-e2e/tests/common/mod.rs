@@ -177,6 +177,8 @@ pub struct Server {
     files_dir: PathBuf,
     /// Settings on top of the defaults (`ENSYDO_*`).
     extra_env: Vec<(&'static str, &'static str)>,
+    /// Whether it can send mail, from the next [`Self::up`] on.
+    pub mail: bool,
 }
 
 impl Server {
@@ -233,6 +235,7 @@ impl Server {
             state: None,
             client,
             extra_env: extra_env.to_vec(),
+            mail: true,
         };
         server.up();
         Some(server)
@@ -262,7 +265,7 @@ impl Server {
             let pool = db::connect(&self.db_url).unwrap();
             let mut state = AppState::new(config, pool, "test".into(), 7).unwrap();
             let (sender, _outbox) = MailSender::capture().unwrap();
-            state.mail = Some(sender);
+            state.mail = self.mail.then_some(sender);
             let state = Arc::new(state);
             let app = routes::api(Arc::clone(&state)).unwrap().into_router();
             (state, app)
@@ -438,20 +441,23 @@ impl Server {
     /// The code the server mails to confirm the address of the account `user_id`, made the way the
     /// server makes it.
     pub fn confirm_code(&self, email: &str, user_id: &str) -> String {
+        self.email_code(CodePurpose::Confirm, email, user_id)
+    }
+
+    /// The code the server mails to `email`, the new address of the account `user_id`.
+    pub fn change_code(&self, email: &str, user_id: &str) -> String {
+        self.email_code(CodePurpose::Change, email, user_id)
+    }
+
+    fn email_code(&self, purpose: CodePurpose, email: &str, user_id: &str) -> String {
         let state = Arc::clone(self.state.as_ref().expect("the server is down"));
         let email = email.to_owned();
         let user = uuid::Uuid::parse_str(user_id).unwrap();
         self.rt.block_on(async move {
             let db = state.pool.get().await.unwrap();
-            create_email_code(
-                &**db,
-                &state.data_key,
-                CodePurpose::Confirm,
-                &email,
-                Some(user),
-            )
-            .await
-            .unwrap()
+            create_email_code(&**db, &state.data_key, purpose, &email, Some(user))
+                .await
+                .unwrap()
         })
     }
 
