@@ -30,8 +30,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.input.ImeAction
@@ -45,6 +46,7 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.RecoveryKey
 import com.ensydo.nativeapp.backup.PickedFile
 import com.ensydo.nativeapp.core.MoveGate
+import com.ensydo.nativeapp.ui.DialogText
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.LocalColors
@@ -54,6 +56,7 @@ import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.account.NewRecoveryKeyState
+import com.ensydo.nativeapp.ui.announced
 import java.io.IOException
 import kotlin.concurrent.thread
 import kotlinx.coroutines.CancellationException
@@ -272,13 +275,15 @@ class MoveInActions(
 @Composable
 fun MoveInScreen(ended: Moved?, progress: () -> Float, on: MoveInActions, copying: Copying? = null) {
     val c = LocalColors.current
+    val title = stringResource(titleOf(ended))
     Box(
         Modifier
             .fillMaxSize()
             .background(c.background)
             .safeDrawingPadding()
             .semantics {
-                liveRegion = LiveRegionMode.Polite
+                // TalkBack says it as the page comes and each time it changes; the text under it is there to read.
+                paneTitle = title
                 // Beside the app's root, which sets it for everything else: the emulator's checks find it by its tags.
                 testTagsAsResourceId = true
             }
@@ -291,20 +296,20 @@ fun MoveInScreen(ended: Moved?, progress: () -> Float, on: MoveInActions, copyin
         ) {
             when {
                 ended is Moved.Failed && copying is Copying.Busy -> CopyRuns(copying, progress, on)
-                ended is Moved.Locked -> Locked(ended, on)
+                ended is Moved.Locked -> Locked(ended, title, on)
                 ended is Moved.Done && ended.unreadable > 0 -> {
-                    Says(stringResource(R.string.move_in_left_title), counted(R.plurals.move_in_left_text, ended.unreadable))
+                    Says(title, counted(R.plurals.move_in_left_text, ended.unreadable))
                     Second(R.string.action_continue, "move-in-continue", on.onContinue)
                 }
                 // Done looks as it did a moment ago: the app takes its place at once.
                 ended == null || ended is Moved.Done -> {
-                    Says(stringResource(R.string.move_in_title), stringResource(R.string.move_in_text))
-                    CircularProgressIndicator(progress, Modifier.size(28.dp).testTag("move-in-progress"), color = c.primary, trackColor = c.border, strokeWidth = 3.dp)
+                    Says(title, stringResource(R.string.move_in_text))
+                    CircularProgressIndicator(progress, Modifier.size(28.dp).semantics { contentDescription = title }.testTag("move-in-progress"), color = c.primary, trackColor = c.border, strokeWidth = 3.dp)
                 }
                 else -> {
                     val space = ended == Moved.NoSpace
                     if (copying is Copying.Saved) CopySaved(copying) else Says(
-                        stringResource(if (space) R.string.move_in_space_title else R.string.move_in_failed_title),
+                        title,
                         stringResource(if (space) R.string.move_in_space_text else R.string.move_in_failed_text),
                     )
                     Second(R.string.action_try_again, "move-in-retry", on.onTryAgain)
@@ -332,10 +337,24 @@ fun MoveInScreen(ended: Moved?, progress: () -> Float, on: MoveInActions, copyin
     }
 }
 
+/** What the page says first. */
+private fun titleOf(ended: Moved?): Int = when (ended) {
+    is Moved.Locked -> when (ended.way) {
+        Moved.Way.SignIn -> R.string.move_in_login_title
+        Moved.Way.RecoveryKey -> R.string.move_in_recovery_title
+        Moved.Way.Passphrase -> R.string.move_in_passphrase_title
+        Moved.Way.None -> R.string.move_in_locked_title
+    }
+    is Moved.Done -> if (ended.unreadable > 0) R.string.move_in_left_title else R.string.move_in_title
+    null -> R.string.move_in_title
+    Moved.NoSpace -> R.string.move_in_space_title
+    else -> R.string.move_in_failed_title
+}
+
 @Composable
 internal fun Says(title: String, text: String) {
     val c = LocalColors.current
-    Txt(title, Type.title, c.foreground, Modifier.fillMaxWidth().testTag("move-in-title"), maxLines = Int.MAX_VALUE, align = TextAlign.Center)
+    Txt(title, Type.title, c.foreground, Modifier.fillMaxWidth().semantics { heading() }.testTag("move-in-title"), maxLines = Int.MAX_VALUE, align = TextAlign.Center)
     Spacer(Modifier.height(8.dp))
     Txt(text, Type.body, c.mutedForeground, Modifier.fillMaxWidth(), maxLines = Int.MAX_VALUE, align = TextAlign.Center)
     Spacer(Modifier.height(48.dp))
@@ -347,18 +366,18 @@ private fun Second(text: Int, tag: String, onClick: () -> Unit) =
 
 /** Only the person can go on: what's needed of them, and (but where a log-in brings everything) going on without. */
 @Composable
-private fun Locked(ended: Moved.Locked, on: MoveInActions) {
+private fun Locked(ended: Moved.Locked, title: String, on: MoveInActions) {
     val rest = ended.rest
     when (ended.way) {
         Moved.Way.SignIn -> {
-            Says(stringResource(R.string.move_in_login_title), stringResource(R.string.move_in_login_text))
+            Says(title, stringResource(R.string.move_in_login_text))
             Second(R.string.action_login, "move-in-login") { on.onLogIn(rest) }
             return
         }
         Moved.Way.RecoveryKey, Moved.Way.Passphrase -> {
             val passphrase = ended.way == Moved.Way.Passphrase
             Says(
-                stringResource(if (passphrase) R.string.move_in_passphrase_title else R.string.move_in_recovery_title),
+                title,
                 stringResource(if (passphrase) R.string.move_in_passphrase_text else R.string.move_in_recovery_text),
             )
             // Not kept in the activity's saved state: that goes to the disk.
@@ -368,6 +387,7 @@ private fun Locked(ended: Moved.Locked, on: MoveInActions) {
                 typed = ""
                 if (secret.isNotBlank()) on.onUnlock(secret)
             }
+            val wrong = if (ended.wrong) stringResource(if (passphrase) R.string.move_in_passphrase_wrong else R.string.pass_wrong_recovery_key) else null
             SheetField(
                 stringResource(if (passphrase) R.string.move_in_passphrase_label else R.string.recovery_key),
                 typed,
@@ -379,13 +399,14 @@ private fun Locked(ended: Moved.Locked, on: MoveInActions) {
                 onDone = unlock,
                 inset = 0.dp,
                 autoCorrect = false,
+                error = wrong,
             )
-            if (ended.wrong) {
+            if (wrong != null) {
                 Txt(
-                    stringResource(if (passphrase) R.string.move_in_passphrase_wrong else R.string.pass_wrong_recovery_key),
+                    wrong,
                     Type.xs,
                     LocalColors.current.destructive,
-                    Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("move-in-wrong"),
+                    Modifier.fillMaxWidth().padding(vertical = 4.dp).announced().testTag("move-in-wrong"),
                     maxLines = Int.MAX_VALUE,
                 )
             }
@@ -393,7 +414,7 @@ private fun Locked(ended: Moved.Locked, on: MoveInActions) {
             OutlinedButton(unlock, Modifier.testTag("move-in-unlock"), enabled = typed.isNotBlank()) { Text(stringResource(R.string.move_in_unlock)) }
         }
         Moved.Way.None -> {
-            Says(stringResource(R.string.move_in_locked_title), counted(R.plurals.move_in_locked_text, rest.entries))
+            Says(title, counted(R.plurals.move_in_locked_text, rest.entries))
             if (rest.some) Second(R.string.move_in_rest, "move-in-rest", on.onMoveRest)
         }
     }
@@ -423,7 +444,7 @@ private fun WithoutAlert(rest: Moved.Rest, onWithout: () -> Unit, onCancel: () -
         textContentColor = c.mutedForeground,
         title = { Text(stringResource(R.string.move_in_without_title)) },
         text = {
-            Text(
+            DialogText(
                 if (rest.entries == 0L) {
                     stringResource(if (rest.local) R.string.move_in_without_all_local else R.string.move_in_without_all_account)
                 } else {

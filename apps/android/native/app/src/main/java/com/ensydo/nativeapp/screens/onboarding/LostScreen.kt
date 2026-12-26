@@ -33,8 +33,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.input.ImeAction
@@ -45,6 +46,7 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.Aside
 import com.ensydo.nativeapp.core.LostData
 import com.ensydo.nativeapp.ui.ActionRow
+import com.ensydo.nativeapp.ui.DialogText
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.LocalColors
@@ -54,6 +56,8 @@ import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.announced
+import com.ensydo.nativeapp.ui.keyFocus
 
 /** What the page of the tasks that don't open asks for. */
 class LostActions(
@@ -73,6 +77,7 @@ class LostActions(
 @Composable
 fun LostScreen(data: LostData, on: LostActions) {
     val c = LocalColors.current
+    val title = stringResource(if (data.failed) R.string.lost_failed_title else R.string.lost_title)
     BackHandler(enabled = !data.failed) { on.onWithout() }
     Box(
         Modifier
@@ -80,7 +85,8 @@ fun LostScreen(data: LostData, on: LostActions) {
             .background(c.background)
             .safeDrawingPadding()
             .imePadding()
-            .semantics { liveRegion = LiveRegionMode.Polite }
+            .semantics { paneTitle = title }
+            .keyFocus()
             .testTag("lost"),
         contentAlignment = Alignment.Center,
     ) {
@@ -88,7 +94,7 @@ fun LostScreen(data: LostData, on: LostActions) {
             Modifier.widthIn(max = 420.dp).fillMaxWidth().verticalScroll(rememberScrollState()).padding(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Txt(stringResource(if (data.failed) R.string.lost_failed_title else R.string.lost_title), Type.title, c.foreground, Modifier.fillMaxWidth().testTag("lost-title"), maxLines = Int.MAX_VALUE, align = TextAlign.Center)
+            Txt(title, Type.title, c.foreground, Modifier.fillMaxWidth().semantics { heading() }.testTag("lost-title"), maxLines = Int.MAX_VALUE, align = TextAlign.Center)
             Spacer(Modifier.height(8.dp))
             Txt(stringResource(if (data.failed) R.string.lost_failed_text else R.string.lost_text), Type.body, c.mutedForeground, Modifier.fillMaxWidth(), maxLines = Int.MAX_VALUE, align = TextAlign.Center)
             if (data.failed) {
@@ -98,7 +104,7 @@ fun LostScreen(data: LostData, on: LostActions) {
             } else {
                 for (lost in data.stores) key(lost.n) {
                     Spacer(Modifier.height(40.dp))
-                    Store(lost, data.problem?.takeIf { it.n == lost.n }?.kind, !data.busy, on)
+                    Store(lost, data.stores, data.problem?.takeIf { it.n == lost.n }?.kind, !data.busy, on)
                 }
                 Spacer(Modifier.height(32.dp))
             }
@@ -109,26 +115,27 @@ fun LostScreen(data: LostData, on: LostActions) {
 }
 
 @Composable
-private fun Store(lost: Aside.Lost, problem: LostData.Kind?, enabled: Boolean, on: LostActions) {
+private fun Store(lost: Aside.Lost, among: List<Aside.Lost>, problem: LostData.Kind?, enabled: Boolean, on: LostActions) {
     val c = LocalColors.current
     val owner = lost.owner
-    Txt(whose(lost), Type.row, c.foreground, Modifier.fillMaxWidth().testTag("lost-whose-${lost.n}"), maxLines = Int.MAX_VALUE, align = TextAlign.Center)
+    Txt(whose(lost), Type.row, c.foreground, Modifier.fillMaxWidth().semantics { heading() }.testTag("lost-whose-${lost.n}"), maxLines = Int.MAX_VALUE, align = TextAlign.Center)
     Txt(lastUsed(lost), Type.xs, c.mutedForeground, Modifier.fillMaxWidth(), maxLines = Int.MAX_VALUE, align = TextAlign.Center)
     Spacer(Modifier.height(8.dp))
     Txt(stringResource(how(lost)), Type.body, c.mutedForeground, Modifier.fillMaxWidth(), maxLines = Int.MAX_VALUE, align = TextAlign.Center)
     Spacer(Modifier.height(16.dp))
     when {
-        owner?.local == true && owner.opens -> RecoveryKeyField(lost.n, enabled, on)
-        owner?.local != true -> OutlinedButton(on.onLogin, Modifier.testTag("lost-login-${lost.n}"), enabled = enabled) { Text(stringResource(R.string.action_login)) }
+        owner?.local == true && owner.opens -> RecoveryKeyField(lost, among, problem == LostData.Kind.Wrong, enabled, on)
+        owner?.local != true -> OutlinedButton(on.onLogin, Modifier.named(R.string.action_login, lost, among).testTag("lost-login-${lost.n}"), enabled = enabled) { Text(stringResource(R.string.action_login)) }
     }
     if (problem != null) Problem(problem)
     Deleting(lost, on.onDelete) { ask ->
-        TextButton(ask, Modifier.testTag("lost-delete-${lost.n}"), enabled = enabled) { Text(stringResource(R.string.lost_delete), color = c.destructive) }
+        TextButton(ask, Modifier.named(R.string.lost_delete, lost, among).testTag("lost-delete-${lost.n}"), enabled = enabled) { Text(stringResource(R.string.lost_delete), color = c.destructive) }
     }
 }
 
 @Composable
-private fun RecoveryKeyField(n: Int, enabled: Boolean, on: LostActions) {
+private fun RecoveryKeyField(lost: Aside.Lost, among: List<Aside.Lost>, wrong: Boolean, enabled: Boolean, on: LostActions) {
+    val n = lost.n
     Secret()
     // Not kept in the activity's saved state: that goes to the disk.
     var typed by remember { mutableStateOf("") }
@@ -150,9 +157,10 @@ private fun RecoveryKeyField(n: Int, enabled: Boolean, on: LostActions) {
         onDone = open,
         inset = 0.dp,
         autoCorrect = false,
+        error = if (wrong) stringResource(R.string.pass_wrong_recovery_key) else null,
     )
     Spacer(Modifier.height(8.dp))
-    OutlinedButton(open, Modifier.testTag("lost-open-$n"), enabled = enabled && typed.isNotBlank()) { Text(stringResource(R.string.move_in_unlock)) }
+    OutlinedButton(open, Modifier.named(R.string.move_in_unlock, lost, among).testTag("lost-open-$n"), enabled = enabled && typed.isNotBlank()) { Text(stringResource(R.string.move_in_unlock)) }
 }
 
 /** A recovery key is typed here: kept out of screenshots and the recent apps while it shows. */
@@ -177,10 +185,19 @@ private fun Problem(kind: LostData.Kind) = Txt(
     ),
     Type.xs,
     LocalColors.current.destructive,
-    Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("lost-problem"),
+    Modifier.fillMaxWidth().padding(vertical = 4.dp).announced().testTag("lost-problem"),
     maxLines = Int.MAX_VALUE,
     align = TextAlign.Center,
 )
+
+/** TalkBack names [action]'s button with whose tasks it's for, and when they were last used if others [among] them are called the same. */
+@Composable
+private fun Modifier.named(action: Int, lost: Aside.Lost, among: List<Aside.Lost>): Modifier {
+    val whose = whose(lost)
+    val alike = among.count { whose(it) == whose } > 1
+    val name = listOfNotNull(stringResource(action), whose, if (alike) lastUsed(lost) else null).joinToString()
+    return semantics { contentDescription = name }
+}
 
 @Composable
 private fun whose(lost: Aside.Lost): String = when {
@@ -215,7 +232,7 @@ private fun Deleting(lost: Aside.Lost, onDelete: (Int) -> Unit, button: @Composa
         titleContentColor = c.foreground,
         textContentColor = c.mutedForeground,
         title = { Text(stringResource(R.string.lost_delete_title)) },
-        text = { Text(listOf(whose(lost), lastUsed(lost), stringResource(R.string.lost_delete_text)).joinToString("\n")) },
+        text = { DialogText(listOf(whose(lost), lastUsed(lost), stringResource(R.string.lost_delete_text)).joinToString("\n")) },
         dismissButton = {
             TextButton({ asking = false }, Modifier.testTag("lost-delete-cancel")) { Text(stringResource(R.string.action_cancel), color = c.foreground) }
         },
@@ -246,7 +263,7 @@ fun LostGroup(data: LostData, onDelete: (Int) -> Unit) {
                     if (data.problem?.n == lost.n) Problem(data.problem.kind)
                 }
             }) {
-                Deleting(lost, onDelete) { ask -> QuietAction(stringResource(R.string.action_delete), "settings-lost-delete-${lost.n}", enabled = !data.busy, destructive = true, onClick = ask) }
+                Deleting(lost, onDelete) { ask -> QuietAction(stringResource(R.string.action_delete), "settings-lost-delete-${lost.n}", modifier = Modifier.named(R.string.action_delete, lost, data.stores), enabled = !data.busy, destructive = true, onClick = ask) }
             }
         }
     }
@@ -268,7 +285,7 @@ fun LostSaid(said: Aside.Said?, onHeard: () -> Unit) {
         titleContentColor = c.foreground,
         textContentColor = c.mutedForeground,
         title = { Text(stringResource(if (closed) R.string.lost_said_closed_title else R.string.lost_said_old_title)) },
-        text = { Text(stringResource(if (closed) R.string.lost_said_closed_text else R.string.lost_said_old_text)) },
+        text = { DialogText(stringResource(if (closed) R.string.lost_said_closed_text else R.string.lost_said_old_text)) },
         confirmButton = {
             TextButton(onHeard, Modifier.testTag("lost-said-ok")) { Text(stringResource(R.string.action_continue), color = c.foreground) }
         },
