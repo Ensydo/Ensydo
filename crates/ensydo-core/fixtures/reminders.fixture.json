@@ -8928,23 +8928,6 @@
           "goal": null
         },
         {
-          "id": "timed",
-          "at": 1797320700000,
-          "source": "start",
-          "occ": "2026-12-15",
-          "local": "2026-12-15T08:45",
-          "note": {
-            "said": "at",
-            "dated": false,
-            "date": "2026-12-15",
-            "time": "09:00"
-          },
-          "until": "2026-12-15T09:00",
-          "notes": "Bring the keys the bag and more and more and more and more and more and more and more and more and more and more and more and more and more and more and more and more and more and more and more and mo…",
-          "checked": null,
-          "goal": null
-        },
-        {
           "id": "morning",
           "at": 1797321600000,
           "source": "start",
@@ -8958,23 +8941,6 @@
           },
           "until": null,
           "notes": null,
-          "checked": null,
-          "goal": null
-        },
-        {
-          "id": "timed",
-          "at": 1797321600000,
-          "source": "start",
-          "occ": "2026-12-15",
-          "local": "2026-12-15T09:00",
-          "note": {
-            "said": "at",
-            "dated": false,
-            "date": "2026-12-15",
-            "time": "09:00"
-          },
-          "until": null,
-          "notes": "Bring the keys the bag and more and more and more and more and more and more and more and more and more and more and more and more and more and more and more and more and more and more and more and mo…",
           "checked": null,
           "goal": null
         },
@@ -17141,23 +17107,6 @@
           "goal": null
         },
         {
-          "id": "timed",
-          "at": 1797320700000,
-          "source": "start",
-          "occ": "2026-12-15",
-          "local": "2026-12-15T08:45",
-          "note": {
-            "said": "at",
-            "dated": false,
-            "date": "2026-12-15",
-            "time": "09:00"
-          },
-          "until": "2026-12-15T09:00",
-          "notes": "Bring the keys the bag and more and more and more and more and more and more and more and more and more and more and more and more and more and more and more and more and more and more and more and mo…",
-          "checked": null,
-          "goal": null
-        },
-        {
           "id": "morning",
           "at": 1797321600000,
           "source": "start",
@@ -17171,23 +17120,6 @@
           },
           "until": null,
           "notes": null,
-          "checked": null,
-          "goal": null
-        },
-        {
-          "id": "timed",
-          "at": 1797321600000,
-          "source": "start",
-          "occ": "2026-12-15",
-          "local": "2026-12-15T09:00",
-          "note": {
-            "said": "at",
-            "dated": false,
-            "date": "2026-12-15",
-            "time": "09:00"
-          },
-          "until": null,
-          "notes": "Bring the keys the bag and more and more and more and more and more and more and more and more and more and more and more and more and more and more and more and more and more and more and more and mo…",
           "checked": null,
           "goal": null
         },

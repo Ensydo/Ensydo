@@ -1343,6 +1343,53 @@ fn the_alarms_follow_writes_and_the_clock() {
     assert_eq!(alarms(&core), [("r".into(), four, "snooze".into())]);
 }
 
+// Tapped, swiped away, Done or Snooze on another device: the phone neither shows it any more nor
+// again, and is told until when each was seen, for what it still has on screen.
+// @feature:reminders.notifications
+#[test]
+fn a_reminder_seen_on_another_device_leaves_the_alarms() {
+    let mut core = loaded();
+    core.update(ev(screens::Event::Show {
+        key: ScreenKey::Alarms,
+    }));
+    changed(&mut core, "r", reminding("r", 1, false));
+    let fired = NOON + 3 * HOUR;
+    core.update(ev(screens::Event::Tick { now: fired + HOUR }));
+    #[expect(clippy::cast_precision_loss, reason = "ms")]
+    let three = fired as f64;
+    assert_eq!(alarms(&core), [("r".into(), three, "start".into())]);
+    let seen = |at: i64, rev| {
+        record(
+            "s",
+            "personal",
+            json!({ "type": "reminderSeen", "schema": 4, "t": "0000000070000dev2",
+                    "fields": { "item": "r", "at": at } }),
+            rev,
+        )
+    };
+    let told_seen = |core: &Core| {
+        let Some(Screen::Alarms(a)) = core.screen(&ScreenKey::Alarms) else {
+            panic!()
+        };
+        a.seen
+            .iter()
+            .map(|s| (s.id.clone(), s.at))
+            .collect::<Vec<_>>()
+    };
+    // An earlier one was seen: this one still waits.
+    changed(&mut core, "s", seen(fired - HOUR, 1));
+    assert_eq!(alarms(&core).len(), 1);
+    let out = changed(&mut core, "s", seen(fired, 2));
+    assert!(told(&out).contains(&ScreenKey::Alarms));
+    assert!(alarms(&core).is_empty());
+    assert_eq!(told_seen(&core), [("r".to_owned(), three)]);
+    // Still told weeks later: a tablet that was offline meanwhile has it on screen.
+    core.update(ev(screens::Event::Tick {
+        now: fired + 30 * 24 * HOUR,
+    }));
+    assert_eq!(told_seen(&core), [("r".to_owned(), three)]);
+}
+
 /// A row says its list's area by who owns it: once the spaces are read, a list someone else
 /// shared with the user alone is in Shared with you, and the rows kept so far are made again.
 #[test]

@@ -37,11 +37,18 @@ object AlarmBook {
     fun load(c: Context): List<Alarm> = read(c).orEmpty()
 
     /** The alarms kept; null before the first save, or when they can't be opened. */
-    fun read(c: Context): List<Alarm>? {
+    fun read(c: Context): List<Alarm>? = kept(c)?.alarms
+
+    /** The alarms kept, and which reminders were seen: per task or routine, when the latest one seen fired. */
+    class Kept(val alarms: List<Alarm>, val seen: Map<String, Long>)
+
+    /** [Kept]; null as [read]. */
+    fun kept(c: Context): Kept? {
         OffMain.check("AlarmBook.read")
         val sealed = prefs(c).getString(LIST, null) ?: return null
         return try {
-            AlarmsModel.parse(JSONObject(Vault.open(sealed)))
+            val screen = JSONObject(Vault.open(sealed))
+            AlarmsModel.parse(screen)?.let { Kept(it, AlarmsModel.seen(screen)) }
         } catch (e: JSONException) {
             Log.w(TAG, "the alarms didn't parse")
             null

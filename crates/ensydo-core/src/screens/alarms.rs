@@ -7,7 +7,8 @@
 //! the kernel's [`reminder_timeline`]): routines' times, the streak reminder, tasks' start and
 //! deadline reminders and snoozes. Those of the last 12 h are the ones that fired and still wait
 //! (the task still open, the routine not done today), so a reminder the phone missed (switched
-//! off, no alarm) shows once it can. Fixtures: `fixtures/reminders.fixture.json` (`alarms`),
+//! off, no alarm) shows once it can, but for one seen on another device (`reminderSeen`: tapped,
+//! swiped away, Done or Snooze there). Fixtures: `fixtures/reminders.fixture.json` (`alarms`),
 //! written by `apps/web/src/lib/rust-reminders-fixtures.test.ts`.
 //!
 //! The daily overdue nudge (`nudge.ts`, the web's `native/snapshot.ts`) rides along: each
@@ -46,6 +47,10 @@ use super::watch;
 /// How far back reminders still show: the Capacitor app's `LOOK_BACK_MS` (`Reminders.kt`).
 pub const LOOK_BACK_MS: f64 = 12.0 * 3_600_000.0;
 const DAY_MS: f64 = 86_400_000.0;
+
+/// How far back what was seen is told, counted from when the reminder fired: a notification that
+/// has been on screen for longer stays.
+pub const SEEN_MS: f64 = 35.0 * DAY_MS;
 
 /// One reminder to fire.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -183,6 +188,15 @@ fn event_alarm(r: &serde_json::Map<String, Value>, cx: &Cx) -> Option<EventAlarm
     })
 }
 
+/// The reminders of a task or a routine seen, up to one.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SeenUntil {
+    /// The task's or the routine's id.
+    pub id: String,
+    /// When the latest one seen fired (ms).
+    pub at: f64,
+}
+
 /// The reminders this device fires, earliest first.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -197,6 +211,10 @@ pub struct Alarms {
     /// calendar that's hidden, removed or set to off.
     #[serde(default)]
     pub events: Vec<EventAlarm>,
+    /// The latest reminder seen of each task and routine, here or on another device
+    /// (`remindersSeen`), of the last [`SEEN_MS`]: those still on screen go (the web's `finished`).
+    #[serde(default)]
+    pub seen: Vec<SeenUntil>,
     /// The first one still to come (a reminder or a nudge): a tick then works the list out
     /// again from that moment.
     pub next_change_at: Option<f64>,
@@ -234,7 +252,12 @@ pub fn build(
     let mut details: BTreeMap<&str, Details> = BTreeMap::new();
     let mut tracks: BTreeMap<&str, Option<Tapped<'_>>> = BTreeMap::new();
     let mut reminders: Vec<Alarm> = Vec::with_capacity(timeline.len());
+    let seen_until = |id: &str| view.reminders_seen.get(id).and_then(Value::as_f64);
     for e in &timeline {
+        // Seen on another device: not shown here any more. (One still to come is never seen.)
+        if e.at <= now && seen_until(&e.id).is_some_and(|at| at >= e.at) {
+            continue;
+        }
         let habit = e.kind == "habit";
         let (note, goal) = if habit {
             let track = tracks
@@ -282,10 +305,18 @@ pub fn build(
         .chain(nudges.iter().map(|n| n.at as f64).find(|&at| at > now))
         .chain(events.iter().map(|e| e.at as f64).find(|&at| at > now))
         .min_by(f64::total_cmp);
+    let seen = view
+        .reminders_seen
+        .iter()
+        .filter_map(|(id, at)| Some((id, at.as_f64()?)))
+        .filter(|&(_, at)| at > now - SEEN_MS)
+        .map(|(id, at)| SeenUntil { id: id.clone(), at })
+        .collect();
     Alarms {
         reminders,
         nudges,
         events,
+        seen,
         next_change_at,
         time_format: time_format(settings),
     }
