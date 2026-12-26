@@ -84,7 +84,8 @@ fun QuickEdit(drop: ListDrop, screens: ScreenSource, modifier: Modifier = Modifi
     val motion = LocalMotion.current
     BoxWithConstraints(modifier.fillMaxSize()) {
         // Above the bar (its Browse button's top) and the bulk bar, else where a bar would be.
-        val bottom = with(density) { drop.barTop?.let { (constraints.maxHeight - it).toDp() + 12.dp } } ?: 112.dp
+        // (A window just got shorter: the bar was below it.)
+        val bottom = with(density) { drop.barTop?.let { (constraints.maxHeight - it).coerceAtLeast(0f).toDp() + 12.dp } } ?: 112.dp
         AnimatedVisibility(
             visible = shown,
             modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = bottom).shadowRoom(),
