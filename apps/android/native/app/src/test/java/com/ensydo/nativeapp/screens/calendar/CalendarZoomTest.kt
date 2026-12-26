@@ -130,6 +130,39 @@ class CalendarZoomTest {
 
     // @feature:calendar.pinch-zoom
     @Test
+    fun theFingersKeepTheirHourWhenTheAppLaysOutBeforeItDrawsTheTallerHours() {
+        // Android lays the app out before it takes each touch, so the hours can be laid out at
+        // their new height before they're drawn taller (bFgljmnr): the hour stays under the
+        // fingers all the same.
+        compose.setContent { Zoomed(zoom) }
+        compose.waitForIdle()
+        val before = nowY()
+        val top = compose.onNode(scroller).fetchSemanticsNode().boundsInRoot.top
+        val c = Offset(compose.onNode(scroller).fetchSemanticsNode().size.width / 2f, before - top)
+        compose.mainClock.autoAdvance = false
+        compose.onNode(scroller).performTouchInput {
+            down(0, c - Offset(0f, 40f))
+            down(1, c + Offset(0f, 40f))
+        }
+        // Each step one touch, no frame between them.
+        for (i in 1..8) {
+            compose.onNode(scroller).performTouchInput {
+                moveTo(0, c - Offset(0f, 40f + 20f * i), delayMillis = 0)
+                moveTo(1, c + Offset(0f, 40f + 20f * i), delayMillis = 0)
+            }
+        }
+        compose.onNode(scroller).performTouchInput {
+            up(0)
+            up(1)
+        }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertTrue("${zoom.hour}", zoom.hour.value > HOUR.value * 2)
+        assertTrue("now moved from $before to ${nowY()}", abs(nowY() - before) < 12f)
+    }
+
+    // @feature:calendar.pinch-zoom
+    @Test
     fun oneFingerStillScrolls() {
         compose.setContent { Zoomed(zoom) }
         compose.waitForIdle()
