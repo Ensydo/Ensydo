@@ -36,6 +36,7 @@ shot from-desk
 tasks garden
 tap nav-browse
 wait 900
+reach ~Groceries
 tap ~Groceries
 wait 1500
 tap "Section menu"
@@ -79,9 +80,15 @@ app home
 wait 2000
 app kill
 wait 120000
-swipe 50%,0% 50%,70%
+key NOTIFICATION
 wait 2000
 shot notification
+# The day's plan is there too, so they come as a group: opened, then the newest in it.
+tap "Expand"
+wait 1500
+tap "Expand"
+wait 1500
+shot notification-open
 tap "~Done"
 wait 4000
 shot notification-done
@@ -93,9 +100,11 @@ shot after-reminder
 tasks after-reminder
 wait 150000
 shot second-while-open
-swipe 50%,0% 50%,70%
+key NOTIFICATION
 wait 2000
 shot second-notification
+tap "Expand"
+wait 1500
 tap "~Ring the doorbell"
 wait 4000
 shot second-opened
