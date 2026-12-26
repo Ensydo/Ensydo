@@ -1,5 +1,7 @@
 package com.ensydo.nativeapp.screens
 
+import com.ensydo.nativeapp.core.CoreLibrary
+import com.ensydo.nativeapp.core.rust
 import org.json.JSONArray
 import org.json.JSONObject
 import uniffi.ensydo_core_uniffi.Core
@@ -10,7 +12,7 @@ import uniffi.ensydo_core_uniffi.Core
  * step makes, as the app's SQLite store would.
  */
 class RealCore(private val records: Map<String, JSONObject>) : AutoCloseable {
-    private val core = Core()
+    private val core = rust { Core() }
 
     /** Starts the screens on 2026-12-15 at noon in Berlin, and loads [records]. */
     fun start() = run(
@@ -56,8 +58,11 @@ class RealCore(private val records: Map<String, JSONObject>) : AutoCloseable {
         /** 2026-12-15 12:00 in Berlin. */
         const val NOON = 1797332400000L
 
-        /** Whether the core's library is on the JVM's path (`-PrustLib`). */
-        val available: Boolean get() = System.getProperty("jna.library.path") != null
+        /**
+         * Whether the core's library is on the JVM's path (`-PrustLib`): it's loaded then, as a
+         * test's first call beside a view model that still opens would wait forever ([CoreLibrary]).
+         */
+        val available: Boolean get() = (System.getProperty("jna.library.path") != null).also { if (it) CoreLibrary.load() }
 
         fun screens(event: String): JSONObject = JSONObject().put("feature", "screens").put("event", event)
 

@@ -73,7 +73,7 @@ class DeviceKeysTest {
     fun getStartedAfterAFailedStartKeepsTheProfile() {
         val kept = DeviceKeys(app).localProfile()
         Vault.testKey = null // Robolectric has no AndroidKeyStore: reading throws.
-        val vm = AppViewModel(app)
+        val vm = vmHere()
         until("signed out") { vm.states.value.phase == Phase.SignedOut }
         key()
         vm.getStarted()
@@ -114,7 +114,7 @@ class DeviceKeysTest {
         DeviceKeys(app).localProfile()
         val sealed = file.readText()
         Vault.testKey = null // Robolectric has no AndroidKeyStore: reading throws.
-        val vm = AppViewModel(app)
+        val vm = vmHere()
         until("signed out") { vm.states.value.phase == Phase.SignedOut }
         assertTrue(vm.states.value.keptLocal)
 
@@ -132,7 +132,7 @@ class DeviceKeysTest {
     fun noBrowserOrPasskeySignInOverAProfileThatCantBeReadForNow() {
         DeviceKeys(app).localProfile()
         Vault.testKey = null
-        val vm = AppViewModel(app)
+        val vm = vmHere()
         until("signed out") { vm.states.value.phase == Phase.SignedOut }
         assertTrue(vm.states.value.keptLocal)
 
@@ -149,7 +149,7 @@ class DeviceKeysTest {
         assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
         DeviceKeys(app).localProfile()
         Vault.testKey = null
-        val vm = AppViewModel(app)
+        val vm = vmHere()
         until("signed out") { vm.states.value.phase == Phase.SignedOut }
         val said = vm.states.value.signInError // why the profile can't be read (App.kt)
 
@@ -168,7 +168,7 @@ class DeviceKeysTest {
     fun aBrowserSignInAtAColdStartWaitsForTheKeptProfile() {
         assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
         DeviceKeys(app).localProfile()
-        val vm = AppViewModel(app)
+        val vm = vmHere()
         assertEquals(Phase.Starting, vm.states.value.phase)
         vm.openLink("com.ensydo.app://auth?code=c1&state=s1", fresh = true)
         until("opened") { vm.states.value.phase == Phase.Ready }
@@ -194,7 +194,7 @@ class DeviceKeysTest {
         DeviceKeys(app).localProfile()
         val sealed = file.readText()
         Vault.testKey = null
-        val vm = AppViewModel(app)
+        val vm = vmHere()
         until("signed out") { vm.states.value.phase == Phase.SignedOut }
 
         vm.openLink("com.ensydo.app://join?server=https%3A%2F%2Fensydo.example.org&token=tok")
@@ -216,7 +216,7 @@ class DeviceKeysTest {
     @Test
     fun deleteEverythingRemovesTheLocalProfile() {
         assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
-        val vm = AppViewModel(app)
+        val vm = vmHere()
         until("signed out") { vm.states.value.phase == Phase.SignedOut }
         vm.getStarted()
         until("its Inbox") { vm.states.value.phase == Phase.Ready && vm.states.value.inboxId != null }
@@ -291,7 +291,7 @@ class DeviceKeysTest {
         val keys = DeviceKeys(app)
         keys.localMoveFile.parentFile?.mkdirs()
         keys.localMoveFile.writeText("not sealed")
-        val vm = AppViewModel(app)
+        val vm = vmHere()
         until("signed out") { vm.states.value.phase == Phase.SignedOut }
         vm.getStarted()
         until("refused") { !vm.states.value.signingIn && vm.states.value.keptMove != null }
@@ -346,7 +346,7 @@ class DeviceKeysTest {
         assertTrue(ReminderActions.closing.await(System.nanoTime() + 5_000_000_000L))
         if (clear) for (suffix in listOf("", "-wal", "-shm")) File(app.noBackupFilesDir, AppViewModel.DB + suffix).delete()
         DeviceKeys(app).localMoveFile.writeText("not sealed")
-        val again = AppViewModel(app)
+        val again = vmHere()
         until("stopped at the start") { again.states.value.phase == Phase.SignedOut && again.states.value.keptMove != null }
         assertTrue(again.states.value.keptMove!!.open)
         assertTrue(again.states.value.keptLocal)
@@ -384,7 +384,7 @@ class DeviceKeysTest {
     @Test
     fun deleteEverythingWaitsForAMoveThatRuns() {
         assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
-        val vm = AppViewModel(app)
+        val vm = vmHere()
         until("signed out") { vm.states.value.phase == Phase.SignedOut }
         vm.getStarted()
         until("its Inbox") { vm.states.value.phase == Phase.Ready && vm.states.value.inboxId != null }
@@ -416,7 +416,7 @@ class DeviceKeysTest {
     @Test
     fun goingBackMakesNoSecondInbox() {
         assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
-        val vm = AppViewModel(app)
+        val vm = vmHere()
         until("signed out") { vm.states.value.phase == Phase.SignedOut }
         vm.getStarted()
         until("its Inbox") { vm.states.value.phase == Phase.Ready && vm.states.value.inboxId != null }
