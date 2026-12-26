@@ -7,6 +7,7 @@ import android.content.Context
 import com.ensydo.nativeapp.AppId
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.OffMain
+import com.ensydo.nativeapp.reminders.NoticeGroup
 import com.ensydo.nativeapp.reminders.Notices
 
 /**
@@ -34,7 +35,7 @@ object BackupNotice {
         val channel = channel(c.packageName)
         nm.createNotificationChannel(NotificationChannel(channel, c.getString(R.string.channel_backup), NotificationManager.IMPORTANCE_DEFAULT))
         val body = c.getString(R.string.backup_lost_body, name)
-        val n = Notification.Builder(c, channel)
+        val b = Notification.Builder(c, channel)
             .setSmallIcon(R.drawable.ic_stat_ensydo)
             .setContentTitle(c.getString(R.string.backup_lost_title))
             .setContentText(body)
@@ -42,8 +43,7 @@ object BackupNotice {
             .setAutoCancel(true)
             .setCategory(Notification.CATEGORY_ERROR)
             .setContentIntent(Notices.open(c, TAG.hashCode()))
-            .build()
-        Notices.notify(c, TAG, ID, n)
+        NoticeGroup.post(c, TAG, ID, b)
         BackupFolder.setToldLost(c)
     }
 }

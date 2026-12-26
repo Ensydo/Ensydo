@@ -182,7 +182,7 @@ class DeviceHealthTest : NotesComposeTest() {
         assertEquals(now + Health.TEST_IN_MS, next.triggerAtMs)
         // It fires: the test notification on the reminders' channel.
         offMain { AlarmReceiver.handle(app, Intent(AlarmReceiver.TEST), AlarmReceiver.TEST) }
-        assertEquals("Test reminder", shadowOf(app.getSystemService(NotificationManager::class.java)).allNotifications.single().extras.getString("android.title"))
+        assertEquals("Test reminder", shadowOf(app.getSystemService(NotificationManager::class.java)).allNotifications.single { !NoticeGroup.isSummary(it) }.extras.getString("android.title"))
     }
 
     // @feature:reminders.notifications

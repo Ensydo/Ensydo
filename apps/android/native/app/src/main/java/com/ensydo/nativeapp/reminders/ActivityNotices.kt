@@ -39,8 +39,7 @@ object ActivityNotices {
 
     /** Signed out: no news about others left on screen, and the away count starts over. */
     fun clear(c: Context) {
-        val nm = c.getSystemService(NotificationManager::class.java)
-        for (n in nm.activeNotifications) if (n.tag == TAG) nm.cancel(n.tag, n.id)
+        NoticeGroup.cancel(c) { it.tag == TAG }
         c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().clear().commit()
     }
 
@@ -68,7 +67,7 @@ object ActivityNotices {
                 .setWhen(n.at)
                 .setContentIntent(open(c, n.link, id, told(listOf(n))))
                 .setDeleteIntent(AlarmReceiver.activitySeen(c, told(listOf(n)), id))
-            Notices.notify(c, TAG, id, b.build())
+            NoticeGroup.post(c, TAG, id, b)
         }
         if (late.isNotEmpty()) {
             val prefs = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -81,7 +80,7 @@ object ActivityNotices {
                 .setOnlyAlertOnce(true)
                 .setContentIntent(Notices.open(c, AWAY.hashCode()) { TapSeen.news(it, told(late)) })
                 .setDeleteIntent(AlarmReceiver.activitySeen(c, told(late), AWAY.hashCode()))
-            Notices.notify(c, TAG, AWAY.hashCode(), b.build())
+            NoticeGroup.post(c, TAG, AWAY.hashCode(), b)
         }
     }
 
@@ -94,7 +93,7 @@ object ActivityNotices {
 
     /** A task opened in the app, or its news seen on another device: its notification goes. */
     fun cancel(c: Context, taskId: String) {
-        c.getSystemService(NotificationManager::class.java).cancel(TAG, taskId.hashCode())
+        NoticeGroup.cancel(c) { it.tag == TAG && it.id == taskId.hashCode() }
     }
 
     private fun builder(c: Context, channel: String, title: String, body: String): Notification.Builder {
