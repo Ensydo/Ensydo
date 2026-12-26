@@ -122,6 +122,7 @@ internal fun SubtaskAddField(add: SubtaskAdd, subtasks: Int) {
         withFrameNanos {}
         sight.bringIntoView()
     }
+    AfterWindowChange { if (focused) sight.bringIntoView() }
     /** Sends what's typed and empties the field; what it sent. */
     fun addTyped(): String {
         val text = typed
