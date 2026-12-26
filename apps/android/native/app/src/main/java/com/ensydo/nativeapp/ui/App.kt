@@ -1526,9 +1526,9 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             }
         }
         // @feature:account.sign-up
-        // Only "I saved it" closes it: a back press or a swipe would lose the one copy of the key.
+        // Only the key typed in again closes it: a back press or a swipe would lose the one copy of the key.
         EnsydoSheet(visible = state.recoveryKey != null, onDismiss = {}, dismissible = false) {
-            state.recoveryKey?.let { SheetForm { RecoveryKeyBody(it, state.session?.email.orEmpty(), onDone = vm::recoveryKeyDone) } }
+            state.recoveryKey?.let { RecoveryKeyBody(it, state.session?.email.orEmpty(), onDone = vm::recoveryKeyDone) }
         }
         // Start syncing packs the profile and clears its store: over everything, taking every tap.
         if (state.localMoveBusy || (state.startWay != null && !signedOut)) LocalMovingScreen()

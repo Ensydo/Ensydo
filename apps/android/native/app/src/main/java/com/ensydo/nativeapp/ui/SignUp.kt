@@ -16,13 +16,17 @@ import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.RecoveryKey
+import com.ensydo.nativeapp.core.rust
+import com.ensydo.nativeapp.ui.account.FormLine
 import com.ensydo.nativeapp.ui.account.KeyBox
 import com.ensydo.nativeapp.ui.account.RecoveryKeyActions
 import com.ensydo.nativeapp.UiState
+import uniffi.ensydo_core_uniffi.sameRecoveryKey
 
 /** A sign-up's failure code in the web's words (LoginScreen's map); null for the sign-in's own codes. */
 @Composable
@@ -80,20 +84,72 @@ internal fun ColumnScope.SignUpCodeBody(state: UiState, onSubmit: (String) -> Un
 }
 
 /**
- * The new account's recovery key, shown once (the web's RecoveryKeyForm, its first step): the key
- * and ways to keep it ([RecoveryKeyActions]: copy, marked sensitive so the keyboard's clipboard
- * hides it; a text file; a PDF), and "I saved it". [account]: whose key, for the file.
+ * The new account's recovery key, shown once (the web's RecoveryKeyForm at sign-up): the key and
+ * ways to keep it ([RecoveryKeyActions]: copy, marked sensitive so the keyboard's clipboard hides
+ * it; a text file; a PDF) and "I saved it"; then, the key out of sight, typed in again, which
+ * [same] compares (the core's, however it was typed) before [onDone]. [account]: whose key, for the file.
  */
 // @feature:backup.recovery-key
 @Composable
-internal fun ColumnScope.RecoveryKeyBody(key: RecoveryKey, account: String, onDone: () -> Unit) {
+internal fun ColumnScope.RecoveryKeyBody(
+    key: RecoveryKey,
+    account: String,
+    same: (typed: String, key: RecoveryKey) -> Boolean = ::sameAsKey,
+    onDone: () -> Unit,
+) {
     val c = LocalColors.current
     var fileError by remember { mutableStateOf<String?>(null) }
-    SheetTitle(stringResource(R.string.rk_title))
-    Txt(stringResource(R.string.rk_desc_password), Type.body, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), maxLines = 5)
-    KeyBox(key)
-    RecoveryKeyActions(key, account, onError = { fileError = it })
-    fileError?.let { Txt(it, Type.xs, c.destructive, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), maxLines = 4) }
-    PrimaryButton(stringResource(R.string.rk_saved_next), "rk-next", onClick = onDone)
-    Spacer(Modifier.height(8.dp))
+    // The key typed in again stays in memory only: never in the saved state a rotation or process death writes.
+    var typed by remember { mutableStateOf("") }
+    var confirming by remember(key) { mutableStateOf(false) }
+    var notSame by remember { mutableStateOf(false) }
+    val title = stringResource(if (confirming) R.string.rk_confirm_title else R.string.rk_title)
+    val wrong = if (notSame) stringResource(R.string.rk_not_same) else null
+    // Each step starts at its top.
+    SheetForm(confirming, title) {
+        SheetTitle(title)
+        if (!confirming) {
+            Txt(stringResource(R.string.rk_desc_password), Type.body, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), maxLines = 5)
+            KeyBox(key)
+            RecoveryKeyActions(key, account, onError = { fileError = it })
+            fileError?.let { FormLine(it, "rk-file-error") }
+            PrimaryButton(stringResource(R.string.rk_saved_next), "rk-next") {
+                typed = ""
+                notSame = false
+                confirming = true
+            }
+        } else {
+            Txt(stringResource(R.string.rk_confirm_desc), Type.body, c.mutedForeground, Modifier.padding(horizontal = 20.dp, vertical = 4.dp), maxLines = 4)
+            // No autofill: a password manager would offer to save it as the account's password.
+            SheetField(
+                stringResource(R.string.rk_confirm),
+                typed,
+                {
+                    typed = it
+                    notSame = false
+                },
+                "rk-confirm",
+                null,
+                KeyboardType.Password,
+                ImeAction.Done,
+                capitals = KeyboardCapitalization.Characters,
+                autoCorrect = false,
+                error = wrong,
+            )
+            wrong?.let { FormLine(it, "rk-confirm-error") }
+            PrimaryButton(stringResource(R.string.rk_finish), "rk-save", enabled = typed.isNotBlank()) {
+                if (same(typed, key)) onDone() else notSame = true
+            }
+            TextAction(
+                stringResource(R.string.rk_show_again),
+                "rk-show-again",
+                Modifier.align(Alignment.CenterHorizontally),
+                color = c.primaryText,
+            ) { confirming = false }
+        }
+        Spacer(Modifier.height(8.dp))
+    }
 }
+
+/** Whether [typed] is [key], however it was typed (the core's `same_recovery_key`, the web's `sameRecoveryKey`). */
+internal fun sameAsKey(typed: String, key: RecoveryKey): Boolean = rust { sameRecoveryKey(typed, key.value) }
