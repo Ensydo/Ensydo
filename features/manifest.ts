@@ -115,9 +115,9 @@ export const FEATURES: Feature[] = [
   // Android: into a new account by restoring, then Start syncing; the account gets keys of its own (the web keeps the backup's), so backups from before the move restore as a local profile but don't merge into it (other_keys).
   { id: 'backup.restore', title: 'Restore from a backup into a new account, new device, local mode or the current account (merge)', web: 'done', android: 'done' },
   { id: 'billing.payment-return', title: 'Confirm payment after returning from the payment page', web: 'done', android: 'n/a:web payment return page' },
-  { id: 'billing.plan', title: 'See plan, choose monthly or yearly, manage billing', web: 'done', android: 'partial:H4wPz55r' },
+  { id: 'billing.plan', title: 'See plan, choose monthly or yearly, manage billing', web: 'done', android: 'partial:VGdZPQAR' },
   { id: 'billing.plan-notices', title: 'Banners for paused sync, failed payment, trial ending', web: 'done', android: 'done' },
-  { id: 'billing.play', title: 'Buy Sync through Google Play', web: 'n/a:Google Play\'s billing belongs to the Android app', android: 'gap:H4wPz55r' },
+  { id: 'billing.play', title: 'Buy Sync through Google Play', web: 'n/a:Google Play\'s billing belongs to the Android app', android: 'gap:VGdZPQAR' },
   // Android: no one-time trial-offer overlay, no "trial started" overlay and no start right after sign-up; the trial banner's Start free trial opens Settings › Plan, whose button starts it.
   { id: 'billing.trial', title: 'Start a free trial; see days left and what happens when it ends', web: 'done', android: 'done' },
   { id: 'board.add-card', title: 'Add a card at the end of a column', web: 'done', android: 'done' },
@@ -267,7 +267,7 @@ export const FEATURES: Feature[] = [
   { id: 'reminders.snooze', title: 'Snooze a reminder or mark Done from the notification', web: 'done', android: 'done', ios: 'done' },
   { id: 'reminders.streak', title: 'Reminder on the last day to keep a routine streak', web: 'done', android: 'done', ios: 'done' },
   { id: 'reminders.swipe', title: 'Swipe a reminder row for Seen and Snooze', web: 'done', android: 'done' },
-  { id: 'search.by-meaning', title: 'Search also finds related tasks by meaning, on a model on this device', web: 'done', android: 'gap:YAFjltcK' },
+  { id: 'search.by-meaning', title: 'Search also finds related tasks by meaning, on a model on this device', web: 'done', android: 'gap:rOhEQvBu' },
   { id: 'search.events', title: 'Search finds calendar events', web: 'done', android: 'done' },
   { id: 'search.filters', title: 'Filter search with chips: tag, list, person, status (#tag in:list @person is:done)', web: 'done', android: 'done', ios: 'partial:K5EMCfye' },
   { id: 'search.older-done', title: 'Search older completed tasks too', web: 'done', android: 'done', ios: 'done' },
