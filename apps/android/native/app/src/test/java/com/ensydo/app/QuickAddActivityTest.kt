@@ -316,4 +316,21 @@ class QuickAddActivityTest {
         lock.setKeyguardLocked(true)
         assertFalse(shadowOf(at.recreate().get()).showWhenLocked)
     }
+
+    /** Unlocking with the card up resumes nothing (seen on the emulator): only Android's message says so. */
+    // @feature:capture.quick-add-over-apps
+    @Test
+    fun unlockedWithoutBeingResumedItGoesUnderTheNextLockToo() {
+        val lock = shadowOf(c.getSystemService(KeyguardManager::class.java))
+        lock.setKeyguardLocked(true)
+        val card = open()
+        assertTrue(shadowOf(card).showWhenLocked)
+        // SystemUI sends it, which a receiver that isn't exported may never hear; here the app sends it to itself.
+        val heard = shadowOf(c as Application).registeredReceivers.single { it.intentFilter.hasAction(Intent.ACTION_USER_PRESENT) }
+        assertTrue(heard.flags and Context.RECEIVER_EXPORTED != 0)
+        lock.setKeyguardLocked(false)
+        c.sendBroadcast(Intent(Intent.ACTION_USER_PRESENT))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(shadowOf(card).showWhenLocked)
+    }
 }
