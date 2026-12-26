@@ -15,10 +15,11 @@
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::io::{BufRead as _, BufReader, Write as _};
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use ensydo_core::features::account::{AccountOp, Event as AccountEvent, Outcome as AccountOutcome};
 use ensydo_core::features::files::FilesOp;
@@ -179,6 +180,114 @@ pub struct Server {
     extra_env: Vec<(&'static str, &'static str)>,
     /// Whether it can send mail, from the next [`Self::up`] on.
     pub mail: bool,
+    /// Its mails go out over SMTP to this one ([`Self::start_with_mail`]), not into the void.
+    pub mails: Option<MailCatcher>,
+}
+
+/// A mail server that keeps what it's sent: plain SMTP on 127.0.0.1.
+pub struct MailCatcher {
+    port: u16,
+    /// Each mail as it came: whom it's for (`RCPT TO`) and the raw message.
+    got: Arc<Mutex<Vec<(String, String)>>>,
+}
+
+#[expect(
+    clippy::disallowed_types,
+    reason = "a test's mail server, which listens on a socket"
+)]
+impl MailCatcher {
+    fn start() -> Self {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let got = Arc::new(Mutex::new(Vec::new()));
+        let mails = Arc::clone(&got);
+        // Ends with the test's process.
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let mails = Arc::clone(&mails);
+                std::thread::spawn(move || {
+                    // A client that hangs up has nothing more to say.
+                    let _ = Self::take(&stream.unwrap(), &mails);
+                });
+            }
+        });
+        Self { port, got }
+    }
+
+    fn take(
+        stream: &std::net::TcpStream,
+        mails: &Mutex<Vec<(String, String)>>,
+    ) -> std::io::Result<()> {
+        let mut out = stream;
+        let mut lines = BufReader::new(stream).lines();
+        let mut to = String::new();
+        out.write_all(b"220 localhost ready\r\n")?;
+        while let Some(line) = lines.next().transpose()? {
+            let command = line.to_ascii_uppercase();
+            if let Some(rest) = command.strip_prefix("RCPT TO:") {
+                to = rest.trim().trim_matches(['<', '>']).to_lowercase();
+            }
+            if command == "DATA" {
+                out.write_all(b"354 go on\r\n")?;
+                let mut mail = String::new();
+                while let Some(line) = lines.next().transpose()? {
+                    if line == "." {
+                        break;
+                    }
+                    mail.push_str(line.strip_prefix('.').unwrap_or(&line));
+                    mail.push('\n');
+                }
+                mails
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner)
+                    .push((to.clone(), mail));
+            }
+            if command == "QUIT" {
+                return out.write_all(b"221 bye\r\n");
+            }
+            out.write_all(b"250 ok\r\n")?;
+        }
+        Ok(())
+    }
+
+    /// The text of the mails `to` got so far, oldest first.
+    pub fn to(&self, to: &str) -> Vec<String> {
+        let got = self.got.lock().unwrap();
+        got.iter()
+            .filter(|(whom, _)| whom == to)
+            .map(|(_, mail)| Self::text(mail))
+            .collect()
+    }
+
+    /// The text of `to`'s mail number `n` (from 1): the server sends some after it answered.
+    pub fn wait(&self, to: &str, n: usize) -> String {
+        for _ in 0..200 {
+            if let Some(mail) = self.to(to).get(n - 1) {
+                return mail.clone();
+            }
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+        panic!("no mail number {n} for {to}");
+    }
+
+    /// The plain-text part of a message, its quoted-printable undone.
+    fn text(mail: &str) -> String {
+        let part = mail.split("Content-Type: text/plain").nth(1).unwrap();
+        let (head, body) = part.split_once("\n\n").unwrap();
+        let body = body.split("\n--").next().unwrap();
+        if !head.contains("quoted-printable") {
+            return body.to_owned();
+        }
+        let body = body.replace("=\n", "");
+        let mut parts = body.split('=');
+        let mut out = parts.next().unwrap().as_bytes().to_vec();
+        for part in parts {
+            let (hex, rest) = part.split_at_checked(2).unwrap();
+            out.push(u8::from_str_radix(hex, 16).unwrap());
+            out.extend_from_slice(rest.as_bytes());
+        }
+        String::from_utf8(out).unwrap()
+    }
 }
 
 impl Server {
@@ -191,6 +300,20 @@ impl Server {
     /// (emails proven by code) it doesn't: only people already in a list with the asker.
     pub fn start_discoverable() -> Option<Self> {
         Self::start_with(&[("ENSYDO_USER_DISCOVERY", "on")])
+    }
+
+    /// A server whose mails really go out, to a mail server of the test's ([`Self::mails`]).
+    pub fn start_with_mail() -> Option<Self> {
+        let mut server = Self::start()?;
+        server.down();
+        server.mails = Some(MailCatcher::start());
+        server.up();
+        Some(server)
+    }
+
+    /// What `to`'s mail number `n` (from 1) says.
+    pub fn mail_to(&self, to: &str, n: usize) -> String {
+        self.mails.as_ref().expect("no mails kept").wait(to, n)
     }
 
     /// A server on a fresh database with more settings than the defaults.
@@ -236,6 +359,7 @@ impl Server {
             client,
             extra_env: extra_env.to_vec(),
             mail: true,
+            mails: None,
         };
         server.up();
         Some(server)
@@ -245,7 +369,9 @@ impl Server {
     pub fn up(&mut self) {
         assert!(self.serving.is_none(), "the server is up already");
         let files_dir = self.files_dir.to_str().unwrap().to_owned();
+        let smtp_port = self.mails.as_ref().map_or(25, |m| m.port).to_string();
         let env: Env = [
+            ("ENSYDO_SMTP_PORT", smtp_port.as_str()),
             ("ENSYDO_FILES_DIR", files_dir.as_str()),
             ("DATABASE_URL", self.db_url.as_str()),
             ("ENSYDO_APP_URL", "http://app.test"),
@@ -264,7 +390,10 @@ impl Server {
             let _guard = self.rt.enter();
             let pool = db::connect(&self.db_url).unwrap();
             let mut state = AppState::new(config, pool, "test".into(), 7).unwrap();
-            let (sender, _outbox) = MailSender::capture().unwrap();
+            let sender = match self.mails {
+                Some(_) => MailSender::smtp(state.config.mail.as_ref().unwrap()).unwrap(),
+                None => MailSender::capture().unwrap().0,
+            };
             state.mail = self.mail.then_some(sender);
             let state = Arc::new(state);
             let app = routes::api(Arc::clone(&state)).unwrap().into_router();
@@ -751,6 +880,9 @@ pub enum Fault {
     Unsent,
     /// The request reaches the server twice (a retry below the app); the second answer counts.
     Twice,
+    /// The request reaches the server twice at the same moment; the first one's answer counts
+    /// ([`Phone`]s only).
+    TwiceAtOnce,
     /// The server answers 503 without doing anything.
     Unavailable,
 }
@@ -924,7 +1056,7 @@ impl Device {
             .map(|i| self.faults.remove(i).1);
         match fault {
             Some(Fault::Crash) => server.down(),
-            Some(Fault::Unsent | Fault::Unavailable | Fault::Twice) => {
+            Some(Fault::Unsent | Fault::Unavailable | Fault::Twice | Fault::TwiceAtOnce) => {
                 panic!("{}: a fault only phones have", self.name)
             }
             Some(Fault::LoseAnswer) | None => {}
@@ -1094,7 +1226,12 @@ pub struct Phone {
     /// An event that comes in once this many requests of the next run were answered: the user
     /// taps while a sync runs.
     pub meanwhile: Option<(usize, Event)>,
+    /// What another device does just before this one's next request whose path contains the string.
+    pub before: Option<(String, Meanwhile)>,
 }
+
+/// Something that happens on the server while a [`Phone`] is in the middle of a run.
+pub type Meanwhile = Box<dyn FnOnce(&Server)>;
 
 impl Drop for Phone {
     fn drop(&mut self) {
@@ -1155,6 +1292,7 @@ impl Phone {
             kill_after: None,
             killed: false,
             meanwhile: None,
+            before: None,
         }
     }
 
@@ -1172,6 +1310,7 @@ impl Phone {
         self.killed = false;
         self.kill_after = None;
         self.meanwhile = None;
+        self.before = None;
     }
 
     /// Sends `event`, answers what it asks until nothing is open; returns the one `Done`.
@@ -1270,6 +1409,14 @@ impl Phone {
         {
             headers.push(("authorization".into(), format!("Bearer {token}")));
         }
+        if self
+            .before
+            .as_ref()
+            .is_some_and(|(p, _)| path.contains(p.as_str()))
+            && let Some((_, other)) = self.before.take()
+        {
+            other(server);
+        }
         let fault = self
             .faults
             .iter()
@@ -1294,9 +1441,17 @@ impl Phone {
                     body.clone(),
                 );
             }
-            Some(Fault::LoseAnswer | Fault::Crash) | None => {}
+            Some(Fault::LoseAnswer | Fault::Crash | Fault::TwiceAtOnce) | None => {}
         }
-        match server.send(method.as_str(), &format!("/api{path}"), &headers, body) {
+        let url = format!("/api{path}");
+        let sent = if fault == Some(Fault::TwiceAtOnce) {
+            let again = server.send_async(method.as_str(), &url, &headers, body.clone());
+            let first = server.send_async(method.as_str(), &url, &headers, body);
+            server.rt.block_on(async { tokio::join!(first, again).0 })
+        } else {
+            server.send(method.as_str(), &url, &headers, body)
+        };
+        match sent {
             Ok(_) if fault == Some(Fault::LoseAnswer) => lost(),
             Ok((status, body)) => Answer::Response { status, body },
             Err(message) => Answer::Failed { message },

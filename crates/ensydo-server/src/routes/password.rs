@@ -426,6 +426,8 @@ pub(super) async fn reset(
     // The token is used up only once there's a slot to hash the new password in.
     let hash = hash_new(&body.password).await?;
     let mut db = state.pool.get().await?;
+    // Read before the token is taken, which checks the address: a new address has a new hash.
+    let old_hash = logins::password_hash(&**db, peeked).await?;
     let Some(mut user_id) =
         logins::take_password_reset(&**db, &state.data_key, &body.token, &email).await?
     else {
@@ -437,6 +439,7 @@ pub(super) async fn reset(
         drop(db);
         let restart = Restart {
             hash,
+            old_hash,
             kdf: body.kdf,
         };
         let options = DeleteOptions {
@@ -457,6 +460,7 @@ pub(super) async fn reset(
         if !logins::set_password(
             &mut db,
             user_id,
+            old_hash.as_deref(),
             &hash,
             body.kdf.as_ref(),
             None,
@@ -531,6 +535,7 @@ pub(super) async fn change(
     let saved = logins::set_password(
         &mut db,
         session.user.id,
+        Some(&hash),
         &new,
         body.kdf.as_ref(),
         Some(session.id),
@@ -540,7 +545,6 @@ pub(super) async fn change(
     if !saved {
         return Err(refused(StatusCode::CONFLICT, "conflict"));
     }
-    auth::mark_authed(&**db, session.id).await?;
     Ok(no_content())
 }
 
@@ -611,31 +615,38 @@ pub(super) async fn verify(
     schema::at_most(&body.password, 1024, "password")?;
     old_of(body.old_password.as_ref(), "oldPassword")?;
     let session = &caller.session;
-    let hash = hash_of(&state, session.user.id).await?;
-    let check = prove(
-        &state,
-        session.user.id,
-        &hash,
-        &body.password,
-        body.old_password.as_deref(),
-    )
-    .await?;
-    if check == LoginCheck::Old {
-        // The hash of the authKey from Ensydo's labels takes its place; best effort.
-        match passwords::hash_in(&ARGON2_SLOTS, &body.password).await {
-            Some(Ok(new)) => {
-                let db = state.pool.get().await?;
-                if let Err(err) = auth::upgrade_hash(&**db, session.user.id, &hash, &new).await {
-                    tracing::warn!("upgrading a password hash failed: {err}");
+    // Again if the hash changed meanwhile: another device's sign-in may just have renewed it.
+    for _ in 0..2 {
+        let mut hash = hash_of(&state, session.user.id).await?;
+        let check = prove(
+            &state,
+            session.user.id,
+            &hash,
+            &body.password,
+            body.old_password.as_deref(),
+        )
+        .await?;
+        if check == LoginCheck::Old {
+            // The hash of the authKey from Ensydo's labels takes its place; best effort.
+            match passwords::hash_in(&ARGON2_SLOTS, &body.password).await {
+                Some(Ok(new)) => {
+                    let db = state.pool.get().await?;
+                    match auth::upgrade_hash(&**db, session.user.id, &hash, &new).await {
+                        Ok(true) => hash = new,
+                        Ok(false) => {}
+                        Err(err) => tracing::warn!("upgrading a password hash failed: {err}"),
+                    }
                 }
+                Some(Err(err)) => tracing::warn!("upgrading a password hash failed: {err}"),
+                None => {}
             }
-            Some(Err(err)) => tracing::warn!("upgrading a password hash failed: {err}"),
-            None => {}
+        }
+        let mut db = state.pool.get().await?;
+        if logins::mark_proven(&mut db, session.user.id, session.id, &hash).await? {
+            return Ok(no_content());
         }
     }
-    let db = state.pool.get().await?;
-    auth::mark_authed(&**db, session.id).await?;
-    Ok(no_content())
+    Err(refused(StatusCode::UNAUTHORIZED, "invalid_credentials"))
 }
 
 #[derive(Deserialize)]
@@ -793,7 +804,7 @@ pub(super) async fn email_change(
             &email,
             Some(user.id),
             code,
-            true,
+            false,
         )
         .await?;
         if check != CodeCheck::Ok {
@@ -813,6 +824,7 @@ pub(super) async fn email_change(
         password_hash: &password_hash,
         kdf: body.kdf.as_ref(),
         keys: keys.as_ref(),
+        code: body.code.as_deref().filter(|_| proves),
     };
     if let Err(why) = logins::replace_email(
         &mut db,
@@ -825,7 +837,10 @@ pub(super) async fn email_change(
     )
     .await?
     {
-        return Err(refused(StatusCode::CONFLICT, MoveRefused::code(why)));
+        return Err(match why {
+            MoveRefused::ExpiredCode => code_refused(CodeCheck::Expired),
+            _ => refused(StatusCode::CONFLICT, why.code()),
+        });
     }
     // Only a confirmed old address hears of it: an unconfirmed one may be a typo, someone else's.
     if let (Some(mail), Some(old), true) = (state.mail.clone(), user.email.clone(), was_verified) {
@@ -838,7 +853,6 @@ pub(super) async fn email_change(
             }
         });
     }
-    auth::mark_authed(&**db, session.id).await?;
     Ok(no_content())
 }
 
