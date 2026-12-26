@@ -4,6 +4,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -50,6 +51,16 @@ class RoutineCirclesTest : NotesComposeTest() {
         rule.onNodeWithTag("routines-all").performClick()
         rule.onNodeWithTag("routine-circle-new").performClick()
         assertEquals(listOf("check r1", "open r1", "open r1", "all", "new"), did)
+    }
+
+    /** Its name is a tap area of the circle's own for a finger, not a second button without a name (eTJgNVCf). */
+    // @feature:habits.today-strip
+    @Test
+    fun aCircleIsOneButtonForTalkBack() {
+        show()
+        val names = rule.onAllNodesWithTag("routine-circle-name").fetchSemanticsNodes()
+        assertTrue(names.isNotEmpty())
+        for (n in names) assertTrue(SemanticsActions.OnClick !in n.config)
     }
 
     // @feature:habits.today-strip

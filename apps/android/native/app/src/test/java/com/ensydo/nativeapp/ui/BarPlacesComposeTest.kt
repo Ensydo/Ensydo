@@ -147,6 +147,16 @@ class BarPlacesComposeTest : NotesComposeTest() {
         assertEquals("inbox", shownPlace(Route.List("in"), "in"))
     }
 
+    /** What a tap beside the hold menu does, for TalkBack (eTJgNVCf). */
+    // @feature:views.phone-bar
+    @Test
+    fun theScrimSaysThatItCloses() {
+        val ui = Chrome().apply { holdMenu = true }
+        show(BarViewModel(Core(), BarSlotsStore.Memory(emptyList())), ui)
+        rule.onNode(named("Close menu")).performSemanticsAction(SemanticsActions.OnClick)
+        rule.runOnIdle { assertEquals(false, ui.holdMenu) }
+    }
+
     // @feature:views.saved-filters
     @Test
     fun aSavedFilterIsAPlaceByItsPage() {
