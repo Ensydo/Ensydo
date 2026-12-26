@@ -1,5 +1,7 @@
 # Feature parity is a manifest with tagged tests
 
+> **Superseded in part** by [The switch to the native Android app doesn't wait for every gap](the-switch-to-the-native-android-app-doesn-t-wait-for-every-gap.md): when the Capacitor app retires.
+
 2026-12-15 (8ALs0c9Z, epic AOu9VEaB).
 
 The apps should do the same things: the web app, the native Android app being built, iOS later. `features/manifest.ts` lists every user-visible feature with a stable id and its status per app (`done`, `partial:<task>`, `gap:<task>`, `n/a:<why>`); UI tests name the features they cover in a comment line `// @feature:<id>` above them (the same line in Android UI tests); CI prints the feature × app matrix in every run's summary and warns when a pull request changes a feature on one app only. A commit trailer `Parity: <why>` waives the warning. The rules: [features/README.md](../../features/README.md). The Capacitor app retires only when the matrix shows no android-native gap.
