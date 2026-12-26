@@ -1,7 +1,10 @@
 package com.ensydo.nativeapp.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
@@ -40,6 +44,11 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -51,6 +60,8 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.SpanStyle
@@ -162,7 +173,7 @@ fun CardChecklistSection(
                     withStyle(SpanStyle(color = c.primaryText, fontFeatureSettings = "tnum")) { append("${p.done}/${p.total}") }
                 }
             },
-            Modifier.padding(bottom = 4.dp).testTag("checklist-count"),
+            Modifier.padding(bottom = 4.dp).semantics { heading() }.testTag("checklist-count"),
             style = Type.xs.copy(fontWeight = FontWeights.fontMedium, color = c.mutedForeground),
         )
         OpenLines(open, onTap)
@@ -185,8 +196,10 @@ fun CardChecklistSection(
                     .focusRequester(addFocus)
                     .onFocusChanged { if (!it.isFocused) addTyped() }
                     .onEnterKey { addTyped() }
+                    .tabLeaves()
                     .testTag("checklist-add")
-                    .semantics { contentDescription = add },
+                    // (Once something is typed that is read, not this in its place.)
+                    .semantics { if (typed.isEmpty()) contentDescription = add },
                 decorationBox = { inner ->
                     Box {
                         if (typed.isEmpty()) Txt(add, Type.row, c.mutedForeground)
@@ -196,10 +209,12 @@ fun CardChecklistSection(
             )
         }
         if (done.isNotEmpty()) {
+            val folded = stringResource(if (doneOpen) R.string.detail_actions_expanded else R.string.detail_actions_collapsed)
             Row(
                 Modifier
                     .heightIn(min = 36.dp)
                     .tap { doneOpen = !doneOpen }
+                    .semantics { stateDescription = folded }
                     .testTag("checklist-done"),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -235,6 +250,12 @@ private fun OpenLines(open: List<CheckLine>, onTap: (ChecklistTap) -> Unit) {
     Column {
         shown.forEach { line -> key(line.id) {
             val lifted = dragged == line.id
+            // A place up or down without a drag (TalkBack, a keyboard's arrows on the grip).
+            val place = ids.indexOf(line.id)
+            fun step(up: Boolean): (() -> Unit)? {
+                val to = if (up) place - 1 else place + 1
+                return if (place >= 0 && to in ids.indices) ({ onTap(ChecklistTap.Move(line.id, to)) }) else null
+            }
             Line(
                 line,
                 onTap,
@@ -251,9 +272,12 @@ private fun OpenLines(open: List<CheckLine>, onTap: (ChecklistTap) -> Unit) {
                             translationY = from + dy - (spans[line.id]?.start ?: from)
                         },
                     ),
+                step = ::step,
                 grip = { mod ->
                     Grip(
                         mod,
+                        line.text,
+                        ::step,
                         onStart = {
                             dragged = line.id
                             dragIds = ids
@@ -291,6 +315,8 @@ private fun OpenLines(open: List<CheckLine>, onTap: (ChecklistTap) -> Unit) {
 @Composable
 private fun Grip(
     modifier: Modifier,
+    name: String,
+    step: (up: Boolean) -> (() -> Unit)?,
     onStart: () -> Unit,
     onMove: (Float) -> Unit,
     onEnd: () -> Unit,
@@ -298,6 +324,8 @@ private fun Grip(
 ) {
     val c = LocalColors.current
     val label = stringResource(R.string.drag_reorder)
+    val steps = stepActions(step)
+    val source = remember { MutableInteractionSource() }
     // The gesture outlives recompositions: it calls the latest callbacks.
     val start by rememberUpdatedState(onStart)
     val moved by rememberUpdatedState(onMove)
@@ -306,6 +334,19 @@ private fun Grip(
     Box(
         modifier
             .size(width = 36.dp, height = 36.dp + lineGrowth(Type.row))
+            // A keyboard moves it a place with the arrows.
+            .onKeyEvent { e ->
+                val up = when (e.key) {
+                    Key.DirectionUp -> true
+                    Key.DirectionDown -> false
+                    else -> return@onKeyEvent false
+                }
+                val move = step(up) ?: return@onKeyEvent false
+                if (e.type == KeyEventType.KeyDown) move()
+                true
+            }
+            .indication(source, FocusRing)
+            .focusable(interactionSource = source)
             .pointerInput(Unit) {
                 detectDragGestures(
                     onDragStart = { start() },
@@ -317,11 +358,25 @@ private fun Grip(
                     onDragCancel = { cancel() },
                 )
             }
-            .semantics { contentDescription = label },
+            .semantics {
+                contentDescription = "$label, $name"
+                customActions = steps
+            },
         contentAlignment = Alignment.Center,
     ) {
         Ico(LucidePaths.GripVertical, c.subtleForeground, 18.dp)
     }
+}
+
+/** Move up and Move down, where a line has a place to go to. */
+@Composable
+private fun stepActions(step: (up: Boolean) -> (() -> Unit)?): List<CustomAccessibilityAction> {
+    val up = stringResource(R.string.section_move_up)
+    val down = stringResource(R.string.section_move_down)
+    return listOfNotNull(
+        step(true)?.let { CustomAccessibilityAction(up) { it(); true } },
+        step(false)?.let { CustomAccessibilityAction(down) { it(); true } },
+    )
 }
 
 /** Keeps a line's text as typed: emptied, the line is deleted; changed, it's the core's Edit. */
@@ -344,12 +399,15 @@ private fun Line(
     line: CheckLine,
     onTap: (ChecklistTap) -> Unit,
     modifier: Modifier = Modifier,
+    /** Its move a place up or down, where there is one. */
+    step: (up: Boolean) -> (() -> Unit)? = { null },
     grip: (@Composable (Modifier) -> Unit)? = null,
 ) {
     val c = LocalColors.current
     val check = stringResource(if (line.done) R.string.mark_not_done else R.string.mark_done)
     val itemLabel = stringResource(R.string.checklist_item)
     val deleteLabel = stringResource(R.string.checklist_delete)
+    val more = stepActions(step) + CustomAccessibilityAction(deleteLabel) { onTap(ChecklistTap.Delete(line.id)); true }
     val focus: FocusManager = LocalFocusManager.current
     var typed by remember(line.id) { mutableStateOf(line.text) }
     var focused by remember { mutableStateOf(false) }
@@ -378,20 +436,24 @@ private fun Line(
         },
     ) {
         Row(
-            Modifier.fillMaxWidth().background(c.taskCard).semantics { customActions = listOf(CustomAccessibilityAction(deleteLabel) { onTap(ChecklistTap.Delete(line.id)); true }) },
+            Modifier.fillMaxWidth().background(c.taskCard),
             horizontalArrangement = Arrangement.Start,
         ) {
             // The box's tap fills the line's height and reaches the text (the web's gap-2.5).
             Box(
                 Modifier
                     .size(width = 29.dp, height = 36.dp + lineGrowth(Type.row))
-                    .tap(role = Role.Checkbox) {
+                    .toggleable(line.done, interactionSource = null, indication = FocusRing, role = Role.Checkbox) {
                         // A line being typed in keeps its text first (the blur's Edit), then ticks.
                         if (focused) focus.clearFocus()
                         onTap(ChecklistTap.Tick(line.id, !line.done))
                     }
                     .testTag("checklist-check-${line.id}")
-                    .semantics { contentDescription = check },
+                    .semantics {
+                        contentDescription = line.text.ifEmpty { itemLabel }
+                        onClick(check, null)
+                        customActions = more
+                    },
                 contentAlignment = Alignment.CenterStart,
             ) {
                 TaskBox(filled = line.done, priority = 0, size = 19.dp)
@@ -413,8 +475,12 @@ private fun Line(
                         focused = it.isFocused
                     }
                     .onEnterKey { focus.clearFocus() }
+                    .tabLeaves()
                     .testTag("checklist-text-${line.id}")
-                    .semantics { contentDescription = itemLabel },
+                    .semantics {
+                        if (typed.isEmpty()) contentDescription = itemLabel
+                        customActions = more
+                    },
             )
             grip?.invoke(Modifier.testTag("checklist-grip-${line.id}"))
         }

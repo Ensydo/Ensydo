@@ -8,4 +8,5 @@
     <string name="link_remove">Link entfernen</string>
     <string name="link_text">Text</string>
     <string name="format_link_url">Linkadresse</string>
+    <string name="link_named">Link: %1$s</string>
 </resources>

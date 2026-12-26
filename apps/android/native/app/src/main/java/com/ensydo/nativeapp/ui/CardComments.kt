@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.unit.DpSize
 import com.ensydo.nativeapp.CardAttachment
 import com.ensydo.nativeapp.AppViewModel
@@ -205,7 +206,7 @@ fun CardCommentsSection(
             stringResource(R.string.comments),
             Type.xs.copy(fontWeight = FontWeights.fontMedium),
             c.mutedForeground,
-            Modifier.testTag("comments-heading"),
+            Modifier.semantics { heading() }.testTag("comments-heading"),
         )
         val first = comments.comments.firstOrNull { it.id in fresh }?.id
         comments.comments.forEach {
@@ -250,7 +251,14 @@ private fun CommentRow(comment: CardComment, new: Boolean, actions: CommentActio
     val motion = LocalMotion.current
     LaunchedEffect(lit) {
         if (lit == 0) return@LaunchedEffect
-        flash.snapTo(if (motion.reduced) 1f else 0f)
+        // Without motion it's lit and then not, for as long.
+        if (motion.reduced) {
+            flash.snapTo(1f)
+            delay(LIT_MS.toLong())
+            flash.snapTo(0f)
+            return@LaunchedEffect
+        }
+        flash.snapTo(0f)
         flash.animateTo(1f, motion.tween(LIT_MS / 4, easing = Ease.CssEaseOut))
         flash.animateTo(0f, motion.tween(LIT_MS - LIT_MS / 4, easing = Ease.CssEaseOut))
     }
@@ -326,6 +334,7 @@ private fun CommentRow(comment: CardComment, new: Boolean, actions: CommentActio
                         copied++
                     }
                     .semantics { contentDescription = label }
+                    .announced()
                     .testTag("comment-link-${comment.id}"),
                 contentAlignment = Alignment.Center,
             ) { Ico(if (copied > 0) LucidePaths.Check else LucidePaths.Link2, c.mutedForeground, 16.dp) }
@@ -344,7 +353,7 @@ private fun CommentRow(comment: CardComment, new: Boolean, actions: CommentActio
                 ) { Ico(LucidePaths.Ellipsis, c.mutedForeground, 16.dp) }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = RoundedCornerShape(Radii.radiusXl)) {
                     DropdownMenuItem(
-                        text = { Text(stringResource(R.string.comment_edit), maxLines = 1) },
+                        text = { Text(stringResource(R.string.comment_edit), maxLines = atLarge(2)) },
                         leadingIcon = { Ico(LucidePaths.Pencil, c.mutedForeground, 18.dp) },
                         onClick = {
                             menu = false
@@ -355,7 +364,7 @@ private fun CommentRow(comment: CardComment, new: Boolean, actions: CommentActio
                     )
                     val destructive = menuItemColors(destructive = true)
                     DropdownMenuItem(
-                        text = { Text(stringResource(R.string.comment_delete), maxLines = 1) },
+                        text = { Text(stringResource(R.string.comment_delete), maxLines = atLarge(2)) },
                         leadingIcon = { Ico(LucidePaths.Trash2, destructive.leadingIconColor, 18.dp) },
                         onClick = {
                             menu = false
@@ -469,12 +478,12 @@ private fun Composer(
             if (files.sending) SendProgress(files.fraction)
         }
         files.problem?.let(::attachFailedWord)?.let { word ->
-            Txt(stringResource(word), Type.body, c.destructive, Modifier.padding(start = 4.dp).testTag("comment-error"), maxLines = 3)
+            Txt(stringResource(word), Type.body, c.destructive, Modifier.padding(start = 4.dp).announced().testTag("comment-error"), maxLines = 3)
         }
         // @feature:comments.add
         // The camera or the scanner gave nothing (as the card says for its own).
         actions.files?.ended?.let { rememberAttachErrors(it, CommentFiles.itemOf(taskId)) }.orEmpty().forEach { e ->
-            Txt(e, Type.body, c.destructive, Modifier.padding(start = 4.dp).testTag("comment-error"), maxLines = 3)
+            Txt(e, Type.body, c.destructive, Modifier.padding(start = 4.dp).announced().testTag("comment-error"), maxLines = 3)
         }
     }
 }
@@ -485,7 +494,6 @@ private fun Composer(
 @Composable
 private fun PickedFiles(files: CommentFilesState, onUnpick: ((String) -> Unit)?) {
     val c = LocalColors.current
-    val remove = stringResource(R.string.attachment_remove)
     FlowRow(
         Modifier.fillMaxWidth().padding(end = 6.dp, bottom = 2.dp).testTag("comment-files"),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -498,6 +506,7 @@ private fun PickedFiles(files: CommentFilesState, onUnpick: ((String) -> Unit)?)
             ) {
                 Txt(f.name, Type.xs, c.foreground, Modifier.weight(1f, fill = false).padding(vertical = 4.dp), maxLines = 1)
                 if (onUnpick != null && !files.sending) {
+                    val remove = stringResource(R.string.attachment_remove_named, f.name)
                     Box(
                         Modifier.size(24.dp).semantics { contentDescription = remove }.tap { onUnpick(f.uri) }.testTag("comment-file-remove"),
                         contentAlignment = Alignment.Center,
@@ -553,7 +562,7 @@ private fun CommentFilesList(comment: CardComment, files: CommentFileActions?, o
             sounds.forEach { a -> key(a.id) { AudioRow(comment.id, a, small = true) } }
         }
         comment.files.filter { it !in tiles && it !in pages && it !in sounds }.forEach { a -> AttachmentRow(a, a.id in opening, open, onRemove = null) }
-        errors.forEach { e -> Txt(e, Type.body, c.destructive, Modifier.padding(start = 4.dp).testTag("attach-error"), maxLines = 3) }
+        errors.forEach { e -> Txt(e, Type.body, c.destructive, Modifier.padding(start = 4.dp).announced().testTag("attach-error"), maxLines = 3) }
     }
 }
 

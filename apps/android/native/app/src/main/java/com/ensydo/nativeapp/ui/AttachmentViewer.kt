@@ -16,6 +16,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
@@ -23,6 +24,8 @@ import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -76,6 +79,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
@@ -293,21 +301,6 @@ private fun viewSaved(context: Context, uri: Uri, mime: String) {
 private fun contentUri(context: Context, h: HandOff): Uri =
     FileProvider.getUriForFile(context, "${context.packageName}.files", h.file, h.name.ifEmpty { h.file.name })
 
-/** TalkBack's way to the gestures: Close, and the pictures before and after. */
-@Composable
-private fun Modifier.viewerActions(onClose: () -> Unit, onPage: ((Int) -> Unit)?): Modifier {
-    val close = stringResource(R.string.viewer_close)
-    val previous = stringResource(R.string.viewer_previous)
-    val next = stringResource(R.string.viewer_next)
-    return semantics {
-        customActions = listOfNotNull(
-            CustomAccessibilityAction(close) { onClose(); true },
-            onPage?.let { page -> CustomAccessibilityAction(previous) { page(-1); true } },
-            onPage?.let { page -> CustomAccessibilityAction(next) { page(1); true } },
-        )
-    }
-}
-
 /** A picture, decoded off the main thread at the screen's size; pinch, drag and double-tap zoom. */
 @Composable
 private fun ImageViewer(v: Viewing.Image, onClose: () -> Unit, actions: ViewerActions, onPage: ((Int) -> Unit)?, onCannotShow: () -> Unit) {
@@ -338,7 +331,7 @@ internal fun ImageViewerContent(name: String, image: Loaded<ImageBitmap>, onClos
                 image.value,
                 contentDescription = name,
                 contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize().zoomable(swipe, onClose, onPage).viewerActions(onClose, onPage).testTag("viewer-image"),
+                modifier = Modifier.fillMaxSize().zoomable(swipe, onClose, onPage).testTag("viewer-image"),
             )
             Loaded.Failed -> LoadFailed()
             Loaded.Loading -> Unit
@@ -387,6 +380,7 @@ internal fun PdfViewerContent(name: String, count: Loaded<Int>, onClose: () -> U
                 val height = constraints.maxHeight
                 val insets = WindowInsets.safeDrawing.asPaddingValues()
                 val across = rememberScrollState()
+                val context = LocalContext.current
                 var zoom by remember { mutableFloatStateOf(1f) }
                 // Drawn again once the fingers are off, at most twice the screen's width (a page's bitmap is big).
                 var drawn by remember { mutableFloatStateOf(1f) }
@@ -407,12 +401,12 @@ internal fun PdfViewerContent(name: String, count: Loaded<Int>, onClose: () -> U
                     // @feature:attachments.viewer-swipe-close
                     LazyColumn(
                         Modifier.width(with(LocalDensity.current) { (width * zoom).toDp() }).fillMaxHeight()
-                            .pdfSwipe(swipe, list, onClose).closeAction(stringResource(R.string.viewer_close), onClose).testTag("viewer-pdf"),
+                            .scrollKeys(list).pdfSwipe(swipe, list, onClose).closeAction(stringResource(R.string.viewer_close), onClose).testTag("viewer-pdf"),
                         state = list,
                         contentPadding = PaddingValues(top = insets.calculateTopPadding() + 64.dp, bottom = insets.calculateBottomPadding() + 64.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        items(n.value) { i -> Box(Modifier.graphicsLayer { translationY = swipe.y }) { page(i, (width * drawn).toInt()) } }
+                        items(n.value) { i -> Box(Modifier.graphicsLayer { translationY = swipe.y }.semantics { contentDescription = context.getString(R.string.viewer_page_name, i + 1) }) { page(i, (width * drawn).toInt()) } }
                     }
                 }
                 // Zoom without a pinch (TalkBack, one hand).
@@ -538,7 +532,7 @@ internal fun ViewerFrame(name: String, onClose: () -> Unit, actions: ViewerActio
 @Composable
 internal fun LoadFailed() {
     Box(Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-        Txt(stringResource(R.string.attachment_load_failed), Type.body, LocalColors.current.foreground, Modifier.testTag("viewer-failed"), maxLines = 3)
+        Txt(stringResource(R.string.attachment_load_failed), Type.body, LocalColors.current.foreground, Modifier.announced().testTag("viewer-failed"), maxLines = 3)
     }
 }
 
@@ -546,6 +540,7 @@ internal fun LoadFailed() {
  * Pinch and drag to zoom and pan (1× to 5×, kept on screen); a double tap zooms in at the tap, or
  * back out. Not zoomed, one finger pulled up or down closes it ([PictureSwipe], [swipe]); zoomed,
  * a drag pans and never closes. Not zoomed, one finger pulled sideways pages ([onPage]: -1, 1).
+ * All of it without the gestures too: TalkBack's actions; a keyboard's + and -, and its arrows, which pan or page.
  */
 @Composable
 internal fun Modifier.zoomable(swipe: ViewerSwipe, onClose: () -> Unit, onPage: ((Int) -> Unit)? = null): Modifier {
@@ -561,7 +556,34 @@ internal fun Modifier.zoomable(swipe: ViewerSwipe, onClose: () -> Unit, onPage: 
         val maxY = size.height * (s - 1) / 2
         return Offset(o.x.coerceIn(-maxX, maxX), o.y.coerceIn(-maxY, maxY))
     }
+    fun zoomBy(factor: Float) {
+        val s = (scale * factor).coerceIn(1f, MAX_ZOOM)
+        offset = clamp(offset * (s / scale), s)
+        scale = s
+    }
+    val source = remember { MutableInteractionSource() }
+    val zoomIn = stringResource(R.string.viewer_zoom_in)
+    val zoomOut = stringResource(R.string.viewer_zoom_out)
+    val closeLabel = stringResource(R.string.viewer_close)
+    val previous = stringResource(R.string.viewer_previous)
+    val next = stringResource(R.string.viewer_next)
     return this
+        .onSizeChanged { size = it }
+        .onKeyEvent { e ->
+            val by = size.width / 8f
+            val act: () -> Unit = when (e.key) {
+                Key.Plus, Key.Equals, Key.NumPadAdd -> ({ zoomBy(ZOOM_STEP) })
+                Key.Minus, Key.NumPadSubtract -> ({ zoomBy(1 / ZOOM_STEP) })
+                Key.DirectionLeft -> if (scale > 1f) ({ offset = clamp(offset + Offset(by, 0f), scale) }) else turn?.let { { it(-1) } } ?: return@onKeyEvent false
+                Key.DirectionRight -> if (scale > 1f) ({ offset = clamp(offset - Offset(by, 0f), scale) }) else turn?.let { { it(1) } } ?: return@onKeyEvent false
+                Key.DirectionUp -> if (scale > 1f) ({ offset = clamp(offset + Offset(0f, by), scale) }) else return@onKeyEvent false
+                Key.DirectionDown -> if (scale > 1f) ({ offset = clamp(offset - Offset(0f, by), scale) }) else return@onKeyEvent false
+                else -> return@onKeyEvent false
+            }
+            if (e.type == KeyEventType.KeyDown) act()
+            true
+        }
+        .indication(source, FocusRing)
         .pointerInput(Unit) {
             size = this.size
             detectTapGestures(onDoubleTap = { at ->
@@ -647,6 +669,17 @@ internal fun Modifier.zoomable(swipe: ViewerSwipe, onClose: () -> Unit, onPage: 
             scaleY = scale
             translationX = offset.x
             translationY = offset.y + swipe.y
+        }
+        // After the layer: what TalkBack outlines is the picture where it is now.
+        .focusable(interactionSource = source)
+        .semantics {
+            customActions = listOfNotNull(
+                CustomAccessibilityAction(closeLabel) { close(); true },
+                turn?.let { page -> CustomAccessibilityAction(previous) { page(-1); true } },
+                turn?.let { page -> CustomAccessibilityAction(next) { page(1); true } },
+                CustomAccessibilityAction(zoomIn) { zoomBy(ZOOM_STEP); true }.takeIf { scale < MAX_ZOOM },
+                CustomAccessibilityAction(zoomOut) { zoomBy(1 / ZOOM_STEP); true }.takeIf { scale > 1f },
+            )
         }
 }
 

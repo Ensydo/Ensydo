@@ -45,6 +45,7 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -66,9 +67,14 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
@@ -84,6 +90,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.ui.FocusRing
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import androidx.compose.ui.unit.IntOffset
@@ -282,6 +290,7 @@ fun NotesEditorContent(
         NoteLine(
             row = row,
             barsAbove = prev?.quote ?: 0,
+            afterList = prev != null && prev.depth > 0 && prev.quote == row.quote,
             gap = gap,
             index = i,
             caret = caret,
@@ -494,6 +503,8 @@ internal class LineHost(
 internal fun NoteLine(
     row: NoteRow,
     barsAbove: Int,
+    /** Right after a list, where Tab takes the row into it. */
+    afterList: Boolean,
     gap: Dp,
     index: Int,
     caret: NoteCaret?,
@@ -538,10 +549,10 @@ internal fun NoteLine(
                 }
             } else if (row.kind == RowKind.Code && row.diagram) {
                 DiagramBlock(row.text, index, row.path, opened = caret != null, seq = diagramSeq) {
-                    NoteField(row, index, caret, focused, host, focusRequester, links, onFocus, onEdit, ink, done, placeholder, inCells, cellEdges, toEnd, onEnded)
+                    NoteField(row, index, caret, focused, host, focusRequester, links, onFocus, onEdit, ink, done, placeholder, inCells, cellEdges, toEnd, onEnded, afterList)
                 }
             } else {
-                NoteField(row, index, caret, focused, host, focusRequester, links, onFocus, onEdit, ink, done, placeholder, inCells, cellEdges, toEnd, onEnded)
+                NoteField(row, index, caret, focused, host, focusRequester, links, onFocus, onEdit, ink, done, placeholder, inCells, cellEdges, toEnd, onEnded, afterList)
             }
         }
     }
@@ -564,10 +575,12 @@ private fun Marker(row: NoteRow, index: Int, ink: Color, onToggle: () -> Unit, e
                             value = m.checked,
                             enabled = enabled,
                             interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
+                            indication = FocusRing,
                             role = Role.Checkbox,
                             onValueChange = { onToggle() },
-                        ),
+                        )
+                        // TalkBack: which item it ticks (its text is a field of its own beside it).
+                        .semantics { if (row.text.isNotBlank()) contentDescription = row.text },
                     contentAlignment = androidx.compose.ui.Alignment.CenterStart,
                 ) { CheckBox(m.checked, Modifier.padding(start = Spacing.spacing / 2)) }
             }
@@ -575,6 +588,7 @@ private fun Marker(row: NoteRow, index: Int, ink: Color, onToggle: () -> Unit, e
                 "${m.n}.",
                 Modifier.fillMaxWidth().padding(end = Spacing.spacing),
                 style = Type.row.copy(color = ink, textAlign = androidx.compose.ui.text.style.TextAlign.End),
+                softWrap = false,
             )
             NoteMarker.Bullet -> Canvas(Modifier.size(Spacing.spacing * 1.25f)) {
                 drawCircle(ink)
@@ -642,6 +656,8 @@ private fun NoteField(
     cellEdges: Map<CellDir, Boolean>,
     toEnd: Boolean = false,
     onEnded: () -> Unit = {},
+    /** Right after a list, where Tab takes the row into it. */
+    afterList: Boolean = false,
 ) {
     val c = LocalColors.current
     var spans by remember { mutableStateOf(row.spans) }
@@ -719,6 +735,23 @@ private fun NoteField(
     val finder = rememberUpdatedState<(Offset) -> NoteLink?> { p -> linkAt(layout, p, fieldLinks, chips::originalChar) }
     // The link tapped: its menu shows under it (NoteLinkMenu).
     var tapped by remember { mutableStateOf<LinkTap?>(null) }
+    fun words(link: NoteLink) = row.text.substring((link.from - 1).coerceIn(0, row.text.length), (link.to - 1).coerceIn(0, row.text.length))
+    fun tapLink(link: NoteLink, at: Offset) {
+        // A picture opens at once, as a tap on one does in the web's editor (it has no link mark to edit).
+        if (link.picture != null) return links.open(link)
+        val bottom = layout?.let { it.getLineBottom(it.getLineForVerticalPosition(at.y)) } ?: at.y
+        tapped = LinkTap(link.copy(from = link.from - 1, to = link.to - 1), words(link), IntOffset(at.x.roundToInt(), bottom.roundToInt()))
+    }
+    // The same without a finger on it (TalkBack's actions, a keyboard's Ctrl+Enter).
+    fun openLink(link: NoteLink) {
+        val at = layout?.takeIf { it.layoutInput.text.isNotEmpty() }?.let { l ->
+            l.getBoundingBox(chips.filter(value.annotatedString).offsetMapping.originalToTransformed(link.from).coerceIn(0, l.layoutInput.text.length - 1)).center
+        }
+        tapLink(link, at ?: Offset.Zero)
+    }
+    fun linkAtCaret() = fieldLinks.firstOrNull { (it.url != null || it.task != null) && value.selection.start in it.from..it.to }
+    val linkName = LocalResources.current
+    val focus = LocalFocusManager.current
     Box {
         // Empty notes say what goes here, from what the field shows (typing hides it at once), in the
         // field's own type so it sits where the text goes; TalkBack hears it as the field's name, not this.
@@ -821,18 +854,21 @@ private fun NoteField(
                         }
                     }
                     .then(if (code) Modifier.codeBox(c) else Modifier)
-                    .linkTaps(finder) { link, at ->
-                        // A picture opens at once, as a tap on one does in the web's editor (it has no link mark to edit).
-                        if (link.picture != null) return@linkTaps links.open(link)
-                        val inRow = link.copy(from = link.from - 1, to = link.to - 1)
-                        val text = row.text.substring(inRow.from.coerceIn(0, row.text.length), inRow.to.coerceIn(0, row.text.length))
-                        val bottom = layout?.let { it.getLineBottom(it.getLineForVerticalPosition(at.y)) } ?: at.y
-                        tapped = LinkTap(inRow, text, IntOffset(at.x.roundToInt(), bottom.roundToInt()))
-                    }
+                    .linkTaps(finder, ::tapLink)
                     .focusRequester(focusRequester)
                     .onFocusChanged { onFocus(it.isFocused) }
                     .testTag("notes-row-$index")
-                    .semantics { if (hint != null) contentDescription = hint }
+                    .semantics {
+                        if (hint != null) contentDescription = hint
+                        if (row.kind == RowKind.Heading) heading()
+                        val open = fieldLinks.filter { it.url != null || it.task != null }
+                        if (open.isNotEmpty()) {
+                            customActions = open.map { link ->
+                                val name = link.task?.let { links.tasks[it] }?.title?.ifEmpty { links.untitled } ?: link.picture?.ifEmpty { null } ?: words(link)
+                                CustomAccessibilityAction(linkName.getString(R.string.link_named, name)) { openLink(link); true }
+                            }
+                        }
+                    }
                     .onPreviewKeyEvent { e ->
                         if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
                         val at = (value.selection.start - 1).coerceAtLeast(0)
@@ -865,6 +901,13 @@ private fun NoteField(
                             // On the selected text, else for what is typed next.
                             mark != null -> { onEdit(EditOp.ToggleMark(mark, sel.end, sel.start.takeIf { !sel.collapsed }), basis); true }
                             e.key == Key.Enter && e.isShiftPressed -> { onEdit(EditOp.ShiftEnter(at), basis); true }
+                            // On a link: what a tap on it does.
+                            e.key == Key.Enter && e.isCtrlPressed && linkAtCaret() != null -> { linkAtCaret()?.let(::openLink); true }
+                            // Where a Tab changes nothing it goes on to the next control, so a keyboard gets out of the notes.
+                            e.key == Key.Tab && row.cell == null && row.depth == 0 && !code && (e.isShiftPressed || !afterList) -> {
+                                focus.moveFocus(if (e.isShiftPressed) FocusDirection.Previous else FocusDirection.Next)
+                                true
+                            }
                             e.key == Key.Tab && e.isShiftPressed -> { onEdit(EditOp.ShiftTab(at), basis); true }
                             e.key == Key.Tab -> { onEdit(EditOp.Tab(at), basis); true }
                             else -> false

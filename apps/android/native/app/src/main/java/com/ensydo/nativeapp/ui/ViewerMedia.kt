@@ -335,7 +335,7 @@ internal fun TextViewerContent(name: String, text: Loaded<List<String>>, onClose
                 val insets = WindowInsets.safeDrawing.asPaddingValues()
                 // @feature:attachments.viewer-swipe-close
                 LazyColumn(
-                    Modifier.fillMaxSize().pdfSwipe(swipe, list, onClose).closeAction(stringResource(R.string.viewer_close), onClose).testTag("viewer-text"),
+                    Modifier.fillMaxSize().scrollKeys(list).pdfSwipe(swipe, list, onClose).closeAction(stringResource(R.string.viewer_close), onClose).testTag("viewer-text"),
                     state = list,
                     contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = insets.calculateTopPadding() + 64.dp, bottom = insets.calculateBottomPadding() + 16.dp),
                 ) {

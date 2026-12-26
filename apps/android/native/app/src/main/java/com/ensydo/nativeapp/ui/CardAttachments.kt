@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -50,6 +51,7 @@ import com.ensydo.nativeapp.core.KeptFile
 import com.ensydo.nativeapp.core.Upload
 import kotlinx.coroutines.flow.SharedFlow
 import com.ensydo.nativeapp.AttachSources
+import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.lucide.Camera
 import com.ensydo.nativeapp.ui.lucide.FolderOpen
 import com.ensydo.nativeapp.ui.lucide.Images
@@ -124,7 +126,7 @@ fun CardAttachments(
         rows.forEach { a -> AttachmentRow(a, a.id in opening, onOpen, onRemove) }
         comingFiles.forEach { u -> UploadRow(u) }
         kept.forEach { k -> KeptRow(k, onRetry, onSave, onDiscard) }
-        errors.forEach { e -> Txt(e, Type.body, c.destructive, Modifier.padding(start = 4.dp).testTag("attach-error"), maxLines = 3) }
+        errors.forEach { e -> Txt(e, Type.body, c.destructive, Modifier.padding(start = 4.dp).announced().testTag("attach-error"), maxLines = 3) }
     }
 }
 
@@ -148,7 +150,7 @@ internal fun AttachmentRow(a: CardAttachment, opening: Boolean, onOpen: ((CardAt
         )
         sizeText(a)?.let { Txt(it, Type.xs, c.mutedForeground) }
         if (onRemove != null) {
-            val remove = stringResource(R.string.attachment_remove)
+            val remove = stringResource(R.string.attachment_remove_named, a.name)
             Box(
                 Modifier.size(32.dp).semantics { contentDescription = remove }.tap { onRemove(a) }.testTag("attachment-remove"),
                 contentAlignment = Alignment.Center,
@@ -237,11 +239,11 @@ private fun KeptRow(k: KeptFile, onRetry: (KeptFile) -> Unit, onSave: ((KeptFile
                 contentAlignment = Alignment.Center,
             ) { Txt(label, Type.microNumber, c.onAttachmentTint) }
             Column(Modifier.weight(1f)) {
-                Txt(k.name, Type.body, c.foreground)
-                Txt(stringResource(R.string.attachment_kept), Type.xs, c.mutedForeground, maxLines = 2)
+                Txt(k.name, Type.body, c.foreground, maxLines = atLarge())
+                Txt(stringResource(R.string.attachment_kept), Type.xs, c.mutedForeground, maxLines = atLarge(5, usual = 2))
             }
         }
-        Row(Modifier.padding(start = 40.dp), verticalAlignment = Alignment.CenterVertically) {
+        FlowRow(Modifier.padding(start = 40.dp)) {
             TextButton({ onRetry(k) }, Modifier.testTag("attachment-retry")) { Text(stringResource(R.string.attachment_retry)) }
             if (onSave != null) TextButton({ onSave(k) }, Modifier.testTag("attachment-save")) { Text(stringResource(R.string.save)) }
             // A way out for an upload that keeps failing: the only copy goes, so it asks first.
@@ -251,8 +253,8 @@ private fun KeptRow(k: KeptFile, onRetry: (KeptFile) -> Unit, onSave: ((KeptFile
             DiscardKeptDialog(k.name, onDiscard = { asking = false; onDiscard(k) }, onCancel = { asking = false })
         }
         when (k.saved) {
-            true -> Txt(stringResource(R.string.attachment_downloaded, k.name), Type.xs, c.mutedForeground, Modifier.padding(start = 48.dp).testTag("attachment-kept-saved"))
-            false -> Txt(stringResource(R.string.attachment_save_failed, k.name), Type.xs, c.destructive, Modifier.padding(start = 48.dp).testTag("attachment-kept-saved"))
+            true -> Txt(stringResource(R.string.attachment_downloaded, k.name), Type.xs, c.mutedForeground, Modifier.padding(start = 48.dp).announced().testTag("attachment-kept-saved"), maxLines = atLarge())
+            false -> Txt(stringResource(R.string.attachment_save_failed, k.name), Type.xs, c.destructive, Modifier.padding(start = 48.dp).announced().testTag("attachment-kept-saved"), maxLines = atLarge())
             null -> Unit
         }
     }
@@ -391,7 +393,7 @@ fun attachEntries(taking: AttachTaking, sources: AttachSources): List<CardMenuEn
 @Composable
 private fun AttachEntry(text: Int, icon: List<String>, tag: String, onClick: () -> Unit) {
     DropdownMenuItem(
-        text = { Text(stringResource(text), maxLines = 1) },
+        text = { Text(stringResource(text), maxLines = atLarge(2)) },
         leadingIcon = { Ico(icon, LocalColors.current.mutedForeground, 18.dp) },
         onClick = onClick,
         modifier = Modifier.testTag(tag),

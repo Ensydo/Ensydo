@@ -5,8 +5,11 @@ import android.content.Context
 import android.content.ContextWrapper
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +37,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -126,6 +134,7 @@ internal fun AudioRow(item: String, a: CardAttachment, small: Boolean = false, o
                     val bars = remember(peaks, small) { if (small) peaks.filterIndexed { i, _ -> i % 3 != 2 } else peaks }
                     val label = stringResource(R.string.audio_position, a.name)
                     val time = clock(position)
+                    val source = remember { MutableInteractionSource() }
                     val played = c.state
                     val rest = c.mutedForeground.copy(alpha = 0.35f)
                     Canvas(
@@ -136,6 +145,19 @@ internal fun AudioRow(item: String, a: CardAttachment, small: Boolean = false, o
                                 progressBarRangeInfo = ProgressBarRangeInfo(at.coerceIn(0f, 1f), 0f..1f)
                                 setProgress { seek(it); true }
                             }
+                            // A keyboard's arrows: five seconds back or on.
+                            .onKeyEvent { e ->
+                                val by = when (e.key) {
+                                    Key.DirectionLeft -> -SEEK_MS
+                                    Key.DirectionRight -> SEEK_MS
+                                    else -> return@onKeyEvent false
+                                }
+                                if (duration <= 0) return@onKeyEvent false
+                                if (e.type == KeyEventType.KeyDown) seek((at + by.toFloat() / duration).coerceIn(0f, 1f))
+                                true
+                            }
+                            .indication(source, FocusRing)
+                            .focusable(interactionSource = source)
                             .pointerInput(a.id) { detectTapGestures { seek(it.x / size.width) } }
                             // Sideways only: the card still scrolls under a finger on the bars.
                             .pointerInput(a.id) {
@@ -168,7 +190,10 @@ internal fun AudioRow(item: String, a: CardAttachment, small: Boolean = false, o
                 Txt(shown, Type.xs.copy(fontFeatureSettings = "tnum"), c.mutedForeground, Modifier.testTag("audio-time"))
             }
         }
-        if (onRemove != null) RemoveDot(Modifier.align(Alignment.TopEnd).offset(10.dp, (-10).dp)) { onRemove(a) }
+        if (onRemove != null) RemoveDot(a.name, Modifier.align(Alignment.TopEnd).offset(10.dp, (-10).dp)) { onRemove(a) }
     }
-    mine?.error?.let { Txt(stringResource(it), Type.xs, c.destructive, Modifier.padding(start = 4.dp).testTag("audio-error"), maxLines = 3) }
+    mine?.error?.let { Txt(stringResource(it), Type.xs, c.destructive, Modifier.padding(start = 4.dp).announced().testTag("audio-error"), maxLines = 3) }
 }
+
+/** How far one press of an arrow key goes. */
+private const val SEEK_MS = 5000

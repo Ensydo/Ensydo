@@ -16,8 +16,10 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
 import com.ensydo.nativeapp.AttachAudio
 import com.ensydo.nativeapp.AttachPreviews
 import com.ensydo.nativeapp.AudioNow
@@ -134,6 +136,23 @@ class CardAudioTest : NotesComposeTest() {
         assertEquals(listOf("Position in Memo.m4a"), node.config[SemanticsProperties.ContentDescription])
         rule.onNodeWithTag("audio-wave").performSemanticsAction(SemanticsActions.SetProgress) { it(0.5f) }
         assertEquals(listOf(0.5f), player.seeks)
+    }
+
+    /** Without a finger or TalkBack's slider: the arrows go five seconds back or on (eTJgNVCf). */
+    @Test
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    fun theArrowsSeekFiveSeconds() {
+        val player = Player(AudioNow("s1", loading = false, position = 18_000, duration = 72_000))
+        show(player, memo)
+        rule.onNodeWithTag("audio-wave").performSemanticsAction(SemanticsActions.RequestFocus)
+        rule.onNodeWithTag("audio-wave").performKeyInput {
+            pressKey(androidx.compose.ui.input.key.Key.DirectionRight)
+            pressKey(androidx.compose.ui.input.key.Key.DirectionLeft)
+        }
+        rule.waitForIdle()
+        assertEquals(2, player.seeks.size)
+        assertEquals(23f / 72, player.seeks[0], 0.01f)
+        assertEquals(13f / 72, player.seeks[1], 0.01f)
     }
 
     @Test

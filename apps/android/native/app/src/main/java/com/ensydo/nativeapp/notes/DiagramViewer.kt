@@ -13,6 +13,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -42,10 +44,11 @@ internal fun DiagramViewerContent(drawn: DiagramResult.Drawn, onClose: () -> Uni
     // Swiped up or down to close, as a picture is.
     val swipe = rememberViewerSwipe()
     ViewerFrame(name, onClose, actions = null, swipe, fades = true) {
-        Box(Modifier.fillMaxSize().zoomable(swipe, onClose).safeDrawingPadding(), contentAlignment = Alignment.Center) {
+        // Named where its actions and the focus are.
+        Box(Modifier.fillMaxSize().zoomable(swipe, onClose).semantics { contentDescription = name }.safeDrawingPadding(), contentAlignment = Alignment.Center) {
             Image(
                 drawn.image,
-                contentDescription = name,
+                contentDescription = null,
                 contentScale = ContentScale.Fit,
                 modifier = Modifier
                     .sizeIn(maxWidth = (drawn.widthDp * LARGEST).dp, maxHeight = (drawn.heightDp * LARGEST).dp)
