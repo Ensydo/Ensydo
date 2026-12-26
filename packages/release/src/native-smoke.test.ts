@@ -191,3 +191,15 @@ describe("the native smoke's root", () => {
     expect(calls.join('\n')).not.toContain('reverse');
   });
 });
+
+// Search by meaning's measurement (meaning-measure.sh, rOhEQvBu): what it reads off the emulator,
+// on fixtures (dumpsys meminfo, /proc, the UI's status, iptables, /proc/net, the logcat).
+describe('meaning.py', () => {
+  it('reads its fixtures', () => {
+    const run = spawnSync('python3', ['-I', join(lib, '../meaning.py'), '--self-test'], {
+      encoding: 'utf8',
+    });
+    expect(run.stderr).toBe('');
+    expect(run.status).toBe(0);
+  });
+});

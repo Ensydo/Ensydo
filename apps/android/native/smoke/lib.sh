@@ -90,8 +90,9 @@ boot_emulator() {
   mkdir -p "$ANDROID_AVD_HOME"
   install_emulator
   echo no | avdmanager create avd -n smoke -k "$IMAGE" -d "${SMOKE_DEVICE:-pixel_6}" --force > /dev/null
+  # SMOKE_RAM: the phone's RAM in MB (meaning-measure.sh's 2 GB phone), else the AVD's own.
   nohup emulator -avd smoke -no-window -no-audio -no-boot-anim -no-snapshot -gpu "$GPU" \
-    > "$OUT/emulator.log" 2>&1 &
+    ${SMOKE_RAM:+-memory "$SMOKE_RAM"} > "$OUT/emulator.log" 2>&1 &
   booted=
   for _ in $(seq 1 150); do
     [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && booted=1 && break
