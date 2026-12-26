@@ -106,7 +106,9 @@ The move also writes the new store's way back (`device/way-back`), for a phone t
 ([decision](decisions/a-store-whose-key-is-lost-is-put-aside.md)).
 
 A move that fails is tried again; from the second failure on the person may go on without it. What
-the last try left is then removed here, never the old data.
+the last try left is then removed here, never the old data. Someone without an account can also save
+what doesn't move as the app's normal backup file (`SaveCopy`, `OldSave`): only what can't be read is
+left out, with its number on the screen, and the file opens with the recovery key.
 
 Titles and descriptions the old app hadn't stored yet (its `kept-edits.ts`) come along as the store's
 `typedEdits`; the core writes them at its first start (`repo/typed_edits.rs` in the kernel): a title
@@ -119,6 +121,10 @@ packs them, and the app then asks what becomes of them, or goes on with what was
 signed in it opens again as itself. There's room for one: a second profile, one whose keys don't open here
 and one's unsent drafts stay in the old data and are counted in `left`. It never holds up the account: when it
 fails twice, or its tries were cut off four times (`left-tries`), it stays too.
+
+**Known limit:** when an Add into an account was cut short and that account then logged out, adding the
+same tasks to it again makes their lists, and the tasks in them, twice. Nothing is missing
+([NTAfPqfC](https://app.ensydo.com/t/NTAfPqfC)).
 
 **Open before the switch:** after going back to the Capacitor app and updating again, `done` is still
 there, so what was changed in between isn't moved (only recorded, see `done` above).
