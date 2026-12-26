@@ -22,10 +22,10 @@ import org.unifiedpush.android.connector.UnifiedPush
  * push of `{"t":"wake"}`, no content), and the wake starts the background sync at once
  * ([BackgroundSync.runSoon]) instead of within 15 minutes.
  *
- * Transports: a UnifiedPush distributor the user picked in Settings, else the only one installed
- * (Automatic), else none (the 15-minute background sync only). No FCM yet: this app has no
- * Firebase project of its own (the Play build's google-services.json names only
- * com.ensydo.app, which this app takes over at the switch), so `fcm` is never offered.
+ * Transports, as the user picked in Settings or Automatic's: FCM where the Play build can use it
+ * ([Fcm]), else the only UnifiedPush distributor installed, else none (the 15-minute background
+ * sync only). FCM comes with the switch: the Firebase project knows only com.ensydo.app, so under
+ * this app's own ID, and in the F-Droid build, `fcm` is never offered.
  *
  * The choice is this device's (kept here, never synced: the web keeps it in the phone's
  * preferences too). [sync] keeps the server's subscription for this session (`PUT` / `DELETE
@@ -38,9 +38,16 @@ object Wake {
     private const val TAG = "EnsydoWake"
     private const val PREFS = "ensydo-wake"
 
-    /** The user's choice: "auto", "off", or a distributor's package. */
+    /** The transport and the choice that is FCM; any other transport is a distributor's package. */
+    private const val FCM = "fcm"
+
+    /** The user's choice: "auto", "fcm", "off", or a distributor's package. */
     private const val CHOICE = "choice"
     private const val VAPID = "vapid"
+    private const val FCM_PROJECT = "fcmProject"
+    private const val FCM_TOKEN = "fcmToken"
+    /** A token let go that Google wasn't told of yet (offline): [forgotten] tries again. */
+    private const val FCM_FORGET = "fcmForget"
     private const val UP_ENDPOINT = "upEndpoint"
     private const val UP_P256DH = "upP256dh"
     private const val UP_AUTH = "upAuth"
@@ -99,6 +106,22 @@ object Wake {
         fun label(c: Context, pkg: String): String
     }
 
+    /** Firebase Cloud Messaging: [Fcm], the Play build's or the F-Droid build's empty one (a test passes a fake). */
+    interface Google {
+        /** Whether this build can get wakes a server sends through Firebase [project], on this phone. */
+        fun available(c: Context, project: String?): Boolean
+
+        /** This phone's token, or null when Google gave none; on any thread. */
+        fun token(c: Context, done: (String?) -> Unit)
+
+        /** Makes the token invalid, so the next is a new one. Waits for Google (a few seconds at most): off the main thread. */
+        fun forget(c: Context)
+    }
+
+    @VisibleForTesting
+    @Volatile
+    var google: Google = Fcm
+
     @VisibleForTesting
     @Volatile
     var api: (Session) -> Api = { HttpApi(Http(it.server, it.token)) }
@@ -138,40 +161,56 @@ object Wake {
         emptyList()
     }
 
-    /** The distributor to use now, or null (none, off, the switch off, signed out or a local profile: no server to wake it). */
+    private fun fcmAvailable(c: Context) = google.available(c, prefs(c).getString(FCM_PROJECT, null))
+
+    /** [FCM] or the distributor to use now, or null (none, off, the switch off, signed out or a local profile: no server to wake it). */
     private fun pick(c: Context, s: Session?): String? {
         if (!on(c) || s == null || s.local) return null
         val all = distributors(c)
         return when (val ch = choice(c)) {
-            "off", "fcm" -> null
-            "auto" -> auto(c, all)
+            "off" -> null
+            "auto", FCM -> auto(c, all)
             // A distributor picked once and since removed: Automatic's, as Settings shows it.
             else -> ch.takeIf { it in all } ?: auto(c, all)
         }
     }
 
     /**
-     * Automatic: the only distributor installed, else the one saved, else the one Automatic used
+     * Automatic: FCM where it works (also for who picked it where it no longer does, as Settings
+     * shows it), else the only distributor installed, else the one saved, else the one Automatic used
      * last while it's still installed (one installed alone, then a second: a log-out or a dropped
      * endpoint lets the connector's saved one go, and Automatic would stop).
      */
-    private fun auto(c: Context, all: List<String>) = all.singleOrNull()
+    private fun auto(c: Context, all: List<String>) = FCM.takeIf { fcmAvailable(c) }
+        ?: all.singleOrNull()
         ?: runCatching { up.saved(c) }.getOrNull()?.takeIf { it in all }
         ?: prefs(c).getString(UP_AUTO, null)?.takeIf { it in all }
 
     /**
-     * Lets the distributor's registration go, so the next one gets a new endpoint and the old one
+     * Lets the registration go (the distributor's, FCM's token), so the next one gets a new endpoint and the old one
      * answers the server 404/410 (which drops it). Off the main thread.
      */
     private fun anew(c: Context) {
         if (runCatching { up.saved(c) }.getOrNull() != null) {
             runCatching { up.unregister(c) }.onFailure { Log.w(TAG, "UnifiedPush unregister: ${it::class.simpleName}") }
         }
-        prefs(c).edit().remove(UP_ENDPOINT).remove(UP_P256DH).remove(UP_AUTH).remove(UP_ERROR).remove(UP_VAPID).remove(UP_TRIED).commit()
+        val token = prefs(c).getString(FCM_TOKEN, null) != null
+        prefs(c).edit().apply { if (token) putBoolean(FCM_FORGET, true) }
+            .remove(UP_ENDPOINT).remove(UP_P256DH).remove(UP_AUTH).remove(UP_ERROR).remove(UP_VAPID).remove(UP_TRIED).remove(FCM_TOKEN).commit()
+        forgotten(c)
+    }
+
+    /** Makes a token let go invalid at Google; false while it couldn't be (offline): again at the next start, and before a new one. */
+    private fun forgotten(c: Context): Boolean {
+        if (!prefs(c).getBoolean(FCM_FORGET, false)) return true
+        return runCatching { google.forget(c) }
+            .onSuccess { prefs(c).edit().remove(FCM_FORGET).commit() }
+            .onFailure { Log.w(TAG, "FCM forget: ${it::class.simpleName}") }
+            .isSuccess
     }
 
     /**
-     * (Re)registers with the picked distributor for [s], or lets go of the one there was. Asks it
+     * (Re)registers with the picked transport for [s], or lets go of the one there was. Asks it
      * for an endpoint once (again for another server's key); without one, again only after
      * [UP_RETRY_MS] or when [now] (the user's pick, the switch flipped). Off the main thread.
      */
@@ -181,7 +220,7 @@ object Wake {
         val p = prefs(c)
         val pkg = pick(c, s)
         val saved = runCatching { up.saved(c) }.getOrNull()
-        if (pkg != null) {
+        if (pkg != null && pkg != FCM) {
             try {
                 if (choice(c) == "auto" && p.getString(UP_AUTO, null) != pkg) p.edit().putString(UP_AUTO, pkg).commit()
                 if (saved != pkg) {
@@ -205,6 +244,8 @@ object Wake {
             runCatching { up.unregister(c) }.onFailure { Log.w(TAG, "UnifiedPush unregister: ${it::class.simpleName}") }
             p.edit().remove(UP_ENDPOINT).remove(UP_ERROR).remove(UP_VAPID).remove(UP_TRIED).commit()
         }
+        // Every time: Google keeps the token and gives the same one, or a new one it changed to.
+        if (pkg == FCM && forgotten(c)) google.token(c) { token -> if (token != null) fcmToken(c, token) }
     }
 
     /** What Settings shows; null while the switch is off, signed out or for a local profile. Off the main thread. */
@@ -218,17 +259,19 @@ object Wake {
         val p = prefs(c)
         val pkg = pick(c, s)
         val names = distributors(c).map { Distributor(it, label(c, it)) }
-        val endpoint = p.getString(UP_ENDPOINT, null).takeIf { pkg != null }
+        val up = pkg?.takeIf { it != FCM }
+        val endpoint = p.getString(UP_ENDPOINT, null).takeIf { up != null }
         return WakeState(
             choice = choice(c),
-            transport = if (pkg != null) "unifiedpush" else null,
-            distributor = pkg?.let { Distributor(it, label(c, it)) },
+            transport = if (up != null) "unifiedpush" else pkg,
+            token = p.getString(FCM_TOKEN, null).takeIf { pkg == FCM },
+            distributor = up?.let { Distributor(it, label(c, it)) },
             endpoint = endpoint,
             p256dh = p.getString(UP_P256DH, null).takeIf { endpoint != null },
             auth = p.getString(UP_AUTH, null).takeIf { endpoint != null },
-            error = p.getString(UP_ERROR, null).takeIf { pkg != null },
+            error = p.getString(UP_ERROR, null).takeIf { up != null },
             distributors = names,
-            fcmAvailable = false,
+            fcmAvailable = fcmAvailable(c),
             lastWake = p.getString(LAST_WAKE, null)?.let { runCatching { LastWake.parse(JSONObject(it)) }.getOrNull() },
         )
     }
@@ -258,9 +301,9 @@ object Wake {
             val p = prefs(c)
             // Another server's key: the endpoint the distributor gave for the old one isn't sent to it.
             val keyChanged = p.getString(VAPID, null) != info.vapidKey
-            p.edit().putString(VAPID, info.vapidKey).apply { if (keyChanged) remove(UP_ENDPOINT).remove(UP_P256DH).remove(UP_AUTH) }.commit()
+            p.edit().putString(VAPID, info.vapidKey).putString(FCM_PROJECT, info.fcmProject).apply { if (keyChanged) remove(UP_ENDPOINT).remove(UP_P256DH).remove(UP_AUTH) }.commit()
             // Sent, and the server has none: a push service called it gone (404/410). Sending the
-            // same endpoint again would only be dropped again: the distributor gives a new one.
+            // same endpoint or token again would only be dropped again: a new one is asked for.
             val dropped = on(c) && p.getString(SENT, null) != null && info.transport == null
             if (dropped) {
                 anew(c)
@@ -285,11 +328,13 @@ object Wake {
 
     /**
      * The developer switch as the app starts or it's flipped: on a change, registers or lets go,
-     * and tells the server ([session]: the one kept here, read only then). Off the main thread.
+     * and tells the server ([session]: the one kept here, read only then). Also tries again to let an
+     * old token go ([forgotten]). Off the main thread.
      */
     @Synchronized
     fun switched(c: Context, session: () -> Session?) {
         OffMain.check("Wake.switched")
+        forgotten(c)
         val on = on(c)
         val p = prefs(c)
         if (p.contains(ON) && p.getBoolean(ON, false) == on) return
@@ -301,7 +346,7 @@ object Wake {
         if (s != null && !s.local) sync(c, s, now = true) else register(c, s)
     }
 
-    /** Settings: "auto", "off" or a distributor's package; then the server is told. Off the main thread. */
+    /** Settings: "auto", "fcm", "off" or a distributor's package; then the server is told. Off the main thread. */
     @Synchronized
     fun choose(c: Context, choice: String, s: Session?) {
         OffMain.check("Wake.choose")
@@ -315,6 +360,14 @@ object Wake {
         val p = prefs(c)
         if (p.getString(UP_ENDPOINT, null) == url && p.getString(UP_P256DH, null) == p256dh && p.getString(UP_AUTH, null) == auth) return
         p.edit().putString(UP_ENDPOINT, url).putString(UP_P256DH, p256dh).putString(UP_AUTH, auth).remove(UP_ERROR).apply()
+        soon(c)
+    }
+
+    /** FCM's token (asked for, or changed by Google: FcmService): a new one goes to the server from a background run. */
+    fun fcmToken(c: Context, token: String) {
+        val p = prefs(c)
+        if (p.getString(FCM_TOKEN, null) == token) return
+        p.edit().putString(FCM_TOKEN, token).apply()
         soon(c)
     }
 
@@ -356,7 +409,7 @@ object Wake {
     }
 
     /**
-     * Signed out: the distributor's registration goes too, so the old account's subscription,
+     * Signed out: the registration (the distributor's, FCM's token) goes too, so the old account's subscription,
      * if the server kept it (logged out offline), wakes nothing: its endpoint answers 404/410 and
      * the server drops it. The next account registers anew. Off the main thread.
      */
@@ -364,7 +417,7 @@ object Wake {
     fun loggedOut(c: Context) {
         OffMain.check("Wake.loggedOut")
         anew(c)
-        prefs(c).edit().remove(SENT).remove(LAST_WAKE).remove(VAPID).commit()
+        prefs(c).edit().remove(SENT).remove(LAST_WAKE).remove(VAPID).remove(FCM_PROJECT).commit()
     }
 
     /** GET/PUT/DELETE /api/push/wake with the session's token. */
@@ -423,13 +476,14 @@ data class LastWake(val at: Long, val transport: String, val urgency: String?) {
 
 /**
  * How updates from other devices arrive on this phone (Settings › Notifications › On this phone):
- * the choice, the transport it gives (`unifiedpush` or null) with its distributor, endpoint and
- * keys once known, a registration's error, the distributors installed, the last wake.
+ * the choice, the transport it gives (`fcm`, `unifiedpush` or null) with its token, or its distributor,
+ * endpoint and keys, once known, a registration's error, the distributors installed, the last wake.
  */
 @Immutable
 data class WakeState(
     val choice: String = "auto",
     val transport: String? = null,
+    val token: String? = null,
     val distributor: Distributor? = null,
     val endpoint: String? = null,
     val p256dh: String? = null,
@@ -441,6 +495,7 @@ data class WakeState(
 ) {
     /** What the server is sent (wake.ts `wakeSubscription`); null: nothing to wake with (yet). */
     fun subscription(): JSONObject? {
+        if (transport == "fcm" && token != null) return JSONObject().put("transport", "fcm").put("token", token)
         if (transport != "unifiedpush" || endpoint == null || p256dh == null || auth == null) return null
         return JSONObject().put("transport", "unifiedpush").put("endpoint", endpoint)
             .put("keys", JSONObject().put("p256dh", p256dh).put("auth", auth))

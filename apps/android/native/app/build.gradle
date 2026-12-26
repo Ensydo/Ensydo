@@ -121,9 +121,16 @@ android {
         versionCode Integer.parseInt(System.getenv('ENSYDO_VERSION_CODE') ?: '1')
         versionName System.getenv('ENSYDO_VERSION_NAME') ?: '0.0.0'
     }
+    // As the Capacitor app's: play for Google Play, with what needs Google's libraries (src/play);
+    // foss for F-Droid and phones without Google, without any Google code (src/foss, noGoogleInFoss).
+    flavorDimensions = ['store']
+    productFlavors {
+        play { dimension 'store' }
+        foss { dimension 'store' }
+    }
     buildTypes {
         release {
-            // R8 (rules: proguard-rules.pro). The mapping is app/build/outputs/mapping/release/mapping.txt.
+            // R8 (rules: proguard-rules.pro). The mapping is app/build/outputs/mapping/playRelease/mapping.txt.
             // -PensydoReadable=true leaves it out: only to record the baseline profile (inspect/start.sh).
             minifyEnabled findProperty('ensydoReadable') != 'true'
             shrinkResources findProperty('ensydoReadable') != 'true'
@@ -155,8 +162,8 @@ android {
         aidl true
     }
     // The screenshot tests draw with the app's resources on Robolectric. Their images are in
-    // app/screenshots: `./gradlew :app:recordRoborazziRelease` records them anew after a change on
-    // purpose, `verifyRoborazziRelease` (CI) fails on a difference.
+    // app/screenshots: `./gradlew :app:recordRoborazziPlayRelease` records them anew after a change on
+    // purpose, `verifyRoborazziPlayRelease` (CI) fails on a difference.
     testOptions.unitTests.includeAndroidResources = true
 }
 
@@ -222,8 +229,8 @@ tasks.named('preBuild') {
 dependencies {
     implementation project(':shared')
     // Passkeys (:shared's Passkeys, core/PasskeyHost): Credential Manager's provider before Android 14
-    // is Play services' (the app needs them already, for the document scanner).
-    implementation "androidx.credentials:credentials-play-services-auth:$credentialsVersion"
+    // is Play services', so in the Play build only (foss has passkeys on Android 14 on).
+    playImplementation "androidx.credentials:credentials-play-services-auth:$credentialsVersion"
     // UniFFI's Kotlin bindings call the Rust library through JNA.
     implementation "net.java.dev.jna:jna:$jnaVersion@aar"
     implementation "androidx.activity:activity-compose:$activityComposeVersion"
@@ -239,12 +246,21 @@ dependencies {
     implementation "androidx.work:work-runtime:$androidxWorkVersion"
     // Instant sync (push/Wake.kt, a1jkqT0O): wakes through a UnifiedPush distributor, as the Capacitor app's (Apache-2.0).
     implementation "org.unifiedpush.android:connector:$unifiedPushVersion"
+    // And through FCM in the Play build (push/Fcm.kt); play-services-base: whether the phone has Play services.
+    playImplementation platform("com.google.firebase:firebase-bom:$firebaseBomVersion")
+    playImplementation 'com.google.firebase:firebase-messaging'
+    playImplementation "com.google.android.gms:play-services-base:$playServicesBaseVersion"
     // Settings › About › Open-source licenses (Apache-2.0): the list the plugin above writes, drawn
     // with its Material 3 list, styled from the tokens.
     implementation 'com.mikepenz:aboutlibraries-compose-m3:13.1.0'
-    // Scan a document (Scanner.kt): ML Kit's scanner, its screens and models in Play services, offered
-    // only where they're there (docs/decisions/native-app-document-scanner-with-a-runtime-check.md).
-    implementation "com.google.android.gms:play-services-mlkit-document-scanner:$documentScannerVersion"
+    // Scan a document (Scanner.kt): ML Kit's scanner, its screens and models in Play services, in the
+    // Play build and offered only where they're there (docs/decisions/native-app-play-and-foss-builds.md).
+    playImplementation "com.google.android.gms:play-services-mlkit-document-scanner:$documentScannerVersion"
+    // Google Play's own parts (store/): its update screen, its review card, what its link said, its billing.
+    playImplementation "com.google.android.play:app-update:$playAppUpdateVersion"
+    playImplementation "com.google.android.play:review:$playReviewVersion"
+    playImplementation "com.android.installreferrer:installreferrer:$playInstallReferrerVersion"
+    playImplementation "com.android.billingclient:billing:$playBillingVersion"
     // Reads the QR code of a new device in a photo (account/QrPhoto.kt, "Unlock another device"):
     // ZXing's core (Apache-2.0), no Play services or camera permission.
     implementation "com.google.zxing:core:3.5.3"
@@ -268,4 +284,36 @@ dependencies {
     testImplementation 'io.github.takahirom.roborazzi:roborazzi-compose:1.82.0'
     testImplementation "androidx.compose.ui:ui-test-junit4:$composeUiTestVersion"
     testImplementation "androidx.compose.ui:ui-test-manifest:$composeUiTestVersion"
+}
+
+// FCM's Firebase project (not a secret): the Capacitor app's file, which names com.ensydo.app only.
+// Under this app's own ID there is none, so its Play build wakes through UnifiedPush.
+if (appId == capacitorId) {
+    apply plugin: 'com.google.gms.google-services'
+    googleServices { missingGoogleServicesStrategy = 'IGNORE' }
+    tasks.withType(com.google.gms.googleservices.GoogleServicesTask).configureEach {
+        if (name.contains('Play')) googleServicesJsonFiles.set([file('../../android/app/src/play/google-services.json')])
+    }
+}
+
+// The F-Droid build has none of Google's closed libraries, brought in by another library either.
+androidComponents {
+    onVariants(selector().withFlavor('store', 'foss').withBuildType('release')) { variant ->
+        def root = variant.runtimeConfiguration.incoming.resolutionResult.rootComponent
+        tasks.register('noGoogleInFoss') {
+            inputs.property('libraries', root.map { it.id.displayName })
+            doLast {
+                def seen = new LinkedHashSet<String>()
+                def todo = [root.get()]
+                while (todo) {
+                    def component = todo.pop()
+                    if (!seen.add(component.id.displayName)) continue
+                    component.dependencies.each { if (it instanceof org.gradle.api.artifacts.result.ResolvedDependencyResult) todo.push(it.selected) }
+                }
+                def closed = seen.findAll { it =~ /^(com\.google\.(android\.(gms|play)|firebase|mlkit)|com\.android\.(billingclient|installreferrer))[.:]/ || it.contains('play-services') }
+                if (closed) throw new GradleException("Google's libraries in the F-Droid build: ${closed.join(', ')}")
+                if (seen.size() < 20) throw new GradleException("Only ${seen.size()} libraries found in the F-Droid build: the check looks at the wrong place")
+            }
+        }
+    }
 }

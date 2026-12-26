@@ -35,6 +35,17 @@ What the two share under one ID, and why going back still works:
 
 Of the preference files only `backup` had the same name (above).
 
+## Two builds: play and foss
+
+As the Capacitor app ([decision](decisions/native-app-play-and-foss-builds.md)): `play` has what
+needs Google's libraries, `foss` none of them (`:app:noGoogleInFoss` checks it).
+
+| Part                          | `play`                                                                             | `foss`        |
+| ----------------------------- | ---------------------------------------------------------------------------------- | ------------- |
+| Wakes (`push/`)               | FCM as `com.ensydo.app` (the Firebase project knows no other ID), else UnifiedPush | UnifiedPush   |
+| Document scanner              | where Play services are                                                            | not offered   |
+| Passkeys (Credential Manager) | every Android version, through Play services before Android 14                     | Android 14 on |
+
 ## Building an update of the Capacitor app to test
 
 An update in place needs the same ID, the same signing key and a version code at least as high.
@@ -49,8 +60,8 @@ version code from `dev/build-number`.)
 adb install -r apps/android/android/app/build/outputs/apk/play/debug/app-play-debug.apk
 # The native app as its update (apps/android/native/README.md for what the build needs first).
 cd apps/android/native
-ENSYDO_VERSION_CODE=2 ./gradlew :app:assembleRelease -PensydoAppId=com.ensydo.app
-adb install -r app/build/outputs/apk/release/app-release.apk
+ENSYDO_VERSION_CODE=2 ./gradlew :app:assemblePlayRelease -PensydoAppId=com.ensydo.app
+adb install -r app/build/outputs/apk/play/release/app-play-release.apk
 # Back: the Capacitor app again, built with ENSYDO_VERSION_CODE=3.
 ```
 

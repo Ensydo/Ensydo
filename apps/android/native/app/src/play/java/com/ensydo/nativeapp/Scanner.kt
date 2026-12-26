@@ -5,8 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentSender
 import android.net.Uri
-import android.provider.MediaStore
-import androidx.compose.runtime.Immutable
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.common.GoogleApiAvailability
 import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
@@ -14,27 +12,11 @@ import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 
 /**
- * What the attach button offers beyond the pickers on this phone (attachments.camera-scan): Take
- * a photo where a camera app takes `ACTION_IMAGE_CAPTURE`, Scan a document where Google Play
- * services are there to run the scanner. Found off the main thread ([of]).
- */
-@Immutable
-data class AttachSources(val camera: Boolean = false, val scan: Boolean = false) {
-    companion object {
-        /** This phone's (package manager and Play services calls: not on the main thread). */
-        fun of(context: Context) = AttachSources(
-            camera = runCatching { Intent(MediaStore.ACTION_IMAGE_CAPTURE).resolveActivity(context.packageManager) != null }.getOrDefault(false),
-            scan = Scanner.available(context),
-        )
-    }
-}
-
-/**
  * The document scanner: ML Kit's, whose screens and models come with Google Play services (the
  * same scanner as Google Drive's and the Capacitor app's Scanner.kt), so it adds next to nothing to
- * the APK. The app ships through Play but may run where Play services are missing or old: it's
- * offered only where they're there, and a scanner that doesn't start says so
- * (docs/decisions/native-app-document-scanner-with-a-runtime-check.md).
+ * the APK. In the Play build only (src/foss has an empty one), which may run where Play services
+ * are missing or old: it's offered only where they're there, and a scanner that doesn't start says
+ * so (docs/decisions/native-app-play-and-foss-builds.md).
  */
 object Scanner {
     fun available(c: Context): Boolean =

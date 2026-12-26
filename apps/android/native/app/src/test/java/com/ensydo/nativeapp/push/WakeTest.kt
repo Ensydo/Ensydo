@@ -38,6 +38,27 @@ class WakeTest {
     private var serverHasWake = true
     private var reachable = true
     private var vapid = "BVapid"
+    private var project: String? = null
+
+    /** The fake Google: where this phone has FCM (`fcm`), its token, and what it was asked. */
+    private var fcm = false
+    private var token: String? = "t1"
+    private val asked = mutableListOf<String>()
+    private var offline = false
+    private val google = object : Wake.Google {
+        override fun available(c: Context, project: String?) = fcm && project == "ensydo"
+
+        override fun token(c: Context, done: (String?) -> Unit) {
+            asked += "token"
+            done(token)
+        }
+
+        override fun forget(c: Context) {
+            asked += "forget"
+            if (offline) throw java.io.IOException("offline")
+            token = "t2"
+        }
+    }
 
     /** What the fake connector was asked. */
     private val connector = mutableListOf<String>()
@@ -51,12 +72,12 @@ class WakeTest {
         override fun info(): Wake.Info? {
             if (!reachable) throw java.io.IOException("offline")
             server += "info"
-            return if (serverHasWake) Wake.Info(vapid, null, serverTransport) else null
+            return if (serverHasWake) Wake.Info(vapid, project, serverTransport) else null
         }
 
         override fun put(subscription: JSONObject) {
             if (!reachable) throw java.io.IOException("offline")
-            server += "put ${subscription.getString("endpoint")} ${subscription.getJSONObject("keys").getString("p256dh")}"
+            server += if (subscription.getString("transport") == "fcm") "put fcm ${subscription.getString("token")}" else "put ${subscription.getString("endpoint")} ${subscription.getJSONObject("keys").getString("p256dh")}"
             serverTransport = subscription.getString("transport")
         }
 
@@ -95,6 +116,7 @@ class WakeTest {
         com.ensydo.nativeapp.reminders.ReminderActions.live = null
         Wake.api = { api }
         Wake.up = fake
+        Wake.google = google
         Wake.soon = { soon++ }
         Wake.session = { account }
         Wake.clock = { now }
@@ -109,6 +131,7 @@ class WakeTest {
         Wake.clock = System::currentTimeMillis
         Wake.api = real.first
         Wake.up = real.second
+        Wake.google = Fcm
     }
 
     /** Wake's own, as the app has them. */
@@ -155,6 +178,110 @@ class WakeTest {
         sync()
         assertEquals("info", server.last())
         assertEquals(2, connector.size)
+    }
+
+    @Test
+    fun automaticIsFcmWhereItWorksAndItsTokenIsSentOnce() {
+        fcm = true
+        project = "ensydo"
+        assertTrue(sync())
+        assertEquals("put fcm t1", server.last())
+        assertTrue("no distributor beside it", connector.isEmpty())
+        val st = state()!!
+        assertEquals("fcm", st.transport)
+        assertTrue(st.ready)
+        assertEquals(listOf("auto", "fcm", ntfy, "off"), st.options)
+        server.clear()
+        sync()
+        assertEquals(listOf("info"), server)
+        // Google changed it: a run sends the new one.
+        val runs = soon
+        Wake.fcmToken(c, "t9")
+        assertEquals(runs + 1, soon)
+        token = "t9"
+        sync()
+        assertEquals("put fcm t9", server.last())
+    }
+
+    @Test
+    fun fcmIsNotOfferedWhereTheServerOrThePhoneHasNone() {
+        fcm = true
+        project = "another"
+        sync()
+        assertFalse(state()!!.fcmAvailable)
+        assertEquals("unifiedpush", state()!!.transport)
+        assertTrue(asked.isEmpty())
+    }
+
+    @Test
+    fun fcmPickedWhereItNoLongerWorksIsAutomatics() {
+        fcm = true
+        project = "ensydo"
+        sync()
+        offMain { Wake.choose(c, "fcm", account) }
+        fcm = false
+        assertEquals(ntfy, state()!!.distributor!!.id)
+    }
+
+    @Test
+    fun aDistributorPickedInsteadOfFcmTakesOver() {
+        fcm = true
+        project = "ensydo"
+        sync()
+        offMain { Wake.choose(c, ntfy, account) }
+        assertEquals("register BVapid", connector.last())
+        endpoint("https://push.example/up/1")
+        sync()
+        assertEquals("put https://push.example/up/1 p256", server.last())
+        // And back: the distributor is let go.
+        offMain { Wake.choose(c, "fcm", account) }
+        assertEquals("unregister", connector.last())
+        assertEquals("put fcm t1", server.last())
+    }
+
+    @Test
+    fun aTokenTheServerDroppedOrOfAnAccountLoggedOutIsMadeInvalid() {
+        fcm = true
+        project = "ensydo"
+        sync()
+        // Google called it gone, and the server dropped it: a new one, not the same again.
+        serverTransport = null
+        sync()
+        assertEquals("put fcm t2", server.last())
+        asked.clear()
+        offMain { Wake.unsubscribe(c, account) }
+        offMain { Wake.loggedOut(c) }
+        assertEquals(listOf("forget"), asked)
+    }
+
+    @Test
+    fun aTokenLetGoOfflineIsMadeInvalidAtTheNextStart() {
+        fcm = true
+        project = "ensydo"
+        sync()
+        offline = true
+        offMain { Wake.loggedOut(c) }
+        asked.clear()
+        // Still offline: the next account isn't given the old one's token.
+        sync()
+        assertEquals(listOf("forget"), asked)
+        offline = false
+        offMain { Wake.switched(c) { null } }
+        asked.clear()
+        offMain { Wake.switched(c) { null } }
+        assertEquals(emptyList<String>(), asked)
+        sync()
+        assertEquals("put fcm t2", server.last())
+    }
+
+    @Test
+    fun withoutATokenYetWhatTheServerHasStays() {
+        fcm = true
+        project = "ensydo"
+        token = null
+        assertTrue(sync())
+        assertEquals(listOf("info"), server)
+        assertFalse(state()!!.ready)
     }
 
     @Test

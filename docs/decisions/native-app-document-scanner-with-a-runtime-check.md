@@ -1,5 +1,7 @@
 # The native Android app scans documents with ML Kit, checked at runtime
 
+> **Superseded in part** by [The native Android app has a Play and an F-Droid build](native-app-play-and-foss-builds.md): it now has product flavors, and the scanner is in the Play build only. The runtime check and the camera part hold.
+
 - **The native app (`apps/android/native`) depends on `play-services-mlkit-document-scanner` in its one build, with no product flavors, and offers "Scan a document" only where Google Play services are available** (`Scanner.available`). Where the scanner still doesn't start (`getStartScanIntent` fails), the card says "The document scanner didn't start", as the web's toast does.
   **Why:** the native app ships only through Google Play, so a FOSS flavor without Google's libraries (as the Capacitor app has) would be a second build to keep green for no user. The library is a thin client: the scanner's screens and models come with Play services (the same scanner as Google Drive's and the Capacitor app's Play build), so it adds next to nothing to the APK. Play-installed phones without working Play services (some custom ROMs, an outdated Play services) exist, so availability is a runtime question, not a build one.
 - **Take a photo is the system camera app (`TakePicture` into a FileProvider file in the cache's `transfers/taken/`), offered only where an app takes `IMAGE_CAPTURE`; the app asks for no camera permission.**

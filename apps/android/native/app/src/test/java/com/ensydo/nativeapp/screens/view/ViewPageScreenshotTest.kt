@@ -32,7 +32,7 @@ private val sampleNotes = notesModel(
 
 /**
  * A tag's view (and Anytime's and Someday's heads) at the phone's 412 dp, light and dark, against the recorded images in
- * app/screenshots (`./gradlew :app:recordRoborazziRelease` records them anew after a change on purpose).
+ * app/screenshots (`./gradlew :app:recordRoborazziPlayRelease` records them anew after a change on purpose).
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

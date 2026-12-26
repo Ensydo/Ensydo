@@ -82,4 +82,4 @@ jobs:
           touch "$RUNNER_TEMP/no-mermaid.js" "$RUNNER_TEMP/no-drawing/index.html"
           mkdir -p "$RUNNER_TEMP/no-words"
           gzip -c < /dev/null | tee "$RUNNER_TEMP/no-words/eng.traineddata.gz" > "$RUNNER_TEMP/no-words/deu.traineddata.gz"
-          ./gradlew --no-daemon --continue --init-script ../maven-central-mirror.gradle --dependency-verification=strict -PensydoCore="$RUNNER_TEMP/no-core" -PmermaidJs="$RUNNER_TEMP/no-mermaid.js" -PwordData="$RUNNER_TEMP/no-words" -PdrawingPage="$RUNNER_TEMP/no-drawing" "$TASKS" :app:checkReleaseDuplicateClasses :app:mergeReleaseResources :app:generateReleaseUnitTestConfig :app:prepareLibraryDefinitionsRelease
+          ./gradlew --no-daemon --continue --init-script ../maven-central-mirror.gradle --dependency-verification=strict -PensydoCore="$RUNNER_TEMP/no-core" -PmermaidJs="$RUNNER_TEMP/no-mermaid.js" -PwordData="$RUNNER_TEMP/no-words" -PdrawingPage="$RUNNER_TEMP/no-drawing" "$TASKS" :app:checkPlayReleaseDuplicateClasses :app:mergePlayReleaseResources :app:generatePlayReleaseUnitTestConfig :app:prepareLibraryDefinitionsPlayRelease :app:noGoogleInFoss

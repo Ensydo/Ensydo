@@ -33,7 +33,7 @@ import org.robolectric.annotation.GraphicsMode
 
 /**
  * A list with two tasks selected for a bulk action at the phone's 412 dp, light and dark: the
- * selected rows and the bulk bar in place of the nav pill (`./gradlew :app:recordRoborazziRelease`
+ * selected rows and the bulk bar in place of the nav pill (`./gradlew :app:recordRoborazziPlayRelease`
  * records them anew after a change on purpose).
  */
 @RunWith(RobolectricTestRunner::class)
