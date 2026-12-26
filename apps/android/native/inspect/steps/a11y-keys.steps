@@ -65,9 +65,6 @@ include a11y-tab page
 app stop
 app start
 wait 6000
-tap "Skip"
-wait 1500
-shot inbox-plain
 tap nav-browse
 wait 900
 tap browse-calendar
