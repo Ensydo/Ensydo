@@ -1254,7 +1254,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         override fun reminder(event: JSONObject) {
             viewModelScope.launch {
                 // A profile leaving its store takes none ([LocalMove.Host.moving]): it waits, and stays on disk.
-                if (unlockedAs != null && !state.localMoveBusy) driver?.send { event } else waitingActions += event
+                if (unlockedAs != null && !takesNone()) driver?.send { event } else waitingActions += event
             }
         }
 
@@ -1278,7 +1278,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         override fun quick(id: String, user: String, event: JSONObject) {
             viewModelScope.launch {
                 unlockedNow.first { it != null }
-                _states.first { it.inboxHere && !it.localMoveBusy }
+                _states.first { it.inboxHere && !takesNone(it) }
                 // Its end, listened for before it's sent. (One that isn't told is sent again; the
                 // core writes it once.)
                 val end = async(start = CoroutineStart.UNDISPATCHED) { addEnds.written(id) }
@@ -2383,7 +2383,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     private fun deleteLocal() {
         if (state.loggingOut || state.phase != Phase.Ready || state.session?.local != true) return
         // Its tasks may be half way into an account or back (lane 5): finish or cancel that first.
-        if (localMove.busy) {
+        if (localMove.busy || quickAddsFirst) {
             state = state.copy(localMoveError = "moving")
             return
         }
@@ -2445,7 +2445,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             return
         }
         if (quickAddsFirst) return
+        // Moving from the tap on: no new task, folder backup or Delete everything in between.
         quickAddsFirst = true
+        state = state.copy(localMoveBusy = true)
         viewModelScope.launch {
             // What was typed over other apps goes into the store before it's packed, and nothing
             // more is taken until the move is over: it would be left behind.
@@ -2455,8 +2457,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             } finally {
                 quickAddsFirst = false
                 // It didn't start: what's typed is taken again, and no sheet waits for it.
-                if (!localMove.busy) {
-                    QuickAdds.release()
+                if (!localMove.leaving) {
+                    localMoveHost.moving(false)
                     if (state.startWay != null) state = state.copy(startWay = null)
                 }
             }
@@ -2465,6 +2467,13 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
     /** Start syncing waits for [QuickAdds.handOver]; main thread only. */
     private var quickAddsFirst = false
+
+    /**
+     * Whether a profile leaving its store takes nothing any more, also not what waits on disk
+     * (reminders' buttons, quick adds): not yet while [quickAddsFirst], whose point is that these
+     * still go in and are packed.
+     */
+    private fun takesNone(s: UiState = state) = s.localMoveBusy && !quickAddsFirst
 
     // @feature:sync.local-tasks-choice
     fun addLocalTasks() = localMove.add()

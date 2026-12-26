@@ -8,6 +8,7 @@ import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.KeptMove
 import com.ensydo.nativeapp.Phase
 import com.ensydo.nativeapp.backup.BackupFolderWriteTest
+import com.ensydo.nativeapp.capture.QuickAdds
 import com.ensydo.nativeapp.reminders.ReminderActions
 import com.ensydo.nativeapp.writesWhileMoving
 import com.ensydo.nativeapp.screens.RealCore
@@ -503,6 +504,44 @@ class DeviceKeysTest {
         until("moved out") { vm.states.value.phase == Phase.SignedOut && vm.states.value.localMoving && !vm.states.value.signingIn && !vm.states.value.localMoveBusy }
         assertFalse(vm.states.value.localMoveBusy)
         assertEquals(0L, LocalMoves(DeviceKeys(app).localMoveFile).read()!!.counts.tasks)
+    }
+
+    /** A task typed over other apps just before the tap isn't held off by the move: it's in what's packed. */
+    // @feature:sync.start
+    // @feature:capture.quick-add-over-apps
+    @Test
+    fun aTaskTypedOverOtherAppsMovesAlong() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val vm = profileOpen()
+        assertEquals(QuickAdds.Kept.Kept, off { QuickAdds.add(app, "Typed over a map", "", "", 1) })
+        vm.startSyncing()
+        assertTrue(vm.states.value.localMoveBusy)
+        movedOut(vm)
+        assertEquals(1L, LocalMoves(DeviceKeys(app).localMoveFile).read()!!.counts.tasks)
+    }
+
+    /** One that can't be read for now: the profile stays, says so, and takes tasks again. */
+    // @feature:sync.start
+    // @feature:capture.quick-add-over-apps
+    @Test
+    fun aMoveThatDoesntStartLetsTasksInAgain() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val vm = profileOpen()
+        val kept = app.getSharedPreferences("ensydo-quick-adds", 0)
+        kept.edit().putString("other", "not sealed").commit()
+        vm.startSyncing()
+        assertFalse(vm.addTask("Meanwhile", inbox = true))
+        until("refused") { vm.states.value.localMoveError != null && !vm.states.value.localMoveBusy }
+        assertEquals(Phase.Ready, vm.states.value.phase)
+        assertFalse(DeviceKeys(app).localMoveFile.exists())
+        assertTrue(vm.addTask("After", inbox = true))
+        kept.edit().clear().commit()
+    }
+
+    private fun <T> off(work: () -> T): T {
+        var out: Result<T>? = null
+        Thread { out = runCatching(work) }.apply { start() }.join()
+        return out!!.getOrThrow()
     }
 
     /**

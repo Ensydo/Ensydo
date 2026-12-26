@@ -288,6 +288,9 @@ class LocalMove(
     /** A step runs: Delete everything waits for it to end. */
     val busy: Boolean get() = step != null
 
+    /** The profile is being packed or leaves its store ([Host.moving] was told so). */
+    val leaving: Boolean get() = told
+
     /**
      * A move is kept but its file didn't open ([load]): it may hold a profile's only copy, so
      * nothing may start that could write over it (Start syncing, a new profile, a local start)
