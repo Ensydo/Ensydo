@@ -733,11 +733,43 @@ describe('the release workflow (P0eiKjae)', () => {
       /- name: Upload the signed files\n {8}if: \$\{\{ env\.DRY == '' \}\}\n/,
     );
   });
-  it('a dry run writes nothing: every write goes through DRY or is skipped', () => {
+  it('a dry run writes nothing, except the signed play APK when keep-signed-apk is set', () => {
     expect(code).toMatch(/^ {2}DRY: \$\{\{ inputs\.dry == 'true' && '1' \|\| '' \}\}$/m);
     expect(job('images')).toMatch(/if \[ -n "\$DRY" \]/);
     expect(job('play')).toMatch(/inputs\.dry != 'true'/);
+    // Off unless someone sets it.
+    expect(code).toMatch(/\n {6}keep-signed-apk:\n {8}description: .*\n {8}default: 'false'\n/);
+    // One upload, of that one file, for one day, under a name nothing downloads.
+    expect(code.match(/dry-run-signed-apk/g)).toHaveLength(2);
+    expect(code.match(/name: dry-run-signed-apk/g)).toHaveLength(1);
+    const steps = job('android-sign')
+      .split(/\n(?= {6}- )/)
+      .filter((x) => x.includes('dry-run-signed-apk'));
+    expect(steps).toHaveLength(2);
+    for (const step of steps) expect(kept(step)).toEqual(['dry=true keep=true']);
+    expect(steps[0]).toMatch(/\n {10}path: signed\/\*-play\.apk\n/);
+    expect(steps[0]).toMatch(/\n {10}retention-days: 1\n/);
   });
+  /** The runs a step's `if:` lets through, of every way release.yml starts (the schedule has no inputs) */
+  function kept(step: string): string[] {
+    const cond = /\n {8}if: \$\{\{ (.*) \}\}\n/.exec(step)?.[1] ?? 'true';
+    const runs = [
+      ['schedule', undefined, undefined],
+      ['dry=false keep=false', 'false', 'false'],
+      ['dry=false keep=true', 'false', 'true'],
+      ['dry=true keep=false', 'true', 'false'],
+      ['dry=true keep=true', 'true', 'true'],
+    ] as const;
+    return runs
+      .filter(([, dry, keep]) =>
+        cond.split(' && ').every((part) => {
+          const m = /^inputs\.(dry|keep-signed-apk) == '(\w+)'$/.exec(part);
+          if (!m) throw new Error(`not understood: ${part}`);
+          return (m[1] === 'dry' ? dry : keep) === m[2];
+        }),
+      )
+      .map(([name]) => name);
+  }
   it('runs gh-release.ts only where Node 24 is (it needs .ts and import.meta.main)', () => {
     for (const j of jobsOf(code).filter((x) => x.includes('gh-release.ts')))
       expect(j, j.split(':')[0]).toMatch(
