@@ -137,7 +137,7 @@ class StartActions(
  */
 // @feature:onboarding.start-choice
 @Composable
-fun StartScreen(busy: Boolean, error: String?, actions: StartActions, local: Boolean = true, accounts: Boolean = true, ways: StartWays? = StartWays.SyncAndLogIn, kept: Boolean = false, playTick: Boolean = false, keptMove: KeptMove? = null, restore: Boolean = true, lost: Boolean = false, left: LeftAccount? = null) {
+fun StartScreen(busy: Boolean, error: String?, actions: StartActions, local: Boolean = true, accounts: Boolean = true, ways: StartWays? = StartWays.SyncAndLogIn, kept: Boolean = false, playTick: Boolean = false, keptMove: KeptMove? = null, restore: Boolean = true, lost: Boolean = false, left: LeftAccount? = null, keptAside: Boolean = false) {
     val c = LocalColors.current
     var deleting by rememberSaveable { mutableStateOf(false) }
     if (deleting) {
@@ -287,7 +287,7 @@ fun StartScreen(busy: Boolean, error: String?, actions: StartActions, local: Boo
                     FootLink(stringResource(R.string.backup_restore), "start-restore", !busy, actions.onRestore)
                 }
                 // @feature:app.lost-key
-                if (lost) FootLink(stringResource(R.string.lost_link), "start-lost", !busy, actions.onLost)
+                if (lost) FootLink(stringResource(if (keptAside) R.string.lost_kept_title else R.string.lost_link), "start-lost", !busy, actions.onLost)
             }
         }
     }
