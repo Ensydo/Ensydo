@@ -43,7 +43,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.clickable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -248,7 +247,7 @@ private fun RoutineCircle(r: ListRoutine, taps: RoutineTaps, people: Map<String,
             }
         } }
         // (TalkBack has the circle with "Open details" as its second action.)
-        CircleName(if (says) far.orEmpty() else name, large, Modifier.clickable(interactionSource = null, indication = null) { taps.open(r.id) }.clearAndSetSemantics { testTag = "routine-circle-name" })
+        CircleName(if (says) far.orEmpty() else name, large, Modifier.clearAndSetSemantics { testTag = "routine-circle-name" }.tap { taps.open(r.id) })
     }
 }
 

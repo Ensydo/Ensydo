@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -26,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -287,7 +289,7 @@ private fun PersonRow(p: SharePerson, name: String, via: String?, onTick: () -> 
     val c = LocalColors.current
     Column(Modifier.fillMaxWidth().testTag("routine-share-person")) {
         Row(
-            Modifier.fillMaxWidth().tap(role = Role.Checkbox) { onTick() }.padding(vertical = 4.dp),
+            Modifier.fillMaxWidth().toggleable(p.ticked, interactionSource = null, indication = null, role = Role.Checkbox) { onTick() }.testTag("routine-share-tick").padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -300,7 +302,8 @@ private fun PersonRow(p: SharePerson, name: String, via: String?, onTick: () -> 
                 Txt(name + if (via != null && p.inList) " · $via" else "", Type.body, c.foreground, maxLines = 1)
                 p.email?.let { Txt(it, Type.xs, c.mutedForeground, maxLines = 1) }
             }
-            Checkbox(checked = p.ticked, onCheckedChange = { onTick() }, modifier = Modifier.testTag("routine-share-tick"))
+            // (The row is what TalkBack ticks, with the name; a tap on the tick still ripples.)
+            Checkbox(checked = p.ticked, onCheckedChange = { onTick() }, modifier = Modifier.clearAndSetSemantics {})
         }
         if (p.ticked && !p.byEmail) {
             val label = stringResource(R.string.routine_role_of, name)

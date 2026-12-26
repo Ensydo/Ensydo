@@ -2,10 +2,13 @@ package com.ensydo.nativeapp.screens.routines
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -16,6 +19,7 @@ import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** What the Share sheet's controls send: the picks for the core's next sheet, the mode, and Share. */
@@ -50,6 +54,18 @@ class RoutineShareComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("routine-share-go").assertIsNotEnabled()
         rule.onAllNodesWithTag("routine-share-tick")[0].performClick()
         assertEquals(listOf(listOf(SharePick(id = "sam"))), picks)
+    }
+
+    /** TalkBack reads one checkbox per person, with the name and whether it's ticked (eTJgNVCf). */
+    // @feature:habits.share @feature:share.routines
+    @Test
+    fun a_persons_row_is_one_named_checkbox() {
+        open(1)
+        val people = sheet(1).people
+        val rows = rule.onAllNodesWithTag("routine-share-tick").fetchSemanticsNodes()
+        assertEquals(people.map { if (it.ticked) ToggleableState.On else ToggleableState.Off }, rows.map { it.config[SemanticsProperties.ToggleableState] })
+        assertTrue(rows.all { r -> r.config[SemanticsProperties.Text].any { it.text.isNotBlank() } })
+        assertEquals(people.size, rule.onAllNodes(isToggleable()).fetchSemanticsNodes().size)
     }
 
     // @feature:habits.share @feature:share.routines
