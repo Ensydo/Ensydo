@@ -29,6 +29,8 @@ pub mod import;
 pub mod list;
 #[cfg(feature = "screens")]
 pub mod lists;
+#[cfg(feature = "screens")]
+pub mod plan;
 pub mod records;
 #[cfg(feature = "screens")]
 pub mod reminder;

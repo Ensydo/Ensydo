@@ -12,7 +12,8 @@ use crate::features::sync::{self, Secrets};
 #[cfg(feature = "screens")]
 use crate::features::{
     access, add, batch, calendar, checklist, comments, feedback, groups, guide, history, import,
-    lists, reminder, report, routine, settings, sharing, tips, updates, usage, view_links, when,
+    lists, plan, reminder, report, routine, settings, sharing, tips, updates, usage, view_links,
+    when,
 };
 use crate::features::{account, complete, files, list, records};
 #[cfg(feature = "screens")]
@@ -69,6 +70,10 @@ pub enum Event {
     /// keeps its own, `usage-stats.ts`).
     #[cfg(feature = "screens")]
     Usage(usage::Event),
+    /// [`plan`]: paid sync's plan, its banners and the free trial (`screens` feature: only its
+    /// shells do; the web keeps its own, `plan-notices.ts` and `PlanSettings.svelte`).
+    #[cfg(feature = "screens")]
+    Plan(plan::Event),
     /// [`guide`]: the guide for someone new (`screens` feature: only its shells do; the web keeps
     /// its own, `guide.svelte.ts`).
     #[cfg(feature = "screens")]
@@ -186,6 +191,9 @@ pub struct Core {
     /// What this start knows of the usage statistics ([`usage`]).
     #[cfg(feature = "screens")]
     usage: usage::Usage,
+    /// What this start knows of the plan ([`plan`]).
+    #[cfg(feature = "screens")]
+    plan: plan::Plan,
     /// The order of the guide's events ([`guide`]).
     #[cfg(feature = "screens")]
     guide: guide::Guide,
@@ -229,6 +237,8 @@ impl Core {
             checkins: routine::Checkins::default(),
             #[cfg(feature = "screens")]
             usage: usage::Usage::default(),
+            #[cfg(feature = "screens")]
+            plan: plan::Plan::default(),
             #[cfg(feature = "screens")]
             guide: guide::Guide::default(),
             #[cfg(feature = "screens")]
@@ -325,6 +335,8 @@ impl Core {
             Event::Usage(e) => {
                 usage::update(&self.usage, &self.screens, &mut self.sync, e, &mut fx);
             }
+            #[cfg(feature = "screens")]
+            Event::Plan(e) => plan::update(&self.plan, &mut self.sync, e, &mut fx),
             #[cfg(feature = "screens")]
             Event::Guide(e) => guide::update(&self.guide, &mut self.sync, e, &mut fx),
             #[cfg(feature = "screens")]

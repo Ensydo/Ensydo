@@ -158,6 +158,10 @@ pub struct Bridge {
     /// The lists the last sync left out at their owner's storage limit (`onFull`), for
     /// [`SyncOp::LeftOut`].
     pub full: RefCell<Vec<String>>,
+    /// The lists the last sync left out because their owner's plan doesn't sync (`onPaused`),
+    /// for the plan's banners ([`crate::features::plan`]).
+    #[cfg(feature = "screens")]
+    pub paused: RefCell<Vec<String>>,
     /// How many changes the server refused by themselves as of the last sync (`onRefused`), for
     /// [`SyncOp::LeftOut`].
     pub refused: Cell<usize>,
@@ -853,6 +857,10 @@ impl Shell for HostShell {
         }
     }
     fn on_paused(&self, space_ids: &[String]) {
+        #[cfg(feature = "screens")]
+        {
+            *self.bridge.paused.borrow_mut() = space_ids.to_vec();
+        }
         self.bridge.tell(Effect::Sync(SyncOp::Paused {
             spaces: space_ids.to_vec(),
         }));
