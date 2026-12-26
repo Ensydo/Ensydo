@@ -373,21 +373,27 @@ class LocalMove(
     /** The invitation this Start syncing is for ([startSyncing]), kept with the move once packed. */
     private var invite: MoveInvite? = null
 
+    /** The kept move's invitation put aside (dropped): a restart doesn't open it again. False when it couldn't be written (it stays). */
+    // @feature:account.app-handoff
+    suspend fun forgetInvite(): Boolean = keepInvite(null)
+
     /**
-     * The kept move's invitation put aside (dropped, or another one opened): a restart doesn't open
-     * it again. False when it couldn't be written (it stays).
+     * [invite] opened while this move's tasks wait for an account (another invitation than the one
+     * kept, as the web keeps the last one's token): it's the one a restart opens. Only for a move no
+     * account took yet; false when it couldn't be written (the kept one stays).
      */
     // @feature:account.app-handoff
-    suspend fun forgetInvite(): Boolean {
-        val p = pending?.takeIf { it.invite != null } ?: return true
+    suspend fun keepInvite(invite: MoveInvite?): Boolean {
+        val p = pending ?: return true
+        if (p.invite == invite || p.added || p.join != null) return true
         if (step != null) return false
-        val without = p.withoutInvite()
-        if (withContext(io) { runCatching { moves.write(without) } }.isFailure) {
-            Log.w(TAG, "the move's invitation couldn't be put aside")
+        val kept = p.withInvite(invite)
+        if (withContext(io) { runCatching { moves.write(kept) } }.isFailure) {
+            Log.w(TAG, "the move's invitation couldn't be kept")
             return false
         }
         // (A step that started meanwhile wrote its own.)
-        if (pending === p) pending = without
+        if (pending === p) pending = kept
         return true
     }
 

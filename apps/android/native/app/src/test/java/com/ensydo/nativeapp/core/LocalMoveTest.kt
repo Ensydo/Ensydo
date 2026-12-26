@@ -546,6 +546,9 @@ class LocalMoveTest {
         s.settle()
         s.move.done(AccountNote.SignedOut)
         s.settle()
+        // Another one opened meanwhile takes its place.
+        runBlocking { assertTrue(s.move.keepInvite(MoveInvite("https://example.com", "invited-again"))) }
+        assertEquals("invited-again", s.kept()?.invite?.token)
         runBlocking { assertTrue(s.move.forgetInvite()) }
         assertNull(s.move.pending?.invite)
         assertNull(s.kept()?.invite)
