@@ -81,6 +81,9 @@ object OldCopy {
     fun ask(c: Context, userId: String, what: What) {
         // Until the move is through nobody was signed in here; and without the old app there's nothing.
         if (userId.isEmpty() || !MoveGate.settled(c) || !MoveGate.hasOldData(c)) return
+        // While it waits for its account, whoever was signed in here is another one, even with the same ID
+        // (at another server): nothing there is theirs.
+        if (MoveGate.waits(c)) return
         try {
             MoveGate.mark(c, "$PREFIX${what.name}-${Uri.encode(userId)}")
         } catch (e: IOException) {
