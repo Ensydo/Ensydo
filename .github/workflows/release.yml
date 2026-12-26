@@ -833,6 +833,8 @@ jobs:
         env:
           APK_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
           APK_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          # The certificate of every release so far (public: RELEASE_CERT_SHA256 in the server).
+          APK_CERT_SHA256: 517e9f17fa89555cf01e8615853f4a9096faa6b1ede47d4349e9943ad55b284c
           UPLOAD_KEYSTORE_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_B64 }}
           UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
         run: BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0" bash apps/android/scripts/sign.sh unsigned signed
