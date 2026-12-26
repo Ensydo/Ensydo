@@ -1,6 +1,9 @@
 package com.ensydo.nativeapp.ui
 
 import com.ensydo.nativeapp.movein.OnlyInOldCopy
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -15,6 +18,7 @@ import androidx.compose.ui.test.performClick
 import androidx.test.espresso.Espresso
 import com.ensydo.nativeapp.CardAssignee
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.screens.search.Ago
 import com.ensydo.nativeapp.core.SyncLimit
 import com.ensydo.nativeapp.movein.withOldRest
 import com.ensydo.nativeapp.notes.NotesComposeTest
@@ -164,6 +168,21 @@ class AccountSheetComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("account-sync-text").assertTextEquals(str(R.string.account_synced_detail))
         rule.onNodeWithTag("account-sync-now").performClick()
         assertEquals(listOf("sync"), taps)
+    }
+
+    // @feature:sync.status
+    @Test
+    fun syncedSaysHowLongAgo() {
+        var synced by mutableStateOf(LastSynced(Ago(5, Ago.Unit.Minute)))
+        rule.setContent { EnsydoTheme { AccountSheetBody(previewAccount.copy(synced = synced), actions) } }
+        rule.onNodeWithTag("account-sync-text").assertTextEquals("Last synced 5 minutes ago")
+        synced = LastSynced(null)
+        rule.onNodeWithTag("account-sync-text").assertTextEquals("Last synced just now")
+        // TalkBack says a state that changed, not each minute that passes.
+        val live = SemanticsMatcher.keyIsDefined(SemanticsProperties.LiveRegion)
+        rule.onNodeWithTag("account-sync-text").assert(live)
+        rule.mainClock.advanceTimeBy(6_000)
+        rule.onNodeWithTag("account-sync-text").assert(!live)
     }
 
     // @feature:sync.status

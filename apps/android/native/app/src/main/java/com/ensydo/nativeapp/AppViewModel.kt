@@ -270,6 +270,8 @@ data class UiState(
     /** The sync engine's status: `idle`, `syncing` or `error`. */
     val syncStatus: String = "idle",
     val syncError: String? = null,
+    /** When a sync last worked on this device (ms), also in the background; null: none yet, or not read yet. */
+    val lastSynced: Long? = null,
     /** The server's limit (or its refusal of this version) the last sync ran into, until a sync gets through. */
     val syncLimit: SyncLimit? = null,
     /** The limit's banner was closed (its ×), until a sync runs into a limit again (the web's `feedback.clear`, then `warn`). */
@@ -1670,6 +1672,14 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         flow = Flow.Unlock(session)
         state = state.copy(phase = Phase.Ready, session = session, inboxId = inbox, spaceId = kept.lastSpace ?: inbox ?: session.userId, keptLocal = false)
         StartMarks.mark("ready")
+        // @feature:sync.status
+        if (!session.local) {
+            viewModelScope.launch {
+                val at = withContext(Dispatchers.IO) { SyncNotice.lastGood(getApplication()) }
+                // (A sync since then said it itself.)
+                if (state.session == session && state.lastSynced == null) state = state.copy(lastSynced = at)
+            }
+        }
         // Nothing picked yet: the Inbox is the open list from now on (as [DriverListener.onBrowse] does it).
         if (named != null && kept.lastSpace == null) open(named)
         // Closed meanwhile (a link that signs in): the screens go to this core again.
@@ -4265,7 +4275,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                     }
                     SyncNote.Synced -> {
                         syncDone(true)
-                        if (state.session?.local == false) viewModelScope.launch(Dispatchers.IO) { SyncNotice.synced(getApplication()) }
+                        if (state.session?.local == false) {
+                            state = state.copy(lastSynced = System.currentTimeMillis())
+                            viewModelScope.launch(Dispatchers.IO) { SyncNotice.synced(getApplication()) }
+                        }
                         // (Refused off screen, and then it worked after all.)
                         sessionOver?.let { s ->
                             sessionOver = null

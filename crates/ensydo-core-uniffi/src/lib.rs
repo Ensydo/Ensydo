@@ -15,6 +15,7 @@ use ensydo_kernel::local_crypto::LocalKey;
 use ensydo_types::parts::{from_parts, to_parts};
 use zeroize::Zeroizing;
 
+mod ago;
 mod faults;
 mod fuzzy;
 mod markdown;
@@ -22,6 +23,7 @@ mod moved_in;
 mod recovery_key;
 mod storage_key;
 mod way_back;
+pub use ago::how_long_ago;
 pub use faults::{Fault, last_fault, watch_faults};
 pub use markdown::{
     MarkdownError, markdown_copy, markdown_copy_html, markdown_edit, markdown_open, markdown_parse,
