@@ -50,13 +50,21 @@ fun RouteScope.settingsRoutes() {
         val language = LanguageStore.of(context)
         LaunchedEffect(language) { language.load() }
         val spoken = language.state.collectAsState().value
+        // Read again when the app comes back: from Android's settings, where they're turned on and off.
+        val app = context.applicationContext as Application
+        val device = viewModel { NotifyDevice(app) }
+        LifecycleResumeEffect(device) {
+            device.refresh()
+            onPauseOrDispose { }
+        }
+        val notify by device.state.collectAsState()
         // A local profile's Settings name and show no account (LocalNoAccount).
         CompositionLocalProvider(LocalNoAccount provides state.localProfile) {
             SettingsHome(
                 vm.screens,
                 (settings as? ScreenState.Ready)?.model,
                 ui,
-                sectionValues(look, spoken, state.feedbackThreads.unread),
+                sectionValues(look, spoken, state.feedbackThreads.unread, notify.allowed),
                 LocalDev.current.shown,
                 // @feature:sync.start
                 onStartSync = { vm.startSyncing() },
@@ -64,6 +72,7 @@ fun RouteScope.settingsRoutes() {
                 plan = state.plan?.page != null,
                 // @feature:backup.recovery-key
                 recoveryUnsaved = vm.recoveryUnsaved.of(state.session),
+                me = (settings as? ScreenState.Ready)?.model?.let { ownFace(it.profile, state.session?.email.orEmpty()) },
             ) { id, setting ->
                 // Calendars and Groups are pages of their own (CalendarsScreen, GroupsScreen), the
                 // others the core's sections, scrolled to a found [setting].

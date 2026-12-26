@@ -10,6 +10,7 @@ use ensydo_kernel::ids::short_id;
 use ensydo_kernel::links::LinkIndex;
 use ensydo_kernel::view::ViewData;
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use url::Url;
 
 use super::Screens;
@@ -59,7 +60,8 @@ pub struct LinkPlace {
     /// `VIEW_PATHS` by its name in code (`today`, `habits`, `notes`, …). None: not one of ours.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub view: Option<String>,
-    /// The list's (`inbox`, `list`) or saved filter's (`filter`) id.
+    /// The list's (`inbox`, `list`) or saved filter's (`filter`) id, or the routine's whose
+    /// reminder was tapped (`habits`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
     /// The tag (`tag`).
@@ -209,8 +211,21 @@ pub fn place(pathname: &str, links: &mut LinkIndex, v: &ViewData) -> LinkPlace {
     let n = parts.len();
     if n >= 2 && parts.get(n - 2).map(String::as_str) == Some("t") {
         // (Its whole ID too: what an Android notification or widget opens the app with.)
-        let code = parts.get(n - 1).map(|code| short_id(code));
-        let Some(found) = code.and_then(|code| links.task(&code, v)) else {
+        let code = parts.get(n - 1);
+        // A routine's whole ID: its reminder was tapped (the web's `focusTask`).
+        if n == 2
+            && let Some(id) = code
+            && v.habits
+                .iter()
+                .chain(&v.archived_habits)
+                .any(|h| h.get("id").and_then(Value::as_str) == Some(id.as_str()))
+        {
+            return LinkPlace {
+                id: Some(id.clone()),
+                ..LinkPlace::view("habits")
+            };
+        }
+        let Some(found) = code.and_then(|code| links.task(&short_id(code), v)) else {
             return LinkPlace::unknown();
         };
         parts.truncate(n - 2);

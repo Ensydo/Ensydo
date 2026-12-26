@@ -37,6 +37,8 @@
     <string name="settings_swipe_left">Swipe left</string>
     <!-- Notifications (NotificationsPage.svelte) and Language & region (GeneralPage.svelte). -->
     <string name="settings_notifications">Notifications</string>
+    <string name="settings_value_on">On</string>
+    <string name="settings_value_off">Off</string>
     <string name="settings_notifications_here">Notifications on this device</string>
     <string name="settings_notifications_test">Send test notification</string>
     <string name="settings_notifications_test_failed">This device couldn\'t show a notification.</string>

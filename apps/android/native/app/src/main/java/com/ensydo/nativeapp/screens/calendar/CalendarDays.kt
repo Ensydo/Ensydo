@@ -121,13 +121,17 @@ import kotlinx.coroutines.launch
 internal val HOUR = 48.dp
 /** The hour labels' gutter. */
 private val GUTTER = 46.dp
-/** [GUTTER], or wider where larger letters' hours need it. */
+/** [GUTTER], or wider where larger letters' or longer hours (German's "9 Uhr AM") need it. */
 private val LocalGutter = compositionLocalOf { GUTTER }
+
+/** From here on letters are as wide as they're high (Chinese, Japanese, Korean). */
+private const val WIDE = '\u2E80'
 
 @Composable
 private fun gutterFor(labels: List<String>): Dp {
     val density = LocalDensity.current
-    if (density.fontScale <= 1f) return GUTTER
+    // (Short ones, "9 AM" and "09", fit as they are: nothing to measure.)
+    if (density.fontScale <= 1f && labels.all { l -> l.length <= 5 && l.all { it < WIDE } }) return GUTTER
     val measurer = rememberTextMeasurer()
     return remember(labels, density) { with(density) { maxOf(GUTTER, labels.maxOf { measurer.measure(it, Type.micro).size.width }.toDp() + 8.dp) } }
 }
