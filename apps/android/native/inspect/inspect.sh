@@ -55,7 +55,7 @@ access_ready=
 
 set_theme() { device cmd uimode night "$([ "$1" = dark ] && echo yes || echo no)" > /dev/null; }
 set_font() { device settings put system font_scale "$1"; }
-set_language() { device cmd locale set-app-locales "$PKG" --locales "$1"; }
+set_language() { device cmd locale set-app-locales "$PKG" --locales "$1" || true; }
 # The screen's size in dp ("915x411": this phone on its side), or the phone's own again.
 set_screen() {
   if [ "$1" = phone ]; then

@@ -12,7 +12,7 @@ read -ra cli <<< "${SMOKE_CLI:?set SMOKE_CLI}"
 host_server=${SMOKE_HOST_SERVER:?set SMOKE_HOST_SERVER}
 app_server=${SMOKE_APP_SERVER:?set SMOKE_APP_SERVER}
 SDK=${ANDROID_HOME:-$ANDROID_SDK_ROOT}
-IMAGE="system-images;android-35;google_apis;x86_64"
+IMAGE="system-images;android-30;google_apis;x86_64"
 # The ID it's built with (gradle.properties); another for an APK built with -PensydoAppId.
 PKG=${SMOKE_APP_ID:-$(sed -n 's/^ensydoAppId=//p' "$SMOKE/../gradle.properties")}
 export PATH="$SDK/cmdline-tools/latest/bin:$SDK/platform-tools:$SDK/emulator:$PATH"
@@ -99,8 +99,10 @@ install_app() {
   # The screen stays on: an app off screen stops polling, and smoke.sh's step 4 waits for a poll.
   adb shell svc power stayon true
   adb install -r "$1"
+  adb shell getprop ro.product.cpu.abilist
+  adb shell dumpsys package "$PKG" | grep -i cpuabi
   # Reminders may show without the app asking first (its dialog would cover the screens the run taps).
-  adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS
+  adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
   adb logcat -c
   # The driver's trace (each effect's kind, each server call's path, status and time; never content).
   adb shell setprop log.tag.EnsydoDriver DEBUG

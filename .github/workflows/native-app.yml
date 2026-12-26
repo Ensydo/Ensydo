@@ -69,7 +69,7 @@ jobs:
         timeout-minutes: 15
         working-directory: crates
         run: |
-          rustup target add x86_64-linux-android
+          rustup target add x86_64-linux-android armv7-linux-androideabi aarch64-linux-android
           command -v cargo-ndk || cargo install --locked cargo-ndk --version 4.1.2
           version=$(grep -A1 '^name = "uniffi"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
           uniffi-bindgen --version 2>/dev/null | grep -q "$version" || cargo install --locked "uniffi@$version" --features cli --bin uniffi-bindgen
@@ -80,7 +80,11 @@ jobs:
           export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
           # Its functions' names stay in, for a profile (inspect/README.md, "Smoothness").
           export CARGO_PROFILE_RELEASE_STRIP=debuginfo
-          crates/dev/core-android.sh "$RUNNER_TEMP/rust-core" x86_64
+          for abi in arm64-v8a armeabi-v7a; do
+            echo "::group::$abi"
+            time crates/dev/core-android.sh "$RUNNER_TEMP/rust-core" "$abi"
+            echo "::endgroup::"
+          done
           # The runner's own build of it, for the unit tests that use the real core (-PrustLib).
           mkdir "$RUNNER_TEMP/rust-core/host"
           strip --strip-debug -o "$RUNNER_TEMP/rust-core/host/libensydo_core_uniffi.so" crates/target/debug/libensydo_core_uniffi.so

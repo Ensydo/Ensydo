@@ -115,6 +115,7 @@ android {
     defaultConfig {
         applicationId appId
         minSdk 26
+        ndk { abiFilters 'armeabi-v7a' }
         targetSdk rootProject.ext.targetSdkVersion
         // From the release (release.yml's `android-native`, as the Capacitor app's: the build number
         // and the version). Local and CI builds without them are 1 / 0.0.0.
