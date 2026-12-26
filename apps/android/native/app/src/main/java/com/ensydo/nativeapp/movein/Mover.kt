@@ -374,7 +374,7 @@ class Mover(
         MoveGate.syncDir(app.noBackupFilesDir)
         step("store")
         settings.keep(fill = home != null)
-        return done(id, session, unreadable).also { progress(1f) }
+        return done(id, session, unreadable, values["clock"]).also { progress(1f) }
     }
 
     /** Titles and descriptions the old app hadn't stored when it closed (its kept-edits.ts): the core writes them at its first start. */
@@ -415,13 +415,13 @@ class Mover(
         runCatching { JSONArray(json) }.getOrNull()?.let { a -> (0 until a.length()).mapNotNull { a.opt(it) as? String }.toSet() }.orEmpty()
 
     /** The last two steps: who is signed in, and that everything of [owner]'s is here. */
-    private fun done(owner: String?, session: Session?, unreadable: Long): Moved {
+    private fun done(owner: String?, session: Session?, unreadable: Long, clock: String? = null): Moved {
         if (session != null) {
             MoveGate.begin(app)
             keys.saveMovedSession(session)
             step("session")
         }
-        MoveGate.settle(app, unreadable, owner)
+        MoveGate.settle(app, unreadable, owner, clock)
         return Moved.Done(unreadable)
     }
 

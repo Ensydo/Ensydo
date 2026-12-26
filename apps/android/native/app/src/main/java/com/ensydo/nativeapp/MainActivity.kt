@@ -48,6 +48,7 @@ import com.ensydo.nativeapp.movein.MoveInViewModel
 import com.ensydo.nativeapp.movein.Moved
 import com.ensydo.nativeapp.movein.Mover
 import com.ensydo.nativeapp.movein.OldCopy
+import com.ensydo.nativeapp.movein.StuckAlert
 import com.ensydo.nativeapp.reminders.NotifyExplain
 import com.ensydo.nativeapp.reminders.SyncWork
 import com.ensydo.nativeapp.push.Wake
@@ -232,6 +233,7 @@ class MainActivity : ComponentActivity() {
                         }
                     }
                     EnsydoApp(vm)
+                    StuckAlert()
                 }
             }
         }
