@@ -81,7 +81,16 @@ to wait for it) and `moved_in.rs` in `ensydo-store-sqlite` and `ensydo-core-unif
 
 Its state is files in `no_backup/move/`: `began`, `done`, `left` (how many entries couldn't be
 moved, and whose), `waiting` (only a log-in opens the old data), `forget-…` (what is still to be
-deleted). In the log it is `EnsydoMove`: steps and counts, never content.
+deleted), `keep-…` (becomes a `forget-…` when the disk is full), `joined-…` (a local profile that
+Start syncing moved into an account: its old copy goes with that account). In the log it is
+`EnsydoMove`: steps and counts, never content.
+
+A move that fails is tried again; from the second failure on the person may go on without it. What
+the last try left is then removed here, never the old data.
+
+Titles and descriptions the old app hadn't stored yet (its `kept-edits.ts`) come along as the store's
+`typedEdits`; the core writes them at its first start (`repo/typed_edits.rs` in the kernel): a title
+changed since stays as it is, a description is merged.
 
 **Open before the switch:** a profile without an account that the old app kept beside a signed-in
 one isn't moved yet; and after going back to the Capacitor app and updating again, `done` is still
@@ -92,7 +101,7 @@ there, so what was changed in between isn't moved.
 `native-inspect.yml` with `what: move` runs `apps/android/native/move/move.sh`: it installs
 released APKs of the Capacitor app, fills them through their own UI (`old-app.ts`), updates them to
 this native app (all signed anew with one throwaway key) and checks what's there. `steps` picks the
-cases (`account local oldest killed nobody full`; empty: all), `run` takes the native APK of an
+cases (`account local oldest killed logout nobody full`; empty: all), `run` takes the native APK of an
 earlier run instead of building it.
 
 ## Version codes

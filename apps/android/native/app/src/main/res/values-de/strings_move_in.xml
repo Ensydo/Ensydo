@@ -37,6 +37,9 @@
         <item quantity="one">%d Eintrag aus der alten App bleibt zurück. Er ist nur auf diesem Handy, kein Server hat ihn.</item>
         <item quantity="other">%d Einträge aus der alten App bleiben zurück. Sie sind nur auf diesem Handy, kein Server hat sie.</item>
     </plurals>
+    <string name="move_in_without_all_account">Alles aus der alten App bleibt auf diesem Handy zurück. Was synchronisiert war, kommt mit deinem Konto zurück. Alles andere nicht.</string>
+    <string name="move_in_without_all_local">Alles aus der alten App bleibt zurück. Es ist nur auf diesem Handy, kein Server hat es.</string>
+    <string name="move_in_some_only_there">Was von vor dem App-Update nicht umziehen konnte, ist nur auf diesem Handy. Es wird mit gelöscht.</string>
     <plurals name="move_in_only_there">
         <item quantity="one">%d Eintrag von vor dem App-Update konnte nicht umziehen und ist nur auf diesem Handy. Er wird mit gelöscht.</item>
         <item quantity="other">%d Einträge von vor dem App-Update konnten nicht umziehen und sind nur auf diesem Handy. Sie werden mit gelöscht.</item>

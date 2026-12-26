@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.CardAssignee
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.SyncLimit
+import com.ensydo.nativeapp.movein.OnlyInOldCopy
 import com.ensydo.nativeapp.movein.onlyInOldCopy
 import com.ensydo.nativeapp.ui.lucide.CircleQuestionMark
 import com.ensydo.nativeapp.ui.lucide.CloudCheck
@@ -411,14 +412,15 @@ private fun GroupGap() {
 /** "Log out?", asked before anything happens: what goes from this phone, and what's nowhere else. */
 // @feature:account.logout
 @Composable
-fun LogoutAskDialog(onLogout: () -> Unit, onCancel: () -> Unit, onlyInOldCopy: String? = onlyInOldCopy()) = LogoutAlert(
+fun LogoutAskDialog(onLogout: () -> Unit, onCancel: () -> Unit, onlyInOldCopy: OnlyInOldCopy = onlyInOldCopy()) = LogoutAlert(
     tag = "logout-ask",
     title = stringResource(R.string.logout_ask_title),
     // Always said: the core's sync doesn't send these, and its count of unsynced changes leaves them
     // out (comments typed before the last start are only in its store).
-    text = listOfNotNull(stringResource(R.string.logout_ask_text), stringResource(R.string.logout_ask_only_here), onlyInOldCopy).joinToString("\n\n"),
+    text = listOfNotNull(stringResource(R.string.logout_ask_text), stringResource(R.string.logout_ask_only_here), onlyInOldCopy.text).joinToString("\n\n"),
     onLogout = onLogout,
     onCancel = onCancel,
+    ready = onlyInOldCopy.known,
 )
 
 /** "Log out anyway?": [count] changes haven't reached the server (the web's LogoutDialog). */
@@ -432,10 +434,10 @@ fun LogoutDialog(count: Int, onLogout: () -> Unit, onCancel: () -> Unit) = Logou
     onCancel = onCancel,
 )
 
-/** A log-out's question; Back, a tap beside it and Cancel leave everything as it is. */
+/** A log-out's question; Back, a tap beside it and Cancel leave everything as it is. [ready]: [text] is all there is to say. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-internal fun LogoutAlert(tag: String, title: String, text: String, onLogout: () -> Unit, onCancel: () -> Unit) {
+internal fun LogoutAlert(tag: String, title: String, text: String, onLogout: () -> Unit, onCancel: () -> Unit, ready: Boolean = true) {
     val c = LocalColors.current
     AlertDialog(
         onDismissRequest = onCancel,
@@ -454,7 +456,7 @@ internal fun LogoutAlert(tag: String, title: String, text: String, onLogout: () 
             }
         },
         confirmButton = {
-            TextButton(onClick = onLogout, modifier = Modifier.testTag("$tag-confirm")) {
+            TextButton(onClick = onLogout, modifier = Modifier.testTag("$tag-confirm"), enabled = ready) {
                 Text(stringResource(R.string.action_logout), color = c.destructive)
             }
         },

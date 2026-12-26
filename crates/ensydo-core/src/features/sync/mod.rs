@@ -21,6 +21,7 @@ use std::rc::Rc;
 
 use ensydo_kernel::js::stringify;
 use ensydo_kernel::merge::{Obj, set_fields};
+use ensydo_kernel::repo::typed_edits;
 use ensydo_kernel::sodium::Key;
 use ensydo_kernel::sync::engine::{EngineError, Options, RecordRef, SyncEngine};
 use ensydo_kernel::sync::gate::Gate;
@@ -604,6 +605,12 @@ impl Host {
             let created = SyncEngine::create(storage, transport, shell, opts).await;
             let error = match created {
                 Ok(engine) => {
+                    // What the old Android app hadn't stored, before anything reads the tasks. It
+                    // stays kept when it fails, and never keeps the app from opening.
+                    if typed_edits::restore(&engine).await.is_err() {
+                        let message = "text typed before the update couldn't all be stored".into();
+                        bridge.tell(Effect::Sync(SyncOp::Warn { message }));
+                    }
                     *slot.borrow_mut() = Some(Rc::new(engine));
                     None
                 }

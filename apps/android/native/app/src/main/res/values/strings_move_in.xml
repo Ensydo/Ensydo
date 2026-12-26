@@ -37,6 +37,9 @@
         <item quantity="one">%d entry from the old app stays behind. It’s only on this phone, and no server has it.</item>
         <item quantity="other">%d entries from the old app stay behind. They’re only on this phone, and no server has them.</item>
     </plurals>
+    <string name="move_in_without_all_account">Everything from the old app stays behind on this phone. What had synced comes back with your account. Everything else doesn’t.</string>
+    <string name="move_in_without_all_local">Everything from the old app stays behind. It’s only on this phone, and no server has it.</string>
+    <string name="move_in_some_only_there">What couldn’t be moved from before the app’s update is only on this phone. It’s deleted too.</string>
     <plurals name="move_in_only_there">
         <item quantity="one">%d entry from before the app’s update couldn’t be moved and is only on this phone. It’s deleted too.</item>
         <item quantity="other">%d entries from before the app’s update couldn’t be moved and are only on this phone. They’re deleted too.</item>

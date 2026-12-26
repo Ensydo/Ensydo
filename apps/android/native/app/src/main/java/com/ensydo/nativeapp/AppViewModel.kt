@@ -1112,7 +1112,12 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         override suspend fun left() {
             // The session file goes before the core does: with it gone, no core of the reminders'
             // own opens this store (ReminderActions.open), which may be the one just cleared.
-            withContext(Dispatchers.IO + NonCancellable) { runCatching { keys.forget() }.onFailure { Log.w(TAG, "the session couldn't be forgotten: ${it::class.simpleName}") } }
+            val profile = state.session?.takeIf { it.local }?.userId
+            withContext(Dispatchers.IO + NonCancellable) {
+                // (Before the session: after that nothing says who it was.)
+                if (profile != null) runCatching { OldCopy.joined(getApplication(), profile) }
+                runCatching { keys.forget() }.onFailure { Log.w(TAG, "the session couldn't be forgotten: ${it::class.simpleName}") }
+            }
             forgetHere().join()
         }
 
