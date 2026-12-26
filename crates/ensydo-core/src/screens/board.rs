@@ -190,6 +190,7 @@ pub(super) fn build_with(
             plus: false,
             // Not yet on a board's cards: there's no native board.
             description: None,
+            fold: None,
         })
     };
     let by_id = |id: &str| -> Option<&Obj> { view.tasks.get(id) };
@@ -309,6 +310,7 @@ pub(super) fn build_with(
                                 task: row(t),
                                 plus: false,
                                 description: None,
+                                fold: None,
                             }],
                         };
                         for r in &mut b {
