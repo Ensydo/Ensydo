@@ -1,0 +1,319 @@
+# Search by meaning in the native Android app, measured on an emulator (rOhEQvBu): started by hand,
+# not a gate (nothing waits for it, no pull request starts it). The app with our ONNX Runtime linked
+# into its core, the model put on the phone from the build (the app downloads nothing, from anywhere),
+# a large seeded account on the Rust test server, a phone with 2 GB of RAM:
+# apps/android/native/smoke/meaning-measure.sh measures the cold start with the developer switch
+# off and on, the app's memory before, while and after it reads the tasks, after a search and once
+# the model is let go, and where the app connects meanwhile (only the test server; nowhere in a
+# local profile). Numbers only, in the run's summary and the artifact `meaning-measure`; it fails on
+# a crash, a hang or a kill for memory, never on a size or a time.
+# ONNX Runtime and the model come from a run of onnxruntime.yml (`ort_run`): its x86_64 library,
+# checked against dev/onnxruntime/libs.sha256, and its granite.ort, checked against the SHA-256
+# crates/ensydo-core/src/meaning/model.rs pins. Its artifacts last 14 days. The tokenizer is made
+# from tokenizer.json (checked by SHA-256) as crates/dev/meaning-tokenizer/README.md says.
+# The jobs: `core` (the Rust core with search by meaning, x86_64 only), `model`, and `server`
+# side by side; `apk` after `core`; `measure` once the APK, the model and the server are there.
+name: Search by meaning, measured
+
+permissions:
+  contents: read
+
+on:
+  workflow_dispatch:
+    inputs:
+      ort_run:
+        description: ID of the onnxruntime.yml run whose x86_64 library and model to take
+        default: '51942437680'
+      ram:
+        description: The emulator's RAM in MB
+        default: '2048'
+      tasks:
+        description: The account's tasks, heavy (5,000 in 60 lists, files, routines, shared lists) or a number
+        default: heavy
+      runs:
+        description: Cold starts with search by meaning off, and as many on
+        default: '5'
+
+jobs:
+  # The core for the emulator with search by meaning's runtime: our ONNX Runtime linked in
+  # (crates/dev/core-android.sh with ORT_LIBS), built with the NDK that library was built with.
+  core:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    # `actions: read`: the onnxruntime.yml run's artifact.
+    permissions:
+      contents: read
+      actions: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout code
+        timeout-minutes: 5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Cache Rust
+        timeout-minutes: 5
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: crates
+          shared-key: native-app
+          save-if: false
+
+      - name: Rust tools
+        timeout-minutes: 15
+        working-directory: crates
+        run: |
+          rustup target add x86_64-linux-android
+          command -v cargo-ndk || cargo install --locked cargo-ndk --version 4.1.2
+          version=$(grep -A1 '^name = "uniffi"$' Cargo.lock | sed -n 's/^version = "\(.*\)"$/\1/p')
+          uniffi-bindgen --version 2>/dev/null | grep -q "$version" || cargo install --locked "uniffi@$version" --features cli --bin uniffi-bindgen
+
+      # Not the runner's NDK: the one ONNX Runtime was built with (dev/onnxruntime/versions.env),
+      # checked by SHA-256, as onnxruntime.yml's.
+      - name: The NDK
+        timeout-minutes: 10
+        run: |
+          source dev/onnxruntime/versions.env
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/ndk.zip" "$NDK_URL"
+          echo "$NDK_SHA256  $RUNNER_TEMP/ndk.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/ndk.zip" -d "$RUNNER_TEMP/ndk"
+          rm "$RUNNER_TEMP/ndk.zip"
+          echo "ANDROID_NDK_HOME=$(echo "$RUNNER_TEMP"/ndk/android-ndk-*)" >> "$GITHUB_ENV"
+
+      - name: Our ONNX Runtime for x86_64
+        timeout-minutes: 5
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: onnxruntime-x86_64-1
+          path: ${{ runner.temp }}/ort-libs/x86_64-linux-android
+          run-id: ${{ inputs.ort_run }}
+          github-token: ${{ github.token }}
+
+      # core-android.sh checks the library against dev/onnxruntime/libs.sha256 before it links it.
+      - name: Build the core
+        timeout-minutes: 30
+        run: ORT_LIBS="$RUNNER_TEMP/ort-libs" crates/dev/core-android.sh "$RUNNER_TEMP/rust-core" x86_64
+
+      - name: Upload the core
+        timeout-minutes: 5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: meaning-rust-core
+          path: ${{ runner.temp }}/rust-core
+          retention-days: 1
+
+  # The model's files as the app keeps them, each named by its SHA-256: the onnxruntime.yml run's
+  # granite.ort and the compact tokenizer, both checked against model.rs.
+  model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout code
+        timeout-minutes: 5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: The model
+        timeout-minutes: 5
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: onnxruntime-model
+          path: ${{ runner.temp }}/ort-model
+          run-id: ${{ inputs.ort_run }}
+          github-token: ${{ github.token }}
+
+      - name: The tokenizer, and both named as the app names them
+        timeout-minutes: 5
+        run: |
+          source dev/onnxruntime/versions.env
+          mkdir "$RUNNER_TEMP/tokenizer" "$RUNNER_TEMP/meaning-model"
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/tokenizer/tokenizer.json" "$TOKENIZER_URL"
+          echo "$TOKENIZER_SHA256  $RUNNER_TEMP/tokenizer/tokenizer.json" | sha256sum -c -
+          python3 -I crates/dev/meaning-tokenizer/convert.py "$RUNNER_TEMP/tokenizer/tokenizer.json" "$RUNNER_TEMP/tokenizer/granite.tok"
+          for f in "$RUNNER_TEMP/ort-model/granite.ort" "$RUNNER_TEMP/tokenizer/granite.tok"; do
+            cp "$f" "$RUNNER_TEMP/meaning-model/$(sha256sum "$f" | cut -d' ' -f1)"
+          done
+          python3 -I apps/android/native/smoke/meaning.py model-files crates/ensydo-core/src/meaning/model.rs |
+            while read -r role sha size; do
+              f="$RUNNER_TEMP/meaning-model/$sha"
+              [ -f "$f" ] && [ "$(stat -c %s "$f")" = "$size" ] ||
+                { echo "::error::the $role isn't the one model.rs pins ($sha, $size bytes)"; ls -l "$RUNNER_TEMP/meaning-model"; exit 1; }
+              echo "$role: $sha, $size bytes"
+            done
+
+      - name: Upload the model
+        timeout-minutes: 5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: meaning-model
+          path: ${{ runner.temp }}/meaning-model
+          retention-days: 1
+          compression-level: 0
+
+  # The release APK on that core, as native-app.yml's `apk`.
+  apk:
+    needs: core
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout code
+        timeout-minutes: 5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Gradle cache
+        timeout-minutes: 5
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: native-app-gradle-${{ hashFiles('apps/android/native/**/*.gradle', 'apps/android/android/shared/build.gradle', 'apps/android/android/variables.gradle', 'apps/android/native/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: native-app-gradle-
+
+      - name: Download the core
+        timeout-minutes: 5
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: meaning-rust-core
+          path: ${{ runner.temp }}/rust-core
+
+      - name: Set up Node
+        timeout-minutes: 5
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - name: Mermaid for the diagrams
+        timeout-minutes: 10
+        run: |
+          corepack enable
+          pnpm install --frozen-lockfile --ignore-scripts --filter '@ensydo/web'
+
+      - name: The APK
+        timeout-minutes: 20
+        working-directory: apps/android/native
+        run: |
+          export JAVA_HOME="$JAVA_HOME_21_X64"
+          ./gradlew --no-daemon --init-script ../maven-central-mirror.gradle --dependency-verification=strict -PensydoCore="$RUNNER_TEMP/rust-core" -PensydoCoreNames=true :app:assemblePlayRelease
+          cp app/build/outputs/apk/play/release/app-play-release.apk "$RUNNER_TEMP/ensydo-native.apk"
+
+      - name: Upload the APK
+        timeout-minutes: 5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: meaning-native-apk
+          path: ${{ runner.temp }}/ensydo-native.apk
+          retention-days: 7
+
+  # The Rust server and the CLI, as native-app.yml's `server` (the native-server action takes them).
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout code
+        timeout-minutes: 5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build the server
+        timeout-minutes: 25
+        uses: ./.github/actions/server
+      - name: Set up Node
+        timeout-minutes: 5
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+      - name: Build the CLI
+        timeout-minutes: 25
+        run: |
+          crates/dev/wasm-bindgen-install.sh "$HOME/.cargo/bin"
+          crates/ensydo-wasm/shim/build.sh --app
+          corepack enable
+          pnpm install --frozen-lockfile --filter '@ensydo/cli...'
+          node apps/cli/dev/build.ts --seed
+
+      - name: Pack them
+        timeout-minutes: 2
+        run: |
+          tar -C server-out -cf "$RUNNER_TEMP/server-out.tar" .
+          tar -C apps/cli/dist -cf "$RUNNER_TEMP/cli-dist.tar" .
+      - name: Upload them
+        timeout-minutes: 5
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: native-smoke-parts
+          path: |
+            ${{ runner.temp }}/server-out.tar
+            ${{ runner.temp }}/cli-dist.tar
+          retention-days: 1
+          compression-level: 0
+
+  measure:
+    needs: [apk, model, server]
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    permissions:
+      contents: read
+      actions: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout code
+        timeout-minutes: 5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Download the APK
+        timeout-minutes: 5
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: meaning-native-apk
+          path: ${{ runner.temp }}
+      - name: Download the model
+        timeout-minutes: 5
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: meaning-model
+          path: ${{ runner.temp }}/meaning-model
+      - name: The script's own checks
+        timeout-minutes: 2
+        run: python3 -I apps/android/native/smoke/meaning.py --self-test
+      - name: The Rust server and the CLI
+        timeout-minutes: 15
+        uses: ./.github/actions/native-server
+      - name: Measure on the emulator
+        timeout-minutes: 120
+        env:
+          SMOKE_CLI: node apps/cli/dist/ensydo.mjs
+          SMOKE_HOST_SERVER: http://127.0.0.1:8080
+          SMOKE_APP_SERVER: http://10.0.2.2:8080
+          SMOKE_RAM: ${{ inputs.ram }}
+          MEANING_TASKS: ${{ inputs.tasks }}
+          MEANING_RUNS: ${{ inputs.runs }}
+        run: apps/android/native/smoke/meaning-measure.sh "$RUNNER_TEMP/ensydo-native.apk" "$RUNNER_TEMP/meaning-model" "$RUNNER_TEMP/measure"
+
+      - name: Server logs
+        timeout-minutes: 2
+        if: ${{ failure() }}
+        run: ENSYDO_IMAGE=unused docker compose -p ensydo-native-smoke -f apps/android/native/smoke/compose.yaml logs --tail 200 app
+
+      - name: Upload what was measured
+        timeout-minutes: 5
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: meaning-measure
+          path: |
+            ${{ runner.temp }}/measure
+            !${{ runner.temp }}/measure/cli-home
+          if-no-files-found: ignore
+          retention-days: 14
