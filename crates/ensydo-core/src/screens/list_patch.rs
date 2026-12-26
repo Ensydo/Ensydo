@@ -299,6 +299,7 @@ fn apply(
             // (Patched only by section in the dragged order: an open top-level task.)
             plus: true,
             description: None,
+            fold: None,
         };
         part_insert(&mut model.parts, at, &row)?;
         model.rows.insert(at, row.clone());

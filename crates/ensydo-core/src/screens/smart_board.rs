@@ -329,6 +329,7 @@ fn card(
                 task: rows.row_on(k, on),
                 plus: false,
                 description: None,
+                fold: None,
             });
             under(view, rows, kid, depth.saturating_add(1), on, show_done, out);
         }
@@ -341,6 +342,7 @@ fn card(
         task: rows.row_on(t, on),
         plus: false,
         description: None,
+        fold: None,
     });
     if let Some(id) = t.get("id").and_then(serde_json::Value::as_str) {
         under(view, rows, id, 1, on, show_done, out);

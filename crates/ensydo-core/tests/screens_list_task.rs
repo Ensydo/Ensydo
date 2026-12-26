@@ -221,6 +221,107 @@ fn a_subtask_in_another_section_than_its_parent_is_apart() {
     );
 }
 
+/// Folded on this device: the tasks whose subtasks don't show (the web's `foldedSubtasks`).
+fn folded(v: &ViewData, id: &str, look: list::ListLook, ids: &[&str]) -> ListScreen {
+    let look = list::ListLook {
+        folded_subtasks: ids.iter().map(|&i| i.to_owned()).collect(),
+        ..look
+    };
+    list::build(v, &cx(), id, &look).unwrap()
+}
+
+#[test]
+fn a_folded_parent_shows_without_its_subtasks_and_says_so() {
+    let v = view(vec![
+        the_list("l", &json!({})),
+        section("s1", "l", "One", "a0"),
+        item("p", "l", &json!({ "order": "a0" })),
+        item("q", "l", &json!({ "order": "a1" })),
+        item("k1", "l", &json!({ "order": "a0", "parent": "p" })),
+        item("g", "l", &json!({ "order": "a0", "parent": "k1" })),
+        item("k2", "l", &json!({ "order": "a1", "parent": "p" })),
+        // In another section: a row of its own there, folded or not.
+        item(
+            "k3",
+            "l",
+            &json!({ "order": "a2", "parent": "p", "section": "s1" }),
+        ),
+    ]);
+    let rows = |s: &ListScreen| -> Vec<(String, Option<bool>)> {
+        s.rows.iter().map(|r| (r.task.id.clone(), r.fold)).collect()
+    };
+    let open = |s: &ListScreen| -> Vec<(String, Option<bool>)> {
+        s.parts
+            .iter()
+            .flat_map(|p| p.rows.iter().map(|r| (r.task.id.clone(), r.fold)))
+            .collect()
+    };
+    let o = |id: &str, f: Option<bool>| (id.to_owned(), f);
+    let shown = screen(&v, "l");
+    assert_eq!(
+        rows(&shown),
+        [
+            o("p", Some(false)),
+            o("k1", Some(false)),
+            o("g", None),
+            o("k2", None),
+            o("q", None),
+            o("k3", None),
+        ]
+    );
+    let s = folded(&v, "l", list::ListLook::default(), &["p"]);
+    let want = [o("p", Some(true)), o("q", None), o("k3", None)];
+    assert_eq!(rows(&s), want);
+    assert_eq!(open(&s), want);
+    // Folded deeper: only that subtask's subtasks go.
+    let s = folded(&v, "l", list::ListLook::default(), &["k1"]);
+    let got: Vec<_> = rows(&s).into_iter().map(|(id, _)| id).collect();
+    assert_eq!(got, ["p", "k1", "k2", "q", "k3"]);
+    // Grouped another way, the same.
+    let by_priority = list::ListLook {
+        view: serde_json::from_value(
+            json!({ "group": "priority", "sort": "manual", "dir": "asc" }),
+        )
+        .ok(),
+        ..Default::default()
+    };
+    let s = folded(&v, "l", by_priority, &["p"]);
+    let got: Vec<_> = s
+        .groups
+        .iter()
+        .flat_map(|g| g.rows.iter().map(|r| (r.task.id.clone(), r.fold)))
+        .collect();
+    assert_eq!(got, [o("p", Some(true)), o("q", None)]);
+}
+
+#[test]
+fn a_completed_task_offers_no_fold_and_one_without_subtasks_neither() {
+    let v = view(vec![
+        the_list("l", &json!({})),
+        item(
+            "p",
+            "l",
+            &json!({ "order": "a0", "completedAt": "2026-12-14T10:00:00.000Z" }),
+        ),
+        item(
+            "k",
+            "l",
+            &json!({ "order": "a0", "parent": "p", "completedAt": "2026-12-14T10:00:00.000Z" }),
+        ),
+        item("q", "l", &json!({ "order": "a1" })),
+    ]);
+    let s = folded(
+        &v,
+        "l",
+        list::ListLook {
+            show_done: Some(true),
+            ..Default::default()
+        },
+        &["q"],
+    );
+    assert!(s.rows.iter().all(|r| r.fold.is_none()));
+}
+
 #[test]
 fn done_is_newest_first_without_done_subtasks_of_open_tasks_and_drives_progress() {
     let v = view(vec![
