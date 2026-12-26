@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,7 +24,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MenuDefaults
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Switch
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -45,8 +50,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -66,7 +74,10 @@ import com.ensydo.nativeapp.ui.lucide.Flame
 import com.ensydo.nativeapp.ui.lucide.Grip
 import com.ensydo.nativeapp.ui.lucide.LayoutList
 import com.ensydo.nativeapp.ui.lucide.Table
+import com.ensydo.nativeapp.ui.lucide.TextAlignStart
 import com.ensydo.nativeapp.ui.menuItemColors
+import com.ensydo.nativeapp.ui.segmentColors
+import com.ensydo.nativeapp.ui.segmentTrack
 import com.ensydo.nativeapp.ui.tap
 import com.ensydo.nativeapp.ui.tokens.Radii
 
@@ -110,6 +121,11 @@ internal fun RoutinesViewMenu(
     onDismiss: () -> Unit,
     days: RoutinesDays? = null,
     onDays: (RoutinesDays) -> Unit = {},
+    /** Group by and Description (`RoutinesViewChoices.svelte`); none: not offered (the list's routines). */
+    by: RoutinesGroupBy? = null,
+    onBy: (RoutinesGroupBy) -> Unit = {},
+    descriptions: Boolean = false,
+    onDescriptions: (Boolean) -> Unit = {},
     onPick: (RoutinesView) -> Unit,
 ) {
     val c = com.ensydo.nativeapp.ui.LocalColors.current
@@ -132,7 +148,46 @@ internal fun RoutinesViewMenu(
                 contentPadding = MenuDefaults.DropdownMenuItemContentPadding,
             )
         }
+        if (by != null) RoutinesGroupChoice(by, onBy)
         if (shown == RoutinesView.Table && days != null) RoutinesDaysChoice(days, onDays)
+        if (by != null) {
+            DropdownMenuItem(
+                text = { Txt(stringResource(R.string.view_description), Type.row, c.foreground) },
+                onClick = { onDescriptions(!descriptions) },
+                modifier = Modifier.semantics { role = Role.Switch; toggleableState = ToggleableState(descriptions) }.testTag("routines-view-description"),
+                leadingIcon = { Ico(LucidePaths.TextAlignStart, c.mutedForeground, 18.dp) },
+                trailingIcon = { Switch(checked = descriptions, onCheckedChange = null) },
+                colors = menuItemColors(),
+                contentPadding = MenuDefaults.DropdownMenuItemContentPadding,
+            )
+        }
+    }
+}
+
+/** The View menu's Group by (`routines_group_by`): Categories or Lists, as the Days choice. */
+// @feature:habits.page
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun RoutinesGroupChoice(on: RoutinesGroupBy, onPick: (RoutinesGroupBy) -> Unit) {
+    val c = com.ensydo.nativeapp.ui.LocalColors.current
+    Column(Modifier.width(232.dp).padding(horizontal = 12.dp, vertical = 6.dp)) {
+        Txt(stringResource(R.string.routines_group_by), Type.label, c.mutedForeground, Modifier.padding(bottom = 6.dp))
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().segmentTrack().testTag("routines-view-group")) {
+            for (b in RoutinesGroupBy.entries) {
+                SegmentedButton(
+                    selected = b == on,
+                    onClick = { if (b != on) onPick(b) },
+                    shape = CircleShape,
+                    modifier = Modifier.testTag("routines-view-group-" + b.core),
+                    icon = {},
+                    colors = segmentColors(),
+                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+                ) {
+                    val label = stringResource(if (b == RoutinesGroupBy.Category) R.string.routines_group_categories else R.string.routines_group_lists)
+                    Txt(label, Type.row, if (b == on) c.foreground else c.mutedForeground, maxLines = 1)
+                }
+            }
+        }
     }
 }
 
@@ -252,6 +307,8 @@ internal fun RoutineCard(
             ) { RoutineIcon(r.icon, ink.icon, 18.dp) }
             Column(Modifier.weight(1f)) {
                 Txt(r.name.ifEmpty { stringResource(R.string.untitled) }, Type.bodyMedium, c.foreground, Modifier.testTag("routine-card-name"))
+                // Its description, when the View menu shows them (habits.description).
+                r.description?.let { Txt(it, Type.micro, c.mutedForeground, Modifier.testTag("routine-card-description"), maxLines = 1) }
                 if (dense) DenseLine(r, c) else CardLine(r, c)
             }
             // The ring on the days' right edge (1 dp inside the card's padding): its touch room, 8 dp, reaches past it.

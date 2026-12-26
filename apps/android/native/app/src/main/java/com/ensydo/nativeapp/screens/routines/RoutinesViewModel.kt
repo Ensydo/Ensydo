@@ -35,7 +35,8 @@ import org.json.JSONObject
 /**
  * How this device shows the Routines page (the core's `RoutinesLook`, the web's `prefs`): the
  * [view] (`habitsViewPhone`), the table's [days] (`routinesDays`), the soloed switches (`habitsSolo`), the kinds switched off
- * (`habitKindsHidden`) and Relevant today (`habitsTodayOnly`). Which rows are hidden is synced
+ * (`habitKindsHidden`), Relevant today (`habitsTodayOnly`), the grouping [by] (`routinesGroupBy`) and the
+ * cards' [descriptions] (`routinesDescriptions`). Which rows are hidden is synced
  * (the settings record's `habitsHidden`): the core reads it, and [RoutinesViewModel.act] writes it.
  */
 @androidx.compose.runtime.Immutable
@@ -46,6 +47,10 @@ data class PageLook(
     val todayOnly: Boolean = false,
     /** The table's days (`routinesDays`). */
     val days: RoutinesDays = RoutinesDays.Auto,
+    /** By category or by list (`routinesGroupBy`). */
+    val by: RoutinesGroupBy = RoutinesGroupBy.Category,
+    /** The cards show their descriptions (`routinesDescriptions`). */
+    val descriptions: Boolean = false,
 ) {
     /** The look after a switch's [act]: its device part, applied to this look. */
     fun after(act: LayerAct) = copy(solo = act.solo?.apply(solo) ?: solo, kindsHidden = act.kindsHidden?.apply(kindsHidden) ?: kindsHidden)
@@ -187,6 +192,12 @@ class RoutinesViewModel(
     /** The table's Days choice: that many days, and keeps it on this device. */
     fun setDays(days: RoutinesDays) = change { it.copy(days = days) }
 
+    /** The View menu's Group by: by category or by list, kept on this device. */
+    fun setBy(by: RoutinesGroupBy) = change { it.copy(by = by) }
+
+    /** The View menu's Description: the cards show their descriptions, kept on this device. */
+    fun setDescriptions(on: Boolean) = change { it.copy(descriptions = on) }
+
     /** Relevant today, on this device. */
     fun setTodayOnly(on: Boolean) = change { it.copy(todayOnly = on) }
 
@@ -326,6 +337,8 @@ class RoutinesViewModel(
             if (look.solo.isNotEmpty()) l.put("solo", JSONArray(look.solo))
             if (look.kindsHidden.isNotEmpty()) l.put("kindsHidden", JSONArray(look.kindsHidden))
             if (look.todayOnly) l.put("todayOnly", true)
+            if (look.by != RoutinesGroupBy.Category) l.put("by", look.by.core)
+            if (look.descriptions) l.put("descriptions", true)
             return JSONObject().put("screen", "routines").apply { if (l.length() > 0) put("look", l) }.toString()
         }
     }
@@ -363,6 +376,8 @@ interface RoutinesViewStore {
                 solo = list("solo"),
                 kindsHidden = list("kindsHidden"),
                 todayOnly = prefs.getBoolean("todayOnly", false),
+                by = RoutinesGroupBy.of(prefs.getString("by", null)),
+                descriptions = prefs.getBoolean("descriptions", false),
             )
 
             override fun save(look: PageLook) {
@@ -372,6 +387,8 @@ interface RoutinesViewStore {
                     .putString("solo", look.solo.joinToString(","))
                     .putString("kindsHidden", look.kindsHidden.joinToString(","))
                     .putBoolean("todayOnly", look.todayOnly)
+                    .putString("by", look.by.core)
+                    .putBoolean("descriptions", look.descriptions)
                     .apply()
             }
 

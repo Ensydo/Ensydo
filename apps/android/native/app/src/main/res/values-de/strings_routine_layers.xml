@@ -3,6 +3,7 @@
     <!-- Which routines the Routines page shows, and leaving one (the web's messages). -->
     <string name="habits_shown_title">Auf der Seite zeigen</string>
     <string name="routines_today_only">Heute relevant</string>
+    <string name="routines_group_by">Gruppieren nach</string>
     <string name="routines_group_categories">Kategorien</string>
     <string name="routines_group_lists">Listen</string>
     <string name="routines_no_category">Ohne Kategorie</string>

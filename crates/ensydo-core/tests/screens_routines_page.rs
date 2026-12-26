@@ -1174,3 +1174,58 @@ fn someone_elses_routine_filed_in_a_category_drops_out_to_shared_with_me() {
     let d = details(&v, &cx, "filed", &|_| None, &spaces, &|_| None).unwrap();
     assert!(d.shared);
 }
+
+/// The View options' Description (`prefs.routinesDescriptions`): the cards and table rows carry
+/// their routine's description only when it's on, never Compact's lines, and none for one without.
+// @feature:habits.description
+#[test]
+fn the_cards_carry_their_descriptions_only_when_the_view_options_show_them() {
+    let fx = fixture();
+    let mut v = view(&fx);
+    for h in &mut v.habits {
+        let id = h.get("id").and_then(Value::as_str).unwrap().to_owned();
+        let said = match id.as_str() {
+            "open" => json!("Ten **minutes**, [why](https://example.org)"),
+            "done" => json!("  "),
+            _ => continue,
+        };
+        h.insert("description".into(), said);
+    }
+    let cx = cx(fx["today"].as_str().unwrap(), &fx["cases"][0]);
+    let said = |look: &RoutinesLook, id: &str| {
+        let p = page(&v, &cx, look, &|_| None, None, &[]);
+        p.groups
+            .iter()
+            .flat_map(|g| &g.routines)
+            .find(|r| r.id == id)
+            .unwrap()
+            .description
+            .clone()
+    };
+    assert_eq!(said(&RoutinesLook::default(), "open"), None);
+    let on = RoutinesLook {
+        descriptions: true,
+        ..RoutinesLook::default()
+    };
+    assert_eq!(
+        said(&on, "open").as_deref(),
+        Some("Ten **minutes**, [why](https://example.org)")
+    );
+    assert_eq!(said(&on, "done"), None);
+    for view in [RoutinesView::Week, RoutinesView::Month, RoutinesView::Year] {
+        let l = RoutinesLook { view, ..on.clone() };
+        assert!(said(&l, "open").is_some(), "{view:?}");
+    }
+    let compact = RoutinesLook {
+        view: RoutinesView::Compact,
+        ..on.clone()
+    };
+    assert_eq!(said(&compact, "open"), None);
+    // The look's key: only when on.
+    assert_eq!(
+        serde_json::to_value(&on).unwrap(),
+        json!({ "descriptions": true })
+    );
+    let l: RoutinesLook = serde_json::from_value(json!({ "descriptions": true })).unwrap();
+    assert!(l.descriptions);
+}

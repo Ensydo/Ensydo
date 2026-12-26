@@ -169,7 +169,17 @@ fun RoutinesScreen(vm: RoutinesViewModel, layer: RoutineLayerViewModel, ui: Chro
                 onLayers = if (side) null else remember { { layers = true } },
                 onLegend = remember { { legend = true } },
                 viewMenu = {
-                    RoutinesViewMenu(viewMenu, look?.view ?: RoutinesView.Table, onDismiss = { viewMenu = false }, look?.days ?: RoutinesDays.Auto, vm::setDays) { v ->
+                    RoutinesViewMenu(
+                        viewMenu,
+                        look?.view ?: RoutinesView.Table,
+                        onDismiss = { viewMenu = false },
+                        look?.days ?: RoutinesDays.Auto,
+                        vm::setDays,
+                        look?.by ?: RoutinesGroupBy.Category,
+                        vm::setBy,
+                        look?.descriptions ?: false,
+                        vm::setDescriptions,
+                    ) { v ->
                         viewMenu = false
                         vm.setView(v)
                     }
@@ -640,7 +650,9 @@ internal fun RoutineRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 RoutineIcon(r.icon, ink.icon, 18.dp)
-                Txt(r.name.ifEmpty { stringResource(R.string.untitled) }, Type.body, c.foreground, Modifier.weight(1f, fill = false))
+                // Its description after the name, when the View menu shows them: the name keeps most of the room.
+                Txt(r.name.ifEmpty { stringResource(R.string.untitled) }, Type.body, c.foreground, Modifier.weight(7f, fill = false))
+                r.description?.let { Txt(it, Type.xs, c.mutedForeground, Modifier.weight(3f, fill = false).testTag("routine-row-description"), maxLines = 1) }
                 val streak = r.streak?.toInt() ?: 0
                 if (r.kind == "build" && streak > 0) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
