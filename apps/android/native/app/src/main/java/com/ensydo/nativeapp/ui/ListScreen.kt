@@ -1,8 +1,10 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.foundation.text.modifiers.TextAutoSizeLayoutScope
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
@@ -92,6 +94,7 @@ import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.util.lerp
@@ -678,7 +681,7 @@ private fun PageTitle(head: PageHead, modifier: Modifier = Modifier, nameModifie
                 style = Type.title.copy(color = ink),
                 overflow = TextOverflow.Ellipsis,
                 maxLines = 1,
-                autoSize = TextAutoSize.StepBased(minFontSize = Type.title.fontSize / scale, maxFontSize = Type.title.fontSize, stepSize = 0.5.sp),
+                autoSize = FullOrFitted(Type.title.fontSize / scale, Type.title.fontSize),
             )
         }
         // @feature:share.view-link
@@ -769,5 +772,16 @@ fun EmptyState(heading: String, text: String) {
 fun NotYet() {
     Box(Modifier.fillMaxWidth().padding(top = 80.dp, start = 24.dp, end = 24.dp), contentAlignment = Alignment.Center) {
         Txt(NOT_YET, Type.body, LocalColors.current.mutedForeground, Modifier.testTag("not-yet"), maxLines = 2, align = androidx.compose.ui.text.style.TextAlign.Center)
+    }
+}
+
+/** A line's letters at [full] size where they fit, else as large as fits, down to [least]. (Steps alone end just below [full].) */
+private data class FullOrFitted(val least: TextUnit, val full: TextUnit) : TextAutoSize {
+    private val steps = TextAutoSize.StepBased(minFontSize = least, maxFontSize = full, stepSize = 0.5.sp)
+
+    override fun TextAutoSizeLayoutScope.getFontSize(constraints: Constraints, text: AnnotatedString): TextUnit {
+        // (By its width alone: the header's height is less than a line's spacing.)
+        val cut = performLayout(constraints, text, full).isLineEllipsized(0)
+        return if (cut) with(steps) { getFontSize(constraints, text) } else full
     }
 }
