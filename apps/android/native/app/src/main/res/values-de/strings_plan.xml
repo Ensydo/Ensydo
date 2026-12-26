@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Paid sync's plan: its banners, Settings › Plan and the free trial (the web's messages of the same names, VGdZPQAR) -->
+    <string name="settings_plan">Tarif</string>
+    <string name="plan_desc">Synchronisierung zwischen deinen Geräten, eine Kopie auf dem Server, geteilte Listen und Agenten.</string>
+    <string name="notice_sync_offer">Deine kostenlose Testphase wartet</string>
+    <string name="notice_sync_offer_detail">Deine Aufgaben, Listen und Routinen auf all deinen Geräten, Ende-zu-Ende-verschlüsselt, %1$d Tage kostenlos. Bis dahin bleiben Änderungen auf diesem Gerät.</string>
+    <string name="notice_sync_offer_action">Kostenlos testen</string>
+    <string name="notice_sync_none">Deine Listen werden nicht synchronisiert</string>
+    <string name="notice_sync_paused">Synchronisierung pausiert</string>
+    <string name="notice_sync_paused_play">Die Synchronisierung ist für dieses Konto pausiert. Deine Änderungen bleiben auf diesem Gerät.</string>
+    <string name="notice_trial_paused_play">Dein kostenloser Test ist vorbei. Deine Änderungen bleiben auf diesem Gerät; die Kopie auf dem Server wird am %1$s gelöscht.</string>
+    <string name="notice_trial_ends">Deine kostenlose Synchronisierung endet am %1$s</string>
+    <string name="notice_trial_ends_play">Deine Aufgaben bleiben auch danach auf deinen Geräten.</string>
+    <string name="notice_payment_failed">Deine Zahlung ist fehlgeschlagen</string>
+    <string name="notice_payment_failed_detail">Die Synchronisierung läuft vorerst weiter. Aktualisier deine Zahlungsart, damit das so bleibt.</string>
+    <string name="notice_free_ends">Dein kostenloser Sync endet am %1$s</string>
+    <string name="notice_free_ends_detail">Frag den Admin deines Servers oder wähl einen Tarif.</string>
+    <string name="notice_shared_paused">Eine geteilte Liste wird nicht synchronisiert</string>
+    <string name="notice_shared_paused_detail">Bei ihrem Besitzer ist die Synchronisierung pausiert. Deine Änderungen bleiben auf diesem Gerät, bis sie weitergeht.</string>
+    <string name="rk_later">Später</string>
+    <string name="plan_name">Ensydo sync</string>
+    <string name="plan_none">Kein Tarif</string>
+    <string name="plan_none_desc">Deine Listen bleiben auf diesem Gerät, bis du einen Tarif wählst.</string>
+    <string name="plan_month">Monatlich</string>
+    <string name="plan_year">Jährlich</string>
+    <string name="plan_renews">Verlängert sich am %1$s</string>
+    <string name="plan_ends">Endet am %1$s</string>
+    <string name="plan_past_due">Zahlung fehlgeschlagen</string>
+    <string name="plan_paused">Pausiert</string>
+    <string name="plan_paused_desc">Deine Änderungen bleiben auf diesem Gerät, bis dein Tarif wieder aktiv ist.</string>
+    <string name="plan_free">Kostenlos</string>
+    <string name="plan_free_until">Kostenlos bis %1$s</string>
+    <string name="plan_free_given">Vom Admin deines Servers geschenkt.</string>
+    <string name="plan_free_admin">Du betreibst diesen Server, deshalb ist dein Sync kostenlos.</string>
+    <string name="plan_trial_play">Deine Geräte sind synchron. Wir schreiben dir, bevor die kostenlose Zeit endet.</string>
+    <string name="plan_paid_play">Über Google Play bezahlt.</string>
+    <string name="plan_ends_play">In Google Play gekündigt. Sync läuft bis dahin weiter.</string>
+    <string name="trial_free">Kostenlose Testphase</string>
+    <string name="trial_since">Begonnen am %1$s</string>
+    <string name="trial_until">Endet am %1$s</string>
+    <string name="plan_card">Hinterlegte Karte</string>
+    <string name="plan_card_none">Keine</string>
+    <string name="plan_e2e">Ende-zu-Ende-verschlüsselt</string>
+    <string name="plan_e2e_desc">Nur du und die Leute, mit denen du teilst, können deine Aufgaben, Listen und Routinen lesen.</string>
+    <string name="plan_trial_after_title">Wenn die Testphase endet</string>
+    <string name="plan_trial_after">Der Sync stoppt, deine Aufgaben bleiben auf deinen Geräten. Die verschlüsselte Kopie auf dem Server bleibt bis %1$s, damit ein Abo dort weitermacht, wo du warst, dann wird sie gelöscht. Es wird nichts abgebucht.</string>
+    <string name="plan_trial_after_short">Der Sync stoppt, deine Aufgaben bleiben auf deinen Geräten. Es wird nichts abgebucht.</string>
+    <string name="sync_trial_go">%1$d Tage kostenlos testen</string>
+    <string name="sync_trial_note_play">Kostenlos bis %1$s, ohne Karte. Wir schreiben dir, bevor es endet.</string>
+    <string name="trial_offer_failed">Die Testphase konnte nicht starten. Versuch es noch mal.</string>
+    <plurals name="trial_days_left">
+        <item quantity="one">noch 1 Tag</item>
+        <item quantity="other">noch %1$d Tage</item>
+    </plurals>
+</resources>

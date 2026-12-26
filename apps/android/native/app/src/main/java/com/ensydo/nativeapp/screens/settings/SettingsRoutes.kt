@@ -60,6 +60,8 @@ fun RouteScope.settingsRoutes() {
                 LocalDev.current.shown,
                 // @feature:sync.start
                 onStartSync = { vm.startSyncing() },
+                // @feature:billing.plan
+                plan = state.plan?.page != null,
             ) { id, setting ->
                 // Calendars and Groups are pages of their own (CalendarsScreen, GroupsScreen), the
                 // others the core's sections, scrolled to a found [setting].
@@ -157,6 +159,14 @@ fun RouteScope.settingsRoutes() {
             // @feature:backup.restore
             backup = {
                 BackupSection(state.backup, state.accountSettings.recovery, state.session?.local == true, remember(vm) { vm.backupActions() })
+            },
+            // @feature:billing.plan
+            plan = state.plan?.page?.let { page ->
+                {
+                    LaunchedEffect(Unit) { vm.planRead() }
+                    DisposableEffect(Unit) { onDispose { vm.planLeft() } }
+                    PlanSettings(PlanSettingsView(page, state.trialStarting, state.trialFailed, vm::startTrial))
+                }
             },
             // @feature:app.lost-key
             lost = {
