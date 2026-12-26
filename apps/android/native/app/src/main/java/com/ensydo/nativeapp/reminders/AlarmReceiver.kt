@@ -4,6 +4,8 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import com.ensydo.nativeapp.core.DeviceKeys
+import com.ensydo.nativeapp.core.MoveGate
 import com.ensydo.nativeapp.movein.MoveInWork
 import java.util.concurrent.Executors
 import org.json.JSONArray
@@ -70,7 +72,9 @@ class AlarmReceiver : BroadcastReceiver() {
                     Notices.dismiss(c, id)
                     ReminderActions.run(c, doneEvent(id, intent.getStringExtra(EXTRA_OCC).orEmpty(), now))
                 }
-                SNOOZE -> if (id != null) {
+                // The session ended ([com.ensydo.nativeapp.core.DeviceKeys]): no core can set it again until the next
+                // log-in, so it stays where it is. (A Done waits for that log-in, PendingActions; so does this during the move in.)
+                SNOOZE -> if (id != null && (ReminderActions.live != null || !MoveGate.settled(c) || DeviceKeys(c).session() != null)) {
                     Notices.dismiss(c, id)
                     ReminderActions.run(c, event("snooze").put("now", now).put("id", id).put("until", intent.getStringExtra(EXTRA_UNTIL) ?: "short"))
                 }

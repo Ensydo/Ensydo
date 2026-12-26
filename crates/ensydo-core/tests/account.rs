@@ -668,13 +668,196 @@ fn a_store_owned_by_another_user_takes_no_password_sign_in() {
     refuses_password_sign_in(BTreeMap::from(owned));
 }
 
+fn end_session(user: &str) -> serde_json::Value {
+    json!({"feature":"account","event":"endSession","now":2,"userId":user})
+}
+
+/// The server ended the session: the key goes, the store stays that account's. Another one signing
+/// in would take its records over, unsynced ones among them (Kg28w9cn).
+#[test]
+fn a_store_whose_session_ended_opens_for_nobody_and_takes_no_other_account() {
+    let mut meta = BTreeMap::new();
+    // (Bound as an account's is, without a server to ask.)
+    on_device(&mut meta, 1, start_local("u2"));
+    meta.insert("cursors".to_owned(), "kept".to_owned());
+    assert_eq!(
+        on_device(&mut meta, 2, end_session("u2")),
+        Outcome::SignedOut
+    );
+    assert_eq!(
+        meta,
+        BTreeMap::from(
+            [
+                ("cursors", "kept"),
+                ("sealedMasterKey", ""),
+                ("sessionKeyCopy", ""),
+                ("storeOwner", "u2"),
+            ]
+            .map(|(k, v)| (k.to_owned(), v.to_owned()))
+        )
+    );
+    // Dropped by an unlock before (the server has no key for the session): marked all the same.
+    let mut dropped = meta.clone();
+    dropped.remove("storeOwner");
+    on_device(&mut dropped, 3, end_session("u2"));
+    assert_eq!(dropped, meta);
+    // Told twice (the app closed in between): the same.
+    let once = meta.clone();
+    on_device(&mut meta, 3, end_session("u2"));
+    assert_eq!(meta, once);
+    // Nor by the browser, nor as a new profile of this device ("Get started"). (A passkey:
+    // passkeys.rs, a store that only says whose it is.)
+    #[cfg(feature = "screens")]
+    refuses_browser_sign_in(meta.clone());
+    assert_eq!(
+        on_device(&mut meta, 4, start_local("u1")),
+        Outcome::Failed(Failure::code("bound"))
+    );
+    assert_eq!(meta, once);
+    refuses_password_sign_in(meta);
+}
+
+/// Stopped after any of its writes, or with one that fails: never without both its keys and its
+/// owner, and told again it ends the same.
+#[test]
+fn an_ended_session_cut_off_anywhere_ends_the_same_the_next_time() {
+    let mut bound = BTreeMap::new();
+    on_device(&mut bound, 1, start_local("u2"));
+    let mut ended = bound.clone();
+    on_device(&mut ended, 2, end_session("u2"));
+
+    let mut cut_off = 0;
+    for writes in 0.. {
+        let mut meta = bound.clone();
+        let got = with_writes(&mut meta, end_session("u2"), writes);
+        if got == Outcome::SignedOut {
+            break;
+        }
+        cut_off += 1;
+        assert!(matches!(got, Outcome::Failed(_)), "{got:?}");
+        if writes == 0 {
+            assert_eq!(meta, bound, "without its owner noted the keys stay");
+        } else {
+            assert_eq!(meta.get("storeOwner").map(String::as_str), Some("u2"));
+        }
+        on_device(&mut meta, 3, end_session("u2"));
+        assert_eq!(meta, ended, "after {writes} writes");
+    }
+    assert!(cut_off >= 2, "{cut_off}");
+}
+
+/// [`on_device`] on a disk that takes only the first `writes`.
+fn with_writes(
+    meta: &mut BTreeMap<String, String>,
+    event: serde_json::Value,
+    mut writes: usize,
+) -> Outcome {
+    let mut core = Core::with_secrets(Secrets {
+        seed: Zeroizing::new([2; 32]),
+        master_key: None,
+    });
+    let mut open = core.update(serde_json::from_value(event).unwrap());
+    loop {
+        if let Some((_, outcome)) = done(&open).pop() {
+            return outcome;
+        }
+        let mut next = Vec::new();
+        for request in open {
+            let Some(id) = request.id else { continue };
+            let answer = match &request.effect {
+                Effect::Storage(StorageOp::GetMeta { key }) => Answer::Meta {
+                    value: meta.get(key).cloned(),
+                },
+                Effect::Storage(StorageOp::SetMeta { key, value }) if writes > 0 => {
+                    writes -= 1;
+                    meta.insert(key.clone(), value.clone());
+                    Answer::Done
+                }
+                _ => Answer::Failed {
+                    message: "disk full".to_owned(),
+                },
+            };
+            next.extend(core.resolve(id, answer).unwrap());
+        }
+        open = next;
+    }
+}
+
+#[test]
+fn an_ended_session_leaves_anothers_store_and_an_empty_one_as_they_say() {
+    let mut fresh = BTreeMap::new();
+    on_device(&mut fresh, 1, end_session("u1"));
+    assert!(fresh.is_empty(), "{fresh:?}");
+
+    let mut owned = BTreeMap::new();
+    on_device(&mut owned, 1, start_local("u2"));
+    owned.insert("storeOwner".to_owned(), "u2".to_owned());
+    on_device(&mut owned, 2, end_session("u1"));
+    assert_eq!(owned.get("storeOwner").map(String::as_str), Some("u2"));
+}
+
 fn refuses_password_sign_in(mut meta: BTreeMap<String, String>) {
     let before = meta.clone();
     let mut core = Core::with_secrets(Secrets {
         seed: Zeroizing::new([2; 32]),
         master_key: None,
     });
-    let mut open = core.update(serde_json::from_str(&sign_in()).unwrap());
+    let (outcome, calls) = as_u1(&mut core, &mut meta, &sign_in());
+    assert_eq!(outcome, Outcome::Failed(Failure::code("bound")));
+    // (Before its key blob: a sign-in that needs the recovery key is refused here too.)
+    assert_eq!(
+        calls.get(2..).unwrap_or_default(),
+        ["GET /me", "POST /auth/logout"],
+        "{calls:?}"
+    );
+    assert_eq!(meta, before);
+    #[cfg(feature = "screens")]
+    {
+        let key =
+            json!({"feature":"account","event":"unlockWithRecoveryKey","now":3,"recoveryKey":"k"});
+        let (outcome, _) = as_u1(&mut core, &mut meta, &key.to_string());
+        assert_eq!(outcome, Outcome::Failed(Failure::code("no_sign_in")));
+        assert_eq!(meta, before);
+    }
+}
+
+#[cfg(feature = "screens")]
+fn refuses_browser_sign_in(mut meta: BTreeMap<String, String>) {
+    let before = meta.clone();
+    let mut core = Core::with_secrets(Secrets {
+        seed: Zeroizing::new([2; 32]),
+        master_key: None,
+    });
+    let start = json!({"feature":"account","event":"startHandoff","now":1,
+        "server":"https://ensydo.example","package":"com.ensydo.nativeapp"});
+    let (outcome, _) = as_u1(&mut core, &mut meta, &start.to_string());
+    let Outcome::HandoffAsked { url } = outcome else {
+        panic!("{outcome:?}")
+    };
+    let state = url
+        .expose()
+        .split(['#', '&'])
+        .find_map(|p| p.strip_prefix("s="))
+        .unwrap();
+    let back = json!({"feature":"account","event":"finishHandoff","now":2,
+        "url":format!("com.ensydo.app://auth?code=c&link=l&state={state}")});
+    let (outcome, calls) = as_u1(&mut core, &mut meta, &back.to_string());
+    assert_eq!(outcome, Outcome::Failed(Failure::code("bound")));
+    assert_eq!(
+        calls,
+        ["POST /auth/app-token", "GET /me", "POST /auth/logout"]
+    );
+    assert_eq!(meta, before);
+}
+
+/// Runs `event` over `meta` with a server that signs everyone in as u1: its one Done, and what
+/// the server was asked.
+fn as_u1(
+    core: &mut Core,
+    meta: &mut BTreeMap<String, String>,
+    event: &str,
+) -> (Outcome, Vec<String>) {
+    let mut open = core.update(serde_json::from_str(event).unwrap());
     let (mut results, mut calls) = (Vec::new(), Vec::new());
     while !open.is_empty() {
         results.extend(done(&open));
@@ -696,7 +879,9 @@ fn refuses_password_sign_in(mut meta: BTreeMap<String, String>) {
                         "/auth/password/params" => {
                             (200, serde_json::to_value(PARAMS_BEFORE).unwrap())
                         }
-                        "/auth/password/login" => (200, json!({"token": "tok"})),
+                        "/auth/password/login" | "/auth/app-token" => {
+                            (200, json!({"token": "tok"}))
+                        }
                         "/me" => (200, json!({"id": "u1", "email": "a@b"})),
                         _ => (200, json!({})),
                     };
@@ -712,12 +897,5 @@ fn refuses_password_sign_in(mut meta: BTreeMap<String, String>) {
         open = next;
     }
     assert_eq!(results.len(), 1, "{results:?}");
-    let first = results.first().map(|r| &r.1);
-    assert_eq!(first, Some(&Outcome::Failed(Failure::code("bound"))));
-    assert_eq!(
-        calls.get(2..).unwrap_or_default(),
-        ["GET /me", "POST /auth/logout"],
-        "{calls:?}"
-    );
-    assert_eq!(meta, before);
+    (results.remove(0).1, calls)
 }

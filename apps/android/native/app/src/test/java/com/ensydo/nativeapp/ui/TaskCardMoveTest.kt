@@ -1,6 +1,10 @@
 package com.ensydo.nativeapp.ui
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import kotlinx.coroutines.flow.MutableSharedFlow
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -38,12 +42,13 @@ class TaskCardMoveTest : NotesComposeTest() {
     private val moved = mutableListOf<Triple<String, String, String?>>()
     private val renamed = mutableListOf<String>()
     private var closed = 0
+    private var signedIn by mutableStateOf(true)
 
     private val moveKey = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
     private fun show() = rule.setContent {
         EnsydoTheme {
-            CompositionLocalProvider(LocalMoveKey provides moveKey) { TaskCardOverlay(
+            if (signedIn) CompositionLocalProvider(LocalMoveKey provides moveKey) { TaskCardOverlay(
                 req = CardRequest(task, CardOrigin.None),
                 listName = "Inbox",
                 inInbox = true,
@@ -149,5 +154,24 @@ class TaskCardMoveTest : NotesComposeTest() {
         rule.mainClock.advanceTimeBy(2_000)
         rule.waitForIdle()
         assertEquals(listOf(Triple("t1", "work", null)), moved)
+    }
+
+    // The server ended the session while a title was being typed: the log-in takes the screen's place at once.
+    // @feature:account.login
+    @Test
+    fun aTitleBeingTypedIsSavedWhenTheScreenGoesUnderTheCard() {
+        show()
+        rule.mainClock.autoAdvance = false
+        rule.onNodeWithTag("card-title").performTextReplacement("Write the final report")
+        rule.mainClock.advanceTimeByFrame()
+        assertEquals("not saved by the pause in typing yet", emptyList<String>(), renamed)
+        rule.runOnUiThread {
+            signedIn = false
+            Snapshot.sendApplyNotifications()
+        }
+        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.advanceTimeByFrame()
+        rule.onNodeWithTag("card-title").assertDoesNotExist()
+        assertEquals(listOf("Write the final report"), renamed)
     }
 }
