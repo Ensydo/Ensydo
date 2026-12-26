@@ -2,8 +2,11 @@
 //! `search-query.ts` for the filters and `taskHit`, `search-hits.ts` for what a found task shows;
 //! the TS core's `tasks.ts` `searchTasks`, `searchLists`, `searchTags`, `recentTasks`).
 //!
-//! Not here: habits, commands, the "related by meaning" tasks (the 10 the web adds
-//! under the found ones) and the tags' locale collation (tags sort by UTF-16 code units; the shell
+//! The tasks related by meaning (n232y15P) come from the shell, which asks the model
+//! (`ensydo-core-uniffi`'s `Meaning`) and passes the hits in the key: [`related_tasks`] shows them
+//! after the found ones, as the web's `FloatSearch.svelte` does.
+//!
+//! Not here: habits, commands and the tags' locale collation (tags sort by UTF-16 code units; the shell
 //! words and sorts labels in the user's language). The web's "Search older done tasks too" isn't
 //! needed: the screens read every record at start, so tasks done long ago are searched already.
 //!
@@ -197,6 +200,47 @@ pub struct SearchResults {
     /// typed): [`super::search_events`].
     #[serde(default)]
     pub events: Vec<EventHit>,
+    /// The tasks related by meaning that the words didn't find, best first: shown after
+    /// `tasks`, under "Related" ([`related_tasks`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub related: Vec<RelatedTask>,
+}
+
+/// A related task as the shell passes it in the search's key: the binding's `MeaningHit` without
+/// its score (a key is compared and ordered; the score is only for the order, which is kept).
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RelatedHit {
+    /// The task's id.
+    pub id: String,
+    /// Which of its pieces matched (`meaning::pieces::task_pieces`).
+    pub row: usize,
+    /// The key of the texts it was indexed from: another key now and the piece isn't named.
+    pub key: String,
+}
+
+/// What a related task matched by (`related.svelte.ts` `RelatedWhy`): the shell words it
+/// (`search_why_title`, the file's name or `search_why_file`, `search_in_description`,
+/// `search_in_checklist`) and adds `": text"` to all but the title.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RelatedWhy {
+    /// Where the piece is from.
+    pub kind: crate::meaning::pieces::PieceKind,
+    /// The piece.
+    pub text: String,
+    /// The file's name, when it matched by one file's text.
+    pub name: Option<String>,
+}
+
+/// A task search by meaning found (`FloatSearch.svelte`'s `near`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RelatedTask {
+    /// The task as a row shows it.
+    pub row: TaskRow,
+    /// What it matched by; none when the task changed since it was indexed.
+    pub why: Option<RelatedWhy>,
 }
 
 /// A filter's kind (`search-query.ts` `FilterKind`).
@@ -612,7 +656,7 @@ pub(super) fn unnamed_lists(
 }
 
 /// `plainMarkdown`: markdown as it reads (no markers, links as their text, one line).
-fn plain_markdown(md: &str) -> String {
+pub(crate) fn plain_markdown(md: &str) -> String {
     let text = labels_only(&labels_only(&hide_escapes(md), "!["), "[");
     let lines: String = text
         .split('\n')
@@ -942,6 +986,18 @@ pub(super) fn concerns(view: &ViewData, cx: &Cx, query: &str, t: &Obj) -> bool {
 /// The search's model for `query`, with the tasks `opened` last on this device: [`SearchResults`].
 #[must_use]
 pub fn build(view: &ViewData, cx: &Cx, query: &str, opened: &[String]) -> SearchResults {
+    build_related(view, cx, query, opened, &[])
+}
+
+/// [`build`] with the tasks search by meaning found `related` (the key's).
+#[must_use]
+pub fn build_related(
+    view: &ViewData,
+    cx: &Cx,
+    query: &str,
+    opened: &[String],
+    related: &[RelatedHit],
+) -> SearchResults {
     build_from(
         &Rows::fresh(view, &cx.today, cx.me.as_deref()),
         view,
@@ -949,6 +1005,7 @@ pub fn build(view: &ViewData, cx: &Cx, query: &str, opened: &[String]) -> Search
         query,
         opened,
         None,
+        related,
     )
 }
 
@@ -977,6 +1034,7 @@ pub(super) fn build_from(
     query: &str,
     opened: &[String],
     calendars: Option<&Calendars>,
+    related: &[RelatedHit],
 ) -> SearchResults {
     let tasks_of =
         |ids: &[String]| -> Vec<&Obj> { ids.iter().filter_map(|id| view.tasks.get(id)).collect() };
@@ -1039,6 +1097,7 @@ pub(super) fn build_from(
             typing,
             options,
             events: Vec::new(),
+            related: Vec::new(),
         };
     }
 
@@ -1074,6 +1133,7 @@ pub(super) fn build_from(
     } else {
         (Vec::new(), Vec::new(), Vec::new())
     };
+    let related = related_tasks(&tasks, view, &filters, related, &row);
     SearchResults {
         query: query.to_owned(),
         tasks,
@@ -1086,7 +1146,62 @@ pub(super) fn build_from(
         typing,
         options,
         events,
+        related,
     }
+}
+
+/// Whether task `t` is among the related ones: a change to it changes the search.
+pub(super) fn is_related(related: &[RelatedHit], t: &Obj) -> bool {
+    !related.is_empty() && text(t, "id").is_some_and(|id| related.iter().any(|h| h.id == id))
+}
+
+/// `relatedRows` and `rowsAfter` (`fuse.ts`, `related.svelte.ts`): the related tasks to show
+/// after the found ones: not among them, not deleted, in a shown list, through the query's
+/// filters, none twice; [`crate::meaning::rules::WITH_WORDS`] at most after found tasks,
+/// [`crate::meaning::rules::ALONE`] when the words found none. The shell asks only for a query
+/// of [`crate::meaning::rules::MIN_QUERY`] characters or more.
+fn related_tasks(
+    found: &[TaskHit],
+    view: &ViewData,
+    filters: &[Filter],
+    related: &[RelatedHit],
+    row: &dyn Fn(&Obj) -> TaskRow,
+) -> Vec<RelatedTask> {
+    use crate::meaning::{pieces, rules};
+    let most = if found.is_empty() {
+        rules::ALONE
+    } else {
+        rules::WITH_WORDS
+    };
+    let mut seen: BTreeSet<&str> = found.iter().map(|h| h.row.id.as_str()).collect();
+    let mut out = Vec::new();
+    for hit in related {
+        if out.len() >= most {
+            break;
+        }
+        if !seen.insert(hit.id.as_str()) {
+            continue;
+        }
+        let Some(t) = view.tasks.get(&hit.id) else {
+            continue;
+        };
+        let shown = text(t, "listId").is_some_and(|l| view.lists.iter().any(|x| x == l));
+        if truthy(t.get("deletedAt")) || !shown || !passes(t, filters) {
+            continue;
+        }
+        let ps = pieces::task_pieces(t);
+        let texts: Vec<&str> = ps.iter().map(|p| p.text.as_str()).collect();
+        let why = (pieces::texts_key(&texts) == hit.key)
+            .then(|| ps.into_iter().nth(hit.row))
+            .flatten()
+            .map(|p| RelatedWhy {
+                kind: p.kind,
+                text: p.text,
+                name: p.name,
+            });
+        out.push(RelatedTask { row: row(t), why });
+    }
+    out
 }
 
 /// `foundTags`: the tags with the words in them.

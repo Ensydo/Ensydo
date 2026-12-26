@@ -25,15 +25,19 @@ zeroize.workspace = true
 serde_json.workspace = true
 # The device link's QR code (`qr_code`), drawn by the app.
 qrcodegen.workspace = true
-# Search by meaning (rOhEQvBu, measuring the app's size only): ONNX Runtime and the tokenizer.
+# Search by meaning (rOhEQvBu): the model's files are checked against their SHA-256 before
+# they're opened (src/meaning/load.rs).
+sha2.workspace = true
+# Search by meaning's runtime (the `meaning` feature): ONNX Runtime and the model's tokenizer.
 ort = { workspace = true, optional = true }
 tokenizers = { workspace = true, optional = true }
 
 [features]
-# ONNX Runtime linked into this library (ORT_LIB_LOCATION: a static libonnxruntime.a).
+# Search by meaning's runtime: ONNX Runtime linked statically into this library, from the
+# libonnxruntime.a in ORT_LIB_LOCATION (our own minimal build; crates/dev/core-android.sh). Off,
+# search by meaning is unavailable (`MeaningState.available`) and nothing else changes. Never
+# with `ort`'s download-binaries or load-dynamic (tests/meaning_link.rs).
 meaning = ["dep:ort", "dep:tokenizers"]
-# ONNX Runtime's libonnxruntime.so loaded at run time, from the APK (the onnxruntime-android AAR).
-meaning-dynamic = ["meaning", "ort/load-dynamic"]
 
 [lints]
 workspace = true

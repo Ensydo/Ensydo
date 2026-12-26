@@ -1453,6 +1453,7 @@ fn found(core: &mut Core, query: &str) -> Vec<EventHit> {
     let key = ScreenKey::Search {
         query: query.into(),
         opened: vec![],
+        related: Vec::new(),
     };
     core.update(ev(screens::Event::Show { key: key.clone() }));
     match core.screen(&key) {

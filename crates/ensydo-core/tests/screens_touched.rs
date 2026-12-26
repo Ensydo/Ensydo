@@ -190,18 +190,22 @@ fn shown() -> Vec<ScreenKey> {
         ScreenKey::Search {
             query: "task 1".into(),
             opened: Vec::new(),
+            related: Vec::new(),
         },
         ScreenKey::Search {
             query: "in:list".into(),
             opened: Vec::new(),
+            related: Vec::new(),
         },
         ScreenKey::Search {
             query: "is:open".into(),
             opened: Vec::new(),
+            related: Vec::new(),
         },
         ScreenKey::Search {
             query: "chnaged".into(),
             opened: Vec::new(),
+            related: Vec::new(),
         },
         ScreenKey::View {
             view: screens::views::ViewKind::Anytime,
