@@ -67,6 +67,27 @@ class DeviceKeysTest {
         assertEquals(first, DeviceKeys(app).session())
     }
 
+    // @feature:account.login
+    @Test
+    fun onlyTheSessionTheServerRefusedIsNotedAsEnded() {
+        val keys = DeviceKeys(app)
+        val old = Session("https://a.example", "ada@example.org", "u1", "old")
+        val new = old.copy(token = "new")
+        keys.save(new)
+        keys.ended(old)
+        assertEquals("a new log-in is another session", new, keys.session())
+        keys.ended(new)
+        assertEquals(new.copy(ended = true), keys.session())
+        assertEquals(new.copy(ended = true), Session.fromJson(new.copy(ended = true).toJson()))
+        keys.save(old)
+        assertEquals("a log-in replaces it", old, keys.session())
+        keys.forget()
+        // A profile of this device has no server to end it.
+        val local = keys.localProfile()
+        keys.ended(local)
+        assertEquals(local, keys.session())
+    }
+
     /** The phone lost its Keystore key (1vUnh4mw): the profile's tasks exist nowhere else (AsideTest: what then). */
     // @feature:onboarding.local-mode
     @Test

@@ -365,6 +365,19 @@ class NoticesTest {
         assertEquals(emptyList<Alarm>(), offMain { AlarmBook.load(c) })
     }
 
+    /** The server ended the session (Kg28w9cn): a Done tapped before is written once the same account logs in again. */
+    // @feature:account.login
+    @Test
+    fun anEndedSessionKeepsTheDoneThatWaits() {
+        offMain {
+            PendingActions.add(c, JSONObject().put("event", "done").put("id", "t1").put("occ", "2026-12-16"))
+            Notices.clear(c, taps = false)
+            assertEquals(setOf("t1" to "2026-12-16"), PendingActions.done(c))
+            Notices.clear(c)
+            assertEquals(emptySet<Pair<String, String>>(), PendingActions.done(c))
+        }
+    }
+
     @Test
     fun signedOutLeavesNoNewsAboutOthersAndTheAwayCountStartsOver() {
         val live = ActivityFixtures.notice("a", "completed", "Shop")

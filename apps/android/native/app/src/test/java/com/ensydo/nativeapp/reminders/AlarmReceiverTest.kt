@@ -60,6 +60,27 @@ class AlarmReceiverTest {
         assertEquals(2, sent.map { it.getString("until") }.toSet().size)
     }
 
+    /** The session ended, its reminders ring on: no core can set one again, so a Snooze leaves it there; a Done waits for the log-in. */
+    @Test
+    fun withoutASessionASnoozeLeavesItAndADoneWaits() {
+        ReminderActions.live = null
+        val nm = c.getSystemService(android.app.NotificationManager::class.java)
+        nm.createNotificationChannel(android.app.NotificationChannel("t", "t", android.app.NotificationManager.IMPORTANCE_LOW))
+        nm.notify(Notices.TAG_ONE, Notices.notificationId("t1"), android.app.Notification.Builder(c, "t").setSmallIcon(android.R.drawable.ic_dialog_info).setGroup(NoticeGroup.GROUP).build())
+        fun pending(): List<PendingActions.Entry> {
+            var all = emptyList<PendingActions.Entry>()
+            Thread { all = PendingActions.all(c) }.apply { start() }.join()
+            return all
+        }
+        tap(AlarmReceiver.snooze(c, alarm("t1"), "short", 1))
+        assertEquals(1, nm.activeNotifications.size)
+        assertEquals(0, pending().size)
+        tap(AlarmReceiver.done(c, alarm("t1"), 1))
+        assertEquals(0, nm.activeNotifications.size)
+        assertEquals(listOf("done"), pending().map { it.event.getString("event") })
+        Thread { PendingActions.clear(c) }.apply { start() }.join()
+    }
+
     @Test
     fun swipingAwaySeesEachOfIt() {
         tap(AlarmReceiver.seen(c, listOf("h1", "h2"), 1_797_429_600_000L, 7))

@@ -52,6 +52,7 @@ class BackgroundSyncTest {
     private val asked = mutableListOf<String>()
     private var synced = true
     private var refusedBy401 = false
+    private var overBy401 = false
     private var ranToItsEnd = false
     private var alarmsAfter: String? = null
     private var glanceAfter: String? = null
@@ -63,6 +64,8 @@ class BackgroundSyncTest {
         override fun sync(): Boolean = synced.also { asked += "sync" }
 
         override val refused get() = refusedBy401
+
+        override val over get() = overBy401
 
         override val ended get() = ranToItsEnd
 
@@ -186,6 +189,32 @@ class BackgroundSyncTest {
         ranToItsEnd = true
         work()
         assertTrue(syncedAt() > 1)
+    }
+
+    // The app lets go of the account at its next start, also offline; a sync that works after all takes it back.
+    // @feature:account.login
+    @Test
+    fun aSessionTheServerEndedIsNotedForTheNextStart() {
+        val keys = com.ensydo.nativeapp.core.DeviceKeys(c)
+        offMain { keys.save(account) }
+        BackgroundSync.session = { com.ensydo.nativeapp.core.DeviceKeys(it).session() }
+        synced = false
+        refusedBy401 = true
+        work()
+        assertEquals(account, offMain { keys.session() })
+        overBy401 = true
+        work()
+        assertEquals(account.copy(ended = true), offMain { keys.session() })
+        synced = true
+        work()
+        assertEquals(account, offMain { keys.session() })
+        offMain { keys.forget() }
+    }
+
+    @Test
+    fun onlyTheServersOwnWordsEndASession() {
+        assertTrue(BackgroundSync.endedSession("HTTP 401 unauthenticated"))
+        for (e in listOf(null, "HTTP 401", "HTTP 401 invalid_credentials", "HTTP 403 unauthenticated", "HTTP 500", "offline")) assertEquals(e, false, BackgroundSync.endedSession(e))
     }
 
     // Set only for an account (sN06fpU9): not signed out, not a local profile, not while the start reads.
