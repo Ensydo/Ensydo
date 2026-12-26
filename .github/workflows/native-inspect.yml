@@ -68,7 +68,7 @@ jobs:
     needs: build
     if: ${{ !cancelled() && inputs.what != 'watch' && (needs.build.result == 'success' || inputs.run != '') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 355
     strategy:
       fail-fast: false
       matrix:
@@ -125,7 +125,7 @@ jobs:
 
       - name: Inspect
         if: ${{ inputs.what == 'steps' }}
-        timeout-minutes: 30
+        timeout-minutes: 340
         env:
           SMOKE_CLI: node apps/cli/dist/ensydo.mjs
           SMOKE_RELEASED_CLI: ${{ runner.temp }}/released.mjs

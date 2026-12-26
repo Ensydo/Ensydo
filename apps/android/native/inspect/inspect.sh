@@ -27,6 +27,8 @@ fi
 . "$INSPECT/cold.sh"
 # shellcheck source=talkback.sh
 . "$INSPECT/talkback.sh"
+# shellcheck source=wander.sh
+. "$INSPECT/wander.sh"
 
 script=${INSPECT_SCRIPT:-tour}
 theme=${INSPECT_THEME:-light}
@@ -439,6 +441,8 @@ step() {
           [ -f "${SMOKE_RELEASED_CLI:-}" ] && guest_cli=(node "$SMOKE_RELEASED_CLI") ;;
         *) (as_guest && on_cli "$@") ;;
       esac ;;
+    wander) wander "$@" ;;
+    same) same ;;
     outside) outside "$1" ;;
     offline) # no network at all, and back; airplane mode leaves adb's tunnel (sign_in), so that goes too
       if [ "$1" = on ]; then

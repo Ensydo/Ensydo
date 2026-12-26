@@ -14,19 +14,20 @@ measure() {
 }
 # Fingers on the touch screen itself (fingers.py): $1 ms, then a path for each.
 fingers() { python3 "$INSPECT/fingers.py" "$width" "$height" "$@"; }
+# Builds $1.java and puts it on the emulator as /data/local/tmp/<its name, small>.dex, for app_process.
+on_device() {
+  local tools android into="$OUT/$1-built"
+  tools=$(printf '%s\n' "$SDK"/build-tools/* | sort -V | tail -1)
+  android=$(printf '%s\n' "$SDK"/platforms/android-*/android.jar | sort -V | tail -1)
+  mkdir -p "$into" &&
+    javac --release 17 -cp "$android" -d "$into" "$INSPECT/$1.java" &&
+    "$tools/d8" --min-api 26 --lib "$android" --output "$into" "$into"/*.class &&
+    adb push "$into/classes.dex" "/data/local/tmp/${1,,}.dex" > /dev/null || return 1
+  rm -r "$into"
+}
 # TalkBack's actions of the app's nodes, read and run as TalkBack does (Access.java).
 access() {
-  if [ -z "$access_ready" ]; then
-    local tools android
-    tools=$(printf '%s\n' "$SDK"/build-tools/* | sort -V | tail -1)
-    android=$(printf '%s\n' "$SDK"/platforms/android-*/android.jar | sort -V | tail -1)
-    mkdir -p "$OUT/access" &&
-      javac --release 17 -cp "$android" -d "$OUT/access" "$INSPECT/Access.java" &&
-      "$tools/d8" --min-api 26 --lib "$android" --output "$OUT/access" "$OUT/access/Access.class" &&
-      adb push "$OUT/access/classes.dex" /data/local/tmp/access.dex > /dev/null || return 1
-    rm -r "$OUT/access"
-    access_ready=1
-  fi
+  [ -n "$access_ready" ] || { on_device Access && access_ready=1; } || return 1
   local words=() word
   for word in "$@"; do words+=("'${word//\'/\'\\\'\'}'"); done
   device "CLASSPATH=/data/local/tmp/access.dex:/system/framework/uiautomator.jar app_process /system/bin Access ${words[*]}"
