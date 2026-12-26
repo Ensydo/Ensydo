@@ -76,6 +76,21 @@ class UndoToastTest : NotesComposeTest() {
         rule.onNodeWithText("3 tasks moved to another list").assertExists()
     }
 
+    // The core sends it for a section's Delete; without words the host showed nothing, its Undo lost.
+    // @feature:tasks.undo
+    @Test
+    fun aDeletedSectionOffersItsUndo() {
+        val t = UndoToast.parse(JSONObject("""{"undo":7,"toast":{"kind":"sectionDeleted"}}"""), "lists")!!
+        val undone = mutableListOf<UndoToast>()
+        rule.setContent {
+            EnsydoTheme { Box(Modifier.fillMaxSize()) { UndoHost(t, 0.dp, onUndo = { undone += it }, onGone = {}) } }
+        }
+        rule.onNodeWithText("Section deleted; its tasks stay in the list").assertExists()
+        rule.onNodeWithTag("undo-toast-undo").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf(t), undone)
+    }
+
     // @feature:tasks.unnest
     @Test
     fun aSubtaskMadeATaskNamesItsParent() {
