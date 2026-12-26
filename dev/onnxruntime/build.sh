@@ -25,7 +25,7 @@ target=${3:-${abis[0]}}
 
 grep -qx "Pkg.Revision = $NDK_VERSION" "$ndk/source.properties" ||
   { echo "the NDK isn't $NDK_VERSION" >&2; exit 1; }
-cmake --version | head -1 | grep -qx "cmake version $CMAKE_VERSION" ||
+grep -qx "cmake version $CMAKE_VERSION" <<<"$(cmake --version | head -1)" ||
   { echo "cmake isn't $CMAKE_VERSION" >&2; exit 1; }
 
 # The source, by commit.
