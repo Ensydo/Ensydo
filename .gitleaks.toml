@@ -67,6 +67,10 @@ id = "generic-api-key"
     '''AAECAwQFBgcICQoLDA0ODxAREhMU''',
   ]
   [[rules.allowlists]]
+  description = "The SHA-256 of a published tokenizer file (a checksum, not a credential; TOKEN is in its name)"
+  regexTarget = "line"
+  regexes = ['''^\s*TOKENIZER_SHA256\s*=\s*"?[0-9a-f]{64}"?\s*$''']
+  [[rules.allowlists]]
   description = "A made-up attachment key in an older commit's test (local_move.rs)"
   regexes = ['''^BOOpug7O8vuQSmRSTOPIc7lKEUAlEsdpTnLertGrg3o=$''']
 
