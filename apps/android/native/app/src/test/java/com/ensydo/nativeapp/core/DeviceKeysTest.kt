@@ -949,4 +949,19 @@ class DeviceKeysTest {
         assertEquals(null, vm.states.value.startWay)
         assertFalse(vm.states.value.signingIn)
     }
+
+    // @feature:account.change-email
+    @Test
+    fun aChangedEmailIsKeptForThatSessionOnly() {
+        val keys = DeviceKeys(ApplicationProvider.getApplicationContext())
+        val open = Session("https://example.org", "a@example.org", "u1", "token-1")
+        keys.save(open)
+        keys.readdress(open, "b@example.org")
+        assertEquals(open.copy(email = "b@example.org"), keys.session())
+        // A log-in since then is another session.
+        val later = Session("https://example.org", "c@example.org", "u1", "token-2")
+        keys.save(later)
+        keys.readdress(open, "b@example.org")
+        assertEquals(later, keys.session())
+    }
 }

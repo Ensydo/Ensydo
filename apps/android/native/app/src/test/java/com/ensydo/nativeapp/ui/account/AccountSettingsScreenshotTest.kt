@@ -18,8 +18,8 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * Settings › Account at the phone's 412 dp: the section (light), the password change's sheet
- * (dark), the signed-in devices (dark), the privacy note's sheet (light), Delete account's sheet
+ * Settings › Account at the phone's 412 dp: the section (light), the address's change (light, and its
+ * code dark), the password change's sheet (dark), the signed-in devices (dark), the privacy note's sheet (light), Delete account's sheet
  * (light) and the safety code with Delete account's row (dark).
  */
 @RunWith(RobolectricTestRunner::class)
@@ -38,6 +38,20 @@ class AccountSettingsScreenshotTest {
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun section() = capture("account-settings-light", sheet = false) {
         AccountSettingsSection(AccountSettingsState(emailVerified = false), "a@example.com", {}, {}, {}, {}, { _, _ -> })
+    }
+
+    // @feature:account.change-email
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun changeEmail() = capture("account-change-email-light", sheet = true) {
+        ChangeEmailBody(EmailChange(error = "email_taken"), { _, _, _ -> }, {}, {})
+    }
+
+    // @feature:account.change-email
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun changeEmailCode() = capture("account-change-email-code-dark", sheet = true) {
+        ChangeEmailBody(EmailChange(sentTo = "b@example.com"), { _, _, _ -> }, {}, {})
     }
 
     // @feature:account.change-password

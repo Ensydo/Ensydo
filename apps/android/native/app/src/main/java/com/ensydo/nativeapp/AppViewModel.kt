@@ -131,6 +131,8 @@ import com.ensydo.nativeapp.ui.account.LinkShown
 import com.ensydo.nativeapp.ui.account.Qr
 import com.ensydo.nativeapp.ui.account.DeviceRow
 import com.ensydo.nativeapp.ui.account.DevicesError
+import com.ensydo.nativeapp.ui.account.EmailChange
+import com.ensydo.nativeapp.ui.account.emailMoved
 import com.ensydo.nativeapp.ui.account.Handover
 import com.ensydo.nativeapp.ui.account.Telemetry
 import com.ensydo.nativeapp.ui.account.TwoStepAction
@@ -2148,6 +2150,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     /** The network came back after it was lost. */
     fun online() {
         syncPoll?.online()
+        if (addressUnsure) askEmailStatus()
         // @feature:feedback.offline-queue
         feedback("start")
     }
@@ -2245,6 +2248,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
         /** Settings › Account: confirming the address with the code. */
         data object ConfirmEmail : Flow
+
+        /** Settings › Account: moving the account to the address [to] (`changeEmail`), or mailing the code for it. */
+        data class ChangeEmail(val to: String) : Flow
 
         /** Settings › Account: changing the password. */
         data object ChangePassword : Flow
@@ -2356,6 +2362,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             Flow.Telemetry, Flow.SetTelemetry -> telemetryRead(note)
             Flow.EmailCode -> emailCodeSent(note)
             Flow.ConfirmEmail -> emailConfirmed(note)
+            is Flow.ChangeEmail -> emailMoved(f, note)
             Flow.ChangePassword -> passwordChanged(note)
             Flow.Sessions -> sessionsListed(note)
             Flow.RevokeSession, Flow.RevokeOthers -> sessionsRevoked(note)
@@ -2981,6 +2988,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         d.send { event(at) }
     }
 
+    /** The address the account signs in with, asked for when a flow starts: one that waited for an address change proves the password with the new one. */
+    private fun signInEmail() = state.session?.email.orEmpty()
+
     private fun account(change: (AccountSettingsState) -> AccountSettingsState) {
         state = state.copy(accountSettings = change(state.accountSettings))
     }
@@ -2998,10 +3008,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         // into view: Settings' list composes it anew then.
         if (accountSettingsAsked) return
         accountSettingsAsked = true
-        // Confirmed stays confirmed.
-        if (state.accountSettings.emailVerified != true) {
-            accountFlow(Flow.EmailStatus, { it }) { at -> event("account", "emailStatus").put("now", at) }
-        }
+        // Confirmed too: the address may have moved on another device, and the forms below prove the password with it.
+        askEmailStatus()
         loadDevices()
         // @feature:settings.diagnostics
         if (state.accountSettings.telemetry == null) {
@@ -3018,10 +3026,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
      */
     // @feature:share.invite
     fun shareShown() {
-        if (state.accountSettings.emailVerified != true) {
-            accountFlow(Flow.EmailStatus, { it }) { at -> event("account", "emailStatus").put("now", at) }
-        }
+        if (state.accountSettings.emailVerified != true) askEmailStatus()
     }
+
+    private fun askEmailStatus() = accountFlow(Flow.EmailStatus, { it }) { at -> event("account", "emailStatus").put("now", at) }
 
     /** Settings › Profile shows the safety code: asks the core for it, once. */
     // @feature:account.safety-code
@@ -3044,14 +3052,14 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
      */
     // @feature:account.delete
     fun deleteAccount(password: String, lists: List<Handover>) {
-        val email = state.session?.email ?: return
+        if (state.session == null) return
         if (state.accountSettings.deleteBusy || password.isEmpty() || driver == null || state.phase != Phase.Ready) return
         // No sync starts while the core deletes (it stops the engine itself once deleted); a
         // failure starts syncing again.
         stopSync()
         pushSoon?.cancel()
         accountFlow(Flow.DeleteAccount, { it.copy(deleteBusy = true, deleteError = null) }) { at ->
-            event("account", "deleteAccount").put("now", at).put("email", email).put("password", password)
+            event("account", "deleteAccount").put("now", at).put("email", signInEmail()).put("password", password)
                 .put("lists", JSONArray(lists.map { it.json() }))
         }
     }
@@ -3187,9 +3195,74 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         }
     }
 
+    /** An email change failed, and the server hasn't said since which address the account has: asked again [online]. */
+    private var addressUnsure = false
+
     private fun emailStatus(note: AccountNote) {
-        if (note is AccountNote.EmailStatus) account { it.copy(emailVerified = note.verified) }
-        else Log.w(TAG, "email status: ${failure(note)}")
+        if (note !is AccountNote.EmailStatus) {
+            Log.w(TAG, "email status: ${failure(note)}")
+            return
+        }
+        if (note.from !== driver) return
+        addressUnsure = false
+        account { it.copy(emailVerified = note.verified) }
+        // Another address than this phone's: a change whose answer got lost went through after all.
+        if (note.email.isNotEmpty() && readdress(note.email)) account { it.emailMoved(note.email, note.verified) }
+    }
+
+    /**
+     * Changes the account's address to [to] (`changeEmail`). Without a [code] the core checks the password
+     * and mails one there; with it (or on a server that can't mail) the account moves. The password goes to
+     * the core and nowhere else.
+     */
+    // @feature:account.change-email
+    fun changeEmail(to: String, password: String, code: String?) {
+        if (state.session == null) return
+        val address = to.trim().lowercase(Locale.ROOT)
+        if (address.isEmpty() || state.accountSettings.emailChange.busy) return
+        accountFlow(Flow.ChangeEmail(address), { it.copy(emailChange = it.emailChange.copy(busy = true, error = null, done = null)) }) { at ->
+            event("account", "changeEmail").put("now", at).put("email", signInEmail()).put("to", address).put("password", password)
+                .put("code", code ?: JSONObject.NULL).put("locale", locale())
+        }
+    }
+
+    /** "Another address": the new address is asked for again. */
+    // @feature:account.change-email
+    fun otherEmail() = account { it.copy(emailChange = it.emailChange.copy(sentTo = null, error = null)) }
+
+    private fun emailMoved(f: Flow.ChangeEmail, note: AccountNote) {
+        when (note) {
+            is AccountNote.EmailChanged -> if (note.from === driver) {
+                readdress(note.email)
+                account { it.emailMoved(note.email) }
+            }
+            is AccountNote.CodeSent -> account { it.copy(emailChange = EmailChange(sentTo = f.to)) }
+            else -> {
+                val code = failure(note)
+                Log.w(TAG, "email change failed: $code")
+                account { it.copy(emailChange = it.emailChange.failed(code)) }
+                // Its answer may be all that got lost: the server knows which address the account has.
+                addressUnsure = true
+                askEmailStatus()
+            }
+        }
+    }
+
+    /** The account open here signs in with [email] from now on: what asks for its password names it. False: it did already. */
+    private fun readdress(email: String): Boolean {
+        val now = unlockedAs ?: return false
+        if (now.local || now.email.equals(email, ignoreCase = true)) return false
+        val next = now.copy(email = email)
+        unlockedAs = next
+        state = state.copy(session = next)
+        // The core's screens know the user by the address too.
+        val at = now()
+        driver?.send { screensStart(next, at, getApplication<Application>().getString(R.string.list_inbox)) }
+        // (Not kept: the next look at the server's status says it again.)
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { keys.readdress(now, email) }.onFailure { Log.w(TAG, "the new address couldn't be kept: ${it::class.simpleName}") }
+        }
+        return true
     }
 
     /** Mails the code that confirms the account's address (`emailCode`, purpose `confirm`). */
@@ -3235,10 +3308,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
      */
     // @feature:account.change-password
     fun changePassword(current: String, next: String) {
-        val email = state.session?.email ?: return
+        if (state.session == null) return
         if (state.accountSettings.passwordBusy) return
         accountFlow(Flow.ChangePassword, { it.copy(passwordBusy = true, passwordError = null, passwordChanged = false) }) { at ->
-            event("account", "changePassword").put("now", at).put("email", email).put("current", current).put("next", next)
+            event("account", "changePassword").put("now", at).put("email", signInEmail()).put("current", current).put("next", next)
         }
     }
 
@@ -3257,10 +3330,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
      */
     // @feature:backup.recovery-key-new
     fun newRecoveryKey(current: String) {
-        val email = state.session?.email ?: return
+        if (state.session == null) return
         if (state.accountSettings.recovery.busy) return
         accountFlow(Flow.NewRecoveryKey, { it.copy(recovery = NewRecoveryKeyState(busy = true)) }) { at ->
-            event("account", "newRecoveryKey").put("now", at).put("email", email).put("current", current)
+            event("account", "newRecoveryKey").put("now", at).put("email", signInEmail()).put("current", current)
         }
     }
 
@@ -3981,7 +4054,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     }
 
     /** A form of Settings › Account opened: the last answer's message goes. */
-    fun accountFormOpened() = account { it.copy(emailError = null, passwordError = null, passwordChanged = false, emailConfirmed = false, deleteError = null) }
+    fun accountFormOpened() = account { it.copy(emailChange = EmailChange(busy = it.emailChange.busy), emailError = null, passwordError = null, passwordChanged = false, emailConfirmed = false, deleteError = null) }
 
     /** A log-out tapped while another account flow ran: it follows that flow's end. */
     private var logoutWaiting = false
@@ -4066,6 +4139,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         http = null
         lockedSession = null
         unlockedAs = null
+        addressUnsure = false
         logoutWaiting = false
         // A sign-in waiting for its recovery key lived in that core: it's gone with it.
         recovering = null

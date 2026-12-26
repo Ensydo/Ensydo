@@ -11,6 +11,13 @@
     <string name="email_code_sent">Wir haben einen 6-stelligen Code an %1$s geschickt. Er gilt 15 Minuten.</string>
     <string name="email_confirm_no_mail">Dieser Server kann keine E-Mails senden, also gibt es keinen Code zum Bestätigen.</string>
     <string name="email_verified">Deine E-Mail-Adresse ist bestätigt. Andere können jetzt Listen mit dir teilen.</string>
+    <string name="email_change">E-Mail-Adresse ändern</string>
+    <string name="email_change_new">Neue E-Mail-Adresse</string>
+    <string name="email_change_hint_code">Wir schicken einen Code an die neue Adresse. Dein Konto zieht um, sobald du ihn hier eingibst.</string>
+    <string name="email_change_taken">Mit dieser Adresse meldet sich schon ein anderes Konto an.</string>
+    <string name="email_change_same">Das ist deine jetzige Adresse.</string>
+    <string name="email_change_done">Erledigt: du meldest dich jetzt mit %1$s an.</string>
+    <string name="signup_other_email">Andere Adresse</string>
     <string name="settings_account">Passwort</string>
     <string name="settings_password_desc">Meldet dich an und entsperrt deine Daten.</string>
     <string name="settings_password_changed">Passwort geändert. Deine anderen Geräte wurden abgemeldet.</string>
