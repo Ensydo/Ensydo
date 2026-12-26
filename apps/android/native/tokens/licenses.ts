@@ -165,7 +165,9 @@ export function crateLibraries(
         .filter((line) => line && !line.startsWith('ensydo-')),
     ),
   );
-  const { packages } = JSON.parse(cargo('metadata', '--locked', '--format-version', '1', '--all-features')) as {
+  const { packages } = JSON.parse(
+    cargo('metadata', '--locked', '--format-version', '1', '--all-features'),
+  ) as {
     packages: Crate[];
   };
   return packages
