@@ -75,9 +75,10 @@ private object Shell {
 
     /** JSON reads of a field's name that aren't a record's, and why. */
     private val readsAllowed = mapOf(
-        "com/ensydo/nativeapp/core/Driver.kt" to "body", // an HTTP request's body in the core's effect
-        "com/ensydo/nativeapp/screens/list/ListLook.kt" to "done", // a view config's board Completed column, kept as the core wrote it
-        "com/ensydo/nativeapp/store/ReviewPrompt.kt" to "done", // the core's own answer (its AllDone screen): nothing is left in the list
+        "com/ensydo/nativeapp/core/Driver.kt" to setOf("body"), // an HTTP request's body in the core's effect
+        "com/ensydo/nativeapp/screens/list/ListLook.kt" to setOf("done"), // a view config's board Completed column, kept as the core wrote it
+        "com/ensydo/nativeapp/store/ReviewPrompt.kt" to setOf("done"), // the core's own answer (its AllDone screen): nothing is left in the list
+        "com/ensydo/app/QuickAddActivity.kt" to setOf("title", "body"), // what was typed on the card, back in its own fields: no task yet
     )
 
     fun violations(path: String, source: String): List<String> {
@@ -90,7 +91,7 @@ private object Shell {
         code.forEachIndexed { i, line ->
             val at = "$path:${i + 1}: ${line.trim()}"
             if (!parser(path)) {
-                read.findAll(line).filter { readsAllowed[path] != it.groupValues[2] }.forEach { _ -> out += "reads a task's field: $at" }
+                read.findAll(line).filter { it.groupValues[2] !in readsAllowed[path].orEmpty() }.forEach { _ -> out += "reads a task's field: $at" }
             }
             if (path !in sortsAllowed && sortOrGroup.containsMatchIn(line)) out += "sorts or groups: $at"
             if (filterTasks.containsMatchIn(line) || filterOnTaskField.containsMatchIn(line)) out += "filters tasks: $at"

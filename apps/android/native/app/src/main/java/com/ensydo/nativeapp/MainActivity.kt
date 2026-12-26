@@ -35,6 +35,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.ensydo.app.QuickAddActivity
 import com.ensydo.nativeapp.screens.onboarding.LostSaid
 import com.ensydo.nativeapp.capture.OldIntents
 import com.ensydo.nativeapp.capture.QuickAddAsk
@@ -138,6 +139,7 @@ class MainActivity : ComponentActivity() {
         Crashes.install(this)
         if (savedInstanceState == null) lifecycleScope.launch(Dispatchers.IO) { Crashes.check(applicationContext) }
         askForReviews()
+        askWhoseQuickAdds()
         // A log-out whose old data couldn't be deleted yet (the phone went off).
         if (savedInstanceState == null) lifecycleScope.launch(Dispatchers.IO) { OldCopy.ifAsked(applicationContext) }
         // Compose's own animations (the stock sheets, menus, switches) follow Settings › Animations
@@ -378,6 +380,16 @@ class MainActivity : ComponentActivity() {
                     // (Play's client asks the package manager.)
                     withContext(Dispatchers.IO) { Review.ask(this@MainActivity) {} }
                 }
+            }
+        }
+    }
+
+    /** What was typed into quick add during the move and nothing says whose it is: its card asks, one after the other. */
+    private fun askWhoseQuickAdds() {
+        val vm = ViewModelProvider(this)[AppViewModel::class.java]
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                vm.quickAddOffers.collect { startActivity(QuickAddActivity.offer(this@MainActivity, it)) }
             }
         }
     }

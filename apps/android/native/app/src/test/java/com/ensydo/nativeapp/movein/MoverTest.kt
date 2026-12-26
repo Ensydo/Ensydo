@@ -155,6 +155,8 @@ class MoverTest {
         // How the old data was then: should the old app ever run on it again, that shows.
         val done = JSONObject(File(MoveGate.dir(app), "done").readText())
         assertEquals("u1", done.getString("owner"))
+        assertEquals("https://ensydo.example.org", done.getString("server"))
+        assertEquals("https://ensydo.example.org", MoveGate.moved(app)!!.server)
         assertEquals("sealed-clock", done.getString("clock"))
         assertFalse(MoveGate.ranSince(app, done.getString("files")))
         File(app.filesDir, "native/snapshot.json").apply { parentFile!!.mkdirs() }.writeText("[]")
@@ -170,6 +172,7 @@ class MoverTest {
     fun aProfileOnThisDeviceOnlyKeepsItsTasksAndFiles() {
         assertEquals(Moved.Done(0), move(localProfile()))
         assertEquals(Session("", "", "p1", "", local = true), DeviceKeys(app).session())
+        assertEquals("p1" to null, MoveGate.moved(app)!!.let { it.owner to it.server })
         moved { s ->
             assertEquals(mapOf("a" to "Only here"), titles(s))
             assertFalse(meta(s, "sealedMasterKey").isNullOrEmpty())
@@ -710,6 +713,7 @@ class MoverTest {
             assertEquals(at, "u1", ended.rest.owner)
             runBlocking { mover(old).goOnWithout(ended.rest) }
             assertTrue(at, MoveGate.settled(app))
+            assertEquals(at, "u1" to "https://ensydo.example.org", MoveGate.moved(app)!!.let { it.owner to it.server })
             assertNull(at, DeviceKeys(app).session())
             assertFalse(at, db.exists())
             assertFalse(at, File(MoveGate.dir(app), AppViewModel.DB).exists())
