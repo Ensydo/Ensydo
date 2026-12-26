@@ -1,6 +1,6 @@
 package com.ensydo.nativeapp.screens.routines
 
-import android.text.format.DateFormat
+import android.content.res.Resources
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -28,11 +28,13 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
@@ -54,13 +56,15 @@ import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.announced
+import com.ensydo.nativeapp.ui.atLarge
+import com.ensydo.nativeapp.ui.dateFormat
 import com.ensydo.nativeapp.ui.lucide.Minus
 import com.ensydo.nativeapp.ui.lucide.Plus
 import com.ensydo.nativeapp.ui.lucide.User
 import com.ensydo.nativeapp.ui.tap
 import java.text.DecimalFormatSymbols
 import java.time.LocalDate
-import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle as JTextStyle
 
 /**
@@ -82,15 +86,14 @@ fun RoutineDaySheet(sheet: DaySheet, state: ScreenState<RoutineDayModel>, onTap:
             .fillMaxWidth()
             .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp)
             .navigationBarsPadding()
-            .testTag("routine-ask")
-            .semantics { contentDescription = sheet.name.lowercase() },
+            .testTag("routine-ask"),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         if (d == null) {
             Spacer(Modifier.heightIn(min = 160.dp))
             return@Column
         }
-        Txt(title(sheet, d), Type.sheetTitle, c.foreground, Modifier.testTag("routine-ask-title"))
+        Txt(title(sheet, d), Type.sheetTitle, c.foreground, Modifier.semantics { heading() }.testTag("routine-ask-title"), maxLines = atLarge())
         when (sheet) {
             DaySheet.Slip -> Slip(d, c, { onTap(Taps.slip()); onClose() }, onClose)
             DaySheet.Who -> Who(d, c) { member -> onTap(Taps.who(member)); onClose() }
@@ -117,20 +120,19 @@ private fun nameOf(p: DayPerson): String = if (p.you) stringResource(R.string.ha
  * isn't this one): [date], [days] from today (the core's).
  */
 @Composable
-internal fun dayLabel(date: String, days: Long, thisYear: Boolean): String {
-    val locale = LocalConfiguration.current.locales[0]
+internal fun dayLabel(date: String, days: Long, thisYear: Boolean): String =
+    dayLabel(LocalContext.current.resources, LocalDate.parse(date), days, thisYear)
+
+internal fun dayLabel(r: Resources, day: LocalDate, days: Long, thisYear: Boolean): String {
+    val locale = r.configuration.locales[0]
     return when {
-        days == 0L -> stringResource(R.string.day_today)
-        days == 1L -> stringResource(R.string.day_tomorrow)
-        days == -1L -> stringResource(R.string.day_yesterday)
+        days == 0L -> r.getString(R.string.day_today)
+        days == 1L -> r.getString(R.string.day_tomorrow)
+        days == -1L -> r.getString(R.string.day_yesterday)
+        days in 2..6 -> day.dayOfWeek.getDisplayName(JTextStyle.FULL, locale)
         else -> {
-            val day = LocalDate.parse(date)
-            if (days in 2..6) {
-                day.dayOfWeek.getDisplayName(JTextStyle.FULL, locale)
-            } else {
-                val skeleton = if (thisYear) "dMMM" else "dMMMy"
-                day.format(DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, skeleton), locale))
-            }
+            val skeleton = if (thisYear) "dMMM" else "dMMMy"
+            day.format(dateFormat(locale, skeleton))
         }
     }
 }
@@ -145,7 +147,7 @@ private fun Slip(d: RoutineDayModel, c: EnsydoColors, onLog: () -> Unit, onCance
     } else {
         stringResource(R.string.routine_card_slip_undo)
     }
-    Txt(note, Type.body, c.mutedForeground, Modifier.testTag("routine-slip-note"))
+    Txt(note, Type.body, c.mutedForeground, Modifier.testTag("routine-slip-note"), maxLines = atLarge(Int.MAX_VALUE))
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         PrimaryButton(stringResource(R.string.routine_card_slip_log), "routine-slip-log", modifier = Modifier.fillMaxWidth(), onClick = onLog)
         SecondaryButton(stringResource(R.string.action_cancel), "routine-slip-cancel", modifier = Modifier.fillMaxWidth(), onClick = onCancel)
@@ -189,7 +191,7 @@ private fun Choice(avatar: PersonAvatar?, label: String, desc: String, c: Ensydo
     ) {
         Face(avatar, c)
         Column(Modifier.weight(1f)) {
-            Txt(label, Type.rowMedium, c.foreground)
+            Txt(label, Type.rowMedium, c.foreground, maxLines = atLarge())
             Txt(desc, Type.xs, c.mutedForeground, maxLines = 3)
         }
     }
@@ -217,7 +219,7 @@ private fun Change(d: RoutineDayModel, c: EnsydoColors, onPick: (String) -> Unit
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Face(p.avatar, c)
-                Txt(nameOf(p), Type.body, c.foreground, Modifier.weight(1f))
+                Txt(nameOf(p), Type.body, c.foreground, Modifier.weight(1f), maxLines = atLarge())
             }
         }
     }
@@ -256,7 +258,7 @@ private fun Amount(d: RoutineDayModel, onTap: (Tap) -> Unit) {
                 else -> ofText(d.amount, d.need, d.unit)
             }
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                Txt(shown, RoutineType.lead, c.foreground, Modifier.testTag("habit-day-count"))
+                Txt(shown, RoutineType.lead, c.foreground, Modifier.announced().testTag("habit-day-count"), maxLines = atLarge())
             }
             val more = stepWords?.let { stringResource(R.string.routine_card_more, it) } ?: stringResource(R.string.habit_one_more)
             OutlinedIconButton(LucidePaths.Plus, more, { onTap(Taps.by(d.step)) }, enabled = d.more)
@@ -326,6 +328,7 @@ private fun AmountField(d: RoutineDayModel, onTap: (Tap) -> Unit) {
                 focused = it.hasFocus
             },
             onDone = { apply() },
+            description = stringResource(R.string.routine_card_amount),
         )
         Txt(unitWord(d.unit, amountOf(typed, comma) ?: 0.0), Type.xs, c.mutedForeground)
     }

@@ -2,7 +2,9 @@ package com.ensydo.nativeapp.screens.routines
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -209,6 +211,6 @@ class RoutineCheckinComposeTest : NotesComposeTest() {
         rule.setContent { EnsydoTheme { RoutineDetails(ScreenState.Ready(sampleDetails.copy(todayAmount = if (need > 20) 1500.0 else 5.0, todayNeed = need)), ::tapped, onAdd = {}) } }
         rule.onNodeWithTag("routine-today").assertTextEquals("5/20")
         need = 2000.0
-        rule.onNodeWithTag("routine-today").assertTextEquals("1500").assertContentDescriptionEquals("1500/2000")
+        rule.onNodeWithTag("routine-today").assertTextEquals("1500").assert(hasStateDescription("1500/2000"))
     }
 }

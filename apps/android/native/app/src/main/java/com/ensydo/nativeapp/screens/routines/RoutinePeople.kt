@@ -15,13 +15,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
@@ -32,6 +37,7 @@ import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.lucide.Flame
 import com.ensydo.nativeapp.ui.lucide.Users
 import java.time.LocalDate
@@ -54,7 +60,7 @@ internal fun SharedFaces(people: List<DayPerson>, c: EnsydoColors) {
 @Composable
 internal fun WatchNote(owner: String?, c: EnsydoColors) {
     val text = if (owner != null) stringResource(R.string.routine_watch_note, owner) else stringResource(R.string.routine_watch_note_someone)
-    Txt(text, Type.body, c.mutedForeground, Modifier.testTag("routine-watch-note"))
+    Txt(text, Type.body, c.mutedForeground, Modifier.testTag("routine-watch-note"), maxLines = atLarge(Int.MAX_VALUE))
 }
 
 /** "You're not in." with Join, for a routine the user doesn't take part in. */
@@ -87,7 +93,7 @@ internal fun RoutinePeopleBlock(p: RoutinePeople, ink: RoutineInk, onJoin: (Bool
 
 @Composable
 private fun Heading(text: String, c: EnsydoColors) {
-    Txt(text, Type.bodyMedium, c.foreground, Modifier.padding(bottom = 8.dp))
+    Txt(text, Type.bodyMedium, c.foreground, Modifier.padding(bottom = 8.dp).semantics { heading() }, maxLines = atLarge())
 }
 
 /** A person's name: "You" for the user. */
@@ -110,7 +116,7 @@ private fun Together(p: RoutinePeople, ink: RoutineInk, c: EnsydoColors) {
         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             for (d in p.days) {
                 Row(Modifier.fillMaxWidth().testTag("routine-people-day"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Txt(dayName(d), Type.xs, c.mutedForeground, Modifier.width(64.dp))
+                    Txt(dayName(d), Type.xs, c.mutedForeground, Modifier.width(64.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.5f)))
                     Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                         for (i in 0 until d.marks) {
                             Box(Modifier.size(12.dp).background(if (i < d.count) ink.mark else c.dayFill("missed", ink, small = true), RoundedCornerShape(2.dp)))
@@ -118,8 +124,9 @@ private fun Together(p: RoutinePeople, ink: RoutineInk, c: EnsydoColors) {
                     }
                     Spacer(Modifier.weight(1f))
                     for (pc in d.people) {
+                        val who = nameOf(pc.person) + if (pc.count > 1) " ×" + num(pc.count) else ""
                         Row(
-                            Modifier.semantics { contentDescription = pc.person.name }.testTag("routine-day-person"),
+                            Modifier.testTag("routine-day-person").clearAndSetSemantics { contentDescription = who },
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Face(pc.person.avatar, c, 16.dp)
@@ -136,7 +143,7 @@ private fun Together(p: RoutinePeople, ink: RoutineInk, c: EnsydoColors) {
             for (pc in p.byPerson) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Face(pc.person.avatar, c)
-                    Txt(nameOf(pc.person), Type.body, c.foreground, Modifier.weight(1f), maxLines = 1)
+                    Txt(nameOf(pc.person), Type.body, c.foreground, Modifier.weight(1f), maxLines = atLarge())
                     Txt(pluralStringResource(R.plurals.habit_checkins, pc.count.toInt(), num(pc.count)), Type.xs, c.mutedForeground)
                 }
             }
@@ -153,13 +160,20 @@ private fun EachOfUs(p: RoutinePeople, ink: RoutineInk, c: EnsydoColors, onJoin:
                 Column(Modifier.testTag("routine-person")) {
                     Row(Modifier.padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Face(w.person.avatar, c)
-                        Txt(nameOf(w.person), Type.body, c.foreground, Modifier.weight(1f), maxLines = 1)
+                        Txt(nameOf(w.person), Type.body, c.foreground, Modifier.weight(1f), maxLines = atLarge())
                         if (w.streak > 0) {
-                            Ico(LucidePaths.Flame, c.mutedForeground, 12.dp)
+                            Ico(LucidePaths.Flame, c.mutedForeground, 12.dp, description = stringResource(R.string.routine_streak))
                             Txt(num(w.streak), Type.xs, c.mutedForeground)
                         }
                     }
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    val r = LocalContext.current.resources
+                    // The bars are only colours: each day and how it went.
+                    val days = remember(w.week, r) {
+                        w.week.filter { !it.ahead }.joinToString {
+                            LocalDate.parse(it.date).dayOfWeek.getDisplayName(TextStyle.FULL, r.configuration.locales[0]) + ": " + r.getString(stateWord(it.state))
+                        }
+                    }
+                    Row(Modifier.fillMaxWidth().semantics { contentDescription = days }, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         // A bar a day (`routineFill`), as wide as a seventh.
                         for (d in w.week) {
                             var bar = Modifier.weight(1f).height(10.dp).background(c.dayFill(d.state, ink, true, d.ahead), YearShape)
@@ -172,7 +186,7 @@ private fun EachOfUs(p: RoutinePeople, ink: RoutineInk, c: EnsydoColors, onJoin:
             for (person in p.notIn) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(Modifier.alpha(0.5f)) { Face(person.avatar, c) }
-                    Txt(stringResource(R.string.habit_not_in, nameOf(person)), Type.body, c.mutedForeground, Modifier.weight(1f), maxLines = 1)
+                    Txt(stringResource(R.string.habit_not_in, nameOf(person)), Type.body, c.mutedForeground, Modifier.weight(1f), maxLines = atLarge())
                     if (person.you) {
                         JoinPill("routine-join") { onJoin(true) }
                     }

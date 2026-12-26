@@ -1,6 +1,8 @@
 package com.ensydo.nativeapp.screens.routines
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.stateDescription
 import com.ensydo.nativeapp.screens.list.HeadingNameField
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.TextRange
@@ -56,6 +58,8 @@ import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.WordsRow
+import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.lucide.Ban
 import com.ensydo.nativeapp.ui.lucide.BrushCleaning
 import com.ensydo.nativeapp.ui.lucide.Check
@@ -139,13 +143,13 @@ private fun Head(model: RoutineDetailsModel, ink: RoutineInk, c: EnsydoColors, o
             contentAlignment = Alignment.Center,
         ) { RoutineIcon(r.icon, ink.icon, 20.dp) }
         Column(Modifier.weight(1f)) {
-            Txt(r.name.ifEmpty { stringResource(R.string.untitled) }, RoutineType.heading, c.foreground, Modifier.testTag("routine-title"))
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Txt(r.name.ifEmpty { stringResource(R.string.untitled) }, RoutineType.heading, c.foreground, Modifier.semantics { heading() }.testTag("routine-title"), maxLines = atLarge())
+            WordsRow {
                 val kc = c.kindColor(r.kind)
                 Ico(kindIcon(r.kind), kc, 12.dp)
                 Spacer(Modifier.width(3.dp))
                 Txt(kindLabel(r.kind), RoutineType.xsMedium, kc)
-                Txt(" · " + oftenLabel(r.often), Type.xs, c.mutedForeground, Modifier.testTag("routine-often"))
+                Txt(" · " + oftenLabel(r.often), Type.xs, c.mutedForeground, Modifier.testTag("routine-often"), maxLines = atLarge())
                 if (model.archived) Txt(" · " + stringResource(R.string.habit_archived), Type.xs, c.mutedForeground)
             }
         }
@@ -260,7 +264,7 @@ private fun Lead(
                 Column(Modifier.weight(1f)) {
                     Txt(stringResource(R.string.routine_streak), RoutineType.xsMedium, c.mutedForeground)
                     Spacer(Modifier.height(4.dp))
-                    Txt(pluralStringResource(R.plurals.routine_card_days_without, streak, streak), RoutineType.lead, c.foreground, Modifier.testTag("routine-without"))
+                    Txt(pluralStringResource(R.plurals.routine_card_days_without, streak, streak), RoutineType.lead, c.foreground, Modifier.testTag("routine-without"), maxLines = atLarge())
                     Spacer(Modifier.height(4.dp))
                     Txt(pluralStringResource(R.plurals.routine_card_best_days, best, best), Type.xs, c.mutedForeground)
                 }
@@ -269,7 +273,7 @@ private fun Lead(
                 Ico(LucidePaths.BrushCleaning, c.tintTone("blue").ink, 28.dp)
                 Column(Modifier.weight(1f)) {
                     val overdue = (r.dueIn ?: 0) < 0
-                    dueLabel(r.dueIn)?.let { Txt(it, RoutineType.lead, if (overdue) c.warning else c.foreground, Modifier.testTag("routine-due")) }
+                    dueLabel(r.dueIn)?.let { Txt(it, RoutineType.lead, if (overdue) c.warning else c.foreground, Modifier.testTag("routine-due"), maxLines = atLarge()) }
                 }
             }
             else -> {
@@ -279,7 +283,7 @@ private fun Lead(
                     Spacer(Modifier.height(4.dp))
                     Txt(streak.toString(), RoutineType.streak, c.foreground, Modifier.testTag("routine-streak"))
                     Spacer(Modifier.height(4.dp))
-                    Txt(streakLabel(r.streakUnit, streak) + " · " + stringResource(R.string.stat_best) + " " + best, Type.xs, c.mutedForeground)
+                    Txt(streakLabel(r.streakUnit, streak) + " · " + stringResource(R.string.stat_best) + " " + best, Type.xs, c.mutedForeground, maxLines = atLarge())
                 }
             }
         }
@@ -288,7 +292,8 @@ private fun Lead(
             OutlinedIconButton(LucidePaths.Minus, less, { onTap(today, Taps.less()) }, Modifier.testTag("routine-less"), enabled = model.lessOn)
         }
         if (!r.watching) {
-            TodayRing(model, ink, c, Modifier.then(if (today == null) Modifier else Modifier.hold({ onTap(today, Taps.ring()) }, { onAdd(today) })))
+            val add = stringResource(R.string.routine_card_add)
+            TodayRing(model, ink, c, Modifier.then(if (today == null) Modifier else Modifier.hold(add, { onTap(today, Taps.ring()) }, { onAdd(today) })))
         }
     }
 }
@@ -316,8 +321,8 @@ private fun Actions(model: RoutineDetailsModel, c: EnsydoColors, onTap: (Tap) ->
 
 /** A tap and a hold (`HabitCheck`'s onhold), as a button. */
 @OptIn(ExperimentalFoundationApi::class)
-private fun Modifier.hold(onClick: () -> Unit, onHold: () -> Unit): Modifier =
-    this.clip(CircleShape).combinedClickable(role = Role.Button, onLongClick = onHold, onClick = onClick)
+private fun Modifier.hold(holdLabel: String, onClick: () -> Unit, onHold: () -> Unit): Modifier =
+    this.clip(CircleShape).combinedClickable(role = Role.Button, onLongClickLabel = holdLabel, onLongClick = onHold, onClick = onClick)
 
 /** Today's check, large (`HabitCheck` lg): filled with a tick once done, else how far today got. */
 @Composable
@@ -329,8 +334,23 @@ private fun TodayRing(model: RoutineDetailsModel, ink: RoutineInk, c: EnsydoColo
     // "1500/2000" runs over the ring: then only how much is done, the goal still read out.
     val measurer = rememberTextMeasurer()
     val fits = with(LocalDensity.current) { measurer.measure(both, RoutineType.value, maxLines = 1).size.width.toDp() } <= 47.dp
+    val name = r.name.ifEmpty { stringResource(R.string.untitled) }
+    val said = when {
+        r.kind == "avoid" -> stringResource(R.string.routine_card_slip_log_for, name)
+        r.more -> stringResource(R.string.habit_add_one, name)
+        else -> stringResource(R.string.habit_check, name)
+    }
+    val how = when {
+        done && r.kind != "avoid" -> stringResource(R.string.habit_state_done)
+        model.todayNeed > 1 -> both
+        else -> null
+    }
     Box(
         modifier
+            .semantics {
+                contentDescription = said
+                how?.let { stateDescription = it }
+            }
             .size(56.dp)
             .then(if (done) Modifier.background(ink.mark, CircleShape) else Modifier.border(2.5.dp, ink.mark, CircleShape))
             .testTag("routine-today"),
@@ -338,7 +358,7 @@ private fun TodayRing(model: RoutineDetailsModel, ink: RoutineInk, c: EnsydoColo
     ) {
         when {
             done && r.kind != "avoid" -> Ico(LucidePaths.Check, ink.on, 24.dp, stroke = 3f)
-            model.todayNeed > 1 -> Txt(if (fits) both else amount, RoutineType.value, c.foreground, if (fits) Modifier else Modifier.semantics { contentDescription = both })
+            model.todayNeed > 1 -> Txt(if (fits) both else amount, RoutineType.value, c.foreground)
             else -> Unit
         }
     }
@@ -377,8 +397,8 @@ private fun Stats(model: RoutineDetailsModel, c: EnsydoColors) {
                 Modifier.weight(1f).background(c.fillQuiet, RoundedCornerShape(EnsydoTokens.radius.control)).padding(8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Txt(label, RoutineType.micro, c.mutedForeground, align = TextAlign.Center)
-                Txt(value, RoutineType.value, c.foreground, align = TextAlign.Center)
+                Txt(label, RoutineType.micro, c.mutedForeground, align = TextAlign.Center, maxLines = atLarge())
+                Txt(value, RoutineType.value, c.foreground, align = TextAlign.Center, maxLines = atLarge())
             }
         }
     }

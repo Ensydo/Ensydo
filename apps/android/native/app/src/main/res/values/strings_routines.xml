@@ -157,6 +157,7 @@
     <string name="habit_day">%1$s, %2$s: %3$s</string>
     <string name="habit_state_done">done</string>
     <string name="habit_state_partial">%1$s of %2$s</string>
+    <string name="habit_state_part">partly done</string>
     <string name="habit_state_skipped">skipped</string>
     <string name="habit_state_missed">not done</string>
     <string name="habit_state_open">not done yet</string>

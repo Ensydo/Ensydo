@@ -24,6 +24,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
@@ -380,10 +381,15 @@ private class RoutineToastVisuals(val toast: RoutineToast) : SnackbarVisuals {
 @Composable
 internal fun ShowRoutineToast(toast: RoutineToast?, host: SnackbarHostState, onGone: () -> Unit) {
     val gone by rememberUpdatedState(onGone)
+    val access = LocalAccessibilityManager.current
     LaunchedEffect(toast) {
         val t = toast ?: return@LaunchedEffect
         if (t is RoutineToast.Checkin && t.end is CheckinEnd.Ask) return@LaunchedEffect
-        withTimeoutOrNull(if (t is RoutineToast.Shared) NOTE_MS else UNDO_MS) { host.showSnackbar(RoutineToastVisuals(t)) }
+        val note = t is RoutineToast.Shared
+        val usual = if (note) NOTE_MS else UNDO_MS
+        // As long as the system's "time to take action" asks for.
+        val ms = access?.calculateRecommendedTimeoutMillis(usual, containsIcons = false, containsText = true, containsControls = !note) ?: usual
+        withTimeoutOrNull(ms) { host.showSnackbar(RoutineToastVisuals(t)) }
         gone()
     }
 }

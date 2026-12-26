@@ -53,6 +53,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextAlign
@@ -216,12 +217,17 @@ internal fun RoutineCheck(r: Routine, ink: RoutineInk, c: EnsydoColors, size: Dp
         r.more -> stringResource(R.string.habit_add_one, name)
         else -> stringResource(R.string.habit_check, name)
     }
+    val add = stringResource(R.string.routine_card_add)
+    val how = if (done) stringResource(R.string.habit_state_done) else progressWords(r.progress)
     Box(
         modifier
             .size(size + 16.dp)
             .clip(CircleShape)
-            .combinedClickable(role = Role.Button, onLongClick = onHold, onClick = onTap)
-            .semantics { contentDescription = said }
+            .combinedClickable(role = Role.Button, onLongClickLabel = add, onLongClick = onHold, onClick = onTap)
+            .semantics {
+                contentDescription = said
+                how?.let { stateDescription = it }
+            }
             .testTag("routine-check"),
         contentAlignment = Alignment.Center,
     ) {
@@ -375,7 +381,7 @@ private fun WeekStrip(r: Routine, heads: List<DayHead>, today: String, ink: Rout
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Txt(weekdayLetter(head.weekday), RoutineType.micro, c.mutedForeground)
                 val tap = if (onDay == null || d.ahead) Modifier else Modifier.clip(CircleShape).tap { onDay(d.date) }
-                DayMark(d, d.date == today, r.kind, ink, c, 28.dp, DayShape, tap.testTag("routine-day"))
+                DayMark(d, d.date == today, r.kind, ink, c, 28.dp, DayShape, tap.saysDay(d, r.name, today).testTag("routine-day"))
             }
         }
     }
@@ -403,7 +409,7 @@ private fun MonthGrid(r: Routine, head: MonthHead, today: String, ink: RoutineIn
                         } else {
                             val tap = if (onDay == null || d.ahead) Modifier else Modifier.clip(CircleShape).tap { onDay(d.date) }
                             // No tick or number on a dense day: its fill says it (the web's dense month).
-                            DayMark(d, d.date == today, r.kind, ink, c, cell, DayShape, tap.testTag("routine-day"), content = if (dense) ({}) else null)
+                            DayMark(d, d.date == today, r.kind, ink, c, cell, DayShape, tap.saysDay(d, r.name, today).testTag("routine-day"), content = if (dense) ({}) else null)
                         }
                     }
                 }
