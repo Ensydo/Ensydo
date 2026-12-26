@@ -851,6 +851,7 @@ dependencies = [
  "ensydo-kernel",
  "ensydo-types",
  "rusqlite",
+ "serde",
  "serde_json",
  "zeroize",
 ]

@@ -214,7 +214,7 @@ pub fn fresh_store(
     })
 }
 
-fn seed_of(seed: Vec<u8>) -> Result<Zeroizing<[u8; 32]>, StoreError> {
+pub(crate) fn seed_of(seed: Vec<u8>) -> Result<Zeroizing<[u8; 32]>, StoreError> {
     let seed = Zeroizing::new(seed);
     <[u8; 32]>::try_from(seed.as_slice())
         .map(Zeroizing::new)
@@ -255,7 +255,7 @@ impl MoveIn {
     }
 }
 
-fn refused(reason: &str) -> StoreError {
+pub(crate) fn refused(reason: &str) -> StoreError {
     StoreError::Open {
         reason: reason.to_owned(),
     }
