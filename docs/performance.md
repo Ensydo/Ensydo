@@ -237,6 +237,9 @@ In a TraceQL search (Grafana Tempo): `{ resource.service.name = "ensydo-web" && 
 
 ## App start
 
+(What this section says of the Android app is the Capacitor app, which the native app replaced; the
+native app sends no such span.)
+
 The `app start` span (service `ensydo-web`, built in `lib/telemetry-start.ts`) runs from the
 navigation to the first tasks painted, with the steps as events named after the marks without
 `ensydo:`: `js` (the app's code runs), `boot` (`app.boot` begins: in the Android app after the

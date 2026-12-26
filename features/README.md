@@ -1,6 +1,6 @@
 # Feature parity
 
-Ensydo's apps should do the same things: the web app, the native Android app (being built, epic AOu9VEaB) and later iOS. [`manifest.ts`](manifest.ts) is the inventory they're measured against: every user-visible feature with a stable id, one line on what a user can do, and its status in each app.
+Ensydo's apps should do the same things: the web app, the native Android app and later iOS. [`manifest.ts`](manifest.ts) is the inventory they're measured against: every user-visible feature with a stable id, one line on what a user can do, and its status in each app.
 
 ## The manifest
 
@@ -10,7 +10,7 @@ Ensydo's apps should do the same things: the web app, the native Android app (be
 
 - **id**: `area.thing`, lowercase (`tasks.complete`, `settings.theme`). It's stable: tests and the other apps refer to it, so don't rename one lightly (rename its tags with it).
 - **title**: one line, what a user can do or see. Not how it's built, not how it looks.
-- **status per app**, required for `web` and `android` (the native app; the Capacitor app isn't tracked), `ios` (a first version) only where it has the feature:
+- **status per app**, required for `web` and `android` (the native app; the Capacitor app it replaced isn't tracked), `ios` (a first version) only where it has the feature:
   - `done`: the app has it.
   - `partial:<task>`: it has some of it; the task (its 8-character id from https://app.ensydo.com/t/…) finishes it.
   - `gap:<task>`: it doesn't have it; the task builds it there. Every gap has a task.
@@ -59,9 +59,9 @@ The trailer goes in the message's last paragraph. The check prints the reason an
 
 **Informational for now**: it never fails the run. It becomes blocking (`features check … --strict` in ci.yml) once the manifest is complete, i.e. its inventory was reviewed and every web e2e spec that covers a feature is tagged.
 
-## Retiring the Capacitor app
+## The Capacitor app
 
-**The Capacitor app (apps/android) retires only when the matrix shows no `gap` for android-native**: every feature `done` or `n/a` with a reason, none `gap` or `partial`. That's phase 6b of the epic, after the native app became the daily driver (6a).
+The native app has replaced it as `com.ensydo.app` ([the switch](../docs/native-switch.md)). Its code (`apps/android/android`) stays for the way back; new features aren't built there.
 
 ## Kernel writes (DR-2)
 
