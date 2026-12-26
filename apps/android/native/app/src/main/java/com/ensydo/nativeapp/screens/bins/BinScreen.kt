@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.screens.bins
 
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,6 +15,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -43,6 +45,7 @@ import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.PressBox
+import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.Archive
@@ -64,10 +67,11 @@ fun BinScreen(
     onRestoreTask: (String) -> Unit,
     purging: StateFlow<Set<String>>,
     onPurge: (kind: String, id: String) -> Unit,
+    onEmpty: (tasks: List<String>, lists: List<String>) -> Unit,
 ) {
     val state by vm.state.collectAsState()
     val gone by purging.collectAsState()
-    BinContent(route, state, ui, rememberLazyListState(), onOpenList, onRestore, onRestoreTask, gone, onPurge)
+    BinContent(route, state, ui, rememberLazyListState(), onOpenList, onRestore, onRestoreTask, gone, onPurge, onEmpty)
 }
 
 /**
@@ -75,7 +79,7 @@ fun BinScreen(
  * stateless, so previews and the screenshot test draw it from a fixed model. An archived list
  * opens on a tap; each row restores its list or task with its button. In the Trash, a row also
  * deletes it for good ([onPurge] `taskPurged`, `listPurged`) where the user may, or leaves a list
- * someone else owns (`listLeft`); what [purging] names waits for its toast to go, unseen.
+ * someone else owns (`listLeft`); Empty trash ([onEmpty]) deletes all it may at once; what [purging] names waits for its toast to go, unseen.
  */
 // @feature:history.archive
 // @feature:history.trash
@@ -90,6 +94,7 @@ fun BinContent(
     onRestoreTask: (String) -> Unit,
     purging: Set<String> = emptySet(),
     onPurge: (kind: String, id: String) -> Unit = { _, _ -> },
+    onEmpty: (tasks: List<String>, lists: List<String>) -> Unit = { _, _ -> },
 ) {
     val c = LocalColors.current
     val trash = route == Route.Trash
@@ -100,7 +105,9 @@ fun BinContent(
     }
     Page(head, ui, listState, Modifier.testTag(route.tag), more = false) {
         val model = (state as? ScreenState.Ready)?.model ?: return@Page
-        if (model.lists.isEmpty() && model.tasks.isEmpty()) {
+        // With everything on its way the Trash is empty already.
+        val empty = model.lists.all { it.id in purging } && model.tasks.all { it.id in purging }
+        if (empty) {
             item(key = "empty") {
                 if (trash) {
                     EmptyState(stringResource(R.string.trash_empty))
@@ -110,7 +117,7 @@ fun BinContent(
             }
         }
         // @feature:history.trash
-        if (trash && model.keepDays != null && (model.lists.isNotEmpty() || model.tasks.isNotEmpty())) {
+        if (trash && model.keepDays != null && !empty) {
             item(key = "note", contentType = "note") {
                 Txt(
                     pluralStringResource(R.plurals.trash_note, model.keepDays, model.keepDays),
@@ -119,6 +126,19 @@ fun BinContent(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).testTag("trash-note"),
                     maxLines = 3,
                 )
+            }
+        }
+        // The header's Empty trash of the web: what the user may delete for good, not what others own.
+        // @feature:history.trash
+        if (trash) {
+            val tasks = model.emptyTasks - purging
+            val lists = model.emptyLists - purging
+            if (tasks.isNotEmpty() || lists.isNotEmpty()) {
+                item(key = "empty-trash", contentType = "empty-trash") {
+                    Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp), contentAlignment = Alignment.CenterEnd) {
+                        TextButton(onClick = { onEmpty(tasks, lists) }, modifier = Modifier.testTag("empty-trash")) { Text(stringResource(R.string.empty_trash)) }
+                    }
+                }
             }
         }
         items(model.lists, key = { it.id }, contentType = { "list" }) { l ->
@@ -240,6 +260,8 @@ internal val sampleTrash = BinModel(
         BinTask("t2", "", null, 1),
     ),
     keepDays = 30,
+    emptyTasks = listOf("t1"),
+    emptyLists = listOf("l3"),
 )
 
 @Preview(name = "Light", widthDp = 412, heightDp = 915, showBackground = true)

@@ -57,12 +57,13 @@ class BinModelTest {
             JSONObject(
                 """{"screen":"trash","lists":[{"id":"l1","name":"A","icon":{"kind":"lucide","name":"list"},"color":null,"tasks":0,"daysLeft":3,"owned":true},""" +
                     """{"id":"l2","name":"B","icon":{"kind":"lucide","name":"list"},"color":null,"tasks":0,"daysLeft":3}],""" +
-                    """"tasks":[{"id":"t1","title":"Call","daysLeft":29,"canPurge":true},{"id":"t2","title":"","daysLeft":1}],"keepDays":30}""",
+                    """"tasks":[{"id":"t1","title":"Call","daysLeft":29,"canPurge":true},{"id":"t2","title":"","daysLeft":1}],"keepDays":30,"emptyTasks":["t1"],"emptyLists":["l1"]}""",
             ),
         )
         assertEquals(listOf(true, false), m.lists.map { it.owned })
         assertEquals(listOf(true, false), m.tasks.map { it.canPurge })
         assertEquals(30, m.keepDays)
+        assertEquals(listOf("t1") to listOf("l1"), m.emptyTasks to m.emptyLists)
     }
 
     @Test

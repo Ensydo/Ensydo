@@ -396,6 +396,9 @@ fn a_trashed_task_is_deleted_for_good_with_its_comments() {
     let s = w.screen(&ScreenKey::Trash);
     assert_eq!(s["lists"][0]["owned"], true);
     assert_eq!(s["tasks"][0]["canPurge"], true);
+    // Empty trash deletes both.
+    assert_eq!(s["emptyLists"], json!(["l2"]));
+    assert_eq!(s["emptyTasks"], json!(["t1"]));
     // A task not in the trash stays.
     let notes = w.history(HistoryEvent::PurgeItems {
         now: NOON,
@@ -451,6 +454,8 @@ fn others_lists_are_left_and_a_viewer_deletes_nothing_for_good() {
     assert_eq!(s["lists"][0]["id"], "l2");
     assert!(s["lists"][0].get("owned").is_none());
     assert!(s["tasks"][0].get("canPurge").is_none());
+    // Empty trash has nothing it may delete.
+    assert!(s.get("emptyLists").is_none() && s.get("emptyTasks").is_none());
 }
 
 /// A done task `id` in `list`, completed at `at`, won't do when `cancelled`.
