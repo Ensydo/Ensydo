@@ -20,11 +20,21 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.requestFocus
 import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.KeyInputModifierNode
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -142,6 +152,36 @@ internal fun Modifier.keyFocus(take: Boolean = true): Modifier {
 
 /** The directions of Tab and the arrows. */
 internal val walks = setOf(FocusDirection.Next, FocusDirection.Previous, FocusDirection.Up, FocusDirection.Down, FocusDirection.Left, FocusDirection.Right)
+
+/**
+ * Tab goes on to the next control and Shift+Tab back: a field that wraps would type a tab and keep
+ * the keyboard in it. (A node, not a composable: it's on fields that compose at every letter.)
+ */
+internal fun Modifier.tabLeaves(): Modifier = this then TabLeaves
+
+private object TabLeaves : ModifierNodeElement<TabLeavesNode>() {
+    override fun create() = TabLeavesNode()
+
+    override fun update(node: TabLeavesNode) = Unit
+
+    override fun InspectorInfo.inspectableProperties() {
+        name = "tabLeaves"
+    }
+
+    override fun hashCode() = -2
+
+    override fun equals(other: Any?) = other === this
+}
+
+private class TabLeavesNode : Modifier.Node(), KeyInputModifierNode, CompositionLocalConsumerModifierNode {
+    override fun onKeyEvent(event: KeyEvent) = false
+
+    override fun onPreKeyEvent(event: KeyEvent): Boolean {
+        if (event.key != Key.Tab || event.isCtrlPressed || event.isAltPressed) return false
+        if (event.type == KeyEventType.KeyDown) currentValueOf(LocalFocusManager).moveFocus(if (event.isShiftPressed) FocusDirection.Previous else FocusDirection.Next)
+        return true
+    }
+}
 
 /**
  * A page of a pager that keeps its neighbours ready: they stand beside it only while it turns. Else
