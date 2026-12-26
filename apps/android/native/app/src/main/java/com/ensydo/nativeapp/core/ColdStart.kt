@@ -11,9 +11,10 @@ import kotlinx.coroutines.launch
 
 /**
  * What the device keeps for a start: who is signed in, the list that was open and the Inbox's id;
- * [unreadable] when a session is kept but couldn't be read for now (the Keystore failed).
+ * [unreadable] when a session is kept but couldn't be read for now (the Keystore failed); the view
+ * shown last ([lastView], `nav/LastView`'s words), which the start opens again.
  */
-class Kept(val session: Session?, val lastSpace: String?, val inbox: String?, val unreadable: Boolean = false)
+class Kept(val session: Session?, val lastSpace: String?, val inbox: String?, val unreadable: Boolean = false, val lastView: String? = null)
 
 /**
  * The parts of a cold start that need nothing but the device, begun the moment the activity is
@@ -24,6 +25,9 @@ class Kept(val session: Session?, val lastSpace: String?, val inbox: String?, va
 object ColdStart {
     const val LAST_SPACE = "lastSpace"
     const val INBOX = "inboxId"
+
+    /** The view shown last (the web's `ensydo:view`, in its words: nav/LastView). */
+    const val LAST_VIEW = "lastView"
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -57,7 +61,7 @@ object ColdStart {
         val read = runCatching { DeviceKeys(c).session() }
         read.exceptionOrNull()?.let { Log.w("Ensydo", "the session couldn't be read for now: ${it::class.simpleName}") }
         val prefs = c.getSharedPreferences("ensydo", 0)
-        return Kept(read.getOrNull(), prefs.getString(LAST_SPACE, null), prefs.getString(INBOX, null), read.isFailure)
+        return Kept(read.getOrNull(), prefs.getString(LAST_SPACE, null), prefs.getString(INBOX, null), read.isFailure, prefs.getString(LAST_VIEW, null))
             .also { StartMarks.mark("session") }
     }
 }
