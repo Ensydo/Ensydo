@@ -190,10 +190,15 @@ object OldCopy {
     private fun profile(local: JSONObject, key: String): JSONObject? =
         (local.opt(key) as? String)?.let { runCatching { JSONObject(it) }.getOrNull() }
 
-    /** The old app's own files of who was signed in (its Store.clear): the widget's list, what waited, shared files. */
+    /**
+     * The old app's own files of who was signed in (its Store.clear): the widget's list, what waited, files
+     * shared with it, picked for an attachment or shared out, and its preferences (snoozed reminders, with their titles).
+     */
     private fun files(c: Context) {
         val gone = listOf("native/snapshot.json", "native/queue.json").map { File(c.filesDir, it) }.all { !it.exists() || it.delete() }
-        if (!gone || !File(c.filesDir, "shared").deleteRecursively()) throw IOException("can't delete the old app's files")
+        val folders = listOf(File(c.filesDir, "shared"), File(c.filesDir, "picked"), File(c.cacheDir, "shared")).all(File::deleteRecursively)
+        val prefs = c.getSharedPreferences(OldSettings.OLD_NATIVE, Context.MODE_PRIVATE).edit().clear().commit()
+        if (!gone || !folders || !prefs) throw IOException("can't delete the old app's files")
     }
 
     class Work(c: Context, params: WorkerParameters) : Worker(c, params) {

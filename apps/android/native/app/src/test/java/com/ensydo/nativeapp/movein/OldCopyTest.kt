@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.movein
 
 import android.app.Application
+import android.content.Context
 import android.os.Looper
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
@@ -78,8 +79,14 @@ class OldCopyTest {
         dbs["pending-move"] = LinkedHashMap()
     }
 
-    private fun native() = listOf("native/snapshot.json", "native/queue.json", "shared/pending.json").map { File(app.filesDir, it) }
-        .onEach { it.parentFile!!.mkdirs(); it.writeText("[]") }
+    /** The old app's own files, its preferences one of them. */
+    private fun native(): List<File> {
+        app.getSharedPreferences("ensydo-native", Context.MODE_PRIVATE).edit().putString("local", "Pay rent, snoozed").commit()
+        return listOf("native/snapshot.json", "native/queue.json", "shared/pending.json", "picked/1-photo.jpg").map { File(app.filesDir, it) }
+            .plus(File(app.cacheDir, "shared/list.pdf")).onEach { it.parentFile!!.mkdirs(); it.writeText("[]") }
+    }
+
+    private fun prefs() = app.getSharedPreferences("ensydo-native", Context.MODE_PRIVATE).all.keys
 
     private fun ask(user: String, what: OldCopy.What) = OldCopy.ask(app, user, what)
     private fun run(old: OldData) = runBlocking { OldCopy.run(app, { use -> use(old) }, written = 0) }
@@ -98,6 +105,7 @@ class OldCopyTest {
         assertEquals(setOf("ensydo:last-email", "ensydo:theme", "ensydo:local-left", "ensydo:move"), old.local.keys)
         assertEquals(before.filterKeys { it !in setOf("ensydo-u1", "ensydo-u1-ai", "ensydo-u1-meaning") }, all(old).second)
         assertTrue(files.none { it.exists() })
+        assertEquals(emptySet<String>(), prefs())
         assertEquals(emptyList<String>(), asked())
         // The marker of the move itself stays: it isn't moved in again.
         MoveGate.forget()
@@ -123,6 +131,7 @@ class OldCopyTest {
         assertTrue(run(old))
         assertEquals(before, all(old))
         assertTrue(files.all { it.exists() })
+        assertEquals(setOf("local"), prefs())
     }
 
     /** The old data waits for u1 to sign in again: nobody who signs out meanwhile takes it, nor ends the waiting. */
