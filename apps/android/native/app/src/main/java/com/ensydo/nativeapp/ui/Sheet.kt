@@ -237,6 +237,9 @@ internal fun <T> rememberHeld(live: Boolean, value: T): T {
     return held[0] as T
 }
 
+/** How many frames a sheet closed by hand has to be taken away in, before it counts as left hidden. */
+private const val DISMISS_FRAMES = 6
+
 /** How many sheets are up: each is a window over the app's own, which hides what that shows (the Undo toast). */
 internal val sheetsUp = mutableIntStateOf(0)
 
@@ -249,28 +252,32 @@ private fun SheetWindow(onDismiss: () -> Unit, dismissible: Boolean, secure: Boo
     }
     val asked = remember { sheetsAsked.intValue }
     if (dismissible) LaunchedEffect(sheetsAsked.intValue) { if (sheetsAsked.intValue != asked) onDismiss() }
-    // One only its own button closes that comes to rest hidden while it's still up (its rise cut short
-    // by a keyboard or a sheet going under it, then a new height) would stay an invisible window over
-    // the app: it rises again (EHKDBskl).
-    if (!dismissible) {
-        val up by rememberUpdatedState(keepUp)
-        LaunchedEffect(state) {
-            // (Before it has risen once, its own opening is on the way.)
-            var risen = false
-            snapshotFlow { (state.hasExpandedState && state.currentValue == SheetValue.Hidden && state.targetValue == SheetValue.Hidden && !state.isAnimationRunning) to (state.currentValue != SheetValue.Hidden || state.isAnimationRunning) }
-                .collect { (hidden, moving) ->
-                    if (moving) risen = true
-                    if (hidden && risen && up()) {
-                        Log.w("EnsydoSheet", "came to rest hidden while it stays: up again")
-                        try {
-                            state.show()
-                        } catch (e: CancellationException) {
-                            // A finger or another ride stopped it: the guard keeps watching. Gone: it ends.
-                            ensureActive()
-                        }
+    // One that comes to rest hidden while it's still up would stay an invisible window over the app, or
+    // hang above its foot without a scrim: its rise cut short by a keyboard or a sheet going under it
+    // (EHKDBskl), or a new height in the very frame the rise ends, which Material takes for hidden
+    // (upLgZstE). It rises again.
+    val up by rememberUpdatedState(keepUp)
+    LaunchedEffect(state) {
+        fun leftHidden() = state.hasExpandedState && state.currentValue == SheetValue.Hidden && !state.isAnimationRunning
+        // (Before it has risen once, its own opening is on the way.)
+        var risen = false
+        snapshotFlow { leftHidden() to (state.currentValue != SheetValue.Hidden || state.isAnimationRunning) }
+            .collect { (hidden, moving) ->
+                if (moving) risen = true
+                if (!hidden || !(risen || dismissible)) return@collect
+                // Closed by hand: whoever opened it has just been told and takes it away, and this ends with it.
+                if (dismissible) repeat(DISMISS_FRAMES) { withFrameNanos { } }
+                while (leftHidden() && up()) {
+                    Log.w("EnsydoSheet", "came to rest hidden while it stays: up again")
+                    try {
+                        state.show()
+                    } catch (e: CancellationException) {
+                        // A finger holds it down there: once that lets go.
+                        ensureActive()
+                        withFrameNanos { }
                     }
                 }
-        }
+            }
     }
     // (A sheet opened from a grey page isn't grey itself.)
     val c = LocalColors.current.let { if (look?.joined == true) it.greySheet else it.plain }
