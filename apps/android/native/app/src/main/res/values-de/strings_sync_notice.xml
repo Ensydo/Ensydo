@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The notice that nothing synced for days, or that the session ended, with the app closed (reminders/SyncNotice.kt). -->
+<resources>
+    <string name="channel_sync_problems">Probleme</string>
+    <string name="channel_sync_problems_desc">Wenn Erinnerungen ausbleiben könnten</string>
+    <string name="sync_stale_title">Erinnerungen sind vielleicht nicht aktuell</string>
+    <string name="sync_stale_body">Ensydo konnte sie seit %1$d Tagen nicht im Hintergrund aktualisieren. Öffne die App, um das zu beheben.</string>
+    <string name="sync_signed_out_title">Auf diesem Handy abgemeldet</string>
+    <string name="sync_signed_out_body">Erinnerungen an Aufgaben, die schon auf dem Handy sind, kommen weiter. Melde dich wieder an, um neue Aufgaben und Änderungen zu bekommen.</string>
+</resources>

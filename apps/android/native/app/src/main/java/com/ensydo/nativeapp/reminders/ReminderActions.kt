@@ -645,6 +645,7 @@ object ReminderActions {
         val unlocked = notes.await(stepMs) { it as? AccountNote }
         if (unlocked !is AccountNote.Unlocked || !unlocked.unlocked) {
             Log.w(TAG, "a core of its own: not unlocked ($unlocked)")
+            if (!session.local && BackgroundSync.refusedUnlock((unlocked as? AccountNote.Failed)?.code)) SyncNotice.refused(c)
             return false
         }
         d.send { AppViewModel.event("sync", "open").put("now", at).put("userId", session.userId) }

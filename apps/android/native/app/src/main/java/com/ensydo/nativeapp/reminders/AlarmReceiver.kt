@@ -47,6 +47,9 @@ class AlarmReceiver : BroadcastReceiver() {
         /** Settings' test reminder, a minute after it was asked for ([Health.testLater]). */
         const val TEST = "com.ensydo.nativeapp.REMINDER_TEST"
 
+        /** Every few hours: whether the background sync still works ([SyncNotice]). */
+        const val SYNC_CHECK = "com.ensydo.nativeapp.SYNC_CHECK"
+
         private const val EXTRA_ID = "id"
         private const val EXTRA_IDS = "ids"
         private const val EXTRA_OCC = "occ"
@@ -88,9 +91,11 @@ class AlarmReceiver : BroadcastReceiver() {
                     ReminderActions.writeWaiting(c)
                 }
                 TEST -> Notices.test(c)
+                SYNC_CHECK -> SyncNotice.check(c)
                 // FIRE, a restart, an update, the clock, the zone, the exact-alarm permission.
                 else -> {
                     Notices.arm(c)
+                    SyncNotice.ensure(c)
                     // The update from the Capacitor app: its data moves without the app being opened.
                     if (action == Intent.ACTION_MY_PACKAGE_REPLACED || action == Intent.ACTION_BOOT_COMPLETED) MoveInWork.ifNeeded(c)
                 }
@@ -112,6 +117,15 @@ class AlarmReceiver : BroadcastReceiver() {
 
         /** Settings' test reminder's alarm. */
         fun test(c: Context): PendingIntent = broadcast(c, 5, Intent(TEST))
+
+        /** The background sync's check. */
+        fun syncCheck(c: Context): PendingIntent = broadcast(c, SYNC_CHECK_CODE, Intent(SYNC_CHECK))
+
+        /** [syncCheck], while its alarm is set. */
+        fun syncCheckSet(c: Context): PendingIntent? =
+            PendingIntent.getBroadcast(c, SYNC_CHECK_CODE, Intent(SYNC_CHECK).setClass(c, AlarmReceiver::class.java), PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_NO_CREATE)
+
+        private const val SYNC_CHECK_CODE = 6
 
         /** Done on reminder [a]'s notification [code]. */
         fun done(c: Context, a: Alarm, code: Int): PendingIntent =
