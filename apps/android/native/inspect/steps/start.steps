@@ -1,6 +1,6 @@
-# Signed out: the start screen, then its two ways on (the sheets to sign up and to log in, with the
-# keyboard). By tag, so it runs in any language. The wait first lets the changes reach the server:
-# else the app asks before it logs out.
+# Signed out: the start screen, then its way to log in (the sheet, with the keyboard). By tag, so it
+# runs in any language. The wait first lets the changes reach the server: else the app asks before it
+# logs out.
 wait 4000
 tap nav-browse
 wait 800
@@ -11,12 +11,6 @@ wait 1200
 tap logout-ask-confirm
 wait 3000
 shot start
-tap start-create
-wait 1500
-shot sign-up
-back
-wait 1200
-shot start-again
 tap start-login
 wait 1500
 shot log-in
