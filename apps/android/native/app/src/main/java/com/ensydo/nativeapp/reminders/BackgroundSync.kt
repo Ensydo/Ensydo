@@ -93,6 +93,9 @@ object BackgroundSync {
         /** One sync; true once it ended well. */
         fun sync(): Boolean
 
+        /** Whether the server refused the session (401) in [sync]. */
+        val refused: Boolean get() = false
+
         /** Tells the server the reminders' schedule, after the sync's records are in. */
         fun upload()
 
@@ -196,7 +199,11 @@ object BackgroundSync {
                 null
             } ?: return failed(stop)
             try {
-                if (!steps.sync()) return failed(stop)
+                if (!steps.sync()) {
+                    if (steps.refused) SyncNotice.refused(c)
+                    return failed(stop)
+                }
+                SyncNotice.synced(c)
                 // The app opening meanwhile uploads after its own sync, and its alarms watch arms.
                 if (stop()) return Outcome.Skipped
                 steps.upload()
@@ -231,10 +238,20 @@ object BackgroundSync {
         return CoreSteps(d, notes, deadline)
     }
 
+    /** The kernel's words for a request the server refused with a 401 (transport.rs `http_message`), without or with a code. */
+    internal fun refusedSession(error: String?) = error != null && (error == "HTTP 401" || error.startsWith("HTTP 401 "))
+
+    /** The same for an unlock's failure, which has the server's code (http.rs `unauthenticated`) or, without one, the status. */
+    internal fun refusedUnlock(code: String?) = code == "unauthenticated" || code == "http_401"
+
     private class CoreSteps(private val d: Driver, private val notes: ReminderActions.Notes, private val deadline: Long) : Steps {
+        override var refused = false
+            private set
+
         override fun sync(): Boolean {
             d.send { com.ensydo.nativeapp.AppViewModel.event("sync", "sync").put("now", System.currentTimeMillis()) }
             val end = notes.await(SYNC_MS) { n -> n.takeIf { it == SyncNote.Synced || it is SyncNote.Failed && it.call == "sync" } }
+            refused = refusedSession((end as? SyncNote.Failed)?.error)
             if (end != SyncNote.Synced) Log.w(TAG, "the background sync didn't end well: ${(end as? SyncNote.Failed)?.error ?: "timeout"}")
             return end == SyncNote.Synced
         }
@@ -314,8 +331,16 @@ class SyncWork(c: Context, params: WorkerParameters) : Worker(c, params) {
 
         /** Sets the job; the one there stays as it is (its timing too), across restarts. Off the main thread. */
         fun schedule(c: Context) {
+            set(c, ExistingPeriodicWorkPolicy.KEEP)
+            SyncNotice.watch(c)
+        }
+
+        /** The job set anew, in place of one that seems stuck ([SyncNotice.check]): it runs as soon as there's a network. */
+        fun renew(c: Context) = set(c, ExistingPeriodicWorkPolicy.CANCEL_AND_REENQUEUE)
+
+        private fun set(c: Context, there: ExistingPeriodicWorkPolicy) {
             try {
-                WorkManager.getInstance(c).enqueueUniquePeriodicWork(NAME, ExistingPeriodicWorkPolicy.KEEP, request())
+                WorkManager.getInstance(c).enqueueUniquePeriodicWork(NAME, there, request())
             } catch (e: Exception) {
                 Log.w(TAG, "the background sync couldn't be set: ${e::class.simpleName}")
             }
@@ -354,6 +379,7 @@ class SyncWork(c: Context, params: WorkerParameters) : Worker(c, params) {
 
         /** Takes the job away (the switch off, signed out, a local profile). Off the main thread. */
         fun cancel(c: Context) {
+            SyncNotice.stop(c)
             try {
                 WorkManager.getInstance(c).cancelUniqueWork(NAME)
                 WorkManager.getInstance(c).cancelUniqueWork(NOW)

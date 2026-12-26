@@ -147,8 +147,10 @@ import com.ensydo.nativeapp.backup.offersSyncAfterRestore
 import com.ensydo.nativeapp.ui.account.RecoveryCheckActions
 import com.ensydo.nativeapp.ui.account.RecoveryCheckState
 import com.ensydo.nativeapp.reminders.AlarmsModel
+import com.ensydo.nativeapp.reminders.BackgroundSync
 import com.ensydo.nativeapp.reminders.Notices
 import com.ensydo.nativeapp.reminders.ReminderActions
+import com.ensydo.nativeapp.reminders.SyncNotice
 import com.ensydo.nativeapp.reminders.SyncWork
 import java.time.DayOfWeek
 import java.time.ZoneId
@@ -3943,7 +3945,13 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                             _undo.value = it
                             undoing = null
                         }
-                        if (note.call == "sync") syncDone(false)
+                        if (note.call == "sync") {
+                            syncDone(false)
+                            // Off screen the background runs ask this core to sync: only here is the refusal seen.
+                            if (!shown && state.session?.local == false && BackgroundSync.refusedSession(note.error)) {
+                                viewModelScope.launch(Dispatchers.IO) { SyncNotice.refused(getApplication()) }
+                            }
+                        }
                         // (the account's Inbox may be what failed: the next sync asks again)
                         if (note.call == "lists") inboxAsked = false
                         // (an Add section that failed: nothing to rename)
@@ -3951,6 +3959,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                     }
                     SyncNote.Synced -> {
                         syncDone(true)
+                        if (state.session?.local == false) viewModelScope.launch(Dispatchers.IO) { SyncNotice.synced(getApplication()) }
                         // An Add of a profile's tasks that failed for now tries once more.
                         localMove.synced()
                         accountInbox()
