@@ -19,6 +19,10 @@ name: Nightly
 # runs only seeds 1 to 4. A red run names its seed: replay it with
 # `ENSYDO_E2E_SEED=<seed> ENSYDO_E2E_STEPS=500 cargo test -p ensydo-sync-e2e --test convergence`
 # (TEST_DATABASE_URL set), see the test's header.
+# onnxruntime-advisories: weekly (Mondays, and every run by hand), is the ONNX Runtime the Android
+# app builds in (dev/onnxruntime/versions.env) covered by a published advisory? Red with one line
+# naming it: move versions.env to the fixed release (dev/onnxruntime/README.md). A newer release
+# that fixes nothing known only warns, in the run's summary.
 permissions:
   contents: read
 
@@ -284,3 +288,42 @@ jobs:
         env:
           NEW: ${{ steps.b.outputs.new }}
         run: apps/desktop/flatpak/lint.sh "$NEW"
+
+  # dev/onnxruntime/advisories.py, on GitHub's advisory database (the Python wheel's and the
+  # Android AAR's package names), microsoft/onnxruntime's own advisories and OSV. Its self-test
+  # (fixtures in dev/onnxruntime/advisories-test) runs first.
+  onnxruntime-advisories:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        timeout-minutes: 5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Advisories for our ONNX Runtime
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$(date -u +%u)" != 1 ]; then
+            echo "weekly: on Mondays"
+            exit 0
+          fi
+          python3 -I dev/onnxruntime/advisories.py --self-test
+          source dev/onnxruntime/versions.env
+          v=${ORT_TAG#v}
+          mkdir -p out
+          gh api repos/microsoft/onnxruntime/releases/latest > out/latest.json
+          for pkg in onnxruntime com.microsoft.onnxruntime:onnxruntime-android; do
+            gh api --paginate --slurp "advisories?affects=$pkg&per_page=100"
+          done | jq -s 'flatten' > out/github.json
+          gh api --paginate --slurp "repos/microsoft/onnxruntime/security-advisories?state=published&per_page=100" |
+            jq 'flatten' > out/repo.json
+          jq -n --arg v "$v" '{package: {name: "onnxruntime", ecosystem: "PyPI"}, version: $v}' |
+            curl -fsS --retry 3 -X POST -H 'Content-Type: application/json' --data @- https://api.osv.dev/v1/query > out/osv.json
+          rc=0
+          python3 -I dev/onnxruntime/advisories.py "$v" out/latest.json out/github.json out/repo.json out/osv.json > out/advisories.txt || rc=$?
+          cat out/advisories.txt
+          sed 's/^::[a-z]*:://' out/advisories.txt >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"

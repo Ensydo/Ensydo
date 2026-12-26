@@ -26,13 +26,15 @@ const UNSEEN_BY_ALL = [
   /^assets\//,
   /^packages\/release\//,
   // The other workflows (ci.yml's own changes run every part: pr-gates.ts OWN_WORKFLOW).
-  /^\.github\/workflows\/(release|nightly|android-unit|android-native|android-startspike|native-app|native-inspect|ios|ios-inspect|rust|api)\.yml$/,
+  /^\.github\/workflows\/(release|nightly|android-unit|android-native|android-startspike|native-app|native-inspect|ios|ios-inspect|rust|api|onnxruntime)\.yml$/,
   // The Rust workspace's parts the app's image doesn't hold (rust.yml checks them): the image is
   // the Rust server and the web on the Rust kernel (RTiwfx33, SHIPPED_CRATES), the rest isn't.
   // Not its build output (target/, gitignored, so in no diff): the CLI reads the kernel from there.
   /^crates\/(?!target\/|Cargo\.(toml|lock)$|rust-toolchain\.toml$|ensydo-(kernel|types|wasm|server)\/(?!tests\/|ts-tests\/|.*\.md$))/,
   // The native start spike (MAUZHD3D): a project of its own, android-startspike.yml runs it.
   /^apps\/android\/startspike\//,
+  // Our own ONNX Runtime for Android (rOhEQvBu): onnxruntime.yml builds it.
+  /^dev\/onnxruntime\//,
   // The native app (YAFjltcK): a build of its own, native-app.yml runs it.
   /^apps\/android\/native\//,
   // The iOS app (K5EMCfye): a build of its own, ios.yml runs it.
