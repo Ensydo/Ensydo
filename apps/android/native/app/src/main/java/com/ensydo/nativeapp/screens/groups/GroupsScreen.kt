@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -119,10 +120,11 @@ fun GroupsScreen(vm: GroupsViewModel, onBack: () -> Unit, onOpen: (String) -> Un
 fun GroupsContent(state: ScreenState<GroupsModel>, ui: GroupsUi, actions: GroupsActions, onBack: () -> Unit, onOpen: (String) -> Unit) {
     val model = (state as? ScreenState.Ready)?.model
     val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
+    val list = rememberErrorList(ui.failures)
     GreyPage { Column(Modifier.fillMaxSize().testTag(Route.Groups.tag)) {
         Bar(stringResource(R.string.settings_groups), "groups-back", onBack)
         if (model == null) return@Column
-        LazyColumn(Modifier.fillMaxSize().testTag("groups-list"), contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp + nav)) {
+        LazyColumn(Modifier.fillMaxSize().testTag("groups-list"), state = list, contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp + nav)) {
             if (model.offline || model.failed || ui.error != null) {
                 item(key = "error", contentType = "error") { ErrorLine(ui.error ?: GroupsError.Offline) }
             }
@@ -159,6 +161,19 @@ private fun Bar(title: String, backTag: String, onBack: () -> Unit) {
             actionIconContentColor = c.foreground,
         ),
     )
+}
+
+/**
+ * A page whose first row says why a change failed: with each of the [failures] it scrolls up to it, or
+ * it would come above what's in sight, unseen and unsaid. One from before the page came is no reason to.
+ */
+@Composable
+private fun rememberErrorList(failures: Int): LazyListState {
+    val list = rememberLazyListState()
+    val motion = LocalMotion.current
+    val before = remember { failures }
+    LaunchedEffect(failures) { if (failures > before) list.scrollTo(0, motion) }
+    return list
 }
 
 /** Why the last change didn't go through, or that the groups couldn't be asked for. */
@@ -287,10 +302,7 @@ fun GroupContent(state: ScreenState<GroupsModel>, id: String, ui: GroupsUi, acti
     val c = LocalColors.current
     var ask by remember { mutableStateOf<GroupAsk?>(null) }
     val groupName = group?.name ?: stringResource(R.string.groups_unnamed)
-    val list = rememberLazyListState()
-    val motion = LocalMotion.current
-    // The error line is the page's first row: leaving is the last, so its failure scrolls up to it.
-    LaunchedEffect(ui.error) { if (ui.error == GroupsError.NoRoom) list.scrollTo(0, motion) }
+    val list = rememberErrorList(ui.failures)
     GreyPage { Column(Modifier.fillMaxSize().testTag(Route.Group(id).tag)) {
         Bar(groupName, "group-back", onBack)
         if (group == null) return@Column
