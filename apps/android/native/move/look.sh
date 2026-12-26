@@ -59,6 +59,8 @@ tap() {
         nav-*) ;;
         *) ! grep -q 'resource-id="nav-browse"' "$OUT/ui.xml" || [ "${spot##* }" -lt $((height * 84 / 100)) ] 2> /dev/null || spot= ;;
       esac
+      # Nor a button of which only the edge shows, at the very bottom: that touch is the system's.
+      [ -z "$spot" ] || [ "${spot##* }" -lt $((height * 95 / 100)) ] || spot=
       [ -z "$spot" ] || break
       if [ "$try" -lt 4 ]; then sleep 1; continue; fi
       from=65 to=40
