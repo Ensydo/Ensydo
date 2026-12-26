@@ -7,7 +7,7 @@
 #   INSPECT_SCRIPT  a file of steps/ without its ending (default: tour), or
 #   INSPECT_STEPS   the steps themselves, separated by new lines or " ;; "
 #   INSPECT_TASKS   this many more tasks in the account (seed.sh)
-#   INSPECT_ANDROID  the emulator's Android as its API level (35); before 29 there's no held finger, theme or language
+#   INSPECT_ANDROID  the emulator's Android as its API level (35, 37.2; `31-nogoogle`: without Google's services); before 29 there's no held finger, theme or language
 #   INSPECT_THEME light|dark, INSPECT_FONT (1.0), INSPECT_LANGUAGE (en, de)
 # A step is data: words.py splits it into words and checks each, and no shell ever runs it.
 set -euo pipefail
@@ -16,8 +16,8 @@ APK=$1
 OUT=$2
 mkdir -p "$OUT"
 if [ -n "${INSPECT_ANDROID:-}" ]; then
-  [[ $INSPECT_ANDROID =~ ^[2-9][0-9]$ ]] || { echo "not an API level: $INSPECT_ANDROID" >&2; exit 2; }
-  export SMOKE_IMAGE="system-images;android-$INSPECT_ANDROID;google_apis;x86_64"
+  [[ $INSPECT_ANDROID =~ ^([2-9][0-9](\.[0-9])?)(-nogoogle)?$ ]] || { echo "not an API level: $INSPECT_ANDROID" >&2; exit 2; }
+  export SMOKE_IMAGE="system-images;android-${BASH_REMATCH[1]};$([ -n "${BASH_REMATCH[3]}" ] && echo default || echo google_apis);x86_64"
 fi
 # shellcheck source=../smoke/lib.sh
 . "$INSPECT/../smoke/lib.sh"

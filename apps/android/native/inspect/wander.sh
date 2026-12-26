@@ -40,10 +40,14 @@ same() {
     device "for f in $kept $kept-wal; do cp \$f /data/local/tmp/; done"
     rm -f "$OUT"/kept/*
     adb pull /data/local/tmp/ensydo.db "$OUT/kept/" > /dev/null && adb pull /data/local/tmp/ensydo.db-wal "$OUT/kept/" > /dev/null || true
-    docker exec -i ensydo-native-smoke-db-1 psql -U ensydo -At -F ' ' -v "who=$email" > "$OUT/kept/server.txt" << 'SQL' || return 1
+    # Whose account: who is in the most of the phone's lists (the server keeps no address to look for).
+    python3 "$INSPECT/wander.py" spaces "$OUT/kept/ensydo.db" > "$OUT/kept/spaces.txt" || return 1
+    docker exec -i ensydo-native-smoke-db-1 psql -v ON_ERROR_STOP=1 -U ensydo -At -F ' ' -v "spaces=$(cat "$OUT/kept/spaces.txt")" > "$OUT/kept/server.txt" << 'SQL' || return 1
+with who as (select user_id from space_members where space_id::text = any(string_to_array(:'spaces', ','))
+  group by user_id order by count(*) desc limit 1)
 select r.id, r.space_id, r.seq, r.key_id is null, r.shadowed from records r
-  join space_members m using (space_id) join spaces s on s.id = r.space_id join users u on u.id = m.user_id
-  where u.oidc_sub = :'who' and s.deleted_at is null;
+  join space_members m using (space_id) join spaces s on s.id = r.space_id join who using (user_id)
+  where s.deleted_at is null;
 SQL
     code=0
     python3 "$INSPECT/wander.py" same "$OUT/kept/ensydo.db" "$OUT/kept/server.txt" > "$OUT/same.txt" || code=$?

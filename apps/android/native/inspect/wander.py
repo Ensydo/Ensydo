@@ -41,20 +41,28 @@ def found(log, logcat, package):
     return 1 if bad else 0
 
 
+def spaces(database):
+    print(",".join(row[0] for row in sqlite3.connect(database).execute("select distinct space_id from records")))
+    return 0
+
+
 def same(database, server):
     kept = sqlite3.connect(database)
-    phone = {row[0]: row[1:] for row in kept.execute("select id, space_id, seq, dirty, d, p from records")}
+    phone = {row[0]: row[1:] for row in kept.execute("select id, space_id, seq, dirty, d, p, l, pa from records")}
     there = {}
     with open(server, encoding="utf-8") as f:
         for id, space, seq, purged, shadowed in map(str.split, f):
             if purged == shadowed == "f":
                 there[id] = (space, int(seq))
-    unsent = [id for id, row in phone.items() if row[2] or row[3]]
+    # A new part of the activity log waits on the phone until it's full or old enough (push.rs, `chunk_ripe`);
+    # comments are read later (`l`) too, but have a task (`pa`).
+    held = [id for id, row in phone.items() if row[1] == 0 and row[5] and row[6] is None and id not in there]
+    unsent = [id for id, row in phone.items() if (row[2] or row[3]) and id not in held]
     only_there = [id for id in there if id not in phone]
-    only_here = [id for id in phone if id not in there and id not in unsent]
+    only_here = [id for id in phone if id not in there and id not in unsent and id not in held]
     older = [id for id in there if id in phone and phone[id][:2] != there[id] and id not in unsent]
     print(f"phone {len(phone)}, server {len(there)}: {len(unsent)} not sent, {len(only_there)} only on the server, "
-          f"{len(only_here)} only on the phone, {len(older)} in another version")
+          f"{len(only_here)} only on the phone, {len(older)} in another version, {len(held)} of the log held back")
     for name, ids in (("not sent", unsent), ("only there", only_there), ("only here", only_here), ("other version", older)):
         for id in ids[:10]:
             print(f"  {name}: {id} phone {phone.get(id)} server {there.get(id)}")
@@ -80,4 +88,4 @@ def titles(tasks, *logs):
 
 
 if __name__ == "__main__":
-    sys.exit({"found": found, "same": same, "titles": titles}[sys.argv[1]](*sys.argv[2:]))
+    sys.exit({"found": found, "spaces": spaces, "same": same, "titles": titles}[sys.argv[1]](*sys.argv[2:]))
