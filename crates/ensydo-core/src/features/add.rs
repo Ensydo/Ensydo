@@ -116,8 +116,11 @@ pub enum Event {
     /// but silently, as nothing showed what was read. The shell may send it again after a cut:
     /// a task `id` that's there already isn't written twice. Ends as [`Event::Add`] does, with `id`.
     Quick {
-        /// The time (ms) it was typed: its dates are read from it.
+        /// The time (ms).
         now: i64,
+        /// The time it was typed, when that was before `now`: its dates are read from it.
+        #[serde(default)]
+        typed: Option<i64>,
         /// The new task's id, made by the shell when it was typed.
         id: String,
         /// What's typed.
@@ -1239,6 +1242,7 @@ pub fn update(
         }
         Event::Quick {
             now,
+            typed,
             id,
             title,
             body,
@@ -1246,14 +1250,14 @@ pub fn update(
             list,
             or_start,
         } => {
-            let input = QuickAddInput {
+            let mut input = QuickAddInput {
                 text: title,
                 ignored: Vec::new(),
-                now,
+                now: typed.unwrap_or(now),
                 note: false,
                 picked: false,
             };
-            let cx = screens.cx_at(now);
+            let cx = screens.cx_at(input.now);
             let mut body = body.trim().to_owned();
             let quick = |input: &QuickAddInput| {
                 let (list, day) = (list.as_deref(), or_start.as_deref());
@@ -1281,6 +1285,8 @@ pub fn update(
                 body = made.body;
                 p
             });
+            // Read as it was typed, written now: the engine's clock never goes back.
+            input.now = now;
             let draft = Draft {
                 body,
                 ..Draft::default()

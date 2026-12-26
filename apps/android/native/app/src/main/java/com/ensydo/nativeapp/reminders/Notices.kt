@@ -9,7 +9,6 @@ import android.content.Intent
 import android.util.Log
 import com.ensydo.nativeapp.MainActivity
 import com.ensydo.nativeapp.R
-import com.ensydo.nativeapp.capture.QuickAdds
 import com.ensydo.nativeapp.core.OffMain
 import com.ensydo.shared.Alarms
 
@@ -48,7 +47,6 @@ object Notices {
     @Synchronized
     fun clear(c: Context) {
         OffMain.check("Notices.clear")
-        QuickAdds.clear(c)
         Alarms.set(c, AlarmBook.prefs(c), 0, AlarmReceiver.fire(c))
         val nm = c.getSystemService(NotificationManager::class.java)
         for (n in nm.activeNotifications) if (n.tag == TAG_ONE || n.tag == TAG_ROUTINES) nm.cancel(n.tag, n.id)

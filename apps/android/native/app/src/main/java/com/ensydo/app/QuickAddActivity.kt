@@ -112,6 +112,16 @@ class QuickAddActivity : Activity() {
         super.attachBaseContext(LegacyLanguage.wrap(newBase))
     }
 
+    @Suppress("DEPRECATION")
+    private fun showOverLock() {
+        val flag = WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+        when {
+            Build.VERSION.SDK_INT >= 27 -> setShowWhenLocked(overLock)
+            overLock -> window.addFlags(flag)
+            else -> window.clearFlags(flag)
+        }
+    }
+
     private val imm get() = getSystemService(InputMethodManager::class.java)
 
     override fun onCreate(state: Bundle?) {
@@ -121,12 +131,7 @@ class QuickAddActivity : Activity() {
         // a card opened on an unlocked phone, and shared or selected text, goes under the lock.
         overLock = state?.getBoolean(OVER_LOCK)
             ?: (getSystemService(KeyguardManager::class.java).isKeyguardLocked && !carriesText(intent))
-        if (Build.VERSION.SDK_INT >= 27) {
-            setShowWhenLocked(overLock)
-        } else if (overLock) {
-            @Suppress("DEPRECATION")
-            window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
-        }
+        showOverLock()
         WindowCompat.setDecorFitsSystemWindows(window, false)
         val speak = state == null && speakAtStart(intent)
         // Only from the app's own notification: any app can start this activity.
@@ -201,7 +206,8 @@ class QuickAddActivity : Activity() {
         voice.visibility = if (voiceAvailable()) View.VISIBLE else View.GONE
         updateMic()
 
-        takeShared(intent)
+        // Made anew (a rotation): what was shared is in the fields already, its link may have been removed.
+        if (state == null) takeShared(intent) else shown(state.getString(LINK).orEmpty())
         updateSave()
         title.requestFocus()
         if (speak) listen()
@@ -211,6 +217,16 @@ class QuickAddActivity : Activity() {
     override fun onSaveInstanceState(out: Bundle) {
         super.onSaveInstanceState(out)
         out.putBoolean(OVER_LOCK, overLock)
+        out.putString(LINK, link)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Unlocked with the card up: what's typed from here on goes under the next lock.
+        if (overLock && !getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
+            overLock = false
+            showOverLock()
+        }
     }
 
     override fun onStop() {
@@ -265,6 +281,8 @@ class QuickAddActivity : Activity() {
     }
 
     private fun openInApp() {
+        // On its way to the disk already: not handed over as well.
+        if (saving) return
         stopListening()
         val i = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val more = body.text.toString().trim()
@@ -306,10 +324,16 @@ class QuickAddActivity : Activity() {
         val text = shared?.toString().orEmpty()
         if (subject.isBlank() && text.isBlank()) return
         val s = SharedText.parse(subject, text)
-        link = s.link
         title.setText(s.title)
         title.setSelection(title.length())
         body.setText(s.body)
+        shown(s.link)
+    }
+
+    /** The card of a share or selected text: with a description, and the [shared] link if there's one. */
+    private fun shown(shared: String) {
+        if (!carriesText(intent)) return
+        link = shared
         body.visibility = View.VISIBLE
         if (link.isNotEmpty()) {
             findViewById<TextView>(R.id.qa_link).text = SharedText.shortLink(link)
@@ -534,6 +558,7 @@ class QuickAddActivity : Activity() {
 
         private const val REQUEST_MIC = 1
         private const val OVER_LOCK = "overLock"
+        private const val LINK = "link"
         private const val HOLD_MS = 350L
         private const val MAX_SILENCES = 3
         /** SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED and ERROR_LANGUAGE_UNAVAILABLE (API 31). */

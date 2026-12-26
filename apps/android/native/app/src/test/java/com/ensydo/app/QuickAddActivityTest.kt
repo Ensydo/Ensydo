@@ -44,9 +44,7 @@ class QuickAddActivityTest {
 
     /** Takes what's sent and never ends it: the task stays on disk, to be looked at. */
     private val app = object : ReminderActions.Live {
-        var moving = false
         override fun reminder(event: JSONObject) = Unit
-        override fun moving() = moving
     }
 
     @Before
@@ -65,6 +63,7 @@ class QuickAddActivityTest {
     fun signOut() {
         ReminderActions.live = null
         ReminderActions.liveClosed()
+        QuickAdds.release()
     }
 
     private fun <T> offMain(work: () -> T): T {
@@ -153,6 +152,34 @@ class QuickAddActivityTest {
         assertFalse(queued().single().has("link"))
     }
 
+    /** Turned with the link taken off: the shared text isn't read again. */
+    // @feature:capture.quick-add-over-apps
+    @Test
+    fun aRemovedLinkStaysRemovedWhenThePhoneTurns() {
+        val at = Robolectric.buildActivity(
+            QuickAddActivity::class.java,
+            Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "https://example.com/x").setClass(c, QuickAddActivity::class.java)
+        ).setup()
+        at.get().findViewById<ImageButton>(R.id.qa_link_remove).performClick()
+        at.get().titleField.setText("Read this")
+        val a = at.recreate().get()
+        assertEquals("Read this", a.titleField.text.toString())
+        assertEquals(View.GONE, a.findViewById<View>(R.id.qa_link_row).visibility)
+    }
+
+    /** While it's being kept, Open in app would hand over a second one. */
+    // @feature:capture.quick-add-over-apps
+    @Test
+    fun openInAppDoesNothingWhileSaving() {
+        val a = open()
+        a.titleField.setText("Buy milk")
+        a.save.performClick()
+        a.findViewById<ImageButton>(R.id.qa_expand).performClick()
+        until { a.isFinishing }
+        assertEquals(null, shadowOf(a).nextStartedActivity)
+        assertEquals(1, queued().size)
+    }
+
     // @feature:capture.quick-add-over-apps
     @Test
     fun selectedTextIsTheTitle() {
@@ -235,12 +262,13 @@ class QuickAddActivityTest {
     fun notKeptTheCardStays() {
         val a = open()
         a.titleField.setText("Buy milk")
-        app.moving = true
+        // Start syncing takes the profile's tasks along: none may come after.
+        offMain { QuickAdds.handOver(c, 0) }
         a.save.performClick()
         until { a.save.isEnabled }
         assertEquals("Couldn’t save it. Try again.", ShadowToast.getTextOfLatestToast())
         assertFalse(a.isFinishing)
-        app.moving = false
+        QuickAdds.release()
         offMain { DeviceKeys(c).forget() }
         a.save.performClick()
         until { a.save.isEnabled }
@@ -270,5 +298,22 @@ class QuickAddActivityTest {
         assertTrue(shadowOf(open()).showWhenLocked)
         assertFalse(shadowOf(open(Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "a"))).showWhenLocked)
         assertFalse(shadowOf(open(Intent(Intent.ACTION_PROCESS_TEXT).putExtra(Intent.EXTRA_PROCESS_TEXT, "a"))).showWhenLocked)
+    }
+
+    /** Unlocked with the card up: what's typed after that isn't shown at the next lock. */
+    // @feature:capture.quick-add-over-apps
+    @Test
+    fun unlockedItGoesUnderTheNextLock() {
+        val lock = shadowOf(c.getSystemService(KeyguardManager::class.java))
+        lock.setKeyguardLocked(true)
+        val at = Robolectric.buildActivity(QuickAddActivity::class.java, Intent().setClass(c, QuickAddActivity::class.java)).setup()
+        at.pause().resume()
+        assertTrue("still locked", shadowOf(at.get()).showWhenLocked)
+        at.pause()
+        lock.setKeyguardLocked(false)
+        at.resume()
+        assertFalse(shadowOf(at.get()).showWhenLocked)
+        lock.setKeyguardLocked(true)
+        assertFalse(shadowOf(at.recreate().get()).showWhenLocked)
     }
 }

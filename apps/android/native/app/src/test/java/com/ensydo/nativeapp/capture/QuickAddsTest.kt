@@ -1,12 +1,20 @@
 package com.ensydo.nativeapp.capture
 
+import android.app.Application
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import androidx.work.ListenableWorker
+import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
+import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.core.DeviceKeys
+import com.ensydo.nativeapp.core.LocalCounts
+import com.ensydo.nativeapp.core.LocalMoves
+import com.ensydo.nativeapp.core.PendingMove
 import com.ensydo.nativeapp.core.Session
 import com.ensydo.nativeapp.reminders.Notices
 import com.ensydo.nativeapp.reminders.ReminderActions
+import com.ensydo.nativeapp.reminders.ReminderWork
 import com.ensydo.shared.Vault
 import java.io.File
 import java.util.concurrent.CountDownLatch
@@ -38,7 +46,11 @@ class QuickAddsTest {
     fun setUp() {
         newKey()
         WorkManagerTestInitHelper.initializeTestWorkManager(c)
-        off { Notices.clear(c) }
+        off {
+            Notices.clear(c)
+            QuickAdds.clear(c)
+        }
+        QuickAdds.release()
         signIn("anna")
     }
 
@@ -46,6 +58,7 @@ class QuickAddsTest {
     fun tearDown() {
         ReminderActions.live = null
         ReminderActions.liveClosed()
+        QuickAdds.release()
         off { QuickAdds.clear(c) }
     }
 
@@ -62,6 +75,12 @@ class QuickAddsTest {
     private fun signIn(user: String) = off { DeviceKeys(c).save(Session("https://example.com", "$user@example.com", user, "token")) }
 
     private fun add(title: String, at: Long = 1) = off { QuickAdds.add(c, title, "", "", at) }
+
+    /** As the app's log-out does it. */
+    private fun logOut() {
+        DeviceKeys(c).forget()
+        AppViewModel.signedOutHere(c as Application, c.getSharedPreferences("quick-test", 0)) {}
+    }
 
     private fun waiting() = off { QuickAdds.waiting(c) }
 
@@ -97,10 +116,7 @@ class QuickAddsTest {
     @Test
     fun signingOutTakesThemAway() {
         add("Buy milk")
-        off {
-            DeviceKeys(c).forget()
-            Notices.clear(c)
-        }
+        off { logOut() }
         assertFalse(off { QuickAdds.any(c) })
         assertEquals(QuickAdds.Kept.SignedOut, add("Too late"))
         assertFalse(off { QuickAdds.any(c) })
@@ -119,8 +135,7 @@ class QuickAddsTest {
             }.apply { start() }
             off {
                 go.countDown()
-                DeviceKeys(c).forget()
-                Notices.clear(c)
+                logOut()
             }
             typing.join()
             assertFalse(off { QuickAdds.any(c) })
@@ -182,5 +197,84 @@ class QuickAddsTest {
         ReminderActions.liveClosed()
         off { ReminderActions.write(c) }
         assertEquals(2, sent.size)
+    }
+
+    /** The session ended and the password is asked for again: it was told as added, so it's there after that log-in. */
+    // @feature:capture.quick-add-over-apps
+    @Test
+    fun aSessionThatEndedKeepsItForTheNextLogIn() {
+        add("Buy milk")
+        off {
+            DeviceKeys(c).forget()
+            Notices.clear(c)
+        }
+        assertTrue(waiting().isEmpty())
+        signIn("anna")
+        assertEquals("Buy milk", waiting().single().event.getString("title"))
+    }
+
+    /** Written later than typed: the core gets both times, the clock's and the one its dates are read from. */
+    // @feature:capture.quick-add-over-apps
+    @Test
+    fun itsSentWithTheTimeItWasTyped() {
+        add("Milk tomorrow", at = 5)
+        val sent = waiting().single().sent()
+        assertEquals(5, sent.getLong("typed"))
+        assertTrue(sent.getLong("now") > System.currentTimeMillis() - 60_000)
+    }
+
+    /** The job isn't done with one the app's core only has: that may fail. */
+    // @feature:capture.quick-add-over-apps
+    @Test
+    fun theJobComesBackUntilItsWritten() {
+        fun run() = off { TestListenableWorkerBuilder<ReminderWork>(c).build().startWork().get() }
+        ReminderActions.live = app
+        add("Buy milk")
+        val id = waiting().single().id
+        assertEquals(ListenableWorker.Result.retry(), run())
+        ReminderActions.quickEnded(id, written = false)
+        assertEquals(ListenableWorker.Result.retry(), run())
+        assertEquals(listOf(id, id), sent)
+        off { QuickAdds.remove(c, id) }
+        assertEquals(ListenableWorker.Result.success(), run())
+    }
+
+    /** Start syncing: what's kept goes into the store before it's packed, and nothing more is taken. */
+    // @feature:capture.quick-add-over-apps
+    @Test
+    fun aProfileThatLeavesItsStoreTakesThemAlong() {
+        ReminderActions.live = object : ReminderActions.Live {
+            override fun reminder(event: JSONObject) = Unit
+            override fun quick(id: String, user: String, event: JSONObject) = ReminderActions.quickEnded(id, written = true)
+        }
+        add("Buy milk")
+        assertTrue(off { QuickAdds.handOver(c) })
+        assertFalse(off { QuickAdds.any(c) })
+        assertEquals(QuickAdds.Kept.Failed, add("Meanwhile"))
+        QuickAdds.release()
+        assertEquals(QuickAdds.Kept.Kept, add("After"))
+    }
+
+    // @feature:capture.quick-add-over-apps
+    @Test
+    fun oneThatCantBeWrittenKeepsTheProfileWhereItIs() {
+        ReminderActions.live = app
+        add("Buy milk")
+        assertFalse(off { QuickAdds.handOver(c, 100) })
+        assertEquals(1, waiting().size)
+    }
+
+    /** A Start syncing cut short: the profile's tasks are kept aside, so its store takes none. */
+    // @feature:capture.quick-add-over-apps
+    @Test
+    fun noneForAProfileKeptAside() {
+        off {
+            val keys = DeviceKeys(c)
+            keys.save(Session("", "", "local", "", local = true))
+            LocalMoves(keys.localMoveFile).write(PendingMove("bundle", LocalCounts(1, emptyList(), 0, 0), "local"))
+        }
+        assertEquals(QuickAdds.Kept.Failed, add("Buy milk"))
+        off { LocalMoves(DeviceKeys(c).localMoveFile).delete() }
+        assertEquals(QuickAdds.Kept.Kept, add("Buy milk"))
     }
 }
