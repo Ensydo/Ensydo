@@ -88,6 +88,10 @@ Start syncing moved into an account: its old copy goes with that account). In th
 `done` also keeps how the old data looked then: the times and sizes of the files only the old app
 writes, and its clock as stored (sealed). A `forget-…` keeps the same times and sizes: when the old app ran
 again since (going back to it), the request is dropped, as the data isn't what the person deleted.
+
+When nobody could read whose the old data is, `left` says so (`?`). It is read again at later starts;
+until then the next confirmed log-out or Delete everything takes that data too, with the warning,
+except a left profile that says whose it is and a kept `pending-move`.
 A deletion that couldn't even be noted (a full disk) is done at once, and when that fails too, the app
 says so, with another try.
 
