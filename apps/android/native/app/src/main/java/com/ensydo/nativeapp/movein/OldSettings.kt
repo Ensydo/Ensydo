@@ -58,6 +58,9 @@ internal class OldSettings(context: Context, private val local: JSONObject) {
         return planned.unsent + rust { into.meta(page) }.unreadable.toLong()
     }
 
+    /** How much of it was still to be sent, where there's no store to keep it in. */
+    val unsent: Long get() = planned.unsent + planned.sendable
+
     private fun write(files: Map<String, Map<String, Any>>, fill: Boolean = false) {
         for ((file, values) in files) {
             if (values.isEmpty()) continue
@@ -92,6 +95,8 @@ internal class OldSettings(context: Context, private val local: JSONObject) {
         val searches: List<RecentSearch>,
         /** Feedback still waiting to be sent that couldn't be taken. */
         val unsent: Long,
+        /** What could: it's in [metas]. */
+        val sendable: Long = 0,
     )
 
     companion object {
@@ -115,6 +120,7 @@ internal class OldSettings(context: Context, private val local: JSONObject) {
             private val prefs = LinkedHashMap<String, LinkedHashMap<String, Any>>()
             private val metas = LinkedHashMap<String, String>()
             private var unsent = 0L
+            private var sendable = 0L
 
             fun plan(): Plan {
                 appearance()
@@ -128,7 +134,7 @@ internal class OldSettings(context: Context, private val local: JSONObject) {
                 feedback()
                 val language = LanguageChoice.entries.firstOrNull { it.tag != null && it.tag == raw("language") }
                 val searches = strings("recent-searches").filter { it.isNotBlank() }.take(SearchStore.MOST).map { RecentSearch(emptyList(), it) }
-                return Plan(prefs, metas, language, searches, unsent)
+                return Plan(prefs, metas, language, searches, unsent, sendable)
             }
 
             private fun put(file: String, key: String, value: Any?) {
@@ -358,6 +364,7 @@ internal class OldSettings(context: Context, private val local: JSONObject) {
                             metas["feedbackShot:$id"] = it.toString()
                         }
                         outbox.put(out)
+                        sendable++
                     }
                 }
                 key?.let { metas["feedbackKey"] = it }

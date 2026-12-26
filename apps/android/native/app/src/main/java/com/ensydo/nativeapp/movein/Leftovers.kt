@@ -61,12 +61,17 @@ internal class Leftovers(
     /** Of a try cut short, only what it made itself: what was there before the first one is noted on the disk. (Quick adds keep their IDs.) */
     private fun clearOwn() {
         val noted = MoveGate.kept(app)
-        if (!noted.exists()) {
+        // One that can't be read says nothing: noted again, and what a try left may be there twice, never gone.
+        val own = try {
+            if (noted.exists()) JSONArray(noted.readText()).let { a -> (0 until a.length()).map(a::getString) } else null
+        } catch (_: JSONException) {
+            null
+        }
+        if (own == null) {
             val there = takenDir.listFiles().orEmpty().map { it.name } + listOfNotNull(keptDraft.name.takeIf { keptDraft.exists() })
             MoveGate.note(noted, JSONArray(there).toString())
             return
         }
-        val own = JSONArray(noted.readText()).let { a -> (0 until a.length()).map(a::getString) }
         val made = takenDir.listFiles().orEmpty().filter { it.name !in own } + listOf(keptDraft).filter { it.name !in own }
         for (f in made) if (!f.deleteRecursively()) throw IOException("can't replace ${f.name}")
     }

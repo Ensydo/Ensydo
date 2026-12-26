@@ -172,6 +172,28 @@ case_nobody() {
   shot nobody
 }
 
+# Logging out in the new app takes the old one's data too: only the old one can say that it's gone.
+case_logout() {
+  new_account
+  "${cli[@]}" add "Task from the CLI"
+  fresh released
+  old sign-in "$email"
+  update
+  open_native
+  logged "moved, unreadable 0" 180
+  see "Task from the CLI"
+  tap nav-browse
+  tap account-open
+  tap logout
+  tap logout-ask-confirm
+  see 'resource-id="start-login"' 60
+  logged "the old copy: Data gone" 120
+  shot logout
+  device am force-stop "$PKG"
+  adb install --no-incremental -r -d "$OUT/apks/released.apk"
+  old gone
+}
+
 # Hardly any space left: it says so, and goes on once there is some.
 case_full() {
   local kb spare
@@ -200,13 +222,14 @@ case_full() {
 boot_emulator
 as_root
 adb shell svc power stayon true
+adb shell settings put global hide_error_dialogs 1
 for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
   adb shell settings put global "$scale" 0
 done
 trap 'adb emu kill > /dev/null 2>&1 || true' EXIT
 
 failed=()
-for name in ${MOVE_CASES:-account local oldest killed nobody full}; do
+for name in ${MOVE_CASES:-account local oldest killed logout nobody full}; do
   echo "::group::$name"
   # Not `if (…)`: that would switch `set -e` off inside.
   set +e

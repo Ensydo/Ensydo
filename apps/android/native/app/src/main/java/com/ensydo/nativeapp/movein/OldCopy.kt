@@ -8,6 +8,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.work.BackoffPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
@@ -20,6 +21,7 @@ import com.ensydo.nativeapp.core.MoveGate
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -55,6 +57,7 @@ object OldCopy {
 
     private const val TAG = "EnsydoMove"
     private const val PREFIX = "forget-"
+    private const val JOINED = "joined-"
     private const val ME = "ensydo:me"
     private const val LOCAL_LEFT = "ensydo:local-left"
     private val TOKENS = setOf("ensydo:token", "ensydo:token-ks")
@@ -84,13 +87,50 @@ object OldCopy {
         // While it waits for its account, whoever was signed in here is another one, even with the same ID
         // (at another server): nothing there is theirs.
         if (MoveGate.waits(c)) return
-        try {
-            MoveGate.mark(c, "$PREFIX${what.name}-${Uri.encode(userId)}")
-        } catch (e: IOException) {
-            Log.w(TAG, "what's to be deleted couldn't be noted")
-        }
+        val asked = mutableListOf(marker(c, what, userId))
+        // A profile that became this account's: its old copy is the same tasks. (Until all of it is in the account, it stays.)
+        if (what != What.Keys && !DeviceKeys(c).localMoveFile.exists()) asked += (joined(c) - userId).map { marker(c, What.Data, it) }
+        val unnoted = asked.filterNot { note(c, it) }
         ifAsked(c)
+        // Confirmed, and no room for one more file: done right here instead, once what goes with it has made some.
+        if (unnoted.isNotEmpty()) now(c, unnoted)
     }
+
+    /** Start syncing took profile [userId]'s tasks out of its store, on their way into an account: what the old data has of it goes with that account's. */
+    fun joined(c: Context, userId: String) {
+        if (!MoveGate.settled(c) || !MoveGate.hasOldData(c) || MoveGate.waits(c)) return
+        try {
+            MoveGate.mark(c, "$JOINED${Uri.encode(userId)}")
+        } catch (_: IOException) {
+            Log.w(TAG, "a profile that moved on couldn't be noted")
+        }
+    }
+
+    private fun joined(c: Context): List<String> =
+        MoveGate.dir(c).list().orEmpty().filter { it.startsWith(JOINED) }.map { Uri.decode(it.removePrefix(JOINED)) }
+
+    private fun marker(c: Context, what: What, userId: String) = Asked(File(MoveGate.dir(c), "$PREFIX${what.name}-${Uri.encode(userId)}"), what, userId)
+
+    /** [a] is on the disk. On a full one, the spare file or the marker of the smaller deletion becomes it. */
+    private fun note(c: Context, a: Asked): Boolean = try {
+        if (!a.file.exists()) MoveGate.note(a.file, "")
+        true
+    } catch (_: IOException) {
+        listOf(MoveGate.spare(c, a.userId), marker(c, What.Keys, a.userId).file).any { MoveGate.become(it, a.file) }
+    }
+
+    private fun now(c: Context, all: List<Asked>) {
+        Log.w(TAG, "what's to be deleted couldn't be noted")
+        thread(name = "move-forget") {
+            Thread.sleep(LATER_MS)
+            val unnoted = all.filterNot { note(c, it) }
+            if (unnoted.size < all.size) ifAsked(c)
+            if (unnoted.isNotEmpty()) runBlocking { run(c, unnoted = unnoted) }
+        }
+    }
+
+    /** How many entries of [userId]'s only the old data has ([MoveGate.leftOf]), with those of a profile that became theirs. */
+    fun onlyThere(c: Context, userId: String): Long = (joined(c) + userId).map { MoveGate.leftOf(c, it) }.firstOrNull { it != 0L } ?: 0L
 
     /** Sets the job when something is still to go: after [ask], and at each start. Off the main thread. */
     fun ifAsked(c: Context) {
@@ -104,7 +144,7 @@ object OldCopy {
         }
     }
 
-    private class Asked(val file: File, val what: What, val userId: String)
+    internal class Asked(val file: File, val what: What, val userId: String)
 
     private fun asked(c: Context): List<Asked> = MoveGate.dir(c).listFiles().orEmpty().mapNotNull { f ->
         val what = What.entries.find { f.name.startsWith("$PREFIX${it.name}-") } ?: return@mapNotNull null
@@ -112,13 +152,15 @@ object OldCopy {
     }
 
     /** Does what was asked; false when some of it still has to be (tried again). */
-    suspend fun run(
+    internal suspend fun run(
         c: Context,
         open: suspend (suspend (OldData) -> Unit) -> Unit = { use -> OldPage.open(c, forget = true, use) },
         written: Long = WRITTEN_MS,
+        /** Asked for, and there's no room to say so on the disk. */
+        unnoted: List<Asked> = emptyList(),
     ): Boolean = withContext(Dispatchers.IO) {
         one.withLock {
-            val all = asked(c)
+            val all = asked(c) + unnoted
             if (all.isEmpty()) return@withLock true
             try {
                 open { old ->
@@ -126,8 +168,15 @@ object OldCopy {
                     delay(written)
                 }
                 for (a in all) {
-                    if (a.what != What.Keys) MoveGate.leftGone(c, a.userId)
-                    if (!a.file.delete()) throw IOException("can't delete a marker")
+                    if (a.what == What.Keys) {
+                        // The rest may be asked for later: this file is its spare again.
+                        if (a.file.exists() && !MoveGate.become(a.file, MoveGate.spare(c, a.userId))) throw IOException("can't rename a marker")
+                        continue
+                    }
+                    MoveGate.leftGone(c, a.userId)
+                    for (f in listOf(File(MoveGate.dir(c), "$JOINED${Uri.encode(a.userId)}"), MoveGate.spare(c, a.userId), a.file)) {
+                        if (f.exists() && !f.delete()) throw IOException("can't delete a marker")
+                    }
                 }
                 Log.i(TAG, "the old copy: ${all.joinToString { it.what.name }} gone")
                 true
@@ -180,8 +229,10 @@ object OldCopy {
         // The plain values and the files are whoever's was signed in, or the last left when nobody was.
         val mine = if (local.has(ME)) me?.opt("id") == a.userId else wasLeft
         val values = there.filter { mine && (it in VALUES || it.startsWith(FEEDBACK) || (a.what == What.Account && it == "ensydo:last-email")) }
+        // Text it hadn't stored yet says itself whose it is.
+        val typed = there.filter { it.startsWith("${Mover.TYPED}ensydo-${a.userId}:") }
         return ToGo(
-            if (wasLeft) values + LOCAL_LEFT else values,
+            values + typed + if (wasLeft) listOf(LOCAL_LEFT) else emptyList(),
             dbs.filter { it in listOf("ensydo-${a.userId}", "ensydo-${a.userId}-meaning", "ensydo-${a.userId}-ai") },
             files = mine,
         )
@@ -211,26 +262,37 @@ object OldCopy {
     }
 
     private const val MAX_RUNS = 5
+
+    /** By then the account's own store and files are gone from a full disk. */
+    private const val LATER_MS = 5_000L
 }
 
-/**
- * What a question that deletes this account from the phone has to add: how many entries the move
- * couldn't take, which only the old app's data has. Null when there are none.
- */
+/** What a question that deletes an account from this phone has to add. */
+class OnlyInOldCopy(
+    /** Null: nothing. */
+    val text: String?,
+    /** It isn't read yet: the question can't be answered before. */
+    val known: Boolean = true,
+)
+
+/** How many entries of this account's the move couldn't take, which only the old app's data has. */
 // @feature:app.move-in
 @Composable
-fun onlyInOldCopy(): String? {
+fun onlyInOldCopy(): OnlyInOldCopy {
     val c = LocalContext.current.applicationContext
-    val n by produceState(0L) {
-        value = withContext(Dispatchers.IO) { DeviceKeys(c).session()?.let { MoveGate.unreadable(c, it.userId) } ?: 0L }
+    // Only where the old app was is there anything to read.
+    val n by produceState(if (MoveGate.successor(c)) null else 0L) {
+        if (value == null) value = withContext(Dispatchers.IO) { DeviceKeys(c).session()?.let { OldCopy.onlyThere(c, it.userId) } ?: 0L }
     }
-    return onlyInOldCopy(n)
+    return n?.let { onlyInOldCopy(it) } ?: OnlyInOldCopy(null, known = false)
 }
 
-/** [n] of them, said. */
+/** [n] of them ([MoveGate.UNKNOWN]: some), said. */
 @Composable
-internal fun onlyInOldCopy(n: Long): String? {
-    if (n <= 0) return null
-    val count = n.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-    return pluralStringResource(R.plurals.move_in_only_there, count, count)
-}
+internal fun onlyInOldCopy(n: Long): OnlyInOldCopy = OnlyInOldCopy(
+    when {
+        n == 0L -> null
+        n < 0 -> stringResource(R.string.move_in_some_only_there)
+        else -> n.coerceAtMost(Int.MAX_VALUE.toLong()).toInt().let { pluralStringResource(R.plurals.move_in_only_there, it, it) }
+    },
+)
