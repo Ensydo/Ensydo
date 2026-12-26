@@ -218,7 +218,7 @@ test('an API key, an agent and an admin blocking someone ask first after a while
 });
 
 // @feature:account.unlock-recovery-key
-test("the recovery key's screen asks for the password after a while (QWh4XpM4)", async ({
+test("the recovery key's screen asks for the password once it changed (QWh4XpM4)", async ({
   browser,
 }) => {
   const first = await browser.newContext(ownAddress());
@@ -238,6 +238,12 @@ test("the recovery key's screen asks for the password after a while (QWh4XpM4)",
   const password = page.getByLabel('Password', { exact: true });
   await expect(password).toHaveCount(0);
   signedInLongAgo(email);
+  // The server's answer once the address changed on another device meanwhile.
+  await page.route(
+    '**/api/auth/password/verify',
+    (route) => route.fulfill({ status: 401, json: { error: 'invalid_credentials' } }),
+    { times: 1 },
+  );
   await page.getByLabel('Recovery key').fill(key);
   await page.getByRole('button', { name: 'Unlock and save' }).click();
 
