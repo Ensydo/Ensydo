@@ -26,6 +26,8 @@ export SMOKE_GPU=swangle_indirect
 . "$MOVE/../inspect/talkback.sh"
 # shellcheck source=look.sh
 . "$MOVE/look.sh"
+# shellcheck source=ways.sh
+. "$MOVE/ways.sh"
 RELEASED=$3
 OLDEST=${4:-$3}
 MAIN="$PKG/com.ensydo.nativeapp.MainActivity"
@@ -34,6 +36,7 @@ keytool -genkeypair -keystore "$OUT/apks/key" -storepass android -keypass androi
   -keyalg RSA -keysize 2048 -validity 30 -dname CN=test 2> /dev/null
 signer=$(find "$SDK/build-tools" -name apksigner | sort -V | tail -1)
 sign() { "$signer" sign --ks "$OUT/apks/key" --ks-pass pass:android --out "$OUT/apks/$2.apk" "$1"; }
+: > "$OUT/apks/secrets"
 sign "$1" native
 sign "$RELEASED" released
 sign "$OLDEST" oldest
@@ -68,7 +71,24 @@ fresh() { # <old apk>: the Capacitor app on a phone that never had one
   device sh -c "'rm -f /data/local/tmp/fill'"
   # Whole, not streamed while it runs: the app mustn't wait for adb.
   adb install --no-incremental -r -g "$OUT/apks/$1.apk" > /dev/null
+  keep_log
+}
+# The log of the case so far, on top of what's kept of it: a case may start over with a new phone.
+keep_log() {
+  device logcat -d -b main,system,crash >> "$OUT/logcat-$running.txt" || true
   adb logcat -c
+}
+# The app's own lines of that log.
+app_log() { grep -E " (Ensydo[A-Za-z]*|RecoveryKey|LocalMove|AndroidRuntime) *:" "$OUT/logcat-$1.txt" || true; }
+# The screen, for a check of what isn't on it: never an empty answer, which has nothing on it either.
+whole_screen() {
+  for _ in $(seq 1 10); do
+    dump > "$OUT/ui.xml"
+    ! grep -q '<node' "$OUT/ui.xml" || return 0
+    sleep 1
+  done
+  echo "the screen can't be read" >&2
+  return 1
 }
 update() {
   device am force-stop "$PKG"
@@ -91,7 +111,7 @@ logged() {
   return 1
 }
 no_sign_in() {
-  dump > "$OUT/ui.xml"
+  whole_screen
   ! grep -qE 'resource-id="(start-login|signin-email|move-in-retry)"' "$OUT/ui.xml" || { echo "it asks to sign in, or the move failed" >&2; return 1; }
 }
 
@@ -916,6 +936,7 @@ for name in ${MOVE_CASES:-account undo local oldest killed logout nobody lostkey
   look=
   [[ $name != look:* ]] || look=1
   name=${name#look:}
+  running=$name
   echo "::group::$name"
   # Not `if (…)`: that would switch `set -e` off inside.
   set +e
@@ -923,10 +944,15 @@ for name in ${MOVE_CASES:-account undo local oldest killed logout nobody lostkey
   code=$?
   set -e
   [ -z "$look" ] || undressed || true
-  device logcat -d -b main,system,crash > "$OUT/logcat-$name.txt" || true
+  keep_log
   # Neither the tasks nor the session may be in the log.
-  if grep -E " Ensydo[A-Za-z]* *:" "$OUT/logcat-$name.txt" | grep -qE "Not synced yet|Only on this phone|ks1:|lk1:"; then
+  # (Not `grep -q`: it stops at the first hit, and pipefail then takes the cut-off app_log for "none".)
+  if app_log "$name" | grep -E "Not synced yet|Only on this phone|ks1:|lk1:" > /dev/null; then
     echo "the log has content in it" >&2
+    code=1
+  fi
+  if app_log "$name" | grep -Ff "$OUT/apks/secrets" > /dev/null; then
+    echo "the log has a password, a key or a link's token in it" >&2
     code=1
   fi
   if [ "$code" -ne 0 ]; then
@@ -934,7 +960,8 @@ for name in ${MOVE_CASES:-account undo local oldest killed logout nobody lostkey
     shot "$name-failed" || true
     dump > "$OUT/$name-failed.xml"
     python3 "$SMOKE/uitexts.py" "$OUT/$name-failed.xml" || true
-    grep -E " [VDIWE] Ensydo[A-Za-z]* *:|AndroidRuntime" "$OUT/logcat-$name.txt" | tail -60 || true
+    # A crash of the app's is an error's line; the rest of AndroidRuntime's are each dump of the screen.
+    grep -E " [VDIWE] Ensydo[A-Za-z]* *:| E AndroidRuntime" "$OUT/logcat-$name.txt" | tail -60 || true
   fi
   echo "::endgroup::"
   echo "$name: $([ "$code" -eq 0 ] && echo passed || echo FAILED)"
