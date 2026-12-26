@@ -18,7 +18,7 @@ use ensydo_core::meaning::model::{EmbeddingModel, ModelFile, Role};
 use ensydo_core::meaning::page::{Page, PageInput, PageItem};
 use ensydo_core::meaning::pieces::texts_key;
 use ensydo_core_uniffi::meaning::embed::Embed;
-use ensydo_core_uniffi::meaning::load::{keep_download, path_of, read_checked};
+use ensydo_core_uniffi::meaning::load::{check_streamed, keep_download, path_of, read_checked};
 use ensydo_core_uniffi::meaning::{Meaning, MeaningError, Pages};
 use serde_json::Value;
 
@@ -312,6 +312,7 @@ fn a_model_file_is_read_only_when_its_size_and_hash_match() {
         Err(MeaningError::Absent)
     ));
     assert_eq!(read_checked(&source, file).unwrap().len(), 6568);
+    check_streamed(&source, file).unwrap();
 
     // One byte changed, same size: refused for its hash.
     let mut bytes = std::fs::read(&source).unwrap();
@@ -322,12 +323,24 @@ fn a_model_file_is_read_only_when_its_size_and_hash_match() {
         read_checked(&tampered, file),
         Err(MeaningError::Mismatch { .. })
     ));
+    assert!(matches!(
+        check_streamed(&tampered, file),
+        Err(MeaningError::Mismatch { .. })
+    ));
     // Longer: refused for its size.
     bytes.push(0);
     std::fs::write(&tampered, &bytes).unwrap();
     assert!(matches!(
         read_checked(&tampered, file),
         Err(MeaningError::Mismatch { .. })
+    ));
+    assert!(matches!(
+        check_streamed(&tampered, file),
+        Err(MeaningError::Mismatch { .. })
+    ));
+    assert!(matches!(
+        check_streamed(&models.join("none"), file),
+        Err(MeaningError::Absent)
     ));
 
     // A download is kept only when it matches, and deleted when it doesn't.

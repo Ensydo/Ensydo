@@ -4,7 +4,8 @@
 //! the constants built into the core (`ensydo_core::meaning::model::MODEL`, the one place they're
 //! written), and only those bytes are handed on. That happens at every load, so a file changed on
 //! the disk after it was kept is refused, not run. A download is written to a temporary file by
-//! the app, checked the same way by [`keep_download`], and only then renamed into place.
+//! the app, checked the same way by [`keep_download`] (hashed in pieces, not held: nothing is run
+//! from it there), and only then renamed into place.
 //!
 //! The runtime ([`open_runtime`], with the `meaning` feature): ONNX Runtime linked into this
 //! library, our own minimal build (dev/onnxruntime), which reads only ONNX Runtime's format
@@ -102,9 +103,69 @@ pub fn file_of<'m>(model: &'m EmbeddingModel, sha256: &str) -> Result<&'m ModelF
         .ok_or_else(|| mismatch("no file of the model has this hash"))
 }
 
+/// Bytes hashed at a time by [`check_streamed`]: what a check holds of a file.
+const PIECE: usize = 64 * 1024;
+
+/// The SHA-256 (hex) of what `input` gives, and how many bytes that was: read [`PIECE`] bytes at
+/// a time, never more than `limit` bytes in all.
+///
+/// # Errors
+/// `input` failed.
+fn sha256_in_pieces(input: impl std::io::Read, limit: u64) -> std::io::Result<(u64, String)> {
+    let mut input = input.take(limit);
+    let mut hash = Sha256::new();
+    let mut piece = vec![0_u8; PIECE];
+    let mut read = 0_u64;
+    loop {
+        let n = match input.read(&mut piece) {
+            Ok(0) => break,
+            Ok(n) => n,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
+        };
+        let part = piece
+            .get(..n)
+            .ok_or_else(|| std::io::Error::other("read past its buffer"))?;
+        hash.update(part);
+        read += n as u64;
+    }
+    Ok((read, hex(&hash.finalize())))
+}
+
+/// Whether the file at `path` is exactly `file`, as [`read_checked`] decides it (its size, then
+/// its SHA-256 over every byte), without holding it: hashed in pieces of [`PIECE`] bytes.
+///
+/// # Errors
+/// As [`read_checked`].
+#[expect(
+    clippy::disallowed_types,
+    reason = "the model's files are on the disk: read here, in the shell, never in the core"
+)]
+pub fn check_streamed(path: &Path, file: &ModelFile) -> Result<(), MeaningError> {
+    let f = match std::fs::File::open(path) {
+        Ok(f) => f,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(MeaningError::Absent),
+        Err(e) => return Err(MeaningError::failed(&e)),
+    };
+    let len = f.metadata().map_err(|e| MeaningError::failed(&e))?.len();
+    if len != file.size {
+        return Err(mismatch("its size"));
+    }
+    // One byte more than the model's file, to see a file that grew since.
+    let (read, sha256) =
+        sha256_in_pieces(f, file.size.saturating_add(1)).map_err(|e| MeaningError::failed(&e))?;
+    if read != file.size {
+        return Err(mismatch("its size"));
+    }
+    if sha256 != file.sha256 {
+        return Err(mismatch("its SHA-256"));
+    }
+    Ok(())
+}
+
 /// Keeps a downloaded file: `tmp` (written by the app, size capped) is checked as
-/// [`read_checked`] checks it, then renamed to [`path_of`] in `dir`. A file that doesn't match is
-/// deleted.
+/// [`read_checked`] checks it, in pieces ([`check_streamed`]: the 98 MB model isn't held for it),
+/// then renamed to [`path_of`] in `dir`. A file that doesn't match is deleted.
 ///
 /// # Errors
 /// As [`read_checked`]; or the rename failed.
@@ -113,7 +174,7 @@ pub fn file_of<'m>(model: &'m EmbeddingModel, sha256: &str) -> Result<&'m ModelF
     reason = "the model's files are on the disk"
 )]
 pub fn keep_download(dir: &Path, tmp: &Path, file: &ModelFile) -> Result<(), MeaningError> {
-    if let Err(e) = read_checked(tmp, file) {
+    if let Err(e) = check_streamed(tmp, file) {
         let _ = std::fs::remove_file(tmp);
         return Err(e);
     }
@@ -237,4 +298,63 @@ pub fn open_runtime(dir: &Path, model: &EmbeddingModel) -> Result<Runtime, Meani
         dims: model.dims,
         model: bytes,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Bytes `i % 251`, `len` of them, read through `read` as asked; the largest ask is noted.
+    struct Counting {
+        at: u64,
+        len: u64,
+        largest: usize,
+    }
+
+    impl std::io::Read for Counting {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            self.largest = self.largest.max(buf.len());
+            let left = usize::try_from(self.len - self.at).unwrap_or(usize::MAX);
+            let n = left.min(buf.len());
+            for (i, b) in buf.iter_mut().take(n).enumerate() {
+                *b = u8::try_from((self.at + i as u64) % 251).map_err(std::io::Error::other)?;
+            }
+            self.at += n as u64;
+            Ok(n)
+        }
+    }
+
+    fn bytes(len: u64) -> Vec<u8> {
+        (0..len).map(|i| u8::try_from(i % 251).unwrap()).collect()
+    }
+
+    #[test]
+    fn a_download_is_hashed_in_pieces_never_whole() {
+        let len = 5 * PIECE as u64 + 3;
+        let mut input = Counting {
+            at: 0,
+            len,
+            largest: 0,
+        };
+        let (read, sha256) = sha256_in_pieces(&mut input, len + 1).unwrap();
+        assert_eq!(read, len);
+        assert_eq!(sha256, hex(&Sha256::digest(bytes(len))));
+        assert!(
+            input.largest <= PIECE,
+            "asked {} bytes at once",
+            input.largest
+        );
+    }
+
+    #[test]
+    fn hashing_stops_one_byte_past_the_files_size() {
+        let mut input = Counting {
+            at: 0,
+            len: 10 * PIECE as u64,
+            largest: 0,
+        };
+        let (read, _) = sha256_in_pieces(&mut input, PIECE as u64 + 1).unwrap();
+        assert_eq!(read, PIECE as u64 + 1);
+        assert_eq!(input.at, PIECE as u64 + 1);
+    }
 }
