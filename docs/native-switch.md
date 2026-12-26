@@ -97,6 +97,9 @@ except a left profile that says whose it is and a kept `pending-move`.
 A deletion that couldn't even be noted (a full disk) is done at once, and when that fails too, the app
 says so, with another try.
 
+The move also writes the new store's way back (`device/way-back`), for a phone that loses its Keystore key later
+([decision](decisions/a-store-whose-key-is-lost-is-put-aside.md)).
+
 A move that fails is tried again; from the second failure on the person may go on without it. What
 the last try left is then removed here, never the old data.
 

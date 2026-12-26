@@ -6,6 +6,7 @@ import java.io.File
 import java.security.SecureRandom
 import androidx.compose.runtime.Immutable
 import org.json.JSONObject
+import uniffi.ensydo_core_uniffi.SqliteStore
 import uniffi.ensydo_core_uniffi.newStorageKey
 
 /**
@@ -44,6 +45,7 @@ class DeviceKeys(context: Context) {
     private val dir by lazy { File(app.noBackupFilesDir, "device").apply { mkdirs() } }
     private val sessionFile by lazy { File(dir, "session") }
     private val storageFile by lazy { File(dir, "storage-key") }
+    private val wayBackFile by lazy { File(dir, "way-back") }
     /** Start syncing's kept move ([LocalMoves]): the profile's tasks while they're on their way into an account. */
     val localMoveFile: File by lazy { File(dir, "local-move") }
 
@@ -61,36 +63,37 @@ class DeviceKeys(context: Context) {
     internal fun keptKey(): String? = Vault.readSealed(storageFile)
 
     /**
-     * The storage key as stored (base64), made on first use. A new key can't open a database sealed
-     * with one that's gone (another phone's files, a lost Keystore key): what's there is put aside
-     * first ([putAside]), never deleted, as a profile without an account has its tasks nowhere else.
-     * Throws when the key can't be read for now, or the database can't be put aside.
+     * The storage key as stored (base64), made on first use. Never a new one while a store is there: it can't
+     * open that, whose tasks may be nowhere else. Throws [LostStoreException] then ([Aside] makes room), and
+     * another when the key can't be read for now.
      */
     fun storageKey(db: File): String {
         OffMain.check("DeviceKeys.storageKey")
         if (!MoveGate.settled(app)) throw MoveOpenException()
-        return Vault.readSealed(storageFile) ?: rust { newStorageKey(random32()) }.also {
-            putAside(db)
-            writeStrict(storageFile, it)
-        }
+        Vault.readSealed(storageFile)?.let { return it }
+        if (db.exists()) throw LostStoreException()
+        return rust { newStorageKey(random32()) }.also { writeSealed(storageFile, it) }
     }
 
     /**
-     * [db], its journals and the key file that doesn't open go into a folder of their own under
-     * `aside/` (1vUnh4mw). The journals first and the key last, all into `next` until everything is
-     * there: a step cut short goes on at the next start, and no journal is parted from its database.
+     * Keeps beside the store what opens it again once this phone has lost its [key] ([Aside]): with a log-in, or a local
+     * profile's recovery key. No key is in it in the clear, and whose store it is always is. On the store's
+     * thread ([Driver.onStore]) or over a store nobody else has; nothing once [session] was let go.
      */
-    private fun putAside(db: File) {
-        val aside = File(db.parentFile, "aside")
-        val next = File(aside, "next")
-        val here = listOf("-wal", "-shm", "-journal", "").map { File(db.path + it) }.plus(storageFile).filter { it.exists() }
-        if (here.isEmpty() && !next.exists()) return
-        if (!next.isDirectory && !next.mkdirs()) throw java.io.IOException("can't make a folder for the old store")
-        for (f in here) if (!f.renameTo(File(next, f.name))) throw java.io.IOException("can't put ${f.name} aside")
-        val to = generateSequence(1) { it + 1 }.map { File(aside, "$it") }.first { !it.exists() }
-        if (!next.renameTo(to)) throw java.io.IOException("can't put the old store aside")
-        android.util.Log.w("DeviceKeys", "the storage key is gone: its store is put aside")
+    fun keepWayBack(store: SqliteStore, key: String, session: Session): Unit = synchronized(WAY_BACK) {
+        OffMain.check("DeviceKeys.keepWayBack")
+        if (!sessionFile.exists()) return
+        writeWayBack(store, key, session.userId, session.server, session.local)
     }
+
+    /** [keepWayBack] for the move's store, whose owner may have to log in first. */
+    internal fun writeWayBack(store: SqliteStore, key: String, userId: String, server: String, local: Boolean): Unit = synchronized(WAY_BACK) {
+        val kept = if (wayBackFile.exists()) wayBackFile.readText() else null
+        rust { store.wayBack(key, userId, server, local, kept) }?.let { MoveGate.note(wayBackFile, it) }
+    }
+
+    /** The store's data was deleted: nothing to come back to. */
+    fun forgetWayBack(): Unit = synchronized(WAY_BACK) { wayBackFile.delete() }
 
     /**
      * The profile Get started opens: the one this device keeps, when a start failed and led back
@@ -106,7 +109,7 @@ class DeviceKeys(context: Context) {
     /** The move (movein/Move.kt): the storage key of the store it's about to put in place. */
     fun saveMovedKey(key: String) {
         OffMain.check("DeviceKeys.saveMovedKey")
-        writeStrict(storageFile, key)
+        writeSealed(storageFile, key)
         MoveGate.sync(storageFile)
         MoveGate.syncDir(dir)
     }
@@ -120,14 +123,14 @@ class DeviceKeys(context: Context) {
 
     fun save(session: Session) {
         OffMain.check("DeviceKeys.save")
-        writeStrict(sessionFile, session.toJson())
+        writeSealed(sessionFile, session.toJson())
     }
 
     /**
      * Writes a secret sealed, or throws: unlike [Vault.writeSealed], never in the clear when the
      * Keystore can't seal (then the device keeps nothing, and signing in fails).
      */
-    private fun writeStrict(f: File, text: String) {
+    internal fun writeSealed(f: File, text: String) {
         val sealed = Vault.seal(text)
         val tmp = File(f.parentFile, "${f.name}.tmp")
         tmp.writeText(sealed)
@@ -155,9 +158,13 @@ class DeviceKeys(context: Context) {
         delete(File(localMoveFile.path + ".tmp"))
         delete(storageFile)
         delete(sessionFile)
+        synchronized(WAY_BACK) { delete(wayBackFile) }
     }
 
     companion object {
+        /** One writer or deleter of the way back at a time. */
+        private val WAY_BACK = Any()
+
         /** 32 fresh bytes, for a seed or a key: never stored as they are. */
         fun random32(): ByteArray = ByteArray(32).also { SecureRandom().nextBytes(it) }
     }

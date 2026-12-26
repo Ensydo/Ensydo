@@ -35,6 +35,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.ensydo.nativeapp.screens.onboarding.LostSaid
 import com.ensydo.nativeapp.capture.OldIntents
 import com.ensydo.nativeapp.capture.QuickAddAsk
 import com.ensydo.nativeapp.capture.SharedIn
@@ -234,6 +235,7 @@ class MainActivity : ComponentActivity() {
                     }
                     EnsydoApp(vm)
                     StuckAlert()
+                    LostSaid(vm.lost.state.collectAsState().value.said, vm.lost::heard)
                 }
             }
         }

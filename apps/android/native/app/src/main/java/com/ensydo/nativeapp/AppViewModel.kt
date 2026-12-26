@@ -3,6 +3,9 @@ package com.ensydo.nativeapp
 import com.ensydo.app.TodayWidget
 import com.ensydo.nativeapp.widget.GlanceBook
 import com.ensydo.nativeapp.widget.GlanceWatch
+import com.ensydo.nativeapp.core.LostStores
+import com.ensydo.nativeapp.core.LostStoreException
+import com.ensydo.nativeapp.core.Aside
 import com.ensydo.nativeapp.core.MoveGate
 import com.ensydo.nativeapp.guide.Guide
 import com.ensydo.nativeapp.guide.GuideDraft
@@ -1119,6 +1122,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 runCatching { keys.forget() }.onFailure { Log.w(TAG, "the session couldn't be forgotten: ${it::class.simpleName}") }
             }
             forgetHere().join()
+            // (Its store was cleared: what's left opens nothing.)
+            withContext(Dispatchers.IO) { keys.forgetWayBack() }
         }
 
         override suspend fun reopen(): Boolean {
@@ -1139,6 +1144,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             driver?.let { startScreens(session, it) }
             // Its Inbox only once its own records are in ([ownAdded]): made before, it would be a second one.
             startLocal(userId, inbox = false)
+            keepWayBack()
             return run { at -> first.put("now", at) }
         }
 
@@ -1468,10 +1474,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     /** Opens the store and a core over it, off the main thread; null (and signed out) when it can't. */
     private suspend fun openCore(server: String, token: String?): Driver? =
         // NonCancellable: opening isn't cut off halfway; a view model cleared meanwhile closes it ([unclaimed]).
-        opened(withContext(Dispatchers.IO + NonCancellable) { openOffMain(server, token) })
+        opened(withContext(Dispatchers.IO + NonCancellable) { openOffMain(server, token, room = true) })
 
     /** The store and a core over it; not the app's yet ([opened]). */
-    private fun openOffMain(server: String, token: String?): Result<Pair<Driver, Http>> = runCatching {
+    private fun openOffMain(server: String, token: String?, room: Boolean = false): Result<Pair<Driver, Http>> = runCatching {
         OffMain.check("core start")
         // Never beside a reminder button's own core: it ends first, and its buttons come here from now on.
         // A background sync's core holding the gate ends at once (BackgroundSync).
@@ -1481,9 +1487,13 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             // The one before (a log-out, a lock), or a reminder button's that took long, if
             // it's still closing: waited for up to [CLOSING_WAIT_MS], then it opens all the same,
             // as before (the app always opens; a store that slow to close is a bug to see in the log).
-            if (!ReminderActions.closing.await(System.nanoTime() + CLOSING_WAIT_MS * 1_000_000)) {
+            val closed = ReminderActions.closing.await(System.nanoTime() + CLOSING_WAIT_MS * 1_000_000)
+            if (!closed) {
                 Log.w(TAG, "store-close-wait: opened while a store was still closing")
             }
+            // @feature:app.lost-key
+            // A store whose key is gone makes room for a log-in's; never for the one it belongs to.
+            if (room && closed) Aside.roomHeld(getApplication())
             // Read while the library is still loading.
             val key = keys.storageKey(File(dbPath()))
             StartMarks.mark("key")
@@ -1689,6 +1699,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             val read = withContext(Dispatchers.IO) {
                 runCatching {
                     if (asItIs) return@runCatching keys.session()?.takeIf { it.local }
+                    // @feature:app.lost-key
+                    Aside.makeRoom(getApplication())
                     val fresh = keys.session() == null
                     keys.localProfile().also { if (fresh) GetStartedViewModel.localStarted(getApplication()) }
                 }
@@ -1975,6 +1987,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             syncPoll?.closed()
         }
         syncPoll?.visible(on)
+        // What changed since the unlock (another master key or recovery key).
+        if (!on) keepWayBack()
         calendarWake.shown(on)
         // The day may have changed while it was away: Today and the dates read the time again.
         if (on) {
@@ -2250,6 +2264,38 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     /** The account the old app's data waits for has signed in: the activity starts anew, to move it (movein/Mover.kt). */
     val oldDataNext = MutableStateFlow(false)
 
+    /** The tasks whose key this phone has lost (core/Aside.kt), and their page. */
+    // @feature:app.lost-key
+    val lost = LostStores(app, viewModelScope)
+
+    /** Beside the open store: what opens it again should this phone lose its key ([DeviceKeys.keepWayBack]). */
+    private fun keepWayBack() {
+        val session = unlockedAs ?: return
+        val d = driver ?: return
+        viewModelScope.launch(Dispatchers.IO) {
+            val key = runCatching { keys.keptKey() }.getOrNull() ?: return@launch
+            d.onStore { keys.keepWayBack(it, key, session) }
+        }
+    }
+
+    fun openLost(n: Int, typed: String) {
+        if (state.phase != Phase.SignedOut || state.signingIn || flow != null) return
+        lost.open(n, typed) { startAnew() }
+    }
+
+    fun lostAgain() = lost.goOn(again = true) { startAnew() }
+
+    /** Without the tasks that don't open: their page goes, and after a way back that failed the app starts. */
+    fun withoutLost() = if (lost.state.value.failed) lost.goOn(again = false) { startAnew() } else lost.hide()
+
+    /** The start again, with what's in place now. */
+    private suspend fun startAnew() {
+        closeDriver()
+        state = state.copy(signingIn = true, signInError = null)
+        begin()
+        state = state.copy(signingIn = false)
+    }
+
     private fun signedIn(f: Flow.SignIn, note: AccountNote) {
         // @feature:account.unlock-recovery-key
         if (note is AccountNote.NeedsRecoveryKey) {
@@ -2332,9 +2378,16 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             // The old app's data waits for this account: it takes this empty store's place before a sync fills it.
             // (With a new recovery key the account just got new keys: they open nothing old.)
             val back = note.recoveryKey == null && withContext(Dispatchers.IO) { MoveGate.waitsFor(getApplication(), session) }
+            // @feature:app.lost-key
+            // This phone's own store of the account, whose key it lost, is newer than the old app's: first.
+            val aside = if (note.recoveryKey != null) null else withContext(Dispatchers.IO) { runCatching { Aside.waitsFor(getApplication(), session) }.getOrNull() }
             val saved = withContext(Dispatchers.IO) {
                 runCatching {
-                    if (back) {
+                    if (aside != null) {
+                        // Noted before the session is: no start in between syncs into this empty store.
+                        Aside.wait(getApplication(), session, aside)
+                        keys.saveMovedSession(session)
+                    } else if (back) {
                         // In this order: a start in between finds nobody signed in, never this store in use.
                         MoveGate.comeBack(getApplication())
                         keys.saveMovedSession(session)
@@ -2353,6 +2406,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 state = state.copy(signingIn = false, signInError = "device")
                 return@launch
             }
+            if (aside != null) return@launch startAnew()
             if (back) {
                 closeDriver()
                 oldDataNext.value = true
@@ -2362,6 +2416,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             state = state.copy(phase = Phase.Ready, session = session, spaceId = session.userId, signingIn = false)
             driver?.let { startScreens(session, it) }
             startSync(session.userId)
+            keepWayBack()
+            lost.look()
             localMove.opened(session, newAccount = f.signUp)
             keptMoveSaid(session)
         }
@@ -2380,6 +2436,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             note is AccountNote.Unlocked && note.unlocked -> {
                 unlockedAs = session
                 if (session.local) startLocal(session.userId) else startSync(session.userId)
+                keepWayBack()
+                viewModelScope.launch(Dispatchers.IO) { Aside.opened(getApplication()) }
                 localMove.opened(session, newAccount = false)
                 keptMoveSaid(session)
                 followStartWay()
@@ -2464,9 +2522,13 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
      */
     @VisibleForTesting
     internal fun forgetHere(local: Boolean = false, gone: OldCopy.What? = null): Job {
-        val who = state.session?.userId
+        val who = state.session
         fun oldCopyGoes() {
-            if (gone != null && who != null) runCatching { OldCopy.ask(getApplication(), who, gone) }
+            if (gone == null || who == null) return
+            runCatching { OldCopy.ask(getApplication(), who.userId, gone) }
+            // @feature:app.lost-key
+            // Theirs that this phone can't open too, as the question said.
+            runCatching { Aside.removeOf(getApplication(), who) }
         }
         // A move's step that waited for the core goes with it: it isn't running any more.
         localMove.dropped(queued = queuedFlows.containsKey(Flow.LocalMove))
@@ -2506,10 +2568,12 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             if (!local) {
                 oldCopyGoes()
                 runCatching { keys.forget() }
+                if (gone != null) runCatching { keys.forgetWayBack() }
                 // The attachments this account was told to keep: a log-out takes them, as in the old app.
                 if (gone != null) runCatching { Transfers.heldOf(app).deleteRecursively() }
             }
             signedOutHere(app, prefs)
+            lost.look()
         }
         // Signing in or Get started waits for a deleted profile's files (signingIn).
         // A profile that leaves its store is still moving until this is done ([LocalMove.Host.moving]).
@@ -3001,7 +3065,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
     private fun recoveryKeySaved(note: AccountNote) {
         recoveryKeySavedHere(note)
-        if (note is AccountNote.RecoveryKeySaved) localKeySaved()
+        if (note is AccountNote.RecoveryKeySaved) {
+            localKeySaved()
+            keepWayBack()
+        }
     }
 
     private fun recoveryKeySavedHere(note: AccountNote) = account {
@@ -3449,6 +3516,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             val key = restoreKey.orEmpty()
             restoreKey = null
             d.send { restoreEvent(at, key) }
+            keepWayBack()
             // Get started's backup step asks whether they're on.
             backupShown()
         }
@@ -5857,53 +5925,71 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
     private fun dbPath() = getApplication<Application>().noBackupFilesDir.resolve(DB).absolutePath
 
+    /** The app's start, and once more when a store came back into its place ([lost]). */
+    private suspend fun begin() {
+        val app = getApplication<Application>()
+        // One stretch off the main thread, which is busy with the first screen: the session, the
+        // store and the first screens' events never wait for it.
+        val (began, kept, opened) = withContext(Dispatchers.IO + NonCancellable) {
+            // @feature:app.lost-key
+            // Before anything opens the store: one that's on its way back.
+            val began = Aside.begin(app)
+            val early = ColdStart.kept(app)
+            if (began.said == Aside.Said.Failed) return@withContext Triple(began, early, null)
+            val kept = if (began.changed) ColdStart.kept(app) else early
+            val opened = kept.session?.let { openEarly(it, firstList(kept)) }
+            Triple(began, kept, opened)
+        }
+        lost.began(began.said)
+        if (began.said == Aside.Said.Failed) {
+            state = state.copy(phase = Phase.SignedOut)
+            return
+        }
+        // A Start syncing that's under way (its kept tasks): read once the store opens, before
+        // anything is sent to the core (started), where the move's file is written.
+        withContext(NonCancellable) { localMove.load() }
+        val local = kept.session?.local == true
+        when {
+            // The profile whose move was cut short (before or after the store was cleared):
+            // it comes back from its kept tasks, never as a new profile over an empty store.
+            kept.session?.let(localMove::resumes) == true -> {
+                opened?.let { this@AppViewModel.opened(it) }
+                // The store may still be bound to the profile (cut short before the clear): no
+                // log-in or sign-up over it (keptLocal) until it's back or its tasks deleted.
+                state = state.copy(phase = Phase.SignedOut, keptLocal = true, signingIn = true)
+                localMove.restore()
+            }
+            // A move kept that can't be read now: the profile doesn't start over it (its store may
+            // be the one the move cleared); Get started reads it again.
+            local && localMove.unreadable -> {
+                opened?.let { this@AppViewModel.opened(it) }
+                closeDriver()
+                state = state.copy(phase = Phase.SignedOut, keptLocal = true, keptMove = KeptMove(localMove.broken, open = true))
+            }
+            // @feature:app.lost-key
+            // The store is there and its key isn't: never an empty one under the same name.
+            opened?.exceptionOrNull() is LostStoreException -> state = state.copy(phase = Phase.SignedOut, signInError = null)
+            // A local profile while a move is kept (its own, added back with some left out):
+            // only the key its store holds, never a new one (`startLocal`'s `kept`).
+            opened != null -> started(kept, opened, keptOnly = local && localMove.pending != null)
+            // Kept but not readable for now (the Keystore failed): it may be a local profile,
+            // whose tasks are nowhere else, so no log-in or sign-up over it; Get started tries
+            // it again (DeviceKeys.localProfile opens whatever is kept, never a new one over it).
+            kept.unreadable -> state = state.copy(phase = Phase.SignedOut, signInError = "device", keptLocal = true)
+            // No profile kept here: a move kept aside (or one that can't be read) is said, with
+            // its Delete, and Get started goes back to it (or reads it again).
+            else -> state = state.copy(
+                phase = Phase.SignedOut,
+                localMoving = localMove.pending != null || localMove.unreadable,
+                keptMove = if (localMove.unreadable) KeptMove(localMove.broken, open = false) else null,
+            )
+        }
+        lost.look(start = state.phase == Phase.SignedOut && !state.signingIn)
+    }
+
     // Last in the class: it runs beside the constructor on other threads, which use what's declared above.
     init {
-        viewModelScope.launch {
-            // One stretch off the main thread, which is busy with the first screen: the session, the
-            // store and the first screens' events never wait for it.
-            val (kept, opened) = withContext(Dispatchers.IO + NonCancellable) {
-                val kept = ColdStart.kept(app)
-                val opened = kept.session?.let { openEarly(it, firstList(kept)) }
-                kept to opened
-            }
-            // A Start syncing that's under way (its kept tasks): read once the store opens, before
-            // anything is sent to the core (started), where the move's file is written.
-            withContext(NonCancellable) { localMove.load() }
-            val local = kept.session?.local == true
-            when {
-                // The profile whose move was cut short (before or after the store was cleared):
-                // it comes back from its kept tasks, never as a new profile over an empty store.
-                kept.session?.let(localMove::resumes) == true -> {
-                    opened?.let { this@AppViewModel.opened(it) }
-                    // The store may still be bound to the profile (cut short before the clear): no
-                    // log-in or sign-up over it (keptLocal) until it's back or its tasks deleted.
-                    state = state.copy(phase = Phase.SignedOut, keptLocal = true, signingIn = true)
-                    localMove.restore()
-                }
-                // A move kept that can't be read now: the profile doesn't start over it (its store may
-                // be the one the move cleared); Get started reads it again.
-                local && localMove.unreadable -> {
-                    opened?.let { this@AppViewModel.opened(it) }
-                    closeDriver()
-                    state = state.copy(phase = Phase.SignedOut, keptLocal = true, keptMove = KeptMove(localMove.broken, open = true))
-                }
-                // A local profile while a move is kept (its own, added back with some left out):
-                // only the key its store holds, never a new one (`startLocal`'s `kept`).
-                opened != null -> started(kept, opened, keptOnly = local && localMove.pending != null)
-                // Kept but not readable for now (the Keystore failed): it may be a local profile,
-                // whose tasks are nowhere else, so no log-in or sign-up over it; Get started tries
-                // it again (DeviceKeys.localProfile opens whatever is kept, never a new one over it).
-                kept.unreadable -> state = state.copy(phase = Phase.SignedOut, signInError = "device", keptLocal = true)
-                // No profile kept here: a move kept aside (or one that can't be read) is said, with
-                // its Delete, and Get started goes back to it (or reads it again).
-                else -> state = state.copy(
-                    phase = Phase.SignedOut,
-                    localMoving = localMove.pending != null || localMove.unreadable,
-                    keptMove = if (localMove.unreadable) KeptMove(localMove.broken, open = false) else null,
-                )
-            }
-        }
+        viewModelScope.launch { begin() }
     }
 
     companion object {

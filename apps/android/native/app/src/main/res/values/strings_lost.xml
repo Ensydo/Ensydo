@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android only: tasks whose key this phone has lost, and the ways to open them again (1vUnh4mw). -->
+<resources>
+    <string name="lost_title">This phone can’t open your tasks</string>
+    <string name="lost_text">It lost the key that opens them. Nothing was deleted.</string>
+    <string name="lost_failed_title">Your tasks couldn’t be brought back yet</string>
+    <string name="lost_failed_text">Nothing is lost. They’re still on this phone. Try again.</string>
+    <string name="lost_whose_local">Without an account</string>
+    <string name="lost_whose_account">Account at %s</string>
+    <string name="lost_whose_unknown">Tasks from before</string>
+    <string name="lost_last_used">Last used %s</string>
+    <string name="lost_how_local">Your recovery key opens them.</string>
+    <string name="lost_how_never">Their recovery key was never saved, so nothing can open them.</string>
+    <string name="lost_how_account">Log in again to open them, with changes that hadn’t synced yet.</string>
+    <string name="lost_how_synced">Log in again to get everything that was synced. Changes that weren’t can’t be opened.</string>
+    <string name="lost_how_unknown">If you had an account, log in again to get everything that was synced. The rest can’t be opened.</string>
+    <string name="lost_closed">These tasks can’t be opened.</string>
+    <string name="lost_occupied">Other tasks are in use on this phone. Log out or delete those first.</string>
+    <string name="lost_not_now">That didn’t work just now. Try again.</string>
+    <string name="lost_without">Continue without them</string>
+    <string name="lost_delete">Delete this data</string>
+    <string name="lost_delete_title">Delete this data from this phone?</string>
+    <string name="lost_delete_text">This can’t be undone.</string>
+    <string name="lost_link">Tasks this phone can’t open</string>
+    <string name="lost_group">Tasks this phone can’t open</string>
+    <string name="lost_group_note">This phone lost the key to these. You can open them from the start screen, when nobody is logged in.</string>
+    <string name="lost_said_closed_title">Your older tasks are still locked</string>
+    <string name="lost_said_closed_text">This log-in doesn’t open the tasks this phone kept from before. They’re still here, under Settings › Your data.</string>
+    <string name="lost_said_old_title">Your tasks are back</string>
+    <string name="lost_said_old_text">What the older app kept on this phone isn’t here yet. It comes in the next time you log in.</string>
+    <string name="lost_goes_too">This also deletes tasks of yours on this phone that it can’t open right now.</string>
+    <string name="lost_stays">Tasks of another account or profile that this phone can’t open stay on it.</string>
+</resources>
