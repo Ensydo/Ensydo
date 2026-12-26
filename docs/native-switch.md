@@ -140,8 +140,12 @@ there, so what was changed in between isn't moved (only recorded, see `done` abo
 `native-inspect.yml` with `what: move` runs `apps/android/native/move/move.sh`: it installs
 released APKs of the Capacitor app, fills them through their own UI (`old-app.ts`), updates them to
 this native app (all signed anew with one throwaway key) and checks what's there. `steps` picks the
-cases (`account undo local oldest killed logout nobody lostkey join full`; empty: all), `run` takes the native APK of an
+cases (`account undo local oldest killed logout nobody lostkey join full left unsaved placed`; empty: all), `run` takes the native APK of an
 earlier run instead of building it.
+`compare` names the phones, one job each, as Android's API levels: `["26","28-small","30","31","33","36","37.2"]`
+(empty: 36 alone; `-small` is a phone of 360 by 640 dp). Below 36 the emulator first gets a newer WebView, as
+phones have it from Play: the ones in those images are too old for the Capacitor app. `lostkey` and `join`
+run from 31 on only.
 
 ## Version codes
 
