@@ -12,6 +12,8 @@
  *   node old-app.ts log-out              out of the profile on this phone only: it stays there
  *   node old-app.ts attach <title> <file>   a file on that task
  *   node old-app.ts sees <title>...      fails unless the app shows them
+ *   node old-app.ts set <key>=<value>... its localStorage (keys without `ensydo:`), then loads again
+ *   node old-app.ts look <name>=<path>...   opens each place and takes its picture (old-<name>.png)
  *   node old-app.ts gone                 fails if anyone's tasks or session are still in its storage
  *
  * The released app allows no plain http, and the test server speaks nothing else: while this
@@ -169,6 +171,24 @@ try {
     if (online) await passOn(page);
     await inbox();
     for (const t of rest) await title(t).waitFor();
+  } else if (what === 'set') {
+    if (online) await passOn(page);
+    const pairs = rest.map((a) => [a.slice(0, a.indexOf('=')), a.slice(a.indexOf('=') + 1)]);
+    await page.evaluate((all) => {
+      for (const [key, value] of all) localStorage.setItem(`ensydo:${key}`, value!);
+    }, pairs);
+    await page.reload();
+    await page.getByTestId('fab-add').waitFor();
+    await page.waitForTimeout(8000);
+  } else if (what === 'look') {
+    if (online) await passOn(page);
+    for (const a of rest) {
+      const at = a.indexOf('=');
+      await page.goto(new URL(a.slice(at + 1), page.url()).href);
+      await page.waitForTimeout(3500);
+      await page.screenshot({ path: `${OUT}/old-${a.slice(0, at)}.png` });
+      say(`${a}: ${page.url()}`);
+    }
   } else if (what === 'gone') {
     await page.getByRole('button', { name: 'Get started' }).waitFor();
     // Names only: it must hold nobody's any more.

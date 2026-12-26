@@ -12,17 +12,24 @@
  * SESSION=1: `home` is logged in already (the CLI's own home, inspect/seed.sh): no sign-up.
  * DONE=0.95 DONE_DAYS=400: share of completed tasks (default a third) and over how many days back
  * they were completed (default 90), for an account full of old ones (cold, not read at start).
+ * EXTRAS=1: no tasks, but what the CLI can't make: routines, a saved filter, a template, settings.
  */
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
   createArea,
+  createFilter,
+  createHabit,
+  createHabitCategory,
   createItem,
   createList,
   createSection,
+  createTemplate,
   orderBetween,
+  setCheckin,
   updateList,
+  updateSettings,
 } from '@ensydo/kernel';
 import { login, withEngine, type CliEnv } from '../src/session';
 
@@ -91,6 +98,57 @@ const t0 = performance.now();
 if (!process.env.SESSION) {
   await login(env, 'signup', server, email);
   console.log(`signed up in ${Math.round(performance.now() - t0)} ms (home ${home})`);
+}
+
+if (process.env.EXTRAS) {
+  await withEngine(env, async ({ engine }) => {
+    const day = (ago: number) => new Date(Date.now() - ago * 86_400_000).toISOString().slice(0, 10);
+    const morning = await createHabitCategory(engine, { name: 'Morgens', order: 'a0' });
+    const water = await createHabit(engine, {
+      name: 'Wasser trinken',
+      order: 'a0',
+      startDate: day(20),
+      category: morning,
+      icon: 'droplet',
+      color: 'sky',
+      often: { type: 'times', per: 'day', count: 3 },
+      reminders: ['08:00'],
+    });
+    const run = await createHabit(engine, {
+      name: 'Laufen',
+      order: 'a1',
+      startDate: day(20),
+      often: { type: 'times', per: 'week', count: 2 },
+    });
+    for (let ago = 1; ago < 8; ago++) await setCheckin(engine, water, day(ago), { count: 3 });
+    await setCheckin(engine, run, day(2), { count: 1 });
+    await createFilter(engine, {
+      name: 'Dringendes',
+      order: 'a0',
+      rules: { priorities: [2, 3], status: 'open' },
+    });
+    await createTemplate(engine, {
+      name: 'Packliste',
+      order: 'a0',
+      content: {
+        base: day(0),
+        sections: [],
+        tasks: [{ id: 't1', fields: { title: 'Zahnbürste', order: 'a0' } }],
+      },
+    });
+    await updateSettings(engine, {
+      accent: 'green',
+      weekStart: 'sun',
+      timeFormat: '12',
+      dateFormat: 'ymd',
+      swipeRight: 'tomorrow',
+      swipeLeft: 'menu',
+      defaultReminder: -30,
+      showCounts: false,
+    });
+    await engine.sync();
+  });
+  process.exit(0);
 }
 
 await withEngine(env, async ({ engine }) => {

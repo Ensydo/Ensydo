@@ -558,6 +558,9 @@ case_placed() {
   same_places undone
 }
 
+# shellcheck source=first-day.sh
+. "$MOVE/first-day.sh"
+
 boot_emulator
 as_root
 adb shell svc power stayon true
