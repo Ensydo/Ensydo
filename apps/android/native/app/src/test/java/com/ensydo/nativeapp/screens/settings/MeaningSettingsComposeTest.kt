@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.settings
 
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.onNodeWithTag
@@ -63,5 +64,18 @@ class MeaningSettingsComposeTest : NotesComposeTest() {
         assertEquals(0, count("meaning-remove"))
         assertEquals(0, count("meaning-download"))
         assertEquals(1, count("meaning-status"))
+    }
+
+    // A phone Android calls low on memory: the switch can't be turned on, and the row says why.
+    // @feature:search.by-meaning
+    @Test
+    fun aPhoneLowOnMemorySaysWhyAndCantTurnItOn() {
+        show(MeaningStatus.LowMemory)
+        rule.onNodeWithTag("meaning-search").assertIsOff().assertIsNotEnabled().performClick()
+        rule.waitForIdle()
+        assertEquals(emptyList<Boolean>(), switched)
+        rule.onNodeWithText("too little memory", substring = true).assertExists()
+        assertEquals(0, count("meaning-download"))
+        assertEquals(0, count("meaning-remove"))
     }
 }

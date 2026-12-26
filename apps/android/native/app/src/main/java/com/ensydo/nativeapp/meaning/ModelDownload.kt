@@ -16,6 +16,7 @@ import com.ensydo.nativeapp.core.APP_AGENT
 import com.ensydo.nativeapp.core.CoreLibrary
 import com.ensydo.nativeapp.core.OffMain
 import com.ensydo.nativeapp.core.rust
+import com.ensydo.nativeapp.core.serverConnection
 import com.ensydo.nativeapp.ui.DevStore
 import com.ensydo.nativeapp.ui.DevSwitches
 import java.io.File
@@ -26,6 +27,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.TimeUnit
 import java.util.zip.GZIPInputStream
+import kotlinx.coroutines.runBlocking
 import uniffi.ensydo_core_uniffi.MeaningException
 import uniffi.ensydo_core_uniffi.ModelDownload
 import uniffi.ensydo_core_uniffi.meaningBaseOfInstance
@@ -118,6 +120,39 @@ class ModelFetch(
         /** Progress at most every this many bytes. */
         private const val STEP = 1L shl 20
 
+        /** `/api/instance`'s answer is a few hundred bytes: one over this is no answer. */
+        internal const val INSTANCE_MAX = 64 * 1024
+
+        /** [input] whole, if it's [max] bytes at most; else an [IOException]. */
+        internal fun capped(input: InputStream, max: Int): ByteArray {
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(8 * 1024)
+            while (true) {
+                val n = input.read(buf)
+                if (n < 0) return out.toByteArray()
+                if (out.size() + n > max) throw IOException("the server's answer is too long")
+                out.write(buf, 0, n)
+            }
+        }
+
+        /**
+         * The server's `/api/instance`, as every request to the server goes ([serverConnection]): https,
+         * or plain http only on this phone's own network. No session is sent.
+         */
+        internal fun instance(url: String): InputStream {
+            val conn = serverConnection(url)
+            conn.connectTimeout = 15_000
+            conn.readTimeout = 30_000
+            conn.setRequestProperty("User-Agent", APP_AGENT)
+            val status = conn.responseCode
+            if (status != HttpURLConnection.HTTP_OK) {
+                conn.disconnect()
+                throw IOException("the server's instance: HTTP $status")
+            }
+            return conn.inputStream
+        }
+
+        /** The model's files: public, checked by their hash, no session sent; from wherever the server said. */
         private fun get(url: String): InputStream {
             val conn = URL(url).openConnection() as HttpURLConnection
             conn.connectTimeout = 15_000
@@ -135,10 +170,10 @@ class ModelFetch(
          * Where [server] says the model is (`/api/instance`'s `models`), kept as the last known
          * ([MeaningPrefs.knownBase]); the server can't be asked: the last known. Null: nowhere.
          */
-        fun baseOf(server: String, prefs: MeaningPrefs, open: (String) -> InputStream = ::get): String? {
+        fun baseOf(server: String, prefs: MeaningPrefs, open: (String) -> InputStream = ::instance): String? {
             OffMain.check("ModelFetch.baseOf")
             val body = try {
-                open(server.trimEnd('/') + "/api/instance").use { it.readBytes() }.toString(Charsets.UTF_8)
+                open(server.trimEnd('/') + "/api/instance").use { capped(it, INSTANCE_MAX) }.toString(Charsets.UTF_8)
             } catch (e: IOException) {
                 Log.w(TAG, "the server's models weren't read: ${e::class.simpleName}")
                 return prefs.knownBase
@@ -151,16 +186,20 @@ class ModelFetch(
 /**
  * The model's download in the background (RDDu4kBq): on Wi-Fi (an unmetered network) while
  * charging, by itself once a profile with a server opens ([auto]); "Download now" ([now]) with any
- * network. Silent: no notification; Settings › Assist & search shows its progress. One at a time.
+ * network, mobile data too, without asking: as the old app (apps/web meaning.svelte.ts
+ * `mayDownloadNow`, `downloadNow`). Never on a phone low on memory. What the old app had downloaded
+ * is taken from it first ([OldModel]). Silent: no notification; Settings › Assist & search shows its progress. One at a time.
  */
 class MeaningDownloadWork(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
         val c = applicationContext
         val prefs = MeaningPrefs.of(c)
-        if (!DevStore.onNow(c, DevSwitches.Meaning) || !prefs.on) return Result.success()
+        if (!DevStore.onNow(c, DevSwitches.Meaning) || !prefs.on || MeaningFiles.lowRam(c)) return Result.success()
         val server = inputData.getString(SERVER) ?: return Result.success()
         return try {
             CoreLibrary.load()
+            // What the old app downloaded first: those files need no network ([OldModel]).
+            if (OldModel.due(c)) runBlocking { OldModel.run(c, MeaningFiles.modelsDir(c), take = true) }
             val base = ModelFetch.baseOf(server, prefs) ?: return Result.success()
             val fetched = ModelFetch(MeaningFiles.modelsDir(c)).fetch(
                 base,
