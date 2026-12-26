@@ -33,6 +33,10 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -52,6 +56,7 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.lucide.CalendarPlus
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
 import com.ensydo.nativeapp.ui.lucide.ExternalLink
@@ -159,8 +164,8 @@ internal fun EventDetails(e: CalendarEventModel, modifier: Modifier = Modifier, 
                 Box(Modifier.size(10.dp).background(dot, RoundedCornerShape(2.dp)))
             }
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Txt(e.title.ifEmpty { untitled }, Type.sheetTitle, c.foreground, maxLines = 4)
-                Txt("${dayLabel(e.date, e.days, e.thisYear)} · ${timeText(e.time)}", Type.body, c.mutedForeground)
+                Txt(e.title.ifEmpty { untitled }, Type.sheetTitle, c.foreground, Modifier.semantics { heading() }, maxLines = 4)
+                Txt("${dayLabel(e.date, e.days, e.thisYear)} · ${timeText(e.time)}", Type.body, c.mutedForeground, maxLines = atLarge())
                 val facts = buildList {
                     add(e.calendar)
                     add(stringResource(R.string.calendar_event_read_only))
@@ -197,7 +202,7 @@ internal fun EventDetails(e: CalendarEventModel, modifier: Modifier = Modifier, 
                         BasicText(
                             buildAnnotatedString { link(a.name, a.url, link) },
                             style = Type.body.copy(color = c.foreground),
-                            maxLines = 1,
+                            maxLines = atLarge(),
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
@@ -227,12 +232,14 @@ private fun Action(icon: List<String>, label: String, tag: String, onClick: () -
 private fun Guests(e: CalendarEventModel, link: SpanStyle) {
     val c = LocalColors.current
     var open by rememberSaveable(e.key) { mutableStateOf(false) }
+    val folded = stringResource(if (open) R.string.detail_actions_expanded else R.string.detail_actions_collapsed)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(6.dp))
-                .clickable { open = !open }
+                .clickable(role = Role.Button) { open = !open }
+                .semantics { stateDescription = folded }
                 .padding(vertical = 2.dp)
                 .testTag("event-guests"),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -252,7 +259,7 @@ private fun Guests(e: CalendarEventModel, link: SpanStyle) {
                 for (g in listOfNotNull(e.organizer) + e.guests) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                         val name = g.mail?.let { href -> buildAnnotatedString { link(g.name, href, link) } } ?: AnnotatedString(g.name)
-                        BasicText(name, Modifier.weight(1f, fill = false).testTag("event-guest"), style = Type.body.copy(color = c.foreground), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        BasicText(name, Modifier.weight(1f, fill = false).testTag("event-guest"), style = Type.body.copy(color = c.foreground), maxLines = atLarge(), overflow = TextOverflow.Ellipsis)
                         val about = listOfNotNull(
                             if (g.organizer) stringResource(R.string.calendar_event_answer_organizer) else null,
                             g.status?.let { answerText(it) },

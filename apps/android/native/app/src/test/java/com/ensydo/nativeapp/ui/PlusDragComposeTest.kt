@@ -624,7 +624,7 @@ class PlusDragComposeTest : NotesComposeTest() {
         val hours = bounds("calendar-hours")
         val hour = with(rule.density) { HOUR.toPx() }
         // (The grid opens at 6:30: the hours' part in sight starts there.)
-        val nine = rule.onAllNodes(hasTestTag("calendar-block") and hasAnyDescendant(hasText("Release"))).onFirst().fetchSemanticsNode().boundsInRoot.top
+        val nine = rule.onAllNodes(hasTestTag("calendar-block") and hasText("Release")).onFirst().fetchSemanticsNode().boundsInRoot.top
         drag(Offset(hours.left + hours.width * 0.5f, nine + hour * 1.72f))
         rule.onNodeWithTag("calendar-drop-ghost").assert(hasAnyDescendant(hasText("New task", substring = true)))
         rule.onNodeWithTag("calendar-plus-time", useUnmergedTree = true).assert(hasText("10:45"))

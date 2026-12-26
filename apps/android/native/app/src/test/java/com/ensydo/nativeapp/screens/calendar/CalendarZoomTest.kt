@@ -15,7 +15,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onFirst
@@ -165,7 +164,7 @@ class CalendarZoomTest {
         val moves = mutableListOf<Triple<String, String, Int?>>()
         compose.setContent { Zoomed(zoom, onMove = { id, d, m -> moves += Triple(id, d, m) }) }
         compose.waitForIdle()
-        val block = compose.onAllNodes(hasTestTag("calendar-block") and hasAnyDescendant(hasText("Release"))).onFirst()
+        val block = compose.onAllNodes(hasTestTag("calendar-block") and hasText("Release")).onFirst()
         val hour = with(compose.density) { HOUR.toPx() }
         block.performTouchInput {
             down(0, Offset(width / 2f, height / 4f))

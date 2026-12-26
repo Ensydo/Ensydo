@@ -177,7 +177,7 @@ class CalendarNavTest {
         show()
         // The month's chips on screen (the pager's pages beside it are composed, not placed; a
         // crowded day folds some into "+n"): a repeat's and a deadline's chip has its icon, which
-        // TalkBack reads, a task's or event's none.
+        // its day says to TalkBack, a task's or event's none.
         val placed = { tag: String ->
             compose.onAllNodesWithTag(tag, useUnmergedTree = true).fetchSemanticsNodes().filter { it.boundsInRoot.width > 0f }
         }
@@ -192,14 +192,22 @@ class CalendarNavTest {
             val kinds = items.filter { it.title == title }.map { marked(it.kind) }.toSet()
             val icon = chip.children.filter { it.config.getOrNull(SemanticsProperties.TestTag) == "calendar-item-icon" }
             if (kinds.size == 1) assertEquals("$title's icon", if (kinds.single()) 1 else 0, icon.size)
-            for (i in icon) assertTrue(i.config.getOrNull(SemanticsProperties.ContentDescription)?.single() in said)
+            // The day says it with the title, once: the icon in it is quiet.
+            val day = generateSequence(chip.parent) { it.parent }.firstNotNullOfOrNull { it.config.getOrNull(SemanticsProperties.ContentDescription) }?.single().orEmpty()
+            for (i in icon) {
+                assertTrue("$day says what $title is", said.any { "$title ($it)" in day })
+                assertEquals(null, i.config.getOrNull(SemanticsProperties.ContentDescription))
+            }
             icons += icon.size
         }
         assertTrue("the sample month shows repeats and deadlines", icons > 0)
         // In the all-day row of a day too.
         range = CalendarRange.Day
         compose.waitForIdle()
-        assertTrue(placed("calendar-item-icon").isNotEmpty())
+        val dayIcons = placed("calendar-item-icon")
+        assertTrue(dayIcons.isNotEmpty())
+        // There each is read itself.
+        for (i in dayIcons) assertTrue(i.config.getOrNull(SemanticsProperties.ContentDescription)?.single() in said)
     }
 
     // @feature:calendar.views
