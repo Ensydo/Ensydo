@@ -95,12 +95,13 @@ class GetStartedLocalTest {
         until("held at the next start") { keys.isNotEmpty() }
         assertEquals(12L, keys.last().getLong("laterAt"))
         assertTrue(keys.last().getBoolean("netShown"))
-        // The profile gone: the next one is asked afresh.
+        // The profile gone: the next one is asked afresh. (The start before ends first: it asks
+        // once more, with its Later, when it has read what the phone allows.)
+        store.clear()
         GetStartedViewModel.forgetSynced(app)
         keys.clear()
         open()
-        until("asked afresh") { keys.isNotEmpty() }
-        assertFalse(keys.last().has("laterAt"))
+        until("asked afresh, without the Later") { keys.lastOrNull()?.has("laterAt") == false }
     }
 
     @Test
