@@ -33,6 +33,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -106,22 +107,38 @@ internal class PlusRoom {
         gaps = gaps.filter { it.to > 0f }
     }
 
+    /** How often a gap already closing got its row late: what's left of it takes the full time again ([slower]). */
+    var lates by mutableIntStateOf(0)
+        private set
+
+    /** A row came into a gap that's closing: the rows below go its height in what's left of the way, so that starts over. */
+    fun slower() {
+        lates++
+    }
+
     private fun share(g: Gap) = lerp(g.from, g.to, t.value)
 
     /** How far the gap of [place] is open (0 to 1). */
     fun shareAt(place: PlusPlace): Float = gaps.firstOrNull { it.spot == place.spot }?.let(::share) ?: 0f
 
-    /** Where the gaps to keep open are: + dragged over the list, a card standing for one, and the last one's until its row is there; a spot not on screen yet waits. */
+    /** Where the gaps to keep open are: + dragged over the list, a card standing for one, and the last one's until its row is there; a spot not on screen yet waits, but for one below a task still on its way ([keeps]). */
     fun wanted(ui: Chrome): Set<PlusSpot> {
         // (Read, for the rows that come.)
         ui.plus.moves
         val spots = plusSpots(ui.plusBounds, ui.plusHeads, ui.subBounds)
-        return listOfNotNull(ui.plus.drop?.spot, ui.place?.takeIf { it.open }?.spot, ui.landing?.takeIf { it.open }?.spot)
-            .filterTo(LinkedHashSet()) { it in spots || gaps.any { g -> g.spot == it } }
+        return (listOf(ui.plus.drop?.spot) + ui.places.map { p -> p.spot.takeIf { p.open } }).filterNotNull()
+            .filterTo(LinkedHashSet()) { it in spots || keeps(ui, it) }
     }
 
-    /** A place in the list where the rows part: at [at] (px in the list), [room] px as far as it's open ([share]). */
-    private class Cut(val spot: PlusSpot?, val at: Float, val share: Float, val room: Float)
+    /** [spot] isn't on screen, but its gap stays; and an add another's opens by the gap of the one before, until that one's row is there. */
+    private fun keeps(ui: Chrome, spot: PlusSpot): Boolean {
+        val place = ui.places.firstOrNull { it.spot == spot }
+        val before = place?.after?.takeIf { place.at.isNaN() } ?: return gaps.any { it.spot == spot }
+        return before.open && gaps.any { it.spot == before.spot }
+    }
+
+    /** A place in the list where the rows part: at [at] (px in the list), as far as it's open ([share]): what's below is drawn [moves] px lower. */
+    private class Cut(val spot: PlusSpot?, val at: Float, val share: Float, val moves: Float)
 
     /**
      * Where the rows part, from the top. The row of a task just added comes into its own gap: it
@@ -133,17 +150,17 @@ internal class PlusRoom {
         val out = ArrayList<Cut>(gaps.size + 1)
         for (g in gaps) {
             val share = share(g)
-            val place = ui.landing?.takeIf { it.spot == g.spot } ?: ui.place?.takeIf { it.spot == g.spot }
+            val place = ui.places.firstOrNull { it.spot == g.spot }
             val seen = spots[g.spot]?.let { it - top }
             val r = place?.id()?.let { ui.plusBounds[it] ?: ui.rowBounds[it] }
             if (place != null && r == null && seen != null) place.at = seen
             when {
-                r == null -> (seen ?: place?.at?.takeUnless { it.isNaN() })?.let { out += Cut(g.spot, it, share, room) }
-                here(place, r) -> out += Cut(g.spot, r.top - top, share, room - r.height)
+                r == null -> (seen ?: place?.base()?.takeUnless { it.isNaN() })?.let { out += Cut(g.spot, it, share, share * room) }
+                here(place, r, share) -> out += Cut(g.spot, r.top - top, share, share * (room - r.height) - place.short(share))
                 // It came in elsewhere: the gap closes where it was, and the row's own room opens there.
                 else -> {
-                    (seen ?: place.at.takeUnless { it.isNaN() })?.let { out += Cut(g.spot, it, share, room) }
-                    if (place.id()?.let(place::stands) != true) out += Cut(null, r.bottom - top, share, -r.height)
+                    (seen ?: place.base().takeUnless { it.isNaN() })?.let { out += Cut(g.spot, it, share, share * room) }
+                    if (place.id()?.let(place::stands) != true) out += Cut(null, r.bottom - top, share, -share * r.height)
                 }
             }
         }
@@ -151,7 +168,11 @@ internal class PlusRoom {
     }
 
     /** The row [r] of the task added at [place] came in where its gap was: said once, a scroll later doesn't change it. */
-    private fun here(place: PlusPlace, r: Rect) = place.inGap ?: place.isNear(r).also { place.inGap = it }
+    private fun here(place: PlusPlace, r: Rect, share: Float) = place.inGap ?: place.isNear(r).also {
+        place.inGap = it
+        // (Its gap still opening, for an add another right after the last; or closing, for a late row.)
+        if (it) place.lacked(r.height, share)
+    }
 
     /** Where the row standing for [place] is drawn, in the root (px), the list not raised; null: its spot isn't on screen. */
     fun rect(ui: Chrome, place: PlusPlace): Rect? {
@@ -166,12 +187,12 @@ internal class PlusRoom {
                 share = cut.share
                 break
             }
-            shift += cut.share * cut.room
+            shift += cut.moves
         }
         val own = place.row()
         if (y == null) return own
         val gap = Rect(left + 8f * px, top + y + 4f * px, left + width - 8f * px, top + y + (PLUS_ROOM_DP - 4f) * px)
-        return if (own == null) gap else lerpRect(own, gap, share)
+        return if (own == null) gap else lerpRect(own.translate(0f, shift), gap, share)
     }
 
     /** How far down the outline is (px in the list), and how clearly it shows. */
@@ -183,14 +204,17 @@ internal class PlusRoom {
         var shares = 0f
         for (cut in cuts(ui)) {
             // (A card's place has a row of its own: [PlaceRows].)
-            if (cut.spot != null && cut.spot != ui.place?.spot && cut.spot != ui.landing?.spot) {
+            if (cut.spot != null && ui.places.none { it.spot == cut.spot }) {
                 y += (cut.at + shift) * cut.share
                 shares += cut.share
             }
-            shift += cut.share * cut.room
+            shift += cut.moves
         }
         return if (shares == 0f) 0f to 0f else y / shares to shares.coerceAtMost(1f)
     }
+
+    /** Where what's laid out at [y] (the root's px) is drawn. */
+    internal fun drawnAt(ui: Chrome, y: Float): Float = y - ui.plusLift() + cuts(ui).filter { it.at <= y - top }.sumOf { it.moves.toDouble() }.toFloat()
 
     /** Whether what's drawn at [y] (px in the list) is drawn elsewhere than it is. */
     private fun movedAt(ui: Chrome, y: Float): Boolean {
@@ -198,7 +222,7 @@ internal class PlusRoom {
         if (!open && shift == 0f) return false
         for (cut in cuts(ui)) {
             if (y < cut.at + shift) break
-            shift += cut.share * cut.room
+            shift += cut.moves
         }
         return abs(shift) >= 1f
     }
@@ -236,7 +260,7 @@ internal class PlusRoom {
         for (cut in cuts(ui)) {
             piece(cut.at + shift)
             from = cut.at
-            shift += cut.share * cut.room
+            shift += cut.moves
         }
         piece(size.height)
     }
@@ -248,7 +272,7 @@ internal fun rememberPlusRoom(ui: Chrome, listState: LazyListState): PlusRoom {
     val room = remember(ui) { PlusRoom() }
     val spec = LocalMotion.current.tween<Float>(EnsydoTokens.duration.move, easing = Ease.Out)
     LaunchedEffect(room, spec) {
-        snapshotFlow { room.wanted(ui) }.collectLatest { if (it.isNotEmpty() || room.open) room.to(it, spec) }
+        snapshotFlow { room.lates to room.wanted(ui) }.collectLatest { (_, it) -> if (it.isNotEmpty() || room.open) room.to(it, spec) }
     }
     DisposableEffect(ui, room) {
         ui.plusRoom = room
@@ -303,7 +327,7 @@ internal fun PlusOutline(ui: Chrome, room: PlusRoom) {
     val last = remember { mutableStateOf<PlusDrop?>(null) }
     val now = ui.plus.drop
     // (A card's place takes its outline over.)
-    if (now != null) last.value = now else if (ui.place != null || ui.landing != null) last.value = null
+    if (now != null) last.value = now else if (ui.places.isNotEmpty()) last.value = null
     val drop = last.value ?: return
     PlusKinds(
         drop,

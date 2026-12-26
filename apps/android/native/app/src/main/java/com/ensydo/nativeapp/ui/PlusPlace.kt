@@ -43,7 +43,6 @@ import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.withTimeoutOrNull
 
 /** How far over the card the placeholder stays (dp). */
 private const val OVER_CARD = 10f
@@ -51,8 +50,15 @@ private const val OVER_CARD = 10f
 /** How near its gap a new task's row counts as in it (dp). */
 private const val NEAR_DP = 12f
 
-/** How long an added task may take to be known, and then to show as a row, before its place closes without one. */
-private const val KNOWN_WAIT_MS = 2000L
+/**
+ * How long an added task's place waits for its row, in all and once the core has told of the task:
+ * the list is still drawn apart then and takes no taps on the rows below ([PlusRoom.taps]), so it's
+ * short. Without its row by then (it went to another list, or the core is busy) the place closes.
+ */
+private const val LAND_WAIT_MS = 350L
+private const val TOLD_WAIT_MS = 150L
+
+/** The same while the next card is open over the list ([TOLD_WAIT_MS]): nothing to tap there. */
 private const val ROW_WAIT_MS = 500L
 
 /**
@@ -121,6 +127,22 @@ class PlusPlace internal constructor(private val ui: Chrome, val drop: PlusDrop,
     /** Its task's row came into its gap; else it came in elsewhere (null: not there yet). */
     internal var inGap: Boolean? = null
 
+    /** What its gap lacked of its row's height as that came in (px): the rows below stay where they're drawn, and get it as the gap closes. */
+    private var missing = 0f
+    private var closedAt = 0f
+
+    /** What's left of [missing] with [share] of the gap open. */
+    internal fun short(share: Float): Float = if (open) missing else if (closedAt == 0f) 0f else missing * share / closedAt
+
+    /** Its row came into its gap, [height] px high, with [share] of the gap open: still opening, or closing already. */
+    internal fun lacked(height: Float, share: Float) {
+        missing = (1f - share) * height
+        if (!open) closedAt = share
+    }
+
+    /** Where its gap is in the list (px): where it was last seen, or by the place before it, whose row isn't there yet; NaN: nowhere. */
+    internal fun base(): Float = if (at.isNaN()) after?.base() ?: at else at
+
     /** The task added here, once the core has said so. */
     internal fun told(): String? = known ?: mine?.let(ui.adds::idOf)
 
@@ -146,10 +168,13 @@ class PlusPlace internal constructor(private val ui: Chrome, val drop: PlusDrop,
     /** Its task's row [id] was seen elsewhere before the core's word: no room opens for it. */
     internal fun stands(id: String): Boolean = id in others
 
-    private fun awaits(id: String) = had?.contains(id) == false && id() == null && !over()
+    private fun awaits(id: String) = had?.contains(id) == false && id() == null && !over() && ui.landings.none { it !== this && it.told() == id }
 
-    /** [r] is where its gap was. */
-    internal fun isNear(r: Rect): Boolean = abs(r.top - (ui.plusRoom?.top ?: return false) - at) <= NEAR_DP * ui.plus.px
+    /** [r] is where its gap was, or right below the row of the place before it (both may come at once). */
+    internal fun isNear(r: Rect): Boolean {
+        val top = ui.plusRoom?.top ?: return false
+        return abs(r.top - (after?.row()?.bottom ?: (top + base()))) <= NEAR_DP * ui.plus.px
+    }
 
     /** Its add ended; without an [id], nothing was added. */
     internal fun over(): Boolean = mine?.let(ui.adds::over) == true
@@ -190,7 +215,7 @@ class PlusPlace internal constructor(private val ui: Chrome, val drop: PlusDrop,
     private fun lands() {
         face = true
         if (had == null) had = ui.rowBounds.keys.toSet()
-        ui.landing = this
+        if (this !in ui.landings) ui.landings += this
         if (ui.place === this) ui.place = null
     }
 
@@ -198,14 +223,15 @@ class PlusPlace internal constructor(private val ui: Chrome, val drop: PlusDrop,
     internal fun cancel() {
         open = false
         leaving = true
-        if (ui.landing !== this) return
+        if (this !in ui.landings) return
         // (Not sent after all: its row goes with the gap.)
-        ui.landing = null
+        ui.landings -= this
         ui.place = this
     }
 
     /** The gap closes onto the task's row, or onto nothing. */
     internal fun close() {
+        closedAt = ui.plusRoom?.shareAt(this) ?: 0f
         open = false
     }
 
@@ -244,6 +270,9 @@ class PlusPlace internal constructor(private val ui: Chrome, val drop: PlusDrop,
     }
 }
 
+/** The places in the list with a row of their own: the tasks' on their way in, and the open card's. */
+internal val Chrome.places: List<PlusPlace> get() = place?.let { landings + it } ?: landings
+
 /** How far the page's list is drawn higher for the place a card stands for (px). */
 internal fun Chrome.plusLift(): Float = max((place ?: landing)?.lift() ?: 0f, sinking)
 
@@ -253,35 +282,52 @@ internal val Chrome.plusAway: Boolean get() = card?.origin is CardOrigin.Spot
 /** The card on screen, but for one already on its way out to its place in the list: the bar comes back under that one. */
 internal val Chrome.cardStands: Boolean get() = card != null && (card?.origin as? CardOrigin.Spot)?.place?.leaving != true
 
-/** The place of the task being added ([Chrome.landing]) goes over to its own row: the gap closes onto it, it takes over lit, and the light fades. */
+/** The places of the tasks being added ([Chrome.landings]) go over to their own rows: the gap closes onto it, it takes over lit, and the light fades. */
 @Composable
 internal fun PlaceGives(ui: Chrome, room: PlusRoom) {
     val motion = LocalMotion.current
-    val place = ui.landing
-    LaunchedEffect(ui, room, place) {
-        if (place == null) return@LaunchedEffect
-        try {
-            // (Its card still open, that one waits for the add as well, and closes when it gives up.)
-            // (And its row stays under the place's until the next card's title has somewhere to go.)
-            withTimeoutOrNull(if (place.leaving) KNOWN_WAIT_MS else ADD_AGAIN_WAIT_MS) { while ((if (place.leaving) place.id() else place.told()) == null && !place.over()) withFrameNanos {} }
-            val shown = place.id() != null && withTimeoutOrNull(ROW_WAIT_MS) {
-                while (place.row() == null) withFrameNanos {}
-                true
-            } == true
-            // (On the card's way there or after it: what follows waits for both.)
-            place.close()
-            snapshotFlow { room.shareAt(place) == 0f && place.landed }.first { it }
-            val id = place.id()
-            if (!shown || id == null) return@LaunchedEffect
-            val now = System.nanoTime()
-            ui.flashLit = now
-            ui.flash = id to now
-            // (Lit before it's seen.)
-            repeat(2) { withFrameNanos {} }
-            animate(0f, 1f, animationSpec = motion.tween(EnsydoTokens.duration.fade)) { t, _ -> place.given = t }
-        } finally {
-            if (ui.landing === place) ui.landing = null
+    for (place in ui.landings) key(place) {
+        LaunchedEffect(ui, room, place) {
+            try {
+                place.awaitRow(ui)
+                // (On the card's way there or after it: what follows waits for both.)
+                place.close()
+                if (place.row() == null) {
+                    snapshotFlow { place.row() != null || room.shareAt(place) == 0f }.first { it }
+                    if (place.row() != null) room.slower()
+                }
+                snapshotFlow { room.shareAt(place) == 0f && place.landed }.first { it }
+                val id = place.id()
+                if (id == null || place.row() == null) return@LaunchedEffect
+                val now = System.nanoTime()
+                ui.flashLit = now
+                ui.flash = id to now
+                // (Lit before it's seen.)
+                repeat(2) { withFrameNanos {} }
+                animate(0f, 1f, animationSpec = motion.tween(EnsydoTokens.duration.fade)) { t, _ -> place.given = t }
+            } finally {
+                ui.landings -= place
+            }
         }
+    }
+}
+
+/** Waits until this added task's row is in the list, its add failed, or it has taken too long ([LAND_WAIT_MS]). */
+private suspend fun PlusPlace.awaitRow(ui: Chrome) {
+    val start = withFrameNanos { it }
+    var now = start
+    // Since when the core has told of it, and since when no card stands over the list.
+    var told = 0L
+    var bare = 0L
+    fun past(since: Long, ms: Long) = since != 0L && now - since >= ms * 1_000_000
+    while (true) {
+        // (Its card still open: its row stays under the place's until the next card's title has somewhere to go.)
+        if ((if (leaving) id() else told()) != null && row() != null) return
+        if (told() == null && over()) return
+        if (told == 0L && told() != null) told = now
+        bare = if (ui.cardStands) 0L else if (bare == 0L) now else bare
+        if (past(bare, LAND_WAIT_MS) || past(told, if (bare != 0L) TOLD_WAIT_MS else ROW_WAIT_MS) || past(start, ADD_AGAIN_WAIT_MS)) return
+        now = withFrameNanos { it }
     }
 }
 
@@ -289,7 +335,7 @@ internal fun PlaceGives(ui: Chrome, room: PlusRoom) {
 // @feature:tasks.add-drag-plus
 @Composable
 internal fun PlaceRows(ui: Chrome, room: PlusRoom) {
-    for (p in listOfNotNull(ui.place, ui.landing)) key(p) { PlaceRow(ui, room, p) }
+    for (p in ui.places.asReversed()) key(p) { PlaceRow(ui, room, p) }
 }
 
 @Composable
