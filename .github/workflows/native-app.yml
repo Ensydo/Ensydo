@@ -82,8 +82,6 @@ jobs:
         timeout-minutes: 20
         run: |
           export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
-          # Its functions' names stay in, for a profile (inspect/README.md, "Smoothness").
-          export CARGO_PROFILE_RELEASE_STRIP=debuginfo
           crates/dev/core-android.sh "$RUNNER_TEMP/rust-core" x86_64
           # The runner's own build of it, for the unit tests that use the real core (-PrustLib).
           mkdir "$RUNNER_TEMP/rust-core/host"

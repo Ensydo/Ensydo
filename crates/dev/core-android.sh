@@ -39,6 +39,11 @@ for abi in "${abis[@]}"; do targets+=(-t "$abi"); done
 # on Android a panic must become a Kotlin exception, not end the app (ensydo-core-uniffi's
 # panic_boundary.rs; its lib.rs refuses an Android build that aborts).
 export CARGO_PROFILE_RELEASE_PANIC=unwind
+# Its functions' names stay in the library (.symtab, no debug info), against the workspace's
+# `strip = true`: the app's build takes them out of what phones get and puts them beside it in the
+# Play bundle, so Play shows a crash in Rust with names (apps/android/native/app/build.gradle, Q8tWZSYB).
+# CARGO_PROFILE_RELEASE_STRIP=symbols leaves them out.
+export CARGO_PROFILE_RELEASE_STRIP=${CARGO_PROFILE_RELEASE_STRIP:-debuginfo}
 # --platform: the app's minSdkVersion (apps/android/android/variables.gradle).
 cargo ndk --platform 24 "${targets[@]}" -o "$out/jniLibs" build --locked --release -p ensydo-core-uniffi
 # The panic the tests ask for (src/faults.rs `for_tests`) is in debug builds only.
@@ -48,8 +53,8 @@ if grep -rlF -e panicForTheTest -e "a bug at the task" "$out/jniLibs"; then
   exit 1
 fi
 
-# The bindings come from the host's debug build: the release libraries are stripped, and with
-# their symbols go the metadata uniffi-bindgen reads. They're the same Kotlin for every target.
+# The bindings come from the host's debug build: the release libraries needn't keep the
+# metadata uniffi-bindgen reads. They're the same Kotlin for every target.
 dir=$(cargo metadata --format-version 1 --no-deps | sed -E 's/.*"target_directory":"([^"]*)".*/\1/')
 cargo build --locked -p ensydo-core-uniffi
 uniffi-bindgen generate --no-format --library "$dir/debug/libensydo_core_uniffi.so" --language kotlin \
