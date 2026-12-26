@@ -322,4 +322,35 @@ class StartScreenTest : NotesComposeTest() {
             StartTick.drawn = null
         }
     }
+
+    // An error is read out when it comes; the dot between two links isn't.
+    // @feature:onboarding.start-choice
+    @Test
+    fun talkBackHearsAnErrorAndNoDots() {
+        rule.setContent { EnsydoTheme { StartScreen(busy = false, error = "back", actions = actions) } }
+        val config = rule.onNodeWithTag("start-error").fetchSemanticsNode().config
+        assertTrue(config.contains(SemanticsProperties.LiveRegion))
+        rule.onNodeWithTag("start-create").assertExists()
+        rule.onAllNodes(androidx.compose.ui.test.hasText("·")).assertCountEquals(0)
+    }
+
+    // German at the largest letters on a small phone: the links go under each other, whole.
+    // @feature:onboarding.start-choice
+    @Test
+    @Config(qualifiers = "de-w360dp-h640dp-xhdpi")
+    fun theLinksAreWholeInGermanAtTheLargestLetters() {
+        org.robolectric.RuntimeEnvironment.setFontScale(2f)
+        rule.setContent { EnsydoTheme { StartScreen(busy = false, error = null, actions = actions) } }
+        for (tag in listOf("start-create", "start-login")) {
+            val texts = mutableListOf<TextLayoutResult>()
+            val link = rule.onNodeWithTag(tag)
+            link.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(texts) }
+            // (`hasVisualOverflow` is also set by the centring: what counts is each line's own end.)
+            val text = texts.single()
+            assertFalse("$tag is cut", text.didOverflowHeight || text.isLineEllipsized(text.lineCount - 1))
+            for (l in 0 until text.lineCount) assertTrue("$tag is wider than its link", text.getLineRight(l) - text.getLineLeft(l) <= text.size.width + 1)
+            val at = link.getBoundsInRoot()
+            assertTrue("$tag sticks out: $at", at.left.value >= 0f && at.right.value <= 360f)
+        }
+    }
 }

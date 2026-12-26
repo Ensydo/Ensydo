@@ -21,6 +21,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import com.ensydo.nativeapp.ui.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -61,6 +63,8 @@ import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.account.deviceLabel
+import com.ensydo.nativeapp.ui.announced
+import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.lucide.Bot
 import com.ensydo.nativeapp.ui.lucide.KeyRound
 import com.ensydo.nativeapp.ui.tap
@@ -193,7 +197,7 @@ private fun AgentsGroup(state: AccessState, actions: AccessActions, onAsk: (Name
         if (error != null) {
             ErrorLine(errorText(AccessPart.Agents, error), "agents-error")
         } else if (state.connected != null) {
-            Txt(stringResource(R.string.agents_connected, state.connected), Type.row, c.foreground, Modifier.padding(horizontal = 16.dp).testTag("agent-connected"), maxLines = 2)
+            Txt(stringResource(R.string.agents_connected, state.connected), Type.row, c.foreground, Modifier.padding(horizontal = 16.dp).announced().testTag("agent-connected"), maxLines = atLarge(4, usual = 2))
         }
         state.pairing?.let { PairingGroup(it, actions::stopPairing) }
         if (agents == null) {
@@ -210,17 +214,18 @@ private fun AgentsGroup(state: AccessState, actions: AccessActions, onAsk: (Name
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         Badge(LucidePaths.Bot)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Txt(name, Type.rowMedium, c.foreground, Modifier.testTag("agent-name"))
+                            Txt(name, Type.rowMedium, c.foreground, Modifier.testTag("agent-name"), maxLines = atLarge())
                             if (a.sessions.isEmpty()) Txt(stringResource(R.string.agents_not_connected), Type.xs, c.mutedForeground)
                             a.sessions.forEach { s ->
                                 val where = deviceLabel(s.name)
+                                val signOut = stringResource(R.string.agents_sign_out)
                                 Row(Modifier.testTag("agent-connection"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Txt(stringResource(R.string.agents_active, where, timeAgo(s.active)), Type.xs, c.mutedForeground, Modifier.weight(1f))
                                     Txt(
-                                        stringResource(R.string.agents_sign_out),
+                                        signOut,
                                         Type.xs.copy(fontWeight = FontWeights.fontMedium),
                                         if (state.busy) c.mutedForeground else c.foreground,
-                                        Modifier.tap(onClick = { if (!state.busy) actions.signOut(a.id, s.id) }).padding(vertical = 4.dp).testTag("agent-connection-sign-out"),
+                                        Modifier.tap(enabled = !state.busy) { actions.signOut(a.id, s.id) }.semantics { contentDescription = "$signOut, $where" }.padding(vertical = 4.dp).testTag("agent-connection-sign-out"),
                                     )
                                 }
                             }
@@ -270,7 +275,7 @@ private fun KeysGroup(part: AccessPart, state: AccessState, agentName: String?, 
     Column(Modifier.testTag(prefix), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         val title = if (agentName == null) stringResource(R.string.api_keys_title) else stringResource(R.string.agent_keys_title, agentName)
         val desc = if (agentName == null) stringResource(R.string.api_keys_desc) else stringResource(R.string.agent_keys_desc, agentName)
-        Txt(title, Type.rowMedium, c.foreground, Modifier.padding(horizontal = 16.dp))
+        Txt(title, Type.rowMedium, c.foreground, Modifier.padding(horizontal = 16.dp).semantics { heading() }, maxLines = atLarge())
         Txt(desc, Type.meta, c.mutedForeground, Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp), maxLines = 8)
         if (error != null) ErrorLine(errorText(part, error), "$prefix-error")
         if (keys == null) {
@@ -291,7 +296,7 @@ private fun KeysGroup(part: AccessPart, state: AccessState, agentName: String?, 
                 ) {
                     Badge(LucidePaths.KeyRound)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Txt(k.name ?: unnamed, Type.rowMedium, c.foreground)
+                        Txt(k.name ?: unnamed, Type.rowMedium, c.foreground, maxLines = atLarge())
                         val used = if (k.usedEver) {
                             stringResource(R.string.api_keys_used, timeAgo(k.created), timeAgo(k.used))
                         } else {
@@ -485,13 +490,13 @@ private fun ActionRow(text: String, tag: String, enabled: Boolean, onClick: () -
         text,
         Type.row,
         if (enabled) c.primary else c.mutedForeground,
-        Modifier.fillMaxWidth().tap(onClick = { if (enabled) onClick() }).padding(horizontal = 16.dp, vertical = 14.dp).testTag(tag),
+        Modifier.fillMaxWidth().tap(enabled = enabled, onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp).testTag(tag),
     )
 }
 
 @Composable
 private fun ErrorLine(text: String, tag: String) {
-    Txt(text, Type.meta, LocalColors.current.destructive, Modifier.padding(horizontal = 16.dp).testTag(tag), maxLines = 3)
+    Txt(text, Type.meta, LocalColors.current.destructive, Modifier.padding(horizontal = 16.dp).announced().testTag(tag), maxLines = 3)
 }
 
 /** A failure's words (AgentList's and ApiKeyList's `run`). */

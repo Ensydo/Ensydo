@@ -26,6 +26,7 @@ import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.SecondaryButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.lucide.CircleCheck
 
 /**
@@ -98,7 +99,7 @@ private fun GuideEmpty(onExample: (String) -> Unit) {
         Txt(stringResource(R.string.guide_empty_desc), Type.body, c.mutedForeground, maxLines = 3, align = TextAlign.Center)
         listOf(R.string.guide_example_1, R.string.guide_example_2, R.string.guide_example_3).forEachIndexed { i, id ->
             val text = stringResource(id)
-            SecondaryButton(text, "guide-example-$i", modifier = Modifier) { onExample(text) }
+            SecondaryButton(text, "guide-example-$i", modifier = Modifier, lines = atLarge()) { onExample(text) }
         }
         Txt(stringResource(R.string.guide_empty_own), Type.body, c.mutedForeground, maxLines = 3, align = TextAlign.Center)
     }

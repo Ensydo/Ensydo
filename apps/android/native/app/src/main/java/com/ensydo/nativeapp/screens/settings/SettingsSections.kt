@@ -49,6 +49,7 @@ import com.ensydo.nativeapp.ui.PressBox
 import com.ensydo.nativeapp.ui.TitleAndValue
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.lucide.Archive
 import com.ensydo.nativeapp.ui.lucide.Bell
 import com.ensydo.nativeapp.ui.lucide.Bot
@@ -254,7 +255,7 @@ private fun LazyListScope.results(query: String, found: SettingsHits?, onOpen: (
                 stringResource(R.string.settings_search_none, query.trim()),
                 Type.body,
                 c.mutedForeground,
-                Modifier.padding(horizontal = 24.dp).testTag("settings-search-none"),
+                Modifier.padding(horizontal = 24.dp).announced().testTag("settings-search-none"),
                 maxLines = 3,
             )
         } else {

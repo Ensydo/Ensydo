@@ -221,4 +221,19 @@ class TagSettingsTest {
         compose.waitForIdle()
         assertEquals(3, compose.onAllNodesWithTag("settings-tag-row").fetchSemanticsNodes().size)
     }
+
+    /** A tag's row says whether it's open, and its name's field what it is (eTJgNVCf). */
+    // @feature:tags.settings
+    @Test
+    fun aRowSaysItIsOpenAndItsFieldWhatItIsFor() {
+        show()
+        compose.waitForIdle()
+        fun rows(state: String) = compose.onAllNodes(androidx.compose.ui.test.hasStateDescription(state)).fetchSemanticsNodes().size
+        assertEquals(compose.onAllNodesWithTag("settings-tag-row").fetchSemanticsNodes().size, rows("collapsed"))
+        compose.onAllNodesWithTag("settings-tag-row")[0].performClick()
+        compose.waitForIdle()
+        assertEquals(1, rows("expanded"))
+        val field = compose.onNodeWithTag("settings-tag-name").fetchSemanticsNode().config
+        assertEquals(listOf("Tag name"), field[androidx.compose.ui.semantics.SemanticsProperties.Text].map { it.text })
+    }
 }

@@ -3,6 +3,7 @@ package com.ensydo.nativeapp.ui.account
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -33,6 +34,8 @@ import com.ensydo.nativeapp.ui.SheetForm
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.announced
+import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.timeAgo
 
 /** What the group's taps do ([PasskeyFlows]' calls). */
@@ -82,7 +85,7 @@ fun PasskeysGroup(state: PasskeysState, on: PasskeysActions, modifier: Modifier 
         Group(stringResource(R.string.settings_passkeys)) {
             when {
                 rows == null && state.loadFailed ->
-                    Txt(stringResource(R.string.passkeys_load_failed), Type.meta, c.destructive, Modifier.padding(horizontal = 16.dp, vertical = 12.dp).testTag("passkeys-load-failed"), maxLines = 3)
+                    Txt(stringResource(R.string.passkeys_load_failed), Type.meta, c.destructive, Modifier.padding(horizontal = 16.dp, vertical = 12.dp).announced().testTag("passkeys-load-failed"), maxLines = 3)
                 rows == null ->
                     Txt(stringResource(R.string.loading), Type.meta, c.mutedForeground, Modifier.padding(horizontal = 16.dp, vertical = 12.dp).testTag("passkeys-loading"))
                 rows.isEmpty() ->
@@ -111,12 +114,12 @@ fun PasskeysGroup(state: PasskeysState, on: PasskeysActions, modifier: Modifier 
                 ),
                 Type.meta,
                 c.mutedForeground,
-                Modifier.padding(horizontal = 24.dp, vertical = 6.dp).testTag("passkeys-notice"),
+                Modifier.padding(horizontal = 24.dp, vertical = 6.dp).announced().testTag("passkeys-notice"),
                 maxLines = 4,
             )
         }
         if (!state.reauth) {
-            state.error?.let { Txt(passkeyMessage(it), Type.meta, c.destructive, Modifier.padding(horizontal = 24.dp, vertical = 6.dp).testTag("passkeys-error"), maxLines = 3) }
+            state.error?.let { Txt(passkeyMessage(it), Type.meta, c.destructive, Modifier.padding(horizontal = 24.dp, vertical = 6.dp).announced().testTag("passkeys-error"), maxLines = 3) }
         }
     }
     state.removing?.let { RemoveDialog(it, on) }
@@ -138,12 +141,13 @@ private fun PasskeyItem(row: PasskeyRow, enabled: Boolean, on: PasskeysActions) 
         Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("passkey").padding(horizontal = 16.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        Txt(row.provider ?: stringResource(R.string.passkeys_generic), Type.rowMedium, c.foreground, Modifier.testTag("passkey-name"))
+        Txt(row.provider ?: stringResource(R.string.passkeys_generic), Type.rowMedium, c.foreground, Modifier.testTag("passkey-name"), maxLines = atLarge())
         Txt(
             stringResource(if (row.unlocks) R.string.passkeys_unlocks else R.string.passkeys_signs_in),
             Type.meta,
             if (row.unlocks) c.success else c.mutedForeground,
             Modifier.testTag("passkey-unlocks"),
+            maxLines = atLarge(),
         )
         Txt(
             if (row.used) {
@@ -153,9 +157,9 @@ private fun PasskeyItem(row: PasskeyRow, enabled: Boolean, on: PasskeysActions) 
             },
             Type.xs,
             c.mutedForeground,
-            maxLines = 2,
+            maxLines = atLarge(4, 2),
         )
-        Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (!row.unlocks) {
                 QuietAction(stringResource(R.string.passkeys_enable_unlock), "passkey-enable-unlock", enabled = enabled) { on.enableUnlock(row) }
             }

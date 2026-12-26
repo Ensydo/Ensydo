@@ -51,6 +51,8 @@ import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.TextAction
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.announced
+import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.menuItemColors
 import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 import com.ensydo.nativeapp.ui.tokens.Radii
@@ -193,7 +195,7 @@ internal fun ColumnScope.DeleteAccountBody(
             else -> state.deleteError?.let { deleteMessage(it) }
         }
         if (error != null) {
-            Txt(error, Type.xs, c.destructive, Modifier.padding(horizontal = 20.dp, vertical = 4.dp).testTag("delete-account-error"), maxLines = 3)
+            Txt(error, Type.xs, c.destructive, Modifier.padding(horizontal = 20.dp, vertical = 4.dp).announced().testTag("delete-account-error"), maxLines = 3)
         }
         PrimaryButton(
             stringResource(R.string.delete_account_confirm),
@@ -221,12 +223,12 @@ private fun HandoverPick(row: HandoverRow, enabled: Boolean, onPick: (to: String
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Txt(row.name.ifEmpty { stringResource(R.string.untitled) }, Type.row, c.foreground)
+            Txt(row.name.ifEmpty { stringResource(R.string.untitled) }, Type.row, c.foreground, maxLines = atLarge())
             Txt(
                 stringResource(if (row.to == null) R.string.delete_account_list_deleted else R.string.delete_account_list_kept),
                 Type.meta,
                 if (row.to == null) c.destructive else c.mutedForeground,
-                maxLines = 2,
+                maxLines = atLarge(4, 2),
             )
         }
         Box {

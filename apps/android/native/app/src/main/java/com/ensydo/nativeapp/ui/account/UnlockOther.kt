@@ -36,6 +36,7 @@ import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.TextAction
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.tokens.FontWeights
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -137,7 +138,7 @@ private fun UnlockOtherRow(camera: Boolean, note: TakeNote?, photoTaken: Boolean
             "unlock-other-row",
             action = if (camera) stringResource(R.string.link_scan) to onScan else null,
         ) {
-            note?.let { Txt(noteText(it), Type.meta, c.foreground, Modifier.testTag("unlock-other-note"), maxLines = 5) }
+            note?.let { Txt(noteText(it), Type.meta, c.foreground, Modifier.announced().testTag("unlock-other-note"), maxLines = 5) }
             if (photoTaken) {
                 Txt(stringResource(R.string.link_photo_copy), Type.meta, c.mutedForeground, Modifier.testTag("unlock-other-photo-note"), maxLines = 4)
             }
@@ -234,7 +235,7 @@ internal fun ColumnScope.PasteLinkBody(take: suspend (String) -> LinkTake, onClo
         onDone = submit,
         autoCorrect = false,
     )
-    refused?.let { Txt(takeText(it), Type.xs, c.foreground, Modifier.padding(horizontal = 20.dp, vertical = 4.dp).testTag("unlock-other-refused"), maxLines = 5) }
+    refused?.let { Txt(takeText(it), Type.xs, c.foreground, Modifier.padding(horizontal = 20.dp, vertical = 4.dp).announced().testTag("unlock-other-refused"), maxLines = 5) }
     PrimaryButton(stringResource(R.string.link_paste_ok), "unlock-other-submit", enabled = !busy && text.isNotBlank(), onClick = submit)
     Cancel(busy, "unlock-other-cancel", onClose)
 }

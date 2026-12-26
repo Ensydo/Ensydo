@@ -1,12 +1,16 @@
 package com.ensydo.nativeapp.ui.account
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
@@ -42,6 +46,7 @@ import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.EnsydoTokens
+import com.ensydo.nativeapp.ui.announced
 
 /** The recovery key check (recovery-check-offer.ts, RecoveryCheckDialog.svelte), as the core answered. */
 @Immutable
@@ -91,11 +96,11 @@ fun BoxScope.RecoveryCheckHost(state: RecoveryCheckState, bottom: Dp, actions: R
     }
     val place = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(start = 16.dp, end = 16.dp, bottom = bottom)
     if (state.offered && !state.dialog) {
-        Snackbar(place.testTag("recovery-check-offer")) {
+        Snackbar(place.announced().testTag("recovery-check-offer")) {
             Column(Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.rk_check_offer_title))
                 Text(stringResource(R.string.rk_check_offer_text_password))
-                Row(Modifier.align(Alignment.End)) {
+                FlowRow(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.End) {
                     ToastButton(actions.onLater, Modifier.testTag("recovery-check-later")) { Text(stringResource(R.string.rk_check_offer_later)) }
                     ToastButton(actions.onLost, Modifier.testTag("recovery-check-lost")) { Text(stringResource(R.string.rk_check_offer_lost)) }
                     ToastButton(actions.onCheck, Modifier.testTag("recovery-check-open")) { Text(stringResource(R.string.rk_check_offer_check)) }
@@ -127,7 +132,7 @@ fun RecoveryCheckDialog(state: RecoveryCheckState, actions: RecoveryCheckActions
         textContentColor = c.mutedForeground,
         title = { Text(stringResource(R.string.rk_check_title)) },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(stringResource(R.string.rk_check_desc))
                 SheetField(
                     stringResource(R.string.rk_check_label),
@@ -145,7 +150,7 @@ fun RecoveryCheckDialog(state: RecoveryCheckState, actions: RecoveryCheckActions
                         stringResource(if (it == "wrong") R.string.rk_check_wrong else R.string.rk_check_failed),
                         Type.xs,
                         c.destructive,
-                        Modifier.testTag("recovery-check-error"),
+                        Modifier.announced().testTag("recovery-check-error"),
                         maxLines = 4,
                     )
                 }

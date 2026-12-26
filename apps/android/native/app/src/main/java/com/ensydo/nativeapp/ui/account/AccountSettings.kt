@@ -23,6 +23,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.Hyphens
@@ -41,6 +43,7 @@ import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.TextAction
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 import com.ensydo.nativeapp.ui.tokens.FontWeights
@@ -159,7 +162,7 @@ fun AccountSettingsSection(
             stringResource(R.string.account),
             Type.section,
             c.foreground,
-            Modifier.padding(start = 16.dp, top = 8.dp, bottom = 12.dp),
+            Modifier.padding(start = 16.dp, top = 8.dp, bottom = 12.dp).semantics { heading() },
         )
         Group(stringResource(R.string.sign_in_title)) {
             // @feature:account.email-confirm
@@ -372,7 +375,7 @@ internal fun ColumnScope.ConfirmEmailBody(
 
 @Composable
 internal fun FormError(text: String, tag: String) {
-    Txt(text, Type.xs, LocalColors.current.destructive, Modifier.padding(horizontal = 20.dp, vertical = 4.dp).testTag(tag), maxLines = 3)
+    Txt(text, Type.xs, LocalColors.current.destructive, Modifier.padding(horizontal = 20.dp, vertical = 4.dp).announced().testTag(tag), maxLines = 3)
 }
 
 @Composable
@@ -385,7 +388,7 @@ internal fun ColumnScope.Cancel(busy: Boolean, tag: String, onCancel: () -> Unit
 @Composable
 private fun Done(text: String, tag: String) {
     val c = LocalColors.current
-    Row(Modifier.testTag(tag), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    Row(Modifier.announced().testTag(tag), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Ico(LucidePaths.Check, c.success, 14.dp, modifier = Modifier.padding(top = 2.dp))
         Txt(text, Type.meta, c.mutedForeground, maxLines = 3)
     }

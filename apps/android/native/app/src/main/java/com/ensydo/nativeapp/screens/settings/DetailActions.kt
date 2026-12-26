@@ -22,6 +22,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.ui.TitleAndValue
+import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.Ico
@@ -98,8 +100,9 @@ internal fun LazyListScope.detailActions(synced: SettingsModel?, onSwitch: (id: 
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Txt(stringResource(R.string.settings_detail_actions_choose), Type.row, c.foreground, Modifier.weight(1f))
-                Txt(stringResource(R.string.settings_detail_actions_shown, shown), Type.row, c.mutedForeground)
+                TitleAndValue(Modifier.weight(1f), gap = 12.dp, title = { Txt(stringResource(R.string.settings_detail_actions_choose), Type.row, c.foreground, maxLines = atLarge()) }) {
+                    Txt(stringResource(R.string.settings_detail_actions_shown, shown), Type.row, c.mutedForeground)
+                }
                 Ico(LucidePaths.ChevronDown, c.mutedForeground, 16.dp, modifier = Modifier.rotate(if (open) 180f else 0f))
             }
             if (open) {

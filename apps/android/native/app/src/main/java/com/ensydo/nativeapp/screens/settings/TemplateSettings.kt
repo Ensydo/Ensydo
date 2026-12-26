@@ -40,6 +40,7 @@ import com.ensydo.nativeapp.ui.SheetForm
 import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.lucide.Pencil
 import com.ensydo.nativeapp.ui.lucide.Plus
 import com.ensydo.nativeapp.ui.lucide.Trash2
@@ -111,12 +112,12 @@ private fun TemplateRowView(t: TemplateRow, actions: TemplateActions, onRename: 
     ) {
         ListMark(inbox = false, color = t.color, glyph = t.icon)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Txt(name, Type.row, c.foreground, Modifier.testTag("template-name"))
+            Txt(name, Type.row, c.foreground, Modifier.testTag("template-name"), maxLines = atLarge())
             Txt(pluralStringResource(R.plurals.template_tasks, t.tasks, t.tasks), Type.xs, c.mutedForeground)
         }
         RowButton(LucidePaths.Plus, stringResource(R.string.template_use, name), "template-use") { actions.use(t) }
-        RowButton(LucidePaths.Pencil, stringResource(R.string.rename_template), "template-rename", onRename)
-        RowButton(LucidePaths.Trash2, stringResource(R.string.action_delete), "template-delete") { actions.delete(t.id) }
+        RowButton(LucidePaths.Pencil, "${stringResource(R.string.rename_template)}, $name", "template-rename", onRename)
+        RowButton(LucidePaths.Trash2, "${stringResource(R.string.action_delete)}, $name", "template-delete") { actions.delete(t.id) }
     }
 }
 
