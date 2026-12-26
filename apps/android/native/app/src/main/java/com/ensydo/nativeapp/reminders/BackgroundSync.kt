@@ -340,8 +340,9 @@ class SyncWork(c: Context, params: WorkerParameters) : Worker(c, params) {
         val at = System.currentTimeMillis()
         val out = BackgroundSync.run(applicationContext) { isStopped }
         SyncNotice.ranInBackground(applicationContext, at, out)
-        // The outcome only (the smoke run reads it): which run, and how it ended.
-        Log.i(TAG, "run ${if (NOW in tags) "now" else "periodic"}: $out")
+        // The outcome only (the smoke run reads it): which run, how it ended, and whether WorkManager
+        // stopped it on the way: that one doesn't count for it, it starts the job again by itself.
+        Log.i(TAG, "run ${if (NOW in tags) "now" else "periodic"}: $out${if (isStopped) ", stopped" else ""}")
         return when (out) {
             BackgroundSync.Outcome.Failed -> if (NOW in tags) Result.success() else Result.retry()
             else -> Result.success()
