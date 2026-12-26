@@ -160,6 +160,17 @@ class QuickAddsTest {
         assertEquals("Anna's", waiting().single().event.getString("title"))
     }
 
+    /** Opened, but no task in it: Start syncing doesn't wait for it for good. */
+    // @feature:capture.quick-add-over-apps
+    @Test
+    fun oneWithNoTaskInItGoes() {
+        add("Buy milk")
+        val broken = listOf("no json", "{}", "{\"user\":\"anna\"}").withIndex().associate { "broken${it.index}" to Vault.seal(it.value) }
+        c.getSharedPreferences("ensydo-quick-adds", 0).edit().apply { broken.forEach(::putString) }.commit()
+        assertEquals("Buy milk", waiting().single().event.getString("title"))
+        assertEquals(1, c.getSharedPreferences("ensydo-quick-adds", 0).all.size)
+    }
+
     /** A backup of another phone, a lost Keystore key: it can never be opened again. */
     // @feature:capture.quick-add-over-apps
     @Test
