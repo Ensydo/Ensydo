@@ -12,7 +12,9 @@
 )]
 
 use ensydo_core::screens::calendar_event::EventTime;
-use ensydo_core::screens::calendars::{CalendarOp, CalendarsScreen, TodayEvents, UpcomingEvents};
+use ensydo_core::screens::calendars::{
+    CalendarOp, CalendarsScreen, Feeds, TodayEvents, UpcomingEvents,
+};
 use ensydo_core::screens::search_events::EventHit;
 use ensydo_core::screens::{self, Language, Screen, ScreenKey};
 use ensydo_core::{Answer, CachedCalendar, Core, Effect, Event, Request, StorageOp};
@@ -1533,4 +1535,75 @@ fn a_hidden_calendar_s_events_are_not_found() {
     )
     .unwrap();
     assert!(found(&mut core, "lunch").is_empty());
+}
+
+fn feeds(core: &Core) -> Option<Feeds> {
+    match core.screen(&ScreenKey::CalendarLayers) {
+        Some(Screen::CalendarLayers(l)) => l.feeds.clone(),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// The calendar's layers say how the fetching goes, as the web's do under the calendars.
+#[test]
+fn the_layers_say_when_the_calendars_were_updated_and_which_failed() {
+    let (mut core, out) = with_cache(NOON, vec![kept("home", HOME_URL, &body(), NOON - 3 * HOUR)]);
+    core.update(ev(screens::Event::Show {
+        key: ScreenKey::CalendarLayers,
+    }));
+    assert_eq!(
+        feeds(&core).map(|f| (f.refreshing, f.failed)),
+        Some((true, vec![]))
+    );
+    let [(id, ..)] = &fetches(&out)[..] else {
+        panic!("{out:?}")
+    };
+    let out = core
+        .resolve(
+            *id,
+            Answer::FetchFailed {
+                error: "upstream".into(),
+                upstream_status: Some(429),
+            },
+        )
+        .unwrap();
+    assert!(told(&out).contains(&ScreenKey::CalendarLayers), "{out:?}");
+    // From the last try, as Settings and the web have it
+    assert_eq!(
+        feeds(&core),
+        Some(Feeds {
+            refreshing: false,
+            updated_ago: None,
+            failed: vec!["home".into()]
+        })
+    );
+    // While they're shown, the age moves with the clock, and is told only when its words change.
+    let tick = |now| ev(screens::Event::Tick { now });
+    let out = core.update(tick(NOON + 5 * 60_000));
+    assert!(told(&out).contains(&ScreenKey::CalendarLayers), "{out:?}");
+    let ago = feeds(&core).unwrap().updated_ago;
+    assert_eq!(
+        serde_json::to_value(ago).unwrap(),
+        json!({ "count": 5, "unit": "minute" })
+    );
+    let out = core.update(tick(NOON + 5 * 60_000 + 20_000));
+    assert!(!told(&out).contains(&ScreenKey::CalendarLayers), "{out:?}");
+}
+
+#[test]
+fn the_layers_say_nothing_of_hidden_calendars() {
+    let bad = calendar(
+        "bad",
+        "ftp://cal.example/bad.ics",
+        json!({ "hidden": true }),
+    );
+    let (mut core, out) = loaded(NOON, vec![bad]);
+    core.update(ev(screens::Event::Show {
+        key: ScreenKey::CalendarLayers,
+    }));
+    if let [(id, StorageOp::Calendars)] = storage(&out)[..] {
+        core.resolve(id, Answer::Calendars { calendars: vec![] })
+            .unwrap();
+    }
+    assert_eq!(feeds(&core), None);
 }

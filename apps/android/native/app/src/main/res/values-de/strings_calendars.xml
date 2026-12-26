@@ -17,6 +17,7 @@
     <string name="calendars_updated">Aktualisiert %1$s</string>
     <string name="calendars_never">Noch nicht abgerufen</string>
     <string name="calendars_loading">Wird aktualisiert …</string>
+    <string name="calendars_failed">Nicht aktualisiert: %1$s</string>
     <string name="calendars_direct_title">Von dieser App abgerufen</string>
     <string name="calendars_direct">Diese App ruft Kalender direkt bei ihrem Anbieter ab: Sie laufen nicht über den Ensydo-Server.</string>
     <string name="calendars_link_change">Link ändern</string>

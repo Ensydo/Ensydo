@@ -647,6 +647,15 @@ impl Screens {
             .collect();
         self.refresh_only(fx, BTreeSet::new(), keys);
     }
+    /// Works out again the calendar's layers while they're shown: how long ago the calendars were
+    /// updated moves with the clock.
+    pub(super) fn refresh_layers(&mut self, fx: &mut Effects<'_>) {
+        if self.cx.is_none() || !self.loaded || !self.shown.contains_key(&ScreenKey::CalendarLayers)
+        {
+            return;
+        }
+        self.refresh_only(fx, BTreeSet::new(), vec![ScreenKey::CalendarLayers]);
+    }
     /// Works out again only the events of shown Today, Upcoming (as lists or boards) and Browse's tiles (an event ended, nothing else
     /// moved), telling those that changed; their tasks are kept as they are.
     pub(super) fn refresh_events(&mut self, fx: &mut Effects<'_>) {

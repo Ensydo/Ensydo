@@ -139,6 +139,7 @@ pub fn update(s: &mut Screens, event: Event, fx: &mut Effects<'_>) {
                     // Only the calendar's runs of days show the stretches.
                     s.refresh_days(fx);
                 }
+                s.refresh_layers(fx);
             }
         }
         Event::Show { key } => {

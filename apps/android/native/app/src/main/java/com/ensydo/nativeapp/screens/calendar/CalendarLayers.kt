@@ -55,6 +55,7 @@ import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.Eye
 import com.ensydo.nativeapp.ui.lucide.EyeOff
 import com.ensydo.nativeapp.ui.lucide.Hourglass
+import com.ensydo.nativeapp.ui.timeAgo
 
 /** A group's title: Lists, Routines (the core's `habits`), Calendars. */
 @Composable
@@ -113,6 +114,26 @@ internal fun CalendarLayers(model: CalendarLayersModel, onChange: (LayerChanges)
             if (i > 0) Spacer(Modifier.height(8.dp))
             if (g.heading) GroupHead(g, onChange)
             for (r in g.rows) key(r.key) { LayerRowItem(r, g, onChange) }
+            if (g.id == "calendars") model.feeds?.let { FeedsLines(it) }
+        }
+    }
+}
+
+/** Under the calendars: when they were updated, and which couldn't be. */
+@Composable
+private fun FeedsLines(feeds: CalendarFeeds) {
+    val c = LocalColors.current
+    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        val updated = if (feeds.refreshing) stringResource(R.string.calendars_loading) else stringResource(R.string.calendars_updated, timeAgo(feeds.updatedAgo))
+        Txt(updated, Type.meta, c.mutedForeground, Modifier.testTag("calendar-updated"), maxLines = Int.MAX_VALUE)
+        if (feeds.failed.isNotEmpty()) {
+            Txt(
+                stringResource(R.string.calendars_failed, feeds.failed.joinToString(", ")),
+                Type.meta,
+                c.destructive,
+                Modifier.testTag("calendar-update-failed"),
+                maxLines = Int.MAX_VALUE,
+            )
         }
     }
 }

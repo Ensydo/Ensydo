@@ -1562,6 +1562,36 @@ pub struct CalendarsScreen {
     pub all_day_at: String,
 }
 
+/// How the shown calendars' fetching goes, under them in the calendar's layers
+/// (`CalendarLayers.svelte`'s `calendar-updated` and `calendar-update-failed`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Feeds {
+    /// Some shown calendar is being fetched ("Checking…"); the rest is said once it's done.
+    pub refreshing: bool,
+    /// How long ago all were last fetched (the oldest), `None` under a minute.
+    pub updated_ago: Option<Ago>,
+    /// The names of those whose last fetch failed ("Couldn't update …"), in the sidebar's order.
+    pub failed: Vec<String>,
+}
+
+/// [`Feeds`], as the web's `updated`: `None` with no calendar shown, or one never fetched and
+/// none being fetched.
+pub(super) fn feeds(s: &Calendars, view: &ViewData, cx: &Cx) -> Option<Feeds> {
+    let all = screen(s, view, cx);
+    let shown = || all.calendars.iter().filter(|c| !c.hidden);
+    if shown().next().is_none() || (!all.refreshing && all.updated_at.is_none()) {
+        return None;
+    }
+    let failed = shown().filter(|c| !all.refreshing && c.error.is_some());
+    Some(Feeds {
+        refreshing: all.refreshing,
+        failed: failed.map(|c| c.name.clone()).collect(),
+        #[expect(clippy::cast_precision_loss, reason = "ms of a date, far below 2^53")]
+        updated_ago: all.updated_at.and_then(|at| ago_ms(at as f64, cx.now)),
+    })
+}
+
 /// One of a calendar's notification choices (`EVENT_NOTIFY`), as `calendarNotifyLabel` says it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
