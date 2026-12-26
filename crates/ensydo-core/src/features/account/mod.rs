@@ -2412,13 +2412,21 @@ pub(crate) fn key_failure(err: &KeyError) -> Failure {
 /// route (404) has [`PARAMS_BEFORE`]; parameters weaker than `LOGIN_KDF` are refused
 /// (`weak_params`), so a server can't make the client hash the password cheaper.
 pub(crate) async fn login_params(api: &Api, email: &str) -> Result<LoginParams, Failure> {
+    Ok(server_params(api, email).await?.unwrap_or(PARAMS_BEFORE))
+}
+
+/// The same, `None` from a server without the route: a new password's keys need to know
+/// ([`new_password_keys`]), since an account of today may have the same parameters.
+async fn server_params(api: &Api, email: &str) -> Result<Option<LoginParams>, Failure> {
     let body = json!({ "email": email });
     let (status, json) = api
         .fetch(Method::Post, "/auth/password/params", Some(&body))
         .await?;
     match status {
-        404 => Ok(PARAMS_BEFORE),
-        200..300 => checked_login_params(&json).ok_or_else(|| Failure::code("weak_params")),
+        404 => Ok(None),
+        200..300 => checked_login_params(&json)
+            .map(Some)
+            .ok_or_else(|| Failure::code("weak_params")),
         _ => Err(Failure::of(status, &json)),
     }
 }
@@ -2429,16 +2437,16 @@ async fn new_password_keys(
     api: &Api,
     email: &str,
     password: &Password,
-    params: &LoginParams,
+    params: Option<&LoginParams>,
 ) -> Result<(AllLoginKeys, bool), Failure> {
-    if *params == PARAMS_BEFORE {
+    let Some(params) = params else {
         let ensydo = LoginParams {
             labels: LoginLabels::Ensydo,
             ..PARAMS_BEFORE
         };
         let keys = api.login_keys(email, password, &ensydo, false).await?;
         return Ok((keys, false));
-    }
+    };
     Ok((api.login_keys(email, password, params, true).await?, true))
 }
 
@@ -2457,8 +2465,8 @@ async fn sign_up(
     code: Option<String>,
 ) -> Result<Outcome, Failure> {
     check_new_password(password)?;
-    let params = login_params(&ctx.api, email).await?;
-    let (keys, send_kdf) = new_password_keys(&ctx.api, email, password, &params).await?;
+    let params = server_params(&ctx.api, email).await?;
+    let (keys, send_kdf) = new_password_keys(&ctx.api, email, password, params.as_ref()).await?;
     let mut body = Map::new();
     body.insert("email".into(), email.into());
     body.insert("password".into(), keys.now.auth_key.clone().into());
@@ -2925,9 +2933,10 @@ async fn change_password(
     current: &Password,
     next: &Password,
 ) -> Result<Outcome, Failure> {
-    let params = login_params(&ctx.api, email).await?;
+    let known = server_params(&ctx.api, email).await?;
+    let params = known.unwrap_or(PARAMS_BEFORE);
     let old = ctx.api.login_keys(email, current, &params, false).await?;
-    let (fresh, send_kdf) = new_password_keys(&ctx.api, email, next, &params).await?;
+    let (fresh, send_kdf) = new_password_keys(&ctx.api, email, next, known.as_ref()).await?;
     for _ in 0..2 {
         let keys = rewrapped(ctx, &fresh).await?;
         let mut body = login_body(&old, &fresh, send_kdf, keys)?;
@@ -3043,9 +3052,10 @@ async fn change_email(
     code: Option<Sensitive>,
     locale: Option<String>,
 ) -> Result<Outcome, Failure> {
-    let params = login_params(&ctx.api, email).await?;
+    let known = server_params(&ctx.api, email).await?;
+    let params = known.unwrap_or(PARAMS_BEFORE);
     let old = ctx.api.login_keys(email, password, &params, false).await?;
-    let (fresh, send_kdf) = new_password_keys(&ctx.api, &to, password, &params).await?;
+    let (fresh, send_kdf) = new_password_keys(&ctx.api, &to, password, known.as_ref()).await?;
     for _ in 0..2 {
         let keys = rewrapped(ctx, &fresh).await?;
         let mut body = login_body(&old, &fresh, send_kdf, keys)?;
@@ -3212,9 +3222,9 @@ async fn reset_password(ctx: &mut Ctx, reset: &Reset<'_>) -> Result<Outcome, Fai
     if check.two_step && code.is_none() {
         return Err(Failure::code("code_required"));
     }
-    let params = login_params(&ctx.api, reset.email).await?;
+    let params = server_params(&ctx.api, reset.email).await?;
     let (fresh, send_kdf) =
-        new_password_keys(&ctx.api, reset.email, reset.password, &params).await?;
+        new_password_keys(&ctx.api, reset.email, reset.password, params.as_ref()).await?;
     let mut body = Map::new();
     body.insert("token".into(), reset.token.into());
     body.insert("email".into(), reset.email.into());
