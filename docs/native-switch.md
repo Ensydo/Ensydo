@@ -139,6 +139,11 @@ this native app (all signed anew with one throwaway key) and checks what's there
 cases (`account undo local oldest killed logout nobody lostkey join full`; empty: all), `run` takes the native APK of an
 earlier run instead of building it.
 
+The ways into an account are cases of their own (`ways.sh`, its servers in `ways.yaml`: older releases
+and one that takes only invited people); name them, an empty `steps` leaves them out: `servers revoked twostep`,
+`browser invited unsynced`, `clock reset passkey` (a run takes about three). A real passkey needs a
+phone: the emulator has none, so its case ends at Android's own sheet and logs in another way after it.
+
 ## Version codes
 
 Both apps take the release's build number (`ENSYDO_VERSION_CODE` in `release.yml`), which only

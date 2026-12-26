@@ -1,0 +1,66 @@
+# The other servers ways.sh signs in at, each on a database of its own next to it. The phone calls every
+# one of them http://localhost:8080, as move.sh's `adb reverse` leads it there.
+#   docker compose -p ensydo-ways -f apps/android/native/move/ways.yaml up -d --wait <service>
+# Test data only, on tmpfs, with the e2e servers' fixed data key (dev/compose.e2e.yaml).
+x-server: &server
+  tmpfs:
+    - /tmp
+  ports:
+    - '127.0.0.1::8080'
+  depends_on:
+    db:
+      condition: service_healthy
+x-env: &env
+  ENSYDO_DATA_KEY: CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk=
+  ENSYDO_APP_URL: http://localhost:8080
+  ENSYDO_FILES_DIR: /tmp/files
+  ENSYDO_ANDROID_RELEASES: 'off'
+  ENSYDO_TELEMETRY_DEFAULT: 'off'
+services:
+  # Today's, new accounts by invitation only.
+  invite:
+    <<: *server
+    image: ${ENSYDO_IMAGE:-ensydo-rs:ci}
+    environment:
+      <<: *env
+      DATABASE_URL: postgres://ensydo:smoke@db:5432/invite
+      ENSYDO_PASSWORD_SIGNUP: invite
+  # The release the Capacitor app is from, as somebody hosts it: with its web app, and with mail.
+  v0.715.0:
+    <<: *server
+    image: ghcr.io/ensydo/ensydo:0.715.0@sha256:e8268f8500e454a0225dd940f34621ad202e421731fd7d3412c864d9721d9aa1
+    environment:
+      <<: *env
+      DATABASE_URL: postgres://ensydo:smoke@db:5432/v0.715.0
+      ENSYDO_SMTP_HOST: mailpit
+      ENSYDO_SMTP_PORT: '1025'
+      ENSYDO_SMTP_SECURITY: 'off'
+      ENSYDO_SMTP_FROM: ensydo@example.test
+    depends_on:
+      db:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+  # One nobody has updated for a while: it speaks an older sync protocol than the apps.
+  v0.700.0:
+    <<: *server
+    image: ghcr.io/ensydo/ensydo:0.700.0@sha256:4da246ac6e64cb4e24cc21196f26fbe904b0ed31cd4f6bd5bf93aef80f2b052d
+    environment:
+      <<: *env
+      DATABASE_URL: postgres://ensydo:smoke@db:5432/v0.700.0
+  mailpit:
+    image: ghcr.io/ensydo/mirror/ghcr.io/axllent/mailpit:v1.27@sha256:e22dce5b36f93c77082e204a3942fb6b283b7896e057458400a4c88344c3df68
+    ports:
+      - '127.0.0.1::8025'
+  db:
+    image: ghcr.io/ensydo/mirror/docker.io/library/postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+    environment:
+      POSTGRES_USER: ensydo
+      POSTGRES_PASSWORD: smoke
+    tmpfs:
+      - /var/lib/postgresql
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ensydo -h 127.0.0.1']
+      interval: 2s
+      timeout: 3s
+      retries: 30

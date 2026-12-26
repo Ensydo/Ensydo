@@ -82,9 +82,11 @@ async function passOn(p: Page) {
   await p.route(`${PHONE_SERVER}/**`, async (route) => {
     const r = route.request();
     traffic.last = Date.now();
-    const headers = await r.allHeaders();
-    for (const h of ['host', 'connection', 'content-length', 'accept-encoding']) delete headers[h];
+    // (Asking for the headers fails too when the app is closed with a request still on its way.)
     try {
+      const headers = await r.allHeaders();
+      for (const h of ['host', 'connection', 'content-length', 'accept-encoding'])
+        delete headers[h];
       const body = r.postDataBuffer();
       const res = await fetch(r.url().replace(PHONE_SERVER, HOST_SERVER), {
         method: r.method(),
