@@ -453,7 +453,7 @@ step() {
       esac ;;
     wander) wander "$@" ;;
     same) same ;;
-    hurry) hurry "$1" ;;
+    hurry) hurry "$@" ;;
     outside) outside "$1" ;;
     offline) # no network at all, and back; airplane mode leaves adb's tunnel (sign_in), so that goes too
       if [ "$1" = on ]; then

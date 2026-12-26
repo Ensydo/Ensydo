@@ -60,14 +60,26 @@ SQL
   return "$code"
 }
 
-# Adds $1 tasks, one after the other: typed, Enter, and Back at once or up to 0.7 s later, which leaves the app or
+# Adds $1 tasks (`note`: notes, a tap on the notes' text before Back), one after the other: typed, Enter, and Back at once or up to 0.7 s later, which leaves the app or
 # not. Fails when one of them isn't on the server then, or is there twice.
 hurry() {
   local i missing= n
   for i in $(seq 1 "$1"); do
     app_open_on_list || return 1
-    locate new-task && device "input tap $px $py" && locate new-task-input && sleep 1 || return 1
-    device "input text hurry${i}z; input keyevent 66; sleep 0.$((i % 8)); input keyevent 4"
+    locate new-task || return 1
+    if [ "${2:-}" = note ]; then
+      device "input swipe $px $py $px $py 700" && locate Note && device "input tap $px $py" || return 1
+    else
+      device "input tap $px $py" || return 1
+    fi
+    locate new-task-input && sleep 1 || return 1
+    if [ "${2:-}" = note ]; then
+      # Where its notes are is found first: looking takes longer than the card's closing does.
+      device input text "hurry${i}z" && locate notes-row-0 || return 1
+      device "input keyevent 66; sleep 0.$((i % 8)); input tap $px $py; sleep 0.$((i % 5 * 2)); input keyevent 4"
+    else
+      device "input text hurry${i}z; input keyevent 66; sleep 0.$((i % 8)); input keyevent 4"
+    fi
     sleep 1
   done
   open_app
