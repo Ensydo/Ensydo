@@ -1005,7 +1005,7 @@ fun TaskCardOverlay(
                     onDone(null)
                 }
                 else -> {
-                    animate(geo.alpha, 0f, animationSpec = motion.tween(EnsydoTokens.duration.cardFade, easing = Ease.In)) { v, _ -> geo.alpha = v }
+                    animate(geo.alpha, 0f, animationSpec = motion.tween(EnsydoTokens.duration.cardFade, easing = peek.closing)) { v, _ -> geo.alpha = v }
                     onDone(null)
                 }
             }

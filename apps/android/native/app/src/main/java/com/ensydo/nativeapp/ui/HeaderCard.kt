@@ -61,7 +61,7 @@ fun HeaderCard(
             peek.settle()
             g.animateTo(1f, motion.tween(EnsydoTokens.duration.menuIn, easing = Ease.Menu))
         } else if (shown) {
-            g.animateTo(0f, motion.tween(EnsydoTokens.duration.menuOut, easing = Ease.In))
+            g.animateTo(0f, motion.tween(EnsydoTokens.duration.menuOut, easing = peek.closing))
             shown = false
             peek.reset()
         }
