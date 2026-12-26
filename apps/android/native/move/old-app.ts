@@ -17,19 +17,21 @@
  *                                        a place or list of Browse by its name, `tick` the first
  *                                        task's check box, `search` the search field, open and empty
  *   node old-app.ts looks <name>         its main screens in the window as it is now, as old-<name>-<screen>.png
+ *   node old-app.ts update               takes the update it offers in the account menu: its page opens
+ *   node old-app.ts no-update            fails if it offers one
  *   node old-app.ts gone                 fails if anyone's tasks or session are still in its storage
  *
  * The released app allows no plain http, and the test server speaks nothing else: while this
  * runs, it passes the page's requests on to SMOKE_HOST_SERVER itself. After it, the app is
  * offline, so what `add` leaves behind hasn't been synced (`--online` passes them on there and in
- * `sees` too).
+ * `sees` too). OLD_SERVER is another address of the server: one with https, which the app reaches by itself.
  */
 import { basename } from 'node:path';
-import { _android, type Page } from '@playwright/test';
+import { _android, type AndroidWebView, type Page } from '@playwright/test';
 
 const PKG = 'com.ensydo.app';
 /** As the phone calls the server (move.sh's `adb reverse`); the page's requests to it end here. */
-const PHONE_SERVER = 'http://localhost:8080';
+const PHONE_SERVER = process.env.OLD_SERVER ?? 'http://localhost:8080';
 const HOST_SERVER = process.env.SMOKE_HOST_SERVER ?? 'http://127.0.0.1:8080';
 const OUT = process.env.OUT ?? '.';
 
@@ -56,11 +58,51 @@ const say = (text: string) => console.log(`old app: ${text}`);
 
 const [device] = await _android.devices();
 if (!device) throw new Error('no emulator');
+const shell = async (cmd: string) => (await device.shell(cmd)).toString().trim();
+const old =
+  Number(await shell('getprop ro.build.version.sdk')) < 26 && !(await shell(`pidof ${PKG}`));
 // (Not with `monkey`: it lets go of the rotation, and a phone on its side stood up again.)
-await device.shell(
-  `am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${PKG}/.MainActivity`,
-);
-const web = await device.webView({ pkg: PKG }, { timeout: 90_000 });
+// (Android 8 and 9 never answer -W when the browser it opened was closed under it.)
+await Promise.race([
+  device.shell(
+    `am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${PKG}/.MainActivity`,
+  ),
+  new Promise((r) => setTimeout(r, 45_000)),
+]);
+// Android 7 gets no WebView as new as the app wants, so it says so instead of starting, and never finishes
+// loading: past that with a tap, as a person would.
+for (let i = 0; old && i < 40; i++) {
+  await shell('uiautomator dump /data/local/tmp/old.xml');
+  const link = /text="open it anyway"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"/.exec(
+    await shell('cat /data/local/tmp/old.xml'),
+  );
+  if (link) {
+    // The end of the link: it runs over two lines, with nothing of it in their middle.
+    await shell(`input tap ${Number(link[1]) + 60} ${Number(link[4]) - 25}`);
+    say('opened anyway, on a WebView too old for it');
+    break;
+  }
+  await new Promise((r) => setTimeout(r, 2000));
+}
+// (By its process: Android 7's `ps` doesn't tell Playwright whose it is.)
+// (Asked again each time: it may only be starting, or have started anew.)
+let web: AndroidWebView | undefined;
+for (let i = 0; !web; i++) {
+  const pid = await shell(`pidof ${PKG}`);
+  try {
+    if (!pid) throw new Error('the old app is not running');
+    const socketName = `webview_devtools_remote_${pid}`;
+    web = await device.webView({ socketName }, { timeout: 15_000 });
+  } catch (e) {
+    if (i < 6) {
+      await new Promise((r) => setTimeout(r, 1000));
+      continue;
+    }
+    const there = 'grep devtools_remote /proc/net/unix; ps | grep ensydo; ps -A | grep ensydo';
+    console.error(`its process: ${pid}\n${await shell(there)}`);
+    throw e;
+  }
+}
 say(`its WebView is there (${web.pid()})`);
 // It waits for the page's load event without a limit of its own, and never sees one when the app
 // shows "Please update Android System WebView" in its place.
@@ -77,6 +119,7 @@ say(`at ${page.url()}`);
 /** When the page last asked the server for something. */
 const traffic = { last: 0 };
 async function passOn(p: Page) {
+  if (PHONE_SERVER.startsWith('https:')) return;
   const cdp = await p.context().newCDPSession(p);
   await cdp.send('Page.setBypassCSP', { enabled: true });
   await p.route(`${PHONE_SERVER}/**`, async (route) => {
@@ -129,6 +172,10 @@ try {
         ? getStarted
         : // (A wide window has a sidebar and no +.)
           page.getByTestId(what === 'looks' ? 'task-title' : 'fab-add').first();
+  // On an older WebView than it wants it says so first, with a link past that (Android 7 gets no newer one).
+  const anyway = page.locator('a.open:visible');
+  await first.or(anyway).first().waitFor();
+  if (await anyway.isVisible()) await anyway.click();
   await first.waitFor();
   started = true;
   if (what === 'sign-in') {
@@ -180,6 +227,27 @@ try {
     await page.getByTestId('nav-menu-places').getByTestId('sidebar-account').click();
     await page.getByTestId('account-sheet').getByTestId('logout').click();
     await page.getByTestId('start-go').waitFor();
+  } else if (what === 'update' || what === 'no-update') {
+    // Its question to the server is on its way since the start.
+    const sheet = page.getByTestId('account-sheet');
+    // Still there when somebody comes back from the browser.
+    if (!(await sheet.isVisible())) {
+      const offers = page.waitForTimeout(15_000);
+      await inbox();
+      await offers;
+      await page.getByTestId('fab-places').click();
+      await page.getByTestId('nav-menu-places').getByTestId('sidebar-account').click();
+    }
+    await sheet.getByTestId('logout').waitFor();
+    const run = sheet.getByTestId('update-run');
+    if (what === 'update') {
+      await run.waitFor();
+      await device.screenshot({ path: `${OUT}/old-app-offers.png` });
+      await run.click();
+    } else {
+      if (await run.isVisible()) throw new Error('it offers an update');
+      await device.screenshot({ path: `${OUT}/old-app-offers-none.png` });
+    }
   } else if (what === 'attach') {
     await inbox();
     // Get started's guide points at the first task, and lies over the ones below it.
@@ -299,3 +367,5 @@ try {
 } finally {
   await device.close();
 }
+// The `am start -W` above may still be waited for.
+process.exit(0);

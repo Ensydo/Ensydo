@@ -55,6 +55,49 @@ services:
     environment:
       <<: *env
       DATABASE_URL: postgres://ensydo:smoke@db:5432/v0.700.0
+  # The app's releases, for updates.sh: today's server, reading feed.ts as if it were GitHub, and at the
+  # address the phone has for them. `next` has the release after it.
+  updates: &releases
+    <<: *server
+    image: ${ENSYDO_IMAGE:-ensydo-rs:ci}
+    environment: &releases-env
+      <<: *env
+      DATABASE_URL: postgres://ensydo:smoke@db:5432/updates
+      ENSYDO_APP_URL: https://app.ensydo.com
+      ENSYDO_ANDROID_RELEASES: https://github.com/example/ensydo
+      ENSYDO_ANDROID_RELEASES_TOKEN: none
+      SSL_CERT_FILE: /feed/ca.pem
+    volumes:
+      - ${WAYS_FEED:-/nonexistent}/ca.pem:/feed/ca.pem:ro
+  next:
+    <<: *releases
+    environment:
+      <<: *releases-env
+      DATABASE_URL: postgres://ensydo:smoke@db:5432/next
+      ENSYDO_ANDROID_RELEASES: https://github.com/example/next
+  feed:
+    image: ghcr.io/ensydo/mirror/docker.io/library/node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
+    command: node /move/feed.ts
+    volumes:
+      - ./feed.ts:/move/feed.ts:ro
+      - ${WAYS_FEED:-/nonexistent}:/feed:ro
+    networks:
+      default:
+        aliases: [api.github.com]
+    ports:
+      - '127.0.0.1::8080'
+      - '127.0.0.1::8443'
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'node',
+          '-e',
+          "fetch('http://127.0.0.1:8080/api/health').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))",
+        ]
+      interval: 2s
+      timeout: 5s
+      retries: 30
   mailpit:
     image: ghcr.io/ensydo/mirror/ghcr.io/axllent/mailpit:v1.27@sha256:e22dce5b36f93c77082e204a3942fb6b283b7896e057458400a4c88344c3df68
     ports:

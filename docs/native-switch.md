@@ -160,6 +160,18 @@ and one that takes only invited people); name them, an empty `steps` leaves them
 `browser invited unsynced`, `clock reset passkey`, `behind` (a run takes about three). They have only been tried on 36, and `browser` and `reset` need its Chrome. A real passkey needs a
 phone: the emulator has none, so its case ends at Android's own sheet and logs in another way after it.
 
+How the update reaches people is in `updates.sh`: the released Capacitor app offers it, the phone's browser
+downloads it from the released server's page, and Android's installer puts it in. The releases come from a fake
+feed (`feed.ts`), whose certificate the apps trust; the browsers are told to take it. The image under test has no
+web app, so today's download page isn't in it: `apps/web/e2e/app-handoff.spec.ts` checks that one. Name the cases, `offered refused older narrow`, with the phones
+`["24","28-32bit","26","31","36"]`; each runs the ones it's for:
+
+- `offered` (Android 8 and up): installing from the browser not allowed yet, the download cut off once, then
+  everything there without signing in or a network; the native app offers the release after it the same way.
+- `refused` (Android 8 and up): a damaged APK, one signed by somebody else and a full phone; each time the Capacitor app stays as it was.
+- `older` (24, Android 7): nothing is offered, unless the phone doesn't say which Android it has.
+- `narrow` (`28-32bit`): it's offered, Android refuses the file, and the Capacitor app stays as it was.
+
 ## Version codes
 
 Both apps take the release's build number (`ENSYDO_VERSION_CODE` in `release.yml`), which only
