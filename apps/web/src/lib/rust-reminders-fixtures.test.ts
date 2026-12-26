@@ -322,7 +322,9 @@ const local = (r: (typeof RECORDS)[number]): LocalRecord =>
 type Reminding = Pick<TimelineEntry, 'id' | 'at' | 'source' | 'occ'> & { type: 'item' | 'habit' };
 /** What a task's notification says (`native/snapshot.ts`): its line, countdown and opened text */
 function taskAlarm(e: Reminding) {
-  const f = RECORDS.find((r) => r.id === e.id)!.payload.fields as unknown as ItemFields;
+  const { fields: f } = RECORDS.find((r) => r.id === e.id)!.payload as object as {
+    fields: ItemFields;
+  };
   const of = forOccurrence(f, e.occ);
   const source = e.source as ReminderSource;
   const until = countdownTo(of, source, e.at);
