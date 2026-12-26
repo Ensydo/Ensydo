@@ -4,4 +4,6 @@
     <string name="draft_restored">Entwurf wiederhergestellt</string>
     <string name="draft_restored_drop">Leer beginnen: die zuletzt aufbewahrte Aufgabe verwerfen</string>
     <string name="draft_restored_start_empty">Leer beginnen</string>
+    <string name="task_not_saved">„%1$s“ wurde nicht gespeichert.</string>
+    <string name="task_not_saved_detail">Was du geschrieben hast, bleibt erhalten: Die nächste neue Aufgabe beginnt damit.</string>
 </resources>

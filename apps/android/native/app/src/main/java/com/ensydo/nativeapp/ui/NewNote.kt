@@ -35,7 +35,8 @@ internal fun AppViewModel.newNote(ui: Chrome, scope: CoroutineScope, title: Stri
     scope.launch {
         // Listened for before it's sent, so its end can't be missed (as nextCard).
         val added = async(start = CoroutineStart.UNDISPATCHED) { addEnds.next() }
-        if (!addTask(title, note = true)) {
+        // (Its title is the app's own: nothing written to keep.)
+        if (!addTask(title, note = true, keep = false)) {
             added.cancel()
             return@launch
         }

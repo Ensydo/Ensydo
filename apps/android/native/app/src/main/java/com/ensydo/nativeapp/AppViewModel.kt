@@ -1245,7 +1245,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         // The quick-add notification's title (QuickAddNotice), for the Inbox: written by [until]
         // or told as not (never kept in memory for an unlock that comes later).
         override fun add(title: String, until: Long): Boolean? = runBlocking(Dispatchers.Main) {
-            addEnds.quickAdd(until, { unlockedNow.first { it != null }; _states.first { it.inboxHere } }) { addTask(title, inbox = true) }
+            addEnds.quickAdd(until, { unlockedNow.first { it != null }; _states.first { it.inboxHere } }) { addTask(title, inbox = true, keep = false) }
         }
 
         // Others' news swiped away (ActivityNotices): sent as a reminder's is, once unlocked.
@@ -2206,6 +2206,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 // (The photos taken for them stay on the phone for the account, as its other unsent ones.)
                 draftFiles.letGo()
                 keptDrafts.signedOut()
+                forgetToast()
                 val app = getApplication<Application>()
                 // No reminder of an account this phone can't open any more.
                 viewModelScope.launch(Dispatchers.IO) {
@@ -2277,6 +2278,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         commentFiles.forget()
         // A new task of the account that's gone: not kept for the next one (nor by its card still open).
         keptDrafts.signedOut()
+        forgetToast()
         syncedOnce.value = false
         signOuts.value++
         val app = getApplication<Application>()
@@ -3402,6 +3404,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             unlockedNow.value = value
         }
 
+
+    /** The account is gone: a toast of it (an Undo, or one that names something of it) isn't shown to the next one. */
+    private fun forgetToast() = _undo.update { t -> t?.takeIf { it.note && it.name.isEmpty() } }
 
     /** The core closes; [then] runs once its store is closed, off the main thread. */
     private fun closeDriver(then: (() -> Unit)? = null) {
@@ -4716,9 +4721,12 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
      */
     /**
      * Adds a task (the core's add): false when nothing was sent (nothing written, the app locked
-     * or closing), so no add's end will come for it ([addEnds]).
+     * or closing), so no add's end will come for it ([addEnds]). One that fails after all is kept
+     * for the next new task, and a toast says so ([NotAdded]), unless [keep] is false: for one
+     * nobody wrote, or whose failure is said elsewhere. [card]: the new task's card it's from, whose
+     * files attach once the core has added it; not sent, they stay on the card, kept with its draft.
      */
-    fun addTask(title: String, section: String? = null, spot: CalendarSpot? = null, ignored: List<String> = emptyList(), draft: NewTaskDraft? = null, note: Boolean = false, beside: Beside? = null, pinned: Boolean = false, inbox: Boolean = false): Boolean {
+    fun addTask(title: String, section: String? = null, spot: CalendarSpot? = null, ignored: List<String> = emptyList(), draft: NewTaskDraft? = null, note: Boolean = false, beside: Beside? = null, pinned: Boolean = false, inbox: Boolean = false, card: NewCard? = null, keep: Boolean = true): Boolean {
         // A profile leaving its store takes no new task (told as not written: [LocalMove.Host.moving]).
         if (title.isBlank() && draft?.filled != true || unlockedAs == null || state.localMoveBusy) return false
         val d = driver ?: return false
@@ -4734,6 +4742,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         // that end, so they're asked for first.)
         if (sent) {
             titleLinks(title, draft?.body.orEmpty())
+            notAdded.watch(title, ignored, draft, card, at, keep)
             addEnds.sent()
         }
         return sent
@@ -4756,25 +4765,14 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     /** Opens a new task's card for files ([DraftFiles.open]), for the account signed in (a cold start's card opens before it's unlocked). */
     fun openDraftFiles(): String = draftFiles.open((state.session ?: unlockedAs)?.userId.orEmpty())
 
-    /** Sends a new task's [add] ([addTask]); the files on its card ([key]) attach once the core has added it. False when nothing was sent: they stay on the card, kept with its draft. */
-    fun addWithFiles(key: String?, add: () -> Boolean): Boolean {
-        if (key == null) return add()
-        val account = DraftFiles.accountOf(key)
-        val at = now()
-        // Listened for before it's sent, so its end can't be missed.
-        val id = viewModelScope.async(start = CoroutineStart.UNDISPATCHED) { addEnds.next()?.takeIf { unlockedAs?.userId == account } }
-        val sent = add()
-        if (!sent) {
-            id.cancel()
-            return false
-        }
-        val files = draftFiles.close(key, DraftFiles.Closed.Adding(id))
-        if (files.isNotEmpty()) viewModelScope.launch {
-            val added = id.await()
-            if (added != null) attachments.attachStaged(added, files, at) else attachments.rehome(key, files, at)
-        }
-        return sent
-    }
+    /** The adds sent from the app's cards, until they end: a failed one is kept and said. */
+    private val notAdded = NotAdded(
+        viewModelScope, addEnds, draftFiles, keptDrafts,
+        account = { unlockedAs?.userId },
+        attach = { task, files, at -> attachments.attachStaged(task, files, at) },
+        rehome = { key, files, at -> attachments.rehome(key, files, at) },
+        tell = { title -> _undo.value = UndoToast(undo = 0, kind = "notAdded", count = 0, call = "add", name = title, note = true) },
+    )
 
     /** Settings › Privacy's Titles for links on this phone: on unless switched off ([LinkTitlesStore]). */
     private val linkTitlesSetting = LinkTitlesStore.of(app).also { it.load() }

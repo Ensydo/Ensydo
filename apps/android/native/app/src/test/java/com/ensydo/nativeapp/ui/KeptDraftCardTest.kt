@@ -173,6 +173,25 @@ class KeptDraftCardTest : NotesComposeTest() {
         assertEquals(0, count("draft-restored"))
     }
 
+    // A restored one whose add failed before its card had closed was kept again: the card doesn't drop it (QbaTq6d6).
+    // @feature:tasks.draft-kept
+    @Test
+    fun keptAgainBeforeItsCardIsDoneItStays() {
+        val store = memory()
+        store.keep(KeptDraft("Ask about the deposit"))
+        val card = KeptDraftCard(store, "inbox", null)
+        assertTrue(card.restore())
+        val again = KeptDraft("Ask about the deposit today")
+        store.keep(again)
+        card.added()
+        assertEquals(again, store.value.value)
+        // Added for good: gone.
+        val next = KeptDraftCard(store, "inbox", null)
+        assertTrue(next.restore())
+        next.added()
+        assertNull(store.value.value)
+    }
+
     // @feature:tasks.draft-kept
     @Test
     fun itsChipStartsEmptyAndThatsKeptToo() {

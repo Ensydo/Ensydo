@@ -139,6 +139,7 @@ import com.ensydo.nativeapp.screens.calendar.calendarRoutes
 import com.ensydo.nativeapp.screens.card.cardRoutes
 import com.ensydo.nativeapp.screens.history.DRAFT_KEPT_CALL
 import com.ensydo.nativeapp.screens.history.DraftsModel
+import com.ensydo.nativeapp.NewCard
 import com.ensydo.nativeapp.screens.history.TellKeptDrafts
 import com.ensydo.nativeapp.screens.history.historyRoutes
 import com.ensydo.nativeapp.screens.list.listRoutes
@@ -881,17 +882,17 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     mayAdd = { vm.canAdd(req.inbox) },
                     onSaveNew = { title, kept, draft ->
                         if (picks == null) {
-                            vm.addTask(title, req.section, req.at, kept, draft, req.note, req.beside, req.pinned, req.inbox)
+                            vm.addTask(title, req.section, req.at, kept, draft, req.note, req.beside, req.pinned, req.inbox, NewCard(stage, cardList))
                         } else {
                             // (In the app's scope: the task is added even if the card goes first.)
                             scope.async {
                                 val settled = draft.copy(picks = picks.settled())
-                                vm.addWithFiles(stage) { vm.addTask(title, req.section, req.at, kept, settled, req.note, req.beside, req.pinned, req.inbox) }
+                                vm.addTask(title, req.section, req.at, kept, settled, req.note, req.beside, req.pinned, req.inbox, NewCard(stage, cardList))
                             }.await()
                         }
                     },
                     // @feature:tasks.add-again
-                    onAddAgain = vm.addAgain(ui, req, route == Route.Inbox || route is Route.List, scope, picks, stage),
+                    onAddAgain = vm.addAgain(ui, req, route == Route.Inbox || route is Route.List, scope, picks, NewCard(stage, cardList)),
                     awaitAdded = { vm.addEnds.next() },
                     onDraftChecklist = vm.screens::draftChecklist,
                     onRename = { task, title -> openCard.renamed(task.id, title); vm.setTitle(task.id, title, task.listId, task.title) },

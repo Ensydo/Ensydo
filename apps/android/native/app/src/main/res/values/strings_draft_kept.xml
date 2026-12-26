@@ -4,4 +4,6 @@
     <string name="draft_restored">Draft restored</string>
     <string name="draft_restored_drop">Start empty: drop the task kept from last time</string>
     <string name="draft_restored_start_empty">Start empty</string>
+    <string name="task_not_saved">“%1$s” wasn’t saved.</string>
+    <string name="task_not_saved_detail">What you wrote is kept: the next new task starts with it.</string>
 </resources>
