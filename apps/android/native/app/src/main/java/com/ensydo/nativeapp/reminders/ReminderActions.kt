@@ -447,12 +447,15 @@ object ReminderActions {
         gate.withLock {
             if (live != null) return
             try {
-                alone(c, emptyList(), System.nanoTime() + BUDGET_MS * 1_000_000)
+                // With what was tapped or typed under the old app and not applied (PendingActions, QuickAdds).
+                alone(c, PendingActions.all(c).map { it.qid to it.event }, System.nanoTime() + BUDGET_MS * 1_000_000)
             } catch (e: Exception) {
                 Log.w(TAG, "the moved reminders wait for the app's start: ${e::class.simpleName}")
             }
         }
         Notices.arm(c)
+        // What that didn't get to.
+        if (PendingActions.all(c).isNotEmpty() || QuickAdds.any(c)) ReminderWork.later(c)
     }
 
     /**
