@@ -252,10 +252,44 @@ class OldCopyTest {
         assertEquals(MoveGate.UNKNOWN, OldCopy.onlyThere(app, "u1"))
         assertEquals(0L, OldCopy.onlyThere(app, "u2"))
         assertEquals(1L, MoveGate.unreadable(app))
-        MoveGate.settle(app, MoveGate.UNKNOWN, MoveGate.ANYONE)
-        ask("u1", OldCopy.What.Data)
-        assertTrue(run(old()))
-        assertEquals(MoveGate.UNKNOWN, OldCopy.onlyThere(app, "u2"))
+    }
+
+    /** Nobody could read whose it is: every question says it goes too, so it does, and the next one doesn't say it again. */
+    @Test
+    fun whatNobodyOwnsGoesWithTheNextDeletion() {
+        for (me in listOf("{broken", null)) {
+            MoveGate.settle(app, MoveGate.UNKNOWN, MoveGate.ANYONE)
+            val files = native()
+            val old = old().apply { if (me == null) local.remove("ensydo:me") else local["ensydo:me"] = me }
+            assertEquals(MoveGate.UNKNOWN, OldCopy.onlyThere(app, "u7"))
+            ask("u7", OldCopy.What.Keys)
+            assertTrue(run(old))
+            assertTrue("a refused session takes no tasks", "ensydo-u1" in old.dbs)
+            ask("u7", OldCopy.What.Data)
+            assertTrue(run(old))
+            // The profile that was left says whose it is: it stays, and so does a move on its way.
+            assertEquals(setOf("ensydo-p1", "ensydo-p1-ai", "ensydo-p1-meaning", "pending-move"), old.dbs.keys)
+            assertEquals(setOf("ensydo:theme", "ensydo:local-left", "ensydo:move"), old.local.keys)
+            assertTrue(files.none { it.exists() })
+            assertEquals(0L, OldCopy.onlyThere(app, "u8"))
+            assertEquals(0L, MoveGate.unreadable(app))
+        }
+    }
+
+    /** The first tries just couldn't open it: once it can be read, it's its owner's, and nobody else hears of it. */
+    @Test
+    fun whoseItIsIsReadLater() {
+        MoveGate.settle(app, 4, MoveGate.ANYONE)
+        val old = old()
+        val before = all(old)
+        ask("u2", OldCopy.What.Data)
+        assertTrue(run(old))
+        assertEquals(before, all(old))
+        assertEquals(0L, OldCopy.onlyThere(app, "u2"))
+        assertEquals(4L, OldCopy.onlyThere(app, "u1"))
+        MoveGate.settle(app, 4, MoveGate.ANYONE)
+        assertTrue("without a request too", run(old))
+        assertEquals(4L, OldCopy.onlyThere(app, "u1"))
     }
 
     /** Text it hadn't stored yet: its key says whose, whoever is signed in there. */

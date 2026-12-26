@@ -159,7 +159,7 @@ object OldCopy {
 
     /** Sets the job when something is still to go: after [ask], and at each start. Off the main thread. */
     fun ifAsked(c: Context) {
-        if (asked(c).isEmpty()) return
+        if (asked(c).isEmpty() && !MoveGate.ownerless(c)) return
         try {
             val req = OneTimeWorkRequestBuilder<Work>().setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES).build()
             // After one that runs: it may have read the list before this was on it.
@@ -186,9 +186,11 @@ object OldCopy {
     ): Boolean = withContext(Dispatchers.IO) {
         one.withLock {
             val all = asked(c).filterNot { outdated(c, it) } + unnoted
-            if (all.isEmpty()) return@withLock true
+            if (all.isEmpty() && !MoveGate.ownerless(c)) return@withLock true
             try {
                 open { old ->
+                    if (MoveGate.ownerless(c)) owner(old)?.let { MoveGate.owned(c, it) }
+                    if (all.isEmpty()) return@open
                     for (a in all) forget(c, old, a)
                     delay(written)
                 }
@@ -203,7 +205,7 @@ object OldCopy {
                         if (f.exists() && !f.delete()) throw IOException("can't delete a marker")
                     }
                 }
-                Log.i(TAG, "the old copy: ${all.joinToString { it.what.name }} gone")
+                if (all.isNotEmpty()) Log.i(TAG, "the old copy: ${all.joinToString { it.what.name }} gone")
                 true
             } catch (e: CancellationException) {
                 throw e
@@ -229,8 +231,13 @@ object OldCopy {
         return true
     }
 
+    /** Whose the old data is; null: that can't be read. */
+    private suspend fun owner(old: OldData): String? = id(profile((old.ask("about") as JSONObject).getJSONObject("local"), ME))
+
+    private fun id(profile: JSONObject?): String? = (profile?.opt("id") as? String)?.ifEmpty { null }
+
     private suspend fun forget(c: Context, old: OldData, a: Asked) {
-        val left = what(old, a)
+        val left = what(old, a, MoveGate.ownerless(c))
         // The files first: once the plain values are gone, nothing says whose they are.
         if (left.files) files(c)
         old.ask(
@@ -240,14 +247,17 @@ object OldCopy {
                 JSONArray(left.rows.map { JSONObject().put("db", "ensydo-${a.userId}").put("table", "meta").put("key", it) }),
             ),
         )
-        val now = what(old, a)
+        val now = what(old, a, MoveGate.ownerless(c))
         if (now.values.isNotEmpty() || now.dbs.isNotEmpty()) throw OldDataException("still-there")
     }
 
     private class ToGo(val values: List<String>, val dbs: List<String>, val rows: List<String> = emptyList(), val files: Boolean = false)
 
-    /** What of [a]'s is there. */
-    private suspend fun what(old: OldData, a: Asked): ToGo {
+    /**
+     * What of [a]'s is there. [ownerless]: nobody can say whose the old data is, and the question said that
+     * it goes too ([onlyThere]): all of it does, but a profile that was left and says itself whose it is.
+     */
+    private suspend fun what(old: OldData, a: Asked, ownerless: Boolean): ToGo {
         val about = old.ask("about") as JSONObject
         val local = about.getJSONObject("local")
         val there = local.keys().asSequence().toList()
@@ -263,14 +273,28 @@ object OldCopy {
         // The plain values and the files are whoever's was signed in, or the last left when nobody was.
         val mine = if (local.has(ME)) me?.opt("id") == a.userId else wasLeft
         val values = there.filter { mine && (it in VALUES || it.startsWith(FEEDBACK) || (a.what == What.Account && it == "ensydo:last-email")) }
+        if (ownerless && id(me) == null) {
+            val other = id(profile(local, LOCAL_LEFT))?.takeIf { it != a.userId }
+            fun others(name: String) = other != null && name in databases(other)
+            return ToGo(
+                there.filter {
+                    it in VALUES || it.startsWith(FEEDBACK) || it == "ensydo:last-email" || (it == LOCAL_LEFT && other == null) ||
+                        (it.startsWith(Mover.TYPED) && !others(it.removePrefix(Mover.TYPED).substringBefore(':')))
+                },
+                dbs.filter { it.startsWith("ensydo-") && !others(it) },
+                files = true,
+            )
+        }
         // Text it hadn't stored yet says itself whose it is.
         val typed = there.filter { it.startsWith("${Mover.TYPED}ensydo-${a.userId}:") }
         return ToGo(
             values + typed + if (wasLeft) listOf(LOCAL_LEFT) else emptyList(),
-            dbs.filter { it in listOf("ensydo-${a.userId}", "ensydo-${a.userId}-meaning", "ensydo-${a.userId}-ai") },
+            dbs.filter { it in databases(a.userId) },
             files = mine,
         )
     }
+
+    private fun databases(user: String) = listOf("ensydo-$user", "ensydo-$user-meaning", "ensydo-$user-ai")
 
     private fun profile(local: JSONObject, key: String): JSONObject? =
         (local.opt(key) as? String)?.let { runCatching { JSONObject(it) }.getOrNull() }
