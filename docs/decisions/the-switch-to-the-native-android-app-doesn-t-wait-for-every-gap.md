@@ -11,4 +11,7 @@ The native app may replace the Capacitor app with some features still a `gap` fo
 
 Waiting for them would keep people on the older app for features it doesn't have either.
 
-**One gap does take something away: search by meaning** (k1Af5dD0). It's on by default in the Capacitor app, which downloads the model on Wi-Fi while charging ([decision](search-by-meaning-runs-on-the-device.md)). It's built in the native app first, or the order for the switch accepts that Android goes without it for now.
+**Open: search by meaning** (rOhEQvBu). This gap does take something away: search by meaning is on by default in the Capacitor app, which downloads the model on Wi-Fi while charging ([decision](search-by-meaning-runs-on-the-device.md)). The order for the switch settles which of these stays here:
+
+- **With it:** the native app has search by meaning before the switch, so nobody loses it.
+- **Without it:** the switch goes ahead and the loss is accepted. The release notes say: "Search on Android doesn't find related tasks by meaning for now; it still finds them by their words."
