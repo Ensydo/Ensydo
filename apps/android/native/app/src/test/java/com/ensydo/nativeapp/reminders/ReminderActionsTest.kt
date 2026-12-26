@@ -43,6 +43,8 @@ class ReminderActionsTest {
     fun setUp() {
         Vault.testKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
         WorkManagerTestInitHelper.initializeTestWorkManager(c)
+        // What another test class's core still had on its way.
+        ReminderActions.liveClosed()
         offMain {
             Notices.clear(c)
             AlarmBook.prefs(c).edit().putLong("since", now - hour).putString("sinceLocal", Alarms.wallClock(now - hour)).commit()
@@ -144,9 +146,15 @@ class ReminderActionsTest {
     fun theJobSendsWhatAKilledRunLeft() {
         offMain { PendingActions.add(c, done("t1", "2026-12-22")) }
         ReminderActions.live = recorder
-        val result = offMain { TestListenableWorkerBuilder<ReminderWork>(c).build().startWork().get() }
-        assertEquals(ListenableWorker.Result.success(), result)
-        assertEquals("t1", sent.single().getString("id"))
+        fun run() = offMain { TestListenableWorkerBuilder<ReminderWork>(c).build().startWork().get() }
+        // The app's core only has it: that may fail, so the job comes back until it's written.
+        assertEquals(ListenableWorker.Result.retry(), run())
+        ReminderActions.liveEnded(false)
+        assertEquals(ListenableWorker.Result.retry(), run())
+        assertEquals(listOf("t1", "t1"), sent.map { it.getString("id") })
+        ReminderActions.liveEnded(true)
+        await { pending().isEmpty() }
+        assertEquals(ListenableWorker.Result.success(), run())
     }
 
     @Test

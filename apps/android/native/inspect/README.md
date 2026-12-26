@@ -88,6 +88,8 @@ together: a target with a space needs them. The list is checked before the emula
 | `outside panel\|tile`                                | quick settings with Ensydo's tile; a tap on that tile                         |
 | `outside shortcuts`                                  | the shortcuts as Android has them, into `shortcuts.txt`                       |
 | `outside lock\|unlock`                               | locks the phone with a PIN, its screen on; unlocks it and takes the PIN away  |
+| `outside widgets`                                    | the widgets on the home screen, into `widgets.txt`                            |
+| `outside reboot`                                     | restarts the phone, back to its home screen, the app not opened               |
 | `account invited`, `account new`                     | someone shares a list with it; signed out, signs in to an empty account       |
 
 `<where>` is a testTag, a text or a content description in full (`nav-browse`), a part of one
