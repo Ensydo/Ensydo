@@ -4,6 +4,7 @@
 
 use std::rc::Rc;
 
+use ensydo_kernel::account::{AccountApi as _, IncomingShare};
 use ensydo_kernel::nesting::{
     MembersResponse, NestingState, PendingInvite, Person, ShareKeyRequest, ShareKind, Sharer,
 };
@@ -250,6 +251,18 @@ impl Sharer for CoreSharer {
             200..300 | 404 => Ok(()),
             _ => Err(Failure::of(status, &json).into_engine()),
         }
+    }
+
+    async fn shares(&self) -> Result<Vec<IncomingShare>, EngineError> {
+        Ok(self.api.get_shares().await?.shares)
+    }
+
+    async fn accept_share(&self, id: &str) -> Result<(), EngineError> {
+        self.api.accept_share(id).await.map(drop)
+    }
+
+    async fn decline_share(&self, id: &str) -> Result<(), EngineError> {
+        self.api.decline_share(id).await
     }
 
     fn has_link_group(&self) -> bool {

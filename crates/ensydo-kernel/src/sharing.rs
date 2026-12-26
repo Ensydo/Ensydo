@@ -16,11 +16,12 @@ use crate::keys::{KeyError, generate_key, record_ids};
 use crate::merge::{Obj, old_profile_name, set_fields};
 use crate::pq::{self, Recipient};
 use crate::repo::{Result, fail, fields_of, str_field, type_of};
-use crate::sync::engine::{EngineError, RecordRef, SyncEngine, parse_key_id};
+use crate::sync::engine::{EngineError, RecordRef, SyncEngine, parse_key_id, space_key_id};
 use crate::sync::shell::{Shell, ShellRandom};
 use crate::sync::storage::StorageAdapter;
 use crate::sync::transport::Transport;
 use ensydo_types::payload::PAYLOAD_SCHEMA;
+use ensydo_types::protocol::SpaceRole;
 
 /// `MAX_SHARE_SEALED` (protocol.ts): the longest sealed share the server takes.
 pub const MAX_SHARE_SEALED: usize = 32 * 1024;
@@ -891,14 +892,25 @@ pub async fn store_profile_key<St: StorageAdapter, T: Transport, Sh: Shell>(
 /// device's key for it (another device's key for the version: rotates again, up to 5 times).
 ///
 /// # Errors
-/// "The new key for list … didn't reach the server", "Couldn't rotate the key of list …", the
-/// engine's.
+/// "List … belongs to someone else now", "The new key for list … didn't reach the server",
+/// "Couldn't rotate the key of list …", the engine's.
 pub async fn rotate_space_key<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
     space_id: &str,
 ) -> Result<u64> {
     for _ in 0..5 {
         engine.sync().await?;
+        // Handed over meanwhile, by another device of this user: the server would refuse to send
+        // the key, and what this user's devices write under it nobody else could read.
+        let spaces = engine.spaces().await?;
+        if spaces
+            .iter()
+            .any(|s| s.id == space_id && s.role != SpaceRole::Owner)
+        {
+            return Err(fail(format!(
+                "List {space_id} belongs to someone else now: no new key made"
+            )));
+        }
         let current = engine
             .current_key_id(space_id)
             .await?
@@ -921,6 +933,11 @@ pub async fn rotate_space_key<St: StorageAdapter, T: Transport, Sh: Shell>(
             continue;
         }
         if r.seq > 0 && !r.dirty {
+            // A higher one there all along, with a gap below that this one filled (a former owner's
+            // key, taken without those before it): that would be the newest now. One above it.
+            if engine.current_key_id(space_id).await? != Some(space_key_id(space_id, version)) {
+                continue;
+            }
             return Ok(version);
         }
         return Err(fail(format!(

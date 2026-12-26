@@ -1067,6 +1067,25 @@ fn shared(server: &Server) -> (Phone, Phone, String) {
     (alice, bob, list)
 }
 
+/// Another person in Alice's list, as an editor, with the app on screen.
+fn joined(server: &Server, alice: &mut Phone, list: &str, name: &str) -> Phone {
+    let clock = alice.clock.clone();
+    let mut phone = sign_up(server, &clock, name);
+    open(server, &mut phone);
+    assert!(matches!(
+        invite(server, alice, list, name, Some(Role::Editor)),
+        Outcome::Invited { .. }
+    ));
+    let inv = invitation(server, &mut phone);
+    assert!(matches!(
+        accept(server, &mut phone, &inv.share_id),
+        Outcome::Joined { .. }
+    ));
+    follow(server, &mut phone, name);
+    assert_eq!(phone.sync(server), None);
+    phone
+}
+
 /// m6z6i52m: Bob leaves by himself. Alice's app never sends the housekeeping, yet her next sync
 /// gives the list a new key, once.
 #[test]
@@ -1227,20 +1246,7 @@ fn after_someone_leaves_the_others_read_what_is_written_under_the_new_key() {
         return;
     };
     let (mut alice, mut bob, list) = shared(&server);
-    let clock = alice.clock.clone();
-    let mut carol = sign_up(&server, &clock, "carol");
-    open(&server, &mut carol);
-    assert!(matches!(
-        invite(&server, &mut alice, &list, "carol", Some(Role::Editor)),
-        Outcome::Invited { .. }
-    ));
-    let inv = invitation(&server, &mut carol);
-    assert!(matches!(
-        accept(&server, &mut carol, &inv.share_id),
-        Outcome::Joined { .. }
-    ));
-    follow(&server, &mut carol, "carol");
-    assert_eq!(carol.sync(&server), None);
+    let mut carol = joined(&server, &mut alice, &list, "carol");
     assert_eq!(carol.title(&task(1)), Some(json!("Milk")));
     assert_eq!(alice.sync(&server), None);
     refreshed(&mut alice);
@@ -1315,6 +1321,88 @@ fn after_someone_leaves_the_others_read_what_is_written_under_the_new_key() {
     assert_eq!(held.key_id, v2);
     assert!(alice.warnings.is_empty(), "{:?}", alice.warnings);
     assert!(carol.warnings.is_empty(), "{:?}", carol.warnings);
+}
+
+/// 2UISYvKQ: Alice makes a new key, writes under it and hands the list to Bob, who hasn't taken
+/// that key when he removes her. He knew the list goes to him, from a first try cut off after its
+/// message. His new key comes after hers, never as another one of the same version, and what she
+/// wrote stays readable.
+#[test]
+fn the_next_owner_takes_the_waiting_key_before_removing_the_old_owner() {
+    let Some(server) = Server::start_discoverable() else {
+        return;
+    };
+    let (mut alice, mut bob, list) = shared(&server);
+    let mut carol = joined(&server, &mut alice, &list, "carol");
+    let mut dan = joined(&server, &mut alice, &list, "dan");
+    assert_eq!(alice.sync(&server), None);
+    let hand_over = |phone: &mut Phone, to: &str| SharingEvent::MakeOwner {
+        now: phone.now(),
+        list: list.clone(),
+        user: to.to_owned(),
+    };
+
+    // The first try: all three are told, then the connection goes.
+    let first = ensydo_core::Event::Sharing(hand_over(&mut alice, &bob.user_id));
+    let shares = format!("/spaces/{list}/shares");
+    let mut told = 0;
+    drive(&server, &mut alice, first, |phone, method, path| {
+        if path == shares && method == "post" {
+            told += 1;
+            phone.offline = told == 3;
+        }
+    });
+    assert_eq!(told, 3);
+    alice.offline = false;
+    assert_eq!(bob.sync(&server), None);
+
+    // Dan leaves, so the second try makes a new key first.
+    let now = dan.now();
+    let out = dan.sharing(
+        &server,
+        &SharingEvent::Leave {
+            now,
+            list: list.clone(),
+        },
+    );
+    assert_eq!(out, Outcome::Left);
+    let again = hand_over(&mut alice, &bob.user_id);
+    let out = alice.sharing(&server, &again);
+    assert!(matches!(out, Outcome::OwnerMade { .. }), "{out:?}");
+    assert_eq!(key_version(&alice, &list), 2);
+    let now = alice.now();
+    let write = ensydo_core::features::sync::Event::Write {
+        now,
+        record: ensydo_kernel::sync::engine::RecordRef {
+            space_id: list.clone(),
+            id: task(2),
+            key_id: String::new(),
+        },
+        fields: obj(json!({ "title": "Bread", "order": "a1" })),
+    };
+    assert_eq!(alice.sync_call(&server, write), None);
+    assert_eq!(alice.sync(&server), None);
+
+    // Bob, with the first key only, takes Alice out.
+    assert_eq!(key_version(&bob, &list), 1);
+    let now = bob.now();
+    let out = bob.sharing(
+        &server,
+        &SharingEvent::Remove {
+            now,
+            list: list.clone(),
+            user: alice.user_id.clone(),
+        },
+    );
+    assert!(matches!(out, Outcome::Removed { .. }), "{out:?}");
+    assert_eq!(key_version(&bob, &list), 3);
+    for phone in [&mut bob, &mut carol] {
+        assert_eq!(phone.sync(&server), None);
+        assert_eq!(phone.sync(&server), None);
+        assert_eq!(phone.title(&task(2)), Some(json!("Bread")));
+        assert!(phone.warnings.is_empty(), "{:?}", phone.warnings);
+    }
+    assert_eq!(key_version(&carol, &list), 3);
 }
 
 /// The address of the server the links are on, as the app has it.
