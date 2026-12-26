@@ -26,12 +26,16 @@ const all = process.argv.slice(2);
 const online = all.includes('--online');
 const [what, ...rest] = all.filter((a) => a !== '--online');
 
+const say = (text: string) => console.log(`old app: ${text}`);
+
 const [device] = await _android.devices();
 if (!device) throw new Error('no emulator');
 await device.shell(`monkey -p ${PKG} -c android.intent.category.LAUNCHER 1`);
 const web = await device.webView({ pkg: PKG }, { timeout: 90_000 });
+say(`its WebView is there (${web.pid()})`);
 const page = await web.page();
 page.setDefaultTimeout(60_000);
+say(`at ${page.url()}`);
 
 async function passOn(p: Page) {
   const cdp = await p.context().newCDPSession(p);
@@ -115,7 +119,7 @@ try {
   }
   // Its writes are on the disk before the app is stopped.
   await page.waitForTimeout(3000);
-  console.log(`old app: ${what} done`);
+  say(`${what} done`);
 } catch (e) {
   await page.screenshot({ path: `${OUT}/old-app-failed.png` }).catch(() => {});
   throw e;
