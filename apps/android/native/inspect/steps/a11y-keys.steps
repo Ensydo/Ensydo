@@ -16,6 +16,9 @@ include a11y-tab cardtwo
 key SHIFT_LEFT+TAB
 wait 500
 shot card-back
+# The first puts the on-screen keyboard away, the second closes the card.
+key ESCAPE
+wait 1000
 key ESCAPE
 wait 1500
 shot closed

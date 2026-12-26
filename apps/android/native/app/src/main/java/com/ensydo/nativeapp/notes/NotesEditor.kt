@@ -5,6 +5,9 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.selection.LocalTextSelectionColors
 import androidx.compose.foundation.text.selection.TextSelectionColors
@@ -47,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
@@ -64,6 +68,8 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
@@ -92,6 +98,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.FocusRing
+import com.ensydo.nativeapp.ui.walks
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import androidx.compose.ui.unit.IntOffset
@@ -263,7 +270,11 @@ fun NotesEditorContent(
     }
     // Asked to take the focus at its end: the last line's field puts its caret there and takes it.
     var endPath by remember { mutableStateOf<List<Int>?>(null) }
+    // Tab brought the focus into the notes and nothing was done in them yet: it goes on through them,
+    // where in a list or a table it would change them.
+    var walking by remember { mutableStateOf(false) }
     LaunchedEffect(focusEnd) {
+        if (focusEnd > 0) walking = true
         if (focusEnd > 0) endPath = model.rows.lastOrNull()?.path
     }
     // A key typed in one line composes that line and no other: what the lines are given stays the
@@ -275,7 +286,7 @@ fun NotesEditorContent(
     val copyCells by rememberUpdatedState(onCopyCells)
     val pasteCells by rememberUpdatedState(onPasteCells)
     val host = remember {
-        LineHost(seq = { now.value.seq }, isCurrent = { current() }, onCopyCells = { copyCells(it) }, onPasteCells = { pasteCells(it) }, onLeaveCells = { leaveCells() })
+        LineHost(seq = { now.value.seq }, isCurrent = { current() }, onCopyCells = { copyCells(it) }, onPasteCells = { pasteCells(it) }, onLeaveCells = { leaveCells() }, walking = { walking })
     }
     // Every field hears of every answer, the ones in lines that stayed the same too ([NoteField]).
     LaunchedEffect(model.seq) {
@@ -311,7 +322,13 @@ fun NotesEditorContent(
                     }
                 }
             },
-            onEdit = remember(path) { { op, basis -> edit(path, op, basis) } },
+            onEdit = remember(path) {
+                { op, basis ->
+                    // (A box ticked on the way isn't writing.)
+                    if (focused != null) walking = false
+                    edit(path, op, basis)
+                }
+            },
             inCells = cells != null && caretRow == i,
             cellEdges = remember(edges) { edges },
             readOnly = readOnly,
@@ -327,7 +344,17 @@ fun NotesEditorContent(
         modifier
             .fillMaxWidth()
             .testTag(if (readOnly) "notes-view" else "notes-editor")
+            .onFocusChanged { if (!it.hasFocus) walking = false }
+            .focusProperties { onEnter = { if (requestedFocusDirection in walks) walking = true } }
+            .focusGroup()
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    walking = false
+                }
+            }
             .onPreviewKeyEvent { e ->
+                if (focused != null && e.type == KeyEventType.KeyDown && e.key != Key.Tab && e.key != Key.ShiftLeft && e.key != Key.ShiftRight) walking = false
                 if (e.type != KeyEventType.KeyDown || !e.isCtrlPressed) return@onPreviewKeyEvent false
                 when {
                     e.key == Key.Z -> { onHistory(e.isShiftPressed); true }
@@ -487,8 +514,8 @@ internal object NotesLook {
 }
 
 /** A list's first item has none before it to go under: Tab does nothing to it (one in a list of another kind still takes its parent along). */
-private fun isFirstItem(row: NoteRow, prev: NoteRow?) = row.marker != NoteMarker.None && row.path.getOrNull(row.path.size - 2) == 0 &&
-    (row.depth <= 1 || (prev?.marker is NoteMarker.Check) == (row.marker is NoteMarker.Check))
+private fun isFirstItem(row: NoteRow, prev: NoteRow?) = row.depth > 0 && row.path.getOrNull(row.path.size - 2) == 0 &&
+    (row.marker == NoteMarker.None && row.quote == 0 || row.marker != NoteMarker.None && (row.depth <= 1 || (prev?.marker is NoteMarker.Check) == (row.marker is NoteMarker.Check)))
 
 /** What every line of a note shares, the same object as long as the note is on screen; [seq]: the number of the answer drawn. */
 @Stable
@@ -498,6 +525,8 @@ internal class LineHost(
     val onCopyCells: (Boolean) -> Unit,
     val onPasteCells: ((String, String?) -> Unit) -> Unit,
     val onLeaveCells: () -> Unit,
+    /** Whether Tab only passes through the notes. */
+    val walking: () -> Boolean,
 ) {
     /** The fields on screen by their row's path: each hears its row, and the caret when it is there, in every new answer. */
     val fields = HashMap<List<Int>, (NoteRow, NoteCaret?) -> Unit>()
@@ -878,6 +907,10 @@ private fun NoteField(
                     }
                     .onPreviewKeyEvent { e ->
                         if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                        if (e.key == Key.Tab && host.walking()) {
+                            focus.moveFocus(if (e.isShiftPressed) FocusDirection.Previous else FocusDirection.Next)
+                            return@onPreviewKeyEvent true
+                        }
                         val at = (value.selection.start - 1).coerceAtLeast(0)
                         if (row.cell != null) {
                             val head = (value.selection.end - 1).coerceIn(0, row.text.length)
