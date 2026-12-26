@@ -74,6 +74,26 @@ class NoticesTest {
 
     private fun actions(n: Notification) = n.actions.orEmpty().map { it.title.toString() }
 
+    /** The old app's "Notifications on this device", off: it came along, and stays off until it's turned on here. */
+    @Test
+    fun turnedOffOnThisPhoneNoneShowsUntilTheyreTurnedOn() {
+        val notify = c.getSharedPreferences("ensydo-notify", 0)
+        notify.edit().putBoolean("off", true).commit()
+        try {
+            alarms(alarm("t1", now - minute / 2), alarm("t2", now + hour))
+            assertEquals(0, shown().size)
+            assertEquals(0L, AlarmBook.prefs(c).getLong("nextAlarm", -1))
+            assertEquals(false, offMain { NotifyAsk.allowed(c) })
+            assertNull(offMain { Health.read(c) }.next)
+            assertTrue(offMain { NotifyAsk.backOn(c) })
+            // The next one is armed; what came while they were off isn't made up for.
+            assertEquals(now + hour, AlarmBook.prefs(c).getLong("nextAlarm", -1))
+            assertEquals(false, offMain { NotifyAsk.off(c) })
+        } finally {
+            notify.edit().clear().commit()
+        }
+    }
+
     @Test
     fun aTaskReminderShowsWithDoneAndTwoSnoozes() {
         alarms(alarm("t1", now - minute / 2, title = "Call Anna"))

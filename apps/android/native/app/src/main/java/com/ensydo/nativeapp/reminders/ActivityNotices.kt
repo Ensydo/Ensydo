@@ -53,7 +53,7 @@ object ActivityNotices {
     /** Posts [events] (not told yet); off the main thread. */
     fun post(c: Context, events: List<Notice>) {
         OffMain.check("ActivityNotices.post")
-        if (events.isEmpty()) return
+        if (events.isEmpty() || NotifyAsk.off(c)) return
         channels(c)
         val r = c.resources
         // (The core says which is live: those alone, the rest under the summary.)
