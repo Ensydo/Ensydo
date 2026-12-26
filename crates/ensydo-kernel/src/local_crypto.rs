@@ -170,6 +170,26 @@ impl LocalKey {
         Ok(tag)
     }
 
+    /// What `content` under `id` was when it was last looked at, to tell a later change without
+    /// keeping it: BLAKE2b-256 of `"ensydo local seen\0<id>\0<content>"` keyed with the index
+    /// key, unreadable to others.
+    ///
+    /// # Errors
+    /// [`LocalError::Seal`] if the hash fails (never with a 32-byte key).
+    pub fn seen_digest(&self, id: &str, content: &str) -> Result<[u8; 32], LocalError> {
+        sodium::generichash32(
+            &[
+                b"ensydo local seen\0",
+                id.as_bytes(),
+                b"\0",
+                content.as_bytes(),
+            ],
+            Some(self.index.as_slice()),
+        )
+        .map(|digest| *digest)
+        .map_err(|_| LocalError::Seal("digest".into()))
+    }
+
     /// `sealBytes`: bytes sealed for a place (`table` and the value's key), as nonce ‖ ciphertext.
     ///
     /// # Errors

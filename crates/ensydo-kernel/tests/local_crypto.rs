@@ -265,3 +265,19 @@ fn refuses_what_isnt_a_key() {
     let stored = LocalKey::new_stored(&mut Counter(7));
     assert!(LocalKey::from_stored(&stored).is_ok());
 }
+
+#[test]
+fn a_seen_digest_tells_contents_ids_and_keys_apart_and_stays_the_same() {
+    let k = key();
+    let seen = k.seen_digest("a", "Grüße").unwrap();
+    // Kept in stores and compared by later versions: it may never change.
+    assert_eq!(
+        to_base64(&seen),
+        "e09d50fXmynZJEI+fxIODNz0Iv6U4fEiZcSPnviGO6U="
+    );
+    assert_eq!(k.seen_digest("a", "Grüße").unwrap(), seen);
+    assert_ne!(k.seen_digest("a", "Grüsse").unwrap(), seen);
+    assert_ne!(k.seen_digest("b", "Grüße").unwrap(), seen);
+    let other = LocalKey::from_stored(&to_base64(&[9; 32])).unwrap();
+    assert_ne!(other.seen_digest("a", "Grüße").unwrap(), seen);
+}
