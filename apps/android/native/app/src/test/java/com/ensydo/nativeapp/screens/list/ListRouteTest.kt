@@ -63,7 +63,7 @@ class ListRouteTest : NotesComposeTest() {
             EnsydoTheme {
                 RouteScope(
                     Route.List("garden"), vm, SettingsViewModel(vm.screens), BarViewModel(vm.screens, BarSlotsStore.Memory()), state, Chrome(),
-                    onOpenTask = {}, onSignIn = {}, below = true,
+                    onOpenTask = {}, onSignIn = {}, onFeedback = {}, below = true,
                 ).apply { listRoutes() }.Screen()
             }
         }

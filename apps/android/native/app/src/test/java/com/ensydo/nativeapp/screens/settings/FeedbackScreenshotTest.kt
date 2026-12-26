@@ -38,7 +38,7 @@ class FeedbackScreenshotTest {
                     page = "yourfeedback",
                     version = "1.42.0",
                     feedback = {
-                        FeedbackSection(FeedbackSend.Idle, null, local = true, home = "", onSend = {}, onReset = {})
+                        FeedbackSection {}
                         YourFeedback(threads, FeedbackThreadActions())
                     },
                 )
@@ -52,7 +52,7 @@ class FeedbackScreenshotTest {
             val c = LocalColors.current
             Box(Modifier.fillMaxSize().background(c.background)) {
                 Column(Modifier.fillMaxWidth().padding(top = 80.dp).background(c.popover, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)).padding(top = 16.dp)) {
-                    FeedbackForm(FeedbackSend.Idle, accountEmail, accountEmail == null, "https://app.ensydo.com", {}, {})
+                    FeedbackForm(FeedbackSend.Idle, accountEmail, accountEmail == null, "https://app.ensydo.com", { emptySet() }, {}, {})
                 }
             }
         }

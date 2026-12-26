@@ -97,11 +97,12 @@ private val COLOR_NAMES = listOf(
  * The picture editor (the web's ImageEditor.svelte), full screen and black like the viewer: Crop
  * (with a turn) and Draw, each with its options over the tabs. [edit] has the edits; [paint]
  * draws them. [onSave] once Save is tapped; [onLeave] when the edits are discarded or there are none.
- * With a [hint] it only blacks parts out (Send feedback's screenshot): no tabs, the hint in their place.
+ * [paint] is null while its picture is read.
+ * With a [hint] it only blacks parts out (Send feedback's screenshot): no tabs, the hint in their place, and [below] it.
  */
 // @feature:attachments.edit-picture
 @Composable
-fun PictureEditor(edit: PictureEdit, paint: PicturePaint, onLeave: () -> Unit, hint: String? = null, onSave: () -> Unit) {
+fun PictureEditor(edit: PictureEdit, paint: PicturePaint?, onLeave: () -> Unit, hint: String? = null, below: (@Composable () -> Unit)? = null, onSave: () -> Unit) {
     if (hint != null) LaunchedEffect(edit) { edit.draw(DrawTool.Black) }
     val dark = remember { EnsydoColors(true) }
     CompositionLocalProvider(LocalColors provides dark) {
@@ -115,9 +116,10 @@ fun PictureEditor(edit: PictureEdit, paint: PicturePaint, onLeave: () -> Unit, h
                     Spacer(Modifier.weight(1f))
                     Pill(stringResource(if (hint == null) R.string.action_save else R.string.action_done), true, "picture-save", Modifier.padding(end = 8.dp), onClick = onSave)
                 }
-                PictureCanvas(edit, paint, Modifier.weight(1f).fillMaxWidth())
+                if (paint != null) PictureCanvas(edit, paint, Modifier.weight(1f).fillMaxWidth()) else Spacer(Modifier.weight(1f))
                 if (hint != null) {
                     Txt(hint, Type.body, Color.White.copy(alpha = 0.7f), Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp).testTag("picture-hint"), align = TextAlign.Center, maxLines = 4)
+                    below?.invoke()
                 } else Box(Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 12.dp), contentAlignment = Alignment.Center) {
                     when {
                         edit.tab == PictureEdit.Tab.Crop -> CropOptions(edit)

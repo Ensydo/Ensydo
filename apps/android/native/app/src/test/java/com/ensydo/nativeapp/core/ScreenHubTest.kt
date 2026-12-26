@@ -56,6 +56,16 @@ class ScreenHubTest {
         assertEquals(1, tags)
     }
 
+    /** The feedback's screenshot greys these out, whatever they say. */
+    // @feature:feedback.screenshot-take
+    @Test
+    fun everyTextOfAModelIsFound() {
+        val model = JSONObject("""{"name":"Travel ","count":3,"note":null,"groups":[{"tasks":[{"title":"Home","tags":["Work"]}]}]}""")
+        assertEquals(setOf("Travel", "Home", "Work"), ScreenHub.texts(model))
+        // No core: nothing to find.
+        assertEquals(emptySet<String>(), ScreenHub().words())
+    }
+
     @Test
     fun theCoreClosingTellsTheWatchersSoTheyDropTheLastAccountsModel() {
         val hub = ScreenHub()
