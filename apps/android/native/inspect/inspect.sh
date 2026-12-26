@@ -232,10 +232,10 @@ talkback() {
     down) fingers 120 "$((width / 2)),$((height / 3)):$((width / 2)),$((height * 2 / 3))" ;;
     up) fingers 120 "$((width / 2)),$((height * 2 / 3)):$((width / 2)),$((height / 3))" ;;
     menu) fingers 300 "$l,$((height * 2 / 3)):$l,$((height / 3)):$((r + width / 8)),$((height / 3))" ;; # up, then right
-    find) # a finger there: its frame has to be around it (a tap can get lost: three tries)
+    find) # a finger there: its frame has to be around it (a tap can get lost: six tries, a slow emulator loses several in a row)
       locate "$2" || return 1
       local try
-      for try in 1 2 3; do
+      for try in 1 2 3 4 5 6; do
         fingers 60 "$px,$py:$px,$py" || return 1
         sleep 1.5
         adb exec-out screencap | python3 "$INSPECT/framed.py" "$px" "$py" && return
@@ -415,7 +415,8 @@ step() {
     key) case $1 in *+*) device input keycombination $(printf 'KEYCODE_%s ' ${1//+/ }) ;; *) device input keyevent "KEYCODE_$1" ;; esac ;;
     # adb's `input text` takes plain characters only; titles with others come from `other add`.
     type) device "input text '${1// /%s}'" ;;
-    fill) fill "$1" "$2" ;;
+    # (A password shows dots: `fill` then compares only how many.)
+    fill) dump > "$OUT/ui.xml"; fill "$1" "$2" "$(python3 "$SMOKE/uiattr.py" "$OUT/ui.xml" "$1" password | grep -x true)" ;;
     see) locate "~$1" "${2:-30}" ;;
     wait) sleep "$(seconds "$1")" ;;
     shot) look "$1" ;;
