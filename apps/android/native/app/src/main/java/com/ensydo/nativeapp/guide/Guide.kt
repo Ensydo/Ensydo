@@ -258,9 +258,10 @@ fun GuideCard(taskId: String?) {
 
 /** A new task's card tells the guide what's typed ([title]), and takes its words ([set]). */
 @Composable
-fun GuideDrafting(title: String, set: (String) -> Unit) {
+fun GuideDrafting(title: () -> String, set: (String) -> Unit) {
     if (Guide.state?.beat != Beat.Add) return
     val put by rememberUpdatedState(set)
-    SideEffect { Guide.drafting(title) { put(it) } }
+    val typed = title()
+    SideEffect { Guide.drafting(typed) { put(it) } }
     DisposableEffect(Unit) { onDispose { Guide.drafting(null) } }
 }

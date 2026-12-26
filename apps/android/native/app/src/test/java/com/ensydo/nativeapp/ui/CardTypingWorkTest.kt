@@ -35,7 +35,7 @@ import org.robolectric.annotation.Config
 /**
  * What one typed key costs on a task's card: it composes the field it's typed in, not the card
  * around it, and one line of a description, not all of them. Counted with Compose's own tracer
- * (as `ListWorkTest`), so the app carries nothing for it. Run with `-i` it prints the numbers.
+ * (as `ListWorkTest`), so the app carries nothing for it; the numbers are in the message when one fails.
  */
 @OptIn(InternalComposeTracingApi::class)
 @Config(qualifiers = "w412dp-h915dp-xxhdpi")
@@ -69,19 +69,31 @@ class CardTypingWorkTest : NotesComposeTest() {
     }
 
     /** What each of [keys] typed into [tag] composes, on average; the first ones, which warm up, not counted. */
-    private fun type(name: String, tag: String, keys: String): Map<String, Double> {
+    private fun type(tag: String, keys: String): Map<String, Double> {
         rule.onNodeWithTag(tag).performClick()
         rule.waitForIdle()
         keys.take(WARM).forEach { key(tag, it) }
         counts.clear()
-        val start = System.nanoTime()
+        val asked = calls()
         on = true
         keys.drop(WARM).forEach { key(tag, it) }
         on = false
         val n = keys.length - WARM
-        val per = counts.mapValues { it.value.toDouble() / n }
-        println("$name: ${per.values.sum()} composed a key, ${(System.nanoTime() - start) / 1_000_000 / n} ms; $per")
-        return per
+        perKey = calls().zip(asked) { now, then -> (now - then).toDouble() / n }
+        return counts.mapValues { it.value.toDouble() / n }
+    }
+
+    /** What the last [type] asked of the core for each key: marks in the title, the typed date's kind, edits of the note. */
+    private var perKey = emptyList<Double>()
+
+    private fun calls() = listOf(reads.get(), kinds.get(), edits.get())
+
+    /** Only [allowed] composed, each at most so often a key. */
+    private fun assertOnly(key: Map<String, Double>, vararg allowed: Pair<String, Double>) {
+        val most = allowed.toMap()
+        val over = key.filter { (name, n) -> n > (most[name] ?: 0.0) }
+        assertTrue("composed too often a key: $over\nall: $key", over.isEmpty())
+        assertTrue("nothing counted: is the tracer on?", key.isNotEmpty())
     }
 
     private fun key(tag: String, c: Char) {
@@ -142,8 +154,9 @@ class CardTypingWorkTest : NotesComposeTest() {
     fun `a letter of a new task's title composes the field, not the card`() {
         real()
         show(null)
-        val key = type("new task", "new-task-input", WORDS)
-        println(key)
+        val key = type("new-task-input", WORDS)
+        assertOnly(key, *TITLE)
+        assertEquals(listOf(1.0, 0.0, 0.0), perKey)
     }
 
     // @feature:onboarding.guide
@@ -154,8 +167,9 @@ class CardTypingWorkTest : NotesComposeTest() {
         Guide.answer(JSONObject().put("beat", Beat.Add.id))
         show(null)
         await { rule.mainClock.advanceTimeBy(100); count("guide") == 1 }
-        val key = type("new task, guide", "new-task-input", WORDS)
-        println(key)
+        val key = type("new-task-input", WORDS)
+        assertOnly(key, *TITLE)
+        assertEquals(listOf(1.0, 1.0, 0.0), perKey)
     }
 
     // @feature:tasks.title
@@ -164,8 +178,9 @@ class CardTypingWorkTest : NotesComposeTest() {
         real()
         show(task, note(40), CardFacts(priority = 2, tags = listOf("home")), List(12) { TaskRow("s$it", "Step $it", done = false, listId = "list") })
         await { count("notes-row-0") > 0 }
-        val key = type("title", "card-title", WORDS)
-        println(key)
+        val key = type("card-title", WORDS)
+        assertOnly(key, *TITLE)
+        assertEquals(listOf(0.0, 0.0, 0.0), perKey)
     }
 
     // @feature:tasks.description
@@ -174,8 +189,10 @@ class CardTypingWorkTest : NotesComposeTest() {
         real()
         show(task, note(40), CardFacts(priority = 2, tags = listOf("home")), List(12) { TaskRow("s$it", "Step $it", done = false, listId = "list") })
         await { count("notes-row-0") > 0 }
-        val key = type("note of 40 lines", "notes-row-3", WORDS)
-        println(key)
+        val key = type("notes-row-3", WORDS)
+        // (Each line is looked at once, `line`, but drawn only where it changed.)
+        assertOnly(key, *NOTE, "notes.NotesEditorContent.line" to 41.0)
+        assertEquals(listOf(0.0, 0.0, 1.0), perKey)
     }
 
     // @feature:tasks.description
@@ -184,13 +201,27 @@ class CardTypingWorkTest : NotesComposeTest() {
         real()
         show(null)
         await { count("notes-row-0") > 0 }
-        val key = type("new task's note", "notes-row-0", WORDS)
-        println(key)
+        val key = type("notes-row-0", WORDS)
+        assertOnly(key, *NOTE, "notes.NotesEditorContent.line" to 1.0)
+        assertEquals(listOf(0.0, 0.0, 1.0), perKey)
     }
 
     private companion object {
         const val APP = "com.ensydo.nativeapp."
         const val WARM = 4
         const val WORDS = "Call the plumber"
+
+        /** The field typed in, and what hangs on its text. */
+        val TITLE = arrayOf(
+            "ui.TitleField" to 1.0, "ui.TitleField.<anonymous>.<anonymous>" to 1.0, "ui.caretInSight" to 1.0,
+            "guide.guideAnchor" to 1.0, "guide.GuideDrafting" to 1.0,
+        )
+
+        /** The line typed in, twice: the letter, then the core's answer to it. */
+        val NOTE = arrayOf(
+            "notes.NotesEditor" to 1.0, "notes.NotesEditorContent" to 1.0, "notes.SaveNotes" to 1.0,
+            "notes.NoteLine" to 1.0, "notes.Marker" to 1.0, "notes.quoteBars" to 1.0,
+            "notes.NoteField" to 2.0, "notes.NoteField.<anonymous>.<anonymous>" to 2.0, "ui.caretInSight" to 2.0, "ui.lineOf" to 1.0,
+        )
     }
 }
