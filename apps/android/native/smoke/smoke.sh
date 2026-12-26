@@ -292,13 +292,19 @@ for _ in $(seq 1 60); do
   sleep 2
 done
 grep -q 'resource-id="rk-key"' "$OUT/ui.xml" || { echo "no recovery key after signing up" >&2; cp "$OUT/ui.xml" "$OUT/ui-missing.xml"; exit 1; }
+# Typed in again, as it stood there (in lines of some groups each). It's in no log.
+new_key=$(python3 "$SMOKE/uiattr.py" "$OUT/ui.xml" rk-key text | tr '\n' '-')
+new_key=${new_key%-}
+[ "${#new_key}" -gt 20 ] || { echo "no recovery key to read" >&2; exit 1; }
 tap rk-next
+fill rk-confirm "$new_key"
+tap rk-save
 for _ in $(seq 1 30); do
   dump > "$OUT/ui.xml"
-  grep -q 'resource-id="rk-key"' "$OUT/ui.xml" || break
+  grep -qE 'resource-id="rk-(key|confirm)"' "$OUT/ui.xml" || break
   sleep 1
 done
-grep -q 'resource-id="rk-key"' "$OUT/ui.xml" && { echo "the recovery key didn't close" >&2; exit 1; }
+grep -qE 'resource-id="rk-(key|confirm)"' "$OUT/ui.xml" && { echo "the recovery key didn't close" >&2; exit 1; }
 shot 09-signed-up
 sync_job_is 1
 
