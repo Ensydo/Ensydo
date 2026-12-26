@@ -18,7 +18,9 @@ use ensydo_kernel::sync::engine::{Options, SyncEngine};
 use ensydo_kernel::sync::shell::{Received, Shell, ShellError, SyncStatus};
 use ensydo_kernel::sync::transport::{FileRef, FileTransport, Transport, TransportError};
 use ensydo_store_sqlite::SqliteStore;
-use ensydo_store_sqlite::moved_in::{Counts, KeyChoice, MoveIn, OldKey, storage_key};
+use ensydo_store_sqlite::moved_in::{
+    Counts, KeyChoice, MoveIn, OldKey, SignedIn, signed_in, storage_key,
+};
 use ensydo_types::payload::PAYLOAD_SCHEMA;
 use ensydo_types::protocol::{
     ForgetRequest, ForgetResponse, PullResponse, PushRequest, PushResponse,
@@ -315,6 +317,61 @@ fn an_accounts_binding_is_taken_over_only_if_it_opens() {
     assert_eq!(store.get_meta("sessionKeyCopy").unwrap(), Some(copy));
 }
 
+/// After a log-in the old data takes the fresh store's place, with its binding; never a store in use.
+#[test]
+fn only_a_store_nothing_synced_into_gives_its_binding() {
+    let dir = Dir::new("signed-in");
+    let mut rng = Xor(6);
+    let (copy, master) = (rng.array::<32>(), rng.array::<32>());
+    let sealed = seal_key(&mut rng, &copy, &master, "device:u1").unwrap();
+    let sealed = serde_json::to_string(&sealed).unwrap();
+    let copy = to_base64(&copy);
+    let read = |key, user| signed_in(&dir.file(), key, &seed(), user);
+    let store = SqliteStore::open(&dir.file(), key(), &seed()).unwrap();
+    assert_eq!(read(key(), "u1").unwrap(), SignedIn::Unbound);
+    store.set_meta("sealedMasterKey", &sealed).unwrap();
+    store.set_meta("sessionKeyCopy", &copy).unwrap();
+    let bound = SignedIn::Bound { sealed, copy };
+    assert_eq!(read(key(), "u1").unwrap(), bound);
+    assert_eq!(read(key(), "u2").unwrap(), SignedIn::Unbound);
+    let dir = Dir::new("in-use");
+    let used = MoveIn::open(&dir.file(), key(), &seed(), "u1").unwrap();
+    used.records(&page(&[plain("a", "t")])).unwrap();
+    drop(used);
+    assert_eq!(
+        signed_in(&dir.file(), key(), &seed(), "u1").unwrap(),
+        SignedIn::InUse
+    );
+}
+
+/// Moved after a log-in: opened with the old key, sealed with that log-in's; and one cut short
+/// before it was said to be through may be moved over again.
+#[test]
+fn the_old_rows_come_into_the_key_of_the_store_just_signed_in_to() {
+    let dir = Dir::new("over");
+    let fresh = LocalKey::from_stored(&to_base64(&[9; 32])).unwrap();
+    let again = LocalKey::from_stored(&to_base64(&[9; 32])).unwrap();
+    let rows = sealed_rows();
+    let into = MoveIn::over(&dir.file(), fresh, key(), &seed(), "u1").unwrap();
+    let all = Counts {
+        good: u64::try_from(rows.len()).unwrap(),
+        unreadable: 0,
+    };
+    assert_eq!(into.records(&page(&rows)), Ok(all));
+    assert_eq!(into.check_records(&page(&rows)), Ok(all));
+    into.meta(&page(&[schema()])).unwrap();
+    assert_eq!(into.finish(), Ok(all.good));
+    let read = SqliteStore::open(&dir.file(), again, &seed()).unwrap();
+    let first = rows[0]["id"].as_str().unwrap();
+    assert!(read.get(first).unwrap().is_some());
+    drop(read);
+    let again = LocalKey::from_stored(&to_base64(&[9; 32])).unwrap();
+    assert_eq!(
+        signed_in(&dir.file(), again, &seed(), "u1").unwrap(),
+        SignedIn::Unbound
+    );
+}
+
 #[test]
 fn a_local_profiles_master_key_is_bound_to_the_device() {
     let dir = Dir::new("local");
@@ -352,7 +409,11 @@ fn the_master_keys_copy_decides_about_a_plain_storage_key() {
             db: DB,
         })
     };
-    let uses = |k: &str| KeyChoice::Use(Zeroizing::new(k.to_owned()));
+    let using = |k: &str, confirmed| KeyChoice::Use {
+        key: Zeroizing::new(k.to_owned()),
+        confirmed,
+    };
+    let uses = |k: &str| using(k, true);
     let (copy, master, wrong) = (Some(copy.as_str()), Some(&master[..]), Some(&wrong[..]));
 
     // Plain: the same as the copy; another (planted); one that can't be checked; no copy.
@@ -370,10 +431,10 @@ fn the_master_keys_copy_decides_about_a_plain_storage_key() {
         choose(Some(&ours), false, Some("{}"), master),
         KeyChoice::NeedsMaster
     );
-    assert_eq!(choose(Some(&ours), false, None, None), uses(&ours));
+    assert_eq!(choose(Some(&ours), false, None, None), using(&ours, false));
     // Out of the Keystore: ours, unless the copy holds another.
     assert_eq!(choose(Some(&ours), true, copy, master), uses(&ours));
-    assert_eq!(choose(Some(&ours), true, copy, None), uses(&ours));
+    assert_eq!(choose(Some(&ours), true, copy, None), using(&ours, false));
     assert_eq!(
         choose(Some(&other), true, copy, master),
         KeyChoice::Mismatch
