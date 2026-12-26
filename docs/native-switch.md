@@ -188,6 +188,13 @@ Before it lands, all of this is on `main`:
 Then: rebase the branch, land it as any change, and let the next release go out. On Google Play it
 reaches the internal track first; other tracks are promoted by hand, best as a staged rollout.
 
+Our own old app's update offer opens the server's `/android?apk`, which has our own APK also where
+`/android` itself only shows Google Play (app.ensydo.com). So it doesn't matter there which key Play
+signs with: ours installs over ours. Never send these people to Play instead. With the same key Play
+updates them only if it has the version for them and their Google account once got Ensydo there; with
+another key Android refuses Play's version, and the only way to it is to remove the app and its local
+data ([Google](https://developer.android.com/google/play/app-updates)).
+
 People who test `com.ensydo.nativeapp` keep that app beside the new one, but it gets no more updates:
 with an account they sign in to the new one and remove the old one (to sign in to the old one again,
 use the email and password: "Continue with the browser" no longer works there); without one, they

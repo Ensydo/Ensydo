@@ -361,6 +361,22 @@ const playApp = (ctx: BrowserContext, referrer: string) =>
     { referrer },
   );
 
+// @feature:platform.update
+test('with the app on Play, an update of our own APK still finds the APK', async ({ browser }) => {
+  const ctx = await browser.newContext({ userAgent: ANDROID_UA });
+  await onPlay(ctx);
+  await ctx.route('**/api/app/latest', (r) => r.fulfill({ json: LATEST }));
+  const page = await ctx.newPage();
+  await page.goto('/android');
+  await expect(page.getByTestId('android-play')).toBeVisible();
+  await expect(page.getByTestId('android-download')).toHaveCount(0);
+  // As the app's offer opens it (`html_url`, crates/ensydo-server/src/releases.rs).
+  await page.goto('/android?apk');
+  await expect(page.getByTestId('android-download')).toHaveAttribute('href', '/api/app/latest.apk');
+  await expect(page.getByTestId('android-play')).toHaveCount(0);
+  await ctx.close();
+});
+
 // @feature:account.app-handoff
 test('on Android with the app on Play, the invitation goes through the install into the app', async ({
   browser,
