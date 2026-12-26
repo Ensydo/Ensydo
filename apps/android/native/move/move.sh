@@ -823,37 +823,37 @@ native_looks() {
   device am force-stop "$PKG"
   open_native
   sleep 6
-  tap nav-slot-0
+  tap nav-slot-0 || return 1
   sleep 2
   shot "new-$name-inbox"
-  tap "Call the dentist"
+  tap "Call the dentist" || return 1
   sleep 2
   shot "new-$name-card"
   device input keyevent BACK
   sleep 1
-  tap nav-browse
+  tap nav-browse || return 1
   sleep 1
-  tap Upcoming
+  tap Upcoming || return 1
   sleep 2
   shot "new-$name-upcoming"
-  tap "Write the launch announcement"
+  tap "Write the launch announcement" || return 1
   sleep 2
   shot "new-$name-notes"
   device input keyevent BACK
   sleep 1
-  tap nav-slot-1
+  tap nav-slot-1 || return 1
   sleep 2
   shot "new-$name-today"
-  tap nav-browse
+  tap nav-browse || return 1
   sleep 1
-  tap browse-calendar
+  tap browse-calendar || return 1
   sleep 2
   shot "new-$name-calendar"
-  tap nav-browse
+  tap nav-browse || return 1
   sleep 1
-  tap account-open
+  tap account-open || return 1
   sleep 1
-  tap open-settings
+  tap open-settings || return 1
   sleep 2
   shot "new-$name-settings"
 }
