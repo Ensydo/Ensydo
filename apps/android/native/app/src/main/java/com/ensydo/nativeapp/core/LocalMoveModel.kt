@@ -64,11 +64,23 @@ internal fun localNote(result: JSONObject): AccountNote = when (result.optString
 }
 
 /**
+ * The invitation a local profile said yes to (the web's kept join token): its sign-up opens once
+ * the profile's tasks left the store. [token] is a secret: kept only sealed with the move, and
+ * never in [toString].
+ */
+@Immutable
+data class MoveInvite(val server: String, val token: String) {
+    override fun toString() = "MoveInvite($server)"
+}
+
+/**
  * A move this phone keeps until it's done ([LocalMoves]): the profile's [bundle] as `packLocal`
  * gave it, its [userId] (kept apart, so nothing reads the bundle to know it), [counts], and the
  * answer to the question: [join] null while unanswered, true to add the tasks to the signed-in
  * account, false for a new account (Start syncing's sign-up); [into] the account it was answered
- * for (another one asks again), and [moved] what the last Add into it gave back. Never logged.
+ * for (another one asks again), and [moved] what the last Add into it gave back. [invite]: the
+ * invitation the move was started for (an invitation opened over the profile), kept with it so a
+ * restart opens it again; it goes once the move is answered. Never logged.
  */
 class PendingMove(
     val bundle: String,
@@ -83,6 +95,7 @@ class PendingMove(
     val skipped: Long = 0,
     /** The server of the account [into] has every record: only attachments still have to go up ([LocalMove]), so nothing is added, checked or asked again there. */
     val arrived: Boolean = false,
+    val invite: MoveInvite? = null,
 ) {
     fun toJson(): String = JSONObject().put("bundle", bundle).put("counts", counts.toJson()).put("userId", userId).apply {
         if (join != null) put("join", join)
@@ -91,7 +104,11 @@ class PendingMove(
         if (added) put("added", true)
         if (skipped > 0) put("skipped", skipped)
         if (arrived) put("arrived", true)
+        if (invite != null) put("invite", JSONObject().put("server", invite.server).put("token", invite.token))
     }.toString()
+
+    /** The invitation put aside (dropped, or another one opened): a restart doesn't open it again. */
+    fun withoutInvite() = PendingMove(bundle, counts, userId, join, into, moved, added, skipped, arrived)
 
     /** Answered for the account [into]: what an Add into another one gave back doesn't count there, and it's added anew. */
     fun answered(join: Boolean, into: String) =
@@ -132,6 +149,7 @@ class PendingMove(
                 it.optBoolean("added"),
                 it.optLong("skipped"),
                 it.optBoolean("arrived"),
+                it.optJSONObject("invite")?.let { i -> MoveInvite(i.getString("server"), i.getString("token")) },
             )
         }
     }
