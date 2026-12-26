@@ -297,6 +297,7 @@
   "reauth_confirm": "Bestätigen",
   "reauth_passkey": "Mit Passkey",
   "reauth_passkey_failed": "Der Passkey hat nicht funktioniert. Noch mal?",
+  "reauth_password_only": "Deine E-Mail-Adresse hat sich geändert. Bestätige diesmal mit deinem Passwort.",
   "reauth_wrong_password": "Das ist nicht dein Passwort.",
   "reauth_cancelled": "Nichts geändert: Bestätige, dass du es bist, um weiterzumachen.",
   "reset_revoked": "Beim Zurücksetzen des Passworts wurden Zugänge zu deinem Konto entfernt, die jemand anderes angelegt haben könnte.",

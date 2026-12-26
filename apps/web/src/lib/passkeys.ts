@@ -110,7 +110,13 @@ export class PasskeyCancelled extends Error {
 
 /** Why a passkey didn't work, for the message the user sees. */
 export type PasskeyError =
-  'unknown_passkey' | 'exists' | 'none' | 'too_many_attempts' | 'unreachable' | 'failed';
+  | 'unknown_passkey'
+  | 'exists'
+  | 'none'
+  | 'too_many_attempts'
+  | 'unreachable'
+  | 'password_required'
+  | 'failed';
 
 export class PasskeyFailed extends Error {
   constructor(readonly code: PasskeyError) {
@@ -286,7 +292,8 @@ async function ceremony<T>(run: () => Promise<T>): Promise<T> {
 async function failure(res: Response): Promise<PasskeyFailed> {
   if (res.status === 429) return new PasskeyFailed('too_many_attempts');
   const body = (await res.json().catch(() => ({}))) as { error?: string };
-  return new PasskeyFailed(body.error === 'unknown_passkey' ? 'unknown_passkey' : 'failed');
+  const known = body.error === 'unknown_passkey' || body.error === 'password_required';
+  return new PasskeyFailed(known ? (body.error as PasskeyError) : 'failed');
 }
 
 /**
