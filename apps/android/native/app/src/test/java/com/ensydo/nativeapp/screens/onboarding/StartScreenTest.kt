@@ -12,10 +12,12 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.DpRect
+import com.ensydo.nativeapp.LeftAccount
 import com.ensydo.nativeapp.core.HttpResponse
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.notes.inSight
@@ -49,6 +51,22 @@ class StartScreenTest : NotesComposeTest() {
         rule.onNodeWithTag("start-error").assertExists()
         rule.onNodeWithTag("start-go").performClick()
         assertEquals(emptyList<String>(), taps)
+    }
+
+    // @feature:account.logout @feature:account.delete
+    @Test
+    fun itSaysHowTheAccountLeftUnlessSomethingIsWrong() {
+        var left by mutableStateOf<LeftAccount?>(null)
+        var error by mutableStateOf<String?>(null)
+        rule.setContent { EnsydoTheme { StartScreen(busy = false, error = error, actions = actions, left = left) } }
+        rule.onNodeWithTag("start-left").assertDoesNotExist()
+        left = LeftAccount.LoggedOut
+        rule.onNodeWithText("You're logged out. The copy of your data on this device was removed.").assertExists()
+        left = LeftAccount.Deleted
+        rule.onNodeWithText("Your account was deleted.").assertExists()
+        error = "local_keys"
+        rule.onNodeWithTag("start-left").assertDoesNotExist()
+        rule.onNodeWithTag("start-error").assertExists()
     }
 
     // Get started stays off until a local profile can be backed up, moved and deleted (VGdZPQAR):

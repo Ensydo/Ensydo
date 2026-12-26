@@ -1112,7 +1112,8 @@ else `password_too_short`, as `signUp`) and ends signed in like a sign-in: the r
 opens the master key, which goes back wrapped with the new password's login key beside the
 unchanged recovery slot, or `startOver` loses the data for a new, empty account (the device's
 store is cleared once the server took it, never before; `signedIn` then holds its new recovery
-key; `revoked` says what else the reset ended). Their failures carry the `step` they go back
+key; `revoked` says what else the reset ended). A second step answered with a backup code ends
+as `signedIn` with `backupLeft`, how many are left. Their failures carry the `step` they go back
 to (`key`, `code`, or `forgot` for a link that no longer works). A sign-in whose password
 doesn't open the data (an admin set a new one, or a separate passphrase from before wraps it;
 a login slot under other parameters than this login's is first tried with its own, the web's
