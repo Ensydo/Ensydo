@@ -115,7 +115,10 @@ nightly, and it holds no release) runs `advisories.py` on GitHub's advisory data
 wheel's and the Android AAR's package names), microsoft/onnxruntime's own published advisories and
 OSV. It goes red with one line naming the advisory when one covers `ORT_TAG`, and names one of
 microsoft/onnxruntime's own that gives no package or no version range in that line too, to be
-looked at rather than skipped. It goes red with a different line, naming the source, when a source
+looked at rather than skipped; once someone has looked and ruled it out, its id goes in
+`advisories-reviewed.json` with why, and it isn't named again (that list never hides one whose
+range covers `ORT_TAG`). Their text is printed on one line, so nothing in it can start a workflow
+command of its own. It goes red with a different line, naming the source, when a source
 didn't answer: that's "not checked", so run it again. It only warns, in the run's summary, when a
 newer release is out that fixes nothing known. Its self-test (`advisories.py --self-test`, the
 fixtures in `advisories-test/`) runs first, and alone on a pull request that changes the check. A

@@ -1,0 +1,14 @@
+[
+  {
+    "ghsa_id": "GHSA-vvvv-wwww-xxxx",
+    "cve_id": "CVE-2099-0003\n::warning::not ours",
+    "summary": "Heap overflow\n::error file=x::a command of its own\r\n  in the parser",
+    "withdrawn_at": null,
+    "vulnerabilities": [
+      {
+        "package": { "ecosystem": "pip", "name": "onnxruntime" },
+        "vulnerable_version_range": "<= 1.31.1"
+      }
+    ]
+  }
+]
