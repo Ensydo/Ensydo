@@ -11,7 +11,8 @@
  *
  * The released app allows no plain http, and the test server speaks nothing else: while this
  * runs, it passes the page's requests on to SMOKE_HOST_SERVER itself. After it, the app is
- * offline, so what `add` leaves behind hasn't been synced (`--online` passes them on there too).
+ * offline, so what `add` leaves behind hasn't been synced (`--online` passes them on there and in
+ * `sees` too).
  */
 import { basename } from 'node:path';
 import { _android, type Page } from '@playwright/test';
@@ -134,6 +135,7 @@ try {
     await page.getByTestId('attach-input').first().setInputFiles(rest[1]!);
     await title(basename(rest[1]!)).waitFor();
   } else if (what === 'sees') {
+    if (online) await passOn(page);
     await inbox();
     for (const t of rest) await title(t).waitFor();
   } else {
