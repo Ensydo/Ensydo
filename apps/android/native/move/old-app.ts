@@ -33,6 +33,16 @@ const online = all.includes('--online');
 const asked = all.includes('--asked');
 const [what, ...rest] = all.filter((a) => a !== '--online' && a !== '--asked');
 
+/** Until its first tap: then a lost connection to the emulator (adb's drops now and then) ends it with
+ *  this code, and move.sh may simply start it again. */
+const LOST_BEFORE_START = 75;
+let started = false;
+process.on('uncaughtException', (e) => {
+  console.error(e);
+  const lost = /has been closed|device offline|ECONNRESET|socket hang up/i.test(String(e));
+  process.exit(lost && !started ? LOST_BEFORE_START : 1);
+});
+
 const say = (text: string) => console.log(`old app: ${text}`);
 
 const [device] = await _android.devices();
@@ -93,6 +103,15 @@ async function inbox() {
 const title = (t: string) => page.getByText(t, { exact: true }).first();
 
 try {
+  const getStarted = page.getByRole('button', { name: 'Get started' });
+  const first =
+    what === 'sign-in'
+      ? page.getByTestId('start-login')
+      : what === 'start-local' || what === 'gone'
+        ? getStarted
+        : page.getByTestId('fab-add');
+  await first.waitFor();
+  started = true;
   if (what === 'sign-in') {
     await passOn(page);
     await page.getByTestId('start-login').click();
@@ -117,7 +136,7 @@ try {
       await title('Task from the CLI').waitFor({ timeout: 180_000 });
     }
   } else if (what === 'start-local') {
-    await page.getByRole('button', { name: 'Get started' }).click();
+    await getStarted.click();
     await inbox();
   } else if (what === 'add') {
     if (online) await passOn(page);
@@ -170,7 +189,6 @@ try {
     await inbox();
     for (const t of rest) await title(t).waitFor();
   } else if (what === 'gone') {
-    await page.getByRole('button', { name: 'Get started' }).waitFor();
     // Names only: it must hold nobody's any more.
     const left = await page.evaluate(async () => [
       ...(await indexedDB.databases()).map((d) => d.name!).filter((n) => n.startsWith('ensydo-')),
