@@ -2,6 +2,7 @@ package com.ensydo.app
 
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.XmlResourceParser
 import android.graphics.Bitmap
@@ -154,6 +155,13 @@ class ShortcutsTest {
         assertEquals(launcher, main.className)
         val info = c.packageManager.getActivityInfo(main, PackageManager.GET_META_DATA)
         assertEquals(R.xml.shortcuts, info.metaData.getInt("android.app.shortcuts"))
+    }
+
+    /** One icon in the launcher: the update's alias takes the activity's place there, it doesn't add a second. */
+    @Test
+    fun theAppIsInTheLauncherOnce() {
+        val entries = c.packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setPackage(c.packageName), 0)
+        assertEquals(listOf(launcher), entries.map { it.activityInfo.name })
     }
 
     @Test
