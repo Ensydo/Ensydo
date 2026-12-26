@@ -58,6 +58,8 @@
         "native/tokens/licenses.ts",
         // native/move/old-app.ts: move.sh, run by native-inspect.yml.
         "native/move/*.ts",
+        // The data move's page scripts, loaded by OldPage.kt's hidden WebView from its own pages.
+        "native/app/src/main/assets/movein/*.js",
       ],
       "ignore": ["android/**"],
       // icons.ts reads lucide-static and @emoji-mart/data through the web's package.json, so the
