@@ -46,6 +46,10 @@ process.on('uncaughtException', (e) => {
   const lost = /has been closed|device offline|ECONNRESET|socket hang up/i.test(String(e));
   process.exit(lost && !started ? LOST_BEFORE_START : 1);
 });
+// adb dropping while the page below is waited for throws nothing: node just has nothing left to wait for (13).
+process.on('exit', () => {
+  if (process.exitCode === 13 && !started) process.exitCode = LOST_BEFORE_START;
+});
 
 const say = (text: string) => console.log(`old app: ${text}`);
 
