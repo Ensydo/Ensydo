@@ -189,6 +189,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
@@ -3161,8 +3163,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         // @feature:backup.auto-folder
         // A folder was picked before its key: the daily backups start now.
         if (b.folder == null) return
-        val app = getApplication<Application>()
-        viewModelScope.launch(Dispatchers.IO) { BackupWork.schedule(app) }
+        viewModelScope.launch { scheduleBackups() }
         if (b.keyFor == KeyFor.Folder) writeBackup(null)
     }
 
@@ -3268,6 +3269,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 records.delete()
             }
             val missing = (attached?.missing ?: 0) + (written?.missing ?: 0)
+            // Read before the state is: what changes meanwhile (anything on screen) would be undone.
+            val last = if (f.uri == null) withContext(Dispatchers.IO) { BackupFolder.last(app, owner) } else null
             state = state.copy(
                 backup = state.backup.copy(
                     running = false,
@@ -3275,7 +3278,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                     done = written?.bytes,
                     missing = missing,
                     skipped = (note as? AccountNote.BackupWritten)?.skipped ?: 0,
-                    last = if (f.uri == null) withContext(Dispatchers.IO) { BackupFolder.last(app, owner) } else state.backup.last,
+                    last = if (f.uri == null) last else state.backup.last,
                 ),
             )
             backupEnded?.complete(written != null)
@@ -3286,14 +3289,28 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     /** The backup to the folder under way, which a background run waits for ([ReminderActions.Live.backup]). */
     private var backupEnded: kotlinx.coroutines.CompletableDeferred<Boolean>? = null
 
+    /**
+     * What's kept of the backup folder is read and changed one at a time, in the order asked for: a
+     * folder picked right after the last one was let go (backing out at the key, Stop) would be
+     * forgotten with it while the screen shows it, and no backup would ever be made (MN4fQo8M).
+     */
+    private val folderWork = Mutex()
+
+    /** Sets the daily job, while a folder is picked. */
+    private suspend fun scheduleBackups() = folderWork.withLock {
+        if (state.backup.folder != null) withContext(Dispatchers.IO) { BackupWork.schedule(getApplication()) }
+    }
+
     /** Settings › Your data's folder, as it's kept on this device. */
     // @feature:backup.auto-folder
     private fun folderRead() {
         val app = getApplication<Application>()
         val owner = state.session?.userId.orEmpty()
         viewModelScope.launch {
-            val (folder, last, lost) = withContext(Dispatchers.IO) { Triple(BackupFolder.folder(app, owner), BackupFolder.last(app, owner), BackupFolder.lost(app, owner)) }
-            state = state.copy(backup = state.backup.copy(folder = folder, last = last, lost = lost, folderRead = true))
+            folderWork.withLock {
+                val (folder, last, lost) = withContext(Dispatchers.IO) { Triple(BackupFolder.folder(app, owner), BackupFolder.last(app, owner), BackupFolder.lost(app, owner)) }
+                state = state.copy(backup = state.backup.copy(folder = folder, last = last, lost = lost, folderRead = true))
+            }
         }
     }
 
@@ -3303,20 +3320,24 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         val app = getApplication<Application>()
         val owner = state.session?.userId ?: return
         viewModelScope.launch {
-            val before = state.backup.folder
-            val folder = withContext(Dispatchers.IO) { BackupFolder.chosen(app, uri, owner) }
-            if (folder == null) {
-                state = state.copy(backup = state.backup.copy(failed = true))
-                return@launch
-            }
-            state = state.copy(backup = state.backup.copy(folder = folder, lost = null, last = if (folder.uri == before?.uri) state.backup.last else null))
+            var before: BackupFolder.Folder? = null
+            val folder = folderWork.withLock {
+                before = state.backup.folder
+                val picked = withContext(Dispatchers.IO) { BackupFolder.chosen(app, uri, owner) }
+                state = if (picked == null) {
+                    state.copy(backup = state.backup.copy(failed = true))
+                } else {
+                    state.copy(backup = state.backup.copy(folder = picked, lost = null, last = if (picked.uri == before?.uri) state.backup.last else null))
+                }
+                picked
+            } ?: return@launch
             // A local profile's backups open with its recovery key: noted first, and only then they start.
             if (state.session?.local == true && !localKeyKnown()) {
                 // Not known because the core didn't say: no new key over one there may be.
                 if (state.backup.recoveryKnown == false) localRecoveryKey(KeyFor.Folder) else state = state.copy(backup = state.backup.copy(failed = true))
                 return@launch
             }
-            withContext(Dispatchers.IO) { BackupWork.schedule(app) }
+            scheduleBackups()
             if (folder.uri != before?.uri) writeBackup(null)
         }
     }
@@ -3336,10 +3357,22 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
     private fun forgetFolder() {
         val app = getApplication<Application>()
-        state = state.copy(backup = state.backup.copy(folder = null, last = null, lost = null))
-        viewModelScope.launch(Dispatchers.IO) {
-            BackupFolder.forget(app)
-            BackupWork.cancel(app)
+        fun shown() {
+            state = state.copy(backup = state.backup.copy(folder = null, last = null, lost = null))
+        }
+        shown()
+        viewModelScope.launch {
+            // Also when the app closes meanwhile: the folder was let go.
+            withContext(NonCancellable) {
+                folderWork.withLock {
+                    withContext(Dispatchers.IO) {
+                        BackupFolder.forget(app)
+                        BackupWork.cancel(app)
+                    }
+                    // Again: a read of the folder that was under way has shown it once more.
+                    shown()
+                }
+            }
         }
     }
 
