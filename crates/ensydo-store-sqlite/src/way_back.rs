@@ -180,7 +180,8 @@ impl SqliteStore {
 /// opens it, `binding` (the sealed master key and its device copy of the log-in that brought it
 /// back; `None` for a local profile, which keeps its own) opens `user_id`'s master key, and its
 /// journal is folded in, so the one file is all there is to move. False, with nothing changed,
-/// when one of them doesn't open.
+/// when one of them doesn't open, or when the store is bound to somebody else (what was kept
+/// beside it spoke for another store).
 ///
 /// # Errors
 /// SQLite failed: tried again.
@@ -194,6 +195,11 @@ pub fn come_back(
     let store = SqliteStore::open(path, key, seed)?;
     if let Some((sealed, copy)) = binding {
         if account::open_binding(sealed, copy, user_id).is_none() || !store.opens()? {
+            return Ok(false);
+        }
+        let bound = store.set_meta_value(SEALED_MK)?.is_some()
+            && store.set_meta_value(DEVICE_COPY)?.is_some();
+        if bound && store.master(user_id)?.is_none() {
             return Ok(false);
         }
         let tx = store.write()?;

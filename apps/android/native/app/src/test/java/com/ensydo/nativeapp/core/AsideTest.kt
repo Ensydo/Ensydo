@@ -154,6 +154,68 @@ class AsideTest {
         }
     }
 
+    /** A power cut can leave the key's file empty or in part: no other try would open it. */
+    // @feature:app.lost-key
+    @Test
+    fun aDamagedKeyFileIsALostKey() {
+        for (left in listOf("", "ks1:", "ks1:QUJ", "ks1:!!", "AAAA")) {
+            clean()
+            store(profile, "Mine")
+            File(app.noBackupFilesDir, "device/storage-key").writeText(left)
+            assertTrue(left, Aside.lost(app))
+            assertEquals(left, Aside.Came.Back to 1, Aside.open(app, 0, RECOVERY_KEY))
+            assertEquals("Mine", title())
+        }
+    }
+
+    private fun keptMove(user: String) = LocalMoves(DeviceKeys(app).localMoveFile).write(PendingMove("{}", LocalCounts(1, emptyList(), 0, 0), user))
+
+    /** A profile's attachments are nowhere else: they go with its store, unless a kept move that reads needs them. */
+    @Test
+    fun aProfilesFilesStayWithItBesideAMoveThatDoesntOpen() {
+        store(profile, "Only here")
+        files("mine")
+        keptMove("p1")
+        keystore(8)
+        assertTrue("still in place: nobody's deletion takes them", Aside.needsFiles(app))
+        assertEquals("the move has the place", Aside.Came.Occupied to 1, Aside.open(app, 0, RECOVERY_KEY))
+        assertFalse(Aside.needsFiles(app))
+        assertEquals("own mine", File(aside, "1/local-files/one.local").readText())
+        DeviceKeys(app).localMoveFile.delete()
+        assertEquals(Aside.Came.Back to 1, Aside.open(app, 1, RECOVERY_KEY))
+        assertEquals("own mine", File(own, "one.local").readText())
+
+        // An account's store went: the files are the move's.
+        clean()
+        store(account, "Mine")
+        files("the move's")
+        keptMove("p1")
+        keystore(8)
+        assertFalse(Aside.needsFiles(app))
+        Aside.makeRoom(app)
+        assertEquals("own the move's", File(own, "one.local").readText())
+
+        // Only the key's file is gone: the move still reads, and takes its files into the account.
+        clean()
+        store(profile, "Mine")
+        files("the move's")
+        keptMove("p1")
+        File(app.noBackupFilesDir, "device/storage-key").delete()
+        Aside.makeRoom(app)
+        assertEquals("own the move's", File(own, "one.local").readText())
+    }
+
+    @Test
+    fun aLogInThatCouldntBeKeptLeavesTheWayFree() {
+        store(account, "Mine")
+        keystore(8)
+        loggedIn()
+        Aside.waitNoMore(app)
+        assertFalse(Aside.busy(app))
+        Aside.makeRoom(app)
+        assertEquals(listOf(1), Aside.list(app).map { it.n })
+    }
+
     @Test
     fun aKeystoreThatFailsForNowMovesNothing() {
         store(account, "Mine")
@@ -366,6 +428,9 @@ class AsideTest {
         assertEquals(0 to 2, Aside.with(app, account.copy(server = "https://b.example")))
 
         Aside.removeOf(app, account)
+        assertTrue("a log-out waits for no big folder", File(aside, "gone-2/${AppViewModel.DB}").exists())
+        Aside.sweep(app)
+        assertFalse(File(aside, "gone-2").exists())
         assertEquals(listOf("p1"), Aside.list(app).map { it.owner!!.userId })
         assertEquals("own older", File(aside, "1/local-files/one.local").readText())
         Aside.remove(app, 1)
@@ -399,7 +464,8 @@ class AsideTest {
         assertFalse(first == f.readText())
         keys.forget()
         assertTrue("an automatic sign-out keeps it", f.exists())
-        keys.forgetWayBack()
+        keys.save(account)
+        keys.forget(data = true)
         again()
         assertFalse("nothing writes it again after a log-out", f.exists())
     }
@@ -477,6 +543,22 @@ class AsideTest {
         until("unlocked") { aside.list()!!.isEmpty() }
         assertEquals("u1", vm.states.value.session!!.userId)
         assertNull(vm.lost.state.value.said)
+    }
+
+    /** The session can't be written: the log-in fails, and the next one isn't refused for a store still to come back. */
+    @Test
+    fun aLogInThatCantBeKeptCanBeTriedAgain() {
+        store(account, "Mine")
+        keystore(8)
+        Aside.makeRoom(app)
+        val vm = vm()
+        until("signed out") { vm.states.value.phase == Phase.SignedOut }
+        shadowOf(Looper.getMainLooper()).idle()
+        Vault.testKey = SecretKeySpec(ByteArray(5), "AES")
+        vm.signedIn(AppViewModel.Flow.SignIn(account.server, account.email), AccountNote.SignedIn("u1", "token", null))
+        until("said") { vm.states.value.signInError == "device" }
+        assertFalse(Aside.busy(app))
+        assertEquals(1, Aside.list(app).size)
     }
 
     @Test

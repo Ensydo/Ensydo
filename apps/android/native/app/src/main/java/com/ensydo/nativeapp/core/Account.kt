@@ -59,8 +59,16 @@ class DeviceKeys(context: Context) {
     /** [session], whether or not the Capacitor app's data is here: for the move itself. */
     internal fun kept(): Session? = Vault.readSealed(sessionFile)?.let { runCatching { Session.fromJson(it) }.getOrNull() }
 
-    /** The storage key there is, never a new one: for the move itself. */
-    internal fun keptKey(): String? = Vault.readSealed(storageFile)
+    /**
+     * The storage key there is, never a new one: for the move itself. A file that holds no key (a power cut left it
+     * empty or in part) is none: it won't open the store on another try either.
+     */
+    internal fun keptKey(): String? {
+        if (!storageFile.exists()) return null
+        val text = storageFile.readText()
+        if (Vault.isSealed(text) && !SEALED.matches(text)) return null
+        return Vault.readSealed(storageFile)?.takeIf(KEY::matches)
+    }
 
     /**
      * The storage key as stored (base64), made on first use. Never a new one while a store is there: it can't
@@ -70,7 +78,7 @@ class DeviceKeys(context: Context) {
     fun storageKey(db: File): String {
         OffMain.check("DeviceKeys.storageKey")
         if (!MoveGate.settled(app)) throw MoveOpenException()
-        Vault.readSealed(storageFile)?.let { return it }
+        keptKey()?.let { return it }
         if (db.exists()) throw LostStoreException()
         return rust { newStorageKey(random32()) }.also { writeSealed(storageFile, it) }
     }
@@ -92,9 +100,6 @@ class DeviceKeys(context: Context) {
         rust { store.wayBack(key, userId, server, local, kept) }?.let { MoveGate.note(wayBackFile, it) }
     }
 
-    /** The store's data was deleted: nothing to come back to. */
-    fun forgetWayBack(): Unit = synchronized(WAY_BACK) { wayBackFile.delete() }
-
     /**
      * The profile Get started opens: the one this device keeps, when a start failed and led back
      * to the start screen, else a new one. Never a new one over it: the store's master key is bound
@@ -110,16 +115,10 @@ class DeviceKeys(context: Context) {
     fun saveMovedKey(key: String) {
         OffMain.check("DeviceKeys.saveMovedKey")
         writeSealed(storageFile, key)
-        MoveGate.sync(storageFile)
-        MoveGate.syncDir(dir)
     }
 
     /** The move's last step: who is signed in. */
-    fun saveMovedSession(session: Session) {
-        save(session)
-        MoveGate.sync(sessionFile)
-        MoveGate.syncDir(dir)
-    }
+    fun saveMovedSession(session: Session) = save(session)
 
     fun save(session: Session) {
         OffMain.check("DeviceKeys.save")
@@ -127,19 +126,25 @@ class DeviceKeys(context: Context) {
     }
 
     /**
-     * Writes a secret sealed, or throws: unlike [Vault.writeSealed], never in the clear when the
+     * Writes a secret sealed, on the disk when this returns (a power cut leaves the old file or the new one), or throws: unlike [Vault.writeSealed], never in the clear when the
      * Keystore can't seal (then the device keeps nothing, and signing in fails).
      */
     internal fun writeSealed(f: File, text: String) {
         val sealed = Vault.seal(text)
         val tmp = File(f.parentFile, "${f.name}.tmp")
         tmp.writeText(sealed)
+        MoveGate.sync(tmp)
         if (!tmp.renameTo(f)) throw java.io.IOException("can't replace ${f.name}")
+        MoveGate.syncDir(f.parentFile!!)
     }
 
-    /** Signs out of this device: the session goes, the local data stays sealed. */
-    fun forget() {
+    /**
+     * Signs out of this device: the session goes, the local data stays sealed. [data]: its data was deleted too, so
+     * there's nothing to come back to. That goes first: left behind, it would speak for the next account's store.
+     */
+    fun forget(data: Boolean = false): Unit = synchronized(WAY_BACK) {
         OffMain.check("DeviceKeys.forget")
+        if (data) wayBackFile.delete()
         sessionFile.delete()
     }
 
@@ -164,6 +169,12 @@ class DeviceKeys(context: Context) {
     companion object {
         /** One writer or deleter of the way back at a time. */
         private val WAY_BACK = Any()
+
+        /** What [Vault.seal] writes, whole or not. */
+        private val SEALED = Regex("ks1:(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?")
+
+        /** 32 bytes in base64. */
+        private val KEY = Regex("[A-Za-z0-9+/]{43}=")
 
         /** 32 fresh bytes, for a seed or a key: never stored as they are. */
         fun random32(): ByteArray = ByteArray(32).also { SecureRandom().nextBytes(it) }
