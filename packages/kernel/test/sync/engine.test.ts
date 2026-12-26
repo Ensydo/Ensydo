@@ -2609,6 +2609,9 @@ describe('SyncEngine', () => {
         shareKey: async (space, req) => void shares.push({ space, to: req.to, kind: req.kind }),
         makeOwner: async () => {},
         rekeyed: async () => {},
+        getShares: async () => [],
+        acceptShare: async () => true,
+        declineShare: async () => {},
         removeMember: async () => {},
       };
       const spaces = await ann.spaces();
@@ -2676,6 +2679,9 @@ describe('SyncEngine', () => {
         },
         makeOwner: async () => {},
         rekeyed: async () => {},
+        getShares: async () => [],
+        acceptShare: async () => true,
+        declineShare: async () => {},
         removeMember: async (space, userId) => {
           removed.push([space, userId]);
           const cur = people.get(space)!;

@@ -512,6 +512,15 @@ impl<S: Sharer, A: GroupsApi> Sharer for ForGroup<'_, S, A> {
     async fn rekeyed(&self, space_id: &str, seen: &str) -> Result<()> {
         self.s.rekeyed(space_id, seen).await
     }
+    async fn shares(&self) -> Result<Vec<IncomingShare>> {
+        self.s.shares().await
+    }
+    async fn accept_share(&self, id: &str) -> Result<()> {
+        self.s.accept_share(id).await
+    }
+    async fn decline_share(&self, id: &str) -> Result<()> {
+        self.s.decline_share(id).await
+    }
     fn has_link_group(&self) -> bool {
         self.s.has_link_group()
     }

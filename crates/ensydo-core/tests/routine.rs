@@ -2984,6 +2984,7 @@ impl Server {
                 return wire(&|| ensydo_types::wire::encode_wire(&response).unwrap());
             }
             "/instance" => return ok(json!({ "discovery": true })),
+            "/shares" => return ok(json!({ "shares": [], "requests": [] })),
             "/agents" if *method == Method::Post => {
                 let mut agent = sent();
                 agent["id"] = json!(format!("agent{}", self.agents.len() + 1));

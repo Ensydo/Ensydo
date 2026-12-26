@@ -48,6 +48,9 @@ async function setUp() {
     },
     makeOwner: async () => {},
     rekeyed: async () => {},
+    getShares: async () => [],
+    acceptShare: async () => true,
+    declineShare: async () => {},
     removeMember: async (space, userId) => {
       if (space === sub && at.fail) at.fail();
       const cur = people.get(space)!;

@@ -141,6 +141,7 @@ export function accountApi(client: Client): AccountApi & ShareRequestApi {
     },
     async getShares() {
       const res = await call(client.api.shares.$get());
+      if (!res.ok) throw new ApiError(`shares: HTTP ${res.status}`);
       return ((await res.json()) as SharesResponse).shares;
     },
     async getSharesAndRequests() {
@@ -175,7 +176,11 @@ export function accountApi(client: Client): AccountApi & ShareRequestApi {
 
 /** The calls the sharing flows in core (`nesting.ts`) make, on the typed client. */
 export function sharingApi(client: Client): SharingApi {
+  const { getShares, acceptShare, declineShare } = accountApi(client);
   return {
+    getShares,
+    acceptShare,
+    declineShare,
     async members(spaceId) {
       const res = await call(client.api.spaces[':id'].members.$get({ param: { id: spaceId } }));
       if (!res.ok) throw new ApiError(`members: HTTP ${res.status}`, res.status);

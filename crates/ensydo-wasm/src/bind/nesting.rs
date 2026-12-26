@@ -7,6 +7,7 @@ use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::rc::{Rc, Weak};
 
+use ensydo_kernel::account::IncomingShare;
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::nesting::{
     self as kernel, AreaValues, FoldList, FoldTarget, MembersResponse, NestedList, NestingState,
@@ -18,6 +19,7 @@ use ensydo_kernel::view::{ListOut, ViewData};
 use ensydo_types::protocol::SpaceRole;
 use wasm_bindgen::prelude::*;
 
+use super::account::share_in;
 use super::repo::{on, run};
 use super::sharing::{sharing_error, user_in};
 use super::sync::{Engine, JsShell, JsStorage, JsTransport, SyncEngineJs, carry};
@@ -278,6 +280,21 @@ impl Sharer for JsSharer {
         self.api("rekeyed", &[&space_id.into(), &seen.into()])
             .await?;
         Ok(())
+    }
+
+    async fn shares(&self) -> Result<Vec<IncomingShare>, EngineError> {
+        let r = self.api("getShares", &[]).await?;
+        items(&r)
+            .and_then(|all| all.iter().map(share_in).collect())
+            .map_err(|e| carry(&self.engine, e))
+    }
+
+    async fn accept_share(&self, id: &str) -> Result<(), EngineError> {
+        self.api("acceptShare", &[&id.into()]).await.map(drop)
+    }
+
+    async fn decline_share(&self, id: &str) -> Result<(), EngineError> {
+        self.api("declineShare", &[&id.into()]).await.map(drop)
     }
 
     fn has_link_group(&self) -> bool {

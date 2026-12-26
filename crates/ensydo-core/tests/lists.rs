@@ -176,6 +176,11 @@ impl World {
                         None if !self.online.is_empty() && path.starts_with("/sync/") => {
                             self.sync(path, body)
                         }
+                        // Taken before someone is removed: nothing waits.
+                        None if !self.online.is_empty() && path == "/shares" => Answer::Response {
+                            status: 200,
+                            body: br#"{"shares":[],"requests":[]}"#.to_vec(),
+                        },
                         Some(people) => Answer::Response {
                             status: 200,
                             body: if path.ends_with("/members") {
