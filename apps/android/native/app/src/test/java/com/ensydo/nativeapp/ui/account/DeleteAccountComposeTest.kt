@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import com.ensydo.nativeapp.movein.onlyInOldCopy
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import org.junit.Assert.assertEquals
@@ -66,6 +67,16 @@ class DeleteAccountComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("delete-account-word").performTextInput("e ")
         rule.onNodeWithTag("delete-account-confirm").performScrollTo().performClick()
         assertEquals(listOf("opened", "delete:secret-pw:l1>u3, l2>null"), taps)
+    }
+
+    /** What the update couldn't move is only in the old app's data, which goes too. */
+    // @feature:app.move-in
+    @Test
+    fun whatOnlyTheOldAppHasIsSaid() {
+        rule.setContent {
+            EnsydoTheme { Column { DeleteAccountBody(sampleDelete, AccountSettingsState(), true, { _, _ -> }, { _, _ -> }, {}, onlyInOldCopy = onlyInOldCopy(3)) } }
+        }
+        rule.onNodeWithText("3 entries from before the app’s update couldn’t be moved and are only on this phone. They’re deleted too.").assertIsDisplayed()
     }
 
     // @feature:account.delete
