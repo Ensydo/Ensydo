@@ -232,8 +232,10 @@ fun ListPageScreen(
     val pageFilter = rememberPageFilter(ui, look?.filter?.query.orEmpty(), vm::setQuery, available = shownModel?.board != true, slow = shownModel?.windowed == true)
     // @feature:keys.layout
     LayoutKeys(ui, shownModel?.board, vm::setLayout)
+    // @feature:tasks.subtask-fold
+    LaunchedEffect(ui.reveal) { ui.reveal?.let(vm::unfoldFor) }
     Box(Modifier.fillMaxSize()) {
-    CompositionLocalProvider(LocalPickDoneKind provides remember(vm) { vm::doneKind }) { ListContent(
+    CompositionLocalProvider(LocalPickDoneKind provides remember(vm) { vm::doneKind }, LocalFoldSubtasks provides vm::toggleSubtasks) { ListContent(
         state = state,
         folded = folded,
         ui = ui,
@@ -855,7 +857,7 @@ private fun LazyListScope.list(
                     )
                     .dropShift(key, gap)
                     .litOver(part.key, overDone),
-            ) {
+            ) { FoldsOf(row) {
                 TaskRowView(
                     task = row.task,
                     ui = ui,
@@ -874,7 +876,7 @@ private fun LazyListScope.list(
                     depth = if (groups == null) 0 else row.depth,
                     sub = row.depth > 0,
                 )
-            } }
+            } } }
         }
         if (gapAfter(part)) item(key = "after:" + part.key, contentType = "gap") { Spacer(groupGlide(gap.landing.value).dropShift("after:" + part.key, gap).plusTarget(ui, PlusSpot.Pinned.takeIf { !isFolded }, above = true).fillMaxWidth().height(PINNED_GAP)) }
     }
