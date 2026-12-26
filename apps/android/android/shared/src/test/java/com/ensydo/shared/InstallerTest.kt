@@ -1,6 +1,8 @@
-package com.ensydo.app
+package com.ensydo.shared
 
+import android.content.Context
 import android.content.Intent
+import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -12,7 +14,11 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-class InstallerTest : AppTest() {
+// As AlarmsTest: a library has no targetSdk.
+@Config(sdk = [36])
+class InstallerTest {
+
+    private val c: Context = ApplicationProvider.getApplicationContext()
 
     private fun installedBy(pkg: String?) =
         shadowOf(c.packageManager).setInstallSourceInfo(c.packageName, pkg, pkg)

@@ -2,6 +2,7 @@ package com.ensydo.app
 
 import android.app.Activity
 import android.content.Context
+import com.ensydo.shared.Installer
 import com.google.android.play.core.appupdate.AppUpdateInfo
 import com.google.android.play.core.appupdate.AppUpdateManager
 import com.google.android.play.core.appupdate.AppUpdateManagerFactory

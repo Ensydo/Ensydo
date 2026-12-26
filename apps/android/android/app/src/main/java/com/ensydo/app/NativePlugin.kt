@@ -9,6 +9,7 @@ import android.os.Build
 import android.provider.Settings
 import android.view.ViewTreeObserver
 import android.view.inputmethod.InputMethodManager
+import com.ensydo.shared.Installer
 import com.ensydo.shared.Vault
 import com.getcapacitor.JSArray
 import com.getcapacitor.JSObject
