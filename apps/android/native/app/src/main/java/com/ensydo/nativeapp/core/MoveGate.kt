@@ -181,9 +181,15 @@ object MoveGate {
         return text.substringBefore('\n').toLongOrNull()?.takeIf { it > 0 } ?: UNKNOWN
     }
 
-    /** [owner] deleted their old data: nothing of theirs is left behind there any more. */
+    /** Whether something stayed behind and nobody could read whose ([ANYONE]). */
+    fun ownerless(c: Context) = leftOwner(c) == ANYONE
+
+    /** What was [ownerless] is [owner]'s after all. */
+    fun owned(c: Context, owner: String) = write(left(c), "${left(c).readText().substringBefore('\n')}\n$owner")
+
+    /** [owner] deleted their old data, and what was [ownerless] with it: nothing of that is left behind there any more. */
     fun leftGone(c: Context, owner: String) {
-        if (leftOwner(c) == owner && !left(c).delete()) throw IOException("can't delete a marker")
+        if (leftOwner(c) in listOf(owner, ANYONE) && !left(c).delete()) throw IOException("can't delete a marker")
     }
 
     private fun leftOwner(c: Context): String? = runCatching { left(c).readText().substringAfter('\n', "") }.getOrNull()?.ifEmpty { null }
