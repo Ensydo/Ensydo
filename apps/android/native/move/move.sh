@@ -13,6 +13,10 @@ OUT=$2
 mkdir -p "$OUT/apks"
 OUT=$(cd "$OUT" && pwd)
 export OUT SMOKE_APP_ID=com.ensydo.app
+# The Capacitor app wants WebView 125 or newer; android-35's image has 124, where it only asks for an update.
+export SMOKE_IMAGE="system-images;android-36;google_apis;x86_64"
+# With swiftshader_indirect the emulator crashes when the WebView first draws there (dev/android-smoke.sh uses this too).
+export SMOKE_GPU=swangle_indirect
 # shellcheck source=../smoke/lib.sh
 . "$MOVE/../smoke/lib.sh"
 # shellcheck source=../inspect/seed.sh
