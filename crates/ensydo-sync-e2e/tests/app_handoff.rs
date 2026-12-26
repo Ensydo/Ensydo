@@ -57,12 +57,25 @@ fn browser(server: &Server, clock: &Clock, name: &str) -> (Phone, String, Vec<u8
 
 /// The app's "Continue with the browser": the page it opens, as (challenge, state, key).
 fn start(app: &mut Phone, server: &Server) -> (String, String, String) {
+    let (c, s, k, to) = start_as(app, server, "com.ensydo.nativeapp");
+    // The native app comes back by its scheme (see `login_done`).
+    assert_eq!(to.as_deref(), Some("native"));
+    (c, s, k)
+}
+
+/// [`start`] for the app installed as `package`: (challenge, state, key, the page's `t`).
+fn start_as(
+    app: &mut Phone,
+    server: &Server,
+    package: &str,
+) -> (String, String, String, Option<String>) {
     let now = app.now();
     let Outcome::HandoffAsked { url } = app.account(
         server,
         AccountEvent::StartHandoff {
             now,
             server: "https://ensydo.test/".to_owned(),
+            package: package.to_owned(),
         },
     ) else {
         panic!("not asked");
@@ -73,12 +86,14 @@ fn start(app: &mut Phone, server: &Server) -> (String, String, String) {
     let get = |k: &str| {
         hash.split('&')
             .find_map(|p| p.strip_prefix(&format!("{k}=")))
-            .unwrap()
-            .to_owned()
+            .map(str::to_owned)
     };
-    // The native app comes back by its scheme (see `login_done`).
-    assert_eq!(get("t"), "native");
-    (get("c"), get("s"), get("k"))
+    (
+        get("c").unwrap(),
+        get("s").unwrap(),
+        get("k").unwrap(),
+        get("t"),
+    )
 }
 
 /// The browser's yes (`handOff`, passing on the page's `t=native`): the redirect back into the
@@ -328,6 +343,41 @@ fn with_app_link_login_the_native_app_comes_back_only_to_itself() {
         finish(&mut app, &server, &own),
         Outcome::HandedOver { .. }
     ));
+}
+
+/// Installed as com.ensydo.app (the switch, RnuUe3AC), the native app comes back as the Capacitor
+/// app does: by the App Link where the server has it verified, by the scheme elsewhere. An intent
+/// for the native app's own ID would reach no app.
+// @feature:account.app-handoff
+#[test]
+fn as_the_capacitor_app_s_successor_it_comes_back_the_capacitor_app_s_way() {
+    for (link_login, way) in [
+        ("true", "/api/auth/app-callback?"),
+        ("false", "com.ensydo.app://auth?"),
+    ] {
+        let Some(server) = Server::start_with(&[("ENSYDO_ANDROID_APP_LINK_LOGIN", link_login)])
+        else {
+            return;
+        };
+        let clock = Clock::new();
+        let (web, _, master) = browser(&server, &clock, "handoff-successor");
+        let mut app = Phone::new(&clock, "handoff-successor-app");
+        let (challenge, state, key, to) = start_as(&mut app, &server, "com.ensydo.app");
+        assert_eq!(to, None);
+        let (redirect, link) = hand_off_to(&server, &web, &challenge, &state, to.as_deref());
+        let (_, query) = redirect.split_once(way).expect(&redirect);
+        seal(&server, &web, &master, &link, &key);
+        // The test server's own address isn't the one the sign-in named: its App Link is.
+        let back = if link_login == "true" {
+            format!("https://ensydo.test{way}{query}")
+        } else {
+            redirect.clone()
+        };
+        assert!(matches!(
+            finish(&mut app, &server, &back),
+            Outcome::HandedOver { .. }
+        ));
+    }
 }
 
 /// The App Link's page, shown when Android didn't open an app, hands the whole answer on: the

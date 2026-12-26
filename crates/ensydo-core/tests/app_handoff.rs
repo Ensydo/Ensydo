@@ -21,14 +21,16 @@ fn the_redirect_stays_out_of_debug_and_the_shell_reads_the_outcomes() {
     ));
     assert!(!format!("{event:?}").contains("secret-code"));
     let start: Event = serde_json::from_value(
-        json!({"feature":"account","event":"startHandoff","now":2,"server":"https://ensydo.example"}),
+        json!({"feature":"account","event":"startHandoff","now":2,"server":"https://ensydo.example",
+               "package":"com.ensydo.nativeapp"}),
     )
     .unwrap();
     assert_eq!(
         start,
         Event::Account(AccountEvent::StartHandoff {
             now: 2,
-            server: "https://ensydo.example".to_owned()
+            server: "https://ensydo.example".to_owned(),
+            package: "com.ensydo.nativeapp".to_owned(),
         })
     );
     let asked = AccountOp::Done {

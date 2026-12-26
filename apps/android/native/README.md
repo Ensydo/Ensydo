@@ -3,7 +3,7 @@
 Jetpack Compose over the Rust core (phase 6 of the Rust roadmap): `ensydo-core` through its
 UniFFI binding (`crates/ensydo-core-uniffi`), with local data in SQLite (`ensydo-store-sqlite`).
 Not released: it installs beside the Capacitor app (`../android`) as `com.ensydo.nativeapp` and
-takes that app's place at the switch. Why it's a build of its own and how it reuses the Capacitor
+takes that app's place at [the switch](../../../docs/native-switch.md) (`ensydoAppId` in `gradle.properties`). Why it's a build of its own and how it reuses the Capacitor
 app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a-build-of-its-own-beside-the-capacitor-app.md).
 
 ## What it does so far
