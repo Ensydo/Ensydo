@@ -42,7 +42,10 @@ import com.ensydo.nativeapp.ui.lucide.CalendarDays
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
 import com.ensydo.nativeapp.ui.lucide.Ellipsis
 import com.ensydo.nativeapp.ui.lucide.Flag
+import com.ensydo.nativeapp.ui.lucide.ListChecks
 import com.ensydo.nativeapp.ui.lucide.Moon
+import com.ensydo.nativeapp.ui.lucide.Paperclip
+import com.ensydo.nativeapp.ui.lucide.Signature
 import com.ensydo.nativeapp.ui.lucide.Sun
 import com.ensydo.nativeapp.ui.lucide.Sunrise
 import com.ensydo.nativeapp.ui.lucide.User
@@ -106,6 +109,18 @@ internal fun ordered(order: MenuOrder, entries: List<CardMenuEntry>, more: Strin
     return entries.filter { it.hasPlace } + CardMenuEntry("more", more, LucidePaths.Ellipsis, sub = rest) {} + entries.filter { it.destructive }
 }
 
+/**
+ * What a new task's ⋯ can add before it's saved, beside its tags: the same tiles as a saved task's,
+ * without the subtask and the comment, which need the task itself.
+ */
+// @feature:tasks.add-card-picks
+@Composable
+internal fun draftMenuAdd(checklist: Boolean, onChecklist: () -> Unit, attachFrom: List<CardMenuEntry>, onDraw: (() -> Unit)?): List<CardMenuEntry> = listOf(
+    CardMenuEntry("checklist", stringResource(R.string.tile_checklist), LucidePaths.ListChecks, enabled = checklist, onClick = onChecklist),
+    CardMenuEntry("attach", stringResource(R.string.tile_attach), LucidePaths.Paperclip, sub = attachFrom, enabled = attachFrom.isNotEmpty()) {},
+    CardMenuEntry("drawing", stringResource(R.string.tile_drawing), LucidePaths.Signature, enabled = onDraw != null) { onDraw?.invoke() },
+)
+
 /** The menu's body in [order]. [onPick] gets a tapped entry (one with a `sub` opens its page). */
 @Composable
 internal fun CardMenuAll(order: MenuOrder, entries: List<CardMenuEntry>, set: MenuSet, onPick: (CardMenuEntry) -> Unit, modifier: Modifier = Modifier) {
@@ -116,20 +131,23 @@ internal fun CardMenuAll(order: MenuOrder, entries: List<CardMenuEntry>, set: Me
     // Large text or a small phone: the one-tap choices go under their row, as on the web.
     val narrow = LocalConfiguration.current.screenWidthDp < NARROW * LocalDensity.current.fontScale
     val desktop = order != MenuOrder.QuickFirst
+    // A new task's four: one row, or two of two (never three and a wide one).
+    val addCols = if (add.size != 4) null else if (desktop && !narrow) 4 else 2
     Column(modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         if (desktop) {
-            Group(R.string.menu_group_add) { TileGrid(add, 3, stacked = true, onPick) }
+            Group(R.string.menu_group_add) { TileGrid(add, addCols ?: 3, stacked = true, onPick) }
             Group(R.string.menu_group_set) { SetRows(set, narrow, onPick) }
-            Group(R.string.menu_group_task) { TileGrid(task, if (narrow) 3 else task.size, stacked = true, onPick) }
-            Column(verticalArrangement = Arrangement.spacedBy(GAP)) {
-                val rows = rest.filter { !it.destructive }
+            // (A new task has nothing of its own yet.)
+            if (task.isNotEmpty()) Group(R.string.menu_group_task) { TileGrid(task, if (narrow) 3 else task.size, stacked = true, onPick) }
+            val rows = rest.filter { !it.destructive }
+            if (rows.isNotEmpty()) Column(verticalArrangement = Arrangement.spacedBy(GAP)) {
                 rows.forEachIndexed { i, e -> EntryTile(e, joinedShape(i, rows.size), stacked = false, onPick, Modifier.fillMaxWidth()) }
             }
         } else {
             SetRows(set, narrow, onPick)
-            TileGrid(task, if (narrow) 3 else task.size, stacked = true, onPick)
-            TileGrid(add, if (narrow) 2 else 3, stacked = false, onPick)
-            TileGrid(rest.filter { !it.destructive }, if (narrow) 1 else 2, stacked = false, onPick)
+            if (task.isNotEmpty()) TileGrid(task, if (narrow) 3 else task.size, stacked = true, onPick)
+            TileGrid(add, addCols ?: if (narrow) 2 else 3, stacked = false, onPick)
+            if (rest.any { !it.destructive }) TileGrid(rest.filter { !it.destructive }, if (narrow) 1 else 2, stacked = false, onPick)
         }
         // On its own, so nothing else is tapped for it.
         rest.filter { it.destructive }.forEach { EntryTile(it, joinedShape(0, 1), stacked = false, onPick, Modifier.fillMaxWidth()) }

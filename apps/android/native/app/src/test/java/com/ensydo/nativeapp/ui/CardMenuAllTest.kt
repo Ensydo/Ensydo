@@ -96,12 +96,12 @@ open class CardMenuAllDTest {
         CardMenuEntry("attach-$id", name, LucidePaths.Paperclip) { calls += "attach:$id" }
     }
 
-    protected fun show() {
+    protected fun show(task: TaskRow? = this.task) {
         compose.setContent {
             Looked(look) {
                 Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                     var open by remember { mutableStateOf(true) }
-                    if (open) Card { open = false }
+                    if (open) Card(task) { open = false }
                 }
             }
         }
@@ -109,8 +109,8 @@ open class CardMenuAllDTest {
     }
 
     @Composable
-    private fun Card(onClosed: () -> Unit) = TaskCardOverlay(
-        req = CardRequest(task, CardOrigin.None),
+    private fun Card(task: TaskRow?, onClosed: () -> Unit) = TaskCardOverlay(
+        req = CardRequest(task, CardOrigin.None, text = if (task == null) "Send the invoice" else ""),
         listName = "Work",
         inInbox = false,
         rowRect = { null },
@@ -126,6 +126,8 @@ open class CardMenuAllDTest {
         onPin = { _, on -> calls += "pin:$on" },
         onDelete = { calls += "delete" },
         onPriority = { _, p -> calls += "priority:$p" },
+        onDraftPriority = { p -> calls += "draft:$p" },
+        onDraw = if (task == null) ({ calls += "drawing" }) else null,
         onTags = { calls += "tags" },
         onAssignee = { calls += "assignee" },
         onConvert = { _, _ -> calls += "convert" },
@@ -137,13 +139,13 @@ open class CardMenuAllDTest {
         attachFrom = attach,
         checklist = CardChecklist(allowed = true),
         onChecklist = { _, tap -> calls += "checklist:${(tap as ChecklistTap.Mode).on}" },
-        placeMenu = { expanded, _, _ -> if (expanded) Box(Modifier.background(LocalColors.current.background).fillMaxSize()) { Txt("Lists", Type.body, LocalColors.current.foreground) } },
-        moreEntries = listOf(
+        placeMenu = if (task == null) null else { expanded, _, _ -> if (expanded) Box(Modifier.background(LocalColors.current.background).fillMaxSize()) { Txt("Lists", Type.body, LocalColors.current.foreground) } },
+        moreEntries = if (task == null) emptyList() else listOf(
             CardMenuEntry("copy-link", "Copy link", LucidePaths.Link2) { calls += "link" },
             CardMenuEntry("add-to-calendar", "Add to calendar", LucidePaths.CalendarPlus) { calls += "calendar" },
             CardMenuEntry("follow", "Follow", LucidePaths.Bell) { calls += "follow" },
         ),
-        comments = { m -> Box(m) },
+        comments = if (task == null) null else { m -> Box(m) },
         startMore = true,
     )
 
@@ -223,6 +225,32 @@ open class CardMenuAllDTest {
         node("drawing").assertIsNotEnabled()
     }
 
+    // @feature:tasks.add-card-picks
+    @Test
+    fun aNewTasksHasTheSameButWhatNeedsTheTask() {
+        show(null)
+        val add = listOf("checklist", "tags", "attach", "drawing")
+        val set = listOf("when", "day-today", "day-evening", "day-tomorrow", "priority", "priority-3", "priority-2", "priority-1", "priority-0", "assign")
+        assertEquals(if (look == "E") set + add else add + set, tags())
+        node("day-tomorrow").assertIsSelected()
+        node("priority-2").assertIsSelected()
+    }
+
+    // @feature:tasks.add-card-picks
+    @Test
+    fun aNewTasksPicksGoToItsDraft() {
+        show(null)
+        for (id in listOf("day-evening", "priority-3", "tags", "assign", "drawing", "when")) {
+            tap(id)
+            compose.onNodeWithTag("detail-more").performClick()
+            compose.waitForIdle()
+        }
+        tap("attach")
+        tap("attach-files")
+        assertEquals(listOf("day:evening", "draft:3", "tags", "assignee", "drawing", "when", "attach:files"), calls)
+        compose.onNodeWithTag("detail-more").assertExists()
+    }
+
     /** What can be tapped is at least 48 dp each way, also in large text and on a small phone. */
     private fun assertTargets() {
         val density = RuntimeEnvironment.getApplication().resources.displayMetrics.density
@@ -245,6 +273,26 @@ open class CardMenuAllDTest {
     fun everyTargetIsFingerSizedOnASmallPhoneInLargeText() {
         show()
         assertTargets()
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h640dp-xxhdpi", fontScale = 1.5f)
+    fun aNewTasksTargetsAreFingerSizedOnASmallPhoneInLargeText() {
+        show(null)
+        assertTargets()
+    }
+
+    @Test
+    fun screenshotNewTask() {
+        show(null)
+        captureScreenRoboImage("screenshots/new-task-more-$look-light.png")
+    }
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun screenshotNewTaskDark() {
+        show(null)
+        captureScreenRoboImage("screenshots/new-task-more-$look-dark.png")
     }
 
     @Test
