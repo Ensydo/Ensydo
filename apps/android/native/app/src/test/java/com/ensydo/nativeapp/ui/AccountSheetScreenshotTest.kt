@@ -7,6 +7,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import com.ensydo.nativeapp.core.SyncLimit
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.ensydo.nativeapp.movein.onlyInOldCopy
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -114,5 +115,13 @@ class AccountSheetScreenshotTest {
     @Config(qualifiers = "de-w360dp-h640dp-night-xxhdpi", fontScale = 1.5f)
     fun logoutAskDialogLargeGerman() = captureRoboImage("screenshots/logout-ask-de-large-dark.png") {
         EnsydoTheme { LogoutAskDialog({}, {}) }
+    }
+
+    /** With what the update couldn't move, and the longest that gets. */
+    // @feature:app.move-in
+    @Test
+    @Config(qualifiers = "de-w360dp-h640dp-night-xxhdpi", fontScale = 1.5f)
+    fun logoutAskDialogWithTheOldAppsRest() = captureRoboImage("screenshots/logout-ask-old-copy-de-large-dark.png") {
+        EnsydoTheme { LogoutAskDialog({}, {}, onlyInOldCopy = onlyInOldCopy(3)) }
     }
 }
