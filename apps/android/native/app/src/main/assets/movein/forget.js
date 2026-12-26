@@ -5,7 +5,8 @@
 //
 //   forget { values: [key], rows: [{ db, table, key }], dbs: [name] } -> null, once all of it is gone
 //   dropCache { cache: 'ensydo-model' } -> null, once search by meaning's model (that cache, no
-//                                          other) is gone: the native app has its own copy
+//                                          other) is gone: the native app's model is other files
+//                                          (meaning/OldModel.kt)
 
 ops.forget = async (q) => {
   for (const key of q.values) localStorage.removeItem(key);
@@ -29,9 +30,11 @@ ops.forget = async (q) => {
   return null;
 };
 
+/** Search by meaning's model as the old app kept it (apps/web lib/meaning/model.ts): only this cache. */
+const MODEL_CACHE = 'ensydo-model';
+
 ops.dropCache = async (q) => {
   if (q.cache !== MODEL_CACHE) throw new Error('missing');
-  model = null;
   await caches.delete(MODEL_CACHE);
   return null;
 };
