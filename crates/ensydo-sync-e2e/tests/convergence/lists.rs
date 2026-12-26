@@ -173,6 +173,17 @@ impl Device {
             .collect()
     }
 
+    /// What was deleted for good here (not by a move) and the server doesn't know yet.
+    fn purging(&self) -> BTreeSet<String> {
+        let queue = self.phone.store.get_meta("purges").unwrap();
+        let queue: Vec<Value> = queue.map_or(vec![], |q| serde_json::from_str(&q).unwrap());
+        queue
+            .iter()
+            .filter(|p| p.get("copies").is_none())
+            .map(|p| p["id"].as_str().unwrap().to_owned())
+            .collect()
+    }
+
     /// Opens the core and puts the app on screen.
     fn start(&mut self, server: &Server, email: &str) {
         assert_eq!(self.phone.open(server), None, "{}: open", self.name);
@@ -581,9 +592,19 @@ impl Run {
             let n = self.rng.below(14);
             self.devices[d].phone.kill_after = Some(n);
         }
+        let purge = matches!(event, Event::History(History::PurgeItems { .. }));
+        let queued = self.devices[d].purging();
         self.devices[d].phone.run(&self.server, event);
+        let killed = self.devices[d].phone.killed;
         self.revive(d);
-        let after = self.devices[d].records();
+        let mut after = self.devices[d].records();
+        if purge && killed {
+            // Deleting for good queues the deletion first: when the app is killed before the
+            // records go too, the next sync does the rest. (Only what this queued: a deletion
+            // nobody asked for is what the test is there to find.)
+            let going = self.devices[d].purging();
+            after.retain(|id, _| !going.contains(id) || queued.contains(id));
+        }
         self.note(d, &before, &after);
     }
 
