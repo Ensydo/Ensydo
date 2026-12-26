@@ -185,4 +185,10 @@ object LegacyLanguage {
         val config = Configuration().apply { setLocales(LocaleList(locale)) }
         return base.createConfigurationContext(config)
     }
+
+    /** The window changed around the activity: Android set the process's language back to the system's. */
+    fun turned() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) return
+        LocaleList.forLanguageTags(tags.orEmpty()).takeUnless { it.isEmpty }?.let { Locale.setDefault(it[0]) }
+    }
 }
