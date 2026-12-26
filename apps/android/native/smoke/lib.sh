@@ -67,7 +67,8 @@ boot_emulator() {
   mkdir -p "$ANDROID_AVD_HOME"
   install_emulator
   echo no | avdmanager create avd -n smoke -k "$IMAGE" -d pixel_6 --force > /dev/null
-  nohup emulator -avd smoke -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect \
+  sudo mkdir -p /tmp/cores && sudo chmod 777 /tmp/cores && echo "/tmp/cores/core.%e.%p" | sudo tee /proc/sys/kernel/core_pattern > /dev/null; ulimit -c unlimited || true
+  nohup emulator -avd smoke -no-window -no-audio -no-boot-anim -no-snapshot -gpu "$([ "${INSPECT_SCRIPT:-}" = sticky-v-x ] && echo swangle_indirect || echo swiftshader_indirect)" \
     > "$OUT/emulator.log" 2>&1 &
   booted=
   for _ in $(seq 1 150); do

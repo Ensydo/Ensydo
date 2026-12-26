@@ -516,10 +516,22 @@ set_font "$font"
 measure
 dpi=$(device wm density | tail -1 | grep -oE '[0-9]+')
 wait "$seeding" || { echo "the seed failed:" >&2; tail -20 "$OUT/seed.log" >&2; exit 1; }
+case $script in sticky-v-*) adb shell setprop debug.ensydo.v "${script#sticky-v-}" ;; esac
+command -v gdb || sudo apt-get install -y -qq gdb > /dev/null 2>&1 || true
 open_app
 sign_in "" "Seeded"
 echo "signed in after $SECONDS s; ${width}x$height at $dpi dpi, $theme, font $font, $language"
 
+(adb logcat -b main,system,crash,kernel > "$OUT/live-logcat.txt" 2>&1; echo "logcat ended $(date +%T)" >> "$OUT/live-mem.txt") &
+(while :; do
+  echo "$(date +%T) host-free=$(free -m | awk '/Mem:/{print $7}') qemu=$(ps -C qemu-system-x86_64-headless -o rss= | head -1) $(timeout 5 adb shell "grep -E 'MemAvail|SwapFree' /proc/meminfo | tr -s ' ' | tr '\n' ' '; for p in \$(pidof com.ensydo.app com.ensydo.nativeapp surfaceflinger); do grep -E 'Name|VmRSS|Threads' /proc/\$p/status | tr -s '\t ' ' ' | tr '\n' ' '; done" 2>&1 | tr -d '\r')"
+  sleep 1.5
+done >> "$OUT/live-mem.txt") &
+(while pgrep -f qemu-system > /dev/null; do sleep 0.5; done; { echo "qemu gone $(date +%T)"; sudo dmesg -T | tail -25; } > "$OUT/qemu-gone.txt" 2>&1) &
+(while pgrep -f qemu-system > /dev/null; do sleep 1; done; sleep 2
+  { c=$(ls -t /tmp/cores/core.* 2> /dev/null | head -1); echo "core: $c, $(date +%T)"; [ -z "$c" ] || {
+    q=$(find "${ANDROID_HOME:-/usr/local/lib/android/sdk}/emulator/qemu" -name 'qemu-system-x86_64-headless' | head -1)
+    sudo LD_LIBRARY_PATH= timeout 200 gdb "$q" "$c" -batch -ex "set pagination off" -ex "bt 40" -ex "info registers" -ex "x/12i \$pc-20" -ex "info sharedlibrary"; }; } > "$OUT/qemu-core.txt" 2>&1; echo done >> "$OUT/qemu-core.txt") &
 mapfile -t lines < "$steps"
 ended=
 for n in "${!lines[@]}" end; do
