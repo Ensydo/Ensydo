@@ -190,6 +190,28 @@ fn sign_in_asks_the_shell_to_derive_the_keys() {
     assert!(!fresh);
 }
 
+/// A new password's keys are on today's parameters whatever the account's are now; only a server
+/// that doesn't know the parameters (404) gets the ones from before them.
+#[test]
+fn a_new_password_is_on_the_strongest_parameters() {
+    let body = serde_json::to_vec(&PARAMS_BEFORE).unwrap();
+    for (status, body, strongest) in [(200, body, true), (404, Vec::new(), false)] {
+        let mut core = Core::with_secrets(Secrets {
+            seed: Zeroizing::new([7; 32]),
+            master_key: None,
+        });
+        let event = json!({"feature":"account","event":"signUp","now":1,"email":"a@b",
+            "password":secret()});
+        let requests = core.update(serde_json::from_value(event).unwrap());
+        let id = requests[0].id.unwrap();
+        let next = core.resolve(id, Answer::Response { status, body }).unwrap();
+        match &next[0].effect {
+            Effect::Compute(ComputeOp::LoginKeys { fresh, .. }) => assert_eq!(*fresh, strongest),
+            other => panic!("{other:?}"),
+        }
+    }
+}
+
 #[test]
 fn abandoning_the_computation_cancels_the_flow() {
     let (mut core, id, _op) = reach_derivation();
