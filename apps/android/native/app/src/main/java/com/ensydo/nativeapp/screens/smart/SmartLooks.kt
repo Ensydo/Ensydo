@@ -119,6 +119,16 @@ fun doneKey(tag: String? = null, filterId: String? = null): String = when {
 
 /** [SmartLookStore] in the app's SharedPreferences: one JSON string per view. */
 class PrefsSmartLookStore(context: Context) : SmartLookStore {
+    companion object {
+        /** The Completed choices' file: keys like `tag:<name>`, the account's, gone at log-out. */
+        const val DONES = "view-done"
+
+        /** At log-out: the Completed choices go (they name tags). Blocking. */
+        fun forgetDones(context: Context) {
+            context.getSharedPreferences(DONES, Context.MODE_PRIVATE).edit().clear().commit()
+        }
+    }
+
     private val app = context.applicationContext
 
     // Opened on first use, which is off the main thread (the view model's background scope).
@@ -144,7 +154,7 @@ class PrefsSmartLookStore(context: Context) : SmartLookStore {
 
     // Each tag's and saved filter's Completed choice, as the web's `ensydo:view-done` keeps it:
     // one JSON string `{"showDone":…,"doneSection":…}` per doneKey.
-    private val dones by lazy { app.getSharedPreferences("view-done", Context.MODE_PRIVATE) }
+    private val dones by lazy { app.getSharedPreferences(DONES, Context.MODE_PRIVATE) }
 
     override fun done(key: String): ListLook? {
         val s = dones.getString(key, null) ?: return null

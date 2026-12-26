@@ -37,6 +37,7 @@ import com.ensydo.nativeapp.screens.routines.RoutineEditorHost
 import com.ensydo.nativeapp.screens.list.DropSlot
 import com.ensydo.nativeapp.screens.list.UNPINS
 import com.ensydo.nativeapp.screens.smart.ColumnDrop
+import com.ensydo.nativeapp.screens.smart.PrefsSmartLookStore
 import com.ensydo.nativeapp.core.Downloads
 import com.ensydo.nativeapp.core.SyncLimit
 import com.ensydo.nativeapp.core.nextSyncLimit
@@ -5741,6 +5742,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             runCatching { QuickAddNotice.refresh(app) }
             // The places of this account: the next one's start opens its own (the web's `forgetPlaces`).
             runCatching { prefs.edit().remove(LAST_SPACE).remove(INBOX).remove(LAST_VIEW).apply() }
+            // And each tag's and filter's Completed choice, kept by the tag's name (the web's
+            // `ensydo:view-done` in `PLACE_KEYS`).
+            runCatching { PrefsSmartLookStore.forgetDones(app) }
             // And what was searched for (the web's `recentSearches` in `PLACE_KEYS`).
             runCatching { SearchStore.forget(app) }
             // That it synced: the next account's guide waits for its own first sync.
