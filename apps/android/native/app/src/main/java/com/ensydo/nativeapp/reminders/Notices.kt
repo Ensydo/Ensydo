@@ -10,6 +10,7 @@ import android.util.Log
 import com.ensydo.app.TodayWidget
 import com.ensydo.nativeapp.MainActivity
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.capture.OldIntents
 import com.ensydo.nativeapp.core.OffMain
 import com.ensydo.nativeapp.widget.GlanceBook
 import com.ensydo.shared.Alarms
@@ -100,6 +101,14 @@ object Notices {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
+    /** Opens the app at a task, or at a view: [extra] is [OldIntents]' name for it, [value] its ID or name (the web's `openTask`). */
+    internal fun openAt(c: Context, extra: String, value: String, code: Int): PendingIntent = PendingIntent.getActivity(
+        c,
+        code,
+        Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra(extra, value),
+        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+    )
+
     // @feature:reminders.notifications @feature:reminders.snooze @feature:habits.reminders @feature:reminders.streak
     private fun show(c: Context, a: Alarm) {
         a.nudge?.let { return showNudge(c, a, it) }
@@ -114,7 +123,7 @@ object Notices {
             .setShowWhen(true)
             .setAutoCancel(true)
             .setCategory(Notification.CATEGORY_REMINDER)
-            .setContentIntent(open(c, id))
+            .setContentIntent(if (a.habit) openAt(c, OldIntents.VIEW, "routines", id) else openAt(c, OldIntents.TASK, a.id, id))
             // Swiped away: seen, so other devices drop theirs.
             .setDeleteIntent(AlarmReceiver.seen(c, listOf(a.id), a.at, id))
             .addAction(Notification.Action.Builder(null, c.getString(R.string.notif_done), AlarmReceiver.done(c, a, id)).build())
@@ -134,7 +143,7 @@ object Notices {
     /**
      * The morning's overdue nudge (`nudge-text.ts` `nudgeNotification`): "3 overdue, 1 routine
      * behind", the tasks' titles on one line and a line per routine. No Done or Snooze; a tap
-     * opens the app, where the overdue ones are on top of Today. One at a time: the next morning's
+     * opens Today, where the overdue ones are on top. One at a time: the next morning's
      * takes its place.
      */
     // @feature:reminders.overdue-digest
@@ -152,7 +161,7 @@ object Notices {
             .setShowWhen(true)
             .setAutoCancel(true)
             .setCategory(Notification.CATEGORY_REMINDER)
-            .setContentIntent(open(c, id))
+            .setContentIntent(openAt(c, OldIntents.VIEW, "today", id))
         lockScreen(c, b, R.string.lock_nudge)
         notify(c, TAG_ONE, id, b.build())
     }
@@ -179,7 +188,7 @@ object Notices {
         return title to lines
     }
 
-    /** Routines due together: one notice, their names as lines; a tap opens the app. */
+    /** Routines due together: one notice, their names as lines; a tap opens the routines. */
     // @feature:habits.reminders
     private fun showRoutines(c: Context, group: List<Alarm>) {
         val minute = (group.first().at / 60_000L).toInt()
@@ -196,7 +205,7 @@ object Notices {
             .setStyle(style)
             .setAutoCancel(true)
             .setCategory(Notification.CATEGORY_REMINDER)
-            .setContentIntent(open(c, minute))
+            .setContentIntent(openAt(c, OldIntents.VIEW, "routines", minute))
             .setDeleteIntent(AlarmReceiver.seen(c, group.map { it.id }, group.first().at, minute))
         lockScreen(c, b, R.string.lock_routine)
         notify(c, TAG_ROUTINES, minute, b.build())
