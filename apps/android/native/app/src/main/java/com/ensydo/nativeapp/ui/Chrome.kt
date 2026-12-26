@@ -19,7 +19,7 @@ import com.ensydo.nativeapp.screens.tags.TagPage
 import com.ensydo.nativeapp.ui.lucide.Archive
 import com.ensydo.nativeapp.ui.lucide.Inbox
 
-/** The destinations of the nav bar. Only the Inbox has data so far; the others show [NOT_YET]. */
+/** The destinations of the nav bar. Only the Inbox has data so far; the others show [NotYet]. */
 enum class Place { Inbox, Today, Upcoming, Routines }
 
 /** A card from the page header: ⋮ ([More]), a list's View options ([View]). */

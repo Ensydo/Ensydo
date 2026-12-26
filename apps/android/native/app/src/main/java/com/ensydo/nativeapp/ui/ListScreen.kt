@@ -790,7 +790,7 @@ fun EmptyState(heading: String, text: String) {
 @Composable
 fun NotYet() {
     Box(Modifier.fillMaxWidth().padding(top = 80.dp, start = 24.dp, end = 24.dp), contentAlignment = Alignment.Center) {
-        Txt(NOT_YET, Type.body, LocalColors.current.mutedForeground, Modifier.testTag("not-yet"), maxLines = 2, align = androidx.compose.ui.text.style.TextAlign.Center)
+        Txt(stringResource(R.string.native_not_yet), Type.body, LocalColors.current.mutedForeground, Modifier.testTag("not-yet"), maxLines = 2, align = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 

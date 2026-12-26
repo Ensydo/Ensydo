@@ -164,6 +164,15 @@ class ShortcutsTest {
         assertEquals(listOf(launcher), entries.map { it.activityInfo.name })
     }
 
+    /** The update keeps the Capacitor app's name; beside it, the two can be told apart. */
+    @Test
+    fun theAppHasItsNameInTheLauncher() {
+        val pm = c.packageManager
+        val name = if (c.packageName == "com.ensydo.app") "Ensydo" else "Ensydo Native"
+        assertEquals(name, pm.getApplicationLabel(pm.getApplicationInfo(c.packageName, 0)).toString())
+        assertEquals(name, pm.getActivityInfo(pm.getLaunchIntentForPackage(c.packageName)!!.component!!, 0).loadLabel(pm).toString())
+    }
+
     @Test
     fun theAppIconResolves() {
         val icon = c.packageManager.getApplicationInfo(c.packageName, 0).icon

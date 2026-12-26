@@ -14,6 +14,7 @@ Kotlin package is `com.ensydo.nativeapp` under both. What else changes with it:
 
 |                               | as `com.ensydo.nativeapp`                                                                                                  | as `com.ensydo.app`                                                                                                                                     |
 | ----------------------------- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Name on the phone             | Ensydo Native                                                                                                              | Ensydo, as the Capacitor app (`app_name` in `app/build.gradle`)                                                                                         |
 | Launcher component            | `com.ensydo.nativeapp.MainActivity`                                                                                        | `com.ensydo.app.MainActivity`, an alias with the Capacitor app's name, so the icon stays on the home screen (`app/src/successor/AndroidManifest.xml`)   |
 | "Continue with the browser"   | `t=native`: the server answers with an intent for `com.ensydo.nativeapp`                                                   | without `t`, as the Capacitor app: the App Link on the default server, else the `com.ensydo.app` scheme; works with every server version (`handoff.rs`) |
 | App Links (`assetlinks.json`) | not verified                                                                                                               | verified, as the server names `com.ensydo.app` with the release key                                                                                     |
@@ -21,6 +22,9 @@ Kotlin package is `com.ensydo.nativeapp` under both. What else changes with it:
 | File provider                 | `com.ensydo.nativeapp.files`                                                                                               | `com.ensydo.app.files` (the Capacitor app's is `.fileprovider`)                                                                                         |
 | Daily backup's preferences    | `backup`                                                                                                                   | `backup-native`: the Capacitor app's `backup` stays as it was                                                                                           |
 | Release notes                 | its own section, left out of Google Play's notes for the main app (`nativeApart`, `packages/release/src/release-notes.ts`) | its changes stand among everyone's                                                                                                                      |
+
+CI reads the built APK for what's left of the app beside it: names, texts, provider, links and
+permissions (`apps/android/scripts/check-identity.sh`).
 
 What the two share under one ID, and why going back still works:
 
