@@ -89,11 +89,13 @@ import com.ensydo.nativeapp.links.HeldLink
 import com.ensydo.nativeapp.links.LinkOpener
 import com.ensydo.nativeapp.links.linkServer
 import com.ensydo.nativeapp.links.putOnClipboard
+import com.ensydo.nativeapp.nav.LastView
 import com.ensydo.nativeapp.nav.Nav
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.ui.PullHints
 import com.ensydo.nativeapp.nav.RouteCode
 import com.ensydo.nativeapp.nav.listRoute
+import com.ensydo.nativeapp.nav.shown
 import com.ensydo.nativeapp.push.Wake
 import com.ensydo.nativeapp.reading.Brake
 import com.ensydo.nativeapp.reading.FileTexts
@@ -158,6 +160,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -457,7 +462,7 @@ data class ExportAsk(val name: String, val kind: String, val asked: Boolean = fa
  * The app's state over the Rust core (ensydo-core through ensydo-core-uniffi). It turns taps into
  * the core's events and the driver's notifications into [UiState]; it holds no task logic of its own.
  *
- * A cold start opens the last list from local storage before anything touches the network: the
+ * A cold start opens the view shown last from local storage before anything touches the network: the
  * storage key and the session come out of the Keystore, the store opens, the list is read and
  * drawn, the core unlocks from its device copy, and only then does the sync engine open and sync
  * in the background (AGENTS.md, "The app always works offline").
@@ -947,6 +952,12 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     /** Where the app is: the back stack. */
     val nav = Nav(RouteCode.stack(saved.get<Bundle>(NAV)?.getStringArrayList(NAV)))
 
+    /** The back stack came back with the app's state (Android ended the process): the start opens it, not the view shown last. */
+    private val navKept = saved.contains(NAV)
+
+    /** The view shown last opened again ([reopen]): once a process. */
+    private var reopened = false
+
     init {
         // Asked for when the app goes to the background; back after Android ended the process.
         saved.setSavedStateProvider(NAV) { Bundle().apply { putStringArrayList(NAV, ArrayList(nav.stack.value.map(RouteCode::of))) } }
@@ -1129,6 +1140,17 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
     // Lazy: SharedPreferences are read and written on Dispatchers.IO only.
     private val prefs by lazy { app.getSharedPreferences("ensydo", 0) }
+
+    init {
+        // The view shown, kept for the next cold start (the web's `keepView`); the stack the app
+        // starts with isn't a pick, and a page that isn't a view (Settings) leaves the last one.
+        // @feature:views.reopen-last
+        viewModelScope.launch {
+            nav.stack.map { LastView.code(it.shown()) }.distinctUntilChanged().drop(1).filterNotNull().collect { code ->
+                launch(Dispatchers.IO) { prefs.edit().putString(LAST_VIEW, code).apply() }
+            }
+        }
+    }
     // Each list's look on this device (read and written on Dispatchers.IO): a Duplicate's copy gets the original's.
     private val listStore by lazy { com.ensydo.nativeapp.screens.list.PrefsListStore(app) }
 
@@ -1399,6 +1421,29 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             }
         }
 
+    /**
+     * The view shown last ([Kept.lastView]) in place of the Inbox, as the web's start opens it
+     * (`readView`): before the first page is drawn, so the Inbox doesn't show first. Not over a
+     * stack the app's state kept, nor over a link's or anything opened meanwhile.
+     */
+    // @feature:views.reopen-last
+    private fun reopen(kept: Kept, inbox: String?) {
+        if (reopened) return
+        reopened = true
+        if (navKept || nav.stack.value != listOf(Route.Inbox)) return
+        LastView.route(kept.lastView, inbox)?.let(nav::start)
+    }
+
+    /** The list the start's first page shows ([openEarly]): the view shown last's, the Inbox's, or none for another view. */
+    private fun firstList(kept: Kept): String? {
+        if (navKept) return kept.inbox
+        return when (val r = LastView.route(kept.lastView, kept.inbox)) {
+            null -> kept.inbox
+            is Route.List -> r.id
+            else -> null
+        }
+    }
+
     /** The first page's list, shown before the page is there to ask for it; closed once it's painted ([pagePainted]). */
     @Volatile
     private var firstList: AutoCloseable? = null
@@ -1418,6 +1463,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         // header says Inbox before it comes.
         val named = state.browse?.inbox?.id
         val inbox = named ?: kept.inbox
+        reopen(kept, inbox)
         flow = Flow.Unlock(session)
         state = state.copy(phase = Phase.Ready, session = session, inboxId = inbox, spaceId = kept.lastSpace ?: inbox ?: session.userId, keptLocal = false)
         StartMarks.mark("ready")
@@ -1526,8 +1572,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 return@launch
             }
             state = state.copy(signingIn = false)
-            val kept = withContext(Dispatchers.IO) { Kept(session, prefs.getString(LAST_SPACE, null), prefs.getString(INBOX, null)) }
-            started(kept, withContext(Dispatchers.IO + NonCancellable) { openEarly(session, kept.inbox) }, keptOnly = asItIs)
+            val kept = withContext(Dispatchers.IO) { Kept(session, prefs.getString(LAST_SPACE, null), prefs.getString(INBOX, null), lastView = prefs.getString(LAST_VIEW, null)) }
+            started(kept, withContext(Dispatchers.IO + NonCancellable) { openEarly(session, firstList(kept)) }, keptOnly = asItIs)
         }
     }
 
@@ -5537,7 +5583,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             // store and the first screens' events never wait for it.
             val (kept, opened) = withContext(Dispatchers.IO + NonCancellable) {
                 val kept = ColdStart.kept(app)
-                val opened = kept.session?.let { openEarly(it, kept.inbox) }
+                val opened = kept.session?.let { openEarly(it, firstList(kept)) }
                 kept to opened
             }
             // A Start syncing that's under way (its kept tasks): read once the store opens, before
@@ -5624,7 +5670,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             runCatching { Notices.clear(app) }
             runCatching { QuickAddNotice.refresh(app) }
             // The places of this account: the next one's start opens its own (the web's `forgetPlaces`).
-            runCatching { prefs.edit().remove(LAST_SPACE).remove(INBOX).apply() }
+            runCatching { prefs.edit().remove(LAST_SPACE).remove(INBOX).remove(LAST_VIEW).apply() }
             // And what was searched for (the web's `recentSearches` in `PLACE_KEYS`).
             runCatching { SearchStore.forget(app) }
             // That it synced: the next account's guide waits for its own first sync.
@@ -5658,6 +5704,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         /** Where English's "10/12" is 12 October: the US and the Philippines. */
         private val MONTH_FIRST = setOf("US", "PH")
         private const val LAST_SPACE = ColdStart.LAST_SPACE
+        private const val LAST_VIEW = ColdStart.LAST_VIEW
 
         /** Seconds before a reset link may be sent again (the web's LoginScreen). */
         private const val RESEND_S = 60

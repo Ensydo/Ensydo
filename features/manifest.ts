@@ -418,6 +418,7 @@ export const FEATURES: Feature[] = [
   { id: 'views.phone-bar-strips', title: 'Slide a bar button sideways for recent lists, sections or other places', web: 'done', android: 'done' },
   { id: 'views.phone-bar-today-again', title: 'Tap Today in the bar again to go to Upcoming', web: 'done', android: 'done' },
   { id: 'views.phone-chrome-fade', title: 'Header, bar and + fade while a finger scrolls the list', web: 'done', android: 'done' },
+  { id: 'views.reopen-last', title: 'Start on the view shown last: a list, a smart view or a saved filter (never a tag\'s)', web: 'done', android: 'done' },
   { id: 'views.saved-filters', title: 'Create, edit and delete saved filters (tags, lists, priority, dates, assignee, status) shown in the sidebar', web: 'done', android: 'done' },
   { id: 'views.shared-with-you', title: 'Lists shared with me listed apart from my areas', web: 'done', android: 'done' },
   { id: 'views.sheet-drag', title: 'Sheets rest half open, drag fully up, or drag or flick down to close', web: 'done', android: 'done' },
