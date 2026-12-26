@@ -1,7 +1,7 @@
 # Desktop app
 
-The web app's build in an Electron window, for Linux and Windows (macOS later): like the Android
-app and the browser extension, a bundled app that talks to the chosen server with a token, or runs
+The web app's build in an Electron window, for Linux and Windows (macOS later): like the
+browser extension, a bundled app that talks to the chosen server with a token, or runs
 without one (Get started). The plan, with its data rules: JbFUG8Wm.
 Architecture: [docs/architecture.md](../../docs/architecture/desktop.md).
 

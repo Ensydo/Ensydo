@@ -21,7 +21,7 @@ The server can't read any content. It authenticates users, stores ciphertext and
 
 ```
 apps/web        SvelteKit SPA (adapter-static), Tailwind, shadcn-svelte
-apps/android    Android app: Capacitor shell around the web app's build, with Kotlin for reminders, widget, quick add, vault
+apps/android    Android app: native/ is the app people get (Jetpack Compose over the Rust core); android/ holds the watch app, the shared module and the Capacitor app it replaced
 apps/desktop    desktop app (Electron): the web app's build at app://local, login through the system browser
 apps/extension  browser extension (web clipper): the web app's build plus a service worker
 apps/cli        `ensydo` command line client and MCP server, used by agents (Node, SQLite)
@@ -37,12 +37,12 @@ crates          Rust workspace: the server (ensydo-server: the API; also serves 
 
 The shared core is the Rust kernel (`crates/ensydo-kernel`), which every TS client runs as WASM through `@ensydo/kernel` (`packages/kernel`, [how](../crates/docs/wasm-shim.md)); there's no TypeScript core ([decision](decisions/2026-12-21-no-typescript-core.md)). **All encryption and the sync engine live there, not in UI code.** The sync engine talks to two interfaces:
 
-- **Storage adapter:** Dexie (IndexedDB) on the web, in the Android and the desktop app, with records sealed by the device's storage key (`lib/storage.ts`, `lib/local-key.ts`; [crypto.md](crypto.md), "The device's storage"); SQLite for the CLI; in-memory for tests
+- **Storage adapter:** Dexie (IndexedDB) on the web and in the desktop app, with records sealed by the device's storage key (`lib/storage.ts`, `lib/local-key.ts`; [crypto.md](crypto.md), "The device's storage"); SQLite for the CLI, and for the Android app through the Rust core (`ensydo-store-sqlite`); in-memory for tests
 - **Transport:** `fetch`
 
 The account flows both clients share live in `crates/ensydo-kernel/src/account.rs` behind a small `AccountApi` (keys, session key, identity, shares): creating and replacing the key blob (with its `rev` conflict handling), session-bound unlock, registering the identity, accepting shares. `packages/client` implements `AccountApi` on the typed Hono client. Sharing lists and lists inside shared lists work the same way (`nesting.ts` behind `SharingApi`: invites that take the lists inside along, nesting into a shared list, removing someone with key rotation in every list they were in). So do the operations on a task with its subtasks (`trashTree`, `moveTree`, `changeItem` in `repo/items.ts`) and what the clients show of the data: Today, Upcoming, search, tags, saved filters and a list's default order (`tasks.ts`, `tags.ts`, `filters.ts`, `dates.ts`). A rule that decides what happens to the data or which tasks show belongs in core, so the web app and the CLI can't drift apart; labels, i18n, colours and animation stay in the app. The web app's `App` (`apps/web/src/lib/app.svelte.ts`) holds the app's state, logout and account deletion, and is a facade over the modules in `src/lib/app/`: `Boot` (the launch link via the pure `routeLaunch`, the offline-first start, `checkSession`), `SyncLoop` (start/stop, syncs and the housekeeping after each sync as a list of jobs, [why](decisions/housekeeping-after-a-sync-is-a-list-of-jobs-that-fail-alone.md)), `LocalMode` (local mode, Start syncing, restores, folder backups), account, sharing, profiles, synced settings, launch requests and sync triggers.
 
-So the same core runs in the web app and PWA, a Capacitor Android app, a CLI and an MCP server, and natively (through UniFFI) in the native Android app. The server (Rust) mirrors only its protocol types (`crates/ensydo-types`); it never decrypts anything.
+So the same core runs in the web app and PWA, the desktop app, the extension, a CLI and an MCP server, and natively (through UniFFI) in the Android app. The server (Rust) mirrors only its protocol types (`crates/ensydo-types`); it never decrypts anything.
 
 ## What the server can and can't see
 
@@ -74,7 +74,7 @@ What every change keeps true. Each is explained in its area's file; [AGENTS.md](
 - **Clients merge, the server doesn't:** fields merge by HLC time on the client ([records](architecture/records.md#records)); the server only accepts a write whose `base_seq` matches ([sync](architecture/sync.md)).
 - **Data is never lost:** formats are migrated, not dropped; a purge wins on the server, but a device keeps what it changed and hadn't synced ([records](architecture/records.md#records)); a restored database heals through the sync epoch ([sync](architecture/sync.md)).
 - **Every client works offline and without a server:** start, unlock and editing never wait for the network; sync is an add-on.
-- **One core for every client:** the web app, Android, desktop and the extension run the web build; the CLI runs core in Node. Logic that more than one client needs lives in core.
+- **One core for every client:** the web app, desktop and the extension run the web build; the Android app runs the Rust core natively; the CLI runs core in Node. Logic that more than one client needs lives in core.
 
 ## Areas
 
@@ -89,7 +89,7 @@ What every change keeps true. Each is explained in its area's file; [AGENTS.md](
 | [Dates, reminders and activity](architecture/reminders.md) | Due dates and reminders, server-sent reminder pushes, activity notifications and history                                 |
 | [Backups](architecture/backups.md)                         | The client's encrypted backups (web, Android, desktop)                                                                   |
 | [Web client](architecture/web.md)                          | The SvelteKit SPA: routes, service worker and updates, views, settings, offline start                                    |
-| [Android app](architecture/android.md)                     | Capacitor shell: reminders, background work, widget, quick add, instant sync                                             |
+| [Android app](architecture/android.md)                     | Compose over the Rust core; and the Capacitor app it replaced                                                            |
 | [iOS app](architecture/ios.md)                             | SwiftUI over the Rust core: first version, simulator only                                                                |
 | [Desktop app](architecture/desktop.md)                     | Electron shell at app://local: sign-in, vault, quick entry, tray, backups, packaging                                     |
 | [Browser extension](architecture/extension.md)             | The web clipper: the web build plus a service worker                                                                     |

@@ -1,7 +1,7 @@
 # Motion
 
-How everything that moves in the app is built, and how it should look. It applies to the web app and with
-it the Android app. Read this, with its workflow (contract, playground, checks: [The workflow](#the-workflow)), before you
+How everything that moves in the app is built, and how it should look. It applies to the web app and to
+what ships its build (the desktop app, the extension). Read this, with its workflow (contract, playground, checks: [The workflow](#the-workflow)), before you
 add or change an animation. Why it is built this way:
 [One motion runtime](decisions/one-motion-runtime.md).
 

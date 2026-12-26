@@ -10,7 +10,7 @@ logging or reading them, and only for calendars the user agreed to
 - **On the device** (T4DvURTL; `@ensydo/kernel/calendar-fetch`): the link's form, headers,
   redirects (at most 5), 20 s and 10 MB, and the server's error codes, over a transport per
   platform: the desktop app's main process (`apps/desktop/src/calendar.ts`, Node's fetch, behind
-  `ensydoDesktop.fetchCalendar`) and the Android app (`#lib/calendar-native.ts`, `CapacitorHttp.get`
+  `ensydoDesktop.fetchCalendar`) and the Capacitor Android app (`#lib/calendar-native.ts`, `CapacitorHttp.get`
   with redirects off; the global fetch patch stays off). No private-address blocklist: a calendar
   on the user's network works. `#lib/calendar-direct.ts` picks the path (`fetchesDirectly`); a
   failure there is never retried through the server.
@@ -103,7 +103,7 @@ logging or reading them, and only for calendars the user agreed to
   write the record. Checked against the web
   by `fixtures/calendars.fixture.json` (`apps/web/src/lib/rust-calendar-today-fixtures.test.ts`:
   Today's events and, per case, the event reminders `eventReminders` gives).
-  The native Android app carries the fetch out in `core/CalendarFetch.kt` (`calendar-fetch.ts`'
+  The Android app carries the fetch out in `core/CalendarFetch.kt` (`calendar-fetch.ts`'
   limits, headers and codes on `HttpURLConnection`, gzip and deflate undone there) and sends `tick`
   at `wakeAt` only while it's on screen (no background work); Today and Upcoming draw their
   `events` under Schedule with the same rows (`screens/calendar/Schedule.kt`; Upcoming under each
