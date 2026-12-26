@@ -38,13 +38,21 @@ class MeaningSettingsComposeTest : NotesComposeTest() {
 
     // @feature:search.by-meaning
     @Test
-    fun indexingShowsHowFarAndTheModelCanBeRemoved() {
+    fun indexingShowsHowFarAndOffersNoRemoveWhileOn() {
         show(MeaningStatus.Indexing(done = 40, total = 153))
         rule.onNodeWithText("40", substring = true).assertExists()
         assertEquals(0, count("meaning-download"))
-        rule.onNodeWithTag("meaning-remove").performClick()
-        rule.waitForIdle()
-        assertEquals(1, removes)
+        // As the web's: Remove only while it's off (on, the model would come back by itself).
+        assertEquals(0, count("meaning-remove"))
+    }
+
+    // @feature:search.by-meaning
+    @Test
+    fun readyOffersNoRemoveWhileOn() {
+        show(MeaningStatus.Ready)
+        rule.onNodeWithTag("meaning-search").assertIsOn()
+        assertEquals(0, count("meaning-remove"))
+        assertEquals(0, count("meaning-download"))
     }
 
     // @feature:search.by-meaning
@@ -54,7 +62,9 @@ class MeaningSettingsComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("meaning-search").assertIsOff().performClick()
         rule.waitForIdle()
         assertEquals(listOf(true), switched)
-        assertEquals(1, count("meaning-remove"))
+        rule.onNodeWithTag("meaning-remove").performClick()
+        rule.waitForIdle()
+        assertEquals(1, removes)
     }
 
     // @feature:search.by-meaning

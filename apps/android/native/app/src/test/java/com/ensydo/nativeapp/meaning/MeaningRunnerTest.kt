@@ -89,7 +89,8 @@ class MeaningRunnerTest {
         low: Boolean = false,
         downloads: Downloads = Downloads(),
         reads: CoreReaders = Reads(),
-    ) = MeaningRunner(app, reads, local, open, MeaningPrefs.of(app).apply { this.on = on }, { true }, models, { low }, downloads, fast).also { runners += it }
+        session: Session = local,
+    ) = MeaningRunner(app, reads, session, open, MeaningPrefs.of(app).apply { this.on = on }, { true }, models, { low }, downloads, fast).also { runners += it }
 
     private fun idle(ms: Long) {
         Thread.sleep(ms)
@@ -257,6 +258,26 @@ class MeaningRunnerTest {
         idle(200)
         assertFalse(kept.exists())
         assertFalse(models.exists())
+    }
+
+    // Remove while it's on with a server account: the model would come back by itself at the next
+    // Wi-Fi and charge (security's must-fix). The runner refuses it, as Settings offers Remove only
+    // while it's off: nothing is cancelled or deleted, and no download is asked for after.
+    // @feature:search.by-meaning
+    @Test
+    fun aRemoveWhileOnDoesNothingAndAsksNoDownload() {
+        val downloads = Downloads()
+        val real = RealCore.available
+        val account = Session("https://sync.example", "a@example.com", "u1", "t")
+        val r = runner({ if (real) realOpen() else null }, downloads = downloads, session = account)
+        idle(fast.start * 4)
+        models.mkdirs()
+        val file = File(models, "a-model-file").apply { writeText("the model") }
+        downloads.asked.clear()
+        r.removeModel()
+        idle(200)
+        assertEquals(emptyList<String>(), downloads.asked)
+        assertTrue("the model's files stay", file.exists())
     }
 
     // Which of the system's calls free the model: running low and worse, or in the background; not the screen going.

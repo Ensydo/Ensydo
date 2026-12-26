@@ -1,1 +1,0 @@
-{ "vulns": [{ "id": "GHSA-mmmm-nnnn-oooo", "summary": "Out-of-bounds write in DequantizeLinear" }] }

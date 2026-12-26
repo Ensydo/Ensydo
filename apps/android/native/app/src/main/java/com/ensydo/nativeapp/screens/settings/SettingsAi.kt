@@ -32,7 +32,7 @@ import kotlin.math.roundToLong
 /**
  * Settings › Assist & search (AiPage.svelte; RDDu4kBq): search by meaning on or off on this
  * device, where its model stands (the download's progress shows only here), Download now, and
- * Remove the downloaded model. On a phone Android calls low on memory it stays off, and says why. Behind its developer switch until it's done. Ask isn't on this app.
+ * Remove the downloaded model (while it's off). On a phone Android calls low on memory it stays off, and says why. Behind its developer switch until it's done. Ask isn't on this app.
  */
 internal val aiPage: SettingsPage = { _ ->
     item(key = "meaning", contentType = "group") {
@@ -64,7 +64,7 @@ internal fun MeaningGroup(status: MeaningStatus, onSwitch: (Boolean) -> Unit, on
                 is MeaningStatus.Absent, is MeaningStatus.Failed -> {
                     { QuietAction(stringResource(R.string.ai_download_now), "meaning-download", onClick = onDownload) }
                 }
-                is MeaningStatus.Indexing, MeaningStatus.Ready -> removeAction(onRemove)
+                // Only while it's off, as the web's: on, it would download the model again by itself.
                 is MeaningStatus.Off -> if (status.present) removeAction(onRemove) else null
                 else -> null
             }
