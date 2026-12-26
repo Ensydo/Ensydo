@@ -14,9 +14,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import org.junit.Assert.assertEquals
@@ -30,6 +33,7 @@ class SheetPagesTest : NotesComposeTest() {
     private enum class P { One, Two, Three }
 
     private var stack by mutableStateOf(listOf(P.One))
+    private var first = 400
     private lateinit var backs: OnBackPressedDispatcher
 
     private fun show(reduced: Boolean = false, dev: DevState = DevState()) {
@@ -37,7 +41,7 @@ class SheetPagesTest : NotesComposeTest() {
             backs = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
             androidx.compose.runtime.CompositionLocalProvider(LocalMotion provides Motion(reduced), LocalDev provides dev) {
                 SheetPages(stack, { stack = stack.dropLast(1) }, Modifier.testTag("pages")) { p ->
-                    Box(Modifier.fillMaxWidth().height(if (p == P.One) 400.dp else 200.dp).testTag(p.name)) {
+                    Box(Modifier.fillMaxWidth().height(if (p == P.One) first.dp else 200.dp).testTag(p.name)) {
                         if (p != P.Three) {
                             var text by rememberSaveable { mutableStateOf("") }
                             BasicTextField(text, { text = it }, Modifier.testTag("field-${p.name}"))
@@ -215,6 +219,221 @@ class SheetPagesTest : NotesComposeTest() {
         }
         rule.mainClock.advanceTimeBy(48)
         assertTrue("to the right: ${left(P.Two)}", left(P.Two) > 0f)
+        rule.mainClock.autoAdvance = true
+    }
+
+    private fun slide(vararg five: Int) = SlideTuning.SheetPages.set(DevState().with(DevSwitches.BackSheetPages, BackSlide.PICK), five.toList())
+
+    private fun frames(n: Int) = repeat(n) {
+        rule.mainClock.advanceTimeByFrame()
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle()
+    }
+
+    // q18ditIG: both pages to the right from either edge, and the sheet's height with them.
+    // @feature:tasks.open-details
+    @Test
+    fun slideTakesBothPagesToTheRightFromEitherEdge() {
+        for (tall in listOf(400, 200)) {
+            first = tall
+            stack = listOf(P.One, P.Two)
+            if (tall == 400) show(dev = slide(100, 25, 0, 60, 0))
+            rule.waitForIdle()
+            for (edge in listOf(BackEventCompat.EDGE_LEFT, BackEventCompat.EDGE_RIGHT)) {
+                pull(0.3f, edge)
+                assertEquals(206f, left(P.Two), 2f)
+                assertEquals("underneath, on its way to its place", -51.5f, left(P.One), 2f)
+                assertEquals((200 + tall) / 2f, height().toFloat(), 2f)
+                rule.runOnUiThread { backs.dispatchOnBackCancelled() }
+                rule.waitForIdle()
+                assertEquals(0f, left(P.Two))
+                assertEquals(200, height())
+                rule.onNodeWithTag("One").assertDoesNotExist()
+            }
+            pull(0.3f, BackEventCompat.EDGE_RIGHT)
+            rule.mainClock.autoAdvance = false
+            rule.runOnUiThread {
+                backs.onBackPressed()
+                Snapshot.sendApplyNotifications()
+            }
+            frames(6)
+            assertTrue("on to the right: ${left(P.Two)}", left(P.Two) in 207f..412f)
+            assertTrue("and the one below: ${left(P.One)}", left(P.One) in -51f..0f)
+            rule.mainClock.autoAdvance = true
+            rule.waitForIdle()
+            assertEquals(listOf(P.One), stack)
+            assertEquals(0f, left(P.One))
+            assertEquals(tall, height())
+            rule.onNodeWithTag("Two").assertDoesNotExist()
+            stack = listOf(P.One, P.Two)
+        }
+    }
+
+    @Test
+    fun slidesBackWithoutAGestureIsTheSame() {
+        stack = listOf(P.One, P.Two)
+        show(dev = slide(40, 25, 0, 60, 0))
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread {
+            stack = listOf(P.One)
+            Snapshot.sendApplyNotifications()
+        }
+        val seen = (1..40).map {
+            frames(1)
+            runCatching { left(P.Two) to left(P.One) }.getOrNull()
+        }.filterNotNull()
+        assertTrue("it's seen on its way: $seen", seen.count { it.first in 1f..411f } > 5)
+        seen.zipWithNext { a, b -> assertTrue("never back: $seen", b.first >= a.first - 0.5f && b.second >= a.second - 0.5f) }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertEquals(0f, left(P.One))
+        rule.onNodeWithTag("Two").assertDoesNotExist()
+    }
+
+    /** A second back, or opening it again, while a page slides off: that one is gone, nothing is left half way. */
+    @Test
+    fun somethingElseWhileAPageSlidesOff() {
+        for (then in listOf(listOf(P.One), listOf(P.One, P.Two, P.Three))) {
+            stack = listOf(P.One, P.Two, P.Three)
+            if (then.size == 1) show(dev = slide(100, 25, 0, 60, 0))
+            rule.waitForIdle()
+            rule.mainClock.autoAdvance = false
+            rule.runOnUiThread {
+                stack = listOf(P.One, P.Two)
+                Snapshot.sendApplyNotifications()
+            }
+            frames(6)
+            assertTrue("${left(P.Three)}", left(P.Three) in 1f..411f)
+            rule.runOnUiThread {
+                stack = then
+                Snapshot.sendApplyNotifications()
+            }
+            frames(2)
+            rule.mainClock.autoAdvance = true
+            rule.waitForIdle()
+            assertEquals(0f, left(then.last()))
+            assertEquals(if (then.size == 1) 400 else 200, height())
+            rule.onNodeWithTag("Two").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun aGestureWhileAPageSlidesOffPullsTheNextOne() {
+        stack = listOf(P.One, P.Two, P.Three)
+        show(dev = slide(100, 25, 0, 60, 0))
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread {
+            stack = listOf(P.One, P.Two)
+            Snapshot.sendApplyNotifications()
+        }
+        frames(6)
+        rule.runOnUiThread { backs.dispatchOnBackStarted(event(0f)) }
+        frames(2)
+        rule.runOnUiThread { backs.dispatchOnBackProgressed(event(0.3f)) }
+        frames(3)
+        assertEquals(206f, left(P.Two), 2f)
+        assertEquals(-51.5f, left(P.One), 2f)
+        rule.mainClock.autoAdvance = true
+        rule.runOnUiThread { backs.onBackPressed() }
+        rule.waitForIdle()
+        assertEquals(listOf(P.One), stack)
+        assertEquals(0f, left(P.One))
+        assertEquals(400, height())
+    }
+
+    @Test
+    fun slideIsStillWithReducedMotion() {
+        stack = listOf(P.One, P.Two)
+        show(reduced = true, dev = slide(100, 25, 0, 60, 0))
+        rule.waitForIdle()
+        pull(0.6f, BackEventCompat.EDGE_LEFT)
+        assertEquals(0f, left(P.Two))
+        rule.runOnUiThread { backs.onBackPressed() }
+        rule.waitForIdle()
+        assertEquals(0f, left(P.One))
+        assertEquals(400, height())
+    }
+
+    private fun goes(to: List<P>) = rule.runOnUiThread {
+        stack = to
+        Snapshot.sendApplyNotifications()
+    }
+
+    /** Where [p] is in each of the next [n] frames it's there. */
+    private fun seen(p: P, n: Int) = (1..n).mapNotNull {
+        frames(1)
+        runCatching { left(p) }.getOrNull()
+    }
+
+    @Test
+    fun backWhileAPageStillSlidesInTurnsItRound() {
+        show(dev = slide(100, 25, 0, 60, 0))
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        goes(listOf(P.One, P.Two))
+        frames(6)
+        val at = left(P.Two)
+        assertTrue("$at", at in 1f..411f)
+        goes(listOf(P.One))
+        frames(2)
+        val out = seen(P.Two, 30)
+        assertTrue("it goes back out: from $at, $out", out.size > 3 && out.last() > at)
+        out.zipWithNext { a, b -> assertTrue("$out", b >= a - 1f) }
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertEquals(0f, left(P.One))
+    }
+
+    @Test
+    fun aGestureThatCatchesAPageSlidingInHasTheOneBeforeInItsPlace() {
+        show(dev = slide(100, 25, 0, 60, 0))
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        goes(listOf(P.One, P.Two))
+        frames(6)
+        rule.runOnUiThread { backs.dispatchOnBackStarted(event(0f)) }
+        frames(3)
+        rule.runOnUiThread { backs.dispatchOnBackProgressed(event(0.3f)) }
+        frames(4)
+        assertEquals(206f, left(P.Two), 2f)
+        assertEquals(-51.5f, left(P.One), 2f)
+        rule.mainClock.autoAdvance = true
+        rule.runOnUiThread { backs.dispatchOnBackCancelled() }
+        rule.waitForIdle()
+        assertEquals(0f, left(P.Two))
+    }
+
+    @Test
+    fun aPageOpenedAgainWhileItSlidesOffComesInAnew() {
+        stack = listOf(P.One, P.Two)
+        show(dev = slide(100, 25, 0, 60, 0))
+        rule.onNodeWithTag("field-Two").performTextInput("b")
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        goes(listOf(P.One))
+        frames(6)
+        goes(listOf(P.One, P.Two))
+        frames(5)
+        val into = seen(P.Two, 25)
+        assertTrue("it slides in: $into", into.first() in 100f..412f)
+        rule.mainClock.autoAdvance = true
+        rule.waitForIdle()
+        assertEquals(0f, left(P.Two))
+        rule.onNodeWithTag("field-Two").assertTextEquals("")
+    }
+
+    @Test
+    fun aPageOnItsWayOutTakesNoTaps() {
+        stack = listOf(P.One, P.Two)
+        show(dev = slide(100, 25, 0, 60, 0))
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        goes(listOf(P.One))
+        frames(5)
+        rule.onNodeWithTag("field-Two").performTouchInput { click() }
+        frames(1)
+        rule.onNodeWithTag("field-Two").assertIsNotFocused()
         rule.mainClock.autoAdvance = true
     }
 }
