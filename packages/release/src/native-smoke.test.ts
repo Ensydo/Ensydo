@@ -150,3 +150,44 @@ describe("the native smoke's adb", () => {
     expect(calls).toHaveLength(1);
   });
 });
+
+/** Runs as_root as the smoke does, on a device that is root only once adb was asked for it. */
+function asRoot(appServer: string) {
+  const bin = join(dir, 'platform-tools');
+  mkdirSync(bin, { recursive: true });
+  const calls = join(dir, 'calls');
+  writeFileSync(calls, '');
+  writeFileSync(
+    join(bin, 'adb'),
+    `#!/bin/sh\necho "$*" >> "${calls}"\n[ "$*" != "shell id -u" ] || { grep -q '^root$' "${calls}" && echo 0 || echo 2000; }\n`,
+  );
+  chmodSync(join(bin, 'adb'), 0o755);
+  const run = spawnSync('bash', ['-c', 'set -euo pipefail; . "$1"; as_root', 'bash', lib], {
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      ANDROID_HOME: dir,
+      OUT: dir,
+      SMOKE_CLI: 'true',
+      SMOKE_HOST_SERVER: 'http://127.0.0.1:18080',
+      SMOKE_APP_SERVER: appServer,
+    },
+  });
+  return { ...run, calls: readFileSync(calls, 'utf8').trim().split('\n') };
+}
+
+describe("the native smoke's root", () => {
+  // adb's side of the device starts again for it, and the app was offline from there on.
+  it("sets adb's tunnel to the server again when the app goes through it", () => {
+    const { status, calls } = asRoot('http://127.0.0.1:8080');
+    expect(status).toBe(0);
+    expect(calls.indexOf('reverse tcp:8080 tcp:18080')).toBeGreaterThan(calls.indexOf('root'));
+  });
+
+  it('sets no tunnel when the app reaches the server itself', () => {
+    const { status, calls } = asRoot('http://10.0.2.2:8080');
+    expect(status).toBe(0);
+    expect(calls).toContain('root');
+    expect(calls.join('\n')).not.toContain('reverse');
+  });
+});

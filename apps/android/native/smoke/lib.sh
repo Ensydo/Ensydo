@@ -106,15 +106,23 @@ boot_emulator() {
 
 # adb as root (other apps' threads and /proc's times are its to read), if it isn't. Asked again: right
 # after the boot adb may say "unable to connect for root: closed".
+# adbd starts again for it, and adb's tunnel to the server, if the sign-in took it, goes with the old
+# one: back it comes, or the app is offline from here on.
 as_root() {
   for _ in 1 2 3 4 5; do
     [ "$(adb shell id -u 2> /dev/null | tr -d '\r')" != 0 ] || return 0
     adb root > /dev/null 2>&1 || true
     sleep 1
     timeout 60 adb wait-for-device || true
+    tunnel_again || true
   done
   echo "adb doesn't get root" >&2
   return 1
+}
+
+# Sets adb's tunnel to the server again, if the app goes through it.
+tunnel_again() {
+  [[ $app_server != http://127.0.0.1:* ]] || adb reverse "tcp:${app_server##*:}" "tcp:${host_server##*:}" > /dev/null
 }
 
 # Installs the APK ($1).
@@ -352,8 +360,7 @@ sync_job_is() {
 # Sets the phone's clock to $1 (seconds since 1970), as root, with the network's time off so it stays.
 clock_to() {
   as_root
-  # adbd started again as root: adb's tunnel to the server, if the sign-in took it, with it.
-  [[ $app_server != http://127.0.0.1:* ]] || adb reverse "tcp:${app_server##*:}" "tcp:${host_server##*:}" > /dev/null
+  tunnel_again
   adb shell settings put global auto_time 0
   adb shell date -u "$(date -u -d "@$1" +%m%d%H%M%Y.%S)" > /dev/null || true
   # Else through the alarm service (what Settings' own clock uses).
