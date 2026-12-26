@@ -1,4 +1,4 @@
-package com.ensydo.app
+package com.ensydo.shared
 
 import android.content.Context
 import android.content.Intent
