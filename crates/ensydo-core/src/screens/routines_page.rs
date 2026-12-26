@@ -155,6 +155,10 @@ pub struct RoutinesLook {
     /// Relevant today (`prefs.habitsTodayOnly`).
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub today_only: bool,
+    /// The descriptions on the cards and table rows (`prefs.routinesDescriptions`, the View
+    /// options' Description): each card carries its [`RoutineCard::description`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub descriptions: bool,
     /// Lists the user doesn't own besides those the stored spaces say (a test's; the core reads
     /// the spaces itself): their routines made by someone else are Shared with me.
     #[serde(skip_serializing_if = "Vec::is_empty")]
@@ -319,6 +323,11 @@ pub struct RoutineCard {
     /// a routine shared with the user). Empty grouped by list, and in the details.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub drops: Vec<String>,
+    /// Its description, one line of Markdown shown as it is (`RoutineDescription.svelte` on
+    /// `HabitCard` and `HabitTable`): only when [`RoutinesLook::descriptions`] asks, on the cards
+    /// and table rows (not Compact's lines), and it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
 }
 
 /// The most days the Routines table shows (`routines-days.ts` `tableDays`' Auto).
@@ -1086,6 +1095,7 @@ fn card(
             ws,
         ),
         drops: Vec::new(),
+        description: None,
     }
 }
 
@@ -1221,13 +1231,17 @@ pub fn page(
     };
     let card_of = |h: &Obj| {
         let ppl = list_of(h).and_then(people);
-        card(
+        let mut c = card(
             cx,
             h,
             label_of(h),
             ppl.as_deref(),
             History::View(look.view, look.days.count()),
-        )
+        );
+        if look.descriptions && look.view != RoutinesView::Compact {
+            c.description = opt(h, "description").filter(|d| !d.trim().is_empty());
+        }
+        c
     };
 
     let mut groups: Vec<Group> = match look.by {
