@@ -408,6 +408,20 @@ object ReminderActions {
         }
     }
 
+    /** The Capacitor app's data is here (movein/): its reminders worked out and armed, with the app closed. */
+    fun moved(c: Context) {
+        OffMain.check("ReminderActions.moved")
+        gate.withLock {
+            if (live != null) return
+            try {
+                alone(c, emptyList(), System.nanoTime() + BUDGET_MS * 1_000_000)
+            } catch (e: Exception) {
+                Log.w(TAG, "the moved reminders wait for the app's start: ${e::class.simpleName}")
+            }
+        }
+        Notices.arm(c)
+    }
+
     /**
      * Pushes what [d] just wrote, for [PUSH_MS] at most; the app opening or another action waiting
      * for [gate] ends the wait (a push cut short goes with the next sync).

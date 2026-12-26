@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android only: the first start after the update from the app's older version, while its data moves (s0w7UGSM). -->
+<resources>
+    <string name="move_in_title">Moving your tasks</string>
+    <string name="move_in_text">Ensydo for Android is new. Keep it open for a moment while it takes over everything from before.</string>
+    <string name="move_in_failed_title">Your tasks couldn’t be moved yet</string>
+    <string name="move_in_failed_text">Nothing is lost. Everything from the old app is still on this phone. Try again.</string>
+    <string name="move_in_space_title">Not enough free space</string>
+    <string name="move_in_space_text">Your tasks need a little more room to move. Free up some space on this phone, then try again. Nothing is lost.</string>
+    <string name="channel_move_in">App update</string>
+    <string name="move_in_notice_title">Open Ensydo to finish the update</string>
+    <string name="move_in_notice_body">Your tasks couldn’t be moved to the new app yet. Until then, reminders don’t ring on this phone.</string>
+</resources>

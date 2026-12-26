@@ -174,6 +174,26 @@ fn a_row_that_doesnt_open_is_counted_and_left_out() {
     assert_eq!(into.finish(), Ok(1));
 }
 
+/// Else the server never sends its copy of the one left out again.
+#[test]
+fn a_record_left_out_makes_the_next_sync_ask_for_everything() {
+    for (name, extra, want) in [
+        ("whole", None, "{\"L\":7}"),
+        ("lost", Some(json!({ "id": "x" })), "{}"),
+    ] {
+        let dir = Dir::new(&format!("cursors-{name}"));
+        let mut rows = vec![plain("old", "a")];
+        rows.extend(extra);
+        let into = MoveIn::open(&dir.file(), key(), &seed()).unwrap();
+        into.records(&page(&rows)).unwrap();
+        let cursors = json!({ "key": "cursors", "value": "{\"L\":7}" });
+        into.meta(&page(&[cursors])).unwrap();
+        assert_eq!(into.finish(), Ok(1));
+        let store = SqliteStore::open(&dir.file(), key(), &seed()).unwrap();
+        assert_eq!(store.get_meta("cursors").unwrap().as_deref(), Some(want));
+    }
+}
+
 #[test]
 fn the_second_read_finds_a_missing_or_changed_record() {
     let dir = Dir::new("check");
@@ -324,4 +344,25 @@ fn the_master_keys_copy_decides_about_a_plain_storage_key() {
         db: "ensydo-u2",
     };
     assert_eq!(storage_key(elsewhere), KeyChoice::NeedsMaster);
+}
+
+#[test]
+fn small_values_open_only_in_their_place() {
+    let dir = Dir::new("values");
+    let into = MoveIn::open(&dir.file(), key(), &seed()).unwrap();
+    let mut rng = Xor(1);
+    let text = key()
+        .seal_string(&mut rng, "localStorage", "ensydo:me-private", "hi")
+        .unwrap();
+    let row = key()
+        .seal_bytes(&mut rng, "drafts", "new", br#"{"draft":"x"}"#)
+        .unwrap();
+    let open = |id: &str| into.open_text("localStorage", id, &text);
+    assert_eq!(open("ensydo:me-private").unwrap().as_str(), "hi");
+    assert!(open("ensydo:other").is_none());
+    let plain = into.open_text("localStorage", "a", "from before").unwrap();
+    assert_eq!(plain.as_str(), "from before");
+    let draft = into.open_json("drafts", "new", &row).unwrap();
+    assert_eq!(draft.as_str(), r#"{"draft":"x"}"#);
+    assert!(into.open_json("drafts", "other", &row).is_none());
 }

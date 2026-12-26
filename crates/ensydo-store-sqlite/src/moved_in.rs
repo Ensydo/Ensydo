@@ -21,7 +21,7 @@ use ensydo_kernel::keys::{SealedKey, open_key_labelled};
 use ensydo_kernel::local_crypto::{LocalKey, NONCE_BYTES, SealedRow, is_sealed_string};
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::random::Random;
-use ensydo_kernel::sync::engine::EngineError;
+use ensydo_kernel::sync::engine::{EngineError, meta::CURSORS};
 use ensydo_kernel::sync::storage::{LocalRecord, with_start};
 use ensydo_types::protocol::ServerRecord;
 use serde_json::{Map, Value};
@@ -116,6 +116,8 @@ pub struct MoveIn {
     store: SqliteStore,
     /// Records written by this run, for [`MoveIn::finish`].
     moved: Cell<u64>,
+    /// Old records that don't open, left out.
+    lost: Cell<u64>,
 }
 
 impl MoveIn {
@@ -136,6 +138,7 @@ impl MoveIn {
         Ok(Self {
             store,
             moved: Cell::new(0),
+            lost: Cell::new(0),
         })
     }
 
@@ -157,6 +160,7 @@ impl MoveIn {
         }
         tx.commit().map_err(failed)?;
         self.moved.set(self.moved.get() + counts.good);
+        self.lost.set(self.lost.get() + counts.unreadable);
         Ok(counts)
     }
 
@@ -250,13 +254,37 @@ impl MoveIn {
         tx.commit().map_err(failed)
     }
 
+    /// A small value the old app sealed as text (its `localStorage`: table `localStorage`), opened;
+    /// one from before they were sealed as it is, `None` when it doesn't open.
+    #[must_use]
+    pub fn open_text(&self, table: &str, id: &str, stored: &str) -> Option<Zeroizing<String>> {
+        if !is_sealed_string(stored) {
+            return Some(Zeroizing::new(stored.to_owned()));
+        }
+        let opened = self.store.key.open_string(table, id, stored).ok()?;
+        Some(Zeroizing::new(opened))
+    }
+
+    /// A row of the old database's other tables (`sealed-store.ts`: drafts, previews, calendars),
+    /// opened: its JSON, bytes in it as `{"$u8": base64}`.
+    #[must_use]
+    pub fn open_json(&self, table: &str, id: &str, sealed: &[u8]) -> Option<Zeroizing<String>> {
+        let plain = self.store.key.open_bytes(table, id, sealed).ok()?;
+        let text = std::str::from_utf8(&plain).ok()?;
+        Some(Zeroizing::new(text.to_owned()))
+    }
+
     /// The file whole and sound: as many records as were written, `SQLite`'s own check, and its
     /// journal folded in, so the one file is all there is to put in place. The shell syncs the
-    /// file and its folder afterwards.
+    /// file and its folder afterwards. With a record left out, the next sync asks for everything
+    /// again: past the old positions the server would never send its copy of it.
     ///
     /// # Errors
     /// One of them isn't so.
     pub fn finish(self) -> Result<u64> {
+        if self.lost.get() > 0 {
+            self.store.set_meta(CURSORS, "{}")?;
+        }
         let kept = self.store.count_all()?;
         if kept != self.moved.get() {
             return Err(failed("The moved store doesn't hold every record written"));

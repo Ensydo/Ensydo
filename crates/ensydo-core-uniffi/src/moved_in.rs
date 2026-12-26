@@ -203,6 +203,38 @@ impl MoveIn {
         self.with(|m| m.bind_local(user_id, &master, recovery.as_deref()))
     }
 
+    /// A small value of the old app's `localStorage` (`table`) or meta, opened; one from before
+    /// they were sealed as it is, `None` when it doesn't open.
+    ///
+    /// # Errors
+    /// The store is closed.
+    pub fn open_text(
+        &self,
+        table: &str,
+        id: &str,
+        stored: &str,
+    ) -> Result<Option<String>, StoreError> {
+        self.with(|m| Ok(m.open_text(table, id, stored).map(|t| t.to_string())))
+    }
+
+    /// A row of the old drafts, previews or calendars, opened: its JSON, bytes in it as
+    /// `{"$u8": base64}`. `None` when it doesn't open.
+    ///
+    /// # Errors
+    /// The store is closed.
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "UniFFI hands bytes over by value"
+    )]
+    pub fn open_json(
+        &self,
+        table: &str,
+        id: &str,
+        sealed: Vec<u8>,
+    ) -> Result<Option<String>, StoreError> {
+        self.with(|m| Ok(m.open_json(table, id, &sealed).map(|t| t.to_string())))
+    }
+
     /// Checks the whole file, folds its journal in and closes it: how many records it holds.
     /// The shell then syncs the file and puts it in place.
     ///

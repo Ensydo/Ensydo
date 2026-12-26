@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import com.ensydo.nativeapp.movein.MoveInWork
 import java.util.concurrent.Executors
 import org.json.JSONArray
 import org.json.JSONObject
@@ -77,7 +78,11 @@ class AlarmReceiver : BroadcastReceiver() {
                 }
                 TEST -> Notices.test(c)
                 // FIRE, a restart, an update, the clock, the zone, the exact-alarm permission.
-                else -> Notices.arm(c)
+                else -> {
+                    Notices.arm(c)
+                    // The update from the Capacitor app: its data moves without the app being opened.
+                    if (action == Intent.ACTION_MY_PACKAGE_REPLACED || action == Intent.ACTION_BOOT_COMPLETED) MoveInWork.ifNeeded(c)
+                }
             }
         }
 
