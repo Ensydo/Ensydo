@@ -21,7 +21,7 @@ use ensydo_kernel::keys::{SealedKey, open_key_labelled};
 use ensydo_kernel::local_crypto::{LocalKey, NONCE_BYTES, SealedRow, is_sealed_string};
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::random::Random;
-use ensydo_kernel::sync::engine::{EngineError, meta::CURSORS};
+use ensydo_kernel::sync::engine::{EngineError, meta as kept};
 use ensydo_kernel::sync::storage::{LocalRecord, with_start};
 use ensydo_types::protocol::ServerRecord;
 use serde_json::{Map, Value};
@@ -41,6 +41,21 @@ const NOT_COPIED: [&str; 8] = [
     "sealedMasterKey",
     "sessionKeyCopy",
     "localKeys",
+];
+
+/// The meta values that hold something still to be done, or the only copy of it: one that doesn't
+/// open is work lost, so it's counted. The others (positions, the clock, marks) are made again.
+const WORK: [&str; 10] = [
+    kept::PURGES,
+    kept::SPACE_DELETES,
+    kept::FORGETS,
+    kept::RESCUED,
+    kept::MOVE_BASES,
+    kept::MOVES_TO_CHECK,
+    kept::MADE_TWICE,
+    kept::CUT_MOVES,
+    kept::MOVES,
+    kept::FILES_TO_CHECK,
 ];
 
 /// The old storage key as the shell found it.
@@ -208,7 +223,7 @@ impl MoveIn {
     }
 
     /// Writes the old `meta` values (sync positions, the clock, what waits to be done), but not
-    /// the keys ([`NOT_COPIED`]).
+    /// the keys ([`NOT_COPIED`]). `unreadable` counts only those that hold work ([`WORK`]).
     ///
     /// # Errors
     /// The page isn't a list, or SQLite failed. None of the page is kept then.
@@ -225,7 +240,7 @@ impl MoveIn {
             if let Some((key, value)) = opened {
                 self.store.set_meta(key, &value)?;
                 counts.good += 1;
-            } else {
+            } else if key.is_some_and(|k| WORK.contains(&k)) {
                 counts.unreadable += 1;
             }
         }
@@ -305,11 +320,17 @@ impl MoveIn {
     /// file and its folder afterwards. With a record left out, the next sync asks for everything
     /// again: past the old positions the server would never send its copy of it.
     ///
+    /// Records without their schema's number are refused: the engine takes them for ones from
+    /// before schema 4 and removes them all (`SyncEngine::create`).
+    ///
     /// # Errors
     /// One of them isn't so.
     pub fn finish(self) -> Result<u64> {
         if self.lost.get() > 0 {
-            self.store.set_meta(CURSORS, "{}")?;
+            self.store.set_meta(kept::CURSORS, "{}")?;
+        }
+        if self.moved.get() > 0 && SqliteReader::get_meta(&self.store, kept::SCHEMA)?.is_none() {
+            return Err(failed("The moved records' schema isn't known"));
         }
         if self.compared.get() != self.moved.get() {
             return Err(failed("Not every moved record was compared"));

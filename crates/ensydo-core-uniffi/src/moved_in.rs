@@ -177,6 +177,7 @@ impl MoveIn {
     }
 
     /// Writes a page of the old `meta` values; the old keys among them are left out.
+    /// `unreadable` counts only those that hold something still to be done.
     ///
     /// # Errors
     /// As [`MoveIn::records`].
