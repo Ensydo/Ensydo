@@ -10,12 +10,19 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import android.os.Looper
 import androidx.compose.runtime.snapshots.Snapshot
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -107,6 +114,35 @@ class DiagramBlockTest : NotesComposeTest() {
         settle(drawer)
         assertEquals(0, count("notes-row-0"))
         assertTrue(exists("diagram-edit-0"))
+    }
+
+    /** The button is small and lies on the picture: a finger next to it means the button, not the picture. */
+    // @feature:tasks.description-diagrams
+    @Test
+    fun aFingerNextToEditStillHitsIt() {
+        val drawer = DiagramDrawer(FakeDiagramRenderer(size = 2000f to 1000f))
+        show(drawer, model(row("graph TD\n A-->B")))
+        settle(drawer)
+        rule.onNodeWithTag("diagram-0").performTouchInput { click(Offset(right - 3.dp.toPx(), 3.dp.toPx())) }
+        settle(drawer)
+        assertEquals(0, count("diagram-viewer-picture"))
+        assertTrue(exists("diagram-done-0"))
+    }
+
+    /** The room for a finger is laid over the page, not added to it. */
+    // @feature:tasks.description-diagrams
+    @Test
+    fun aFlatDiagramIsNoTallerForItsButton() {
+        val drawer = DiagramDrawer(FakeDiagramRenderer(size = 2000f to 50f))
+        show(drawer, model(row("graph TD\n A-->B")))
+        settle(drawer)
+        val block = rule.onNodeWithTag("diagram-0").getUnclippedBoundsInRoot()
+        assertTrue("${block.height}", block.height < 48.dp)
+        val edit = rule.onNodeWithTag("diagram-edit-0").getUnclippedBoundsInRoot()
+        assertTrue("${edit.width} ${edit.height}", edit.width >= 48.dp && edit.height >= 48.dp)
+        rule.onNodeWithTag("diagram-edit-0").performTouchInput { click(Offset(centerX, bottom - 2.dp.toPx())) }
+        settle(drawer)
+        assertTrue(exists("diagram-done-0"))
     }
 
     // @feature:tasks.description-diagrams
