@@ -19,6 +19,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -66,6 +67,23 @@ class BackupFolderWriteTest {
         tree,
         Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
     )
+
+    // MN4fQo8M: the new folder's Settings showed the other folder's backup, and none was due for a day.
+    @Test
+    fun aBackupThatEndsAfterTheFolderWasChangedIsNotTheNewOnes() {
+        val other = DocumentsContract.buildTreeDocumentUri(AUTHORITY, "other")
+        BackupFolder.chosen(c, tree, "ada")
+        shadowOf(c.contentResolver).registerOutputStreamSupplier(DocumentsContract.buildDocumentUriUsingTree(tree, name(10))) { FileOutputStream(File(dir, name(10))) }
+        BackupFolder.write(c, "ada", name(10)) { out ->
+            out.write(1)
+            BackupFolder.chosen(c, other, "ada")
+            BackupZip.Written(1, 0, 0)
+        }
+        assertLeft(10)
+        assertNull(BackupFolder.last(c, "ada"))
+        assertEquals(emptyList<Any>(), BackupFolder.made(c, "ada"))
+        assertTrue(BackupFolder.due(c, "ada"))
+    }
 
     @Test
     fun keepsItsOwnLastTwo() {

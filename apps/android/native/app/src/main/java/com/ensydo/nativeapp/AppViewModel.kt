@@ -3323,7 +3323,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         viewModelScope.launch {
             folderWork.withLock {
                 val (folder, last, lost) = withContext(Dispatchers.IO) { Triple(BackupFolder.folder(app, owner), BackupFolder.last(app, owner), BackupFolder.lost(app, owner)) }
-                state = state.copy(backup = state.backup.copy(folder = folder, last = last, lost = lost, folderRead = true))
+                // Not into the next account's screen, after a log-out meanwhile.
+                if (state.session?.userId.orEmpty() == owner) {
+                    state = state.copy(backup = state.backup.copy(folder = folder, last = last, lost = lost, folderRead = true))
+                }
             }
         }
     }
@@ -3335,24 +3338,39 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         val owner = state.session?.userId ?: return
         viewModelScope.launch {
             var before: BackupFolder.Folder? = null
-            val folder = folderWork.withLock {
-                before = state.backup.folder
-                val picked = withContext(Dispatchers.IO) { BackupFolder.chosen(app, uri, owner) }
-                state = if (picked == null) {
-                    state.copy(backup = state.backup.copy(failed = true))
-                } else {
-                    state.copy(backup = state.backup.copy(folder = picked, lost = null, last = if (picked.uri == before?.uri) state.backup.last else null))
+            // To its end also when the app closes meanwhile: no folder kept without its daily job
+            // (which makes none itself until a local profile's key is noted).
+            val folder = withContext(NonCancellable) {
+                folderWork.withLock {
+                    before = state.backup.folder
+                    val picked = withContext(Dispatchers.IO) { BackupFolder.chosen(app, uri, owner) }
+                    if (state.session?.userId != owner) {
+                        // Logged out meanwhile: the log-out's own clearing may have come before it was kept.
+                        if (picked != null) withContext(Dispatchers.IO) { BackupFolder.forget(app) }
+                        return@withLock null
+                    }
+                    if (picked == null) {
+                        state = state.copy(backup = state.backup.copy(failed = true))
+                        return@withLock null
+                    }
+                    state = state.copy(backup = state.backup.copy(folder = picked, lost = null, last = if (picked.uri == before?.uri) state.backup.last else null))
+                    withContext(Dispatchers.IO) { BackupWork.schedule(app) }
+                    picked
                 }
-                picked
             } ?: return@launch
+            // Stopped, changed again or logged out while this waited: nothing more for this one.
+            fun still() = state.session?.userId == owner && state.backup.folder?.uri == folder.uri
             // A local profile's backups open with its recovery key: noted first, and only then they start.
             if (state.session?.local == true && !localKeyKnown()) {
+                if (!still()) return@launch
                 // Not known because the core didn't say: no new key over one there may be.
                 if (state.backup.recoveryKnown == false) localRecoveryKey(KeyFor.Folder) else state = state.copy(backup = state.backup.copy(failed = true))
                 return@launch
             }
-            scheduleBackups()
-            if (folder.uri != before?.uri) writeBackup(null)
+            if (folder.uri == before?.uri) return@launch
+            // One under way went to the folder before (or is the daily job's, into this one already).
+            states.first { !it.backup.running }
+            if (still() && state.backup.last == null) writeBackup(null)
         }
     }
 
