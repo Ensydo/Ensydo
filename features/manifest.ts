@@ -118,6 +118,7 @@ export const FEATURES: Feature[] = [
   { id: 'billing.plan', title: 'See plan, choose monthly or yearly, manage billing', web: 'done', android: 'partial:H4wPz55r' },
   { id: 'billing.plan-notices', title: 'Banners for paused sync, failed payment, trial ending', web: 'done', android: 'done' },
   { id: 'billing.play', title: 'Buy Sync through Google Play', web: 'n/a:Google Play\'s billing belongs to the Android app', android: 'gap:H4wPz55r' },
+  // Android: no one-time trial-offer overlay, no "trial started" overlay and no start right after sign-up; the trial banner's Start free trial opens Settings › Plan, whose button starts it.
   { id: 'billing.trial', title: 'Start a free trial; see days left and what happens when it ends', web: 'done', android: 'done' },
   { id: 'board.add-card', title: 'Add a card at the end of a column', web: 'done', android: 'done' },
   { id: 'board.cards', title: 'Drag cards between columns; card shows dates, tags, subtasks', web: 'done', android: 'done' },
