@@ -27,8 +27,9 @@ links still bare when the titles come in). Links already written as Markdown, li
 pages without a title stay as they are. Titles are read by `@ensydo/kernel/page-title` (`<title>`,
 else `og:title`/`twitter:title`).
 
-- **Android** reads the page itself (`CapacitorHttp`, no CORS): the server never sees the link.
-- **Native Android** (`apps/android/native`, `LinkTitles.kt`) reads the page itself too, on by
+- **The Capacitor app** (no longer released) reads the page itself (`CapacitorHttp`, no CORS): the
+  server never sees the link.
+- **Android** (`apps/android/native`, `LinkTitles.kt`) reads the page itself too, on by
   default, with a per-device switch in Settings › Privacy (`LinkTitlesStore`, SharedPreferences
   `privacy`; not the synced `linkTitles`, which means the server reads it). The core names the
   links (`links_to_title`) and puts the titles in (`add` `linkTitles`); the phone fetches through
