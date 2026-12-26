@@ -65,10 +65,29 @@ class ModelFetch(
         OffMain.check("ModelFetch.fetch")
         // One writer of the `.part` files at a time: a "Download now" replaces a waiting or running
         // download, and the one it replaces may still be writing until it sees it was stopped.
+        val halt = { halted || stopped() }
         return writing.withLock {
             // Removed while this one waited: its cancel may not have reached it yet.
-            if (removed.get() != since) false else fetchAlone(base, progress, stopped)
+            if (removed.get() != since) false else fetchAlone(base, progress, halt)
         }
+    }
+
+    /** The file being read now ([unpack]); [stop] closes it. */
+    @Volatile
+    private var reading: InputStream? = null
+
+    @Volatile
+    private var halted = false
+
+    /**
+     * Stops the download from another thread: its connection is closed now, so a read that's
+     * waiting on a server that stopped answering ends at once, not at the read timeout. A Remove
+     * ([removing]) and a log-out ([MeaningFiles.forget]) wait for the download's lock: they mustn't
+     * wait on a hanging read. [fetch] then returns false.
+     */
+    fun stop() {
+        halted = true
+        reading?.let { runCatching { it.close() } }
     }
 
     private fun fetchAlone(base: String, progress: (Long, Long) -> Unit, stopped: () -> Boolean): Boolean {
@@ -87,7 +106,14 @@ class ModelFetch(
             if (stopped()) return false
             val tmp = File(dir, file.sha256 + ".part")
             try {
-                unpack(file, tmp, stopped) { n -> progress(done + n, total) } || return false
+                val unpacked = try {
+                    unpack(file, tmp, stopped) { n -> progress(done + n, total) }
+                } catch (e: IOException) {
+                    // Its connection closed by [stop]: stopped, not failed.
+                    if (stopped()) return false
+                    throw e
+                }
+                if (!unpacked) return false
                 rust { meaningKeepDownload(dir.path, tmp.path, file.sha256) }
             } finally {
                 // Kept: renamed; refused: deleted by the core; cut off: deleted here.
@@ -100,7 +126,21 @@ class ModelFetch(
     }
 
     private fun unpack(file: ModelDownload, tmp: File, stopped: () -> Boolean, read: (Long) -> Unit): Boolean {
-        val packed = Capped(open(file.url), file.download.toLong())
+        val raw = open(file.url)
+        reading = raw
+        // A [stop] before [reading] was set: it closed nothing, so it's seen here.
+        if (stopped()) {
+            runCatching { raw.close() }
+            return false
+        }
+        try {
+            return unpackFrom(Capped(raw, file.download.toLong()), file, tmp, stopped, read)
+        } finally {
+            reading = null
+        }
+    }
+
+    private fun unpackFrom(packed: Capped, file: ModelDownload, tmp: File, stopped: () -> Boolean, read: (Long) -> Unit): Boolean {
         GZIPInputStream(packed, BUFFER).use { input ->
             tmp.outputStream().use { out ->
                 val buf = ByteArray(BUFFER)
@@ -207,7 +247,18 @@ class ModelFetch(
                 conn.disconnect()
                 throw IOException("the model's file: HTTP $status")
             }
-            return conn.inputStream
+            return Disconnecting(conn)
+        }
+
+        /**
+         * [conn]'s body; closing it closes the connection first, so a close from another thread
+         * ([stop]) ends a read that's waiting on the server (closing the stream alone could wait).
+         */
+        private class Disconnecting(private val conn: HttpURLConnection) : FilterInputStream(conn.inputStream) {
+            override fun close() {
+                conn.disconnect()
+                runCatching { super.close() }
+            }
         }
 
         /**
@@ -245,7 +296,10 @@ class MeaningDownloadWork(context: Context, params: WorkerParameters) : Worker(c
         return try {
             CoreLibrary.load()
             val base = ModelFetch.baseOf(server, prefs) ?: return Result.success()
-            val fetched = ModelFetch(MeaningFiles.modelsDir(c)).fetch(
+            val fetch = ModelFetch(MeaningFiles.modelsDir(c)).also { running = it }
+            // Stopped before it was set: onStopped found nothing to stop.
+            if (isStopped) fetch.stop()
+            val fetched = fetch.fetch(
                 base,
                 progress = { done, total -> setProgressAsync(workDataOf(DONE to done, TOTAL to total)) },
                 stopped = { isStopped },
@@ -259,7 +313,18 @@ class MeaningDownloadWork(context: Context, params: WorkerParameters) : Worker(c
             // A file that isn't the model's: not again by itself (Settings offers Download now).
             Log.w(TAG, "the model's download was refused: ${e::class.simpleName}")
             Result.failure(workDataOf(FAILED to (e.message ?: e::class.simpleName)))
+        } finally {
+            running = null
         }
+    }
+
+    /** The download under way, for [onStopped]. */
+    @Volatile
+    private var running: ModelFetch? = null
+
+    /** Cancelled (a Remove, a log-out, a Download now replacing it): its connection closes now ([ModelFetch.stop]). */
+    override fun onStopped() {
+        running?.stop()
     }
 
     companion object {
