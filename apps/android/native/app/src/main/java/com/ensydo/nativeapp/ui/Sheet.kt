@@ -1,5 +1,13 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.material3.BottomSheetDefaults
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.exclude
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.draw.drawWithCache
@@ -276,12 +284,21 @@ private fun SheetWindow(onDismiss: () -> Unit, dismissible: Boolean, secure: Boo
     ) {
         // The sheet is a window of its own: the root's testTagsAsResourceId doesn't reach it, and
         // the smoke finds the sheet's fields by their tags.
-        Column(Modifier.imePadding().semantics { testTagsAsResourceId = true }) {
+        Column(Modifier.windowInsetsPadding(sheetSides()).imePadding().semantics { testTagsAsResourceId = true }) {
             if (tried) SheetBack(peek, state, dismissible, onDismiss)
             if (!dismissible) handle(Modifier)
             CompositionLocalProvider(LocalColors provides remember(c, glass) { c.on(glass) }) { content() }
         }
     }
+}
+
+/** What the system's buttons and the camera cover of a sheet at the window's sides: it's in the middle, so on a phone on its side mostly nothing. */
+@Composable
+@OptIn(ExperimentalMaterial3Api::class)
+private fun sheetSides(): WindowInsets {
+    val covered = WindowInsets.navigationBars.union(WindowInsets.displayCutout).only(WindowInsetsSides.Horizontal)
+    val beside = ((LocalWindowInfo.current.containerSize.width - with(LocalDensity.current) { BottomSheetDefaults.SheetMaxWidth.roundToPx() }) / 2).coerceAtLeast(0)
+    return remember(covered, beside) { covered.exclude(WindowInsets(left = beside, right = beside)) }
 }
 
 /** How a glass sheet looks on [c]; null: sheets are solid. */

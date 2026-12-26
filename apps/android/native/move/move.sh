@@ -808,7 +808,7 @@ window() {
   dpi=$(device wm density | tail -1 | grep -oE '[0-9]+')
   device wm size reset
   device settings put system accelerometer_rotation 0
-  device settings put system user_rotation "$([ "$1" = side ] && echo 1 || echo 0)"
+  device cmd window user-rotation lock "$([ "$1" = side ] && echo 1 || echo 0)"
   case $1 in
     tablet) device wm size "$((1280 * dpi / 160))x$((800 * dpi / 160))" ;;
     fold) device wm size "$((841 * dpi / 160))x$((701 * dpi / 160))" ;;
@@ -831,7 +831,9 @@ native_looks() {
   shot "new-$name-card"
   device input keyevent BACK
   sleep 1
-  tap nav-slot-2
+  tap nav-browse
+  sleep 1
+  tap Upcoming
   sleep 2
   shot "new-$name-upcoming"
   tap "Write the launch announcement"
@@ -865,7 +867,7 @@ case_wide() {
   fresh released
   old sign-in "$email"
   old settle
-  for name in phone tablet fold side split; do
+  for name in phone side split fold tablet; do
     window "$name"
     old looks "$name" || missed+=("old-$name")
   done
@@ -874,7 +876,7 @@ case_wide() {
   open_native
   logged "moved, unreadable 0" 180
   see "Task from the CLI"
-  for name in phone tablet fold side split; do
+  for name in phone side split fold tablet; do
     window "$name"
     native_looks "$name" || missed+=("new-$name")
   done

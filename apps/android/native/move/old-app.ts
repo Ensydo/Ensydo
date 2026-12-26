@@ -122,7 +122,8 @@ try {
       ? page.getByTestId('start-login')
       : what === 'start-local' || what === 'gone'
         ? getStarted
-        : page.getByTestId('fab-add');
+        : // (A wide window has a sidebar and no +.)
+          page.getByTestId(what === 'looks' ? 'task-title' : 'fab-add').first();
   await first.waitFor();
   started = true;
   if (what === 'sign-in') {
