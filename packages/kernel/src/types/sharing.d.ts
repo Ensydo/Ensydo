@@ -232,7 +232,8 @@ export declare function storeProfileKey(
  * sealSpaceKey. Needs the server: it pulls first, so the version follows the newest one any
  * device made, and returns only once the server holds this device's key for it. If another
  * device's key took the version meanwhile (it may be from before the member was removed), it
- * rotates again to the next one (docs/decisions.md, "A key on the server never changes").
+ * rotates again to the next one (docs/decisions.md, "A key on the server never changes"); so it
+ * does if a higher one was there already, above a gap this one filled.
  */
 export declare function rotateSpaceKey(engine: SyncEngine, spaceId: string): Promise<number>;
 /** Keeps a list inside another one (or at the top, null) in this user's own sidebar only. */

@@ -218,6 +218,10 @@ export class Api {
   }
 
   shares = () => this.account.getShares();
+  /** `SharingApi`'s, for the key changes of core's nesting.ts */
+  getShares = () => this.account.getShares();
+  acceptShare = (id: string) => this.account.acceptShare(id);
+  declineShare = (id: string) => this.account.declineShare(id);
 
   async members(spaceId: string): Promise<MembersResponse> {
     const res = await call(this.client.api.spaces[':id'].members.$get({ param: { id: spaceId } }));

@@ -164,6 +164,9 @@ async function setUp(serverAheadMs = 0) {
     removeMember: async () => {},
     makeOwner: async () => {},
     rekeyed: async () => {},
+    getShares: async () => [],
+    acceptShare: async () => true,
+    declineShare: async () => {},
   };
   const s: LinkSharer = {
     engine,

@@ -1127,6 +1127,62 @@ fn unusable(err: &AccountError) -> bool {
     )
 }
 
+/// What [`take_key_share`] made of a list's new key version.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum KeyShare {
+    /// Not from the one this user takes for the list's owner: it stays on the server (it might be
+    /// the owner's after a handover this user's devices weren't told of).
+    Left,
+    /// Its key is stored, and what it says of the owner noted. To accept on the server.
+    Taken,
+    /// It can never be used. To decline.
+    Unusable,
+}
+
+/// A new key version of a list this user is in (a `kind: 'key'` share), stored if it comes from
+/// the list's owner. The only way in for one: [`receive_shares`] and the key changes of
+/// `nesting.rs` both take it here.
+pub(crate) async fn take_key_share<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    share: &IncomingShare,
+) -> core::result::Result<KeyShare, SharingError> {
+    // Only with the key this user knows for them.
+    if !from_list_owner(engine, share).await? {
+        return Ok(KeyShare::Left);
+    }
+    let taken = async {
+        let message = open_space_key(
+            engine,
+            &share.space_id,
+            &share.sealed,
+            &share.from.public_key,
+        )
+        .await?;
+        let held = engine
+            .current_key_id(&share.space_id)
+            .await?
+            .and_then(|id| parse_key_id(&id))
+            .map_or(0, |(_, v)| v);
+        store_space_key(
+            engine,
+            &message.space_id,
+            message.version,
+            &message.key,
+            &message.keys,
+        )
+        .await?;
+        take_owner(engine, share, &message, held).await
+    };
+    match taken.await {
+        Ok(()) => Ok(KeyShare::Taken),
+        Err(
+            SharingError::BadShare(_)
+            | SharingError::Engine(EngineError::Key(KeyError::WrongSender)),
+        ) => Ok(KeyShare::Unusable),
+        Err(err) => Err(err),
+    }
+}
+
 /// `receiveShares(api, engine, { profiles, joinFrom })`: after a sync, stores new key versions
 /// from the owner of a list the user is in, and profiles of people they share a list with (when
 /// the sender's key is the one known, or first seen now); joins lists inside a shared list the
@@ -1146,6 +1202,7 @@ pub async fn receive_shares<St: StorageAdapter, T: Transport, Sh: Shell>(
         requests,
         ..ReceivedShares::default()
     };
+    let mut keys = Vec::new();
     for (index, share) in shares.iter().enumerate() {
         let status = check_key(engine, &share.from).await?.status;
         if matches!(share.kind, ShareKind::Key | ShareKind::Profile) {
@@ -1158,14 +1215,19 @@ pub async fn receive_shares<St: StorageAdapter, T: Transport, Sh: Shell>(
             if !wanted || status == KeyStatus::Changed {
                 continue;
             }
-            // Another's new key is left on the server (it might be the owner's after a handover
-            // this user's devices weren't told of).
-            if !profile && !from_list_owner(engine, share).await? {
+            if !profile {
+                match take_key_share(engine, share).await? {
+                    KeyShare::Left => {}
+                    KeyShare::Unusable => api.decline_share(&share.id).await?,
+                    KeyShare::Taken => {
+                        keys.push(&share.id);
+                        out.got_keys = true;
+                    }
+                }
                 continue;
             }
-            if profile
-                && !(may_be_profile(engine, &spaces, &shares, &share.space_id).await?
-                    && shares_list_with(engine, &spaces, &shares, &share.from.id).await?)
+            if !(may_be_profile(engine, &spaces, &shares, &share.space_id).await?
+                && shares_list_with(engine, &spaces, &shares, &share.from.id).await?)
             {
                 continue;
             }
@@ -1177,34 +1239,15 @@ pub async fn receive_shares<St: StorageAdapter, T: Transport, Sh: Shell>(
                     &share.from.public_key,
                 )
                 .await?;
-                let held = engine
-                    .current_key_id(&share.space_id)
-                    .await?
-                    .and_then(|id| parse_key_id(&id))
-                    .map_or(0, |(_, v)| v);
                 // Left on the server, like a profile from someone this user shares no list with.
-                if profile && !profile_key_fits(engine, &message).await? {
+                if !profile_key_fits(engine, &message).await? {
                     return Ok(false);
                 }
-                if profile {
-                    store_profile_key(engine, &message.space_id, &message.key).await?;
-                } else {
-                    store_space_key(
-                        engine,
-                        &message.space_id,
-                        message.version,
-                        &message.key,
-                        &message.keys,
-                    )
-                    .await?;
-                    take_owner(engine, share, &message, held).await?;
-                }
+                store_profile_key(engine, &message.space_id, &message.key).await?;
                 if status == KeyStatus::New {
                     trust_contact(engine, &share.from, false).await?;
                 }
-                if profile {
-                    set_contact_profile(engine, &share.from.id, &share.space_id).await?;
-                }
+                set_contact_profile(engine, &share.from.id, &share.space_id).await?;
                 // Gone: another device of this user took it first, with the same key stored there.
                 api.accept_share(&share.id).await?;
                 Ok(true)
@@ -1291,6 +1334,15 @@ pub async fn receive_shares<St: StorageAdapter, T: Transport, Sh: Shell>(
             routine,
             key_status: status,
         });
+    }
+    if !keys.is_empty() {
+        // The keys first onto the server: gone from there with this device, or not seen by this
+        // user's other devices, they'd be lost (2UISYvKQ).
+        engine.sync().await?;
+        for id in keys {
+            // Gone: another device of this user took it first, with the same key stored there.
+            api.accept_share(id).await?;
+        }
     }
     Ok(out)
 }

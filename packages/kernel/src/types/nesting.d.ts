@@ -1,6 +1,6 @@
 import { StillInListsError } from '../data/nesting';
 export { StillInListsError };
-import type { MemberRole, MembersResponse, UserInfo } from './protocol';
+import type { IncomingShare, MemberRole, MembersResponse, UserInfo } from './protocol';
 import { type SyncEngine } from './sync/engine';
 import { type List, type View } from './view';
 /**
@@ -41,6 +41,13 @@ export interface SharingApi {
   makeOwner(spaceId: string, userId: string): Promise<void>;
   /** Clears a list's rekey mark (`SpaceInfo.rekey`, the value seen) after a new key version. */
   rekeyed(spaceId: string, seen: string): Promise<void>;
+  /**
+   * The shares waiting for this user (as `AccountApi`'s): before a list's owner makes a new key
+   * version, the ones the owner before them sent are taken (2UISYvKQ).
+   */
+  getShares(): Promise<IncomingShare[]>;
+  acceptShare(id: string): Promise<boolean>;
+  declineShare(id: string): Promise<void>;
   /**
    * Shares a list with everyone in a group (groups.ts; notes the link): a list put into an area
    * shared with a group is shared with it too. Missing: a client without groups.

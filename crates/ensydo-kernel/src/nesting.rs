@@ -13,6 +13,7 @@
 //!
 //! Tests: `nesting-remove.test.ts`, `view-links.test.ts`, `members.test.ts` on the WASM shim.
 
+use crate::account::{self, IncomingShare, KeyShare, take_key_share};
 use crate::sorted::CollectSorted as _;
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
@@ -181,6 +182,12 @@ pub trait Sharer {
     async fn rekeyed(&self, space_id: &str, seen: &str) -> Result<(), EngineError>;
     /// Whether `api.linkGroup` is there (a client without groups has none).
     fn has_link_group(&self) -> bool;
+    /// `api.getShares`: the shares waiting on the server for this user.
+    async fn shares(&self) -> Result<Vec<IncomingShare>, EngineError>;
+    /// `api.acceptShare`
+    async fn accept_share(&self, id: &str) -> Result<(), EngineError>;
+    /// `api.declineShare`
+    async fn decline_share(&self, id: &str) -> Result<(), EngineError>;
     /// `api.linkGroup`
     async fn link_group(&self, space_id: &str, group_id: &str) -> Result<(), EngineError>;
     /// `refused(err)`: the server said no (status 400, 403 or 404), as opposed to not answering.
@@ -770,6 +777,38 @@ async fn clear_rekey<S: Sharer>(s: &S, id: &str) -> Result<()> {
     Ok(())
 }
 
+/// Before this user makes a new key version of a list: stores those its owner sent them that
+/// still wait on the server, so the new one comes after them. Two different keys of one version
+/// would leave what's written under the other one unreadable for good (2UISYvKQ). Asks the
+/// server itself: the last pull may be older than the share. Must come before the list is noted
+/// as this user's ([`owns_keys`]), since from then on nobody else's keys are taken. Whether there
+/// was one.
+async fn take_waiting<S: Sharer>(s: &S, id: &str) -> Result<bool> {
+    let mut taken = Vec::new();
+    for share in s.shares().await? {
+        if share.kind != account::ShareKind::Key || share.space_id != id {
+            continue;
+        }
+        match take_key_share(s.engine(), &share).await? {
+            KeyShare::Left => {}
+            // Whatever the server says to that: the new version doesn't wait for it.
+            KeyShare::Unusable => drop(s.decline_share(&share.id).await),
+            KeyShare::Taken => taken.push(share.id),
+        }
+    }
+    if taken.is_empty() {
+        return Ok(false);
+    }
+    // First onto the server for this user's other devices, which else find neither the key nor
+    // the share and make one of the same version. Brings what the list holds under it too: the
+    // new version goes to the people it names.
+    s.engine().sync().await?;
+    for share in taken {
+        s.accept_share(&share).await?;
+    }
+    Ok(true)
+}
+
 /// The users of people.
 fn users<'a>(people: impl IntoIterator<Item = &'a Person>) -> Vec<UserInfo> {
     people.into_iter().map(|p| p.user.clone()).collect()
@@ -784,18 +823,35 @@ async fn remove_from<S: Sharer>(
 ) -> Result<bool> {
     let engine = s.engine();
     let mut named = people_named(s, id).await?;
-    let people = s.members(id).await?;
+    let mut people = s.members(id).await?;
     let Some(them) = people.everyone().find(|p| p.user.id == user_id).cloned() else {
         return Ok(false);
     };
     let was_member = people.members.iter().any(|p| p.user.id == user_id);
     // A list this device has no owner record for: noted first.
     ensure_owner(s, id, Some(&people)).await?;
+    let mut owner = owns(engine, id).await?;
+    let me = people.members.iter().find(|p| p.user.id == s.me());
+    if !owner && me.is_some_and(|p| p.role == Some(SpaceRole::Owner)) {
+        // Handed to this user since the last pull: they make the new key as well.
+        engine.sync().await?;
+        owner = owns(engine, id).await?;
+    }
+    let _held = if owner {
+        let held = s.state().rotations.lock().await;
+        // The server drops what someone sent once they're out: the old owner's newest key too.
+        if take_waiting(s, id).await? {
+            named = people_named(s, id).await?;
+            people = s.members(id).await?;
+        }
+        Some(held)
+    } else {
+        None
+    };
     s.remove_member(id, user_id).await?;
     removed.insert(id.to_owned());
     vouch(engine, id, &them.user.id, &them.user.public_key, true).await?;
-    if owns(engine, id).await? {
-        let _held = s.state().rotations.lock().await;
+    if owner {
         let listed = users(people.everyone().filter(|p| p.user.id != user_id));
         named.insert(user_id.to_owned());
         rotate_for(s, id, named, &listed).await?;
@@ -851,10 +907,58 @@ pub async fn remove_from_list<S: Sharer>(
 /// The engine's, the server's.
 pub async fn rotate_list_key<S: Sharer>(s: &S, list_id: &str) -> Result<()> {
     let _held = s.state().rotations.lock().await;
+    take_waiting(s, list_id).await?;
+    new_list_key(s, list_id).await
+}
+
+/// [`rotate_list_key`] for a caller that holds the lock and took the waiting keys
+/// ([`take_waiting`]).
+async fn new_list_key<S: Sharer>(s: &S, list_id: &str) -> Result<()> {
     let named = people_named(s, list_id).await?;
     let people = s.members(list_id).await?;
     rotate_for(s, list_id, named, &users(people.everyone())).await?;
     Ok(())
+}
+
+/// The new key version a list's rekey mark asks for, sent, and the mark cleared after that. The
+/// caller holds the lock. False: not a list this user's devices know they own and that was
+/// shared.
+async fn rekey_marked<S: Sharer>(s: &S, id: &str, mark: &str) -> Result<bool> {
+    if !ever_shared(s.engine(), id).await? {
+        return Ok(false);
+    }
+    take_waiting(s, id).await?;
+    if !owns_keys(s, id).await? {
+        return Ok(false);
+    }
+    new_list_key(s, id).await?;
+    s.rekeyed(id, mark).await?;
+    s.state()
+        .cleared
+        .borrow_mut()
+        .insert(id.to_owned(), mark.to_owned());
+    Ok(true)
+}
+
+/// The new key a list still waits for ([`rekey_marked`]), as the last sync knows it. Whether one
+/// was made.
+async fn marked_key<S: Sharer>(s: &S, id: &str) -> Result<bool> {
+    let space = space_of(s.engine(), id).await?;
+    match space.as_ref().and_then(|x| open_mark(s, x)) {
+        Some(mark) => rekey_marked(s, id, mark).await,
+        None => Ok(false),
+    }
+}
+
+/// The rekey mark of a list this user owns that this device hasn't cleared yet.
+fn open_mark<'a, S: Sharer>(s: &S, space: &'a SpaceInfo) -> Option<&'a str> {
+    let mark = space.rekey.as_deref().filter(|m| !m.is_empty())?;
+    if space.role != SpaceRole::Owner {
+        return None;
+    }
+    let cleared = s.state().cleared.borrow();
+    let cleared = cleared.get(&space.id).map_or("", String::as_str);
+    cmp_utf16(mark, cleared).is_gt().then_some(mark)
 }
 
 /// `linked`: whether a list has a read-only link of this user's whose key rotation isn't done.
@@ -869,13 +973,16 @@ async fn linked<St: StorageAdapter, T: Transport, Sh: Shell>(
 
 /// `announceOwner`: tells the members of a list this user owns whom it's handed to (the newest
 /// key again, naming the new owner), and the people invited to it (their invitation again).
-/// Only someone the list itself names with the key the server gives for them.
+/// Only someone the list itself names with the key the server gives for them. `fresh`: the
+/// newest key was made for this handover; the caller holds the lock. Returns the key version the
+/// members were told with.
 async fn announce_owner<S: Sharer>(
     s: &S,
     id: &str,
     list: Option<&NestedList>,
     to: &str,
-) -> Result<()> {
+    fresh: bool,
+) -> Result<u64> {
     let engine = s.engine();
     let res = s.members(id).await?;
     let next = res.members.iter().find(|p| p.user.id == to);
@@ -889,8 +996,8 @@ async fn announce_owner<S: Sharer>(
     };
     // A read-only link goes with the handover: first a new key version, while this user may
     // still make one.
-    if linked(engine, id).await? {
-        rotate_list_key(s, id).await?;
+    if !fresh && linked(engine, id).await? {
+        new_list_key(s, id).await?;
     }
     vouch_for_self(engine, id).await?;
     engine.sync().await?;
@@ -900,11 +1007,12 @@ async fn announce_owner<S: Sharer>(
         for p in &res.invited {
             // Not sent (they joined meanwhile, someone else's agent, too many invitations): the
             // one they have stays, and the handover goes on.
-            let _ = invite_again(s, list, p, &next).await;
+            let _ = invite_again(s, list, p, Some(&next)).await;
         }
         // Who joined meanwhile is told as a member.
         res = s.members(id).await?;
     }
+    let version = held_key_version(engine, id).await?;
     let mut extra = Obj::new();
     extra.insert("owner".into(), json!({ "id": next.0, "publicKey": next.1 }));
     for p in &res.members {
@@ -914,10 +1022,10 @@ async fn announce_owner<S: Sharer>(
         let sealed = seal_space_key(engine, id, &p.user, &extra).await?;
         s.share_key(id, &key_request(&p.user, sealed)).await?;
     }
-    Ok(())
+    Ok(version)
 }
 
-/// An open invitation again, naming whom the list is being handed to (noykaVGa). It names this
+/// An open invitation again, naming whom the list is being handed to (noykaVGa), or nobody. It names this
 /// user as the owner too: should the handover fail, the invitee still takes their keys. As the
 /// owner's it replaces the open one, whoever sent that. Not one that came with an invitation to a
 /// group: sent alone it would no longer belong to that.
@@ -925,7 +1033,7 @@ async fn invite_again<S: Sharer>(
     s: &S,
     list: &NestedList,
     person: &Person,
-    next: &Named,
+    next: Option<&Named>,
 ) -> Result<()> {
     let engine = s.engine();
     if person.bundled
@@ -939,11 +1047,14 @@ async fn invite_again<S: Sharer>(
         parent: list.shared_parent.as_deref(),
         group: person.groups.first().map(String::as_str),
         role: person.role,
-        next: Some(next.clone()),
+        next: next.cloned(),
         ..Invitation::default()
     };
     invite(s, list, &person.user, how).await
 }
+
+/// How often [`hand_over`] tells the members before it gives up on keys that keep changing.
+const HANDOVER_ROUNDS: usize = 3;
 
 /// One list's handover in [`make_owner`]. Asks the server first: the members are told of the next
 /// owner before the roles change, and a refusal after that would leave them with a wrong one.
@@ -954,8 +1065,43 @@ async fn hand_over<S: Sharer>(
     user_id: &str,
 ) -> Result<()> {
     s.check_owner(id, user_id).await?;
+    // No other key change of this app until the list is handed over.
+    let _held = s.state().rotations.lock().await;
+    s.engine().sync().await?;
+    // Who gave this user the list may have sent a key since: the members hold that one already.
+    take_waiting(s, id).await?;
     ensure_owner(s, id, None).await?;
-    announce_owner(s, id, list, user_id).await?;
+    // A new key the server still asks this user for: made now, else a device of theirs and the
+    // new owner's could each make one of the same version (2UISYvKQ).
+    let mut fresh = marked_key(s, id).await?;
+    // Another device of this user that knows nothing of the handover may send a new key
+    // meanwhile, person by person. It names nobody, so whoever takes it no longer has the next
+    // owner. Telling them again with that key isn't enough, as it may still arrive after: a newer
+    // one of this device's makes it an old key, whose word on the owner doesn't count.
+    let mut settled = false;
+    for _ in 0..HANDOVER_ROUNDS {
+        let told = announce_owner(s, id, list, user_id, fresh).await?;
+        s.engine().sync().await?;
+        // A mark still there says that a device may not be done sending.
+        if !marked_key(s, id).await? {
+            if held_key_version(s.engine(), id).await? == told {
+                settled = true;
+                break;
+            }
+            new_list_key(s, id).await?;
+        }
+        fresh = true;
+    }
+    if !settled {
+        // The key made last names nobody: the members know this user as the owner again, and so
+        // do the people invited, once their invitation went out again.
+        if let Some(list) = list {
+            for p in &s.members(id).await?.invited {
+                let _ = invite_again(s, list, p, None).await;
+            }
+        }
+        return Err(fail("The list's key kept changing: it was not handed over").into());
+    }
     s.make_owner(id, user_id).await?;
     let version = held_key_version(s.engine(), id).await?;
     note_list_owner(s.engine(), id, user_id, None, None, None, version).await?;
@@ -1013,33 +1159,11 @@ pub async fn rekey_lists<S: Sharer>(s: &S) -> Result<u32> {
     let _held = s.state().rotations.lock().await;
     let mut done = 0;
     for space in s.engine().spaces().await? {
-        let Some(rekey) = space.rekey.as_deref().filter(|r| !r.is_empty()) else {
+        let Some(mark) = open_mark(s, &space) else {
             continue;
         };
-        if space.role != SpaceRole::Owner {
-            continue;
-        }
-        let cleared = s.state().cleared.borrow().get(&space.id).cloned();
-        if cmp_utf16(rekey, cleared.as_deref().unwrap_or("")).is_le() {
-            continue;
-        }
-        // Only lists this user's devices know they own and that were shared.
-        if !owns_keys(s, &space.id).await? || !ever_shared(s.engine(), &space.id).await? {
-            continue;
-        }
-        let step = async {
-            let named = people_named(s, &space.id).await?;
-            let people = s.members(&space.id).await?;
-            rotate_for(s, &space.id, named, &users(people.everyone())).await?;
-            s.rekeyed(&space.id, rekey).await?;
-            Ok::<_, SharingError>(())
-        };
-        // Next time.
-        if step.await.is_ok() {
-            s.state()
-                .cleared
-                .borrow_mut()
-                .insert(space.id.clone(), rekey.to_owned());
+        // An error: next time.
+        if rekey_marked(s, &space.id, mark).await.unwrap_or(false) {
             done += 1;
         }
     }

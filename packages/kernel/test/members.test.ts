@@ -28,6 +28,7 @@ import {
   nestList,
   noteInvited,
   reencryptLists,
+  rekeyLists,
   removeFromList,
   rotateListKey,
   setRole,
@@ -51,6 +52,7 @@ import {
   getContact,
   openSpaceKey,
   peekKey,
+  rotateSpaceKey,
   sealSpaceKey,
   storeSpaceKey,
   trustContact,
@@ -2744,6 +2746,416 @@ describe("the server's word that the owner left can be undone by the owner", () 
     expect(await version(cy, list)).toBe(2);
     expect(await cy.titles(list)).toEqual(['Eggs', 'Milk']);
     expect(await listOwner(cy.engine, list)).toEqual({ user: ann.id, next: null });
+  });
+});
+
+/** A list of Ann's with Bob, Cy and Dan; Dan left, so the list waits for a new key. */
+async function danLeft(world: World) {
+  const [ann, bob, cy, dan] = [
+    await world.user('ann'),
+    await world.user('bob'),
+    await world.user('cy'),
+    await world.user('dan'),
+  ];
+  const list = await sharedList(world, ann, [bob, cy, dan]);
+  for (const p of [bob, cy, dan]) await p.housekeeping();
+  await leaveList(dan.s, await dan.lists(), { id: list });
+  return { ann, bob, cy, dan, list };
+}
+
+describe('two owners never make two keys of one version (2UISYvKQ)', () => {
+  /**
+   * Ann made version 2, wrote under it and handed the list to Bob, who saw none of it yet. He
+   * knows it goes to him: a first try, cut off after its message, told him.
+   */
+  async function handedOver(world: World) {
+    const t = await danLeft(world);
+    world.rekey.delete(t.list);
+    const api = { ...t.ann.s.api, makeOwner: () => Promise.reject(new Error('503')) };
+    await expect(
+      makeOwner({ ...t.ann.s, api }, await t.ann.lists(), { id: t.list }, t.bob.id),
+    ).rejects.toThrow('503');
+    await t.bob.housekeeping();
+    expect(await listOwner(t.bob.engine, t.list)).toEqual({ user: t.ann.id, next: t.bob.id });
+    world.mark(t.list);
+    await t.ann.housekeeping();
+    expect(await version(t.ann, t.list)).toBe(2);
+    await createItem(t.ann.engine, t.list, { title: 'Eggs', order: 'a1' });
+    await t.ann.engine.sync();
+    await makeOwner(t.ann.s, await t.ann.lists(), { id: t.list }, t.bob.id);
+    expect(await version(t.bob, t.list)).toBe(1);
+    return t;
+  }
+
+  it('the new owner takes the old owner’s waiting key before making one', async () => {
+    const world = new World();
+    const { ann, bob, cy, list } = await handedOver(world);
+    await leaveList(cy.s, await cy.lists(), { id: list });
+    await bob.housekeeping();
+    await bob.housekeeping();
+    expect(await version(bob, list)).toBe(3);
+    expect(await bob.titles(list)).toEqual(['Eggs', 'Milk']);
+    expect(await listOwner(bob.engine, list)).toEqual({ user: bob.id, next: null });
+    await createItem(bob.engine, list, { title: 'Bread', order: 'a2' });
+    await bob.engine.sync();
+    await ann.housekeeping();
+    expect(await ann.titles(list)).toEqual(['Bread', 'Eggs', 'Milk']);
+  });
+
+  it('also when the new owner’s first step is to remove the old one', async () => {
+    const world = new World();
+    const { ann, bob, cy, list } = await handedOver(world);
+    // Bob's app hasn't even synced since: only the members it asks for say the list is his.
+    await removeFromList(bob.s, await bob.lists(), { id: list }, ann.id);
+    expect(await version(bob, list)).toBe(3);
+    await bob.housekeeping();
+    expect(await bob.titles(list)).toEqual(['Eggs', 'Milk']);
+    await createItem(bob.engine, list, { title: 'Bread', order: 'a2' });
+    await bob.engine.sync();
+    await cy.housekeeping();
+    await cy.housekeeping();
+    expect(await cy.titles(list)).toEqual(['Bread', 'Eggs', 'Milk']);
+    // Ann, taken out, gets none of it.
+    expect(world.shares.filter((s) => s.to === ann.id && s.spaceId === list)).toEqual([]);
+  });
+
+  it('a handover makes the key the list waits for first, also with a read-only link', async () => {
+    const world = new World();
+    const { ann, bob, cy, list } = await danLeft(world);
+    const links = new Map<string, ViewLinkCreate>();
+    const ls: LinkSharer = {
+      ...ann.s,
+      links: {
+        get: async (id) => (links.has(id) ? ({ id: links.get(id)!.id } as ViewLinkInfo) : null),
+        create: async (id, req) => void links.set(id, req),
+        update: async (id) => links.has(id),
+        remove: async (id) => void links.delete(id),
+      },
+      people: async () => [],
+    };
+    await createViewLink(ls, list, null);
+    expect(world.rekey.has(list)).toBe(true);
+    await makeOwner(ann.s, await ann.lists(), { id: list }, bob.id);
+    // One new version, for both.
+    expect(await version(ann, list)).toBe(2);
+    expect(world.rekey.has(list)).toBe(false);
+    const told = (await world.opened({
+      id: cy.id,
+      ...(await cy.engine.shareIdentity()),
+    })) as { version: number; owner?: { id: string } }[];
+    expect(told.filter((m) => m.owner?.id === bob.id).map((m) => m.version)).toEqual([2]);
+    await bob.housekeeping();
+    expect(await version(bob, list)).toBe(2);
+  });
+
+  it('a new key that fails stops the handover before anyone is told', async () => {
+    const world = new World();
+    const { ann, bob, list } = await danLeft(world);
+    const api = { ...ann.s.api, shareKey: () => Promise.reject(new Error('503')) };
+    await expect(
+      makeOwner({ ...ann.s, api }, await ann.lists(), { id: list }, bob.id),
+    ).rejects.toThrow('503');
+    expect(world.roleOf(list, ann.id)).toBe('owner');
+    expect(world.rekey.has(list)).toBe(true);
+    expect(world.shares.filter((s) => s.spaceId === list)).toEqual([]);
+  });
+
+  it('a key from someone who isn’t the owner, or an unusable one, doesn’t hold up the new key', async () => {
+    const world = new World();
+    const { ann, bob, cy, list } = await danLeft(world);
+    // Made up by the server: Cy, a member, sends Bob a version 2; and Ann's name on nonsense.
+    const planted = await toBase64(await generateKey());
+    const message = { spaceId: list, version: 2, key: planted };
+    world.send(cy.id, bob.id, list, 'key', await sealedBy(cy, bob, message));
+    world.send(ann.id, bob.id, list, 'key', 'AAAA');
+    await makeOwner(ann.s, await ann.lists(), { id: list }, bob.id);
+    await leaveList(cy.s, await cy.lists(), { id: list });
+    await bob.housekeeping();
+    // Ann's version 2, then Bob's own: Cy's counted for nothing.
+    expect(await version(bob, list)).toBe(3);
+    const held = await bob.engine.personalRecord(await keyRecordId(bob.engine, list, 2));
+    expect(held?.payload).toBeTruthy();
+    expect(JSON.stringify(held!.payload)).not.toContain(planted);
+    expect(await listOwner(bob.engine, list)).toEqual({ user: bob.id, next: null });
+  });
+
+  it('when the waiting keys can’t be fetched nobody is removed, and no key is made until they can', async () => {
+    const world = new World();
+    const { ann, bob, cy, list } = await handedOver(world);
+    await bob.engine.sync();
+    const api = { ...bob.s.api, getShares: () => Promise.reject(new Error('503')) };
+    await expect(
+      removeFromList({ ...bob.s, api }, await bob.lists(), { id: list }, ann.id),
+    ).rejects.toThrow('503');
+    expect(world.roleOf(list, ann.id)).toBe('editor');
+    await leaveList(cy.s, await cy.lists(), { id: list });
+    await bob.engine.sync();
+    expect(await rekeyLists({ ...bob.s, api })).toBe(0);
+    expect(await version(bob, list)).toBe(1);
+    expect(await rekeyLists(bob.s)).toBe(1);
+    expect(await version(bob, list)).toBe(3);
+  });
+
+  // A share is accepted, and so gone, only once its key is on the server for the user's other
+  // devices: one of them making a key right then comes after it.
+  it.each(['new key', 'pull'])(
+    'the new owner’s second device doesn’t miss the waiting key either (%s)',
+    async (how) => {
+      const world = new World();
+      const { bob, cy, list } = await handedOver(world);
+      const second = await bob.device();
+      await second.sync();
+      await leaveList(cy.s, await cy.lists(), { id: list });
+      await bob.engine.sync();
+      let made = 0;
+      const other = async () => {
+        if (made) return;
+        await second.sync();
+        made += await rekeyLists({ ...bob.s, engine: second });
+      };
+      if (how === 'pull') {
+        const acct = {
+          ...bob.acct,
+          acceptShare: async (id: string) => {
+            const res = await bob.acct.acceptShare(id);
+            await other();
+            return res;
+          },
+        };
+        await receiveShares(acct, bob.engine, { profiles: false });
+      } else {
+        const api = {
+          ...bob.s.api,
+          acceptShare: async (id: string) => {
+            const res = await bob.s.api.acceptShare(id);
+            await other();
+            return res;
+          },
+        };
+        await rekeyLists({ ...bob.s, api });
+      }
+      expect(made).toBe(1);
+      await bob.housekeeping();
+      await second.sync();
+      expect(await bob.titles(list)).toEqual(['Eggs', 'Milk']);
+      expect(await second.currentKeyId(list)).toBe(await bob.engine.currentKeyId(list));
+    },
+  );
+
+  it('handing the list on takes the waiting key first, so the members believe who gets it', async () => {
+    const world = new World();
+    const { ann, bob, cy, list } = await handedOver(world);
+    await cy.housekeeping();
+    expect(await version(cy, list)).toBe(2);
+    await makeOwner(bob.s, await bob.lists(), { id: list }, cy.id);
+    expect(await version(bob, list)).toBe(2);
+    await cy.housekeeping();
+    expect(await listOwner(cy.engine, list)).toEqual({ user: cy.id, next: null });
+    await ann.housekeeping();
+    // Cy's next key counts for Ann, who's still in it.
+    await leaveList(bob.s, await bob.lists(), { id: list });
+    await cy.housekeeping();
+    await ann.housekeeping();
+    expect(await version(cy, list)).toBe(3);
+    expect(await version(ann, list)).toBe(3);
+  });
+
+  it('a device that hasn’t heard of the handover makes no key any more', async () => {
+    const world = new World();
+    const { ann, bob, list } = await danLeft(world);
+    await ann.engine.sync();
+    const second = await ann.device();
+    await second.sync();
+    await makeOwner(ann.s, await ann.lists(), { id: list }, bob.id);
+    await expect(rotateListKey({ ...ann.s, engine: second }, list)).rejects.toThrow();
+    await ann.engine.sync();
+    expect(await version(ann, list)).toBe(2);
+  });
+
+  // The other device's key reaches people before the members are told again, or only after.
+  it.each([
+    ['before', 2],
+    ['after', 6],
+  ])(
+    'the old owner’s second device sends a new key %s the members are told again',
+    async (_, arrives) => {
+      const world = new World();
+      const { ann, bob, cy, dan, list } = await danLeft(world);
+      await ann.engine.sync();
+      const second = await ann.device();
+      await second.sync();
+      world.rekey.delete(list);
+      const late: (() => Promise<unknown>)[] = [];
+      const slow = {
+        ...ann.s.api,
+        shareKey: async (...args: Parameters<typeof ann.s.api.shareKey>) =>
+          void late.push(() => ann.s.api.shareKey(...args)),
+      };
+      let sent = 0;
+      const api = {
+        ...ann.s.api,
+        shareKey: async (...args: Parameters<typeof ann.s.api.shareKey>) => {
+          await ann.s.api.shareKey(...args);
+          sent++;
+          // Bob and Cy were told: now Ann's other device removes someone.
+          if (sent === 2) {
+            world.addMember(list, dan.id);
+            const other = { ...ann.s, engine: second, api: slow };
+            await removeFromList(other, await ann.lists(), { id: list }, dan.id);
+          }
+          if (sent === arrives) for (const send of late.splice(0)) await send();
+        },
+      };
+      await makeOwner({ ...ann.s, api }, await ann.lists(), { id: list }, bob.id);
+      expect(late).toEqual([]);
+      // Told, a newer key, told again.
+      expect(sent).toBe(6);
+      expect(await version(ann, list)).toBe(3);
+      await cy.housekeeping();
+      expect(await listOwner(cy.engine, list)).toEqual({ user: ann.id, next: bob.id });
+      // Bob can make keys: when someone goes he makes one, and Cy takes it from him.
+      await leaveList(ann.s, await ann.lists(), { id: list });
+      await bob.housekeeping();
+      await bob.housekeeping();
+      expect(await version(bob, list)).toBe(4);
+      expect(await listOwner(bob.engine, list)).toEqual({ user: bob.id, next: null });
+      await createItem(bob.engine, list, { title: 'Bread', order: 'a2' });
+      await bob.engine.sync();
+      await cy.housekeeping();
+      await cy.housekeeping();
+      expect(await version(cy, list)).toBe(4);
+      expect(await cy.titles(list)).toEqual(['Bread', 'Milk']);
+    },
+  );
+
+  // Whoever hands a list on and leaves it can't send their newest key again (cF2edxRv).
+  describe.each([['before'], ['after']])('the old owner leaves, Cy syncs %s Bob', (when) => {
+    async function left(world: World) {
+      const t = await handedOver(world);
+      await leaveList(t.ann.s, await t.ann.lists(), { id: t.list });
+      expect(world.rekey.has(t.list)).toBe(true);
+      return t;
+    }
+
+    async function settled(world: World, { ann, bob, cy, list }: Awaited<ReturnType<typeof left>>) {
+      if (when === 'before') await cy.housekeeping();
+      for (const p of [bob, bob, cy, cy]) await p.housekeeping();
+      expect(await version(bob, list)).toBe(3);
+      expect(world.rekey.has(list)).toBe(false);
+      await createItem(bob.engine, list, { title: 'Bread', order: 'a2' });
+      await bob.engine.sync();
+      await cy.housekeeping();
+      for (const p of [bob, cy]) {
+        expect(await version(p, list)).toBe(3);
+        expect(await p.titles(list)).toEqual(['Bread', 'Eggs', 'Milk']);
+        expect(await listOwner(p.engine, list)).toMatchObject({ user: bob.id, next: null });
+      }
+      expect(world.shares.filter((s) => s.to === ann.id && s.spaceId === list)).toEqual([]);
+    }
+
+    it('the new owner has the old one’s key, and makes the next', async () => {
+      const world = new World();
+      await settled(world, await left(world));
+    });
+
+    it('also when the newest share doesn’t say who gets the list', async () => {
+      const world = new World();
+      const t = await left(world);
+      // Only the new key's own message arrives, not the one the handover sent.
+      const keys = world.shares.filter((s) => s.to === t.bob.id);
+      const says = (await world.opened({
+        id: t.bob.id,
+        ...(await t.bob.engine.shareIdentity()),
+      })) as { owner?: object }[];
+      const quiet = keys.filter((_, i) => !says[i]!.owner);
+      expect(quiet.length).toBeGreaterThan(0);
+      expect(quiet.length).toBeLessThan(keys.length);
+      world.shares = world.shares.filter((s) => !keys.includes(s) || quiet.includes(s));
+      await settled(world, t);
+    });
+
+    it('and one who comes back as an editor changes nothing with an old key', async () => {
+      const world = new World();
+      const t = await left(world);
+      const { ann, bob, cy, list } = t;
+      for (let i = 0; i < 2; i++) await bob.housekeeping();
+      await inviteToList(bob.s, await bob.lists(), { id: list, name: 'Home' }, ann.info);
+      await ann.engine.sync();
+      expect(await ann.accept()).toBe(1);
+      await ann.housekeeping();
+      expect(world.roleOf(list, ann.id)).toBe('editor');
+      for (let i = 0; i < 2; i++) await cy.housekeeping();
+      for (const p of [bob, cy]) {
+        expect(await version(p, list)).toBe(3);
+        expect(await listOwner(p.engine, list)).toEqual({ user: bob.id, next: null });
+        expect(await p.titles(list)).toEqual(['Eggs', 'Milk']);
+      }
+    });
+
+    it('makes no key while the waiting ones can’t be fetched', async () => {
+      const world = new World();
+      const t = await left(world);
+      await t.bob.engine.sync();
+      const api = { ...t.bob.s.api, getShares: () => Promise.reject(new Error('503')) };
+      expect(await rekeyLists({ ...t.bob.s, api })).toBe(0);
+      expect(await version(t.bob, t.list)).toBe(1);
+      expect(world.rekey.has(t.list)).toBe(true);
+      await settled(world, t);
+    });
+  });
+
+  it('a new key is the newest, also when it fills a gap below another', async () => {
+    const world = new World();
+    const ann = await world.user('ann');
+    const list = await sharedList(world, ann, [await world.user('bob')]);
+    // One a former owner sent once, without the version before it.
+    await storeSpaceKey(ann.engine, {
+      spaceId: list,
+      version: 3,
+      key: await toBase64(await generateKey()),
+    });
+    expect(await version(ann, list)).toBe(1);
+    expect(await rotateSpaceKey(ann.engine, list)).toBe(4);
+    expect(await version(ann, list)).toBe(4);
+  });
+
+  it('keys that keep changing stop the handover, and the owner stays the owner for everyone', async () => {
+    const world = new World();
+    const { ann, bob, cy, list } = await danLeft(world);
+    await ann.engine.sync();
+    const second = await ann.device();
+    await second.sync();
+    world.rekey.delete(list);
+    // Eve is invited only.
+    const eve = await world.user('eve');
+    await trustContact(ann.engine, eve.info, false);
+    await inviteToList(ann.s, await ann.lists(), { id: list, name: 'Home' }, eve.info);
+    let sent = 0;
+    let handed = 0;
+    const api = {
+      ...ann.s.api,
+      shareKey: async (...args: Parameters<typeof ann.s.api.shareKey>) => {
+        await ann.s.api.shareKey(...args);
+        // Each time both were told, the other device makes a key (a read-only link turned off).
+        if (args[1].kind !== 'key' || ++sent % 4 !== 2) return;
+        await second.sync();
+        await rotateListKey({ ...ann.s, engine: second }, list);
+      },
+      makeOwner: async () => void handed++,
+    };
+    await expect(
+      makeOwner({ ...ann.s, api }, await ann.lists(), { id: list }, bob.id),
+    ).rejects.toThrow('kept changing');
+    expect(handed).toBe(0);
+    expect(world.roleOf(list, ann.id)).toBe('owner');
+    for (const p of [bob, cy]) {
+      await p.housekeeping();
+      expect(await listOwner(p.engine, list)).toEqual({ user: ann.id, next: null });
+      expect(await version(p, list)).toBe(await version(ann, list));
+    }
+    // Her invitation no longer names Bob.
+    expect(await eve.accept()).toBe(1);
+    expect(await listOwner(eve.engine, list)).toEqual({ user: ann.id, next: null });
   });
 });
 
