@@ -61,7 +61,7 @@ The trailer goes in the message's last paragraph. The check prints the reason an
 
 ## The Capacitor app
 
-The native app has replaced it as `com.ensydo.app` ([the switch](../docs/native-switch.md)). Its code (`apps/android/android`) stays for the way back; new features aren't built there.
+The native app has replaced it as `com.ensydo.app` ([the switch](../docs/native-switch.md); [why with gaps left](../docs/decisions/the-switch-to-the-native-android-app-doesn-t-wait-for-every-gap.md)). Its code (`apps/android/android`) stays for the way back; new features aren't built there.
 
 ## Kernel writes (DR-2)
 
