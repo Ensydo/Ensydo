@@ -141,6 +141,7 @@
         {m.android_download()}
       </Button>
       <p class="text-muted-foreground text-sm" data-testid="android-details">{details(latest)}</p>
+      <p class="text-muted-foreground text-sm">{m.android_needs()}</p>
     </section>
 
     {#if joinToken}

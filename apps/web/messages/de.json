@@ -3539,6 +3539,7 @@
   "android_play_get": "Bei Google Play holen",
   "android_play_scan": "Scanne den Code mit deinem Handy, um Ensydo bei Google Play zu öffnen:",
   "android_details": "Version {version} · {size} MB · {date}",
+  "android_needs": "Braucht Android 8 oder neuer auf einem 64-Bit-Handy. Auf einem älteren Handy behalte die Version, die du hast: Sie funktioniert weiter, bekommt aber keine Updates.",
   "android_scan": "Öffne diese Seite auf deinem Handy:",
   "android_steps_title": "Installieren",
   "android_step_open": "Tippe auf Herunterladen und öffne die Datei, wenn sie fertig ist.",
