@@ -13,6 +13,7 @@ import com.ensydo.nativeapp.core.LocalMoves
 import com.ensydo.nativeapp.core.PendingMove
 import com.ensydo.nativeapp.core.Session
 import com.ensydo.nativeapp.reminders.Notices
+import com.ensydo.nativeapp.reminders.PendingActions
 import com.ensydo.nativeapp.reminders.ReminderActions
 import com.ensydo.nativeapp.reminders.ReminderWork
 import com.ensydo.shared.Vault
@@ -270,6 +271,22 @@ class QuickAddsTest {
         assertEquals(QuickAdds.Kept.Failed, add("Meanwhile"))
         QuickAdds.release()
         assertEquals(QuickAdds.Kept.Kept, add("After"))
+    }
+
+    /** A Done tapped before isn't in the store yet: the profile leaves once it is, or it would stay open. */
+    // @feature:sync.start
+    @Test
+    fun aDoneOnItsWayIsWaitedForToo() {
+        val reached = java.util.concurrent.CountDownLatch(1)
+        ReminderActions.live = object : ReminderActions.Live {
+            override fun reminder(event: JSONObject) = reached.countDown()
+        }
+        off { PendingActions.add(c, JSONObject().put("feature", "reminder").put("event", "done").put("id", "t").put("occ", "2030-01-10").put("now", 1)) }
+        assertFalse(off { QuickAdds.handOver(c, 100) })
+        assertEquals(0, reached.count)
+        // Written: nothing holds the profile any more.
+        ReminderActions.liveEnded(written = true)
+        assertTrue(off { QuickAdds.handOver(c) })
     }
 
     // @feature:capture.quick-add-over-apps
