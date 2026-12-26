@@ -18,6 +18,7 @@ use zeroize::Zeroizing;
 mod fuzzy;
 mod markdown;
 mod moved_in;
+mod recovery_key;
 mod storage_key;
 mod way_back;
 pub use markdown::{
@@ -25,6 +26,7 @@ pub use markdown::{
     markdown_rows, markdown_serialize,
 };
 pub use moved_in::{MoveIn, MovedRows, OldKeys, OldStorageKey, old_storage_key};
+pub use recovery_key::same_recovery_key;
 pub use storage_key::{KeyError, new_storage_key};
 pub use way_back::{
     CameBack, WayBackOwner, come_back_with_login, come_back_with_recovery_key, way_back_owner,
