@@ -18,6 +18,15 @@
     <string name="search_filter_list">List</string>
     <string name="search_filter_person">Person</string>
     <string name="search_filter_status">Status</string>
+    <string name="search_filter">Filter</string>
+    <string name="search_filter_by">Filter by</string>
+    <string name="search_filter_eg_tag">#work</string>
+    <string name="search_filter_eg_list">in:Groceries</string>
+    <string name="search_filter_eg_person">\@ann</string>
+    <string name="search_filter_eg_status">is:done</string>
+    <string name="search_filter_help_type">Or type a term in the field: it offers what can follow.</string>
+    <string name="search_filter_help_example">#work in:Groceries is:open milk finds open tasks tagged work, in Groceries, with “milk” in them.</string>
+    <string name="search_filter_help_rule">Filters of one kind are alternatives; different kinds all have to match.</string>
     <string name="search_status_open">Open</string>
     <string name="search_done">Done</string>
     <string name="search_remove_filter">Remove %1$s</string>

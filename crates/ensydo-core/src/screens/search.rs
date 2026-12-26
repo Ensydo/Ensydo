@@ -357,11 +357,11 @@ fn read_query(view: &ViewData, cx: &Cx, tags: &[String], query: &str) -> (Vec<Fi
         } else if let Some(name) = token.strip_prefix('@').filter(|n| !n.is_empty()) {
             person(view, cx, name).map(Filter::Person)
         } else if let Some(status) = after_prefix(token, "is:") {
-            match status.to_lowercase().as_str() {
-                "open" => Some(Filter::Done(false)),
-                "done" => Some(Filter::Done(true)),
-                _ => None,
-            }
+            let word = status.to_lowercase();
+            STATUS_WORDS
+                .iter()
+                .find(|(_, words)| words.contains(&word.as_str()))
+                .map(|(done, _)| Filter::Done(*done))
         } else {
             None
         };
@@ -372,6 +372,11 @@ fn read_query(view: &ViewData, cx: &Cx, tags: &[String], query: &str) -> (Vec<Fi
     }
     (filters, rest.join(" "))
 }
+
+/// What a status is typed as after `is:`, in the apps' languages: English (what a chip writes)
+/// first.
+const STATUS_WORDS: [(bool, [&str; 2]); 2] =
+    [(false, ["open", "offen"]), (true, ["done", "erledigt"])];
 
 /// How many options a typed filter offers (`options.slice(0, 12)`).
 const MOST_OPTIONS: usize = 12;
@@ -480,6 +485,12 @@ fn match_options(options: Vec<FilterOption>, typed: &str) -> Vec<FilterOption> {
             "me".to_owned()
         } else if o.you {
             format!("{} me", o.name)
+        } else if o.kind == FilterKind::Status {
+            // In any of the apps' languages.
+            STATUS_WORDS
+                .iter()
+                .find(|(_, words)| words.contains(&o.name.as_str()))
+                .map_or_else(|| o.name.clone(), |(_, words)| words.join(" "))
         } else {
             o.name.clone()
         }

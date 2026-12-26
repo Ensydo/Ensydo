@@ -3,6 +3,7 @@ package com.ensydo.nativeapp.ui
 import android.icu.text.RelativeDateTimeFormatter
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -36,6 +37,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.Composable
@@ -68,6 +70,8 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
@@ -111,6 +115,7 @@ import com.ensydo.nativeapp.ui.lucide.CircleCheck
 import com.ensydo.nativeapp.ui.lucide.History
 import com.ensydo.nativeapp.ui.lucide.List
 import com.ensydo.nativeapp.ui.lucide.ListChecks
+import com.ensydo.nativeapp.ui.lucide.ListFilter
 import com.ensydo.nativeapp.ui.lucide.NotebookText
 import com.ensydo.nativeapp.ui.lucide.Paperclip
 import com.ensydo.nativeapp.ui.lucide.Search
@@ -383,6 +388,8 @@ fun FloatSearchContent(
     val focusManager = LocalFocusManager.current
     val scope = rememberCoroutineScope()
     var field by remember { mutableStateOf(TextFieldValue(initial, TextRange(initial.length))) }
+    // How the filters work, above the field in the results' place (the web's filter button).
+    var help by remember { mutableStateOf(false) }
     val lift = remember { Animatable(if (animate) 0f else 1f) }
     var closing by remember { mutableStateOf(false) }
     val peek = rememberBackPeek(cardBackStyle())
@@ -399,8 +406,16 @@ fun FloatSearchContent(
     }
 
     fun type(text: String) {
+        help = false
         field = TextFieldValue(text, TextRange(text.length))
         onType(text)
+    }
+
+    // A kind starts its filter at the end of the field: what can follow it shows.
+    fun start(kind: FilterKind) {
+        val words = field.text.trimEnd()
+        type((if (words.isEmpty()) "" else "$words ") + kind.prefix)
+        focus.requestFocus()
     }
 
     fun picked(option: FilterOption) {
@@ -459,7 +474,10 @@ fun FloatSearchContent(
             val shows = !only && model != null && (!model.recent || model.options.isNotEmpty())
             // With nothing typed, the open task's actions on top (Move to is found by typing), as the web's.
             val taskActions = if (typed || only) emptyList() else all.filter { it.forTask && it.listed }
-            if (typed && (shows || only && ready || found.isNotEmpty()) || taskActions.isNotEmpty()) {
+            if (help) {
+                FilterHelp(onKind = ::start)
+                Spacer(Modifier.height(8.dp))
+            } else if (typed && (shows || only && ready || found.isNotEmpty()) || taskActions.isNotEmpty()) {
                 Box(
                     Modifier
                         .weight(1f, fill = false)
@@ -511,7 +529,7 @@ fun FloatSearchContent(
                 }
                 Spacer(Modifier.height(8.dp))
             }
-            val recent = model?.takeIf { !typed && it.recent }
+            val recent = model?.takeIf { !typed && it.recent && !help }
             if (searches != null && recent != null && (searches.isNotEmpty() || recent.tasks.isNotEmpty() || places.isNotEmpty() || recent.tags.isNotEmpty())) {
                 Column(
                     Modifier
@@ -550,12 +568,7 @@ fun FloatSearchContent(
             FilterChips(
                 chips = chips,
                 onUnpick = onUnpick,
-                // A kind starts its filter at the end of the field: what can follow it shows.
-                onKind = { kind ->
-                    val words = field.text.trimEnd()
-                    type((if (words.isEmpty()) "" else "$words ") + kind.prefix)
-                    focus.requestFocus()
-                },
+                onKind = ::start,
             )
             Row(
                 Modifier
@@ -572,6 +585,7 @@ fun FloatSearchContent(
                     onValueChange = {
                         val changed = it.text != field.text
                         field = it
+                        if (changed) help = false
                         // (Commands only, after a ">": nothing for the core to search.)
                         if (changed) onType(if (commandsOnly(it.text)) "" else it.text)
                     },
@@ -581,6 +595,7 @@ fun FloatSearchContent(
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = {
                         if (!commandsOnly(field.text)) onRemember()
+                        help = false
                         // A keyboard goes on to what's found; on the screen's own, only that one goes.
                         if (!focusManager.moveFocus(FocusDirection.Down)) focusManager.clearFocus()
                     }),
@@ -594,6 +609,18 @@ fun FloatSearchContent(
                         }
                     },
                 )
+                val filterLabel = stringResource(R.string.search_filter)
+                PressBox(
+                    onClick = { help = !help },
+                    modifier = Modifier.size(40.dp).testTag("search-filter-button").semantics {
+                        contentDescription = filterLabel
+                        toggleableState = ToggleableState(help)
+                    },
+                    shape = CircleShape,
+                    fill = if (help) c.state else Color.Transparent,
+                ) {
+                    Ico(LucidePaths.ListFilter, if (help) c.stateForeground else c.mutedForeground, 20.dp)
+                }
                 // With words typed the X empties the field, as the web's; with none it closes the search.
                 val empty = field.text.isEmpty()
                 val xLabel = stringResource(if (empty) R.string.search_close else R.string.action_clear)
@@ -919,6 +946,57 @@ private fun FilterChips(chips: List<FilterOption>, onUnpick: (FilterOption) -> U
                 colors = FilterChipDefaults.filterChipColors(containerColor = c.fillQuiet),
                 border = filterChipBorder(false),
             )
+        }
+    }
+}
+
+@Composable
+private fun kindExample(kind: FilterKind) = stringResource(
+    when (kind) {
+        FilterKind.Tag -> R.string.search_filter_eg_tag
+        FilterKind.List -> R.string.search_filter_eg_list
+        FilterKind.Person -> R.string.search_filter_eg_person
+        FilterKind.Status -> R.string.search_filter_eg_status
+    },
+)
+
+/** The filter button's card (the web's `fs-filter-kinds`): the kinds with an example each, a tap starts one, and how the terms work. */
+// @feature:search.filters
+@Composable
+internal fun ColumnScope.FilterHelp(onKind: (FilterKind) -> Unit) {
+    val c = LocalColors.current
+    Column(
+        Modifier
+            .weight(1f, fill = false)
+            .fillMaxWidth()
+            .drawShadowBehind(c, 22.dp)
+            .background(c.popover, RoundedCornerShape(EnsydoTokens.radius.popover))
+            .clip(RoundedCornerShape(EnsydoTokens.radius.popover))
+            .verticalScroll(rememberScrollState())
+            .padding(6.dp)
+            .testTag("search-filter-help"),
+    ) {
+        GroupHeading(stringResource(R.string.search_filter_by))
+        FilterKind.entries.forEach { kind ->
+            PressBox(
+                onClick = { onKind(kind) },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).testTag("search-filter-help-kind"),
+                shape = RoundedCornerShape(EnsydoTokens.radius.row),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Row(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Ico(kindIcon(kind), c.mutedForeground, 20.dp)
+                    Spacer(Modifier.width(12.dp))
+                    Txt(kindLabel(kind), Type.row, c.foreground, Modifier.weight(1f))
+                    Txt(kindExample(kind), Type.meta, c.mutedForeground)
+                }
+            }
+        }
+        HorizontalDivider(Modifier.padding(top = 4.dp))
+        Column(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Txt(stringResource(R.string.search_filter_help_type), Type.meta, c.mutedForeground, maxLines = 6)
+            Txt(stringResource(R.string.search_filter_help_example), Type.meta, c.mutedForeground, maxLines = 6)
+            Txt(stringResource(R.string.search_filter_help_rule), Type.meta, c.mutedForeground, maxLines = 6)
         }
     }
 }
