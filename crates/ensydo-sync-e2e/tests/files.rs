@@ -983,14 +983,13 @@ fn moving_a_task_takes_its_subtasks_and_their_files_along() {
 
 #[test]
 fn a_move_whose_subtask_file_cannot_be_copied_moves_nothing() {
-    let Some(server) = Server::start() else {
+    let Some(server) = Server::start_with(&[("ENSYDO_QUOTA_MB", "0.002")]) else {
         return;
     };
     let clock = Clock::new();
     let mut ana = signed_up(&server, &clock, "ana", false);
-    let list = task_with_a_subtask_file(&server, &clock, &mut ana, b"gone soon");
-    // The server lost the subtask's file: its copy is refused, after the task's copy was made.
-    server.exec("delete from files");
+    let list = task_with_a_subtask_file(&server, &clock, &mut ana, &[7; 1_200]);
+    // The file fits once, not twice: its copy is refused, after the task's copy was made.
     let in_list = format!(
         "select count(*) from records where space_id = '{list}' and ciphertext is not null"
     );
@@ -1007,7 +1006,7 @@ fn a_move_whose_subtask_file_cannot_be_copied_moves_nothing() {
             members: None,
         },
     );
-    assert_eq!(failed(&outcome), ("not_found", Some(404)));
+    assert_eq!(failed(&outcome), ("quota", Some(413)));
     ana.sync_ok(&server);
     // Both are where they were, and the new list holds no copy.
     for old in [TASK, SUBTASK] {
@@ -1024,6 +1023,67 @@ fn a_move_whose_subtask_file_cannot_be_copied_moves_nothing() {
         json!(TASK)
     );
     assert_eq!(server.count(&in_list), before, "a copy stayed in the list");
+}
+
+#[test]
+fn a_file_the_server_lost_moves_along_and_goes_up_again() {
+    let Some(server) = Server::start() else {
+        return;
+    };
+    let clock = Clock::new();
+    let mut ana = signed_up(&server, &clock, "ana", false);
+    let list = task_with_a_subtask_file(&server, &clock, &mut ana, b"only on the phone");
+    // The server answers 404 for the copy, as it does for a list one has left (8cg0xMcF).
+    server.exec("delete from files");
+    let now = clock.tick();
+    let outcome = ana.files(
+        &server,
+        FilesEvent::MoveItem {
+            now,
+            item: TASK.to_owned(),
+            to_list: list.clone(),
+            parent: None,
+            members: None,
+        },
+    );
+    let Outcome::Moved { moved: pairs, .. } = outcome else {
+        panic!("not moved: {outcome:?}")
+    };
+    let sub = pairs[1].to.clone();
+    let ids = ana.attachment_ids(&sub);
+    assert_eq!(ids.len(), 1, "the file's entry is gone: {ids:?}");
+    ana.sync_ok(&server);
+
+    let now = clock.tick();
+    let outcome = ana.files(
+        &server,
+        FilesEvent::RestoreFiles {
+            now,
+            transfer: format!("r{now}"),
+        },
+    );
+    assert_eq!(
+        outcome,
+        Outcome::FilesRestored {
+            uploaded: 1,
+            failed: 0
+        }
+    );
+    assert_eq!(
+        server.count(&format!(
+            "select count(*) from files where space_id = '{list}'"
+        )),
+        1
+    );
+    // Another phone opens it in the new list.
+    let mut laptop = Phone::new(&clock, "laptop");
+    let signed = laptop.sign_in(&server, &email("ana"), &PW);
+    assert!(matches!(signed, AccountOutcome::SignedIn { .. }));
+    assert_eq!(laptop.open(&server), None);
+    assert_eq!(laptop.sync(&server), None);
+    let outcome = laptop.open_file(&server, &sub, &ids[0]);
+    let (_, _, data) = opened(&mut laptop, outcome);
+    assert!(data == b"only on the phone", "the file came back changed");
 }
 
 /// A drawing's name and type, as the apps attach one.
