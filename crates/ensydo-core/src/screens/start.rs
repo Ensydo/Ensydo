@@ -161,7 +161,12 @@ impl Started {
     /// The guide ran, on whichever device (`done.guide`, [`crate::features::guide`]).
     #[must_use]
     pub fn guided(&self) -> bool {
-        self.done_at("guide").is_some_and(|at| !at.is_empty())
+        self.guided_at().is_some()
+    }
+
+    /// When the guide ended (ISO).
+    pub(super) fn guided_at(&self) -> Option<&str> {
+        self.done_at("guide").filter(|at| !at.is_empty())
     }
 
     /// Step `id` was done, now or before.
@@ -354,8 +359,8 @@ pub fn card_step(open: &[&str], tasks: i64, own: i64, d: &StartDevice, cx: &Cx) 
         .map(|id| (*id).to_owned())
 }
 
-/// Tasks outside the tour's lists (`showcaseLists`).
-fn own_tasks(v: &ViewData, fields: Option<&Map<String, Value>>) -> i64 {
+/// The tour's lists (`showcaseLists` of each showcase): what's in them isn't the user's own.
+pub(super) fn tour_lists(v: &ViewData, fields: Option<&Map<String, Value>>) -> BTreeSet<String> {
     let str_of =
         |o: &Map<String, Value>, k: &str| o.get(k).and_then(Value::as_str).map(str::to_owned);
     let mut tour = BTreeSet::new();
@@ -385,6 +390,12 @@ fn own_tasks(v: &ViewData, fields: Option<&Map<String, Value>>) -> i64 {
             }
         }
     }
+    tour
+}
+
+/// Tasks outside the tour's lists.
+fn own_tasks(v: &ViewData, fields: Option<&Map<String, Value>>) -> i64 {
+    let tour = tour_lists(v, fields);
     let n = v
         .tasks
         .values()

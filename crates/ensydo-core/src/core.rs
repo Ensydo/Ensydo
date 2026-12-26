@@ -340,7 +340,7 @@ impl Core {
             #[cfg(feature = "screens")]
             Event::Guide(e) => guide::update(&self.guide, &mut self.sync, e, &mut fx),
             #[cfg(feature = "screens")]
-            Event::Tips(e) => tips::update(&self.tips, &mut self.sync, e, &mut fx),
+            Event::Tips(e) => tips::update(&self.tips, &self.screens, &mut self.sync, e, &mut fx),
             #[cfg(feature = "screens")]
             Event::Feedback(e) => feedback::update(&self.feedback, &mut self.sync, e, &mut fx),
             #[cfg(feature = "screens")]
