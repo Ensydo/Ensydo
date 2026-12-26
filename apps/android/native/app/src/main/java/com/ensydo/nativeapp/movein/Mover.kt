@@ -107,7 +107,7 @@ class Mover(
         val local = about.getJSONObject("local")
         // Nobody signed in: a profile on this phone only that was logged out of kept its tasks here
         // (no lock: the old start screen's Continue opened it), so it opens again.
-        val known = local.text(ME) ?: local.text(LOCAL_LEFT)
+        val known = local.text(ME) ?: local.text(LOCAL_LEFT)?.takeIf(::isLocal)
         if (known == null) {
             // Tasks, and nothing says whose: never taken for nothing to move.
             val dbs = about.getJSONArray("dbs")
@@ -151,13 +151,14 @@ class Mover(
         room()
         val total = tables.optLong("records")
         var unreadable = 0L
+        var work = 0L
         val into = rust { MoveIn.open(file.path, key, DeviceKeys.random32(), id) }
         val session = into.use {
             // Half of the way each: writing, and the second read that compares.
             unreadable += records(old, db, total, tables, { progress(it * WRITTEN) }, into::records)
             step("written")
-            // (Its small values that don't open are caches and marks: made again.)
-            if (shape.getInt("version") >= 30) for (page in meta) into.meta(page)
+            // Of its small values that don't open, only what was still to be done is lost: the rest is made again.
+            if (shape.getInt("version") >= 30) for (page in meta) work += into.meta(page).unreadable.toLong()
             if (who.local) {
                 // Its recovery slot only once its key was shown: before, nobody has the key to it.
                 into.bindLocal(id, master!!, kept?.optJSONObject("recovery")?.takeIf { kept.optBoolean("recoveryKnown") }?.toString())
@@ -175,6 +176,7 @@ class Mover(
         MoveGate.sync(file)
         MoveGate.syncDir(dir)
         step("checked")
+        unreadable += work
         if (tables.has("files")) unreadable += files(old, db, who.local) { progress(WRITTEN + COMPARED + it * FILES) }
         step("files")
 
@@ -341,6 +343,9 @@ class Mover(
 
     /** A person's database, not one of its helpers' (the AI's, the search by meaning's). */
     private fun isAccounts(db: String) = db.startsWith("ensydo-") && !db.endsWith("-ai") && !db.endsWith("-meaning")
+
+    /** As the old app's `leftLocal`: only a profile on this phone was ever left like that. */
+    private fun isLocal(me: String) = runCatching { JSONObject(me).optBoolean("local") }.getOrDefault(false)
 
     private fun remove(files: List<File>) {
         for (f in files) if (f.exists() && !f.delete()) throw IOException("can't replace ${f.name}")

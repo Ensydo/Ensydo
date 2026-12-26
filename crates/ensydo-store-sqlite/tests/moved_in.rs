@@ -14,8 +14,15 @@ use ensydo_kernel::encoding::to_base64;
 use ensydo_kernel::keys::seal_key;
 use ensydo_kernel::local_crypto::LocalKey;
 use ensydo_kernel::random::Random;
+use ensydo_kernel::sync::engine::{Options, SyncEngine};
+use ensydo_kernel::sync::shell::{Received, Shell, ShellError, SyncStatus};
+use ensydo_kernel::sync::transport::{FileRef, FileTransport, Transport, TransportError};
 use ensydo_store_sqlite::SqliteStore;
 use ensydo_store_sqlite::moved_in::{Counts, KeyChoice, MoveIn, OldKey, storage_key};
+use ensydo_types::payload::PAYLOAD_SCHEMA;
+use ensydo_types::protocol::{
+    ForgetRequest, ForgetResponse, PullResponse, PushRequest, PushResponse,
+};
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
@@ -92,11 +99,17 @@ fn sealed_rows() -> Vec<Value> {
 fn plain(id: &str, title: &str) -> Value {
     json!({
         "id": id, "spaceId": "L", "keyId": "L:1", "seq": 7, "dirty": true, "rev": 3, "d": 1,
-        "payload": { "type": "item", "schema": 4, "ts": {}, "fields": { "title": title } },
+        "payload": { "type": "item", "schema": 4, "t": "0mjiohngg0000aa", "ts": {},
+                     "fields": { "title": title } },
         "synced": null,
         "pending": { "space_id": "L", "id": id, "key_id": "L:1", "seq": 9,
                      "ciphertext": { "$b": to_base64(&[1, 2, 3]) } },
     })
+}
+
+/// Which format the records are in: without it, a store with records is refused.
+fn schema() -> Value {
+    json!({ "key": "payloadSchema", "value": PAYLOAD_SCHEMA.to_string() })
 }
 
 fn page(rows: &[Value]) -> String {
@@ -119,6 +132,7 @@ fn moves_rows_the_web_app_sealed_and_plain_ones_and_they_read_the_same() {
     into.records(&page(first)).unwrap();
     into.records(&page(rest)).unwrap();
     assert_eq!(into.check_records(&page(&rows)), Ok(good));
+    into.meta(&page(&[schema()])).unwrap();
     assert_eq!(into.finish(), Ok(all));
 
     // As the app opens it: the content, what waits to be pushed, and what waits to be merged.
@@ -145,6 +159,7 @@ fn the_file_alone_is_whole_after_finish() {
     let into = MoveIn::open(&dir.file(), key(), &seed(), "u1").unwrap();
     into.records(&page(&[plain("a", "t")])).unwrap();
     into.check_records(&page(&[plain("a", "t")])).unwrap();
+    into.meta(&page(&[schema()])).unwrap();
     into.finish().unwrap();
     // The app renames only the database.
     let moved = Dir::new("journal-moved");
@@ -172,6 +187,7 @@ fn a_row_that_doesnt_open_is_counted_and_left_out() {
     };
     assert_eq!(into.records(&page(&rows)), Ok(counts));
     assert_eq!(into.check_records(&page(&rows)), Ok(counts));
+    into.meta(&page(&[schema()])).unwrap();
     assert_eq!(into.finish(), Ok(1));
 }
 
@@ -188,7 +204,7 @@ fn a_record_left_out_makes_the_next_sync_ask_for_everything() {
         let into = MoveIn::open(&dir.file(), key(), &seed(), "u1").unwrap();
         into.records(&page(&rows)).unwrap();
         let cursors = json!({ "key": "cursors", "value": "{\"L\":7}" });
-        into.meta(&page(&[cursors])).unwrap();
+        into.meta(&page(&[cursors, schema()])).unwrap();
         into.check_records(&page(&rows)).unwrap();
         assert_eq!(into.finish(), Ok(1));
         let store = SqliteStore::open(&dir.file(), key(), &seed()).unwrap();
@@ -242,6 +258,7 @@ fn doesnt_move_into_a_store_that_holds_something() {
     let into = MoveIn::open(&dir.file(), key(), &seed(), "u1").unwrap();
     into.records(&page(&[plain("a", "t")])).unwrap();
     into.check_records(&page(&[plain("a", "t")])).unwrap();
+    into.meta(&page(&[schema()])).unwrap();
     into.finish().unwrap();
     assert!(MoveIn::open(&dir.file(), key(), &seed(), "u1").is_err());
 }
@@ -256,6 +273,7 @@ fn meta_values_come_along_but_the_old_keys_dont() {
         json!({ "key": id, "value": sealed["sealed"] }),
         json!({ "key": "cursors", "value": "{\"L\":4}" }),
         json!({ "key": "clock", "value": "lk1:AAAA" }),
+        json!({ "key": "purges", "value": "lk1:AAAA" }),
         json!({ "key": "localKey", "value": stored_key() }),
         json!({ "key": "localKeys", "value": "{}" }),
     ];
@@ -395,4 +413,98 @@ fn small_values_open_only_in_their_place() {
     let draft = into.open_json("drafts", "new", &row).unwrap();
     assert_eq!(draft.as_str(), r#"{"draft":"x"}"#);
     assert!(into.open_json("drafts", "other", &row).is_none());
+}
+
+/// The engine removes the records of a store that doesn't say which schema they have. So one
+/// moved without it is refused, and one with it keeps them when the engine opens it.
+#[test]
+fn records_whose_schema_doesnt_open_are_refused_and_with_it_the_engine_keeps_them() {
+    let lost = json!({ "key": "payloadSchema", "value": "lk1:AAAA" });
+    for (name, meta, moves) in [("lost", lost, false), ("known", schema(), true)] {
+        let dir = Dir::new(&format!("schema-{name}"));
+        let rows = [plain("a", "one"), plain("b", "two")];
+        let into = MoveIn::open(&dir.file(), key(), &seed(), "u1").unwrap();
+        into.records(&page(&rows)).unwrap();
+        into.meta(&page(&[meta])).unwrap();
+        into.check_records(&page(&rows)).unwrap();
+        assert_eq!(into.finish().is_ok(), moves, "{name}");
+        if !moves {
+            continue;
+        }
+        let store = SqliteStore::open(&dir.file(), key(), &seed()).unwrap();
+        let options = Options {
+            user_id: "u1".into(),
+            master_key: None,
+            history_hold_ms: None,
+            via: None,
+        };
+        let mut opened = std::pin::pin!(SyncEngine::create(store, Offline, Quiet, options));
+        let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+        // Nothing in it waits: the store answers at once, and no server is asked.
+        let std::task::Poll::Ready(engine) = opened.as_mut().poll(&mut cx) else {
+            panic!("the engine waits for something");
+        };
+        drop(engine.unwrap());
+        let store = SqliteStore::open(&dir.file(), key(), &seed()).unwrap();
+        for id in ["a", "b"] {
+            assert!(store.get(id).unwrap().is_some(), "{id} is still there");
+        }
+    }
+}
+
+struct Offline;
+
+impl FileTransport for Offline {
+    async fn copy(
+        &self,
+        _: &FileRef,
+        _: &str,
+        _: &str,
+        _: Option<&str>,
+    ) -> Result<(), TransportError> {
+        Err(TransportError::Other("offline".into()))
+    }
+    async fn missing(&self, _: &[FileRef]) -> Option<Result<Vec<FileRef>, TransportError>> {
+        None
+    }
+}
+
+impl Transport for Offline {
+    async fn pull(
+        &self,
+        _: &[(String, u64)],
+        _: Option<&str>,
+    ) -> Result<PullResponse, TransportError> {
+        Err(TransportError::Other("offline".into()))
+    }
+    async fn push(&self, _: &PushRequest) -> Result<PushResponse, TransportError> {
+        Err(TransportError::Other("offline".into()))
+    }
+    async fn forget(&self, _: &ForgetRequest) -> Option<Result<ForgetResponse, TransportError>> {
+        None
+    }
+    type Files = Self;
+    fn files(&self) -> Option<&Self> {
+        None
+    }
+}
+
+struct Quiet;
+
+impl Shell for Quiet {
+    fn wall(&self) -> i64 {
+        1_700_000_000_000
+    }
+    fn fill_random(&self, dest: &mut [u8]) {
+        Xor(9).fill(dest);
+    }
+    fn on_status(&self, _: SyncStatus, _: Option<&str>) {}
+    fn on_received(&self, _: &[Received]) {}
+    fn on_paused(&self, _: &[String]) {}
+    fn on_full(&self, _: &[String]) {}
+    fn warn(&self, _: &str) {}
+    async fn before_merge(&self, _: i64) -> Result<(), ShellError> {
+        Ok(())
+    }
+    async fn pause_for_page(&self) {}
 }
