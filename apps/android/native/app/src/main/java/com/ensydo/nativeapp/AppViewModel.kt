@@ -50,6 +50,7 @@ import com.ensydo.nativeapp.core.Downloads
 import com.ensydo.nativeapp.core.SyncLimit
 import com.ensydo.nativeapp.core.nextSyncLimit
 import com.ensydo.nativeapp.core.plainHttpRefused
+import com.ensydo.nativeapp.core.typedServer
 import com.ensydo.nativeapp.core.syncLimit
 import com.ensydo.nativeapp.core.AccountNote
 import com.ensydo.nativeapp.core.LocalMove
@@ -4324,7 +4325,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 // (The old app kept them by the address in small letters.)
                 prefs.getString(DEVICE_PREFIX + e, null) ?: prefs.getString(DEVICE_PREFIX + e.lowercase(Locale.ROOT), null)
             }
-            val s = server.trim().trimEnd('/')
+            val s = typedServer(server)
             val d = openCore(s, null) ?: return@launch
             flow = Flow.SignIn(s, e)
             d.send {
@@ -4605,7 +4606,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         val at = now()
         viewModelScope.launch {
             closeDriver()
-            val s = server.trim().trimEnd('/')
+            val s = typedServer(server)
             val d = openCore(s, null) ?: return@launch
             flow = Flow.PasskeySignIn(s)
             val host = serverHost()
@@ -4645,7 +4646,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         viewModelScope.launch {
             closeDriver()
             handoff = null
-            val s = server.trim().trimEnd('/')
+            val s = typedServer(server)
             val d = openCore(s, null) ?: return@launch
             flow = Flow.StartHandoff(s)
             d.send { event("account", "startHandoff").put("now", at).put("server", s).put("package", getApplication<Application>().packageName) }
@@ -4746,7 +4747,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         pendingSignUp = null
         // Busy until the server answers: no second core, and no sign-up racing this question.
         state = state.copy(signingUp = true, signingIn = true, signInError = null, signUpCodeTo = null, twoStep = false, forgotAdmin = false)
-        val s = server.trim().trimEnd('/')
+        val s = typedServer(server)
         // An invitation to this server signs up even where sign-up is by invitation only.
         if (state.join?.server == s) {
             state = state.copy(signingIn = false)
@@ -5104,7 +5105,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         if (state.keptLocal) return // never an account over a kept local profile (UiState.keptLocal)
         if (state.signingIn) return
         state = state.copy(signingIn = true, signInError = null)
-        val s = server.trim().trimEnd('/')
+        val s = typedServer(server)
         val join = state.join?.takeIf { it.server == s && !it.expired }
         val p = PendingSignUp(s, email.trim(), password, join?.token)
         val at = now()
@@ -5190,7 +5191,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     fun forgot(server: String, email: String) {
         if (state.signingIn) return
         twoStep = null
-        val s = server.trim().trimEnd('/')
+        val s = typedServer(server)
         state = state.copy(signingIn = true, signInError = null, forgotAdmin = false, twoStep = false)
         val at = now()
         viewModelScope.launch {

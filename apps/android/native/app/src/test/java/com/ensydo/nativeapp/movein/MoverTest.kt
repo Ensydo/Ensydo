@@ -550,6 +550,7 @@ class MoverTest {
         val ours = Session(SERVER, "", "u1", "t")
         assertTrue(MoveGate.waitsFor(app, ours))
         assertTrue(MoveGate.waitsFor(app, ours.copy(server = "HTTPS://Ensydo.example.org/")))
+        assertTrue(MoveGate.waitsFor(app, ours.copy(server = "https://ensydo.example.org:443")))
         assertFalse(MoveGate.waitsFor(app, ours.copy(server = "https://other.example.org")))
         assertFalse(MoveGate.waitsFor(app, ours.copy(userId = "u2")))
         assertFalse(MoveGate.waitsFor(app, Session("", "", "u1", "", local = true)))

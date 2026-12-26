@@ -8,7 +8,6 @@ import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.RandomAccessFile
-import java.util.Locale
 import org.json.JSONObject
 
 /**
@@ -172,7 +171,7 @@ object MoveGate {
     /** Whether two addresses are one server's, however they were typed. */
     fun sameServer(a: String, b: String) = address(a) == address(b)
 
-    private fun address(server: String) = server.trim().trimEnd('/').lowercase(Locale.ROOT)
+    private fun address(server: String) = typedServer(server)
 
     /** They signed in: once their session is kept too, the move comes before anything else ([settled] is false). */
     fun comeBack(c: Context) = write(back(c))
