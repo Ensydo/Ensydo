@@ -80,6 +80,10 @@
         <item quantity="one">Bestwert: %1$d Tag</item>
         <item quantity="other">Bestwert: %1$d Tage</item>
     </plurals>
+    <string name="routine_card_turn">%1$s ist dran</string>
+    <string name="routine_card_turn_you">Du bist dran</string>
+    <string name="routine_card_last">Zuletzt %1$s, %2$s</string>
+    <string name="routine_card_last_you">Zuletzt du, %1$s</string>
     <string name="routine_card_due_today">Heute fällig</string>
     <plurals name="routine_card_due_in">
         <item quantity="one">In %1$d Tag fällig</item>

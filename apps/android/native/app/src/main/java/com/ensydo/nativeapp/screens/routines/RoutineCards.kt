@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.routines
 
+import android.icu.text.RelativeDateTimeFormatter
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -44,6 +46,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -76,11 +79,13 @@ import com.ensydo.nativeapp.ui.lucide.Grip
 import com.ensydo.nativeapp.ui.lucide.LayoutList
 import com.ensydo.nativeapp.ui.lucide.Table
 import com.ensydo.nativeapp.ui.lucide.TextAlignStart
+import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.menuItemColors
 import com.ensydo.nativeapp.ui.segmentColors
 import com.ensydo.nativeapp.ui.segmentTrack
 import com.ensydo.nativeapp.ui.tap
 import com.ensydo.nativeapp.ui.tokens.Radii
+import kotlin.math.abs
 
 /*
  * The Routines page's cards (`HabitCard.svelte` with `HabitHistory.svelte`: Week, Month, Year),
@@ -315,7 +320,12 @@ internal fun RoutineCard(
                 Txt(r.name.ifEmpty { stringResource(R.string.untitled) }, Type.bodyMedium, c.foreground, Modifier.testTag("routine-card-name"))
                 // Its description, when the View menu shows them (habits.description).
                 r.description?.let { Txt(it, Type.micro, c.mutedForeground, Modifier.testTag("routine-card-description"), maxLines = 1) }
-                if (dense) DenseLine(r, c) else CardLine(r, c)
+                if (dense) {
+                    DenseLine(r, c)
+                } else {
+                    CardLine(r, c)
+                    ChoreLine(r, c)
+                }
             }
             // The ring on the days' right edge (1 dp inside the card's padding): its touch room, 8 dp, reaches past it.
             if (r.takesPart) RoutineCheck(r, ink, c, 28.dp, Modifier.offset(x = 7.dp).onPlaced { ring[1] = it }, onRing, onHold)
@@ -346,6 +356,53 @@ private fun CardLine(r: Routine, c: EnsydoColors) {
         if (r.kind == "build" && streak > 0) Streak(streak, c)
         r.label?.let { Txt(it.ifEmpty { stringResource(R.string.untitled) }, Type.xs, c.mutedForeground, Modifier.weight(1f, fill = false)) }
     }
+}
+
+/**
+ * A chore's second line: whose turn it is and who did it last (`HabitCard.svelte`'s `habit-turn`,
+ * `habit-last`); nothing when neither is known. [wraps]: under each other where they don't fit
+ * beside each other (the details), else the last one is cut.
+ */
+// @feature:habits.chores
+@Composable
+internal fun ChoreLine(r: Routine, c: EnsydoColors, modifier: Modifier = Modifier, wraps: Boolean = false) {
+    val turn = when {
+        r.yourTurn -> stringResource(R.string.routine_card_turn_you)
+        r.turn != null && r.turnName.isNotEmpty() -> stringResource(R.string.routine_card_turn, r.turnName)
+        else -> null
+    }
+    val last = r.last?.takeIf { it.you || it.name.isNotEmpty() }?.let {
+        val ago = daysAgo(it.days)
+        if (it.you) stringResource(R.string.routine_card_last_you, ago) else stringResource(R.string.routine_card_last, it.name, ago)
+    }
+    if (turn == null && last == null) return
+    val lines = if (wraps) atLarge() else 1
+    val words: @Composable () -> Unit = {
+        turn?.let { Txt(it, Type.xs, c.foreground, Modifier.testTag("routine-turn"), maxLines = lines) }
+        last?.let { Txt(it, Type.xs, c.mutedForeground, Modifier.testTag("routine-last"), maxLines = lines) }
+    }
+    if (wraps) {
+        FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) { words() }
+    } else {
+        Row(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) { words() }
+    }
+}
+
+/** "25 days ago", "yesterday", "today", in the user's language as the web's `Intl.RelativeTimeFormat` (`daysAgo`). */
+@Composable
+private fun daysAgo(days: Long): String {
+    val f = RelativeDateTimeFormatter.getInstance(LocalConfiguration.current.locales[0])
+    val named = when (days) {
+        // (Checked in where it's a day later already.)
+        -1L -> RelativeDateTimeFormatter.Direction.NEXT
+        0L -> RelativeDateTimeFormatter.Direction.THIS
+        1L -> RelativeDateTimeFormatter.Direction.LAST
+        2L -> RelativeDateTimeFormatter.Direction.LAST_2
+        else -> null
+    }
+    // (Only some languages have a word for two days ago.)
+    named?.let { f.format(it, RelativeDateTimeFormatter.AbsoluteUnit.DAY) }?.takeIf { it.isNotEmpty() }?.let { return it }
+    return f.format(abs(days).toDouble(), if (days < 0) RelativeDateTimeFormatter.Direction.NEXT else RelativeDateTimeFormatter.Direction.LAST, RelativeDateTimeFormatter.RelativeUnit.DAYS)
 }
 
 /** Side by side: one thing under the name, what tells most about now (when it's due, days without, how far today, the streak, else how often). */

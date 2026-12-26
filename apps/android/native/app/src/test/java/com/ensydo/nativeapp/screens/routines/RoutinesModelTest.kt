@@ -54,6 +54,23 @@ class RoutinesModelTest {
         assertTrue(m.days.dropLast(1).none { it.today })
     }
 
+    // @feature:habits.chores
+    @Test
+    fun aChoreSaysWhoseTurnItIsAndWhoDidItLast() {
+        val plain = card("a", "chore")
+        val none = routine(JSONObject(plain))
+        assertEquals(null, none.last)
+        assertEquals(false, none.yourTurn)
+        val r = routine(
+            JSONObject(
+                plain.replace(""""last":null,"turn":null""", """"last":{"date":"2026-12-14","member":"u2","you":false,"name":"Sam","days":2},"turn":"u3","turnName":"Kim""""),
+            ),
+        )
+        assertEquals(LastDone("Sam", you = false, days = 2), r.last)
+        assertEquals("Kim", r.turnName)
+        assertEquals(true, routine(JSONObject(plain.replace(""""turn":null""", """"turn":"me","yourTurn":true"""))).yourTurn)
+    }
+
     /** A month view's page: its view, today, the calendar's head and each card's month. */
     // @feature:habits.page
     @Test

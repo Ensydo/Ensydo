@@ -183,6 +183,12 @@ pub struct LastDone {
     pub member: String,
     /// It was the user (`lastText`'s "Last: you").
     pub you: bool,
+    /// Their name; empty for the user, and for someone whose name isn't known (yet).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    /// How many days ago (0: today).
+    #[serde(default)]
+    pub days: i64,
 }
 
 /// A routine's numbers (`routines.ts` `RoutineStats`, and `habits.ts` `habitStats`' rate).
@@ -294,6 +300,13 @@ pub struct RoutineCard {
     pub last: Option<LastDone>,
     /// A chore in a list: whose turn it is (a user id); `None`: anyone, or not known yet.
     pub turn: Option<String>,
+    /// It's the user's turn (`turnText`'s "Your turn").
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub your_turn: bool,
+    /// The name of who [`RoutineCard::turn`] is; empty for the user, and for someone whose name
+    /// isn't known (yet).
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub turn_name: String,
     /// Together, in a list: the others who checked in today (user ids).
     pub checked_by: Vec<String>,
     /// The small label.
@@ -976,6 +989,7 @@ fn year_days(t: &Track, today: &str, ws: i64) -> Vec<HistoryDay> {
 
 /// A routine's card. `people`: its list's people for turns ([`super::routines::list_people`]).
 fn card(
+    view: &ViewData,
     cx: &Cx,
     h: &Obj,
     label: Option<Label>,
@@ -998,12 +1012,22 @@ fn card(
     };
     let chore = t.routine.kind == Kind::Chore;
     let by_person = by_person_days(h);
+    let name_of = |user: &str| super::members::person_known(view, &cx.emails, user).0;
     let last = if chore {
-        last_by(&by_person, &t.routine).map(|c| LastDone {
-            you: Some(c.member.as_str()) == cx.me.as_deref()
-                || (list_id.is_none() && c.member.is_empty()),
-            date: c.date,
-            member: c.member,
+        last_by(&by_person, &t.routine).map(|c| {
+            let you = Some(c.member.as_str()) == cx.me.as_deref()
+                || (list_id.is_none() && c.member.is_empty());
+            LastDone {
+                you,
+                name: if you {
+                    String::new()
+                } else {
+                    name_of(&c.member)
+                },
+                days: days_between(&c.date, today).unwrap_or(0),
+                date: c.date,
+                member: c.member,
+            }
         })
     } else {
         None
@@ -1013,6 +1037,12 @@ fn card(
     } else {
         None
     };
+    let your_turn = turn.is_some() && turn == cx.me;
+    let turn_name = turn
+        .as_deref()
+        .filter(|_| !your_turn)
+        .map(name_of)
+        .unwrap_or_default();
     let together = list_id.is_some() && text(h, "mode") == Some("together");
     let unit = unit_of(h);
     let day = day_progress(&t, today);
@@ -1065,6 +1095,8 @@ fn card(
         },
         last,
         turn,
+        your_turn,
+        turn_name,
         checked_by,
         label,
         week: if history.has(RoutinesView::Week) {
@@ -1232,6 +1264,7 @@ pub fn page(
     let card_of = |h: &Obj| {
         let ppl = list_of(h).and_then(people);
         let mut c = card(
+            view,
             cx,
             h,
             label_of(h),
@@ -1463,7 +1496,7 @@ pub fn details<'a>(
     let t = Track::from_json(h.get("data").unwrap_or(&Value::Null));
     let ppl = list_of(h).and_then(people);
     // The details have no chip (`HabitDetail.svelte`).
-    let card = card(cx, h, None, ppl.as_deref(), History::Details);
+    let card = card(view, cx, h, None, ppl.as_deref(), History::Details);
     let period = match &t.routine.often {
         Often::Times { per, .. } if t.routine.kind == Kind::Build && *per != Period::Day => {
             period_progress(&t, today, ws, None)
