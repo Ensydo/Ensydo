@@ -317,6 +317,8 @@ outside() {
     share) device am start -W -a android.intent.action.SEND -t text/plain -n "$card" --es android.intent.extra.SUBJECT "'A page'" --es android.intent.extra.TEXT https://example.com/page ;;
     panel) device cmd statusbar add-tile "$tile" && sleep 1 && device cmd statusbar expand-settings && sleep 2 ;;
     tile) device cmd statusbar click-tile "$tile" ;;
+    # Its process gone, as Android ends one that's in the background (a force stop greys its widgets).
+    killed) device am kill "$PKG" && sleep 1 && ! device pidof "$PKG" ;;
     # As after a night's restart: the lock screen away, the app not started by anyone.
     reboot)
       adb reboot && adb wait-for-device || return 1
