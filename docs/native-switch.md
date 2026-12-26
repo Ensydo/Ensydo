@@ -230,5 +230,9 @@ has it either.
 | Play: data safety  | `apps/android/store/data-safety.md`                 | the same answers: the same server, the same Firebase token, the same opt-in statistics                                |
 | Play: declarations | exact alarms (a calendar and reminder app), billing | the same; the foreground service declaration for data sync is no longer needed                                        |
 
-Google Play doesn't offer the update to a phone that can't take it. Our own APK is still offered there
-by the old app; Android then refuses to install it, and the old app goes on as before.
+Google Play doesn't offer the update to a phone that can't take it. Our own APK neither, on Android 7: the
+release's text says the oldest Android it runs on (`ensydo-android: <n>`, the native app's `minSdk` once its
+ID is the Capacitor app's), and the server leaves it out of the list the old app asks for when Android names
+an older one in the request (`Dalvik/… Android 7.1`). The list is then empty: the page an offer opens has only
+the newest APK, so an older one that would still run isn't offered either. A 32-bit phone doesn't say so: it is still offered
+there; Android then refuses to install it, and the old app goes on as before.

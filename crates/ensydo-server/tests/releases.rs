@@ -211,7 +211,7 @@ async fn version_releases_come_as_android_builds_before_a_per_commit_one() {
         dev,
     ]));
     let r = releases(&base, None);
-    let list = r.releases().await.unwrap();
+    let list = r.releases(None, 0).await.unwrap();
     let tags: Vec<&str> = list.iter().map(|x| x.tag_name.as_str()).collect();
     assert_eq!(tags, ["android-12", "android-10"]);
     let names: Vec<&str> = list[0].assets.iter().map(|a| a.name.as_str()).collect();
@@ -246,7 +246,7 @@ async fn lists_android_releases_newest_first_with_assets_on_this_server() {
         draft,
         release(&base, 11),
     ]));
-    let list = releases(&base, None).releases().await.unwrap();
+    let list = releases(&base, None).releases(None, 0).await.unwrap();
     let tags: Vec<&str> = list.iter().map(|x| x.tag_name.as_str()).collect();
     assert_eq!(tags, ["android-12", "android-11", "android-10"]);
     assert_eq!(list[0].html_url, "https://ensydo.example/android");
@@ -359,17 +359,17 @@ async fn reads_the_list_once_and_serves_the_old_one_when_the_repo_is_down() {
     let (repo, base) = serve(None).await;
     *repo.list.lock().unwrap() = Some(json!([release(&base, 10)]));
     let r = releases(&base, Some("t"));
-    let (a, b) = tokio::join!(r.releases(), r.releases());
+    let (a, b) = tokio::join!(r.releases(None, 0), r.releases(None, 0));
     assert_eq!(a.unwrap(), b.unwrap());
-    r.releases().await.unwrap();
+    r.releases(None, 0).await.unwrap();
     assert_eq!(list_calls(&repo), 1);
     // Without an old list, a failure is an error.
     *repo.list.lock().unwrap() = None;
-    let err = releases(&base, None).releases().await.unwrap_err();
+    let err = releases(&base, None).releases(None, 0).await.unwrap_err();
     assert!(err.contains("503"), "{err}");
     // A list that isn't one.
     *repo.list.lock().unwrap() = Some(json!({ "message": "Bad credentials" }));
-    assert!(releases(&base, None).releases().await.is_err());
+    assert!(releases(&base, None).releases(None, 0).await.is_err());
 }
 
 #[tokio::test]
@@ -564,11 +564,14 @@ async fn null_releases_or_assets_fail_the_list_as_in_ts() {
         json!([{ "tag_name": "android-6", "assets": [null] }]),
     ] {
         *repo.list.lock().unwrap() = Some(list.clone());
-        assert!(releases(&base, None).releases().await.is_err(), "{list}");
+        assert!(
+            releases(&base, None).releases(None, 0).await.is_err(),
+            "{list}"
+        );
     }
     // Other things that aren't releases are skipped.
     *repo.list.lock().unwrap() = Some(json!([5, "x", { "tag_name": "android-6", "assets": [7] }]));
-    let list = releases(&base, None).releases().await.unwrap();
+    let list = releases(&base, None).releases(None, 0).await.unwrap();
     assert_eq!(list.len(), 1);
     assert!(list[0].assets.is_empty());
 }
@@ -580,7 +583,7 @@ async fn sizes_are_written_as_json_stringify_writes_them() {
     r10["assets"][0]["size"] = json!(1e16);
     r10["assets"][1]["size"] = json!("12.5");
     *repo.list.lock().unwrap() = Some(json!([r10]));
-    let list = releases(&base, None).releases().await.unwrap();
+    let list = releases(&base, None).releases(None, 0).await.unwrap();
     let text = serde_json::to_string(&list[0].assets).unwrap();
     assert!(text.contains(r#""size":10000000000000000,"#), "{text}");
     assert!(text.contains(r#""size":12.5,"#), "{text}");

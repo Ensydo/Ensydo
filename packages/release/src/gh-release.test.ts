@@ -1,5 +1,13 @@
 import { execFileSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -555,14 +563,14 @@ describe('the release', () => {
     rp.commit('feat: one');
     rp.git('tag', 'v0.1.0');
     const b = rp.commit('feat: the new thing');
-    await r.draft(ctx, b, 'v0.2.0', 'ghcr.io/o/r');
+    await r.draft(ctx, b, 'v0.2.0', 'ghcr.io/o/r', 26);
     const rel = f.state.releases[0]!;
     expect(rel).toMatchObject({ draft: true, target_commitish: b, name: 'ensydo 0.2.0' });
     expect(rel.body).toMatch(/`ghcr\.io\/o\/r:0\.2\.0`/);
     expect(rel.body).toMatch(/https:\/\/github\.com\/o\/r\/blob\/main\/deploy\/README\.md/);
     expect(rel.body).toMatch(/## Changes since v0.1.0\n\n[\s\S]*the new thing/);
     expect(rel.body).toMatch(/^## Get Ensydo 0\.2\.0\n/);
-    expect(rel.body).toMatch(/\n\nensydo-build: 2\n\n<\/details>$/);
+    expect(rel.body).toMatch(/\n\nensydo-android: 26\nensydo-build: 2\n\n<\/details>$/);
     // Not GitHub's "latest" before its files are there (S13 of the review before going public).
     expect(rel.make_latest).toBe('false');
     expect(f.state.refs['refs/tags/v0.2.0']).toBeUndefined();
@@ -848,5 +856,32 @@ describe('main', () => {
   });
   it('refuses without its env', async () => {
     await expect(r.main(['tag', 'a', 'b'], {})).rejects.toThrow(/TOKEN and GITHUB_REPOSITORY/);
+  });
+});
+
+describe('minAndroid', () => {
+  const native = (id: string, gradle: string) => {
+    const dir = mkdtempSync(join(tmpdir(), 'min-android-'));
+    mkdirSync(join(dir, 'app'));
+    writeFileSync(join(dir, 'gradle.properties'), `a=b\nensydoAppId=${id}\n`);
+    writeFileSync(join(dir, 'app/build.gradle'), gradle);
+    return dir;
+  };
+
+  it('is the native app’s minSdk once it ships as Ensydo', () => {
+    const gradle = 'android {\n    defaultConfig {\n        minSdk 26\n';
+    expect(r.minAndroid(native('com.ensydo.app', gradle))).toBe(26);
+    expect(r.minAndroid(native('com.ensydo.nativeapp', gradle))).toBeUndefined();
+    expect(() => r.minAndroid(native('com.ensydo.app', 'android {'))).toThrow('no minSdk');
+  });
+
+  it('reads this repo’s own files', () => {
+    const files = join(import.meta.dirname, '../../../apps/android/native');
+    const switched = native(
+      'com.ensydo.app',
+      readFileSync(join(files, 'app/build.gradle'), 'utf8'),
+    );
+    expect(r.minAndroid(switched)).toBeGreaterThanOrEqual(26);
+    expect(() => r.minAndroid()).not.toThrow();
   });
 });
