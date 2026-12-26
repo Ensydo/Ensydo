@@ -130,6 +130,45 @@ class ModelFetchTest {
         }
     }
 
+    // A download whose server stopped answering holds the writer's lock in a read that would
+    // wait for the 60 s timeout. A stop (WorkManager's onStopped, from a Remove's or a log-out's
+    // cancel) closes its connection: the read ends now, and a Remove gets the lock at once.
+    // @feature:search.by-meaning
+    @Test
+    fun aStopEndsAReadThatHangs() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val dir = Files.createTempDirectory("models").toFile()
+        val reading = java.util.concurrent.CountDownLatch(1)
+        val closed = java.util.concurrent.CountDownLatch(1)
+        val hanging = object : java.io.InputStream() {
+            override fun read(): Int {
+                reading.countDown()
+                closed.await(60, java.util.concurrent.TimeUnit.SECONDS)
+                throw IOException("closed")
+            }
+
+            override fun read(b: ByteArray, off: Int, len: Int): Int = read()
+
+            override fun close() = closed.countDown()
+        }
+        val fetch = ModelFetch(dir) { hanging }
+        val pool = java.util.concurrent.Executors.newSingleThreadExecutor()
+        try {
+            val result = pool.submit<Boolean> { fetch.fetch(base) }
+            assertTrue("the download reads", reading.await(10, java.util.concurrent.TimeUnit.SECONDS))
+            fetch.stop()
+            assertEquals("stopped, not failed", false, result.get(5, java.util.concurrent.TimeUnit.SECONDS))
+            val got = ModelFetch.writing.tryLock(1, java.util.concurrent.TimeUnit.SECONDS)
+            if (got) ModelFetch.writing.unlock()
+            assertTrue("a Remove doesn't wait for the read", got)
+            assertEquals(emptyList<String>(), dir.list()!!.toList())
+        } finally {
+            closed.countDown()
+            pool.shutdown()
+            dir.deleteRecursively()
+        }
+    }
+
     // Remove while a download waits for the lock (or hasn't seen its cancel yet): it writes nothing
     // after the removal, not even a request for the model.
     // @feature:search.by-meaning
