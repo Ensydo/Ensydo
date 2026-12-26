@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- A task's subtask count, which folds them (the web's subtasks_toggle): %1$d done, %2$d all -->
+    <string name="subtasks_toggle">Subtasks: %1$d of %2$d done. Show or hide them</string>
+    <!-- The same with a checklist counted too (the web's progress_toggle) -->
+    <string name="progress_toggle">%1$d of %2$d done (subtasks and checklist). Show or hide the subtasks</string>
+</resources>

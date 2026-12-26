@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="subtasks_toggle">Unteraufgaben: %1$d von %2$d erledigt. Ein- oder ausblenden</string>
+    <string name="progress_toggle">%1$d von %2$d erledigt (Unteraufgaben und Checkliste). Unteraufgaben ein- oder ausblenden</string>
+</resources>
