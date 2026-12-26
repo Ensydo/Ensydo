@@ -65,7 +65,7 @@ data class KeptDraft(
         .put("lines", JSONArray().apply { lines.forEach { put(JSONObject().put("text", it.text).put("ticked", it.done)) } })
         .put("picks", JSONObject(picks))
         .put("for", list ?: JSONObject.NULL)
-        .put("files", JSONArray().apply { lasting.forEach { put(JSONObject().put("uri", it.uri.toString()).put("name", it.name).put("size", it.size).put("type", it.type)) } })
+        .put("files", JSONArray().apply { lasting.forEach { put(JSONObject().put("uri", it.uri.toString()).put("name", it.name).put("size", it.size).put("type", it.type).put("path", it.path)) } })
         .toString()
 
     companion object {
@@ -77,7 +77,7 @@ data class KeptDraft(
             val files = o.optJSONArray("files") ?: JSONArray()
             // (Ids of their own: this run counts its files anew.)
             val lasting = List(files.length()) { i ->
-                files.getJSONObject(i).let { DraftFile("kept-${UUID.randomUUID()}", Uri.parse(it.getString("uri")), it.getString("name"), it.optLong("size"), it.optString("type"), lasting = true) }
+                files.getJSONObject(i).let { DraftFile("kept-${UUID.randomUUID()}", Uri.parse(it.getString("uri")), it.getString("name"), it.optLong("size"), it.optString("type"), it.optString("path").ifEmpty { null }, lasting = true) }
             }
             KeptDraft(
                 title = o.optString("text"),

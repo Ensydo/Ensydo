@@ -110,6 +110,10 @@ pub enum Event {
         /// The names of the files shared with it (the shell attaches them to the new task).
         #[serde(default)]
         files: Vec<String>,
+        /// The new task's id, when the shell made it and may send this again after a cut (as
+        /// [`Event::Quick`]'s): a task that's there already isn't written twice.
+        #[serde(default)]
+        id: Option<String>,
     },
     /// Typed or spoken outside the app's window (Android's quick add over other apps, the watch; the
     /// web's `queue.ts` `add`), kept by the shell until it's written: read as quick add reads it,
@@ -1210,6 +1214,7 @@ pub fn update(
             text,
             url,
             files,
+            id,
         } => {
             let made = if files.is_empty() {
                 shared::shared_task(&title, &text, &url)
@@ -1238,7 +1243,7 @@ pub fn update(
                 body: made.body,
                 ..Draft::default()
             };
-            (input, planned, Some(draft), None)
+            (input, planned, Some(draft), id)
         }
         Event::Quick {
             now,
