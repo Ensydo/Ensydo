@@ -42,7 +42,9 @@ done <"$here/deps.sha256"
 
 # The flags. MinSizeRel; static libraries (no --build_shared_lib); only ORT format models
 # (--minimal_build); only the model's kernels and types; no traditional ML operators; no
-# telemetry; no tests. An empty SDK: the C++ build doesn't use it (build.py only wants a path).
+# telemetry; no tests. Warnings don't fail it: 1.31.1's KleidiAI half-precision GEMM has a
+# constant only its test hooks use (halfgemm_kleidiai.cpp, -Wunused-const-variable), an error
+# once the tests are off. An empty SDK: the C++ build doesn't use it (build.py only wants a path).
 mkdir -p "$work/no-sdk"
 flags=(
   --build_dir "$work/build" --config MinSizeRel --update --build --parallel
@@ -51,7 +53,7 @@ flags=(
   --android_ndk_path "$ndk" --android_sdk_path "$work/no-sdk"
   --minimal_build --include_ops_by_config "$here/required_operators_and_types.config"
   --enable_reduced_operator_type_support --disable_ml_ops --no_telemetry
-  --cmake_extra_defines onnxruntime_BUILD_UNIT_TESTS=OFF
+  --cmake_extra_defines onnxruntime_BUILD_UNIT_TESTS=OFF --compile_no_warning_as_error
 )
 printf '%s\n' "${flags[@]}" >"$out/flags.txt"
 

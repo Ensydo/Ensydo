@@ -28,7 +28,7 @@ to `*.events.data.microsoft.com`) on by default, Android included.
 - **Flags** (`build.sh`; the run writes them to `flags.txt` next to the library):
   `--config MinSizeRel --android --android_abi arm64-v8a --android_api 24 --minimal_build
 --include_ops_by_config required_operators_and_types.config --enable_reduced_operator_type_support
---disable_ml_ops --no_telemetry --skip_tests --cmake_extra_defines onnxruntime_BUILD_UNIT_TESTS=OFF`,
+--disable_ml_ops --no_telemetry --skip_tests --cmake_extra_defines onnxruntime_BUILD_UNIT_TESTS=OFF --compile_no_warning_as_error`,
   static libraries (no `--build_shared_lib`), no execution provider but the CPU one (no NNAPI,
   XNNPACK, WebGPU). A minimal build also turns RTTI off. `build.sh` merges the static libraries it
   makes into one `libonnxruntime.a` (llvm-ar, deterministic).
