@@ -896,6 +896,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     // (A new task's `~list` in its title: where it goes.)
                     listName = state.browse?.name(goesTo) ?: stringResource(R.string.list_inbox),
                     sectionName = card?.section,
+                    listGlyph = state.browse?.place(goesTo)?.icon,
+                    listColor = state.browse?.place(goesTo)?.color,
                     inInbox = goesTo.let { it == null || it == state.inboxId || it == state.session?.userId },
                     rowRect = { id -> ui.rowBounds[id] },
                     rowLines = { id -> ui.rowLines[id] ?: 2 },

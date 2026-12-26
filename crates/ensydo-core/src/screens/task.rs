@@ -91,6 +91,23 @@ pub struct Comment {
 }
 
 impl TaskCard {
+    /// Names the user as their `own` profile has them, where the card shows them: assigned to it,
+    /// or with a comment of theirs (`MemberAvatar.svelte`, `app.profileOf(me)`).
+    pub(super) fn name_me(&mut self, own: Option<&super::invitations::OwnProfile>, cx: &Cx) {
+        let Some(me) = cx.me.as_deref() else {
+            return;
+        };
+        let (name, avatar) = super::invitations::own_person(own, me, cx.email.as_deref());
+        if let Some(a) = self.assignee.as_mut().filter(|a| a.you) {
+            a.name.clone_from(&name);
+            a.avatar = avatar.clone();
+        }
+        for c in self.comments.iter_mut().filter(|c| c.own) {
+            c.name.clone_from(&name);
+            c.avatar = avatar.clone();
+        }
+    }
+
     /// Leaves no file to read for search ([`Attachment::unread`]): the user may not write here.
     pub(super) fn nothing_unread(&mut self) {
         let comments = self.comments.iter_mut().flat_map(|c| &mut c.files);

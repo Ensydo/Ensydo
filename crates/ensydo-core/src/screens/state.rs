@@ -215,7 +215,12 @@ impl Screens {
     /// that shows them, in the started context.
     #[must_use]
     pub fn draft_card(&self, input: draft_card::DraftInput) -> draft_card::DraftCard {
-        draft_card::build(self.view(), &self.cx_at(input.now), input)
+        let cx = self.cx_at(input.now);
+        let mut draft = draft_card::build(self.view(), &cx, input);
+        draft
+            .card
+            .name_me(self.own_profile(self.view(), &cx).as_ref(), &cx);
+        draft
     }
 
     /// Task `input.id` as a calendar app takes it (`task_calendar`), in the started context;

@@ -186,6 +186,63 @@ fn a_screen_that_names_nobody_reads_as_before() {
     assert_eq!(s["id"], json!("own"));
 }
 
+/// The user's own profile isn't among those shared with them, so their comment had the person
+/// glyph (nlnZkKbs).
+// @feature:tasks.comments
+#[test]
+fn a_card_shows_the_user_by_their_own_profile() {
+    let card = ScreenKey::Task { id: "t3".into() };
+    let comment = record(
+        "c1",
+        "shared",
+        "comment",
+        &json!({ "item": "t3", "author": "u1", "body": "Hi", "createdAt": "2026-12-15T10:00:00.000Z" }),
+        1,
+    );
+    let ann = json!({ "name": "Ann", "initials": "xy", "color": "rose", "avatar": null });
+    let ann = record("p-ann", "p-ann", "profile", &ann, 1);
+    let (mut core, id) = started_with(std::slice::from_ref(&card), None);
+    let mut all = records();
+    all.extend([comment, ann]);
+    core.resolve(id, Answer::Records { records: all }).unwrap();
+    // Before the spaces say which profile is theirs: the letters of their address.
+    let s = read(&core, &card);
+    assert_eq!(s["comments"][0]["avatar"]["letters"], json!("AL"));
+
+    // The bar, always shown in the app, reads the spaces.
+    let out = core.update(Event::Screens(screens::Event::Show {
+        key: ScreenKey::Browse,
+    }));
+    let id = out
+        .iter()
+        .find_map(|r| match &r.effect {
+            Effect::Storage(StorageOp::GetMeta { key }) if key == "spaces" => r.id,
+            _ => None,
+        })
+        .unwrap();
+    let spaces = json!([{ "id": "p-ann", "kind": "profile", "role": "owner", "members": 1 }]);
+    let value = Some(spaces.to_string());
+    let out = core.resolve(id, Answer::Meta { value }).unwrap();
+    assert!(told(&out).contains(&card));
+    let s = read(&core, &card);
+    let own = json!({ "picture": null, "color": "rose", "letters": "XY" });
+    for shown in [&s["comments"][0], &s["assignee"]] {
+        assert_eq!(shown["name"], json!("Ann"));
+        assert_eq!(shown["avatar"], own);
+    }
+
+    // A new task's card, before it's added, shows them the same.
+    let draft = core.draft_card(
+        serde_json::from_value(
+            json!({ "picks": { "assignee": "u1" }, "list": "shared", "now": NOON }),
+        )
+        .unwrap(),
+    );
+    let draft = serde_json::to_value(draft).unwrap();
+    assert_eq!(draft["card"]["assignee"]["name"], json!("Ann"));
+    assert_eq!(draft["card"]["assignee"]["avatar"], own);
+}
+
 // @feature:tasks.assign
 #[test]
 fn a_changed_profile_tells_the_screens_that_show_it() {
