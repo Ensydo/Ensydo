@@ -963,17 +963,42 @@ finger() {
   python3 "$MOVE/../inspect/fingers.py" "${size%x*}" "${size#*x}" "${3:-60}" "$way"
 }
 flicks() { for _ in 1 2 3; do finger 0.5,0.75 0.5,0.3 150; sleep 0.9; done; }
+# Whether the point $1 ("x y") is at the height of what's called $2 in ui.xml: a tap on the row above or
+# below it would time another place.
+on_row() {
+  python3 -I - "$OUT/ui.xml" "$1" "$2" << 'PY'
+import re, sys
+import xml.etree.ElementTree as ET
+y = float(sys.argv[2].split()[1])
+for node in ET.parse(sys.argv[1]).iter('node'):
+    _, t, _, b = map(int, re.findall(r'-?\d+', node.get('bounds')))
+    named = sys.argv[3] in (node.get('text').strip(), node.get('content-desc').strip())
+    if named and t <= y <= b:
+        sys.exit(0)
+sys.exit(1)
+PY
+}
 # Where the next tap goes, in either app; it gets there first (a menu open, a field there).
 spot() { # <app> <what>
-  local size at view
+  local size at view where=
   size=$(device wm size | tail -1 | grep -oE '[0-9]+x[0-9]+')
   if [ "$1" = old ]; then
     at=$(old at "$2" | tail -1) || return 1
-    # It answers in shares of its page, which leaves out the bars at the top and the bottom.
-    dump > "$OUT/ui.xml"
-    view=$(grep -oE 'class="android.webkit.WebView"[^>]*bounds="[^"]+"' "$OUT/ui.xml" | head -1 | grep -oE '[0-9]+' | tail -4 | tr '\n' ' ')
-    awk -v p="$at" -v v="$view" -v w="${size%x*}" -v h="${size#*x}" \
-      'BEGIN { split(p, q, ","); split(v, b, " "); printf "%.4f,%.4f\n", (b[1] + q[1] * (b[3] - b[1])) / w, (b[2] + q[2] * (b[4] - b[2])) / h }'
+    # It answers in pixels of its page, which starts where its view does.
+    # Read again when the dump came back empty or without the row, as it does on a slow emulator.
+    for _ in 1 2 3 4 5; do
+      dump > "$OUT/ui.xml"
+      view=$(grep -oE 'class="android.webkit.WebView"[^>]*bounds="[^"]+"' "$OUT/ui.xml" | head -1 | grep -oE '[0-9]+' | tail -4 | tr '\n' ' ' || true)
+      if [ -n "$view" ]; then
+        where=$(awk -v p="$at" -v v="$view" 'BEGIN { split(p, q, ","); split(v, b, " "); print b[1] + q[1], b[2] + q[2] }')
+        case $2 in tick | search) break ;; esac
+        ! on_row "$where" "$2" || break
+      fi
+      where=
+      sleep 1
+    done
+    [ -n "$where" ] || { echo "no place to tap for $2: ${view:-no view} $at" >&2; return 1; }
+    awk -v p="$where" -v w="${size%x*}" -v h="${size#*x}" 'BEGIN { split(p, q, " "); printf "%.4f,%.4f\n", q[1] / w, q[2] / h }'
     return
   fi
   case $2 in
