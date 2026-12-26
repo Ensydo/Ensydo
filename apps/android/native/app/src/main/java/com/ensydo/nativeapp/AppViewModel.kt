@@ -138,6 +138,7 @@ import com.ensydo.nativeapp.backup.BackupUi
 import com.ensydo.nativeapp.backup.BackupWork
 import com.ensydo.nativeapp.backup.BackupZip
 import com.ensydo.nativeapp.backup.KeyFor
+import com.ensydo.nativeapp.backup.PickedFile
 import com.ensydo.nativeapp.backup.RestoreUi
 import com.ensydo.nativeapp.backup.backupName
 import com.ensydo.nativeapp.ui.account.RecoveryCheckActions
@@ -3241,23 +3242,12 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 withContext(Dispatchers.IO) {
                     // @feature:backup.auto-folder
                     if (f.uri == null) return@withContext BackupFolder.write(app, owner, backupName(), note.skipped, zip)
-                    val uri = android.net.Uri.parse(f.uri)
                     // Zipped and checked here first: the picked file is written only with a complete backup.
-                    var copying = false
-                    runCatching {
-                        BackupZip.writeVia(File(dir, "backup-${f.manifest}.zip"), {
-                            copying = true
-                            app.contentResolver.openOutputStream(uri, "wt") ?: throw java.io.IOException("no stream")
-                        }, zip)
-                    }.onFailure {
-                        Log.w(TAG, "backup file: ${it::class.simpleName}")
-                        // Not half a backup where the user looks for one.
-                        if (copying) runCatching { android.provider.DocumentsContract.deleteDocument(app.contentResolver, uri) }
-                    }.getOrNull()
+                    PickedFile.write(app, android.net.Uri.parse(f.uri), File(dir, "backup-${f.manifest}.zip"), zip)
                 }
             }
             // The picked file, still empty when the backup failed before it: not left where the user looks.
-            if (written == null && f.uri != null) withContext(Dispatchers.IO) { dropIfEmpty(app, android.net.Uri.parse(f.uri)) }
+            if (written == null && f.uri != null) withContext(Dispatchers.IO) { PickedFile.dropIfEmpty(app, android.net.Uri.parse(f.uri)) }
             withContext(Dispatchers.IO + NonCancellable) {
                 manifest.delete()
                 records.delete()
@@ -3275,14 +3265,6 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             )
             backupEnded?.complete(written != null)
             backupEnded = null
-        }
-    }
-
-    /** Deletes the picked document [uri] if it's empty (a backup that failed before writing it); a file with something in it stays. */
-    private fun dropIfEmpty(app: Application, uri: android.net.Uri) {
-        runCatching {
-            val size = app.contentResolver.openFileDescriptor(uri, "r")?.use { it.statSize } ?: return
-            if (size == 0L) android.provider.DocumentsContract.deleteDocument(app.contentResolver, uri)
         }
     }
 

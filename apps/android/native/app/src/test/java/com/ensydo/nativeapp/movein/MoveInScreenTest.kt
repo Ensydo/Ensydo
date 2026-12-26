@@ -9,8 +9,10 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import com.ensydo.nativeapp.RecoveryKey
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.account.NewRecoveryKeyState
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -23,8 +25,8 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class MoveInScreenshotTest {
-    private fun capture(name: String, ended: Moved?) =
-        captureRoboImage("screenshots/move-in-$name.png") { EnsydoTheme { MoveInScreen(ended, { 0.4f }, MoveInActions()) } }
+    private fun capture(name: String, ended: Moved?, copying: Copying? = null) =
+        captureRoboImage("screenshots/move-in-$name.png") { EnsydoTheme { MoveInScreen(ended, { 0.4f }, MoveInActions(), copying) } }
 
     // @feature:app.move-in
     @Test
@@ -40,6 +42,21 @@ class MoveInScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun failedAgain() = capture("failed-again-light", Moved.Failed("store", Moved.Rest("u1"), lasting = true))
+
+    // @feature:app.move-in
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun failedAgainOnThisPhoneOnly() = capture("failed-local-light", Moved.Failed("store", LOCAL, lasting = true))
+
+    // @feature:app.move-in
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun copyBeingMade() = capture("copying-light", Moved.Failed("store", LOCAL, lasting = true), Copying.Reading)
+
+    // @feature:app.move-in
+    @Test
+    @Config(qualifiers = "de-w412dp-h915dp-night-xxhdpi", fontScale = 1.5f)
+    fun copySavedGermanLarge() = capture("copy-saved-de-large-dark", Moved.Failed("store", LOCAL, lasting = true), Copying.Saved(12))
 
     // @feature:app.move-in
     @Test
@@ -67,7 +84,66 @@ class MoveInScreenshotTest {
     fun partlyLocked() = capture("locked-light", Moved.Locked(Moved.Way.None, Moved.Rest(entries = 12, some = true)))
 }
 
+private val LOCAL = Moved.Rest("p1", local = true)
+
 class MoveInScreenTest : NotesComposeTest() {
+    // @feature:app.move-in
+    @Test
+    fun onlyTasksOnThisPhoneOnlyAreSavedAsACopyAndOnlyOnceItLasts() {
+        var ended by mutableStateOf<Moved>(Moved.Failed("store", LOCAL))
+        var saved = 0
+        rule.setContent { EnsydoTheme { MoveInScreen(ended, { 0f }, MoveInActions(onSaveCopy = { saved++ })) } }
+        rule.onNodeWithTag("move-in-copy").assertDoesNotExist()
+        rule.runOnIdle { ended = Moved.Failed("store", Moved.Rest("u1"), lasting = true) }
+        rule.onNodeWithTag("move-in-copy").assertDoesNotExist()
+        rule.runOnIdle { ended = Moved.Failed("store", LOCAL, lasting = true) }
+        rule.onNodeWithTag("move-in-copy").performClick()
+        assertEquals(1, saved)
+    }
+
+    // @feature:app.move-in
+    @Test
+    fun aCopySaysHowItWentAndTheWaysOnStay() {
+        var copying by mutableStateOf<Copying?>(Copying.Reading)
+        rule.setContent { EnsydoTheme { MoveInScreen(Moved.Failed("store", LOCAL, lasting = true), { 0.4f }, MoveInActions(), copying) } }
+        rule.onNodeWithTag("move-in-copying").assertExists()
+        rule.onNodeWithTag("move-in-retry").assertDoesNotExist()
+        rule.onNodeWithTag("move-in-copy-cancel").assertExists()
+        rule.runOnIdle { copying = Copying.Stopping }
+        rule.onNodeWithTag("move-in-copy-cancel").assertDoesNotExist()
+        rule.runOnIdle { copying = Copying.Failed }
+        rule.onNodeWithTag("move-in-copy-failed").assertExists()
+        rule.onNodeWithTag("move-in-copy").assertExists()
+        rule.runOnIdle { copying = Copying.Saved(12) }
+        // What isn't in it is said, with the number.
+        rule.onNodeWithTag("move-in-copy-left").assertExists()
+        rule.onNodeWithText("12", substring = true).assertExists()
+        rule.onNodeWithTag("move-in-copy").assertDoesNotExist()
+        rule.onNodeWithTag("move-in-retry").assertExists()
+        rule.onNodeWithTag("move-in-without").assertExists()
+        rule.runOnIdle { copying = Copying.Saved(0, newKey = true) }
+        rule.onNodeWithText("the recovery key you just noted", substring = true).assertExists()
+        rule.runOnIdle { copying = Copying.Saved(0) }
+        rule.onNodeWithTag("move-in-copy-left").assertDoesNotExist()
+    }
+
+    // @feature:app.move-in
+    @Test
+    fun aNewRecoveryKeyIsShownBeforeTheCopyIsSaved() {
+        rule.setContent {
+            EnsydoTheme {
+                MoveInScreen(
+                    Moved.Failed("store", LOCAL, lasting = true),
+                    { 1f },
+                    MoveInActions(),
+                    Copying.Key(NewRecoveryKeyState(key = RecoveryKey("ABCD-EFGH"))),
+                )
+            }
+        }
+        rule.onNodeWithText("ABCD", substring = true).assertExists()
+        rule.onNodeWithTag("move-in-copy").assertDoesNotExist()
+    }
+
     // @feature:app.move-in
     @Test
     fun aDeletionThatFailedIsSaidWithAnotherTry() {

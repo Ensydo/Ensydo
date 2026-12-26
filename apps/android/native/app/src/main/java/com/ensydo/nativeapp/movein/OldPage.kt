@@ -33,8 +33,11 @@ interface OldData {
     suspend fun ask(op: String, q: JSONObject = JSONObject()): Any?
 }
 
-/** The old data can't be read (now): [reason] names the kind of failure, never what's in it. */
-class OldDataException(val reason: String) : Exception(reason)
+/**
+ * The old data can't be read (now): [reason] names the kind of failure, never what's in it.
+ * [lost]: the page itself is gone, and answers nothing any more; else only this can't be read.
+ */
+class OldDataException(val reason: String, val lost: Boolean = false) : Exception(reason)
 
 /**
  * The Capacitor app's origin opened once more, off screen, to read what it kept: a page of the
@@ -72,12 +75,12 @@ class OldPage private constructor(private val app: Context, private val page: St
         val said = try {
             withTimeout(ANSWER_MS) { answer.await() }
         } catch (_: TimeoutCancellationException) {
-            throw OldDataException("timeout").also(::gone)
+            throw OldDataException("timeout", lost = true).also(::gone)
         } finally {
             waiting = null
         }
         val o = JSONObject(said)
-        if (o.optInt("id") != id) throw OldDataException("order").also(::gone)
+        if (o.optInt("id") != id) throw OldDataException("order", lost = true).also(::gone)
         if (o.has("error")) throw OldDataException(o.getString("error"))
         if (o.isNull("ok")) null else o.get("ok")
     }
@@ -153,16 +156,16 @@ class OldPage private constructor(private val app: Context, private val page: St
         }
 
         override fun onReceivedError(v: WebView, r: WebResourceRequest, e: WebResourceError) {
-            if (r.isForMainFrame) gone(OldDataException("load"))
+            if (r.isForMainFrame) gone(OldDataException("load", lost = true))
         }
 
         override fun onReceivedHttpError(v: WebView, r: WebResourceRequest, e: WebResourceResponse) {
-            if (r.isForMainFrame) gone(OldDataException("load"))
+            if (r.isForMainFrame) gone(OldDataException("load", lost = true))
         }
 
         // The renderer died (memory, a crash): the app goes on, and the move is tried again.
         override fun onRenderProcessGone(v: WebView, detail: RenderProcessGoneDetail): Boolean {
-            gone(OldDataException("renderer"))
+            gone(OldDataException("renderer", lost = true))
             return true
         }
     }
@@ -194,17 +197,17 @@ class OldPage private constructor(private val app: Context, private val page: St
                 } catch (e: RuntimeException) {
                     if (e is kotlinx.coroutines.CancellationException) throw e
                     // None on this phone, disabled, or being updated right now.
-                    throw OldDataException("webview")
+                    throw OldDataException("webview", lost = true)
                 }
                 try {
                     withTimeout(LOAD_MS) { page.ready.await() }
                 } catch (_: TimeoutCancellationException) {
-                    throw OldDataException("start")
+                    throw OldDataException("start", lost = true)
                 }
                 return use(page)
             } finally {
                 withContext(kotlinx.coroutines.NonCancellable + Dispatchers.Main) {
-                    page.gone(OldDataException("closed"))
+                    page.gone(OldDataException("closed", lost = true))
                     page.port?.close()
                     if (page::view.isInitialized) page.view.destroy()
                 }

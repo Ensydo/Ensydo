@@ -27,6 +27,18 @@
         <item quantity="other">%d entries can’t be read. They aren’t deleted and stay on this phone.</item>
     </plurals>
     <string name="move_in_rest">Move the rest</string>
+    <string name="move_in_copy">Save a copy</string>
+    <string name="move_in_copy_title">Saving a copy of your tasks</string>
+    <string name="move_in_copy_text">Keep the app open for a moment. The old app’s data stays as it is.</string>
+    <string name="move_in_copy_done_title">Your copy is saved</string>
+    <string name="move_in_copy_done_text">It opens only with your recovery key. To get your tasks back, choose “Restore from backup” in Ensydo, on this phone or another device. The old app’s data stays on this phone too.</string>
+    <string name="move_in_copy_done_new_key">It opens only with the recovery key you just noted, so keep that key, even if Ensydo gives you another one later. To get your tasks back, choose “Restore from backup” in Ensydo, on this phone or another device. The old app’s data stays on this phone too.</string>
+    <plurals name="move_in_copy_left">
+        <item quantity="one">%d entry couldn’t be saved and isn’t in the copy.</item>
+        <item quantity="other">%d entries couldn’t be saved and aren’t in the copy.</item>
+    </plurals>
+    <string name="move_in_copy_failed">The copy couldn’t be saved.</string>
+    <string name="move_in_copy_space">There isn’t enough free space on this phone for the copy.</string>
     <string name="move_in_without">Continue without them</string>
     <string name="move_in_without_title">Continue without them?</string>
     <plurals name="move_in_without_account">

@@ -5,32 +5,21 @@ import android.net.Uri
 import android.util.Log
 import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.core.AccountNote
-import com.ensydo.nativeapp.core.ClosingStores
-import com.ensydo.nativeapp.core.CoreLibrary
 import com.ensydo.nativeapp.core.DeviceKeys
-import com.ensydo.nativeapp.core.Driver
-import com.ensydo.nativeapp.core.DriverListener
-import com.ensydo.nativeapp.core.Http
 import com.ensydo.nativeapp.core.LocalMoves
 import com.ensydo.nativeapp.core.LocalPacked
 import com.ensydo.nativeapp.core.MoveGate
 import com.ensydo.nativeapp.core.PendingMove
-import com.ensydo.nativeapp.core.Session
-import com.ensydo.nativeapp.core.SyncNote
 import com.ensydo.nativeapp.core.Transfers
 import com.ensydo.nativeapp.core.rust
-import com.ensydo.nativeapp.reminders.ReminderActions
 import java.io.File
 import java.io.IOException
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import org.json.JSONObject
-import uniffi.ensydo_core_uniffi.Core
 import uniffi.ensydo_core_uniffi.MoveIn
 import uniffi.ensydo_core_uniffi.MovedRows
 import uniffi.ensydo_core_uniffi.OldKeys
 import uniffi.ensydo_core_uniffi.OldStorageKey
-import uniffi.ensydo_core_uniffi.SqliteStore
 import uniffi.ensydo_core_uniffi.newStorageKey
 import uniffi.ensydo_core_uniffi.oldStorageKey
 
@@ -177,6 +166,13 @@ internal class LeftProfile(
     /** Before version 3 the rows were of a format the server dropped ([Mover]). */
     private fun tables(shape: JSONObject) = if (shape.getInt("version") < 30) JSONObject() else shape.getJSONObject("tables")
 
+    /** How much there is of the profiles beside [main]. */
+    suspend fun others(main: String): Long {
+        var n = 0L
+        for (id in beside(main)) n += all(id)
+        return n
+    }
+
     /** All that would stay of [id]'s. */
     private suspend fun all(id: String): Long {
         // Without its database there's only the backup Start syncing made of it.
@@ -256,35 +252,21 @@ internal class LeftProfile(
      * The store's tasks as Start syncing packs them, by a core of its own; null when they can't be (some don't open).
      * [warned]: text the old app hadn't stored couldn't all be put in its place, and this store goes.
      */
-    private fun pack(file: File, key: String, id: String, warned: () -> Unit): LocalPacked? {
-        val notes = ReminderActions.Notes(System.nanoTime() + PACK_MS * 1_000_000)
-        CoreLibrary.load()
-        val store = SqliteStore.open(file.absolutePath, key, DeviceKeys.random32())
-        val said = AtomicBoolean(false)
-        val listener = object : DriverListener by notes {
-            override fun onSync(note: SyncNote) {
-                if (note is SyncNote.Warn) said.set(true)
-                notes.onSync(note)
-            }
-        }
-        val d = Driver(Core.withSeed(DeviceKeys.random32()), store, Http("", ""), listener, null)
-        try {
-            val session = Session("", "", id, "", local = true)
-            if (!ReminderActions.ready(app, d, session, notes, PACK_MS)) throw OldDataException("left-open")
+    private fun pack(file: File, key: String, id: String, warned: () -> Unit): LocalPacked? =
+        BesideCore(app, file, key, id, PACK_MS, System.nanoTime() + PACK_MS * 1_000_000).use { core ->
+            if (!core.ready()) throw OldDataException("left-open")
             repeat(PACKS) {
-                d.send { AppViewModel.event("account", "packLocal").put("now", System.currentTimeMillis()).put("files", true) }
-                val note = notes.await(PACK_MS) { it as? LocalPacked ?: it as? AccountNote.Failed } ?: throw OldDataException("left-pack")
-                if (note is LocalPacked) return note.also { if (said.get()) warned() }
+                val note = core.ask(AppViewModel.event("account", "packLocal").put("now", System.currentTimeMillis()).put("files", true)) {
+                    it as? LocalPacked ?: it as? AccountNote.Failed
+                } ?: throw OldDataException("left-pack")
+                if (note is LocalPacked) return note.also { if (core.warned) warned() }
                 val code = (note as? AccountNote.Failed)?.code
                 Log.w(TAG, "a left profile wasn't packed: $code")
                 // Its first start still wrote something: once more.
                 if (code != "changed") return null
             }
             throw OldDataException("left-changed")
-        } finally {
-            d.closeAndWait(ClosingStores())
         }
-    }
 
     private fun json(key: String): JSONObject? = (local.opt(key) as? String)?.let { runCatching { JSONObject(it) }.getOrNull() }
 

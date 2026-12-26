@@ -179,6 +179,7 @@ object OldCopy {
 
     /** Sets the job when something is still to go: after [ask], and at each start. Off the main thread. */
     fun ifAsked(c: Context) {
+        OldSave.clear(c)
         if (asked(c).isEmpty() && !MoveGate.ownerless(c)) return
         try {
             val req = OneTimeWorkRequestBuilder<Work>().setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES).build()

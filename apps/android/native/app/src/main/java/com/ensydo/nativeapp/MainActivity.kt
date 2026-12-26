@@ -43,6 +43,8 @@ import com.ensydo.nativeapp.core.DeviceKeys
 import com.ensydo.nativeapp.core.MoveGate
 import com.ensydo.nativeapp.core.PasskeyHost
 import com.ensydo.nativeapp.feedback.Crashes
+import com.ensydo.nativeapp.movein.CopyPicker
+import com.ensydo.nativeapp.movein.Copying
 import com.ensydo.nativeapp.movein.MoveInActions
 import com.ensydo.nativeapp.movein.MoveInScreen
 import com.ensydo.nativeapp.movein.MoveInViewModel
@@ -249,8 +251,10 @@ class MainActivity : ComponentActivity() {
             val ended = vm.ended.collectAsState().value
             LaunchedEffect(ended) { if (ended is Moved.Done && ended.unreadable == 0L) recreate() }
             val progress = Mover.progress.collectAsState()
-            // A recovery key is typed there: kept out of screenshots and the recent apps.
-            val secret = ended is Moved.Locked && (ended.way == Moved.Way.RecoveryKey || ended.way == Moved.Way.Passphrase)
+            val copying = vm.copying.collectAsState().value
+            CopyPicker(vm, copying)
+            // A recovery key is typed or shown there: kept out of screenshots and the recent apps.
+            val secret = copying is Copying.Key || ended is Moved.Locked && (ended.way == Moved.Way.RecoveryKey || ended.way == Moved.Way.Passphrase)
             SideEffect { window.setFlags(if (secret) WindowManager.LayoutParams.FLAG_SECURE else 0, WindowManager.LayoutParams.FLAG_SECURE) }
             val on = remember {
                 MoveInActions(
@@ -260,9 +264,12 @@ class MainActivity : ComponentActivity() {
                     onMoveRest = vm::moveTheRest,
                     onWithout = { vm.goOnWithout(it, ::recreate) },
                     onTryAgain = vm::tryAgain,
+                    onSaveCopy = vm::saveCopy,
+                    onCopyKey = vm::keyTyped,
+                    onCopyCancel = vm::cancelCopy,
                 )
             }
-            EnsydoTheme { MoveInScreen(ended, { progress.value }, on) }
+            EnsydoTheme { MoveInScreen(ended, { progress.value }, on, copying) }
         }
     }
 
