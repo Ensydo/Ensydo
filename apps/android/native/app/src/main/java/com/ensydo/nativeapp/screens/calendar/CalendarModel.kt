@@ -43,7 +43,10 @@ data class MonthBar(
     val taskId: String?,
     /** The task's list; null for an event. */
     val listId: String? = null,
-)
+) {
+    /** Whether it's drawn over the week's day [column]. */
+    fun over(column: Int) = column in start..end
+}
 
 @Immutable
 data class MonthDay(

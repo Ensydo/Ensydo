@@ -5,6 +5,11 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.State
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.stateDescription
+import com.ensydo.nativeapp.ui.FocusRing
 import com.ensydo.nativeapp.ui.LocalPlusHost
 import androidx.compose.ui.layout.findRootCoordinates
 import com.ensydo.nativeapp.ui.PlusOnto
@@ -12,6 +17,7 @@ import com.ensydo.nativeapp.ui.PlusSlots
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Ico
@@ -106,8 +112,8 @@ internal val HOUR = 48.dp
 private val GUTTER = 46.dp
 /** Room at the grid's right edge. */
 private val EDGE = 4.dp
-/** A block's least height in the hour grid. */
-private val CHIP = 15.dp
+/** A block's least height in the hour grid: a line of its text, larger letters' too. */
+private val CHIP: Dp @Composable get() = with(LocalDensity.current) { maxOf(15.dp, 15.sp.toDp()) }
 
 /** A chip in the all-day area and its line, in sp: larger text makes them taller (see the month's). */
 private val ALL_DAY_CHIP: Dp @Composable get() = with(LocalDensity.current) { 15.sp.toDp() }
@@ -387,6 +393,7 @@ internal fun DaysGrid(
                             model.days.forEachIndexed { i, day ->
                                 for (b in day.blocks) {
                                     val id = b.item.taskId?.takeIf { b.item.kind == ItemKind.Task }
+                                    val chip = CHIP
                                     // The finger where it's let go: a day and minutes, or the all-day row; the core snaps them.
                                     val held = id?.let {
                                         Held(
@@ -404,7 +411,7 @@ internal fun DaysGrid(
                                             },
                                             // From the edge as drawn: a short block or a point is CHIP tall.
                                             stretch = { dy ->
-                                                val drawn = maxOf(if (b.point) 0f else (b.end - b.start).toFloat(), CHIP / hour * 60)
+                                                val drawn = maxOf(if (b.point) 0f else (b.end - b.start).toFloat(), chip / hour * 60)
                                                 onResize(it, (b.start + drawn + dy / hourPx * 60).roundToInt())
                                             },
                                             cancel = {
@@ -554,7 +561,7 @@ private fun DayHead(day: DaysDay, routines: List<RingRoutine>, modifier: Modifie
         modifier.then(
             if (plan != null && placing) {
                 val label = stringResource(R.string.calendar_place_all_day)
-                Modifier.clickable(interactionSource = null, indication = null, role = Role.Button, onClickLabel = label) {
+                Modifier.clickable(interactionSource = null, indication = FocusRing, role = Role.Button, onClickLabel = label) {
                     plan.placeAt(day.date, null)
                 }
             } else {
@@ -613,7 +620,11 @@ private fun AllDay(
                         // @feature:calendar.add-task
                         .pointerInput(day.date) { detectTapGestures { tap(day.date) } }
                         // TalkBack: the same tap, said (the cell's chips are nodes of their own).
-                        .semantics { onClick(addLabels[i]) { tap(day.date); true } }
+                        .semantics {
+                            contentDescription = addLabels[i]
+                            role = Role.Button
+                            onClick { tap(day.date); true }
+                        }
                         .padding(horizontal = 1.dp, vertical = 2.dp)
                         .testTag("calendar-all-day-cell"),
                     verticalArrangement = Arrangement.spacedBy(1.dp),
@@ -717,9 +728,12 @@ private fun Block(b: DayBlock, modifier: Modifier, held: Held?, lift: Lift) {
     val task by rememberUpdatedState(b.item.task())
     val event by rememberUpdatedState(b.item.event())
     val minutes = if (b.point) 0 else (b.end - b.start)
+    val time = if (b.point) clock(b.start) else "${clock(b.start)}–${clock(b.end)}"
+    val said = listOfNotNull(time, doneWord(b.item)).joinToString(", ")
     val hour = LocalHour.current
     val hourAt = rememberUpdatedState(hour)
-    val height = if (b.point) CHIP else maxOf(CHIP, hour * (minutes / 60f))
+    val chip = CHIP
+    val height = if (b.point) chip else maxOf(chip, hour * (minutes / 60f))
     // Kept after a drop until the core's next model moves the block, or a moment when it doesn't.
     var travel by remember { mutableStateOf(Offset.Zero) }
     var stretch by remember { mutableFloatStateOf(0f) }
@@ -753,13 +767,20 @@ private fun Block(b: DayBlock, modifier: Modifier, held: Held?, lift: Lift) {
                 .offset(x = w * b.column + 1.dp, y = hour * (b.start / 60f))
                 // A tap on a block opens its task or its event, and isn't a tap on the empty
                 // hour behind it (no new task there).
-                .pointerInput(Unit) {
-                    detectTapGestures { task?.let { open(it) } ?: event?.let { details(it) } }
-                }
+                .then(
+                    if (task == null && event == null) {
+                        // (A repeat not a task yet opens nothing, and takes the tap all the same.)
+                        Modifier.pointerInput(Unit) { detectTapGestures { } }
+                    } else {
+                        Modifier.tap { task?.let { open(it) } ?: event?.let { details(it) } }
+                    },
+                )
+                // TalkBack: when it is, which only its place in the grid shows.
+                .semantics(mergeDescendants = true) { stateDescription = said }
                 .width(w - 2.dp)
                 .onPlaced { self[0] = it }
                 .layout { m, k ->
-                    val h = (height.roundToPx() + stretch.roundToInt()).coerceAtLeast(CHIP.roundToPx())
+                    val h = (height.roundToPx() + stretch.roundToInt()).coerceAtLeast(chip.roundToPx())
                     val p = m.measure(k.copy(minHeight = h, maxHeight = h))
                     layout(p.width, h) { p.place(0, 0) }
                 }
@@ -847,9 +868,13 @@ private fun Item(item: MonthItem, modifier: Modifier) {
         lookOf(c, item),
         item.done,
         RoundedCornerShape(2.dp),
-        modifier.testTag("calendar-month-item"),
+        modifier.then(doneWord(item)?.let { Modifier.semantics { stateDescription = it } } ?: Modifier).testTag("calendar-month-item"),
     )
 }
+
+/** "done" for a completed task, which only its line through says; null for the rest (a declined event has the line too). */
+@Composable
+private fun doneWord(item: MonthItem): String? = if (item.done && item.kind == ItemKind.Task) stringResource(R.string.habit_state_done) else null
 
 /**
  * Schedule (the web's phone agenda, `agendaOf`): the run's days in order, each with what covers it
@@ -873,7 +898,7 @@ internal fun Schedule(model: CalendarDaysModel, bottom: Dp, modifier: Modifier =
                             LocalDate.parse(day.date).format(heading).replaceFirstChar { it.titlecase(locale) },
                             Type.section,
                             if (day.today) c.today else c.foreground,
-                            Modifier.weight(1f).testTag("calendar-schedule-day"),
+                            Modifier.weight(1f).semantics { heading() }.testTag("calendar-schedule-day"),
                         )
                         // @feature:calendar.plan-mode
                         // Plan mode: the next days' booked hours where the ring is.
@@ -930,7 +955,7 @@ private fun AgendaRow(item: MonthItem, timed: Boolean, block: DayBlock?) {
     val ink = if (look.fill.alpha > 0.5f) look.ink else if (item.kind == ItemKind.Ghost) c.mutedForeground else look.ink
     Row(Modifier.fillMaxWidth().testTag("calendar-schedule-row"), verticalAlignment = Alignment.CenterVertically) {
         if (timed) {
-            Txt(block?.let { clock(it.start) }.orEmpty(), Type.xs, c.mutedForeground, Modifier.width(64.dp).padding(end = 8.dp), align = TextAlign.End)
+            Txt(block?.let { clock(it.start) }.orEmpty(), Type.xs, c.mutedForeground, Modifier.width(64.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.5f)).padding(end = 8.dp), align = TextAlign.End)
         }
         Row(
             Modifier
@@ -943,7 +968,7 @@ private fun AgendaRow(item: MonthItem, timed: Boolean, block: DayBlock?) {
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            if (item.kind == ItemKind.Task && item.taskId != null) AgendaCheck(item.taskId, item.done, ink, if (look.fill.alpha > 0.5f) look.fill else c.background)
+            if (item.kind == ItemKind.Task && item.taskId != null) AgendaCheck(item.taskId, item.title.ifEmpty { stringResource(R.string.untitled) }, item.done, ink, if (look.fill.alpha > 0.5f) look.fill else c.background)
             // A deadline's hourglass, a repeat's arrows (the web's untimed rows).
             look.icon?.let { Ico(it, ink, 16.dp, modifier = Modifier.testTag("calendar-item-icon"), description = look.said?.let { s -> stringResource(s) }) }
             Column(Modifier.weight(1f)) {
@@ -951,6 +976,7 @@ private fun AgendaRow(item: MonthItem, timed: Boolean, block: DayBlock?) {
                     item.title.ifEmpty { stringResource(R.string.untitled) },
                     if (item.done) Type.row.copy(textDecoration = TextDecoration.LineThrough) else Type.row,
                     if (item.done) ink.copy(alpha = 0.75f) else ink,
+                    maxLines = atLarge(),
                 )
                 // A time but no length: the time beside it says it all.
                 val sub = when {
@@ -970,7 +996,7 @@ private fun AgendaRow(item: MonthItem, timed: Boolean, block: DayBlock?) {
  * checkbox 48 dp square around it, with its state.
  */
 @Composable
-private fun AgendaCheck(id: String, done: Boolean, ink: Color, tick: Color) {
+private fun AgendaCheck(id: String, name: String, done: Boolean, ink: Color, tick: Color) {
     val check = LocalCheckTask.current
     Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) {
         Box(
@@ -982,6 +1008,7 @@ private fun AgendaCheck(id: String, done: Boolean, ink: Color, tick: Color) {
                     indication = ripple(bounded = false, radius = 16.dp),
                     role = Role.Checkbox,
                 ) { check(id, it) }
+                .semantics { contentDescription = name }
                 .testTag("calendar-schedule-check"),
             contentAlignment = Alignment.Center,
         ) {

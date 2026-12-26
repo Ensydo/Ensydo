@@ -40,6 +40,8 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -73,8 +75,11 @@ import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.SwitchRow
 import com.ensydo.nativeapp.ui.TextAction
 import com.ensydo.nativeapp.ui.TextButton
+import com.ensydo.nativeapp.ui.TitleAndValue
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.announced
+import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.dates.ReminderWord
 import com.ensydo.nativeapp.ui.lucide.Bell
 import com.ensydo.nativeapp.ui.lucide.Check
@@ -324,7 +329,7 @@ fun AddCalendarBody(freshColor: String, check: CalendarCheck?, colors: ColorPick
 /** Why a tried link can't be used. */
 @Composable
 private fun CheckError(code: String) {
-    Txt(calendarError(code), Type.meta, LocalColors.current.destructive, Modifier.padding(horizontal = 20.dp, vertical = 4.dp).testTag("calendar-check-error"), maxLines = 3)
+    Txt(calendarError(code), Type.meta, LocalColors.current.destructive, Modifier.padding(horizontal = 20.dp, vertical = 4.dp).announced().testTag("calendar-check-error"), maxLines = 3)
 }
 
 /**
@@ -437,7 +442,7 @@ fun CalendarBody(
                 Ico(LucidePaths.ChevronRight, c.mutedForeground, 16.dp)
             }
         }
-        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        FlowRow(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             // Stock Material 3 text buttons with Lucide icons (ui/Material.kt styles them).
             TextButton(onClick = onRefresh, enabled = !cal.hidden && !cal.loading, modifier = Modifier.testTag("calendar-refresh")) {
                 Ico(LucidePaths.RefreshCw, if (!cal.hidden && !cal.loading) c.foreground else c.mutedForeground, 16.dp)
@@ -475,8 +480,9 @@ private fun NotifyRow(notify: String, choices: List<NotifyChoice>, onPick: (Stri
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Txt(label, Type.row, c.foreground, Modifier.weight(1f))
-            Txt(notifyLabel(choices.find { it.value == notify }), Type.row, c.mutedForeground, Modifier.testTag("calendar-notify-value"), maxLines = 1)
+            TitleAndValue(Modifier.weight(1f), gap = 6.dp, title = { Txt(label, Type.row, c.foreground, maxLines = atLarge()) }) {
+                Txt(notifyLabel(choices.find { it.value == notify }), Type.row, c.mutedForeground, Modifier.testTag("calendar-notify-value"), maxLines = atLarge())
+            }
             Ico(LucidePaths.ChevronDown, c.mutedForeground, 16.dp)
         }
         DropdownMenu(
@@ -494,7 +500,7 @@ private fun NotifyRow(notify: String, choices: List<NotifyChoice>, onPick: (Stri
                         if (choice.value != notify) onPick(choice.value)
                     },
                     colors = menuItemColors(),
-                    modifier = Modifier.testTag("calendar-notify-${choice.value}"),
+                    modifier = Modifier.semantics { selected = choice.value == notify }.testTag("calendar-notify-${choice.value}"),
                 )
             }
         }

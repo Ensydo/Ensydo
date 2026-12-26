@@ -27,7 +27,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.regionWeekStart
@@ -179,19 +181,23 @@ private fun PlanTimes(day: Int, name: String, plan: PlanDay?, onSet: (PlanDay?) 
 private fun TimeMenu(time: String, times: List<String>, label: String, tag: String, onPick: (String) -> Unit) {
     val c = LocalColors.current
     var open by remember { mutableStateOf(false) }
+    // "24:00" is midnight at the day's end: said as 0:00 is.
+    val said = timeLabel(if (time == "24:00") "00:00" else time)
     Box {
         Row(
             Modifier
                 .heightIn(min = 40.dp)
                 .tap(role = Role.DropdownList) { open = true }
-                .semantics { contentDescription = label }
+                .semantics {
+                    contentDescription = label
+                    stateDescription = said
+                }
                 .testTag(tag)
                 .padding(horizontal = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            // "24:00" is midnight at the day's end: said as 0:00 is.
-            Txt(timeLabel(if (time == "24:00") "00:00" else time), Type.row, c.foreground, maxLines = 1)
+            Txt(said, Type.row, c.foreground, maxLines = 1)
             Ico(LucidePaths.ChevronDown, c.mutedForeground, 14.dp)
         }
         DropdownMenu(
@@ -209,7 +215,7 @@ private fun TimeMenu(time: String, times: List<String>, label: String, tag: Stri
                         if (t != time) onPick(t)
                     },
                     colors = menuItemColors(),
-                    modifier = Modifier.testTag("$tag-$t"),
+                    modifier = Modifier.semantics { selected = t == time }.testTag("$tag-$t"),
                 )
             }
         }

@@ -27,6 +27,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -47,6 +49,7 @@ import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PageGroups
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.groundFill
 import com.ensydo.nativeapp.ui.groupPlace
 import com.ensydo.nativeapp.ui.lucide.Video
@@ -115,7 +118,7 @@ internal fun EventRowView(e: TodayEvent, onOpen: (String) -> Unit, tag: String =
                     color = c.foreground,
                     textDecoration = if (e.past) TextDecoration.LineThrough else null,
                 ),
-                maxLines = 1,
+                maxLines = atLarge(),
                 overflow = TextOverflow.Ellipsis,
             )
             if (e.joinUrl != null) Ico(LucidePaths.Video, c.mutedForeground, 14.dp, modifier = Modifier.padding(start = 6.dp))
@@ -170,7 +173,7 @@ internal fun ScheduleDayView(
             dayLabel(date, days, thisYear = true),
             DAY_HEADING,
             c.mutedForeground,
-            Modifier.padding(start = if (groups != null) 24.dp else 16.dp, end = 16.dp, top = 4.dp),
+            Modifier.padding(start = if (groups != null) 24.dp else 16.dp, end = 16.dp, top = 4.dp).semantics { heading() },
         )
         // In groups each day is one, under its name.
         val size = chips.size + rows.size
