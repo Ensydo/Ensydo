@@ -16,6 +16,7 @@ import com.ensydo.nativeapp.core.ClosingStores
 import com.ensydo.nativeapp.core.StoreClosed
 import com.ensydo.nativeapp.core.CoreLibrary
 import com.ensydo.nativeapp.core.Aside
+import com.ensydo.nativeapp.core.CoreDied
 import com.ensydo.nativeapp.core.DeviceKeys
 import com.ensydo.nativeapp.core.Driver
 import com.ensydo.nativeapp.core.DriverListener
@@ -26,6 +27,8 @@ import com.ensydo.nativeapp.core.OffMain
 import com.ensydo.nativeapp.core.Session
 import com.ensydo.nativeapp.core.SyncNote
 import com.ensydo.nativeapp.core.Transfers
+import com.ensydo.nativeapp.core.rust
+import com.ensydo.nativeapp.feedback.Crashes
 import com.ensydo.nativeapp.ui.DevStore
 import com.ensydo.nativeapp.ui.DevSwitches
 import com.ensydo.nativeapp.watch.WatchLink
@@ -36,6 +39,7 @@ import com.ensydo.nativeapp.widget.GlanceModel
 import java.io.File
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 import org.json.JSONArray
@@ -352,6 +356,9 @@ object ReminderActions {
     /** The [QuickAdds] the app's core has and hasn't ended yet, by their tasks' ids; under [sent]'s lock. */
     private val quickSent = HashSet<String>()
 
+    /** Those of [quickSent] the core has begun with: only they can be what it dies of. Under [sent]'s lock. */
+    private val quickBegun = HashSet<String>()
+
     /** The context [sent]'s entries are kept in. */
     @Volatile
     private var sentIn: Context? = null
@@ -403,9 +410,25 @@ object ReminderActions {
     fun quickEnded(id: String, written: Boolean) {
         val c = synchronized(sent) {
             quickSent.remove(id)
+            quickBegun.remove(id)
             sentIn
         }
         if (written && c != null) disk.execute { runCatching { QuickAdds.remove(c, id) } }
+    }
+
+    /** The app's core begins with quick add [id]; on its thread. */
+    fun quickReached(id: String) {
+        synchronized(sent) { if (id in quickSent) quickBegun.add(id) }
+    }
+
+    /**
+     * The app's core died of a bug, and the app is about to end ([CoreDied]): the quick adds it
+     * had begun with are counted first ([QuickAdds.died]), on disk before this returns. (A reminder's action
+     * was when it was sent: [PendingActions.tried].) Off the main thread.
+     */
+    fun liveDied() {
+        val (c, ids) = synchronized(sent) { sentIn to quickBegun.toList() }
+        if (c != null && ids.isNotEmpty()) runCatching { QuickAdds.died(c, ids) }
     }
 
     /** The app's core closed: what it didn't write stays on disk, for the next run or the job. */
@@ -413,6 +436,7 @@ object ReminderActions {
         synchronized(sent) {
             sent.clear()
             quickSent.clear()
+            quickBegun.clear()
         }
     }
 
@@ -421,6 +445,22 @@ object ReminderActions {
     /** What the core said, as the steps wait for it; a wait ends early once [stop] says so. */
     internal class Notes(val deadline: Long, val stop: () -> Boolean = { false }, val stepMs: Long = STEP_MS) : DriverListener {
         val queue = LinkedBlockingQueue<Any>()
+
+        /** The core died of a bug: nothing more comes. Apart from [stop], which isn't a failure. */
+        @Volatile
+        var died = false
+            private set
+
+        /** Notes the bug a core died of, or met ([Crashes.note]). */
+        @Volatile
+        var bug: (CoreDied) -> Unit = {}
+
+        override fun onDied(died: CoreDied) {
+            bug(died)
+            this.died = true
+        }
+
+        override fun onFault(fault: CoreDied) = bug(fault)
 
         override fun onSync(note: SyncNote) {
             queue.add(note)
@@ -440,13 +480,15 @@ object ReminderActions {
             queue.add(note)
         }
 
-        /** The first note [match] takes within [ms] and the deadline, else null (the notes before it are dropped). */
+        /** The first note [match] takes within [ms] and the deadline and before the core [died], else null (the notes before it are dropped). */
         fun <T> await(ms: Long, stop: () -> Boolean = this.stop, match: (Any) -> T?): T? {
             val until = minOf(System.nanoTime() + ms * 1_000_000, deadline)
             while (true) {
                 val left = until - System.nanoTime()
                 if (left <= 0 || stop()) return null
-                val note = queue.poll(minOf(left, SLICE_NS), TimeUnit.NANOSECONDS) ?: continue
+                // (Read first: all it said is in the queue once it died.)
+                val over = died
+                val note = queue.poll(minOf(left, SLICE_NS), TimeUnit.NANOSECONDS) ?: if (over) return null else continue
                 match(note)?.let { return it }
             }
         }
@@ -529,7 +571,8 @@ object ReminderActions {
                     // Off the disk the moment it's written: a kill after this doesn't write it twice.
                     is SyncNote.Ended -> qid?.let { written(c, it) }
                     else -> {
-                        if (done == null && notes.stop()) qid?.let { PendingActions.untried(c, it) }
+                        // (A core that died on it did try.)
+                        if (done == null && !notes.died && notes.stop()) qid?.let { PendingActions.untried(c, it) }
                         Log.w(TAG, "a reminder's action wasn't written: ${(done as? SyncNote.Failed)?.error ?: "timeout"}")
                         all = false
                         break
@@ -562,13 +605,18 @@ object ReminderActions {
         var any = false
         for (a in QuickAdds.waiting(c)) {
             if (a.user != session.userId) continue
-            d.send { a.sent() }
+            // The rest waits for a new core: they aren't what it died of.
+            if (notes.died) break
+            // (Whether this core had it: one that died before isn't its death.)
+            val begun = AtomicBoolean()
+            d.send { a.sent().also { begun.set(true) } }
             val done = notes.await(STEP_MS) { n -> n.takeIf { it is SyncNote.Added && it.id == a.id || it is SyncNote.Failed && it.call == "add" } }
             if (done is SyncNote.Added) {
                 QuickAdds.remove(c, a.id)
                 any = true
             } else {
                 Log.w(TAG, "a quick add wasn't written: ${(done as? SyncNote.Failed)?.error ?: "timeout"}")
+                if (done == null && notes.died && begun.get()) QuickAdds.died(c, listOf(a.id))
             }
         }
         return any
@@ -605,7 +653,8 @@ object ReminderActions {
             return null
         }
         CoreLibrary.load()
-        val store = SqliteStore.open(db.absolutePath, key, DeviceKeys.random32())
+        notes.bug = { Crashes.note(c, it) }
+        val store = rust { SqliteStore.open(db.absolutePath, key, DeviceKeys.random32()) }
         val http = Http(session.server, session.token)
         val d = Driver(Core.withSeed(DeviceKeys.random32()), store, http, notes, if (files) Transfers.of(c, http) else null)
         val ready = try {
@@ -670,7 +719,7 @@ object ReminderActions {
     internal fun glance(d: Driver, deadline: Long, stop: () -> Boolean = { false }): String? {
         d.send { AppViewModel.event("screens", "show").put("key", JSONObject(GlanceModel.KEY)) }
         val until = minOf(System.nanoTime() + STEP_MS * 1_000_000, deadline)
-        while (System.nanoTime() < until && !stop()) {
+        while (System.nanoTime() < until && !stop() && !d.dead) {
             d.screen(GlanceModel.KEY)?.takeIf { GlanceModel.parse(JSONObject(it)) != null }?.let { return it }
             Thread.sleep(POLL_MS)
         }
@@ -684,7 +733,7 @@ object ReminderActions {
     internal fun alarms(d: Driver, deadline: Long, stop: () -> Boolean = { false }, stepMs: Long = STEP_MS): String? {
         val until = minOf(System.nanoTime() + stepMs * 1_000_000, deadline)
         while (System.nanoTime() < until) {
-            if (stop()) return null
+            if (stop() || d.dead) return null
             val json = d.screen(AlarmsModel.KEY)
             if (json != null && AlarmsModel.parse(JSONObject(json)) != null) return json
             Thread.sleep(POLL_MS)
@@ -697,7 +746,7 @@ object ReminderActions {
     private fun todayCount(d: Driver, deadline: Long): TodayCount? {
         d.send { AppViewModel.event("screens", "show").put("key", JSONObject(TodayCount.KEY)) }
         val until = minOf(System.nanoTime() + STEP_MS * 1_000_000, deadline)
-        while (System.nanoTime() < until) {
+        while (System.nanoTime() < until && !d.dead) {
             d.screen(TodayCount.KEY)?.let { json -> TodayCount.parse(JSONObject(json))?.let { return it } }
             Thread.sleep(POLL_MS)
         }
@@ -721,7 +770,7 @@ object ReminderActions {
     internal fun watchModel(d: Driver, deadline: Long, stop: () -> Boolean): WatchModel? {
         d.send { AppViewModel.event("screens", "show").put("key", JSONObject(WatchView.KEY)) }
         val until = minOf(System.nanoTime() + STEP_MS * 1_000_000, deadline)
-        while (System.nanoTime() < until && !stop()) {
+        while (System.nanoTime() < until && !stop() && !d.dead) {
             d.screen(WatchView.KEY)?.let(WatchModel::parse)?.let { return it }
             Thread.sleep(POLL_MS)
         }

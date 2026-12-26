@@ -295,6 +295,9 @@
                 android:name="androidx.work.WorkManagerInitializer"
                 tools:node="remove" />
             <meta-data
+                android:name="com.ensydo.nativeapp.feedback.CrashStart"
+                android:value="androidx.startup" />
+            <meta-data
                 android:name="com.ensydo.nativeapp.core.WorkStart"
                 android:value="androidx.startup" />
         </provider>

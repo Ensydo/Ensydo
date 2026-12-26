@@ -15,11 +15,13 @@ use ensydo_kernel::local_crypto::LocalKey;
 use ensydo_types::parts::{from_parts, to_parts};
 use zeroize::Zeroizing;
 
+mod faults;
 mod fuzzy;
 mod markdown;
 mod moved_in;
 mod storage_key;
 mod way_back;
+pub use faults::{Fault, last_fault, watch_faults};
 pub use markdown::{
     MarkdownError, markdown_copy, markdown_copy_html, markdown_edit, markdown_open, markdown_parse,
     markdown_rows, markdown_serialize,
@@ -191,6 +193,7 @@ fn publish(
 impl Core {
     /// The core `make` makes, on a thread of its own.
     fn on_thread(make: impl FnOnce() -> ensydo_core::Core + Send + 'static) -> Self {
+        faults::watch();
         let (jobs, inbox) = mpsc::channel::<Job>();
         std::thread::spawn(move || {
             let mut core = make();
@@ -265,6 +268,10 @@ impl Core {
         reason = "UniFFI makes a Kotlin ByteArray of a Vec<u8> only"
     )]
     pub fn update(&self, json: &str, bytes: Vec<u8>) -> Result<Message, CoreError> {
+        #[cfg(debug_assertions)]
+        if json == faults::for_tests::PANIC {
+            self.call(|_| faults::for_tests::panic_if_asked(faults::for_tests::PANIC))?;
+        }
         let event = from_parts(json, &bytes).map_err(|e| decode(&e))?;
         let published = Arc::clone(&self.published);
         let requests = self.call(move |core| {
@@ -676,6 +683,7 @@ impl SqliteStore {
     /// file.
     #[uniffi::constructor]
     pub fn open(path: &str, key: &str, seed: Vec<u8>) -> Result<Self, StoreError> {
+        faults::watch();
         let open = |reason: String| StoreError::Open { reason };
         let key = LocalKey::from_stored(key).map_err(|e| open(e.to_string()))?;
         let seed = Zeroizing::new(seed);
@@ -708,6 +716,11 @@ impl SqliteStore {
         reason = "UniFFI makes a Kotlin ByteArray of a Vec<u8> only"
     )]
     pub fn answer(&self, json: &str, bytes: Vec<u8>) -> Result<Message, StoreError> {
+        #[cfg(debug_assertions)]
+        if json == faults::for_tests::PANIC {
+            let _held = self.store.lock().map_err(|_| StoreError::Poisoned)?;
+            faults::for_tests::panic_if_asked(json);
+        }
         let answer = self.carry(storage_op(json, &bytes)?)?;
         Ok(to_parts(&answer)
             .map_err(|e| StoreError::Encode {

@@ -11,6 +11,8 @@ import com.ensydo.nativeapp.core.Session
 import com.ensydo.nativeapp.core.SyncNote
 import com.ensydo.nativeapp.core.TransferNet
 import com.ensydo.nativeapp.core.Transfers
+import com.ensydo.nativeapp.core.rust
+import com.ensydo.nativeapp.feedback.Crashes
 import com.ensydo.nativeapp.reminders.ReminderActions
 import java.io.File
 import java.util.concurrent.atomic.AtomicBoolean
@@ -38,6 +40,7 @@ internal class BesideCore(
 
     init {
         CoreLibrary.load()
+        notes.bug = { Crashes.note(app, it) }
         val listener = object : DriverListener by notes {
             override fun onSync(note: SyncNote) {
                 if (note is SyncNote.Warn) said.set(true)
@@ -45,7 +48,7 @@ internal class BesideCore(
             }
         }
         val http = Http("", "")
-        driver = Driver(Core.withSeed(DeviceKeys.random32()), SqliteStore.open(store.absolutePath, key, DeviceKeys.random32()), http, listener, transfers(http))
+        driver = Driver(Core.withSeed(DeviceKeys.random32()), rust { SqliteStore.open(store.absolutePath, key, DeviceKeys.random32()) }, http, listener, transfers(http))
     }
 
     /** Text the old app hadn't stored couldn't all be put in its place. */

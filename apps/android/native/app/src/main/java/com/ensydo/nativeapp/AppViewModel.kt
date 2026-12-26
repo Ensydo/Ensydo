@@ -221,6 +221,7 @@ import com.ensydo.nativeapp.capture.SharedIn
 import com.ensydo.nativeapp.capture.TodayCount
 import com.ensydo.nativeapp.capture.ShareTarget
 import com.ensydo.nativeapp.core.ColdStart
+import com.ensydo.nativeapp.core.CoreDied
 import com.ensydo.nativeapp.core.CoreLibrary
 import com.ensydo.nativeapp.core.rust
 import com.ensydo.nativeapp.core.Kept
@@ -1382,7 +1383,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 // Its end, listened for before it's sent. (One that isn't told is sent again; the
                 // core writes it once.)
                 val end = async(start = CoroutineStart.UNDISPATCHED) { addEnds.written(id) }
-                val sent = unlockedAs?.userId == user && driver?.send { event } == true
+                val sent = unlockedAs?.userId == user && driver?.send { event.also { ReminderActions.quickReached(id) } } == true
                 if (sent) addEnds.sent()
                 val written = sent && withTimeoutOrNull(QUICK_ADD_MS) { end.await() } == true
                 end.cancel()
@@ -1559,7 +1560,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             val key = keys.storageKey(File(dbPath()))
             StartMarks.mark("key")
             CoreLibrary.load()
-            val store = SqliteStore.open(dbPath(), key, DeviceKeys.random32())
+            val store = rust { SqliteStore.open(dbPath(), key, DeviceKeys.random32()) }
             StartMarks.mark("store")
             val h = Http(server, token)
             (Driver(Core.withSeed(DeviceKeys.random32()), store, h, listening(h), Transfers.of(getApplication(), h), ::isOnline, PasskeyHost) to h).also { (d, _) ->
@@ -4151,6 +4152,18 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     /** What the core says, on its thread; tests hand it a note as a closed core would. */
     @VisibleForTesting
     internal val listener = object : DriverListener {
+        /**
+         * The core died of a bug: without it the app would stand still, saving nothing. It ends as
+         * in any crash, with what was typed on disk as far as it's saved while typing; the next
+         * start has a new core, and tells of it ([Crashes]).
+         */
+        override fun onDied(died: CoreDied) {
+            ReminderActions.liveDied()
+            Thread({ throw died }, "ensydo-died").start()
+        }
+
+        override fun onFault(fault: CoreDied) = Crashes.note(getApplication(), fault)
+
         override fun onSync(note: SyncNote) {
             viewModelScope.launch {
                 when (note) {
