@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.screens.tags
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
@@ -42,12 +43,28 @@ class TagPageComposeTest : NotesComposeTest() {
     // @feature:tags.view
     @Test
     fun renameStartsFromTheTagAndSavesWhatWasTyped() {
-        rule.setContent { EnsydoTheme { Column { TagRenameBody("work") { renamed += it } } } }
+        rule.setContent { EnsydoTheme { Column { TagRenameBody("work", onSave = { renamed += it }) } } }
         rule.onNodeWithTag("tag-rename-input").performTextClearance()
         rule.onNodeWithTag("tag-rename-save").assertIsNotEnabled()
         rule.onNodeWithTag("tag-rename-input").performTextInput("job")
         rule.onNodeWithTag("tag-rename-save").performClick()
         assertEquals(listOf("job"), renamed)
+    }
+
+    /** A name another tag has: it says which one is left, and says it no more for a new name. */
+    // @feature:tags.view
+    @Test
+    fun renameSaysWhichTagItMergesWith() {
+        rule.setContent { EnsydoTheme { Column { TagRenameBody("work", listOf("Home", "work"), onSave = { renamed += it }) } } }
+        rule.onNodeWithTag("tag-rename-note").assertExists()
+        rule.onNodeWithTag("tag-rename-input").performTextClearance()
+        rule.onNodeWithTag("tag-rename-input").performTextInput("#home")
+        await { count("tag-rename-merge") > 0 }
+        rule.onNodeWithTag("tag-rename-merge").assertTextEquals("A tag called Home exists: the tasks will have only that one.")
+        rule.onNodeWithTag("tag-rename-input").performTextInput("work")
+        await { count("tag-rename-merge") == 0 }
+        rule.onNodeWithTag("tag-rename-save").performClick()
+        assertEquals(listOf("#homework"), renamed)
     }
 
     /** A pick is saved at once; No colour goes back to the automatic one. */

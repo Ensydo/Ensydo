@@ -167,6 +167,17 @@ pub fn clean_tag_name(input: &str) -> String {
         .to_owned()
 }
 
+/// The tag among `tags` that renaming `tag` to what's typed (`input`) merges it with
+/// (`TagRenameDialog.svelte` `merging`): another tag of that name, in any spelling.
+#[must_use]
+pub fn rename_merges<'t>(tag: &str, input: &str, tags: &'t [String]) -> Option<&'t String> {
+    let to = tag_key(&clean_tag_name(input));
+    if to.is_empty() || to == tag_key(tag) {
+        return None;
+    }
+    tags.iter().find(|t| tag_key(t) == to)
+}
+
 /// A task's stored tags with each there once (in any spelling, the first stays), `None` when they
 /// are already: the CLI and older versions could write one twice, and lists keyed by the tag break
 /// on it.
@@ -405,6 +416,19 @@ mod tests {
     fn a_pair_cut_at_the_limit_is_dropped() {
         let long = format!("{}\u{1F600}", "a".repeat(63));
         assert_eq!(clean_tag_name(&long), "a".repeat(63));
+    }
+
+    // @feature:tags.view
+    #[test]
+    fn a_rename_merges_with_another_tag_of_that_name() {
+        let tags = s(&["Work", "home", "work/meeting"]);
+        let merges = |tag, to| rename_merges(tag, to, &tags).map(String::as_str);
+        assert_eq!(merges("home", "#work"), Some("Work"));
+        assert_eq!(merges("home", " work / Meeting "), Some("work/meeting"));
+        // Its own name in another spelling, a new one, and nothing.
+        assert_eq!(merges("Work", "WORK"), None);
+        assert_eq!(merges("home", "garden"), None);
+        assert_eq!(merges("home", " # "), None);
     }
 
     /// Every character alone, after a letter with a mark, and before one.

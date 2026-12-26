@@ -22,6 +22,7 @@ mod markdown;
 mod moved_in;
 mod recovery_key;
 mod storage_key;
+mod tag_rename;
 mod way_back;
 pub use ago::how_long_ago;
 pub use faults::{Fault, last_fault, watch_faults};
