@@ -1133,6 +1133,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 startArea = (route as? Route.Area)?.id,
                 marked = if (editing != null) place?.marked else null,
             ) { name, kind, color, icon, template, into, mark ->
+                // Saved already, and on its way out.
+                if (ui.sheet == null) return@ListEditBody
                 ui.sheet = null
                 if (editing != null) {
                     vm.editList(editing.id, name, color, icon, mark)
@@ -1154,6 +1156,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 icon = areaEditing?.iconStored,
                 area = true,
             ) { name, _, color, icon, _, _, _ ->
+                // Saved already, and on its way out.
+                if (ui.sheet == null) return@ListEditBody
                 ui.sheet = null
                 val id = areaEditing?.id
                 if (id != null) vm.editList(id, name, color, icon) else vm.createArea(name, color?.value, icon?.value, personal)

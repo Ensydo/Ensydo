@@ -109,6 +109,11 @@ fun ListEditBody(
         }, { glyph = it }) { picking = false }
         return
     }
+    // Only what was changed: a list the sheet couldn't read the looks of keeps them, and
+    // another device's switch stays as it set it.
+    val done = {
+        onSave(text, if (creating && !area) kind else "list", Picked(colour).takeIf { colour != color }, Picked(glyph).takeIf { glyph != icon }, template, if (areas.size > 1) into else startArea, mark.takeIf { it != marked })
+    }
     Column(Modifier.testTag((if (area) "area-" else "list-") + if (creating) "new" else "edit")) {
         val title = when {
             area -> if (creating) R.string.new_area else R.string.area_edit
@@ -135,6 +140,8 @@ fun ListEditBody(
                 ime = ImeAction.Done,
                 capitals = KeyboardCapitalization.Sentences,
                 modifier = Modifier.weight(1f),
+                // The keyboard's Done saves, as Enter in the web's form does.
+                onDone = done,
             )
         }
         if (creating && !area) {
@@ -201,11 +208,7 @@ fun ListEditBody(
             area -> R.string.area_create
             else -> R.string.list_create
         }
-        PrimaryButton(stringResource(save), "list-save") {
-            // Only what was changed: a list the sheet couldn't read the looks of keeps them, and
-            // another device's switch stays as it set it.
-            onSave(text, if (creating && !area) kind else "list", Picked(colour).takeIf { colour != color }, Picked(glyph).takeIf { glyph != icon }, template, if (areas.size > 1) into else startArea, mark.takeIf { it != marked })
-        }
+        PrimaryButton(stringResource(save), "list-save", onClick = done)
     }
 }
 
