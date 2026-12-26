@@ -412,5 +412,10 @@
     ]
   },
   "completed": true,
-  "declined": false
+  "declined": false,
+  "feeds": {
+    "refreshing": false,
+    "updatedAgo": null,
+    "failed": []
+  }
 }

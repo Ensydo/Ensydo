@@ -17,6 +17,7 @@
     <string name="calendars_updated">Updated %1$s</string>
     <string name="calendars_never">Not fetched yet</string>
     <string name="calendars_loading">Updating…</string>
+    <string name="calendars_failed">Couldn’t update %1$s</string>
     <string name="calendars_direct_title">Fetched by this app</string>
     <string name="calendars_direct">This app fetches calendars straight from where they\'re hosted: they don\'t pass through the Ensydo server.</string>
     <string name="calendars_link_change">Change link</string>

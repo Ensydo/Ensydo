@@ -1,6 +1,8 @@
 package com.ensydo.nativeapp.screens.calendar
 
+import com.ensydo.nativeapp.screens.search.Ago
 import com.ensydo.nativeapp.ui.lucideGlyph
+import org.json.JSONArray
 import org.json.JSONException
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -58,6 +60,15 @@ class CalendarLayersModelTest {
         )
         assertEquals(model.showEverything.show, model.hideEverything.hide)
         assertEquals(listOf("list:u1", "list:house", "list:garden", "list:work", "deadlines"), model.groups[0].hideAll.hide)
+    }
+
+    @Test
+    fun whenTheCalendarsWereUpdatedAndWhichFailed() {
+        assertEquals(CalendarFeeds(false, null, emptyList()), model.feeds)
+        val json = JSONObject(text)
+        json.getJSONObject("feeds").put("updatedAgo", JSONObject().put("count", 2).put("unit", "hour")).put("failed", JSONArray(listOf("Holidays", "Work")))
+        assertEquals(CalendarFeeds(false, Ago(2, Ago.Unit.Hour), listOf("Holidays", "Work")), CalendarLayersModel.parse(json).feeds)
+        assertNull(CalendarLayersModel.parse(json.put("feeds", JSONObject.NULL)).feeds)
     }
 
     @Test(expected = JSONException::class)

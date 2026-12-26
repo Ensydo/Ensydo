@@ -118,10 +118,36 @@ class CalendarViewModel(
 
     /** What the calendar shows, as [hold]: [releaseLayers] it after. */
     @Suppress("UNCHECKED_CAST")
-    fun holdLayers(): StateFlow<ScreenState<CalendarLayersModel>> =
-        holdKey(Route.Calendar.LAYERS_KEY, CalendarLayersModel::parse, { null }) as StateFlow<ScreenState<CalendarLayersModel>>
+    fun holdLayers(): StateFlow<ScreenState<CalendarLayersModel>> {
+        // How long ago the calendars were updated counts from the core's clock: set as the sheet
+        // opens, then kept up while it's open.
+        if (layersAge == null) {
+            tick()
+            layersAge = viewModelScope.launch {
+                shown.collectLatest { on ->
+                    while (on) {
+                        delay(AGE_MS)
+                        tick()
+                    }
+                }
+            }
+        }
+        return holdKey(Route.Calendar.LAYERS_KEY, CalendarLayersModel::parse, { null }) as StateFlow<ScreenState<CalendarLayersModel>>
+    }
 
-    fun releaseLayers() = releaseKey(Route.Calendar.LAYERS_KEY)
+    fun releaseLayers() {
+        releaseKey(Route.Calendar.LAYERS_KEY)
+        if (Route.Calendar.LAYERS_KEY in held) return
+        layersAge?.cancel()
+        layersAge = null
+    }
+
+    private var layersAge: Job? = null
+
+    private fun tick() {
+        val now = System.currentTimeMillis()
+        screens.send { JSONObject().put("feature", "screens").put("event", "tick").put("now", now) }
+    }
 
     // The events' time is the tap's, taken here: `send`'s block runs later, on the core's thread.
 
@@ -227,8 +253,7 @@ class CalendarViewModel(
             due.combine(shown) { at, on -> at.takeIf { on } }.distinctUntilChanged().collectLatest { at ->
                 if (at == null) return@collectLatest
                 delay((at - System.currentTimeMillis()).coerceAtLeast(0) + TICK_LATE_MS)
-                val now = System.currentTimeMillis()
-                screens.send { JSONObject().put("feature", "screens").put("event", "tick").put("now", now) }
+                tick()
             }
         }
         return Held(watch, job, tick, state.asStateFlow())
@@ -244,6 +269,9 @@ class CalendarViewModel(
 
         /** A moment after the day ends, so the core's clock is surely past it. */
         const val TICK_LATE_MS = 1_000L
+
+        /** How often an age on screen ("5 minutes ago") is counted again. */
+        const val AGE_MS = 30_000L
     }
 }
 

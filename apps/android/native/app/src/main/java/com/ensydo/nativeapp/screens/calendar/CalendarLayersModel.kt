@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.screens.calendar
 
 import androidx.compose.runtime.Immutable
+import com.ensydo.nativeapp.screens.search.Ago
 import com.ensydo.nativeapp.ui.ListGlyph
 import com.ensydo.nativeapp.ui.listGlyph
 import org.json.JSONArray
@@ -62,6 +63,13 @@ data class LayerGroup(
     val hideAll: LayerChanges,
 )
 
+/**
+ * How the shown calendars' fetching goes (the core's `Feeds`): being fetched, or how long ago
+ * ([updatedAgo]; null: under a minute) and the names of those that [failed].
+ */
+@Immutable
+data class CalendarFeeds(val refreshing: Boolean, val updatedAgo: Ago?, val failed: List<String>)
+
 /** What the calendar shows, by group: the core's `calendarLayers` screen. */
 @Immutable
 data class CalendarLayersModel(
@@ -74,6 +82,8 @@ data class CalendarLayersModel(
     val completed: Boolean = true,
     /** Whether events the user declined show (Show declined). */
     val declined: Boolean = true,
+    /** Said under the calendars; null: nothing to say. */
+    val feeds: CalendarFeeds? = null,
 ) {
     companion object {
         private fun JSONObject.text(key: String): String? = if (isNull(key)) null else getString(key)
@@ -126,6 +136,9 @@ data class CalendarLayersModel(
             hideEverything = changes(json.getJSONObject("hideEverything")),
             completed = json.getBoolean("completed"),
             declined = json.getBoolean("declined"),
+            feeds = json.optJSONObject("feeds")?.let { f ->
+                CalendarFeeds(f.getBoolean("refreshing"), f.optJSONObject("updatedAgo")?.let(Ago::parse), f.getJSONArray("failed").strings())
+            },
         )
     }
 }

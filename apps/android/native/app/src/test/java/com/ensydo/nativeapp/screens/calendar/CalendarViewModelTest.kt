@@ -52,6 +52,27 @@ class CalendarViewModelTest : NotesComposeTest() {
         await { core.ticks() == 1 }
     }
 
+    // @feature:calendar.layers
+    @Test
+    fun theCoresClockMovesOnWhileTheLayersAreOpen() {
+        val core = Fake()
+        lateinit var vm: CalendarViewModel
+        rule.runOnUiThread { vm = CalendarViewModel(core) }
+        rule.runOnUiThread { vm.holdLayers() }
+        assertEquals("set as they open", 1, core.ticks())
+        idleFor(35)
+        assertEquals(2, core.ticks())
+        rule.runOnUiThread { vm.shown(false) }
+        idleFor(65)
+        assertEquals("not while the app is away", 2, core.ticks())
+        rule.runOnUiThread {
+            vm.shown(true)
+            vm.releaseLayers()
+        }
+        idleFor(65)
+        assertEquals("nor once they're closed", 2, core.ticks())
+    }
+
     // @feature:calendar.pinch-zoom
     @Test
     fun theZoomIsKeptAndEveryCalendarShowsIt() {

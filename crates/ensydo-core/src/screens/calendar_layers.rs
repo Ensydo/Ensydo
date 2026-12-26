@@ -17,6 +17,7 @@ use ensydo_kernel::view::ViewData;
 use ensydo_types::protocol::{SpaceInfo, SpaceRole};
 
 use super::browse::{ListIcon, listed_lists};
+use super::calendars::Feeds;
 use super::routine_move::{role_in, shared_in};
 
 /// Keys to show and keys to hide (`setMany`'s pairs, split).
@@ -155,6 +156,8 @@ pub struct CalendarLayers {
     pub completed: bool,
     /// Whether events the user declined show (Show declined; key `declined`).
     pub declined: bool,
+    /// How the shown calendars' fetching goes; `None`: nothing to say.
+    pub feeds: Option<Feeds>,
 }
 
 fn text(o: &Map<String, Value>, key: &str) -> Option<String> {
@@ -244,12 +247,14 @@ pub(super) fn habit_icon(stored: Option<&str>) -> String {
 }
 
 /// The screen, from the view, the settings record's fields and the spaces the user is in (whose
-/// lists are theirs and which are shared, for the areas as the sidebar has them).
+/// lists are theirs and which are shared, for the areas as the sidebar has them), and how the
+/// calendars' fetching goes.
 #[must_use]
 pub fn build(
     view: &ViewData,
     settings: Option<&Map<String, Value>>,
     spaces: &[SpaceInfo],
+    feeds: Option<Feeds>,
 ) -> CalendarLayers {
     let hidden = hidden_of(settings);
     let shown = |key: &str| !hidden.contains(&key);
@@ -401,6 +406,7 @@ pub fn build(
         hide_everything,
         completed: shown("completed"),
         declined: shown("declined"),
+        feeds,
     }
 }
 

@@ -1568,6 +1568,7 @@ impl Screens {
                 v,
                 self.settings_fields(),
                 &self.spaces,
+                calendars::feeds(&self.calendars, v, cx),
             ))),
             ScreenKey::CalendarEvent { key } => calendar_event::build(&self.calendars, v, cx, key)
                 .map_or(Screen::Missing, |e| Screen::CalendarEvent(Box::new(e))),
