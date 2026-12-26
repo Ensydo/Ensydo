@@ -1,0 +1,25 @@
+# A new task's ⋯ in the looks D, E and F: a day and a priority with one tap, and whether they are on
+# the task once it's added (`tasks`).
+tap nav-browse
+wait 900
+tap account-open
+wait 900
+tap open-settings
+wait 1200
+swipe 50%,80% 50%,20%
+wait 700
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-about
+wait 1200
+tap about-version 5
+wait 900
+back
+wait 900
+back
+wait 900
+back
+wait 900
+include draft-menu-look D
+include draft-menu-look E
+include draft-menu-look F
