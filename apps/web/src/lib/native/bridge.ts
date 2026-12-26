@@ -23,7 +23,8 @@ import { recordVaultCall, type StartTimes, type VaultReplyTiming } from './vault
 export type QueueEntry =
   /** `occ`: which occurrence (snapshot.ts), missing in older entries */
   | { qid: string; at: number; type: 'done'; itemId: string; occ?: string }
-  | { qid: string; at: number; type: 'snooze'; itemId: string; until: number }
+  /** `fireAt`: when the snoozed reminder was due (ms); older entries have none */
+  | { qid: string; at: number; type: 'snooze'; itemId: string; until: number; fireAt?: number }
   /**
    * The extension's popup, on a task it just saved: another start date ("YYYY-MM-DD"), or none.
    * Older entries have `due` instead (`queuedStart`).
@@ -84,7 +85,8 @@ export interface ActivityNotice {
 
 /** What a notification, the widget or quick add asked the app to show. */
 export type OpenRequest =
-  | { task: string }
+  /** `reminderAt`: its reminder was tapped, due then (ms) */
+  | { task: string; reminderAt?: number }
   | { view: 'today' }
   /** A section of Settings (the quick-add notification's question: 'notifications') */
   | { settings: string }

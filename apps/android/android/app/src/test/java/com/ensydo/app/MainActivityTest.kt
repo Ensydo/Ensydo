@@ -31,6 +31,16 @@ class MainActivityTest : AppTest() {
         assertNull(MainActivity.openRequest(i))
     }
 
+    /** From a reminder: when it was due goes along, so it's seen up to then (8O5Exzuz). */
+    @Test
+    fun aRemindersTapSaysWhenItWasDue() {
+        val i = shadowOf(MainActivity.openIntent(c, "t1", 7, 900_000L)).savedIntent
+        assertEquals(900_000L, MainActivity.openRequest(i)!!.getLong("reminderAt"))
+        assertFalse(i.hasExtra(MainActivity.EXTRA_REMINDER_AT))
+        // A widget's row has none.
+        assertFalse(MainActivity.openRequest(shadowOf(MainActivity.openIntent(c, "t1", 8)).savedIntent)!!.has("reminderAt"))
+    }
+
     @Test
     fun openRequestOrder() {
         assertEquals("today", MainActivity.openRequest(Intent().putExtra(MainActivity.EXTRA_VIEW, "today").putExtra(MainActivity.EXTRA_ADD, "inbox"))!!.getString("view"))

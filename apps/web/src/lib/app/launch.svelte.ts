@@ -118,10 +118,11 @@ export class Launch {
   openNative(req: OpenRequest) {
     if ('task' in req) {
       void this.focusTask(req.task);
-      // Its reminder (if that's what was tapped) is seen: other devices drop theirs.
+      // Its reminder (if that's what was tapped) is seen, up to when it was due, not up to this
+      // device's clock (8O5Exzuz): other devices drop theirs.
       const engine = this.engine();
-      if (engine)
-        void markReminderSeen(engine, req.task, Date.now()).then(
+      if (engine && req.reminderAt)
+        void markReminderSeen(engine, req.task, req.reminderAt).then(
           () => this.changed(),
           () => {},
         );
