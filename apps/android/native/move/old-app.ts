@@ -56,7 +56,10 @@ const say = (text: string) => console.log(`old app: ${text}`);
 
 const [device] = await _android.devices();
 if (!device) throw new Error('no emulator');
-await device.shell(`monkey -p ${PKG} -c android.intent.category.LAUNCHER 1`);
+// (Not with `monkey`: it lets go of the rotation, and a phone on its side stood up again.)
+await device.shell(
+  `am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${PKG}/.MainActivity`,
+);
 const web = await device.webView({ pkg: PKG }, { timeout: 90_000 });
 say(`its WebView is there (${web.pid()})`);
 // It waits for the page's load event without a limit of its own, and never sees one when the app
