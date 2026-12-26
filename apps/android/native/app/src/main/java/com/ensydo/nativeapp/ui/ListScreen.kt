@@ -323,6 +323,7 @@ fun Page(
     val retry = LocalFirstSyncRetry.current
     val notice = LocalSyncNotice.current
     val usageOffer = LocalUsageOffer.current
+    val restoreOffer = com.ensydo.nativeapp.backup.LocalRestoreSyncOffer.current
     val header: @Composable () -> Unit = {
         Column(
             Modifier
@@ -407,7 +408,9 @@ fun Page(
                 // A sync a limit held back says so under the title, until it's closed or a sync gets through
                 // (in the header's item: an item of its own moved every row's index, and a jump landed one early).
                 notice?.let { n -> SyncBanner(n, Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) }
-                usageOffer?.let { u -> UsageOffer(u, Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) }
+                // One offer at a time (the web's `feedback.banners`): the restore's first, it came first.
+                if (restoreOffer != null) com.ensydo.nativeapp.backup.RestoreSyncOffer(restoreOffer, Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp))
+                else usageOffer?.let { u -> UsageOffer(u, Modifier.padding(start = 8.dp, end = 8.dp, bottom = 8.dp)) }
             } }
 
             // A new device's first sync stands in for the rows until it's through (sync.first-sync).

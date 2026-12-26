@@ -12,16 +12,22 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import com.ensydo.nativeapp.Phase
 import com.ensydo.nativeapp.RecoveryKey
+import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.core.AccountNote
+import com.ensydo.nativeapp.core.Session
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.notes.inSight
+import com.ensydo.nativeapp.screens.onboarding.StartWays
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.account.NewRecoveryKeyBody
 import com.ensydo.nativeapp.ui.account.NewRecoveryKeyState
 import com.ensydo.nativeapp.ui.account.RecoveryKeyActionsVm
 import java.time.LocalDateTime
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** Settings › Your data's backup and restoring one: what each state shows and what a tap sends. */
@@ -245,6 +251,31 @@ class BackupComposeTest : NotesComposeTest() {
         rule.onNodeWithText("Kept in Drafts: 1 you had deleted for good.").assertIsDisplayed()
         tap("restore-show-drafts")
         assertEquals(listOf("drafts"), sent)
+    }
+
+    // After the start screen's restore, sync is offered once: the web's words, Start syncing or ×.
+    // @feature:backup.restore
+    @Test
+    fun aRestoreOffersStartSyncing() {
+        rule.setContent { EnsydoTheme { RestoreSyncOffer(RestoreSyncOfferView(onStart = { sent += "start" }, onClose = { sent += "closed" })) } }
+        rule.onNodeWithText("Your tasks are back. Sync them, and they're on your other devices too.").assertIsDisplayed()
+        rule.onNodeWithText("Start syncing").performClick()
+        assertEquals(listOf("start"), sent)
+        tap("banner-close")
+        assertEquals(listOf("start", "closed"), sent)
+    }
+
+    // @feature:backup.restore
+    @Test
+    fun syncIsOfferedOnlyWhereItsSoldAndOnlyToTheRestoredProfile() {
+        assertTrue(offersSyncAfterRestore(StartWays.SyncAndLogIn))
+        for (w in listOf(StartWays.LogInOrSignUp, StartWays.LogIn, null)) assertFalse("$w", offersSyncAfterRestore(w))
+        val local = UiState(phase = Phase.Ready, session = Session.local(), restoreSyncOffer = true)
+        assertTrue(showsRestoreSyncOffer(local))
+        assertFalse(showsRestoreSyncOffer(local.copy(restoreSyncOffer = false)))
+        // In an account (Start syncing went through), or signed out: gone.
+        assertFalse(showsRestoreSyncOffer(local.copy(session = Session("https://example.org", "a@example.org", "u1", "t"))))
+        assertFalse(showsRestoreSyncOffer(local.copy(phase = Phase.SignedOut)))
     }
 
     // @feature:backup.auto-folder
