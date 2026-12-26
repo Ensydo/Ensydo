@@ -450,7 +450,7 @@ internal fun LogoutAlert(tag: String, title: String, text: String, onLogout: () 
         titleContentColor = c.foreground,
         textContentColor = c.mutedForeground,
         title = { Text(title) },
-        text = { Text(text) },
+        text = { DialogText(text) },
         dismissButton = {
             TextButton(onClick = onCancel, modifier = Modifier.testTag("$tag-cancel")) {
                 Text(stringResource(R.string.action_cancel), color = c.foreground)

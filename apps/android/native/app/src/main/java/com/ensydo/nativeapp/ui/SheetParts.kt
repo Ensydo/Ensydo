@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.contentType
+import androidx.compose.ui.semantics.error
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -97,6 +98,8 @@ internal fun SheetField(
     description: String? = null,
     /** Off: the keyboard neither corrects nor suggests (a pasted link with a secret in it). */
     autoCorrect: Boolean = true,
+    /** What was wrong with what was typed, shown under it by the page: TalkBack says it with the field. */
+    error: String? = null,
 ) {
     val c = LocalColors.current
     // A password shows what's typed on request (the web's PasswordInput): a typo can be seen.
@@ -122,6 +125,7 @@ internal fun SheetField(
                 .testTag(tag)
                 .semantics {
                     if (kind != null) contentType = kind
+                    if (error != null) error(error)
                 },
             decorationBox = { field ->
                 // (The label is part of the field, so TalkBack says it with what's typed.)

@@ -50,7 +50,7 @@ internal fun SignInError(code: String?, signUp: Boolean = false, backup: Boolean
         passkeySignInMessage(code) ?: browserSignInMessage(code) ?: signUpMessage(code, signUp) ?: signInMessage(code, backup),
         Type.xs,
         LocalColors.current.destructive,
-        Modifier.padding(horizontal = 20.dp, vertical = 4.dp).testTag("signin-error"),
+        Modifier.padding(horizontal = 20.dp, vertical = 4.dp).announced().testTag("signin-error"),
         maxLines = 4,
     )
 }
@@ -64,7 +64,7 @@ private fun NoSignUp(code: String) = Txt(
     signUpMessage(code).orEmpty(),
     Type.xs,
     LocalColors.current.mutedForeground,
-    Modifier.padding(horizontal = 20.dp, vertical = 4.dp).testTag("signin-no-signup"),
+    Modifier.padding(horizontal = 20.dp, vertical = 4.dp).announced().testTag("signin-no-signup"),
     maxLines = 4,
 )
 
@@ -174,7 +174,7 @@ internal fun ColumnScope.SignInBody(
                 stringResource(R.string.login_forgot_admin),
                 Type.xs,
                 LocalColors.current.mutedForeground,
-                Modifier.padding(horizontal = 20.dp, vertical = 2.dp).testTag("forgot-admin"),
+                Modifier.padding(horizontal = 20.dp, vertical = 2.dp).announced().testTag("forgot-admin"),
                 maxLines = 3,
             )
         }
