@@ -1,5 +1,7 @@
 package com.ensydo.nativeapp.screens.routines
 
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.stateDescription
 import com.ensydo.nativeapp.ui.lucide.CircleQuestionMark
 import com.ensydo.nativeapp.ui.lucide.Layers
 import com.ensydo.nativeapp.ui.headerLook
@@ -570,7 +572,7 @@ private fun GroupHeading(g: RoutineGroup, c: EnsydoColors, categories: CategoryM
                     Type.listSection,
                 ) { categories.renamed(category.id, it) }
             } else {
-                Txt(name, Type.listSection, c.foreground)
+                Txt(name, Type.listSection, c.foreground, Modifier.semantics { heading() })
                 Spacer(Modifier.width(6.dp))
                 Txt(g.routines.size.toString(), Type.xs, c.mutedForeground)
                 Spacer(Modifier.weight(1f))
@@ -665,7 +667,7 @@ internal fun RoutineRow(
             DaysWindow(table, pan) { back ->
                 r.recent.getOrNull(r.recent.lastIndex - back)?.let { d ->
                     val tap = if (r.watching) Modifier else Modifier.tap { onDay(d.date) }
-                    DayMark(d, back == 0, r.kind, ink, c, DAY, DayShape, tap.testTag("routine-day").semantics { dayDate = d.date })
+                    DayMark(d, back == 0, r.kind, ink, c, DAY, DayShape, tap.saysDay(d, r.name, r.recent.last().date).testTag("routine-day").semantics { dayDate = d.date })
                 }
             }
         }
@@ -687,9 +689,10 @@ private fun nameHit(whole: Array<LayoutCoordinates?>, p: Offset): Boolean {
 @Composable
 internal fun Archived(rows: List<ArchivedRoutine>, c: EnsydoColors, onOpen: (String) -> Unit, onRestore: (String) -> Unit) {
     var unfolded by rememberSaveable { mutableStateOf(false) }
+    val folded = stringResource(if (unfolded) R.string.detail_actions_expanded else R.string.detail_actions_collapsed)
     Column(Modifier.fillMaxWidth().padding(top = 24.dp)) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 36.dp).tap { unfolded = !unfolded }.padding(horizontal = 16.dp).testTag("routines-archived"),
+            Modifier.fillMaxWidth().heightIn(min = 36.dp).tap { unfolded = !unfolded }.semantics { stateDescription = folded }.padding(horizontal = 16.dp).testTag("routines-archived"),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Ico(if (unfolded) LucidePaths.ChevronDown else LucidePaths.ChevronRight, c.mutedForeground, 16.dp)

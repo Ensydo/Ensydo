@@ -17,6 +17,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
@@ -29,6 +31,7 @@ import com.ensydo.nativeapp.ui.SheetMenu
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.lucide.Archive
 import com.ensydo.nativeapp.ui.lucide.ArchiveRestore
 import com.ensydo.nativeapp.ui.lucide.Repeat
@@ -102,7 +105,8 @@ fun RoutineMenu(
             Type.sheetTitle,
             c.foreground,
             // Over the icons, as the web's sheet title.
-            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 8.dp),
+            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 8.dp).semantics { heading() },
+            maxLines = atLarge(),
         )
         // A routine the user only watches can't be edited, moved, archived or deleted (`HabitDetail.svelte`).
         if (watching) {
@@ -142,16 +146,17 @@ fun RoutineFile(choices: List<CategoryChoice>, current: String?, shared: Boolean
             stringResource(R.string.habit_category),
             Type.sheetTitle,
             c.foreground,
-            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 8.dp),
+            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 8.dp).semantics { heading() },
+            maxLines = atLarge(),
         )
         val untitled = stringResource(R.string.untitled)
         val none = stringResource(if (shared) R.string.routines_shared_with_me else R.string.habit_drop_no_category)
         val rows = listOf<Pair<String?, String>>(null to none) + choices.map { it.id to it.name.ifEmpty { untitled } }
         for ((id, label) in rows) {
             DropdownMenuItem(
-                text = { Txt(label, Type.row, c.foreground) },
+                text = { Txt(label, Type.row, c.foreground, maxLines = atLarge()) },
                 onClick = { onPick(id) },
-                modifier = Modifier.testTag("routine-file-${id ?: "none"}"),
+                modifier = Modifier.testTag("routine-file-${id ?: "none"}").semantics { selected = id == current },
                 leadingIcon = { Ico(if (id == null && shared) LucidePaths.UserRoundGroup else LucidePaths.Rows3, c.mutedForeground, 18.dp) },
                 trailingIcon = if (id == current) ({ Ico(LucidePaths.Check, c.primaryText, 18.dp) }) else null,
                 contentPadding = MenuDefaults.DropdownMenuItemContentPadding,
@@ -164,7 +169,7 @@ fun RoutineFile(choices: List<CategoryChoice>, current: String?, shared: Boolean
 @Composable
 private fun Item(icon: List<String>, label: String, ink: Color, tag: String, onClick: () -> Unit) {
     DropdownMenuItem(
-        text = { Txt(label, Type.row, ink) },
+        text = { Txt(label, Type.row, ink, maxLines = atLarge()) },
         onClick = onClick,
         modifier = Modifier.testTag(tag),
         leadingIcon = { Ico(icon, ink, 18.dp) },

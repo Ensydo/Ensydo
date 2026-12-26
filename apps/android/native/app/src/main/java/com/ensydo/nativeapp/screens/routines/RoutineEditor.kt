@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.routines
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.IntrinsicSize
@@ -9,11 +10,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
 import com.ensydo.nativeapp.ui.ChoiceChip
 import com.ensydo.nativeapp.ui.Connected
 import com.ensydo.nativeapp.ui.ConnectedRow
 import com.ensydo.nativeapp.ui.PickedCheck
 import com.ensydo.nativeapp.ui.Switch
+import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.lucide.List
 import com.ensydo.nativeapp.ui.lucide.Lock
 import com.ensydo.nativeapp.ui.lucide.Merge
@@ -130,6 +133,8 @@ fun RoutineEditor(
     var description by rememberSaveable { mutableStateOf(model.draft.description) }
     var page by rememberSaveable { mutableStateOf(start) }
     val change = { ch: EditorChange -> onChange(name, description, ch) }
+    // Back leaves a page of the sheet first, not the sheet.
+    BackHandler(enabled = page != EditorPage.Main) { page = if (page == EditorPage.Time) EditorPage.Reminders else EditorPage.Main }
     Column(Modifier.fillMaxWidth().navigationBarsPadding()) {
         Column(
             Modifier
@@ -555,7 +560,7 @@ private fun Back(title: String, onBack: () -> Unit) {
         IconButton(onClick = onBack, modifier = Modifier.testTag("routine-editor-back").semantics { contentDescription = back }) {
             Ico(LucidePaths.ChevronLeft, c.foreground, 20.dp)
         }
-        Txt(title, Type.sheetTitle, c.foreground)
+        Txt(title, Type.sheetTitle, c.foreground, Modifier.semantics { heading() }, maxLines = atLarge())
     }
 }
 
@@ -735,7 +740,7 @@ private fun Select(label: String, options: List<String>, on: String, tag: String
                         open = false
                         if (o != on) onPick(o)
                     },
-                    modifier = Modifier.testTag("$tag-$o"),
+                    modifier = Modifier.testTag("$tag-$o").semantics { selected = o == on },
                     trailingIcon = { if (o == on) PickedCheck() },
                 )
             }

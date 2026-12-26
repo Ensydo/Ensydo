@@ -30,10 +30,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelStore
@@ -48,6 +50,7 @@ import com.ensydo.nativeapp.screens.share.InviteAskDialog
 import com.ensydo.nativeapp.screens.share.SomeoneNew
 import com.ensydo.nativeapp.ui.Choice
 import com.ensydo.nativeapp.ui.Checkbox
+import com.ensydo.nativeapp.ui.FocusRing
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
@@ -56,6 +59,7 @@ import com.ensydo.nativeapp.ui.SecondaryButton
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.lucide.Mail
 import com.ensydo.nativeapp.ui.tap
 import org.json.JSONArray
@@ -152,7 +156,8 @@ fun ColumnScope.RoutineShareTabs(
         stringResource(R.string.habit_share_title, name.ifEmpty { stringResource(R.string.untitled) }),
         Type.sheetTitle,
         c.foreground,
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 8.dp),
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 8.dp).semantics { heading() },
+        maxLines = atLarge(),
     )
     val desc = stringResource(R.string.habit_share_desc)
     Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp).semantics { contentDescription = desc }) {
@@ -226,7 +231,7 @@ fun RoutineShare(
                         enabled = current,
                         modifier = Modifier.fillMaxWidth(),
                     ) { onShare(true) }
-                    Txt(stringResource(R.string.routine_share_widen_desc), Type.xs, c.mutedForeground)
+                    Txt(stringResource(R.string.routine_share_widen_desc), Type.xs, c.mutedForeground, maxLines = atLarge(Int.MAX_VALUE), align = TextAlign.Center)
                 }
             }
         }
@@ -289,7 +294,7 @@ private fun PersonRow(p: SharePerson, name: String, via: String?, onTick: () -> 
     val c = LocalColors.current
     Column(Modifier.fillMaxWidth().testTag("routine-share-person")) {
         Row(
-            Modifier.fillMaxWidth().toggleable(p.ticked, interactionSource = null, indication = null, role = Role.Checkbox) { onTick() }.testTag("routine-share-tick").padding(vertical = 4.dp),
+            Modifier.fillMaxWidth().toggleable(p.ticked, interactionSource = null, indication = FocusRing, role = Role.Checkbox) { onTick() }.testTag("routine-share-tick").padding(vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {

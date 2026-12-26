@@ -255,7 +255,7 @@ internal fun RoutinesDaysChoice(on: RoutinesDays, onPick: (RoutinesDays) -> Unit
     val c = LocalColors.current
     val auto = stringResource(R.string.view_days_auto)
     // A set width and no measuring by width (as Choice's row does): the menu asks its items' sizes first.
-    Column(Modifier.width(232.dp).padding(horizontal = 12.dp, vertical = 6.dp)) {
+    Column(Modifier.width(if (LocalDensity.current.fontScale > 1f) 280.dp else 232.dp).padding(horizontal = 12.dp, vertical = 6.dp)) {
         Txt(stringResource(R.string.view_days), Type.label, c.mutedForeground, Modifier.padding(bottom = 6.dp))
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().segmentTrack().testTag("routines-view-days")) {
             for (d in RoutinesDays.entries) {

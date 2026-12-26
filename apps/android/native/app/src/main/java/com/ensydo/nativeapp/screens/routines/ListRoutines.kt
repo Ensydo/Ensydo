@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.CardAssignee
@@ -148,6 +149,7 @@ fun ListRoutineRow(r: ListRoutine, taps: RoutineTaps, people: Map<String, CardAs
                         r.more -> stringResource(R.string.habit_add_one, name)
                         else -> stringResource(R.string.habit_check, name)
                     }
+                    val doneWord = stringResource(R.string.habit_state_done)
                     RoutineCheck(
                         r,
                         ink,
@@ -157,7 +159,10 @@ fun ListRoutineRow(r: ListRoutine, taps: RoutineTaps, people: Map<String, CardAs
                             .clip(CircleShape)
                             .then(if (swipes != null) Modifier.noSwipe() else Modifier)
                             .tap(role = Role.Button) { taps.check(r) }
-                            .semantics { contentDescription = label }
+                            .semantics {
+                                contentDescription = label
+                                if (r.done && r.kind != "avoid") stateDescription = doneWord
+                            }
                             .testTag("habit-check"),
                     )
                 } else {
