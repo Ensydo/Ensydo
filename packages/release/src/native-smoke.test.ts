@@ -203,3 +203,64 @@ describe('meaning.py', () => {
     expect(run.status).toBe(0);
   });
 });
+
+// What sync_job_run makes of the app's log; each look at it (adb logcat) shows the next of `logs`.
+function syncRun(...logs: string[][]) {
+  const dir = mkdtempSync(join(tmpdir(), 'sync-run-'));
+  logs.forEach((lines, i) =>
+    writeFileSync(join(dir, `log${i}`), lines.map((l) => `${l}\r\n`).join('')),
+  );
+  const script = `set -euo pipefail; . "$1"
+    sync_jobs() { echo ":7"; }
+    clock_to() { :; }
+    sleep() { :; }
+    adb() {
+      case "$*" in
+        logcat*)
+          n=$(cat "$DIR/n" 2> /dev/null || echo 0)
+          [ ! -e "$DIR/log$((n + 1))" ] || echo $((n + 1)) > "$DIR/n"
+          cat "$DIR/log$n" ;;
+        *date*) echo 1000 ;;
+      esac
+    }
+    sync_job_run`;
+  const run = spawnSync('bash', ['-c', script, 'bash', lib], {
+    encoding: 'utf8',
+    env: {
+      ...process.env,
+      DIR: dir,
+      ANDROID_HOME: dir,
+      OUT: dir,
+      SMOKE_CLI: 'true',
+      SMOKE_HOST_SERVER: 'http://127.0.0.1:1',
+      SMOKE_APP_SERVER: 'http://127.0.0.1:1',
+    },
+  });
+  rmSync(dir, { recursive: true, force: true });
+  return run;
+}
+
+describe("the background sync's run", () => {
+  const line = (how: string) => `12-26 22:08:14.267  6330  6362 I EnsydoSync: run periodic: ${how}`;
+  const old = line('Live');
+
+  it('is the one after a run WorkManager stopped, which it starts again itself', () => {
+    const run = syncRun(
+      [old],
+      [old, line('Skipped, stopped')],
+      [old, line('Skipped, stopped'), line('Synced')],
+    );
+    expect(run.stdout).toBe('Synced\n');
+    expect(run.status).toBe(0);
+  });
+
+  it('is told as it ended when nothing stopped it', () => {
+    expect(syncRun([old], [old, line('Skipped')]).stdout).toBe('Skipped\n');
+  });
+
+  it('fails when only a stopped one ever came', () => {
+    const run = syncRun([old], [old, line('Skipped, stopped')]);
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain('never ran to its end');
+  });
+});

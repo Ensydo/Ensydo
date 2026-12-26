@@ -373,12 +373,19 @@ clock_to() {
   clock_at "$1" || adb shell cmd alarm set-time "$(($1 * 1000))" > /dev/null || true
   clock_at "$1" || { echo "the phone's clock didn't move" >&2; return 1; }
 }
+# The last line of a periodic background sync's run that WorkManager let run to its end. One it
+# stopped on the way ("…, stopped") isn't the job's: the app's process, started by the clock's change,
+# takes `am kill` for a force-stop and sets its jobs again, also one that just began. WorkManager
+# starts that one again by itself, and that run's line is the one to wait for.
+sync_run_last() {
+  adb logcat -d -s EnsydoSync:I | tr -d '\r' | grep "run periodic:" | grep -v ", stopped$" | tail -1 || true
+}
 # Runs the background sync's job now, as Android does once its 15 minutes are up, and prints how
 # its run ended (SyncWork's line: Synced, Live, Skipped or Failed). WorkManager runs a periodic job
 # only once its period is up by the wall clock, so the phone's clock moves on 16 minutes first.
 sync_job_run() {
   local before last jobs id ns try
-  before=$(adb logcat -d -s EnsydoSync:I | grep "run periodic:" | tail -1 || true)
+  before=$(sync_run_last)
   [ -n "$(sync_jobs)" ] || { echo "the background sync's job isn't set" >&2; return 1; }
   clock_to $(($(adb shell date +%s | tr -d '\r') + 960))
   for try in $(seq 0 59); do
@@ -396,14 +403,14 @@ sync_job_run() {
         adb shell cmd jobscheduler run -f ${ns:+-n "$ns"} "$PKG" "${id#*:}" > /dev/null || true
       done
     fi
-    last=$(adb logcat -d -s EnsydoSync:I | grep "run periodic:" | tail -1 || true)
+    last=$(sync_run_last)
     if [ -n "$last" ] && [ "$last" != "$before" ]; then
       echo "${last##*run periodic: }" | tr -d '\r'
       return 0
     fi
     sleep 2
   done
-  echo "the background sync's job never ran" >&2
+  echo "the background sync's job never ran to its end" >&2
   return 1
 }
 # Waits, up to 30 s, until the phone has a network again (after airplane mode).
