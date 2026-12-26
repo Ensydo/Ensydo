@@ -112,6 +112,7 @@ export const FEATURES: Feature[] = [
   { id: 'backup.recovery-key', title: 'Show, copy, download or save the recovery key as text or PDF', web: 'done', android: 'done' },
   { id: 'backup.recovery-key-check', title: 'Periodic check that I still have my recovery key', web: 'done', android: 'done' },
   { id: 'backup.recovery-key-new', title: 'Make a new recovery key', web: 'done', android: 'done' },
+  // Android: into a new account by restoring, then Start syncing; the account gets keys of its own (the web keeps the backup's), so backups from before the move restore as a local profile but don't merge into it (other_keys).
   { id: 'backup.restore', title: 'Restore from a backup into a new account, new device, local mode or the current account (merge)', web: 'done', android: 'done' },
   { id: 'billing.payment-return', title: 'Confirm payment after returning from the payment page', web: 'done', android: 'n/a:web payment return page' },
   { id: 'billing.plan', title: 'See plan, choose monthly or yearly, manage billing', web: 'done', android: 'gap:VGdZPQAR' },
@@ -328,6 +329,7 @@ export const FEATURES: Feature[] = [
   { id: 'sync.local-tasks-choice', title: 'When logging in with local tasks: add to account, keep device only, or delete', web: 'done', android: 'done' },
   { id: 'sync.merge', title: 'Same task edited on two devices merges without loss', web: 'done', android: 'done', ios: 'done' },
   // Android: photos or scans taken there and not attached yet are to be saved or discarded first.
+  // Android: the account gets keys of its own and the profile's records are re-keyed for it (the web's moveIn keeps the profile's master key), so backups made before the move don't merge into it (other_keys).
   { id: 'sync.start', title: 'Start syncing: create an account and move local tasks in', web: 'done', android: 'done' },
   // Android: in the account sheet, as on the web (its line with Sync now; offline or failed, a red card with Sync now); the ⋮ menu has no Sync now (sN06fpU9). Sync failed (not offline): a dot on Browse, as the web's browse-sync-dot.
   { id: 'sync.status', title: 'See sync status and sync now', web: 'done', android: 'done', ios: 'done' },
