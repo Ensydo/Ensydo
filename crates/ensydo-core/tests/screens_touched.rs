@@ -180,6 +180,7 @@ fn shown() -> Vec<ScreenKey> {
         ScreenKey::ListProgress,
         ScreenKey::Tiles,
         ScreenKey::TodayCount,
+        ScreenKey::Glance,
         ScreenKey::Archive,
         ScreenKey::Trash,
         ScreenKey::Search {
@@ -476,4 +477,188 @@ fn todays_count_is_its_open_tasks() {
     assert!(told.iter().any(|r| matches!(&r.effect,
         Effect::Screens { changed } if changed.contains(&ScreenKey::TodayCount))));
     assert_eq!(count(&core).count, 3);
+}
+
+/// The phone's Today widget: each day as it will look, its order, and what it leaves out.
+#[test]
+fn glance_has_today_and_the_days_after() {
+    let task = |title: &str, start: Value, deadline: Value, priority: u8, order: &str| {
+        let mut f = Map::new();
+        f.insert("kind".into(), json!("task"));
+        f.insert("title".into(), json!(title));
+        f.insert("order".into(), json!(order));
+        f.insert("priority".into(), json!(priority));
+        f.insert("start".into(), start);
+        f.insert("deadline".into(), deadline);
+        f
+    };
+    let on = |date: &str| json!({ "date": date, "time": null });
+    let at = |date: &str, time: &str| json!({ "date": date, "time": time });
+    let mut note = task("Note", on("2026-12-15"), Value::Null, 0, "a");
+    note.insert("kind".into(), json!("note"));
+    let mut done = task("Done", on("2026-12-15"), Value::Null, 0, "a");
+    done.insert("completedAt".into(), json!("2026-12-15T09:00:00.000Z"));
+    let mut tasks = vec![
+        (0, task("Low", on("2026-12-15"), Value::Null, 1, "a"), 1),
+        (1, task("High", on("2026-12-15"), Value::Null, 3, "z"), 1),
+        (
+            0,
+            task("Timed", at("2026-12-15", "14:30"), Value::Null, 0, "a"),
+            1,
+        ),
+        (
+            0,
+            task("Late", at("2026-12-14", "09:00"), Value::Null, 0, "a"),
+            1,
+        ),
+        // Starts later; its deadline comes first.
+        (
+            0,
+            task(
+                "[Pay](https://example.com)",
+                on("2026-12-18"),
+                on("2026-12-16"),
+                0,
+                "a",
+            ),
+            1,
+        ),
+        (
+            0,
+            task("In a week", on("2026-12-22"), Value::Null, 0, "a"),
+            1,
+        ),
+        (0, task("After", on("2026-12-23"), Value::Null, 0, "a"), 1),
+        (0, task("Someday", Value::Null, Value::Null, 0, "a"), 1),
+        (0, note, 1),
+        (0, done, 1),
+    ];
+    let mut core = Core::new();
+    let (id, _) = asked(&started(&mut core, start()));
+    core.update(Event::Screens(screens::Event::Show {
+        key: ScreenKey::Glance,
+    }));
+    core.resolve(
+        id,
+        Answer::Records {
+            records: records(&tasks),
+        },
+    )
+    .unwrap();
+    let glance = |core: &Core| match core.screens().shown().get(&ScreenKey::Glance) {
+        Some(screens::Screen::Glance(g)) => (**g).clone(),
+        other => panic!("{other:?}"),
+    };
+    let g = glance(&core);
+    let titles: Vec<&str> = g.tasks.iter().map(|t| t.title.as_str()).collect();
+    assert_eq!(titles, ["Late", "High", "Low", "Timed", "Pay", "In a week"]);
+    let days: Vec<(&str, usize)> = g
+        .days
+        .iter()
+        .map(|d| (d.date.as_str(), d.rows.len()))
+        .collect();
+    assert_eq!(
+        days,
+        [
+            ("2026-12-15", 4),
+            ("2026-12-16", 5),
+            ("2026-12-17", 5),
+            ("2026-12-18", 5),
+            ("2026-12-19", 5),
+            ("2026-12-20", 5),
+            ("2026-12-21", 5),
+            ("2026-12-22", 6),
+        ]
+    );
+    // Late says when, today's its time only, and tomorrow today's are late too.
+    let today = serde_json::to_value(&g.days[0].rows).unwrap();
+    assert_eq!(
+        today,
+        json!([
+            { "due": { "date": "2026-12-14", "time": "09:00", "days": -1, "word": "yesterday" }, "late": true },
+            { "due": null, "late": false },
+            { "due": null, "late": false },
+            { "due": { "date": "2026-12-15", "time": "14:30", "days": 0, "word": "today" }, "late": false },
+        ])
+    );
+    assert!(g.days[1].rows[..4].iter().all(|r| r.late));
+    assert_eq!(g.days[1].rows[1].due.as_ref().unwrap().days, -1);
+    // What the box ticks off: the start's day, not the deadline's.
+    assert_eq!(g.tasks[4].occ, "2026-12-18");
+    assert_eq!(g.tasks[1].priority, 3);
+    assert_eq!(g.time_format, "auto");
+
+    let mut someday = task("Someday", Value::Null, on("2026-12-15"), 0, "a");
+    someday.insert("someday".into(), json!(true));
+    // One without a part in it says nothing; one that gets a date comes in.
+    for (fields, comes) in [
+        (
+            task("Still someday", Value::Null, Value::Null, 0, "a"),
+            false,
+        ),
+        // Someday's are for no day, with a deadline too.
+        (someday, false),
+        (task("Now", on("2026-12-15"), Value::Null, 0, "0"), true),
+    ] {
+        let seq = tasks[7].2 + 1;
+        tasks[7] = (0, fields, seq);
+        let (id, _) = asked(&core.update(Event::Screens(screens::Event::Changed {
+            ids: vec!["task7".into()],
+        })));
+        let read = records(&tasks).into_iter().find(|r| r.id == "task7");
+        let told = core
+            .resolve(
+                id,
+                Answer::Many {
+                    records: vec![read],
+                },
+            )
+            .unwrap();
+        let said = told.iter().any(|r| {
+            matches!(&r.effect,
+            Effect::Screens { changed } if changed.contains(&ScreenKey::Glance))
+        });
+        assert_eq!(said, comes);
+    }
+    assert_eq!(glance(&core).tasks[3].title, "Now");
+}
+
+/// However many are due: the widget keeps the first ones, on every day.
+#[test]
+fn glance_keeps_its_first_tasks() {
+    let tasks: Vec<_> = (0..screens::glance::MAX_TASKS + 5)
+        .map(|n| {
+            let mut f = Map::new();
+            f.insert("kind".into(), json!("task"));
+            f.insert("title".into(), json!(format!("{n}")));
+            f.insert("order".into(), json!(format!("{n:03}")));
+            f.insert(
+                "start".into(),
+                json!({ "date": "2026-12-15", "time": null }),
+            );
+            (0, f, 1)
+        })
+        .collect();
+    let mut core = Core::new();
+    let (id, _) = asked(&started(&mut core, start()));
+    core.update(Event::Screens(screens::Event::Show {
+        key: ScreenKey::Glance,
+    }));
+    core.resolve(
+        id,
+        Answer::Records {
+            records: records(&tasks),
+        },
+    )
+    .unwrap();
+    let Some(screens::Screen::Glance(g)) = core.screens().shown().get(&ScreenKey::Glance) else {
+        panic!("no glance");
+    };
+    assert_eq!(g.tasks.len(), screens::glance::MAX_TASKS);
+    assert_eq!(g.tasks[0].title, "0");
+    assert!(
+        g.days
+            .iter()
+            .all(|d| d.rows.len() == screens::glance::MAX_TASKS)
+    );
 }
