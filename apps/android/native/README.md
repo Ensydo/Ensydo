@@ -150,6 +150,10 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
   anew before each frame of the window. Android 11 and older don't blur: nearly solid instead. A sheet
   is a window of its own, so its glass shows a still picture of the app. Text on glass takes
   `EnsydoColors.onGlass`, which makes quiet text as strong as a page full of text behind it needs.
+- Under header F, the one that stays, the title of the section you're in stays too (`ui/StuckHead.kt`, 6aetNYqr):
+  drawn over the list a second time, so the list's items and places are the same as under any header, and the one
+  in the list is hidden meanwhile. A page says which item is in which section (`SectionHeads`). What a finger or
+  a scroll has to know of it: `StuckHead.cover` (px of the list), `over` (it's the drop target in its place's stead).
 - A long task in its card (`ui/CardScroll.kt`): the title sticks at the top cut to its first line (moved
   and clipped in the draw phase, never laid out again), and what scrolls fades out under the bottom row.
   What's written in or jumped to is brought between the two (`CardIntoView`).

@@ -66,6 +66,17 @@ class RowDropTest {
         assertEquals(pinned + listOf(DropSlot("sec:s", null, 60), DropSlot("sec:e", null, 90)), out)
     }
 
+    /** A title that stays under the header, its heading scrolled away, takes a task; one whose list starts there is still by its own place. */
+    // @feature:tasks.move
+    @Test
+    fun aTitleThatStaysTakesATaskFromAnotherSection() {
+        val laid = listOf(LaidOut("sec:s/y", 30, 40), LaidOut("head:sec:e", 40, 50))
+        val seen = listOf(LaidOut("head:sec:s", 0, 10)) + laid
+        assertEquals(listOf(DropSlot("sec:s", null, 10), DropSlot("sec:e", null, 50)), dropSlots(model(sort = "title"), emptySet(), "none", seen, own = laid))
+        val m = model().let { m -> m.copy(parts = m.parts.filter { it.key == "sec:s" }) }
+        assertTrue(dropSlots(m, emptySet(), "sec:s", seen, own = laid).none { it.part == "none" })
+    }
+
     /** With no task without a section their part isn't on the page: it's offered where it would start (the last pinned one can go out). */
     // @feature:tasks.pin
     @Test
