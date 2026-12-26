@@ -722,6 +722,11 @@ export const MemberFieldsSchema = v.object({
    */
   keyVersion: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1))),
   /**
+   * (3ogqgHkQ) This person can't read some records under key versions older than this one (someone
+   * else's key of the same version): whoever can writes them again under the newest.
+   */
+  rewrite: v.optional(v.pipe(v.number(), v.integer(), v.minValue(1))),
+  /**
    * (M51bVT2d) The generation of identity keys `publicKey` is of (protocol.ts
    * IDENTITY_EPOCH); missing: 1. One from an older generation than the server's gives way to the
    * server's key once (members.ts vouched).

@@ -221,6 +221,7 @@ pub const MERGE_STRATEGIES: &[(&str, &[(&str, Strategy)])] = &[
             ("publicKey", L),
             ("removed", L),
             ("keyVersion", M),
+            ("rewrite", M),
             ("keyEpoch", L),
         ],
     ),

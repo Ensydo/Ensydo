@@ -339,6 +339,14 @@ pub(crate) struct State {
     pub key_record_ids: BTreeMap<(String, u64), String>,
     pub key_versions: BTreeMap<String, u64>,
     pub unopenable: BTreeMap<String, Zeroizing<Vec<u8>>>,
+    /// Those of [`Self::unopenable`] that are sealed with another key than this device's of that
+    /// version (not the ones that open, but don't unpack).
+    pub other_key: BTreeSet<String>,
+    /// The newest key version of each space that was so for, since the app started.
+    pub parted: BTreeMap<String, u64>,
+    /// Lists something came in for since [`SyncEngine::take_rekeyable`] that may give this device
+    /// records to write again under the newest key: a member record, or one under an older key.
+    pub rekeyable: BTreeSet<String>,
     pub told_unreadable: BTreeSet<String>,
     pub space_keys: BTreeMap<String, Key>,
     pub profile_keys: BTreeMap<String, Key>,
