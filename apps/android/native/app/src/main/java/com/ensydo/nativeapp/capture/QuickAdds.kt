@@ -5,6 +5,7 @@ import android.content.SharedPreferences
 import android.util.Log
 import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.core.DeviceKeys
+import com.ensydo.nativeapp.core.MoveGate
 import com.ensydo.nativeapp.core.OffMain
 import com.ensydo.nativeapp.reminders.PendingActions
 import com.ensydo.nativeapp.reminders.ReminderActions
@@ -39,8 +40,8 @@ object QuickAdds {
     /** How long Start syncing waits for what's kept to be written. */
     private const val HAND_OVER_MS = 10_000L
 
-    /** What became of a task: [Kept] it will be written, [SignedOut] or [Failed] nothing was kept. */
-    enum class Kept { Kept, SignedOut, Failed }
+    /** What became of a task: [Kept] it will be written; else nothing was kept ([Moving]: the old app's data isn't here yet, [MoveGate]). */
+    enum class Kept { Kept, Moving, SignedOut, Failed }
 
     /** One task: its [id], the [user] it's for, the core's [event]. */
     class Entry(val id: String, val user: String, val event: JSONObject) {
@@ -108,6 +109,8 @@ object QuickAdds {
         OffMain.check("QuickAdds.add")
         return try {
             val keys = DeviceKeys(c)
+            // Whose it would be isn't known before the move is over.
+            if (!MoveGate.settled(c)) return Kept.Moving
             val session = keys.session() ?: return Kept.SignedOut
             if (held || session.local && !ReminderActions.ownStore(keys, session)) return Kept.Failed
             val event = AppViewModel.event("add", "quick").put("now", at).put("typed", at).put("id", id).put("title", title)
