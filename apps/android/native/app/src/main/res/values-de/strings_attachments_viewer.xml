@@ -9,4 +9,6 @@
     <string name="audio_pause">%1$s anhalten</string>
     <string name="audio_position">Position in %1$s</string>
     <string name="attachment_open_with">Öffnen mit…</string>
+    <string name="viewer_page_name">Seite %1$d</string>
+    <string name="attachment_remove_named">%1$s entfernen</string>
 </resources>

@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.tap
 import com.ensydo.nativeapp.ui.tokens.Radii
 import com.ensydo.nativeapp.ui.tokens.Spacing
@@ -143,7 +144,7 @@ internal fun DiagramBlock(
         } else if (shown is DiagramShown.Error) {
             BasicText(
                 stringResource(R.string.diagram_error),
-                Modifier.padding(bottom = Spacing.spacing).testTag("diagram-error-$index"),
+                Modifier.padding(bottom = Spacing.spacing).announced().testTag("diagram-error-$index"),
                 style = Type.xs.copy(color = c.mutedForeground),
             )
             code()
@@ -183,7 +184,7 @@ private fun Picture(shown: DiagramShown, source: String, drawer: DiagramDrawer, 
         }
         is DiagramShown.Error -> BasicText(
             stringResource(R.string.diagram_error),
-            Modifier.testTag("diagram-error-$index"),
+            Modifier.announced().testTag("diagram-error-$index"),
             style = Type.xs.copy(color = c.mutedForeground),
         )
         DiagramShown.Drawing -> {

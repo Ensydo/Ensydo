@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.performSemanticsAction
 import com.ensydo.nativeapp.CardChecklist
 import com.ensydo.nativeapp.CheckLine
 import com.ensydo.nativeapp.Progress
@@ -325,6 +326,55 @@ class CardChecklistTest {
         compose.onNodeWithTag("checklist-text-c2").performTouchInput { swipeLeft() }
         compose.waitForIdle()
         assertEquals(emptyList<String>(), heard)
+    }
+
+    /** TalkBack: a box says its line and state, and offers what a swipe and a drag do (eTJgNVCf). */
+    // @feature:tasks.checklist
+    @Test
+    fun aBoxIsItsLineAndHasWhatASwipeAndADragDo() {
+        show()
+        compose.waitForIdle()
+        val open = compose.onNodeWithTag("checklist-check-c1").fetchSemanticsNode().config
+        assertEquals(listOf(on.open[0].text), open[SemanticsProperties.ContentDescription])
+        assertEquals(androidx.compose.ui.state.ToggleableState.Off, open[SemanticsProperties.ToggleableState])
+        assertEquals(androidx.compose.ui.state.ToggleableState.On, compose.onNodeWithTag("checklist-check-c3").fetchSemanticsNode().config[SemanticsProperties.ToggleableState])
+        val actions = open[androidx.compose.ui.semantics.SemanticsActions.CustomActions]
+        assertEquals(listOf("Move down", "Delete item"), actions.map { it.label })
+        compose.runOnUiThread { actions[0].action() }
+        val last = compose.onNodeWithTag("checklist-grip-c2").fetchSemanticsNode().config[androidx.compose.ui.semantics.SemanticsActions.CustomActions]
+        assertEquals(listOf("Move up"), last.map { it.label })
+        compose.runOnUiThread { actions[1].action() }
+        assertEquals(listOf("t1:Move(line=c1, to=1)", "t1:Delete(line=c1)"), heard)
+    }
+
+    // @feature:tasks.checklist
+    @Test
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    fun theArrowsMoveALineAndTabLeavesItsField() {
+        show()
+        compose.waitForIdle()
+        compose.onNodeWithTag("checklist-grip-c1").performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.RequestFocus)
+        compose.onNodeWithTag("checklist-grip-c1").performKeyInput { pressKey(Key.DirectionDown) }
+        compose.waitForIdle()
+        assertEquals(listOf("t1:Move(line=c1, to=1)"), heard)
+        compose.onNodeWithTag("checklist-text-c1").performClick()
+        compose.onNodeWithTag("checklist-text-c1").performKeyInput { pressKey(Key.Tab) }
+        compose.waitForIdle()
+        assertEquals(0, compose.onAllNodes(hasTestTag("checklist-text-c1") and isFocused()).fetchSemanticsNodes().size)
+        assertEquals(listOf(on.open[0].text), listOf(compose.onNodeWithTag("checklist-text-c1").fetchSemanticsNode().config[SemanticsProperties.EditableText].text))
+    }
+
+    /** What's typed is read, not the field's name in its place. */
+    // @feature:tasks.checklist
+    @Test
+    fun aTypedLineIsReadAsTyped() {
+        show()
+        compose.waitForIdle()
+        fun named() = compose.onNodeWithTag("checklist-add").fetchSemanticsNode().config.contains(SemanticsProperties.ContentDescription)
+        assertTrue(named())
+        compose.onNodeWithTag("checklist-add").performTextInput("Butter")
+        compose.waitForIdle()
+        assertFalse(named())
     }
 
     // Dragging a line's grip below the next sends the core where it went, not an order (gohxtBNy).

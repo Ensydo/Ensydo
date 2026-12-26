@@ -153,6 +153,7 @@ internal fun SubtaskAddField(add: SubtaskAdd, subtasks: Int) {
                     focused = it.isFocused
                 }
                 .onEnterKey { addTyped() }
+                .tabLeaves()
                 .testTag("subtask-add")
                 .semantics { contentDescription = label },
             decorationBox = { inner ->
