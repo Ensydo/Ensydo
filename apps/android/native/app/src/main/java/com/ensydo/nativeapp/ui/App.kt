@@ -66,6 +66,7 @@ import com.ensydo.nativeapp.ui.account.DeviceLinkAskDialog
 import com.ensydo.nativeapp.ui.account.DeviceLinkBody
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.UiState
+import com.ensydo.nativeapp.links.LinkArrival
 import com.ensydo.nativeapp.links.copyLinkEntry
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.nav.listRoute
@@ -317,10 +318,10 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         if (p == Place.Inbox) (state.inboxId ?: state.session?.userId)?.let { if (state.spaceId != it) vm.open(it) }
     }
 
-    /** A row tapped, or swiped to Menu ([more]: the card opens with ⋯ shown, the row's menu here). */
-    fun openTask(task: TaskRow, more: Boolean = false) {
+    /** A row tapped, or swiped to Menu ([more]: the card opens with ⋯ shown, the row's menu here); not [tapped]: a link's. */
+    fun openTask(task: TaskRow, more: Boolean = false, tapped: Boolean = !more) {
         // While tasks are selected, a tap picks (or lets go of) the row, as the web's touch tap.
-        if (!more && selection.active) {
+        if (tapped && selection.active) {
             selection.toggle(task.id)
             return
         }
@@ -334,9 +335,6 @@ private fun Screens(vm: AppViewModel, state: UiState) {
     // Turning the phone keeps the open card.
     val openCard: OpenCard = viewModel { OpenCard() }
     KeepCardOpen(ui, openCard)
-    // A link's task (views.url-links): its card, over the place the link opened.
-    val linkCard by vm.links.card.collectAsState()
-    LaunchedEffect(linkCard) { linkCard?.let { openTask(it); vm.links.cardOpened() } }
     // A task opened here takes its notification away (updates.shared-notices), after the card's frame.
     val openedTask = ui.card?.task?.id
     LaunchedEffect(openedTask) { openedTask?.let { id -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { ActivityNotices.cancel(appContext, id) } } }
@@ -806,6 +804,10 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         // What waits for the open card to have saved and closed (the Undo card's Show).
         var afterCard by remember { mutableStateOf<(() -> Unit)?>(null) }
         LaunchedEffect(ui.card == null, afterCard) { if (ui.card == null) afterCard?.let { afterCard = null; it() } }
+        // A link's place (views.url-links) shows, then its task's card over it.
+        var linkWaits by remember { mutableStateOf(false) }
+        // (The link is the latest thing asked for: what waited for the card before it is dropped.)
+        LinkArrival(ui, vm.links, { linkWaits = it; if (it) afterCard = null }) { selection.clear(); openTask(it, tapped = false) }
         DevQuick(ui, vm.nav, route, ready) { afterCard = it }
         ui.card?.let { req ->
             key(req.nonce) {
@@ -874,7 +876,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     req = req,
                     kept = kept,
                     startMore = req.more,
-                    shut = afterCard != null || gone,
+                    shut = afterCard != null || linkWaits || gone,
                     // (A new task's `~list` in its title: where it goes.)
                     listName = state.browse?.name(goesTo) ?: stringResource(R.string.list_inbox),
                     sectionName = card?.section,
