@@ -82,6 +82,13 @@ no_sign_in() {
   ! grep -qE 'resource-id="(start-login|signin-email|move-in-retry)"' "$OUT/ui.xml" || { echo "it asks to sign in, or the move failed" >&2; return 1; }
 }
 
+# The phone's Keystore forgets its key, as Android does: the entry itself. The app's files stay as they are.
+lose_key() {
+  local lost
+  lost=$(device "sqlite3 /data/misc/keystore/persistent.sqlite \"delete from keyentry where alias='ensydo-vault'; select changes();\"" | tr -d '\r')
+  [ "$lost" = 1 ] || { echo "the Keystore had no such key: $lost" >&2; return 1; }
+}
+
 # Signed in, a change not synced yet, no network at the first start.
 case_account() {
   new_account
@@ -232,7 +239,6 @@ case_logout() {
 # The phone loses its Keystore key after the move (1vUnh4mw): the app says so, and the log-in brings back
 # what had never synced, attachment included.
 case_lostkey() {
-  local lost
   head -c 400000 /dev/urandom > "$OUT/holiday.bin"
   new_account
   "${cli[@]}" add "Task from the CLI"
@@ -246,9 +252,7 @@ case_lostkey() {
   logged "moved, unreadable 0" 180
   see "Not synced yet"
   device am force-stop "$PKG"
-  # As Android forgets it: the entry itself. The app's files stay as they are.
-  lost=$(device "sqlite3 /data/misc/keystore/persistent.sqlite \"delete from keyentry where alias='ensydo-vault'; select changes();\"" | tr -d '\r')
-  [ "$lost" = 1 ] || { echo "the Keystore had no such key: $lost" >&2; return 1; }
+  lose_key
   open_native
   see 'resource-id="lost-login-0"' 120
   shot lostkey
@@ -262,6 +266,56 @@ case_lostkey() {
   shot lostkey-back
   cli_sees "Not synced yet"
   [ "$("${cli[@]}" ls | grep -cF "Not synced yet")" -eq 1 ] || { echo "a task is there twice" >&2; return 1; }
+}
+
+# The old app's data waits for its account (the key was lost before the update). Meanwhile somebody starts
+# without one, and Start syncing leads into that very account: what waited comes in, then what's new.
+case_join() {
+  new_account
+  "${cli[@]}" add "Task from the CLI"
+  fresh released
+  old sign-in "$email"
+  old add "Not synced yet"
+  device am force-stop "$PKG"
+  lose_key
+  update
+  open_native
+  tap move-in-login
+  # The start screen, with or without its log-in sheet over it.
+  see 'resource-id="start-go"'
+  sleep 2
+  for _ in 1 2; do
+    dump > "$OUT/ui.xml"
+    # The first closes the keyboard, if it was open.
+    ! grep -q 'resource-id="signin-email"' "$OUT/ui.xml" || device input keyevent BACK
+    sleep 1
+  done
+  tap start-go
+  tap new-task
+  fill new-task-input "Made meanwhile"
+  tap new-task-save
+  see "Made meanwhile"
+  shot join-meanwhile
+  tap nav-browse
+  tap account-open
+  tap start-syncing
+  network on
+  see 'resource-id="signin-' 60
+  app_server=http://localhost:8080
+  shot join-sign-in
+  # It offers a new account first: they have one.
+  dump > "$OUT/ui.xml"
+  ! grep -q 'resource-id="signup-submit"' "$OUT/ui.xml" || tap signin-mode
+  sign_in "" 'resource-id="local-tasks-add"'
+  shot join-question
+  tap local-tasks-add
+  see "Made meanwhile" 120
+  see "Not synced yet"
+  logged "moved, unreadable 0" 10
+  shot join
+  cli_sees "Not synced yet"
+  cli_sees "Made meanwhile"
+  [ "$("${cli[@]}" ls | grep -cE "Not synced yet|Made meanwhile|Task from the CLI")" -eq 3 ] || { echo "a task is there twice, or missing" >&2; return 1; }
 }
 
 # Hardly any space left: it says so, and goes on once there is some.
@@ -300,7 +354,7 @@ done
 trap 'adb emu kill > /dev/null 2>&1 || true' EXIT
 
 failed=()
-for name in ${MOVE_CASES:-account undo local oldest killed logout nobody lostkey full}; do
+for name in ${MOVE_CASES:-account undo local oldest killed logout nobody lostkey join full}; do
   echo "::group::$name"
   # Not `if (…)`: that would switch `set -e` off inside.
   set +e

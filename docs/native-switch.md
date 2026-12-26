@@ -102,7 +102,7 @@ there, so what was changed in between isn't moved (only recorded, see `done` abo
 `native-inspect.yml` with `what: move` runs `apps/android/native/move/move.sh`: it installs
 released APKs of the Capacitor app, fills them through their own UI (`old-app.ts`), updates them to
 this native app (all signed anew with one throwaway key) and checks what's there. `steps` picks the
-cases (`account undo local oldest killed logout nobody lostkey full`; empty: all), `run` takes the native APK of an
+cases (`account undo local oldest killed logout nobody lostkey join full`; empty: all), `run` takes the native APK of an
 earlier run instead of building it.
 
 ## Version codes
