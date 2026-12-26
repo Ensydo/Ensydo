@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -263,6 +264,35 @@ class BackupComposeTest : NotesComposeTest() {
         assertEquals(listOf("start"), sent)
         tap("banner-close")
         assertEquals(listOf("start", "closed"), sent)
+    }
+
+    // @feature:backup.restore
+    @Test
+    fun attachmentsThatCouldntBeRestoredAreSaidWithTheOfferOrAlone() {
+        var view by mutableStateOf(RestoreSyncOfferView(onStart = { sent += "start" }, onClose = { sent += "closed" }, filesFailed = 2))
+        rule.setContent { EnsydoTheme { RestoreSyncOffer(view) } }
+        val failed = "Attachments that couldn't be restored: 2. Keep the backup, and restore it again to try them once more."
+        rule.onNodeWithTag("banner-title", useUnmergedTree = true)
+            .assertTextEquals("Your tasks are back. Sync them, and they're on your other devices too. $failed")
+        rule.onNodeWithText("Start syncing").assertIsDisplayed()
+        // Where sync isn't sold: those alone, nothing offered.
+        view = view.copy(offer = false)
+        rule.waitForIdle()
+        rule.onNodeWithTag("banner-title", useUnmergedTree = true).assertTextEquals(failed)
+        rule.onNodeWithText("Start syncing").assertDoesNotExist()
+        tap("banner-close")
+        assertEquals(listOf("closed"), sent)
+    }
+
+    // @feature:backup.restore
+    @Test
+    fun theRestoresBannerShowsTheOfferAndWhatCouldntBeRestored() {
+        val view = RestoreSyncOfferView(onStart = {}, onClose = {})
+        val local = UiState(phase = Phase.Ready, session = Session.local(), restoreSyncOffer = true, restoreFilesFailed = 1)
+        assertEquals(view.copy(offer = true, filesFailed = 1), restoreBanner(view, local))
+        assertEquals(view.copy(offer = false, filesFailed = 1), restoreBanner(view, local.copy(restoreSyncOffer = false)))
+        assertEquals(null, restoreBanner(view, local.copy(restoreSyncOffer = false, restoreFilesFailed = 0)))
+        assertEquals(null, restoreBanner(view, local.copy(phase = Phase.SignedOut)))
     }
 
     // @feature:backup.restore

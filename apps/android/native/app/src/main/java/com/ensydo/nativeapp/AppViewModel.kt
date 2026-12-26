@@ -271,6 +271,8 @@ data class UiState(
     val usageOffer: Boolean = false,
     /** The start screen's restore is in where sync is sold: Start syncing is offered once, until it's tapped or closed (the web's `offerSyncAfterRestore`). */
     val restoreSyncOffer: Boolean = false,
+    /** The start screen's restore left attachments out (couldn't be restored): said with its offer, or alone, until it's closed. */
+    val restoreFilesFailed: Int = 0,
     /** The plan as the core says it (`Call::Plan`): its banners and Settings › Plan; null until it has. */
     val plan: PlanView? = null,
     /** The free trial's start is on its way (Settings › Plan's button). */
@@ -3767,7 +3769,11 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             if (first) {
                 if (failed > 0) Log.w(TAG, "restore: $failed attachments not restored")
                 // Only now, as on the web: Start syncing refuses while a restore's attachments go in.
-                state = state.copy(restoreSyncOffer = state.restoreSyncOffer || offersSyncAfterRestore(state.startWays))
+                // What didn't come back is said, so nobody syncs and drops the backup unaware (as a merge's sheet does).
+                state = state.copy(
+                    restoreSyncOffer = state.restoreSyncOffer || offersSyncAfterRestore(state.startWays),
+                    restoreFilesFailed = failed,
+                )
                 return@launch
             }
             val r = state.restore
@@ -3780,10 +3786,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     // @feature:backup.restore
     val restoreSyncOfferView = RestoreSyncOfferView(
         onStart = {
-            state = state.copy(restoreSyncOffer = false)
+            state = state.copy(restoreSyncOffer = false, restoreFilesFailed = 0)
             startSyncing("restore")
         },
-        onClose = { state = state.copy(restoreSyncOffer = false) },
+        onClose = { state = state.copy(restoreSyncOffer = false, restoreFilesFailed = 0) },
     )
 
     /** Your data's backup, wired to this view model. */

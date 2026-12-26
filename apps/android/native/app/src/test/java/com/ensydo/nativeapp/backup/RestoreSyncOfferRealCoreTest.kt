@@ -213,10 +213,68 @@ class RestoreSyncOfferRealCoreTest {
         }
         assertFalse("offered while its attachments were still going in", restoring.getBoolean(vm))
         assertTrue("its attachment was restored", filesWent)
+        assertEquals(0, restoreBanner(vm.restoreSyncOfferView, vm.states.value)!!.filesFailed)
 
         // And its Start syncing works: the profile moves out, nothing refused.
         vm.restoreSyncOfferView.onStart()
         until("moved out") { vm.states.value.phase == Phase.SignedOut && vm.states.value.localMoving && !vm.states.value.signingIn && !vm.states.value.localMoveBusy }
+    }
+
+    /**
+     * The backup's attachments, damaged: a byte of each flipped in place, so the zip still reads
+     * and its records come back, but the restore can't take them out (BackupZip's crc check).
+     */
+    private fun damageAttachments() {
+        val names = java.util.zip.ZipFile(zip).use { z -> z.entries().toList().map { it.name }.filter { it.startsWith("files/") } }
+        assertEquals(1, names.size)
+        val bytes = zip.readBytes()
+        for (name in names) {
+            // The local header's name (the first time it's there: the directory is at the end), its data after it.
+            val at = String(bytes, Charsets.ISO_8859_1).indexOf(name)
+            val header = at - 30
+            val extra = (bytes[header + 28].toInt() and 0xFF) or ((bytes[header + 29].toInt() and 0xFF) shl 8)
+            val data = at + name.length + extra
+            bytes[data] = (bytes[data].toInt() xor 0xFF).toByte()
+        }
+        zip.writeBytes(bytes)
+    }
+
+    /**
+     * An attachment that couldn't be restored is said with the offer (8jkamiaw): "Your tasks are
+     * back" alone would have someone sync and drop the backup with its files lost unaware.
+     */
+    // @feature:backup.restore
+    @Test
+    fun anAttachmentThatCouldntBeRestoredIsSaidWithTheOffer() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val key = oldPhoneBackup(withFile = true)
+        damageAttachments()
+        val vm = newPhone(StartWays.SyncAndLogIn)
+        vm.restoreRun(key)
+        until("offered") { showsRestoreSyncOffer(vm.states.value) }
+        assertEquals(1, vm.states.value.restoreFilesFailed)
+        val banner = restoreBanner(vm.restoreSyncOfferView, vm.states.value)!!
+        assertTrue(banner.offer)
+        assertEquals(1, banner.filesFailed)
+        // Its × puts both away.
+        banner.onClose()
+        assertNull(restoreBanner(vm.restoreSyncOfferView, vm.states.value))
+    }
+
+    /** Where sync isn't sold, nothing is offered, but what couldn't be restored is still said. */
+    // @feature:backup.restore
+    @Test
+    fun whereSyncIsntSoldTheAttachmentsThatCouldntBeRestoredAreSaidAlone() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val key = oldPhoneBackup(withFile = true)
+        damageAttachments()
+        val vm = newPhone(StartWays.LogInOrSignUp)
+        vm.restoreRun(key)
+        until("said") { restoreBanner(vm.restoreSyncOfferView, vm.states.value) != null }
+        val banner = restoreBanner(vm.restoreSyncOfferView, vm.states.value)!!
+        assertFalse(banner.offer)
+        assertEquals(1, banner.filesFailed)
+        assertFalse(vm.states.value.restoreSyncOffer)
     }
 
     /** A wrong key: nothing is set up, nothing offered, and the backup can be tried again with the right one. */
