@@ -1,0 +1,228 @@
+package com.ensydo.nativeapp.movein
+
+import android.content.Context
+import android.net.Uri
+import android.util.Log
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.work.BackoffPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.Worker
+import androidx.work.WorkerParameters
+import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.core.DeviceKeys
+import com.ensydo.nativeapp.core.MoveGate
+import java.io.File
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONException
+import org.json.JSONObject
+
+/**
+ * What the Capacitor app's data still holds of an account that is gone here (s0w7UGSM). The move
+ * ([Mover]) only reads that data and leaves it; it goes when the person says so in this app, as the
+ * same tap did in the old one: Log out, Delete account, Delete everything. A session the server
+ * refused takes only its keys ([What.Keys]): the tasks there stay, for the next log-in.
+ *
+ * Only the named account's: another profile the old app kept beside it (`ensydo:local-left`,
+ * `pending-move`) is never touched. Asked for on the disk first ([ask]), so a process that dies
+ * meanwhile finishes it at the next start.
+ */
+object OldCopy {
+    enum class What {
+        /** The session's token and the device's copy of the master key. Every task, file and `localKeyMk` stay. */
+        Keys,
+
+        /** Everything the old app deletes at a log-out. */
+        Data,
+
+        /** [Data], and the address its log-in form remembered: the account is deleted. */
+        Account,
+    }
+
+    private const val TAG = "EnsydoMove"
+    private const val PREFIX = "forget-"
+    private const val ME = "ensydo:me"
+    private const val LOCAL_LEFT = "ensydo:local-left"
+    private val TOKENS = setOf("ensydo:token", "ensydo:token-ks")
+
+    /** What the old app's log-out took from its plain storage (app.svelte.ts `forget`, forget-places.ts). */
+    private val VALUES = TOKENS + setOf(
+        ME, "ensydo:me-private", "ensydo:ai-consent", "ensydo:usage-share", "ensydo:usage-device", "ensydo:usage-days",
+        "ensydo:view", "ensydo:last-tasks-view", "ensydo:calendar-plan-filters", "ensydo:collapsed-sections",
+        "ensydo:recent-searches", "ensydo:recent-errors",
+    )
+
+    /** Its feedback threads: several values, one of them per thread. */
+    private const val FEEDBACK = "ensydo:feedback"
+
+    /** What it took from the meta table when it made a session's keys useless. */
+    private val KEY_ROWS = listOf("sealedMasterKey", "sessionKeyCopy")
+
+    /** Chromium writes a page's plain storage to the disk within some seconds; the page stays that long. */
+    private const val WRITTEN_MS = 10_000L
+
+    private val one = Mutex()
+
+    /** [userId]'s [what] goes from the old data, now or at a next start. Blocking, off the main thread. */
+    fun ask(c: Context, userId: String, what: What) {
+        // Until the move is through nobody was signed in here; and without the old app there's nothing.
+        if (userId.isEmpty() || !MoveGate.settled(c) || !MoveGate.hasOldData(c)) return
+        try {
+            MoveGate.mark(c, "$PREFIX${what.name}-${Uri.encode(userId)}")
+        } catch (e: IOException) {
+            Log.w(TAG, "what's to be deleted couldn't be noted")
+        }
+        ifAsked(c)
+    }
+
+    /** Sets the job when something is still to go: after [ask], and at each start. Off the main thread. */
+    fun ifAsked(c: Context) {
+        if (asked(c).isEmpty()) return
+        try {
+            val req = OneTimeWorkRequestBuilder<Work>().setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES).build()
+            // After one that runs: it may have read the list before this was on it.
+            WorkManager.getInstance(c).enqueueUniqueWork("move-forget", ExistingWorkPolicy.APPEND_OR_REPLACE, req)
+        } catch (e: Exception) {
+            Log.w(TAG, "the job couldn't be set: ${e::class.simpleName}")
+        }
+    }
+
+    private class Asked(val file: File, val what: What, val userId: String)
+
+    private fun asked(c: Context): List<Asked> = MoveGate.dir(c).listFiles().orEmpty().mapNotNull { f ->
+        val what = What.entries.find { f.name.startsWith("$PREFIX${it.name}-") } ?: return@mapNotNull null
+        Asked(f, what, Uri.decode(f.name.removePrefix("$PREFIX${what.name}-")))
+    }
+
+    /** Does what was asked; false when some of it still has to be (tried again). */
+    suspend fun run(
+        c: Context,
+        open: suspend (suspend (OldData) -> Unit) -> Unit = { use -> OldPage.open(c, forget = true, use) },
+        written: Long = WRITTEN_MS,
+    ): Boolean = withContext(Dispatchers.IO) {
+        one.withLock {
+            val all = asked(c)
+            if (all.isEmpty()) return@withLock true
+            try {
+                open { old ->
+                    for (a in all) forget(c, old, a)
+                    delay(written)
+                }
+                for (a in all) {
+                    if (a.what != What.Keys) MoveGate.leftGone(c, a.userId)
+                    if (!a.file.delete()) throw IOException("can't delete a marker")
+                }
+                Log.i(TAG, "the old copy: ${all.joinToString { it.what.name }} gone")
+                true
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: OldDataException) {
+                Log.w(TAG, "the old copy stays for now: read-${e.reason}")
+                false
+            } catch (e: IOException) {
+                Log.w(TAG, "the old copy stays for now: disk")
+                false
+            } catch (_: JSONException) {
+                Log.w(TAG, "the old copy stays for now: shape")
+                false
+            }
+        }
+    }
+
+    private suspend fun forget(c: Context, old: OldData, a: Asked) {
+        val left = what(old, a)
+        // The files first: once the plain values are gone, nothing says whose they are.
+        if (left.files) files(c)
+        old.ask(
+            "forget",
+            JSONObject().put("values", JSONArray(left.values)).put("dbs", JSONArray(left.dbs)).put(
+                "rows",
+                JSONArray(left.rows.map { JSONObject().put("db", "ensydo-${a.userId}").put("table", "meta").put("key", it) }),
+            ),
+        )
+        val now = what(old, a)
+        if (now.values.isNotEmpty() || now.dbs.isNotEmpty()) throw OldDataException("still-there")
+    }
+
+    private class ToGo(val values: List<String>, val dbs: List<String>, val rows: List<String> = emptyList(), val files: Boolean = false)
+
+    /** What of [a]'s is there. */
+    private suspend fun what(old: OldData, a: Asked): ToGo {
+        val about = old.ask("about") as JSONObject
+        val local = about.getJSONObject("local")
+        val there = local.keys().asSequence().toList()
+        val dbs = about.getJSONArray("dbs").let { d -> (0 until d.length()).map(d::getString) }
+        val me = profile(local, ME)
+        if (a.what == What.Keys) {
+            // A profile on this phone only has no session, and its key is the only one there is.
+            if (me != null && me.optBoolean("local")) return ToGo(emptyList(), emptyList())
+            val mine = me?.opt("id") == a.userId
+            return ToGo(if (mine) there.filter { it in TOKENS } else emptyList(), emptyList(), if ("ensydo-${a.userId}" in dbs) KEY_ROWS else emptyList())
+        }
+        val wasLeft = profile(local, LOCAL_LEFT)?.opt("id") == a.userId
+        // The plain values and the files are whoever's was signed in, or the last left when nobody was.
+        val mine = if (local.has(ME)) me?.opt("id") == a.userId else wasLeft
+        val values = there.filter { mine && (it in VALUES || it.startsWith(FEEDBACK) || (a.what == What.Account && it == "ensydo:last-email")) }
+        return ToGo(
+            if (wasLeft) values + LOCAL_LEFT else values,
+            dbs.filter { it in listOf("ensydo-${a.userId}", "ensydo-${a.userId}-meaning", "ensydo-${a.userId}-ai") },
+            files = mine,
+        )
+    }
+
+    private fun profile(local: JSONObject, key: String): JSONObject? =
+        (local.opt(key) as? String)?.let { runCatching { JSONObject(it) }.getOrNull() }
+
+    /** The old app's own files of who was signed in (its Store.clear): the widget's list, what waited, shared files. */
+    private fun files(c: Context) {
+        val gone = listOf("native/snapshot.json", "native/queue.json").map { File(c.filesDir, it) }.all { !it.exists() || it.delete() }
+        if (!gone || !File(c.filesDir, "shared").deleteRecursively()) throw IOException("can't delete the old app's files")
+    }
+
+    class Work(c: Context, params: WorkerParameters) : Worker(c, params) {
+        override fun doWork(): Result = when {
+            runBlocking { run(applicationContext) } -> Result.success()
+            runAttemptCount + 1 < MAX_RUNS -> Result.retry()
+            // The next start asks again.
+            else -> Result.success()
+        }
+    }
+
+    private const val MAX_RUNS = 5
+}
+
+/**
+ * What a question that deletes this account from the phone has to add: how many entries the move
+ * couldn't take, which only the old app's data has. Null when there are none.
+ */
+// @feature:app.move-in
+@Composable
+fun onlyInOldCopy(): String? {
+    val c = LocalContext.current.applicationContext
+    val n by produceState(0L) {
+        value = withContext(Dispatchers.IO) { DeviceKeys(c).session()?.let { MoveGate.unreadable(c, it.userId) } ?: 0L }
+    }
+    return onlyInOldCopy(n)
+}
+
+/** [n] of them, said. */
+@Composable
+internal fun onlyInOldCopy(n: Long): String? {
+    if (n <= 0) return null
+    val count = n.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+    return pluralStringResource(R.plurals.move_in_only_there, count, count)
+}

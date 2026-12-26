@@ -12,6 +12,10 @@
         <item quantity="one">%d Eintrag aus der alten App war nicht lesbar und ist nicht mit umgezogen. Er ist noch auf diesem Handy.</item>
         <item quantity="other">%d Einträge aus der alten App waren nicht lesbar und sind nicht mit umgezogen. Sie sind noch auf diesem Handy.</item>
     </plurals>
+    <plurals name="move_in_only_there">
+        <item quantity="one">%d Eintrag von vor dem App-Update konnte nicht umziehen und ist nur auf diesem Handy. Er wird mit gelöscht.</item>
+        <item quantity="other">%d Einträge von vor dem App-Update konnten nicht umziehen und sind nur auf diesem Handy. Sie werden mit gelöscht.</item>
+    </plurals>
     <string name="channel_move_in">App-Update</string>
     <string name="move_in_notice_title">Öffne Ensydo, um das Update abzuschließen</string>
     <string name="move_in_notice_body">Deine Aufgaben konnten noch nicht in die neue App umziehen. Bis dahin klingeln Erinnerungen auf diesem Handy nicht.</string>

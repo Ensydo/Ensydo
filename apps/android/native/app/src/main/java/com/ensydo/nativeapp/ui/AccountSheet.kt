@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.ensydo.nativeapp.CardAssignee
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.SyncLimit
+import com.ensydo.nativeapp.movein.onlyInOldCopy
 import com.ensydo.nativeapp.ui.lucide.CircleQuestionMark
 import com.ensydo.nativeapp.ui.lucide.CloudCheck
 import com.ensydo.nativeapp.ui.lucide.CloudOff
@@ -390,12 +391,12 @@ private fun GroupGap() {
 /** "Log out?", asked before anything happens: what goes from this phone, and what's nowhere else. */
 // @feature:account.logout
 @Composable
-fun LogoutAskDialog(onLogout: () -> Unit, onCancel: () -> Unit) = LogoutAlert(
+fun LogoutAskDialog(onLogout: () -> Unit, onCancel: () -> Unit, onlyInOldCopy: String? = onlyInOldCopy()) = LogoutAlert(
     tag = "logout-ask",
     title = stringResource(R.string.logout_ask_title),
     // Always said: the core's sync doesn't send these, and its count of unsynced changes leaves them
     // out (comments typed before the last start are only in its store).
-    text = stringResource(R.string.logout_ask_text) + "\n\n" + stringResource(R.string.logout_ask_only_here),
+    text = listOfNotNull(stringResource(R.string.logout_ask_text), stringResource(R.string.logout_ask_only_here), onlyInOldCopy).joinToString("\n\n"),
     onLogout = onLogout,
     onCancel = onCancel,
 )

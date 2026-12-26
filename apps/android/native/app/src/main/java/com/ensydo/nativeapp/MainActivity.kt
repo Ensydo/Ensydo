@@ -40,6 +40,7 @@ import com.ensydo.nativeapp.movein.MoveInScreen
 import com.ensydo.nativeapp.movein.MoveInViewModel
 import com.ensydo.nativeapp.movein.Moved
 import com.ensydo.nativeapp.movein.Mover
+import com.ensydo.nativeapp.movein.OldCopy
 import com.ensydo.nativeapp.reminders.NotifyExplain
 import com.ensydo.nativeapp.reminders.SyncWork
 import com.ensydo.nativeapp.push.Wake
@@ -123,6 +124,8 @@ class MainActivity : ComponentActivity() {
         // A crash ends the process: noted, and told of once at the next start (the crash card).
         Crashes.install(this)
         if (savedInstanceState == null) lifecycleScope.launch(Dispatchers.IO) { Crashes.check(applicationContext) }
+        // A log-out whose old data couldn't be deleted yet (the phone went off).
+        if (savedInstanceState == null) lifecycleScope.launch(Dispatchers.IO) { OldCopy.ifAsked(applicationContext) }
         // Compose's own animations (the stock sheets, menus, switches) follow Settings › Animations
         // as well as the system's scale.
         val motionScale = AppMotionScale()

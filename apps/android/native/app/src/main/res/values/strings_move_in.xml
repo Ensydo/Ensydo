@@ -12,6 +12,10 @@
         <item quantity="one">%d entry from the old app couldn’t be read and wasn’t moved. It’s still on this phone.</item>
         <item quantity="other">%d entries from the old app couldn’t be read and weren’t moved. They’re still on this phone.</item>
     </plurals>
+    <plurals name="move_in_only_there">
+        <item quantity="one">%d entry from before the app’s update couldn’t be moved and is only on this phone. It’s deleted too.</item>
+        <item quantity="other">%d entries from before the app’s update couldn’t be moved and are only on this phone. They’re deleted too.</item>
+    </plurals>
     <string name="channel_move_in">App update</string>
     <string name="move_in_notice_title">Open Ensydo to finish the update</string>
     <string name="move_in_notice_body">Your tasks couldn’t be moved to the new app yet. Until then, reminders don’t ring on this phone.</string>
