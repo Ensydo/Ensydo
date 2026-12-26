@@ -26,8 +26,9 @@ use crate::js::{cmp_utf16, stringify};
 use crate::keys::{moved_record_id, record_ids};
 use crate::legacy_labels::{old_keyed_record_ids, old_moved_id, old_personal_area_ids};
 use crate::members::{
-    confirm_keys, ever_shared, held_key_version, held_version, list_owner, named_with_key,
-    note_list_owner, noted_in, set_list_owner, vouch, vouch_for_self, vouch_invited, vouched,
+    ask_rewrite, confirm_keys, ever_shared, held_key_version, held_version, keys_said, list_owner,
+    named_with_key, note_list_owner, noted_in, set_list_owner, unasked, vouch, vouch_for_self,
+    vouch_invited, vouched,
 };
 use crate::merge::{Obj, set_fields};
 use crate::order::order_between;
@@ -41,7 +42,7 @@ use crate::sharing::{
     KeyStatus, SharingError, UserInfo, can_seal, check_key, get_contact, rotate_space_key,
     seal_space_key, set_placement, trust_contact,
 };
-use crate::sync::engine::{EngineError, REENCRYPT_STEP, RecordRef, SyncEngine, parse_key_id};
+use crate::sync::engine::{EngineError, REENCRYPT_STEP, RecordRef, SyncEngine};
 use crate::sync::gate::Lock;
 use crate::sync::shell::Shell;
 use crate::sync::storage::StorageAdapter;
@@ -1150,8 +1151,9 @@ pub async fn make_owner<S: Sharer>(
 }
 
 /// `rekeyLists`: new key versions for lists this user owns that someone who held the key went
-/// from (`SpaceInfo.rekey`). A list that fails is tried again after the next sync. Returns how
-/// many.
+/// from (`SpaceInfo.rekey`), and for those with two keys of the newest version (3ogqgHkQ): only a
+/// newer one is the same for everyone. A list that fails is tried again after the next sync.
+/// Returns how many.
 ///
 /// # Errors
 /// The engine's.
@@ -1167,30 +1169,165 @@ pub async fn rekey_lists<S: Sharer>(s: &S) -> Result<u32> {
             done += 1;
         }
     }
+    note_seen(s).await?;
+    for (id, version) in s.engine().unopened().await? {
+        // An error: next time.
+        if rekey_parted(s, &id, version).await.unwrap_or(false) {
+            done += 1;
+        }
+    }
     Ok(done)
 }
 
+/// Meta: when this device last made a new key for a list because of two keys of one version
+/// ([`rekey_parted`]), by list.
+const PARTED: &str = "partedKeys";
+
+/// How long until [`rekey_parted`] makes another one for the same list: a record nobody can open
+/// (damaged, or made so on purpose) doesn't ask for one after the other.
+const PARTED_MS: i64 = 24 * 60 * 60 * 1000;
+
+/// A new key version for a list this user owns whose records under `version` don't open with
+/// this device's key of that version, if that's the newest. At most one in [`PARTED_MS`]. The
+/// caller holds the lock. Whether it made one.
+async fn rekey_parted<S: Sharer>(s: &S, id: &str, version: u64) -> Result<bool> {
+    let engine = s.engine();
+    // (An older version's records wait for whoever can read them.)
+    if held_key_version(engine, id).await? != version {
+        return Ok(false);
+    }
+    let now = engine.shell.wall();
+    let saved = engine
+        .storage
+        .get_meta(PARTED)
+        .await
+        .map_err(EngineError::from)?;
+    let last = meta_map(saved.as_deref())?.get(id).and_then(Value::as_i64);
+    // (A time ahead of the clock doesn't count: the clock was wrong then.)
+    if last.is_some_and(|t| t <= now && now.saturating_sub(t) < PARTED_MS)
+        || !owns(engine, id).await?
+        || !ever_shared(engine, id).await?
+    {
+        return Ok(false);
+    }
+    take_waiting(s, id).await?;
+    if held_key_version(engine, id).await? != version || !owns_keys(s, id).await? {
+        return Ok(false);
+    }
+    // Noted before it starts: cut off halfway, it isn't made over and over.
+    note_parted(s, id, Some(now)).await?;
+    let made = new_list_key(s, id).await;
+    if made.is_err() && held_key_version(engine, id).await? == version {
+        note_parted(s, id, None).await?;
+    }
+    made.map(|()| true)
+}
+
+/// Writes, or takes back, a list's time in [`PARTED`].
+async fn note_parted<S: Sharer>(s: &S, id: &str, at: Option<i64>) -> Result<()> {
+    let storage = &s.engine().storage;
+    storage
+        .update_meta(PARTED, &mut |saved| {
+            let mut m = meta_map(saved.as_deref()).unwrap_or_default();
+            match at {
+                Some(at) => m.insert(id.to_owned(), json!(at)),
+                None => m.shift_remove(id),
+            };
+            Some(stringify(&Value::Object(m)))
+        })
+        .await
+        .map_err(EngineError::from)?;
+    Ok(())
+}
+
+/// Meta: the newest version of each list's key of which this device saw another one, by list. What
+/// this device can read under it, others may not be able to, also once it can read all of theirs.
+const PARTED_SEEN: &str = "partedSeen";
+
+/// Keeps what the engine saw since the app started ([`SyncEngine::parted`]) in [`PARTED_SEEN`].
+async fn note_seen<S: Sharer>(s: &S) -> Result<()> {
+    let seen = s.engine().parted();
+    if seen.is_empty() {
+        return Ok(());
+    }
+    let noted = parted_seen(s).await?;
+    if seen
+        .iter()
+        .all(|(id, v)| noted.get(id).is_some_and(|n| n >= v))
+    {
+        return Ok(());
+    }
+    s.engine()
+        .storage
+        .update_meta(PARTED_SEEN, &mut |saved| {
+            let mut m = meta_map(saved.as_deref()).unwrap_or_default();
+            for (id, v) in &seen {
+                let old = m.get(id).and_then(Value::as_u64).unwrap_or(0);
+                m.insert(id.clone(), json!(old.max(*v)));
+            }
+            Some(stringify(&Value::Object(m)))
+        })
+        .await
+        .map_err(EngineError::from)?;
+    Ok(())
+}
+
+/// What [`PARTED_SEEN`] says.
+async fn parted_seen<S: Sharer>(s: &S) -> Result<BTreeMap<String, u64>> {
+    let saved = s
+        .engine()
+        .storage
+        .get_meta(PARTED_SEEN)
+        .await
+        .map_err(EngineError::from)?;
+    Ok(meta_map(saved.as_deref())?
+        .into_iter()
+        .filter_map(|(id, v)| Some((id, v.as_u64()?)))
+        .collect())
+}
+
+/// The newest version of a list's key older than `newest` under which records don't open with
+/// this device's key of that version (`unopened`: the engine's).
+fn parted_below(unopened: &BTreeSet<(String, u64)>, id: &str, newest: u64) -> Option<u64> {
+    unopened
+        .iter()
+        .filter(|(list, v)| list == id && *v < newest)
+        .map(|(_, v)| *v)
+        .max()
+}
+
 /// `confirmKeyVersions`: says in each shared list this user is in, but doesn't own, which version
-/// of its key they hold. Returns how many lists it wrote in.
+/// of its key they hold; and that they can't read something under an older version
+/// ([`ask_rewrite`]). Returns how many lists it wrote in.
 ///
 /// # Errors
 /// The engine's.
 pub async fn confirm_key_versions<S: Sharer>(s: &S) -> Result<u32> {
     let engine = s.engine();
     let mut done = 0;
+    let unopened = engine.unopened().await?;
     for space in engine.spaces().await? {
         if space.kind != SpaceKind::List || space.members <= 1 || space.role == SpaceRole::Viewer {
             continue;
         }
         // An owner says no version, only its key, where the list still names one from before
         // the identity reset.
-        let wrote = if space.role == SpaceRole::Owner {
-            vouch_for_self(engine, &space.id).await
-        } else {
-            confirm_keys(engine, &space.id).await
+        let step = async {
+            if space.role == SpaceRole::Owner {
+                return vouch_for_self(engine, &space.id).await;
+            }
+            let mut wrote = confirm_keys(engine, &space.id).await?;
+            let newest = held_key_version(engine, &space.id).await?;
+            // (An owner's request waits: `reencrypt_lists`.)
+            if let Some(version) = parted_below(&unopened, &space.id, newest)
+                && unasked(engine, &space.id, version).await?
+            {
+                wrote |= ask_rewrite(engine, &space.id).await?;
+            }
+            Ok::<_, EngineError>(wrote)
         };
         // An error: next time.
-        if wrote.unwrap_or(false) {
+        if step.await.unwrap_or(false) {
             done += 1;
         }
     }
@@ -1202,47 +1339,158 @@ pub async fn confirm_key_versions<S: Sharer>(s: &S) -> Result<u32> {
 pub const SENT_AGAIN: &str = "keysSentAgain:v2";
 
 /// `reencryptLists`: re-encrypts what's still under older key versions in the lists this user
-/// owns, once everyone in the list holds the newest version. A step at a time, each pushed by the
-/// next sync. Returns how many records it marked.
+/// owns, once everyone in the list holds the newest version. Where people hold different keys of
+/// one older version (3ogqgHkQ), the owner can't read all of it: there everyone who may write
+/// re-encrypts the content they can read, at once ([`parted_content`]). A step at a time, each
+/// pushed by the next sync. Returns how many records it marked.
 ///
 /// # Errors
 /// The engine's.
 pub async fn reencrypt_lists<S: Sharer>(s: &S) -> Result<usize> {
     let engine = s.engine();
     let mut marked = 0;
+    let unopened = engine.unopened().await?;
+    let seen = parted_seen(s).await?;
+    for id in engine.take_rekeyable() {
+        s.state().settled.borrow_mut().remove(&id);
+    }
     for space in engine.spaces().await? {
-        if space.kind != SpaceKind::List || space.role != SpaceRole::Owner {
+        if space.kind != SpaceKind::List || space.role == SpaceRole::Viewer {
             continue;
         }
-        let version = engine
-            .current_key_id(&space.id)
-            .await?
-            .and_then(|k| parse_key_id(&k))
-            .map_or(0, |(_, v)| v);
+        let version = held_key_version(engine, &space.id).await?;
         // Never rotated, or nothing left at that version.
-        if version < 2 || s.state().settled.borrow().get(&space.id) == Some(&version) {
+        if version < 2 {
             continue;
         }
         let step = async {
-            if !owns_keys(s, &space.id).await? {
+            // What this user can't read, and hasn't asked for yet.
+            let ask = match parted_below(&unopened, &space.id, version) {
+                Some(v) if space.role == SpaceRole::Owner => unasked(engine, &space.id, v).await?,
+                _ => false,
+            };
+            if !ask && s.state().settled.borrow().get(&space.id) == Some(&version) {
                 return Ok(0);
             }
-            if engine.stale_key_count(&space.id).await? == 0 {
+            let owned = owns_keys(s, &space.id).await?;
+            if !ask && engine.stale_key_count(&space.id).await? == 0 {
                 s.state()
                     .settled
                     .borrow_mut()
                     .insert(space.id.clone(), version);
                 return Ok(0);
             }
-            if !everyone_holds(s, &space.id, version).await? {
-                return Ok(0);
+            if owned && everyone_holds(s, &space.id, version).await? {
+                // Only now: under the newest key a device with only the one before can't read the
+                // owner's member record, by which it knows that the new key is from them.
+                if ask {
+                    ask_rewrite(engine, &space.id).await?;
+                }
+                return Ok(engine.reencrypt(&space.id, REENCRYPT_STEP).await?);
             }
-            Ok::<_, SharingError>(engine.reencrypt(&space.id, REENCRYPT_STEP).await?)
+            let done = parted_content(s, &space.id, version, seen.get(&space.id).copied()).await?;
+            // Nothing to do until something comes in. (The owner looks each time who holds it.)
+            if done == 0 && !owned {
+                s.state()
+                    .settled
+                    .borrow_mut()
+                    .insert(space.id.clone(), version);
+            }
+            Ok::<_, SharingError>(done)
         };
         // An error: next time.
         marked += step.await.unwrap_or(0);
     }
     Ok(marked)
+}
+
+/// Re-encrypts what others in a list may not be able to read though this device can: what's under
+/// a version of which it saw another key, and under those someone in the list asks for
+/// ([`ask_rewrite`]). The content doesn't wait until everyone holds the newest key: who doesn't
+/// yet can't read a new edit either, until they do. The list's own and its member records do
+/// ([`others_hold`]): by them a device with only the key before knows whom the new one is from.
+/// Returns how many records it marked.
+async fn parted_content<S: Sharer>(
+    s: &S,
+    id: &str,
+    newest: u64,
+    seen: Option<u64>,
+) -> Result<usize> {
+    let engine = s.engine();
+    let said = keys_said(engine, id).await?;
+    let owner = list_owner(engine, id).await?.map(|o| o.user);
+    // Asks the server for the members only if the list itself says that they all hold it.
+    let all_say = owner.is_some()
+        && said
+            .iter()
+            .all(|m| m.holds >= newest || owner.as_ref() == Some(&m.user));
+    let mut below = seen.map_or(0, |v| v.saturating_add(1)).min(newest);
+    let mut people = None;
+    for ask in &said {
+        let Some(version) = ask.rewrite.filter(|v| *v > below && *v <= newest) else {
+            continue;
+        };
+        if !engine.stale_below(id, version, all_say).await? {
+            continue;
+        }
+        // Only for people the list names with the key the server gives for them.
+        let listed = match &people {
+            Some(p) => p,
+            None => people.insert(s.members(id).await?),
+        };
+        let person = listed.members.iter().find(|p| p.user.id == ask.user);
+        if let Some(p) = person
+            && vouched(engine, id, &p.user).await?
+        {
+            below = version;
+        }
+    }
+    if below == 0 {
+        return Ok(0);
+    }
+    let mut all = false;
+    if let Some(owner) = owner.filter(|_| all_say)
+        && engine.stale_below(id, below, true).await?
+    {
+        let listed = match people {
+            Some(p) => p,
+            None => s.members(id).await?,
+        };
+        all = others_hold(s, id, newest, &owner, &listed).await?;
+    }
+    Ok(engine
+        .reencrypt_below(id, below, all, REENCRYPT_STEP)
+        .await?)
+}
+
+/// [`everyone_holds`] for someone who isn't the list's owner, and so can't send anyone its key:
+/// nobody's invitation is open, and everyone but the owner (who made the version, and says
+/// none) says in the list that they hold it. Never with a viewer in the list, who can't say.
+async fn others_hold<S: Sharer>(
+    s: &S,
+    id: &str,
+    version: u64,
+    owner: &str,
+    listed: &MembersResponse,
+) -> Result<bool> {
+    if !listed.invited.is_empty() {
+        return Ok(false);
+    }
+    let engine = s.engine();
+    for p in &listed.members {
+        if p.user.id == s.me() {
+            continue;
+        }
+        let owns = p.role == Some(SpaceRole::Owner);
+        if owns != (p.user.id == owner)
+            || p.role == Some(SpaceRole::Viewer)
+            || !vouched(engine, id, &p.user).await?
+            || (!owns && held_version(engine, id, &p.user.id).await? < version)
+        {
+            return Ok(false);
+        }
+    }
+    Ok(true)
 }
 
 /// `everyoneHolds`: whether everyone in a list holds its newest key version, as the list says.

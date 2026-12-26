@@ -1,1 +1,1 @@
-{"type":"member","schema":4,"t":"0000000180000dev1","fields":{"user":"00000000-0000-4000-8000-000000000032","publicKey":"k","removed":true,"keyVersion":3,"keyEpoch":2,"later":1}}
+{"type":"member","schema":4,"t":"0000000180000dev1","fields":{"user":"00000000-0000-4000-8000-000000000032","publicKey":"k","removed":true,"keyVersion":3,"rewrite":3,"keyEpoch":2,"later":1}}

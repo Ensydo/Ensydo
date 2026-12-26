@@ -132,7 +132,15 @@ export const peopleFixtures: Fixture[] = [
   }),
   payload('member-full', {
     ...base('member', 44),
-    fields: { later: 1, user: id(50), publicKey: 'k', removed: true, keyVersion: 3, keyEpoch: 2 },
+    fields: {
+      later: 1,
+      user: id(50),
+      publicKey: 'k',
+      removed: true,
+      keyVersion: 3,
+      rewrite: 3,
+      keyEpoch: 2,
+    },
   }),
   payload('comment-minimal', {
     ...base('comment', 45),

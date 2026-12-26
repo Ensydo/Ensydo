@@ -5,7 +5,7 @@
 //! Derivations TS caches as promises (`idKey`, `identity`, `kemIdentity`, `reminderKey`) are cached as values in
 //! [`State`](super::State). Only what reads storage is `async`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use indexmap::{IndexMap, IndexSet};
 use serde_json::Value;
@@ -75,6 +75,12 @@ impl Drop for OpenOnDrop<'_> {
         }
         self.gate.open();
     }
+}
+
+/// Whether a record is one a device finds and checks the people of its list with: a member
+/// record, or the list's own (its ID key gives their IDs).
+fn names_people(r: &LocalRecord) -> bool {
+    r.id == r.space_id || r.payload.as_ref().and_then(type_of) == Some("member")
 }
 
 fn type_of(p: &Obj) -> Option<&str> {
@@ -777,7 +783,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// device has (written before a key rotation, or pulled so), once the newest is on the
     /// server: what `reencrypt` marks. Only records this device has read and has nothing unsent
     /// or unopened of.
-    async fn stale_records(&self, space_id: &str) -> Result<Vec<LocalRecord>> {
+    async fn stale_records(&self, space_id: &str, below: u64) -> Result<Vec<LocalRecord>> {
         if space_id == self.personal_space() {
             return Ok(Vec::new());
         }
@@ -785,6 +791,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             return Ok(Vec::new());
         };
         let newest = parse_key_id(&key_id).map_or(0, |(_, v)| v);
+        let below = below.min(newest);
         if newest == 0 || !self.key_on_server(&key_id).await? {
             return Ok(Vec::new());
         }
@@ -800,9 +807,57 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     && r.pending.is_none()
                     && !r.dirty
                     && r.seq > 0
-                    && own.is_some_and(|(s, v)| s == space_id && v < newest)
+                    && own.is_some_and(|(s, v)| s == space_id && v < below)
             })
             .collect())
+    }
+
+    /// The versions of lists' keys under which the server has records that don't open with the
+    /// key this device holds for that version, though that's on the server too: someone else made
+    /// another key of the same version (3ogqgHkQ). As of the last sync. Not the ones a key is
+    /// missing for, a newer app wrote, or that open but don't unpack.
+    ///
+    /// # Errors
+    /// When storage fails.
+    pub async fn unopened(&self) -> Result<BTreeSet<(String, u64)>> {
+        if self.st().other_key.is_empty() {
+            return Ok(BTreeSet::new());
+        }
+        let pending = self.storage.pending().await?;
+        let keys: BTreeSet<String> = {
+            let st = self.st();
+            pending
+                .into_iter()
+                .filter_map(|l| l.pending)
+                .filter(|r| st.other_key.contains(&format!("{}:{}", r.id, r.seq)))
+                .filter(|r| parse_key_id(&r.key_id).is_some_and(|(s, _)| s == r.space_id))
+                .map(|r| r.key_id)
+                .collect()
+        };
+        let mut out = BTreeSet::new();
+        for key_id in keys {
+            if self.key_on_server(&key_id).await?
+                && let Some((space_id, version)) = parse_key_id(&key_id)
+            {
+                out.insert((space_id.clone(), version));
+            }
+        }
+        Ok(out)
+    }
+
+    /// The newest version of each space's key under which this device found records sealed with
+    /// another key of that version, since the app started ([`Self::unopened`] says what's still
+    /// so).
+    #[must_use]
+    pub fn parted(&self) -> BTreeMap<String, u64> {
+        self.st().parted.clone()
+    }
+
+    /// The lists something came in for since the last call that may have to be written again
+    /// under their newest key: what a look at them found before no longer holds.
+    #[must_use]
+    pub fn take_rekeyable(&self) -> BTreeSet<String> {
+        std::mem::take(&mut self.st().rekeyable)
     }
 
     /// `staleKeyCount`: how many of a list's records are under an older key version than its
@@ -811,7 +866,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// # Errors
     /// When storage fails.
     pub async fn stale_key_count(&self, space_id: &str) -> Result<usize> {
-        Ok(self.stale_records(space_id).await?.len())
+        Ok(self.stale_records(space_id, u64::MAX).await?.len())
     }
 
     /// `reencrypt`: has the next sync push up to `max` of a list's records under older key
@@ -825,14 +880,47 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// # Errors
     /// When storage fails.
     pub async fn reencrypt(&self, space_id: &str, max: usize) -> Result<usize> {
+        let stale = self.stale_records(space_id, u64::MAX).await?;
+        self.reencrypt_these(space_id, stale, max).await
+    }
+
+    /// [`Self::reencrypt`] for the records under key versions older than `below` only, without
+    /// the list's own and its member records unless `people`: by those a device that has only the
+    /// key before knows that the new one comes from someone in the list, so they wait until
+    /// everyone holds that.
+    ///
+    /// # Errors
+    /// When storage fails.
+    pub async fn reencrypt_below(
+        &self,
+        space_id: &str,
+        below: u64,
+        people: bool,
+        max: usize,
+    ) -> Result<usize> {
+        let stale = self.stale_records(space_id, below).await?;
+        let these = stale.into_iter().filter(|r| people || !names_people(r));
+        self.reencrypt_these(space_id, these, max).await
+    }
+
+    /// Whether [`Self::reencrypt_below`] has anything to do.
+    ///
+    /// # Errors
+    /// When storage fails.
+    pub async fn stale_below(&self, space_id: &str, below: u64, people: bool) -> Result<bool> {
+        let stale = self.stale_records(space_id, below).await?;
+        Ok(stale.iter().any(|r| people || !names_people(r)))
+    }
+
+    /// Marks up to `max` of these records, found by [`Self::stale_records`].
+    async fn reencrypt_these(
+        &self,
+        space_id: &str,
+        stale: impl IntoIterator<Item = LocalRecord>,
+        max: usize,
+    ) -> Result<usize> {
         let key_id = self.current_key_id(space_id).await?;
-        let ids: Vec<String> = self
-            .stale_records(space_id)
-            .await?
-            .into_iter()
-            .take(max)
-            .map(|r| r.id)
-            .collect();
+        let ids: Vec<String> = stale.into_iter().take(max).map(|r| r.id).collect();
         let Some(key_id) = key_id.filter(|_| !ids.is_empty()) else {
             return Ok(0);
         };
@@ -1077,8 +1165,8 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         let (named, apart) = match cached {
             Some(found) => found,
             None => {
-                let mut named = std::collections::BTreeSet::new();
-                let mut apart = std::collections::BTreeSet::new();
+                let mut named = BTreeSet::new();
+                let mut apart = BTreeSet::new();
                 for r in self.storage.by_space(self.personal_space()).await? {
                     let Some(p) = &r.payload else {
                         continue;

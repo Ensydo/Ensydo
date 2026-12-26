@@ -178,6 +178,9 @@ struct Member {
     removed: bool,
     key_version: Option<u64>,
     key_epoch: f64,
+    rewrite: Option<u64>,
+    /// The server has a version of it this device can't read.
+    pending: bool,
 }
 
 /// `memberRecord`: a list's member record about a user, if the list has one: under its keyed ID,
@@ -209,6 +212,8 @@ async fn member_record<St: StorageAdapter, T: Transport, Sh: Shell>(
             removed: f.get("removed").and_then(Value::as_bool).unwrap_or(false),
             key_version: f.get("keyVersion").and_then(Value::as_u64),
             key_epoch: f.get("keyEpoch").and_then(Value::as_f64).unwrap_or(1.0),
+            rewrite: f.get("rewrite").and_then(Value::as_u64),
+            pending: r.pending.is_some(),
         }));
     }
     Ok(None)
@@ -238,7 +243,7 @@ pub async fn vouch<St: StorageAdapter, T: Transport, Sh: Shell>(
     // (Not said of someone the list doesn't name here: a record this device can't read yet may say
     // that they were taken out, and that stays.)
     let removed = cur.is_some().then_some(removed);
-    write_member(engine, list_id, user_id, public_key, removed, None, false).await
+    write_member(engine, list_id, user_id, public_key, removed, &[], false).await
 }
 
 /// [`vouch`] for someone who was just invited: written whatever the list says here. It may say
@@ -258,7 +263,7 @@ pub async fn vouch_invited<St: StorageAdapter, T: Transport, Sh: Shell>(
         &user.id,
         &user.public_key,
         Some(false),
-        None,
+        &[],
         true,
     )
     .await
@@ -267,6 +272,7 @@ pub async fn vouch_invited<St: StorageAdapter, T: Transport, Sh: Shell>(
 /// `writeMember`: writes values of someone's member record in a list (a new one if there's none
 /// under its ID), with the generation of identity keys its key is of. `anew`: `removed` is said
 /// again, as of now, also where the record says the same (an unchanged field keeps its old time).
+/// `versions`: `keyVersion` or `rewrite`, where they're said.
 /// Whether it wrote: not without this list's key.
 async fn write_member<St: StorageAdapter, T: Transport, Sh: Shell>(
     engine: &SyncEngine<St, T, Sh>,
@@ -274,7 +280,7 @@ async fn write_member<St: StorageAdapter, T: Transport, Sh: Shell>(
     user_id: &str,
     public_key: &str,
     removed: Option<bool>,
-    key_version: Option<u64>,
+    versions: &[(&str, u64)],
     anew: bool,
 ) -> Result<bool> {
     // `keyId && …`: an empty one is none.
@@ -298,8 +304,8 @@ async fn write_member<St: StorageAdapter, T: Transport, Sh: Shell>(
     if let Some(r) = removed {
         values.push(("removed".into(), Some(json!(r))));
     }
-    if let Some(v) = key_version {
-        values.push(("keyVersion".into(), Some(json!(v))));
+    for (field, version) in versions {
+        values.push(((*field).into(), Some(json!(version))));
     }
     values.push(("keyEpoch".into(), Some(json!(key_epoch))));
     let r = RecordRef {
@@ -374,10 +380,91 @@ pub async fn confirm_keys<St: StorageAdapter, T: Transport, Sh: Shell>(
         &me,
         &public_key,
         None,
-        Some(key_version),
+        &[("keyVersion", key_version)],
         false,
     )
     .await
+}
+
+/// Whether this user still has to ask the others in a list ([`ask_rewrite`]) to write again what
+/// they can't read under `unopened`, a version older than the newest. Not while their own member
+/// record is one of those: nothing is written over what this device can't read.
+///
+/// # Errors
+/// The engine's.
+pub async fn unasked<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    list_id: &str,
+    unopened: u64,
+) -> Result<bool> {
+    let me = engine.personal_space();
+    let cur = member_record(engine, list_id, me).await?;
+    Ok(!cur.is_some_and(|c| c.removed || c.pending || c.rewrite.unwrap_or(0) > unopened))
+}
+
+/// Asks the others in a list to write what's under key versions older than its newest again
+/// (their member record's `rewrite`): this user can't read some of it (3ogqgHkQ). The caller
+/// checked [`unasked`]. Whether it wrote.
+///
+/// # Errors
+/// The engine's.
+pub async fn ask_rewrite<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    list_id: &str,
+) -> Result<bool> {
+    let newest = held_key_version(engine, list_id).await?;
+    let me = engine.personal_space().to_owned();
+    let public_key = engine.identity()?.public_key;
+    write_member(
+        engine,
+        list_id,
+        &me,
+        &public_key,
+        None,
+        &[("rewrite", newest)],
+        false,
+    )
+    .await
+}
+
+/// What someone in a list says about its keys in their member record.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct KeysSaid {
+    /// Who.
+    pub user: String,
+    /// The newest version they hold; 0 if they don't say.
+    pub holds: u64,
+    /// They ask for what's under older versions than this to be written again ([`ask_rewrite`]).
+    pub rewrite: Option<u64>,
+}
+
+/// What the others in a list say about its keys, as the list says: not whom the server lists.
+/// Without those taken out.
+///
+/// # Errors
+/// The engine's.
+pub async fn keys_said<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    list_id: &str,
+) -> Result<Vec<KeysSaid>> {
+    let me = engine.personal_space();
+    Ok(engine
+        .storage
+        .by_space(list_id)
+        .await?
+        .iter()
+        .filter_map(|r| r.payload.as_ref())
+        .filter(|p| type_of(p) == "member")
+        .map(fields_of)
+        .filter(|f| !f.get("removed").and_then(Value::as_bool).unwrap_or(false))
+        .filter_map(|f| {
+            Some(KeysSaid {
+                user: str_field(f, "user").filter(|u| *u != me)?.to_owned(),
+                holds: f.get("keyVersion").and_then(Value::as_u64).unwrap_or(0),
+                rewrite: f.get("rewrite").and_then(Value::as_u64),
+            })
+        })
+        .collect())
 }
 
 /// `heldVersion(engine, listId, userId)`: the newest version of a list's key someone holds, as

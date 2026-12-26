@@ -23,6 +23,7 @@ use crate::js::stringify_fields;
 use crate::merge::{
     Obj, keep_moved_on, max_t, merge_base, merge_payloads, payloads_equal, set_fields,
 };
+use crate::record_crypto::DecryptionError;
 use crate::repo::items::MAX_FORMER_IDS;
 use crate::repo::lists::list_payload;
 use crate::schema::is_personal_only;
@@ -739,6 +740,13 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 };
                 match res {
                     OpenResult::Payload(p) => {
+                        if let Some((space_id, version)) = parse_key_id(&r.key_id) {
+                            let mut st = self.st();
+                            let newest = st.key_versions.get(&space_id).copied();
+                            if kind(&p) == "member" || newest.is_some_and(|n| version < n) {
+                                st.rekeyable.insert(space_id);
+                            }
+                        }
                         if !profile_only.contains(&i) || kind(&p) == "profile" {
                             if let Some(slot) = out.get_mut(i) {
                                 *slot = Some(p);
@@ -753,10 +761,17 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     }
                     OpenResult::Schema => {}
                     OpenResult::Decrypt(reason) => {
+                        let at = format!("{}:{}", r.id, r.seq);
+                        if reason == DecryptionError::Decrypt.to_string() {
+                            self.st().other_key.insert(at.clone());
+                            if let Some((space_id, version)) = parse_key_id(&r.key_id) {
+                                let mut st = self.st();
+                                let seen = st.parted.entry(space_id).or_default();
+                                *seen = version.max(*seen);
+                            }
+                        }
                         failed.push((r, reason));
-                        self.st()
-                            .unopenable
-                            .insert(format!("{}:{}", r.id, r.seq), key);
+                        self.st().unopenable.insert(at, key);
                     }
                 }
             }
