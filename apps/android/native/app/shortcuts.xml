@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The launcher's long-press shortcuts: res/xml/shortcuts.xml of each build, with its application ID
-     (build.gradle; the launcher needs it spelled out). IDs, actions and classes are the Capacitor
-     app's: the ones people pinned to a home screen keep working after the update in place. -->
+     and launcher component (build.gradle; the launcher needs them spelled out). IDs, actions and,
+     built as com.ensydo.app, classes are the Capacitor app's: the ones people pinned to a home
+     screen keep working after the update in place. -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
     <shortcut
         android:shortcutId="new-task"
@@ -32,7 +33,7 @@
         <intent
             android:action="android.intent.action.VIEW"
             android:targetPackage="@applicationId@"
-            android:targetClass="com.ensydo.app.MainActivity">
+            android:targetClass="@mainActivity@">
             <extra android:name="com.ensydo.app.ADD_TASK" android:value="inbox" />
         </intent>
     </shortcut>
@@ -44,7 +45,7 @@
         <intent
             android:action="android.intent.action.VIEW"
             android:targetPackage="@applicationId@"
-            android:targetClass="com.ensydo.app.MainActivity">
+            android:targetClass="@mainActivity@">
             <extra android:name="com.ensydo.app.OPEN_VIEW" android:value="today" />
         </intent>
     </shortcut>

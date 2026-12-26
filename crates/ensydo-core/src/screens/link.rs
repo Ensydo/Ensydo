@@ -6,6 +6,7 @@
 //! Vectors: `fixtures/link-paths.fixture.json`, written by
 //! `apps/web/src/lib/rust-link-path-fixtures.test.ts` from `parsePath`.
 
+use ensydo_kernel::ids::short_id;
 use ensydo_kernel::links::LinkIndex;
 use ensydo_kernel::view::ViewData;
 use serde::{Deserialize, Serialize};
@@ -207,7 +208,9 @@ pub fn place(pathname: &str, links: &mut LinkIndex, v: &ViewData) -> LinkPlace {
     let mut task = None;
     let n = parts.len();
     if n >= 2 && parts.get(n - 2).map(String::as_str) == Some("t") {
-        let Some(found) = parts.get(n - 1).and_then(|code| links.task(code, v)) else {
+        // (Its whole ID too: what an Android notification or widget opens the app with.)
+        let code = parts.get(n - 1).map(|code| short_id(code));
+        let Some(found) = code.and_then(|code| links.task(&code, v)) else {
             return LinkPlace::unknown();
         };
         parts.truncate(n - 2);

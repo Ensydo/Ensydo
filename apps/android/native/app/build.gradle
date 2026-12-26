@@ -80,17 +80,18 @@ abstract class WordData extends DefaultTask {
     }
 }
 
-// The launcher's shortcuts: app/shortcuts.xml with the build's application ID, which the launcher needs spelled out.
+// The launcher's shortcuts: app/shortcuts.xml with the build's application ID and launcher component, which the launcher needs spelled out.
 abstract class Shortcuts extends DefaultTask {
     @InputFile @PathSensitive(PathSensitivity.NONE) abstract RegularFileProperty getTemplate()
     @Input abstract Property<String> getApplicationId()
+    @Input abstract Property<String> getMainActivity()
     @OutputDirectory abstract DirectoryProperty getOutputDir()
 
     @TaskAction
     void write() {
         def dir = new File(outputDir.get().asFile, 'xml')
         dir.mkdirs()
-        new File(dir, 'shortcuts.xml').setText(template.get().asFile.getText('UTF-8').replace('@applicationId@', applicationId.get()), 'UTF-8')
+        new File(dir, 'shortcuts.xml').setText(template.get().asFile.getText('UTF-8').replace('@applicationId@', applicationId.get()).replace('@mainActivity@', mainActivity.get()), 'UTF-8')
     }
 }
 
@@ -182,6 +183,8 @@ androidComponents {
         def shortcuts = tasks.register("shortcuts${variant.name.capitalize()}", Shortcuts) {
             template = file('shortcuts.xml')
             applicationId = variant.applicationId
+            // As the Capacitor app: the alias of src/successor.
+            mainActivity = (appId == capacitorId ? capacitorId : 'com.ensydo.nativeapp') + '.MainActivity'
         }
         variant.sources.res.addGeneratedSourceDirectory(shortcuts, Shortcuts::getOutputDir)
         def words = tasks.register("wordData${variant.name.capitalize()}", WordData) { packed.from(wordData) }

@@ -121,9 +121,6 @@ object ReminderActions {
          */
         fun quick(id: String, user: String, event: JSONObject) = Unit
 
-        /** Whether the app's profile is leaving its store (Start syncing): what's written now wouldn't come along. */
-        fun moving(): Boolean = false
-
         /** Sends an event that isn't a reminder's (a notification of others' news swiped away) once the core is unlocked. */
         fun send(event: JSONObject) = Unit
         /** The backup folder's daily backup, if it's due, by [until] ([System.nanoTime]): true once one was written ([com.ensydo.nativeapp.backup.BackupWork]). */
@@ -244,15 +241,14 @@ object ReminderActions {
                 val at = System.currentTimeMillis()
                 d.send { addEvent(title, at) }
                 // Its end, however long the write takes within the receiver's time.
-                done = notes.await(BUDGET_MS, ended)
+                done = notes.await(BUDGET_MS, match = ended)
                 if (done is SyncNote.Added) {
                     runCatching {
                         keep(c, d, deadline)
                         // @feature:capture.quick-add-notification
                         todayCount(d, deadline)?.let { QuickAddNotice.counted(c, it) }
                         if (!session.local) {
-                            d.send { AppViewModel.event("sync", "sync").put("now", System.currentTimeMillis()) }
-                            notes.await(PUSH_MS) { n -> n.takeIf { it == SyncNote.Synced || it is SyncNote.Failed && it.call == "sync" } }
+                            push(d, notes)
                         }
                     }
                 }
@@ -302,8 +298,7 @@ object ReminderActions {
                 if (done !is SyncNote.Ended) {
                     Log.w(TAG, "a swiped notice wasn't marked seen: ${(done as? SyncNote.Failed)?.error ?: "timeout"}")
                 } else if (!session.local) {
-                    d.send { AppViewModel.event("sync", "sync").put("now", System.currentTimeMillis()) }
-                    notes.await(PUSH_MS) { n -> n.takeIf { it == SyncNote.Synced || it is SyncNote.Failed && it.call == "sync" } }
+                    push(d, notes)
                 }
             } finally {
                 d.closeAndWait(closing)
@@ -342,7 +337,9 @@ object ReminderActions {
         }
         // Opened before the lock, which the main thread takes too.
         val adds = QuickAdds.waiting(c)
-        for (a in synchronized(sent) { adds.filter { quickSent.add(it.id) } }) l.quick(a.id, a.user, a.event)
+        // (Closed meanwhile: not marked as on their way after [liveClosed], or none would send them again.)
+        val go = synchronized(sent) { if (live === l) adds.filter { quickSent.add(it.id) } else null } ?: return false
+        for (a in go) l.quick(a.id, a.user, a.sent())
         return true
     }
 
@@ -400,7 +397,7 @@ object ReminderActions {
         }
 
         /** The first note [match] takes within [ms] and the deadline, else null (the notes before it are dropped). */
-        fun <T> await(ms: Long, match: (Any) -> T?): T? {
+        fun <T> await(ms: Long, stop: () -> Boolean = this.stop, match: (Any) -> T?): T? {
             val until = minOf(System.nanoTime() + ms * 1_000_000, deadline)
             while (true) {
                 val left = until - System.nanoTime()
@@ -409,6 +406,17 @@ object ReminderActions {
                 match(note)?.let { return it }
             }
         }
+    }
+
+    /**
+     * Pushes what [d] just wrote, for [PUSH_MS] at most; the app opening or another action waiting
+     * for [gate] ends the wait (a push cut short goes with the next sync).
+     */
+    private fun push(d: Driver, notes: Notes) {
+        val stop = { appWaiting.get() > 0 || actionWaiting.get() > 0 }
+        if (stop()) return
+        d.send { AppViewModel.event("sync", "sync").put("now", System.currentTimeMillis()) }
+        notes.await(PUSH_MS, stop) { n -> n.takeIf { it == SyncNote.Synced || it is SyncNote.Failed && it.call == "sync" } }
     }
 
     /**
@@ -444,8 +452,7 @@ object ReminderActions {
             if (added) todayCount(d, deadline)?.let { QuickAddNotice.counted(c, it) }
             // Just this device: nothing to push.
             if (session.local) return all
-            d.send { AppViewModel.event("sync", "sync").put("now", System.currentTimeMillis()) }
-            notes.await(PUSH_MS) { n -> n.takeIf { it == SyncNote.Synced || it is SyncNote.Failed && it.call == "sync" } }
+            push(d, notes)
             return all
         } finally {
             // Closed before the gate lets go: never two cores over the store.
@@ -462,7 +469,7 @@ object ReminderActions {
         var any = false
         for (a in QuickAdds.waiting(c)) {
             if (a.user != session.userId) continue
-            d.send { a.event }
+            d.send { a.sent() }
             val done = notes.await(STEP_MS) { n -> n.takeIf { it is SyncNote.Added && it.id == a.id || it is SyncNote.Failed && it.call == "add" } }
             if (done is SyncNote.Added) {
                 QuickAdds.remove(c, a.id)

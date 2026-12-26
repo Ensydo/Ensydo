@@ -238,6 +238,29 @@ fn a_tasks_own_link_opens_it_in_its_list_and_a_views_in_that_view() {
     assert_eq!(at("/settings/t/M1lkM1lk"), json!({}));
 }
 
+/// Android's notifications and widget open the app with a task's ID, not its code.
+#[test]
+fn a_tasks_whole_id_leads_to_it_too() {
+    let id = "0b5e2c1a-7d3f-4a86-9c21-5f0e8d7b6a43";
+    let mut all = records();
+    all.push(record(
+        id,
+        "listGr0cerys",
+        "item",
+        &json!({ "kind": "task", "title": "Eggs", "order": "b5" }),
+    ));
+    let core = started_with(None, Some(all));
+    let at = |path: &str| link(&core, &format!("https://app.ensydo.com{path}"));
+    assert_eq!(
+        at(&format!("/t/{id}")),
+        json!({ "view": "list", "id": "listGr0cerys", "task": id })
+    );
+    assert_eq!(
+        at("/t/0b5e2c1a-7d3f-4a86-9c21-5f0e8d7b6a44"),
+        json!({ "unknown": true })
+    );
+}
+
 // @feature:comments.links
 #[test]
 fn a_link_to_a_comment_names_its_code_beside_the_task() {

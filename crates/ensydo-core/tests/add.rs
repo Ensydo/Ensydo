@@ -1485,6 +1485,24 @@ fn a_quick_add_sent_again_is_one_task() {
     assert_eq!(gone.payload, None);
 }
 
+/// Written days after it was typed (the phone was off): its dates are of the day it was typed.
+#[test]
+fn a_quick_add_written_later_is_read_as_typed() {
+    let (mut w, c) = world_of("one-after-another");
+    let typed = c["now"].as_i64().unwrap();
+    let day = 86_400_000;
+    let r = quick(
+        &mut w,
+        typed + 3 * day,
+        "Milk tomorrow",
+        &json!({ "typed": typed }),
+    )
+    .unwrap();
+    let f = fields(&r);
+    assert_eq!(f["title"], "Milk");
+    assert_eq!(f["start"], json!({ "date": "2026-10-12", "time": null }));
+}
+
 /// Nobody saw what was read: numbers that are often not a date stay the title's.
 #[test]
 fn a_quick_add_is_read_silently() {
