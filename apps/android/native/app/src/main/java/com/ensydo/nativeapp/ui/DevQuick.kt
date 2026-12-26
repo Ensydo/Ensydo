@@ -248,8 +248,21 @@ private class QuickWindow(private val activity: Activity, private val size: Int)
         }
 
     // Another window opened or closed: the one that had the focus tells.
-    private val focus = ViewTreeObserver.OnWindowFocusChangeListener { post(::onTop) }
+    private val focus = ViewTreeObserver.OnWindowFocusChangeListener { f -> say("focus $f"); post(::onTop) }
     private val watched = mutableListOf<View>()
+
+    private var under = 0
+    private fun names() = WindowInspector.getGlobalWindowViews().joinToString { v -> (v.layoutParams as? WindowManager.LayoutParams).let { "${it?.type} ${if (v === this) "QUICK" else v.javaClass.simpleName} f=${v.hasWindowFocus()} a=${v.isAttachedToWindow}" } }
+    private fun say(what: String) { android.util.Log.w("QuickDiag", "$what: ${names()} watched=${watched.size}") }
+    private val tick = object : Runnable {
+        override fun run() {
+            say("tick")
+            val last = WindowInspector.getGlobalWindowViews().lastOrNull() === this@QuickWindow
+            under = if (last) 0 else under + 1
+            if (under == 2) { say("tick again"); again() }
+            activity.window.decorView.postDelayed(this, 500)
+        }
+    }
 
     fun open(parent: CompositionContext, draw: @Composable () -> Unit) {
         val decor = activity.window.decorView
@@ -262,6 +275,7 @@ private class QuickWindow(private val activity: Activity, private val size: Int)
         addView(content)
         activity.windowManager.addView(this, params)
         onTop()
+        activity.window.decorView.postDelayed(tick, 500)
     }
 
     fun close() {
@@ -272,6 +286,7 @@ private class QuickWindow(private val activity: Activity, private val size: Int)
 
     /** Above the windows opened since; a menu's belongs to the one it opened from, which this is above already. */
     private fun onTop() {
+        say("onTop")
         if (!isAttachedToWindow || activity.isFinishing) return
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             // (Which windows there are can't be asked.)
