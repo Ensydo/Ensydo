@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.groups
 
+import com.ensydo.nativeapp.ui.FieldAndButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -210,7 +211,7 @@ private fun FieldRow(
     quiet: Boolean = false,
     onGo: () -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FieldAndButton(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp), { field ->
         SheetField(
             label = null,
             value = value,
@@ -220,11 +221,12 @@ private fun FieldRow(
             ime = ImeAction.Done,
             capitals = if (email) KeyboardCapitalization.None else KeyboardCapitalization.Sentences,
             inset = 0.dp,
-            modifier = Modifier.weight(1f),
+            modifier = field,
             placeholder = placeholder,
             description = placeholder,
             onDone = { if (enabled) onGo() },
         )
+    }) {
         if (quiet) {
             QuietAction(button, buttonTag, enabled = enabled, onClick = onGo)
         } else {

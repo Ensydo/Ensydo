@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.settings
 
+import com.ensydo.nativeapp.ui.atLarge
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -106,7 +107,7 @@ fun FeedbackSection(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Txt(stringResource(R.string.feedback_send), Type.rowSemibold, c.foreground)
+                Txt(stringResource(R.string.feedback_send), Type.rowSemibold, c.foreground, maxLines = atLarge())
                 Txt(stringResource(R.string.feedback_card_desc), Type.meta, c.mutedForeground, maxLines = Int.MAX_VALUE)
             }
             QuietAction(stringResource(R.string.feedback_card_go), "help-feedback-write") {

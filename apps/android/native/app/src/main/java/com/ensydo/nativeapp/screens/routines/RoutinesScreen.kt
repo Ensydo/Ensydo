@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.routines
 
+import com.ensydo.nativeapp.ui.atLarge
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.stateDescription
 import com.ensydo.nativeapp.ui.lucide.CircleQuestionMark
@@ -352,7 +353,8 @@ fun RoutinesContent(
                     stringResource(R.string.habits_subtitle),
                     Type.xs,
                     c.mutedForeground,
-                    Modifier.padding(start = 48.dp, end = 16.dp).offset(y = (-14).dp),
+                    Modifier.padding(start = 48.dp, end = 16.dp).offset(y = (-14).dp).testTag("routines-subtitle"),
+                    maxLines = atLarge(),
                 )
             }
             when (state) {
@@ -653,7 +655,7 @@ internal fun RoutineRow(
             ) {
                 RoutineIcon(r.icon, ink.icon, 18.dp)
                 // Its description after the name, when the View menu shows them: the name keeps most of the room.
-                Txt(r.name.ifEmpty { stringResource(R.string.untitled) }, Type.body, c.foreground, Modifier.weight(7f, fill = false))
+                Txt(r.name.ifEmpty { stringResource(R.string.untitled) }, Type.body, c.foreground, Modifier.weight(7f, fill = false), maxLines = atLarge())
                 r.description?.let { Txt(it, Type.xs, c.mutedForeground, Modifier.weight(3f, fill = false).testTag("routine-row-description"), maxLines = 1) }
                 val streak = r.streak?.toInt() ?: 0
                 if (r.kind == "build" && streak > 0) {
@@ -719,7 +721,7 @@ internal fun Archived(rows: List<ArchivedRoutine>, c: EnsydoColors, onOpen: (Str
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         RoutineIcon(a.icon, c.routineInk(a.color).icon, 18.dp)
-                        Txt(a.name.ifEmpty { stringResource(R.string.untitled) }, Type.body, c.mutedForeground, Modifier.weight(1f, fill = false))
+                        Txt(a.name.ifEmpty { stringResource(R.string.untitled) }, Type.body, c.mutedForeground, Modifier.weight(1f, fill = false), maxLines = atLarge())
                     }
                     TextButton({ onRestore(a.id) }, Modifier.testTag("routine-restore")) { Text(stringResource(R.string.habit_unarchive)) }
                 }

@@ -1,5 +1,7 @@
 package com.ensydo.nativeapp.screens.calendar
 
+import com.ensydo.nativeapp.ui.WordsAndActions
+import com.ensydo.nativeapp.ui.atLarge
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -93,12 +95,10 @@ internal fun CalendarLayers(model: CalendarLayersModel, onChange: (LayerChanges)
     Column(modifier.fillMaxWidth().testTag("calendar-layers-sheet")) {
         Txt(stringResource(R.string.calendar_layers), Type.sheetTitle, c.foreground, Modifier.padding(horizontal = 20.dp, vertical = 8.dp).semantics { heading() })
         // How many are hidden with Show all, and Hide all (the web's ShowStatus, as Routines has it).
-        Row(
+        WordsAndActions(
+            if (model.hidden > 0) stringResource(R.string.show_row_hidden, model.hidden) else "",
             Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp).testTag("calendar-layers-hidden"),
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            val count = if (model.hidden > 0) stringResource(R.string.show_row_hidden, model.hidden) else ""
-            Txt(count, Type.body, c.mutedForeground, Modifier.weight(1f))
             // Stock Material 3 text buttons (ui/Material.kt styles them from the web's tokens).
             if (model.hidden > 0) {
                 TextButton({ onChange(model.showEverything) }, Modifier.testTag("calendar-layers-show-all")) {
@@ -174,7 +174,7 @@ private fun LayerRowItem(r: LayerRow, g: LayerGroup, onChange: (LayerChanges) ->
                 }
             }
             val ink = if (r.shown) c.foreground else c.mutedForeground
-            Txt(rowName(r), if (r.mark is LayerMark.Area) Type.rowMedium else Type.row, ink, Modifier.weight(1f))
+            Txt(rowName(r), if (r.mark is LayerMark.Area) Type.rowMedium else Type.row, ink, Modifier.weight(1f).padding(vertical = 2.dp), maxLines = atLarge())
             if (!r.shown) Ico(LucidePaths.EyeOff, c.mutedForeground, 18.dp)
         }
         if (only != null) {
