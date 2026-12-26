@@ -55,7 +55,7 @@ shot at-calendar
 talkback activate
 wait 2500
 shot calendar
-talkback find 50%,66%
+talkback find 50%,61%
 shot at-task
 talkback menu
 wait 2000
