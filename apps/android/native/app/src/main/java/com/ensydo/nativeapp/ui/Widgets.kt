@@ -10,6 +10,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.ui.platform.testTag
 import com.ensydo.nativeapp.ui.tokens.Radii
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -203,6 +204,25 @@ fun PressBox(
         contentAlignment = contentAlignment,
         content = content,
     )
+}
+
+/**
+ * A small round button within something that takes taps itself (a tile, a row), which would take
+ * those just beside it: 48 dp to the finger, its circle ([look]) drawn [end] from the right edge.
+ */
+@Composable
+fun SmallButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, look: Dp = 32.dp, end: Dp = (48.dp - look) / 2, content: @Composable BoxScope.() -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val down by source.collectIsPressedAsState()
+    Box(
+        modifier
+            .size(48.dp)
+            .semantics { contentDescription = label }
+            .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.CenterEnd,
+    ) {
+        Box(Modifier.padding(end = end).size(look).background(if (down) LocalColors.current.accent else Color.Transparent, CircleShape), contentAlignment = Alignment.Center, content = content)
+    }
 }
 
 /**
