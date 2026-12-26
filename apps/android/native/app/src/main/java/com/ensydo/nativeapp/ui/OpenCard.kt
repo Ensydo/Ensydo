@@ -3,6 +3,7 @@ package com.ensydo.nativeapp.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -10,7 +11,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.ViewModel
 
 /**
- * The card that's open, for the time the screen is built again: turning the phone starts a new
+ * The card that's open, for the time the screen is built again: another text size or language starts a new
  * activity (its [Chrome] too), and this outlives it, as the selection and the pages do.
  */
 // @feature:tasks.open-details
@@ -26,9 +27,12 @@ class OpenCard : ViewModel() {
      * another size its row is elsewhere; back in the one it was opened in, it stands where it stood.
      */
     fun again(window: IntSize): CardRequest? {
-        val origin = from?.takeIf { it.first == window }?.second ?: CardOrigin.None
+        val origin = place(window)
         return open?.copy(origin = origin, more = false, listen = false, selectTitle = false, text = "", still = true, full = 0f)
     }
+
+    /** Where the open card stands in a [window] of this size. */
+    fun place(window: IntSize): CardOrigin = from?.takeIf { it.first == window }?.second ?: CardOrigin.None
 
     fun shows(card: CardRequest?, window: IntSize) {
         // (Opened again it's the same card: its first place counts. A place in the list goes with the screen.)
@@ -51,5 +55,13 @@ internal fun KeepCardOpen(ui: Chrome, kept: OpenCard, window: IntSize = LocalWin
     LaunchedEffect(ui, kept) {
         if (ui.card == null) ui.card = kept.again(size)
         snapshotFlow { ui.card }.collect { kept.shows(it, size) }
+    }
+    // The window turned, folded or split around the open card: its row or the + is elsewhere now.
+    val opened = remember(ui) { arrayOf(window) }
+    LaunchedEffect(ui, window) {
+        if (opened[0] == window) return@LaunchedEffect
+        opened[0] = window
+        val card = ui.card ?: return@LaunchedEffect
+        ui.card = card.copy(origin = kept.place(window))
     }
 }

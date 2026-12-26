@@ -344,7 +344,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         ui.cardTaskId = if (onScreen) task.id else null
         ui.card = CardRequest(task, if (onScreen) CardOrigin.Row(rect) else CardOrigin.None, more = more)
     }
-    // Turning the phone keeps the open card.
+    // An activity made anew (another text size or language) keeps the open card.
     val openCard: OpenCard = viewModel { OpenCard() }
     KeepCardOpen(ui, openCard)
     // A task opened here takes its notification away (updates.shared-notices), after the card's frame.

@@ -1,5 +1,7 @@
 package com.ensydo.nativeapp.nav
 
+import android.content.ComponentName
+import android.content.pm.ActivityInfo
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.ViewModelProvider
@@ -50,6 +52,17 @@ class NavKeptTest {
         val again = Robolectric.buildActivity(ComponentActivity::class.java).create(kept)
         assertNotSame(before, vm(again))
         assertEquals(views, vm(again).nav.stack.value)
+    }
+
+    /** A half-typed comment or an open sheet is gone with the activity: turned, unfolded or split, it isn't made anew. */
+    @Test
+    fun anotherWindowDoesntMakeTheActivityAnew() {
+        val app = RuntimeEnvironment.getApplication()
+        val handled = app.packageManager.getActivityInfo(ComponentName(app, MainActivity::class.java), 0).configChanges
+        val turned = ActivityInfo.CONFIG_ORIENTATION or ActivityInfo.CONFIG_SCREEN_SIZE or ActivityInfo.CONFIG_SMALLEST_SCREEN_SIZE or
+            ActivityInfo.CONFIG_SCREEN_LAYOUT or ActivityInfo.CONFIG_DENSITY or ActivityInfo.CONFIG_UI_MODE
+        val keyboard = ActivityInfo.CONFIG_KEYBOARD or ActivityInfo.CONFIG_KEYBOARD_HIDDEN or ActivityInfo.CONFIG_NAVIGATION
+        assertEquals(turned or keyboard, handled and (turned or keyboard))
     }
 
     // @feature:reminders.notifications

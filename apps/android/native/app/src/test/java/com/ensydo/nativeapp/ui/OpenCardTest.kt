@@ -32,7 +32,7 @@ class OpenCardTest : NotesComposeTest() {
     private val renamed = mutableListOf<String>()
     private var turns by mutableIntStateOf(0)
     private var facts by mutableStateOf(CardFacts())
-    private var window = upright
+    private var window by mutableStateOf(upright)
     private lateinit var ui: Chrome
     private lateinit var life: Life
 
@@ -121,6 +121,28 @@ class OpenCardTest : NotesComposeTest() {
         open(CardRequest(task, CardOrigin.None))
         turn()
         assertEquals(CardOrigin.None, ui.card?.origin)
+    }
+
+    /** The phone turned, unfolded or split: the window changes around the open card, which stays the same one. */
+    // @feature:tasks.open-details
+    @Test
+    fun aWindowThatChangesKeepsWhatsTypedAndPutsTheCardWhereItBelongs() {
+        show()
+        val row = CardOrigin.Row(Rect(0f, 420f, 360f, 464f))
+        open(CardRequest(task, row))
+        val nonce = ui.card?.nonce
+        rule.onNodeWithTag("card-title").performTextReplacement("Write the summary")
+        rule.runOnIdle { window = IntSize(upright.height, upright.width) }
+        rule.waitForIdle()
+        assertEquals(CardOrigin.None, ui.card?.origin)
+        assertEquals("Write the summary", title())
+        rule.runOnIdle { window = upright }
+        rule.waitForIdle()
+        assertEquals(row, ui.card?.origin)
+        assertEquals(nonce, ui.card?.nonce)
+        assertEquals("Write the summary", title())
+        // Never closed on the way, so nothing was saved by it.
+        assertEquals(emptyList<String>(), renamed)
     }
 
     /** Its place in the list goes with the screen: the card comes back as one from nowhere. */

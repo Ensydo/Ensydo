@@ -1,0 +1,117 @@
+# What's half typed or open stays when the window changes: turned, unfolded, split. Then the keyboard
+# over each field on a phone on its side.
+tap "row:Call the dentist"
+wait 1200
+reach comment-field
+tap comment-field
+wait 800
+type "Half a comment"
+wait 600
+shot comment-before
+turn side
+wait 3000
+shot comment-side
+turn upright
+wait 3000
+shot comment-back
+see "Half a comment"
+screen 841x701
+wait 3000
+shot comment-fold
+screen phone
+wait 3000
+see "Half a comment"
+back
+wait 800
+back
+wait 1200
+# A sheet over the card.
+tap "row:Call the dentist"
+wait 1200
+tap when-chip
+wait 1200
+turn side
+wait 3000
+shot when-side
+turn upright
+wait 3000
+shot when-back
+back
+wait 900
+# The subtask line and the notes, on its side with the keyboard.
+turn side
+wait 3000
+reach subtask-add
+tap subtask-add
+wait 900
+type "Half a subtask"
+wait 900
+shot subtask-side
+back
+wait 900
+tap notes-editor
+wait 1200
+type "Half a note"
+wait 900
+shot notes-side
+turn upright
+wait 3000
+shot notes-back
+see "Half a note"
+back
+wait 900
+back
+wait 1200
+# A new task, then its title in a split window.
+tap new-task
+wait 1200
+type "A new one"
+wait 600
+turn side
+wait 3000
+shot new-side
+turn upright
+wait 3000
+see "A new one"
+screen 411x430
+wait 3000
+shot new-split
+screen phone
+wait 3000
+back
+wait 800
+back
+wait 1200
+# Search with a word in it.
+tap nav-search
+wait 1200
+type "page"
+wait 1500
+turn side
+wait 3000
+shot search-side
+turn upright
+wait 3000
+shot search-back
+back
+wait 800
+back
+wait 1200
+# A list's menu and its settings, on its side.
+tap nav-browse
+wait 1200
+swipe 50%,80% 50%,30%
+wait 900
+tap "~Website relaunch"
+wait 1500
+tap more
+wait 1200
+shot menu-upright
+turn side
+wait 3000
+shot menu-side
+back
+wait 900
+shot list-side
+turn upright
+wait 2000

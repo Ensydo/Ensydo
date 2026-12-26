@@ -16,6 +16,7 @@
  *   node old-app.ts at <what>            where to tap for it, in shares of the screen ("0.5000,0.9000"):
  *                                        a place or list of Browse by its name, `tick` the first
  *                                        task's check box, `search` the search field, open and empty
+ *   node old-app.ts looks <name>         its main screens in the window as it is now, as old-<name>-<screen>.png
  *   node old-app.ts gone                 fails if anyone's tasks or session are still in its storage
  *
  * The released app allows no plain http, and the test server speaks nothing else: while this
@@ -232,6 +233,43 @@ try {
     const size = await page.evaluate(() => [innerWidth, innerHeight] as const);
     const share = (at: number, of: number) => (at / of).toFixed(4);
     at = `${share(box.x + box.width / 2, size[0])},${share(box.y + box.height / 2, size[1])}`;
+  } else if (what === 'looks') {
+    // A link of its own page, as the sidebar's are: it has one only where the window is wide.
+    const go = async (path: string) => {
+      await page.evaluate((href) => {
+        const a = document.body.appendChild(document.createElement('a'));
+        a.href = href;
+        a.click();
+        a.remove();
+      }, path);
+      await page.waitForTimeout(2500);
+    };
+    const look = (screen: string) =>
+      device.screenshot({ path: `${OUT}/old-${rest[0]}-${screen}.png` });
+    await page.waitForTimeout(4000);
+    await go('/');
+    await look('inbox');
+    for (const [task, screen] of [
+      ['Call the dentist', 'card'],
+      ['Write the launch announcement', 'notes'],
+    ] as const) {
+      if (screen === 'notes') {
+        await go('/upcoming');
+        await look('upcoming');
+      }
+      await page.getByTestId('task-title').filter({ hasText: task }).first().click();
+      await page.waitForTimeout(2500);
+      await look(screen);
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(800);
+      await page.keyboard.press('Escape');
+      await page.waitForTimeout(1200);
+    }
+    for (const view of ['today', 'calendar', 'settings']) {
+      await go(`/${view}`);
+      await look(view);
+    }
+    await go('/');
   } else if (what === 'gone') {
     // Names only: it must hold nobody's any more.
     const left = await page.evaluate(async () => [
