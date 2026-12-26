@@ -40,6 +40,18 @@ enum class RoutinesView(val core: String) {
     }
 }
 
+/** How the page groups (`routines-group-by`, the core's `GroupBy`): by category or by list. */
+enum class RoutinesGroupBy(val core: String) {
+    Category("category"),
+    List("list"),
+    ;
+
+    companion object {
+        /** The grouping named [name]; Category for none or one this app doesn't know. */
+        fun of(name: String?): RoutinesGroupBy = entries.firstOrNull { it.core == name } ?: Category
+    }
+}
+
 /**
  * The table's days in the View menu (the core's `RoutinesDays`, the web's `prefs.routinesDays`):
  * [Auto] as many as fit beside the names (5 to 14), or that many, those that don't fit moved into
@@ -149,6 +161,8 @@ data class Routine(
     val year: List<RoutineDay> = emptyList(),
     /** Grouped by category: the keys of the groups it can be dragged onto (the core's `drops`). */
     val drops: List<String> = emptyList(),
+    /** Its description, when the View menu's Description is on (not in Compact). */
+    val description: String? = null,
 )
 
 /** What a group of the page is; its heading comes from the app's strings or the group's name. */
@@ -349,6 +363,7 @@ internal fun routine(c: JSONObject): Routine {
         month = days(c.optJSONArray("month")),
         year = days(c.optJSONArray("year")),
         drops = (c.optJSONArray("drops") ?: JSONArray()).let { a -> List(a.length()) { a.getString(it) } },
+        description = c.str("description"),
     )
 }
 
