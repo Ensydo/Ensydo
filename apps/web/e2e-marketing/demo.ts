@@ -49,13 +49,16 @@ export interface Demo {
   kitchen: string;
 }
 
+/** What it needs to write: the e2e seeder, or the CLI's (apps/cli/dev/demo.ts, for the native app) */
+export type DemoSeeder = Pick<Seeder, 'engine' | 'inbox' | 'list' | 'set' | 'tasks'>;
+
 /**
  * Fills the account in `lang`; returns the paths and IDs the scenes open. `move: false` leaves the
  * moving list out (the hero's Today shows the app board's tasks), `app: false` the hero's board
  * (Today on the features shows the everyday lists, not the hero again).
  */
 export async function demo(
-  s: Seeder,
+  s: DemoSeeder,
   author: string,
   opts: { lang?: Lang; move?: boolean; app?: boolean } = {},
 ): Promise<Demo> {
