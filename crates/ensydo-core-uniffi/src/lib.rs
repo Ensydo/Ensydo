@@ -442,6 +442,27 @@ pub fn compute(json: &str, bytes: Vec<u8>) -> Result<Message, CoreError> {
     Ok(to_parts(&answer).map_err(|e| encode(&e))?.into())
 }
 
+/// The body of `POST /api/problem-reports` for what went wrong in the move from the older app
+/// (`ensydo_core::features::report::Crash` as JSON, with its `moved`): where that fails no core runs
+/// that could send it. The one report in it is what the person is shown first.
+///
+/// # Errors
+/// `Decode` when the input isn't one.
+#[uniffi::export]
+pub fn move_report(crash: &str, version: &str) -> Result<String, CoreError> {
+    let crash = serde_json::from_str(crash).map_err(|e| decode(&e))?;
+    let report = ensydo_core::features::report::build(&crash, version);
+    serde_json::to_string(&serde_json::json!({ "reports": [report] })).map_err(|e| encode(&e))
+}
+
+/// Whether a report answered with `status` (none: no answer came) is done with; else it can be
+/// sent again.
+#[uniffi::export]
+#[must_use]
+pub fn report_went(status: Option<u16>) -> bool {
+    ensydo_core::features::report::went(status)
+}
+
 /// The list editor's colour picker as JSON (`{"color":…,"panel":{"none","swatches","custom"}}`),
 /// for the colour the shell holds and a pick as JSON (`{"color":"red","change":{"change":"hue",
 /// "hue":200}}`; `ensydo_core::screens::colors::picker`). A tap's rate and pure: no core, no

@@ -21,9 +21,13 @@ enum class ReportPlan {
     Send;
 
     companion object {
-        /** The web's `mayAsk` and `maySendUnasked` for a crash (told of once, so asked once). */
-        fun of(local: Boolean, askReports: Boolean, alwaysReports: Boolean): ReportPlan = when {
+        /**
+         * The web's `mayAsk` and `maySendUnasked` for a crash (told of once, so asked once). [move]: about the
+         * older app's data (movein/MoveTrace.kt), which only ever goes after a yes.
+         */
+        fun of(local: Boolean, askReports: Boolean, alwaysReports: Boolean, move: Boolean = false): ReportPlan = when {
             local -> None
+            move && alwaysReports -> Ask
             alwaysReports -> Send
             askReports -> Ask
             else -> None

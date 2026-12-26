@@ -81,7 +81,7 @@ fun BoxScope.CrashReportHost(vm: AppViewModel, synced: SettingsViewModel, server
     AskedReportSheet(
         visible = sheet && ask != null,
         ask = ask,
-        server = server.orEmpty().substringAfter("://").trimEnd('/'),
+        server = shownServer(server.orEmpty()),
         onSend = vm::sendReport,
         onClose = done,
         onNever = {
@@ -91,10 +91,13 @@ fun BoxScope.CrashReportHost(vm: AppViewModel, synced: SettingsViewModel, server
     )
 }
 
+/** A server as its name is read out: without `https://`. */
+internal fun shownServer(server: String) = server.substringAfter("://").trimEnd('/')
+
 /**
  * "Send a report?" (AskedReportBody.svelte, the phone's sheet): where it goes and that no task
  * details do, What's in it (the report itself, opened in place), then Send report, Not now and
- * Don't ask again. Sent: a thank-you that closes it; not sent: a line says why, Send stays.
+ * Don't ask again (not where there's no such setting: [onNever] null). Sent: a thank-you that closes it; not sent: a line says why, Send stays.
  */
 // @feature:feedback.crash-report
 @Composable
@@ -104,7 +107,7 @@ fun AskedReportSheet(
     server: String,
     onSend: () -> Unit,
     onClose: () -> Unit,
-    onNever: () -> Unit,
+    onNever: (() -> Unit)?,
 ) {
     EnsydoSheet(visible = visible, onDismiss = onClose) {
         if (ask != null) AskedReportBody(ask, server, onSend, onClose, onNever)
@@ -112,7 +115,7 @@ fun AskedReportSheet(
 }
 
 @Composable
-internal fun ColumnScope.AskedReportBody(ask: ReportAsk, server: String, onSend: () -> Unit, onClose: () -> Unit, onNever: () -> Unit, open: Boolean = false) {
+internal fun ColumnScope.AskedReportBody(ask: ReportAsk, server: String, onSend: () -> Unit, onClose: () -> Unit, onNever: (() -> Unit)?, open: Boolean = false) {
     val c = LocalColors.current
     if (ask.state == ReportState.Sent) {
         LaunchedEffect(Unit) {
@@ -159,7 +162,7 @@ internal fun ColumnScope.AskedReportBody(ask: ReportAsk, server: String, onSend:
                             Txt(text, Type.meta, c.foreground, Modifier.weight(0.7f), maxLines = if (field == "stack") 8 else 4)
                         }
                     }
-                    Txt(stringResource(R.string.report_always_switch), Type.meta, c.mutedForeground, Modifier.padding(top = 4.dp), maxLines = 4)
+                    if (onNever != null) Txt(stringResource(R.string.report_always_switch), Type.meta, c.mutedForeground, Modifier.padding(top = 4.dp), maxLines = 4)
                 }
             }
         }
@@ -168,7 +171,7 @@ internal fun ColumnScope.AskedReportBody(ask: ReportAsk, server: String, onSend:
         }
         PrimaryButton(stringResource(R.string.report_send), "asked-report-send", enabled = ask.state != ReportState.Sending, onClick = onSend)
         SecondaryButton(stringResource(R.string.report_not_now), "asked-report-not-now", onClick = onClose)
-        TextAction(stringResource(R.string.report_never), "asked-report-never", Modifier.align(Alignment.CenterHorizontally), onClick = onNever)
+        if (onNever != null) TextAction(stringResource(R.string.report_never), "asked-report-never", Modifier.align(Alignment.CenterHorizontally), onClick = onNever)
     }
 }
 

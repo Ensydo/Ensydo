@@ -42,10 +42,16 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.ensydo.nativeapp.BuildConfig
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.RecoveryKey
 import com.ensydo.nativeapp.backup.PickedFile
+import com.ensydo.nativeapp.core.Http
 import com.ensydo.nativeapp.core.MoveGate
+import com.ensydo.nativeapp.core.rust
+import com.ensydo.nativeapp.feedback.ReportAsk
+import com.ensydo.nativeapp.feedback.ReportState
+import com.ensydo.nativeapp.ui.DEFAULT_SERVER
 import com.ensydo.nativeapp.ui.DialogText
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.EnsydoTokens
@@ -65,9 +71,14 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import uniffi.ensydo_core_uniffi.moveReport
+import uniffi.ensydo_core_uniffi.reportWent
 
 /** The start after the update from the Capacitor app, while its data moves ([Mover]); a rotation keeps it. */
 class MoveInViewModel(app: Application) : AndroidViewModel(app) {
@@ -95,6 +106,7 @@ class MoveInViewModel(app: Application) : AndroidViewModel(app) {
         if (job?.isActive == true) return
         opened = null
         _copying.value = null
+        _report.value = null
         _ended.value = null
         job = viewModelScope.launch {
             val ended = Mover(getApplication()).run(typed, anyway)
@@ -134,6 +146,22 @@ class MoveInViewModel(app: Application) : AndroidViewModel(app) {
 
     /** [save]'s recovery key was made for it. */
     private var newKey = false
+
+    private val _report = MutableStateFlow<ReportAsk?>(null)
+
+    /** "Send a report?" about how the move ended, shown before it goes; null when nobody asked. */
+    // @feature:feedback.crash-report
+    val report: StateFlow<ReportAsk?> = _report
+
+    /** Where it goes: their account's server, or ours when there's none or it couldn't be read. */
+    @Volatile
+    var reportServer = DEFAULT_SERVER
+        private set
+
+    private var sending: Job? = null
+
+    /** What's sent: the core's words, with [report] in them. */
+    private var body = ""
 
     // After every field it uses: it runs at once.
     init {
@@ -243,10 +271,61 @@ class MoveInViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** The page's Send report: shows what's in it. */
+    fun report() {
+        val ended = _ended.value ?: return
+        if (_report.value != null) return
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val built = withContext(Dispatchers.IO) {
+                val trace = MoveTrace.of(app, ended)
+                reportServer = trace.optString("server").ifEmpty { DEFAULT_SERVER }
+                val built = rust { moveReport(trace.toString(), BuildConfig.VERSION_NAME) }
+                built to JSONObject(built).getJSONArray("reports").getJSONObject(0)
+            }
+            // Trying again meanwhile: that's over.
+            if (_ended.value != ended) return@launch
+            body = built.first
+            _report.value = ReportAsk(built.second)
+        }
+    }
+
+    /** The sheet's Send report: without any session. Offline it says so, and can be sent again. */
+    fun sendReport() {
+        val state = _report.value?.state
+        if (state != ReportState.Asking && state != ReportState.Failed) return
+        _report.update { it?.copy(state = ReportState.Sending) }
+        sending = viewModelScope.launch {
+            val went = withContext(Dispatchers.IO) {
+                val status = try {
+                    post(reportServer, body)
+                } catch (e: IOException) {
+                    null
+                }
+                rust { reportWent(status?.toUShort()) }
+            }
+            _report.update { it?.copy(state = if (went) ReportState.Sent else ReportState.Failed) }
+        }
+    }
+
+    /** Sent, or Not now. When it couldn't be sent, the app may still ask once the move went well. */
+    fun reportAnswered() {
+        val state = _report.value?.state ?: return
+        // Its answer isn't about the next one.
+        sending?.cancel()
+        _report.value = null
+        if (state == ReportState.Failed) return
+        // Between two tries, never while one notes how it ended.
+        viewModelScope.launch(Dispatchers.IO) { Mover.one.withLock { MoveTrace.asked(getApplication()) } }
+    }
+
     /** They know what was left behind: [then] the app starts. */
     fun goOn(then: () -> Unit) {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { MoveGate.hear(getApplication()) }
+            withContext(Dispatchers.IO) {
+                MoveGate.hear(getApplication())
+                MoveTrace.drop(getApplication())
+            }
             then()
         }
     }
@@ -263,7 +342,12 @@ class MoveInActions(
     val onSaveCopy: () -> Unit = {},
     val onCopyKey: (String) -> Unit = {},
     val onCopyCancel: () -> Unit = {},
+    val onReport: () -> Unit = {},
 )
+
+/** Sends [body] to [server], with no session; the answer's status. Throws IOException when none came. */
+private fun post(server: String, body: String): Int =
+    Http(server).send("POST", "/problem-reports", listOf("content-type" to "application/json"), body.toByteArray(), session = false).status
 
 /**
  * In the whole app's place until the data is here, in the look of Start syncing's move
@@ -300,6 +384,7 @@ fun MoveInScreen(ended: Moved?, progress: () -> Float, on: MoveInActions, copyin
                 ended is Moved.Done && ended.unreadable > 0 -> {
                     Says(title, counted(R.plurals.move_in_left_text, ended.unreadable))
                     Second(R.string.action_continue, "move-in-continue", on.onContinue)
+                    Report(on)
                 }
                 // Done looks as it did a moment ago: the app takes its place at once.
                 ended == null || ended is Moved.Done -> {
@@ -329,8 +414,9 @@ fun MoveInScreen(ended: Moved?, progress: () -> Float, on: MoveInActions, copyin
                                 )
                             }
                         }
-                        Without(ended.rest, on)
                     }
+                    Report(on)
+                    if (ended is Moved.Failed && ended.lasting) Without(ended.rest, on)
                 }
             }
         }
@@ -376,6 +462,7 @@ private fun Locked(ended: Moved.Locked, title: String, on: MoveInActions) {
         Moved.Way.SignIn -> {
             Says(title, stringResource(R.string.move_in_login_text))
             Second(R.string.action_login, "move-in-login") { on.onLogIn(rest) }
+            Report(on)
             return
         }
         Moved.Way.RecoveryKey, Moved.Way.Passphrase -> {
@@ -422,7 +509,16 @@ private fun Locked(ended: Moved.Locked, title: String, on: MoveInActions) {
             if (rest.some) Second(R.string.move_in_rest, "move-in-rest", on.onMoveRest)
         }
     }
+    Report(on)
     Without(rest, on)
+}
+
+/** So that we learn of it: after everything that helps them. */
+// @feature:feedback.crash-report
+@Composable
+private fun Report(on: MoveInActions) {
+    Spacer(Modifier.height(8.dp))
+    TextButton(on.onReport, Modifier.testTag("move-in-report")) { Text(stringResource(R.string.report_send), color = LocalColors.current.mutedForeground) }
 }
 
 /** Going on without what stays behind: the quieter way, and asked once more. */

@@ -28,6 +28,16 @@ class CrashReportTest {
         assertEquals(ReportPlan.None, ReportPlan.of(local = true, askReports = true, alwaysReports = true))
     }
 
+    /** The older app's data came only later (SLPcqq4V): asked about, never sent by itself. */
+    // @feature:feedback.crash-report
+    @Test
+    fun aMoveIsOnlyEverAskedAbout() {
+        assertEquals(ReportPlan.Ask, ReportPlan.of(local = false, askReports = true, alwaysReports = true, move = true))
+        assertEquals(ReportPlan.Ask, ReportPlan.of(local = false, askReports = true, alwaysReports = false, move = true))
+        assertEquals(ReportPlan.None, ReportPlan.of(local = false, askReports = false, alwaysReports = false, move = true))
+        assertEquals(ReportPlan.None, ReportPlan.of(local = true, askReports = true, alwaysReports = true, move = true))
+    }
+
     // @feature:feedback.crash-report
     @Test
     fun theCrashIsNotedAsItsReportStartsFrom() {

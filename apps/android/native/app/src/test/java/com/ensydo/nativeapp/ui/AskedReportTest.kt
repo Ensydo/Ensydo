@@ -96,6 +96,23 @@ class AskedReportTest : NotesComposeTest() {
         assertEquals(1, nevers)
     }
 
+    /** On the move's own page (SLPcqq4V) there's no setting to turn off. */
+    // @feature:feedback.crash-report
+    @Test
+    fun withoutASettingNothingIsOfferedToTurnOff() {
+        rule.setContent {
+            EnsydoTheme {
+                CompositionLocalProvider(LocalMotion provides Motion(reduced = true)) {
+                    Column { AskedReportBody(ask, "app.example.org", { sends++ }, { closes++ }, null, open = true) }
+                }
+            }
+        }
+        rule.onNodeWithTag("asked-report-never").assertDoesNotExist()
+        rule.onNodeWithText("Always send", substring = true).assertDoesNotExist()
+        rule.onNodeWithTag("asked-report-not-now").assertExists()
+        rule.onNodeWithTag("asked-report-send").assertExists()
+    }
+
     private fun report() = JSONObject()
         .put("kind", "crash app java.lang.illegalstateexception")
         .put("source", "crash")

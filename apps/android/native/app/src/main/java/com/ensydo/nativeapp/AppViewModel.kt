@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp
 
 import com.ensydo.app.TodayWidget
+import com.ensydo.nativeapp.movein.MoveTrace
 import com.ensydo.nativeapp.widget.GlanceBook
 import com.ensydo.nativeapp.widget.GlanceWatch
 import com.ensydo.nativeapp.core.LostStores
@@ -2034,11 +2035,20 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     fun crashed(crash: JSONObject, askReports: Boolean, alwaysReports: Boolean) {
         if (reportOf === crash) return
         val local = state.session?.local != false
-        val plan = ReportPlan.of(local, askReports, alwaysReports)
-        if (plan == ReportPlan.None) return
+        val move = crash.has("moved")
+        val plan = ReportPlan.of(local, askReports, alwaysReports, move)
+        if (plan == ReportPlan.None) {
+            // Never asked about in local mode, nor later in an account.
+            if (move && state.session?.local == true) dropMove()
+            return
+        }
         reportOf = crash
         val at = now()
         driver?.send { reportEvent(crash, at, local, BuildConfig.VERSION_NAME, plan == ReportPlan.Send) }
+    }
+
+    private fun dropMove() {
+        viewModelScope.launch(Dispatchers.IO) { MoveTrace.drop(getApplication()) }
     }
 
     /** The sheet's Send report. */
@@ -4180,7 +4190,13 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                     is SyncNote.Threads -> note.threads?.let { state = state.copy(feedbackThreads = it) }
                     // A crash's report: built to ask about, or how its send ended.
                     is SyncNote.Report -> when {
-                        note.sent == null -> note.report?.let { _report.value = ReportAsk(it) }
+                        note.sent == null -> note.report?.let {
+                            _report.value = ReportAsk(it)
+                            reportOf?.takeIf { it.has("moved") }?.let { move ->
+                                Crashes.offer(move)
+                                dropMove()
+                            }
+                        }
                         else -> _report.update { it?.copy(state = if (note.sent) ReportState.Sent else ReportState.Failed) }
                     }
                     is SyncNote.Guide -> {

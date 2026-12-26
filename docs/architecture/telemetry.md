@@ -86,6 +86,15 @@ place and time. The core builds the report (the web's `buildReport`: the message
 braced values taken out) and posts it to the session's server without the session. Android has no
 automatic error reports, so it asks with Send diagnostics on too.
 
+The same report tells of an update from the Capacitor app whose data didn't move, or only in part or at a later
+try (`report::Moved`, Kotlin `movein/MoveTrace.kt`): how it ended, the kind of failure and the step as one word of
+ours each (`token`: letters, digits and dashes), how many tries failed, how many entries there were and stayed
+behind, both apps' versions and Android's, and the time. No name, address, key, path or error message. It goes only when the
+person taps Send, also with Always send crash reports on. On the move's own page the core isn't running yet, so
+the shell sends it, without the session: to the account's server, or to app.ensydo.com for a profile without an
+account or when the account couldn't be read; the sheet names the server first. Offline it says so, and Send stays. Inside the
+app it's the crash card, never in local mode.
+
 ## Usage statistics (opt-in)
 
 Anonymous, per device, Tuta's model (pYYOGHqD). Off unless the

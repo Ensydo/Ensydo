@@ -6,6 +6,7 @@ import android.content.Context
 import android.os.Build
 import android.os.Process
 import android.os.SystemClock
+import com.ensydo.nativeapp.movein.MoveTrace
 import java.io.File
 import org.json.JSONArray
 import org.json.JSONObject
@@ -116,6 +117,17 @@ object Crashes {
      */
     fun check(context: Context, now: Long = System.currentTimeMillis()) {
         val app = context.applicationContext
+        crashed(app, now)
+        // The older app's data came only at a later try (SLPcqq4V): the card then comes with the offer ([offer]).
+        if (noted.value == null) MoveTrace.take(app)?.let { noted.value = it }
+    }
+
+    /** The report about the move ([crash], no crash at all) can be sent: the card offers it. */
+    fun offer(crash: JSONObject) {
+        if (noted.value === crash) shown.value = crash.optLong("at")
+    }
+
+    private fun crashed(app: Context, now: Long) {
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         // The first time, only what came after this version was installed: the system also keeps the
         // Capacitor app's crashes, whose update this app may be.
