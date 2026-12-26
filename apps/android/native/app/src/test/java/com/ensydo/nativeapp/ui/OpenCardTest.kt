@@ -4,17 +4,20 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import com.ensydo.nativeapp.CardFacts
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.notes.FakeNotesCore
 import com.ensydo.nativeapp.notes.NotesComposeTest
@@ -28,6 +31,7 @@ class OpenCardTest : NotesComposeTest() {
     private val kept = OpenCard()
     private val renamed = mutableListOf<String>()
     private var turns by mutableIntStateOf(0)
+    private var facts by mutableStateOf(CardFacts())
     private var window = upright
     private lateinit var ui: Chrome
     private lateinit var life: Life
@@ -53,7 +57,7 @@ class OpenCardTest : NotesComposeTest() {
                             TaskCardOverlay(
                                 req = req, listName = "Inbox", inInbox = true, rowRect = { null }, onSave = {},
                                 onRename = { t, title -> kept.renamed(t.id, title); renamed += title },
-                                notesCore = FakeNotesCore(), onDone = { chrome.card = null }, onCheckOff = {}, onUncheck = {},
+                                notesCore = FakeNotesCore(), facts = facts, onDone = { chrome.card = null }, onCheckOff = {}, onUncheck = {},
                             )
                         }
                     }
@@ -64,6 +68,11 @@ class OpenCardTest : NotesComposeTest() {
 
     private fun open(card: CardRequest?) {
         rule.runOnIdle { ui.card = card }
+        rule.waitForIdle()
+    }
+
+    private fun hear(title: String) {
+        rule.runOnIdle { facts = CardFacts(title = title) }
         rule.waitForIdle()
     }
 
@@ -125,6 +134,36 @@ class OpenCardTest : NotesComposeTest() {
         turn()
         assertEquals(CardOrigin.None, ui.card?.origin)
         assertNull(ui.place)
+    }
+
+    /** Someone the list is shared with renames the task: the open card kept the old name, and saving wrote it back over theirs. */
+    @Test
+    fun aNewNameFromElsewhereShowsAndIsKept() {
+        show()
+        open(CardRequest(task, CardOrigin.None))
+        hear("Write the long report")
+        assertEquals("Write the long report", title())
+        leave()
+        assertEquals(emptyList<String>(), renamed)
+        rule.runOnIdle { (life.lifecycle as LifecycleRegistry).currentState = Lifecycle.State.RESUMED }
+        rule.onNodeWithTag("card-title").performTextInput(" now")
+        leave()
+        assertEquals(listOf("Write the long report now"), renamed)
+    }
+
+    @Test
+    fun aNewNameFromElsewhereLeavesWhatsTypedAlone() {
+        show()
+        open(CardRequest(task, CardOrigin.None))
+        rule.onNodeWithTag("card-title").performTextReplacement("Mine")
+        hear("Theirs")
+        assertEquals("Mine", title())
+        leave()
+        assertEquals(listOf("Mine"), renamed)
+        // The save comes back, then their next name.
+        hear("Mine")
+        hear("Theirs again")
+        assertEquals("Theirs again", title())
     }
 
     @Test
