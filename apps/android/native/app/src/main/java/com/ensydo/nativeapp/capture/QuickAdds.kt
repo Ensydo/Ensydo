@@ -23,7 +23,8 @@ import org.json.JSONObject
  * Each is sealed with the Keystore, or not kept at all: what was typed is never on disk in the
  * clear. It belongs to the account signed in when it was typed: logging out takes it away
  * ([clear]), and another account's core never gets it ([waiting]). A session that merely ended
- * (the password is asked for again) leaves it, sealed, for that account's next log-in.
+ * (the password is asked for again) leaves it, sealed, for that account's next log-in, whoever
+ * is signed in meanwhile.
  */
 object QuickAdds {
     private const val TAG = "EnsydoQuickAdd"
@@ -62,7 +63,7 @@ object QuickAdds {
         return try {
             ReminderActions.write(c)
             val until = System.nanoTime() + ms * 1_000_000
-            while (waiting(c).isNotEmpty()) {
+            while (any(c)) {
                 if (System.nanoTime() >= until) return false
                 Thread.sleep(50)
             }
@@ -103,36 +104,46 @@ object QuickAdds {
         }
     }
 
-    /**
-     * What waits for the account signed in now, oldest first. Another account's goes, as does one
-     * this phone's key can't open any more; a Keystore that fails for now leaves its own for later.
-     */
-    @Synchronized
+    /** What waits for the account signed in now, oldest first. */
     fun waiting(c: Context): List<Entry> {
         OffMain.check("QuickAdds.waiting")
+        return look(c).first
+    }
+
+    /**
+     * What waits for the account signed in now, oldest first, and whether there's one that
+     * couldn't be opened for now (a Keystore that fails: it stays, whose it is isn't known).
+     * Another account's stays for it; one this phone's key can't open any more goes.
+     */
+    @Synchronized
+    private fun look(c: Context): Pair<List<Entry>, Boolean> {
+        val none = emptyList<Entry>() to false
         val kept = prefs(c).all
-        if (kept.isEmpty()) return emptyList()
-        val user = DeviceKeys(c).session()?.userId ?: return emptyList()
+        if (kept.isEmpty()) return none
+        val user = DeviceKeys(c).session()?.userId ?: return none
         val gone = mutableListOf<String>()
+        var shut = false
         val out = kept.mapNotNull { (id, sealed) ->
             try {
                 val o = JSONObject(Vault.open(sealed as String))
-                Entry(id, o.getString("user"), o.getJSONObject("event")).takeIf { it.user == user } ?: null.also { gone += id }
+                Entry(id, o.getString("user"), o.getJSONObject("event")).takeIf { it.user == user }
             } catch (_: Vault.Gone) {
                 null.also { gone += id }
             } catch (e: Exception) {
                 Log.w(TAG, "a quick add couldn't be opened: ${e::class.simpleName}")
+                shut = true
                 null
             }
         }
         if (gone.isNotEmpty()) prefs(c).edit().apply { gone.forEach(::remove) }.commit()
-        return out.sortedBy { it.event.optLong("typed") }
+        return out.sortedBy { it.event.optLong("typed") } to shut
     }
 
-    /** Whether anything is kept (opens nothing). */
+    /** Whether anything is left to write for the account signed in now, what can't be opened for now included. */
     fun any(c: Context): Boolean {
         OffMain.check("QuickAdds.any")
-        return prefs(c).all.isNotEmpty()
+        val (waiting, shut) = look(c)
+        return shut || waiting.isNotEmpty()
     }
 
     /** Written: it goes. */
