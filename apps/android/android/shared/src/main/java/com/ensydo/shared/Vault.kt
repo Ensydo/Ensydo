@@ -154,6 +154,9 @@ object Vault {
     /** Whether a stored value was sealed here (values from before are plain). */
     fun isSealed(stored: String) = stored.startsWith(PREFIX)
 
+    /** Whether something sealed here is anywhere in [text] (a preferences file's). */
+    fun sealedIn(text: String) = PREFIX in text
+
     /**
      * A file's text as stored by [writeSealed]: opened when sealed, as it is when written before
      * (plain). Null when there's none, or when it's another phone's (Gone). A Keystore failure

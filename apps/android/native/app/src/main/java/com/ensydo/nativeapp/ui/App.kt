@@ -199,7 +199,8 @@ fun EnsydoApp(vm: AppViewModel) {
             com.ensydo.nativeapp.screens.share.LocalServerAddress provides state.session?.server,
         ) { Screens(vm, state) }
         val shares by vm.shareTarget.waiting.collectAsState()
-        ShareWaiting(shares, ready = state.phase == Phase.Ready)
+        val unkept by vm.shareTarget.unkept.collectAsState()
+        ShareWaiting(shares, ready = state.phase == Phase.Ready, kept = unkept == 0)
     }
 }
 

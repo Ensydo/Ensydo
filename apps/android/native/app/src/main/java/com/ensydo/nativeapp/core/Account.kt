@@ -1,10 +1,11 @@
 package com.ensydo.nativeapp.core
 
 import android.content.Context
+import androidx.compose.runtime.Immutable
+import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.shared.Vault
 import java.io.File
 import java.security.SecureRandom
-import androidx.compose.runtime.Immutable
 import org.json.JSONObject
 import uniffi.ensydo_core_uniffi.SqliteStore
 import uniffi.ensydo_core_uniffi.newStorageKey
@@ -112,6 +113,22 @@ class DeviceKeys(context: Context) {
     /** Whether this app keeps a session or a storage key of its own. */
     fun inUse(): Boolean = sessionFile.exists() || storageFile.exists()
 
+    /**
+     * Whether nothing on this phone was ever sealed with the Keystore key, so a missing one may be made: with
+     * something sealed it's only missing for now, and a new one would lose all of it. Read from the disk, not from
+     * what the app shows: signed out may also mean that a session can't be opened. In doubt, no.
+     */
+    fun nothingSealed(): Boolean {
+        OffMain.check("DeviceKeys.nothingSealed")
+        return runCatching {
+            MoveGate.settled(app) && !MoveGate.hasOldData(app) && !inUse() && !File(app.noBackupFilesDir, AppViewModel.DB).exists() &&
+                File(app.dataDir, "shared_prefs").walk().filter { it.isFile }.none { Vault.sealedIn(it.readText()) } &&
+                sequenceOf(app.noBackupFilesDir, app.filesDir).flatMap { it.walk() }.filter { it.isFile }.none(::startsSealed)
+        }.getOrDefault(false)
+    }
+
+    private fun startsSealed(f: File) = Vault.isSealed(f.reader(Charsets.ISO_8859_1).use { r -> CharArray(HEAD).let { String(it, 0, r.read(it).coerceAtLeast(0)) } })
+
     /** The move (movein/Move.kt): the storage key of the store it's about to put in place. */
     fun saveMovedKey(key: String) {
         OffMain.check("DeviceKeys.saveMovedKey")
@@ -190,6 +207,9 @@ class DeviceKeys(context: Context) {
     companion object {
         /** One writer or deleter of the session and the way back at a time. */
         private val WAY_BACK = Any()
+
+        /** Enough of a file to see whether it's sealed. */
+        private const val HEAD = 16
 
         /** What [Vault.seal] writes, whole or not. */
         private val SEALED = Regex("ks1:(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?")

@@ -21,13 +21,13 @@ import kotlinx.coroutines.delay
 private const val SOON_MS = 1_000L
 
 /**
- * Over every screen while [waiting] shares aren't saved yet: they're kept only while the app
- * runs, so it says so and what to do. [ready]: signed in and unlocked, so what's missing is the
+ * Over every screen while [waiting] shares aren't saved yet: it says so and what to do. [kept]: they
+ * outlive the app's end; else they're kept only while it runs, which it says too. [ready]: signed in and unlocked, so what's missing is the
  * account's Inbox. No ×: it goes once they're saved.
  */
 // @feature:capture.share-target
 @Composable
-fun BoxScope.ShareWaiting(waiting: Int, ready: Boolean) {
+fun BoxScope.ShareWaiting(waiting: Int, ready: Boolean, kept: Boolean) {
     var late by remember { mutableStateOf(false) }
     LaunchedEffect(waiting > 0) {
         late = false
@@ -39,7 +39,13 @@ fun BoxScope.ShareWaiting(waiting: Int, ready: Boolean) {
     if (!late || waiting == 0) return
     Banner(
         stringResource(R.string.share_waiting),
-        stringResource(if (ready) R.string.share_waiting_inbox else R.string.share_waiting_locked),
+        stringResource(
+            when {
+                kept -> if (ready) R.string.share_kept_inbox else R.string.share_kept_locked
+                ready -> R.string.share_waiting_inbox
+                else -> R.string.share_waiting_locked
+            },
+        ),
         onClose = null,
         modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp).testTag("share-waiting"),
     )

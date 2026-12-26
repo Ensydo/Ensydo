@@ -16,4 +16,6 @@
     <string name="share_waiting">Was du geteilt hast, ist noch nicht gespeichert.</string>
     <string name="share_waiting_locked">Leg los oder melde dich an, um es zu speichern. Wenn du die App vorher schließt, teile es noch einmal.</string>
     <string name="share_waiting_inbox">Lass Ensydo offen, bis dein Eingang bereit ist. Wenn du die App vorher schließt, teile es noch einmal.</string>
+    <string name="share_kept_locked">Leg los oder melde dich an, um es zu speichern.</string>
+    <string name="share_kept_inbox">Es wird gespeichert, sobald dein Eingang bereit ist.</string>
 </resources>

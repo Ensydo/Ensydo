@@ -23,11 +23,13 @@ class HeldLinkTest {
         advanceUntilIdle()
         assertEquals(emptyList<String>(), opened)
         assertTrue(held.holding)
+        assertEquals("for the saved state", "https://app.ensydo.com/t/AbCd1234", held.url)
         signedIn.value = true
         advanceUntilIdle()
         // The newest one, once.
         assertEquals(listOf("https://app.ensydo.com/t/AbCd1234"), opened)
         assertFalse(held.holding)
+        assertEquals(null, held.url)
         signedIn.value = false
         signedIn.value = true
         advanceUntilIdle()

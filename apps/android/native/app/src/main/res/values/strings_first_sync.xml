@@ -16,4 +16,6 @@
     <string name="share_waiting">What you shared isn’t saved yet.</string>
     <string name="share_waiting_locked">Get started or log in to save it. If you close the app first, share it again.</string>
     <string name="share_waiting_inbox">Keep Ensydo open until your Inbox is ready. If you close the app first, share it again.</string>
+    <string name="share_kept_locked">Get started or log in to save it.</string>
+    <string name="share_kept_inbox">It’s saved as soon as your Inbox is ready.</string>
 </resources>

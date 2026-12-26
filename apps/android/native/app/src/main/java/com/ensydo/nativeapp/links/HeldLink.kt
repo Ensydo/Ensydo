@@ -18,11 +18,17 @@ class HeldLink(
 ) {
     private var job: Job? = null
 
+    /** The link that waits, for the app's saved state: it's held again when Android ended the process meanwhile. */
+    var url: String? = null
+        private set
+
     /** Keeps [url] until signed in, then opens it. */
     fun hold(url: String) {
         job?.cancel()
+        this.url = url
         job = scope.launch {
             signedIn.first { it }
+            this@HeldLink.url = null
             open(url)
         }
     }

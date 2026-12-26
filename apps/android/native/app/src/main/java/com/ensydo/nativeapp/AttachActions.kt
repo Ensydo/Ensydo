@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.webkit.MimeTypeMap
+import com.ensydo.nativeapp.capture.KeptShares
 import com.ensydo.nativeapp.core.FilesHub
 import com.ensydo.nativeapp.core.FilesNote
 import com.ensydo.nativeapp.core.KeptFile
@@ -18,8 +19,10 @@ import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -114,6 +117,9 @@ class AttachActions(
     private fun staged(file: File): DraftFile? =
         runCatching { share(file) }.getOrNull()?.let { DraftFile(files.transferName(), it, file.name, file.length(), mimeOf(file.name), file.path) }
 
+    /** Done once the start's [sweep] is. */
+    private val swept = CompletableDeferred<Unit>()
+
     /** The taken files on their way to a task of their own: each once, though the start's sweep finds them too. */
     private val homing = ConcurrentHashMap.newKeySet<String>()
 
@@ -132,6 +138,26 @@ class AttachActions(
                     sendAttach(task, f.uri, f.name, f.size, f.type, now, i, pastedAfter(f.uri), fromCard = true, staged = f.id)
                 }
             }
+        }
+    }
+
+    // @feature:capture.share-target
+    /**
+     * The [kept] files of a share attach to its [task]: from here on kept as taken ones, until each is attached; [done]
+     * once they're ours. After the start's [sweep], which would take them for ones an earlier run left. [gone]: there
+     * was a log-out since, so nothing of them stays (the kept share's own folder goes with the log-out).
+     */
+    fun attachKept(task: String, kept: List<KeptShares.KeptFile>, now: Long, gone: () -> Boolean, done: () -> Unit) {
+        scope.launch(io) {
+            swept.await()
+            if (gone()) return@launch
+            // (One already handed on, before the app ended, is on its task's card.)
+            val own = kept.filter { it.file.isFile }.map { taken.adopt(it.file, it.name, task) }
+            // Logged out while they moved: the log-out may have cleared the taken ones before.
+            if (gone()) return@launch own.filterNotNull().forEach(taken::discard)
+            // One that couldn't be moved stays with its share, for the next start.
+            if (null in own) files.unreadable(task) else done()
+            own.forEachIndexed { i, file -> if (file != null) attachTaken(task, file, now, i) }
         }
     }
 
@@ -315,8 +341,8 @@ class AttachActions(
      * At start: deletes the taken folders left from an earlier run that hold nothing, and offers
      * the photos and scans whose upload never succeeded again on their task's card ([FilesHub.kept]).
      */
-    fun sweep(now: Long) {
-        scope.launch(io) {
+    fun sweep(now: Long): Job {
+        return scope.launch(io) {
             taken.sweep(now - DAY)
             // Pasted copies an earlier run left (it stopped before they went).
             copies?.let { runCatching { it.sweep() } }
@@ -337,7 +363,7 @@ class AttachActions(
                 }
             }
             cards.forEach { (key, left) -> rehome(key, left, now) }
-        }
+        }.also { it.invokeOnCompletion { swept.complete(Unit) } }
     }
 
     /**

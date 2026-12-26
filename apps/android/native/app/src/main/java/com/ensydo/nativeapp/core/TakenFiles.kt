@@ -51,6 +51,17 @@ class TakenFiles(dirOf: () -> File) {
         return if (copied) file else null.also { discard(file) }
     }
 
+    // @feature:capture.share-target
+    /** [from], a kept share's file in this app's storage, as a new file named [name] for [item]: moved, not copied; null when it couldn't be. */
+    fun adopt(from: File, name: String, item: String): File? {
+        val file = create(name, item) ?: return null
+        return try {
+            file.also { Files.move(from.toPath(), it.toPath(), StandardCopyOption.REPLACE_EXISTING) }
+        } catch (_: IOException) {
+            null.also { discard(file) }
+        }
+    }
+
     // @feature:attachments.drawing
     /** Taken file [file] now holds [text] (a drawing's changes so far). Replaced as a whole, so an app ended meanwhile leaves the one before; false when it couldn't be written. */
     fun rewrite(file: File, text: String): Boolean {

@@ -215,6 +215,7 @@ import uniffi.ensydo_core_uniffi.SqliteStore
 import com.ensydo.nativeapp.screens.search.SearchStore
 import com.ensydo.nativeapp.store.AppUpdate
 import com.ensydo.nativeapp.store.UpdateOffer
+import com.ensydo.nativeapp.capture.KeptShares
 import com.ensydo.nativeapp.capture.QuickAddAsk
 import com.ensydo.nativeapp.capture.QuickAddNotice
 import com.ensydo.nativeapp.capture.QuickAdds
@@ -894,7 +895,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             // As files shared into the app: an Inbox task named after them; its card doesn't open over what's being written.
             homeless = { account, staged, at ->
                 viewModelScope.launch {
-                    shareTarget.take(SharedIn("", "", staged.map { it.uri }, at), mine = { unlockedAs?.userId == account }, show = false) { task ->
+                    shareTarget.takeFiles(SharedIn("", "", staged.map { it.uri }, at), mine = { unlockedAs?.userId == account }) { task ->
                         attachments.attachStaged(task, staged, at)
                     }
                 }
@@ -920,9 +921,13 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         attachments.discardTaken(f)
     }) { e -> driver?.send(e) ?: false }
 
+    /** The shares that wait to be saved, on this device. */
+    // @feature:capture.share-target
+    private val keptShares = KeptShares { getApplication<Application>().noBackupFilesDir.resolve(KeptShares.DIR) }
+
     /** What other apps share into this one, saved as Inbox tasks (MainActivity hands them over). */
     // @feature:capture.share-target
-    val shareTarget by lazy {
+    val shareTarget: ShareTarget by lazy {
         val app = getApplication<Application>()
         ShareTarget(
             viewModelScope,
@@ -940,6 +945,15 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 val inbox = state.inboxId
                 if (inbox != null) links.share(inbox, task, linkServer(state.session))?.let { links.open(it, fresh = false) }
             },
+            kept = keptShares,
+            // While it starts, whoever this phone keeps signed in, also when the start finds the session ended. A profile
+            // on this device only is nobody: it goes with its shares (forgetHere), or into the account they're then for.
+            account = {
+                val kept = if (state.phase == Phase.Starting) withContext(Dispatchers.IO) { runCatching { keys.kept() }.getOrNull() } else null
+                (kept ?: _states.first { it.phase != Phase.Starting }.session)?.takeIf { !it.local }?.userId
+            },
+            first = { DeviceKeys(app).nothingSealed() },
+            attachKept = { task, files, at, gone, done -> attachments.attachKept(task, files, at, gone, done) },
         )
     }
 
@@ -1038,6 +1052,12 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     /** A link to a view or task that came while signed out: it opens once signed in, over the first page. */
     // @feature:views.url-links
     private val heldLink = HeldLink(viewModelScope, _states.map { it.phase == Phase.Ready && !it.signingIn }) { links.open(it, fresh = false) }
+
+    init {
+        // Still held when Android ends the process behind a log-in: it's held again after.
+        saved.setSavedStateProvider(LINK) { Bundle().apply { heldLink.url?.let { putString(LINK, it) } } }
+        saved.get<Bundle>(LINK)?.getString(LINK)?.let(heldLink::hold)
+    }
 
     /**
      * Whether Start syncing can open here (`sync.start`): a profile on this device only, open. The
@@ -1518,6 +1538,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             }
             // Photos and scans left from an earlier run: empty ones go, ones whose upload never succeeded are offered again.
             attachments.sweep(began)
+            // What was shared and not saved before the app ended, and what waits for an account that signs in later.
+            shareTarget.resume()
+            launch { unlockedNow.filterNotNull().map { it.userId }.distinctUntilChanged().collect { shareTarget.resume() } }
             // Whether there is a watch to keep up to date (Play services calls).
             launch { if (withContext(Dispatchers.IO) { WatchLink.look(getApplication()) }) followWatch() }
             // What the attach button offers on this phone, once (package manager and Play services calls).
@@ -2809,7 +2832,11 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         state = state.copy(plan = null, trialStarting = false, trialFailed = false)
         signOuts.value++
         val app = getApplication<Application>()
+        // What was shared for them and not saved yet: none of it from here on.
+        if (gone != null) keptShares.loggedOut()
         val forgotten = viewModelScope.launch(Dispatchers.IO) {
+            // (Its files before the session: after that nothing would come back for them.)
+            if (gone != null) runCatching { keptShares.clear() }
             // A local profile's goes with its store (above), after it.
             if (!local) {
                 oldCopyGoes()
@@ -6624,6 +6651,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
         /** The back stack in the saved state. */
         private const val NAV = "nav"
+
+        /** The link held until signed in, in the saved state. */
+        private const val LINK = "held-link"
 
         /** How long the start screen waits for its server's answer before it offers Log in alone ([askStartWays]). */
         const val START_WAYS_WAIT = 1_500L
