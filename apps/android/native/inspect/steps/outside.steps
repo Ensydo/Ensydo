@@ -1,0 +1,65 @@
+# Quick add over other apps, its tile and the launcher's shortcuts.
+outside shortcuts
+app home
+outside new
+see "New task"
+wait 800
+shot card
+type "Call the plumber tomorrow"
+wait 500
+shot card-typed
+key ENTER
+wait 2500
+shot card-saved
+outside text
+wait 1500
+shot selected-text
+back
+back
+outside share
+wait 1500
+shot shared-link
+back
+back
+outside panel
+shot tile
+outside tile
+wait 2000
+shot card-from-tile
+back
+back
+theme dark
+app home
+outside new
+wait 1500
+shot card-dark
+back
+back
+theme light
+# On a locked phone, the app closed.
+app stop
+outside lock
+shot locked
+outside panel
+outside tile
+wait 2500
+shot locked-card
+type "Water the plants"
+key ENTER
+wait 4000
+shot locked-saved
+outside text
+wait 1500
+shot locked-selected-text
+outside unlock
+wait 1000
+shot unlocked
+app home
+outside today
+wait 3000
+shot shortcut-today
+app home
+outside inbox
+wait 2000
+shot shortcut-inbox
+tasks after
