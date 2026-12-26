@@ -718,6 +718,11 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 }
             }
         }
+        self.look_for_files(checks).await
+    }
+
+    /// Puts files on the list to look for ([`SyncEngine::files_to_check`]).
+    pub(crate) async fn look_for_files(&self, checks: Vec<FileCheck>) -> Result<()> {
         if checks.is_empty() {
             return Ok(());
         }
