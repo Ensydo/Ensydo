@@ -280,6 +280,19 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+        <!-- WorkManager starts through core/WorkStart.kt: its own entry ends the app when the phone is full. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                tools:node="remove" />
+            <meta-data
+                android:name="com.ensydo.nativeapp.core.WorkStart"
+                android:value="androidx.startup" />
+        </provider>
     </application>
     <!-- Which apps view a file (Android 11's package visibility): none means the card says so. -->
     <queries>
