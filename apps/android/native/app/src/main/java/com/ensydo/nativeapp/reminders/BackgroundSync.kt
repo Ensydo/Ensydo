@@ -18,6 +18,7 @@ import androidx.work.Worker
 import androidx.work.WorkerParameters
 import com.ensydo.app.TodayWidget
 import com.ensydo.nativeapp.Phase
+import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.core.DeviceKeys
 import com.ensydo.nativeapp.core.Driver
 import com.ensydo.nativeapp.core.OffMain
@@ -34,6 +35,12 @@ import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.withLock
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -329,6 +336,18 @@ class SyncWork(c: Context, params: WorkerParameters) : Worker(c, params) {
 
         /** Sets the job ([schedule]) when [wanted], else takes it away ([cancel]). Off the main thread. */
         fun follow(c: Context, wanted: Boolean) = if (wanted) schedule(c) else cancel(c)
+
+        /**
+         * Keeps the job as the app's [states] want it ([wanted]; [on]: the switch), until cancelled:
+         * set or taken away only when an account is signed in or out (not every state change), so
+         * a local profile that moved into an account (Start syncing, a1jkqT0O) gets it once the
+         * account is signed in. Nothing while the start reads. [io]: where the job is set.
+         */
+        suspend fun follow(c: Context, on: Boolean, states: Flow<UiState>, io: CoroutineContext = Dispatchers.IO) {
+            states.map { wanted(it.phase, it.session) }.distinctUntilChanged().collect { account ->
+                if (account != null) withContext(io) { follow(c, on && account) }
+            }
+        }
 
         /** Takes the job away (the switch off, signed out, a local profile). Off the main thread. */
         fun cancel(c: Context) {
