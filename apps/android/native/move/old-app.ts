@@ -216,7 +216,9 @@ try {
       target = page
         .getByTestId('nav-menu-places')
         .getByTestId('all-lists-box')
-        .getByRole('link', { name: new RegExp(`^${rest[0]!}`) })
+        .getByRole('link', {
+          name: new RegExp(`^${rest[0]!.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`),
+        })
         .first();
       await target.scrollIntoViewIfNeeded();
     }
