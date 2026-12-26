@@ -26,6 +26,10 @@
         <item quantity="one">%d entry can’t be read. It isn’t deleted and stays on this phone.</item>
         <item quantity="other">%d entries can’t be read. They aren’t deleted and stay on this phone.</item>
     </plurals>
+    <string name="move_in_both_title">Everything is here</string>
+    <string name="move_in_both_text">What you added and changed in the old app and in this one is together now. Something you deleted for good in one of them may be back.</string>
+    <string name="move_in_apart_title">The old app’s tasks stay separate</string>
+    <string name="move_in_apart_text">They can’t be put together with the tasks in this app. Nothing is deleted: the old app’s tasks stay on this phone.</string>
     <string name="move_in_rest">Move the rest</string>
     <string name="move_in_copy">Save a copy</string>
     <string name="move_in_copy_title">Saving a copy of your tasks</string>

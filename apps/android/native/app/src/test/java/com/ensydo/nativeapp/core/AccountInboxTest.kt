@@ -47,13 +47,14 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import uniffi.ensydo_core_uniffi.unbindStore
 
 /** A new account's first minute: signed up in the app, with the real core and a server that has nothing yet. */
 @RunWith(RobolectricTestRunner::class)
 class AccountInboxTest {
     private val app: Application = ApplicationProvider.getApplicationContext()
     private var store = ViewModelStore()
-    private val server = NewAccountServer()
+    private var server = NewAccountServer()
 
     @Before
     fun key() {
@@ -196,9 +197,12 @@ class AccountInboxTest {
         assertFalse(vm.states.value.logoutAsk)
         until("asked about the unsynced change") { vm.states.value.logoutUnsynced != null }
         assertEquals(Phase.Ready, vm.states.value.phase)
+        // The store that a second move from the old app replaced goes with it.
+        val before = File(MoveGate.dir(app), MoveGate.BEFORE).apply { parentFile!!.mkdirs(); writeText("sealed") }
         vm.logout(force = true)
         until("logged out") { vm.states.value.phase == Phase.SignedOut }
         assertNull(vm.states.value.logoutUnsynced)
+        until("the store before gone") { !before.exists() }
     }
 
     // @feature:account.app-handoff
@@ -384,6 +388,43 @@ class AccountInboxTest {
         logInAgain(vm)
     }
 
+    // @feature:app.lost-key
+    /**
+     * Another account logs in on a phone that keeps the tasks of one whose session ended: they set them aside,
+     * use the app and log out again. Then the first one logs in, and what they hadn't synced is there and goes up.
+     */
+    @Test
+    fun anotherAccountSetsTheTasksAsideAndTheirOwnersLogInBringsThemBack() {
+        assumeTrue(RealCore.available)
+        val vm = withAnUnsyncedTask()
+        server.refused += "tok"
+        server.down = false
+        vm.sync()
+        until("the log-in") { vm.states.value.phase == Phase.SignedOut && !vm.states.value.signingIn }
+
+        server.refused.clear()
+        server.user = "0190a000-0000-7000-8000-000000000002"
+        vm.signUp(server.url, "b@example.org", "another long password")
+        until("another account refused") { !vm.states.value.signingIn }
+        assertEquals("bound", vm.states.value.signInError)
+        val pushed = server.pushed
+        vm.setOthersAside()
+        until("aside") { !vm.states.value.signingIn }
+        assertNull(vm.states.value.signInError)
+        vm.signIn(server.url, "b@example.org", "another long password")
+        until("the other is in (${vm.states.value.signInError})") { vm.states.value.phase == Phase.Ready }
+        settle()
+        assertFalse("nothing of the first one's shows", today(vm))
+        vm.logout()
+        until("the other is out") { vm.states.value.phase == Phase.SignedOut && !vm.states.value.loggingOut }
+        settle()
+        assertEquals(listOf(NewAccountServer.USER), offMain { Aside.list(app) }.map { it.owner!!.userId })
+        assertTrue(server.pushed >= pushed)
+
+        logInAgain(vm)
+        assertEquals(emptyList<Aside.Lost>(), offMain { Aside.list(app) })
+    }
+
     // @feature:account.login
     /** Anything but the server's own "unauthenticated" is a sync error: a Wi-Fi's log-in page, a proxy, a server that fails. */
     @Test
@@ -430,6 +471,51 @@ class AccountInboxTest {
         assertNull(next.states.value.session)
         server.down = false
         logInAgain(next)
+    }
+
+    // @feature:app.move-in
+    /**
+     * What a second move from the old app leaves when its account was logged out there (its session is gone too:
+     * no task shows, offline neither), or when both apps hold another master key (the same account's session
+     * stays): nothing is sent, and after the log-in all of it is there and goes up.
+     */
+    @Test
+    fun aStoreWithoutItsKeysWaitsForTheLogIn() {
+        assumeTrue(RealCore.available)
+        for (session in listOf(false, true)) {
+            server.close()
+            server = NewAccountServer()
+            withAnUnsyncedTask()
+            stop()
+            offMain {
+                val keys = DeviceKeys(app)
+                unbindStore(app.noBackupFilesDir.resolve(AppViewModel.DB).path, keys.keptKey()!!, DeviceKeys.random32())
+                if (!session) keys.forget()
+            }
+            for (down in listOf(true, false)) {
+                server.down = down
+                val pushed = server.pushed
+                val before = server.asked.size
+                val vm = start()
+                val seen = mutableListOf<Any?>()
+                until("the log-in") {
+                    vm.states.value.let { s -> if (s.phase == Phase.Ready || s.browse != null) seen += s.phase }
+                    vm.states.value.phase == Phase.SignedOut && !vm.states.value.signingIn
+                }
+                settle()
+                if (!session) assertEquals(emptyList<Any?>(), seen)
+                assertNull(vm.states.value.browse)
+                assertFalse(server.asked.drop(before).any { it == "POST /sync/push" })
+                assertEquals(pushed, server.pushed)
+                if (!down) {
+                    logInAgain(vm)
+                    vm.logout(force = true)
+                    until("logged out") { vm.states.value.phase == Phase.SignedOut }
+                    settle()
+                }
+                stop()
+            }
+        }
     }
 
     // @feature:account.login
@@ -559,7 +645,7 @@ class AccountInboxTest {
     private fun until(what: String, test: () -> Boolean) {
         val end = System.currentTimeMillis() + 30_000
         while (!test()) {
-            check(System.currentTimeMillis() < end) { "never: $what; asked: ${server.asked}" }
+            check(System.currentTimeMillis() < end) { "never: $what; asked: ${server.asked.takeLast(12)}, ${store.keys().mapNotNull { (store[it] as? AppViewModel)?.states?.value?.let { s -> "${s.phase} ${s.signInError} ${s.syncStatus}" } }}" }
             // (With its clock: what waits a moment, as a push does, comes too.)
             shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(20))
             Thread.sleep(20)
@@ -593,9 +679,8 @@ private class NewAccountServer : AutoCloseable {
     @Volatile
     var user = USER
 
-    /** The key blob the account put here, as JSON. */
-    @Volatile
-    private var blob: String? = null
+    /** The key blobs the accounts put here, as JSON. */
+    private val blobs = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     /** How many records came. */
     val pushed: Long @Synchronized get() = seq
@@ -644,8 +729,8 @@ private class NewAccountServer : AutoCloseable {
         "POST /auth/invitation" -> json("""{"from":"Ann","email":"a@example.org"}""")
         "POST /auth/password/login" -> json("""{"token":"tok2"}""")
         "GET /me" -> json("""{"id":"$user","email":"a@example.org"}""")
-        "PUT /keys" -> json("""{"rev":1}""").also { blob = org.json.JSONObject(String(body, Charsets.UTF_8)).getJSONObject("blob").toString() }
-        "GET /keys" -> blob?.let { json("""{"blob":$it,"rev":1}""") } ?: (404 to """{"error":"not_found"}""".toByteArray())
+        "PUT /keys" -> json("""{"rev":1}""").also { blobs[user] = org.json.JSONObject(String(body, Charsets.UTF_8)).getJSONObject("blob").toString() }
+        "GET /keys" -> blobs[user]?.let { json("""{"blob":$it,"rev":1}""") } ?: (404 to """{"error":"not_found"}""".toByteArray())
         "PUT /session/key", "PUT /identity", "PUT /reminders" -> json("{}")
         "GET /shares" -> json("""{"shares":[]}""")
         "GET /groups" -> json("""{"groups":[]}""")
@@ -660,6 +745,8 @@ private class NewAccountServer : AutoCloseable {
     @Synchronized
     private fun pull(ask: Map<*, *>): Map<String, Any?> {
         val cursors = ask["cursors"] as Map<*, *>
+        // (Only the first account's records and lists are kept.)
+        if (user != USER) return mapOf("spaces" to listOf(mapOf("id" to user, "kind" to "personal", "role" to "owner", "members" to 1L)), "records" to emptyList<Any>(), "purged" to emptyList<Any>(), "cursors" to mapOf(user to seq), "more" to false)
         val spaces = listOf(USER) + lists
         return mapOf(
             "spaces" to spaces.map { mapOf("id" to it, "kind" to if (it == USER) "personal" else "list", "role" to "owner", "members" to 1L) },
@@ -676,8 +763,9 @@ private class NewAccountServer : AutoCloseable {
         val accepted = (ask["records"] as List<*>).map { r ->
             val at = (r as Map<*, *>).entries.associate { (k, v) -> k as String to v }
             val space = at["space_id"] as String
-            if (space != USER) lists += space
+            if (space != USER && user == USER) lists += space
             seq++
+            if (user != USER) return@map mapOf("space_id" to space, "id" to at["id"], "seq" to seq)
             records[space to at["id"]] = listOf("space_id", "id", "key_id", "ciphertext").associateWith { at[it] } + ("seq" to seq)
             mapOf("space_id" to space, "id" to at["id"], "seq" to seq)
         }

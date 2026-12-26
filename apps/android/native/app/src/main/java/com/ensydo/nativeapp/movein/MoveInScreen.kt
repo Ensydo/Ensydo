@@ -147,7 +147,7 @@ class MoveInViewModel(app: Application) : AndroidViewModel(app) {
         if (made == null) {
             // It moved after all (another window's try): the app opens.
             // (With how much stayed behind: that's still to be said.)
-            withContext(Dispatchers.IO) { if (MoveGate.settled(app)) MoveGate.unreadable(app) else null }?.let { _ended.value = Moved.Done(it) }
+            withContext(Dispatchers.IO) { if (MoveGate.settled(app)) Moved.Done(MoveGate.unreadable(app), MoveGate.joined(app)) else null }?.let { _ended.value = it }
             return@copies Copying.Failed
         }
         save = made
@@ -297,8 +297,10 @@ fun MoveInScreen(ended: Moved?, progress: () -> Float, on: MoveInActions, copyin
             when {
                 ended is Moved.Failed && copying is Copying.Busy -> CopyRuns(copying, progress, on)
                 ended is Moved.Locked -> Locked(ended, title, on)
-                ended is Moved.Done && ended.unreadable > 0 -> {
-                    Says(title, counted(R.plurals.move_in_left_text, ended.unreadable))
+                ended is Moved.Done && ended.toSay -> {
+                    val left = if (ended.unreadable > 0) counted(R.plurals.move_in_left_text, ended.unreadable) else null
+                    val both = if (ended.joined) stringResource(R.string.move_in_both_text) else null
+                    Says(title, listOfNotNull(both, left).joinToString("\n\n"))
                     Second(R.string.action_continue, "move-in-continue", on.onContinue)
                 }
                 // Done looks as it did a moment ago: the app takes its place at once.
@@ -343,9 +345,13 @@ private fun titleOf(ended: Moved?, copying: Copying?): Int = when (ended) {
         Moved.Way.SignIn -> R.string.move_in_login_title
         Moved.Way.RecoveryKey -> R.string.move_in_recovery_title
         Moved.Way.Passphrase -> R.string.move_in_passphrase_title
-        Moved.Way.None -> R.string.move_in_locked_title
+        Moved.Way.None -> if (ended.rest.apart) R.string.move_in_apart_title else R.string.move_in_locked_title
     }
-    is Moved.Done -> if (ended.unreadable > 0) R.string.move_in_left_title else R.string.move_in_title
+    is Moved.Done -> when {
+        ended.unreadable > 0 -> R.string.move_in_left_title
+        ended.joined -> R.string.move_in_both_title
+        else -> R.string.move_in_title
+    }
     null -> R.string.move_in_title
     Moved.NoSpace -> R.string.move_in_space_title
     else -> when (copying) {
@@ -418,7 +424,7 @@ private fun Locked(ended: Moved.Locked, title: String, on: MoveInActions) {
             OutlinedButton(unlock, Modifier.testTag("move-in-unlock"), enabled = typed.isNotBlank()) { Text(stringResource(R.string.move_in_unlock)) }
         }
         Moved.Way.None -> {
-            Says(title, counted(R.plurals.move_in_locked_text, rest.entries))
+            Says(title, if (rest.apart) stringResource(R.string.move_in_apart_text) else counted(R.plurals.move_in_locked_text, rest.entries))
             if (rest.some) Second(R.string.move_in_rest, "move-in-rest", on.onMoveRest)
         }
     }

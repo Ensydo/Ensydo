@@ -30,4 +30,16 @@
     <string name="lost_said_old_text">What the older app kept on this phone isn’t here yet. It comes in the next time you log in.</string>
     <string name="lost_goes_too">This also deletes tasks of yours on this phone that it can’t open right now.</string>
     <string name="lost_stays">Tasks of another account or profile that this phone can’t open stay on it.</string>
+    <string name="lost_kept_title">Tasks kept on this phone</string>
+    <string name="lost_kept_text">Nothing was deleted. This is how they open again.</string>
+    <string name="lost_kept_note">You can open them from the start screen, when nobody is logged in.</string>
+    <string name="lost_kept_goes">This also deletes the tasks of other accounts or profiles that are kept on this phone.</string>
+    <string name="lost_whose_kept">Another account</string>
+    <string name="lost_how_kept_account">Log in to that account to open them, with changes that hadn’t synced yet.</string>
+    <string name="lost_how_kept_local">They’re as you left them.</string>
+    <string name="lost_open">Open</string>
+    <string name="lost_delete_kept">What wasn’t synced is only on this phone.</string>
+    <string name="set_aside_title">Another account’s tasks are still on this phone</string>
+    <string name="set_aside_text">Some changes may not have synced yet. You can set the tasks aside: they stay on this phone, locked, and open again when that account logs in here. After that, log in or start again.</string>
+    <string name="set_aside_go">Set aside</string>
 </resources>

@@ -44,7 +44,10 @@ import uniffi.ensydo_core_uniffi.oldStorageKey
 /** How a try to move the Capacitor app's data ended. */
 sealed interface Moved {
     /** Everything is in place (or there was nothing). [unreadable]: rows and files that couldn't be read, still in the old data. */
-    data class Done(val unreadable: Long) : Moved
+    data class Done(val unreadable: Long, /** Two copies of a profile without an account were joined: something deleted for good in one may be back. */ val joined: Boolean = false) : Moved {
+        /** The person hears of it before the app opens. */
+        val toSay get() = unreadable > 0 || joined
+    }
 
     /** Only the person can go on. */
     data class Locked(val way: Way, val rest: Rest = Rest(), /** What they typed doesn't open it. */ val wrong: Boolean = false) : Moved
@@ -75,6 +78,8 @@ sealed interface Moved {
         val some: Boolean = false,
         /** Another profile beside theirs, which stays behind as well. */
         val other: String? = null,
+        /** It may well open, but not together with what this app has of its own ([MoveAgain]). */
+        val apart: Boolean = false,
     )
 
     /** The phone is nearly full. */
@@ -92,21 +97,23 @@ sealed interface Moved {
  *
  * The old data is only read. Cut short anywhere, the next try starts over: nobody has used what
  * the last one left ([MoveGate]). Nothing here logs a value; failures are kinds.
+ *
+ * Once it's through, and the old app ran again after it (an undo), another move joins the two: [MoveAgain].
  */
 class Mover(
     context: Context,
-    private val open: suspend (suspend (OldData) -> Moved) -> Moved = { use -> OldPage.open(context, use = use) },
+    internal val open: suspend (suspend (OldData) -> Moved) -> Moved = { use -> OldPage.open(context, use = use) },
     /** Bytes free where the store goes. */
-    private val free: () -> Long = { context.noBackupFilesDir.usableSpace },
+    internal val free: () -> Long = { context.noBackupFilesDir.usableSpace },
     /** Called after each step that changed something on the disk: the tests stop here. */
-    private val step: (String) -> Unit = {},
+    internal val step: (String) -> Unit = {},
 ) {
-    private val app = context.applicationContext
-    private val keys = DeviceKeys(app)
-    private val dir = MoveGate.dir(app)
+    internal val app = context.applicationContext
+    internal val keys = DeviceKeys(app)
+    internal val dir = MoveGate.dir(app)
 
     /** Whose data this try is about, and how much, as far as it got. */
-    private var rest = Moved.Rest()
+    internal var rest = Moved.Rest()
 
     /**
      * One try, off the main thread; how far it is: [progress]. A second caller waits for the first and finds it done.
@@ -114,15 +121,19 @@ class Mover(
      */
     suspend fun run(typed: String? = null, anyway: Boolean = false): Moved = withContext(Dispatchers.IO) {
         one.withLock {
-            if (MoveGate.settled(app)) return@withLock Moved.Done(MoveGate.unreadable(app))
+            if (MoveGate.settled(app)) return@withLock Moved.Done(MoveGate.unreadable(app), MoveGate.joined(app))
             rest = Moved.Rest()
             OldJobs.stop(app)
             OldSave.clear(app)
             val result = try {
                 _progress.value = 0f
+                val again = MoveGate.wasDone(app)
                 // What a try cut short had written is started over anyway, and may be the room this one needs.
-                remove(withJournals(File(dir, AppViewModel.DB)))
-                if (MoveGate.isBack(app)) {
+                // (Another move's may be whole, and only without its place yet: that one looks itself.)
+                if (!again) remove(withJournals(File(dir, AppViewModel.DB)))
+                if (again) {
+                    MoveAgain(this@Mover).run(typed, anyway) { _progress.value = it }
+                } else if (MoveGate.isBack(app)) {
                     // Only here with a session: they signed in, and their old data comes before anything else.
                     val home = home()
                     if (home == null) Moved.Done(0) else read { old -> move(old, home, typed, anyway) { _progress.value = it } }
@@ -158,7 +169,7 @@ class Mover(
     private fun failed(reason: String): Moved = if (free() < RESERVE) Moved.NoSpace else Moved.Failed(reason, rest)
 
     /** The old data; [Full] on a phone too full to open it ([OldPage.hasRoom]). */
-    private suspend fun read(use: suspend (OldData) -> Moved): Moved = try {
+    internal suspend fun read(use: suspend (OldData) -> Moved): Moved = try {
         open(use)
     } catch (e: OldDataException) {
         throw if (e.reason == OldPage.NO_ROOM) Full() else e
@@ -352,7 +363,9 @@ class Mover(
     /** They go on without what [Moved.Rest] says: it stays in the old data, and this app starts. */
     suspend fun goOnWithout(rest: Moved.Rest) = withContext(Dispatchers.IO) {
         one.withLock {
-            if (!MoveGate.settled(app)) {
+            if (!MoveGate.settled(app) && MoveGate.wasDone(app)) {
+                MoveAgain(this@Mover).giveUp(rest)
+            } else if (!MoveGate.settled(app)) {
                 undo()
                 MoveGate.settle(app, if (rest.entries > 0) rest.entries else MoveGate.UNKNOWN, rest.owner ?: MoveGate.ANYONE, other = rest.other, others = if (rest.other == null) 0 else MoveGate.UNKNOWN, server = rest.server)
             }
@@ -372,7 +385,8 @@ class Mover(
         // Without `began` nothing was written; and what's here is the app's own.
         if (!MoveGate.hasBegun(app)) return
         LeftProfile.undo(app)
-        Leftovers(app, NOBODY, {}, { _, _, _ -> }).clear()
+        val spares = MoveGate.hasSpares(app)
+        if (!spares || MoveGate.kept(app).exists()) Leftovers(app, NOBODY, {}, { _, _, _ -> }, over = spares).clear()
         keys.forget()
         remove(withJournals(target))
         for (folder in listOf(Transfers.localOf(app), Transfers.heldOf(app))) {
@@ -386,9 +400,9 @@ class Mover(
     }
 
     /** The app's own store, its account just signed in: the old data takes its place, with its key and what binds it to this phone. */
-    private class Home(val session: Session, val key: String, val store: FreshStore)
+    internal class Home(val session: Session, val key: String, val store: FreshStore)
 
-    private val target = File(app.noBackupFilesDir, AppViewModel.DB)
+    internal val target = File(app.noBackupFilesDir, AppViewModel.DB)
 
     /** Null: the log-in didn't hold (the store or its key is gone). Then they're asked to log in again, and the old data waits. */
     private fun home(): Home? {
@@ -407,19 +421,19 @@ class Mover(
     }
 
     /** What the app's own store is, under its gate: no core of the app's or a reminder's has it open. */
-    private fun fresh(key: String, user: String): FreshStore = alone {
+    internal fun fresh(key: String, user: String): FreshStore = alone {
         // (A database that fails for now throws: that's tried again, not "sign in again".)
         if (target.exists()) rust { freshStore(target.path, key, DeviceKeys.random32(), user) } else FreshStore.Unbound
     }
 
     /** Nobody else has the app's store open while [use] runs. Never suspends: the gate is a thread's. */
-    private fun <T> alone(use: () -> T): T = ReminderActions.gate.withLock {
+    internal fun <T> alone(use: () -> T): T = ReminderActions.gate.withLock {
         if (!ReminderActions.closing.await(System.nanoTime() + CLOSE_NS)) throw IOException("the store is still open")
         use()
     }
 
     /** What each of the databases of people holds, for a store nothing says the owner of. */
-    private suspend fun count(old: OldData, dbs: JSONArray): Long {
+    internal suspend fun count(old: OldData, dbs: JSONArray): Long {
         var n = 0L
         for (i in 0 until dbs.length()) {
             if (!isAccounts(dbs.getString(i))) continue
@@ -429,7 +443,7 @@ class Mover(
         return n
     }
 
-    private suspend fun move(old: OldData, home: Home?, typed: String?, anyway: Boolean, progress: (Float) -> Unit): Moved {
+    internal suspend fun move(old: OldData, home: Home?, typed: String?, anyway: Boolean, progress: (Float) -> Unit): Moved {
         val about = old.ask("about") as JSONObject
         val settings = OldSettings(app, about.getJSONObject("local"))
         val ended = move(old, about, settings, home, typed, anyway, progress)
@@ -477,7 +491,7 @@ class Mover(
                 val session = if (home == null) session(who, null) else null
                 MoveGate.begin(app)
                 settings.keep(fill = home != null)
-                return done(id, session, outside(old, id, emptySet(), home, null) + settings.unsent, beside.take(id, who.local, again = home == null), server = server(who))
+                return done(id, session, outside(old, id, emptySet(), null, over = home != null || MoveGate.hasSpares(app)) + settings.unsent, beside.take(id, who.local, again = home == null), server = server(who))
             }
         // Before version 3 (Dexie's times ten) the rows were of a format the server dropped, and the web app's upgrade does too.
         val tables = if (shape.getInt("version") < 30) JSONObject() else shape.getJSONObject("tables")
@@ -550,7 +564,7 @@ class Mover(
             val session = if (home == null) session(who, into) else null
             // Its drafts go into the store too, so before it's finished.
             val applied = values["nativeApplied"]?.let { into.openText("meta", "nativeApplied", it) }
-            work += outside(old, id, applied?.let(::names).orEmpty(), home, into) { if (tables.has("drafts")) drafts(db, into) else 0 }
+            work += outside(old, id, applied?.let(::names).orEmpty(), into, over = home != null || MoveGate.hasSpares(app)) { if (tables.has("drafts")) drafts(db, into) else 0 }
             work += settings.metas(into) + typed(local, db, into)
             step("leftovers")
             into.finish()
@@ -599,7 +613,7 @@ class Mover(
     }
 
     /** Titles and descriptions the old app hadn't stored when it closed (its kept-edits.ts): the core writes them at its first start. */
-    private fun typed(local: JSONObject, db: String, into: MoveIn): Long {
+    internal fun typed(local: JSONObject, db: String, into: MoveIn): Long {
         val pages = JSONArray()
         var bad = 0L
         for (key in local.keys()) {
@@ -623,8 +637,8 @@ class Mover(
     }
 
     /** What was still to be done, inside the old app ([inside]) and outside it; how much of it couldn't be taken. */
-    private suspend fun outside(old: OldData, id: String, applied: Set<String>, home: Home?, into: MoveIn?, inside: suspend Leftovers.() -> Long = { 0 }): Long {
-        val left = Leftovers(app, old, ::room, { at, data, to -> file(old, at, data, to) }, over = home != null)
+    internal suspend fun outside(old: OldData, id: String, applied: Set<String>, into: MoveIn?, over: Boolean, inside: suspend Leftovers.() -> Long = { 0 }): Long {
+        val left = Leftovers(app, old, ::room, { at, data, to -> file(old, at, data, to) }, over)
         left.clear()
         val bad = left.inside() + left.queue(id, applied, into) + left.shared(id, into)
         left.sync()
@@ -632,7 +646,7 @@ class Mover(
     }
 
     /** A JSON array of strings; none when it isn't one. */
-    private fun names(json: String): Set<String> =
+    internal fun names(json: String): Set<String> =
         runCatching { JSONArray(json) }.getOrNull()?.let { a -> (0 until a.length()).mapNotNull { a.opt(it) as? String }.toSet() }.orEmpty()
 
     /** The last two steps: who is signed in, and that everything of [owner]'s is here. */
@@ -643,18 +657,18 @@ class Mover(
             step("session")
         }
         // Another profile's are noted as that one's: this account's log-out neither speaks of them nor forgets them.
-        MoveGate.settle(app, unreadable, owner, clock, stays.whose, stays.n, server)
+        MoveGate.settle(app, unreadable, owner, clock, stays.whose, stays.n, server = server)
         LeftProfile.over(app)
         return Moved.Done(unreadable + stays.n)
     }
 
-    private class Who(val id: String, val local: Boolean, val values: JSONObject)
+    internal class Who(val id: String, val local: Boolean, val values: JSONObject)
 
     /** A value the old app may have wrapped with the Keystore. [value] null: there's none, or the Keystore has lost its key. */
     internal class Opened(val value: String?, val wrapped: Boolean)
 
     /** Who is signed in; null when the account's token is gone: the store is theirs again once they have signed in. */
-    private fun session(who: Who, into: MoveIn?): Session? {
+    internal fun session(who: Who, into: MoveIn?): Session? {
         if (who.local) return Session("", "", who.id, "", local = true)
         val v = who.values
         val token = opened(v.text("ensydo:token-ks")).value ?: v.text("ensydo:token")?.takeIf { it.isNotEmpty() } ?: return null
@@ -663,10 +677,10 @@ class Mover(
         return Session(server(who), email.orEmpty(), who.id, token)
     }
 
-    private fun server(who: Who) = if (who.local) "" else who.values.text("ensydo:server")?.takeIf { it.isNotEmpty() } ?: DEFAULT_SERVER
+    internal fun server(who: Who) = if (who.local) "" else who.values.text("ensydo:server")?.takeIf { it.isNotEmpty() } ?: DEFAULT_SERVER
 
     /** Every page of [table], as the page gave it. */
-    private suspend fun all(old: OldData, db: String, table: String): List<String> = buildList { pages(old, db, table) { add(it) } }
+    internal suspend fun all(old: OldData, db: String, table: String): List<String> = buildList { pages(old, db, table) { add(it) } }
 
     private suspend fun pages(old: OldData, db: String, table: String, each: (String) -> Unit) {
         var after: Any = JSONObject.NULL
@@ -679,7 +693,7 @@ class Mover(
     }
 
     /** One read of every record through [take]; how many it couldn't read. As many as the database counts, or it throws. */
-    private suspend fun records(old: OldData, db: String, total: Long, tables: JSONObject, progress: (Float) -> Unit, take: (String) -> MovedRows): Long {
+    internal suspend fun records(old: OldData, db: String, total: Long, tables: JSONObject, progress: (Float) -> Unit, take: (String) -> MovedRows): Long {
         if (!tables.has("records")) return 0
         var good = 0L
         var bad = 0L
@@ -699,13 +713,17 @@ class Mover(
      * account was told to keep (perhaps the last copy). An account's others are a cache, fetched again when opened. Each is
      * read back from the disk before it counts. How many couldn't be moved.
      */
-    private suspend fun files(old: OldData, db: String, local: Boolean, progress: (Float) -> Unit): Long =
-        if (local) files(old, db, Transfers.localOf(app), ".local", progress = progress) else files(old, db, Transfers.heldOf(app), ".kept", progress = progress)
+    internal suspend fun files(old: OldData, db: String, local: Boolean, beside: Boolean = false, progress: (Float) -> Unit): Long =
+        if (local) files(old, db, Transfers.localOf(app), ".local", beside = beside, progress = progress) else files(old, db, Transfers.heldOf(app), ".kept", beside = beside, progress = progress)
 
-    /** With [losses], for a copy: one that can't be read is counted, and the others still come. */
-    private suspend fun files(old: OldData, db: String, into: File, end: String, losses: Losses? = null, progress: (Float) -> Unit): Long {
+    /**
+     * With [losses], for a copy: one that can't be read is counted, and the others still come.
+     * [beside] this app's own: one that's here stays as it is, and what's added is noted first ([MoveAgain.added]).
+     */
+    private suspend fun files(old: OldData, db: String, into: File, end: String, losses: Losses? = null, beside: Boolean = false, progress: (Float) -> Unit): Long {
         val ids = old.ask("keys", JSONObject().put("db", db).put("table", "files")) as JSONArray
         if (!into.isDirectory && !into.mkdirs()) throw IOException("can't make ${into.name}")
+        if (beside) MoveAgain.adds(app, (0 until ids.length()).mapNotNull { ids.get(it) as? String }.filter(Transfers::isBare).map { it + end }.filterNot { File(into, it).exists() })
         var bad = 0L
         for (i in 0 until ids.length()) {
             progress(i.toFloat() / ids.length())
@@ -714,6 +732,7 @@ class Mover(
                 bad++
                 continue
             }
+            if (beside && File(into, id + end).exists()) continue
             if (losses?.over("file $id") == true) {
                 bad++
                 continue
@@ -784,33 +803,32 @@ class Mover(
     }
 
     /** Stops before the phone is full: other apps, and this one's old data, need what's left. */
-    private fun room(more: Long = 0) {
+    internal fun room(more: Long = 0) {
         if (free() - more < RESERVE) throw Full()
     }
 
     /** A person's database, not one of its helpers' (the AI's, the search by meaning's). */
-    private fun isAccounts(db: String) = db.startsWith("ensydo-") && !db.endsWith("-ai") && !db.endsWith("-meaning")
+    internal fun isAccounts(db: String) = db.startsWith("ensydo-") && !db.endsWith("-ai") && !db.endsWith("-meaning")
 
-    private fun source(old: OldData, local: JSONObject) = object : LeftProfile.Source {
+    internal fun source(old: OldData, local: JSONObject, beside: Boolean = false) = object : LeftProfile.Source {
         override suspend fun records(db: String, total: Long, tables: JSONObject, take: (String) -> MovedRows) = records(old, db, total, tables, {}, take)
         override suspend fun meta(db: String) = all(old, db, "meta")
         override fun typed(db: String, into: MoveIn) = typed(local, db, into)
-        override suspend fun files(db: String) = files(old, db, local = true) {}
+        override suspend fun files(db: String) = files(old, db, local = true, beside = beside) {}
         override fun room(more: Long) = this@Mover.room(more)
         override fun full() = free() < RESERVE
     }
 
-    private fun remove(files: List<File>) {
+    internal fun remove(files: List<File>) {
         for (f in files) if (f.exists() && !f.delete()) throw IOException("can't replace ${f.name}")
     }
 
-    private fun withJournals(db: File) = listOf("", "-wal", "-shm", "-journal").map { File(db.path + it) }
+    internal fun withJournals(db: File) = listOf("", "-wal", "-shm", "-journal").map { File(db.path + it) }
 
-    private fun JSONObject.text(key: String): String? = opt(key) as? String
 
     companion object {
         private const val TAG = "EnsydoMove"
-        private const val ME = "ensydo:me"
+        internal const val ME = "ensydo:me"
         private const val ME_PRIVATE = "ensydo:me-private"
 
         /** Followed by the database and the page's own ID. */
@@ -826,9 +844,9 @@ class Mover(
         internal const val RESERVE = 48L shl 20
 
         // How the bar is shared out.
-        private const val WRITTEN = 0.45f
-        private const val COMPARED = 0.35f
-        private const val FILES = 0.2f
+        internal const val WRITTEN = 0.45f
+        internal const val COMPARED = 0.35f
+        internal const val FILES = 0.2f
 
         /** How long a store of the app's or a reminder's may take to close. */
         private const val CLOSE_NS = 30_000_000_000L
@@ -854,7 +872,7 @@ class Mover(
         }
 
         /** For what needs no old data. */
-        private val NOBODY = object : OldData {
+        internal val NOBODY = object : OldData {
             override suspend fun ask(op: String, q: JSONObject): Any? = throw OldDataException("nobody")
         }
 
@@ -867,6 +885,8 @@ class Mover(
         val progress: StateFlow<Float> = _progress
     }
 }
+
+internal fun JSONObject.text(key: String): String? = opt(key) as? String
 
 /** The phone has no room for what's being kept: said as that, and never counted as a failed try. */
 internal class Full : Exception()

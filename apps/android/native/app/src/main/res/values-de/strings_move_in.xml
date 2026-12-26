@@ -26,6 +26,10 @@
         <item quantity="one">%d Eintrag ist nicht lesbar. Er wird nicht gelöscht und bleibt auf diesem Handy.</item>
         <item quantity="other">%d Einträge sind nicht lesbar. Sie werden nicht gelöscht und bleiben auf diesem Handy.</item>
     </plurals>
+    <string name="move_in_both_title">Alles ist da</string>
+    <string name="move_in_both_text">Was du in der alten und in dieser App hinzugefügt und geändert hast, ist jetzt zusammen. Etwas, das du in einer davon endgültig gelöscht hast, kann wieder da sein.</string>
+    <string name="move_in_apart_title">Die Aufgaben der alten App bleiben getrennt</string>
+    <string name="move_in_apart_text">Sie lassen sich nicht mit den Aufgaben in dieser App zusammenführen. Nichts wird gelöscht: Die Aufgaben der alten App bleiben auf diesem Handy.</string>
     <string name="move_in_rest">Den Rest mitnehmen</string>
     <string name="move_in_copy">Kopie speichern</string>
     <string name="move_in_copy_title">Deine Aufgaben werden als Kopie gespeichert</string>

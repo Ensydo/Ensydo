@@ -64,11 +64,14 @@ class DeviceKeys(context: Context) {
      * The storage key there is, never a new one: for the move itself. A file that holds no key (a power cut left it
      * empty or in part) is none: it won't open the store on another try either.
      */
-    internal fun keptKey(): String? {
-        if (!storageFile.exists()) return null
-        val text = storageFile.readText()
+    internal fun keptKey(): String? = keptKey(storageFile)
+
+    /** The one in [file], a store's set aside ([Aside]). */
+    internal fun keptKey(file: File): String? {
+        if (!file.exists()) return null
+        val text = file.readText()
         if (Vault.isSealed(text) && !SEALED.matches(text)) return null
-        return Vault.readSealed(storageFile)?.takeIf(KEY::matches)
+        return Vault.readSealed(file)?.takeIf(KEY::matches)
     }
 
     /**
@@ -125,6 +128,16 @@ class DeviceKeys(context: Context) {
         OffMain.check("DeviceKeys.save")
         writeSealed(sessionFile, session.toJson())
     }
+
+    /** The session sealed in [from] ([writeSealed]) is the one signed in: a rename, so it needs no room. */
+    internal fun becomeSession(from: File) {
+        OffMain.check("DeviceKeys.becomeSession")
+        if (!MoveGate.become(from, sessionFile)) throw java.io.IOException("can't replace ${sessionFile.name}")
+        MoveGate.syncDir(from.parentFile!!)
+    }
+
+    /** What the way back says of whose store this is (no key in it); null when there's none. */
+    internal fun wayBack(): String? = wayBackFile.takeIf { it.exists() }?.readText()
 
     /**
      * Notes with the session kept here that the server [ended] it (or that it works after all), if it's still

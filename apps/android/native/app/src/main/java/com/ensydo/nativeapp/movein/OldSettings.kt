@@ -23,6 +23,7 @@ import org.json.JSONException
 import org.json.JSONObject
 import org.json.JSONTokener
 import uniffi.ensydo_core_uniffi.MoveIn
+import uniffi.ensydo_core_uniffi.MovedDraft
 
 /**
  * This device's settings of the old app (its `localStorage`, and the few its Android side kept),
@@ -60,8 +61,17 @@ internal class OldSettings(context: Context, private val local: JSONObject) {
 
     /** The core's meta values, into the store being filled; how much couldn't be taken. */
     fun metas(into: MoveIn): Long {
-        if (planned.metas.isEmpty()) return planned.unsent
-        val page = JSONArray(planned.metas.map { (key, value) -> JSONObject().put("key", key).put("value", value) }).toString()
+        // The feedback counts as one: what this app made of it since the last move stands.
+        for (key in listOf(FEEDBACK, FEEDBACK_KEY)) {
+            when (planned.metas[key]?.let { value -> rust { into.draft(key, value) } }) {
+                MovedDraft.OTHER -> return planned.unsent + planned.sendable
+                MovedDraft.HAD -> return planned.unsent
+                MovedDraft.TAKEN, null -> Unit
+            }
+        }
+        val rest = planned.metas - setOf(FEEDBACK, FEEDBACK_KEY)
+        if (rest.isEmpty()) return planned.unsent
+        val page = JSONArray(rest.map { (key, value) -> JSONObject().put("key", key).put("value", value) }).toString()
         return planned.unsent + rust { into.meta(page) }.unreadable.toLong()
     }
 
@@ -116,6 +126,10 @@ internal class OldSettings(context: Context, private val local: JSONObject) {
         private const val APPEARANCE = "appearance"
         private const val ENSYDO = "ensydo"
         private const val RECOVERY_UNSAVED = "ensydo:recovery-unsaved:"
+
+        // The core's meta values of the feedback: its threads and what waits to be sent, and the key replies are read with.
+        private const val FEEDBACK = "feedbackThreads"
+        private const val FEEDBACK_KEY = "feedbackKey"
 
         /** Views that aren't a list (the web's `SPECIAL`, workspace/views.ts). */
         private val SPECIAL = setOf(
@@ -458,7 +472,7 @@ internal class OldSettings(context: Context, private val local: JSONObject) {
                         sendable++
                     }
                 }
-                key?.let { metas["feedbackKey"] = it }
+                key?.let { metas[FEEDBACK_KEY] = it }
 
                 val threads = JSONArray()
                 for (t in objects(json("feedback-threads") as? JSONArray)) {
@@ -482,7 +496,7 @@ internal class OldSettings(context: Context, private val local: JSONObject) {
                 obj("feedback-seen")?.let { o -> for (id in o.keys()) (o.opt(id) as? String)?.let { seen.put(id, it) } }
                 val asked = (json("feedback-asked") as? Number)?.toLong()
                 if (threads.length() == 0 && outbox.length() == 0 && seen.length() == 0 && asked == null) return
-                metas["feedbackThreads"] =
+                metas[FEEDBACK] =
                     JSONObject().put("threads", threads).put("outbox", outbox).put("seen", seen).put("asked", asked ?: 0L).toString()
             }
 

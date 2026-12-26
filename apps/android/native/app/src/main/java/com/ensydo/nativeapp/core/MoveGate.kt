@@ -24,8 +24,17 @@ import org.json.JSONObject
  * is what this app had of its own by then (movein/Leftovers.kt). `done`, `keep-…` and `forget-…` hold how
  * the old app's data looked then ([stamp]): only another build of that app changes it. A store or a session here without `began` is this app's own
  * and never written over.
+ *
+ * After an undo (a higher build of the old app on the old data) the old app has run since `done`, and
+ * the next start of this one joins both (movein/MoveAgain.kt): `ready` once the joined store is whole and only
+ * has to take its place, `next-session` the session that goes with it, `added` the attachments it brings,
+ * `before.db` the store it replaced until the new one has opened. `spares`: a first move beside work of this
+ * app's own. `both`: a profile without an account was joined, so something deleted for good may be back.
  */
 object MoveGate {
+    /** The store a joined one replaced, until that has opened. */
+    const val BEFORE = "before.db"
+
     @Volatile
     private var known: File? = null
 
@@ -42,6 +51,9 @@ object MoveGate {
     /** How many entries couldn't be moved, if any: the old data is their only place. */
     private fun left(c: Context) = File(dir(c), "left")
     private fun told(c: Context) = File(dir(c), "told")
+    private fun both(c: Context) = File(dir(c), "both")
+    private fun ready(c: Context) = File(dir(c), "ready")
+    private fun spares(c: Context) = File(dir(c), "spares")
 
     /** Where the Capacitor app's WebView kept its data: without it there was no such app here. */
     private fun oldData(c: Context) = File(c.dataDir, "app_webview")
@@ -54,7 +66,10 @@ object MoveGate {
     fun settled(c: Context): Boolean {
         val done = done(c)
         if (known == done) return true
-        if (!done.exists()) {
+        if (done.exists()) {
+            // The old app was there again meanwhile, or what came of that isn't in place yet.
+            if (ready(c).exists() || ranSinceMove(c)) return false
+        } else {
             // Not remembered: the account that waits may sign in at any time.
             if (waiting(c).exists()) return !isBack(c)
             val old = successor(c) && oldData(c).exists()
@@ -95,8 +110,13 @@ object MoveGate {
     /** The spare file for [owner]'s deletion: noting one then needs no room (movein/OldCopy.kt). */
     fun spare(c: Context, owner: String) = File(dir(c), "keep-${Uri.encode(owner)}")
 
-    /** The files only the old app writes: its widget's list, and its preferences. */
-    private fun oldFiles(c: Context) = listOf(File(c.filesDir, "native/snapshot.json"), File(c.dataDir, "shared_prefs/ensydo-native.xml"))
+    /** The files only the old app writes: its widget's list, its preferences, and what was added or shared outside it. (A new one goes at the end.) */
+    private fun oldFiles(c: Context) = listOf(
+        File(c.filesDir, "native/snapshot.json"),
+        File(c.dataDir, "shared_prefs/ensydo-native.xml"),
+        File(c.filesDir, "native/queue.json"),
+        File(c.filesDir, "shared/pending.json"),
+    )
 
     /** When the old app last wrote its files, and their sizes: no name, no content. */
     fun stamp(c: Context): String = oldFiles(c).joinToString(" ") { if (it.exists()) "${it.lastModified()}:${it.length()}" else GONE }
@@ -105,7 +125,8 @@ object MoveGate {
     fun ranSince(c: Context, stamp: String): Boolean {
         val then = stamp.split(' ')
         val now = stamp(c).split(' ')
-        return then.size == now.size && now.indices.any { now[it] != GONE && now[it] != then[it] }
+        // An empty note says nothing; one of an earlier build names fewer files.
+        return then.size > 1 && now.zip(then).any { (n, t) -> n != GONE && n != t }
     }
 
     /** [ranSince] the move. A `done` that doesn't say how the files looked then (nothing was there) says no. */
@@ -115,16 +136,74 @@ object MoveGate {
     /**
      * Everything is in place but [unreadable] entries of [owner]'s ([UNKNOWN], [ANYONE]), or there was
      * nothing. [clock]: the old data's own, sealed as it's stored; the old app writes it anew with every change.
-     * [others] more are the profile [other]'s, beside it. [server]: the account's; a profile on this phone only has none (""), nor is one noted when nobody could read it.
+     * [others] more are the profile [other]'s, beside it. [stamp]: how the old app's files looked when they were read.
+     * [joined]: see `both`. [server]: the account's; a profile on this phone only has none (""), nor is one noted when nobody could read it.
      */
-    fun settle(c: Context, unreadable: Long = 0, owner: String? = null, clock: String? = null, other: String? = null, others: Long = 0, server: String? = null) {
+    fun settle(
+        c: Context,
+        unreadable: Long = 0,
+        owner: String? = null,
+        clock: String? = null,
+        other: String? = null,
+        others: Long = 0,
+        stamp: String = stamp(c),
+        joined: Boolean = false,
+        server: String? = null,
+    ) {
         val rest = listOf(unreadable to owner, others to other).filter { it.first != 0L }.map { "${it.first}\n${it.second.orEmpty()}" }
+        if (joined) write(both(c)) else both(c).delete()
+        // What they heard of the move before says nothing of this one.
+        if (rest.isNotEmpty() || joined) {
+            heard = false
+            if (told(c).exists() && !told(c).delete()) throw IOException("can't delete a marker")
+        }
         if (rest.isNotEmpty()) write(left(c), rest.joinToString("\n")) else left(c).delete()
-        if (owner != null && owner != ANYONE) write(spare(c, owner), stamp(c))
-        write(done(c), JSONObject().put("owner", owner).put("server", server?.takeIf { it.isNotEmpty() }).put("clock", clock).put("files", stamp(c)).toString())
+        if (owner != null && owner != ANYONE) write(spare(c, owner), stamp)
+        write(done(c), JSONObject().put("owner", owner).put("server", server?.takeIf { it.isNotEmpty() }).put("clock", clock).put("files", stamp).toString())
         // Only now: without them, and without `done`, the move would begin again over a store in use.
-        for (f in listOf(back(c), waiting(c), kept(c))) f.delete()
+        for (f in listOf(back(c), waiting(c), kept(c), spares(c))) f.delete()
     }
+
+    /** Whether a move was through before: another one joins ([readyNote], [ranSinceMove]) and never starts over. */
+    fun wasDone(c: Context) = done(c).exists()
+
+    /** What the joined store's place taking needs to know; null when none is ready. Throws when it can't be read. */
+    fun readyNote(c: Context): JSONObject? = ready(c).takeIf { it.exists() }?.let { JSONObject(it.readText()) }
+
+    /** The joined store is whole and on the disk: from now on it only goes forward. */
+    fun readyNow(c: Context, note: JSONObject) = write(ready(c), note.toString())
+
+    /** It's in place; or (nothing of it was yet) it's made again. */
+    fun readyOver(c: Context) {
+        if (ready(c).exists() && !ready(c).delete()) throw IOException("can't delete a marker")
+        syncDir(dir(c))
+    }
+
+    /** Nothing here is anybody's store: the old app's data comes as at a first move, beside what else is here ([hasSpares]). */
+    fun anew(c: Context) {
+        write(spares(c))
+        write(began(c))
+        for (f in listOf(kept(c), told(c), done(c))) if (f.exists() && !f.delete()) throw IOException("can't delete a marker")
+        syncDir(dir(c))
+        known = null
+        heard = false
+    }
+
+    /** Whether this first move spares what else the app has of its own ([anew]). */
+    fun hasSpares(c: Context) = spares(c).exists()
+
+    /** The app opened the joined store: the one it replaced isn't needed any more. */
+    fun opened(c: Context) {
+        if (settled(c)) beforeGone(c)
+    }
+
+    /** The store a joined one replaced goes: with the person's own log-out or Delete everything too, whether the new one ever opened or not. */
+    fun beforeGone(c: Context) {
+        for (end in listOf("", "-wal", "-shm", "-journal")) File(dir(c), BEFORE + end).delete()
+    }
+
+    /** Whether the last move joined a profile that has no server to say what was deleted. */
+    fun joined(c: Context) = both(c).exists()
 
     /** Whose data was moved, or stayed behind; null when nobody could read it or there was none. */
     fun owner(c: Context): String? =
@@ -231,8 +310,8 @@ object MoveGate {
     @Volatile
     private var heard = false
 
-    /** Whether the person still has to hear of [unreadable] (the move may have run while the app was closed). */
-    fun untold(c: Context): Boolean = !heard && successor(c) && left(c).exists() && !told(c).exists()
+    /** Whether the person still has to hear of [unreadable] or [joined] (the move may have run while the app was closed). */
+    fun untold(c: Context): Boolean = !heard && successor(c) && (left(c).exists() || both(c).exists()) && !told(c).exists()
 
     /** They have. A full disk only means they hear it again at the next start. */
     fun hear(c: Context) {

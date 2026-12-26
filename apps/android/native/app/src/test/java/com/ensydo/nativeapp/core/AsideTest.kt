@@ -6,6 +6,7 @@ import android.util.Base64
 import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
 import com.ensydo.nativeapp.AppViewModel
+import com.ensydo.nativeapp.KeptDrafts
 import com.ensydo.nativeapp.Phase
 import com.ensydo.nativeapp.reminders.PendingActions
 import com.ensydo.nativeapp.reminders.ReminderActions
@@ -33,6 +34,7 @@ import org.robolectric.Shadows.shadowOf
 import uniffi.ensydo_core_uniffi.MoveIn
 import uniffi.ensydo_core_uniffi.SqliteStore
 import uniffi.ensydo_core_uniffi.newStorageKey
+import uniffi.ensydo_core_uniffi.unbindStore
 
 /** A store whose key this phone has lost: aside, back again, and stopped at every step of both. */
 @RunWith(RobolectricTestRunner::class)
@@ -424,8 +426,8 @@ class AsideTest {
         assertEquals(listOf(0, 1), Aside.list(app).map { it.n })
         Aside.makeRoom(app)
         assertEquals(listOf(2, 1), Aside.list(app).map { it.n })
-        assertEquals(1 to 1, Aside.with(app, account))
-        assertEquals(0 to 2, Aside.with(app, account.copy(server = "https://b.example")))
+        assertEquals(Aside.With(goes = 1, stays = 1), Aside.with(app, account))
+        assertEquals(Aside.With(stays = 2), Aside.with(app, account.copy(server = "https://b.example")))
 
         Aside.removeOf(app, account)
         assertTrue("a log-out waits for no big folder", File(aside, "gone-2/${AppViewModel.DB}").exists())
@@ -483,7 +485,221 @@ class AsideTest {
         assertTrue(PendingActions.all(app).isNotEmpty())
     }
 
+    /** Everything kept for whoever has the place: attachments, photos of new tasks, a button's tap, the new task being typed. */
+    private fun extras(): String {
+        files("mine")
+        File(app.filesDir, "taken").mkdirs()
+        File(app.filesDir, "taken/photo").writeText("a photo")
+        DeviceKeys(app).writeSealed(File(app.noBackupFilesDir, KeptDrafts.FILE), "a draft")
+        return PendingActions.add(app, done()).qid
+    }
+
+    private fun extrasAre(there: Boolean, tap: String) {
+        assertEquals(there, File(held, "one.kept").exists())
+        assertEquals(there, File(own, "one.local").exists())
+        assertEquals(there, File(app.filesDir, "taken/photo").exists())
+        assertEquals(there, File(app.noBackupFilesDir, KeptDrafts.FILE).exists())
+        assertEquals(if (there) listOf(tap) else emptyList<String>(), PendingActions.all(app).map { it.qid })
+    }
+
+    private val other = Session("https://a.example", "bob@example.org", "u2", "token-b")
+
+    /** B logs in over A's tasks and out again; then A logs in: all of it is there, the unsent work too. */
+    // @feature:app.lost-key
+    @Test
+    fun anothersStoreGoesAsideWithItsKeyAndComesBackWithItsLogIn() {
+        store(account, "Not sent")
+        val tap = extras()
+        assertTrue(Aside.setAside(app))
+        assertFalse(db.exists())
+        extrasAre(false, tap)
+        assertNull(DeviceKeys(app).session())
+        val kept = Aside.list(app).single()
+        assertTrue(kept.kept && kept.owner!!.opens)
+        assertFalse("no session of it stays", File(aside, "1/session").exists())
+        SqliteStore.open(File(aside, "1/${AppViewModel.DB}").path, DeviceKeys(app).keptKey(File(aside, "1/storage-key"))!!, DeviceKeys.random32()).use {
+            assertTrue("nothing opens its master key without its log-in", ask(it, JSONObject().put("op", "getMeta").put("key", "sealedMasterKey")).let { a -> a.isNull("value") || a.getString("value").isEmpty() })
+        }
+        // A tap doesn't open an account's.
+        assertEquals(Aside.Came.Closed, Aside.open(app, 1, "").first)
+
+        store(other, "Theirs", OTHER)
+        assertFalse(DeviceKeys(app).keptKey() == DeviceKeys(app).keptKey(File(aside, "1/storage-key")))
+        assertNull(Aside.waitsFor(app, other))
+        assertEquals(Aside.With(kept = 1), Aside.with(app, other))
+        // B's log-out.
+        Aside.removeOf(app, other)
+        DeviceKeys(app).forget(data = true)
+        app.noBackupFilesDir.listFiles()!!.filter { it.name.startsWith(AppViewModel.DB) }.forEach { it.delete() }
+        assertEquals(listOf("u1"), Aside.list(app).map { it.owner!!.userId })
+
+        assertNotNull(loggedIn())
+        assertNull(Aside.begin(app).said)
+        assertEquals("Not sent", title())
+        assertEquals("u1", DeviceKeys(app).session()!!.userId)
+        extrasAre(true, tap)
+        assertEquals(emptyList<Aside.Lost>(), Aside.list(app))
+    }
+
+    /** A profile without an account has no log-in: a tap opens it, once the place is free. */
+    // @feature:app.lost-key
+    @Test
+    fun aProfileSetAsideOpensWithATap() {
+        store(profile, "Only here", slot = null)
+        val tap = extras()
+        assertTrue(Aside.setAside(app))
+        store(other, "Theirs", OTHER)
+        assertEquals(Aside.Came.Occupied, Aside.open(app, 1, "").first)
+        assertEquals("Theirs", title())
+        DeviceKeys(app).forget(data = true)
+        app.noBackupFilesDir.listFiles()!!.filter { it.name.startsWith(AppViewModel.DB) }.forEach { it.delete() }
+        assertEquals(Aside.Came.Back, Aside.open(app, 1, "").first)
+        assertEquals("Only here", title())
+        assertEquals(profile, DeviceKeys(app).session())
+        extrasAre(true, tap)
+    }
+
+    /** Whatever would leave tasks nothing opens, or replace a copy, changes nothing. */
+    // @feature:app.lost-key
+    @Test
+    fun inDoubtNothingIsSetAside() {
+        // One of the same account is aside already.
+        store(account, "First")
+        assertTrue(Aside.setAside(app))
+        store(account, "Second")
+        assertFalse(Aside.setAside(app))
+        assertEquals("Second", title())
+        assertEquals("u1", DeviceKeys(app).session()!!.userId)
+        assertEquals(1, Aside.list(app).size)
+        // The same ID on another server is another owner.
+        clean()
+        store(account, "First")
+        assertTrue(Aside.setAside(app))
+        store(account.copy(server = "https://b.example"), "Second")
+        assertTrue(Aside.setAside(app))
+        assertEquals(2, Aside.list(app).size)
+        // Nobody can say whose.
+        clean()
+        store(account, "Mine")
+        DeviceKeys(app).forget()
+        File(app.noBackupFilesDir, "device/way-back").delete()
+        assertFalse(Aside.setAside(app))
+        assertEquals("Mine", title())
+        // A Start syncing under way.
+        clean()
+        store(profile, "Mine")
+        keptMove("p1")
+        assertFalse(Aside.setAside(app))
+        assertEquals("Mine", title())
+        assertEquals(profile, DeviceKeys(app).session())
+    }
+
+    /** Killed after each rename: the next start ends it, with every file and the tap once. */
+    // @feature:app.lost-key
+    @Test
+    fun settingAsideStoppedAnywhereEndsAtTheNextStart() {
+        for (s in listOf(account, profile)) {
+            var stop = 0
+            while (true) {
+                clean()
+                for (e in PendingActions.all(app)) PendingActions.remove(app, e.qid)
+                listOf(File(app.filesDir, "taken"), File(app.noBackupFilesDir, KeptDrafts.FILE)).forEach { it.deleteRecursively() }
+                store(s, "Mine")
+                val tap = extras()
+                var n = 0
+                val counts: (String) -> Unit = { if (n++ == stop) throw Stop() }
+                Aside.step = counts
+                val cut = try {
+                    Aside.setAside(app)
+                    if (s.local) Aside.open(app, 1, "") else loggedIn().also { Aside.begin(app) }
+                    false
+                } catch (_: Stop) {
+                    true
+                }
+                Aside.step = {}
+                assertNull(Aside.begin(app).said)
+                if (db.exists() && title() == null || !db.exists()) {
+                    if (s.local) assertEquals("$stop", Aside.Came.Back, Aside.open(app, 1, "").first) else if (Aside.waitsFor(app, s) != null) {
+                        assertNotNull(loggedIn())
+                        assertNull(Aside.begin(app).said)
+                    }
+                }
+                assertEquals("stopped at $stop", "Mine", title())
+                extrasAre(true, tap)
+                assertEquals(s.userId, DeviceKeys(app).session()!!.userId)
+                assertEquals(emptyList<Aside.Lost>(), Aside.list(app))
+                if (!cut) break
+                stop++
+            }
+            assertTrue("every rename was a stop: $stop", stop > 12)
+        }
+    }
+
     // The app itself.
+
+    // @feature:settings.local-delete
+    @Test
+    fun deleteEverythingTakesWhatWasSetAsideAndALogOutDoesnt() {
+        store(account, "Another's")
+        assertTrue(Aside.setAside(app))
+        store(profile, "Mine")
+        val vm = vm()
+        until("open") { vm.states.value.phase == Phase.Ready }
+        until("unlocked") { File(app.noBackupFilesDir, "device/way-back").exists() }
+        assertEquals(Aside.With(kept = 1), Aside.with(app, profile))
+        settled()
+        vm.deleteEverything()
+        until("deleted") { vm.states.value.phase == Phase.SignedOut && !vm.states.value.signingIn }
+        until("nothing is left") { aside.list().orEmpty().isEmpty() }
+        assertFalse(db.exists())
+        until("not listed") { vm.lost.state.value.stores.isEmpty() }
+    }
+
+    /** Killed between setting aside and the rest: the next start clears what else was theirs, before anybody comes. */
+    // @feature:app.lost-key
+    @Test
+    fun aStartClearsWhatWasLeftOfWhoWasSetAside() {
+        val prefs = app.getSharedPreferences("ensydo", 0)
+        store(account, "Another's")
+        prefs.edit().putString("lastSpace", "theirs").commit()
+        assertTrue(Aside.setAside(app))
+        assertTrue(Aside.leftTraces(app))
+        val vm = vm()
+        until("signed out") { vm.states.value.phase == Phase.SignedOut }
+        assertFalse(Aside.leftTraces(app))
+        assertNull(prefs.getString("lastSpace", null))
+        assertEquals(listOf("u1"), Aside.list(app).map { it.owner!!.userId })
+    }
+
+    // @feature:app.lost-key
+    @Test
+    fun whoMeetsAnothersTasksSetsThemAsideAndStarts() {
+        store(account, "Another's")
+        // Its session was refused.
+        unbindStore(db.path, DeviceKeys(app).keptKey()!!, DeviceKeys.random32())
+        DeviceKeys(app).forget()
+        val vm = vm()
+        until("signed out") { vm.states.value.phase == Phase.SignedOut }
+        settled()
+        vm.setOthersAside()
+        assertTrue("only once it's in the way", db.exists())
+        vm.getStarted()
+        until("in the way") { vm.states.value.signInError == "bound" && !vm.states.value.signingIn }
+        vm.setOthersAside()
+        until("aside") { !vm.states.value.signingIn }
+        assertNull(vm.states.value.signInError)
+        until("listed") { vm.lost.state.value.kept }
+        assertFalse("its page doesn't come up by itself", vm.lost.state.value.page)
+        vm.getStarted()
+        until("started") { vm.states.value.phase == Phase.Ready }
+        assertTrue(vm.states.value.session!!.local)
+        assertEquals(listOf("u1"), Aside.list(app).map { it.owner!!.userId })
+    }
+
+    private fun settled() = repeat(40) {
+        shadowOf(Looper.getMainLooper()).idle()
+        Thread.sleep(5)
+    }
 
     private fun vm() = AppViewModel(app).also { vm -> screens += ViewModelStore().also { it.put("app", vm) } }
 

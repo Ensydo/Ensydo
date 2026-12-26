@@ -257,7 +257,7 @@ class MainActivity : ComponentActivity() {
         val vm = ViewModelProvider(this)[MoveInViewModel::class.java]
         setContent {
             val ended = vm.ended.collectAsState().value
-            LaunchedEffect(ended) { if (ended is Moved.Done && ended.unreadable == 0L) recreate() }
+            LaunchedEffect(ended) { if (ended is Moved.Done && !ended.toSay) recreate() }
             val progress = Mover.progress.collectAsState()
             val copying = vm.copying.collectAsState().value
             CopyPicker(vm, copying)

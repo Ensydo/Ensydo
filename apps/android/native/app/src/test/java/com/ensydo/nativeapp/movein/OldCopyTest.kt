@@ -101,6 +101,7 @@ class OldCopyTest {
         val old = old()
         val (_, before) = all(old)
         val files = native()
+        MoveGate.settle(app)
         ask("u1", OldCopy.What.Data)
         assertTrue(run(old))
         assertEquals(setOf("ensydo:last-email", "ensydo:theme", "ensydo:local-left", "ensydo:move"), old.local.keys)
@@ -170,6 +171,7 @@ class OldCopyTest {
         val old = old()
         val (values, dbs) = all(old)
         val files = native()
+        MoveGate.settle(app)
         ask("u1", OldCopy.What.Keys)
         assertTrue(run(old))
         assertEquals(values - "ensydo:token" - "ensydo:token-ks", all(old).first)
@@ -258,8 +260,8 @@ class OldCopyTest {
     @Test
     fun whatNobodyOwnsGoesWithTheNextDeletion() {
         for (me in listOf("{broken", null)) {
-            MoveGate.settle(app, MoveGate.UNKNOWN, MoveGate.ANYONE)
             val files = native()
+            MoveGate.settle(app, MoveGate.UNKNOWN, MoveGate.ANYONE)
             val old = old().apply { if (me == null) local.remove("ensydo:me") else local["ensydo:me"] = me }
             assertEquals(MoveGate.UNKNOWN, OldCopy.onlyThere(app, "u7"))
             ask("u7", OldCopy.What.Keys)
@@ -387,13 +389,15 @@ class OldCopyTest {
         val old = old()
         val before = all(old)
         val files = native()
+        MoveGate.settle(app)
         ask("u1", OldCopy.What.Data)
         files[0].writeText("[1, 2]")
         assertTrue(run(old))
         assertEquals(before, all(old))
         assertTrue(files.all { it.exists() })
         assertEquals(emptyList<String>(), asked())
-        // Files that are gone are a run's of this app, cut short: it goes on.
+        // Joined since. Files that are gone are a run's of this app, cut short: it goes on.
+        MoveGate.settle(app)
         ask("u1", OldCopy.What.Data)
         old.before = { op, _ -> if (op == "forget") throw OldDataException("gone") }
         assertFalse(run(old))
@@ -403,15 +407,19 @@ class OldCopyTest {
         assertFalse("ensydo-u1" in old.dbs)
     }
 
-    /** Back to the old app and updated again: what was changed there is nowhere else, so the question says so; their yes takes it. */
+    /** Back to the old app and updated again: what was changed there is nowhere else, so nothing of it can go before it was joined. */
     @Test
-    fun whatTheOldAppChangedAfterTheMoveIsSaidAndThenGoes() {
+    fun whatTheOldAppChangedAfterTheMoveStaysUntilItWasJoined() {
         val old = old()
         val files = native()
         MoveGate.settle(app, 0, "u1")
         assertEquals(0L, OldCopy.onlyThere(app, "u1"))
         files[0].writeText("[1, 2]")
         assertEquals(MoveGate.UNKNOWN, OldCopy.onlyThere(app, "u1"))
+        ask("u1", OldCopy.What.Data)
+        assertTrue(run(old))
+        assertTrue("ensydo-u1" in old.dbs)
+        MoveGate.settle(app, 0, "u1")
         ask("u1", OldCopy.What.Data)
         assertTrue(run(old))
         assertFalse("ensydo-u1" in old.dbs)
@@ -424,8 +432,10 @@ class OldCopyTest {
     fun aNewRequestIsntTheOldOne() {
         val old = old()
         val files = native()
+        MoveGate.settle(app)
         ask("u1", OldCopy.What.Data)
         files[0].writeText("[1, 2]")
+        MoveGate.settle(app)
         ask("u1", OldCopy.What.Data)
         assertTrue(run(old))
         assertFalse("ensydo-u1" in old.dbs)
@@ -500,8 +510,11 @@ class OldCopyTest {
     // @feature:settings.local-delete
     @Test
     fun deleteEverythingAsksForTheOldDataToo() = withProfile { vm, id ->
+        // What a second move replaced goes too.
+        val before = File(MoveGate.dir(app), MoveGate.BEFORE).apply { writeText("sealed") }
         vm.deleteEverything()
         until("deleted") { vm.states.value.phase == Phase.SignedOut && !vm.states.value.signingIn }
+        assertFalse(before.exists())
         assertEquals(listOf("forget-Data-$id"), asked())
     }
 

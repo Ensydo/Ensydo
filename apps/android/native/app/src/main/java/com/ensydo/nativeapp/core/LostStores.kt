@@ -29,6 +29,9 @@ data class LostData(
     @Immutable
     data class Problem(val n: Int, val kind: Kind)
 
+    /** Some were only set aside, with their key ([Aside.setAside]): nothing says "lost" over them all. */
+    val kept get() = stores.any { it.kept }
+
     enum class Kind { Wrong, Closed, Occupied, Failed }
 }
 

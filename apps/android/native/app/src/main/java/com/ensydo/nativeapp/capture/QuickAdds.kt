@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
 import com.ensydo.nativeapp.AppViewModel
+import com.ensydo.nativeapp.core.Aside
 import com.ensydo.nativeapp.core.DeviceKeys
 import com.ensydo.nativeapp.core.MoveGate
 import com.ensydo.nativeapp.core.OffMain
@@ -347,13 +348,27 @@ object QuickAdds {
      * session went. What was typed during the move ([hold]) goes with it when it was theirs or
      * nobody's; it stays while that isn't over (each try starts over with this, movein/Leftovers.kt),
      * when it's another account's, and when a profile only leaves its store ([handOver]).
+     * What's kept for somebody else whose tasks were set aside here ([Aside.setAside]) waits for them.
+     * (All do when it can't be said who that is: each is written only for the account it names.)
      * [all]: Delete everything.
      */
     @Synchronized
     fun clear(c: Context, who: Session? = null, all: Boolean = false) {
         OffMain.check("QuickAdds.clear")
         val stays = !all && (held || !MoveGate.settled(c) || anothers(c, who))
-        prefs(c).edit().apply { prefs(c).all.keys.filterNot { stays && it.startsWith(HELD) }.forEach(::remove) }.commit()
+        val aside = if (all) emptySet() else runCatching { Aside.users(c) }.getOrNull()?.minus(setOfNotNull(who?.userId))
+        prefs(c).edit().apply { prefs(c).all.keys.filterNot { if (it.startsWith(HELD)) stays else aside == null || isOf(c, it, aside) }.forEach(::remove) }.commit()
+    }
+
+    /** Whether the one kept under [key] is one of [users]' (so too when that can't be read for now). */
+    private fun isOf(c: Context, key: String, users: Set<String>): Boolean = users.isNotEmpty() && try {
+        JSONObject(Vault.open(prefs(c).getString(key, null).orEmpty())).optString("user") in users
+    } catch (_: Vault.Gone) {
+        false
+    } catch (_: JSONException) {
+        false
+    } catch (_: Exception) {
+        true
     }
 
     /** Whether what was typed during the move may be another account's than [who]'s. */

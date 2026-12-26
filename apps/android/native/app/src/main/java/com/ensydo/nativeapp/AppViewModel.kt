@@ -2377,7 +2377,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         // A log-out tapped while that flow ran (the cold start's unlock) goes now.
         if (logoutWaiting && flow == null) {
             logoutWaiting = false
-            deleteEverything()
+            if (state.session?.local == true) deleteLocal() else logout(all = everything)
         }
         // A link put aside while that flow ran goes now.
         if (flow == null && drops.linkNow(waits = recovering != null)) sendDropLink()
@@ -2410,6 +2410,32 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
     /** Without the tasks that don't open: their page goes, and after a way back that failed the app starts. */
     fun withoutLost() = if (lost.state.value.failed) lost.goOn(again = false) { startAnew() } else lost.hide()
+
+    /**
+     * A log-in, a sign-up or Get started ended at another account's tasks, which this phone keeps ("bound"), and
+     * they said those may go aside ([Aside.setAside]): sealed and whole, until that account logs in here again.
+     * Then the place is free, and they go on where they were.
+     */
+    // @feature:app.lost-key
+    fun setOthersAside() {
+        if (state.signInError != "bound" || state.phase != Phase.SignedOut || state.signingIn || flow != null) return
+        closeDriver()
+        state = state.copy(signingIn = true, signInError = null)
+        viewModelScope.launch {
+            val app = getApplication<Application>()
+            val done = withContext(Dispatchers.IO + NonCancellable) {
+                runCatching { Aside.setAside(app).also { if (it) asideHere(app, prefs) } }
+            }
+            done.exceptionOrNull()?.let { Log.w(TAG, "another's tasks not set aside: ${it::class.simpleName}") }
+            if (done.getOrDefault(false)) {
+                // (Its new task and that one's files went along.)
+                draftFiles.letGo()
+                keptDrafts.signedOut()
+            }
+            state = state.copy(signingIn = false, signInError = if (done.isFailure) "aside_failed" else if (done.getOrThrow()) null else "bound_stays")
+            lost.look()
+        }
+    }
 
     /** The start again, with what's in place now. */
     private suspend fun startAnew() {
@@ -2571,7 +2597,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 unlockedAs = session
                 if (session.local) startLocal(session.userId) else startSync(session.userId)
                 keepWayBack()
-                viewModelScope.launch(Dispatchers.IO) { Aside.opened(getApplication()) }
+                viewModelScope.launch(Dispatchers.IO) {
+                    Aside.opened(getApplication())
+                    MoveGate.opened(getApplication())
+                }
                 localMove.opened(session, newAccount = false)
                 keptMoveSaid(session)
                 followStartWay()
@@ -2715,6 +2744,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         Log.w(TAG, "sign-out: $note")
         wakeKept = null
         val unsynced = (note as? AccountNote.Failed)?.takeIf { it.code == "unsynced" }?.let { it.count ?: 0 }
+        if (unsynced == null) everything = false
         state = state.copy(loggingOut = false, logoutUnsynced = unsynced)
         poll().run()
     }
@@ -2729,12 +2759,17 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     @VisibleForTesting
     internal fun forgetHere(local: Boolean = false, gone: OldCopy.What? = null): Job {
         val who = state.session
+        val all = everything
+        everything = false
         fun oldCopyGoes() {
             if (gone == null || who == null) return
             runCatching { OldCopy.ask(getApplication(), who.userId, gone) }
             // @feature:app.lost-key
+            // What a second move replaced is theirs as well (nothing is moving: the app is open).
+            runCatching { MoveGate.beforeGone(getApplication()) }
             // Theirs that this phone can't open too, as the question said.
             runCatching { Aside.removeOf(getApplication(), who) }
+            if (gone == OldCopy.What.Data && all) runCatching { Aside.removeKept(getApplication()) }
         }
         // A move's step that waited for the core goes with it: it isn't running any more.
         localMove.dropped(queued = queuedFlows.containsKey(Flow.LocalMove))
@@ -2797,7 +2832,11 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
      * log-out, which syncs first and asks when changes haven't reached the server.
      */
     // @feature:settings.local-delete
-    fun deleteEverything() = if (state.session?.local == true) deleteLocal() else logout()
+    fun deleteEverything() {
+        if (state.session?.local != true) return logout(all = true)
+        everything = true
+        deleteLocal()
+    }
 
     /**
      * Local mode's Delete everything (the web's `deleteLocal`, asked first by Your data's dialog):
@@ -2920,16 +2959,18 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     /** "Log out?" answered Cancel: one that still waited for another flow doesn't go either. */
     fun stayLoggedIn() {
         logoutWaiting = false
+        everything = false
         state = state.copy(logoutAsk = false)
     }
 
     /**
      * Logs out (`{"feature":"account","event":"signOut"}`): the core syncs first, refuses while
      * changes haven't reached the server unless [force] (then [UiState.logoutUnsynced] asks), ends
-     * the session on the server and clears the store.
+     * the session on the server and clears the store. [all]: Delete everything, which [force] goes on with.
      */
     // @feature:account.logout
-    fun logout(force: Boolean = false) {
+    fun logout(force: Boolean = false, all: Boolean = false) {
+        if (!force) everything = all
         state = state.copy(logoutAsk = false)
         // A profile on this device only has no account to log out of (its sheet offers none).
         if (state.loggingOut || state.phase != Phase.Ready || state.session?.local == true) return
@@ -3976,8 +4017,12 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     /** A log-out tapped while another account flow ran: it follows that flow's end. */
     private var logoutWaiting = false
 
+    /** Delete everything is under way, not only a log-out: what was set aside for others goes too ([Aside.removeKept]). */
+    private var everything = false
+
     /** "Log out anyway?" answered Cancel. */
     fun keepLoggedIn() {
+        everything = false
         state = state.copy(logoutUnsynced = null)
     }
 
@@ -6344,6 +6389,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             // @feature:app.lost-key
             // Before anything opens the store: one that's on its way back.
             val began = Aside.begin(app)
+            // (Set aside, and killed before the rest went. The push app hears of it at the next log-in or log-out.)
+            if (began.said != Aside.Said.Failed) runCatching { asideHere(app, prefs) {} }
             val early = ColdStart.kept(app)
             if (began.said == Aside.Said.Failed) return@withContext Triple(began, early, null)
             val kept = if (began.changed) ColdStart.kept(app) else early
@@ -6486,6 +6533,16 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             runCatching { SyncWork.cancel(app) }
             forgetFiles(app)
             runCatching { wake(app) }
+        }
+
+        /**
+         * [signedOutHere] for somebody whose store was set aside ([Aside.setAside]), once; the next start does it
+         * if this one is killed first. What they typed outside the app isn't named and stays: it waits for them as their store does.
+         */
+        internal fun asideHere(app: Application, prefs: android.content.SharedPreferences, wake: (Application) -> Unit = { Wake.loggedOut(it) }) {
+            if (!Aside.leftTraces(app)) return
+            signedOutHere(app, prefs, wake = wake)
+            Aside.tracesGone(app)
         }
 
         /** The screens' start: the time, the phone's zone, language and region, the account, the Inbox's name in its language. */

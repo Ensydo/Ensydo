@@ -116,14 +116,28 @@ object OldCopy {
     fun joined(c: Context, userId: String) {
         if (!MoveGate.settled(c) || !MoveGate.hasOldData(c) || MoveGate.waits(c)) return
         try {
-            noteJoined(c, userId)
+            // (One the move wrote says more.)
+            if (!isJoined(c, userId)) MoveGate.mark(c, "$JOINED${Uri.encode(userId)}")
         } catch (_: IOException) {
             Log.w(TAG, "a profile that moved on couldn't be noted")
         }
     }
 
-    /** The same, before the move is settled: profile [userId]'s tasks wait to go into an account. Throws when it can't be written. */
-    internal fun noteJoined(c: Context, userId: String) = MoveGate.mark(c, "$JOINED${Uri.encode(userId)}")
+    /**
+     * The same, before the move is settled: profile [userId]'s tasks wait to go into an account. Throws when it can't be written.
+     * [how]: how much of it stayed behind, and its old data's own clock, sealed as it's stored ([stayed]).
+     */
+    internal fun noteJoined(c: Context, userId: String, how: String) = MoveGate.note(joinedFile(c, userId), how)
+
+    private fun joinedFile(c: Context, userId: String) = File(MoveGate.dir(c), "$JOINED${Uri.encode(userId)}")
+
+    internal fun isJoined(c: Context, userId: String) = joinedFile(c, userId).exists()
+
+    /** How much of profile [userId]'s stayed behind when it came along, if its old data still has the [clock] of then; null: it changed, or nobody knows. */
+    internal fun stayed(c: Context, userId: String, clock: String?): Long? {
+        val (n, then) = runCatching { joinedFile(c, userId).readText() }.getOrDefault("").split(' ', limit = 2).takeIf { it.size == 2 } ?: return null
+        return n.toLongOrNull()?.takeIf { !clock.isNullOrEmpty() && then == clock }
+    }
 
     /** They don't ([only] that profile's): the move starts over. */
     internal fun unnoteJoined(c: Context, only: String? = null) {
@@ -356,25 +370,25 @@ class OnlyInOldCopy(
     val known: Boolean = true,
 )
 
-/** How many entries of this account's the move couldn't take, which only the old app's data has. */
+/** How many entries of this account's the move couldn't take, which only the old app's data has; [everything]: it's Delete everything's question. */
 // @feature:app.move-in
 @Composable
-fun onlyInOldCopy(): OnlyInOldCopy {
+fun onlyInOldCopy(everything: Boolean = false): OnlyInOldCopy {
     val c = LocalContext.current.applicationContext
     // Only where the old app was, or a store lost its key, is there anything to read.
-    val n by produceState(if (MoveGate.successor(c) || Aside.any) null else Triple(0L, 0, 0)) {
+    val n by produceState(if (MoveGate.successor(c) || Aside.any) null else 0L to Aside.With()) {
         if (value == null) value = withContext(Dispatchers.IO) {
             val s = DeviceKeys(c).session()
-            val (goes, stays) = s?.let { runCatching { Aside.with(c, it) }.getOrNull() } ?: (0 to 0)
-            Triple(s?.let { OldCopy.onlyThere(c, it.userId) } ?: 0L, goes, stays)
+            (s?.let { OldCopy.onlyThere(c, it.userId) } ?: 0L) to (s?.let { runCatching { Aside.with(c, it) }.getOrNull() } ?: Aside.With())
         }
     }
-    val (old, goes, stays) = n ?: return OnlyInOldCopy(null, known = false)
+    val (old, aside) = n ?: return OnlyInOldCopy(null, known = false)
     // @feature:app.lost-key
     val said = listOfNotNull(
         onlyInOldCopy(old).text,
-        if (goes > 0) stringResource(R.string.lost_goes_too) else null,
-        if (stays > 0) stringResource(R.string.lost_stays) else null,
+        if (aside.goes > 0) stringResource(R.string.lost_goes_too) else null,
+        if (aside.stays > 0) stringResource(R.string.lost_stays) else null,
+        if (everything && aside.kept > 0) stringResource(R.string.lost_kept_goes) else null,
     )
     return OnlyInOldCopy(said.joinToString("\n\n").ifEmpty { null })
 }

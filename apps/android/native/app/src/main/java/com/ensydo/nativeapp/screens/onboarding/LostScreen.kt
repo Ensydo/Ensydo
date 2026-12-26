@@ -77,7 +77,7 @@ class LostActions(
 @Composable
 fun LostScreen(data: LostData, on: LostActions) {
     val c = LocalColors.current
-    val title = stringResource(if (data.failed) R.string.lost_failed_title else R.string.lost_title)
+    val title = stringResource(if (data.failed) R.string.lost_failed_title else if (data.kept) R.string.lost_kept_title else R.string.lost_title)
     BackHandler(enabled = !data.failed) { on.onWithout() }
     Box(
         Modifier
@@ -96,7 +96,7 @@ fun LostScreen(data: LostData, on: LostActions) {
         ) {
             Txt(title, Type.title, c.foreground, Modifier.fillMaxWidth().semantics { heading() }.testTag("lost-title"), maxLines = Int.MAX_VALUE, align = TextAlign.Center)
             Spacer(Modifier.height(8.dp))
-            Txt(stringResource(if (data.failed) R.string.lost_failed_text else R.string.lost_text), Type.body, c.mutedForeground, Modifier.fillMaxWidth(), maxLines = Int.MAX_VALUE, align = TextAlign.Center)
+            Txt(stringResource(if (data.failed) R.string.lost_failed_text else if (data.kept) R.string.lost_kept_text else R.string.lost_text), Type.body, c.mutedForeground, Modifier.fillMaxWidth(), maxLines = Int.MAX_VALUE, align = TextAlign.Center)
             if (data.failed) {
                 Spacer(Modifier.height(48.dp))
                 OutlinedButton(on.onTryAgain, Modifier.testTag("lost-retry"), enabled = !data.busy) { Text(stringResource(R.string.action_try_again)) }
@@ -124,6 +124,7 @@ private fun Store(lost: Aside.Lost, among: List<Aside.Lost>, problem: LostData.K
     Txt(stringResource(how(lost)), Type.body, c.mutedForeground, Modifier.fillMaxWidth(), maxLines = Int.MAX_VALUE, align = TextAlign.Center)
     Spacer(Modifier.height(16.dp))
     when {
+        lost.kept && owner?.local == true -> OutlinedButton({ on.onOpen(lost.n, "") }, Modifier.named(R.string.lost_open, lost, among).testTag("lost-open-${lost.n}"), enabled = enabled) { Text(stringResource(R.string.lost_open)) }
         owner?.local == true && owner.opens -> RecoveryKeyField(lost, among, problem == LostData.Kind.Wrong, enabled, on)
         owner?.local != true -> OutlinedButton(on.onLogin, Modifier.named(R.string.action_login, lost, among).testTag("lost-login-${lost.n}"), enabled = enabled) { Text(stringResource(R.string.action_login)) }
     }
@@ -203,6 +204,8 @@ private fun Modifier.named(action: Int, lost: Aside.Lost, among: List<Aside.Lost
 private fun whose(lost: Aside.Lost): String = when {
     lost.owner == null -> stringResource(R.string.lost_whose_unknown)
     lost.owner.local -> stringResource(R.string.lost_whose_local)
+    // Somebody else may be reading this: nothing of whose it is.
+    lost.kept -> stringResource(R.string.lost_whose_kept)
     else -> stringResource(R.string.lost_whose_account, lost.owner.server.substringAfter("://").trimEnd('/'))
 }
 
@@ -212,6 +215,7 @@ private fun lastUsed(lost: Aside.Lost): String =
 
 private fun how(lost: Aside.Lost): Int = when {
     lost.owner == null -> R.string.lost_how_unknown
+    lost.kept -> if (lost.owner.local) R.string.lost_how_kept_local else R.string.lost_how_kept_account
     lost.owner.local -> if (lost.owner.opens) R.string.lost_how_local else R.string.lost_how_never
     else -> if (lost.owner.opens) R.string.lost_how_account else R.string.lost_how_synced
 }
@@ -232,7 +236,7 @@ private fun Deleting(lost: Aside.Lost, onDelete: (Int) -> Unit, button: @Composa
         titleContentColor = c.foreground,
         textContentColor = c.mutedForeground,
         title = { Text(stringResource(R.string.lost_delete_title)) },
-        text = { DialogText(listOf(whose(lost), lastUsed(lost), stringResource(R.string.lost_delete_text)).joinToString("\n")) },
+        text = { DialogText(listOfNotNull(whose(lost), lastUsed(lost), if (lost.kept) stringResource(R.string.lost_delete_kept) else null, stringResource(R.string.lost_delete_text)).joinToString("\n")) },
         dismissButton = {
             TextButton({ asking = false }, Modifier.testTag("lost-delete-cancel")) { Text(stringResource(R.string.action_cancel), color = c.foreground) }
         },
@@ -254,7 +258,7 @@ private fun Deleting(lost: Aside.Lost, onDelete: (Int) -> Unit, button: @Composa
 fun LostGroup(data: LostData, onDelete: (Int) -> Unit) {
     if (data.stores.isEmpty()) return
     val c = LocalColors.current
-    Group(stringResource(R.string.lost_group), modifier = Modifier.padding(bottom = 24.dp).testTag("settings-lost"), note = stringResource(R.string.lost_group_note)) {
+    Group(stringResource(if (data.kept) R.string.lost_kept_title else R.string.lost_group), modifier = Modifier.padding(bottom = 24.dp).testTag("settings-lost"), note = stringResource(if (data.kept) R.string.lost_kept_note else R.string.lost_group_note)) {
         for (lost in data.stores) key(lost.n) {
             ActionRow(label = {
                 Column {
@@ -288,6 +292,41 @@ fun LostSaid(said: Aside.Said?, onHeard: () -> Unit) {
         text = { DialogText(stringResource(if (closed) R.string.lost_said_closed_text else R.string.lost_said_old_text)) },
         confirmButton = {
             TextButton(onHeard, Modifier.testTag("lost-said-ok")) { Text(stringResource(R.string.action_continue), color = c.foreground) }
+        },
+    )
+}
+
+/**
+ * A log-in, a sign-up or Get started met another account's tasks, still on this phone ([shown]): they may go
+ * aside, whole and sealed, until that account logs in here ([Aside.setAside]). Nothing says whose they are.
+ */
+// @feature:app.lost-key
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+fun SetAsideDialog(shown: Boolean, onSetAside: () -> Unit) {
+    var open by remember(shown) { mutableStateOf(shown) }
+    if (!open) return
+    val c = LocalColors.current
+    AlertDialog(
+        onDismissRequest = { open = false },
+        modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag("set-aside"),
+        shape = RoundedCornerShape(EnsydoTokens.radius.card),
+        containerColor = c.popover,
+        titleContentColor = c.foreground,
+        textContentColor = c.mutedForeground,
+        title = { Text(stringResource(R.string.set_aside_title)) },
+        text = { DialogText(stringResource(R.string.set_aside_text)) },
+        dismissButton = {
+            TextButton({ open = false }, Modifier.testTag("set-aside-cancel")) { Text(stringResource(R.string.action_cancel), color = c.foreground) }
+        },
+        confirmButton = {
+            TextButton(
+                {
+                    open = false
+                    onSetAside()
+                },
+                Modifier.testTag("set-aside-confirm"),
+            ) { Text(stringResource(R.string.set_aside_go), color = c.foreground) }
         },
     )
 }

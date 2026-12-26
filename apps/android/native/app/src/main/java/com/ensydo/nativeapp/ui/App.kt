@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.ui
 
 import com.ensydo.nativeapp.screens.onboarding.LostActions
 import com.ensydo.nativeapp.screens.onboarding.LostScreen
+import com.ensydo.nativeapp.screens.onboarding.SetAsideDialog
 import com.ensydo.nativeapp.guide.Guide
 import com.ensydo.nativeapp.plan.LocalPlanBanners
 import com.ensydo.nativeapp.plan.PlanBannersView
@@ -1369,6 +1370,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 // Not while Start syncing keeps a profile's tasks aside (a1jkqT0O).
                 restore = !state.localMoving,
                 lost = lost.stores.isNotEmpty(),
+                keptAside = lost.kept,
             )
         }
         // @feature:backup.restore
@@ -1461,6 +1463,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         LaunchedEffect(state.signInError) { if (state.signInError == "handoff_expired" || state.signInError == "invite_unreachable") ui.sheet = SheetKind.SignIn }
         // Installed from a signed-in browser's Play link.
         LaunchedEffect(state.fromBrowser) { if (vm.offerFromBrowser()) ui.sheet = SheetKind.SignIn }
+        // @feature:app.lost-key
+        SetAsideDialog(state.signInError == "bound" && signedOut && !state.signingIn, vm::setOthersAside)
         if (state.resetSignedIn) JoinSignedInDialog(onDone = vm::resetSignedInSeen, text = if (state.localProfile) R.string.reset_local else R.string.reset_signed_in, tag = "reset-signed-in")
         // @feature:account.unlock-other-device
         // A device link this phone was opened with: asked about once it's signed in.
