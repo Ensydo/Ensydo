@@ -1,6 +1,6 @@
 # TalkBack through the day: a list, a task opened and ticked off, the calendar with a task moved, settings.
 # (With it on, a picture has no tree: the places are the phone's, at the usual text size.)
-other add "Pack the suitcase" --start "today 10:10"
+other add "Pack the suitcase" --start "today 06:00"
 other add "Water the plants" --top
 wait 6000
 tap "Skip"
@@ -54,8 +54,15 @@ talkback find 50%,61%
 shot at-calendar
 talkback activate
 wait 2500
+# The day opens at the time it is now: from its top, six o'clock is always at the same place.
+swipe 50%,40% 50%,85%
+wait 700
+swipe 50%,40% 50%,85%
+wait 700
+swipe 50%,40% 50%,85%
+wait 1500
 shot calendar
-talkback find 50%,61%
+talkback find 50%,56%
 shot at-task
 talkback menu
 wait 2000
