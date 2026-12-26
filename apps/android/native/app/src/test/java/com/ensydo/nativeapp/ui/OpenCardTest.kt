@@ -23,6 +23,7 @@ import com.ensydo.nativeapp.notes.FakeNotesCore
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Test
 
 /** The open card stays open, with what's typed in it, when the phone is turned: the screen is built again around it. */
@@ -143,6 +144,19 @@ class OpenCardTest : NotesComposeTest() {
         assertEquals("Write the summary", title())
         // Never closed on the way, so nothing was saved by it.
         assertEquals(emptyList<String>(), renamed)
+    }
+
+    /** Renamed, turned, then another text size: the card came back with the name it was opened with. */
+    @Test
+    fun aWindowThatChangesKeepsTheSavedTitleAndTheCardsHand() {
+        val kept = OpenCard()
+        val card = CardRequest(task, CardOrigin.None)
+        kept.shows(card, upright)
+        kept.renamed(task.id, "Write the summary")
+        val moved = kept.moved(card, IntSize(upright.height, upright.width))
+        kept.shows(moved, upright)
+        assertEquals("Write the summary", kept.again(upright)?.task?.title)
+        assertSame(card.hand, moved.hand)
     }
 
     /** Its place in the list goes with the screen: the card comes back as one from nowhere. */

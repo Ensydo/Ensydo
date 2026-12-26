@@ -2,6 +2,7 @@ package com.ensydo.nativeapp
 
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Color
 import android.view.KeyEvent
 import android.view.KeyboardShortcutGroup
@@ -97,6 +98,11 @@ class MainActivity : ComponentActivity() {
     // Before Android 13, Settings › Language's choice is the app's own: the activity is made in it.
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(LegacyLanguage.wrap(newBase))
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        LegacyLanguage.turned()
+        super.onConfigurationChanged(newConfig)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
