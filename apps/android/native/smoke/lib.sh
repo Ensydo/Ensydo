@@ -172,6 +172,9 @@ tap() {
   done
   echo "not found: $1" >&2
   dump > "$OUT/ui-missing.xml"
+  { adb shell dumpsys window | grep -E "mCurrentFocus|mFocusedApp|mFocusedWindow|imeInputTarget|imeLayeringTarget"; adb shell dumpsys window windows | grep -E "Window #|mAttrs|isVisible|mHasSurface|fl=" | head -80; } > "$OUT/windows.txt" 2>&1 || true
+  adb shell uiautomator dump --windows /sdcard/uiw.xml > "$OUT/uiw.txt" 2>&1; adb shell cat /sdcard/uiw.xml > "$OUT/ui-windows.xml" 2>&1 || true
+  adb shell dumpsys accessibility > "$OUT/a11y.txt" 2>&1 || true
   return 1
 }
 # Waits until the screen shows this text (up to $2 seconds, default 60), measured by the clock:
