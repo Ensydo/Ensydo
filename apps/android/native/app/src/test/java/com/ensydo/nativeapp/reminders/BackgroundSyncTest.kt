@@ -70,6 +70,8 @@ class BackgroundSyncTest {
     fun setUp() {
         Vault.testKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
         WorkManagerTestInitHelper.initializeTestWorkManager(c)
+        // One an earlier class left behind would say the app is on screen: a wake then does nothing.
+        ReminderActions.live = null
         BackgroundSync.session = { account }
         BackgroundSync.open = { _, _, _, _ -> FakeSteps().also { asked += "open" } }
         BackgroundSync.wake = { _, s -> wakes += s.userId }
