@@ -285,11 +285,12 @@ class QuickAddActivity : Activity() {
         saving = false
         val said = when (kept) {
             QuickAdds.Kept.Kept -> R.string.added
+            QuickAdds.Kept.Moving -> R.string.quick_add_moving
             QuickAdds.Kept.SignedOut -> R.string.open_to_log_in
             QuickAdds.Kept.Failed -> R.string.quick_add_failed
         }
         // (Its application's context: the card may be gone by now.)
-        Toast.makeText(applicationContext, getString(said), Toast.LENGTH_SHORT).show()
+        Toast.makeText(applicationContext, getString(said), if (kept == QuickAdds.Kept.Moving) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
         if (kept == QuickAdds.Kept.Kept) finish() else updateSave()
     }
 
