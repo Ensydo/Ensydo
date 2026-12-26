@@ -1,0 +1,140 @@
+# Our own minimal ONNX Runtime for Android (rOhEQvBu): search by meaning on the native app links it
+# into the Rust core through the `ort` crate. Only our own build may ship (no prebuilt, no official
+# AAR: their telemetry is on by default), so it's built here from a pinned commit, with every
+# download checked by SHA-256, offline, without telemetry and with only the model's operators.
+# What and why: dev/onnxruntime/README.md. Not a gate and not part of CI: it runs when what it
+# builds changes (dev/onnxruntime) or by hand. It builds the library twice, on two runners, and
+# compares the bytes: the same bytes mean a release can check the library against a committed
+# SHA-256 instead of building it again.
+name: ONNX Runtime
+
+permissions:
+  contents: read
+
+concurrency:
+  group: onnxruntime-${{ github.ref }}
+  cancel-in-progress: false
+
+on:
+  push:
+    branches:
+      - lane4-ort-min
+    paths:
+      - 'dev/onnxruntime/**'
+      - '.github/workflows/onnxruntime.yml'
+  workflow_dispatch:
+
+jobs:
+  # The model in ORT format (the only format a minimal build reads) and its operators, checked
+  # against what's committed; and the telemetry check shown to find the official AAR's.
+  model:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Python tools (pinned by hash)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q --require-hashes --no-deps -r dev/onnxruntime/requirements.txt
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+
+      - name: The model in ORT format
+        run: dev/onnxruntime/model.sh out/model
+
+      - name: The telemetry check finds the official AAR's telemetry
+        run: |
+          source dev/onnxruntime/versions.env
+          mkdir -p out/aar
+          curl -sSfL --retry 3 -o out/aar/onnxruntime.aar "$AAR_URL"
+          echo "$AAR_SHA256  out/aar/onnxruntime.aar" | sha256sum -c -
+          unzip -q -o out/aar/onnxruntime.aar "jni/$ANDROID_ABI/libonnxruntime.so" -d out/aar
+          if dev/onnxruntime/check-no-telemetry.sh "out/aar/jni/$ANDROID_ABI/libonnxruntime.so"; then
+            echo "the check missed the official AAR's telemetry" >&2
+            exit 1
+          fi
+          echo "The check finds the official AAR's telemetry, as it should." | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: The model
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: onnxruntime-model
+          path: |
+            out/model/granite.ort
+            out/model/required_operators_and_types.config
+          retention-days: 14
+
+  build:
+    needs: model
+    strategy:
+      fail-fast: false
+      matrix:
+        copy: [1, 2]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Python tools, CMake and Ninja (pinned by hash)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q --require-hashes --no-deps -r dev/onnxruntime/requirements.txt
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+
+      # Not the runner's NDK: the pinned one, checked by SHA-256.
+      - name: The NDK
+        run: |
+          source dev/onnxruntime/versions.env
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/ndk.zip" "$NDK_URL"
+          echo "$NDK_SHA256  $RUNNER_TEMP/ndk.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/ndk.zip" -d "$RUNNER_TEMP/ndk"
+          rm "$RUNNER_TEMP/ndk.zip"
+          echo "ANDROID_NDK_HOME=$(echo "$RUNNER_TEMP"/ndk/android-ndk-*)" >> "$GITHUB_ENV"
+
+      - name: Build
+        run: dev/onnxruntime/build.sh "$RUNNER_TEMP/ort" out/ort
+
+      - name: The library
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: onnxruntime-android-arm64-v8a-${{ matrix.copy }}
+          path: out/ort
+          retention-days: 14
+
+  # Reproducible? The two copies' bytes.
+  compare:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: The two copies
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: onnxruntime-android-arm64-v8a-*
+          path: out
+
+      - name: Compare
+        run: |
+          a=out/onnxruntime-android-arm64-v8a-1/libonnxruntime.a
+          b=out/onnxruntime-android-arm64-v8a-2/libonnxruntime.a
+          {
+            echo "### Our ONNX Runtime for Android (arm64-v8a)"
+            echo
+            echo "| copy | bytes | SHA-256 |"
+            echo "| --- | --- | --- |"
+            for f in "$a" "$b"; do echo "| $f | $(stat -c %s "$f") | $(sha256sum "$f" | cut -c1-64) |"; done
+            echo
+            if cmp -s "$a" "$b"; then echo "The two builds are byte for byte the same."; else echo "The two builds differ."; fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+          if ! cmp -s "$a" "$b"; then
+            # Which members differ (an archive's members may share a name: ar xN would be needed for
+            # each, so by position instead).
+            for c in 1 2; do
+              mkdir -p "out/x$c"
+              (cd "out/x$c" && ar t "../onnxruntime-android-arm64-v8a-$c/libonnxruntime.a" > members.txt)
+            done
+            diff out/x1/members.txt out/x2/members.txt && echo "same members, in the same order"
+            cmp -l "$a" "$b" | wc -l | xargs echo "bytes that differ:"
+          fi
