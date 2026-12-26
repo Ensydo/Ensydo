@@ -241,6 +241,24 @@ internal fun WordsAndActions(text: String, modifier: Modifier = Modifier, action
     }
 }
 
+/** A [name] and the [marks] after it (a badge, a warning); with larger letters they go under it where they don't fit beside it. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun NameAndMarks(gap: Dp, name: @Composable (Modifier) -> Unit, marks: @Composable () -> Unit) {
+    val between = Arrangement.spacedBy(gap)
+    if (LocalDensity.current.fontScale > 1f) {
+        FlowRow(horizontalArrangement = between, itemVerticalAlignment = Alignment.CenterVertically) {
+            name(Modifier)
+            marks()
+        }
+    } else {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = between) {
+            name(Modifier.weight(1f, fill = false))
+            marks()
+        }
+    }
+}
+
 /** A line of words that wraps only with larger letters; at the usual size it stays one row. */
 @Composable
 internal fun WordsRow(modifier: Modifier = Modifier, content: @Composable () -> Unit) {

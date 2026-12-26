@@ -37,6 +37,7 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.QuietAction
 import com.ensydo.nativeapp.ui.TextButton
+import com.ensydo.nativeapp.ui.NameAndMarks
 import com.ensydo.nativeapp.ui.TitleAndValue
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.LogoutAlert
@@ -146,8 +147,7 @@ private fun DeviceItem(row: DeviceRow, enabled: Boolean, onLogOut: () -> Unit) {
             gap = 12.dp,
             title = {
                 Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Txt(name, Type.row, c.foreground, Modifier.weight(1f, fill = false), maxLines = atLarge())
+                    NameAndMarks(8.dp, name = { Txt(name, Type.row, c.foreground, it, maxLines = atLarge()) }) {
                         if (row.current) {
                             val pill = RoundedCornerShape(50)
                             Txt(

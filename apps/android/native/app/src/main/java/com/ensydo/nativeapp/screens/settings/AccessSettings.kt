@@ -60,6 +60,7 @@ import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.SheetForm
 import com.ensydo.nativeapp.ui.SheetTitle
+import com.ensydo.nativeapp.ui.TitleAndValue
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.account.deviceLabel
@@ -267,7 +268,7 @@ private fun PairingGroup(pairing: Pairing, onCancel: () -> Unit) {
 
 /** The user's API keys ([agentName] null) or the open agent's: each with Revoke, and New key. */
 @Composable
-private fun KeysGroup(part: AccessPart, state: AccessState, agentName: String?, onAdd: () -> Unit, onRevoke: (KeyRow) -> Unit) {
+internal fun KeysGroup(part: AccessPart, state: AccessState, agentName: String?, onAdd: () -> Unit, onRevoke: (KeyRow) -> Unit) {
     val c = LocalColors.current
     val keys = if (part == AccessPart.Keys) state.keys else state.agentKeys
     val error = state.error?.takeIf { it.first == part }?.second
@@ -295,17 +296,25 @@ private fun KeysGroup(part: AccessPart, state: AccessState, agentName: String?, 
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
                     Badge(LucidePaths.KeyRound)
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Txt(k.name ?: unnamed, Type.rowMedium, c.foreground, maxLines = atLarge())
-                        val used = if (k.usedEver) {
-                            stringResource(R.string.api_keys_used, timeAgo(k.created), timeAgo(k.used))
-                        } else {
-                            stringResource(R.string.api_keys_never_used, timeAgo(k.created))
+                    // (Revoke goes under it where they don't fit side by side.)
+                    TitleAndValue(
+                        Modifier.weight(1f),
+                        gap = 12.dp,
+                        title = {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Txt(k.name ?: unnamed, Type.rowMedium, c.foreground, maxLines = atLarge())
+                                val used = if (k.usedEver) {
+                                    stringResource(R.string.api_keys_used, timeAgo(k.created), timeAgo(k.used))
+                                } else {
+                                    stringResource(R.string.api_keys_never_used, timeAgo(k.created))
+                                }
+                                Txt(used, Type.xs, c.mutedForeground, maxLines = atLarge(4, 2))
+                            }
+                        },
+                    ) {
+                        QuietAction(stringResource(R.string.api_keys_revoke), "api-key-revoke", enabled = !state.busy, destructive = true) {
+                            onRevoke(k.copy(name = k.name ?: unnamed))
                         }
-                        Txt(used, Type.xs, c.mutedForeground, maxLines = 2)
-                    }
-                    QuietAction(stringResource(R.string.api_keys_revoke), "api-key-revoke", enabled = !state.busy, destructive = true) {
-                        onRevoke(k.copy(name = k.name ?: unnamed))
                     }
                 }
             }
