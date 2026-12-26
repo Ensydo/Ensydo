@@ -1,0 +1,92 @@
+# TalkBack through the day: a list, a task opened and ticked off, the calendar with a task moved, settings.
+# (With it on, a picture has no tree: the places are the phone's, at the usual text size.)
+other add "Pack the suitcase" --start "today 10:10"
+other add "Water the plants" --top
+wait 6000
+tap "Skip"
+wait 1500
+# The calendar shows a day from here on.
+tap nav-browse
+wait 900
+tap browse-calendar
+wait 1500
+tap calendar-view
+wait 700
+tap "Day"
+wait 1500
+tap nav-slot-0
+wait 1500
+shot list
+tasks before
+talkback on
+wait 1500
+talkback find 50%,30%
+shot list-found
+talkback next
+wait 1200
+shot list-next
+talkback previous
+wait 1200
+talkback activate
+wait 2500
+shot card
+talkback next
+wait 1200
+shot card-next-1
+talkback next
+wait 1200
+shot card-next-2
+back
+wait 2000
+shot card-closed
+# The row's box.
+talkback find 7%,30%
+shot at-box
+talkback activate
+wait 3000
+shot ticked
+tasks ticked
+talkback find 84%,92%
+talkback activate
+wait 2000
+shot browse
+talkback find 50%,61%
+shot at-calendar
+talkback activate
+wait 2500
+shot calendar
+talkback find 50%,66%
+shot at-task
+talkback menu
+wait 2000
+shot menu
+talkback to 40%,29%
+talkback activate
+wait 1500
+shot moves
+talkback activate
+wait 2500
+shot moved
+tasks moved
+talkback find 84%,92%
+talkback activate
+wait 2000
+talkback find 33%,45%
+talkback activate
+wait 2000
+shot account
+talkback find 50%,77%
+talkback activate
+wait 2500
+shot settings
+talkback next
+wait 1200
+shot settings-next
+talkback find 50%,39%
+talkback activate
+wait 2500
+shot page
+talkback next
+wait 1200
+shot page-next
+talkback off
