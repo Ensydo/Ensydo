@@ -329,6 +329,14 @@ impl Shell {
             .collect()
     }
 
+    /// The key made for space `space` reaches the server, as a push leaves it.
+    fn key_pushed(&mut self, space: &str) {
+        let r = self.records.get_mut(&key_id(space)).unwrap();
+        r.dirty = false;
+        r.seq = 7;
+        r.rev += 1;
+    }
+
     /// The profile space's key, as minted here.
     fn profile_key(&self) -> String {
         self.keys_of("p-me")[0]["key"].as_str().unwrap().to_owned()
@@ -494,8 +502,14 @@ fn the_profile_goes_to_the_people_of_shared_lists() {
         json!({ "members": [{ "id": ME }, { "id": "u3", "email": "carol@example.com" }],
                 "invited": [] }),
     );
-    assert_eq!(s.sync_profile(), synced("p-me", true, 1, 1));
+    // Made now: until its key is on the server another device's may still win, so it isn't sent
+    // yet (d34ycVJj). Who shares no list any more goes all the same.
+    assert_eq!(s.sync_profile(), synced("p-me", true, 0, 1));
     assert_eq!(s.made_profile, 0, "stored: the server isn't asked for it");
+    assert_eq!(s.shares.len(), 0);
+    s.members.remove("p-me");
+    s.key_pushed("p-me");
+    assert_eq!(s.sync_profile(), synced("p-me", false, 1, 0));
     assert_eq!(s.shares.len(), 1);
     let (space, body) = &s.shares[0];
     assert_eq!(space, "p-me");
@@ -541,7 +555,7 @@ fn the_profile_goes_to_the_people_of_shared_lists() {
 /// changed what's sent. Once it's read, those in no shared list are taken out.
 #[test]
 fn nobody_is_taken_out_while_a_lists_people_are_unknown() {
-    let mut s = Shell::with(vec![bob_in("l2")], true);
+    let mut s = Shell::with(vec![bob_in("l2"), my_profile_key()], true);
     s.spaces(&json!([
         profile_space(3),
         { "id": "l1", "kind": "list", "role": "owner", "members": 2, "membersTag": "t1" },
@@ -595,7 +609,7 @@ fn someone_left_in_the_profile_with_no_shared_list_is_taken_out() {
 /// key, gets nothing: the server's word isn't enough.
 #[test]
 fn the_profile_goes_only_to_people_the_list_names() {
-    let mut s = Shell::with(vec![], true);
+    let mut s = Shell::with(vec![my_profile_key()], true);
     s.spaces(&json!([
         profile_space(1),
         { "id": "l1", "kind": "list", "role": "owner", "members": 2, "membersTag": "t1" },
@@ -611,7 +625,7 @@ fn the_profile_goes_only_to_people_the_list_names() {
 /// again.
 #[test]
 fn someone_the_list_names_later_gets_it() {
-    let mut s = Shell::with(vec![], true);
+    let mut s = Shell::with(vec![my_profile_key()], true);
     s.spaces(&json!([
         profile_space(1),
         { "id": "l1", "kind": "list", "role": "owner", "members": 2, "membersTag": "t1" },

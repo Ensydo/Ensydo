@@ -163,6 +163,17 @@ pub fn can_seal(user: &JsValue) -> Result<bool, JsValue> {
     ))
 }
 
+/// `profileKeySettled(engine, spaceId)`
+#[wasm_bindgen(js_name = "sharing__profileKeySettled")]
+pub fn profile_key_settled(engine: &SyncEngineJs, space_id: String) -> js_sys::Promise {
+    run(engine, |e| async move {
+        let settled = sharing::profile_key_settled(&e, &space_id)
+            .await
+            .map_err(on(&e))?;
+        Ok(settled.into())
+    })
+}
+
 /// `sealSpaceKey(engine, spaceId, recipient, extra = {})`
 #[wasm_bindgen(js_name = "sharing__sealSpaceKey")]
 pub fn seal_space_key(
