@@ -143,7 +143,9 @@ object MoveGate {
      */
     fun waitsFor(c: Context, s: Session): Boolean {
         if (s.local || done(c).exists() || !waiting(c).exists()) return false
-        val who = runCatching { JSONObject(waiting(c).readText()) }.getOrNull() ?: return false
+        // (One that can't be read now is no "none": it throws.)
+        val text = waiting(c).readText()
+        val who = runCatching { JSONObject(text) }.getOrNull() ?: return false
         return who.optString("user") == s.userId && sameServer(who.optString("server"), s.server)
     }
 
