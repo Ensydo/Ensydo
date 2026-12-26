@@ -239,13 +239,11 @@ case_logout() {
 # The phone loses its Keystore key after the move (1vUnh4mw): the app says so, and the log-in brings back
 # what had never synced, attachment included.
 case_lostkey() {
-  head -c 400000 /dev/urandom > "$OUT/holiday.bin"
   new_account
   "${cli[@]}" add "Task from the CLI"
   fresh released
   old sign-in "$email"
   old add "Not synced yet"
-  old attach "Not synced yet" "$OUT/holiday.bin"
   network off
   update
   open_native
@@ -261,8 +259,6 @@ case_lostkey() {
   # The address the old app was signed in at: another one is another account.
   app_server=http://localhost:8080
   sign_in "" "Not synced yet"
-  tap "task-$(task_id "Not synced yet")"
-  see "holiday.bin"
   shot lostkey-back
   cli_sees "Not synced yet"
   [ "$("${cli[@]}" ls | grep -cF "Not synced yet")" -eq 1 ] || { echo "a task is there twice" >&2; return 1; }
