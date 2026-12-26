@@ -25,7 +25,7 @@ object AlarmBook {
     fun save(c: Context, screen: String): Boolean {
         OffMain.check("AlarmBook.save")
         val sealed = try {
-            Vault.seal(screen)
+            Vault.seal(screen, first = false)
         } catch (e: Exception) {
             Log.w(TAG, "the alarms couldn't be sealed: ${e::class.simpleName}")
             return false

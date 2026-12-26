@@ -67,7 +67,7 @@ interface SearchStore {
 
             override fun save(searches: List<RecentSearch>) {
                 if (searches.isEmpty()) return prefs.edit().remove(KEY).remove(UNSEALED).apply()
-                val sealed = runCatching { Vault.seal(write(searches)) }.getOrNull() ?: return
+                val sealed = runCatching { Vault.seal(write(searches), first = false) }.getOrNull() ?: return
                 prefs.edit().putString(KEY, sealed).apply()
             }
 
