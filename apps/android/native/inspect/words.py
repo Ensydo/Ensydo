@@ -44,7 +44,7 @@ VERBS = {
     "back-start": [([r"left|right"], [PERCENT])],
     "back-end": [([r"release|cancel"],)],
     "back": [()],
-    "key": [(r"[A-Z0-9_]+",)],
+    "key": [(r"[A-Z0-9_]+(\+[A-Z0-9_]+)*",)],
     "type": [(PLAIN,)],
     "fill": [(NAME, FIELD)],
     "see": [(WHERE, [SECONDS])],

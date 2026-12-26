@@ -64,7 +64,7 @@ together: a target with a space needs them. The list is checked before the emula
 | `talkback find <where>`                              | a finger there: fails unless its frame is around it, and not the whole screen |
 | `talkback to <where>`                                | flicks on until its green frame is around it                                  |
 | `tasks <name>`                                       | the open tasks as the other device has them, into `tasks-<name>.json`         |
-| `back`, `key <NAME>`                                 | the Back button; a key (`ENTER`, `DEL`, …)                                    |
+| `back`, `key <NAME>`                                 | the Back button; a key (`ENTER`, `DEL`, `SHIFT_LEFT+ENTER`, …)                |
 | `type "<text>"`, `fill <tag> "<text>"`               | types where the focus is; empties a field and fills it. Plain ASCII only      |
 | `see "<text>" [s]`, `wait <ms>`                      | waits for a text; waits                                                       |
 | `shot <name>`                                        | a screenshot, with the UI tree unless a finger is down or a recording runs    |
