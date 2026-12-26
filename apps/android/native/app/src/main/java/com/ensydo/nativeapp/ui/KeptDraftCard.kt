@@ -128,6 +128,9 @@ class KeptDraftCard(
     var restoredAs: KeptDraft? by mutableStateOf(null)
         private set
 
+    /** The one it was restored from, for as long as it's the one kept. */
+    private var restoredFrom: KeptDraft? = null
+
     /** The restored one's picks once the core has answered them: another answer after is a pick. */
     private var restoredPicks: String? = null
 
@@ -163,6 +166,7 @@ class KeptDraftCard(
         if (k.list != list) picks?.assign(null)
         restored = true
         restoredAs = k
+        restoredFrom = k
         return true
     }
 
@@ -213,11 +217,14 @@ class KeptDraftCard(
         if (d.hasContent || restored) store.keep(d, account) else if (saved) store.release(account)
     }
 
-    /** Added: the restored one is gone, and the file holds what's kept again. */
+    /**
+     * Added: the restored one is gone, and the file holds what's kept again. (Not one kept since:
+     * its add may have failed by now, [com.ensydo.nativeapp.NotAdded].)
+     */
     internal fun added() {
         if (ended) return
         ended = true
-        if (restored) store.forget(account) else if (saved) store.release(account)
+        if (restored && store.value.value === restoredFrom) store.forget(account) else if (saved || restored) store.release(account)
     }
 
     /** The restored one's chip: it's dropped, and this one starts empty. */

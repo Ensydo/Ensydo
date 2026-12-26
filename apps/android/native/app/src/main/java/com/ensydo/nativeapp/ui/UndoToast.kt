@@ -106,6 +106,8 @@ fun undoText(t: UndoToast): String? {
         "exportFailed" -> stringResource(R.string.export_failed)
         // A task added before the first sync brought (or made) the Inbox.
         "noInboxYet" -> stringResource(R.string.add_no_inbox_yet)
+        // A new task whose add failed: what was written is kept ([com.ensydo.nativeapp.NotAdded]).
+        "notAdded" -> stringResource(R.string.task_not_saved, t.name) + " " + stringResource(R.string.task_not_saved_detail)
         "attachFailed" -> attachFailedWord(t.code)?.let { stringResource(it) }
         "startHidden" -> stringResource(R.string.start_hidden)
         // English only, as Developer is.

@@ -95,7 +95,12 @@ class AttachActions(
         when (val how = drafts.closed(key)) {
             is DraftFiles.Closed.Adding -> scope.launch {
                 val task = how.task.await()
-                if (task != null) attachStaged(task, staged, now) else rehome(key, staged, now)
+                when {
+                    task != null -> attachStaged(task, staged, now)
+                    // The add failed, and its card's draft was kept ([NotAdded]): they go with it.
+                    drafts.closed(key) is DraftFiles.Closed.Moved -> late(key, staged, now)
+                    else -> rehome(key, staged, now)
+                }
             }
             is DraftFiles.Closed.Moved -> if (!drafts.add(how.to, staged)) late(how.to, staged, now)
             DraftFiles.Closed.ThrownAway -> staged.forEach(::discardStaged)

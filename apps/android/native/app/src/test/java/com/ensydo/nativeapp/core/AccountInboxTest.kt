@@ -9,6 +9,9 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.test.core.app.ApplicationProvider
 import com.ensydo.nativeapp.AppViewModel
+import com.ensydo.nativeapp.DraftLine
+import com.ensydo.nativeapp.NewCard
+import com.ensydo.nativeapp.NewTaskDraft
 import com.ensydo.nativeapp.Phase
 import com.ensydo.nativeapp.reminders.ReminderActions
 import com.ensydo.nativeapp.screens.RealCore
@@ -26,6 +29,9 @@ import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CopyOnWriteArraySet
 import javax.crypto.spec.SecretKeySpec
 import kotlin.concurrent.thread
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -71,6 +77,41 @@ class AccountInboxTest {
 
         assertTrue(vm.addTask("Buy milk today", inbox = true))
         until("its first task") { vm.states.value.browse?.smart?.any { it.view == "today" && it.today == 1 } == true }
+    }
+
+    // @feature:tasks.draft-kept
+    /** The core couldn't write it (a full disk, say): the task was gone, with only a log line (QbaTq6d6). */
+    @Test
+    fun aTaskThatCantBeWrittenIsKeptForTheNextOneAndSaid() {
+        assumeTrue(RealCore.available)
+        signedUp().let { vm -> until("its Inbox") { vm.states.value.browse?.inbox != null } }
+        // (Only while the app is stopped: this is another SQLite than the core's.)
+        fun sql(s: String) = SQLiteDatabase.openDatabase(app.noBackupFilesDir.resolve("ensydo.db").path, null, SQLiteDatabase.OPEN_READWRITE).use { it.execSQL(s) }
+        stop()
+        sql("create trigger full before insert on records begin select raise(abort, 'full'); end")
+        start().let { vm ->
+            until("the Inbox open") { vm.states.value.browse?.inbox != null }
+            // One the app says elsewhere (the quick-add notification) isn't kept.
+            var ended = false
+            val waiting = CoroutineScope(Dispatchers.Main.immediate).launch { assertNull(vm.addEnds.next()); ended = true }
+            // (Unlocked in the background: refused until then.)
+            until("unlocked") { vm.addTask("Said elsewhere", inbox = true, keep = false) }
+            until("its end") { ended }
+            waiting.cancel()
+            assertNull(vm.keptDrafts.value.value)
+            assertNull(vm.undoToast.value)
+
+            val draft = NewTaskDraft("At the post office", true, listOf(DraftLine("d0", "ID card")), """{"priority":2}""")
+            assertTrue(vm.addTask("Pick up the parcel", ignored = listOf("up"), draft = draft, inbox = true, card = NewCard(null, "l1")))
+            until("it's said") { vm.undoToast.value?.kind == "notAdded" }
+            assertEquals("Pick up the parcel", vm.undoToast.value?.name)
+            val kept = vm.keptDrafts.value.value!!
+            assertEquals(listOf("Pick up the parcel", "At the post office", "ID card", """{"priority":2}""", "l1"), listOf(kept.title, kept.body, kept.lines.single().text, kept.picks, kept.list))
+            assertEquals(listOf("up"), kept.ignored)
+            // Signed out, the next account doesn't see its title.
+            vm.forgetHere()
+            assertNull(vm.undoToast.value)
+        }
     }
 
     // @feature:sync.first-sync
