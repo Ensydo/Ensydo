@@ -99,13 +99,13 @@ internal fun LinkAskDialog(ask: LinkAsk, onAnswer: (Boolean) -> Unit) {
         containerColor = c.popover,
         titleContentColor = c.foreground,
         textContentColor = c.mutedForeground,
-        title = { Text(stringResource(if (ask.reset) R.string.reset_ask_title else R.string.join_ask_title, ask.host)) },
+        title = { Text(stringResource(if (ask.reset) R.string.reset_ask_title else if (ask.login) R.string.join_ask_login_title else R.string.join_ask_title, ask.host)) },
         text = {
             Text(
                 if (ask.reset) {
                     stringResource(R.string.reset_ask_desc, home)
                 } else {
-                    stringResource(R.string.join_ask_other, home) + " " + stringResource(R.string.join_ask_desc, ask.host)
+                    stringResource(if (ask.login) R.string.join_ask_login_other else R.string.join_ask_other, home) + " " + stringResource(R.string.join_ask_desc, ask.host)
                 },
             )
         },

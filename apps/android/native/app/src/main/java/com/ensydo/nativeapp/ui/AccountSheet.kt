@@ -6,6 +6,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,7 +41,6 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.platform.LocalContext
 import com.ensydo.nativeapp.CardAssignee
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.SyncLimit
@@ -53,6 +53,7 @@ import com.ensydo.nativeapp.ui.lucide.RefreshCw
 import com.ensydo.nativeapp.ui.lucide.Settings
 import com.ensydo.nativeapp.ui.lucide.SunMoon
 import com.ensydo.nativeapp.ui.lucide.Smartphone
+import com.ensydo.nativeapp.ui.lucide.Sparkles
 import com.ensydo.nativeapp.ui.lucide.TriangleAlert
 import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 import com.ensydo.nativeapp.ui.tokens.FontWeights
@@ -97,6 +98,8 @@ data class AccountView(
     val reply: Boolean = false,
     /** The user's circle as their profile has it (Browse's `me`); null: the email's letter. */
     val avatar: CardAssignee? = null,
+    /** A newer version of the app is there ([AccountActions.onUpdate] gets it). */
+    val update: Boolean = false,
     /** A profile's tasks that go into this account once it's online (`sync.local-tasks-choice`): their count; null: none wait. */
     val waiting: Long? = null,
     /** A moved profile's attachments not in this account yet (`sync.start`): they go up on their own. */
@@ -125,8 +128,8 @@ class AccountActions(
     val onHelp: () -> Unit,
     val onSite: () -> Unit,
     val onLogout: () -> Unit,
-    /** Update, for a sync the server refused for this version; null: the site's download page ([openUpdate]). */
-    val onUpdate: (() -> Unit)? = null,
+    /** Update: a newer version that's offered, or a sync the server refused for this version (`store/AppUpdate.kt`). */
+    val onUpdate: () -> Unit = {},
     /** Start syncing, for a profile on this device only (`sync.start`). */
     val onStartSync: (() -> Unit)? = null,
 )
@@ -234,10 +237,9 @@ fun AccountSheetBody(view: AccountView, actions: AccountActions, start: @Composa
                     // until the app is newer (the web's update-now.ts).
                     // @feature:sync.update-required
                     val update = view.limit == SyncLimit.Update
-                    val context = LocalContext.current
                     val shape = RoundedCornerShape(Radii.radiusControl)
                     PressBox(
-                        onClick = if (update) actions.onUpdate ?: { openUpdate(context) } else actions.onSync,
+                        onClick = if (update) actions.onUpdate else actions.onSync,
                         modifier = Modifier.padding(top = 6.dp).heightIn(min = ControlsTouch.controlXs)
                             .testTag(if (update) "sync-update" else "account-sync-now"),
                         shape = shape,
@@ -253,6 +255,8 @@ fun AccountSheetBody(view: AccountView, actions: AccountActions, start: @Composa
                 }
             }
         }
+        // @feature:platform.update
+        if (view.update) UpdateRow(actions.onUpdate)
         // A profile's tasks that wait for the network to go into the account: said here, quietly,
         // never over the app (the question's Not now, or a quiet Add that was offline).
         // @feature:sync.local-tasks-choice
@@ -347,12 +351,28 @@ fun AccountSheetBody(view: AccountView, actions: AccountActions, start: @Composa
     }
 }
 
-/**
- * Where a newer version of this app is. The native app has no store listing yet, so it's the
- * site's Android download; once it has one, its store page goes first, as the Android app's
- * `Installer.storePage` does (Play's app by package, resolved before it's opened).
- */
-internal fun openUpdate(context: android.content.Context) = openInBrowser(context, "${SITE}download/#android")
+/** A newer version of the app, with Update (the web's row in AccountCard.svelte). */
+@Composable
+private fun UpdateRow(onUpdate: () -> Unit) {
+    val c = LocalColors.current
+    val shape = RoundedCornerShape(Radii.radiusControl)
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = 4.dp).background(c.primary.copy(alpha = 0.1f), shape)
+            .padding(start = 10.dp, end = 8.dp, top = 8.dp, bottom = 8.dp).testTag("update-row"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Ico(LucidePaths.Sparkles, c.primaryText, size = 16.dp)
+        Txt(stringResource(R.string.update_ready), Type.meta.copy(fontWeight = FontWeights.fontSemibold), c.primaryText, Modifier.weight(1f))
+        PressBox(
+            onClick = onUpdate,
+            modifier = Modifier.heightIn(min = ControlsTouch.controlXs).border(1.dp, c.primary.copy(alpha = 0.4f), shape).testTag("update-run"),
+            shape = shape,
+        ) {
+            Txt(stringResource(R.string.update_app_short), Type.xs.copy(fontWeight = FontWeights.fontMedium), c.primaryText, Modifier.padding(horizontal = 10.dp))
+        }
+    }
+}
 
 /**
  * Where sync stands as an icon (the web's SyncIcon.svelte): a cloud with a check, arrows turning

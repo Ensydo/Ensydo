@@ -541,7 +541,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     LocalRowSelection provides rowSelection, LocalListDrop provides ui.listDrop, LocalRowWrites provides rowWrites, LocalPageSearch provides pageSearch, LocalPullSearch provides pullSearch, LocalPlusHost provides pageUi,
                     LocalNoteLinks provides noteLinks,
                     LocalFirstSync provides FirstSyncView.of(r, state), LocalFirstSyncRetry provides vm::sync,
-                    LocalSyncNotice provides state.syncLimit?.takeUnless { state.syncNoticeClosed }?.let { SyncNoticeView(it, vm::closeSyncNotice) },
+                    LocalSyncNotice provides state.syncLimit?.takeUnless { state.syncNoticeClosed }?.let { SyncNoticeView(it, onUpdate = vm::updateNow, onClose = vm::closeSyncNotice) },
                     LocalUsageOffer provides if (state.usageOffer) UsageOfferView(vm::answerUsage) else null,
                 ) {
                     Destination(
@@ -1360,9 +1360,9 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 val waiting = state.localWaiting?.tasks
                 val waitingFiles = state.localFilesWaiting
                 val unreadable = state.keptMove?.takeIf { !session.local }?.broken
-                val view = remember(session, state.syncStatus, state.syncError, state.syncLimit, theme, waiting, waitingFiles, unreadable, state.feedbackThreads.unread, state.browse?.me) {
+                val view = remember(session, state.syncStatus, state.syncError, state.syncLimit, theme, waiting, waitingFiles, unreadable, state.feedbackThreads.unread, state.browse?.me, state.update) {
                     AccountView.of(session.email, session.server, state.syncStatus, state.syncError, theme, state.syncLimit)
-                        .copy(local = session.local, waiting = waiting, waitingFiles = waitingFiles, unreadable = unreadable, reply = state.feedbackThreads.unread, avatar = state.browse?.me)
+                        .copy(local = session.local, waiting = waiting, waitingFiles = waitingFiles, unreadable = unreadable, reply = state.feedbackThreads.unread, avatar = state.browse?.me, update = state.update != null)
                 }
                 val actions = remember(vm, context) {
                     AccountActions(
@@ -1378,6 +1378,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                             ui.sheet = null
                             vm.askLogout()
                         },
+                        onUpdate = { vm.updateNow(context) },
                         onStartSync = {
                             ui.sheet = null
                             vm.startSyncing()
@@ -1412,7 +1413,9 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         // A reset link the app was opened with opens its steps.
         LaunchedEffect(state.reset?.token) { if (state.reset != null) ui.sheet = SheetKind.SignIn }
         // @feature:account.app-handoff
-        LaunchedEffect(state.signInError) { if (state.signInError == "handoff_expired") ui.sheet = SheetKind.SignIn }
+        LaunchedEffect(state.signInError) { if (state.signInError == "handoff_expired" || state.signInError == "invite_unreachable") ui.sheet = SheetKind.SignIn }
+        // Installed from a signed-in browser's Play link.
+        LaunchedEffect(state.fromBrowser) { if (vm.offerFromBrowser()) ui.sheet = SheetKind.SignIn }
         if (state.resetSignedIn) JoinSignedInDialog(onDone = vm::resetSignedInSeen, text = if (state.localProfile) R.string.reset_local else R.string.reset_signed_in, tag = "reset-signed-in")
         // @feature:account.unlock-other-device
         // A device link this phone was opened with: asked about once it's signed in.
@@ -1491,6 +1494,7 @@ internal const val DEFAULT_SERVER = "https://app.ensydo.com"
 /** The website and its guide (the web's `site-links.ts`). */
 internal const val SITE = "https://ensydo.com/"
 internal const val SITE_GUIDE = "${SITE}guide/"
+internal const val SITE_DOWNLOADS = "${SITE}download/"
 
 /** An address in the system's browser (a link in a task's notes). */
 internal fun openInBrowser(context: android.content.Context, url: String) {

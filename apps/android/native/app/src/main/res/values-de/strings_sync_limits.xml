@@ -15,4 +15,6 @@
     <string name="sync_update_detail">Deine Änderungen bleiben auf diesem Gerät und werden nach dem Update synchronisiert.</string>
     <string name="notice_close">Schließen</string>
     <string name="update_app_short">Aktualisieren</string>
+    <string name="update_app">App aktualisieren</string>
+    <string name="update_ready">Neue Version bereit</string>
 </resources>
