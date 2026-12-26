@@ -21,8 +21,7 @@ shot comment-fold
 screen phone
 wait 3000
 see "Half a comment"
-back
-wait 800
+# (Turning closed the keyboard: one Back closes the card.)
 back
 wait 1200
 # A sheet over the card.
@@ -36,17 +35,20 @@ shot when-side
 turn upright
 wait 3000
 shot when-back
-back
-wait 900
-# The subtask line and the notes, on its side with the keyboard.
+app stop
+app start
+wait 6000
+# The notes and the title, on its side with the keyboard.
 turn side
 wait 3000
-reach subtask-add
-tap subtask-add
+tap "row:Seeded"
+wait 1200
+shot card-side
+tap card-title
 wait 900
-type "Half a subtask"
+type " and more"
 wait 900
-shot subtask-side
+shot title-side
 back
 wait 900
 tap notes-editor
@@ -58,10 +60,9 @@ turn upright
 wait 3000
 shot notes-back
 see "Half a note"
-back
-wait 900
-back
-wait 1200
+app stop
+app start
+wait 6000
 # A new task, then its title in a split window.
 tap new-task
 wait 1200
@@ -78,10 +79,9 @@ wait 3000
 shot new-split
 screen phone
 wait 3000
-back
-wait 800
-back
-wait 1200
+app stop
+app start
+wait 6000
 # Search with a word in it.
 tap nav-search
 wait 1200
@@ -93,10 +93,9 @@ shot search-side
 turn upright
 wait 3000
 shot search-back
-back
-wait 800
-back
-wait 1200
+app stop
+app start
+wait 6000
 # A list's menu and its settings, on its side.
 tap nav-browse
 wait 1200
