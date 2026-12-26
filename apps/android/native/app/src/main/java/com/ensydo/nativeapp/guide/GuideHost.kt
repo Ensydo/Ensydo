@@ -22,11 +22,13 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
@@ -120,20 +122,23 @@ private fun rememberGuideTask(screens: ScreenSource, ready: Boolean): GuideTask?
 /** The new task's text as the guide talks about it: what its date is ([kindOf], the core's quick add), and typing's pauses. */
 @Composable
 private fun rememberDraft(kindOf: suspend (String) -> GuideDraft.Typed): GuideDraft? {
-    val text = Guide.draft
     val kinds by rememberUpdatedState(kindOf)
     var kind by remember { mutableStateOf(GuideDraft.Typed.Undated) }
     var settled by remember { mutableStateOf<String?>(null) }
-    LaunchedEffect(text) {
-        if (text.isNullOrBlank()) {
-            settled = null
-            return@LaunchedEffect
+    LaunchedEffect(Unit) {
+        snapshotFlow { Guide.draft }.collectLatest { text ->
+            if (text.isNullOrBlank()) {
+                settled = null
+                return@collectLatest
+            }
+            kind = kinds(text)
+            if (text != Guide.given) delay(PAUSE_MS)
+            settled = text
         }
-        kind = kinds(text)
-        if (text != Guide.given) delay(PAUSE_MS)
-        settled = text
     }
-    return text?.let { GuideDraft(it, kind, paused = it == settled) }
+    // (What the bubble goes by, not the text: a key that changes none of it composes nothing.)
+    val draft by remember { derivedStateOf { Guide.draft?.let { GuideDraft(it.isBlank(), kind, paused = it == settled) } } }
+    return draft
 }
 
 /**
@@ -310,7 +315,7 @@ private fun Bubble(b: GuideBubble, task: GuideTask?, draft: GuideDraft?, beat: B
             FlowRow(Modifier.padding(horizontal = 4.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 for ((i, w) in listOf(R.string.guide_try_1, R.string.guide_try_2, R.string.guide_try_3).withIndex()) {
                     val word = stringResource(w)
-                    Button(onClick = { Guide.give(draft?.text.orEmpty().trimEnd() + " " + word) }, modifier = Modifier.testTag("guide-try-$i"), colors = inverted) { Text(word) }
+                    Button(onClick = { Guide.give(Guide.draft.orEmpty().trimEnd() + " " + word) }, modifier = Modifier.testTag("guide-try-$i"), colors = inverted) { Text(word) }
                 }
             }
         }
@@ -354,7 +359,7 @@ private fun Bubble(b: GuideBubble, task: GuideTask?, draft: GuideDraft?, beat: B
 
 @Composable
 internal fun guideText(b: GuideBubble, task: GuideTask?, draft: GuideDraft?): String {
-    val typed = when (draft?.kind?.takeIf { draft.text.isNotBlank() }) {
+    val typed = when (draft?.kind?.takeIf { !draft.blank }) {
         null -> stringResource(R.string.guide_add_typing)
         GuideDraft.Typed.Undated -> stringResource(R.string.guide_typed_undated)
         GuideDraft.Typed.Dated -> stringResource(R.string.guide_typed_dated)

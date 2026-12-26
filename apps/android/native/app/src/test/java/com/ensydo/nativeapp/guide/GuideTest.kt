@@ -30,7 +30,7 @@ class GuideTest {
     @Test
     fun typingOffersADateUntilItHasOne() {
         fun typed(text: String, kind: GuideDraft.Typed, paused: Boolean) =
-            guideBubble(at(Beat.Add), GuideFacts(draft = GuideDraft(text, kind, paused)))!!
+            guideBubble(at(Beat.Add), GuideFacts(draft = GuideDraft(text.isBlank(), kind, paused)))!!
         val none = typed("", GuideDraft.Typed.Undated, false)
         assertEquals("add-typing", none.key)
         assertFalse(none.dates)

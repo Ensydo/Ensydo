@@ -77,7 +77,7 @@ fun guideBubble(s: GuideState, f: GuideFacts): GuideBubble? {
 }
 
 private fun typing(d: GuideDraft): GuideBubble {
-    val blank = d.text.isBlank()
+    val blank = d.blank
     val dates = !blank && d.kind == GuideDraft.Typed.Undated
     return if (blank || !d.paused) {
         GuideBubble("add-typing", Guide.TITLE, GuideText.Typing, dates = dates)

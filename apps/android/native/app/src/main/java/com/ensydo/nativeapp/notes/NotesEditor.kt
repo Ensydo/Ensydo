@@ -31,6 +31,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.key
@@ -40,6 +41,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -256,37 +258,55 @@ fun NotesEditorContent(
     LaunchedEffect(focusEnd) {
         if (focusEnd > 0) endPath = model.rows.lastOrNull()?.path
     }
+    // A key typed in one line composes that line and no other: what the lines are given stays the
+    // same object from one answer to the next, and reads the newest one when it runs.
+    val now = rememberUpdatedState(model)
+    val current by rememberUpdatedState(isCurrent)
+    val edit by rememberUpdatedState(onEdit)
+    val leaveCells by rememberUpdatedState(onLeaveCells)
+    val copyCells by rememberUpdatedState(onCopyCells)
+    val pasteCells by rememberUpdatedState(onPasteCells)
+    val host = remember {
+        LineHost(seq = { now.value.seq }, isCurrent = { current() }, onCopyCells = { copyCells(it) }, onPasteCells = { pasteCells(it) }, onLeaveCells = { leaveCells() })
+    }
+    // Every field hears of every answer, the ones in lines that stayed the same too ([NoteField]).
+    LaunchedEffect(model.seq) {
+        model.rows.forEachIndexed { i, row -> host.fields[row.path]?.invoke(row, model.caret?.takeIf { caretRow == i }) }
+    }
     @Composable
     fun line(i: Int, prev: NoteRow?, gap: Dp) {
         val row = model.rows[i]
+        val path = row.path
+        val edges = cellEdges(model.rows, i)
+        val caret = model.caret?.takeIf { caretRow == i }
         NoteLine(
             row = row,
-            prev = prev,
+            barsAbove = prev?.quote ?: 0,
             gap = gap,
             index = i,
-            caret = model.caret?.takeIf { caretRow == i },
-            focused = focused == row.path,
-            seq = model.seq,
-            isCurrent = isCurrent,
-            focusRequester = requesters.getOrPut(row.path) { FocusRequester() },
+            caret = caret,
+            focused = focused == path,
+            // (Only a diagram the caret is in asks for it, [DiagramBlock].)
+            diagramSeq = if (row.diagram && caret != null) model.seq else 0,
+            host = host,
+            focusRequester = requesters.getOrPut(path) { FocusRequester() },
             links = links,
-            onFocus = { has ->
-                if (has) {
-                    focused = row.path
-                    if (cells != null && model.caret?.path != row.path) onLeaveCells()
-                } else if (focused == row.path) {
-                    focused = null
+            onFocus = remember(path) {
+                { has ->
+                    if (has) {
+                        focused = path
+                        if (now.value.cells != null && now.value.caret?.path != path) leaveCells()
+                    } else if (focused == path) {
+                        focused = null
+                    }
                 }
             },
-            onEdit = { op, basis -> onEdit(row.path, op, basis) },
+            onEdit = remember(path) { { op, basis -> edit(path, op, basis) } },
             inCells = cells != null && caretRow == i,
-            cellEdges = cellEdges(model.rows, i),
-            onCopyCells = onCopyCells,
-            onPasteCells = onPasteCells,
-            onLeaveCells = onLeaveCells,
+            cellEdges = remember(edges) { edges },
             readOnly = readOnly,
-            toEnd = endPath == row.path,
-            onEnded = { endPath = null },
+            toEnd = endPath == path,
+            onEnded = remember { { endPath = null } },
             // Only notes that are one plain paragraph say it; the field shows it while it's empty.
             placeholder = placeholder.takeIf {
                 model.rows.size == 1 && row.kind == RowKind.Paragraph && row.marker == NoteMarker.None && row.quote == 0
@@ -456,17 +476,30 @@ internal object NotesLook {
     }
 }
 
-/** One row: quote bars, its indent, its marker and its text. */
+/** What every line of a note shares, the same object as long as the note is on screen; [seq]: the number of the answer drawn. */
+@Stable
+internal class LineHost(
+    val seq: () -> Int,
+    val isCurrent: () -> Boolean,
+    val onCopyCells: (Boolean) -> Unit,
+    val onPasteCells: ((String, String?) -> Unit) -> Unit,
+    val onLeaveCells: () -> Unit,
+) {
+    /** The fields on screen by their row's path: each hears its row, and the caret when it is there, in every new answer. */
+    val fields = HashMap<List<Int>, (NoteRow, NoteCaret?) -> Unit>()
+}
+
+/** One row: quote bars ([barsAbove]: the row above's), its indent, its marker and its text. */
 @Composable
 internal fun NoteLine(
     row: NoteRow,
-    prev: NoteRow?,
+    barsAbove: Int,
     gap: Dp,
     index: Int,
     caret: NoteCaret?,
     focused: Boolean,
-    seq: Int,
-    isCurrent: () -> Boolean,
+    diagramSeq: Int,
+    host: LineHost,
     focusRequester: FocusRequester,
     links: NoteLinkContext,
     onFocus: (Boolean) -> Unit,
@@ -474,9 +507,6 @@ internal fun NoteLine(
     placeholder: String? = null,
     inCells: Boolean = false,
     cellEdges: Map<CellDir, Boolean> = emptyMap(),
-    onCopyCells: (Boolean) -> Unit = {},
-    onPasteCells: ((String, String?) -> Unit) -> Unit = {},
-    onLeaveCells: () -> Unit = {},
     readOnly: Boolean = false,
     /** Its caret goes to its end and it takes the focus; [onEnded] once it has. */
     toEnd: Boolean = false,
@@ -486,7 +516,6 @@ internal fun NoteLine(
     val done = (row.marker as? NoteMarker.Check)?.checked == true
     val ink = if (NotesLook.muted(row)) c.mutedForeground else c.foreground
     val lead = (if (row.marker != NoteMarker.None) row.depth - 1 else row.depth).coerceAtLeast(0)
-    val barsAbove = prev?.quote ?: 0
     val barStep = NotesLook.quoteBar + NotesLook.quotePad
     Row(
         Modifier
@@ -498,7 +527,7 @@ internal fun NoteLine(
     ) {
         if (lead > 0) Box(Modifier.width(NotesLook.indent * lead))
         if (row.marker != NoteMarker.None) {
-            Marker(row, index, ink, onToggle = { onEdit(EditOp.ToggleCheck, seq) }, enabled = !readOnly)
+            Marker(row, index, ink, onToggle = { onEdit(EditOp.ToggleCheck, host.seq()) }, enabled = !readOnly)
         }
         Box(Modifier.weight(1f)) {
             if (readOnly) {
@@ -508,11 +537,11 @@ internal fun NoteLine(
                     NoteText(row, index, links, ink, done)
                 }
             } else if (row.kind == RowKind.Code && row.diagram) {
-                DiagramBlock(row.text, index, row.path, opened = caret != null, seq = seq) {
-                    NoteField(row, index, caret, focused, seq, isCurrent, focusRequester, links, onFocus, onEdit, ink, done, placeholder, inCells, cellEdges, onCopyCells, onPasteCells, onLeaveCells, toEnd, onEnded)
+                DiagramBlock(row.text, index, row.path, opened = caret != null, seq = diagramSeq) {
+                    NoteField(row, index, caret, focused, host, focusRequester, links, onFocus, onEdit, ink, done, placeholder, inCells, cellEdges, toEnd, onEnded)
                 }
             } else {
-                NoteField(row, index, caret, focused, seq, isCurrent, focusRequester, links, onFocus, onEdit, ink, done, placeholder, inCells, cellEdges, onCopyCells, onPasteCells, onLeaveCells, toEnd, onEnded)
+                NoteField(row, index, caret, focused, host, focusRequester, links, onFocus, onEdit, ink, done, placeholder, inCells, cellEdges, toEnd, onEnded)
             }
         }
     }
@@ -601,8 +630,7 @@ private fun NoteField(
     index: Int,
     caret: NoteCaret?,
     focused: Boolean,
-    seq: Int,
-    isCurrent: () -> Boolean,
+    host: LineHost,
     focusRequester: FocusRequester,
     links: NoteLinkContext,
     onFocus: (Boolean) -> Unit,
@@ -612,9 +640,6 @@ private fun NoteField(
     placeholder: String?,
     inCells: Boolean,
     cellEdges: Map<CellDir, Boolean>,
-    onCopyCells: (Boolean) -> Unit,
-    onPasteCells: ((String, String?) -> Unit) -> Unit,
-    onLeaveCells: () -> Unit,
     toEnd: Boolean = false,
     onEnded: () -> Unit = {},
 ) {
@@ -623,7 +648,7 @@ private fun NoteField(
     // The row's links, in the row's own offsets; they move with the text as it's typed, like the spans.
     var noteLinks by remember { mutableStateOf(row.links) }
     // The model this field last took its text from: the number an edit made here says it is based on.
-    var basis by remember { mutableIntStateOf(seq) }
+    var basis by remember { mutableIntStateOf(Snapshot.withoutReadObservation { host.seq() }) }
     // An arrow this field sent for a picture: the core's answer puts the caret (or the node selection) here.
     var arrowed by remember { mutableStateOf(false) }
     var value by remember {
@@ -636,18 +661,27 @@ private fun NoteField(
     }
     // The core's answer: its text and marks, and the caret when it is here. Not while edits are on
     // their way (the field shows what was typed), and not over the user's own selection when the text is the same.
-    // (Keyed by the answer's number too: a refused edit answers with the same row, and the field drops what was typed.)
-    LaunchedEffect(row, caret, seq) {
-        if (!isCurrent()) return@LaunchedEffect
-        basis = seq
+    // (An answer that leaves the line as it was comes by [LineHost.fields], [answered]: a refused edit
+    // answers with the same row, and the field drops what was typed. It costs a line nobody typed in no composing.)
+    val look = Triple(c, ink, links)
+    val drawnIn = remember { arrayOf(look) }
+    val take by rememberUpdatedState { answered: Boolean ->
+        if (!host.isCurrent()) return@rememberUpdatedState
+        basis = host.seq()
         val text = SENTINEL + row.text
+        val same = value.text == text
+        val moves = caret != null && (!(same && focused) || arrowed)
+        if (answered && same && !moves && spans == row.spans && noteLinks == row.links && drawnIn[0] == look) {
+            arrowed = false
+            return@rememberUpdatedState
+        }
+        drawnIn[0] = look
         spans = row.spans
         noteLinks = row.links
-        val same = value.text == text
         val selection = when {
             // (After an arrow this field sent: the core's caret, or the picture it selected, unless the
             // user has put the caret somewhere since, which clears [arrowed].)
-            caret != null && (!(same && focused) || arrowed) -> selectionOf(caret, text)
+            caret != null && moves -> selectionOf(caret, text)
             same -> value.selection
             else -> TextRange(value.selection.start.coerceIn(1, text.length), value.selection.end.coerceIn(1, text.length))
         }
@@ -657,6 +691,14 @@ private fun NoteField(
             if (same) value.composition else null,
         )
         arrowed = false
+    }
+    LaunchedEffect(row, caret) { take(false) }
+    val shown by rememberUpdatedState(row to caret)
+    DisposableEffect(host, row.path) {
+        // (Not yet composed with the answer's row and caret, as a table's cells may be: its own effect above takes it.)
+        val hear = { now: NoteRow, at: NoteCaret? -> if (now to at == shown) take(true) }
+        host.fields[row.path] = hear
+        onDispose { host.fields.remove(row.path, hear) }
     }
     LaunchedEffect(toEnd) {
         if (!toEnd) return@LaunchedEffect
@@ -689,7 +731,7 @@ private fun NoteField(
         val context = LocalContext.current
         val cellsNow by rememberUpdatedState(inCells)
         val pasteOverCells by rememberUpdatedState {
-            onPasteCells { text, html -> onEdit(EditOp.Paste(text, (value.selection.end - 1).coerceIn(0, row.text.length), html), basis) }
+            host.onPasteCells { text, html -> onEdit(EditOp.Paste(text, (value.selection.end - 1).coerceIn(0, row.text.length), html), basis) }
         }
         // A picture selected as a node is drawn as the picture selected, not as selected text (ProseMirror hides
         // the text selection under a node selection).
@@ -708,7 +750,7 @@ private fun NoteField(
                     if (new.text == old.text) {
                         // The user moved the caret: a range of cells (or a picture) the core selected goes
                         // (also one it hasn't drawn yet: the core's thread knows whether there is one).
-                        if (new.selection != old.selection) onLeaveCells()
+                        if (new.selection != old.selection) host.onLeaveCells()
                         value = new.copy(selection = clampSelection(new.selection, new.text))
                         return@BasicTextField
                     }
@@ -802,10 +844,10 @@ private fun NoteField(
                                 layout?.let { l -> l.getLineForOffset(shown).let { (it == 0) to (it == l.lineCount - 1) } }
                             }) {
                                 null -> {}
-                                CellKey.Copy -> { onCopyCells(false); return@onPreviewKeyEvent true }
-                                CellKey.Cut -> { onCopyCells(true); return@onPreviewKeyEvent true }
+                                CellKey.Copy -> { host.onCopyCells(false); return@onPreviewKeyEvent true }
+                                CellKey.Cut -> { host.onCopyCells(true); return@onPreviewKeyEvent true }
                                 // The clipboard's text fills every cell of the range, as the web pastes it.
-                                CellKey.Paste -> { onPasteCells { text, html -> onEdit(EditOp.Paste(text, head, html), basis) }; return@onPreviewKeyEvent true }
+                                CellKey.Paste -> { host.onPasteCells { text, html -> onEdit(EditOp.Paste(text, head, html), basis) }; return@onPreviewKeyEvent true }
                                 is CellKey.Edit -> { onEdit(k.op, basis); return@onPreviewKeyEvent true }
                             }
                         }
@@ -813,8 +855,8 @@ private fun NoteField(
                         val sel = TextRange((value.selection.start - 1).coerceAtLeast(0), (value.selection.end - 1).coerceAtLeast(0))
                         when (val k = pictureKey(e, node != null, row.text, sel)) {
                             null -> {}
-                            CellKey.Copy -> { onCopyCells(false); return@onPreviewKeyEvent true }
-                            CellKey.Cut -> { onCopyCells(true); return@onPreviewKeyEvent true }
+                            CellKey.Copy -> { host.onCopyCells(false); return@onPreviewKeyEvent true }
+                            CellKey.Cut -> { host.onCopyCells(true); return@onPreviewKeyEvent true }
                             CellKey.Paste -> {}
                             is CellKey.Edit -> { arrowed = true; onEdit(k.op, basis); return@onPreviewKeyEvent true }
                         }
