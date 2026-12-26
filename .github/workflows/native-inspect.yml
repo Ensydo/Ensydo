@@ -49,7 +49,7 @@ on:
         options: [steps, start, record, move, watch]
         default: steps
       compare:
-        description: With start, the ID of an earlier run whose APK is timed beside this one's, as "before"
+        description: With start, the ID of an earlier run whose APK is timed beside this one's, as "before". With move, the phones, one job each, as Android's API levels, e.g. ["26","28-small","37.2"] (empty is ["36"])
         default: ''
       label:
         description: What this run is for, shown in its name
@@ -69,6 +69,10 @@ jobs:
     if: ${{ !cancelled() && inputs.what != 'watch' && (needs.build.result == 'success' || inputs.run != '') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        android: ${{ fromJSON(inputs.what == 'move' && inputs.compare || '["36"]') }}
     # `actions: read`: another run's artifacts.
     permissions:
       contents: read
@@ -146,6 +150,7 @@ jobs:
           SMOKE_APP_SERVER: http://localhost:8080
           INSPECT_TASKS: ${{ inputs.tasks }}
           MOVE_CASES: ${{ inputs.steps }}
+          MOVE_ANDROID: ${{ matrix.android }}
         run: apps/android/native/move/move.sh "$RUNNER_TEMP/ensydo-native.apk" "$RUNNER_TEMP/inspect" "$RUNNER_TEMP/v0.715.0.apk" "$RUNNER_TEMP/v0.690.0.apk"
 
       - name: Cold starts
@@ -168,7 +173,7 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: native-inspect
+          name: native-inspect${{ matrix.android != '36' && format('-{0}', matrix.android) || '' }}
           path: |
             ${{ runner.temp }}/inspect
             !${{ runner.temp }}/inspect/cli-home
