@@ -215,7 +215,8 @@ class RemindersTest : AppTest() {
 
     @Test
     fun tomorrowSnoozesUntilNineTheNextMorning() {
-        reminders(reminder("a", now - minute / 2, "2026-10-20"))
+        val due = now - minute / 2
+        reminders(reminder("a", due, "2026-10-20"))
         val n = shownReminders().single()
         // The button's own intent: what a tap sends (ReminderReceiver), with the app killed too.
         val tap = shadowOf(n.actions[2].actionIntent).savedIntent
@@ -223,6 +224,8 @@ class RemindersTest : AppTest() {
         ReminderReceiver.handle(c, tap, tap.action!!)
         assertEquals(0, shownReminders().size)
         val until = queued().single().getLong("until")
+        // Seen up to the reminder's own time (8O5Exzuz).
+        assertEquals(due, queued().single().getLong("fireAt"))
         assertEquals(Reminders.morning(now), until)
         assertEquals(until, Reminders.next(c)!!.at)
         // Not the earliest alarm: the watchdog's may come first.

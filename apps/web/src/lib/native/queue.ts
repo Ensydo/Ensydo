@@ -147,8 +147,9 @@ async function apply(
       await completeItem(engine, e.itemId, new Date(Math.min(e.at, Date.now())));
   } else {
     await updateItem(engine, e.itemId, { snoozedUntil: new Date(e.until).toISOString() });
-    // Snoozed: this reminder was seen (and goes away on other devices).
-    await markReminderSeen(engine, e.itemId, e.at);
+    // Snoozed: this reminder was seen (and goes away on other devices), up to when it was due: by
+    // this device's clock, one that runs ahead would hide a later one there (8O5Exzuz).
+    await markReminderSeen(engine, e.itemId, e.fireAt || e.at);
   }
   return 'done';
 }

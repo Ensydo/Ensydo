@@ -426,6 +426,7 @@ fn snooze_sets_snoozed_until_and_marks_the_reminder_seen() {
         now: NOON,
         id: "a".into(),
         until: Snooze::Short,
+        at: 0,
     }));
     assert_eq!(ids, vec!["a".to_owned(), seen_id("a")]);
     assert_eq!(
@@ -442,11 +443,32 @@ fn snooze_sets_snoozed_until_and_marks_the_reminder_seen() {
         now: NOON,
         id: "a".into(),
         until: Snooze::Morning,
+        at: 0,
     }));
     assert_eq!(
         w.fields("a")["snoozedUntil"],
         json!("2026-12-17T08:00:00.000Z")
     );
+}
+
+// A phone whose clock runs an hour ahead snoozes the 11:30 reminder: the one at 12:15 still rings
+// on the other devices (8O5Exzuz).
+#[test]
+fn snooze_marks_seen_up_to_the_reminder_not_up_to_this_devices_clock() {
+    let mut w = world(&[list("l1"), item("a", "l1", &json!({}))]);
+    let due = NOON - HOUR / 2;
+    let mut snooze = |now, at| {
+        wrote(&w.reminder(ReminderEvent::Snooze {
+            now,
+            id: "a".into(),
+            until: Snooze::Short,
+            at,
+        }));
+        w.records[&seen_id("a")].payload.as_ref().unwrap()["fields"]["at"].as_f64()
+    };
+    assert_eq!(snooze(NOON + HOUR, due), Some(due as f64));
+    // One still to come (snoozed ahead of time) isn't seen before its time.
+    assert_eq!(snooze(NOON, NOON + 5 * HOUR), Some(NOON as f64));
 }
 
 #[test]
@@ -459,6 +481,7 @@ fn snooze_on_a_done_or_missing_task_writes_nothing() {
                 now: NOON,
                 id: id.into(),
                 until: Snooze::Short,
+                at: 0,
             }))
             .is_empty()
         );
@@ -495,6 +518,7 @@ fn the_event_as_json() {
             now: NOON,
             id: "a".into(),
             until: Snooze::Morning,
+            at: 0,
         })
     );
     let e: Event = serde_json::from_value(json!({

@@ -233,7 +233,7 @@ class LeftoversTest {
                     entry("add", SHARE).put("title", "Milk tomorrow").put("body", "Oat").put("list", "L"),
                     entry("add", "applied").put("title", "Already there"),
                     entry("done", "q1").put("itemId", "t1").put("occ", "2026-12-26"),
-                    entry("snooze", "q2").put("itemId", "t2").put("until", 1_000_000L + 15 * 60_000),
+                    entry("snooze", "q2").put("itemId", "t2").put("until", 1_000_000L + 15 * 60_000).put("fireAt", 950_000L),
                     entry("snooze", "q3").put("itemId", "t3").put("until", 1_000_000L + 9 * 3_600_000),
                     entry("reminderSeen", "q4").put("itemId", "t4").put("fireAt", 900_000L),
                     entry("activitySeen", "q5").put("marks", JSONArray()),
@@ -255,7 +255,8 @@ class LeftoversTest {
         assertEquals(listOf("done", "snooze", "snooze", "seen"), taps.map { it.getString("event") })
         assertEquals("2026-12-26", taps[0].getString("occ"))
         assertEquals(listOf("short", "morning"), taps.subList(1, 3).map { it.getString("until") })
-        assertEquals(900_000L, taps[3].getLong("at"))
+        // A snooze queued before the old app kept its reminder's time has none.
+        assertEquals(listOf(950_000L, 0L, 900_000L), taps.subList(1, 4).map { it.getLong("at") })
     }
 
     /** The phone's key is gone, or the file is broken: said, never taken for empty. */

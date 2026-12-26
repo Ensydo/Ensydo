@@ -813,7 +813,8 @@ add's parser for nothing).
   repeating one moves on, unless it's already past the alarm's `occ`) or checks the routine in
   once (`check_in_once`, in its turn among the routine's check-ins, so a tap at the same moment
   isn't lost); Snooze (`until: "short"|"morning"`) works out the end in the screens'
-  zone, writes `snoozedUntil` and marks the reminder seen; Seen marks the ones swiped away. Its
+  zone, writes `snoozedUntil` and marks the reminder seen up to when it was due (`at`), not up
+  to this device's clock; Seen marks the ones swiped away. Its
   `Done` (`call: reminder`) names the records written, the alarms read them again.
 - The task card's When picker (`DueEditor.svelte`, `RepeatPanel.svelte`): the card's `picker`
   has its facts (the start it works from, Today as a draft for a task without one; the quick
