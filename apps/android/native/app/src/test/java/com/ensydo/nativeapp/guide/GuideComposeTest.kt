@@ -126,6 +126,29 @@ class GuideComposeTest : NotesComposeTest() {
         await { count("guide") == 0 }
     }
 
+    // As from the "Add to Inbox" shortcut, with the first task still to be opened.
+    // @feature:onboarding.guide
+    @Test
+    fun aNewTasksCardIsntCoveredByTheBubbleOfALaterStep() {
+        var adding by mutableStateOf(false)
+        rule.setContent {
+            EnsydoTheme {
+                Box(Modifier.fillMaxSize()) {
+                    Box(Modifier.align(Alignment.CenterStart).padding(start = 16.dp).size(200.dp, 48.dp).guideAnchor(Guide.ROW, "t1"))
+                    if (adding) GuideDrafting({ "Milk" }) {}
+                    GuideDim()
+                    GuideHost(screens, ready = true, facts, barTop = 90.dp, kindOf = { GuideDraft.Typed.Undated }, onShow = {}, onCloseBrowse = {})
+                }
+            }
+        }
+        on(Beat.Open)
+        bubble("Tap your task to open it.")
+        rule.runOnIdle { adding = true }
+        await { count("guide") == 0 && count("guide-dim") == 0 }
+        rule.runOnIdle { adding = false }
+        bubble("Tap your task to open it.")
+    }
+
     // @feature:onboarding.guide
     @Test
     fun theEmptyInboxOffersExamplesBesideTheBubble() {

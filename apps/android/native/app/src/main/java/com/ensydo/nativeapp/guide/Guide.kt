@@ -256,12 +256,15 @@ fun GuideCard(taskId: String?) {
     }
 }
 
-/** A new task's card tells the guide what's typed ([title]), and takes its words ([set]). */
+/**
+ * A new task's card tells the guide what's typed ([title]), and takes its words ([set]). At the steps
+ * after the first, only that it's open: their bubble at the first task's row would lie over it (RnuUe3AC).
+ */
 @Composable
 fun GuideDrafting(title: () -> String, set: (String) -> Unit) {
-    if (Guide.state?.beat != Beat.Add) return
+    val beat = Guide.state?.beat ?: return
     val put by rememberUpdatedState(set)
-    val typed = title()
+    val typed = if (beat == Beat.Add) title() else ""
     SideEffect { Guide.drafting(typed) { put(it) } }
     DisposableEffect(Unit) { onDispose { Guide.drafting(null) } }
 }
