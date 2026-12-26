@@ -41,13 +41,14 @@ object Notices {
     @Synchronized
     fun arm(c: Context) {
         OffMain.check("Notices.arm")
+        val now = System.currentTimeMillis()
         val prefs = AlarmBook.prefs(c)
         // Turned off on this phone: none shows, and none is made up for when they're turned on.
         // None kept yet (the Capacitor app's are on their way, movein/) or none that can be read now:
         // nothing is looked at, so what comes due meanwhile still shows with the next list.
-        val alarms = if (NotifyAsk.off(c)) emptyList() else AlarmBook.read(c) ?: return
+        val alarms = if (NotifyAsk.off(c)) emptyList() else unseen(AlarmBook.kept(c) ?: return, now)
         // A Done tapped and not written yet already settles its occurrence (x9r0Vqk6).
-        val plan = Alarms.plan(prefs, PendingActions.unsettled(alarms, PendingActions.all(c)), System.currentTimeMillis())
+        val plan = Alarms.plan(prefs, PendingActions.unsettled(alarms, PendingActions.all(c)), now)
         if (plan.due.isNotEmpty()) channels(c)
         // Routines due in the same minute come as one notice (more than one), the rest one by one.
         val (together, alone) = Alarms.joinRoutines(plan.due) { it.habit }
@@ -60,10 +61,17 @@ object Notices {
     }
 
     /**
+     * The alarms but for those due that were seen already: seen on another device while this phone's
+     * alarm was late or its clock behind, when the core still listed it as one to come (dr9qWNb3).
+     */
+    private fun unseen(kept: AlarmBook.Kept, now: Long) = kept.alarms.filter { it.at > now || (kept.seen[it.id] ?: -1L) < it.at }
+
+    /**
      * The core's alarms were worked out again and kept ([AlarmBook.save]): the reminders on screen
      * whose task was done, moved to another day or deleted, here or on another device, go (the
-     * web's `finished`), as do those of a routine done today. The core lists what fired in the last
-     * 12 h and still waits; an older one stays, as do the nudge and an event's.
+     * web's `finished`), as do those of a routine done today and those seen on another device
+     * (tapped, swiped away, Done or Snooze there). The core lists what fired in the last 12 h and
+     * still waits; an older one stays until it's seen, as do the nudge and an event's.
      */
     // @feature:reminders.notifications
     @Synchronized
@@ -72,7 +80,8 @@ object Notices {
         val nm = c.getSystemService(NotificationManager::class.java)
         if (nm.activeNotifications.none { it.notification.extras.containsKey(EXTRA_IDS) }) return
         // (Unreadable isn't "none left".)
-        val list = AlarmBook.read(c) ?: return
+        val kept = AlarmBook.kept(c) ?: return
+        val list = kept.alarms
         val waiting = list.filter { it.at <= now + 60_000L }.mapTo(HashSet()) { it.id to it.occ }
         // The very same one, ahead again: the phone went west, or its clock back. It doesn't ring twice.
         val same = list.mapTo(HashSet()) { it.key() }
@@ -81,7 +90,11 @@ object Notices {
             val x = n.notification.extras
             val ids = x.getStringArray(EXTRA_IDS)
             val occs = x.getStringArray(EXTRA_OCCS)
-            ids != null && occs != null && x.getLong(EXTRA_AT) > now - LISTED_MS &&
+            if (ids == null || occs == null) return@cancel false
+            val at = x.getLong(EXTRA_AT)
+            // Several routines' notification goes when each was seen.
+            if (ids.isNotEmpty() && ids.all { (kept.seen[it] ?: -1L) >= at }) return@cancel true
+            at > now - LISTED_MS &&
                 // A routine's day is over at midnight: the core lists only today's.
                 (!x.getBoolean(EXTRA_HABIT) || occs.all { it == today }) &&
                 ids.indices.none { (ids[it] to occs[it]) in waiting } &&

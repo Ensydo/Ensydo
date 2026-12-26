@@ -66,9 +66,10 @@ class NoticesTest {
             )
 
     /** The core's alarms screen changed to [alarms] (and [nudges]): kept, then armed. */
-    private fun alarms(vararg alarms: JSONObject, nudges: List<JSONObject> = emptyList(), clock: String = "auto") = offMain {
+    private fun alarms(vararg alarms: JSONObject, nudges: List<JSONObject> = emptyList(), clock: String = "auto", seen: Map<String, Long> = emptyMap()) = offMain {
         val screen = JSONObject().put("screen", "alarms").put("reminders", JSONArray(alarms.toList()))
             .put("nudges", JSONArray(nudges)).put("nextChangeAt", JSONObject.NULL).put("timeFormat", clock)
+            .put("seen", JSONArray(seen.map { (id, at) -> JSONObject().put("id", id).put("at", at) }))
         assertTrue(AlarmBook.save(c, screen.toString()))
         Notices.arm(c)
     }
@@ -81,8 +82,8 @@ class NoticesTest {
     private fun titles() = shown().map { it.extras.getString(Notification.EXTRA_TITLE) }.toSet()
 
     /** The alarms were worked out again, as after a sync. */
-    private fun again(vararg alarms: JSONObject) {
-        alarms(*alarms)
+    private fun again(vararg alarms: JSONObject, seen: Map<String, Long> = emptyMap()) {
+        alarms(*alarms, seen = seen)
         offMain { Notices.settle(c) }
     }
 
@@ -434,6 +435,36 @@ class NoticesTest {
         assertEquals(0, nm.activeNotifications.size)
     }
 
+    /** Tapped, swiped away, Done or Snooze on another device (dr9qWNb3): it goes here too, also last night's. */
+    // @feature:reminders.notifications
+    @Test
+    fun aReminderSeenOnAnotherDeviceLeavesTheScreen() {
+        AlarmBook.prefs(c).edit().putLong("since", now - 13 * hour).putString("sinceLocal", Alarms.wallClock(now - 13 * hour)).commit()
+        val due = now - minute / 2
+        val lastNight = now - 11 * hour - 45 * minute
+        alarms(alarm("seen", due), alarm("old", lastNight), alarm("later", due), alarm("open", due))
+        assertEquals(setOf("seen", "old", "later", "open"), titles())
+        // (Of "later" an earlier one was seen, not this one.)
+        val seen = mapOf("seen" to due, "old" to lastNight, "later" to due - hour)
+        again(alarm("later", due), alarm("open", due), seen = seen)
+        assertEquals(setOf("later", "open"), titles())
+    }
+
+    /**
+     * Seen on another device while the core still listed it as one to come (the alarm was late, or
+     * this phone's clock behind): it doesn't come any more, the next one of the same task does.
+     */
+    // @feature:reminders.notifications
+    @Test
+    fun aReminderAlreadySeenElsewhereIsNotShownWhenItsAlarmComesLate() {
+        val due = now - minute
+        alarms(alarm("seen", due), alarm("seen", now + hour), alarm("open", due), seen = mapOf("seen" to due))
+        assertEquals(setOf("open"), titles())
+        assertEquals(1, shown().size)
+        val next = AlarmBook.prefs(c).getLong("nextAlarm", 0)
+        assertEquals(now + hour, next)
+    }
+
     /** What the core doesn't list isn't always done: an old one, a routine's of another day, the nudge, or when the list can't be read. */
     @Test
     fun aReminderThatMayStillWaitStays() {
@@ -492,6 +523,19 @@ class NoticesTest {
         again(habit("h1"), habit("h2"), habit("h3"), habit("h4"))
         assertEquals(before, shown().size)
         again()
+        assertEquals(0, nm.activeNotifications.size)
+    }
+
+    /** Several routines in one notification: it goes once each was seen on another device. */
+    @Test
+    fun routinesSeenOnAnotherDeviceLeaveTheScreenTogether() {
+        val due = now - minute / 2
+        val both = arrayOf(alarm("h1", due, source = "habit", habit = true), alarm("h2", due, source = "habit", habit = true))
+        alarms(*both)
+        assertEquals(1, shown().size)
+        again(both[1], seen = mapOf("h1" to due))
+        assertEquals(1, shown().size)
+        again(seen = mapOf("h1" to due, "h2" to due))
         assertEquals(0, nm.activeNotifications.size)
     }
 

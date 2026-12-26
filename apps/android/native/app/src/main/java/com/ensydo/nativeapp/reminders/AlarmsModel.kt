@@ -96,6 +96,12 @@ object AlarmsModel {
         return reminders(json, clock) + nudges(json) + events(json, clock)
     }
 
+    /** Until when each task's and routine's reminders were seen, here or on another device (`seen`). */
+    fun seen(json: JSONObject): Map<String, Long> {
+        val list = json.optJSONArray("seen") ?: return emptyMap()
+        return (0 until list.length()).mapNotNull { list.optJSONObject(it) }.associate { it.getString("id") to it.getLong("at") }
+    }
+
     /** The calendars' event reminders (`events`): no Done or Snooze, a tap opens the app. */
     // @feature:calendars.notifications
     private fun events(json: JSONObject, clock: String): List<Alarm> {
