@@ -299,8 +299,8 @@ and GPL-3.0-or-later pass; an `OR` passes when one side does. Anything else (GPL
 no license gets it in `KNOWN`, after reading its license file.
 
 The Play flavour of the Android app links Google's Play Services, ML Kit and Play Core libraries
-(proprietary SDK terms, `EXCEPTED` in the check); the foss flavour (F-Droid, the APKs on the
-releases) has none of them. Settings › About lists every shipped package with its license
+(proprietary SDK terms, `EXCEPTED` in the check); the foss flavour (for F-Droid; no
+release carries it yet) has none of them. Settings › About lists every shipped package with its license
 (`apps/web/dev/licenses.ts`); the Inter font is under the OFL (`assets/`).
 
 ## Patched dependencies
