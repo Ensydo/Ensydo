@@ -1,0 +1,41 @@
+# What a key costs while typing (l3rr18HR): on a small account, on one with 2,000 tasks more, and on an
+# empty one with the guide's bubble showing (README.md, "Smoothness").
+app compile
+wait 5000
+include typing-part small
+seed 2000 10
+wait 12000
+include typing-part 2000
+tap nav-browse
+wait 800
+tap account-open
+wait 900
+tap logout
+wait 1200
+tap logout-ask-confirm
+wait 3000
+account new
+wait 5000
+tap new-task
+wait 2000
+type "C"
+wait 800
+frames start guide-title
+type "al"
+type "l "
+type "th"
+type "e "
+type "pl"
+type "um"
+wait 1000
+frames stop
+shot guide-title
+profile start guide-title
+type "be"
+type "r "
+type "an"
+type "d "
+type "as"
+type "k "
+wait 500
+profile stop

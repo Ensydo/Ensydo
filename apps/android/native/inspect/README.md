@@ -134,6 +134,9 @@ apps/android/native/inspect/run --script smooth --tasks 18000
 `large` measures one account twice in one run, small and then with 10,000 tasks and 100 lists more:
 the runner's own slowness is in both, so what differs is what the account's size costs.
 
+`typing` does the same for a key: in a new task's title, a task's title and its notes, on a small account,
+with 2,000 tasks more, and with the guide's bubble showing.
+
 `frames.txt` has a line for each `frames start <name>` … `frames stop`: how long the **main thread** took
 for each frame (input to handing it over: composing, layout, recording), and the processor time of the
 busiest threads, the work between frames too. The drawing itself isn't in it: the emulator does it on
