@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The notice that nothing synced for days, or that the session ended, with the app closed (reminders/SyncNotice.kt). -->
+<resources>
+    <string name="channel_sync_problems">Problems</string>
+    <string name="channel_sync_problems_desc">When reminders might not arrive</string>
+    <string name="sync_stale_title">Reminders might be out of date</string>
+    <string name="sync_stale_body">Ensydo couldn\'t update them in the background for %1$d days. Open the app to fix it.</string>
+    <string name="sync_signed_out_title">Signed out on this phone</string>
+    <string name="sync_signed_out_body">Reminders of tasks already on this phone still come. Sign in again to get new tasks and changes.</string>
+</resources>

@@ -51,6 +51,7 @@ class BackgroundSyncTest {
     /** What the fake core was asked, in order. */
     private val asked = mutableListOf<String>()
     private var synced = true
+    private var refusedBy401 = false
     private var alarmsAfter: String? = null
     private var glanceAfter: String? = null
 
@@ -59,6 +60,8 @@ class BackgroundSyncTest {
 
     private inner class FakeSteps : BackgroundSync.Steps {
         override fun sync(): Boolean = synced.also { asked += "sync" }
+
+        override val refused get() = refusedBy401
 
         override fun upload() {
             asked += "upload"
@@ -345,6 +348,22 @@ class BackgroundSyncTest {
         ReminderActions.appWaiting.set(1)
         work()
         assertEquals(listOf("u1"), wakes)
+    }
+
+    // @feature:reminders.notifications
+    @Test
+    fun aRunTheServerRefusedSaysThatThePhoneIsSignedOutUntilOneWorks() {
+        fun told() = c.getSystemService(android.app.NotificationManager::class.java).activeNotifications.count { it.tag == SyncNotice.TAG }
+        offMain { SyncWork.schedule(c) }
+        synced = false
+        offMain { BackgroundSync.run(c) { false } }
+        assertEquals("the server only didn't answer", 0, told())
+        refusedBy401 = true
+        offMain { BackgroundSync.run(c) { false } }
+        assertEquals(1, told())
+        synced = true
+        offMain { BackgroundSync.run(c) { false } }
+        assertEquals(0, told())
     }
 
     @Test
