@@ -1,5 +1,7 @@
 package com.ensydo.nativeapp.ui
 
+import com.ensydo.nativeapp.screens.onboarding.LostActions
+import com.ensydo.nativeapp.screens.onboarding.LostScreen
 import com.ensydo.nativeapp.guide.Guide
 import com.ensydo.nativeapp.guide.GuideDim
 import com.ensydo.nativeapp.guide.GuideFacts
@@ -1315,7 +1317,12 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             }
             // The tick draws in on the first showing of a start, never with reduced motion (the web's).
             val playTick = remember { StartTick.claim() } && !LocalMotion.current.reduced
-            StartScreen(
+            // @feature:app.lost-key
+            val lost = vm.lost.state.collectAsState().value
+            if (lost.page) LostScreen(
+                lost,
+                remember(vm) { LostActions({ openWay(StartWay.LogIn) }, vm::openLost, vm.lost::delete, vm::withoutLost, vm::lostAgain) },
+            ) else StartScreen(
                 busy = state.signingIn,
                 error = state.signInError,
                 accounts = !state.keptLocal || state.localMoving || state.keptMove == null,
@@ -1331,11 +1338,13 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                         onRestore = { vm.restoreOpen(merge = false) },
                         onOpenAsItIs = vm::openAsItIs,
                         onDeleteKept = vm::deleteKeptMove,
+                        onLost = vm.lost::show,
                     )
                 },
                 keptMove = state.keptMove,
                 // Not while Start syncing keeps a profile's tasks aside (a1jkqT0O).
                 restore = !state.localMoving,
+                lost = lost.stores.isNotEmpty(),
             )
         }
         // @feature:backup.restore

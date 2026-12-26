@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android only: tasks whose key this phone has lost, and the ways to open them again (1vUnh4mw). -->
+<resources>
+    <string name="lost_title">Dieses Handy kann deine Aufgaben nicht öffnen</string>
+    <string name="lost_text">Es hat den Schlüssel dafür verloren. Gelöscht wurde nichts.</string>
+    <string name="lost_failed_title">Deine Aufgaben konnten noch nicht zurückgeholt werden</string>
+    <string name="lost_failed_text">Nichts ist verloren. Sie sind noch auf diesem Handy. Versuch es noch mal.</string>
+    <string name="lost_whose_local">Ohne Konto</string>
+    <string name="lost_whose_account">Konto bei %s</string>
+    <string name="lost_whose_unknown">Aufgaben von früher</string>
+    <string name="lost_last_used">Zuletzt benutzt: %s</string>
+    <string name="lost_how_local">Dein Wiederherstellungsschlüssel öffnet sie.</string>
+    <string name="lost_how_never">Ihr Wiederherstellungsschlüssel wurde nie gesichert, deshalb kann sie nichts mehr öffnen.</string>
+    <string name="lost_how_account">Melde dich wieder an, um sie zu öffnen, auch mit noch nicht synchronisierten Änderungen.</string>
+    <string name="lost_how_synced">Melde dich wieder an, dann ist alles Synchronisierte da. Änderungen, die nicht synchronisiert waren, lassen sich nicht öffnen.</string>
+    <string name="lost_how_unknown">Wenn du ein Konto hattest, melde dich wieder an, dann ist alles Synchronisierte da. Der Rest lässt sich nicht öffnen.</string>
+    <string name="lost_closed">Diese Aufgaben lassen sich nicht öffnen.</string>
+    <string name="lost_occupied">Auf diesem Handy sind andere Aufgaben in Gebrauch. Melde dich dort erst ab oder lösche sie.</string>
+    <string name="lost_not_now">Das hat gerade nicht geklappt. Versuch es noch mal.</string>
+    <string name="lost_without">Ohne sie weitermachen</string>
+    <string name="lost_delete">Diese Daten löschen</string>
+    <string name="lost_delete_title">Diese Daten von diesem Handy löschen?</string>
+    <string name="lost_delete_text">Das lässt sich nicht rückgängig machen.</string>
+    <string name="lost_link">Aufgaben, die dieses Handy nicht öffnen kann</string>
+    <string name="lost_group">Aufgaben, die dieses Handy nicht öffnen kann</string>
+    <string name="lost_group_note">Dieses Handy hat den Schlüssel dafür verloren. Öffnen kannst du sie auf dem Startbildschirm, wenn niemand angemeldet ist.</string>
+    <string name="lost_said_closed_title">Deine älteren Aufgaben sind noch gesperrt</string>
+    <string name="lost_said_closed_text">Diese Anmeldung öffnet die Aufgaben nicht, die dieses Handy von früher hat. Sie sind noch da, unter Einstellungen › Deine Daten.</string>
+    <string name="lost_said_old_title">Deine Aufgaben sind wieder da</string>
+    <string name="lost_said_old_text">Was die ältere App auf diesem Handy hat, fehlt noch. Es kommt dazu, wenn du dich das nächste Mal anmeldest.</string>
+    <string name="lost_goes_too">Damit werden auch deine Aufgaben auf diesem Handy gelöscht, die es gerade nicht öffnen kann.</string>
+    <string name="lost_stays">Aufgaben eines anderen Kontos oder Profils, die dieses Handy nicht öffnen kann, bleiben darauf.</string>
+</resources>

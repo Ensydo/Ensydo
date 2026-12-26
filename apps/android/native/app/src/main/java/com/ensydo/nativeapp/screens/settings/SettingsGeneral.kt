@@ -131,6 +131,7 @@ private fun ColumnScope.Formats(synced: SettingsModel, onSync: (String, Any) -> 
 internal val dataPage: SettingsPage = { a ->
     a.backup?.let { backup -> item(key = "backup", contentType = "section") { backup() } }
     export(a.onExport)
+    a.lost?.let { lost -> item(key = "lost", contentType = "section") { lost() } }
     data(a.onDeleteLocal)
 }
 
