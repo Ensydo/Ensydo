@@ -6,12 +6,14 @@
 #   sign.sh <unsigned dir> <out dir>
 #
 # - *.apk: zipalign (16 KB pages for native libraries, as the Android Gradle plugin does), then
-#   apksigner with the app signing key (alias `ensydo`), then apksigner verify.
+#   apksigner with the app signing key (alias `ensydo`), then apksigner verify: the only signer
+#   must be the certificate APK_CERT_SHA256. Android installs an update only with the certificate
+#   of the app that's there, so an APK of another key would reach nobody's phone.
 # - *.aab: jarsigner with the upload key (alias `upload`), as Google Play wants; without the
 #   upload key's secrets the bundles are left out (no AAB, as before the split).
 # - anything else (the R8 mappings) is copied as it is.
 #
-# Env: APK_KEYSTORE_B64, APK_KEYSTORE_PASSWORD (required); UPLOAD_KEYSTORE_B64,
+# Env: APK_KEYSTORE_B64, APK_KEYSTORE_PASSWORD, APK_CERT_SHA256 (64 hex digits, public) (required); UPLOAD_KEYSTORE_B64,
 # UPLOAD_KEYSTORE_PASSWORD (optional). The keystores are decoded into a private temp dir that is
 # removed on exit. zipalign and apksigner come from BUILD_TOOLS (a build-tools dir) or PATH.
 set -euo pipefail
@@ -22,6 +24,11 @@ tools=${BUILD_TOOLS:+$BUILD_TOOLS/}
 
 if [ -z "${APK_KEYSTORE_B64:-}" ] || [ -z "${APK_KEYSTORE_PASSWORD:-}" ]; then
   echo "no Android signing secrets" >&2
+  exit 1
+fi
+
+if ! [[ "${APK_CERT_SHA256:-}" =~ ^[0-9a-f]{64}$ ]]; then
+  echo "APK_CERT_SHA256 isn't a certificate's SHA-256 (64 hex digits, lower case)" >&2
   exit 1
 fi
 
@@ -49,8 +56,14 @@ for f in "${files[@]}"; do
         --ks-pass env:APK_KEYSTORE_PASSWORD --key-pass env:APK_KEYSTORE_PASSWORD \
         --out "$out/$name" "$keys/aligned.apk"
       rm -f "$keys/aligned.apk" "$out/$name.idsig"
-      "${tools}apksigner" verify "$out/$name"
-      echo "signed $name"
+      certs=$("${tools}apksigner" verify --print-certs "$out/$name")
+      signers=$(sed -n 's/^.*certificate SHA-256 digest: //p' <<< "$certs" | sort -u | paste -sd ' ' -)
+      if [ "$signers" != "$APK_CERT_SHA256" ]; then
+        rm -f "$out/$name"
+        echo "$name is signed by ${signers:-nobody}, not by $APK_CERT_SHA256" >&2
+        exit 1
+      fi
+      echo "signed $name ($signers)"
       ;;
     *.aab)
       if [ -z "$upload" ]; then
