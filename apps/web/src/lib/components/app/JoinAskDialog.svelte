@@ -15,7 +15,14 @@
   $effect.pre(() => {
     if (app.pendingJoin) ask = app.pendingJoin;
   });
-  const hostOf = (url: string) => (URL.canParse(url) ? new URL(url).host : '');
+  // (No URL.canParse: Android 7's WebView, 119, doesn't have it.)
+  const hostOf = (url: string) => {
+    try {
+      return new URL(url).host;
+    } catch {
+      return '';
+    }
+  };
   const host = $derived(hostOf(ask?.server ?? ''));
   const current = $derived(hostOf(app.currentServer));
   const other = $derived(!!ask && !!current && !sameServer(ask.server, app.currentServer));

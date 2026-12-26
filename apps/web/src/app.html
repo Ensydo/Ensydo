@@ -26,17 +26,27 @@
     <meta name="theme-color" content="#252528" media="(prefers-color-scheme: dark)" />
     <script>
       // A browser or WebView without CSS round() (Chromium before 125) drops every spacing
-      // (lib/whole-pixels.ts): in place of the app, at the same address, a page that says to update
-      // it (ZsSzmqrv). Its "open it anyway" loads the app for this tab, so what's only on this
-      // device stays reachable: on Android 7 there's nothing newer. Not in the background page,
-      // which shows nothing. Plain old JavaScript: what comes after may not even parse there.
+      // (lib/whole-pixels.ts): old-css.js takes the rounding out there (ebt9X8Du). One too old for
+      // the app at all (before 119: no colours made from others, `oklab(from …)`, layout.css) gets, in
+      // place of the app, at the same address, a page that says to update it (ZsSzmqrv). Its "open it anyway" loads the app for
+      // this tab, so what's only on this device stays reachable. Not in the background page, which
+      // shows nothing. Plain old JavaScript: what comes after may not even parse there.
       (function () {
-        if (window.CSS && CSS.supports && CSS.supports('width', 'round(1.5px, 1px)')) return;
+        var knows = function (property, value) {
+          return window.CSS && CSS.supports && CSS.supports(property, value);
+        };
+        if (knows('width', 'round(1.5px, 1px)')) return;
         if (/^\/background/.test(location.pathname)) return;
         var KEY = 'ensydo:old-browser';
+        var runs = knows('color', 'oklab(from red calc(l + 0.1) a b)');
         try {
-          if (sessionStorage.getItem(KEY)) return;
+          if (sessionStorage.getItem(KEY)) runs = true;
         } catch (e) {}
+        if (runs) {
+          // Written, so it runs before the stylesheets below are read.
+          document.write('<script src="/old-css.js"><\/script>');
+          return;
+        }
         // Nothing more of the app loads or runs: it leaves the device's data alone.
         window.stop();
         var app = window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform();
