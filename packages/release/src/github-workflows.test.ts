@@ -685,7 +685,15 @@ describe('the release workflow (P0eiKjae)', () => {
     expect(job('android-sign')).toMatch(/needs\.android-native\.result == 'success'/);
     expect(job('android-native')).toMatch(/name: android-unsigned-phone\n/);
     expect(job('android')).toMatch(/name: android-unsigned-watch\n/);
-    expect(job('android-sign')).toMatch(/pattern: android-unsigned-\*\n/);
+    // Each job's files in a folder of their own, and only the expected ones reach the signing.
+    expect(job('android-sign')).toMatch(/name: android-unsigned-phone\n {10}path: from-phone\n/);
+    expect(job('android-sign')).toMatch(
+      /pattern: android-unsigned-watch\n {10}merge-multiple: true\n {10}path: from-watch\n/,
+    );
+    expect(job('android-sign')).toMatch(
+      /check-unsigned\.sh "ensydo-\$\{TAG#v\}-\$\{SHA::7\}" from-phone from-watch unsigned\n/,
+    );
+    expect(job('android-sign')).toMatch(/sign\.sh unsigned signed\n/);
     // The Capacitor app is built for no release.
     expect(code).not.toMatch(/:app:assemblePlayRelease(?! :app:bundlePlayRelease)/);
     expect(job('android')).not.toMatch(/(?<!:wear:)(?:assemble|bundle)\w*Release/);

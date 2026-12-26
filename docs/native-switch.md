@@ -167,6 +167,9 @@ Before it lands, all of this is on `main`:
 Then: rebase the branch, land it as any change, and let the next release go out. On Google Play it
 reaches the internal track first; other tracks are promoted by hand, best as a staged rollout.
 
+After the first release with it, a maintainer removes the rolling pre-release `native` on GitHub
+(its last APK would stay there and never be updated).
+
 People who test `com.ensydo.nativeapp` keep that app beside the new one, but it gets no more updates:
 with an account they sign in to the new one and remove the old one (to sign in to the old one again,
 use the email and password: "Continue with the browser" no longer works there); without one, they
