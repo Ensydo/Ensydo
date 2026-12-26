@@ -709,9 +709,10 @@ class DeviceKeysTest {
         assertTrue(features.size > 10)
         // Let through: reads (`list`), the engine's own (`sync`: its write is refused by event),
         // what's drawn (`screens`: likewise), the move's own (`account`: likewise), this device's
-        // choice (`usage`), the server's keys (`access`, never a local profile's) and a crash
-        // report (`report`: never in local mode, it writes nothing).
-        val through = setOf("list", "sync", "screens", "account", "usage", "access", "report")
+        // choice (`usage`), the server's keys (`access`, never a local profile's), a crash
+        // report (`report`: never in local mode, it writes nothing) and the plan (`plan`: the
+        // server's, never a local profile's; its banners put off on this device).
+        val through = setOf("list", "sync", "screens", "account", "usage", "access", "report", "plan")
         assertEquals(features, com.ensydo.nativeapp.WRITE_FEATURES + through)
     }
 

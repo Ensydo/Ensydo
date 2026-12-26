@@ -59,6 +59,7 @@ import com.ensydo.nativeapp.ui.lucide.ChevronLeft
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
 import com.ensydo.nativeapp.ui.lucide.CircleQuestionMark
 import com.ensydo.nativeapp.ui.lucide.Code
+import com.ensydo.nativeapp.ui.lucide.CreditCard
 import com.ensydo.nativeapp.ui.lucide.Download
 import com.ensydo.nativeapp.ui.lucide.Info
 import com.ensydo.nativeapp.ui.lucide.LayoutTemplate
@@ -103,6 +104,9 @@ internal fun sectionLook(id: String, noAccount: Boolean = false): SectionLook? =
     "tags" -> SectionLook(R.string.settings_tags, R.string.settings_tags_desc, LucidePaths.Tag)
     "data" -> SectionLook(R.string.settings_data, R.string.settings_data_desc, LucidePaths.Archive)
     "import" -> SectionLook(R.string.settings_import, R.string.import_desc, LucidePaths.Download)
+    // Only where the server has billing and says this account's plan: SettingsHome's [plan].
+    // @feature:billing.plan
+    "plan" -> if (noAccount) null else SectionLook(R.string.settings_plan, R.string.plan_desc, LucidePaths.CreditCard)
     // Groups need an account (the web's `!app.local`).
     "groups" -> if (noAccount) null else SectionLook(R.string.settings_groups, R.string.settings_groups_desc, LucidePaths.Users)
     "privacy" -> if (noAccount) SectionLook(R.string.privacy, R.string.privacy_desc, LucidePaths.Shield)
@@ -171,12 +175,14 @@ fun SettingsHome(
     developer: Boolean = false,
     /** Start syncing, on a local profile's card; null without one. */
     onStartSync: (() -> Unit)? = null,
+    /** Plan is listed: the server has billing and says this account's plan (the core's `plan`). */
+    plan: Boolean = false,
     onOpen: (String, String?) -> Unit,
 ) {
     val c = LocalColors.current
     val noAccount = LocalNoAccount.current
     var query by rememberSaveable { mutableStateOf("") }
-    val sections = synced?.sections.orEmpty()
+    val sections = synced?.sections.orEmpty().let { all -> if (plan) all else all.filterNot { it.id == "plan" } }
     // The app's words for what the core searches; the core matches and orders them.
     val labels = buildMap {
         for (entry in synced?.search.orEmpty()) searchLabel(entry.label)?.let { put(entry.label, stringResource(it)) }

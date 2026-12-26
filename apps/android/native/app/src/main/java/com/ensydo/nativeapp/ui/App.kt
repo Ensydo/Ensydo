@@ -3,6 +3,8 @@ package com.ensydo.nativeapp.ui
 import com.ensydo.nativeapp.screens.onboarding.LostActions
 import com.ensydo.nativeapp.screens.onboarding.LostScreen
 import com.ensydo.nativeapp.guide.Guide
+import com.ensydo.nativeapp.plan.LocalPlanBanners
+import com.ensydo.nativeapp.plan.PlanBannersView
 import com.ensydo.nativeapp.guide.GuideDim
 import com.ensydo.nativeapp.guide.GuideFacts
 import com.ensydo.nativeapp.guide.GuideCard
@@ -559,6 +561,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     LocalSyncNotice provides state.syncLimit?.takeUnless { state.syncNoticeClosed }?.let { SyncNoticeView(it, onUpdate = vm::updateNow, onClose = vm::closeSyncNotice) },
                     LocalUsageOffer provides if (state.usageOffer) UsageOfferView(vm::answerUsage) else null,
                     LocalRestoreSyncOffer provides vm.restoreSyncOfferView.takeIf { showsRestoreSyncOffer(state) },
+                    LocalPlanBanners provides state.plan?.notices?.takeIf { it.isNotEmpty() }?.let { PlanBannersView(it, vm::closePlanNotice, vm::openPlanOffer) },
                 ) {
                     Destination(
                         route = r,

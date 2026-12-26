@@ -10,6 +10,8 @@ import com.ensydo.nativeapp.core.MoveGate
 import com.ensydo.nativeapp.guide.Guide
 import com.ensydo.nativeapp.guide.GuideDraft
 import com.ensydo.nativeapp.movein.OldCopy
+import com.ensydo.nativeapp.plan.PlanView
+import com.ensydo.nativeapp.plan.TrialStart
 import com.ensydo.nativeapp.tips.Tips
 import com.ensydo.nativeapp.ui.AreaMove
 import com.ensydo.nativeapp.ui.openInBrowser
@@ -265,6 +267,12 @@ data class UiState(
     val usageOffer: Boolean = false,
     /** The start screen's restore is in where sync is sold: Start syncing is offered once, until it's tapped or closed (the web's `offerSyncAfterRestore`). */
     val restoreSyncOffer: Boolean = false,
+    /** The plan as the core says it (`Call::Plan`): its banners and Settings › Plan; null until it has. */
+    val plan: PlanView? = null,
+    /** The free trial's start is on its way (Settings › Plan's button). */
+    val trialStarting: Boolean = false,
+    /** The last start of the free trial failed. */
+    val trialFailed: Boolean = false,
     /** The feedback sent from this device, with the team's replies. */
     val feedbackThreads: FeedbackThreads = FeedbackThreads(),
     /** A newer version of the app, offered in the account menu ([AppUpdate]); null: none known. */
@@ -1876,6 +1884,60 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         driver?.send { event("usage", "synced").put("now", at) }
     }
 
+    /**
+     * After a sync, as the web's sync loop (`planAfterSync`, VGdZPQAR): the core asks the server for
+     * the plan when it's old or doesn't fit what the sync saw, and says the banners due. Not in local
+     * mode: no server.
+     */
+    // @feature:billing.plan-notices
+    private fun planSynced() {
+        if (state.session?.local != false) return
+        val at = now()
+        driver?.send { event("plan", "synced").put("now", at) }
+    }
+
+    /** Settings › Plan opened: the plan as the server has it now (the web's `refreshMe`). */
+    // @feature:billing.plan
+    fun planRead() {
+        if (state.session?.local != false) return
+        val at = now()
+        driver?.send { event("plan", "read").put("now", at) }
+    }
+
+    /** A plan's banner closed (its ×): gone at once; the core keeps it away as the web does. */
+    // @feature:billing.plan-notices
+    fun closePlanNotice(key: String) {
+        val at = now()
+        state = state.copy(plan = state.plan?.let { p -> p.copy(notices = p.notices.filterNot { it.key == key }) })
+        driver?.send { event("plan", "close").put("now", at).put("key", key) }
+    }
+
+    /** Where the free trial's start comes from (the server's `entry`): `banner` when its banner opened Settings › Plan. */
+    private var trialFrom: String? = null
+
+    /** The free trial's banner's button: Settings › Plan, whose button starts it. */
+    // @feature:billing.trial
+    fun openPlanOffer() {
+        trialFrom = "banner"
+        nav.go(Route.SettingsPage("plan"))
+    }
+
+    /** Settings › Plan left: a start from there again is Settings'. */
+    fun planLeft() {
+        trialFrom = null
+        state = state.copy(trialFailed = false)
+    }
+
+    /** Starts the free trial (the web's `startTrialHere`): its end comes back as the plan's note, and a start syncs. */
+    // @feature:billing.trial
+    fun startTrial() {
+        if (state.trialStarting || state.session?.local != false) return
+        val at = now()
+        val entry = trialFrom ?: "settings"
+        state = state.copy(trialStarting = true, trialFailed = false)
+        driver?.send { event("plan", "startTrial").put("now", at).put("entry", entry).put("locale", locale()) }
+    }
+
     /** Send feedback's form (Settings › Feedback): idle, sending, or how the last send ended. */
     // @feature:feedback.send
     private val _feedback = MutableStateFlow(FeedbackSend.Idle)
@@ -2611,6 +2673,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         keptDrafts.signedOut()
         forgetToast()
         syncedOnce.value = false
+        // The plan was the account's that's gone.
+        trialFrom = null
+        state = state.copy(plan = null, trialStarting = false, trialFailed = false)
         signOuts.value++
         val app = getApplication<Application>()
         val forgotten = viewModelScope.launch(Dispatchers.IO) {
@@ -3907,6 +3972,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                         wakeOnce()
                         backupOnce()
                         usageSynced()
+                        planSynced()
                         syncedOnce.value = true
                         askRecoveryCheck()
                     }
@@ -3916,6 +3982,18 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                         if (note.ask) state = state.copy(usageOffer = true)
                         // @feature:settings.privacy-security
                         account { it.copy(usage = note.choice) }
+                    }
+                    // @feature:billing.plan-notices
+                    is SyncNote.Plan -> {
+                        val trial = note.view.trial
+                        state = state.copy(
+                            plan = note.view,
+                            trialStarting = state.trialStarting && trial == null,
+                            trialFailed = if (trial == null) state.trialFailed else trial == TrialStart.Failed,
+                        )
+                        // @feature:billing.trial
+                        // A trial just started: the lists sync now.
+                        if (trial == TrialStart.Started) sync()
                     }
                     // @feature:onboarding.tips
                     is SyncNote.Tips -> Tips.answer(note.due, note.allowed)
@@ -6356,8 +6434,9 @@ private val MOVE_ACCOUNT = setOf("packLocal", "leaveLocal", "restoreLocal", "add
  * refused while a profile leaves its store, as it would be lost with the store (or keep the store
  * from being cleared). Those that only read or draw go on: `list`, `screens` (but
  * [SCREEN_WRITES]), `sync` (but its `write`), `usage` (this device's choice, not the profile's
- * data), `access` (the server's, never a local profile's) and `report` (a crash report, never in
- * local mode, writes nothing). `feedback` keeps its reply key in the store: held too.
+ * data), `access` (the server's, never a local profile's), `report` (a crash report, never in
+ * local mode, writes nothing) and `plan` (the server's plan, never a local profile's; its banners
+ * put off on this device). `feedback` keeps its reply key in the store: held too.
  */
 internal val WRITE_FEATURES = setOf(
     "lists", "add", "batch", "complete", "reminder", "routine", "when", "calendar", "checklist", "settings",
