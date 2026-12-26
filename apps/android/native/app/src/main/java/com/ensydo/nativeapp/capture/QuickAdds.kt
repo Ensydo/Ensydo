@@ -11,6 +11,7 @@ import com.ensydo.nativeapp.reminders.ReminderWork
 import com.ensydo.shared.Vault
 import java.util.UUID
 import java.util.concurrent.Executors
+import org.json.JSONException
 import org.json.JSONObject
 
 /**
@@ -113,7 +114,7 @@ object QuickAdds {
     /**
      * What waits for the account signed in now, oldest first, and whether there's one that
      * couldn't be opened for now (a Keystore that fails: it stays, whose it is isn't known).
-     * Another account's stays for it; one this phone's key can't open any more goes.
+     * Another account's stays for it; one this phone's key can't open any more, or with no task in it, goes.
      */
     @Synchronized
     private fun look(c: Context): Pair<List<Entry>, Boolean> {
@@ -128,6 +129,9 @@ object QuickAdds {
                 val o = JSONObject(Vault.open(sealed as String))
                 Entry(id, o.getString("user"), o.getJSONObject("event")).takeIf { it.user == user }
             } catch (_: Vault.Gone) {
+                null.also { gone += id }
+            } catch (_: JSONException) {
+                // Opened, but no task in it: it never will be, and Start syncing would wait for it for good.
                 null.also { gone += id }
             } catch (e: Exception) {
                 Log.w(TAG, "a quick add couldn't be opened: ${e::class.simpleName}")
