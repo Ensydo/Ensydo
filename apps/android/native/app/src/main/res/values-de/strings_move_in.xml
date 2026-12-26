@@ -27,6 +27,18 @@
         <item quantity="other">%d Einträge sind nicht lesbar. Sie werden nicht gelöscht und bleiben auf diesem Handy.</item>
     </plurals>
     <string name="move_in_rest">Den Rest mitnehmen</string>
+    <string name="move_in_copy">Kopie speichern</string>
+    <string name="move_in_copy_title">Deine Aufgaben werden als Kopie gespeichert</string>
+    <string name="move_in_copy_text">Lass die App kurz offen. Die Daten der alten App bleiben, wie sie sind.</string>
+    <string name="move_in_copy_done_title">Deine Kopie ist gespeichert</string>
+    <string name="move_in_copy_done_text">Sie öffnet sich nur mit deinem Wiederherstellungsschlüssel. Deine Aufgaben holst du mit „Aus Sicherung wiederherstellen“ in Ensydo zurück, auf diesem Handy oder einem anderen Gerät. Auch die Daten der alten App bleiben auf diesem Handy.</string>
+    <string name="move_in_copy_done_new_key">Sie öffnet sich nur mit dem Wiederherstellungsschlüssel, den du gerade notiert hast. Bewahre ihn auf, auch wenn du von Ensydo später einen anderen bekommst. Deine Aufgaben holst du mit „Aus Sicherung wiederherstellen“ in Ensydo zurück, auf diesem Handy oder einem anderen Gerät. Auch die Daten der alten App bleiben auf diesem Handy.</string>
+    <plurals name="move_in_copy_left">
+        <item quantity="one">%d Eintrag konnte nicht gespeichert werden und fehlt in der Kopie.</item>
+        <item quantity="other">%d Einträge konnten nicht gespeichert werden und fehlen in der Kopie.</item>
+    </plurals>
+    <string name="move_in_copy_failed">Die Kopie konnte nicht gespeichert werden.</string>
+    <string name="move_in_copy_space">Auf diesem Handy ist zu wenig Speicher für die Kopie frei.</string>
     <string name="move_in_without">Ohne sie weitermachen</string>
     <string name="move_in_without_title">Ohne sie weitermachen?</string>
     <plurals name="move_in_without_account">

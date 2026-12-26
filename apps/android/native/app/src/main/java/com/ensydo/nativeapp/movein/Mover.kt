@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.movein
 
 import android.content.Context
+import android.net.Uri
 import android.util.Log
 import uniffi.ensydo_core_uniffi.SqliteStore
 import com.ensydo.nativeapp.core.CoreLibrary
@@ -19,6 +20,7 @@ import java.security.MessageDigest
 import kotlin.concurrent.withLock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -115,6 +117,7 @@ class Mover(
             if (MoveGate.settled(app)) return@withLock Moved.Done(MoveGate.unreadable(app))
             rest = Moved.Rest()
             OldJobs.stop(app)
+            OldSave.clear(app)
             val result = try {
                 _progress.value = 0f
                 if (MoveGate.isBack(app)) {
@@ -151,6 +154,191 @@ class Mover(
     }
 
     private fun failed(reason: String): Moved = if (free() < RESERVE) Moved.NoSpace else Moved.Failed(reason, rest)
+
+    /**
+     * The data of a profile on this phone only, which doesn't move, as a backup to save ([OldSave]); null when
+     * that doesn't work either, or it has moved meanwhile. Throws [Full]. It takes what can be read, says how much
+     * can't, and leaves the old data and the move as they are. [typed]: what opened its key, if it was asked for.
+     */
+    // @feature:app.move-in
+    internal suspend fun copy(typed: String? = null): OldSave? {
+        var made: OldSave? = null
+        try {
+            withContext(Dispatchers.IO) {
+                one.withLock {
+                    if (MoveGate.settled(app)) return@withLock
+                    _progress.value = 0f
+                    val losses = Losses()
+                    made = try {
+                        var save: OldSave? = null
+                        while (true) {
+                            try {
+                                save = OldSave.make(app) { folder ->
+                                    var filled: OldSave.Filled? = null
+                                    open { old ->
+                                        filled = try {
+                                            fill(old, folder, typed, losses)
+                                        } catch (e: Exception) {
+                                            // (What's written so far goes in a moment, and makes room again.)
+                                            if (e !is CancellationException && free() < RESERVE) throw Full()
+                                            throw e
+                                        }
+                                        Moved.Done(0)
+                                    }
+                                    filled
+                                }
+                                break
+                            } catch (e: OldDataException) {
+                                // Once more with a page of its own, past what this one was lost over.
+                                if (!e.lost || !losses.again()) throw e
+                                Log.w(TAG, "the copy begins again: ${e.reason}")
+                            }
+                        }
+                        save
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.w(TAG, "no copy: ${if (e is OldDataException) e.reason else e::class.simpleName}")
+                        if (e is Full || free() < RESERVE) throw Full()
+                        null
+                    }
+                }
+            }
+            return made
+        } catch (e: CancellationException) {
+            // Nobody waits for it any more.
+            withContext(NonCancellable + Dispatchers.IO) { made?.close() }
+            throw e
+        }
+    }
+
+    /** Writes [save]'s file into [uri]; how much isn't in it. Throws [Full]. */
+    internal suspend fun write(save: OldSave, uri: Uri): Long = withContext(Dispatchers.IO) {
+        try {
+            save.write(uri, ::room)
+        } catch (e: IOException) {
+            if (free() < RESERVE) throw Full()
+            throw e
+        }
+    }
+
+    /** The profile's old data into [folder], past what can't be read; null when nothing of it opens. */
+    private suspend fun fill(old: OldData, folder: File, typed: String?, losses: Losses): OldSave.Filled? {
+        losses.at = ""
+        val local = (old.ask("about") as JSONObject).getJSONObject("local")
+        val beside = LeftProfile(app, old, local, source(old, local), step)
+        val me = (local.text(ME) ?: beside.asItself())?.let { runCatching { JSONObject(it) }.getOrNull() }
+        val id = me?.opt("id") as? String
+        if (id.isNullOrEmpty() || !me.optBoolean("local")) return null
+        val db = "ensydo-$id"
+        val shape = old.ask("open", JSONObject().put("db", db)) as JSONObject? ?: return null
+        // An older one's rows are of a format nothing reads ([move]).
+        if (shape.getInt("version") < 30) return null
+        val tables = shape.getJSONObject("tables")
+        val meta = mutableListOf<String>()
+        past(old, db, "meta", losses, meta::add)
+        val values = values(meta)
+        val kept = values["localKeys"]?.let { runCatching { JSONObject(it) }.getOrNull() }
+        // Without its key there'd be nothing a recovery key opens.
+        val master = opened(kept?.opt("masterKey") as? String).value
+            ?: typed?.let { secret -> kept?.let { rust { oldLocalMaster(it.toString(), secret) } } as? OldMaster.Opened }?.key
+            ?: return null
+        val storage = opened(values["localKey"])
+        val choice = rust { oldStorageKey(OldKeys(id, storage.value, storage.wrapped, values["localKeyMk"], null, null, master)) }
+        val key = when (choice) {
+            is OldStorageKey.Use -> choice.key
+            OldStorageKey.New -> rust { newStorageKey(DeviceKeys.random32()) }
+            OldStorageKey.NeedsMaster, OldStorageKey.Lost, OldStorageKey.Mismatch -> return null
+        }
+        room()
+        val total = tables.optLong("records")
+        var good = 0L
+        var left = tables.optLong("meta") - values.size
+        rust { MoveIn.open(OldSave.store(folder).path, key, DeviceKeys.random32(), id) }.use { into ->
+            past(old, db, "records", losses) { page ->
+                room()
+                good += into.copyRecords(page).good.toLong()
+                if (total > 0) _progress.value = (good.toFloat() / total).coerceAtMost(1f) * (WRITTEN + COMPARED)
+            }
+            // Nothing, or most of it, opens: that's the wrong key ([move]).
+            if (total > 0 && good == 0L || (total - good) * 2 > total && !(choice is OldStorageKey.Use && choice.confirmed)) return null
+            for (page in meta) left += into.meta(page).unreadable.toLong()
+            into.bindLocal(id, master, kept?.optJSONObject("recovery")?.takeIf { kept.optBoolean("recoveryKnown") }?.toString())
+            left += typed(local, db, into)
+            into.finish()
+        }
+        // Those that can't be read are missing in the core's count.
+        if (tables.has("files")) {
+            try {
+                files(old, db, OldSave.files(folder), ".local", losses) { _progress.value = WRITTEN + COMPARED + it * FILES }
+            } catch (e: OldDataException) {
+                if (e.lost) throw e
+                Log.w(TAG, "the copy's attachments can't be listed")
+            }
+        }
+        val others = try {
+            beside.others(id)
+        } catch (e: OldDataException) {
+            if (e.lost) throw e
+            1
+        }
+        // Comments and a new task being written there, what waits outside it, unsent feedback, and other profiles have no place in a backup.
+        left += tables.optLong("drafts") + Leftovers(app, old, {}, { _, _, _ -> }).waiting() + OldSettings(app, local).unsent + others
+        return OldSave.Filled(key, id, left + (total - good).coerceAtLeast(0))
+    }
+
+    /**
+     * Where a copy lost its page (its renderer died, or it never answered), and how often. A row that does
+     * that is left out like one that can't be read, but only at its second time: the first may be the phone's
+     * doing. The copy begins again with another page each time, [OPENS] times at most.
+     */
+    private class Losses {
+        private val times = HashMap<String, Int>()
+
+        /** What's being read now; empty: nothing that can be left out. */
+        var at = ""
+
+        fun over(place: String) = (times[place] ?: 0) >= 2
+
+        fun once(place: String) = place in times
+
+        /** One more at [at]: whether it's worth beginning again. */
+        fun again(): Boolean {
+            times[at] = (times[at] ?: 0) + 1
+            return (at.isNotEmpty() || !over(at)) && times.values.sum() < OPENS
+        }
+    }
+
+    /** Each page of [table] as [pages], but past what fails: from there on row by row, without those. */
+    private suspend fun past(old: OldData, db: String, table: String, losses: Losses, each: (String) -> Unit) {
+        var after: Any = JSONObject.NULL
+        var limit = ROWS
+        var keys: JSONArray? = null
+        while (true) {
+            if (losses.once("$table from $after")) limit = 1
+            val row = "$table after $after"
+            losses.at = if (limit > 1) "$table from $after" else row
+            try {
+                if (limit == 1 && losses.over(row)) throw OldDataException("left out")
+                val page = old.ask("rows", JSONObject().put("db", db).put("table", table).put("after", after).put("limit", limit)) as JSONObject
+                losses.at = ""
+                each(page.getString("rows"))
+                if (page.isNull("last")) return
+                after = page.get("last")
+            } catch (e: OldDataException) {
+                if (e.lost) throw e
+                losses.at = ""
+                if (limit > 1) {
+                    limit = 1
+                    continue
+                }
+                val all = keys ?: (old.ask("keys", JSONObject().put("db", db).put("table", table)) as JSONArray).also { keys = it }
+                val at = if (after == JSONObject.NULL) 0 else (0 until all.length()).first { all.get(it) == after } + 1
+                if (at >= all.length()) return
+                after = all.get(at)
+            }
+        }
+    }
 
     /** They go on without what [Moved.Rest] says: it stays in the old data, and this app starts. */
     suspend fun goOnWithout(rest: Moved.Rest) = withContext(Dispatchers.IO) {
@@ -502,9 +690,12 @@ class Mover(
      * account was told to keep (perhaps the last copy). An account's others are a cache, fetched again when opened. Each is
      * read back from the disk before it counts. How many couldn't be moved.
      */
-    private suspend fun files(old: OldData, db: String, local: Boolean, progress: (Float) -> Unit): Long {
+    private suspend fun files(old: OldData, db: String, local: Boolean, progress: (Float) -> Unit): Long =
+        if (local) files(old, db, Transfers.localOf(app), ".local", progress = progress) else files(old, db, Transfers.heldOf(app), ".kept", progress = progress)
+
+    /** With [losses], for a copy: one that can't be read is counted, and the others still come. */
+    private suspend fun files(old: OldData, db: String, into: File, end: String, losses: Losses? = null, progress: (Float) -> Unit): Long {
         val ids = old.ask("keys", JSONObject().put("db", db).put("table", "files")) as JSONArray
-        val into = if (local) Transfers.localOf(app) else Transfers.heldOf(app)
         if (!into.isDirectory && !into.mkdirs()) throw IOException("can't make ${into.name}")
         var bad = 0L
         for (i in 0 until ids.length()) {
@@ -514,18 +705,31 @@ class Mover(
                 bad++
                 continue
             }
-            val at = JSONObject().put("db", db).put("table", "files").put("key", id)
-            val row = (old.ask("row", at) as String?)?.let(::JSONObject) ?: continue
-            if (!local && !row.optBoolean("keep")) continue
-            val data = row.optJSONObject("data")
-            if (data == null) {
+            if (losses?.over("file $id") == true) {
                 bad++
                 continue
             }
-            file(old, at, data, File(into, id + if (local) ".local" else ".kept"))
+            losses?.at = "file $id"
+            try {
+                if (!file(old, db, id, File(into, id + end), all = end == ".local")) bad++
+            } catch (e: Exception) {
+                if (losses == null || e is OldDataException && e.lost || e !is OldDataException && e !is IOException) throw e
+                room()
+                bad++
+            }
+            losses?.at = ""
         }
         MoveGate.syncDir(into)
         return bad
+    }
+
+    /** One attachment; false when there's nothing of it. Not [all]: only one that was to be kept. */
+    private suspend fun file(old: OldData, db: String, id: String, to: File, all: Boolean): Boolean {
+        val at = JSONObject().put("db", db).put("table", "files").put("key", id)
+        val row = (old.ask("row", at) as String?)?.let(::JSONObject) ?: return true
+        if (!all && !row.optBoolean("keep")) return true
+        file(old, at, row.optJSONObject("data") ?: return false, to)
+        return true
     }
 
     private suspend fun file(old: OldData, at: JSONObject, data: JSONObject, to: File) {
@@ -606,6 +810,9 @@ class Mover(
         /** Rows asked for at once; the page stops at a megabyte before that. */
         private const val ROWS = 500
 
+        /** How many pages a copy may lose. */
+        private const val OPENS = 8
+
         /** Always left free (bytes). */
         internal const val RESERVE = 48L shl 20
 
@@ -643,7 +850,7 @@ class Mover(
         }
 
         /** One move at a time in the process: the start's and the background's. */
-        private val one = Mutex()
+        internal val one = Mutex()
 
         private val _progress = MutableStateFlow(0f)
 

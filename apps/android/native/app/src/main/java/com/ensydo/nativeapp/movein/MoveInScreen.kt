@@ -1,6 +1,8 @@
 package com.ensydo.nativeapp.movein
 
 import android.app.Application
+import android.net.Uri
+import android.util.Log
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -40,6 +42,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.RecoveryKey
+import com.ensydo.nativeapp.backup.PickedFile
 import com.ensydo.nativeapp.core.MoveGate
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.EnsydoTokens
@@ -49,12 +53,17 @@ import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.account.NewRecoveryKeyState
 import java.io.IOException
+import kotlin.concurrent.thread
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 
 /** The start after the update from the Capacitor app, while its data moves ([Mover]); a rotation keeps it. */
@@ -65,11 +74,7 @@ class MoveInViewModel(app: Application) : AndroidViewModel(app) {
     val ended: StateFlow<Moved?> = _ended
     private var job: Job? = null
 
-    init {
-        tryAgain()
-    }
-
-    /** What opened a profile most of whose tasks don't open: asked for once, not again for [moveTheRest]. Gone after that. */
+    /** What opened a profile most of whose tasks don't open, or that then didn't move: asked for once, not again for [moveTheRest] or [saveCopy]. Gone with the next try. */
     private var opened: String? = null
 
     /** Tries that failed: from the second on they may go on without. */
@@ -86,10 +91,11 @@ class MoveInViewModel(app: Application) : AndroidViewModel(app) {
     private fun attempt(typed: String?, anyway: Boolean) {
         if (job?.isActive == true) return
         opened = null
+        _copying.value = null
         _ended.value = null
         job = viewModelScope.launch {
             val ended = Mover(getApplication()).run(typed, anyway)
-            if (ended is Moved.Locked && ended.rest.some) opened = typed
+            if (ended is Moved.Locked && ended.rest.some || ended is Moved.Failed) opened = typed
             if (ended is Moved.Failed) failures++
             _ended.value = if (ended is Moved.Failed) ended.copy(lasting = failures > 1) else ended
         }
@@ -115,6 +121,125 @@ class MoveInViewModel(app: Application) : AndroidViewModel(app) {
         }
     }
 
+    private val _copying = MutableStateFlow<Copying?>(null)
+
+    /** Saving a copy of what doesn't move; null when nobody asked. */
+    val copying: StateFlow<Copying?> = _copying
+
+    @Volatile
+    private var save: OldSave? = null
+
+    /** [save]'s recovery key was made for it. */
+    private var newKey = false
+
+    // After every field it uses: it runs at once.
+    init {
+        tryAgain()
+    }
+
+    /** The tasks of a profile on this phone only as a backup file. */
+    fun saveCopy() = copies(Copying.Reading) {
+        val app = getApplication<Application>()
+        val made = Mover(app).copy(opened)
+        if (made == null) {
+            // It moved after all (another window's try): the app opens.
+            // (With how much stayed behind: that's still to be said.)
+            withContext(Dispatchers.IO) { if (MoveGate.settled(app)) MoveGate.unreadable(app) else null }?.let { _ended.value = Moved.Done(it) }
+            return@copies Copying.Failed
+        }
+        save = made
+        val key = withContext(Dispatchers.IO) { if (made.keyKnown()) null else RecoveryKey(made.newKey()) }
+        newKey = key != null
+        if (key == null) Copying.Ask else Copying.Key(NewRecoveryKeyState(key = key))
+    }
+
+    /** The new recovery key, typed again. */
+    fun keyTyped(typed: String) {
+        val shown = (_copying.value as? Copying.Key)?.state ?: return
+        val made = save ?: return
+        copies(Copying.Key(shown.copy(busy = true, error = null))) {
+            val wrong = withContext(Dispatchers.IO) { made.saveKey(typed) }
+            if (wrong == null) Copying.Ask else Copying.Key(shown.copy(error = wrong))
+        }
+    }
+
+    /** The picker opens now. */
+    fun asked() {
+        _copying.value = Copying.Picking
+    }
+
+    fun noPicker() = copies(Copying.Writing) { Copying.Failed }
+
+    /** Where to save it; null when they went back. */
+    fun picked(uri: Uri?) {
+        if (uri == null) return cancelCopy()
+        val app = getApplication<Application>()
+        val made = save
+        if (made == null) {
+            // The app was ended while they picked, and the copy went with it.
+            viewModelScope.launch(Dispatchers.IO) { PickedFile.dropIfEmpty(app, uri) }
+            return
+        }
+        copies(Copying.Writing) {
+            try {
+                Copying.Saved(Mover(app).write(made, uri), newKey)
+            } catch (e: Exception) {
+                withContext(NonCancellable + Dispatchers.IO) { PickedFile.dropIfEmpty(app, uri) }
+                throw e
+            }
+        }
+    }
+
+    fun cancelCopy() {
+        val reading = job
+        if (_copying.value == Copying.Reading && reading?.isActive == true) {
+            reading.cancel()
+            _copying.value = Copying.Stopping
+            job = viewModelScope.launch {
+                reading.join()
+                val made = save
+                save = null
+                withContext(NonCancellable + Dispatchers.IO) { made?.close() }
+                _copying.value = null
+            }
+            return
+        }
+        if (_copying.value is Copying.Busy) copies(null) { null }
+    }
+
+    /** Shows [during] while [act] runs, then what it gives; the copy goes unless that needs it still. */
+    private fun copies(during: Copying?, act: suspend () -> Copying?) {
+        if (job?.isActive == true) return
+        _copying.value = during
+        job = viewModelScope.launch {
+            val next = try {
+                act()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Full) {
+                Copying.NoSpace
+            } catch (e: Exception) {
+                Log.w("EnsydoMove", "no copy: ${e::class.simpleName}")
+                Copying.Failed
+            }
+            if (next !is Copying.Busy) {
+                val made = save
+                save = null
+                withContext(NonCancellable + Dispatchers.IO) { made?.close() }
+            }
+            _copying.value = next
+        }
+    }
+
+    override fun onCleared() {
+        val last = job
+        // What's being written ends first.
+        thread(name = "copy-close") {
+            runBlocking { last?.join() }
+            save?.close()
+        }
+    }
+
     /** They know what was left behind: [then] the app starts. */
     fun goOn(then: () -> Unit) {
         viewModelScope.launch {
@@ -132,16 +257,20 @@ class MoveInActions(
     val onMoveRest: () -> Unit = {},
     val onWithout: (Moved.Rest) -> Unit = {},
     val onTryAgain: () -> Unit = {},
+    val onSaveCopy: () -> Unit = {},
+    val onCopyKey: (String) -> Unit = {},
+    val onCopyCancel: () -> Unit = {},
 )
 
 /**
  * In the whole app's place until the data is here, in the look of Start syncing's move
  * (`LocalMovingScreen`): what's happening, or why not and the way on. [progress] is from 0 to 1;
  * [ended] null while it moves. A move that left something behind says so, with Continue.
+ * [copying]: a copy being saved of what doesn't move.
  */
 // @feature:app.move-in
 @Composable
-fun MoveInScreen(ended: Moved?, progress: () -> Float, on: MoveInActions) {
+fun MoveInScreen(ended: Moved?, progress: () -> Float, on: MoveInActions, copying: Copying? = null) {
     val c = LocalColors.current
     Box(
         Modifier
@@ -161,6 +290,7 @@ fun MoveInScreen(ended: Moved?, progress: () -> Float, on: MoveInActions) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             when {
+                ended is Moved.Failed && copying is Copying.Busy -> CopyRuns(copying, progress, on)
                 ended is Moved.Locked -> Locked(ended, on)
                 ended is Moved.Done && ended.unreadable > 0 -> {
                     Says(stringResource(R.string.move_in_left_title), counted(R.plurals.move_in_left_text, ended.unreadable))
@@ -173,12 +303,29 @@ fun MoveInScreen(ended: Moved?, progress: () -> Float, on: MoveInActions) {
                 }
                 else -> {
                     val space = ended == Moved.NoSpace
-                    Says(
+                    if (copying is Copying.Saved) CopySaved(copying) else Says(
                         stringResource(if (space) R.string.move_in_space_title else R.string.move_in_failed_title),
                         stringResource(if (space) R.string.move_in_space_text else R.string.move_in_failed_text),
                     )
                     Second(R.string.action_try_again, "move-in-retry", on.onTryAgain)
-                    if (ended is Moved.Failed && ended.lasting) Without(ended.rest, on)
+                    if (ended is Moved.Failed && ended.lasting) {
+                        // Nobody but this phone has them: a file is the way out.
+                        if (ended.rest.local && copying !is Copying.Saved) {
+                            Spacer(Modifier.height(8.dp))
+                            Second(R.string.move_in_copy, "move-in-copy", on.onSaveCopy)
+                            if (copying != null) {
+                                Txt(
+                                    stringResource(if (copying == Copying.NoSpace) R.string.move_in_copy_space else R.string.move_in_copy_failed),
+                                    Type.xs,
+                                    c.destructive,
+                                    Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("move-in-copy-failed"),
+                                    maxLines = Int.MAX_VALUE,
+                                    align = TextAlign.Center,
+                                )
+                            }
+                        }
+                        Without(ended.rest, on)
+                    }
                 }
             }
         }
@@ -186,7 +333,7 @@ fun MoveInScreen(ended: Moved?, progress: () -> Float, on: MoveInActions) {
 }
 
 @Composable
-private fun Says(title: String, text: String) {
+internal fun Says(title: String, text: String) {
     val c = LocalColors.current
     Txt(title, Type.title, c.foreground, Modifier.fillMaxWidth().testTag("move-in-title"), maxLines = Int.MAX_VALUE, align = TextAlign.Center)
     Spacer(Modifier.height(8.dp))
@@ -294,7 +441,7 @@ private fun WithoutAlert(rest: Moved.Rest, onWithout: () -> Unit, onCancel: () -
 }
 
 @Composable
-private fun counted(text: Int, entries: Long): String {
+internal fun counted(text: Int, entries: Long): String {
     val n = entries.coerceIn(1, Int.MAX_VALUE.toLong()).toInt()
     return pluralStringResource(text, n, n)
 }
