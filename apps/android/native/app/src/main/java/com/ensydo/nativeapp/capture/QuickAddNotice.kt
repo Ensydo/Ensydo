@@ -17,6 +17,7 @@ import com.ensydo.nativeapp.MainActivity
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.DeviceKeys
 import com.ensydo.nativeapp.core.OffMain
+import com.ensydo.nativeapp.reminders.Notices
 import com.ensydo.nativeapp.reminders.ReminderActions
 import org.json.JSONObject
 import java.util.concurrent.Executors
@@ -73,6 +74,9 @@ object QuickAddNotice {
 
     /** The Capacitor app's too, so its update in place keeps what the person set for it. */
     const val CHANNEL = "quick-add-2"
+
+    /** This app's own before it took the Capacitor app's ([com.ensydo.nativeapp.movein.OldJobs] ends the others). */
+    private const val OLD_CHANNEL = "quick-add"
     const val ID = 7302
     /** The question, then its Undo, in the same place. */
     const val QUESTION_ID = 7303
@@ -253,7 +257,14 @@ object QuickAddNotice {
         ch.setSound(null, null)
         ch.enableVibration(false)
         nm.createNotificationChannel(ch)
+        dropOldChannels(c)
         return CHANNEL
+    }
+
+    /** Off the phone's settings; the Capacitor app makes its own again after an undo, set as they were. */
+    fun dropOldChannels(c: Context) {
+        val nm = c.getSystemService(NotificationManager::class.java)
+        nm.deleteNotificationChannel(OLD_CHANNEL)
     }
 
     /** What its line says: [failed] the last title couldn't be saved, else today's count while the core's is today's. */
@@ -272,9 +283,7 @@ object QuickAddNotice {
         )
         val input = RemoteInput.Builder(KEY_TEXT).setLabel(c.getString(R.string.quick_add_placeholder)).build()
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        val today = PendingIntent.getActivity(
-            c, 3, Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP), flags,
-        )
+        val today = Notices.openAt(c, OldIntents.VIEW, "today", 3)
         val quick = PendingIntent.getActivity(c, 1, newTaskIntent(c, listen = false), flags)
         val speak = PendingIntent.getActivity(c, 5, newTaskIntent(c, listen = true), flags)
         val title = c.getString(R.string.quick_add_title)
