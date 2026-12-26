@@ -1,0 +1,91 @@
+package com.ensydo.nativeapp.meaning
+
+import com.ensydo.nativeapp.screens.RealCore
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.nio.file.Files
+import java.util.zip.GZIPOutputStream
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import uniffi.ensydo_core_uniffi.MeaningException
+import uniffi.ensydo_core_uniffi.meaningDownloads
+
+/**
+ * Search by meaning's download (RDDu4kBq): the core decides what's the model, this only caps and
+ * unpacks. A file that isn't the model's is never kept. The Rust core on the JVM (`-PrustLib`,
+ * skipped without it); the "network" is the test's own bytes.
+ */
+@RunWith(RobolectricTestRunner::class)
+class ModelFetchTest {
+    private val base = "https://tasks.example/api/models"
+
+    /** Off the main thread, as the app calls it; what it throws is thrown here. */
+    private fun <T> off(block: () -> T): T = java.util.concurrent.Executors.newSingleThreadExecutor().let { e ->
+        try {
+            e.submit(block).get()
+        } catch (x: java.util.concurrent.ExecutionException) {
+            throw x.cause!!
+        } finally {
+            e.shutdown()
+        }
+    }
+
+    private fun gzip(write: (GZIPOutputStream) -> Unit): ByteArray = ByteArrayOutputStream().also { out -> GZIPOutputStream(out).use(write) }.toByteArray()
+
+    // @feature:search.by-meaning
+    @Test
+    fun aFileThatIsNotTheModelsIsNotKept() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val dir = Files.createTempDirectory("models").toFile()
+        val asked = mutableListOf<String>()
+        val fetch = ModelFetch(dir) { url -> asked += url; ByteArrayInputStream(gzip { it.write("not the model".toByteArray()) }) }
+        val before = off { meaningDownloads(dir.path, base) }
+        assertEquals(2, before.size)
+        assertThrows(MeaningException::class.java) { off { fetch.fetch(base) } }
+        assertTrue(asked.single().startsWith("$base/"))
+        // Nothing left behind, and it's still missing.
+        assertEquals(emptyList<String>(), dir.list()!!.toList())
+        assertEquals(before, off { meaningDownloads(dir.path, base) })
+        dir.deleteRecursively()
+    }
+
+    // @feature:search.by-meaning
+    @Test
+    fun aFileLargerThanTheModelsIsCutOff() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val dir = Files.createTempDirectory("models").toFile()
+        val first = off { meaningDownloads(dir.path, base) }.first()
+        // A byte more than the model's file, unpacked (zeros pack small: under the download's cap).
+        val tooLong = gzip { out ->
+            val zeros = ByteArray(1 shl 16)
+            var left = first.size.toLong() + 1
+            while (left > 0) {
+                val n = minOf(left, zeros.size.toLong()).toInt()
+                out.write(zeros, 0, n)
+                left -= n
+            }
+        }
+        val fetch = ModelFetch(dir) { ByteArrayInputStream(tooLong) }
+        val e = assertThrows(IOException::class.java) { off { fetch.fetch(base) } }
+        assertEquals("larger than the model's file", e.message)
+        assertEquals(emptyList<String>(), dir.list()!!.toList())
+        dir.deleteRecursively()
+    }
+
+    // @feature:search.by-meaning
+    @Test
+    fun stoppingLeavesNothingBehind() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val dir = Files.createTempDirectory("models").toFile()
+        val fetch = ModelFetch(dir) { ByteArrayInputStream(gzip { it.write(ByteArray(1024)) }) }
+        assertEquals(false, off { fetch.fetch(base, stopped = { true }) })
+        assertEquals(emptyList<String>(), dir.list()!!.toList())
+        dir.deleteRecursively()
+    }
+}

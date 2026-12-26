@@ -1,0 +1,213 @@
+package com.ensydo.nativeapp.meaning
+
+import android.content.Context
+import android.util.Log
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.Data
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
+import androidx.work.Worker
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
+import com.ensydo.nativeapp.core.APP_AGENT
+import com.ensydo.nativeapp.core.CoreLibrary
+import com.ensydo.nativeapp.core.OffMain
+import com.ensydo.nativeapp.core.rust
+import com.ensydo.nativeapp.ui.DevStore
+import com.ensydo.nativeapp.ui.DevSwitches
+import java.io.File
+import java.io.FilterInputStream
+import java.io.IOException
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.concurrent.TimeUnit
+import java.util.zip.GZIPInputStream
+import uniffi.ensydo_core_uniffi.MeaningException
+import uniffi.ensydo_core_uniffi.ModelDownload
+import uniffi.ensydo_core_uniffi.meaningBaseOfInstance
+import uniffi.ensydo_core_uniffi.meaningDownloads
+import uniffi.ensydo_core_uniffi.meaningKeepDownload
+
+/**
+ * Gets search by meaning's model (rOhEQvBu, RDDu4kBq): the files the core lists as missing
+ * ([meaningDownloads]), each gzipped from where the server says ([meaningBaseOfInstance]), unpacked
+ * into `<sha256>.part` in the models directory with both sizes capped, then handed to the core,
+ * which checks its size and SHA-256 over the whole file and keeps it, or deletes it
+ * ([meaningKeepDownload]). Nothing here decides whether a file is right. Blocking: off the main
+ * thread.
+ */
+class ModelFetch(
+    private val dir: File,
+    /** Opens [url] for reading (a test's: its own bytes; never the network in tests). */
+    private val open: (String) -> InputStream = ::get,
+) {
+    /**
+     * Downloads what's missing from [base]; [progress] gets the bytes so far and in all. False:
+     * [stopped] said to stop. Throws [IOException] (try again later) or [MeaningException] (a
+     * file that isn't the model's).
+     */
+    fun fetch(base: String, progress: (Long, Long) -> Unit = { _, _ -> }, stopped: () -> Boolean = { false }): Boolean {
+        OffMain.check("ModelFetch.fetch")
+        dir.mkdirs()
+        val files = rust { meaningDownloads(dir.path, base) }
+        val total = files.sumOf { it.download.toLong() }
+        var done = 0L
+        for (file in files) {
+            if (stopped()) return false
+            val tmp = File(dir, file.sha256 + ".part")
+            try {
+                unpack(file, tmp, stopped) { n -> progress(done + n, total) } || return false
+                rust { meaningKeepDownload(dir.path, tmp.path, file.sha256) }
+            } finally {
+                // Kept: renamed; refused: deleted by the core; cut off: deleted here.
+                tmp.delete()
+            }
+            done += file.download.toLong()
+            progress(done, total)
+        }
+        return true
+    }
+
+    private fun unpack(file: ModelDownload, tmp: File, stopped: () -> Boolean, read: (Long) -> Unit): Boolean {
+        val packed = Capped(open(file.url), file.download.toLong())
+        GZIPInputStream(packed, BUFFER).use { input ->
+            tmp.outputStream().use { out ->
+                val buf = ByteArray(BUFFER)
+                var size = 0L
+                var shown = 0L
+                while (true) {
+                    if (stopped()) return false
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    size += n
+                    if (size > file.size.toLong()) throw IOException("larger than the model's file")
+                    out.write(buf, 0, n)
+                    if (packed.count - shown >= STEP) {
+                        shown = packed.count
+                        read(shown)
+                    }
+                }
+            }
+        }
+        return true
+    }
+
+    /** Reads [limit] bytes at most: a longer answer fails. */
+    private class Capped(input: InputStream, private val limit: Long) : FilterInputStream(input) {
+        var count = 0L
+            private set
+
+        override fun read(): Int = super.read().also { if (it >= 0) add(1) }
+
+        override fun read(b: ByteArray, off: Int, len: Int): Int = super.read(b, off, len).also { if (it > 0) add(it.toLong()) }
+
+        private fun add(n: Long) {
+            count += n
+            if (count > limit) throw IOException("longer than the model's download")
+        }
+    }
+
+    companion object {
+        private const val TAG = "EnsydoMeaning"
+        private const val BUFFER = 64 * 1024
+
+        /** Progress at most every this many bytes. */
+        private const val STEP = 1L shl 20
+
+        private fun get(url: String): InputStream {
+            val conn = URL(url).openConnection() as HttpURLConnection
+            conn.connectTimeout = 15_000
+            conn.readTimeout = 60_000
+            conn.setRequestProperty("User-Agent", APP_AGENT)
+            val status = conn.responseCode
+            if (status != HttpURLConnection.HTTP_OK) {
+                conn.disconnect()
+                throw IOException("the model's file: HTTP $status")
+            }
+            return conn.inputStream
+        }
+
+        /**
+         * Where [server] says the model is (`/api/instance`'s `models`), kept as the last known
+         * ([MeaningPrefs.knownBase]); the server can't be asked: the last known. Null: nowhere.
+         */
+        fun baseOf(server: String, prefs: MeaningPrefs, open: (String) -> InputStream = ::get): String? {
+            OffMain.check("ModelFetch.baseOf")
+            val body = try {
+                open(server.trimEnd('/') + "/api/instance").use { it.readBytes() }.toString(Charsets.UTF_8)
+            } catch (e: IOException) {
+                Log.w(TAG, "the server's models weren't read: ${e::class.simpleName}")
+                return prefs.knownBase
+            }
+            return rust { meaningBaseOfInstance(server, body) }.also { prefs.knownBase = it }
+        }
+    }
+}
+
+/**
+ * The model's download in the background (RDDu4kBq): on Wi-Fi (an unmetered network) while
+ * charging, by itself once a profile with a server opens ([auto]); "Download now" ([now]) with any
+ * network. Silent: no notification; Settings › Assist & search shows its progress. One at a time.
+ */
+class MeaningDownloadWork(context: Context, params: WorkerParameters) : Worker(context, params) {
+    override fun doWork(): Result {
+        val c = applicationContext
+        val prefs = MeaningPrefs.of(c)
+        if (!DevStore.onNow(c, DevSwitches.Meaning) || !prefs.on) return Result.success()
+        val server = inputData.getString(SERVER) ?: return Result.success()
+        return try {
+            CoreLibrary.load()
+            val base = ModelFetch.baseOf(server, prefs) ?: return Result.success()
+            val fetched = ModelFetch(MeaningFiles.modelsDir(c)).fetch(
+                base,
+                progress = { done, total -> setProgressAsync(workDataOf(DONE to done, TOTAL to total)) },
+                stopped = { isStopped },
+            )
+            if (fetched) Result.success() else Result.retry()
+        } catch (e: IOException) {
+            Log.w(TAG, "the model's download: ${e::class.simpleName}")
+            Result.retry()
+        } catch (e: MeaningException) {
+            // A file that isn't the model's: not again by itself (Settings offers Download now).
+            Log.w(TAG, "the model's download was refused: ${e::class.simpleName}")
+            Result.failure(workDataOf(FAILED to (e.message ?: e::class.simpleName)))
+        }
+    }
+
+    companion object {
+        private const val TAG = "EnsydoMeaning"
+        const val NAME = "meaning-model"
+        const val SERVER = "server"
+        const val DONE = "done"
+        const val TOTAL = "total"
+        const val FAILED = "failed"
+
+        /** By itself: on Wi-Fi while charging; one already waiting or running stays. */
+        fun auto(context: Context, server: String) = enqueue(context, server, now = false)
+
+        /** "Download now": with any network, in place of one waiting. */
+        fun now(context: Context, server: String) = enqueue(context, server, now = true)
+
+        fun cancel(context: Context) {
+            WorkManager.getInstance(context).cancelUniqueWork(NAME)
+        }
+
+        private fun enqueue(context: Context, server: String, now: Boolean) {
+            val constraints = Constraints.Builder()
+                .setRequiredNetworkType(if (now) NetworkType.CONNECTED else NetworkType.UNMETERED)
+                .setRequiresCharging(!now)
+                .setRequiresStorageNotLow(true)
+                .build()
+            val work = OneTimeWorkRequestBuilder<MeaningDownloadWork>()
+                .setConstraints(constraints)
+                .setInputData(Data.Builder().putString(SERVER, server).build())
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(NAME, if (now) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP, work)
+        }
+    }
+}

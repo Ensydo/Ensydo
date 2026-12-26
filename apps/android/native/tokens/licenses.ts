@@ -67,6 +67,23 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
   };
 }
 
+/**
+ * ONNX Runtime, linked into the core for search by meaning (rOhEQvBu): our own minimal build
+ * (dev/onnxruntime), with the notices of what that build compiles in, taken from its
+ * ThirdPartyNotices.txt into onnxruntime-notices.txt. Update both with the build's version.
+ */
+function onnxRuntime(): Bundled {
+  return {
+    id: 'cpp:onnxruntime@1.31.1',
+    name: 'ONNX Runtime',
+    version: '1.31.1',
+    license: 'MIT',
+    author: 'Microsoft Corporation',
+    url: 'https://github.com/microsoft/onnxruntime',
+    text: readFileSync(join(import.meta.dirname, 'onnxruntime-notices.txt'), 'utf8').trim(),
+  };
+}
+
 /** Where `name` is installed, as Node looks for it from `from`. */
 function find(from: string, name: string): string | undefined {
   for (let dir = from; dir !== dirname(dir); dir = dirname(dir)) {
@@ -127,14 +144,20 @@ interface Crate {
 }
 
 /**
- * The crates compiled into `pkg` for `targets` (by default the Android core's): no dev or build
- * dependencies, no macros, none of ours. The web could list its WASM's crates with it.
+ * The crates compiled into `pkg` for `targets` (by default the Android core's, with search by
+ * meaning's runtime): no dev or build dependencies, no macros, none of ours. The web could list
+ * its WASM's crates with it.
  */
-export function crateLibraries(pkg = 'ensydo-core-uniffi', targets = TARGETS): Bundled[] {
+export function crateLibraries(
+  pkg = 'ensydo-core-uniffi',
+  targets = TARGETS,
+  features = ['meaning'],
+): Bundled[] {
   const built = new Set(
     targets.flatMap((target) =>
       cargo(
         ...['tree', '--locked', '-p', pkg, '--target', target],
+        ...features.flatMap((f) => ['--features', f]),
         ...['-e', 'normal,no-proc-macro', '--prefix', 'none', '-f', '{p}'],
       )
         .split('\n')
@@ -142,7 +165,7 @@ export function crateLibraries(pkg = 'ensydo-core-uniffi', targets = TARGETS): B
         .filter((line) => line && !line.startsWith('ensydo-')),
     ),
   );
-  const { packages } = JSON.parse(cargo('metadata', '--locked', '--format-version', '1')) as {
+  const { packages } = JSON.parse(cargo('metadata', '--locked', '--format-version', '1', '--all-features')) as {
     packages: Crate[];
   };
   return packages
@@ -199,7 +222,7 @@ export function aboutLibraries(bundled: Bundled[]): string {
 }
 
 if (import.meta.main) {
-  const all = [...npmLibraries(), ...crateLibraries(), standardLibrary()];
+  const all = [...npmLibraries(), ...crateLibraries(), standardLibrary(), onnxRuntime()];
   writeFileSync(OUT, aboutLibraries(all));
   console.log(`${all.length} libraries → ${OUT}`);
 }
