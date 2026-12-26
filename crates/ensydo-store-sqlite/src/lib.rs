@@ -22,6 +22,7 @@
 //! `tests/core.rs` (the core's sync engine on this store).
 
 pub mod moved_in;
+pub mod way_back;
 
 use std::cell::RefCell;
 use std::collections::BTreeSet;
