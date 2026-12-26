@@ -40,7 +40,7 @@
     <string name="privacy_email_title">Emails</string>
     <string name="privacy_email_text">Sent through the server\'s email provider: address confirmation, password resets, notices about your account\'s security, sharing and your plan, replies to feedback, and reminders if you turn them on. An invitation shows your email address to the person you invite. A reminder email says that something is due, not what.</string>
     <string name="privacy_calendar_title">Calendar links</string>
-    <string name="privacy_calendar_text">Calendars you add by link are fetched by the server, unencrypted, and passed to your device without being stored or logged. Which calendars you have stays encrypted.</string>
+    <string name="privacy_calendar_text">On the web, calendars you add by link are fetched by the server, unencrypted, and passed to your device without being stored or logged. In this app the phone fetches them itself, without the server. Which calendars you have stays encrypted.</string>
     <string name="privacy_import_title">Imports</string>
     <string name="privacy_import_text">Importing from another app (Settings › Import) happens on your device. For Todoist, your device fetches your account straight from Todoist with the API token you paste; this server never sees the token or what\'s read, and the token isn\'t saved.</string>
     <string name="privacy_link_titles_title">Titles for links</string>

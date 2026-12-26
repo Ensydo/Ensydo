@@ -89,20 +89,11 @@ fn said(
         .map(|id| {
             let you = cx.me.as_deref() == Some(id.as_str());
             // Someone else by their address when they have no profile name (0mn7OSZk).
-            let (mut name, mut avatar) = if you {
-                members::person_of(view, id)
+            let (name, avatar) = if you {
+                invitations::own_person(own, id, cx.email.as_deref())
             } else {
                 members::person_known(view, &cx.emails, id)
             };
-            // (The user's own profile isn't among those shared with them.)
-            if you {
-                if let Some(p) = own {
-                    name.clone_from(&p.name);
-                    avatar = p.avatar.clone();
-                } else {
-                    avatar = members::avatar_of(None, id, cx.email.as_deref());
-                }
-            }
             let person = Assignee {
                 id: id.clone(),
                 name,

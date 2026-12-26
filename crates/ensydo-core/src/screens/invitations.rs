@@ -216,6 +216,19 @@ pub fn own_profile(
     })
 }
 
+/// The user `me` as a card or a row names them: by their `own` profile, which isn't among those
+/// shared with them; until it's here, no name and the letters of their address.
+pub(super) fn own_person(
+    own: Option<&OwnProfile>,
+    me: &str,
+    email: Option<&str>,
+) -> (String, Avatar) {
+    own.map_or_else(
+        || (String::new(), members::avatar_of(None, me, email)),
+        |p| (p.name.clone(), p.avatar.clone()),
+    )
+}
+
 /// The screen from the kept invitations.
 #[must_use]
 pub fn build(

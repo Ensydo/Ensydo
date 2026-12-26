@@ -581,6 +581,10 @@ fun TaskCardOverlay(
     /** The list it's in (or goes to), as Browse names it, and whether that's the Inbox. */
     listName: String,
     inInbox: Boolean,
+    /** The list's own icon; null: the plain list's (or the Inbox's). */
+    listGlyph: ListGlyph? = null,
+    /** The list's colour, which its icon is drawn in. */
+    listColor: String? = null,
     /** Its section's name, small under the list's; null: in none. */
     sectionName: String? = null,
     rowRect: (String) -> Rect?,
@@ -1324,6 +1328,8 @@ fun TaskCardOverlay(
                     listName = listName,
                     sectionName = sectionName,
                     inInbox = inInbox,
+                    listGlyph = listGlyph,
+                    listColor = listColor,
                     title = titleNow,
                     onTitle = { title = it },
                     // A new task's notes start empty, as the web's draft's.
@@ -1569,6 +1575,8 @@ private fun CardContent(
     listName: String,
     sectionName: String?,
     inInbox: Boolean,
+    listGlyph: ListGlyph?,
+    listColor: String?,
     /** Reads the title: only [TitleField] composes on it, at every letter. */
     title: () -> String,
     onTitle: (String) -> Unit,
@@ -1880,8 +1888,8 @@ private fun CardContent(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Box(Modifier.size(32.dp).background(c.tile, RoundedCornerShape(EnsydoTokens.radius.tile)), contentAlignment = Alignment.Center) {
-                            // In the text's colour (ListIcon with no list colour), the Inbox's too.
-                            ListMark(inbox = inInbox, color = null, size = 18.dp, mono = c.foreground)
+                            // In the list's colour, else the text's; the Inbox's always the text's.
+                            ListMark(inbox = inInbox, color = listColor, glyph = listGlyph, size = 18.dp, mono = c.foreground.takeIf { inInbox })
                         }
                         Spacer(Modifier.width(10.dp))
                         Column(Modifier.weight(1f, fill = false).padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
