@@ -9,7 +9,7 @@
  *   node old-app.ts add <title>...       new tasks in the Inbox
  *                                        ("typed => shown" when what's typed isn't its whole title)
  *   node old-app.ts write <title>        a new task typed and not added
- *   node old-app.ts log-out              out of the profile on this phone only: it stays there
+ *   node old-app.ts log-out              out of the account, or of the profile on this phone only: it stays there
  *   node old-app.ts attach <title> <file>   a file on that task
  *   node old-app.ts sees <title>...      fails unless the app shows them
  *   node old-app.ts settle               passes its requests on until it has fetched everything
@@ -124,7 +124,7 @@ try {
   const getStarted = page.getByRole('button', { name: 'Get started' });
   const first =
     what === 'sign-in'
-      ? page.getByTestId('start-login')
+      ? page.getByTestId('start-login').or(page.locator('#email')).first()
       : what === 'start-local' || what === 'gone'
         ? getStarted
         : // (A wide window has a sidebar and no +.)
@@ -133,7 +133,8 @@ try {
   started = true;
   if (what === 'sign-in') {
     await passOn(page);
-    await page.getByTestId('start-login').click();
+    // Straight after a log-out it's at the log-in already.
+    if (!(await page.locator('#email').isVisible())) await page.getByTestId('start-login').click();
     const server = page.locator('#server');
     const change = page.getByTestId('login-server-change');
     // Another server is behind More ways, or a button of its own when it's the only way there is.
@@ -179,7 +180,12 @@ try {
     await page.getByTestId('fab-places').click();
     await page.getByTestId('nav-menu-places').getByTestId('sidebar-account').click();
     await page.getByTestId('account-sheet').getByTestId('logout').click();
-    await page.getByTestId('start-go').waitFor();
+    // An account's asks first.
+    const ask = page.getByRole('alertdialog');
+    const start = page.locator('#email').or(page.getByTestId('start-go')).or(getStarted).first();
+    await start.or(ask).first().waitFor();
+    if (await ask.isVisible()) await ask.getByRole('button', { name: 'Log out' }).click();
+    await start.waitFor();
   } else if (what === 'attach') {
     await inbox();
     // Get started's guide points at the first task, and lies over the ones below it.

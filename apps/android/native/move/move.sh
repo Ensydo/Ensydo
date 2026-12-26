@@ -45,7 +45,11 @@ sign "$OLDEST" oldest
 python3 "$MOVE/version-code.py" "$RELEASED" "$OUT/apks/undo-unaligned.apk" 2000000001
 "$(dirname "$signer")/zipalign" -f 4 "$OUT/apks/undo-unaligned.apk" "$OUT/apks/undo-unsigned.apk"
 sign "$OUT/apks/undo-unsigned.apk" undo
-rm "$OUT/apks/undo-unaligned.apk" "$OUT/apks/undo-unsigned.apk"
+# And the switch once more after that: this very app, numbered above the way back.
+python3 "$MOVE/version-code.py" "$1" "$OUT/apks/again-unaligned.apk" 2000000002
+"$(dirname "$signer")/zipalign" -P 16 -f 4 "$OUT/apks/again-unaligned.apk" "$OUT/apks/again-unsigned.apk"
+sign "$OUT/apks/again-unsigned.apk" again
+rm "$OUT/apks/"{undo,again}-{unaligned,unsigned}.apk
 
 # Connecting to a WebView has no time limit of its own in Playwright. Its log says where it stopped.
 old() {
@@ -98,6 +102,13 @@ update() {
 undo() {
   device am force-stop "$PKG"
   adb install --no-incremental -r "$OUT/apks/undo.apk"
+}
+again() {
+  device am force-stop "$PKG"
+  adb install --no-incremental -r "$OUT/apks/again.apk"
+  dressed
+  # The first move's lines are gone: what's logged from now on is the second one's.
+  adb logcat -c
 }
 open_native() { device am start -W -n "$MAIN" > /dev/null; }
 # Waits for the move's own line in the log ($1: a pattern), up to $2 seconds.
@@ -204,6 +215,128 @@ case_undo() {
   cli_sees "Added after going back"
   [ "$("${cli[@]}" ls | grep -cF "Not synced yet")" -eq 1 ] || { echo "a task is there twice" >&2; return 1; }
   shot undo
+}
+
+add_native() {
+  tap new-task
+  fill new-task-input "$1"
+  tap new-task-save
+  see "$1"
+}
+once() { # <title>...: the CLI finds each exactly once
+  local title
+  for title in "$@"; do
+    cli_sees "$title"
+    [ "$("${cli[@]}" ls | grep -cF "$title")" -eq 1 ] || { echo "there twice: $title" >&2; return 1; }
+  done
+}
+
+# The switch, undone, and done again (docs/native-switch.md): what either app has made in between, and
+# no server knows of yet, is there once.
+case_again() {
+  new_account
+  "${cli[@]}" add "Task from the CLI"
+  fresh released
+  old sign-in "$email"
+  old add "Not synced yet"
+  network off
+  update
+  open_native
+  logged "moved, unreadable 0" 180
+  add_native "Made in the new app"
+  undo
+  old sees "Not synced yet"
+  old add "Made after going back"
+  again
+  open_native
+  logged "joined: " 180
+  logged "moved, unreadable 0" 60
+  no_sign_in
+  for title in "Task from the CLI" "Not synced yet" "Made in the new app" "Made after going back"; do see "$title"; done
+  shot again
+  network on
+  device am force-stop "$PKG"
+  open_native
+  once "Task from the CLI" "Not synced yet" "Made in the new app" "Made after going back"
+  see "Made after going back"
+  no_sign_in
+}
+
+# The same without an account: nowhere else is any of it.
+case_again-local() {
+  head -c 400000 /dev/urandom > "$OUT/holiday.bin"
+  fresh released
+  old start-local
+  old add "Only on this phone" "With a file"
+  old attach "With a file" "$OUT/holiday.bin"
+  network off
+  update
+  open_native
+  logged "moved, unreadable 0" 180
+  add_native "Made in the new app"
+  undo
+  old sees "Only on this phone"
+  old add "Made after going back"
+  again
+  open_native
+  logged "joined: " 180
+  logged "moved, unreadable 0" 60
+  # It says that something deleted for good may be back.
+  tap move-in-continue
+  no_sign_in
+  for title in "Only on this phone" "Made in the new app" "Made after going back"; do see "$title"; done
+  dump > "$OUT/ui.xml"
+  [ "$(grep -oF 'text="Only on this phone"' "$OUT/ui.xml" | wc -l)" -le 1 ] || { echo "a task is there twice" >&2; return 1; }
+  shot again-local
+  tap "task-$(task_id "With a file")"
+  see "holiday.bin"
+}
+
+# Somebody else logged in to the old app after the undo: their tasks are the ones here, and the first
+# account's, with what never synced, wait for its log-in.
+case_again-other() {
+  local first_email first_password
+  new_account
+  "${cli[@]}" add "Task from the CLI"
+  first_email=$email first_password=$password
+  fresh released
+  old sign-in "$email"
+  network off
+  update
+  open_native
+  logged "moved, unreadable 0" 180
+  add_native "Made in the new app"
+  undo
+  old log-out
+  cp -r "$OUT/cli-home" "$OUT/cli-first"
+  new_account
+  "${cli[@]}" add "Of the second account"
+  "${cli[@]}" add "Task from the CLI"
+  old sign-in "$email"
+  again
+  open_native
+  logged "moved, unreadable 0" 180
+  see "Task from the CLI"
+  dump > "$OUT/ui.xml"
+  ! grep -qF "Made in the new app" "$OUT/ui.xml" || { echo "it shows somebody else's task" >&2; return 1; }
+  no_sign_in
+  shot again-other
+  tap nav-browse
+  tap account-open
+  tap logout
+  tap logout-ask-confirm
+  tap start-lost 60
+  see 'resource-id="lost' 60
+  shot again-other-kept
+  network on
+  tap lost-login-1
+  app_server=http://localhost:8080
+  email=$first_email password=$first_password
+  export ENSYDO_PASSWORD=$password
+  sign_in "" "Made in the new app"
+  shot again-other-back
+  export XDG_CONFIG_HOME="$OUT/cli-first"
+  once "Task from the CLI" "Made in the new app"
 }
 
 # A large account, and the app killed again and again in the middle.
@@ -932,7 +1065,7 @@ measure
 trap 'adb emu kill > /dev/null 2>&1 || true' EXIT
 
 failed=()
-for name in ${MOVE_CASES:-account undo local oldest killed logout nobody lostkey join full left unsaved placed copy}; do
+for name in ${MOVE_CASES:-account undo local oldest killed logout nobody lostkey join full left unsaved placed copy again again-local again-other}; do
   look=
   [[ $name != look:* ]] || look=1
   name=${name#look:}
@@ -947,7 +1080,7 @@ for name in ${MOVE_CASES:-account undo local oldest killed logout nobody lostkey
   keep_log
   # Neither the tasks nor the session may be in the log.
   # (Not `grep -q`: it stops at the first hit, and pipefail then takes the cut-off app_log for "none".)
-  if app_log "$name" | grep -E "Not synced yet|Only on this phone|ks1:|lk1:" > /dev/null; then
+  if app_log "$name" | grep -E "Not synced yet|Only on this phone|Made in the new app|Made after going back|ks1:|lk1:" > /dev/null; then
     echo "the log has content in it" >&2
     code=1
   fi
