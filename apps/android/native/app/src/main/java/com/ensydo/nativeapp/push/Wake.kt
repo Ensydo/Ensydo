@@ -240,9 +240,17 @@ object Wake {
      * `syncWake`): sent when it differs from what was sent last or the server lost it, taken away
      * when there's none (off, the switch off); left as it is while a distributor is still
      * registering. Network: off the main thread. False when it couldn't reach the server.
+     * A session no longer kept here (logged out, or another account since [s] was read) asks
+     * nothing: a late run must not put the old session's subscription back.
      */
     @Synchronized
-    fun sync(c: Context, s: Session): Boolean = sync(c, s, now = false)
+    fun sync(c: Context, s: Session): Boolean {
+        if (!s.local && !kept(c, s)) return true
+        return sync(c, s, now = false)
+    }
+
+    /** [s] is still the session kept on this device (the same server and token). */
+    private fun kept(c: Context, s: Session): Boolean = session(c)?.let { it.server == s.server && it.token == s.token } == true
 
     @Synchronized
     private fun sync(c: Context, s: Session, now: Boolean): Boolean {
