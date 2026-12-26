@@ -51,6 +51,8 @@ data class WhenChip(
  */
 @Immutable
 data class CardFacts(
+    /** Its title now, which the open card follows; null until the core's card arrives. */
+    val title: String? = null,
     /** The When chip; null when nothing's set (or a note). */
     val whenChip: WhenChip? = null,
     /** "late" (red), "now" (blue) or null (grey). */
@@ -88,6 +90,7 @@ data class CardFacts(
             val row = TaskRow.parse(card.getJSONObject("row"))
             val w = card.optJSONObject("when")
             return CardFacts(
+                title = row.title,
                 whenChip = w?.optJSONObject("chip")?.let(WhenChip::parse),
                 tone = w?.text("tone"),
                 pinned = row.pinned,

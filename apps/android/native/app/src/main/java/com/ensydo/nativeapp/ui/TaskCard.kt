@@ -734,7 +734,9 @@ fun TaskCardOverlay(
     // then, and takes it from new ones that arrive while it's open (the web's `hadUnread`).
     var hadUnread by remember(task?.id) { mutableStateOf(false) }
     LaunchedEffect(facts.unread) { if (facts.unread) hadUnread = true }
-    var title by remember { mutableStateOf(task?.title ?: req.text) }
+    val titles = remember { TitleDraft(task?.title, req.text) }
+    if (!isNew) facts.title?.let(titles::take)
+    var title by titles::text
     // @feature:onboarding.guide
     if (isNew && !req.note) GuideDrafting(title) { title = it }
     // Add and start another (AddAgain.kt).
@@ -780,12 +782,9 @@ fun TaskCardOverlay(
     KeptDraftEffects(kept, keptFields)
 
     // An existing task keeps a changed title (an emptied one keeps its old).
-    val savedTitle = remember { arrayOf(task?.title) }
     fun commitTitle() {
-        val t = title.trim()
-        if (task == null || t.isEmpty() || t == savedTitle[0]) return
-        savedTitle[0] = t
-        onRename(task, t)
+        val (now, was) = titles.flush() ?: return
+        if (task != null) onRename(task.copy(title = was), now)
     }
     fun commit() {
         notes.flush()?.let(saveNotes)
@@ -1167,7 +1166,7 @@ fun TaskCardOverlay(
     CardMoreSheet(
         visible = moreOpen && geo.phase != CardPhase.Closing,
         entries = menu,
-        title = task?.title ?: title.trim(),
+        title = titles.stored ?: title.trim(),
         set = if (order == null) null else MenuSet(
             onWhen = dates?.let { { onWhen(WhenPage.Main) } },
             whenChip = facts.whenChip,
@@ -1198,7 +1197,7 @@ fun TaskCardOverlay(
     )
     WontDoSheet(
         visible = wontDoAsking && task != null && geo.phase != CardPhase.Closing,
-        title = task?.title.orEmpty(),
+        title = titles.stored.orEmpty(),
         repeat = dates?.repeat?.let { repeatLabel(it) }.orEmpty(),
         onPick = { series ->
             wontDoAsking = false
