@@ -213,3 +213,33 @@ describe("a reminder email's link", () => {
     expect(launch.pendingReminder).toBeNull();
   });
 });
+
+describe('a task opened from outside the app', () => {
+  it('marks its reminder seen up to its own time, and none without one (8O5Exzuz)', async () => {
+    const e = await SyncEngine.create({
+      storage: new MemoryStorage(),
+      transport: offline,
+      userId: '00000000-0000-4000-8000-000000000001',
+      masterKey: await generateKey(),
+    });
+    const inbox = await createList(e, { name: 'Inbox', order: 'a', inbox: true });
+    const a = await createItem(e, inbox, { title: 'A', order: 'a' });
+    const b = await createItem(e, inbox, { title: 'B', order: 'b' });
+    const all = () => e.storage.all() as Promise<LocalRecord[]>;
+    let changed = 0;
+    const launch = new Launch(
+      () => e,
+      () => changed++,
+      all,
+    );
+    const reminderAt = Date.now() - 60 * 60_000;
+    // A widget's row, then a reminder's notification
+    launch.openNative({ task: b });
+    launch.openNative({ task: a, reminderAt });
+    await vi.waitFor(() => expect(changed).toBe(1));
+    const seen = (await all()).flatMap((r) =>
+      r.payload?.type === 'reminderSeen' ? [[r.payload.fields.item, r.payload.fields.at]] : [],
+    );
+    expect(seen).toEqual([[a, reminderAt]]);
+  });
+});

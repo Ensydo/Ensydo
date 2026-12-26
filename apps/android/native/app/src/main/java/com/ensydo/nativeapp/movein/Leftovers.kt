@@ -283,7 +283,7 @@ internal class Leftovers(
         return when (e.optString("type")) {
             "done" -> AppViewModel.event("reminder", "done").put("now", at).put("id", id).put("occ", e.text("occ"))
             "snooze" -> AppViewModel.event("reminder", "snooze").put("now", at).put("id", id)
-                .put("until", if (e.optLong("until") - at <= SHORT_MS) "short" else "morning")
+                .put("until", if (e.optLong("until") - at <= SHORT_MS) "short" else "morning").put("at", e.optLong("fireAt"))
             else -> AppViewModel.event("reminder", "seen").put("now", at).put("ids", JSONArray().put(id)).put("at", e.optLong("fireAt"))
         }
     }

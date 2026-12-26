@@ -56,6 +56,8 @@ class AlarmReceiverTest {
         tap(AlarmReceiver.snooze(c, alarm("t1"), "morning", 1))
         assertEquals(listOf("snooze", "snooze"), sent.map { it.getString("event") })
         assertEquals(listOf("short", "morning"), sent.map { it.getString("until") })
+        // Seen up to the reminder's own time, not this phone's clock (8O5Exzuz).
+        assertEquals(List(2) { alarm("t1").at }, sent.map { it.getLong("at") })
         // Each button its own intent: the morning's doesn't overwrite the short one's.
         assertEquals(2, sent.map { it.getString("until") }.toSet().size)
     }

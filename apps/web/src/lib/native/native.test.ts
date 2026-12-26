@@ -101,6 +101,23 @@ describe('the native queue', () => {
     expect(acked).toEqual(['q1', 'q2', 'q1', 'q2']);
   });
 
+  it("marks a snoozed reminder seen up to its own time, not the phone's clock (8O5Exzuz)", async () => {
+    const a = await createItem(e, inbox, { title: 'A', order: 'a' });
+    const b = await createItem(e, inbox, { title: 'B', order: 'b' });
+    const until = at + 15 * 60_000;
+    const fireAt = at - 60 * 60_000;
+    queue.push(
+      { qid: 'q1', at, type: 'snooze', itemId: a, until, fireAt },
+      // Queued by an app from before that
+      { qid: 'q2', at, type: 'snooze', itemId: b, until },
+    );
+    expect(await applyQueue(e, records)).toBe(2);
+    const seen = (await records()).flatMap((r) =>
+      r.payload?.type === 'reminderSeen' ? [[r.payload.fields.item, r.payload.fields.at]] : [],
+    );
+    expect(Object.fromEntries(seen)).toEqual({ [a]: fireAt, [b]: at });
+  });
+
   it("moves a repeating task on once per occurrence: a second Done for one it's past is a no-op", async () => {
     const pill = await createItem(e, inbox, {
       title: 'Pill',

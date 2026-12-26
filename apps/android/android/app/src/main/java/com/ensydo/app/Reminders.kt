@@ -441,7 +441,7 @@ object Reminders {
                         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
                     )
                 } else {
-                    MainActivity.openIntent(c, if (e.test) null else e.id, notificationId(e.id))
+                    MainActivity.openIntent(c, if (e.test) null else e.id, notificationId(e.id), e.at)
                 },
             )
         NoticeGroup.join(b)
@@ -629,7 +629,7 @@ object Reminders {
             notes = was?.notes.orEmpty(),
         )
         addLocal(c, e)
-        Store.enqueue(c, Store.entry("snooze", itemId).put("until", e.at))
+        Store.enqueue(c, Store.entry("snooze", itemId).put("until", e.at).put("fireAt", firedAt))
     }
 
     /** A reminder in a minute, through the same alarm, to check that reminders arrive. */

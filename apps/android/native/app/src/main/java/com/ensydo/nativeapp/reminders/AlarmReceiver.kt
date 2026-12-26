@@ -76,7 +76,7 @@ class AlarmReceiver : BroadcastReceiver() {
                 // log-in, so it stays where it is. (A Done waits for that log-in, PendingActions; so does this during the move in.)
                 SNOOZE -> if (id != null && (ReminderActions.live != null || !MoveGate.settled(c) || DeviceKeys(c).session() != null)) {
                     Notices.dismiss(c, id)
-                    ReminderActions.run(c, event("snooze").put("now", now).put("id", id).put("until", intent.getStringExtra(EXTRA_UNTIL) ?: "short"))
+                    ReminderActions.run(c, event("snooze").put("now", now).put("id", id).put("until", intent.getStringExtra(EXTRA_UNTIL) ?: "short").put("at", intent.getLongExtra(EXTRA_AT, 0L)))
                 }
                 SEEN -> {
                     NoticeGroup.cancel(c)
@@ -137,7 +137,7 @@ class AlarmReceiver : BroadcastReceiver() {
 
         /** Snooze ([until]: `short` or `morning`, the core's `reminder::Snooze`) on reminder [a]'s notification [code]. */
         fun snooze(c: Context, a: Alarm, until: String, code: Int): PendingIntent =
-            broadcast(c, code * 8 + if (until == "morning") 4 else 2, Intent(SNOOZE).putExtra(EXTRA_ID, a.id).putExtra(EXTRA_UNTIL, until))
+            broadcast(c, code * 8 + if (until == "morning") 4 else 2, Intent(SNOOZE).putExtra(EXTRA_ID, a.id).putExtra(EXTRA_UNTIL, until).putExtra(EXTRA_AT, a.at))
 
         /** Others' news on notification [code] swiped away: [told] is where its events are (the core's `Told`s). */
         fun activitySeen(c: Context, told: JSONArray, code: Int): PendingIntent =

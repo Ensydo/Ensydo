@@ -156,5 +156,5 @@ internal fun sendDone(screens: ScreenSource, r: ReminderRow) {
 /** A task's reminder snoozed for a short while (the reminder feature's `snooze`). */
 internal fun sendSnooze(screens: ScreenSource, r: ReminderRow) {
     val now = System.currentTimeMillis()
-    screens.send { JSONObject().put("feature", "reminder").put("event", "snooze").put("now", now).put("id", r.id).put("until", "short") }
+    screens.send { JSONObject().put("feature", "reminder").put("event", "snooze").put("now", now).put("id", r.id).put("until", "short").put("at", r.at) }
 }

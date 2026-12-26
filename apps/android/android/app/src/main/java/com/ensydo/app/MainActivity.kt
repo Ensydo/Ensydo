@@ -103,6 +103,8 @@ class MainActivity : BridgeActivity() {
           })()"""
 
         const val EXTRA_TASK = "com.ensydo.app.OPEN_TASK"
+        /** When the tapped reminder of [EXTRA_TASK] was due (ms): it's seen up to then */
+        const val EXTRA_REMINDER_AT = "com.ensydo.app.REMINDER_AT"
         const val EXTRA_VIEW = "com.ensydo.app.OPEN_VIEW"
         const val EXTRA_DRAFT = "com.ensydo.app.OPEN_DRAFT"
         /** A section of Settings, e.g. "notifications" */
@@ -117,10 +119,11 @@ class MainActivity : BridgeActivity() {
         /** The app is on screen: it syncs and applies the queue itself. */
         fun inForeground(): Boolean = foreground
 
-        /** Opens the app at a task (null: as it was). */
-        fun openIntent(c: Context, taskId: String?, code: Int): PendingIntent {
+        /** Opens the app at a task (null: as it was); [reminderAt]: from its reminder due then. */
+        fun openIntent(c: Context, taskId: String?, code: Int, reminderAt: Long = 0L): PendingIntent {
             val i = Intent(c, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             if (taskId != null) i.putExtra(EXTRA_TASK, taskId)
+            if (taskId != null && reminderAt > 0) i.putExtra(EXTRA_REMINDER_AT, reminderAt)
             return PendingIntent.getActivity(c, code, i, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         }
 
@@ -143,7 +146,10 @@ class MainActivity : BridgeActivity() {
             val add = intent.getStringExtra(EXTRA_ADD)
             val settings = intent.getStringExtra(EXTRA_SETTINGS)
             when {
-                task != null -> r.put("task", task)
+                task != null -> {
+                    r.put("task", task)
+                    intent.getLongExtra(EXTRA_REMINDER_AT, 0L).takeIf { it > 0 }?.let { r.put("reminderAt", it) }
+                }
                 view != null -> r.put("view", view)
                 settings != null -> r.put("settings", settings)
                 add != null -> r.put("add", add)
@@ -152,6 +158,7 @@ class MainActivity : BridgeActivity() {
             }
             // Taken: not again when the activity is recreated.
             intent.removeExtra(EXTRA_TASK)
+            intent.removeExtra(EXTRA_REMINDER_AT)
             intent.removeExtra(EXTRA_VIEW)
             intent.removeExtra(EXTRA_DRAFT)
             intent.removeExtra(EXTRA_ADD)

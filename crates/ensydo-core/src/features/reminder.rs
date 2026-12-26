@@ -91,6 +91,10 @@ pub enum Event {
         id: String,
         /// For how long.
         until: Snooze,
+        /// When the reminder was due (ms): it's seen up to then, not up to this device's `now`,
+        /// so a clock that runs ahead hides no later one on other devices. 0: not known, `now`.
+        #[serde(default)]
+        at: i64,
     },
     /// The reminders of `ids` due at `at` were seen (swiped away).
     Seen {
@@ -354,7 +358,7 @@ async fn run(
                 _ => {}
             }
         }
-        Event::Snooze { now, id, until } => {
+        Event::Snooze { now, id, until, at } => {
             let open = stored(engine, &id).await?.is_some_and(|(kind, f)| {
                 kind == "item" && !truthy(f.get("completedAt")) && !truthy(f.get("deletedAt"))
             });
@@ -370,8 +374,9 @@ async fn run(
                     .await
                     .map_err(|e| e.to_string())?;
                 wrote.push(id.clone());
+                let due = if at > 0 { at.min(now) } else { now };
                 #[expect(clippy::cast_precision_loss, reason = "ms of a date, far below 2^53")]
-                seen(engine, &id, now as f64, wrote).await?;
+                seen(engine, &id, due as f64, wrote).await?;
             }
         }
         // (Not a write: [`upload`].)
