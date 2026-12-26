@@ -25,6 +25,8 @@ fi
 . "$INSPECT/seed.sh"
 # shellcheck source=cold.sh
 . "$INSPECT/cold.sh"
+# shellcheck source=talkback.sh
+. "$INSPECT/talkback.sh"
 
 script=${INSPECT_SCRIPT:-tour}
 theme=${INSPECT_THEME:-light}
@@ -56,7 +58,6 @@ recording=  # the running recording's name
 measuring=  # the name of the stretch `frames` measures
 profiling=  # and of the one `profile` records
 editing=    # the process of `guest busy`
-talking=    # set while TalkBack is on
 access_ready=
 
 set_theme() { device cmd uimode night "$([ "$1" = dark ] && echo yes || echo no)" > /dev/null; }
@@ -86,12 +87,6 @@ turn() {
   sleep 2
   measure
   if [ "$1" = side ]; then local w=$width; width=$height height=$w; fi
-}
-# What places in per cent count from.
-measure() {
-  local size
-  size=$(device wm size | tail -1 | grep -oE '[0-9]+x[0-9]+')
-  width=${size%x*} height=${size#*x}
 }
 open_app() { device am start -W -n "$PKG/.MainActivity" > /dev/null; }
 
@@ -183,8 +178,6 @@ record() {
   esac
 }
 
-# Fingers on the touch screen itself (fingers.py): $1 ms, then a path for each.
-fingers() { python3 "$INSPECT/fingers.py" "$width" "$height" "$@"; }
 # Two fingers above and below $1, from $2 to $3 percent of the height apart, over $4 ms.
 pinch() {
   local a=$((height * $2 / 200)) b=$((height * $3 / 200))
@@ -207,53 +200,6 @@ access() {
   for word in "$@"; do words+=("'${word//\'/\'\\\'\'}'"); done
   device "CLASSPATH=/data/local/tmp/access.dex:/system/framework/uiautomator.jar app_process /system/bin Access ${words[*]}"
 }
-TALKBACK=com.google.android.marvin.talkback
-# TalkBack itself, by its own gestures. `uiautomator` switches it off while it reads the tree, so
-# `shot` leaves the tree out while it's on.
-talkback() {
-  local mid=$((height / 2)) l=$((width / 4)) r=$((width * 3 / 4))
-  case $1 in
-    on)
-      device pm path "$TALKBACK" > /dev/null || { echo "this emulator has no TalkBack"; return 1; }
-      device pm grant "$TALKBACK" android.permission.POST_NOTIFICATIONS || true
-      device settings put secure enabled_accessibility_services "$TALKBACK/.TalkBackService"
-      device settings put secure accessibility_enabled 1
-      talking=1
-      sleep 5
-      ;;
-    off)
-      device settings put secure enabled_accessibility_services '""'
-      device settings put secure accessibility_enabled 0
-      talking=
-      sleep 1
-      ;;
-    next) fingers 120 "$l,$mid:$r,$mid" ;;
-    previous) fingers 120 "$r,$mid:$l,$mid" ;;
-    down) fingers 120 "$((width / 2)),$((height / 3)):$((width / 2)),$((height * 2 / 3))" ;;
-    up) fingers 120 "$((width / 2)),$((height * 2 / 3)):$((width / 2)),$((height / 3))" ;;
-    menu) fingers 300 "$l,$((height * 2 / 3)):$l,$((height / 3)):$((r + width / 8)),$((height / 3))" ;; # up, then right
-    find) # a finger there: its frame has to be around it (a tap can get lost: six tries, a slow emulator loses several in a row)
-      locate "$2" || return 1
-      local try
-      for try in 1 2 3 4 5 6; do
-        fingers 60 "$px,$py:$px,$py" || return 1
-        sleep 1.5
-        adb exec-out screencap | python3 "$INSPECT/framed.py" "$px" "$py" && return
-      done
-      echo "TalkBack finds nothing at $2"
-      return 1 ;;
-    to) # flicks on until its frame is around it
-      locate "$2" || return 1
-      local n=0 tx=$px ty=$py
-      until adb exec-out screencap | python3 "$INSPECT/framed.py" "$tx" "$ty"; do
-        [ $((n += 1)) -le 40 ] || { echo "TalkBack didn't get to $2"; return 1; }
-        fingers 120 "$l,$mid:$r,$mid" || return 1
-        sleep 1.5 # its frame is drawn a moment later
-      done ;;
-    activate) fingers 40 "$l,$mid:$l,$mid" again ;;
-  esac
-}
-
 # What the app's threads have used of the processor so far (ns): "<name> <ns>" each, by id.
 cpu_times() {
   device 'for t in /proc/'"$(app_pid)"'/task/*; do echo "${t##*/} $(cut -d" " -f1 $t/schedstat) $(cat $t/comm)"; done' 2> /dev/null | tr -d '\r'
