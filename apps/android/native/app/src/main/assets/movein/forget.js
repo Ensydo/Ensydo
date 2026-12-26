@@ -4,6 +4,8 @@
 // load this file, so it can only read. It removes exactly what's named, never by a pattern.
 //
 //   forget { values: [key], rows: [{ db, table, key }], dbs: [name] } -> null, once all of it is gone
+//   dropCache { cache: 'ensydo-model' } -> null, once search by meaning's model (that cache, no
+//                                          other) is gone: the native app has its own copy
 
 ops.forget = async (q) => {
   for (const key of q.values) localStorage.removeItem(key);
@@ -24,5 +26,12 @@ ops.forget = async (q) => {
     dbs.delete(name);
     await done(indexedDB.deleteDatabase(name));
   }
+  return null;
+};
+
+ops.dropCache = async (q) => {
+  if (q.cache !== MODEL_CACHE) throw new Error('missing');
+  model = null;
+  await caches.delete(MODEL_CACHE);
   return null;
 };

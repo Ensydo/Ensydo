@@ -10,6 +10,9 @@
 //   keys  { db, table }                   -> [key]
 //   row   { db, table, key }              -> its JSON text, null: gone; bytes over BIG as { $big, $at }
 //   part  { db, table, key, at, from }    -> base64 of up to PART bytes of a $big value
+//   cached     { key }                    -> the size of a file of search by meaning's model in the
+//                                            cache `ensydo-model`, null: not there
+//   cachedPart { key, from }              -> base64 of up to PART bytes of it
 //
 // Bytes in a row are { $b: base64 }, a Blob's with its type too ({ $b, $blob }). Text cut inside an
 // emoji is made whole (U+FFFD): half of one is no JSON the core reads.
@@ -80,6 +83,23 @@ async function table(q) {
   return db.transaction(q.table, 'readonly').objectStore(q.table);
 }
 
+/** Search by meaning's model as the old app kept it (apps/web lib/meaning/model.ts): only this cache. */
+const MODEL_CACHE = 'ensydo-model';
+/** The file of it being read: looked up once, not once per part. */
+let model = null;
+
+/** A file of the model, by its key (`/ensydo-model/<sha256>`, nothing else); null: not there. */
+async function cached(key) {
+  if (typeof key !== 'string' || !/^\/ensydo-model\/[0-9a-f]{64}$/.test(key))
+    throw new Error('missing');
+  if (model?.key === key) return model.blob;
+  // Opening a cache that isn't there would make it.
+  if (!(await caches.has(MODEL_CACHE))) return null;
+  const r = await caches.match(key, { cacheName: MODEL_CACHE });
+  model = { key, blob: r ? await r.blob() : null };
+  return model.blob;
+}
+
 const ops = {
   async about() {
     const local = {};
@@ -131,6 +151,14 @@ const ops = {
     const bytes = asBytes(v);
     if (!bytes) throw new Error('missing');
     return base64(bytes.subarray(q.from, to));
+  },
+  async cached(q) {
+    return (await cached(q.key))?.size ?? null;
+  },
+  async cachedPart(q) {
+    const blob = await cached(q.key);
+    if (!blob || !Number.isSafeInteger(q.from) || q.from < 0) throw new Error('missing');
+    return base64(new Uint8Array(await blob.slice(q.from, q.from + PART).arrayBuffer()));
   },
 };
 

@@ -88,4 +88,29 @@ class ModelFetchTest {
         assertEquals(emptyList<String>(), dir.list()!!.toList())
         dir.deleteRecursively()
     }
+
+    // /api/instance's answer is read up to 64 KB: a longer one is no answer, and the last known place stays.
+    // @feature:search.by-meaning
+    @Test
+    fun aLongInstanceAnswerIsNotRead() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        val prefs = MeaningPrefs.of(app).apply { knownBase = "https://tasks.example/known" }
+        val long = """{"models":"/m","pad":"${"x".repeat(ModelFetch.INSTANCE_MAX)}"}""".toByteArray()
+        assertEquals("https://tasks.example/known", off { ModelFetch.baseOf("https://tasks.example", prefs) { ByteArrayInputStream(long) } })
+        val short = """{"models":"/api/models"}""".toByteArray()
+        assertEquals("https://tasks.example/api/models", off { ModelFetch.baseOf("https://tasks.example", prefs) { ByteArrayInputStream(short) } })
+        assertEquals("https://tasks.example/api/models", prefs.knownBase)
+    }
+
+    // A plain-http server on the internet isn't asked where the model is: it's refused before anything is sent.
+    // @feature:search.by-meaning
+    @Test
+    fun plainHttpOverTheInternetIsNotAsked() {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        val prefs = MeaningPrefs.of(app).apply { knownBase = null }
+        // 192.0.2.1: a public (documentation) address, as a server on the internet would be.
+        assertThrows(com.ensydo.nativeapp.core.PlainHttpRefused::class.java) { off { ModelFetch.instance("http://192.0.2.1/api/instance") } }
+        assertEquals(null, off { ModelFetch.baseOf("http://192.0.2.1", prefs) })
+    }
 }
