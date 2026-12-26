@@ -4,9 +4,12 @@
  * emulator's userdebug system).
  *
  *   node old-app.ts sign-in <email>      logs in and waits for the first sync (ENSYDO_PASSWORD)
+ *                                        (`--asked`: until it asks about the tasks made here before)
  *   node old-app.ts start-local          Get started: tasks on this phone only
  *   node old-app.ts add <title>...       new tasks in the Inbox
  *                                        ("typed => shown" when what's typed isn't its whole title)
+ *   node old-app.ts write <title>        a new task typed and not added
+ *   node old-app.ts log-out              out of the profile on this phone only: it stays there
  *   node old-app.ts attach <title> <file>   a file on that task
  *   node old-app.ts sees <title>...      fails unless the app shows them
  *   node old-app.ts gone                 fails if anyone's tasks or session are still in its storage
@@ -27,7 +30,8 @@ const OUT = process.env.OUT ?? '.';
 
 const all = process.argv.slice(2);
 const online = all.includes('--online');
-const [what, ...rest] = all.filter((a) => a !== '--online');
+const asked = all.includes('--asked');
+const [what, ...rest] = all.filter((a) => a !== '--online' && a !== '--asked');
 
 const say = (text: string) => console.log(`old app: ${text}`);
 
@@ -105,8 +109,13 @@ try {
     await page.locator('#password').fill(process.env.ENSYDO_PASSWORD!);
     await page.locator('#password').press('Enter');
     await page.waitForFunction(() => !!localStorage.getItem('ensydo:me'));
-    await inbox();
-    await title('Task from the CLI').waitFor({ timeout: 180_000 });
+    if (asked) {
+      // Left unanswered, as somebody does who closes the app there.
+      await page.getByTestId('local-tasks').waitFor({ timeout: 180_000 });
+    } else {
+      await inbox();
+      await title('Task from the CLI').waitFor({ timeout: 180_000 });
+    }
   } else if (what === 'start-local') {
     await page.getByRole('button', { name: 'Get started' }).click();
     await inbox();
@@ -122,6 +131,17 @@ try {
       await card.waitFor({ state: 'hidden' });
       await title(shown).waitFor();
     }
+  } else if (what === 'write') {
+    await inbox();
+    await page.getByTestId('fab-add').click();
+    const card = page.getByTestId('new-task-sheet').or(page.getByTestId('new-task-card')).first();
+    await card.getByLabel('Title').fill(rest[0]!);
+  } else if (what === 'log-out') {
+    await inbox();
+    await page.getByTestId('fab-places').click();
+    await page.getByTestId('nav-menu-places').getByTestId('sidebar-account').click();
+    await page.getByTestId('account-sheet').getByTestId('logout').click();
+    await page.getByTestId('start-go').waitFor();
   } else if (what === 'attach') {
     await inbox();
     // Get started's guide points at the first task, and lies over the ones below it.
