@@ -1,0 +1,14 @@
+[
+  {
+    "ghsa_id": "GHSA-ssss-tttt-uuuu",
+    "cve_id": null,
+    "summary": "No version range given",
+    "withdrawn_at": null,
+    "vulnerabilities": [
+      {
+        "package": { "ecosystem": "pip", "name": "onnxruntime" },
+        "vulnerable_version_range": null
+      }
+    ]
+  }
+]

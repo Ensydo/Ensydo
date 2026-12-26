@@ -1,0 +1,164 @@
+[
+  {
+    "name": "newest, nothing covers it",
+    "version": "1.31.1",
+    "latest": "latest-same.json",
+    "github": "github-old.json",
+    "repo": "none.json",
+    "osv": "osv-none.json",
+    "rc": 0,
+    "says": ["no newer release"]
+  },
+  {
+    "name": "a newer release only warns",
+    "version": "1.31.1",
+    "latest": "latest-newer.json",
+    "github": "github-old.json",
+    "repo": "none.json",
+    "osv": "osv-none.json",
+    "rc": 0,
+    "says": ["::warning::", "v1.32.0"]
+  },
+  {
+    "name": "GitHub's database covers it (the AAR)",
+    "version": "1.31.1",
+    "latest": "latest-newer.json",
+    "github": "github-hit.json",
+    "repo": "none.json",
+    "osv": "osv-none.json",
+    "rc": 1,
+    "says": ["::error::", "GHSA-mmmm-nnnn-oooo (CVE-2099-0002)"]
+  },
+  {
+    "name": "the repo's own advisory covers it",
+    "version": "1.31.1",
+    "latest": "latest-same.json",
+    "github": "none.json",
+    "repo": "repo-hit.json",
+    "osv": "osv-none.json",
+    "rc": 1,
+    "says": ["GHSA-pppp-qqqq-rrrr"]
+  },
+  {
+    "name": "OSV covers it",
+    "version": "1.31.1",
+    "latest": "latest-same.json",
+    "github": "none.json",
+    "repo": "none.json",
+    "osv": "osv-hit.json",
+    "rc": 1,
+    "says": ["PYSEC-2099-1"]
+  },
+  {
+    "name": "all three in one line",
+    "version": "1.31.1",
+    "latest": "latest-same.json",
+    "github": "github-hit.json",
+    "repo": "repo-hit.json",
+    "osv": "osv-hit.json",
+    "rc": 1,
+    "says": ["3 advisories"]
+  },
+  {
+    "name": "a version past the ranges",
+    "version": "1.32.2",
+    "latest": "latest-newer.json",
+    "github": "github-old.json",
+    "repo": "repo-hit.json",
+    "osv": "osv-none.json",
+    "rc": 0,
+    "says": ["no newer release"]
+  },
+  {
+    "name": "OSV repeating GitHub's advisory counts once",
+    "version": "1.31.1",
+    "latest": "latest-same.json",
+    "github": "github-hit.json",
+    "repo": "none.json",
+    "osv": "osv-dup.json",
+    "rc": 1,
+    "says": ["1 advisory:"]
+  },
+  {
+    "name": "an error answer isn't 'no advisories'",
+    "version": "1.31.1",
+    "latest": "latest-same.json",
+    "github": "github-error.json",
+    "repo": "none.json",
+    "osv": "osv-none.json",
+    "rc": 2,
+    "says": ["::error::", "wasn't checked", "GitHub's advisory database"],
+    "not": ["covered by"]
+  },
+  {
+    "name": "the repo's own advisory with no version range is to be looked at",
+    "version": "1.31.1",
+    "latest": "latest-same.json",
+    "github": "none.json",
+    "repo": "repo-no-range.json",
+    "osv": "osv-none.json",
+    "rc": 1,
+    "says": ["::error::", "GHSA-ssss-tttt-uuuu", "look at this one"]
+  },
+  {
+    "name": "the repo's own: no package, no vulnerabilities, a range that can't be read; not the withdrawn one",
+    "version": "1.32.2",
+    "latest": "latest-newer.json",
+    "github": "none.json",
+    "repo": "repo-unclear.json",
+    "osv": "osv-none.json",
+    "rc": 1,
+    "says": [
+      "4 advisories",
+      "GHSA-ssss-tttt-uuuu",
+      "GHSA-vvvv-wwww-xxxx (CVE-2099-0003)",
+      "GHSA-yyyy-zzzz-2222",
+      "GHSA-3333-4444-5555",
+      "look at this one"
+    ],
+    "not": ["GHSA-6666-7777-8888"]
+  },
+  {
+    "name": "GitHub's database: an entry for ours with no range is another package's advisory, skipped",
+    "version": "1.31.1",
+    "latest": "latest-same.json",
+    "github": "github-no-range.json",
+    "repo": "none.json",
+    "osv": "osv-none.json",
+    "rc": 0,
+    "says": ["no advisory covers it"]
+  },
+  {
+    "name": "a source that didn't answer at all (no file) isn't 'no advisories'",
+    "version": "1.31.1",
+    "latest": "latest-same.json",
+    "github": "none.json",
+    "repo": "none.json",
+    "osv": null,
+    "rc": 2,
+    "says": ["::error::", "wasn't checked", "OSV"],
+    "not": ["covered by"]
+  },
+  {
+    "name": "the latest release's error answer",
+    "version": "1.31.1",
+    "latest": "latest-error.json",
+    "github": "none.json",
+    "repo": "none.json",
+    "osv": "osv-none.json",
+    "rc": 2,
+    "says": ["wasn't checked", "the latest release"]
+  },
+  {
+    "name": "found, and a source didn't answer: red for the advisory, and says what wasn't checked",
+    "version": "1.31.1",
+    "latest": "latest-same.json",
+    "github": "github-hit.json",
+    "repo": null,
+    "osv": "osv-none.json",
+    "rc": 1,
+    "lines": 2,
+    "says": ["covered by 1 advisory", "GHSA-mmmm-nnnn-oooo"],
+    "not": ["wasn't checked"]
+  }
+]
