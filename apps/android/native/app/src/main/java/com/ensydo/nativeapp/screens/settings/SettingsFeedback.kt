@@ -20,6 +20,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -41,12 +42,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.core.Session
 import com.ensydo.nativeapp.feedback.FeedbackDevice
 import com.ensydo.nativeapp.feedback.FeedbackDraft
 import com.ensydo.nativeapp.feedback.FeedbackSend
 import com.ensydo.nativeapp.feedback.FeedbackShot
 import com.ensydo.nativeapp.feedback.feedbackEmailOk
 import com.ensydo.nativeapp.feedback.feedbackLocale
+import com.ensydo.nativeapp.feedback.sameServer
+import com.ensydo.nativeapp.ui.DEFAULT_SERVER
 import com.ensydo.nativeapp.ui.EnsydoSheet
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Group
@@ -88,18 +92,8 @@ internal val feedbackPage: SettingsPage = { a ->
  */
 // @feature:feedback.send
 @Composable
-fun FeedbackSection(
-    state: FeedbackSend,
-    accountEmail: String?,
-    local: Boolean,
-    home: String,
-    onSend: (FeedbackDraft) -> Unit,
-    onReset: () -> Unit,
-) {
+fun FeedbackSection(onWrite: () -> Unit) {
     val c = LocalColors.current
-    var open by rememberSaveable { mutableStateOf(false) }
-    // A fresh form each time it opens (the web's `round`).
-    var round by rememberSaveable { mutableStateOf(0) }
     Group(null, modifier = Modifier.padding(bottom = 24.dp)) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 10.dp).testTag("help-feedback"),
@@ -110,21 +104,58 @@ fun FeedbackSection(
                 Txt(stringResource(R.string.feedback_send), Type.rowSemibold, c.foreground, maxLines = atLarge())
                 Txt(stringResource(R.string.feedback_card_desc), Type.meta, c.mutedForeground, maxLines = Int.MAX_VALUE)
             }
-            QuietAction(stringResource(R.string.feedback_card_go), "help-feedback-write") {
-                // One still on its way, or that didn't go, is there again with its text.
-                if (state == FeedbackSend.Idle || state == FeedbackSend.Sent || state == FeedbackSend.Kept) {
-                    onReset()
-                    round++
-                }
-                open = true
-            }
+            QuietAction(stringResource(R.string.feedback_card_go), "help-feedback-write") { onWrite() }
         }
     }
+}
+
+/** Whether Send feedback's sheet is open, and its form's [round]: a fresh one each time it opens (the web's `round`). */
+class FeedbackDoor(open: Boolean = false, round: Int = 0) {
+    var open by mutableStateOf(open)
+        internal set
+    var round by mutableStateOf(round)
+        private set
+
+    fun open(state: FeedbackSend, onReset: () -> Unit) {
+        // One still on its way, or that didn't go, is there again with its text.
+        if (state == FeedbackSend.Idle || state == FeedbackSend.Sent || state == FeedbackSend.Kept) {
+            onReset()
+            round++
+        }
+        open = true
+    }
+
+    /** Signed out: the next account's sheet isn't this one's, nor its text. */
+    fun signedOut(onReset: () -> Unit) {
+        if (!open && round == 0) return
+        open = false
+        round++
+        onReset()
+    }
+}
+
+@Composable
+internal fun rememberFeedbackDoor(): FeedbackDoor =
+    rememberSaveable(saver = listSaver(save = { listOf(it.open, it.round) }, restore = { FeedbackDoor(it[0] as Boolean, it[1] as Int) })) { FeedbackDoor() }
+
+/** Send feedback's sheet over the current view, opened by Settings' card and the account menu. */
+// @feature:feedback.send
+@Composable
+internal fun FeedbackSheet(
+    door: FeedbackDoor,
+    state: FeedbackSend,
+    accountEmail: String?,
+    local: Boolean,
+    home: String,
+    words: () -> Set<String>,
+    onSend: (FeedbackDraft) -> Unit,
+    onReset: () -> Unit,
+) {
     val forms = rememberSaveableStateHolder()
     // Closed unsent it's a fresh one next time, so its screenshot goes now.
-    EnsydoSheet(visible = open, onDismiss = { open = false; if (state == FeedbackSend.Idle) onReset() }) {
-        forms.SaveableStateProvider(round) {
-            FeedbackForm(state, accountEmail, local, home, onSend, onClose = { open = false })
+    EnsydoSheet(visible = door.open, onDismiss = { door.open = false; if (state == FeedbackSend.Idle) onReset() }) {
+        forms.SaveableStateProvider(door.round) {
+            FeedbackForm(state, accountEmail, local, home, words, onSend, onClose = { door.open = false })
         }
     }
 }
@@ -142,6 +173,7 @@ internal fun ColumnScope.FeedbackForm(
     accountEmail: String?,
     local: Boolean,
     home: String,
+    words: () -> Set<String>,
     onSend: (FeedbackDraft) -> Unit,
     onClose: () -> Unit,
 ) {
@@ -178,7 +210,7 @@ internal fun ColumnScope.FeedbackForm(
     SheetTitle(stringResource(R.string.feedback_send))
     Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = 8.dp)) {
         FeedbackText(text, { text = it.take(TEXT_MAX) }, stringResource(R.string.feedback_placeholder), "feedback-text", 112.dp)
-        FeedbackScreenshot(shot, enabled = !busy, onBusy = { making = it }) { shot = it }
+        FeedbackScreenshot(shot, words, enabled = !busy, onBusy = { making = it }) { shot = it }
         SwitchRow(stringResource(R.string.feedback_device), info, "feedback-device") { info = it }
         TextAction(
             stringResource(R.string.feedback_see_sent),
@@ -221,6 +253,10 @@ internal fun ColumnScope.FeedbackForm(
         }
     }
 }
+
+/** The address our replies reach: the account's, only when signed in where feedback goes. */
+internal fun feedbackEmail(session: Session?): String? =
+    session?.takeUnless { it.local }?.takeIf { sameServer(it.server, DEFAULT_SERVER) }?.email?.ifBlank { null }
 
 /** The account's email as the sheet shows it: its first letter, then dots (the web's `maskEmail`). */
 internal fun maskEmail(email: String): String {
@@ -287,7 +323,7 @@ private fun Details(device: FeedbackDevice?, synced: String?, shot: Boolean) {
         } else {
             Txt(stringResource(if (shot) R.string.feedback_only_message_shot else R.string.feedback_only_message), Type.meta, c.mutedForeground, maxLines = 3)
         }
-        // A picked picture isn't greyed out as the web's own is: it may show tasks.
+        // A picked picture isn't greyed out as one the app took is: it may show tasks.
         Txt(stringResource(if (shot) R.string.feedback_never_sent_shot else R.string.feedback_never_sent), Type.meta, c.mutedForeground, Modifier.padding(top = 4.dp), maxLines = 4)
     }
 }

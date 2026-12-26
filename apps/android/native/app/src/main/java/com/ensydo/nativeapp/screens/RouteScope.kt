@@ -26,6 +26,8 @@ class RouteScope(
     val ui: Chrome,
     val onOpenTask: (TaskRow) -> Unit,
     val onSignIn: () -> Unit,
+    /** Opens Send feedback's sheet (App.kt's, the account menu's too). */
+    val onFeedback: () -> Unit,
     /** Drawn below the page the back gesture is taking away: it shows, and changes nothing (its [ui] is its own). */
     val below: Boolean = false,
 ) {

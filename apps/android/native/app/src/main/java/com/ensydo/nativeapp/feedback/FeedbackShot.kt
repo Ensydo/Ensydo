@@ -16,6 +16,7 @@ import com.ensydo.nativeapp.screens.settings.AvatarPicture
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
@@ -25,17 +26,20 @@ import kotlin.math.roundToInt
  * Send feedback's screenshot before it goes (the web's feedback-screenshot.ts): [source], the
  * picture as picked (never sent as it is), its [boxes] to black out in its [width]×[height]
  * pixels, and [sent], the copy that goes, of the media [type]. Both are files in the cache.
+ * One the app took itself is greyed out as [source], and [taken]; its text readable is kept in
+ * memory only ([FeedbackShots.readable]) and is what goes with [showText]. Until its first Done
+ * there's no [sent], and nothing can go.
  */
 @Immutable
-data class FeedbackShot(val source: String, val sent: String, val type: String, val width: Int, val height: Int, val boxes: List<Area> = emptyList()) {
+data class FeedbackShot(val source: String, val sent: String, val type: String, val width: Int, val height: Int, val boxes: List<Area> = emptyList(), val taken: Boolean = false, val showText: Boolean = false) {
     /** The copy that goes, as base64. Blocking; throws when its file is gone. */
     fun data(): String = Base64.encodeToString(File(sent).readBytes(), Base64.NO_WRAP)
 
     companion object {
         val Saver: Saver<FeedbackShot?, Any> = listSaver(
-            save = { s -> if (s == null) emptyList() else listOf(s.source, s.sent, s.type, s.width, s.height, s.boxes.toDoubles()) },
+            save = { s -> if (s == null) emptyList() else listOf(s.source, s.sent, s.type, s.width, s.height, s.boxes.toDoubles(), s.taken, s.showText) },
             restore = { l ->
-                if (l.isEmpty()) null else FeedbackShot(l[0] as String, l[1] as String, l[2] as String, l[3] as Int, l[4] as Int, (l[5] as DoubleArray).toAreas())
+                if (l.isEmpty()) null else FeedbackShot(l[0] as String, l[1] as String, l[2] as String, l[3] as Int, l[4] as Int, (l[5] as DoubleArray).toAreas(), l[6] as Boolean, l[7] as Boolean)
             },
         )
     }
@@ -61,11 +65,29 @@ object FeedbackShots {
     /** Drops every copy older than [olderThan]. */
     fun sweep(context: Context, olderThan: Long = Long.MAX_VALUE) {
         dir(context).listFiles { f -> f.lastModified() < olderThan }?.forEach { it.delete() }
+        readable.keys.removeAll { !File(it).exists() }
     }
 
     fun drop(shot: FeedbackShot) {
+        readable.remove(shot.source)
         File(shot.source).delete()
         File(shot.sent).delete()
+    }
+
+    /** What was taken with its text readable, as PNGs by their greyed-out [FeedbackShot.source]: never in a file, so it's gone with the app. */
+    private val readable = ConcurrentHashMap<String, ByteArray>()
+
+    /** [shot] with its text readable; null when it was picked, or the app started again since. */
+    fun readable(shot: FeedbackShot): ByteArray? = readable[shot.source]
+
+    /** The [view] the app took: greyed out, nothing to send yet ([blackOut] makes that). */
+    // @feature:feedback.screenshot-take
+    fun take(context: Context, view: ViewShot): FeedbackShot? = orNull {
+        val source = File(dir(context).apply { mkdirs() }, "${UUID.randomUUID()}.png")
+        val shown = ByteArrayOutputStream().also { view.shown.compress(Bitmap.CompressFormat.PNG, 100, it) }.toByteArray()
+        source.outputStream().use { view.greyed.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        readable[source.path] = shown
+        FeedbackShot(source.path, "", "", view.greyed.width, view.greyed.height, taken = true)
     }
 
     /** The picture at [uri], its pixels only (no place, no camera), or null when it can't be read. */
@@ -81,15 +103,20 @@ object FeedbackShots {
         write(picture, source, emptyList()).also { if (it == null) source.delete() }
     }
 
-    /** [shot] with [boxes] blacked out instead of what was; null when it couldn't be made. [shot]'s own copy stays, until the form has this one. */
-    fun blackOut(shot: FeedbackShot, boxes: List<Area>): FeedbackShot? = orNull {
+    /**
+     * [shot] with [boxes] blacked out instead of what was, its text readable with [showText]; null
+     * when it couldn't be made. [shot]'s own copy stays, until the form has this one.
+     */
+    fun blackOut(shot: FeedbackShot, boxes: List<Area>, showText: Boolean = false): FeedbackShot? = orNull {
         val source = File(shot.source)
-        val picture = BitmapFactory.decodeFile(source.path, BitmapFactory.Options().apply { inMutable = true }) ?: return@orNull null
+        val options = BitmapFactory.Options().apply { inMutable = true }
+        val picture = (if (showText) readable(shot)?.let { BitmapFactory.decodeByteArray(it, 0, it.size, options) } else BitmapFactory.decodeFile(source.path, options))
+            ?: return@orNull null
         val canvas = Canvas(picture)
         // (No anti-aliasing, whole pixels: no edge that shows what's under it.)
         val black = Paint().apply { color = Color.BLACK }
         for (b in boxes) canvas.drawRect(floor(b.x).toFloat(), floor(b.y).toFloat(), ceil(b.x + b.w).toFloat(), ceil(b.y + b.h).toFloat(), black)
-        write(picture, source, boxes)
+        write(picture, source, boxes)?.copy(taken = shot.taken, showText = showText)
     }
 
     private fun write(picture: Bitmap, source: File, boxes: List<Area>): FeedbackShot? {
