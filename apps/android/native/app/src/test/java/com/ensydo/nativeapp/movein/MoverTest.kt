@@ -109,6 +109,7 @@ class MoverTest {
                 "sealedMasterKey" to Vault.seal(sealed),
                 "sessionKeyCopy" to Vault.seal(copy),
                 "cursors" to """{"L":7}""",
+                "payloadSchema" to "4",
             )
             table(
                 "ensydo-u1", "files",
@@ -127,6 +128,7 @@ class MoverTest {
             "ensydo-p1",
             "localKey" to newStorageKey(DeviceKeys.random32()),
             "localKeys" to JSONObject().put("masterKey", if (known) Vault.seal(master) else master).put("recovery", JSONObject().put("salt", "s")).put("recoveryKnown", known).toString(),
+            "payloadSchema" to "4",
         )
         table("ensydo-p1", "files", listOf(JSONObject().put("id", "f1").put("data", b(byteArrayOf(1, 2, 3))).put("at", 1)))
     }
@@ -346,6 +348,26 @@ class MoverTest {
             // Nobody else signs in over them (the core refuses: `a_store_owned_by_another_user…`).
             assertEquals("u1", meta(it, "storeOwner"))
         }
+    }
+
+    /** The app would take records without it for ones it can't read any more, and remove them all. */
+    @Test
+    fun recordsWhoseSchemaDoesntOpenArentMoved() {
+        val old = localProfile()
+        old.dbs["ensydo-p1"]!!["meta"]!!.first { it.getString("key") == "payloadSchema" }.put("value", "lk1:AAAA")
+        assertEquals(Moved.Failed("store"), move(old))
+        assertFalse(MoveGate.settled(app))
+        assertFalse(db.exists())
+    }
+
+    /** A deletion for good that no server has heard of is lost with its value; a position is found again. */
+    @Test
+    fun aValueWithWorkInItThatDoesntOpenIsCounted() {
+        val old = account()
+        val lost = listOf("purges", "clock").map { JSONObject().put("key", it).put("value", "lk1:AAAA") }
+        old.table("ensydo-u1", "meta", old.dbs["ensydo-u1"]!!["meta"]!! + lost)
+        assertEquals(Moved.Done(1), move(old))
+        moved { assertEquals(5, titles(it).size) }
     }
 
     @Test
