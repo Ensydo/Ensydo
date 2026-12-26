@@ -99,8 +99,8 @@ export const LoginSlotSchema = v.object({
 
 /**
  * POST /api/auth/password/params: what a password account's keys are derived with, asked before
- * login (deriveLoginKeys). `labels` 2: the server's hash is from Ensydo's labels only; 1: it may
- * be from todo's (legacy-labels.ts), so the client derives both. An unknown email gets what a new
+ * login (deriveLoginKeys). `labels` 2: the server's hash and the login slot are from Ensydo's
+ * labels only; 1: either may be from todo's (legacy-labels.ts), so the client derives both. An unknown email gets what a new
  * account would (DEFAULT_KDF, 2). A server without this route (404) has every account on
  * LOGIN_KDF.
  */
