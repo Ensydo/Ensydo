@@ -6,6 +6,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.reminders.AlarmReceiver
+import com.ensydo.nativeapp.reminders.NoticeGroup
 import com.ensydo.nativeapp.reminders.ReminderActions
 import com.ensydo.nativeapp.reminders.TapSeen
 import com.ensydo.nativeapp.ui.account.DeviceName
@@ -138,7 +139,7 @@ class NoticesModelTest {
         val m = NoticesModel.parse(JSONObject("""{"events":[${notice("c1", "comment", "Plan")}],"own":$own}"""))!!
         // (Off the main thread, as the watch reads.)
         Thread { watch.take(m, inView = false) }.apply { start() }.join()
-        val posted = Shadows.shadowOf(ApplicationProvider.getApplicationContext<Context>().getSystemService(NotificationManager::class.java)).allNotifications
+        val posted = Shadows.shadowOf(ApplicationProvider.getApplicationContext<Context>().getSystemService(NotificationManager::class.java)).allNotifications.filterNot(NoticeGroup::isSummary)
         assertEquals(listOf("Ana commented"), posted.map { it.extras.getString(Notification.EXTRA_TITLE) })
         assertNull(watch.others.value)
         assertNull(watch.own.value)
@@ -154,7 +155,7 @@ class NoticesModelTest {
         val watch = ActivityWatch(c, Core(""), { false }) { it.run() }
         val m = NoticesModel.parse(JSONObject("""{"events":[${notice("c1", "comment", "Plan")}]}"""))!!
         Thread { watch.take(m, inView = false) }.apply { start() }.join()
-        val posted = Shadows.shadowOf(c.getSystemService(NotificationManager::class.java)).allNotifications.single()
+        val posted = Shadows.shadowOf(c.getSystemService(NotificationManager::class.java)).allNotifications.single { !NoticeGroup.isSummary(it) }
         val tap = Shadows.shadowOf(posted.contentIntent).savedIntent
         val swipe = Shadows.shadowOf(posted.deleteIntent).savedIntent
         val e = TapSeen.take(tap, 5L)!!
@@ -172,7 +173,7 @@ class NoticesModelTest {
         val watch = ActivityWatch(c, Core(""), { false }) { it.run() }
         val m = NoticesModel.parse(JSONObject("""{"events":[${notice("c1", "comment", "Plan")}]}"""))!!
         Thread { watch.take(m, inView = false) }.apply { start() }.join()
-        val posted = Shadows.shadowOf(c.getSystemService(NotificationManager::class.java)).allNotifications.single()
+        val posted = Shadows.shadowOf(c.getSystemService(NotificationManager::class.java)).allNotifications.single { !NoticeGroup.isSummary(it) }
         val swipe = Shadows.shadowOf(posted.deleteIntent).savedIntent
         assertEquals(AlarmReceiver.ACTIVITY_SEEN, swipe.action)
         // The swipe's broadcast sends the core its news' place, to the app's core when it's open.
@@ -204,7 +205,7 @@ class NoticesModelTest {
         val m = NoticesModel.parse(JSONObject("""{"events":[${notice("c1", "comment", "Plan")}]}"""))!!
         Thread { watch.take(m, inView = false) }.apply { start() }.join()
         val nm = Shadows.shadowOf(c.getSystemService(NotificationManager::class.java))
-        assertEquals(1, nm.allNotifications.size)
+        assertEquals(1, nm.allNotifications.filterNot(NoticeGroup::isSummary).size)
         val seen = NoticesModel.parse(JSONObject("""{"events":[],"retract":["t-c1"]}"""))!!
         assertEquals(listOf("t-c1"), seen.retract)
         Thread { watch.take(seen, inView = false) }.apply { start() }.join()

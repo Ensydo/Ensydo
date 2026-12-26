@@ -1257,7 +1257,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 val alarms = AlarmsModel.parse(JSONObject(json)) ?: return@execute
                 _hasAlarms.value = alarms.isNotEmpty()
                 val app = getApplication<Application>()
-                if (AlarmBook.save(app, json)) Notices.arm(app)
+                if (AlarmBook.save(app, json)) {
+                    Notices.settle(app)
+                    Notices.arm(app)
+                }
             }
         }
     }

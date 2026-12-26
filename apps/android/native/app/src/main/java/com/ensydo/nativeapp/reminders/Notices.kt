@@ -6,6 +6,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.res.Resources
 import android.content.Intent
+import android.os.Bundle
 import android.util.Log
 import com.ensydo.app.TodayWidget
 import com.ensydo.nativeapp.MainActivity
@@ -35,9 +36,11 @@ object Notices {
     fun arm(c: Context) {
         OffMain.check("Notices.arm")
         val prefs = AlarmBook.prefs(c)
-        // A Done tapped and not written yet already settles its occurrence (x9r0Vqk6).
         // Turned off on this phone: none shows, and none is made up for when they're turned on.
-        val alarms = if (NotifyAsk.off(c)) emptyList() else AlarmBook.load(c)
+        // None kept yet (the Capacitor app's are on their way, movein/) or none that can be read now:
+        // nothing is looked at, so what comes due meanwhile still shows with the next list.
+        val alarms = if (NotifyAsk.off(c)) emptyList() else AlarmBook.read(c) ?: return
+        // A Done tapped and not written yet already settles its occurrence (x9r0Vqk6).
         val plan = Alarms.plan(prefs, PendingActions.unsettled(alarms, PendingActions.all(c)), System.currentTimeMillis())
         if (plan.due.isNotEmpty()) channels(c)
         // Routines due in the same minute come as one notice (more than one), the rest one by one.
@@ -45,8 +48,60 @@ object Notices {
         for (group in together) showRoutines(c, group)
         for (a in alone) show(c, a)
         Alarms.commit(prefs, plan)
+        // (One tapped or swiped away tells nobody: the stack's summary follows here.)
+        if (plan.due.isEmpty()) NoticeGroup.cancel(c)
         Alarms.set(c, prefs, plan.next, AlarmReceiver.fire(c))
     }
+
+    /**
+     * The core's alarms were worked out again and kept ([AlarmBook.save]): the reminders on screen
+     * whose task was done, moved to another day or deleted, here or on another device, go (the
+     * web's `finished`), as do those of a routine done today. The core lists what fired in the last
+     * 12 h and still waits; an older one stays, as do the nudge and an event's.
+     */
+    // @feature:reminders.notifications
+    @Synchronized
+    fun settle(c: Context, now: Long = System.currentTimeMillis()) {
+        OffMain.check("Notices.settle")
+        val nm = c.getSystemService(NotificationManager::class.java)
+        if (nm.activeNotifications.none { it.notification.extras.containsKey(EXTRA_IDS) }) return
+        // (Unreadable isn't "none left".)
+        val list = AlarmBook.read(c) ?: return
+        val waiting = list.filter { it.at <= now + 60_000L }.mapTo(HashSet()) { it.id to it.occ }
+        // The very same one, ahead again: the phone went west, or its clock back. It doesn't ring twice.
+        val same = list.mapTo(HashSet()) { it.key() }
+        val today = Alarms.wallClock(now).take(10)
+        NoticeGroup.cancel(c) { n ->
+            val x = n.notification.extras
+            val ids = x.getStringArray(EXTRA_IDS)
+            val occs = x.getStringArray(EXTRA_OCCS)
+            ids != null && occs != null && x.getLong(EXTRA_AT) > now - LISTED_MS &&
+                // A routine's day is over at midnight: the core lists only today's.
+                (!x.getBoolean(EXTRA_HABIT) || occs.all { it == today }) &&
+                ids.indices.none { (ids[it] to occs[it]) in waiting } &&
+                x.getStringArray(EXTRA_KEYS).orEmpty().none { it in same }
+        }
+    }
+
+    /** What notification [b] is of, for [settle]. */
+    private fun mark(b: Notification.Builder, of: List<Alarm>) = b.addExtras(
+        Bundle().apply {
+            putStringArray(EXTRA_IDS, of.map { it.id }.toTypedArray())
+            putStringArray(EXTRA_OCCS, of.map { it.occ }.toTypedArray())
+            putStringArray(EXTRA_KEYS, of.map { it.key() }.toTypedArray())
+            putLong(EXTRA_AT, of.first().at)
+            putBoolean(EXTRA_HABIT, of.first().habit)
+        },
+    )
+
+    private const val EXTRA_IDS = "com.ensydo.nativeapp.ids"
+    private const val EXTRA_OCCS = "com.ensydo.nativeapp.occs"
+    private const val EXTRA_KEYS = "com.ensydo.nativeapp.keys"
+    private const val EXTRA_AT = "com.ensydo.nativeapp.at"
+    private const val EXTRA_HABIT = "com.ensydo.nativeapp.habit"
+
+    /** How far back the core surely lists what fired: its 12 h, less what a list may be old. */
+    private const val LISTED_MS = Alarms.LOOK_BACK_MS - 30 * 60_000L
 
     /** Signed out: no alarm, no reminder left on screen, no task in the widget, nothing kept. */
     @Synchronized
@@ -59,8 +114,7 @@ object Notices {
             TodayWidget.update(c)
         }
         Alarms.set(c, AlarmBook.prefs(c), 0, AlarmReceiver.fire(c))
-        val nm = c.getSystemService(NotificationManager::class.java)
-        for (n in nm.activeNotifications) if (n.tag == TAG_ONE || n.tag == TAG_ROUTINES) nm.cancel(n.tag, n.id)
+        NoticeGroup.cancel(c) { it.tag == TAG_ONE || it.tag == TAG_ROUTINES }
         AlarmBook.clear(c)
         PendingActions.clear(c)
         ActivityNotices.clear(c)
@@ -76,7 +130,7 @@ object Notices {
 
     /** A reminder's notification goes (its button was tapped). */
     fun dismiss(c: Context, id: String) {
-        c.getSystemService(NotificationManager::class.java).cancel(TAG_ONE, notificationId(id))
+        NoticeGroup.cancel(c) { it.tag == TAG_ONE && it.id == notificationId(id) }
     }
 
     /** The line under the title: what the reminder is for. */
@@ -144,7 +198,8 @@ object Notices {
             )
         }
         lockScreen(c, b, if (a.habit) R.string.lock_routine else R.string.lock_reminder)
-        notify(c, TAG_ONE, id, b.build())
+        mark(b, listOf(a))
+        NoticeGroup.post(c, TAG_ONE, id, b)
     }
 
     /**
@@ -170,7 +225,7 @@ object Notices {
             .setCategory(Notification.CATEGORY_REMINDER)
             .setContentIntent(openAt(c, OldIntents.VIEW, "today", id))
         lockScreen(c, b, R.string.lock_nudge)
-        notify(c, TAG_ONE, id, b.build())
+        NoticeGroup.post(c, TAG_ONE, id, b)
     }
 
 
@@ -215,7 +270,8 @@ object Notices {
             .setContentIntent(openAt(c, OldIntents.VIEW, "routines", minute) { i -> TapSeen.reminders(i, group.map { it.id }, group.first().at) })
             .setDeleteIntent(AlarmReceiver.seen(c, group.map { it.id }, group.first().at, minute))
         lockScreen(c, b, R.string.lock_routine)
-        notify(c, TAG_ROUTINES, minute, b.build())
+        mark(b, group)
+        NoticeGroup.post(c, TAG_ROUTINES, minute, b)
     }
 
     /** On the lock screen: only that there's a reminder, no title. */
@@ -229,15 +285,6 @@ object Notices {
         )
     }
 
-    internal fun notify(c: Context, tag: String, id: Int, n: Notification) {
-        try {
-            c.getSystemService(NotificationManager::class.java).notify(tag, id, n)
-        } catch (e: SecurityException) {
-            // No permission to post notifications.
-            Log.w(TAG, "a reminder couldn't show: ${e::class.simpleName}")
-        }
-    }
-
     /**
      * Settings' test notification (the web's `sendTestNotification`): what a reminder looks like
      * on this device, on the reminders' channel. False when it couldn't show (not allowed).
@@ -248,21 +295,14 @@ object Notices {
         val nm = c.getSystemService(NotificationManager::class.java)
         if (!nm.areNotificationsEnabled()) return false
         channels(c)
-        val n = Notification.Builder(c, Alarms.CHANNEL)
+        val b = Notification.Builder(c, Alarms.CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_ensydo)
             .setContentTitle(c.getString(R.string.notif_test_title))
             .setContentText(c.getString(R.string.notif_test_body))
             .setAutoCancel(true)
             .setCategory(Notification.CATEGORY_REMINDER)
             .setContentIntent(open(c, 0))
-            .build()
-        return try {
-            nm.notify(TAG_TEST, 0, n)
-            true
-        } catch (e: SecurityException) {
-            Log.w(TAG, "the test notification couldn't show: ${e::class.simpleName}")
-            false
-        }
+        return NoticeGroup.post(c, TAG_TEST, 0, b)
     }
 
     /** The test notification's tag. */

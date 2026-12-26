@@ -22,7 +22,7 @@ object EventNotices {
         // Capacitor app's: an event's later alarm replaces its earlier one.
         val id = Notices.notificationId(a.id)
         val b = Notification.Builder(c, Alarms.CHANNEL)
-            .setSmallIcon(R.drawable.ic_launcher_monochrome_ensydo)
+            .setSmallIcon(R.drawable.ic_stat_ensydo)
             .setContentTitle(a.title.ifEmpty { c.getString(R.string.notif_untitled) })
             .setContentText(line(c.resources, e, RowWords.of(c, DateFormat.is24HourFormat(c))))
             .setWhen(a.at)
@@ -32,7 +32,7 @@ object EventNotices {
             .setContentIntent(Notices.openAt(c, OldIntents.VIEW, "calendar", id))
         e.calendar.takeIf { it.isNotEmpty() }?.let(b::setSubText)
         Notices.lockScreen(c, b, R.string.lock_reminder)
-        Notices.notify(c, Notices.TAG_ONE, id, b.build())
+        NoticeGroup.post(c, Notices.TAG_ONE, id, b)
     }
 
     /**

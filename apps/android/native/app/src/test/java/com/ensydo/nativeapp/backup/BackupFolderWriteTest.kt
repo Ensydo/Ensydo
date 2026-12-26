@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
 import androidx.test.core.app.ApplicationProvider
+import com.ensydo.nativeapp.reminders.NoticeGroup
 import java.io.File
 import java.io.FileOutputStream
 import org.junit.Assert.assertEquals
@@ -169,7 +170,7 @@ class BackupFolderWriteTest {
         assertNull(BackupFolder.lost(c, "bob"))
         val nm = shadowOf(c.getSystemService(NotificationManager::class.java))
         BackupNotice.lost(c, "Backups")
-        assertEquals(1, nm.allNotifications.size)
+        assertEquals(1, nm.allNotifications.filterNot(NoticeGroup::isSummary).size)
         c.getSystemService(NotificationManager::class.java).cancelAll()
         BackupNotice.lost(c, "Backups")
         assertEquals("told once", 0, nm.allNotifications.size)
@@ -179,7 +180,7 @@ class BackupFolderWriteTest {
         BackupFolder.backAgain(c)
         dir.deleteRecursively()
         BackupNotice.lost(c, "Backups")
-        assertEquals("told again", 1, nm.allNotifications.size)
+        assertEquals("told again", 1, nm.allNotifications.filterNot(NoticeGroup::isSummary).size)
         // Picked again: there, and a later loss is told again.
         dir.mkdirs()
         BackupFolder.chosen(c, tree, "ada")

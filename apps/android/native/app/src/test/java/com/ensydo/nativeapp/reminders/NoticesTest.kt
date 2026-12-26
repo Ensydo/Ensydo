@@ -70,7 +70,18 @@ class NoticesTest {
         Notices.arm(c)
     }
 
-    private fun shown() = shadowOf(nm).allNotifications
+    /** Those that say something: not the group's summary. */
+    private fun shown() = shadowOf(nm).allNotifications.filterNot(NoticeGroup::isSummary)
+
+    private fun summary() = shadowOf(nm).allNotifications.singleOrNull(NoticeGroup::isSummary)
+
+    private fun titles() = shown().map { it.extras.getString(Notification.EXTRA_TITLE) }.toSet()
+
+    /** The alarms were worked out again, as after a sync. */
+    private fun again(vararg alarms: JSONObject) {
+        alarms(*alarms)
+        offMain { Notices.settle(c) }
+    }
 
     private fun actions(n: Notification) = n.actions.orEmpty().map { it.title.toString() }
 
@@ -278,9 +289,129 @@ class NoticesTest {
         val live = ActivityFixtures.notice("a", "completed", "Shop")
         val late = ActivityFixtures.notice("b", "completed", "Cook dinner").copy(live = false)
         offMain { ActivityNotices.post(c, listOf(live, late)) }
-        assertEquals(2, nm.activeNotifications.size)
+        assertEquals(2, shown().size)
         offMain { Notices.clear(c) }
         assertEquals(0, nm.activeNotifications.size)
         assertTrue(c.getSharedPreferences("ensydo-activity", Context.MODE_PRIVATE).all.isEmpty())
+    }
+
+    // @feature:reminders.notifications
+    @Test
+    fun theNotificationsAreOneStackWhichGoesWithTheLast() {
+        alarms(alarm("t1", now - minute / 2, title = "Call Anna"), alarm("t2", now - minute / 2, title = "Post"), alarm("t3", now - minute / 2, title = "Taxes"))
+        assertEquals(3, shown().size)
+        // One group, and only the children make a sound: Android 16 mutes those it bundles itself.
+        assertTrue(shown().all { it.group == NoticeGroup.GROUP && it.groupAlertBehavior == Notification.GROUP_ALERT_CHILDREN })
+        val s = summary()!!
+        assertEquals(NoticeGroup.GROUP to Notification.GROUP_ALERT_CHILDREN, s.group to s.groupAlertBehavior)
+        assertTrue(s.extras.getCharSequence(Notification.EXTRA_TEXT).toString().endsWith(" +2"))
+        assertEquals("https://app.ensydo.com/updates", tapped(s))
+        // Locked: no title.
+        assertEquals("Reminder", s.publicVersion.extras.getString(Notification.EXTRA_TITLE))
+        for (id in listOf("t1", "t2")) offMain { Notices.dismiss(c, id) }
+        assertEquals("Taxes", summary()!!.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
+        offMain { Notices.dismiss(c, "t3") }
+        assertEquals(0, nm.activeNotifications.size)
+    }
+
+    /** Swiped away one by one: Android leaves the summary, the swipe's broadcast takes it. */
+    @Test
+    fun theSummaryGoesWithTheLastSwipedAway() {
+        alarms(alarm("t1", now - minute / 2))
+        val swipe = shadowOf(shown().single().deleteIntent).savedIntent
+        nm.activeNotifications.single { !NoticeGroup.isSummary(it.notification) }.let { nm.cancel(it.tag, it.id) }
+        offMain { AlarmReceiver.handle(c, swipe, swipe.action!!) }
+        assertNull(summary())
+    }
+
+    // @feature:reminders.notifications
+    @Test
+    fun aReminderWhoseTaskIsDoneOrMovedLeavesTheScreen() {
+        val due = now - minute / 2
+        alarms(alarm("done", due), alarm("open", due), alarm("moved", due))
+        assertEquals(setOf("done", "open", "moved"), titles())
+        // "moved" has its next reminder tomorrow.
+        again(alarm("open", due), alarm("moved", now + 24 * hour))
+        assertEquals(setOf("open"), titles())
+        // Nothing changed: it stays.
+        again(alarm("open", due))
+        assertEquals(setOf("open"), titles())
+        again()
+        assertEquals(0, nm.activeNotifications.size)
+    }
+
+    /** What the core doesn't list isn't always done: an old one, a routine's of another day, the nudge, or when the list can't be read. */
+    @Test
+    fun aReminderThatMayStillWaitStays() {
+        val due = now - minute / 2
+        // (The helper's day, 2026-12-16, isn't today.)
+        alarms(alarm("h1", due, source = "habit", habit = true), alarm("t1", due))
+        AlarmBook.prefs(c).edit().putString("list", "not sealed").commit()
+        offMain { Notices.settle(c) }
+        assertEquals(setOf("h1", "t1"), titles())
+        again()
+        assertEquals(setOf("h1"), titles())
+        offMain { Notices.clear(c) }
+        AlarmBook.prefs(c).edit().putLong("since", now - 13 * hour).putString("sinceLocal", Alarms.wallClock(now - 13 * hour)).commit()
+        alarms(alarm("old", now - 11 * hour - 45 * minute))
+        assertEquals(setOf("old"), titles())
+        again()
+        assertEquals(setOf("old"), titles())
+    }
+
+    /** The phone went west: the same reminder is ahead again. It rang already, so it stays instead of ringing twice. */
+    @Test
+    fun aReminderAheadAgainAfterAZoneChangeStays() {
+        val zone = java.util.TimeZone.getDefault()
+        try {
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Europe/Berlin"))
+            AlarmBook.prefs(c).edit().putString("sinceLocal", Alarms.wallClock(now - hour)).commit()
+            val a = alarm("t1", now - minute / 2)
+            alarms(a)
+            assertEquals(setOf("t1"), titles())
+            java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("Europe/London"))
+            again(a)
+            assertEquals(setOf("t1"), titles())
+        } finally {
+            java.util.TimeZone.setDefault(zone)
+        }
+    }
+
+    /** A tap takes its notification without telling: the summary follows with the next look. */
+    @Test
+    fun theSummaryFollowsATap() {
+        val both = arrayOf(alarm("t1", now - minute / 2), alarm("t2", now - minute / 2))
+        alarms(*both)
+        nm.activeNotifications.filter { !NoticeGroup.isSummary(it.notification) }.forEach { nm.cancel(it.tag, it.id) }
+        alarms(*both)
+        assertNull(summary())
+    }
+
+    /** A routine ticked today goes, and several in one notification only when all are. */
+    @Test
+    fun routinesDoneTodayLeaveTheScreen() {
+        val due = now - minute / 2
+        val today = Alarms.wallClock(System.currentTimeMillis()).take(10)
+        fun habit(id: String) = alarm(id, due, source = "habit", habit = true).put("occ", today)
+        alarms(habit("h1"), habit("h2"), habit("h3"), habit("h4"))
+        val before = shown().size
+        again(habit("h1"), habit("h2"), habit("h3"), habit("h4"))
+        assertEquals(before, shown().size)
+        again()
+        assertEquals(0, nm.activeNotifications.size)
+    }
+
+    /** During the move the core's alarms aren't there yet: what comes due meanwhile isn't counted as shown. */
+    @Test
+    fun anArmBeforeTheFirstAlarmsLosesNoReminder() {
+        val since = AlarmBook.prefs(c).getLong("since", 0)
+        offMain { Notices.arm(c) }
+        assertEquals(since, AlarmBook.prefs(c).getLong("since", 0))
+        // Nor while the list can't be opened.
+        AlarmBook.prefs(c).edit().putString("list", "not sealed").commit()
+        offMain { Notices.arm(c) }
+        assertEquals(since, AlarmBook.prefs(c).getLong("since", 0))
+        alarms(alarm("meanwhile", now - 5 * minute))
+        assertEquals(setOf("meanwhile"), titles())
     }
 }
