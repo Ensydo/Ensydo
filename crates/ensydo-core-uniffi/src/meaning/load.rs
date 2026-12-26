@@ -3,9 +3,11 @@
 //! the whole file is read into memory (never more than its size) and its SHA-256 compared with
 //! the constants built into the core (`ensydo_core::meaning::model::MODEL`, the one place they're
 //! written), and only those bytes are handed on. That happens at every load, so a file changed on
-//! the disk after it was kept is refused, not run. A download is written to a temporary file by
-//! the app, checked the same way by [`keep_download`] (hashed in pieces, not held: nothing is run
-//! from it there), and only then renamed into place.
+//! the disk after it was kept is refused, not run, and deleted ([`read_kept`]), so the next
+//! download fetches it again. A download is written to a temporary file by the app, checked the
+//! same way by [`keep_download`] (hashed in pieces, not held: nothing is run from it there), and
+//! only then renamed into place. The directory holds only the model's files: anything else (an
+//! earlier model's) is deleted ([`sweep`]).
 //!
 //! The runtime ([`open_runtime`], with the `meaning` feature): ONNX Runtime linked into this
 //! library, our own minimal build (dev/onnxruntime), which reads only ONNX Runtime's format
@@ -89,6 +91,25 @@ pub fn read_checked(path: &Path, file: &ModelFile) -> Result<Vec<u8>, MeaningErr
         return Err(mismatch("its SHA-256"));
     }
     Ok(bytes)
+}
+
+/// The kept file `file` in `dir`, as [`read_checked`] reads it; a file there that isn't `file`
+/// (its size or SHA-256 differ) is deleted, so [`present_file`] no longer sees it and the next
+/// download fetches it again.
+///
+/// # Errors
+/// As [`read_checked`].
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the model's files are on the disk"
+)]
+pub fn read_kept(dir: &Path, file: &ModelFile) -> Result<Vec<u8>, MeaningError> {
+    let path = path_of(dir, file);
+    let read = read_checked(&path, file);
+    if matches!(read, Err(MeaningError::Mismatch { .. })) {
+        let _ = std::fs::remove_file(&path);
+    }
+    read
 }
 
 /// The file of `model` whose SHA-256 is `sha256`.
@@ -205,6 +226,48 @@ pub fn remove_all(dir: &Path) -> Result<(), MeaningError> {
     Ok(())
 }
 
+/// The name a download of `file` is written to before [`keep_download`] keeps it (the app's
+/// `ModelFetch`): `<its SHA-256>.part`.
+fn part_of(file: &ModelFile) -> String {
+    format!("{}.part", file.sha256)
+}
+
+/// Deletes every file in `dir` that isn't one of `model`'s: an earlier model's files, anything
+/// else. `parts`: a download of one of `model`'s files cut off ([`part_of`]) goes too; only while
+/// nothing writes one (the app holds its writer lock, `ModelFetch.writing`). Without it those stay:
+/// a download may be writing one now.
+///
+/// # Errors
+/// The directory can't be read, or a file can't be deleted.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the model's files are on the disk"
+)]
+pub fn sweep(dir: &Path, model: &EmbeddingModel, parts: bool) -> Result<(), MeaningError> {
+    let entries = match std::fs::read_dir(dir) {
+        Ok(e) => e,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(MeaningError::failed(&e)),
+    };
+    for entry in entries {
+        let entry = entry.map_err(|e| MeaningError::failed(&e))?;
+        if entry.file_type().is_ok_and(|t| t.is_dir()) {
+            continue;
+        }
+        let name = entry.file_name();
+        let keep = name.to_str().is_some_and(|n| {
+            model
+                .files
+                .iter()
+                .any(|f| n == f.sha256 || (!parts && n == part_of(f)))
+        });
+        if !keep {
+            std::fs::remove_file(entry.path()).map_err(|e| MeaningError::failed(&e))?;
+        }
+    }
+    Ok(())
+}
+
 /// The model opened in ONNX Runtime, with its tokenizer. The session reads the model's bytes in
 /// place (`session.use_ort_model_bytes_directly` and `_for_initializers`: no copy of the 98 MB):
 /// they're the bytes [`read_checked`] checked, owned here, never changed or handed out, and
@@ -248,7 +311,7 @@ fn environment() -> Result<ort::environment::Environment, MeaningError> {
     .map_err(|reason| MeaningError::Failed { reason })
 }
 
-/// Opens `model` from `dir`: both files read with [`read_checked`], the tokenizer from its
+/// Opens `model` from `dir`: both files read with [`read_kept`], the tokenizer from its
 /// compact file ([`super::tokenizer`]), the session from the model's bytes in memory, which it
 /// keeps reading ([`Runtime`]). The model must be ONNX Runtime's format (`.ort`): our build reads
 /// no other.
@@ -267,10 +330,10 @@ pub fn open_runtime(dir: &Path, model: &EmbeddingModel) -> Result<Runtime, Meani
             .ok_or_else(|| mismatch("a file is missing"))
     };
     let tok = file(Role::Tokenizer)?;
-    let tokenizer = super::tokenizer::Tokenizer::from_bytes(read_checked(&path_of(dir, tok), tok)?)
+    let tokenizer = super::tokenizer::Tokenizer::from_bytes(read_kept(dir, tok)?)
         .map_err(|e| MeaningError::failed(&e))?;
     let m = file(Role::Model)?;
-    let bytes = read_checked(&path_of(dir, m), m)?;
+    let bytes = read_kept(dir, m)?;
     let env = environment()?;
     let fail = |e: &dyn std::fmt::Display| MeaningError::failed(e);
     let session = Session::builder(&env)
