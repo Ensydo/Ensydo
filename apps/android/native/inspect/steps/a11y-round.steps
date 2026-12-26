@@ -1,9 +1,5 @@
-# In one go: TalkBack's day, then what a hardware keyboard has left to show (out of a note with Tab, a
-# card closed with Escape, Page Down in the calendar), then the way in at 200 % in German with both.
-include a11y-talkback day
-app stop
-app start
-wait 6000
+# What a hardware keyboard has left to show (out of a note with Tab, a card closed with Escape, Page Down
+# in the calendar), then the way in at 200 % in German with the keyboard and TalkBack.
 other add "Fold the laundry" --top "--body=- [ ] Swimsuit"
 wait 6000
 reach "row:Fold the laundry"
