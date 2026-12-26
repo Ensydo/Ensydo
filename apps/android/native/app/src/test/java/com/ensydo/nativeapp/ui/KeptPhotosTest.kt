@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import com.ensydo.nativeapp.AttachActions
+import com.ensydo.nativeapp.capture.KeptShares
 import com.ensydo.nativeapp.core.FilesHub
 import com.ensydo.nativeapp.core.FilesNote
 import com.ensydo.nativeapp.core.KeptFile
@@ -99,6 +100,44 @@ class KeptPhotosTest : NotesComposeTest() {
         assertFalse(file.exists())
         attached(hub, "failed", "unreachable")
         assertEquals(emptyList<KeptFile>(), hub.kept.value)
+    }
+
+    // @feature:capture.share-target
+    // A kept share's files wait for the start's sweep, which would take them for an earlier run's.
+    @Test
+    fun aKeptSharesFilesAreAttachedOnceTheSweepIsDone() {
+        val hub = FilesHub()
+        val a = actions(hub)
+        val here = Files.createTempDirectory("share").toFile()
+        val copy = File(here, "0").apply { writeText("pdf") }
+        var done = 0
+        a.attachKept("task-1", listOf(KeptShares.KeptFile(copy, "scan.pdf"), KeptShares.KeptFile(File(here, "1"), "gone.pdf")), now = 1, gone = { false }) { done++ }
+        assertTrue(sent.isEmpty() && copy.exists() && done == 0)
+        a.sweep(now = 1)
+        assertEquals("one already handed on is left out", "task-1", sent.single().getString("item"))
+        assertEquals(1, done)
+        assertFalse(copy.exists())
+        assertEquals("not offered as one an earlier run left", emptyList<KeptFile>(), hub.kept.value)
+    }
+
+    // @feature:capture.share-target
+    // Logged out while they wait, or while they're moved (it may have cleared the taken ones before): nothing stays of them.
+    @Test
+    fun aKeptSharesFilesLeaveNothingBehindAfterALogOut() {
+        val here = Files.createTempDirectory("share").toFile()
+        for (asked in listOf(0, 1)) {
+            val a = actions(FilesHub())
+            val copy = File(here, "$asked").apply { writeText("pdf") }
+            var asks = 0
+            a.attachKept("task-1", listOf(KeptShares.KeptFile(copy, "scan.pdf")), now = 1, gone = { asks++ >= asked }) { error("not ours") }
+            a.sweep(now = 1)
+            assertEquals("asked before and after", asked + 1, asks)
+            assertEquals("moved only when still logged in", asked == 0, copy.exists())
+            assertEquals(emptyList<JSONObject>(), sent)
+            val hub = FilesHub()
+            actions(hub).sweep(now = 2)
+            assertEquals("nothing taken left", emptyList<KeptFile>(), hub.kept.value)
+        }
     }
 
     // A capture's result after a new start waits for the unlock (writes go to the engine only then).

@@ -58,12 +58,13 @@ class ShareTargetTest {
         assertEquals(listOf("task-1"), opened)
     }
 
-    // A waiting share is only in memory: the app says so until each is saved or let go of.
+    // The app says a share waits until each is saved or let go of.
     @Test
     fun aShareCountsAsUnsavedUntilItsTaskIsThere() {
         target.take(share)
-        target.take(share, mine = { false })
+        target.takeFiles(share, mine = { false }) {}
         assertEquals(2, target.waiting.value)
+        assertEquals("both only in memory", 2, target.unkept.value)
         unlocked.complete(Unit)
         waitFor { sent.isNotEmpty() }
         assertEquals("sent, not saved yet", 2, target.waiting.value)
@@ -75,7 +76,7 @@ class ShareTargetTest {
     @Test
     fun filesOfAnotherAccountAreNotSavedInThisOne() {
         var account = "u1"
-        target.take(share, mine = { account == "u1" })
+        target.takeFiles(share, mine = { account == "u1" }) {}
         account = "u2"
         unlocked.complete(Unit)
         // The next share is saved: the one before it was let go of, not held.
@@ -88,7 +89,7 @@ class ShareTargetTest {
     fun filesWithoutTheirCardGoTheirOwnWayAndOpenNothing() {
         val went = CopyOnWriteArrayList<String>()
         unlocked.complete(Unit)
-        target.take(share, show = false) { went += it }
+        target.takeFiles(share, mine = { true }) { went += it }
         waitFor { sent.isNotEmpty() }
         ends.ended("task-1")
         waitFor { went.isNotEmpty() }
