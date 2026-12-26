@@ -29,9 +29,10 @@ class GetStartedLocalTest {
     private val backupsOn = MutableStateFlow<Boolean?>(null)
     private val store = ViewModelStore()
 
-    private val screens = object : ScreenSource {
+    /** The core's start screen, recording the keys asked into [into]. */
+    private fun screens(into: MutableList<JSONObject>) = object : ScreenSource {
         override fun watch(key: String, onChange: () -> Unit): AutoCloseable {
-            keys += JSONObject(key)
+            into += JSONObject(key)
             onChange()
             return AutoCloseable { }
         }
@@ -44,7 +45,8 @@ class GetStartedLocalTest {
         }
     }
 
-    private fun open() = GetStartedViewModel(app, screens, local, MutableStateFlow(false), StartHost({ toasts += it }, {}), backupsOn = backupsOn)
+    /** A start whose keys go into [into] (each its own: one that's ending may still ask once more). */
+    private fun open(into: MutableList<JSONObject> = keys) = GetStartedViewModel(app, screens(into), local, MutableStateFlow(false), StartHost({ toasts += it }, {}), backupsOn = backupsOn)
         .also { store.put("start-${System.nanoTime()}", it) }
 
     @After
@@ -90,18 +92,24 @@ class GetStartedLocalTest {
         until("held") { keys.last().optLong("laterAt") == 12L }
         assertEquals(listOf("startLater"), toasts)
         store.clear()
-        keys.clear()
-        open()
-        until("held at the next start") { keys.isNotEmpty() }
-        assertEquals(12L, keys.last().getLong("laterAt"))
-        assertTrue(keys.last().getBoolean("netShown"))
-        // The profile gone: the next one is asked afresh. (The start before ends first: it asks
-        // once more, with its Later, when it has read what the phone allows.)
+        val next = CopyOnWriteArrayList<JSONObject>()
+        open(next)
+        until("held at the next start") { next.isNotEmpty() }
+        assertEquals(12L, next.last().getLong("laterAt"))
+        assertTrue(next.last().getBoolean("netShown"))
+        // The profile gone: the next one is asked afresh. (The start before ends meanwhile, and
+        // may still ask once more, with its Later, when it has read what the phone allows: the
+        // next start's keys are its own.)
         store.clear()
         GetStartedViewModel.forgetSynced(app)
-        keys.clear()
-        open()
-        until("asked afresh, without the Later") { keys.lastOrNull()?.has("laterAt") == false }
+        val afresh = CopyOnWriteArrayList<JSONObject>()
+        open(afresh)
+        until("asked afresh") { afresh.isNotEmpty() }
+        assertFalse(afresh.last().has("laterAt"))
+        // And never with it, after what the phone allows was read too.
+        Thread.sleep(200)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(afresh.none { it.has("laterAt") })
     }
 
     @Test
