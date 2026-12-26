@@ -2,15 +2,20 @@ package com.ensydo.nativeapp.ui
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performTextReplacement
 import com.ensydo.nativeapp.Phase
 import com.ensydo.nativeapp.RecoveryKey
 import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.screens.RealCore
 import org.junit.Assert.assertEquals
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 
 /** Creating an account: the sheet's mode, the emailed code's step and the recovery key. */
@@ -81,15 +86,52 @@ class SignUpComposeTest : NotesComposeTest() {
     }
 
     // @feature:account.sign-up
+    // @feature:backup.recovery-key
     @Test
-    fun theRecoveryKeyShowsOnceUntilSaved() {
+    fun theRecoveryKeyShowsOnceUntilTypedInAgain() {
         val key = RecoveryKey("ABCD-EFGH-IJKL-MNOP")
-        rule.setContent { EnsydoTheme { Column { RecoveryKeyBody(key, "a@example.com", onDone = { taps += "done" }) } } }
+        // The core's comparison stands in as plain equality here (the real one: below).
+        rule.setContent { EnsydoTheme { Column { RecoveryKeyBody(key, "a@example.com", same = { typed, k -> typed == k.value }, onDone = { taps += "done" }) } } }
         rule.onNodeWithText("ABCD-EFGH-IJKL-MNOP").assertIsDisplayed()
         rule.onNodeWithTag("rk-copy").performClick()
         rule.onNodeWithText("Copied").assertIsDisplayed()
         rule.onNodeWithTag("rk-next").performClick()
+        // "I saved it" doesn't finish: the key goes out of sight and is typed in again.
+        assertEquals(emptyList<String>(), taps)
+        rule.onNodeWithTag("rk-key").assertDoesNotExist()
+        rule.onNodeWithTag("rk-save").assertIsNotEnabled()
+        rule.onNodeWithTag("rk-confirm").performTextInput("ABCD-EFGH-IJKL-MNOX")
+        rule.onNodeWithTag("rk-save").performClick()
+        rule.onNodeWithTag("rk-confirm-error").assertTextEquals("That's not the same key. Check it and try again.")
+        assertEquals(emptyList<String>(), taps)
+        // Show the key again: back to it; "I saved it" starts the typing anew.
+        rule.onNodeWithTag("rk-show-again").performClick()
+        rule.onNodeWithText("ABCD-EFGH-IJKL-MNOP").assertIsDisplayed()
+        rule.onNodeWithTag("rk-next").performClick()
+        rule.onNodeWithTag("rk-confirm-error").assertDoesNotExist()
+        rule.onNodeWithTag("rk-confirm").performTextInput("ABCD-EFGH-IJKL-MNOP")
+        rule.onNodeWithTag("rk-save").performClick()
         assertEquals(listOf("done"), taps)
         assertEquals("RecoveryKey", key.toString())
+    }
+
+    // @feature:account.sign-up
+    // @feature:backup.recovery-key
+    @Test
+    fun theRealCoreTakesTheKeyHoweverItWasTyped() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val key = RecoveryKey("K7QM-2P4D-9XHV-RT3B-WC8N-JF5A-6EZG-YS1K")
+        rule.setContent { EnsydoTheme { Column { RecoveryKeyBody(key, "a@example.com", onDone = { taps += "done" }) } } }
+        rule.onNodeWithTag("rk-next").performClick()
+        // Another key, well formed, isn't it.
+        rule.onNodeWithTag("rk-confirm").performTextInput("K7QM-2P4D-9XHV-RT3B-WC8N-JF5A-6EZG-YS1M")
+        rule.onNodeWithTag("rk-save").performClick()
+        rule.onNodeWithTag("rk-confirm-error").assertIsDisplayed()
+        assertEquals(emptyList<String>(), taps)
+        // Lower case, spaces for dashes, an i for a 1: the same key.
+        rule.onNodeWithTag("rk-confirm").performTextReplacement("k7qm 2p4d 9xhv rt3b wc8n jf5a 6ezg ysik")
+        rule.onNodeWithTag("rk-confirm-error").assertDoesNotExist()
+        rule.onNodeWithTag("rk-save").performClick()
+        assertEquals(listOf("done"), taps)
     }
 }

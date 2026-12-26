@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.ui
 
+import android.util.Log
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -75,6 +76,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -200,7 +202,7 @@ fun EnsydoSheet(
         }
         gone = true
     }
-    SheetWindow({ if (open) onDismiss() }, dismissible, secure, look, state, peek) {
+    SheetWindow({ if (open) onDismiss() }, dismissible, secure, look, state, peek, keepUp = { open }) {
         CompositionLocalProvider(LocalSheetRides provides { state.isAnimationRunning }) {
             // On its way down a tap does nothing more.
             Column(
@@ -240,13 +242,31 @@ internal val sheetsUp = mutableIntStateOf(0)
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
-private fun SheetWindow(onDismiss: () -> Unit, dismissible: Boolean, secure: Boolean, look: SheetLook?, state: SheetState, peek: BackPeek = rememberBackPeek(LocalDev.current.backSheets()), content: @Composable ColumnScope.() -> Unit) {
+private fun SheetWindow(onDismiss: () -> Unit, dismissible: Boolean, secure: Boolean, look: SheetLook?, state: SheetState, peek: BackPeek = rememberBackPeek(LocalDev.current.backSheets()), keepUp: () -> Boolean = { true }, content: @Composable ColumnScope.() -> Unit) {
     DisposableEffect(Unit) {
         sheetsUp.intValue++
         onDispose { sheetsUp.intValue-- }
     }
     val asked = remember { sheetsAsked.intValue }
     if (dismissible) LaunchedEffect(sheetsAsked.intValue) { if (sheetsAsked.intValue != asked) onDismiss() }
+    // One only its own button closes that comes to rest hidden while it's still up (its rise cut short
+    // by a keyboard or a sheet going under it, then a new height) would stay an invisible window over
+    // the app: it rises again (EHKDBskl).
+    if (!dismissible) {
+        val up by rememberUpdatedState(keepUp)
+        LaunchedEffect(state) {
+            // (Before it has risen once, its own opening is on the way.)
+            var risen = false
+            snapshotFlow { (state.hasExpandedState && state.currentValue == SheetValue.Hidden && state.targetValue == SheetValue.Hidden && !state.isAnimationRunning) to (state.currentValue != SheetValue.Hidden || state.isAnimationRunning) }
+                .collect { (hidden, moving) ->
+                    if (moving) risen = true
+                    if (hidden && risen && up()) {
+                        Log.w("EnsydoSheet", "came to rest hidden while it stays: up again")
+                        state.show()
+                    }
+                }
+        }
+    }
     // (A sheet opened from a grey page isn't grey itself.)
     val c = LocalColors.current.let { if (look?.joined == true) it.greySheet else it.plain }
     val r = sheetRadius(look)

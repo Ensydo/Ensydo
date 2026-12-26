@@ -80,7 +80,7 @@ api_call() {
   curl -sf -X "$1" "$host_server$2" -H "authorization: Bearer $token" -H 'content-type: application/json' ${3:+-d "$3"}
 }
 json() { python3 -c 'import json,sys; print(eval(sys.argv[1], {"d": json.load(sys.stdin)}))' "$1"; }
-# After an account was made in the app: its recovery key, which this sheet doesn't ask to type again, and the account.
+# After an account was made in the app: its recovery key, typed in again as the sheet asks, and the account.
 made() {
   local key
   comes 'resource-id="rk-key"' 180
@@ -90,6 +90,8 @@ made() {
   [ "${#key}" -gt 20 ] || { echo "no recovery key to read" >&2; return 1; }
   secret "${key%-}"
   tap rk-next
+  fill rk-confirm "${key%-}"
+  tap rk-save
   comes 'resource-id="new-task"' 60
   dump > "$OUT/ui.xml"
   ! grep -q 'resource-id="guide-skip"' "$OUT/ui.xml" || tap guide-skip
