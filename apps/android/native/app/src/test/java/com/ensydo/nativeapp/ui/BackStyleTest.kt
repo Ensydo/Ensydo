@@ -9,7 +9,8 @@ import org.junit.Test
 /** The styles of the back gesture to try (PlCJoX50), walked step by step. */
 class BackStyleTest {
     private val steps = (0..100).map { it / 100f }
-    private fun pages(sameSide: Boolean = false) = DevSwitches.BackPages.options.map { o ->
+    // (Slide has its own: BackSlideTest.)
+    private fun pages(sameSide: Boolean = false) = DevSwitches.BackPages.options.filter { it != BackSlide.PICK }.map { o ->
         DevState().with(DevSwitches.BackPages, o).with(DevSwitches.BackPageSide, if (sameSide) "Same" else null).backPages()!!
     }
     private val sheets = DevSwitches.BackSheets.options.map { DevState().with(DevSwitches.BackSheets, it).backSheets()!! }

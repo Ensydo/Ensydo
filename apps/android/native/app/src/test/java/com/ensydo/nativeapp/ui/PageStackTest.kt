@@ -17,6 +17,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
@@ -396,5 +397,74 @@ class PageStackTest : NotesComposeTest() {
         back()
         step()
         assertEquals(listOf<Route>(Route.Today), nav.stack.value)
+    }
+
+    private fun slide(vararg five: Int) = SlideTuning.Pages.set(trying(BackSlide.PICK), five.toList())
+
+    // q18ditIG: from either edge both pages go to the right.
+    // @feature:views.phone-bar
+    @Test
+    fun slideTakesBothPagesToTheRightFromEitherEdge() {
+        twoPages(dev = slide(100, 30, 0, 100, 0))
+        for (edge in listOf(BackEventCompat.EDGE_LEFT, BackEventCompat.EDGE_RIGHT)) {
+            gesture(0.5f, edge)
+            assertEquals(206f, left(garden), 1f)
+            assertEquals(mapOf(Route.Today to true, garden to false), below)
+            cancel()
+            step(32)
+            assertTrue("back the same way: ${left(garden)}", left(garden) in 1f..206f)
+            repeat(4) { step(200) }
+            assertEquals(0f, left(garden), 0.01f)
+            assertEquals(mapOf(garden to false), below.toMap())
+        }
+        gesture(0.5f, BackEventCompat.EDGE_RIGHT)
+        back()
+        step(48)
+        assertTrue("on to the right: ${left(garden)}", left(garden) > 206f)
+        repeat(3) { step(200) }
+        assertEquals(listOf<Route>(Route.Today), nav.stack.value)
+        assertEquals(0f, left(Route.Today), 0.01f)
+    }
+
+    @Test
+    fun theBackButtonSlidesToo() {
+        twoPages(dev = slide(40, 30, 0, 60, 0))
+        back()
+        repeat(3) { step() }
+        step(80)
+        assertEquals("still leaving", listOf(Route.Today, garden), nav.stack.value)
+        assertTrue("on its way: ${left(garden)}", left(garden) in 5f..411f)
+        assertEquals(true, below[Route.Today])
+        repeat(3) { step(200) }
+        assertEquals(listOf<Route>(Route.Today), nav.stack.value)
+        assertEquals(20, lists.getValue(Route.Today).firstVisibleItemIndex)
+        assertEquals(0f, left(Route.Today), 0.01f)
+    }
+
+    @Test
+    fun slideStaysStillWithReducedMotion() {
+        twoPages(Motion(reduced = true), dev = slide(100, 30, 0, 60, 0))
+        gesture(1f)
+        assertEquals(0f, left(garden), 0f)
+        back()
+        step()
+        assertEquals(listOf<Route>(Route.Today), nav.stack.value)
+    }
+
+    @Test
+    fun whileAPageSlidesOffTheOneBelowTakesNoTaps() {
+        twoPages(dev = slide(100, 30, 0, 60, 0))
+        back()
+        repeat(3) { step() }
+        step(130)
+        assertTrue("uncovered: ${left(garden)}", left(garden) in 100f..411f)
+        rule.onRoot().performTouchInput { click(androidx.compose.ui.geometry.Offset(60f, 400f)) }
+        repeat(3) { step(200) }
+        assertEquals(emptyList<String>(), opened)
+        assertEquals(listOf<Route>(Route.Today), nav.stack.value)
+        // (And then it does.)
+        rule.onRoot().performTouchInput { click(androidx.compose.ui.geometry.Offset(60f, 400f)) }
+        repeat(3) { step(200) }
+        assertEquals(1, opened.size)
     }
 }
