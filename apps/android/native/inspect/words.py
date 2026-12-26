@@ -65,7 +65,7 @@ VERBS = {
     "guest": [(CLI, ...)],
     "offline": [(r"on|off",)],
     "files": [()],
-    "outside": [(r"new|speak|inbox|today|text|share|tile|panel|shortcuts|lock|unlock",)],
+    "outside": [(r"new|speak|inbox|today|text|share|tile|panel|shortcuts|widgets|reboot|lock|unlock",)],
     "account": [(r"invited|new",)],
 }
 

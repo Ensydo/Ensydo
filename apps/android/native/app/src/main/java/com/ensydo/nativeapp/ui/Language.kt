@@ -10,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.LocaleList
 import android.os.StrictMode
+import com.ensydo.app.TodayWidget
 import java.lang.ref.WeakReference
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicInteger
@@ -97,7 +98,10 @@ class LanguageStore(private val locales: Locales, private val applied: () -> Uni
                         LanguageStore(
                             object : Locales {
                                 override fun get(): LocaleList = LegacyLanguage.read(c)
-                                override fun set(list: LocaleList) = LegacyLanguage.write(c, list)
+                                override fun set(list: LocaleList) {
+                                    LegacyLanguage.write(c, list)
+                                    TodayWidget.redraw(c)
+                                }
                             },
                             applied = LegacyLanguage::restart,
                         ).also { app = it }
@@ -111,6 +115,7 @@ class LanguageStore(private val locales: Locales, private val applied: () -> Uni
                             override fun get(): LocaleList = m.applicationLocales
                             override fun set(list: LocaleList) {
                                 m.applicationLocales = list
+                                TodayWidget.redraw(context)
                             }
                         },
                     ).also { app = it }

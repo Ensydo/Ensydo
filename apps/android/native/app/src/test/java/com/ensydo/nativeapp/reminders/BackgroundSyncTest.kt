@@ -17,6 +17,7 @@ import org.junit.Assert.assertFalse
 import com.ensydo.nativeapp.ui.DevState
 import com.ensydo.nativeapp.ui.DevStore
 import com.ensydo.nativeapp.ui.DevSwitches
+import com.ensydo.nativeapp.widget.GlanceBook
 import com.ensydo.shared.Alarms
 import com.ensydo.shared.Vault
 import java.util.concurrent.TimeUnit
@@ -48,6 +49,7 @@ class BackgroundSyncTest {
     private val asked = mutableListOf<String>()
     private var synced = true
     private var alarmsAfter: String? = null
+    private var glanceAfter: String? = null
 
     /** The sessions whose wake subscription a run kept up. */
     private val wakes = mutableListOf<String>()
@@ -60,6 +62,8 @@ class BackgroundSyncTest {
         }
 
         override fun alarms(): String? = alarmsAfter.also { asked += "alarms" }
+
+        override fun glance(): String? = glanceAfter
 
         override fun close() {
             asked += "close"
@@ -87,6 +91,7 @@ class BackgroundSyncTest {
         BackgroundSync.wake = { c, s -> com.ensydo.nativeapp.push.Wake.sync(c, s) }
         BackgroundSync.queue = java.util.concurrent.Executors.newSingleThreadExecutor()
         BackgroundSync.open = { c, s, d, stop -> realOpen(c, s, d, stop) }
+        GlanceBook.signedIn = { com.ensydo.nativeapp.core.DeviceKeys(it).session()?.userId }
         ReminderActions.live = null
         ReminderActions.appWaiting.set(0)
         ReminderActions.actionWaiting.set(0)
@@ -146,6 +151,16 @@ class BackgroundSyncTest {
         // The switch off takes it away.
         offMain { SyncWork.cancel(c) }
         assertTrue(jobs().all { it.state == WorkInfo.State.CANCELLED })
+    }
+
+    // The Today widget shows what the sync brought, with the app closed.
+    // @feature:capture.today-widget
+    @Test
+    fun theSyncKeepsTodaysTasksForTheWidget() {
+        GlanceBook.signedIn = { account.userId }
+        glanceAfter = """{"screen":"glance","tasks":[{"id":"t1","title":"Post","priority":0,"occ":""}],"days":[{"date":"2026-12-23","rows":[{"due":null,"late":false}]}],"timeFormat":"24"}"""
+        work()
+        assertEquals(listOf("t1"), offMain { GlanceBook.load(c) }!!.on("2026-12-23").map { it.id })
     }
 
     // Set only for an account (sN06fpU9): not signed out, not a local profile, not while the start reads.

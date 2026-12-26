@@ -22,17 +22,16 @@ class ReminderWork(c: Context, params: WorkerParameters) : Worker(c, params) {
     override fun doWork(): Result {
         val c = applicationContext
         if (nothing(c)) return Result.success()
-        val done = try {
+        try {
             ReminderActions.write(c)
         } catch (e: Exception) {
             Log.w(TAG, "the reminder actions' job failed: ${e::class.simpleName}")
-            false
         }
         // What a core failed MAX_TRIES times is dropped (PendingActions.tried); one that never got
         // as far as a core (not unlocked, say) waits for the next tap or the app's start.
-        // A task typed over other apps is given up by no one: handed to the app's core, it's looked
-        // at again until it's off the disk.
-        return if (done && !QuickAdds.any(c) || nothing(c) || runAttemptCount >= MAX_RUNS) Result.success() else Result.retry()
+        // Handed to the app's core isn't written: that may fail, so it's looked at again until it's
+        // off the disk. (A task typed over other apps is given up by no one.)
+        return if (nothing(c) || runAttemptCount >= MAX_RUNS) Result.success() else Result.retry()
     }
 
     private fun nothing(c: Context) = PendingActions.all(c).isEmpty() && !QuickAdds.any(c)
