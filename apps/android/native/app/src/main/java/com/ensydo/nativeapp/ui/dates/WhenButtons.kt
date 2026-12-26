@@ -4,6 +4,7 @@ import com.ensydo.nativeapp.guide.Guide
 import com.ensydo.nativeapp.guide.guideAnchor
 import com.ensydo.nativeapp.ui.lucide.CalendarDays
 import com.ensydo.nativeapp.ui.lucide.Hourglass
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -41,6 +42,15 @@ fun WhenButtons(model: WhenModel, onOpen: (WhenPage) -> Unit, modifier: Modifier
         if (deadline && model.deadline == null) {
             IconButton(LucidePaths.Hourglass, stringResource(R.string.deadline), "deadline-open") { onOpen(WhenPage.Deadline) }
         }
+    }
+}
+
+/** [WhenButtons] of a new task before the core has said anything of its dates: the same to look at, nothing to tap yet. */
+@Composable
+fun WhenButtonsComing(due: Boolean, deadline: Boolean) {
+    val c = LocalColors.current
+    for (icon in listOfNotNull(LucidePaths.CalendarDays.takeIf { due }, LucidePaths.Hourglass.takeIf { deadline })) {
+        Box(Modifier.size(width = 40.dp, height = 44.dp), contentAlignment = Alignment.Center) { Ico(icon, c.mutedForeground, 22.dp) }
     }
 }
 

@@ -251,6 +251,8 @@ class EnsydoColors(val dark: Boolean, private val page: String? = null, private 
 
     /** The task card's band under its content (native-only, composed). */
     val band = Color.Black.copy(alpha = if (dark) 0.10f else 0.03f)
+    /** A new task's Add and start another, beside its solid ✓ (native-only, composed). */
+    val again = Ok.mix(primary, t.card, if (dark) 0.33f else 0.175f)
     val tile = foreground.copy(alpha = 0.05f)
     val grip = mutedForeground.copy(alpha = 0.30f)
 

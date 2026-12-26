@@ -5,6 +5,9 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.performClick
@@ -212,6 +215,49 @@ class NewTaskCardTest : NotesComposeTest() {
         assertEquals(listOf("Rent a car"), again)
         assertEquals(emptyList<Pair<String, NewTaskDraft>>(), added)
         assertFalse(closed)
+    }
+
+    // Its button does the same by touch: there where tasks chain, nothing to tap until there's a title.
+    // @feature:tasks.add-again
+    @Test
+    fun theAgainButtonAddsItForTheNextOne() {
+        show(chains = true)
+        await { count("new-task-again") > 0 }
+        rule.onNodeWithTag("new-task-again").assertIsNotEnabled()
+        rule.onNodeWithTag("new-task-input").performTextInput("  ")
+        rule.onNodeWithTag("new-task-again").assertIsNotEnabled()
+        rule.onNodeWithTag("new-task-input").performTextInput("Rent a car")
+        rule.onNodeWithTag("new-task-again").assertIsEnabled().performClick()
+        await { again.isNotEmpty() }
+        // (The title still has the focus: the keyboard has no reason to go.)
+        rule.onNodeWithTag("new-task-input").assertIsFocused()
+        assertEquals(listOf("Rent a car"), again)
+        assertEquals(emptyList<Pair<String, NewTaskDraft>>(), added)
+        assertFalse(closed)
+    }
+
+    // It and ✓ together add it once.
+    // @feature:tasks.add-again
+    @Test
+    fun theAgainButtonAndSaveAddItOnce() {
+        show(chains = true)
+        rule.onNodeWithTag("new-task-input").performTextInput("Rent a car")
+        await { count("new-task-again") > 0 }
+        rule.onNodeWithTag("new-task-again").performClick()
+        await { again.isNotEmpty() }
+        rule.onNodeWithTag("new-task-save").performClick()
+        await { closed }
+        assertEquals(listOf("Rent a car"), again)
+        assertEquals(emptyList<Pair<String, NewTaskDraft>>(), added)
+    }
+
+    // @feature:tasks.add-again
+    @Test
+    fun withoutAChainThereIsNoAgainButton() {
+        show(chains = false)
+        rule.onNodeWithTag("new-task-input").performTextInput("Water the plants")
+        await { count("new-task-save") > 0 }
+        assertEquals(0, count("new-task-again"))
     }
 
     // Where tasks don't chain (a view, a note's card), Shift+Enter is Enter: added, closed.

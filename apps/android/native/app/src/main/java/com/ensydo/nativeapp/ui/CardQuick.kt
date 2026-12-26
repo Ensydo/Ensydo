@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.ui
 
+import com.ensydo.nativeapp.screens.settings.LocalSynced
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -67,6 +68,24 @@ data class CardQuick(val before: List<Pair<String, CardMenuEntry>>, val after: L
             return CardQuick(picked.filter { it.first in BEFORE }, picked.filter { it.first !in BEFORE })
         }
     }
+}
+
+/** The chosen actions beside ⋯, Add and start another and ✓: five buttons in all, the most the band has room for with the list's name. */
+private const val BESIDE_AGAIN = 2
+
+/** Those of the chosen actions a new task's card has on its band. */
+private val DRAFT_ACTIONS = setOf("due", "deadline", "priority", "assign", "tags", "checklist", "attach")
+
+/**
+ * The detail actions chosen for the band. Where Add and start another is on it too ([chains]),
+ * the first [BESIDE_AGAIN]; the rest are in ⋯, as those not chosen.
+ */
+// @feature:tasks.detail-actions
+@Composable
+internal fun bandActions(chains: Boolean): List<String> {
+    val chosen = LocalSynced.current.detailShown
+    if (!chains) return chosen
+    return chosen.filter { it in DRAFT_ACTIONS }.take(BESIDE_AGAIN)
 }
 
 /** The [CardQuick] buttons: icon-only, as ⋯ beside them (40 wide, a 22 icon), `quick-<id>` each. */
