@@ -86,6 +86,27 @@ class SyncNoticeTest {
         assertEquals(emptyList<String>(), told())
     }
 
+    /** A server that can't be reached is nothing to tell, as in the Capacitor app; that the session ended stays told. */
+    @Test
+    fun aSyncThatRanAndFailedStartsTheDaysAnewButLeavesTheEndedSession() {
+        syncedAgo(3)
+        check()
+        check()
+        assertEquals(1, told().size)
+        offMain { SyncNotice.ran(c) }
+        assertEquals(emptyList<String>(), told())
+        repeat(3) { check() }
+        assertEquals(emptyList<String>(), told())
+
+        offMain { SyncNotice.refused(c) }
+        val out = told()
+        assertEquals(1, out.size)
+        offMain { SyncNotice.ran(c) }
+        assertEquals(out, told())
+        offMain { SyncNotice.synced(c) }
+        assertEquals(emptyList<String>(), told())
+    }
+
     @Test
     fun nothingIsToldOfflineOrWithinTwoDays() {
         syncedAgo(3)

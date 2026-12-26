@@ -52,6 +52,7 @@ class BackgroundSyncTest {
     private val asked = mutableListOf<String>()
     private var synced = true
     private var refusedBy401 = false
+    private var ranToItsEnd = false
     private var alarmsAfter: String? = null
     private var glanceAfter: String? = null
 
@@ -62,6 +63,8 @@ class BackgroundSyncTest {
         override fun sync(): Boolean = synced.also { asked += "sync" }
 
         override val refused get() = refusedBy401
+
+        override val ended get() = ranToItsEnd
 
         override fun upload() {
             asked += "upload"
@@ -169,6 +172,20 @@ class BackgroundSyncTest {
         glanceAfter = """{"screen":"glance","tasks":[{"id":"t1","title":"Post","priority":0,"occ":""}],"days":[{"date":"2026-12-23","rows":[{"due":null,"late":false}]}],"timeFormat":"24"}"""
         work()
         assertEquals(listOf("t1"), offMain { GlanceBook.load(c) }!!.on("2026-12-23").map { it.id })
+    }
+
+    // A run that failed is one that ran (the server away for days is nothing to tell); one that hangs or is cut short isn't.
+    @Test
+    fun aRunThatFailedCountsAsRunAndOneCutShortDoesNot() {
+        offMain { SyncWork.schedule(c) }
+        fun syncedAt() = SyncNotice.prefs(c).getLong("syncedAt", 0)
+        SyncNotice.prefs(c).edit().putLong("syncedAt", 1).commit()
+        synced = false
+        work()
+        assertEquals(1, syncedAt())
+        ranToItsEnd = true
+        work()
+        assertTrue(syncedAt() > 1)
     }
 
     // Set only for an account (sN06fpU9): not signed out, not a local profile, not while the start reads.
