@@ -3,6 +3,7 @@ package com.ensydo.nativeapp
 import android.content.ContentResolver
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.webkit.MimeTypeMap
 import com.ensydo.nativeapp.core.FilesHub
 import com.ensydo.nativeapp.core.FilesNote
 import com.ensydo.nativeapp.core.KeptFile
@@ -715,12 +716,13 @@ class AttachActions(
             return generateSequence(1) { it + 1 }.map { i -> (if (i == 1) base else "$base $i") + DRAWING_END }.first { it.lowercase() !in names }
         }
 
-        /** A taken file's type: a photo is a JPEG, a scan a PDF, an edited screenshot a PNG. */
+        /** A taken file's type: a photo is a JPEG, a scan a PDF, an edited screenshot a PNG; one moved from the old app (movein/) may be anything. */
         internal fun mimeOf(name: String) = when {
             name.endsWith(".pdf", ignoreCase = true) -> "application/pdf"
             name.endsWith(".png", ignoreCase = true) -> "image/png"
             name.endsWith(DRAWING_END, ignoreCase = true) -> DRAWING_TYPE
-            else -> "image/jpeg"
+            name.endsWith(".jpg", ignoreCase = true) || name.endsWith(".jpeg", ignoreCase = true) -> "image/jpeg"
+            else -> MimeTypeMap.getSingleton().getMimeTypeFromExtension(name.substringAfterLast('.', "").lowercase()) ?: "application/octet-stream"
         }
 
         private fun event(name: String) = JSONObject().put("feature", "files").put("event", name)

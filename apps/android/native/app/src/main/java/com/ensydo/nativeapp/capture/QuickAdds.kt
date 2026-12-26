@@ -10,6 +10,7 @@ import com.ensydo.nativeapp.reminders.PendingActions
 import com.ensydo.nativeapp.reminders.ReminderActions
 import com.ensydo.nativeapp.reminders.ReminderWork
 import com.ensydo.shared.Vault
+import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.Executors
 import org.json.JSONException
@@ -120,6 +121,17 @@ object QuickAdds {
             Log.w(TAG, "a quick add couldn't be kept: ${e::class.simpleName}")
             Kept.Failed
         }
+    }
+
+    /**
+     * Keeps [event], an add the Capacitor app hadn't applied, for [user], whom the move (movein/)
+     * is about to sign in: as [add] does, and the same [id] once only. Throws when it can't.
+     */
+    @Synchronized
+    internal fun adopt(c: Context, user: String, id: String, event: JSONObject) {
+        OffMain.check("QuickAdds.adopt")
+        val sealed = Vault.seal(JSONObject().put("user", user).put("event", event).toString())
+        if (!prefs(c).edit().putString(id, sealed).commit()) throw IOException("a quick add couldn't be kept")
     }
 
     /** What waits for the account signed in now, oldest first. */

@@ -112,7 +112,8 @@ class Mover(
             // Tasks, and nothing says whose: never taken for nothing to move.
             val dbs = about.getJSONArray("dbs")
             if ((0 until dbs.length()).any { isAccounts(dbs.getString(it)) }) return Moved.Failed("whose")
-            return done(null, 0)
+            // Typed or shared with nobody signed in: said, and left where it is.
+            return done(null, Leftovers(app, old, {}, { _, _, _ -> }).waiting())
         }
         val me = runCatching { JSONObject(known) }.getOrNull()
         // `opt`: a number or an object there is no id.
@@ -122,7 +123,11 @@ class Mover(
         val db = "ensydo-$id"
         val shape = old.ask("open", JSONObject().put("db", db)) as JSONObject?
             // Signed in, and never opened here: only the session.
-            ?: return done(session(who, null), 0)
+            ?: run {
+                val session = session(who, null)
+                MoveGate.begin(app)
+                return done(session, outside(old, id, emptySet()))
+            }
         // Before version 3 (Dexie's times ten) the rows were of a format the server dropped, and the web app's upgrade does too.
         val tables = if (shape.getInt("version") < 30) JSONObject() else shape.getJSONObject("tables")
 
@@ -170,6 +175,10 @@ class Mover(
             // Nothing, or most of it, opens: that's the wrong key, not a few broken rows.
             if (unreadable * 2 > total) return Moved.Locked(who.local)
             val session = session(who, into)
+            // Its drafts go into the store too, so before it's finished.
+            val applied = values["nativeApplied"]?.let { into.openText("meta", "nativeApplied", it) }
+            work += outside(old, id, applied?.let(::names).orEmpty()) { if (tables.has("drafts")) drafts(db, into) else 0 }
+            step("leftovers")
             into.finish()
             session
         }
@@ -191,6 +200,19 @@ class Mover(
         step("store")
         return done(session, unreadable).also { progress(1f) }
     }
+
+    /** What was still to be done, inside the old app ([inside]) and outside it; how much of it couldn't be taken. */
+    private suspend fun outside(old: OldData, id: String, applied: Set<String>, inside: suspend Leftovers.() -> Long = { 0 }): Long {
+        val left = Leftovers(app, old, ::room) { at, data, to -> file(old, at, data, to) }
+        left.clear()
+        val bad = left.inside() + left.queue(id, applied) + left.shared(id)
+        left.sync()
+        return bad
+    }
+
+    /** A JSON array of strings; none when it isn't one. */
+    private fun names(json: String): Set<String> =
+        runCatching { JSONArray(json) }.getOrNull()?.let { a -> (0 until a.length()).mapNotNull { a.opt(it) as? String }.toSet() }.orEmpty()
 
     /** The last two steps: who is signed in, and that everything is here. */
     private fun done(session: Session?, unreadable: Long): Moved {
@@ -335,8 +357,8 @@ class Mover(
     }
 
     /** Stops before the phone is full: other apps, and this one's old data, need what's left. */
-    private fun room() {
-        if (free() < RESERVE) throw Full()
+    private fun room(more: Long = 0) {
+        if (free() - more < RESERVE) throw Full()
     }
 
     private class Full : Exception()

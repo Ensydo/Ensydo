@@ -965,6 +965,7 @@ fn a_shared_page_is_an_inbox_task_with_its_title_as_shared() {
         text: "Read this https://example.com/page".into(),
         url: String::new(),
         files: vec![],
+        id: None,
     }));
     w.settle_from(true);
     let ids = added_ids(&std::mem::take(&mut w.notes));
@@ -993,6 +994,7 @@ fn shared_files_alone_are_named_by_them_and_nothing_shared_adds_nothing() {
         text: String::new(),
         url: String::new(),
         files: vec!["Receipt.jpg".into()],
+        id: None,
     }));
     w.settle_from(true);
     let ids = added_ids(&std::mem::take(&mut w.notes));
@@ -1007,12 +1009,40 @@ fn shared_files_alone_are_named_by_them_and_nothing_shared_adds_nothing() {
         text: String::new(),
         url: String::new(),
         files: vec![],
+        id: None,
     }));
     w.settle_from(true);
     assert_eq!(
         added(&std::mem::take(&mut w.notes)),
         Err("nothing to add: no title".to_owned())
     );
+}
+
+/// The shell sends one it isn't sure was written again: still one task, with the id it gave.
+// @feature:capture.share-target
+#[test]
+fn a_share_sent_again_with_its_id_is_one_task() {
+    let (mut w, c) = world_of("one-after-another");
+    let share: AddEvent = serde_json::from_value(json!({
+        "event": "shared", "now": c["now"], "files": ["Receipt.jpg"],
+        "id": "0b8e8d3c-55a3-4b52-9d0e-2b1c1f6f7a10"
+    }))
+    .unwrap();
+    for _ in 0..2 {
+        w.event(Event::Add(share.clone()));
+        w.settle_from(true);
+        assert_eq!(
+            added_ids(&std::mem::take(&mut w.notes)),
+            ["0b8e8d3c-55a3-4b52-9d0e-2b1c1f6f7a10"]
+        );
+    }
+    let named = w.records.values().filter(|r| {
+        r.payload
+            .as_ref()
+            .and_then(|p| p.get("fields"))
+            .is_some_and(|f| f["title"] == "Receipt.jpg")
+    });
+    assert_eq!(named.count(), 1);
 }
 
 #[test]
@@ -1029,6 +1059,7 @@ fn the_shared_event_as_json() {
             text: "hi".into(),
             url: String::new(),
             files: vec!["a.jpg".into()],
+            id: None,
         }
     );
 }
