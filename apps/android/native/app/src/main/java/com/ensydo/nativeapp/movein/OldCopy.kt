@@ -201,7 +201,7 @@ object OldCopy {
     /** Does what was asked; false when some of it still has to be (tried again). */
     internal suspend fun run(
         c: Context,
-        open: suspend (suspend (OldData) -> Unit) -> Unit = { use -> OldPage.open(c, forget = true, use) },
+        open: suspend (suspend (OldData) -> Unit) -> Unit = { use -> OldPage.open(c, forget = true, use = use) },
         written: Long = WRITTEN_MS,
         /** Asked for, and there's no room to say so on the disk. */
         unnoted: List<Asked> = emptyList(),

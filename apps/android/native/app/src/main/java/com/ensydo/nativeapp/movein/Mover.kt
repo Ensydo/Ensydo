@@ -120,12 +120,14 @@ class Mover(
             OldSave.clear(app)
             val result = try {
                 _progress.value = 0f
+                // What a try cut short had written is started over anyway, and may be the room this one needs.
+                remove(withJournals(File(dir, AppViewModel.DB)))
                 if (MoveGate.isBack(app)) {
                     // Only here with a session: they signed in, and their old data comes before anything else.
                     val home = home()
-                    if (home == null) Moved.Done(0) else open { old -> move(old, home, typed, anyway) { _progress.value = it } }
+                    if (home == null) Moved.Done(0) else read { old -> move(old, home, typed, anyway) { _progress.value = it } }
                 } else {
-                    open { old -> move(old, null, typed, anyway) { _progress.value = it } }
+                    read { old -> move(old, null, typed, anyway) { _progress.value = it } }
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -155,6 +157,13 @@ class Mover(
 
     private fun failed(reason: String): Moved = if (free() < RESERVE) Moved.NoSpace else Moved.Failed(reason, rest)
 
+    /** The old data; [Full] on a phone too full to open it ([OldPage.hasRoom]). */
+    private suspend fun read(use: suspend (OldData) -> Moved): Moved = try {
+        open(use)
+    } catch (e: OldDataException) {
+        throw if (e.reason == OldPage.NO_ROOM) Full() else e
+    }
+
     /**
      * The data of a profile on this phone only, which doesn't move, as a backup to save ([OldSave]); null when
      * that doesn't work either, or it has moved meanwhile. Throws [Full]. It takes what can be read, says how much
@@ -175,7 +184,7 @@ class Mover(
                             try {
                                 save = OldSave.make(app) { folder ->
                                     var filled: OldSave.Filled? = null
-                                    open { old ->
+                                    read { old ->
                                         filled = try {
                                             fill(old, folder, typed, losses)
                                         } catch (e: Exception) {

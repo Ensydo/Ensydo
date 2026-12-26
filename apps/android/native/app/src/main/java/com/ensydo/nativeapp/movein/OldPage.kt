@@ -3,6 +3,9 @@ package com.ensydo.nativeapp.movein
 import android.annotation.SuppressLint
 import android.content.Context
 import android.net.Uri
+import android.system.ErrnoException
+import android.system.Os
+import android.system.OsConstants
 import android.view.View
 import android.webkit.ConsoleMessage
 import android.webkit.RenderProcessGoneDetail
@@ -18,6 +21,9 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.IOException
+import java.io.RandomAccessFile
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
@@ -182,6 +188,36 @@ class OldPage private constructor(private val app: Context, private val page: St
         private const val FORGET = "$ORIGIN/movein/forget.html"
         private val FORGET_FILES = FILES - PAGE + mapOf(FORGET to "text/html", "$ORIGIN/movein/forget.js" to "text/javascript")
 
+        /** Why it wasn't opened: the disk is full ([hasRoom]). */
+        const val NO_ROOM = "room"
+
+        /** What Chromium writes when it opens its databases, with room to spare. */
+        private const val ROOM = 16L shl 20
+
+        /**
+         * Whether the disk takes [ROOM] more, tried with a file in [dir], as the free space a phone
+         * reports isn't all for apps. Chromium deletes the localStorage it can't open, and a full
+         * disk is enough for that: the old data would be gone by looking at it.
+         */
+        internal fun hasRoom(dir: File, take: (RandomAccessFile) -> Unit = { Os.posix_fallocate(it.fd, 0, ROOM) }): Boolean {
+            val file = File(dir, "room")
+            return try {
+                RandomAccessFile(file, "rw").use {
+                    // Gone from the folder already, so a kill can't leave it behind.
+                    file.delete()
+                    take(it)
+                }
+                true
+            } catch (e: ErrnoException) {
+                // A file system that can't reserve says nothing about its room.
+                e.errno != OsConstants.ENOSPC && e.errno != OsConstants.EDQUOT
+            } catch (_: IOException) {
+                false
+            } finally {
+                file.delete()
+            }
+        }
+
         /** The first WebView of a process loads Chromium: slow on an old phone. */
         private const val LOAD_MS = 60_000L
 
@@ -189,7 +225,8 @@ class OldPage private constructor(private val app: Context, private val page: St
         private const val ANSWER_MS = 60_000L
 
         /** Opens the page, lets [use] read (and with [forget] delete), and closes it, whatever happens. */
-        suspend fun <T> open(c: Context, forget: Boolean = false, use: suspend (OldData) -> T): T {
+        suspend fun <T> open(c: Context, forget: Boolean = false, room: () -> Boolean = { hasRoom(c.noBackupFilesDir) }, use: suspend (OldData) -> T): T {
+            if (!withContext(Dispatchers.IO) { room() }) throw OldDataException(NO_ROOM)
             val page = OldPage(c.applicationContext, if (forget) FORGET else PAGE)
             try {
                 try {
