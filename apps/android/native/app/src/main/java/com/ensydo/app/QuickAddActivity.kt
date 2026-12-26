@@ -6,8 +6,10 @@ import android.animation.ValueAnimator
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.KeyguardManager
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
@@ -31,6 +33,7 @@ import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.content.ContextCompat
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -107,6 +110,10 @@ class QuickAddActivity : Activity() {
     private var saving = false
     /** Opened on the lock screen: the only time it may show over it. */
     private var overLock = false
+    /** The phone unlocked: with the card up, it isn't resumed for that. */
+    private val unlocked = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = underLock()
+    }
 
     override fun attachBaseContext(newBase: Context) {
         super.attachBaseContext(LegacyLanguage.wrap(newBase))
@@ -132,6 +139,8 @@ class QuickAddActivity : Activity() {
         overLock = state?.getBoolean(OVER_LOCK)
             ?: (getSystemService(KeyguardManager::class.java).isKeyguardLocked && !carriesText(intent))
         showOverLock()
+        // EXPORTED: SystemUI sends the message, an app of its own to Android; no other app may send it.
+        ContextCompat.registerReceiver(this, unlocked, IntentFilter(Intent.ACTION_USER_PRESENT), ContextCompat.RECEIVER_EXPORTED)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         val speak = state == null && speakAtStart(intent)
         // Only from the app's own notification: any app can start this activity.
@@ -222,11 +231,14 @@ class QuickAddActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        // Unlocked with the card up: what's typed from here on goes under the next lock.
-        if (overLock && !getSystemService(KeyguardManager::class.java).isKeyguardLocked) {
-            overLock = false
-            showOverLock()
-        }
+        if (!getSystemService(KeyguardManager::class.java).isKeyguardLocked) underLock()
+    }
+
+    /** Unlocked with the card up: it, and what's typed, goes under the next lock. */
+    private fun underLock() {
+        if (!overLock) return
+        overLock = false
+        showOverLock()
     }
 
     override fun onStop() {
@@ -236,6 +248,7 @@ class QuickAddActivity : Activity() {
     }
 
     override fun onDestroy() {
+        unregisterReceiver(unlocked)
         destroyRecognizer()
         super.onDestroy()
     }
