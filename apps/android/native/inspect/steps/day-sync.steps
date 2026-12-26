@@ -1,0 +1,77 @@
+# The phone without a network while the other device changes the same tasks: another field, the same
+# title, a repeating task done on both, one deleted there and renamed here, one moved on both. Then back
+# online: the phone and the other device have to agree (`tasks`, and the shots).
+offline on
+wait 3000
+# Another field of one task.
+tap "row:Team lunch"
+wait 1500
+tap card-title
+wait 1200
+key MOVE_END
+type " at noon"
+tap new-task-save
+wait 1500
+other edit "task:Team lunch" --priority high --tag food
+# The same title on both, the other device last.
+tap "row:Renew passport"
+wait 1500
+tap card-title
+wait 1200
+key MOVE_END
+type " by phone"
+tap new-task-save
+wait 1500
+other edit "task:Renew passport" --title "Renew passport at the office"
+# A repeating one done on both.
+tap "check:Water the plants"
+wait 2500
+other done "task:Water the plants"
+shot plants-offline
+# Deleted there, renamed here.
+tap "row:Book the train to Hamburg"
+wait 1500
+tap card-title
+wait 1200
+key MOVE_END
+type " early"
+tap new-task-save
+wait 1500
+other rm "task:Book the train to Hamburg"
+# Moved there, done here.
+tap "check:Call the dentist"
+wait 2500
+other edit "task:Call the dentist" --list "Groceries"
+# Added on both.
+other add "From the desk"
+tap new-task
+wait 1200
+type "From the phone"
+tap new-task-save
+wait 1800
+shot offline-list
+tasks offline
+# The app closed and opened without a network.
+app stop
+app start
+wait 5000
+shot offline-restart
+offline off
+wait 60000
+shot online
+tasks online
+app stop
+app start
+wait 6000
+shot online-restart
+tap nav-browse
+wait 900
+shot browse
+swipe 50%,70% 50%,15%
+wait 900
+shot browse-low
+tap ~Groceries
+wait 1500
+shot groceries
+wait 20000
+tasks end
