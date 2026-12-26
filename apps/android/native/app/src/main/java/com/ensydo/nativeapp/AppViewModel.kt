@@ -3858,6 +3858,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         stopSync()
         syncDone(false)
         if (state.firstSyncPulled != null) state = state.copy(firstSyncPulled = null)
+        // A trial's start this core had on its way ends with it: its button works again.
+        if (state.trialStarting) state = state.copy(trialStarting = false)
         calendarWake.clear()
         // An import of this account's ends with its core: both imports open again, and how the last one ended (a list's name) goes.
         imports.reset()
@@ -3910,7 +3912,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         if (state.recoverKey != null || state.linkShown != null) state = state.copy(recoverKey = null, linkShown = null)
     }
 
-    private val listener = object : DriverListener {
+    /** What the core says, on its thread; tests hand it a note as a closed core would. */
+    @VisibleForTesting
+    internal val listener = object : DriverListener {
         override fun onSync(note: SyncNote) {
             viewModelScope.launch {
                 when (note) {
@@ -3984,7 +3988,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                         account { it.copy(usage = note.choice) }
                     }
                     // @feature:billing.plan-notices
-                    is SyncNote.Plan -> {
+                    // Only this core's, for an account on a server: a closed core's late answer
+                    // (logged out) or a local profile's never shows the plan.
+                    is SyncNote.Plan -> if (note.from === driver && state.session?.local == false) {
                         val trial = note.view.trial
                         state = state.copy(
                             plan = note.view,
