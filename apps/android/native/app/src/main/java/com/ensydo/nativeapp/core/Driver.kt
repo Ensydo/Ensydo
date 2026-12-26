@@ -73,9 +73,13 @@ sealed interface SyncNote {
     @Immutable
     data class Usage(val ask: Boolean, val choice: Boolean?) : SyncNote
 
-    /** The plan's flow ended (`{"call":"plan","view":…}`): its banners and Settings › Plan now. */
+    /**
+     * The plan's flow ended (`{"call":"plan","view":…}`): its banners and Settings › Plan now.
+     * [from]: the core that said it, so a closed one's late answer (the account logged out) is
+     * dropped, never shown to the next profile.
+     */
     @Immutable
-    data class Plan(val view: PlanView) : SyncNote
+    data class Plan(val view: PlanView, val from: Driver? = null) : SyncNote
 
     /** The tips' flow ended (`{"call":"tips","due":[…],"allowed":…}`): the tips due and whether one may show now. */
     @Immutable
@@ -621,7 +625,7 @@ class Driver(
                 when {
                     // The flat list view changed: nothing here draws it.
                     kind == "render" -> Unit
-                    id == null && kind == "sync" -> listener.onSync(syncNote(JSONObject(effect)))
+                    id == null && kind == "sync" -> listener.onSync(syncNote(JSONObject(effect)).let { if (it is SyncNote.Plan) it.copy(from = this) else it })
                     id == null && kind == "account" -> accountNote(JSONObject(effect))?.let(listener::onAccount)
                     id == null && kind == "screens" -> {
                         val note = JSONObject(effect)
