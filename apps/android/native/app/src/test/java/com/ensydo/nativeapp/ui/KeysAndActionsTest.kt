@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.ui
 
 import android.graphics.Bitmap
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -196,10 +197,33 @@ class KeysAndActionsTest : NotesComposeTest() {
         press("notes-row-0", Key.Tab)
         assertEquals(emptyList<EditOp>(), sent)
         rule.onNodeWithTag("notes-row-0").assertIsNotFocused()
-        // The second goes under the first.
+        // The second goes under the first, once the caret was moved there.
         focus("notes-row-1")
+        press("notes-row-1", Key.DirectionLeft)
         press("notes-row-1", Key.Tab)
         assertTrue(sent.toString(), sent.single() is EditOp.Tab)
+    }
+
+    /** Tab that left a line it can't change passes through the rest: it would pull the line after a list in, over and over. */
+    // @feature:tasks.description
+    @Test
+    fun tabThatLeftAListPassesThroughTheLineAfterIt() {
+        val sent = mutableListOf<EditOp>()
+        val item = NoteRow(listOf(0, 0, 0), RowKind.Paragraph, 0, 1, NoteMarker.Check(false), 0, null, "one", emptyList())
+        val model = NotesModel(listOf(item, row(1, "")), null, "{}", "", 0)
+        show {
+            Column {
+                NotesEditorContent(model, { true }, { _, op, _ -> sent += op })
+                Box(Modifier.size(48.dp).focusable().testTag("below"))
+            }
+        }
+        await { count("notes-row-1") > 0 }
+        focus("notes-row-0")
+        press("notes-row-0", Key.Tab)
+        rule.onNodeWithTag("notes-row-1").assertIsFocused()
+        press("notes-row-1", Key.Tab)
+        rule.onNodeWithTag("below").assertIsFocused()
+        assertEquals(emptyList<EditOp>(), sent)
     }
 
     // @feature:tasks.description
