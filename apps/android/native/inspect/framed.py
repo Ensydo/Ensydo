@@ -2,7 +2,8 @@
 
   framed.py <x> <y>   prints the frame's left, top, right and bottom (px); exits 1 when it isn't around x,y
                       (or a little above or below: small things in a scroller are never quite where they were),
-                      or when it's around the whole screen (the dimmed page beside a card, not what's in it)
+                      or when it's as wide as the screen and over half as high (the dimmed page behind a card or
+                      a sheet, not what's in it)
 
 Read from the picture: `uiautomator`, which knows the focused node, switches TalkBack off to look.
 """
@@ -33,7 +34,7 @@ def main(x, y):
         return 1
     (left, top, right, bottom), (width, height) = found
     print(left, top, right, bottom)
-    if right - left > width * 0.98 and bottom - top > height * 0.98:
+    if right - left > width * 0.98 and bottom - top > height * 0.5:
         return 1
     near = height // 90
     return 0 if left <= int(x) <= right and top - near <= int(y) <= bottom + near else 1
