@@ -107,6 +107,11 @@ says so, with another try.
 The move also writes the new store's way back (`device/way-back`), for a phone that loses its Keystore key later
 ([decision](decisions/a-store-whose-key-is-lost-is-put-aside.md)).
 
+The store also notes what was taken, as keyed digests (`moved_rows`): records, what waited in the old
+app's lists, texts being written, quick adds and shared files. Should the switch be undone, a second
+move can tell by them what has changed in the old app since. A store moved without them can't have
+them later, so the first switch must have them already.
+
 A move that fails is tried again; from the second failure on the person may go on without it. What
 the last try left is then removed here, never the old data. Someone without an account can also save
 what doesn't move as the app's normal backup file (`SaveCopy`, `OldSave`): only what can't be read is

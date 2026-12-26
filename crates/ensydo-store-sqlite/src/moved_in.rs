@@ -10,14 +10,20 @@
 //!   [`MoveIn::check_records`] compares a second read of the source, [`MoveIn::finish`] checks
 //!   the file and folds its journal in.
 //!
+//! What was taken is noted as keyed digests (`moved_rows`): should this move be undone and the old
+//! app be used again, another move tells by them what has changed there since.
+//!
 //! A row is JSON as the page writes it, bytes as `{"$b": base64}`. A row that doesn't open isn't
 //! written (a store with one could not be read at all) but counted, so the shell can say so and
 //! keep the old copy. Errors and counts never hold content.
+
+mod metas;
 
 use std::cell::Cell;
 
 use ensydo_core::features::sync::random::Stream;
 use ensydo_kernel::account::{self, DEVICE_COPY, Meta, STORE_OWNER};
+use ensydo_kernel::js::canonical_json;
 use ensydo_kernel::keys::{SealedKey, open_key_labelled};
 use ensydo_kernel::local_crypto::{LocalKey, NONCE_BYTES, SealedRow, is_sealed_string};
 use ensydo_kernel::merge::Obj;
@@ -25,10 +31,11 @@ use ensydo_kernel::random::Random;
 use ensydo_kernel::sync::engine::{EngineError, meta as kept};
 use ensydo_kernel::sync::storage::{LocalRecord, with_start};
 use ensydo_types::protocol::ServerRecord;
-use rusqlite::OptionalExtension;
+use rusqlite::{OptionalExtension, params};
 use serde_json::{Map, Value};
 use zeroize::Zeroizing;
 
+use self::metas::LISTS;
 use crate::{META, Nonces, Result, SqliteReader, SqliteStore, failed};
 
 /// The old database's meta values the storage key doesn't seal (`local-key.ts` `PLAIN_META`):
@@ -60,6 +67,9 @@ const WORK: [&str; 10] = [
     kept::MOVES,
     kept::FILES_TO_CHECK,
 ];
+
+/// A local profile's recovery slot, as the native app keeps it.
+const LOCAL_RECOVERY: &str = "localRecovery";
 
 /// The old storage key as the shell found it.
 #[derive(Clone, Copy)]
@@ -310,6 +320,8 @@ impl MoveIn {
         for row in rows(page)? {
             if let Some(r) = self.open_old(&row) {
                 self.store.put(&r)?;
+                self.store
+                    .note_taken(&r.id, &digest(&self.store.key, &r)?)?;
                 counts.good += 1;
             } else {
                 counts.unreadable += 1;
@@ -332,7 +344,10 @@ impl MoveIn {
                 counts.unreadable += 1;
                 continue;
             };
-            if SqliteReader::get(&self.store, &r.id)?.as_ref() != Some(&r) {
+            let taken = digest(&self.store.key, &r)?;
+            if SqliteReader::get(&self.store, &r.id)?.as_ref() != Some(&r)
+                || self.store.taken(&r.id)? != Some(taken)
+            {
                 return Err(failed("A moved record isn't the old one"));
             }
             counts.good += 1;
@@ -405,7 +420,7 @@ impl MoveIn {
             let value = key.zip(row.get("value").and_then(Value::as_str));
             let opened = value.and_then(|(key, value)| Some((key, self.open_meta(key, value)?)));
             if let Some((key, value)) = opened {
-                self.store.set_meta(key, &value)?;
+                self.take_meta(key, &value)?;
                 counts.good += 1;
             } else if key.is_some_and(|k| WORK.contains(&k)) {
                 counts.unreadable += 1;
@@ -413,6 +428,17 @@ impl MoveIn {
         }
         tx.commit().map_err(failed)?;
         Ok(counts)
+    }
+
+    /// Keeps an old meta value as it is. The entries of a list are noted as taken, for the next move.
+    fn take_meta(&self, key: &str, value: &str) -> Result<()> {
+        if LISTS.contains(&key) {
+            for entry in metas::entries(value).unwrap_or_default() {
+                let (id, taken) = entry_digest(&self.store.key, key, &entry)?;
+                self.store.note_taken(&id, &taken)?;
+            }
+        }
+        self.store.set_meta(key, value)
     }
 
     /// Takes an account's binding over: the sealed master key and its device copy, so the app
@@ -457,9 +483,20 @@ impl MoveIn {
         ))?
         .map_err(failed)?;
         if let Some(slot) = recovery {
-            self.store.set_meta("localRecovery", slot)?;
+            self.store.set_meta(LOCAL_RECOVERY, slot)?;
+            self.took(LOCAL_RECOVERY, "", slot)?;
         }
         tx.commit().map_err(failed)
+    }
+
+    /// Notes (as a keyed digest) that this move took `content`: something of the old app's, `id` of
+    /// its `kind`, that isn't a record or a meta value. A move after an undo knows it again.
+    ///
+    /// # Errors
+    /// SQLite failed.
+    pub fn took(&self, kind: &str, id: &str, content: &str) -> Result<()> {
+        let (id, now) = extra_digest(&self.store.key, kind, id, content)?;
+        self.store.note_taken(&id, &now)
     }
 
     /// A small value the old app sealed as text (its `localStorage`: table `localStorage`), opened;
@@ -546,7 +583,50 @@ impl MoveIn {
     }
 }
 
+/// The digest of `content`, `id` of its `kind` in the old app, and the ID it's kept under, which no
+/// record has.
+fn extra_digest(key: &LocalKey, kind: &str, id: &str, content: &str) -> Result<(String, [u8; 32])> {
+    let id = format!("extra\0{kind}\0{id}");
+    let taken = key.seen_digest(&id, content).map_err(failed)?;
+    Ok((id, taken))
+}
+
+/// What `r` holds, as the next move knows it again ([`LocalKey::seen_digest`]): all but its
+/// `rev`, which only counts, and a server version that waits to be read.
+fn digest(key: &LocalKey, r: &LocalRecord) -> Result<[u8; 32]> {
+    let object = |o: &Option<Obj>| o.clone().map_or(Value::Null, Value::Object);
+    let held = Value::Array(vec![
+        r.space_id.clone().into(),
+        r.key_id.clone().into(),
+        r.seq.into(),
+        r.dirty.into(),
+        object(&r.payload),
+        object(&r.synced),
+    ]);
+    key.seen_digest(&r.id, &Zeroizing::new(canonical_json(&held)))
+        .map_err(failed)
+}
+
+/// The digest of an entry of the list value `key`, and the ID it's kept under, which no record has.
+fn entry_digest(key: &LocalKey, list: &str, entry: &Value) -> Result<(String, [u8; 32])> {
+    let list = format!("meta\0{list}");
+    let taken = key
+        .seen_digest(&list, &Zeroizing::new(canonical_json(entry)))
+        .map_err(failed)?;
+    let id = format!("{list}\0{}", ensydo_kernel::encoding::to_base64(&taken));
+    Ok((id, taken))
+}
+
 impl SqliteStore {
+    /// Notes what a move took under `id`.
+    fn note_taken(&self, id: &str, digest: &[u8; 32]) -> Result<()> {
+        self.db
+            .prepare_cached("insert or replace into moved_rows (id, digest) values (?, ?)")
+            .and_then(|mut s| s.execute(params![id, digest.as_slice()]))
+            .map(|_| ())
+            .map_err(failed)
+    }
+
     /// The app opens the store for use: from now on it's never moved over again ([`signed_in`]).
     ///
     /// # Errors
@@ -564,6 +644,16 @@ impl SqliteStore {
             .query_row(&format!("select count(*) from {table}"), [], |row| {
                 row.get(0)
             })
+            .map_err(failed)
+    }
+}
+
+impl SqliteReader {
+    /// What the last move took under `id`; none if it took nothing.
+    fn taken(&self, id: &str) -> Result<Option<[u8; 32]>> {
+        self.db
+            .prepare_cached("select digest from moved_rows where id = ?")
+            .and_then(|mut s| s.query_row([id], |row| row.get(0)).optional())
             .map_err(failed)
     }
 }
