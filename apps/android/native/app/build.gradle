@@ -114,6 +114,8 @@ android {
     compileSdk rootProject.ext.compileSdkVersion
     defaultConfig {
         applicationId appId
+        // What the phone calls it, in every language: the Capacitor app's name as its update.
+        resValue 'string', 'app_name', appId == capacitorId ? 'Ensydo' : 'Ensydo Native'
         minSdk 26
         targetSdk rootProject.ext.targetSdkVersion
         // From the release (release.yml's `android-native`, as the Capacitor app's: the build number
@@ -160,6 +162,7 @@ android {
     buildFeatures {
         compose true
         buildConfig true
+        resValues true
         // What the app and its picture reader's process say to each other (reading/).
         aidl true
     }

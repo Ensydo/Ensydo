@@ -156,9 +156,6 @@ import com.ensydo.nativeapp.screens.upcoming.upcomingRoutes
 import com.ensydo.nativeapp.screens.view.viewRoutes
 
 
-/** What the screens that have no data in the native app yet say. */
-const val NOT_YET = "Not in the native app yet"
-
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun EnsydoApp(vm: AppViewModel) {
