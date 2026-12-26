@@ -1,0 +1,27 @@
+# Google Play's screens (apps/android/store/pictures.md), English then German: `shot <scene>.<language>`,
+# named as store/pictures.ts looks for them. The demo account, the default look, 9:41 on its day.
+include play-log-out x
+account demo en
+wait 3000
+include play-today en
+type "Call Anna tomorrow 9am #family"
+include play-calendar en
+tap "~Moving to the new flat"
+wait 1500
+tap "row:Pack the kitchen"
+include play-rest en
+tap "~Moving to the new flat"
+include play-dark en
+
+include play-log-out x
+account demo de
+wait 3000
+include play-today de
+type "Anna anrufen morgen 9 Uhr #familie"
+include play-calendar de
+tap "~Umzug in die neue Wohnung"
+wait 1500
+tap "row:Küche einpacken"
+include play-rest de
+tap "~Umzug in die neue Wohnung"
+include play-dark de

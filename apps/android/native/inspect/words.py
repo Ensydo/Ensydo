@@ -67,7 +67,7 @@ VERBS = {
     "offline": [(r"on|off",)],
     "files": [()],
     "outside": [(r"new|speak|inbox|today|text|share|tile|panel|shortcuts|widgets|killed|reboot|lock|unlock",)],
-    "account": [(r"invited|new",)],
+    "account": [(r"invited|new",), ("demo", r"en|de")],
 }
 
 

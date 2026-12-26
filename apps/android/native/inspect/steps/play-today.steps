@@ -1,0 +1,6 @@
+# play-pictures: Today, then quick add over it, its field waiting for the words.
+tap nav-slot-1
+wait 2500
+shot today.{}
+tap new-task
+wait 1500
