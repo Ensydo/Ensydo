@@ -100,7 +100,8 @@ place on the screen (`50%,80%`), or a way from where the finger was last (`+0%,-
 target takes the second match, `@10%,50%` a place inside it. A tap waits up to 15 s for its target.
 
 `other` and `guest` take the CLI's `add`, `edit`, `done`, `reopen`, `cancel`, `rm`, `comment`, `list`, `area` and
-`section` (`ensydo --help`); `"task:<title>"` stands for a task's ID: `other done "task:Call the dentist"`.
+`section` (`ensydo --help`); `"task:<title>"` stands for a task's ID: `other done "task:Call the dentist"`, and
+`soon:3` for the time in three minutes: `other add "Pills" --start soon:3 --remind 0`.
 
 Animations take their real time: `wait` for one to end before you `shot`.
 

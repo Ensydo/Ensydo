@@ -353,12 +353,14 @@ starts() {
 # The person who shares a list with the account: their CLI, in a home of its own (in a subshell).
 as_guest() { export XDG_CONFIG_HOME="$OUT/cli-home/guest"; }
 
-# The CLI with these words; task:<title> stands for that task's id.
+# The CLI with these words; task:<title> stands for that task's id, soon:<n> for the time in n minutes.
 on_cli() {
   local words=() word
   for word in "$@"; do
     if [[ $word == task:* ]]; then
       word=$("${cli[@]}" ls --json | python3 "$INSPECT/task-id.py" "${word#task:}") || return 1
+    elif [[ $word == soon:* ]]; then
+      word=$(date -d "+${word#soon:} minutes" '+%Y-%m-%d %H:%M') || return 1
     fi
     words+=("$word")
   done
