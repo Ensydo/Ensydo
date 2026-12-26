@@ -68,6 +68,8 @@ class SettingsPageArgs(
     /** Settings › Privacy: Titles for links on this phone (null until read), and switching it. */
     val linkTitles: Boolean? = null,
     val onLinkTitles: (Boolean) -> Unit = {},
+    /** Your data: the tasks this phone has lost the key to (onboarding/LostScreen.kt `LostGroup`). */
+    val lost: (@Composable () -> Unit)? = null,
 )
 
 /** A Settings page's rows, added to the page's list. */

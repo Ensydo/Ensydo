@@ -454,6 +454,18 @@ class Driver(
         }
     }
 
+    /** [use] with the store, on its thread, after what was asked of it so far; nothing once it's closed. */
+    fun onStore(use: (SqliteStore) -> Unit) {
+        try {
+            storing.execute {
+                // Closed in between: UniFFI says so with an IllegalStateException.
+                runCatching { use(store) }.onFailure { Log.w(TAG, "beside the core: ${it::class.simpleName}") }
+            }
+        } catch (_: RejectedExecutionException) {
+            // Closed.
+        }
+    }
+
     /**
      * The model the core published for a screen key (JSON), null until it has one. The core
      * publishes after each call, so any thread may read it; never the main one.

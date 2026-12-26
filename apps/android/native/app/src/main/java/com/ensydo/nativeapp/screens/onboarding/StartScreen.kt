@@ -106,6 +106,8 @@ class StartActions(
     val onOpenAsItIs: () -> Unit = {},
     /** The kept move that can't be read deleted, once the word was typed. */
     val onDeleteKept: () -> Unit = {},
+    /** The tasks this phone has lost the key to (app.lost-key). */
+    val onLost: () -> Unit = {},
 )
 
 /**
@@ -126,11 +128,12 @@ class StartActions(
  * read, or its store is another's) and, for the profile kept here, opening it as it is.
  * Restore from backup, the quietest link at the foot, makes a local profile from a backup file
  * (with Get started; not over a profile kept here, whose Settings restore into it, nor while
- * Start syncing keeps a profile's tasks aside: [restore]).
+ * Start syncing keeps a profile's tasks aside: [restore]). [lost]: there are tasks here this
+ * phone can't open, whose page a link of the same kind opens.
  */
 // @feature:onboarding.start-choice
 @Composable
-fun StartScreen(busy: Boolean, error: String?, actions: StartActions, local: Boolean = true, accounts: Boolean = true, ways: StartWays? = StartWays.SyncAndLogIn, kept: Boolean = false, playTick: Boolean = false, keptMove: KeptMove? = null, restore: Boolean = true) {
+fun StartScreen(busy: Boolean, error: String?, actions: StartActions, local: Boolean = true, accounts: Boolean = true, ways: StartWays? = StartWays.SyncAndLogIn, kept: Boolean = false, playTick: Boolean = false, keptMove: KeptMove? = null, restore: Boolean = true, lost: Boolean = false) {
     val c = LocalColors.current
     var deleting by rememberSaveable { mutableStateOf(false) }
     if (deleting) {
@@ -268,6 +271,8 @@ fun StartScreen(busy: Boolean, error: String?, actions: StartActions, local: Boo
                 if (local && !kept && accounts && restore && keptMove == null) Box(Modifier.padding(top = 8.dp)) {
                     FootLink(stringResource(R.string.backup_restore), "start-restore", !busy, actions.onRestore)
                 }
+                // @feature:app.lost-key
+                if (lost) FootLink(stringResource(R.string.lost_link), "start-lost", !busy, actions.onLost)
             }
         }
     }

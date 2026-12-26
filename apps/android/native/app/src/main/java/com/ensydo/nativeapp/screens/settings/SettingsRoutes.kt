@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.settings
 
+import com.ensydo.nativeapp.screens.onboarding.LostGroup
 import com.ensydo.nativeapp.feedback.sameServer
 import com.ensydo.nativeapp.ui.DEFAULT_SERVER
 import android.app.Application
@@ -162,6 +163,11 @@ fun RouteScope.settingsRoutes() {
             // @feature:backup.restore
             backup = {
                 BackupSection(state.backup, state.accountSettings.recovery, state.session?.local == true, remember(vm) { vm.backupActions() })
+            },
+            // @feature:app.lost-key
+            lost = {
+                LaunchedEffect(Unit) { vm.lost.look() }
+                LostGroup(vm.lost.state.collectAsState().value, vm.lost::delete)
             },
             // @feature:account.change-password
             // @feature:account.email-confirm
