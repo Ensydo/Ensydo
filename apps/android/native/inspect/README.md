@@ -81,6 +81,9 @@ together: a target with a space needs them. The list is checked before the emula
 | `seed <tasks> [lists]`                               | the account's other device adds that many tasks, in 40 lists                  |
 | `include <script> <word>`                            | another file's steps, with `{}` in them standing for the word                 |
 | `other <CLI command>`                                | the account's other device: `other add "Käse" --list Groceries` (see below)   |
+| `seed heavy`                                         | an account of years: see "The seeded account"                                 |
+| `memory <name>`                                      | what the app holds in memory then, a line in `memory.txt`                     |
+| `guest busy`, `guest idle`                           | that person adds to both shared lists on and on, and stops                    |
 | `guest <CLI command>`                                | the person `account invited` made, on their own device: `guest edit …`        |
 | `offline on\|off`                                    | the phone without any network, and back                                       |
 | `files`                                              | `hall.png`, `paint.txt` and `plan.excalidraw` on the phone, for the pickers   |
@@ -125,6 +128,11 @@ script worth keeping to `steps/`.
 
 `--tasks 18000` adds that many (`apps/cli/dev/seed.ts`): half in one long list, "Load 18000", the
 rest in 39 more, in 12 areas; a quarter have a date around today.
+`seed heavy` (the script `heavy`) is the account of somebody who has used Ensydo for years: 5,000 tasks in 60
+lists with sections, long notes, 12 routines with 300 check-ins, 300 files and two lists another person shares.
+`../move/move.sh`'s case `heavy` (`--what move --steps heavy`) times the released Capacitor app and then this one on
+it, on the same emulator: recordings, read by `ruler.py` the same way for both (`times.txt`). `--android 26` runs a
+script on the oldest Android the app supports.
 More than 18,000 don't go: the server takes 20,000 writes an hour from an account.
 
 ## Smoothness

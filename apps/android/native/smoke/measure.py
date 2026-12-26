@@ -4,6 +4,7 @@
   measure.py bars <raw screencap> x1 y1 x2 y2        a waveform's bars in that box; exit 1 when they're flat
   measure.py gfx <dumpsys gfxinfo>                   frames, janky share and percentiles, one line
   measure.py mem <dumpsys meminfo>                   the app's memory, one line
+  measure.py all <dumpsys meminfo> <package>         its processes' and its WebView's (the whole phone's dump)
 
 A raw screencap (`adb exec-out screencap`, no -p) is a header of three or four little-endian ints
 (width, height, format, and on newer Androids the colour space), then RGBA bytes.
@@ -78,6 +79,20 @@ def mem(path):
     print(f"PSS {pss} (Java heap {java}, native heap {native}, graphics {graphics})")
 
 
+def everything(path, package):
+    text = open(path, encoding="utf-8", errors="replace").read()
+    # The first table of processes is PSS; Android 11 and later have others after it.
+    table = re.split(r"^Total .* by (?!process)|^Total (?!PSS|RSS by process)", text.split("Total PSS by process:")[-1], flags=re.M)[0]
+    app = web = 0
+    for kb, name in re.findall(r"^\s*([\d,]+)K: (\S+) \(pid", table, re.M):
+        size = int(kb.replace(",", "")) / 1024
+        if name.split(":")[0] == package:
+            app += size
+        elif "webview" in name and "zygote" not in name:
+            web += size
+    print(f"{app + web:.0f} MB" + (f" (the app {app:.0f}, its WebView {web:.0f})" if web else ""))
+
+
 if __name__ == "__main__":
     command, *args = sys.argv[1:]
-    sys.exit({"nodes": nodes, "bars": bars, "gfx": gfx, "mem": mem}[command](*args) or 0)
+    sys.exit({"nodes": nodes, "bars": bars, "gfx": gfx, "mem": mem, "all": everything}[command](*args) or 0)
