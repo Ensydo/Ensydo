@@ -155,7 +155,7 @@ pub async fn delete_session(db: &impl GenericClient, token: &str) -> Result<(), 
     Ok(())
 }
 
-/// The session proved its person again (a password or passkey): see [`REAUTH_MS`]. `markAuthed`.
+/// The session proved its person again with the password: see [`REAUTH_MS`]. `markAuthed`.
 ///
 /// # Errors
 /// The database fails.
@@ -166,6 +166,26 @@ pub async fn mark_authed(db: &impl GenericClient, session_id: Uuid) -> Result<()
     )
     .await?;
     Ok(())
+}
+
+/// The same with a passkey. False, and nothing changed, for a session whose sign-in an address
+/// change took back (`-infinity`, `logins::replace_email`): the app may still hold keys from the
+/// old address, and a passkey says nothing about them.
+///
+/// # Errors
+/// The database fails.
+pub async fn mark_authed_by_passkey(
+    db: &impl GenericClient,
+    session_id: Uuid,
+) -> Result<bool, ApiError> {
+    let n = db
+        .execute(
+            "update sessions set authed_at = now()
+             where id = $1 and authed_at is distinct from '-infinity'",
+            &[&session_id],
+        )
+        .await?;
+    Ok(n > 0)
 }
 
 /// AES-256-GCM over `plain` with `key`: the random 12-byte IV, the ciphertext and the tag, as
@@ -308,8 +328,13 @@ pub async fn create_session(
     authed: bool,
 ) -> Result<String, ApiError> {
     // Housekeeping: logins are rare, so this is a cheap place to drop expired sessions.
-    db.execute("delete from sessions where expires_at <= now()", &[])
-        .await?;
+    // Rows someone else holds wait for the next one: it never waits for them (no deadlock).
+    db.execute(
+        "delete from sessions where id in (
+           select id from sessions where expires_at <= now() for update skip locked)",
+        &[],
+    )
+    .await?;
     let token = new_token();
     // Only the device's coarse name ("Firefox · Android"), for the device list.
     let coarse = ensydo_kernel::devices::coarse_user_agent(user_agent, extension);

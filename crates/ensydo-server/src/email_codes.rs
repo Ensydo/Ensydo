@@ -145,7 +145,7 @@ pub async fn check_email_code(
     let id: Uuid = row.try_get("id")?;
     let stored: Vec<u8> = row.try_get("code_hash")?;
     // JS's \s, then exactly 6 ASCII digits.
-    let typed: String = code.chars().filter(|c| !is_js_space(*c)).collect();
+    let typed = typed(code);
     let digits = typed.len() == 6 && typed.bytes().all(|b| b.is_ascii_digit());
     if !digits || !bool::from(stored.ct_eq(&code_hash(purpose, email, &typed))) {
         return Ok(CodeCheck::Wrong);
@@ -162,6 +162,41 @@ pub async fn check_email_code(
         .await?;
     }
     Ok(CodeCheck::Ok)
+}
+
+/// Uses up a right code in the transaction of the change it was for, so a change refused for
+/// another reason leaves it working. Whether it was still there ([`check_email_code`] with
+/// `use_it` false was before): of two changes at once only one gets it.
+///
+/// # Errors
+/// The database fails.
+pub async fn use_email_code(
+    tx: &impl GenericClient,
+    key: &DataKey,
+    purpose: CodePurpose,
+    email: &str,
+    user_id: Option<Uuid>,
+    code: &str,
+) -> Result<bool, ApiError> {
+    let n = tx
+        .execute(
+            "delete from email_codes
+             where purpose = $1 and email_hmac = $2 and user_id is not distinct from $3
+               and code_hash = $4 and expires_at > now()",
+            &[
+                &purpose.as_str(),
+                &key.email_lookup(email)?,
+                &user_id,
+                &code_hash(purpose, email, &typed(code)),
+            ],
+        )
+        .await?;
+    Ok(n == 1)
+}
+
+/// A code as typed, without its spaces.
+fn typed(code: &str) -> String {
+    code.chars().filter(|c| !is_js_space(*c)).collect()
 }
 
 /// What JS's `\s` matches (not U+0085, which Rust's `is_whitespace` has).

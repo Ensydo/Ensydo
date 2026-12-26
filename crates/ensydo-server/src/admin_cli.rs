@@ -625,7 +625,7 @@ async fn set_password_command(
         .await
         .map_err(msg)?
     {
-        set_password(client, user.id, &hash, None, None, None)
+        set_password(client, user.id, None, &hash, None, None, None)
             .await
             .map_err(msg)?;
         // Passkeys stay: the admin vouches for the person, and with the data not opened here a

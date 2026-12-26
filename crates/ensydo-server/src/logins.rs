@@ -7,8 +7,9 @@ use serde::Serialize;
 use tokio_postgres::GenericClient;
 use uuid::Uuid;
 
-use crate::auth::{hash_token, new_token, stored_kdf};
+use crate::auth::{REAUTH_MS, hash_token, mark_authed, new_token, stored_kdf};
 use crate::data_key::DataKey;
+use crate::email_codes::{CodePurpose, use_email_code};
 use crate::error::ApiError;
 use http::StatusCode;
 
@@ -36,6 +37,18 @@ pub async fn password_hash(
         .query_opt("select password_hash from users where id = $1", &[&user_id])
         .await?;
     Ok(row.and_then(|r| r.get("password_hash")))
+}
+
+/// Whether the account's key blob has a login slot, which a new password must replace: without it
+/// the password would sign in and open nothing.
+async fn has_login_slot(tx: &impl GenericClient, user_id: Uuid) -> Result<bool, ApiError> {
+    Ok(tx
+        .query_opt(
+            "select 1 from key_blobs where user_id = $1 and blob->'passphrase' ? 'login'",
+            &[&user_id],
+        )
+        .await?
+        .is_some())
 }
 
 /// The key blob with `rev` still stored gets `keys.blob`: whether it did.
@@ -106,36 +119,102 @@ pub async fn hold_session(
     }
 }
 
+/// Whether the session may store a key blob, read once [`hold_session`] has locked the user's row:
+/// an address changed since the check at the door has taken the sign-in back
+/// ([`replace_email`]). Replacing one needs a recent sign-in; the first one with a login slot
+/// needs one that wasn't taken back.
+///
+/// # Errors
+/// 403 `reauth_required`; the database fails.
+pub async fn hold_sign_in(
+    tx: &impl GenericClient,
+    session: Uuid,
+    first: bool,
+) -> Result<(), ApiError> {
+    let secs = REAUTH_MS / 1000;
+    let sql = if first {
+        "select 1 from sessions where id = $1 and authed_at is distinct from '-infinity'".to_owned()
+    } else {
+        format!(
+            "select 1 from sessions
+             where id = $1 and authed_at > now() - make_interval(secs => {secs})"
+        )
+    };
+    if tx.query_opt(&sql, &[&session]).await?.is_some() {
+        Ok(())
+    } else {
+        Err(ApiError::refused(StatusCode::FORBIDDEN, "reauth_required"))
+    }
+}
+
+/// The session proved its person with the password `proven` is the hash of ([`mark_authed`]),
+/// unless the password or the address changed since: whether it still counts.
+///
+/// # Errors
+/// The database fails.
+pub async fn mark_proven(
+    db: &mut deadpool_postgres::Client,
+    user_id: Uuid,
+    session: Uuid,
+    proven: &str,
+) -> Result<bool, ApiError> {
+    let tx = tokio_postgres::Client::transaction(&mut *db).await?;
+    // The lock holds a change back until this is written, for it to take back.
+    let same = tx
+        .query_opt(
+            "select 1 from users where id = $1 and password_hash = $2 for share",
+            &[&user_id, &proven],
+        )
+        .await?
+        .is_some();
+    if same {
+        mark_authed(&tx, session).await?;
+        tx.commit().await?;
+    }
+    Ok(same)
+}
+
 /// Sets a new password and ends the user's other sessions (all of them without `keep`). With
 /// `keys`, the key blob changes in the same transaction if its `rev` still matches; false (and
-/// nothing changed) if it doesn't, or if `keep` was ended meanwhile (a reset or another change
-/// came first, and this one is from before it): `setPassword`.
+/// nothing changed) if it doesn't, if `keep` was ended meanwhile (a reset or another change
+/// came first, and this one is from before it), if a change (`keep`) comes without `keys` though
+/// the blob has a login slot by now, or if the hash isn't `old_hash` any more (with one: the
+/// address changed meanwhile, and the new password's keys are from the old one). `keep` has just
+/// proven its person: `setPassword`.
 ///
 /// # Errors
 /// The database fails.
 pub async fn set_password(
     db: &mut deadpool_postgres::Client,
     user_id: Uuid,
+    old_hash: Option<&str>,
     password_hash: &str,
     kdf: Option<&KdfParams>,
     keep: Option<Uuid>,
     keys: Option<&PutKeys>,
 ) -> Result<bool, ApiError> {
     let tx = tokio_postgres::Client::transaction(&mut *db).await?;
-    tx.execute(
-        "update users set password_hash = $1, password_labels = 2, login_kdf = $2::jsonb
-         where id = $3",
-        &[&password_hash, &stored_kdf(kdf)?, &user_id],
-    )
-    .await?;
+    let users = tx
+        .execute(
+            "update users set password_hash = $1, password_labels = 2, login_kdf = $2::jsonb
+             where id = $3 and ($4::text is null or password_hash = $4)",
+            &[&password_hash, &stored_kdf(kdf)?, &user_id, &old_hash],
+        )
+        .await?;
+    if users == 0 {
+        return Ok(false);
+    }
     if let Some(keep) = keep
         && !still_signed_in(&tx, user_id, keep).await?
     {
         return Ok(false);
     }
-    if let Some(keys) = keys
-        && !replace_blob(&tx, user_id, keys).await?
-    {
+    let moved = match keys {
+        Some(keys) => replace_blob(&tx, user_id, keys).await?,
+        // A reset (or the admin's) without keys leaves the slot for the recovery key.
+        None => keep.is_none() || !has_login_slot(&tx, user_id).await?,
+    };
+    if !moved {
         return Ok(false);
     }
     // Logins waiting for their second step proved the old password.
@@ -154,6 +233,9 @@ pub async fn set_password(
         &[&user_id],
     )
     .await?;
+    if let Some(keep) = keep {
+        mark_authed(&tx, keep).await?;
+    }
     tx.commit().await?;
     Ok(true)
 }
@@ -186,14 +268,7 @@ pub async fn strengthen_password(
     }
     let moved = match keys {
         Some(keys) => replace_blob(&tx, user_id, keys).await?,
-        None => tx
-            .query_opt(
-                "select 1 from users where id = $1 and not exists (
-                   select 1 from key_blobs where user_id = $1 and blob->'passphrase' ? 'login')",
-                &[&user_id],
-            )
-            .await?
-            .is_some(),
+        None => !has_login_slot(&tx, user_id).await?,
     };
     if !moved {
         return Ok(false);
@@ -387,6 +462,8 @@ pub enum MoveRefused {
     EmailTaken,
     /// The key blob's `rev` moved on (or the account is gone).
     KeysChanged,
+    /// The code was used by another change meanwhile, or ran out.
+    ExpiredCode,
 }
 
 impl MoveRefused {
@@ -396,6 +473,7 @@ impl MoveRefused {
         match self {
             Self::EmailTaken => "email_taken",
             Self::KeysChanged => "keys_changed",
+            Self::ExpiredCode => "expired_code",
         }
     }
 }
@@ -409,11 +487,16 @@ pub struct NewLogin<'a> {
     pub kdf: Option<&'a KdfParams>,
     /// The key blob with the login slot wrapped for the new address.
     pub keys: Option<&'a PutKeys>,
+    /// The code mailed to the new address, checked before: used up with the move.
+    pub code: Option<&'a str>,
 }
 
 /// Moves the account to `email` with its new login in one transaction; pending shares sent to
 /// the old address follow only when that one was confirmed: `replaceEmail`. Refused when
-/// `session`, which asked, was ended meanwhile.
+/// `session`, which asked, was ended meanwhile. The sessions stay, but with `authed_at` at
+/// `-infinity`: only the password proves them again ([`mark_proven`]) before they replace the key
+/// blob, since what they hold may be keys derived from the old address. The one that asked too:
+/// another tab of the same browser shares it.
 ///
 /// # Errors
 /// The database fails.
@@ -470,11 +553,29 @@ pub async fn replace_email(
         ],
     )
     .await?;
-    if let Some(keys) = login.keys
-        && !replace_blob(&tx, user_id, keys).await?
-    {
+    let moved = match login.keys {
+        Some(keys) => replace_blob(&tx, user_id, keys).await?,
+        None => !has_login_slot(&tx, user_id).await?,
+    };
+    if !moved {
         return Ok(Err(MoveRefused::KeysChanged));
     }
+    if let Some(code) = login.code
+        && !use_email_code(&tx, key, CodePurpose::Change, email, Some(user_id), code).await?
+    {
+        return Ok(Err(MoveRefused::ExpiredCode));
+    }
+    tx.execute(
+        "update sessions set authed_at = '-infinity' where user_id = $1 and api_key_id is null",
+        &[&user_id],
+    )
+    .await?;
+    // Logins waiting for their second step proved the password with the old address.
+    tx.execute(
+        "delete from totp_challenges where user_id = $1",
+        &[&user_id],
+    )
+    .await?;
     if let Some(old) = old.filter(|old| old_verified && old != email) {
         // A list (or a group) shared with both addresses keeps the newer invitation.
         let from = key.email_lookup(&old)?;
