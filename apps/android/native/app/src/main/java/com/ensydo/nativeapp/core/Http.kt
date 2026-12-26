@@ -154,6 +154,6 @@ class Http(server: String, @Volatile var token: String? = null) : TransferNet {
 
     companion object {
         /** Tests go through Android's own client where the JVM's differs (its answer to a refused request has no body). */
-        internal var open: (URL) -> URLConnection = URL::openConnection
+        internal var open: (URL) -> URLConnection = { serverConnection(it.toString()) }
     }
 }

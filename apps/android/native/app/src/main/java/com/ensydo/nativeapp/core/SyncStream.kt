@@ -11,7 +11,6 @@ import java.io.BufferedReader
 import java.io.IOException
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
-import java.net.URL
 import kotlin.coroutines.CoroutineContext
 import kotlin.math.min
 
@@ -150,7 +149,7 @@ class SyncStream(
 
         /** The stream at `<server>/api/sync/events` with [token]. */
         fun http(server: String, token: () -> String?): () -> Source = {
-            val conn = URL(server.trimEnd('/') + "/api/sync/events").openConnection() as HttpURLConnection
+            val conn = serverConnection(server.trimEnd('/') + "/api/sync/events")
             conn.connectTimeout = 15_000
             conn.readTimeout = IDLE_MS
             conn.instanceFollowRedirects = false
