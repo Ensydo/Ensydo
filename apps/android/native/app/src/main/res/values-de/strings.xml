@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="native_not_yet">Noch nicht in der App</string>
     <string name="group_pinned">Angeheftet</string>
     <string name="overdue">Überfällig</string>
     <string name="view_completed">Erledigt</string>
