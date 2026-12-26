@@ -73,7 +73,7 @@ pub struct Glance {
 }
 
 /// The date a task is here for: its start or its deadline, whichever comes first.
-fn first(t: &Obj) -> Option<&Obj> {
+pub(super) fn first(t: &Obj) -> Option<&Obj> {
     let key = match overdue_since(t) {
         When::Deadline => "deadline",
         When::Start | When::Today => "start",
@@ -81,7 +81,7 @@ fn first(t: &Obj) -> Option<&Obj> {
     t.get(key).and_then(Value::as_object)
 }
 
-fn text<'a>(o: &'a Obj, key: &str) -> &'a str {
+pub(super) fn text<'a>(o: &'a Obj, key: &str) -> &'a str {
     o.get(key).and_then(Value::as_str).unwrap_or_default()
 }
 
@@ -109,25 +109,38 @@ pub(super) fn concerns(cx: &Cx, t: &Obj) -> bool {
 }
 
 /// The widget's order: by date and time, then the higher priority, then the tasks' own order.
-fn cmp(a: &Obj, b: &Obj) -> Ordering {
+pub(super) fn cmp(a: &Obj, b: &Obj) -> Ordering {
     compare_due(first(a), first(b))
         .then_with(|| cmp_num(priority(b), priority(a)))
         .then_with(|| cmp_utf16(text(a, "order"), text(b, "order")))
         .then_with(|| cmp_utf16(text(a, "id"), text(b, "id")))
 }
 
-/// The model from the shown lists' open tasks and the `settings` record's fields.
-#[must_use]
-pub fn build(view: &ViewData, settings: Option<&Obj>, cx: &Cx) -> Glance {
+/// The shown lists' open tasks due by the last day, in no order.
+pub(super) fn picked<'a>(view: &'a ViewData, cx: &Cx) -> Vec<&'a Obj> {
     let last = last_day(cx);
-    let mut tasks: Vec<&Obj> = view
-        .lists
+    view.lists
         .iter()
         .filter_map(|id| view.all_lists.get(id))
         .flat_map(|l| &l.open)
         .filter_map(|id| view.tasks.get(id))
         .filter(|t| shows(t, &last))
-        .collect();
+        .collect()
+}
+
+/// The clock of the `settings` record's fields: `auto`, `24` or `12`.
+pub(super) fn time_format(settings: Option<&Obj>) -> String {
+    settings
+        .map(|f| text(f, "timeFormat"))
+        .filter(|s| !s.is_empty())
+        .unwrap_or("auto")
+        .to_owned()
+}
+
+/// The model from the shown lists' open tasks and the `settings` record's fields.
+#[must_use]
+pub fn build(view: &ViewData, settings: Option<&Obj>, cx: &Cx) -> Glance {
+    let mut tasks = picked(view, cx);
     tasks.sort_by(|a, b| cmp(a, b));
     // By date first: each day's tasks are the first ones, so its first ones are among these.
     tasks.truncate(MAX_TASKS);
@@ -146,15 +159,11 @@ pub fn build(view: &ViewData, settings: Option<&Obj>, cx: &Cx) -> Glance {
     Glance {
         tasks: tasks.into_iter().map(row).collect(),
         days,
-        time_format: settings
-            .map(|f| text(f, "timeFormat"))
-            .filter(|s| !s.is_empty())
-            .unwrap_or("auto")
-            .to_owned(),
+        time_format: time_format(settings),
     }
 }
 
-fn row(t: &Obj) -> GlanceTask {
+pub(super) fn row(t: &Obj) -> GlanceTask {
     #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
@@ -176,7 +185,7 @@ fn row(t: &Obj) -> GlanceTask {
     }
 }
 
-fn due_on(due: &Obj, day: &str) -> GlanceDue {
+pub(super) fn due_on(due: &Obj, day: &str) -> GlanceDue {
     let date = text(due, "date");
     let time = Some(text(due, "time"))
         .filter(|s| !s.is_empty())

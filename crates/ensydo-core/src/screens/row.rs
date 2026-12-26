@@ -240,6 +240,19 @@ pub enum AreaName {
     Default,
 }
 
+impl AreaName {
+    /// A label's area (`ListLabel.area`); `None` when it says none or one without a name (`areaLabel`).
+    pub(super) fn of(area: Option<&str>) -> Option<Self> {
+        Some(match area.filter(|a| !a.is_empty())? {
+            SHARED_WITH_YOU => Self::SharedWithYou,
+            DEFAULT_AREA => Self::Default,
+            name => Self::Named {
+                name: name.to_owned(),
+            },
+        })
+    }
+}
+
 /// Where a row's list lives, for its label ("Personal › Groceries", `areaLabel`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -264,10 +277,9 @@ pub(super) struct Looks {
     sections: BTreeMap<String, String>,
 }
 
-/// The [`Looks`] of `view`'s lists: their areas as the sidebar groups them
-/// (`areas.svelte.ts` `sidebarAreas`: not a routine's list, nor one the user only watches;
-/// `spaces` say which they own and which others are in) and labelled (`listLabels`).
-pub(super) fn looks_of(view: &ViewData, spaces: &[SpaceInfo]) -> Looks {
+/// The lists the sidebar has, in its areas and order, each with its name as shown there
+/// (`areas.svelte.ts` `sidebarAreas`; see [`looks_of`]).
+pub(super) fn sidebar_groups(view: &ViewData, spaces: &[SpaceInfo]) -> Vec<LabelGroup> {
     let area_lists: Vec<AreaList> = listed_lists(view)
         .into_iter()
         .filter(|l| role_in(spaces, &l.id) != SpaceRole::Viewer)
@@ -277,7 +289,7 @@ pub(super) fn looks_of(view: &ViewData, spaces: &[SpaceInfo]) -> Looks {
         &mut |id| role_in(spaces, id) == SpaceRole::Owner,
         &mut |id| shared_in(spaces, id),
     );
-    let label_groups: Vec<LabelGroup> = groups
+    groups
         .iter()
         .map(|g| LabelGroup {
             key: g.key.clone(),
@@ -291,21 +303,21 @@ pub(super) fn looks_of(view: &ViewData, spaces: &[SpaceInfo]) -> Looks {
                 .filter_map(|(i, name)| area_lists.get(*i).map(|l| (l.id.clone(), name.clone())))
                 .collect(),
         })
-        .collect();
+        .collect()
+}
+
+/// The [`Looks`] of `view`'s lists: their areas as the sidebar groups them
+/// (`areas.svelte.ts` `sidebarAreas`: not a routine's list, nor one the user only watches;
+/// `spaces` say which they own and which others are in) and labelled (`listLabels`).
+pub(super) fn looks_of(view: &ViewData, spaces: &[SpaceInfo]) -> Looks {
+    let label_groups = sidebar_groups(view, spaces);
     let labels = list_labels(&label_groups);
     let lists = view
         .all_lists
         .keys()
         .map(|id| {
             let area = labels.get(id.as_str()).and_then(|label| {
-                // `areaLabel`: an area without a name is none.
-                let area = match label.area.as_deref().filter(|a| !a.is_empty())? {
-                    SHARED_WITH_YOU => AreaName::SharedWithYou,
-                    DEFAULT_AREA => AreaName::Default,
-                    name => AreaName::Named {
-                        name: name.to_owned(),
-                    },
-                };
+                let area = AreaName::of(label.area.as_deref())?;
                 let own = list_name(view, id);
                 Some(RowArea {
                     area,
