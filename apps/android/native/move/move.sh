@@ -102,7 +102,7 @@ case_local() {
   fresh released
   old start-local
   old add "Only on this phone" "With a file"
-  old attach "$OUT/holiday.bin"
+  old attach "With a file" "$OUT/holiday.bin"
   network off
   update
   open_native
