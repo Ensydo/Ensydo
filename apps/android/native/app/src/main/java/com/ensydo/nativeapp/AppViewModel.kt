@@ -49,6 +49,7 @@ import com.ensydo.nativeapp.screens.smart.PrefsSmartLookStore
 import com.ensydo.nativeapp.core.Downloads
 import com.ensydo.nativeapp.core.SyncLimit
 import com.ensydo.nativeapp.core.nextSyncLimit
+import com.ensydo.nativeapp.core.plainHttpRefused
 import com.ensydo.nativeapp.core.syncLimit
 import com.ensydo.nativeapp.core.AccountNote
 import com.ensydo.nativeapp.core.LocalMove
@@ -4659,9 +4660,19 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             state = state.copy(signingIn = false, signInError = failure(note))
             return
         }
-        handoff = d to f.server
-        state = state.copy(signingIn = false)
-        openInBrowser(getApplication(), note.url)
+        viewModelScope.launch {
+            // The password is typed on that page: as little over plain http as here.
+            val refused = withContext(Dispatchers.IO) { plainHttpRefused(note.url) }
+            if (driver !== d) return@launch
+            if (refused) {
+                closeDriver()
+                state = state.copy(signingIn = false, signInError = "unreachable")
+                return@launch
+            }
+            handoff = d to f.server
+            state = state.copy(signingIn = false)
+            openInBrowser(getApplication(), note.url)
+        }
     }
 
     /**

@@ -51,13 +51,15 @@ class HttpTest {
 
 /** Requests through the HTTP client a phone has (the framework's OkHttp), not the JVM's. */
 internal object AndroidHttp {
+    private val opened = Http.open
+
     fun use() {
         val handler = Class.forName("com.android.okhttp.HttpHandler").getDeclaredConstructor().newInstance() as java.net.URLStreamHandler
         Http.open = { java.net.URL(null, it.toString(), handler).openConnection() }
     }
 
     fun letGo() {
-        Http.open = java.net.URL::openConnection
+        Http.open = opened
     }
 }
 

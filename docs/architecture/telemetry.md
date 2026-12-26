@@ -106,8 +106,7 @@ The native Android app does the same in the core (`crates/ensydo-core/src/featur
 and the report sent with `ServerOp::Fetch`'s `anonymous` flag, which the shell sends without the
 session's token. The same body, with `platform: "android"`. Nothing it read is written back across
 a wait for the server: a report's answer is applied to the meta as it is then, only while it holds
-the same choice and ID and the store wasn't cleared, so a no or a logout meanwhile stays. So far it notes only `active` and has
-no Settings switch yet.
+the same choice and ID and the store wasn't cleared, so a no or a logout meanwhile stays. So far it notes only `active`.
 
 Send feedback in the native Android app goes through the core too (`features/feedback.rs`,
 `screens` only): the web's new thread, field by field, with a screenshot when one was
