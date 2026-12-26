@@ -142,6 +142,7 @@ import com.ensydo.nativeapp.backup.KeyFor
 import com.ensydo.nativeapp.backup.PickedFile
 import com.ensydo.nativeapp.backup.RestoreUi
 import com.ensydo.nativeapp.backup.backupName
+import com.ensydo.nativeapp.backup.offersSyncAfterRestore
 import com.ensydo.nativeapp.ui.account.RecoveryCheckActions
 import com.ensydo.nativeapp.ui.account.RecoveryCheckState
 import com.ensydo.nativeapp.reminders.AlarmsModel
@@ -259,6 +260,8 @@ data class UiState(
     val fromBrowser: String? = null,
     /** The question whether to share anonymous usage statistics shows (the core's `usage` said it's due), until it's answered. */
     val usageOffer: Boolean = false,
+    /** The start screen's restore is in where sync is sold: Start syncing is offered once, until it's tapped or closed (the web's `offerSyncAfterRestore`). */
+    val restoreSyncOffer: Boolean = false,
     /** The feedback sent from this device, with the team's replies. */
     val feedbackThreads: FeedbackThreads = FeedbackThreads(),
     /** A newer version of the app, offered in the account menu ([AppUpdate]); null: none known. */
@@ -3550,7 +3553,12 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         if (first || note is AccountNote.Restored) dropRestoreFiles()
         state = if (note is AccountNote.Restored) {
             // The first restore's sheet closes on the new profile; a merge says what it did.
-            state.copy(restore = if (first) RestoreUi() else RestoreUi(open = r.open, merge = true, result = note))
+            // @feature:backup.restore
+            // A fresh device's: sync is offered once, the way into a new account with what came back.
+            state.copy(
+                restore = if (first) RestoreUi() else RestoreUi(open = r.open, merge = true, result = note),
+                restoreSyncOffer = state.restoreSyncOffer || (first && offersSyncAfterRestore(state.startWays)),
+            )
         } else {
             Log.w(TAG, "restore: ${failure(note)}")
             state.copy(restore = r.copy(busy = false, picked = r.picked && !first, error = failure(note)))
@@ -3580,7 +3588,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         val zip = restoreFile(RESTORE_ZIP)
         val account = state.session?.local == false
         restoringFiles = true
-        if (first) state = state.copy(restore = RestoreUi())
+        if (first) state = state.copy(restore = RestoreUi(), restoreSyncOffer = state.restoreSyncOffer || offersSyncAfterRestore(state.startWays))
         viewModelScope.launch {
             // An account's lists must be on the server before their files.
             var reachable = account && syncOnce()
@@ -3627,6 +3635,16 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             if (account) poll().run()
         }
     }
+
+    /** The restore's sync offer's buttons ([UiState.restoreSyncOffer]): Start syncing, or ×. */
+    // @feature:backup.restore
+    val restoreSyncOfferView = com.ensydo.nativeapp.backup.RestoreSyncOfferView(
+        onStart = {
+            state = state.copy(restoreSyncOffer = false)
+            startSyncing("restore")
+        },
+        onClose = { state = state.copy(restoreSyncOffer = false) },
+    )
 
     /** Your data's backup, wired to this view model. */
     fun backupActions() = com.ensydo.nativeapp.backup.BackupActions(
