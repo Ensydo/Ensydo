@@ -59,6 +59,8 @@ describe('the inspection steps', () => {
     'account old',
     'seed heavy 60',
     'guest asleep',
+    'guest logout',
+    'account somebody',
     'memory',
     'frames start',
     'profile stop now',
