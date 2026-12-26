@@ -3,6 +3,9 @@ package com.ensydo.nativeapp.notes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -31,10 +35,15 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.ui.FocusHome
+import com.ensydo.nativeapp.ui.FocusRing
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.announced
@@ -152,9 +161,13 @@ internal fun DiagramBlock(
             Box(Modifier.fillMaxWidth()) {
                 Picture(shown, source, drawer, index)
                 if (editable) {
-                    Box(Modifier.align(Alignment.TopEnd).padding(Spacing.spacing * 2)) {
-                        SmallButton(stringResource(R.string.diagram_edit), "diagram-edit-$index", stringResource(R.string.diagram_edit_label)) { editing = true }
-                    }
+                    SmallButton(
+                        stringResource(R.string.diagram_edit),
+                        "diagram-edit-$index",
+                        Modifier.align(Alignment.TopEnd),
+                        inset = Spacing.spacing * 2,
+                        label = stringResource(R.string.diagram_edit_label),
+                    ) { editing = true }
                 }
             }
         }
@@ -202,19 +215,40 @@ private fun Picture(shown: DiagramShown, source: String, drawer: DiagramDrawer, 
     }
 }
 
-/** A small bordered button in the diagram's corner (the web's `.diagram-edit`). */
+/**
+ * A small bordered button in the diagram's corner (the web's `.diagram-edit`), [inset] from its end and top.
+ * On the picture the finger's area is 48 dp all the same (the picture takes every tap that isn't on the
+ * button), laid over the button so that it takes no room: a flat diagram's block stays as low as it is.
+ */
 @Composable
-private fun SmallButton(text: String, tag: String, label: String = text, onClick: () -> Unit) {
+private fun SmallButton(text: String, tag: String, modifier: Modifier = Modifier, inset: Dp = 0.dp, label: String = text, onClick: () -> Unit) {
     val c = LocalColors.current
-    BasicText(
-        text,
-        Modifier
-            .background(c.background, RoundedCornerShape(Radii.radiusSm))
-            .border(1.dp, c.border, RoundedCornerShape(Radii.radiusSm))
-            .tap(role = Role.Button, onClick = onClick)
-            .semantics { contentDescription = label }
-            .padding(horizontal = Spacing.spacing * 2, vertical = Spacing.spacing * 1.5f)
-            .testTag(tag),
-        style = Type.xs.copy(color = c.mutedForeground),
-    )
+    val source = remember { MutableInteractionSource() }
+    val least = if (inset > 0.dp) 48.dp else 0.dp
+    Box(modifier) {
+        BasicText(
+            text,
+            Modifier
+                .clearAndSetSemantics {}
+                .padding(top = inset, end = inset)
+                .background(c.background, RoundedCornerShape(Radii.radiusSm))
+                .border(1.dp, c.border, RoundedCornerShape(Radii.radiusSm))
+                .indication(source, FocusRing)
+                .padding(horizontal = Spacing.spacing * 2, vertical = Spacing.spacing * 1.5f),
+            style = Type.xs.copy(color = c.mutedForeground),
+        )
+        Box(
+            Modifier
+                .matchParentSize()
+                .layout { m, k ->
+                    // (The button's own size; without bounds where only its natural size is asked for: none.)
+                    val p = m.measure(Constraints.fixed(maxOf(k.minWidth, least.roundToPx()), maxOf(k.minHeight, least.roundToPx())))
+                    layout(k.minWidth, k.minHeight) { p.place(k.minWidth - p.width, 0) }
+                }
+                .then(FocusHome)
+                .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick)
+                .semantics { contentDescription = label }
+                .testTag(tag),
+        )
+    }
 }
