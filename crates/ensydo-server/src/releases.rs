@@ -577,6 +577,9 @@ impl Releases {
     /// The releases with their assets on this server, newest first, for the app's updater.
     /// For a phone whose Android (`api`) is known, only those it can install, and none when the
     /// download page, which can't tell the phone, would give it another (`latest`).
+    /// It asks only where Google Play didn't install it, so its page is the one with the APK
+    /// (`?apk`), also when the app is on Play: Play can't update an app that has another key, and may
+    /// not one it didn't install.
     ///
     /// # Errors
     /// The list can't be read, and no recent one is kept.
@@ -587,8 +590,8 @@ impl Releases {
     ) -> Result<Vec<AppRelease>, String> {
         let page = self
             .app_url
-            .join("/android")
-            .map_or_else(|_| "/android".to_owned(), |u| u.to_string());
+            .join("/android?apk")
+            .map_or_else(|_| "/android?apk".to_owned(), |u| u.to_string());
         let list = self.upstream().await?;
         if pick(&list, |a| is_apk(&a.name), server_build).is_some_and(|(r, _)| !r.runs_on(api)) {
             return Ok(Vec::new());
