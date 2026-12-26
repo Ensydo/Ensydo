@@ -267,7 +267,11 @@ export class World {
   }
 
   sharing(me: string): SharingApi {
+    const { getShares, acceptShare, declineShare } = this.account(me);
     return {
+      getShares,
+      acceptShare,
+      declineShare,
       members: async (id) => this.members(id),
       shareKey: async (space, req) => this.share(me, space, req),
       // As the server: someone who held the list's key goes (removed, left, an invitation
@@ -276,7 +280,10 @@ export class World {
         const held =
           this.spaces.get(space)!.delete(user) ||
           this.shares.some((s) => s.spaceId === space && s.to === user && s.kind === 'invite');
-        this.shares = this.shares.filter((s) => !(s.spaceId === space && s.to === user));
+        // What they sent goes too, but not the keys (cF2edxRv).
+        this.shares = this.shares.filter(
+          (s) => s.spaceId !== space || (s.to !== user && (s.from.id !== user || s.kind === 'key')),
+        );
         if (held) this.mark(space);
       },
       // As the server: the owner switches a member or an invitation (6p0xZrPZ).

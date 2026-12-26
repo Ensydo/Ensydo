@@ -115,7 +115,7 @@ async fn owned_group(tx: &impl GenericClient, group: Uuid, user: Uuid) -> Result
 }
 
 /// `dropFromSpace`: takes someone out of a list (as `removeMember` does): membership, their
-/// shares to and from it, a new key. The owner never goes this way.
+/// shares to and from it (not the keys they sent as its owner once), a new key. The owner never goes this way.
 async fn drop_from_space(
     tx: &impl GenericClient,
     space: Uuid,
@@ -133,7 +133,8 @@ async fn drop_from_space(
         return Ok(false);
     }
     tx.execute(
-        "delete from space_shares where space_id = $1 and (to_user = $2 or from_user = $2)",
+        "delete from space_shares where space_id = $1
+           and (to_user = $2 or (from_user = $2 and kind <> 'key'))",
         &[&space, &user],
     )
     .await?;
