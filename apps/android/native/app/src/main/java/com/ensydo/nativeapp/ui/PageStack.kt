@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -40,14 +41,22 @@ fun PageStack(stack: List<Route>, ui: Chrome, onBack: () -> Unit, page: @Composa
         Box(if (top) Modifier.fillMaxSize().peekPage(peek) else Modifier.fillMaxSize().underPage(peek, c.background).clearAndSetSemantics {}) {
             CompositionLocalProvider(LocalPageGround provides ui.ground.takeIf { top }) { page(r, pageUi, !top) }
             // On its way out it takes no more taps.
-            if (top && leaving) Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } })
+            if (top && leaving) NoTaps()
             if (!top) {
-                Box(Modifier.fillMaxSize().graphicsLayer { alpha = peek.style?.let { BackPages.dim(it, peek.value, peek.gone) } ?: (peek.value * (1f - peek.gone)) }.background(c.sheetScrim))
+                val slide = peek.style?.takeIf { it.slides }
+                if (slide != null) Box(Modifier.fillMaxSize().drawBehind { slideShade(slide, peek.value, peek.gone) })
+                else Box(Modifier.fillMaxSize().graphicsLayer { alpha = peek.style?.let { BackPages.dim(it, peek.value, peek.gone) } ?: (peek.value * (1f - peek.gone)) }.background(c.sheetScrim))
             }
         }
     }
-    PeekBack(peek, enabled = stack.size > 1) { peek.leave(EnsydoTokens.duration.move, onBack) }
+    // (Slide uncovers the page below as it goes, and a tap there would open something over the one that's leaving.)
+    if (leaving && peek.style?.slides == true) NoTaps()
+    val still = LocalMotion.current.reduced
+    PeekBack(peek, enabled = stack.size > 1) { if (still) onBack() else peek.leave(EnsydoTokens.duration.move, onBack) }
 }
+
+@Composable
+private fun NoTaps() = Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitPointerEventScope { while (true) awaitPointerEvent().changes.forEach { it.consume() } } })
 
 /** The page below under a style being tried: on its way to where it's at rest. */
 private fun Modifier.underPage(peek: BackPeek, fill: Color): Modifier =

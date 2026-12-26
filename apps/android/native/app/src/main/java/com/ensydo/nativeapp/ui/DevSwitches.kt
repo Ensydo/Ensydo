@@ -220,6 +220,22 @@ object DevSwitches {
         "8Etc6fBo",
     )
 
+    /** A style of [choice] with the sliders it shares with the others: all but Slide, which has its own. */
+    private fun shares(choice: DevSwitch): (DevState) -> Boolean = { d -> d.pick(choice).let { it != null && it != BackSlide.PICK } }
+
+    /** Slide's sliders for [choice] ([SlideTuning]), [usual] in their order. */
+    private fun slide(choice: DevSwitch, of: String, usual: List<Int>): List<DevSwitch> {
+        fun one(i: Int, name: String, label: String, desc: String, range: IntRange) =
+            DevSwitch("${choice.name}-slide-$name", "$of: $label", desc, "q18ditIG", range = range, usual = usual[i], unit = " %", listed = { it.pick(choice) == BackSlide.PICK }, group = BACK)
+        return listOf(
+            one(0, "far", "current page moves", "How far right it goes while you hold, of the width.", 0..100),
+            one(1, "under", "previous page moves", "It starts this far to the left and slides into place.", 0..100),
+            one(2, "fade", "current page fades", "100 %: fully transparent at the maximum. 0 %: stays solid.", 0..100),
+            one(3, "reach", "maximum reached at", "How far your finger travels for the full effect.", 10..100),
+            one(4, "dark", "previous page darkened", "Darker at first, normal once it is in place. 0 %: never.", 0..60),
+        )
+    }
+
     // The styles of the back gesture to try (ui/BackStyle.kt). Each works on its own, whether Predictive back is on or not.
     private const val BACK = "Back gesture"
     private const val TRY_BACK = "PlCJoX50"
@@ -229,9 +245,10 @@ object DevSwitches {
         "back-pages",
         "Pages",
         "A: slides aside and turns transparent while the previous page slides in. B: slides off whole, the previous one follows more slowly from behind. " +
-            "C: today's preview, stronger. D: shrinks and fades, the previous one settles into place. E: one fades into the other. F: two cards side by side.",
+            "C: today's preview, stronger. D: shrinks and fades, the previous one settles into place. E: one fades into the other. F: two cards side by side. " +
+            "Slide: both move to the right from either edge, the previous one solid underneath.",
         TRY_BACK,
-        options = listOf("A", "B", "C", "D", "E", "F"),
+        options = listOf("A", "B", "C", "D", "E", "F", BackSlide.PICK),
         group = BACK,
     )
     val BackPageSide = DevSwitch(
@@ -243,9 +260,11 @@ object DevSwitches {
         listed = { it.pick(BackPages) in com.ensydo.nativeapp.ui.BackPages.SIDED },
         group = BACK,
     )
-    val BackPageFar = DevSwitch("back-pages-far", "Pages: how far", "At the gesture's maximum, of the screen's width. C and D: how much the page shrinks.", TRY_BACK, range = 0..100, unit = " %", listed = { it.pick(BackPages) in BackPages.options }, group = BACK)
-    val BackPageFade = DevSwitch("back-pages-fade", "Pages: how transparent", "At the gesture's maximum.", TRY_BACK, range = 0..100, unit = " %", listed = { it.pick(BackPages) in BackPages.options }, group = BACK)
-    val BackPageReach = DevSwitch("back-pages-reach", "Pages: maximum reached at", "How much of the gesture it takes. Less: a short swipe shows all of it.", TRY_BACK, range = 10..100, usual = 60, unit = " %", listed = { it.pick(BackPages) in BackPages.options }, group = BACK)
+    val BackPageFar = DevSwitch("back-pages-far", "Pages: how far", "At the gesture's maximum, of the screen's width. C and D: how much the page shrinks.", TRY_BACK, range = 0..100, unit = " %", listed = shares(BackPages), group = BACK)
+    val BackPageFade = DevSwitch("back-pages-fade", "Pages: how transparent", "At the gesture's maximum.", TRY_BACK, range = 0..100, unit = " %", listed = shares(BackPages), group = BACK)
+    val BackPageReach = DevSwitch("back-pages-reach", "Pages: maximum reached at", "How much of the gesture it takes. Less: a short swipe shows all of it.", TRY_BACK, range = 10..100, usual = 60, unit = " %", listed = shares(BackPages), group = BACK)
+
+    val backPagesSlide: List<DevSwitch> = slide(BackPages, "Pages", listOf(40, 30, 100, 60, 0))
 
     /** Bottom sheets, closing. */
     val BackSheets = DevSwitch(
@@ -264,13 +283,15 @@ object DevSwitches {
     val BackSheetPages = DevSwitch(
         "back-sheet-pages",
         "Inside a sheet",
-        "Back from a sheet's page to the one before it. A: slides all the way with your finger. B: one fades into the other. C: shrinks and fades. In the date sheet; in the ⋯ menus with Bottom sheets on.",
+        "Back from a sheet's page to the one before it. A: slides all the way with your finger. B: one fades into the other. C: shrinks and fades. Slide: both move to the right from either edge, the previous one solid underneath. In the date sheet; in the ⋯ menus with Bottom sheets on.",
         TRY_BACK,
-        options = listOf("A", "B", "C"),
+        options = listOf("A", "B", "C", BackSlide.PICK),
         group = BACK,
     )
-    val BackSheetPagesFar = DevSwitch("back-sheet-pages-far", "Inside a sheet: how far", "How much of the way your finger takes it; letting go does the rest.", TRY_BACK, range = 0..100, usual = 100, unit = " %", listed = { it.pick(BackSheetPages) in BackSheetPages.options }, group = BACK)
-    val BackSheetPagesReach = DevSwitch("back-sheet-pages-reach", "Inside a sheet: maximum reached at", "How much of the gesture it takes.", TRY_BACK, range = 10..100, usual = 60, unit = " %", listed = { it.pick(BackSheetPages) in BackSheetPages.options }, group = BACK)
+    val BackSheetPagesFar = DevSwitch("back-sheet-pages-far", "Inside a sheet: how far", "How much of the way your finger takes it; letting go does the rest.", TRY_BACK, range = 0..100, usual = 100, unit = " %", listed = shares(BackSheetPages), group = BACK)
+    val BackSheetPagesReach = DevSwitch("back-sheet-pages-reach", "Inside a sheet: maximum reached at", "How much of the gesture it takes.", TRY_BACK, range = 10..100, usual = 60, unit = " %", listed = shares(BackSheetPages), group = BACK)
+
+    val backSheetPagesSlide: List<DevSwitch> = slide(BackSheetPages, "Inside a sheet", listOf(100, 25, 0, 60, 0))
 
     /** The open task card, search and the header's cards. */
     val BackCard = DevSwitch(
@@ -309,8 +330,10 @@ object DevSwitches {
 
     val all: List<DevSwitch> = listOf(QuickAccess, BarTrial, BarLabels, BarHeight, Sheets, PredictiveBack, BackgroundSync) + listOf(
         BackPages, BackPageSide, BackPageFar, BackPageFade, BackPageReach,
+    ) + backPagesSlide + listOf(
         BackSheets, BackSheetFar, BackSheetFade, BackSheetReach,
         BackSheetPages, BackSheetPagesFar, BackSheetPagesReach,
+    ) + backSheetPagesSlide + listOf(
         BackCard, BackCardFar, BackCardFade, BackCardReach,
     ) + looks
 }

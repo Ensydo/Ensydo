@@ -1,8 +1,10 @@
 package com.ensydo.nativeapp.ui
 
+import android.os.SystemClock
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
@@ -15,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
@@ -54,6 +57,7 @@ class BackPeek internal constructor(private val scope: CoroutineScope, private v
     /** Away from the edge swiped: 1 to the right, -1 to the left, 0 for a back without an edge. */
     private var side = 0f
     private var job: Job? = null
+    private var speed = GestureSpeed()
 
     internal val shift: Float get() = side * value
     internal val way: Float get() = side
@@ -65,7 +69,7 @@ class BackPeek internal constructor(private val scope: CoroutineScope, private v
         job?.cancel()
         val s = style
         if (base == 0f) {
-            side = when (e.swipeEdge) {
+            side = if (s?.slides == true) 1f else when (e.swipeEdge) {
                 BackEventCompat.EDGE_LEFT -> 1f
                 BackEventCompat.EDGE_RIGHT -> -1f
                 // (Without an edge a style that goes sideways still has to go somewhere.)
@@ -74,6 +78,7 @@ class BackPeek internal constructor(private val scope: CoroutineScope, private v
         }
         val v = s?.held(e.progress) ?: peekProgress(e)
         value = base + (1f - base) * v
+        if (s != null) speed.add(SystemClock.uptimeMillis(), base + (1f - base) * s.finger(e.progress))
         if (value > 0f) out = true
     }
 
@@ -87,7 +92,12 @@ class BackPeek internal constructor(private val scope: CoroutineScope, private v
             return
         }
         job = scope.launch {
-            animate(value, 0f, animationSpec = Motion().tween(ms, easing = Ease.Out)) { v, _ -> value = v }
+            if (style?.slides == true) {
+                val back = Momentum(value, 0f, speed.at(SystemClock.uptimeMillis()), ms.toFloat())
+                animate(0f, 1f, animationSpec = Motion().tween(back.ms, easing = LinearEasing)) { t, _ -> value = back.at(t) }
+            } else {
+                animate(value, 0f, animationSpec = Motion().tween(ms, easing = Ease.Out)) { v, _ -> value = v }
+            }
             out = false
         }
     }
@@ -105,9 +115,31 @@ class BackPeek internal constructor(private val scope: CoroutineScope, private v
         val leaving = job?.isActive == true && gone > 0f
         job?.cancel()
         if (leaving) done()
+        style?.takeIf { it.slides && gone == 0f }?.let { return slideOut(it, done) }
         if (value == 0f || gone > 0f) return done()
         job = scope.launch {
             animate(0f, 1f, animationSpec = Motion().tween(rest(ms), easing = Ease.Out)) { v, _ -> gone = v }
+            done()
+        }
+    }
+
+    /** [leave] in [BackSlide]: on at the finger's speed, or all of the way for the Back button. */
+    private fun slideOut(s: BackStyle, done: () -> Unit) {
+        val rest = SlideOut(s, value, speed.at(SystemClock.uptimeMillis()))
+        val fresh = !out
+        side = 1f
+        out = true
+        // It's leaving from here on, for a second back or a gesture before the first frame.
+        gone = Float.MIN_VALUE
+        job = scope.launch {
+            // The page below is made in the first frame: it moves from the next, so what that took isn't skipped.
+            if (fresh) repeat(2) { withFrameNanos {} }
+            if (rest.ms > 0) {
+                animate(0f, rest.ms.toFloat(), animationSpec = Motion().tween(rest.ms, easing = LinearEasing)) { t, _ ->
+                    value = rest.v(t)
+                    gone = rest.gone(t).coerceAtLeast(Float.MIN_VALUE)
+                }
+            }
             done()
         }
     }
@@ -139,6 +171,7 @@ class BackPeek internal constructor(private val scope: CoroutineScope, private v
         value = 0f
         base = 0f
         gone = 0f
+        speed = GestureSpeed()
         veiled = false
         out = false
     }

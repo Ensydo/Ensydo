@@ -41,6 +41,9 @@ data class BackStyle(
     val reach: Float,
     /** The page below comes from the side the page on top leaves to, instead of the opposite one. */
     val sameSide: Boolean = false,
+    /** Slide's own ([BackSlide]): how far aside the previous page starts, and how dark. */
+    val under: Float = 0f,
+    val dark: Float = 0f,
 ) {
     /** The gesture's own progress as this style's: even, so it keeps up with the finger, and full at [reach]. */
     fun held(progress: Float) = finger(progress).coerceAtMost(1f)
@@ -61,7 +64,7 @@ internal object BackPages {
         else -> 100 to 0
     }
 
-    fun top(s: BackStyle, v: Float, gone: Float): BackPose = held(s, v).let { it.to(end(s, it), gone) }
+    fun top(s: BackStyle, v: Float, gone: Float): BackPose = if (s.slides) BackSlide.top(s, v, gone) else held(s, v).let { it.to(end(s, it), gone) }
 
     private fun held(s: BackStyle, v: Float): BackPose {
         val alpha = 1f - s.fade * v
@@ -82,6 +85,7 @@ internal object BackPages {
     }
 
     fun under(s: BackStyle, v: Float, gone: Float): BackPose {
+        if (s.slides) return BackSlide.under(s, v)
         val side = if (s.sameSide) 1f else -1f
         val left = 1f - v
         return when (s.pick) {
@@ -184,7 +188,8 @@ private fun style(dev: DevState, choice: DevSwitch, far: DevSwitch, fade: DevSwi
 
 /** The style picked for pages; null: none, as it is without. */
 internal fun DevState.backPages(): BackStyle? =
-    style(this, DevSwitches.BackPages, DevSwitches.BackPageFar, DevSwitches.BackPageFade, DevSwitches.BackPageReach, sameSide = pick(DevSwitches.BackPageSide) == "Same")
+    if (pick(DevSwitches.BackPages) == BackSlide.PICK) SlideTuning.Pages.style(this)
+    else style(this, DevSwitches.BackPages, DevSwitches.BackPageFar, DevSwitches.BackPageFade, DevSwitches.BackPageReach, sameSide = pick(DevSwitches.BackPageSide) == "Same")
 
 /** The one for sheets. */
 internal fun DevState.backSheets(): BackStyle? = style(this, DevSwitches.BackSheets, DevSwitches.BackSheetFar, DevSwitches.BackSheetFade, DevSwitches.BackSheetReach)
@@ -194,7 +199,8 @@ internal fun DevState.backCard(): BackStyle? = style(this, DevSwitches.BackCard,
 
 /** How a sheet's page goes back to the one before it: its style, how much of the way the finger takes it, and by when. */
 internal fun DevState.backSheetPages(): BackStyle? = pick(DevSwitches.BackSheetPages)?.let {
-    BackStyle(it, (value(DevSwitches.BackSheetPagesFar) ?: DevSwitches.BackSheetPagesFar.usual) / 100f, 0f, (value(DevSwitches.BackSheetPagesReach) ?: DevSwitches.BackSheetPagesReach.usual) / 100f)
+    if (it == BackSlide.PICK) SlideTuning.SheetPages.style(this)
+    else BackStyle(it, (value(DevSwitches.BackSheetPagesFar) ?: DevSwitches.BackSheetPagesFar.usual) / 100f, 0f, (value(DevSwitches.BackSheetPagesReach) ?: DevSwitches.BackSheetPagesReach.usual) / 100f)
 }
 
 @Composable

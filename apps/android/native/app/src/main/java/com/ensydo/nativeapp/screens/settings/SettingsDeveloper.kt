@@ -21,6 +21,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.ui.BackSlide
 import com.ensydo.nativeapp.ui.Bar
 import com.ensydo.nativeapp.ui.BarShape
 import com.ensydo.nativeapp.ui.Choice
@@ -32,6 +33,7 @@ import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.ItemTone
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LookPreset
+import com.ensydo.nativeapp.ui.SlideTuning
 import com.ensydo.nativeapp.ui.SwitchRow
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
@@ -95,7 +97,10 @@ private fun Switches(switches: List<DevSwitch>, dev: DevState, onChange: ((DevSt
             s == DevSwitches.BarHeight -> BarHeightRow(s, dev) { v -> onChange { it.withValue(s, v) } }
             s.range != null -> NumberRow(s, dev, s.range, backUsual(dev, s), sample = sampleOf(s, dev)) { v -> onChange { it.withValue(s, v) } }
             s.options.isEmpty() -> SwitchRow(s.label, dev.isOn(s), "dev-${s.name}", s.desc) { on -> onChange { it.with(s, on) } }
-            else -> LookRow(s, dev.pick(s)) { o -> onChange { it.with(s, o) } }
+            else -> {
+                LookRow(s, dev.pick(s)) { o -> onChange { it.with(s, o) } }
+                if (dev.pick(s) == BackSlide.PICK) SlideTuning.of(s)?.let { SlidePresets(it, dev, onChange) }
+            }
         }
     }
 }
@@ -123,6 +128,21 @@ private fun Presets(dev: DevState, onChange: ((DevState) -> DevState) -> Unit) {
         val now = LookPreset.all.firstOrNull { it.on == set }
         Txt(now?.desc ?: if (set.isEmpty()) "Everything in this group is off." else "A mix of your own.", Type.meta, c.mutedForeground, Modifier.testTag("dev-preset-now"), maxLines = 4)
         TextButton(onClick = { onChange { it.with(DevSwitches.looks, emptySet()) } }, enabled = set.isNotEmpty(), modifier = Modifier.testTag("dev-looks-reset")) { Txt("Reset looks", Type.row, LocalContentColor.current) }
+    }
+}
+
+/** What the back gesture's Slide can start from: all five of its sliders at once (the one set now is lit). */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun SlidePresets(tuning: SlideTuning, dev: DevState, onChange: ((DevState) -> DevState) -> Unit) {
+    val now = tuning.now(dev)
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Txt("Start from", Type.row, LocalColors.current.foreground)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            tuning.presets.forEach { (name, values) ->
+                ChoiceChip(name, values == now, "dev-${tuning.choice.name}-preset-${name.lowercase().replace(' ', '-')}") { onChange { tuning.set(it, values) } }
+            }
+        }
     }
 }
 
