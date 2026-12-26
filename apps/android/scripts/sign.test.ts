@@ -26,7 +26,8 @@ case "$tool:$1" in
   zipalign:*) cp "\${args[-2]}" "\${args[-1]}" ;;
   apksigner:sign) for ((i = 0; i < \${#args[@]}; i++)); do [ "\${args[i]}" = --out ] && out=\${args[i+1]}; done
     { cat "\${args[-1]}"; echo signed-apk; } > "$out" ;;
-  apksigner:verify) [ -z "$BREAK_VERIFY" ] && grep -q signed-apk "$2" ;;
+  apksigner:verify) [ -z "$BREAK_VERIFY" ] && grep -q signed-apk "\${args[-1]}" &&
+    for c in $SIGNERS; do echo "Signer #1 certificate SHA-256 digest: $c"; done ;;
   jarsigner:-verify) grep -q signed-aab "$2" && echo "jar verified." ;;
   jarsigner:*) for ((i = 0; i < \${#args[@]}; i++)); do [ "\${args[i]}" = -signedjar ] && out=\${args[i+1]} && in=\${args[i+2]}; done
     { cat "$in"; echo signed-aab; } > "$out" ;;
@@ -62,7 +63,13 @@ function run(env: Record<string, string>) {
 }
 
 const b64 = (s: string) => Buffer.from(s).toString('base64');
-const APP = { APK_KEYSTORE_B64: b64('app-key'), APK_KEYSTORE_PASSWORD: 'store-pass-x' };
+const CERT = '5a'.repeat(32);
+const APP = {
+  APK_KEYSTORE_B64: b64('app-key'),
+  APK_KEYSTORE_PASSWORD: 'store-pass-x',
+  APK_CERT_SHA256: CERT,
+  SIGNERS: CERT,
+};
 const UPLOAD = { UPLOAD_KEYSTORE_B64: b64('upload-key'), UPLOAD_KEYSTORE_PASSWORD: 'key-pass-y' };
 
 describe('sign.sh (the release signs apart from the build)', () => {
@@ -105,5 +112,23 @@ describe('sign.sh (the release signs apart from the build)', () => {
     const r = run({ ...APP, ...UPLOAD, BREAK_VERIFY: '1' });
     expect(r.status).not.toBe(0);
     expect(r.left).toEqual(['bin', 'calls.log', 'in', 'out']);
+  });
+
+  it.each([
+    ['another key', 'b7'.repeat(32)],
+    ['a second signer', `${CERT} ${'b7'.repeat(32)}`],
+    ['no certificate named', ''],
+  ])("stops on an APK that isn't signed by our certificate alone: %s", (_, SIGNERS) => {
+    const r = run({ ...APP, ...UPLOAD, SIGNERS });
+    expect(r.status).toBe(1);
+    expect(r.stderr).toMatch(/is signed by .*, not by 5a5a/);
+    expect(r.files.filter((f) => f.endsWith('.apk'))).toEqual([]);
+    expect(r.left).toEqual(['bin', 'calls.log', 'in', 'out']);
+  });
+
+  it('stops without the certificate to expect, signing nothing', () => {
+    const r = run({ ...APP, ...UPLOAD, APK_CERT_SHA256: '' });
+    expect(r.status).toBe(1);
+    expect(r.calls).toEqual([]);
   });
 });

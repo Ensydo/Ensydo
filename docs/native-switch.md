@@ -169,8 +169,16 @@ Before it lands, all of this is on `main`:
    a real watch (or its emulator) paired: CI can't.
 3. The store texts and pictures for the native app (`apps/android/store/`).
 
-Then: rebase the branch, land it as any change, and let the next release go out. On Google Play it
-reaches the internal track first; other tracks are promoted by hand, best as a staged rollout.
+Then: stop the scheduled releases (`RELEASE_SCHEDULE`), or the next one takes the switch along by
+itself; rebase the branch and land it as any change; do a dry run of the release, which builds and
+signs everything and writes nothing; release by hand, and turn the schedule on again. The signing
+job refuses an APK whose certificate isn't the one of every release so far (`sign.sh`): Android
+would refuse it as an update.
+
+Whoever has our own APK is offered the update at once, by every server; there is no staged rollout
+there. To stop it, delete the `-play.apk` from the GitHub release: servers then don't offer that
+release any more. On Google Play it reaches the internal track first; other tracks are promoted by
+hand, best as a staged rollout.
 
 After the first release with it, a maintainer removes the rolling pre-release `native` on GitHub
 (its last APK would stay there and never be updated).
