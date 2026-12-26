@@ -323,9 +323,24 @@ export async function tag(ctx: GhCtx, sha: string, tagName: string): Promise<voi
   );
 }
 
+/**
+ * The oldest Android the release's app for phones runs on (API level), once that is the native app:
+ * its build.gradle's minSdk. Servers don't offer the release to an older phone by it
+ * (crates/ensydo-server/src/releases.rs), as the Capacitor app there would offer any newer build.
+ */
+export function minAndroid(
+  native = join(import.meta.dirname, '../../../apps/android/native'),
+): number | undefined {
+  const id = /^ensydoAppId=(.*)$/m.exec(readFileSync(`${native}/gradle.properties`, 'utf8'))?.[1];
+  if (id?.trim() !== 'com.ensydo.app') return undefined;
+  const min = /^\s*minSdk (\d+)$/m.exec(readFileSync(`${native}/app/build.gradle`, 'utf8'))?.[1];
+  if (!min) throw new Error(`no minSdk in ${native}/app/build.gradle`);
+  return Number(min);
+}
+
 /** The release text (release-notes.ts): how to get it, what changed, `ensydo-build: <n>` folded at the end. */
 export function releaseText(
-  o: { git: Git; web: string; image: string; build: number },
+  o: { git: Git; web: string; image: string; build: number; android?: number },
   sha: string,
   tagName: string,
 ): string {
@@ -337,6 +352,7 @@ export function releaseText(
     image: o.image,
     web: o.web,
     build: o.build,
+    android: o.android,
     commits: o.git.commits(prev?.from ?? '', sha),
     apart: nativeApart(o.git.file(sha, NATIVE_ID_FILE)),
   });
@@ -348,7 +364,13 @@ export function releaseText(
  * at the end of the run. A draft has no tag yet. Drafts of runs that never published theirs
  * (a red build, a newer commit since) are deleted; this run's own (a rerun) is kept.
  */
-export async function draft(ctx: GhCtx, sha: string, tagName: string, image: string) {
+export async function draft(
+  ctx: GhCtx,
+  sha: string,
+  tagName: string,
+  image: string,
+  android = minAndroid(),
+) {
   const { gh, log } = ctx;
   if (await gh.release(tagName)) return log(`${tagName} is published already (a rerun)`);
   // Only the drafts this workflow made (its text ends in the build number), not one made by hand.
@@ -364,7 +386,13 @@ export async function draft(ctx: GhCtx, sha: string, tagName: string, image: str
   }
   if (mine) return log(`${tagName} has its draft already (a rerun)`);
   const body = releaseText(
-    { git: ctx.git, web: gh.web, image, build: buildNumber(ctx.git, sha) },
+    {
+      git: ctx.git,
+      web: gh.web,
+      image,
+      build: buildNumber(ctx.git, sha),
+      android,
+    },
     sha,
     tagName,
   );
