@@ -1,8 +1,9 @@
-# TalkBack itself, by its own gestures (sourced by inspect.sh and move/move.sh, which bring `device`, OUT and
+# TalkBack itself, by its own gestures (sourced by inspect.sh and move/move.sh, which bring `device`, SDK, OUT and
 # `locate`: sets px and py to where something is). Needs root (fingers.py) and `measure` first.
 # shellcheck shell=bash
 TALKBACK=com.google.android.marvin.talkback
 talking=    # set while TalkBack is on
+access_ready= # set once Access.java is built and on the emulator
 INSPECT=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 # What places in per cent count from.
@@ -13,6 +14,23 @@ measure() {
 }
 # Fingers on the touch screen itself (fingers.py): $1 ms, then a path for each.
 fingers() { python3 "$INSPECT/fingers.py" "$width" "$height" "$@"; }
+# TalkBack's actions of the app's nodes, read and run as TalkBack does (Access.java).
+access() {
+  if [ -z "$access_ready" ]; then
+    local tools android
+    tools=$(printf '%s\n' "$SDK"/build-tools/* | sort -V | tail -1)
+    android=$(printf '%s\n' "$SDK"/platforms/android-*/android.jar | sort -V | tail -1)
+    mkdir -p "$OUT/access" &&
+      javac --release 17 -cp "$android" -d "$OUT/access" "$INSPECT/Access.java" &&
+      "$tools/d8" --min-api 26 --lib "$android" --output "$OUT/access" "$OUT/access/Access.class" &&
+      adb push "$OUT/access/classes.dex" /data/local/tmp/access.dex > /dev/null || return 1
+    rm -r "$OUT/access"
+    access_ready=1
+  fi
+  local words=() word
+  for word in "$@"; do words+=("'${word//\'/\'\\\'\'}'"); done
+  device "CLASSPATH=/data/local/tmp/access.dex:/system/framework/uiautomator.jar app_process /system/bin Access ${words[*]}"
+}
 # `uiautomator` switches it off while it reads the tree: read no tree while it's on.
 talkback() {
   local mid=$((height / 2)) l=$((width / 4)) r=$((width * 3 / 4))
