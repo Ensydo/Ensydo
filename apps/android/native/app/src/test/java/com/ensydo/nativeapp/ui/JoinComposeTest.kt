@@ -104,4 +104,15 @@ class JoinComposeTest : NotesComposeTest() {
         rule.setContent { EnsydoTheme { LinkAskDialog(ask, onAnswer = {}) } }
         rule.onNodeWithText("Reset your password on evil.example?").assertIsDisplayed()
     }
+
+    // @feature:account.app-handoff
+    @Test
+    fun aBrowsersLinkForAnotherServerIsAskedAboutFirst() {
+        assertNull(LinkAsk.of("https://app.ensydo.com", login = true))
+        val ask = LinkAsk.of("https://evil.example", login = true)!!
+        rule.setContent { EnsydoTheme { LinkAskDialog(ask, onAnswer = { taps += "$it" }) } }
+        rule.onNodeWithText("Log in on evil.example?").assertIsDisplayed()
+        rule.onNodeWithTag("link-ask-cancel").performClick()
+        assertEquals(listOf("false"), taps)
+    }
 }

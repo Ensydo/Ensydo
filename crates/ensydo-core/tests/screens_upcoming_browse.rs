@@ -859,3 +859,25 @@ fn a_lists_progress_counts_its_own_tasks() {
     let want = [("empty", 0), ("finished", 100), ("garden", 33)];
     assert_eq!(got, want.map(|(id, p)| (id.to_owned(), p)));
 }
+
+/// The review card's moment (the web's `isAllDone`): the ticked task's list has nothing open.
+#[test]
+fn a_list_is_all_done_when_only_notes_are_open() {
+    let done = json!({ "completedAt": "2026-12-14T10:00:00.000Z" });
+    let v = view_of(vec![
+        list("inbox", "a", true),
+        list("garden", "b", false),
+        list("finished", "c", false),
+        task("i1", "inbox", &done),
+        task("g1", "garden", &json!({})),
+        task("g2", "garden", &done),
+        task("f1", "finished", &done),
+        task("note", "finished", &json!({ "kind": "note" })),
+    ]);
+    let all_done = |id| list_progress::all_done(&v, id).done;
+    assert!(all_done("i1"), "the Inbox too");
+    assert!(all_done("f1"), "a note doesn't count");
+    assert!(!all_done("g2"), "another is open");
+    assert!(!all_done("g1"), "it is open itself, or again");
+    assert!(!all_done("gone"));
+}

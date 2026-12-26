@@ -77,6 +77,7 @@ private object Shell {
     private val readsAllowed = mapOf(
         "com/ensydo/nativeapp/core/Driver.kt" to "body", // an HTTP request's body in the core's effect
         "com/ensydo/nativeapp/screens/list/ListLook.kt" to "done", // a view config's board Completed column, kept as the core wrote it
+        "com/ensydo/nativeapp/store/ReviewPrompt.kt" to "done", // the core's own answer (its AllDone screen): nothing is left in the list
     )
 
     fun violations(path: String, source: String): List<String> {

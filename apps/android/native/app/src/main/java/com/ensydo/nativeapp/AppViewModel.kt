@@ -17,6 +17,7 @@ import com.ensydo.nativeapp.ui.CalendarSpot
 import com.ensydo.nativeapp.ui.CardCalendar
 import com.ensydo.nativeapp.ui.ChecklistTap
 import android.app.Application
+import android.content.Context
 import androidx.annotation.VisibleForTesting
 import androidx.core.content.FileProvider
 import android.net.ConnectivityManager
@@ -62,6 +63,9 @@ import com.ensydo.nativeapp.feedback.FeedbackShots
 import com.ensydo.nativeapp.feedback.FeedbackThreads
 import com.ensydo.nativeapp.feedback.feedbackEvent
 import com.ensydo.nativeapp.feedback.Crashes
+import com.ensydo.nativeapp.store.FirstStart
+import com.ensydo.nativeapp.store.PlayReferrer
+import com.ensydo.nativeapp.store.ReviewPrompt
 import com.ensydo.nativeapp.feedback.ReportAsk
 import com.ensydo.nativeapp.feedback.ReportPlan
 import com.ensydo.nativeapp.feedback.ReportState
@@ -158,7 +162,9 @@ import com.ensydo.nativeapp.screens.history.DRAFT_KEPT_CALL
 import com.ensydo.nativeapp.screens.history.KeptDraft
 import com.ensydo.nativeapp.screens.history.draftKeptToast
 import kotlinx.coroutines.async
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -181,6 +187,8 @@ import org.json.JSONObject
 import uniffi.ensydo_core_uniffi.Core
 import uniffi.ensydo_core_uniffi.SqliteStore
 import com.ensydo.nativeapp.screens.search.SearchStore
+import com.ensydo.nativeapp.store.AppUpdate
+import com.ensydo.nativeapp.store.UpdateOffer
 import com.ensydo.nativeapp.capture.QuickAddAsk
 import com.ensydo.nativeapp.capture.QuickAddNotice
 import com.ensydo.nativeapp.capture.QuickAdds
@@ -236,10 +244,14 @@ data class UiState(
     val syncLimit: SyncLimit? = null,
     /** The limit's banner was closed (its ×), until a sync runs into a limit again (the web's `feedback.clear`, then `warn`). */
     val syncNoticeClosed: Boolean = false,
+    /** The server of the signed-in browser whose Play link installed the app: its sign-in offers Continue with the browser first. */
+    val fromBrowser: String? = null,
     /** The question whether to share anonymous usage statistics shows (the core's `usage` said it's due), until it's answered. */
     val usageOffer: Boolean = false,
     /** The feedback sent from this device, with the team's replies. */
     val feedbackThreads: FeedbackThreads = FeedbackThreads(),
+    /** A newer version of the app, offered in the account menu ([AppUpdate]); null: none known. */
+    val update: UpdateOffer? = null,
     /** This device's first sync is on its way (the core's `firstSync`): the records it pulled so far; null once through, or none. */
     val firstSyncPulled: Long? = null,
     val signingIn: Boolean = false,
@@ -367,11 +379,11 @@ data class Join(
 }
 
 /**
- * A join link, or a [reset] link, that leads to another server than the app's: any page or app can
- * make one, and a password typed after it goes there. Nothing is sent to [server] before a yes.
+ * A join link, a [reset] link, or the Play link the app was installed from ([login]: no invitation,
+ * a browser signed in there) that leads to another server than the app's: any page or app can make one, and a password typed after it goes there. Nothing is sent to [server] before a yes.
  */
 @Immutable
-data class LinkAsk(val server: String, val reset: Boolean = false) {
+data class LinkAsk(val server: String, val reset: Boolean = false, val login: Boolean = false) {
     /** The server's origin without the scheme, whole. */
     val host: String get() = server.substringAfter("://")
 
@@ -380,7 +392,8 @@ data class LinkAsk(val server: String, val reset: Boolean = false) {
         const val HOME = com.ensydo.nativeapp.ui.DEFAULT_SERVER
 
         /** What to ask for a link to [server]; null: the app's own, nothing to ask. */
-        fun of(server: String, reset: Boolean = false): LinkAsk? = if (server == HOME) null else LinkAsk(server, reset)
+        fun of(server: String, reset: Boolean = false, login: Boolean = false): LinkAsk? =
+            if (server == HOME) null else LinkAsk(server, reset, login)
     }
 }
 
@@ -1325,9 +1338,50 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     /** Reminder buttons tapped before the unlock; main thread only. */
     private val waitingActions = mutableListOf<JSONObject>()
 
+    private val updates = AppUpdate.of(app)
+
+    /**
+     * A newer version of the app: looked for at a start ([away] null) and back after [away] ms, once
+     * the first screen is there; [resume] shows Play's screen for an update left half way.
+     */
+    // @feature:platform.update
+    suspend fun lookForUpdate(away: Long?, resume: suspend () -> Unit) {
+        states.first { it.phase != Phase.Starting }
+        withTimeoutOrNull(FIRST_SCREEN_MS) { states.first { it.listPainted || it.phase == Phase.SignedOut } }
+        updates.check(accountServer(), away, resume)
+    }
+
+    /** Update tapped, from [context]'s activity: the version offered, or what's found now, else the download page. */
+    fun updateNow(context: Context) {
+        viewModelScope.launch { AppUpdate.take(context, updates.find(accountServer())) }
+    }
+
+    private fun accountServer() = state.session?.takeIf { !it.local }?.server
+
+    /** The first start from a Play link ([followPlay]). Before `init`, which runs it. */
+    private val firstStart = FirstStart.of(app)
+
+    /** The store review prompt's counts and rules. */
+    private val review = ReviewPrompt.of(app, screens, { state.feedbackThreads }, ::isOnline)
+
+    private val reviewAsks = MutableSharedFlow<Unit>()
+
+    /** Now is the moment to ask Play for its review card; collected while the activity is on screen, which leaves it when the person is busy. */
+    val reviewMoments = reviewAsks.asSharedFlow()
+
+    /** The activity asks Play for its card. */
+    suspend fun reviewAsked() = review.asked()
+
     init {
         // A move of an app closed during it doesn't hold them any more.
         QuickAdds.release()
+        viewModelScope.launch { updates.offer.collect { state = state.copy(update = it) } }
+        viewModelScope.launch { followPlay() }
+        viewModelScope.launch { review.used() }
+        viewModelScope.launch { ReviewPrompt.ticked.collect { id -> launch { if (review.ticked(id)) reviewAsks.emit(Unit) } } }
+        // No review prompt soon after something went wrong: a crash, or a failure a toast tells of.
+        viewModelScope.launch { Crashes.card.collect { at -> if (at != null) review.problem(at) } }
+        viewModelScope.launch { _undo.collect { if (it?.kind?.endsWith("Failed") == true) review.problem() } }
         // Signed in and unlocked: the quick-add notification shows (when it's on).
         viewModelScope.launch {
             unlockedNow.collect { s ->
@@ -4296,9 +4350,13 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     /** What a link does once [UiState.linkAsk] got its yes. */
     private var linkYes: (suspend () -> Unit)? = null
 
-    private suspend fun askThen(ask: LinkAsk?, go: suspend () -> Unit) {
+    /** And what its no does, if anything. */
+    private var linkNo: (suspend () -> Unit)? = null
+
+    private suspend fun askThen(ask: LinkAsk?, no: (suspend () -> Unit)? = null, go: suspend () -> Unit) {
         // (A newer link takes the place of one still asked about.)
         linkYes = if (ask == null) null else go
+        linkNo = if (ask == null) null else no
         state = state.copy(linkAsk = ask)
         if (ask == null) go()
     }
@@ -4306,10 +4364,74 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     /** The answer to [UiState.linkAsk]: without a yes the link is dropped, and nothing changed. */
     fun answerLink(yes: Boolean) {
         val go = linkYes
+        val no = linkNo
         linkYes = null
+        linkNo = null
         state = state.copy(linkAsk = null)
         // (Signed in, or signing in, meanwhile: not under it.)
         if (yes && go != null && state.session == null && !state.signingIn && !state.keptLocal) viewModelScope.launch { go() }
+        if (!yes && no != null) viewModelScope.launch { no() }
+    }
+
+    /**
+     * The first start of the app Google Play installed from one of our links: the invitation opens
+     * its sign-up, a signed-in browser's link offers Continue with the browser first. The start
+     * screen doesn't wait for it: the sheet comes over it. Anything the person began meanwhile, or
+     * another link, stays.
+     */
+    // @feature:account.sign-up-invite-only @feature:account.app-handoff
+    private suspend fun followPlay() {
+        // An account or a local profile, now or later: no start after it is the first one.
+        viewModelScope.launch {
+            states.first { it.session != null || it.keptLocal }
+            firstStart.over()
+        }
+        val started = states.first { it.phase != Phase.Starting && !it.signingIn }
+        if (started.session != null || started.keptLocal) return
+        val ref = firstStart.look() ?: return
+        if (!freeForPlay()) return
+        askThen(LinkAsk.of(ref.server, login = ref is PlayReferrer.Browser), no = { firstStart.done(ref) }) {
+            when (ref) {
+                // Every start from that link, until an account is here: it's the browser's server.
+                is PlayReferrer.Browser -> state = state.copy(fromBrowser = ref.server)
+                is PlayReferrer.Invite -> playInvite(ref, asked = ref.server != LinkAsk.HOME)
+            }
+        }
+    }
+
+    private var browserOffered = false
+
+    /** Whether to open the sign-in for [UiState.fromBrowser] now: once, so a sheet closed stays closed when the activity is made anew. */
+    fun offerFromBrowser(): Boolean {
+        if (state.fromBrowser == null || state.session != null || browserOffered) return false
+        browserOffered = true
+        return true
+    }
+
+    private fun freeForPlay() = state.phase == Phase.SignedOut && state.session == null && !state.signingIn && !state.keptLocal &&
+        state.join == null && state.reset == null && state.linkAsk == null && recovering == null
+
+    /** [asked]: the person said yes to its server just now, so what went wrong is said. */
+    private suspend fun playInvite(ref: PlayReferrer.Invite, asked: Boolean) {
+        val token = try {
+            firstStart.token(ref)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // No answer: the next start asks again.
+            if (asked && freeForPlay()) state = state.copy(signInError = "invite_unreachable")
+            return
+        }
+        // The claim used it up on the server: it opens as soon as nothing else is signing in or asked about.
+        val then = states.first { !it.signingIn && it.linkAsk == null }
+        if (then.session != null || then.keptLocal) return
+        // A link opened while the server took its time stays: a late answer never swaps the server
+        // under a form (a password typed there would go to this one).
+        if (then.join != null || then.reset != null || recovering != null) return
+        when {
+            token != null -> openJoin(ref.server, token)
+            asked && freeForPlay() -> state = state.copy(join = Join(ref.server, "", expired = true))
+        }
     }
 
     private suspend fun openJoin(server: String, token: String) {
@@ -4317,6 +4439,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         pendingSignUp = null
         state = state.copy(
             join = Join(server, token),
+            // (The invitation names the server now.)
+            fromBrowser = null,
             signingUp = true,
             signingIn = true,
             signInError = null,
@@ -5250,6 +5374,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         val at = now()
         driver?.send { event("batch", if (done) "complete" else "reopen").put("now", at).put("ids", JSONArray().put(id)) }
         if (done) Guide.completed(id)
+        if (done) ReviewPrompt.tick(id)
     }
 
     /** New list's Create: the core's `lists` feature puts it after the others; it opens once written. */

@@ -663,6 +663,12 @@ fn capped() -> Vec<(ScreenKey, usize)> {
         (ScreenKey::upcoming(), 48_000),
         (ScreenKey::Browse, 16_000),
         (ScreenKey::ListProgress, 4_000),
+        (
+            ScreenKey::AllDone {
+                task: "task1".into(),
+            },
+            100,
+        ),
         (ScreenKey::Tiles, 1_000),
         (
             ScreenKey::Search {

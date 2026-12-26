@@ -333,6 +333,11 @@ pub enum ScreenKey {
     Browse,
     /// How far each list is, for the pies beside Browse's lists ([`list_progress`]).
     ListProgress,
+    /// Whether the list of a task just ticked off has no open task left ([`list_progress`]).
+    AllDone {
+        /// The task's id.
+        task: String,
+    },
     /// What the phone's Browse says on its Routines and Calendar tiles ([`tiles`]).
     Tiles,
     /// How many tasks Today has to do, for the Android quick-add notification
@@ -748,6 +753,8 @@ pub enum Screen {
     Browse(Box<browse::Browse>),
     /// [`ScreenKey::ListProgress`].
     ListProgress(Box<list_progress::ListProgress>),
+    /// [`ScreenKey::AllDone`].
+    AllDone(list_progress::AllDone),
     /// [`ScreenKey::Tiles`].
     Tiles(Box<tiles::Tiles>),
     /// [`ScreenKey::TodayCount`].
@@ -1592,6 +1599,7 @@ impl Screens {
                 Screen::Browse(Box::new(b))
             }
             ScreenKey::ListProgress => Screen::ListProgress(Box::new(list_progress::build(v))),
+            ScreenKey::AllDone { task } => Screen::AllDone(list_progress::all_done(v, task)),
             ScreenKey::Tiles => {
                 Screen::Tiles(Box::new(tiles::build(v, cx, &self.calendars, &people)))
             }
@@ -1855,6 +1863,8 @@ impl Screens {
             // (The bar's places are Browse's: Assigned shows with a task assigned to me.)
             ScreenKey::Browse | ScreenKey::Bar { .. } => any(&|t| browse::concerns(cx, t)),
             ScreenKey::ListProgress => any(&|t| list_progress::concerns(t)),
+            // (Any task: one moved out of the list is touched as it is now too.)
+            ScreenKey::AllDone { .. } => any(&|_| true),
             ScreenKey::Archive => any(&|t| bins::concerns(v, bins::Which::Archive, t)),
             ScreenKey::Trash => any(&|t| bins::concerns(v, bins::Which::Trash, t)),
             ScreenKey::Completed { .. } => any(&|t| completed::concerns(t)),

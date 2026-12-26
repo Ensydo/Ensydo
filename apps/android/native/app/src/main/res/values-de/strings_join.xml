@@ -13,6 +13,8 @@
     <!-- A link for another server than the app's, asked about first (BaHoIE74). -->
     <string name="join_ask_title">Auf %1$s beitreten?</string>
     <string name="join_ask_other">Diese Einladung ist für einen anderen Server als %1$s.</string>
+    <string name="join_ask_login_title">Auf %1$s anmelden?</string>
+    <string name="join_ask_login_other">Diese App wurde über einen Link zu einem anderen Server installiert als %1$s.</string>
     <string name="join_ask_desc">Dein Konto und deine Aufgaben würden auf %1$s liegen. Mach nur weiter, wenn du damit gerechnet hast.</string>
     <string name="reset_ask_title">Dein Passwort auf %1$s zurücksetzen?</string>
     <string name="reset_ask_desc">Dieser Link ist für einen anderen Server als %1$s. Mach nur weiter, wenn du ihn dort angefordert hast.</string>

@@ -31,6 +31,7 @@ import com.ensydo.nativeapp.ui.lucide.Undo2
 import com.ensydo.nativeapp.ui.lucide.CalendarX
 import com.ensydo.nativeapp.ui.placeGlyph
 import com.ensydo.nativeapp.ui.placeLabel
+import com.ensydo.nativeapp.store.ReviewPrompt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
@@ -56,7 +57,10 @@ val LocalTextMatch = staticCompositionLocalOf<TextMatch?> { null }
 fun sendTaskCommand(screens: ScreenSource, id: String, command: CoreCommand) {
     val ids = listOf(id)
     when (command) {
-        is CoreCommand.Complete -> BatchEvents.send(screens, if (command.done) "reopen" else "complete", ids)
+        is CoreCommand.Complete -> {
+            BatchEvents.send(screens, if (command.done) "reopen" else "complete", ids)
+            if (!command.done) ReviewPrompt.tick(id)
+        }
         is CoreCommand.WontDo -> BatchEvents.send(screens, "wontDo", ids) { it.put("series", false) }
         is CoreCommand.Date -> BatchEvents.send(screens, "date", ids) {
             it.put("start", if (command.start == "null") JSONObject.NULL else JSONObject(command.start))

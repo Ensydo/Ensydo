@@ -238,13 +238,15 @@ private fun BrowseHead(state: UiState, reminders: Boolean, onAccount: () -> Unit
                     ) {
                         // The profile's circle, as others see it (the web's AccountAvatar); its letter before one is here.
                         if (me != null) PersonAvatar(me, 28.dp, Type.label) else Txt(email.take(1).uppercase().ifEmpty { "?" }, Type.label, c.onPrimary)
-                        // A reply to the user's feedback, not seen yet (the web's dot on the avatar).
+                        // A reply to the user's feedback, not seen yet, or a newer version of the app (the web's dot on the avatar).
                         // @feature:feedback.thread
-                        if (state.feedbackThreads.unread) {
-                            val reply = stringResource(R.string.feedback_new_reply)
+                        // @feature:platform.update
+                        val unread = state.feedbackThreads.unread
+                        if (unread || state.update != null) {
+                            val news = stringResource(if (unread) R.string.feedback_new_reply else R.string.update_app)
                             Box(
                                 Modifier.align(Alignment.TopEnd).offset(3.dp, (-3).dp).size(12.dp).background(c.sidebar, CircleShape).padding(2.dp)
-                                    .background(c.primary, CircleShape).testTag("account-reply").semantics { contentDescription = reply },
+                                    .background(c.primary, CircleShape).testTag(if (unread) "account-reply" else "account-update").semantics { contentDescription = news },
                             )
                         }
                     }
