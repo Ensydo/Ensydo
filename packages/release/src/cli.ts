@@ -34,7 +34,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { allowed, bump, HELP, subjectOf } from './conventional.ts';
-import { changes } from './release-notes.ts';
+import { changes, NATIVE_ID_FILE, nativeApart } from './release-notes.ts';
 import { Git } from './git.ts';
 import * as quarantine from './quarantine.ts';
 
@@ -64,9 +64,11 @@ export async function main(argv: string[]): Promise<number> {
       log(bump(a[0]!, git.commits(a[0]!, a[1]!)));
       return 0;
     }
-    case 'notes':
-      log(changes(new Git().commits(a[0]!, a[1]!)));
+    case 'notes': {
+      const git = new Git();
+      log(changes(git.commits(a[0]!, a[1]!), nativeApart(git.file(a[1]!, NATIVE_ID_FILE))));
       return 0;
+    }
     case 'pr-gates':
       return (await import('./pr-gates.ts')).main(a);
     case 'gate-verdict':

@@ -18,6 +18,34 @@ import { TOOLING_SCOPES, withoutCodes } from './changelog.ts';
 export const DOWNLOADS = 'https://ensydo.com/download/';
 const APP = 'https://app.ensydo.com';
 
+/**
+ * Whether the native Android app (apps/android/native) is still an app of its own beside the main
+ * one: its ID in the one place that names it, `ensydoAppId` in its gradle.properties
+ * (docs/native-switch.md). As `com.ensydo.app` it is the main app, and its lines are everyone's.
+ */
+export const nativeApart = (gradleProperties: string) =>
+  /^ensydoAppId=(.*)$/m.exec(gradleProperties)?.[1]?.trim() === 'com.ensydo.nativeapp';
+
+/** Where that ID stands */
+export const NATIVE_ID_FILE = 'apps/android/native/gradle.properties';
+
+/** What only the native app is built from: its own folder, and the crates behind it that no other app has */
+const NATIVE = /^(apps\/android\/native|crates\/ensydo-(core|core-uniffi|store-sqlite))\//;
+/** What the other apps and the server are built from (the kernel is in every app, so it says nothing) */
+const OTHERS =
+  /^(apps\/(?!android\/)|apps\/android\/android\/|crates\/ensydo-(wasm|server)\/|packages\/(client|kernel)\/)/;
+/** Tests and docs reach nobody */
+const NO_APP = /(^|\/)(tests?|androidTest|test(Play|Foss)|ts-tests|e2e[\w-]*)\/|\.test\.|\.md$/;
+
+/** Whether only the native app changes with this commit; false when its paths weren't read */
+export function nativeOnly(c: Commit): boolean {
+  const files = (c.files ?? []).filter((f) => !NO_APP.test(f));
+  return files.some((f) => NATIVE.test(f)) && !files.some((f) => OTHERS.test(f));
+}
+
+/** The heading of the native app's own lines, which Play's notes go by (play.ts) */
+export const NATIVE_TITLE = 'Native Android app (preview)';
+
 /** Whether a commit is internal: an internal type or git's own subject, or the maintainers' tooling (unless breaking) */
 function internal(c: Commit): boolean {
   const scope = parse(c.subject)?.scope;
@@ -29,20 +57,36 @@ function internal(c: Commit): boolean {
 const folded = (summary: string, body: string) =>
   `<details>\n<summary>${summary}</summary>\n\n${body}\n\n</details>`;
 
+/** The lines of these commits under a heading of `level` per group, scopes in bold unless `bare` */
+function sections(commits: Commit[], level: string, bare = false): string[] {
+  const { groups } = sortForNotes(commits);
+  return (Object.keys(NOTE_TITLES) as NoteGroup[])
+    .filter((k) => groups[k].length)
+    .map(
+      (k) =>
+        `${level} ${NOTE_TITLES[k]}\n\n${groups[k].map((l) => `- ${l.scope && !bare ? `**${l.scope}:** ` : ''}${withoutCodes(l.text)}`).join('\n')}`,
+    );
+}
+
 /**
  * The changes for readers: Breaking changes, Features, Fixes, Performance and subjects from before
  * the convention, without the task codes (they point at a private tracker) and without the
  * maintainers' tooling (unless breaking: self-hosters and forks need those); then every other
- * commit's subject, task codes left out, folded away. '' without commits.
+ * commit's subject, task codes left out, folded away. '' without commits. With `apart`
+ * (nativeApart), what only the native app gets comes after everyone's, in a section of its own.
  */
-export function changes(commits: Commit[]): string {
-  const { groups } = sortForNotes(commits.filter((c) => !internal(c)));
+export function changes(commits: Commit[], apart = false): string {
+  const seen = commits.filter((c) => !internal(c));
   const inside = commits.filter(internal);
-  const parts = (Object.keys(NOTE_TITLES) as NoteGroup[])
-    .filter((k) => groups[k].length)
-    .map(
-      (k) =>
-        `### ${NOTE_TITLES[k]}\n\n${groups[k].map((l) => `- ${l.scope ? `**${l.scope}:** ` : ''}${withoutCodes(l.text)}`).join('\n')}`,
+  const native = seen.filter((c) => apart && nativeOnly(c));
+  const parts = sections(
+    seen.filter((c) => !native.includes(c)),
+    '###',
+  );
+  if (native.length)
+    parts.push(
+      `### ${NATIVE_TITLE}\n\nOnly in the new Android app, which installs beside the main one until it replaces it.`,
+      ...sections(native, '####', true),
     );
   if (commits.length && !parts.length) parts.push("Nothing you'll notice: internal changes only.");
   if (inside.length)
@@ -67,6 +111,8 @@ export interface ReleaseInfo {
   web: string;
   build: number;
   commits: Commit[];
+  /** Whether the native app is still one of its own (nativeApart) */
+  apart?: boolean;
 }
 
 /** The release text: how to get it, what changed, then (folded) the build's data, `ensydo-build: <n>` last. */
@@ -87,7 +133,7 @@ Every app is on **[ensydo.com/download](${DOWNLOADS})**, with its install steps.
 
 ## ${since}
 
-${changes(r.commits) || 'No changes.'}
+${changes(r.commits, r.apart) || 'No changes.'}
 
 ${folded(
   'Build data (for tools)',

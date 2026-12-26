@@ -25,6 +25,8 @@ const BREAKING_FOOTER = /(^|\n)BREAKING[ -]CHANGE: /;
 export interface Commit {
   subject: string;
   body: string;
+  /** The repo paths it changes, where they were read (git.ts `commits`): they say which app a line is about */
+  files?: string[];
 }
 
 export interface Parsed {
