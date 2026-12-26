@@ -23,6 +23,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -65,6 +66,42 @@ class DeviceKeysTest {
         assertTrue(first.local)
         assertEquals(first, DeviceKeys(app).localProfile())
         assertEquals(first, DeviceKeys(app).session())
+    }
+
+    /** The phone lost its Keystore key (1vUnh4mw): the profile's tasks exist nowhere else. */
+    // @feature:onboarding.local-mode
+    @Test
+    fun aLostKeystoreKeyDeletesNoTasks() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val keys = DeviceKeys(app)
+        keys.localProfile()
+        val db = File(app.noBackupFilesDir, AppViewModel.DB)
+        val aside = File(app.noBackupFilesDir, "aside")
+        val first = keys.storageKey(db)
+        assertFalse("a new installation has nothing to put aside", aside.exists())
+        val sealed = File(app.noBackupFilesDir, "device/storage-key").readText()
+        db.writeText("its tasks")
+        File("${db.path}-wal").writeText("its newest tasks")
+
+        Vault.testKey = SecretKeySpec(ByteArray(32) { 8 }, "AES")
+        val second = keys.storageKey(db)
+        assertNotEquals(first, second)
+        assertEquals(second, keys.storageKey(db))
+        assertFalse(db.exists() || File("${db.path}-wal").exists())
+        fun kept(n: Int) = File(aside, "$n").listFiles()!!.associate { it.name to it.readText() }
+        val whole = mapOf("ensydo.db" to "its tasks", "ensydo.db-wal" to "its newest tasks", "storage-key" to sealed)
+        assertEquals(whole, kept(1))
+
+        // Once more, and this time cut short after the journal: nothing goes over the first, and nothing is split.
+        db.writeText("other tasks")
+        File(aside, "next").mkdirs()
+        File(aside, "next/ensydo.db-wal").writeText("other newest tasks")
+        Vault.testKey = SecretKeySpec(ByteArray(32) { 9 }, "AES")
+        keys.storageKey(db)
+        assertEquals(whole, kept(1))
+        assertEquals(setOf("ensydo.db", "ensydo.db-wal", "storage-key"), kept(2).keys)
+        assertEquals("other newest tasks", kept(2)["ensydo.db-wal"])
+        assertEquals(listOf("1", "2"), aside.list()!!.sorted())
     }
 
     /** One start at which the Keystore fails, then a tap on Get started. */
