@@ -970,6 +970,17 @@ with_db!(passwords_and_addresses, async |url: String| {
     assert_eq!(a.status, StatusCode::UNAUTHORIZED, "the password first");
     with_code["current"] = json!("stronger");
     with_code["code"] = json!(code);
+    let a = post("/api/auth/email/change", with_code.clone()).await;
+    assert_eq!(
+        a.body, r#"{"error":"keys_changed"}"#,
+        "the login slot has to move too"
+    );
+    keys["rev"] = json!(3);
+    keys["blob"]["passphrase"]
+        .as_object_mut()
+        .unwrap()
+        .remove("kdf");
+    with_code["keys"] = keys;
     let a = post("/api/auth/email/change", with_code).await;
     assert_eq!(a.status, StatusCode::NO_CONTENT, "{}", a.body);
     // The old, confirmed address hears of it.
@@ -1340,8 +1351,9 @@ with_db!(
             .await
             .unwrap();
         let mut other = w.pool.get().await.unwrap();
-        let change =
-            ensydo_server::logins::set_password(&mut other, user, "changed", None, None, None);
+        let change = ensydo_server::logins::set_password(
+            &mut other, user, None, "changed", None, None, None,
+        );
         let finish = async {
             waits_for_a_lock(&w).await;
             tx.commit().await.unwrap();
@@ -1351,7 +1363,7 @@ with_db!(
         assert_eq!(sessions_of(&w, user).await, 0);
         // The other way round: the change came first, and the second step is over.
         let challenge = create_challenge(&**db, user).await.unwrap();
-        ensydo_server::logins::set_password(&mut other, user, "again", None, None, None)
+        ensydo_server::logins::set_password(&mut other, user, None, "again", None, None, None)
             .await
             .unwrap();
         let tx = tokio_postgres::Client::transaction(&mut db).await.unwrap();
@@ -1421,7 +1433,7 @@ with_db!(
         .unwrap()
         .unwrap();
         let challenge = create_challenge(&**db, user).await.unwrap();
-        ensydo_server::logins::set_password(&mut db, user, "changed", None, None, None)
+        ensydo_server::logins::set_password(&mut db, user, None, "changed", None, None, None)
             .await
             .unwrap();
         let a = w
@@ -1575,12 +1587,12 @@ with_db!(
             .get(0);
         // The reset, while a change that already checked the old password hashes its new one.
         assert!(
-            set_password(&mut db, user, "reset", None, None, None)
+            set_password(&mut db, user, None, "reset", None, None, None)
                 .await
                 .unwrap()
         );
         assert!(
-            !set_password(&mut db, user, "late", None, Some(session), None)
+            !set_password(&mut db, user, None, "late", None, Some(session), None)
                 .await
                 .unwrap()
         );
@@ -1588,6 +1600,7 @@ with_db!(
             password_hash: "late",
             kdf: None,
             keys: None,
+            code: None,
         };
         let moved = replace_email(&mut db, key, user, "b@example.com", login, true, session)
             .await
@@ -1599,6 +1612,249 @@ with_db!(
             .unwrap()
             .get(0);
         assert_eq!(hash, "reset");
+    }
+);
+
+/// A key blob as an app sends it, its login slot told apart by `nonce`.
+fn keys(nonce: &str, rev: u64) -> ensydo_types::keys::PutKeys {
+    serde_json::from_value(json!({
+        "blob": {
+            "v": 2,
+            "passphrase": { "login": true, "nonce": nonce, "ciphertext": "BBBB", "labels": 2 },
+            "recovery": { "nonce": "RAAA", "ciphertext": "RBBB", "labels": 2 },
+        },
+        "rev": rev,
+    }))
+    .unwrap()
+}
+
+/// `a@example.com` with the password hash `old`.
+async fn account(w: &World) -> uuid::Uuid {
+    let db = w.pool.get().await.unwrap();
+    let key = &w.state.data_key;
+    ensydo_server::auth::create_password_user(&**db, key, "a@example.com", "old", None, true, None)
+        .await
+        .unwrap()
+        .unwrap()
+}
+
+/// A session of `user`'s, signed in just now: its token and id.
+async fn signed_in(w: &World, user: uuid::Uuid) -> (String, uuid::Uuid) {
+    let db = w.pool.get().await.unwrap();
+    let token = ensydo_server::auth::create_session(&**db, user, None, false, None, true)
+        .await
+        .unwrap();
+    let session = ensydo_server::auth::find_session(&**db, &w.state.data_key, &token)
+        .await
+        .unwrap()
+        .unwrap();
+    (token, session.id)
+}
+
+with_db!(
+    only_the_password_proves_the_other_devices_after_a_new_address,
+    async |url: String| {
+        use ensydo_server::logins::{NewLogin, mark_proven, replace_email, set_password};
+        use ensydo_server::two_step::{create_challenge, open_challenge};
+        let w = world(&url, &[]);
+        let user = account(&w).await;
+        let (asking, asking_id) = signed_in(&w, user).await;
+        let (other, other_id) = signed_in(&w, user).await;
+        let put = async |token: &str, keys: ensydo_types::keys::PutKeys| {
+            let auth = [("authorization", format!("Bearer {token}"))];
+            let body = serde_json::to_value(keys).unwrap();
+            w.call("PUT", "/api/keys", Some(body), &auth).await
+        };
+        let change = async |email: &str, hash: &str, keys: Option<ensydo_types::keys::PutKeys>| {
+            let mut db = w.pool.get().await.unwrap();
+            let login = NewLogin {
+                password_hash: hash,
+                kdf: None,
+                keys: keys.as_ref(),
+                code: None,
+            };
+            let key = &w.state.data_key;
+            let done = replace_email(&mut db, key, user, email, login, true, asking_id).await;
+            assert!(done.unwrap().is_ok());
+        };
+        let mut db = w.pool.get().await.unwrap();
+        db.execute(
+            "insert into api_keys (id, user_id, auth_hash, sealed, name)
+             values ($1, $1, 'h', '{}', '{}')",
+            &[&user],
+        )
+        .await
+        .unwrap();
+        ensydo_server::auth::create_session(&**db, user, None, false, Some(user), false)
+            .await
+            .unwrap();
+        let challenge = create_challenge(&**db, user).await.unwrap();
+
+        // Before there are any keys: the first ones may be from the old address too.
+        change("b@example.com", "second", None).await;
+        let a = put(&other, keys("AAAA", 0)).await;
+        assert_eq!(a.status, StatusCode::FORBIDDEN, "{}", a.body);
+        assert_eq!(a.json()["error"], "reauth_required");
+        // The one that asked too: another tab of that browser may still hold the old ones.
+        let a = put(&asking, keys("AAAA", 0)).await;
+        assert_eq!(a.status, StatusCode::FORBIDDEN, "{}", a.body);
+        assert!(
+            mark_proven(&mut db, user, asking_id, "second")
+                .await
+                .unwrap()
+        );
+        let a = put(&asking, keys("AAAA", 0)).await;
+        assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+        // Keys set up meanwhile are said first, so that app asks for what opens them.
+        let a = put(&other, keys("BBBB", 0)).await;
+        assert_eq!(a.status, StatusCode::CONFLICT, "{}", a.body);
+        // A sign-in waiting for its second step proved the password with the old address.
+        assert!(open_challenge(&**db, &challenge).await.unwrap().is_none());
+
+        // The password as checked before the next change: neither it nor a passkey counts.
+        assert!(
+            mark_proven(&mut db, user, other_id, "second")
+                .await
+                .unwrap()
+        );
+        change("c@example.com", "third", Some(keys("CCCC", 1))).await;
+        assert!(
+            !mark_proven(&mut db, user, other_id, "second")
+                .await
+                .unwrap()
+        );
+        assert!(
+            !ensydo_server::auth::mark_authed_by_passkey(&**db, other_id)
+                .await
+                .unwrap()
+        );
+        let a = put(&other, keys("DDDD", 2)).await;
+        assert_eq!(a.status, StatusCode::FORBIDDEN, "{}", a.body);
+        // Nor does a new password made for the old address, a reset's or a change's.
+        for keep in [None, Some(other_id)] {
+            let late = keys("DDDD", 2);
+            let set = set_password(
+                &mut db,
+                user,
+                Some("second"),
+                "late",
+                None,
+                keep,
+                Some(&late),
+            );
+            assert!(!set.await.unwrap());
+        }
+        // The password with the new address does.
+        assert!(mark_proven(&mut db, user, other_id, "third").await.unwrap());
+        let a = put(&other, keys("EEEE", 2)).await;
+        assert_eq!(a.status, StatusCode::OK, "{}", a.body);
+        // An API key's session is as it was.
+        let n = "select 1 from sessions where api_key_id is not null and authed_at is null";
+        assert!(db.query_opt(n, &[]).await.unwrap().is_some());
+    }
+);
+
+with_db!(
+    a_new_password_comes_with_the_login_slot_there_is,
+    async |url: String| {
+        use ensydo_server::logins::{MoveRefused, NewLogin, replace_email, set_password};
+        let w = world(&url, &[]);
+        let user = account(&w).await;
+        let (_, session) = signed_in(&w, user).await;
+        let mut db = w.pool.get().await.unwrap();
+        let store = async |passphrase: Value| {
+            let blob = json!({ "v": 2, "passphrase": passphrase, "recovery": {} }).to_string();
+            w.pool
+                .get()
+                .await
+                .unwrap()
+                .execute(
+                    "insert into key_blobs (user_id, blob, rev) values ($1, $2::text::jsonb, 1)
+                     on conflict (user_id) do update set blob = excluded.blob",
+                    &[&user, &blob],
+                )
+                .await
+                .unwrap();
+        };
+        let login = || NewLogin {
+            password_hash: "new",
+            kdf: None,
+            keys: None,
+            code: None,
+        };
+        let key = &w.state.data_key;
+        // Made on another device since this one asked.
+        store(json!({ "login": true })).await;
+        let set = set_password(&mut db, user, Some("old"), "new", None, Some(session), None).await;
+        assert!(!set.unwrap());
+        let moved = replace_email(&mut db, key, user, "b@example.com", login(), true, session);
+        assert_eq!(moved.await.unwrap(), Err(MoveRefused::KeysChanged));
+        // A separate passphrase's slot has nothing to do with the password.
+        store(json!({ "salt": "AAAA" })).await;
+        let set = set_password(&mut db, user, Some("old"), "new", None, Some(session), None).await;
+        assert!(set.unwrap());
+        let moved = replace_email(&mut db, key, user, "b@example.com", login(), true, session);
+        assert_eq!(moved.await.unwrap(), Ok(()));
+    }
+);
+
+with_db!(
+    a_mailed_code_is_used_up_by_the_change_it_makes,
+    async |url: String| {
+        use ensydo_server::email_codes::{
+            CodeCheck, CodePurpose, check_email_code, create_email_code,
+        };
+        use ensydo_server::logins::{MoveRefused, NewLogin, replace_email};
+        let w = world(&url, &[]);
+        let user = account(&w).await;
+        let (_, session) = signed_in(&w, user).await;
+        let key = &w.state.data_key;
+        let db = w.pool.get().await.unwrap();
+        db.execute(
+            "insert into key_blobs (user_id, blob, rev) values ($1, '{}', 1)",
+            &[&user],
+        )
+        .await
+        .unwrap();
+        let to = "b@example.com";
+        let purpose = CodePurpose::Change;
+        let code = create_email_code(&**db, key, purpose, to, Some(user)).await;
+        let code = code.unwrap();
+        let check = async |code: &str| {
+            let db = w.pool.get().await.unwrap();
+            check_email_code(&**db, key, purpose, to, Some(user), code, false)
+                .await
+                .unwrap()
+        };
+        let change = async |rev: u64| {
+            let mut db = w.pool.get().await.unwrap();
+            let keys = keys("AAAA", rev);
+            let login = NewLogin {
+                password_hash: "new",
+                kdf: None,
+                keys: Some(&keys),
+                code: Some(&code),
+            };
+            replace_email(&mut db, key, user, to, login, true, session)
+                .await
+                .unwrap()
+        };
+        assert_eq!(check("nope").await, CodeCheck::Wrong);
+        assert_eq!(check(&code).await, CodeCheck::Ok);
+        assert_eq!(change(7).await, Err(MoveRefused::KeysChanged));
+        // The refused change left the code, and the tries so far.
+        assert_eq!(check(&code).await, CodeCheck::Ok);
+        let tries = "select attempts from email_codes";
+        let tries: i32 = db.query_one(tries, &[]).await.unwrap().get(0);
+        assert_eq!(tries, 1, "only the wrong one counts");
+        // Twice at once, the second with the keys as the first leaves them: one of them moves it.
+        let (a, b) = tokio::join!(change(1), change(2));
+        assert_eq!(
+            [a, b].iter().filter(|r| r.is_ok()).count(),
+            1,
+            "{a:?} {b:?}"
+        );
+        assert_eq!(change(2).await, Err(MoveRefused::ExpiredCode));
     }
 );
 

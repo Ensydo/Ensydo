@@ -31,6 +31,9 @@ pub struct ListChoice {
 pub struct Restart {
     /// The new password's argon2 hash.
     pub hash: String,
+    /// The hash there was when the reset was checked: another one means the password or the
+    /// address changed since, and the new one may be derived from the old address.
+    pub old_hash: Option<String>,
     /// What the new password's login keys were derived with.
     pub kdf: Option<KdfParams>,
 }
@@ -69,6 +72,8 @@ pub enum DeleteError {
     SharedLists,
     /// A subscription that still bills couldn't be stopped at its provider.
     BillingUnreachable,
+    /// The login changed since a restart was checked ([`Restart::old_hash`]).
+    LoginChanged,
 }
 
 impl DeleteError {
@@ -80,6 +85,7 @@ impl DeleteError {
             Self::LastAdmin => "last_admin",
             Self::SharedLists => "shared_lists",
             Self::BillingUnreachable => "billing_unreachable",
+            Self::LoginChanged => "keys_changed",
         }
     }
 }
@@ -157,7 +163,7 @@ async fn delete_in(
     .await?;
     let Some(user) = tx
         .query_opt(
-            "select role = 'admin' as admin from users where id = $1 and owner_id is null
+            "select role = 'admin' as admin, password_hash from users where id = $1 and owner_id is null
              for update",
             &[&user_id],
         )
@@ -165,6 +171,11 @@ async fn delete_in(
     else {
         return Ok(Err(DeleteError::NotFound));
     };
+    if let Some(restart) = &options.restart
+        && user.get::<_, Option<String>>("password_hash") != restart.old_hash
+    {
+        return Ok(Err(DeleteError::LoginChanged));
+    }
     if user.get::<_, bool>("admin") && options.restart.is_none() {
         let row = tx
             .query_one(
