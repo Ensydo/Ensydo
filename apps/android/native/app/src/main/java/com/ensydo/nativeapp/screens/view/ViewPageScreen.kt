@@ -207,6 +207,7 @@ fun ViewPageScreen(
             onView = if (smart) ({ ui.headerMenu = HeaderMenu.View }) else null,
             chips = if (smart) chips else null,
             pageFilter = pageFilter,
+            onDoneOff = if (smart) ({ vm.setDoneMode(DoneMode.Off) }) else null,
         )
         // @feature:views.options
         if (smart) {
@@ -250,6 +251,8 @@ fun ViewPageContent(
     chips: ChipTaps? = null,
     /** The page filter (⋮'s Filter tasks): its field under the title while it's open. */
     pageFilter: PageFilter? = null,
+    /** The Completed heading's tap: the section goes, the chip off (a list's, DoneSection.svelte); null: none. */
+    onDoneOff: (() -> Unit)? = null,
 ) {
     val model = (state as? ScreenState.Ready)?.model
     val chip = chips != null && model?.chips?.any == true
@@ -310,7 +313,7 @@ fun ViewPageContent(
                     ListNotes(model.id.orEmpty(), model.description, ui.describe, onDescribe, notesCore, model.linked, onOpenTask)
                 }
             }
-            view(model, empty, ui, onOpenTask, onCheck, groups)
+            view(model, empty, ui, onOpenTask, onCheck, groups, onDoneOff)
         } else if (state is ScreenState.Loading) {
             // No frame from the core yet: a spinner, as a list's (SGDiVQ6Z).
             // @feature:lists.loading
@@ -326,6 +329,7 @@ private fun LazyListScope.view(
     onOpenTask: (TaskRow) -> Unit,
     onCheck: (TaskRow, Boolean) -> Unit,
     groups: PageGroups?,
+    onDoneOff: (() -> Unit)?,
 ) {
     if (model.empty) item(key = "empty") { EmptyState(empty) }
     val headed = groups?.look?.headed == true
@@ -335,7 +339,7 @@ private fun LazyListScope.view(
             item(key = "gap:" + part.key, contentType = "gap") { Spacer(groupGlide().height(groups?.look?.between ?: SECTION_GAP)) }
             item(key = "head:" + part.key, contentType = "head") {
                 Box(groupGlide()) {
-                    GroupHead(groups, part.key, alone = part.rows.isEmpty()) { PartHeadingRow(h, folded = false, onTap = null, modifier = Modifier.testTag("section-" + part.key)) }
+                    GroupHead(groups, part.key, alone = part.rows.isEmpty()) { PartHeadingRow(h, folded = false, onTap = onDoneOff?.takeIf { h == PartHead.Completed }, modifier = Modifier.testTag("section-" + part.key)) }
                 }
             }
         }

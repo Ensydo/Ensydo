@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.list.DoneMode
 import com.ensydo.nativeapp.screens.list.ListFilter
 import com.ensydo.nativeapp.screens.tickAtDayEnd
 import com.ensydo.nativeapp.screens.calendar.CalendarEventModel
@@ -114,6 +115,9 @@ class TodayViewModel(
 
     /** The Completed chip's next stop. */
     fun cycleDone() = screen.cycleDone()
+
+    /** How completed tasks show (Completed's heading tapped: off). */
+    fun setDoneMode(mode: DoneMode) = screen.setDoneMode(mode)
 
     /** A filter chip's choice (tags, people): the session's, never kept on the device. */
     // @feature:tags.filter

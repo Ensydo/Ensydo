@@ -28,8 +28,27 @@ import org.json.JSONException
 import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicReference
 
-/** Where a smart view's look is kept: [store], under [view]. */
-class KeptLook(val store: SmartLookStore, val view: SmartView)
+/**
+ * Where a smart view's look is kept: [store], under [view]. With [doneKey] (a tag's or a saved
+ * filter's view), its Completed choice is that view's own, as the web keeps it (`#viewDones`), not
+ * on the look every tag or filter shares; one not chosen yet is the web's start, off and in a
+ * section at the end (`#viewDoneOf`). Reads and writes disk: never on the main thread.
+ */
+class KeptLook(val store: SmartLookStore, val view: SmartView, val doneKey: String? = null) {
+    fun read(): ListLook {
+        val look = store.look(view)
+        val key = doneKey ?: return look
+        val done = store.done(key) ?: ListLook(showDone = false, doneSection = true)
+        return look.copy(showDone = done.showDone, doneSection = done.doneSection)
+    }
+
+    fun save(look: ListLook) {
+        val key = doneKey ?: return store.saveLook(view, look)
+        // The shared look holds no Completed choice: that goes with the view's key.
+        store.saveLook(view, look.copy(showDone = null, doneSection = null))
+        store.saveDone(key, look)
+    }
+}
 
 /**
  * A long screen of the core's whose key carries this device's look (Today, Upcoming, Anytime,
@@ -94,7 +113,7 @@ class LookedScreen<T : Any>(
 
     init {
         // What was typed before the look was read (a restored filter field) isn't dropped.
-        if (kept != null) scope.launch(this.io) { _look.value = kept.store.look(kept.view).withQuery(typed) }
+        if (kept != null) scope.launch(this.io) { _look.value = kept.read().withQuery(typed) }
         // @feature:views.page-filter
         scope.launch(this.io) { tasksAdded.collect(::keepAdded) }
         scope.launch(Dispatchers.Default) {
@@ -221,7 +240,7 @@ class LookedScreen<T : Any>(
     /** Sets the look and keeps it on the device (without its filter: the session's). */
     fun setLook(next: ListLook) {
         _look.value = next
-        kept?.let { k -> scope.launch(io) { k.store.saveLook(k.view, next.copy(filter = null)) } }
+        kept?.let { k -> scope.launch(io) { k.save(next.copy(filter = null)) } }
     }
 
     /** A View options choice: the full config; null (Reset) clears it, the core's defaults for the view apply. */

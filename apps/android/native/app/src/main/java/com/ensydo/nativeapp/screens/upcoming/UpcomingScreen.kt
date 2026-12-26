@@ -190,6 +190,7 @@ fun UpcomingScreen(
             strip = strip,
             pageFilter = pageFilter,
             again = again,
+            onDoneOff = { vm.setDoneMode(DoneMode.Off) },
         )
         // View options (4jaNp1Lu): Upcoming's sort and grouping, kept on this device.
         val options = if (asBoard) (boardState as? ScreenState.Ready)?.model?.board?.options else (state as? ScreenState.Ready)?.model?.options
@@ -243,6 +244,8 @@ fun UpcomingContent(
     pageFilter: PageFilter? = null,
     /** The bar's Upcoming tapped again: back to the top first. */
     again: TapAgain? = null,
+    /** Completed's heading tapped: the section goes, the chip off (SmartView.svelte's DoneSection); null: none. */
+    onDoneOff: (() -> Unit)? = null,
 ) {
     val c = LocalColors.current
     val look = headerLook()
@@ -538,7 +541,7 @@ fun UpcomingContent(
                     item(key = "filter-bar", contentType = "filter-bar") { if (look == null) FilterBar(model.chips, chips) }
                 }
                 schedule(model.events, now, onOpenEvent, groups, scheduleFolded, scheduleOpened, onFoldSchedule)
-                upcoming(model, ui, onOpenTask, onCheck, groups, gap, emptyDay?.let { UpcomingModel.dayKey(it) })
+                upcoming(model, ui, onOpenTask, onCheck, groups, gap, emptyDay?.let { UpcomingModel.dayKey(it) }, onDoneOff)
             } else if (state is ScreenState.Loading) {
                 // No frame from the core yet: a spinner, as a list's (SGDiVQ6Z).
                 // @feature:lists.loading
@@ -627,6 +630,7 @@ private fun LazyListScope.upcoming(
     gap: DropGap,
     /** The part that says nothing is planned: a day without tasks picked in the week strip. */
     nothing: String?,
+    onDoneOff: (() -> Unit)?,
 ) {
     if (model.empty) item(key = "empty") { EmptyState(stringResource(R.string.empty_all)) }
     val headed = groups?.look?.headed == true
@@ -639,7 +643,7 @@ private fun LazyListScope.upcoming(
                     GroupHead(groups, part.key, alone = part.rows.isEmpty(), key = "head:" + part.key, moved = gap.places) {
                         // (In the heading's item, so the rows' indices stay as the core's.)
                         Column {
-                            PartHeadingRow(h, folded = false, onTap = null, modifier = Modifier.testTag("section-" + part.key))
+                            PartHeadingRow(h, folded = false, onTap = onDoneOff?.takeIf { h == PartHead.Completed }, modifier = Modifier.testTag("section-" + part.key))
                             if (part.key == nothing && part.rows.isEmpty()) {
                                 Txt(
                                     stringResource(R.string.upcoming_nothing),
