@@ -69,7 +69,7 @@ boot_emulator() {
   export ANDROID_AVD_HOME="$HOME/.android/avd"
   mkdir -p "$ANDROID_AVD_HOME"
   install_emulator
-  echo no | avdmanager create avd -n smoke -k "$IMAGE" -d pixel_6 --force > /dev/null
+  echo no | avdmanager create avd -n smoke -k "$IMAGE" -d "${SMOKE_DEVICE:-pixel_6}" --force > /dev/null
   nohup emulator -avd smoke -no-window -no-audio -no-boot-anim -no-snapshot -gpu "$GPU" \
     > "$OUT/emulator.log" 2>&1 &
   booted=
@@ -127,7 +127,8 @@ compile() {
 shot() { adb exec-out screencap -p > "$OUT/$1.png"; }
 # Prints the screen's UI tree, or nothing when uiautomator can't read it yet ("null root node"
 # while a window is still coming up): the callers retry, and `set -e` mustn't end the run on it.
-dump() { adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 && adb shell cat /sdcard/ui.xml || true; }
+# The last one goes first: uiautomator can fail and still exit 0, and an old screen isn't this one.
+dump() { adb shell rm -f /sdcard/ui.xml && adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1 && adb shell cat /sdcard/ui.xml || true; }
 # Taps the centre of the first node whose text, content-desc or resource-id (testTag) matches.
 tap() {
   local bounds
