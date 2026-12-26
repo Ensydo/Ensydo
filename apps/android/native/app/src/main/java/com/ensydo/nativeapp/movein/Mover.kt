@@ -204,6 +204,22 @@ class Mover(
 
     private suspend fun move(old: OldData, home: Home?, typed: String?, anyway: Boolean, progress: (Float) -> Unit): Moved {
         val about = old.ask("about") as JSONObject
+        val settings = OldSettings(app, about.getJSONObject("local"))
+        val ended = move(old, about, settings, home, typed, anyway, progress)
+        // The app may start without it, or to log in: as it looked before.
+        if (ended is Moved.Locked && home == null) settings.looks()
+        return ended
+    }
+
+    private suspend fun move(
+        old: OldData,
+        about: JSONObject,
+        settings: OldSettings,
+        home: Home?,
+        typed: String?,
+        anyway: Boolean,
+        progress: (Float) -> Unit,
+    ): Moved {
         val local = about.getJSONObject("local")
         // Nobody signed in: a profile on this phone only that was logged out of kept its tasks here
         // (no lock: the old start screen's Continue opened it), so it opens again.
@@ -215,6 +231,7 @@ class Mover(
             val dbs = about.getJSONArray("dbs")
             if ((0 until dbs.length()).any { isAccounts(dbs.getString(it)) }) return Moved.Locked(Moved.Way.None, Moved.Rest(entries = count(old, dbs)))
             // Typed or shared with nobody signed in: said, and left where it is.
+            settings.looks()
             return done(null, null, Leftovers(app, old, {}, { _, _, _ -> }).waiting())
         }
         val me = runCatching { JSONObject(known) }.getOrNull()
@@ -229,6 +246,7 @@ class Mover(
             ?: run {
                 val session = if (home == null) session(who, null) else null
                 MoveGate.begin(app)
+                settings.keep(fill = home != null)
                 return done(id, session, outside(old, id, emptySet(), home))
             }
         // Before version 3 (Dexie's times ten) the rows were of a format the server dropped, and the web app's upgrade does too.
@@ -305,6 +323,7 @@ class Mover(
             // Its drafts go into the store too, so before it's finished.
             val applied = values["nativeApplied"]?.let { into.openText("meta", "nativeApplied", it) }
             work += outside(old, id, applied?.let(::names).orEmpty(), home) { if (tables.has("drafts")) drafts(db, into) else 0 }
+            work += settings.metas(into)
             step("leftovers")
             into.finish()
             session
@@ -333,6 +352,7 @@ class Mover(
         }
         MoveGate.syncDir(app.noBackupFilesDir)
         step("store")
+        settings.keep(fill = home != null)
         return done(id, session, unreadable).also { progress(1f) }
     }
 
@@ -537,7 +557,9 @@ class Mover(
         private const val CLOSE_NS = 30_000_000_000L
 
         /** For what needs no old data. */
-        private val NOBODY = OldData { _, _ -> throw OldDataException("nobody") }
+        private val NOBODY = object : OldData {
+            override suspend fun ask(op: String, q: JSONObject): Any? = throw OldDataException("nobody")
+        }
 
         /** One move at a time in the process: the start's and the background's. */
         private val one = Mutex()
