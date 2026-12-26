@@ -73,7 +73,9 @@ Start syncing moved into an account: its old copy goes with that account). In th
 
 `done` also keeps how the old data looked then: the times and sizes of the files only the old app
 writes, and its clock as stored (sealed). A `forget-…` keeps the same times and sizes: when the old app ran
-again since (going back to it), the request is dropped, as the data isn't what the person deleted.
+again since (going back to it), the request is dropped, as the data isn't what the person deleted. When it ran again after `done`, the
+next log-out or Delete everything warns first that only the old data has some of it, and a request
+made then is written anew, never taken from an older file.
 
 When nobody could read whose the old data is, `left` says so (`?`). It is read again at later starts;
 until then the next confirmed log-out or Delete everything takes that data too, with the warning,
@@ -97,7 +99,7 @@ there, so what was changed in between isn't moved (only recorded, see `done` abo
 `native-inspect.yml` with `what: move` runs `apps/android/native/move/move.sh`: it installs
 released APKs of the Capacitor app, fills them through their own UI (`old-app.ts`), updates them to
 this native app (all signed anew with one throwaway key) and checks what's there. `steps` picks the
-cases (`account local oldest killed logout nobody full`; empty: all), `run` takes the native APK of an
+cases (`account undo local oldest killed logout nobody full`; empty: all), `run` takes the native APK of an
 earlier run instead of building it.
 
 ## Version codes

@@ -106,6 +106,10 @@ object MoveGate {
         return then.size == now.size && now.indices.any { now[it] != GONE && now[it] != then[it] }
     }
 
+    /** [ranSince] the move. A `done` that doesn't say how the files looked then (nothing was there) says no. */
+    fun ranSinceMove(c: Context): Boolean = successor(c) &&
+        runCatching { JSONObject(done(c).readText()).getString("files") }.getOrNull()?.let { ranSince(c, it) } == true
+
     /**
      * Everything is in place but [unreadable] entries of [owner]'s ([UNKNOWN], [ANYONE]), or there was
      * nothing. [clock]: the old data's own, sealed as it's stored; the old app writes it anew with every change.
