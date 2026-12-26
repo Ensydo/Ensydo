@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.movein.onlyInOldCopy
 import com.ensydo.nativeapp.regionWeekStart
 import com.ensydo.nativeapp.ui.ActionRow
 import com.ensydo.nativeapp.ui.EnsydoTokens
@@ -189,7 +190,7 @@ internal fun LazyListScope.data(onDelete: () -> Unit) {
                 titleContentColor = c.foreground,
                 textContentColor = c.mutedForeground,
                 title = { Text(stringResource(R.string.local_delete_title)) },
-                text = { Text(stringResource(R.string.local_delete_text)) },
+                text = { Text(listOfNotNull(stringResource(R.string.local_delete_text), onlyInOldCopy()).joinToString("\n\n")) },
                 dismissButton = {
                     TextButton(onClick = { asking = false }, modifier = Modifier.testTag("settings-local-delete-cancel")) {
                         Text(stringResource(R.string.action_cancel), color = c.foreground)

@@ -57,7 +57,7 @@ sealed interface Moved {
  */
 class Mover(
     context: Context,
-    private val open: suspend (suspend (OldData) -> Moved) -> Moved = { use -> OldPage.open(context, use) },
+    private val open: suspend (suspend (OldData) -> Moved) -> Moved = { use -> OldPage.open(context, use = use) },
     /** Bytes free where the store goes. */
     private val free: () -> Long = { context.noBackupFilesDir.usableSpace },
     /** Called after each step that changed something on the disk: the tests stop here. */
@@ -113,7 +113,7 @@ class Mover(
             val dbs = about.getJSONArray("dbs")
             if ((0 until dbs.length()).any { isAccounts(dbs.getString(it)) }) return Moved.Failed("whose")
             // Typed or shared with nobody signed in: said, and left where it is.
-            return done(null, Leftovers(app, old, {}, { _, _, _ -> }).waiting())
+            return done(null, null, Leftovers(app, old, {}, { _, _, _ -> }).waiting())
         }
         val me = runCatching { JSONObject(known) }.getOrNull()
         // `opt`: a number or an object there is no id.
@@ -126,7 +126,7 @@ class Mover(
             ?: run {
                 val session = session(who, null)
                 MoveGate.begin(app)
-                return done(session, outside(old, id, emptySet()))
+                return done(id, session, outside(old, id, emptySet()))
             }
         // Before version 3 (Dexie's times ten) the rows were of a format the server dropped, and the web app's upgrade does too.
         val tables = if (shape.getInt("version") < 30) JSONObject() else shape.getJSONObject("tables")
@@ -198,7 +198,7 @@ class Mover(
         if (!file.renameTo(target)) throw IOException("can't replace ${target.name}")
         MoveGate.syncDir(app.noBackupFilesDir)
         step("store")
-        return done(session, unreadable).also { progress(1f) }
+        return done(id, session, unreadable).also { progress(1f) }
     }
 
     /** What was still to be done, inside the old app ([inside]) and outside it; how much of it couldn't be taken. */
@@ -214,14 +214,14 @@ class Mover(
     private fun names(json: String): Set<String> =
         runCatching { JSONArray(json) }.getOrNull()?.let { a -> (0 until a.length()).mapNotNull { a.opt(it) as? String }.toSet() }.orEmpty()
 
-    /** The last two steps: who is signed in, and that everything is here. */
-    private fun done(session: Session?, unreadable: Long): Moved {
+    /** The last two steps: who is signed in, and that everything of [owner]'s is here. */
+    private fun done(owner: String?, session: Session?, unreadable: Long): Moved {
         if (session != null) {
             MoveGate.begin(app)
             keys.saveMovedSession(session)
             step("session")
         }
-        MoveGate.settle(app, unreadable)
+        MoveGate.settle(app, unreadable, owner)
         return Moved.Done(unreadable)
     }
 
