@@ -1,0 +1,79 @@
+# Is the ONNX Runtime the Android app builds in (dev/onnxruntime/versions.env, rOhEQvBu) covered by
+# a published advisory? `cargo deny` and `pnpm audit` don't see it. Weekly, and by hand; not part
+# of the nightly and not named in NIGHTLY_HOLDS: a red run holds no release, it asks for a look.
+# dev/onnxruntime/advisories.py reads GitHub's advisory database (the Python wheel's and the
+# Android AAR's package names), microsoft/onnxruntime's own advisories and OSV. Red with one line
+# naming the advisory when one covers ORT_TAG (or one of microsoft/onnxruntime's own names no
+# package or version range: look at it); red with a different line when a source didn't answer
+# (not checked isn't "no advisories"). A newer release that fixes nothing known only warns, in the
+# run's summary. What to do on a red one: dev/onnxruntime/README.md, "Security fixes".
+# A pull request that changes the check runs its self-test only (the fixtures in
+# dev/onnxruntime/advisories-test), with nothing fetched.
+name: ONNX Runtime advisories
+
+permissions:
+  contents: read
+
+on:
+  schedule:
+    - cron: '37 5 * * 1'
+  workflow_dispatch:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'dev/onnxruntime/advisories.py'
+      - 'dev/onnxruntime/advisories-test/**'
+      - '.github/workflows/onnxruntime-advisories.yml'
+
+jobs:
+  advisories:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        timeout-minutes: 5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: The check's self-test
+        timeout-minutes: 2
+        run: python3 -I dev/onnxruntime/advisories.py --self-test
+
+      # Each answer goes to its file, or no file when its source didn't answer: advisories.py then
+      # says which wasn't checked.
+      - name: Advisories for our ONNX Runtime
+        if: github.event_name != 'pull_request'
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -o pipefail
+          source dev/onnxruntime/versions.env
+          v=${ORT_TAG#v}
+          mkdir -p out
+          fetch() {
+            local file=$1
+            shift
+            if ! "$@" > "out/$file"; then
+              echo "::warning::no answer for $file"
+              rm -f "out/$file"
+            fi
+          }
+          pages() { gh api --paginate --slurp "$1" | jq 'flatten'; }
+          osv() {
+            jq -n --arg v "$v" '{package: {name: "onnxruntime", ecosystem: "PyPI"}, version: $v}' |
+              curl -fsS --retry 3 -X POST -H 'Content-Type: application/json' --data @- https://api.osv.dev/v1/query
+          }
+          fetch latest.json gh api repos/microsoft/onnxruntime/releases/latest
+          fetch github-pypi.json pages "advisories?affects=onnxruntime&per_page=100"
+          fetch github-maven.json pages "advisories?affects=com.microsoft.onnxruntime:onnxruntime-android&per_page=100"
+          fetch repo.json pages "repos/microsoft/onnxruntime/security-advisories?state=published&per_page=100"
+          fetch osv.json osv
+          if [ -f out/github-pypi.json ] && [ -f out/github-maven.json ]; then
+            fetch github.json jq -s 'if all(.[]; type == "array") then add else {message: "not a list"} end' out/github-pypi.json out/github-maven.json
+          fi
+          rc=0
+          python3 -I dev/onnxruntime/advisories.py "$v" out/latest.json out/github.json out/repo.json out/osv.json > out/advisories.txt || rc=$?
+          cat out/advisories.txt
+          sed 's/^::[a-z]*:://' out/advisories.txt >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"

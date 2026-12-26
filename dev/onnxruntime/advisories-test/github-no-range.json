@@ -1,0 +1,18 @@
+[
+  {
+    "ghsa_id": "GHSA-9999-aaaa-bbbb",
+    "cve_id": null,
+    "summary": "Another package of the same advisory, with no range for ours",
+    "withdrawn_at": null,
+    "vulnerabilities": [
+      {
+        "package": { "ecosystem": "pip", "name": "onnx" },
+        "vulnerable_version_range": "< 1.17.0"
+      },
+      {
+        "package": { "ecosystem": "pip", "name": "onnxruntime" },
+        "vulnerable_version_range": null
+      }
+    ]
+  }
+]

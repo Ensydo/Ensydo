@@ -1,0 +1,57 @@
+[
+  {
+    "ghsa_id": "GHSA-ssss-tttt-uuuu",
+    "cve_id": null,
+    "summary": "No version range given",
+    "withdrawn_at": null,
+    "vulnerabilities": [
+      {
+        "package": { "ecosystem": "pip", "name": "onnxruntime" },
+        "vulnerable_version_range": null
+      }
+    ]
+  },
+  {
+    "ghsa_id": "GHSA-vvvv-wwww-xxxx",
+    "cve_id": "CVE-2099-0003",
+    "summary": "No package named",
+    "withdrawn_at": null,
+    "vulnerabilities": [
+      {
+        "package": null,
+        "vulnerable_version_range": "< 1.32.0"
+      }
+    ]
+  },
+  {
+    "ghsa_id": "GHSA-yyyy-zzzz-2222",
+    "cve_id": null,
+    "summary": "No vulnerabilities listed",
+    "withdrawn_at": null,
+    "vulnerabilities": []
+  },
+  {
+    "ghsa_id": "GHSA-3333-4444-5555",
+    "cve_id": null,
+    "summary": "A range that can't be read",
+    "withdrawn_at": null,
+    "vulnerabilities": [
+      {
+        "package": { "ecosystem": "pip", "name": "onnxruntime" },
+        "vulnerable_version_range": "all versions"
+      }
+    ]
+  },
+  {
+    "ghsa_id": "GHSA-6666-7777-8888",
+    "cve_id": null,
+    "summary": "Withdrawn, and no range either",
+    "withdrawn_at": "2099-01-01T00:00:00Z",
+    "vulnerabilities": [
+      {
+        "package": { "ecosystem": "pip", "name": "onnxruntime" },
+        "vulnerable_version_range": null
+      }
+    ]
+  }
+]

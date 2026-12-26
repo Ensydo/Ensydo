@@ -106,3 +106,20 @@ releases, with no cache; `crates/dev/core-android.sh` then links a library only 
 library that differs stops the build. A cache, if one is ever wanted, is keyed by
 `hashFiles('dev/onnxruntime/**')` (commit, flags, toolchain, hash lists), saved only on main, and
 never restored by the release workflow.
+
+## Security fixes
+
+`cargo deny` and `pnpm audit` don't see this library or what it compiles in. A weekly check does:
+`.github/workflows/onnxruntime-advisories.yml` (Mondays, and every run by hand; not part of the
+nightly, and it holds no release) runs `advisories.py` on GitHub's advisory database (the Python
+wheel's and the Android AAR's package names), microsoft/onnxruntime's own published advisories and
+OSV. It goes red with one line naming the advisory when one covers `ORT_TAG`, and names one of
+microsoft/onnxruntime's own that gives no package or no version range in that line too, to be
+looked at rather than skipped. It goes red with a different line, naming the source, when a source
+didn't answer: that's "not checked", so run it again. It only warns, in the run's summary, when a
+newer release is out that fixes nothing known. Its self-test (`advisories.py --self-test`, the
+fixtures in `advisories-test/`) runs first, and alone on a pull request that changes the check. A
+red one: move `versions.env` (and `deps.sha256`, `requirements.txt`, `libs.sha256`) to the fixed
+release. It doesn't cover what ONNX Runtime compiles in (protobuf, Abseil, RE2): their advisories
+reach us through ONNX Runtime's releases. The model is our own, hash-checked file, which keeps the
+parser's exposure to untrusted input small.
