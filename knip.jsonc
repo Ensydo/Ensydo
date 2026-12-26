@@ -56,6 +56,8 @@
         "native/tokens/generate.ts",
         "native/tokens/icons.ts",
         "native/tokens/licenses.ts",
+        // native/move/old-app.ts: move.sh, run by native-inspect.yml.
+        "native/move/*.ts",
       ],
       "ignore": ["android/**"],
       // icons.ts reads lucide-static and @emoji-mart/data through the web's package.json, so the

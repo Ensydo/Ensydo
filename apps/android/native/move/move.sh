@@ -1,0 +1,201 @@
+#!/usr/bin/env bash
+# The switch on a real Android (CI: native-inspect.yml, `what: move`): installs released APKs of the
+# Capacitor app, fills them (old-app.ts), updates them to the native app built as com.ensydo.app and
+# checks that nothing is lost and nobody has to sign in again (s0w7UGSM).
+#   apps/android/native/move/move.sh <native apk> <out dir> <old apk> [<older apk>]
+# Env: smoke.sh's (SMOKE_CLI, SMOKE_HOST_SERVER, SMOKE_APP_SERVER), MOVE_CASES (which, default all),
+# INSPECT_TASKS (the large account's tasks, default 3000).
+# The APKs are signed anew with one throwaway key: the released ones carry the release key, and an
+# update needs both signed the same. The cases go on after one that failed; the run is red then.
+set -euo pipefail
+MOVE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+OUT=$2
+mkdir -p "$OUT/apks"
+OUT=$(cd "$OUT" && pwd)
+export OUT SMOKE_APP_ID=com.ensydo.app
+# shellcheck source=../smoke/lib.sh
+. "$MOVE/../smoke/lib.sh"
+# shellcheck source=../inspect/seed.sh
+. "$MOVE/../inspect/seed.sh"
+RELEASED=$3
+OLDEST=${4:-$3}
+MAIN="$PKG/com.ensydo.nativeapp.MainActivity"
+
+keytool -genkeypair -keystore "$OUT/apks/key" -storepass android -keypass android -alias move \
+  -keyalg RSA -keysize 2048 -validity 30 -dname CN=test 2> /dev/null
+signer=$(find "$SDK/build-tools" -name apksigner | sort -V | tail -1)
+sign() { "$signer" sign --ks "$OUT/apks/key" --ks-pass pass:android --out "$OUT/apks/$2.apk" "$1"; }
+sign "$1" native
+sign "$RELEASED" released
+sign "$OLDEST" oldest
+
+old() { node "$MOVE/old-app.ts" "$@"; }
+network() {
+  if [ "$1" = on ]; then adb reverse tcp:8080 "tcp:${host_server##*:}" > /dev/null; else adb reverse --remove-all; fi
+}
+fresh() { # <old apk>: the Capacitor app on a phone that never had one
+  adb uninstall "$PKG" > /dev/null 2>&1 || true
+  device sh -c "'rm -f /data/local/tmp/fill'"
+  adb install -r -g "$OUT/apks/$1.apk" > /dev/null
+  adb logcat -c
+}
+update() {
+  device am force-stop "$PKG"
+  adb install -r "$OUT/apks/native.apk"
+}
+open_native() { device am start -W -n "$MAIN" > /dev/null; }
+# Waits for the move's own line in the log ($1: a pattern), up to $2 seconds.
+logged() {
+  local end=$((SECONDS + ${2:-120}))
+  while [ "$SECONDS" -lt "$end" ]; do
+    device logcat -d -s EnsydoMove | grep -q "$1" && return 0
+    sleep 1
+  done
+  echo "the move never logged: $1" >&2
+  return 1
+}
+no_sign_in() {
+  dump > "$OUT/ui.xml"
+  ! grep -qE 'resource-id="(start-login|signin-email|move-in-retry)"' "$OUT/ui.xml" || { echo "it asks to sign in, or the move failed" >&2; return 1; }
+}
+
+# Signed in, a change not synced yet, no network at the first start.
+case_account() {
+  new_account
+  "${cli[@]}" add "Task from the CLI"
+  fresh released
+  old sign-in "$email"
+  old add "Not synced yet"
+  network off
+  update
+  open_native
+  logged "moved, unreadable 0" 180
+  see "Not synced yet"
+  see "Task from the CLI"
+  no_sign_in
+  shot account-offline
+  network on
+  "${cli[@]}" add "Added after the update"
+  device am force-stop "$PKG"
+  open_native
+  cli_sees "Not synced yet"
+  see "Added after the update" 150
+  shot account-synced
+}
+
+# Tasks on this phone only: no server has a copy. Then the old app again: its data is as it was.
+case_local() {
+  head -c 400000 /dev/urandom > "$OUT/holiday.bin"
+  fresh released
+  old start-local
+  old add "Only on this phone" "With a file"
+  old attach "$OUT/holiday.bin"
+  network off
+  update
+  open_native
+  logged "moved, unreadable 0" 180
+  see "Only on this phone"
+  no_sign_in
+  shot local
+  tap "task-$(task_id "With a file")"
+  see "holiday.bin"
+  shot local-file
+  device am force-stop "$PKG"
+  adb install -r -d "$OUT/apks/released.apk"
+  old sees "Only on this phone" "With a file"
+}
+
+# The oldest release there is, a large account, and the app killed again and again in the middle.
+case_killed() {
+  local i
+  new_account
+  bulk "${INSPECT_TASKS:-3000}" 40
+  "${cli[@]}" add "Task from the CLI"
+  fresh oldest
+  old sign-in "$email"
+  old add "Not synced yet"
+  network off
+  update
+  for i in 1 2 3 4 5 6 7 8; do
+    open_native
+    sleep "$((i / 4)).$((RANDOM % 10))"
+    device am kill "$PKG"
+    device am force-stop "$PKG"
+  done
+  device logcat -d -s EnsydoMove
+  open_native
+  # It may have got through before the last kill.
+  logged "moved, unreadable 0" 300
+  see "Not synced yet"
+  no_sign_in
+  shot killed
+  network on
+  device am force-stop "$PKG"
+  open_native
+  cli_sees "Not synced yet"
+}
+
+# Never signed in: the new app's start screen.
+case_nobody() {
+  fresh released
+  device monkey -p "$PKG" -c android.intent.category.LAUNCHER 1 > /dev/null
+  sleep 15
+  update
+  open_native
+  see 'resource-id="start-login"'
+  shot nobody
+}
+
+# Hardly any space left: it says so, and goes on once there is some.
+case_full() {
+  local kb
+  fresh released
+  old start-local
+  old add "Only on this phone"
+  update
+  device am force-stop "$PKG"
+  kb=$(device df -k /data | awk 'NR==2 {print $4}' | tr -d '\r')
+  device fallocate -l "$(((kb - 3000) * 1024))" /data/local/tmp/fill
+  open_native
+  see 'resource-id="move-in-retry"' 120
+  shot full
+  device rm /data/local/tmp/fill
+  tap move-in-retry
+  see "Only on this phone" 120
+  shot full-then-moved
+}
+
+boot_emulator
+as_root
+adb shell svc power stayon true
+for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
+  adb shell settings put global "$scale" 0
+done
+trap 'adb emu kill > /dev/null 2>&1 || true' EXIT
+
+failed=()
+for name in ${MOVE_CASES:-account local killed nobody full}; do
+  echo "::group::$name"
+  # Not `if (…)`: that would switch `set -e` off inside.
+  set +e
+  (set -euo pipefail; "case_$name")
+  code=$?
+  set -e
+  device logcat -d -b main,system,crash > "$OUT/logcat-$name.txt" || true
+  # Neither the tasks nor the session may be in the log.
+  if grep -E " Ensydo[A-Za-z]* *:" "$OUT/logcat-$name.txt" | grep -qE "Not synced yet|Only on this phone|ks1:|lk1:"; then
+    echo "the log has content in it" >&2
+    code=1
+  fi
+  if [ "$code" -ne 0 ]; then
+    failed+=("$name")
+    shot "$name-failed" || true
+    dump > "$OUT/$name-failed.xml"
+    python3 "$SMOKE/uitexts.py" "$OUT/$name-failed.xml" || true
+    grep -E " [VDIWE] Ensydo[A-Za-z]* *:|AndroidRuntime" "$OUT/logcat-$name.txt" | tail -60 || true
+  fi
+  echo "::endgroup::"
+  echo "$name: $([ "$code" -eq 0 ] && echo passed || echo FAILED)"
+done
+[ "${#failed[@]}" -eq 0 ] || { echo "failed: ${failed[*]}" >&2; exit 1; }
+echo "move: passed"
