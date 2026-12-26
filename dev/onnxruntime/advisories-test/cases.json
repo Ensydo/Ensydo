@@ -160,5 +160,44 @@
     "lines": 2,
     "says": ["covered by 1 advisory", "GHSA-mmmm-nnnn-oooo"],
     "not": ["wasn't checked"]
+  },
+  {
+    "name": "line breaks in their text stay on one line (no workflow command of their own)",
+    "version": "1.31.1",
+    "latest": "latest-same.json",
+    "github": "none.json",
+    "repo": "repo-lines.json",
+    "osv": "osv-lines.json",
+    "rc": 1,
+    "says": [
+      "GHSA-vvvv-wwww-xxxx (CVE-2099-0003 ::warning::not ours): Heap overflow ::error file=x::a command of its own in the parser",
+      "PYSEC-2099-2: Read ::error::past the end"
+    ]
+  },
+  {
+    "name": "one looked at before (advisories-reviewed.json) isn't reported again",
+    "version": "1.31.1",
+    "latest": "latest-same.json",
+    "github": "none.json",
+    "repo": "repo-no-range.json",
+    "osv": "osv-none.json",
+    "reviewed": {
+      "GHSA-ssss-tttt-uuuu": "looked at"
+    },
+    "rc": 0,
+    "says": ["no newer release"]
+  },
+  {
+    "name": "looked at before never hides one whose range covers ours",
+    "version": "1.31.1",
+    "latest": "latest-same.json",
+    "github": "none.json",
+    "repo": "repo-hit.json",
+    "osv": "osv-none.json",
+    "reviewed": {
+      "GHSA-pppp-qqqq-rrrr": "looked at"
+    },
+    "rc": 1,
+    "says": ["GHSA-pppp-qqqq-rrrr"]
   }
 ]
