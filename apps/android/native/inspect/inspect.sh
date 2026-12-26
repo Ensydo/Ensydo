@@ -72,18 +72,15 @@ set_screen() {
   fi
   measure
 }
-# The phone really turned, with what then sits at its sides: a camera hole and the three buttons.
+# The phone really turned, with what then sits at its sides: a camera hole and the three buttons. They
+# stay when it's turned back: adding or taking them starts the activity again, which turning a phone
+# doesn't. So a script that checks what survives a turn begins with `turn upright`.
 turn() {
   local hole=com.android.internal.display.cutout.emulation.hole
-  local buttons=com.android.internal.systemui.navbar.threebutton gestures=com.android.internal.systemui.navbar.gestural
+  local buttons=com.android.internal.systemui.navbar.threebutton
   device settings put system accelerometer_rotation 0
-  if [ "$1" = side ]; then
-    device cmd overlay enable "$hole" && device cmd overlay enable-exclusive --category "$buttons" &&
-      device settings put system user_rotation 1
-  else
-    device settings put system user_rotation 0 && device cmd overlay disable "$hole" &&
-      device cmd overlay enable-exclusive --category "$gestures"
-  fi || return 1
+  device cmd overlay enable "$hole" && device cmd overlay enable-exclusive --category "$buttons" || return 1
+  device settings put system user_rotation "$([ "$1" = side ] && echo 1 || echo 0)" || return 1
   sleep 2
   measure
   if [ "$1" = side ]; then local w=$width; width=$height height=$w; fi

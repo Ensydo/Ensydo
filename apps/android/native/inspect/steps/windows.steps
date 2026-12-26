@@ -1,5 +1,8 @@
 # What's half typed or open stays when the window changes: turned, unfolded, split. Then the keyboard
 # over each field on a phone on its side.
+# (First: the camera hole and the buttons come with the first turn, and start the app's screen again.)
+turn upright
+wait 3000
 tap "row:Call the dentist"
 wait 1200
 reach comment-field
@@ -29,6 +32,7 @@ tap "row:Call the dentist"
 wait 1200
 tap when-chip
 wait 1200
+shot when-before
 turn side
 wait 3000
 shot when-side
@@ -39,10 +43,10 @@ app stop
 app start
 wait 6000
 # The notes and the title, on its side with the keyboard.
-turn side
-wait 3000
 tap "row:Seeded"
 wait 1200
+turn side
+wait 3000
 shot card-side
 tap card-title
 wait 900
@@ -87,6 +91,7 @@ tap nav-search
 wait 1200
 type "page"
 wait 1500
+shot search-before
 turn side
 wait 3000
 shot search-side
