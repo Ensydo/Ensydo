@@ -332,6 +332,28 @@ class OldCopyTest {
         assertTrue("ensydo-p1" in old.dbs)
     }
 
+    /** An older build of the app came back and was used: what it holds now isn't what was deleted. */
+    @Test
+    fun aRequestFromBeforeTheOldAppRanAgainIsDropped() {
+        val old = old()
+        val before = all(old)
+        val files = native()
+        ask("u1", OldCopy.What.Data)
+        files[0].writeText("[1, 2]")
+        assertTrue(run(old))
+        assertEquals(before, all(old))
+        assertTrue(files.all { it.exists() })
+        assertEquals(emptyList<String>(), asked())
+        // Files that are gone are a run's of this app, cut short: it goes on.
+        ask("u1", OldCopy.What.Data)
+        old.before = { op, _ -> if (op == "forget") throw OldDataException("gone") }
+        assertFalse(run(old))
+        assertTrue(files.none { it.exists() })
+        old.before = { _, _ -> }
+        assertTrue(run(old))
+        assertFalse("ensydo-u1" in old.dbs)
+    }
+
     /** Before the move is through nobody was signed in here, and an app of its own has no old data. */
     @Test
     fun nothingIsAskedBeforeTheMoveOrWithoutTheOldApp() {

@@ -110,6 +110,7 @@ class MoverTest {
                 "sealedMasterKey" to Vault.seal(sealed),
                 "sessionKeyCopy" to Vault.seal(copy),
                 "cursors" to """{"L":7}""",
+                "clock" to "sealed-clock",
                 "payloadSchema" to "4",
             )
             table(
@@ -147,6 +148,13 @@ class MoverTest {
             assertFalse(meta(s, "sealedMasterKey").isNullOrEmpty())
             assertNull(meta(s, "localKey"))
         }
+        // How the old data was then: should the old app ever run on it again, that shows.
+        val done = JSONObject(File(MoveGate.dir(app), "done").readText())
+        assertEquals("u1", done.getString("owner"))
+        assertEquals("sealed-clock", done.getString("clock"))
+        assertFalse(MoveGate.ranSince(app, done.getString("files")))
+        File(app.filesDir, "native/snapshot.json").apply { parentFile!!.mkdirs() }.writeText("[]")
+        assertTrue(MoveGate.ranSince(app, done.getString("files")))
         // Its kept attachment, but not the cache.
         val kept = Transfers.heldOf(app)
         assertArrayEquals(ByteArray(1000) { it.toByte() }, File(kept, "kept.kept").readBytes())

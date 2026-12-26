@@ -44,6 +44,9 @@
         <item quantity="one">%d Eintrag von vor dem App-Update konnte nicht umziehen und ist nur auf diesem Handy. Er wird mit gelöscht.</item>
         <item quantity="other">%d Einträge von vor dem App-Update konnten nicht umziehen und sind nur auf diesem Handy. Sie werden mit gelöscht.</item>
     </plurals>
+    <string name="move_in_stuck_title">Die Daten der alten App sind noch da</string>
+    <string name="move_in_stuck_text">Auf diesem Handy ist zu wenig Speicher frei, um zu löschen, was die alte App von deinen Aufgaben behalten hat. Mach etwas Platz und versuch es dann noch einmal.</string>
+    <string name="move_in_stuck_leave">So lassen</string>
     <string name="channel_move_in">App-Update</string>
     <string name="move_in_notice_title">Öffne Ensydo, um das Update abzuschließen</string>
     <string name="move_in_notice_body">Deine Aufgaben konnten noch nicht in die neue App umziehen. Bis dahin klingeln Erinnerungen auf diesem Handy nicht.</string>

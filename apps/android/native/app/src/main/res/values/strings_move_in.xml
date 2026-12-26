@@ -44,6 +44,9 @@
         <item quantity="one">%d entry from before the app’s update couldn’t be moved and is only on this phone. It’s deleted too.</item>
         <item quantity="other">%d entries from before the app’s update couldn’t be moved and are only on this phone. They’re deleted too.</item>
     </plurals>
+    <string name="move_in_stuck_title">The old app’s data is still here</string>
+    <string name="move_in_stuck_text">This phone has too little free space to delete what the old app kept of your tasks. Free up some space, then try again.</string>
+    <string name="move_in_stuck_leave">Leave it</string>
     <string name="channel_move_in">App update</string>
     <string name="move_in_notice_title">Open Ensydo to finish the update</string>
     <string name="move_in_notice_body">Your tasks couldn’t be moved to the new app yet. Until then, reminders don’t ring on this phone.</string>
