@@ -184,6 +184,7 @@ fn the_sections_are_the_webs_in_its_order_and_search_finds_their_settings() {
             "tags",
             "data",
             "import",
+            "plan",
             "groups",
             "privacy",
             "yourfeedback",

@@ -221,6 +221,12 @@ pub enum Call {
         /// What this device chose; none: not asked yet.
         choice: Option<bool>,
     },
+    /// [`crate::features::plan::Event`] (`screens` feature): paid sync's plan as the app shows it.
+    #[cfg(feature = "screens")]
+    Plan {
+        /// The banners and Settings › Plan.
+        view: Box<crate::features::plan::PlanView>,
+    },
     /// [`crate::features::guide::Event`] (`screens` feature): the guide for someone new.
     #[cfg(feature = "screens")]
     Guide {
