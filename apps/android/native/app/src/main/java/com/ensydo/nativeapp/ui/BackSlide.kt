@@ -27,6 +27,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -35,6 +37,7 @@ import kotlinx.coroutines.launch
  * The back gesture's "Slide" (q18ditIG), for pages and for a sheet's: whichever edge the finger comes from, both pages
  * move to the right, the previous one solid and underneath. Under the finger they're at `v` (0 to 1, the gesture's
  * maximum); let go, `v` runs on to 1 while the page on top leaves by `gone` (0 to 1: from there to off the screen).
+ * One that fades is at most as opaque as `fading` has it: from where the finger left it quickly to nothing (ksfwbE7V).
  */
 internal object BackSlide {
     /** Its option in Settings › Developer. */
@@ -43,7 +46,11 @@ internal object BackSlide {
     /** How long it takes from rest, as the Back button has it; a fast finger's is shorter. */
     const val MS = 320
 
-    fun top(s: BackStyle, v: Float, gone: Float) = BackPose(x = lerpF(s.far * v, 1f, gone), alpha = 1f - s.fade * v)
+    /** How long a page let go of takes to fade out, at most, and how much of the slide's own time. */
+    const val FADE_MS = 120f
+    const val FADE_PART = 0.6f
+
+    fun top(s: BackStyle, v: Float, gone: Float, fading: Float = 1f) = BackPose(x = lerpF(s.far * v, 1f, gone), alpha = min(1f - s.fade * v, fading))
 
     fun under(s: BackStyle, v: Float) = BackPose(x = -s.under * (1f - v))
 
@@ -51,7 +58,7 @@ internal object BackSlide {
     fun dim(s: BackStyle, v: Float) = s.dark * (1f - v)
 
     /** How strong the shadow at the top page's edge is: it goes with the page, and before it is off the screen. */
-    fun shadow(s: BackStyle, v: Float, gone: Float): Float = top(s, v, gone).let { SHADOW * it.alpha * ((1f - it.x) * 5f).coerceIn(0f, 1f) }
+    fun shadow(s: BackStyle, v: Float, gone: Float, fading: Float = 1f): Float = top(s, v, gone, fading).let { SHADOW * it.alpha * ((1f - it.x) * 5f).coerceIn(0f, 1f) }
 
     private const val SHADOW = 0.22f
 }
@@ -67,8 +74,20 @@ internal class SlideOut(private val s: BackStyle, v: Float, speed: Float) {
     private val below = Momentum(v, 1f, speed, BackSlide.MS.toFloat())
     private val top = Momentum(s.far * v, 1f, s.far * speed, BackSlide.MS.toFloat())
 
+    /** Where the finger left it; one that doesn't fade (0 %) or that no finger moved (the Back button) has no fade of its own. */
+    private val left = 1f - s.fade * v
+    private val fades = s.fade > 0f && v > 0f
+    private val fadeMs = if (!fades || left <= 0.01f) 0f else min(BackSlide.FADE_MS, BackSlide.FADE_PART * if (below.ms > 0) below.ms else top.ms)
+
     /** (A page that ends transparent is gone as soon as the one below is in place.) */
-    val ms = if (s.fade >= 0.99f) below.ms else max(below.ms, top.ms)
+    val ms = if (fades || s.fade >= 0.99f) max(below.ms, fadeMs.roundToInt()) else max(below.ms, top.ms)
+
+    /** The most of it that's still seen after [t] ms. */
+    fun fading(t: Float) = when {
+        !fades -> 1f
+        t >= fadeMs -> 0f
+        else -> left * (1f - Ease.CssEaseOut.transform(t / fadeMs))
+    }
 
     /** Where it is after [t] ms. */
     fun v(t: Float) = below.at(if (below.ms == 0) 1f else t / below.ms)
@@ -81,10 +100,11 @@ internal class SlideOut(private val s: BackStyle, v: Float, speed: Float) {
 }
 
 /** What lies on the previous page: how dark it is, and the shadow of the page on top along its left edge, [tall] px high. */
-internal fun DrawScope.slideShade(s: BackStyle, v: Float, gone: Float, tall: Float = size.height) {
+internal fun DrawScope.slideShade(s: BackStyle, v: Float, gone: Float, fading: Float = 1f, tall: Float = size.height) {
     val dim = BackSlide.dim(s, v)
-    if (dim > 0f) drawRect(Color.Black, size = Size(size.width, tall), alpha = dim)
-    val shadow = BackSlide.shadow(s, v, gone)
+    // (Up to the right edge too, from where the page is still aside: the one on top may have faded there.)
+    if (dim > 0f) drawRect(Color.Black, size = Size(size.width * (1f - BackSlide.under(s, v).x), tall), alpha = dim)
+    val shadow = BackSlide.shadow(s, v, gone, fading)
     if (shadow <= 0f) return
     val wide = 28.dp.toPx()
     // (Drawn on the previous page, which is itself aside.)
@@ -102,6 +122,8 @@ internal class SlidPages {
         private set
     var gone by mutableFloatStateOf(0f)
         private set
+    var fading by mutableFloatStateOf(1f)
+        private set
 
     /** The taller one's height: both cover it, so nothing shows past the shorter one's end. */
     var tall by mutableIntStateOf(0)
@@ -117,6 +139,7 @@ internal class SlidPages {
         top = page
         v = 0f
         gone = 0f
+        fading = 1f
         tall = 0
         speed = GestureSpeed()
     }
@@ -139,6 +162,7 @@ internal class SlidPages {
                 animate(0f, out.ms.toFloat(), animationSpec = tween(out.ms, easing = LinearEasing)) { t, _ ->
                     v = out.v(t)
                     gone = out.gone(t)
+                    fading = out.fading(t)
                     launch { at.seekTo(v, to) }
                 }
             }
@@ -197,7 +221,7 @@ internal fun Modifier.slidden(slid: SlidPages, page: List<*>, s: BackStyle, fill
         }
     }.graphicsLayer {
         val top = slid.top ?: return@graphicsLayer
-        val p = if (page == top) BackSlide.top(s, slid.v, slid.gone) else BackSlide.under(s, slid.v)
+        val p = if (page == top) BackSlide.top(s, slid.v, slid.gone, slid.fading) else BackSlide.under(s, slid.v)
         translationX = p.x * size.width
         // (A deeper one than the top one has just gone.)
         alpha = if (page.size > top.size) 0f else p.alpha.coerceIn(0f, 1f)
@@ -205,7 +229,7 @@ internal fun Modifier.slidden(slid: SlidPages, page: List<*>, s: BackStyle, fill
         drawRect(fill)
         drawContent()
         val top = slid.top
-        if (top != null && page != top) slideShade(s, slid.v, slid.gone)
+        if (top != null && page != top) slideShade(s, slid.v, slid.gone, slid.fading)
     }.layout { m, c ->
         val p = m.measure(c)
         own[0] = p.height

@@ -78,7 +78,7 @@ internal object BackPages {
 
     /** Where it goes when let go: off the screen, or on a little until it can't be seen. */
     private fun end(s: BackStyle, from: BackPose): BackPose = when (s.pick) {
-        "B", "F" -> from.copy(x = max(1f, from.x), scale = 1f, round = 0f)
+        "B", "F" -> from.copy(x = max(1f, from.x), scale = 1f, round = 0f, alpha = faded(s))
         "C" -> from.copy(x = from.x + 0.25f, alpha = 0f)
         "D" -> from.copy(scale = min(from.scale, shrunk(s.far)), alpha = 0f)
         else -> from.copy(x = max(from.x, s.far), alpha = 0f)
@@ -144,7 +144,7 @@ internal object BackLayers {
     }
 
     private fun end(s: BackStyle, from: BackPose): BackPose = when (s.pick) {
-        "A" -> from.copy(y = max(1f, from.y))
+        "A" -> from.copy(y = max(1f, from.y), alpha = faded(s))
         "E" -> from.copy(x = max(from.x, s.far), alpha = 0f)
         "C" -> from.copy(alpha = 0f)
         else -> from.copy(scale = min(from.scale, shrunk(s.far)), alpha = 0f)
@@ -162,6 +162,9 @@ internal object BackLayers {
     /** The gesture pulls the card's own ride back towards its row. */
     const val RIDE = "F"
 }
+
+/** What one that goes off the screen ends at: transparent, unless its style keeps it solid (ksfwbE7V). */
+private fun faded(s: BackStyle) = if (s.fade > 0f) 0f else 1f
 
 /** What's left of a layer that lost [by] of its size: never so small that it's gone. */
 private fun shrunk(by: Float) = (1f - by).coerceIn(0.3f, 1f)

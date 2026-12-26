@@ -4,6 +4,7 @@ import android.os.SystemClock
 import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -110,6 +111,10 @@ class BackPeek internal constructor(private val scope: CoroutineScope, private v
     var gone by mutableFloatStateOf(0f)
         private set
 
+    /** The most of a page sliding off that's still seen ([SlideOut.fading]). */
+    internal var fading by mutableFloatStateOf(1f)
+        private set
+
     /** The page leaves from where it's drawn, then [done]. A second back meanwhile is for the page below: both go at once ([done] twice). */
     fun leave(ms: Int, done: () -> Unit) {
         val leaving = job?.isActive == true && gone > 0f
@@ -138,6 +143,7 @@ class BackPeek internal constructor(private val scope: CoroutineScope, private v
                 animate(0f, rest.ms.toFloat(), animationSpec = Motion().tween(rest.ms, easing = LinearEasing)) { t, _ ->
                     value = rest.v(t)
                     gone = rest.gone(t).coerceAtLeast(Float.MIN_VALUE)
+                    fading = rest.fading(t)
                 }
             }
             done()
@@ -159,8 +165,13 @@ class BackPeek internal constructor(private val scope: CoroutineScope, private v
     internal fun comeBack() {
         if (gone == 0f) return
         job?.cancel()
+        val far = gone
+        val faded = fading
         job = scope.launch {
-            animate(gone, 0f, animationSpec = Motion().tween(EnsydoTokens.duration.move, easing = Ease.Out)) { v, _ -> gone = v }
+            animate(1f, 0f, animationSpec = Motion().tween(EnsydoTokens.duration.move, easing = Ease.Out)) { left, _ ->
+                gone = far * left
+                fading = lerpF(1f, faded, left)
+            }
             settle()
         }
     }
@@ -171,13 +182,17 @@ class BackPeek internal constructor(private val scope: CoroutineScope, private v
         value = 0f
         base = 0f
         gone = 0f
+        fading = 1f
         speed = GestureSpeed()
         veiled = false
         out = false
     }
 
     /** The layer as its style has it now. */
-    internal val pose: BackPose get() = poseAt(gone) ?: BackPose.Rest
+    internal val pose: BackPose get() = poseAt(gone)?.let { if (fading < it.alpha) it.copy(alpha = fading) else it } ?: BackPose.Rest
+
+    /** The curve of a layer's own closing: one the finger has begun to close goes on at once, not from a standstill. */
+    internal val closing: Easing get() = if (value > 0f) Ease.Out else Ease.In
 
     /** What the gesture leaves of the veil under the layer; 1 once that goes its own way ([takeVeil]). */
     internal val veil: Float get() = style?.takeUnless { veiled }?.let { BackLayers.veil(it, value, gone) } ?: 1f
