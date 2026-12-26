@@ -10,6 +10,7 @@
 
 pub mod embed;
 pub mod load;
+pub mod tokenizer;
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};

@@ -1,0 +1,23 @@
+# Compares search by meaning's native tokenizer (ensydo-core-uniffi src/meaning/tokenizer.rs,
+# compiled in from there) with the `tokenizers` crate the app used before, on the web's
+# tokenizer.json, and writes the tests' fixture (../README.md). A dev tool, not part of the
+# workspace: `tokenizers` stays out of the app's lock.
+[package]
+name = "meaning-tokenizer-parity"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license = "AGPL-3.0-only"
+
+[workspace]
+
+[dependencies]
+# As the app had it (crates/Cargo.toml before rOhEQvBu's compact tokenizer).
+tokenizers = { version = "=0.22.2", default-features = false, features = ["fancy-regex"] }
+# As the app has it (crates/Cargo.toml, ensydo-core-uniffi's Cargo.toml).
+fancy-regex = { version = "0.21.0", default-features = false }
+regex-syntax = { version = "0.8.10", default-features = false, features = ["unicode-case", "unicode-gencat", "unicode-perl"] }
+serde_json = "1"
+
+[profile.release]
+debug = "line-tables-only"

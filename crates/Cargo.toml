@@ -95,10 +95,6 @@ wasm-bindgen-futures = "0.4.57"
 # build: never `download-binaries` (fetches pyke's prebuilt one) nor `load-dynamic` (loads one at
 # run time). ensydo-core-uniffi's tests/meaning_link.rs and crates/dev/core-android.sh check it.
 ort = { version = "=2.0.0-rc.15", default-features = false, features = ["std", "api-31"] }
-# The model's tokenizer (tokenizer.json), pure Rust: no onig (fancy-regex for its patterns), no
-# progress bar, no download (no `http`). 0.22, not 1.x: 1.x's tk-encode pulls criterion, plotters
-# and jemalloc in as normal dependencies (and two more duplicates), for nothing we run.
-tokenizers = { version = "=0.22.2", default-features = false, features = ["fancy-regex"] }
 # The native binding (ensydo-core-uniffi): Rust as Kotlin (and later Swift) classes, for the
 # Android shell and its JVM test. Only the scaffolding macros: the bindings generator runs as a tool.
 uniffi = { version = "0.33.0", default-features = false, features = ["macro-scaffolding"] }
