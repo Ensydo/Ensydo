@@ -230,7 +230,7 @@ object WatchLink {
         // (No session: the profile has left its store and its account isn't here yet.)
         val session = DeviceKeys(c).session()
         val add = WaitingAdd(id, title, at, list, start, session?.userId.orEmpty(), session == null || session.local)
-        val kept = prefs(c).edit().putString(LATER, JSONArray(laterOf(c) + Vault.seal(add.json())).toString()).commit()
+        val kept = prefs(c).edit().putString(LATER, JSONArray(laterOf(c) + Vault.seal(add.json(), first = false)).toString()).commit()
         if (kept) WatchWork.soon(c)
         kept
     } catch (e: Exception) {

@@ -36,7 +36,7 @@ object GlanceBook {
         val sealed = try {
             val json = JSONObject(screen)
             GlanceModel.parse(json) ?: return false
-            Vault.seal(JSONObject().put("user", user).put("glance", json).toString())
+            Vault.seal(JSONObject().put("user", user).put("glance", json).toString(), first = false)
         } catch (e: Exception) {
             // (Only the kind: a message may quote the text.)
             Log.w(TAG, "the widget's tasks couldn't be kept: ${e::class.simpleName}")
@@ -71,7 +71,7 @@ object GlanceBook {
         val sealed = prefs(c).getString(KEPT, null) ?: return
         try {
             val o = JSONObject(Vault.open(sealed))
-            if (GlanceModel.drop(o.getJSONObject("glance"), id, occ)) prefs(c).edit().putString(KEPT, Vault.seal(o.toString())).commit()
+            if (GlanceModel.drop(o.getJSONObject("glance"), id, occ)) prefs(c).edit().putString(KEPT, Vault.seal(o.toString(), first = false)).commit()
         } catch (e: Exception) {
             Log.w(TAG, "a done task's row couldn't be taken out: ${e::class.simpleName}")
         }

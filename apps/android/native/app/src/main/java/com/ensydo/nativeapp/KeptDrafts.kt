@@ -213,7 +213,7 @@ class KeptDrafts(
                     f.delete()
                 } else {
                     // Never in the clear: when the Keystore can't seal, nothing is written.
-                    val sealed = Vault.seal(d.json())
+                    val sealed = Vault.seal(d.json(), first = false)
                     val tmp = File(f.parentFile, "${f.name}.tmp")
                     tmp.writeText(sealed)
                     if (!tmp.renameTo(f)) tmp.delete()
