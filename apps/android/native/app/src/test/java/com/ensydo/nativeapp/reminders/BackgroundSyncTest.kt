@@ -9,6 +9,9 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
+import com.ensydo.nativeapp.AppViewModel
+import com.ensydo.nativeapp.Phase
+import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.core.Session
 import com.ensydo.nativeapp.core.StoreClosed
 import java.util.concurrent.CountDownLatch
@@ -177,6 +180,76 @@ class BackgroundSyncTest {
         assertEquals(WorkInfo.State.ENQUEUED, jobs().single().state)
         offMain { SyncWork.follow(c, false) }
         assertTrue(jobs().all { it.state == WorkInfo.State.CANCELLED })
+    }
+
+    /**
+     * A profile on this phone moved into an account (Start syncing, a1jkqT0O): no job while it's a
+     * local profile, while it leaves its store or between the leave and the log-in (the leave's
+     * signedOutHere, which the app joins before the log-in, takes away nothing there is); set once
+     * the account is signed in, while the question about its tasks is still open, and kept, the
+     * same job, once they're in.
+     */
+    // @feature:sync.start
+    @Test
+    fun aProfileMovedIntoAnAccountGetsTheJobOnceSignedIn() {
+        val profile = Session("", "", "profile-1", "", local = true)
+        val counts = com.ensydo.nativeapp.core.LocalCounts(3, emptyList(), 0, 0)
+        val seen = mutableListOf<List<WorkInfo.State>>()
+        fun job() = jobs().map { it.state }
+        val move = kotlinx.coroutines.flow.flow {
+            emit(UiState(phase = Phase.Starting))
+            seen += job()
+            emit(UiState(phase = Phase.Ready, session = profile, spaceId = profile.userId))
+            seen += job()
+            // Start syncing: packed, leaving the store.
+            emit(UiState(phase = Phase.Ready, session = profile, spaceId = profile.userId, localMoveBusy = true))
+            seen += job()
+            // Left (LocalMove.Host.left: forgetHere, joined).
+            emit(UiState(phase = Phase.SignedOut, localMoving = true, localMoveBusy = true))
+            AppViewModel.signedOutHere(c as android.app.Application, c.getSharedPreferences("forget-test", 0)) {}
+            seen += job()
+            // Signed in; the question about its tasks is on screen.
+            emit(UiState(phase = Phase.Ready, session = account, spaceId = account.userId, localTasks = com.ensydo.nativeapp.core.LocalTasksAsk(counts)))
+            seen += job()
+            // Added: the move is over.
+            emit(UiState(phase = Phase.Ready, session = account, spaceId = account.userId))
+            seen += job()
+        }
+        offMain { kotlinx.coroutines.runBlocking { SyncWork.follow(c, true, move, kotlinx.coroutines.Dispatchers.Unconfined) } }
+        val none = emptyList<WorkInfo.State>()
+        assertEquals(listOf(none, none, none, none, listOf(WorkInfo.State.ENQUEUED), listOf(WorkInfo.State.ENQUEUED)), seen)
+        val id = jobs().single().id
+        // The next start (the account's, the move over) keeps that job.
+        offMain { kotlinx.coroutines.runBlocking { SyncWork.follow(c, true, kotlinx.coroutines.flow.flowOf(UiState(phase = Phase.Ready, session = account))) } }
+        assertEquals(id, jobs().single { it.state == WorkInfo.State.ENQUEUED }.id)
+    }
+
+    /**
+     * A background run while a Start syncing's move is kept (a1jkqT0O) never opens the store over
+     * the profile's tasks: not as the local profile (its store may be the one the move cleared),
+     * not between the leave and the log-in (no session). Signed in to the account before the tasks
+     * are in, it syncs the account's own store, and the move, the tasks' only copy, stays as it
+     * was: only the app's LocalMove writes or deletes it.
+     */
+    // @feature:sync.start
+    @Test
+    fun aRunDuringAMoveNeverOpensTheProfilesStoreNorTouchesTheMove() {
+        val keys = com.ensydo.nativeapp.core.DeviceKeys(c)
+        val moves = com.ensydo.nativeapp.core.LocalMoves(keys.localMoveFile)
+        val counts = com.ensydo.nativeapp.core.LocalCounts(3, emptyList(), 0, 0)
+        offMain { moves.write(com.ensydo.nativeapp.core.PendingMove("{}", counts, "profile-1", added = false)) }
+        val kept = keys.localMoveFile.readBytes()
+        BackgroundSync.session = { Session("", "", "profile-1", "", local = true) }
+        assertEquals(ListenableWorker.Result.success(), work())
+        BackgroundSync.session = { null }
+        assertEquals(ListenableWorker.Result.success(), work())
+        assertTrue(asked.isEmpty())
+        BackgroundSync.session = { account }
+        assertEquals(ListenableWorker.Result.success(), work())
+        assertEquals(listOf("open", "sync", "upload", "alarms", "close"), asked)
+        assertTrue(kept.contentEquals(keys.localMoveFile.readBytes()))
+        assertEquals(false, offMain { moves.read() }!!.added)
+        offMain { moves.delete() }
     }
 
     // Logging out takes the job and a wake's waiting run away: nothing runs for an account that's gone.
