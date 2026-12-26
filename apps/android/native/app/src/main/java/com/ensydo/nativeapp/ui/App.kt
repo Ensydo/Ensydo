@@ -180,6 +180,7 @@ fun EnsydoApp(vm: AppViewModel) {
         if (state.phase != Phase.Starting) CompositionLocalProvider(
             LocalMoveKey provides vm.moveKey,
             LocalCardKey provides vm.cardKey,
+            LocalPageFocus provides rememberPageFocus(),
             LocalAddSubtask provides vm::addSubtask,
             LocalInvitations provides invitations,
             LocalUploads provides vm.files.uploads,
@@ -537,7 +538,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
 
         // What the bar and Browse's sheet show when they're glass.
         val pages = rememberGlassSource((devOn(DevSwitches.GlassIslands) || devOn(DevSwitches.GlassSheets)) && blurs())
-        Box(Modifier.fillMaxSize().glassSource(pages)) {
+        Box(Modifier.fillMaxSize().pageFocus().glassSource(pages)) {
             PageStack(stack, ui, onBack = { vm.nav.back() }) { r, pageUi, below ->
                 CompositionLocalProvider(
                     LocalRowSelection provides rowSelection, LocalListDrop provides ui.listDrop, LocalRowWrites provides rowWrites, LocalPageSearch provides pageSearch, LocalPullSearch provides pullSearch, LocalPlusHost provides pageUi,

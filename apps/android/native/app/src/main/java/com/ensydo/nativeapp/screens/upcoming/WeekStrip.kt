@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.screens.upcoming
 
 import com.ensydo.nativeapp.ui.FocusRing
+import com.ensydo.nativeapp.ui.onlyInSight
 import com.ensydo.nativeapp.ui.readOn
 import com.ensydo.nativeapp.ui.LocalFilterGround
 import androidx.compose.ui.graphics.Color
@@ -414,7 +415,7 @@ private fun MonthPages(
             if (model != null) {
                 LaunchedEffect(model.month, model.prev, model.next) { months.named(page, model.month, model.prev, model.next) }
                 val rows = remember(model) { model.strip() }
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(ROW_GAP)) {
+                Column(Modifier.fillMaxWidth().onlyInSight(pager, page), verticalArrangement = Arrangement.spacedBy(ROW_GAP)) {
                     for (week in rows) Days(week, sizes, selected, onPick)
                 }
             }
@@ -434,7 +435,7 @@ private fun WeekPages(weeks: StripPages, source: StripSource, now: CalendarDaysM
             if (model != null) {
                 LaunchedEffect(model.from, model.prev, model.next) { weeks.named(page, model.from, model.prev, model.next) }
                 val days = remember(model) { model.days.map { it.strip() } }
-                Days(days, sizes, selected, onPick)
+                Box(Modifier.onlyInSight(pager, page)) { Days(days, sizes, selected, onPick) }
             }
         }
     }

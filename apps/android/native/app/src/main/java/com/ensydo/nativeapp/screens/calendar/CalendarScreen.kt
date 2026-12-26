@@ -9,6 +9,7 @@ import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import com.ensydo.nativeapp.ui.onlyInSight
 import com.ensydo.nativeapp.ui.searchButton
 import com.ensydo.nativeapp.ui.rememberHeadScroll
 import com.ensydo.nativeapp.ui.headerLook
@@ -566,11 +567,11 @@ private fun CalendarPages(
                             scope.launch { pager.scrollToPage(CENTRE) }
                         },
                         onAdd,
-                        Modifier.padding(bottom = nav + barRoom()),
+                        Modifier.onlyInSight(pager, page).padding(bottom = nav + barRoom()),
                     )
                 }
             } else {
-                run {
+                Box(Modifier.onlyInSight(pager, page)) {
                     val state = daysOf(key)
                     if (state is ScreenState.Ready) {
                         LaunchedEffect(state.model.prev, state.model.next) { named(page, state.model.prev, state.model.next) }
