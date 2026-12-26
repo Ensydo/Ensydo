@@ -16,8 +16,10 @@ import org.json.JSONException
 import org.json.JSONObject
 import uniffi.ensydo_core_uniffi.Core
 import uniffi.ensydo_core_uniffi.CoreException
+import uniffi.ensydo_core_uniffi.InternalException
 import uniffi.ensydo_core_uniffi.Message
 import uniffi.ensydo_core_uniffi.SqliteStore
+import uniffi.ensydo_core_uniffi.StoreException
 import uniffi.ensydo_core_uniffi.Stored
 import uniffi.ensydo_core_uniffi.compute
 
@@ -370,6 +372,16 @@ interface DriverListener {
      * the next one due, in ms; null: none is.
      */
     fun onCalendarWake(at: Long?) = Unit
+
+    /**
+     * The core or its store died of a bug (a panic): this [Driver] answers nothing any more. Told
+     * once, on the core's thread, after everything the core still said. Whoever waits on it ends;
+     * a new core over the same store works (what the dead one was writing was rolled back).
+     */
+    fun onDied(died: CoreDied) = Unit
+
+    /** A bug in a call beside the core (a panic in a reader or a computation), which goes on: to be noted. Any thread. */
+    fun onFault(fault: CoreDied) = Unit
 }
 
 /**
@@ -385,6 +397,9 @@ interface DriverListener {
  * All core calls run on one thread, so the core is never entered twice at once; the store, HTTP
  * and computations run beside it, so reading every record at start doesn't hold up the events
  * (the contract's rule 3: answers come in any order, any time).
+ *
+ * A core or store that dies of a bug (a panic) ends the driver ([DriverListener.onDied]): it can
+ * answer nothing any more, so nothing is sent to it and [dead] says so to whoever polls.
  *
  * No app logic here: what a task is, how a list is ordered and what a sync does are the core's.
  */
@@ -446,9 +461,11 @@ class Driver(
      * thread's work), so values that must be those of the tap (the time) are taken by the caller.
      */
     fun send(event: () -> JSONObject): Boolean {
-        if (closing) return false
+        if (closing || dead) return false
         return try {
             thread.execute {
+                // Not made either: whoever's it is knows that this core never had it.
+                if (dead || dying) return@execute
                 val json = event()
                 if (refuse?.invoke(json) == true) {
                     Log.w(TAG, "refused while held: ${nameOf(json)}")
@@ -479,7 +496,10 @@ class Driver(
         try {
             storing.execute {
                 // Closed in between: UniFFI says so with an IllegalStateException.
-                runCatching { use(store) }.onFailure { Log.w(TAG, "beside the core: ${it::class.simpleName}") }
+                runCatching { use(store) }.onFailure {
+                    Log.w(TAG, "beside the core: ${it::class.simpleName}")
+                    if (gone(it)) died()
+                }
             }
         } catch (_: RejectedExecutionException) {
             // Closed.
@@ -492,11 +512,15 @@ class Driver(
      */
     fun screen(key: String): String? {
         OffMain.check("core.screen")
-        if (closed) return null
+        if (closed || dead) return null
         return try {
             core.screen(key)
         } catch (e: CoreException) {
             Log.w(TAG, "a screen couldn't be read: ${e::class.simpleName}")
+            if (gone(e)) died()
+            null
+        } catch (e: InternalException) {
+            fault("a screen couldn't be read", e)
             null
         } catch (_: IllegalStateException) {
             // The core closed between the check and the call (UniFFI's "already destroyed").
@@ -507,11 +531,15 @@ class Driver(
     /** The core's screen readers ([CoreReaders], made from the core's declaration) run here. */
     override fun <T> reading(what: String, failed: String, call: (Core) -> T): T? {
         OffMain.check(what)
-        if (closed) return null
+        if (closed || dead) return null
         return try {
             call(core)
         } catch (e: CoreException) {
             Log.w(TAG, "$failed: ${e::class.simpleName}")
+            if (gone(e)) died()
+            null
+        } catch (e: InternalException) {
+            fault(failed, e)
             null
         } catch (_: IllegalStateException) {
             // The core closed between the check and the call (UniFFI's "already destroyed").
@@ -585,6 +613,44 @@ class Driver(
         }
     }
 
+    /** The core or its store died of a bug ([DriverListener.onDied]): it answers nothing any more. */
+    @Volatile
+    var dead = false
+        private set
+
+    /** Whether [e] says that the core or the store is dead, for good. (`InternalException` from a call that changes them: what it left half done isn't known.) */
+    private fun gone(e: Throwable) = e is CoreException.Poisoned || e is StoreException.Poisoned || e is InternalException
+
+    /** The store died, and [die] is queued behind what was sent before it. */
+    @Volatile
+    private var dying = false
+
+    /** [die], from any thread. */
+    private fun died() {
+        dying = true
+        try {
+            thread.execute(::die)
+        } catch (_: RejectedExecutionException) {
+            // Closed: nobody waits for it any more.
+        }
+    }
+
+    /** On the core's thread, once: nothing is asked of the core from here on. */
+    private fun die() {
+        if (dead || closed) return
+        dead = true
+        val died = CoreDied()
+        Log.e(TAG, "the core died: ${died.stackTrace.firstOrNull()}")
+        listener.onDied(died)
+    }
+
+    /** A panic beside the core, which goes on ([DriverListener.onFault]). */
+    private fun fault(what: String, e: InternalException) {
+        val fault = CoreDied(e)
+        Log.e(TAG, "$what: ${fault.stackTrace.firstOrNull()}")
+        listener.onFault(fault)
+    }
+
     /** Storage requests asked and not yet resolved. */
     private val open = AtomicInteger()
 
@@ -607,7 +673,7 @@ class Driver(
 
     private fun step(first: Call) {
         OffMain.check("Driver.step")
-        if (closed) return
+        if (closed || dead) return
         val queue = ArrayDeque<Call>()
         queue.add(first)
         while (queue.isNotEmpty()) {
@@ -618,7 +684,12 @@ class Driver(
                     val ms = (System.nanoTime() - started) / 1_000_000
                     if (trace && ms >= SLOW_MS) Log.d(TAG, "core call ${call.id ?: "event ${call.name}"} took $ms ms")
                 }
+            } catch (e: InternalException) {
+                Log.w(TAG, "core call failed: ${e::class.simpleName}")
+                return die()
             } catch (e: CoreException) {
+                // The core's thread ended in this call or one before it.
+                if (gone(e)) return die()
                 // A mistake of ours (rule 7): log it.
                 Log.w(TAG, "core refused a call: ${e::class.simpleName}")
                 // Rule 5: an answer the binding couldn't decode leaves its request open.
@@ -716,6 +787,10 @@ class Driver(
             core.screen(BROWSE)
         } catch (e: CoreException) {
             Log.w(TAG, "Browse couldn't be read: ${e::class.simpleName}")
+            if (gone(e)) died()
+            null
+        } catch (e: InternalException) {
+            fault("Browse couldn't be read", e)
             null
         } ?: return null
         return try {
@@ -741,6 +816,8 @@ class Driver(
                     store.carryOut(effect, bytes)
                 } catch (e: Exception) {
                     Log.w(TAG, "the store refused a request: ${e::class.simpleName}")
+                    // Dead: it refuses all that follows too.
+                    if (gone(e)) died()
                     null
                 }
                 val ms = (System.nanoTime() - started) / 1_000_000
@@ -910,6 +987,9 @@ class Driver(
             val started = System.nanoTime()
             val answer = try {
                 compute(effect, bytes)
+            } catch (e: InternalException) {
+                fault("a computation failed", e)
+                Message(failed("compute: ${e::class.simpleName}"), ByteArray(0))
             } catch (e: Exception) {
                 Message(failed("compute: ${e::class.simpleName}"), ByteArray(0))
             }

@@ -13,9 +13,16 @@
 //! WASM's size) the process ends before any of it. The Android build unwinds
 //! (crates/dev/core-android.sh), and lib.rs refuses to compile for Android otherwise.
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use super::{Core, CoreError, SqliteStore, StoreError};
+
+/// The last fault is the process's: the tests that panic take turns.
+static TURN: Mutex<()> = Mutex::new(());
+
+fn turn() -> MutexGuard<'static, ()> {
+    TURN.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// Only in this crate's tests (the bindings come from the library's own build, without it): an
 /// exported call that panics, to see what UniFFI's scaffolding makes of it.
@@ -30,6 +37,7 @@ fn panic_for_the_boundary_test(message: String) -> u32 {
 
 #[test]
 fn a_panic_on_the_cores_thread_poisons_the_core_and_every_call_after_it_errs() {
+    let _turn = turn();
     let core = Core::new();
     let call = core.call(|_| -> u32 { panic!("a bug in the core") });
     assert!(matches!(call, Err(CoreError::Poisoned)), "{call:?}");
@@ -43,6 +51,7 @@ fn a_panic_on_the_cores_thread_poisons_the_core_and_every_call_after_it_errs() {
 
 #[test]
 fn a_panic_on_one_core_leaves_another_working() {
+    let _turn = turn();
     let broken = Core::new();
     let _ = broken.call(|_| -> u32 { panic!("a bug in the core") });
     let core = Core::new();
@@ -55,6 +64,7 @@ fn a_panic_on_one_core_leaves_another_working() {
     reason = "the store's file, in a directory of its own"
 )]
 fn a_panic_while_the_store_is_locked_poisons_the_store() {
+    let _turn = turn();
     let dir = std::env::temp_dir().join(format!("ensydo-uniffi-panic-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -89,6 +99,7 @@ fn a_panic_while_the_store_is_locked_poisons_the_store() {
 
 #[test]
 fn a_panic_in_an_exported_call_returns_an_unexpected_error_to_kotlin() {
+    let _turn = turn();
     use uniffi::{Lower, RustBuffer, RustCallStatus, RustCallStatusCode};
     let mut status = RustCallStatus::default();
     let message = <String as Lower<crate::UniFfiTag>>::lower("a bug at the boundary".to_owned());
@@ -101,4 +112,67 @@ fn a_panic_in_an_exported_call_returns_an_unexpected_error_to_kotlin() {
     let buf: RustBuffer = std::mem::ManuallyDrop::into_inner(status.error_buf);
     let text = <String as uniffi::Lift<crate::UniFfiTag>>::try_lift(buf).unwrap();
     assert!(text.contains("a bug at the boundary"), "{text}");
+}
+
+// What the app's report says of a panic (DYl66K28): the file and the line, never the message.
+#[test]
+fn a_panic_leaves_its_place_and_not_its_message() {
+    let _turn = turn();
+    let core = Core::new();
+    let call = core.update(super::faults::for_tests::PANIC, Vec::new());
+    assert!(matches!(call, Err(CoreError::Poisoned)), "{:?}", call.err());
+    let fault = super::last_fault().unwrap();
+    assert_eq!(fault.file, "ensydo-core-uniffi/src/faults.rs");
+    assert!(fault.line > 0);
+    assert!(!format!("{fault:?}").contains("Weber"), "{fault:?}");
+    let said = call.err().unwrap().to_string();
+    assert!(!said.contains("Weber"), "{said}");
+}
+
+// A panic between a transaction's first write and its commit: nothing of it is in the file, what
+// was written before it is, and a store opened after it works.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the store's file, in a directory of its own"
+)]
+fn a_panic_inside_a_write_leaves_the_file_whole() {
+    let _turn = turn();
+    let dir = std::env::temp_dir().join(format!("ensydo-uniffi-torn-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("store.db");
+    let open = || {
+        SqliteStore::open(
+            path.to_str().unwrap(),
+            "BQwTGiEoLzY9REtSWWBnbnV8g4qRmJ+mrbS7wsnQ194=",
+            vec![7; 32],
+        )
+        .unwrap()
+    };
+    let store = Arc::new(open());
+    store.store.lock().unwrap().set_meta("a", "before").unwrap();
+    let torn = std::thread::spawn({
+        let store = Arc::clone(&store);
+        move || {
+            let held = store.store.lock().unwrap();
+            let _ = held.update_meta("a", &mut |_| {
+                // In the open transaction, on its connection.
+                held.set_meta("a", "torn").unwrap();
+                held.set_meta("b", "torn").unwrap();
+                panic!("a bug halfway through a write");
+            });
+        }
+    })
+    .join();
+    assert!(torn.is_err(), "the write panicked");
+    // Beside the dead one, as the app's next core may open it before that one is closed.
+    let next = open();
+    let held = next.store.lock().unwrap();
+    assert_eq!(held.get_meta("a").unwrap().as_deref(), Some("before"));
+    assert_eq!(held.get_meta("b").unwrap(), None);
+    held.set_meta("b", "after").unwrap();
+    assert_eq!(held.get_meta("b").unwrap().as_deref(), Some("after"));
+    drop(held);
+    let _ = std::fs::remove_dir_all(&dir);
 }

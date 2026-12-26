@@ -654,6 +654,34 @@ fn a_crash_report_holds_only_the_web_s_fields_cleaned() {
     assert_eq!(native["stack"], json!([]));
 }
 
+/// A panic of ours as the Android app notes it (`CoreDied.kt`): the place in the Rust code is its
+/// first frame, so it survives the cleaning and names the report's kind.
+#[test]
+fn a_report_of_a_panic_in_the_core_names_its_place_in_the_code() {
+    let report = report::build(
+        &Crash {
+            place: "app".into(),
+            name: "com.ensydo.nativeapp.core.CoreDied".into(),
+            frames: vec![
+                "at rust.ensydo_core.src.features.report.panic(report.rs:42)".into(),
+                "at com.ensydo.nativeapp.core.Driver.die(Driver.kt:9)".into(),
+            ],
+            at: NOW,
+            ..Crash::default()
+        },
+        "2026.12.3",
+    );
+    assert_eq!(
+        report["kind"],
+        "crash app com.ensydo.nativeapp.core.coredied report.rs:42"
+    );
+    assert_eq!(report["message"], "com.ensydo.nativeapp.core.CoreDied");
+    assert_eq!(
+        report["stack"][0],
+        "at rust.ensydo_core.src.features.report.panic(report.rs:42)"
+    );
+}
+
 #[test]
 fn only_the_runtime_s_own_messages_go_never_content() {
     let report = |name: &str, message: &str, cause: bool| {

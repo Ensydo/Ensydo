@@ -79,6 +79,14 @@ gets through anyway. The two bindings differ, because the workspace's release pr
   `CoreError::Poisoned` (Kotlin's `CoreException.Poisoned`); a panic in an exported call itself
   is caught by UniFFI's scaffolding and thrown in Kotlin as `InternalException`
   (`ensydo-core-uniffi/src/panic_boundary.rs` checks both and the store's lock).
+  A panic's message may quote a task, so nothing keeps it: `ensydo-core-uniffi/src/faults.rs` notes
+  only its file and line (`last_fault`), and that is all that the app's `CoreDied` carries into the
+  "report a crash?" card and the system's crash log. The open app doesn't go on with a dead core: it
+  ends as with any crash, and the next start opens a new core on the same database (what was
+  committed is there, a transaction cut off is rolled back). A core opened in the background (a
+  reminder's button, the quick add, a sync) ends its work at once, and the next of its limited
+  tries opens a new one; a quick add that cores died on twice rests for a day, kept
+  (`DeadCoreRealCoreTest`).
 
 ## Module lists
 
