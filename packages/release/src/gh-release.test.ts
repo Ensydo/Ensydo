@@ -466,6 +466,28 @@ describe('main rewritten under the latest tag (Op7XHxGW)', () => {
     expect(text).not.toMatch(/two/);
   });
 
+  it("keeps the native app's changes apart by the ID the released commit has", () => {
+    const { rp, released } = setup();
+    const native = (id: string) => {
+      const dir = join(rp.g.dir, 'apps/android/native');
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(join(dir, 'gradle.properties'), `ensydoAppId=${id}\n`);
+      rp.git('add', '-A');
+      rp.git('commit', '-q', '-m', `feat(android): as ${id}`);
+      return rp.git('rev-parse', 'HEAD').trim();
+    };
+    rp.commit('feat: one');
+    released('v0.1.0');
+    const before = native('com.ensydo.nativeapp');
+    const after = native('com.ensydo.app');
+    const text = (sha: string) =>
+      r.releaseText({ git: rp.g, web: 'w', image: 'i', build: 3 }, sha, 'v0.2.0');
+    expect(text(before)).toContain('### Native Android app (preview)');
+    expect(text(before)).toContain('\n- as com.ensydo.nativeapp\n');
+    expect(text(after)).not.toContain('Native Android app (preview)');
+    expect(text(after)).toContain('\n- **android:** as com.ensydo.app\n');
+  });
+
   it('a rewritten tag without its release: that version is finished first, then counted from its copy', async () => {
     const { f, rp, out, ctx, released } = setup();
     rp.commit('feat: one');

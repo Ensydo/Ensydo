@@ -175,6 +175,9 @@ date and subject in its place (`Git.standIn`), so no version is skipped or used 
 has neither, the release is refused. Its text on GitHub
 (`release-notes.ts`) is for people: first where to get it (the site's download page and a line of
 install steps per app), then Breaking changes / Features / Fixes / Performance without task codes,
+then what only the native Android app gets, in a section of its own while it is an app beside the
+main one (told by the paths a commit changes, `nativeOnly`; Google Play's notes for the main app
+leave that section out, the native app's start with it), then
 the internal changes (internal types and the maintainers' tooling scopes, except breaking ones,
 which self-hosters and forks need) folded under them, and
 last, folded too, the build's data for tools (the commit, the image, `ensydo-build: <n>`).

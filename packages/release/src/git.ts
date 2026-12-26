@@ -112,17 +112,28 @@ export class Git {
     return null;
   }
 
-  /** The commits after `from` ('' for the start) up to `to`, oldest first. */
+  /** The commits after `from` ('' for the start) up to `to`, oldest first, with the paths each changes. */
   commits(from: string, to: string): Commit[] {
-    const out = this.run('log', '--reverse', '--format=%s%x1f%b%x1e', from ? `${from}..${to}` : to);
+    const range = from ? `${from}..${to}` : to;
+    // -z: paths as they are, NUL after each; %x1e starts a commit, since the paths follow its format.
+    const out = this.run(
+      ...['log', '--reverse', '-z', '--name-only', '--no-renames'],
+      ...['--format=%x1e%s%x1f%b%x1f', range],
+    );
     return out
       .split('\x1e')
-      .map((r) => r.replace(/^\n/, ''))
-      .filter((r) => r)
+      .slice(1)
       .map((r) => {
-        const [subject = '', body = ''] = r.split('\x1f');
-        return { subject, body };
+        const [subject = '', body = '', paths = ''] = r.split('\x1f');
+        return { subject, body, files: paths.split(/[\0\n]+/).filter(Boolean) };
       });
+  }
+
+  /** A file as `rev` has it, '' when it hasn't */
+  file(rev: string, path: string): string {
+    return this.run('ls-tree', '--name-only', rev, '--', path)
+      ? this.run('show', `${rev}:${path}`)
+      : '';
   }
 
   count(rev: string): number {
