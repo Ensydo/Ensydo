@@ -10,6 +10,7 @@ use tokio_postgres::GenericClient;
 use uuid::Uuid;
 
 use super::pending::pending_done;
+use crate::accounts::forget_key_version;
 use crate::data_key::DataKey;
 use crate::error::ApiError;
 use crate::files::{Files, check_quota};
@@ -266,6 +267,8 @@ pub(super) struct ShareRequest {
     pub sealed: String,
     pub group: Option<Uuid>,
     pub role: Option<&'static str>,
+    /// The key's version, as its sender says (apps from before don't).
+    pub version: Option<i64>,
 }
 
 /// `share`: passes a list key to another user: an invitation (an owner or editor, to someone
@@ -283,6 +286,10 @@ pub(super) async fn share(
     }
     // Only an invitation says how its invitee joins (6p0xZrPZ).
     if req.role.is_some() && req.kind != "invite" {
+        return Err(refused(StatusCode::BAD_REQUEST, "wrong_kind"));
+    }
+    // Only the owner's own key shares say it: an editor's number could stop every handover.
+    if req.version.is_some() && req.kind != "key" {
         return Err(refused(StatusCode::BAD_REQUEST, "wrong_kind"));
     }
     let tx = db.transaction().await?;
@@ -395,6 +402,14 @@ pub(super) async fn share(
             &[&space, &from, &req.to, &MAX_OPEN_KEY_SHARES],
         )
         .await?;
+        if let Some(version) = req.version {
+            // (`greatest` passes over a null.)
+            tx.execute(
+                "update spaces set key_version = greatest(key_version, $2) where id = $1",
+                &[&space, &version],
+            )
+            .await?;
+        }
     }
     if req.kind == "invite" {
         pending_done(&*tx, space, req.to).await?;
@@ -840,16 +855,25 @@ pub(super) struct Handover {
     pub space: Uuid,
     pub by: Uuid,
     pub to: Uuid,
+    /// The key version the owner told the members with (apps from before don't say).
+    pub version: Option<i64>,
 }
 
 /// `makeOwner`: the owner hands a list to a person in it and becomes an editor. Refused when that
 /// person's account has no room for it: it would stop syncing for everyone in it. Returns the
-/// members to notify. `only_check`: the same answer, but nothing changes; apps ask before they
-/// tell the members who the next owner is.
+/// members to notify. Refused too when another device of the owner sent a newer key than the one
+/// the members were told with (CmUuvtst): the app tells them again with a newer one, else that
+/// device's and the new owner's next could be two keys of one version. `only_check`: the same
+/// answer, but nothing changes; apps ask before they tell the members who the next owner is.
 pub(super) async fn make_owner(
     db: &mut deadpool_postgres::Object,
     files: Option<&Files>,
-    Handover { space, by, to }: Handover,
+    Handover {
+        space,
+        by,
+        to,
+        version,
+    }: Handover,
     only_check: bool,
 ) -> Result<Vec<Uuid>, ApiError> {
     if to == by {
@@ -894,6 +918,15 @@ pub(super) async fn make_owner(
     if target.try_get::<_, Option<Uuid>>("owner_id")?.is_some() {
         return Err(refused(StatusCode::FORBIDDEN, "agent_cannot_own"));
     }
+    if let Some(version) = version {
+        let known: Option<i64> = tx
+            .query_one("select key_version from spaces where id = $1", &[&space])
+            .await?
+            .try_get("key_version")?;
+        if known.is_some_and(|k| k > version) {
+            return Err(refused(StatusCode::CONFLICT, "newer_key"));
+        }
+    }
     tx.execute(
         "update space_members set role = 'editor' where space_id = $1 and user_id = $2",
         &[&space, &by],
@@ -908,6 +941,7 @@ pub(super) async fn make_owner(
     if promoted == 0 {
         return Err(refused(StatusCode::CONFLICT, "not_member"));
     }
+    forget_key_version(&*tx, space).await?;
     check_room(&*tx, files, space, to).await?;
     if only_check {
         tx.rollback().await?;

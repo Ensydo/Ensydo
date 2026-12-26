@@ -3141,11 +3141,65 @@ describe('two owners never make two keys of one version (2UISYvKQ)', () => {
     });
   });
 
+  it('a key another device sent right before the handover makes another round, and everyone ends with one key', async () => {
+    const world = new World();
+    const { ann, bob, cy, list } = await danLeft(world);
+    await ann.engine.sync();
+    const second = await ann.device();
+    await second.sync();
+    world.rekey.delete(list);
+    const asked: (number | undefined)[] = [];
+    const api = {
+      ...ann.s.api,
+      makeOwner: async (space: string, user: string, version?: number) => {
+        // After this device's last look: the other one knows nothing of the handover.
+        if (!asked.length) {
+          await second.sync();
+          await rotateListKey({ ...ann.s, engine: second }, list);
+        }
+        asked.push(version);
+        await ann.s.api.makeOwner(space, user, version);
+      },
+    };
+    await makeOwner({ ...ann.s, api }, await ann.lists(), { id: list }, bob.id);
+    expect(asked).toHaveLength(2);
+    expect(asked[1]).toBeGreaterThan(asked[0]! + 1);
+    expect(world.roleOf(list, bob.id)).toBe('owner');
+    // The number was Ann's word: Bob's own handover isn't held to it.
+    expect(world.keyVersions.has(list)).toBe(false);
+    for (const p of [bob, cy, ann, bob, cy]) await p.housekeeping();
+    const newest = await version(ann, list);
+    expect(newest).toBe(asked[1]);
+    for (const p of [bob, cy]) {
+      expect(await version(p, list)).toBe(newest);
+      expect(await p.engine.spaceKey(list, newest)).toEqual(
+        await ann.engine.spaceKey(list, newest),
+      );
+      expect(await listOwner(p.engine, list)).toMatchObject({ user: bob.id });
+    }
+  });
+
+  it('a handover the server keeps refusing for a newer key leaves the owner the owner', async () => {
+    const world = new World();
+    const { ann, bob, cy, list } = await danLeft(world);
+    await ann.engine.sync();
+    world.rekey.delete(list);
+    world.keyVersions.set(list, 1000);
+    await expect(makeOwner(ann.s, await ann.lists(), { id: list }, bob.id)).rejects.toThrow(
+      'kept changing',
+    );
+    expect(world.roleOf(list, ann.id)).toBe('owner');
+    for (const p of [bob, cy]) {
+      await p.housekeeping();
+      expect(await listOwner(p.engine, list)).toEqual({ user: ann.id, next: null });
+    }
+  });
+
   it('a new key is the newest, also when it fills a gap below another', async () => {
     const world = new World();
     const ann = await world.user('ann');
     const list = await sharedList(world, ann, [await world.user('bob')]);
-    // One a former owner sent once, without the version before it.
+    // A higher version is there already.
     await storeSpaceKey(ann.engine, {
       spaceId: list,
       version: 3,

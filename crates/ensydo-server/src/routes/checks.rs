@@ -109,6 +109,21 @@ pub fn protocol(value: Option<f64>) -> Result<Option<f64>, ApiError> {
     }
 }
 
+/// A list key's version as an app says it: a whole number from 1 that JSON names exactly (the
+/// most a share message can hold too).
+///
+/// # Errors
+/// Another number.
+pub fn key_version(value: Option<f64>) -> Result<Option<i64>, ApiError> {
+    const MOST: f64 = 9_007_199_254_740_991.0;
+    match value {
+        None => Ok(None),
+        #[expect(clippy::cast_possible_truncation, reason = "whole and within 2^53")]
+        Some(v) if v.fract() == 0.0 && (1.0..=MOST).contains(&v) => Ok(Some(v as i64)),
+        Some(_) => Err(ApiError::Invalid("version: Invalid key version".into())),
+    }
+}
+
 /// `v.picklist(options)` on a string.
 ///
 /// # Errors

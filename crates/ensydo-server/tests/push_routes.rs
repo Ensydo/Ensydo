@@ -436,10 +436,23 @@ with_db!(
             }
         }
 
+        // What the agent said of its lists' keys mustn't bind their next owner (CmUuvtst).
+        let db = w.pool.get().await.unwrap();
+        db.execute("update spaces set key_version = 9 where kind = 'list'", &[])
+            .await
+            .unwrap();
         let gone = w
             .call("DELETE", &format!("/api/agents/{agent}"), None, &ann.token)
             .await;
         assert_eq!(gone.status, StatusCode::NO_CONTENT, "{}", gone.body);
+        let said = db
+            .query(
+                "select 1 from spaces where key_version is not null and deleted_at is null",
+                &[],
+            )
+            .await
+            .unwrap();
+        assert!(said.is_empty());
         let mut woken = w.wakes(2).await;
         woken.sort_by_key(|(s, _)| *s);
         let mut want = vec![(ann_phone, Urgency::Normal), (bob_phone, Urgency::High)];

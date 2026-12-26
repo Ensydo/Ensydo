@@ -933,8 +933,7 @@ pub async fn rotate_space_key<St: StorageAdapter, T: Transport, Sh: Shell>(
             continue;
         }
         if r.seq > 0 && !r.dirty {
-            // A higher one there all along, with a gap below that this one filled (a former owner's
-            // key, taken without those before it): that would be the newest now. One above it.
+            // A higher one was there already: only the newest counts, so another round.
             if engine.current_key_id(space_id).await? != Some(space_key_id(space_id, version)) {
                 continue;
             }

@@ -126,6 +126,9 @@ pub struct ShareKeyRequest {
     pub group: Option<String>,
     /// `role`: (6p0xZrPZ) an invitation to read only.
     pub role: Option<SpaceRole>,
+    /// `version`: a key share's version, for the server to refuse a handover with an older one
+    /// ([`Sharer::make_owner`]). Whoever takes the share goes by the one sealed in it.
+    pub version: Option<u64>,
 }
 
 /// What TS keeps by engine in `WeakMap`s: `rotations` (one key change at a time, and the rekey
@@ -177,8 +180,14 @@ pub trait Sharer {
     /// through (it doesn't when that person has no room for the list). A client or a server that
     /// can't say: yes.
     async fn check_owner(&self, space_id: &str, user_id: &str) -> Result<(), EngineError>;
-    /// `api.makeOwner`
-    async fn make_owner(&self, space_id: &str, user_id: &str) -> Result<(), EngineError>;
+    /// `api.makeOwner`; `version`: the key version the members were told with. The server refuses
+    /// one older than the newest a device of this user said it sent ([`newer_key`](Self::newer_key)).
+    async fn make_owner(
+        &self,
+        space_id: &str,
+        user_id: &str,
+        version: u64,
+    ) -> Result<(), EngineError>;
     /// `api.rekeyed`
     async fn rekeyed(&self, space_id: &str, seen: &str) -> Result<(), EngineError>;
     /// Whether `api.linkGroup` is there (a client without groups has none).
@@ -195,6 +204,9 @@ pub trait Sharer {
     fn refused(&self, err: &SharingError) -> bool;
     /// The server said that person has no room for the list (status 413).
     fn no_room(&self, err: &SharingError) -> bool;
+    /// The server refused a handover as things changed meanwhile (status 409): the list got a newer
+    /// key, or that person left it.
+    fn newer_key(&self, err: &SharingError) -> bool;
 }
 
 /// `NestedList`: what the flows read of a list.
@@ -416,6 +428,7 @@ async fn invite<S: Sharer>(
         sealed,
         group: how.group.map(str::to_owned),
         role: how.role.filter(|r| *r == SpaceRole::Viewer),
+        version: None,
     };
     s.share_key(&list.id, &req).await?;
     vouch_for_self(engine, &list.id).await?;
@@ -703,7 +716,7 @@ async fn rotate_for<S: Sharer>(
     }
     mark_gone(s, space_id, &gone).await?;
     // Syncs before and after, and returns once the server has the new key.
-    rotate_space_key(engine, space_id).await?;
+    let version = rotate_space_key(engine, space_id).await?;
     // Again: those syncs may have brought other copies of these records. Only the same people:
     // someone invited meanwhile, by an editor or on another device, isn't in `listed` but is in
     // the list. (Whoever was gone stays gone, whatever the server lists by now.)
@@ -720,7 +733,8 @@ async fn rotate_for<S: Sharer>(
             continue;
         }
         let sealed = seal_space_key(engine, space_id, &other, &Obj::new()).await?;
-        s.share_key(space_id, &key_request(&other, sealed)).await?;
+        s.share_key(space_id, &key_request(&other, sealed, version))
+            .await?;
     }
     gone_under_newest_key(s, space_id, &gone).await?;
     Ok(skipped)
@@ -754,14 +768,15 @@ async fn gone_under_newest_key<S: Sharer>(
     Ok(())
 }
 
-/// A `kind: 'key'` request.
-fn key_request(to: &UserInfo, sealed: String) -> ShareKeyRequest {
+/// A `kind: 'key'` request, for a key of `version`.
+fn key_request(to: &UserInfo, sealed: String, version: u64) -> ShareKeyRequest {
     ShareKeyRequest {
         to: to.id.clone(),
         kind: ShareKind::Key,
         sealed,
         group: None,
         role: None,
+        version: Some(version),
     }
 }
 
@@ -1021,7 +1036,8 @@ async fn announce_owner<S: Sharer>(
             continue;
         }
         let sealed = seal_space_key(engine, id, &p.user, &extra).await?;
-        s.share_key(id, &key_request(&p.user, sealed)).await?;
+        s.share_key(id, &key_request(&p.user, sealed, version))
+            .await?;
     }
     Ok(version)
 }
@@ -1086,8 +1102,19 @@ async fn hand_over<S: Sharer>(
         // A mark still there says that a device may not be done sending.
         if !marked_key(s, id).await? {
             if held_key_version(s.engine(), id).await? == told {
-                settled = true;
-                break;
+                match s
+                    .make_owner(id, user_id, told)
+                    .await
+                    .map_err(SharingError::from)
+                {
+                    Ok(()) => {
+                        settled = true;
+                        break;
+                    }
+                    // One came after the last look: again, with a newer one.
+                    Err(e) if s.newer_key(&e) => {}
+                    Err(e) => return Err(e),
+                }
             }
             new_list_key(s, id).await?;
         }
@@ -1103,7 +1130,6 @@ async fn hand_over<S: Sharer>(
         }
         return Err(fail("The list's key kept changing: it was not handed over").into());
     }
-    s.make_owner(id, user_id).await?;
     let version = held_key_version(s.engine(), id).await?;
     note_list_owner(s.engine(), id, user_id, None, None, None, version).await?;
     view_link_handed_over(s.engine(), id).await?;
@@ -1551,7 +1577,7 @@ async fn send_again<S: Sharer>(s: &S, id: &str, user: &UserInfo, version: u64) -
         return Ok(());
     }
     let sealed = seal_space_key(engine, id, user, &Obj::new()).await?;
-    s.share_key(id, &key_request(user, sealed)).await?;
+    s.share_key(id, &key_request(user, sealed, version)).await?;
     let mut bad = None;
     storage
         .update_meta(SENT_AGAIN, &mut |saved| match meta_map(saved.as_deref()) {
