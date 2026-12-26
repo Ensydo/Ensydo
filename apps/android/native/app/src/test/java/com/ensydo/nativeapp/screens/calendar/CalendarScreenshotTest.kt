@@ -17,7 +17,7 @@ import org.robolectric.annotation.GraphicsMode
 /**
  * The calendar's month at the phone's 412 dp, light and dark, from the core's own model for the
  * web comparison's sample (src/test/resources/calendar-month.json), against the recorded images
- * in app/screenshots (`./gradlew :app:recordRoborazziRelease` records them anew).
+ * in app/screenshots (`./gradlew :app:recordRoborazziPlayRelease` records them anew).
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)

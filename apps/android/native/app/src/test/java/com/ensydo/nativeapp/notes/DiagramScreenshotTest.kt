@@ -24,7 +24,7 @@ import org.robolectric.annotation.GraphicsMode
  * A note with a Mermaid block at the phone's 412 dp, light and dark. There is no WebView on the JVM:
  * the pictures are what the page (assets/diagram/diagram.js) made of the sample's text in Chromium with the
  * app's colours at 3×, recorded in src/test/resources (diagram-light.png, diagram-dark.png, diagram-sample.json).
- * Compared with app/screenshots (`./gradlew :app:recordRoborazziRelease` records them anew).
+ * Compared with app/screenshots (`./gradlew :app:recordRoborazziPlayRelease` records them anew).
  */
 // @feature:tasks.description-diagrams
 @RunWith(RobolectricTestRunner::class)

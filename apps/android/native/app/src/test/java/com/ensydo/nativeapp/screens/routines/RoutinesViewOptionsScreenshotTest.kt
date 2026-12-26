@@ -23,7 +23,7 @@ import org.robolectric.annotation.Config
 /**
  * The Routines page with the View menu's Description on and the menu open over it (Group by,
  * Days, Description, as the web's `RoutinesViewChoices`), at the phone's 412 dp
- * (`./gradlew :app:recordRoborazziRelease` records them anew).
+ * (`./gradlew :app:recordRoborazziPlayRelease` records them anew).
  */
 class RoutinesViewOptionsScreenshotTest : NotesComposeTest() {
     private fun described(view: RoutinesView): RoutinesModel {

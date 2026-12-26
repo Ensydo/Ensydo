@@ -173,8 +173,9 @@ jobs:
           SAVES: ${{ github.ref == 'refs/heads/main' && (steps.gradle-cache.outputs.cache-hit != 'true' || steps.robolectric-cache.outputs.cache-hit != 'true') }}
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
-          tasks=(:shared:testDebugUnitTest :app:verifyRoborazziRelease)
-          if [ "$SAVES" = true ]; then tasks+=(:app:assembleRelease); fi
+          # The tests run on the Play build; the F-Droid build has no Google libraries, and runs those of what differs in it.
+          tasks=(:shared:testDebugUnitTest :app:verifyRoborazziPlayRelease :app:noGoogleInFoss :app:testFossReleaseUnitTest --tests '*.store.*' --tests '*.push.*')
+          if [ "$SAVES" = true ]; then tasks+=(:app:assemblePlayRelease); fi
           ./gradlew --no-daemon --init-script ../maven-central-mirror.gradle --dependency-verification=strict -PensydoCore="$RUNNER_TEMP/rust-core" -PrustLib="$RUNNER_TEMP/rust-core/host" "${tasks[@]}"
 
       - name: Save the Gradle cache
@@ -246,10 +247,10 @@ jobs:
           READABLE: ${{ inputs.readable == true }}
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
-          ./gradlew --no-daemon --init-script ../maven-central-mirror.gradle --dependency-verification=strict -PensydoCore="$RUNNER_TEMP/rust-core" -PensydoReadable="$READABLE" -PensydoCoreNames=true :app:assembleRelease
-          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/ensydo-native.apk"
+          ./gradlew --no-daemon --init-script ../maven-central-mirror.gradle --dependency-verification=strict -PensydoCore="$RUNNER_TEMP/rust-core" -PensydoReadable="$READABLE" -PensydoCoreNames=true :app:assemblePlayRelease
+          cp app/build/outputs/apk/play/release/app-play-release.apk "$RUNNER_TEMP/ensydo-native.apk"
           # The source's names for a profile (inspect/names.py); none without R8.
-          if [ -f app/build/outputs/mapping/release/mapping.txt ]; then cp app/build/outputs/mapping/release/mapping.txt "$RUNNER_TEMP/mapping.txt"; fi
+          if [ -f app/build/outputs/mapping/playRelease/mapping.txt ]; then cp app/build/outputs/mapping/playRelease/mapping.txt "$RUNNER_TEMP/mapping.txt"; fi
 
       - name: Upload the APK
         timeout-minutes: 5
