@@ -38,16 +38,19 @@ data class Session(val server: String, val email: String, val userId: String, va
  * `unlock`, as the web app does.
  */
 class DeviceKeys(context: Context) {
+    private val app = context.applicationContext ?: context
+
     // Lazy: the directory is made on first use, on a worker, never while the view model is built on the main thread.
-    private val dir by lazy { File(context.noBackupFilesDir, "device").apply { mkdirs() } }
+    private val dir by lazy { File(app.noBackupFilesDir, "device").apply { mkdirs() } }
     private val sessionFile by lazy { File(dir, "session") }
     private val storageFile by lazy { File(dir, "storage-key") }
     /** Start syncing's kept move ([LocalMoves]): the profile's tasks while they're on their way into an account. */
     val localMoveFile: File by lazy { File(dir, "local-move") }
 
-    /** The session, or null when signed out (or the Keystore key is gone). */
+    /** The session, or null when signed out (or the Keystore key is gone), and until the Capacitor app's data is here ([MoveGate]). */
     fun session(): Session? {
         OffMain.check("DeviceKeys.session")
+        if (!MoveGate.settled(app)) return null
         return Vault.readSealed(sessionFile)?.let { runCatching { Session.fromJson(it) }.getOrNull() }
     }
 
@@ -58,6 +61,7 @@ class DeviceKeys(context: Context) {
      */
     fun storageKey(db: File): String {
         OffMain.check("DeviceKeys.storageKey")
+        if (!MoveGate.settled(app)) throw MoveOpenException()
         return Vault.readSealed(storageFile) ?: rust { newStorageKey(random32()) }.also {
             for (f in listOf(db, File("${db.path}-wal"), File("${db.path}-shm"), File("${db.path}-journal"))) f.delete()
             writeStrict(storageFile, it)
@@ -70,7 +74,25 @@ class DeviceKeys(context: Context) {
      * to the kept one's id, so its tasks, which exist nowhere else, would never open again. Throws
      * when the kept one can't be read for now.
      */
-    fun localProfile(): Session = session() ?: Session.local().also(::save)
+    fun localProfile(): Session = if (!MoveGate.settled(app)) throw MoveOpenException() else session() ?: Session.local().also(::save)
+
+    /** Whether this app keeps a session or a storage key of its own. */
+    fun inUse(): Boolean = sessionFile.exists() || storageFile.exists()
+
+    /** The move (movein/Move.kt): the storage key of the store it's about to put in place. */
+    fun saveMovedKey(key: String) {
+        OffMain.check("DeviceKeys.saveMovedKey")
+        writeStrict(storageFile, key)
+        MoveGate.sync(storageFile)
+        MoveGate.syncDir(dir)
+    }
+
+    /** The move's last step: who is signed in. */
+    fun saveMovedSession(session: Session) {
+        save(session)
+        MoveGate.sync(sessionFile)
+        MoveGate.syncDir(dir)
+    }
 
     fun save(session: Session) {
         OffMain.check("DeviceKeys.save")

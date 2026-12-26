@@ -38,8 +38,13 @@ import com.ensydo.nativeapp.capture.OldIntents
 import com.ensydo.nativeapp.capture.QuickAddAsk
 import com.ensydo.nativeapp.capture.SharedIn
 import com.ensydo.nativeapp.core.DeviceKeys
+import com.ensydo.nativeapp.core.MoveGate
 import com.ensydo.nativeapp.core.PasskeyHost
 import com.ensydo.nativeapp.feedback.Crashes
+import com.ensydo.nativeapp.movein.MoveInScreen
+import com.ensydo.nativeapp.movein.MoveInViewModel
+import com.ensydo.nativeapp.movein.Moved
+import com.ensydo.nativeapp.movein.Mover
 import com.ensydo.nativeapp.reminders.NotifyExplain
 import com.ensydo.nativeapp.reminders.SyncWork
 import com.ensydo.nativeapp.push.Wake
@@ -89,6 +94,19 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         StartMarks.mark("activity")
+        // The first start after the update from the Capacitor app: its data moves first (movein/).
+        // Before anything asks who is signed in; one file's check, before strict mode is on.
+        moving = !MoveGate.settled(this)
+        if (moving) {
+            installSplashScreen()
+            enableEdgeToEdge()
+            super.onCreate(savedInstanceState)
+            moveIn()
+            return
+        }
+        // Made anew after the move: the intent that started the app is still to be taken.
+        @Suppress("NAME_SHADOWING")
+        val savedInstanceState = savedInstanceState?.takeUnless { it.getBoolean(MOVING) }
         // The core's library and the session, beside everything the main thread does from here on.
         ColdStart.begin(this)
         // The start splash (Theme.Ensydo.Starting): the cube on the app's background, then the
@@ -206,6 +224,25 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // @feature:app.move-in
+    /** This start only moves the Capacitor app's data; the activity is made anew once it's here. */
+    private var moving = false
+
+    private fun moveIn() {
+        val vm = ViewModelProvider(this)[MoveInViewModel::class.java]
+        setContent {
+            val ended = vm.ended.collectAsState().value
+            LaunchedEffect(ended) { if (ended is Moved.Done) recreate() }
+            val progress = Mover.progress.collectAsState()
+            EnsydoTheme { MoveInScreen(ended, { progress.value }, vm::tryAgain) }
+        }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        if (moving) outState.putBoolean(MOVING, true)
+    }
+
     /** Set once the content has been composed with this device's look. */
     @Volatile
     private var lookApplied = false
@@ -225,6 +262,8 @@ class MainActivity : ComponentActivity() {
     // A link while the app is open (singleTask).
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        // Taken when the app itself starts.
+        if (moving) return setIntent(intent)
         openLink(intent)
         takeShare(intent)
         takeOld(intent)
@@ -278,6 +317,7 @@ class MainActivity : ComponentActivity() {
     // The app on screen or off it: the sync poll polls only while it's on (the web's visibility).
     override fun onStart() {
         super.onStart()
+        if (moving) return
         // Passkeys' system sheet shows over this activity while it's started.
         PasskeyHost.attach(this)
         ViewModelProvider(this)[AppViewModel::class.java].shown(true)
@@ -315,9 +355,11 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onStop() {
-        ViewModelProvider(this)[AppViewModel::class.java].shown(false)
-        PasskeyHost.detach(this)
-        if (!isChangingConfigurations) leftAt = SystemClock.elapsedRealtime()
+        if (!moving) {
+            ViewModelProvider(this)[AppViewModel::class.java].shown(false)
+            PasskeyHost.detach(this)
+            if (!isChangingConfigurations) leftAt = SystemClock.elapsedRealtime()
+        }
         super.onStop()
     }
 
@@ -334,6 +376,8 @@ class MainActivity : ComponentActivity() {
     }
 
     private companion object {
+        const val MOVING = "moving"
+
         /** Once per process: a rotation or a new activity doesn't report again. */
         @Volatile
         var reported = false

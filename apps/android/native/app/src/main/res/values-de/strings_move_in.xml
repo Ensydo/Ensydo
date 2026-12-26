@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android only: the first start after the update from the app's older version, while its data moves (s0w7UGSM). -->
+<resources>
+    <string name="move_in_title">Deine Aufgaben ziehen um</string>
+    <string name="move_in_text">Ensydo für Android ist neu. Lass es kurz offen, während es alles von vorher übernimmt.</string>
+    <string name="move_in_failed_title">Deine Aufgaben konnten noch nicht umziehen</string>
+    <string name="move_in_failed_text">Nichts ist verloren. Alles aus der alten App ist noch auf diesem Handy. Versuch es noch mal.</string>
+    <string name="move_in_space_title">Zu wenig freier Speicher</string>
+    <string name="move_in_space_text">Deine Aufgaben brauchen für den Umzug etwas mehr Platz. Gib auf diesem Handy Speicher frei und versuch es noch mal. Nichts ist verloren.</string>
+    <string name="channel_move_in">App-Update</string>
+    <string name="move_in_notice_title">Öffne Ensydo, um das Update abzuschließen</string>
+    <string name="move_in_notice_body">Deine Aufgaben konnten noch nicht in die neue App umziehen. Bis dahin klingeln Erinnerungen auf diesem Handy nicht.</string>
+</resources>
