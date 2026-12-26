@@ -181,8 +181,8 @@ object LegacyLanguage {
         // System: back to the system's own (Resources.getSystem() isn't wrapped).
         Locale.setDefault(locale ?: Resources.getSystem().configuration.locales[0] ?: Locale.getDefault())
         if (locale == null) return base
-        val config = Configuration(base.resources.configuration)
-        config.setLocales(LocaleList(locale))
+        // Only the language: the size, the direction and the theme go on following the activity's window.
+        val config = Configuration().apply { setLocales(LocaleList(locale)) }
         return base.createConfigurationContext(config)
     }
 }

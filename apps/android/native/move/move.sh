@@ -801,6 +801,87 @@ case_heavy() {
   measured new
 }
 
+# The window as other phones have it: a tablet, an unfolded foldable, a phone on its side, half a phone
+# (what a split screen leaves; not a real one). In dp; "side" turns the phone, "phone" is the phone upright.
+window() {
+  local dpi
+  dpi=$(device wm density | tail -1 | grep -oE '[0-9]+')
+  device wm size reset
+  device settings put system accelerometer_rotation 0
+  device settings put system user_rotation "$([ "$1" = side ] && echo 1 || echo 0)"
+  case $1 in
+    tablet) device wm size "$((1280 * dpi / 160))x$((800 * dpi / 160))" ;;
+    fold) device wm size "$((841 * dpi / 160))x$((701 * dpi / 160))" ;;
+    split) device wm size "$((411 * dpi / 160))x$((430 * dpi / 160))" ;;
+  esac
+  sleep 4
+}
+# The same screens as old-app.ts's `looks`, in this app.
+native_looks() {
+  local name=$1 view
+  # Whatever was open before: back to the Inbox.
+  device am force-stop "$PKG"
+  open_native
+  sleep 6
+  tap nav-slot-0
+  sleep 2
+  shot "new-$name-inbox"
+  tap "Call the dentist"
+  sleep 2
+  shot "new-$name-card"
+  device input keyevent BACK
+  sleep 1
+  tap nav-slot-2
+  sleep 2
+  shot "new-$name-upcoming"
+  tap "Write the launch announcement"
+  sleep 2
+  shot "new-$name-notes"
+  device input keyevent BACK
+  sleep 1
+  tap nav-slot-1
+  sleep 2
+  shot "new-$name-today"
+  tap nav-browse
+  sleep 1
+  tap browse-calendar
+  sleep 2
+  shot "new-$name-calendar"
+  tap nav-browse
+  sleep 1
+  tap account-open
+  sleep 1
+  tap open-settings
+  sleep 2
+  shot "new-$name-settings"
+}
+# Both apps on the same account in windows wider or lower than a phone's: old-*.png beside new-*.png.
+# One that fails doesn't stop the others.
+case_wide() {
+  local name missed=()
+  new_account
+  seed > "$OUT/seed.log" 2>&1
+  "${cli[@]}" add "Task from the CLI"
+  fresh released
+  old sign-in "$email"
+  old settle
+  for name in phone tablet fold side split; do
+    window "$name"
+    old looks "$name" || missed+=("old-$name")
+  done
+  window phone
+  update
+  open_native
+  logged "moved, unreadable 0" 180
+  see "Task from the CLI"
+  for name in phone tablet fold side split; do
+    window "$name"
+    native_looks "$name" || missed+=("new-$name")
+  done
+  window phone
+  [ "${#missed[@]}" -eq 0 ] || { echo "not all of: ${missed[*]}" >&2; return 1; }
+}
+
 boot_emulator
 as_root
 adb shell svc power stayon true
