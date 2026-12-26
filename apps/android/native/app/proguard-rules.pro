@@ -32,3 +32,6 @@
 # Tesseract (reading/Tesseract.kt) calls back for its word data through JNA, which looks for the
 # callback's own interface: not merged into the one class that implements it.
 -keep class com.ensydo.nativeapp.reading.Tesseract$WordData { *; }
+
+# The name a panic in the Rust core is reported under (core/CoreDied.kt): readable without the mapping.
+-keepnames class com.ensydo.nativeapp.core.CoreDied

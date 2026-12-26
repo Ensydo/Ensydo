@@ -7,6 +7,7 @@ import androidx.work.ListenableWorker
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.ensydo.nativeapp.AppViewModel
+import com.ensydo.nativeapp.BuildConfig
 import com.ensydo.nativeapp.core.DeviceKeys
 import com.ensydo.nativeapp.core.LocalCounts
 import com.ensydo.nativeapp.core.LocalMoves
@@ -257,6 +258,51 @@ class QuickAddsTest {
         assertEquals(listOf(id, id), sent)
         off { QuickAdds.remove(c, id) }
         assertEquals(ListenableWorker.Result.success(), run())
+    }
+
+    /** One that cores die on rests for a day, so it doesn't end every core that comes next; it's never dropped. */
+    // @feature:capture.quick-add-over-apps
+    @Test
+    fun oneThatCoresDieOnRestsAndStaysKept() {
+        add("Buy milk")
+        val id = waiting().single().id
+        add("Another")
+        off { QuickAdds.died(c, listOf(id)) }
+        assertEquals("once may be anything", 2, waiting().size)
+        off { QuickAdds.died(c, listOf(id)) }
+        assertEquals("Another", waiting().single().event.getString("title"))
+        assertTrue(off { QuickAdds.any(c) })
+        // Start syncing takes it along all the same.
+        ReminderActions.live = app
+        assertFalse(off { QuickAdds.handOver(c, 0) })
+        assertTrue(id in sent)
+        QuickAdds.release()
+        ReminderActions.liveClosed()
+        assertEquals(1, waiting().size)
+        val deaths = c.getSharedPreferences("ensydo-quick-adds-died", 0)
+        deaths.edit().putString(id, "2 ${System.currentTimeMillis() - 25 * 3_600_000L} ${BuildConfig.VERSION_CODE}").commit()
+        assertEquals("tried again the next day", 2, waiting().size)
+        deaths.edit().putString(id, "2 ${System.currentTimeMillis()} ${BuildConfig.VERSION_CODE - 1}").commit()
+        assertEquals("an update may have mended it", 2, waiting().size)
+        off { QuickAdds.remove(c, id) }
+        assertTrue(deaths.all.isEmpty())
+    }
+
+    /** A core that dies before it begins with one didn't die of it. */
+    // @feature:capture.quick-add-over-apps
+    @Test
+    fun onlyWhatTheCoreHadBegunWithIsCounted() {
+        ReminderActions.live = app
+        add("First")
+        add("Second", at = 2)
+        val (first, second) = waiting().map { it.id }
+        repeat(2) {
+            off { ReminderActions.write(c) }
+            ReminderActions.quickReached(first)
+            off { ReminderActions.liveDied() }
+            ReminderActions.liveClosed()
+        }
+        assertEquals(listOf(second), waiting().map { it.id })
     }
 
     /** Start syncing: what's kept goes into the store before it's packed, and nothing more is taken. */

@@ -6,6 +6,8 @@ import android.content.Context
 import android.os.Build
 import android.os.Process
 import android.os.SystemClock
+import com.ensydo.nativeapp.BuildConfig
+import com.ensydo.nativeapp.core.CoreDied
 import com.ensydo.nativeapp.movein.MoveTrace
 import java.io.File
 import org.json.JSONArray
@@ -30,6 +32,9 @@ object Crashes {
     private const val SEEN = "seen"
     private const val MARK = "last-crash"
     private const val DETAILS = "last-crash.json"
+
+    /** The places of the core's bugs the card told of, in this version. */
+    private const val FAULTS = "faults"
 
     private val shown = MutableStateFlow<Long?>(null)
 
@@ -64,7 +69,16 @@ object Crashes {
     }
 
     private class Noting(val file: File, val next: Thread.UncaughtExceptionHandler?) : Thread.UncaughtExceptionHandler {
-        override fun uncaughtException(t: Thread, e: Throwable) {
+        override fun uncaughtException(t: Thread, thrown: Throwable) {
+            // A panic's message may quote a task: neither the note nor the system's crash
+            // record (the store's reports) gets it. The phone's log has it already by then, so the
+            // core's callers throw a CoreDied themselves (core/CoreLibrary.kt `rust`, Driver).
+            val e = try {
+                CoreDied.without(thrown)
+            } catch (_: Throwable) {
+                // Never [thrown] itself: it may be a panic's.
+                RuntimeException().apply { stackTrace = thrown.stackTrace }
+            }
             try {
                 val at = System.currentTimeMillis()
                 file.writeText(at.toString())
@@ -75,6 +89,36 @@ object Crashes {
             next?.uncaughtException(t, e)
         }
     }
+
+    /**
+     * A bug in the core that doesn't end the app: one in the background (a reminder's button, a
+     * sync, a backup: each tries again with a new core), or in a call beside the open one. Kept as
+     * a crash is, so the next start tells of it and offers its report: each place once in a
+     * version ([check] keeps which), as a job may meet it every few hours; never over a crash
+     * that can still be told of ([FRESH_MS]), nor over another of these from the last 12 hours.
+     */
+    @Synchronized
+    fun note(context: Context, fault: CoreDied) {
+        try {
+            val app = context.applicationContext
+            val at = System.currentTimeMillis()
+            val details = details(fault, at)
+            val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            if (place(details) in prefs.getStringSet(FAULTS, null).orEmpty()) return
+            val file = File(app.filesDir, MARK)
+            val waits = runCatching { file.readText().trim().toLong() }.getOrNull()
+            val bug = place(runCatching { JSONObject(File(app.filesDir, DETAILS).readText()) }.getOrNull()) != null
+            if (waits != null && at - waits in 0..(if (bug) FRESH_MS / 2 else FRESH_MS)) return
+            File(app.filesDir, DETAILS).writeText(details.toString())
+            file.writeText(at.toString())
+        } catch (_: Exception) {
+            // Noting it must never stand in the way of what goes on.
+        }
+    }
+
+    /** Where in the core [details]' bug is, for this version; null for any other crash. */
+    private fun place(details: JSONObject?): String? =
+        details?.optJSONArray("frames")?.optString(0)?.takeIf { it.startsWith("at rust.") }?.let { "${BuildConfig.VERSION_CODE} $it" }
 
     /**
      * The errors whose message can't hold what a person wrote (the core's `MESSAGE_SAFE`): the
@@ -146,6 +190,11 @@ object Crashes {
         // later); else what the system knows of it (where, when).
         noted.value = details?.takeIf { newest == marked || exit?.second == "app" }
             ?: JSONObject().put("place", exit?.second ?: "app").put("at", newest)
+        // Told of now; an older version's go.
+        place(noted.value)?.let { place ->
+            val told = prefs.getStringSet(FAULTS, null).orEmpty().filterTo(HashSet()) { it.startsWith("${BuildConfig.VERSION_CODE} ") }
+            prefs.edit().putStringSet(FAULTS, told + place).apply()
+        }
         shown.value = newest
     }
 

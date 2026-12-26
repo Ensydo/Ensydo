@@ -41,6 +41,12 @@ for abi in "${abis[@]}"; do targets+=(-t "$abi"); done
 export CARGO_PROFILE_RELEASE_PANIC=unwind
 # --platform: the app's minSdkVersion (apps/android/android/variables.gradle).
 cargo ndk --platform 24 "${targets[@]}" -o "$out/jniLibs" build --locked --release -p ensydo-core-uniffi
+# The panic the tests ask for (src/faults.rs `for_tests`) is in debug builds only.
+# (Its message too: the compiler may fold what it's asked with into the code.)
+if grep -rlF -e panicForTheTest -e "a bug at the task" "$out/jniLibs"; then
+  echo "the libraries above hold the tests' panic" >&2
+  exit 1
+fi
 
 # The bindings come from the host's debug build: the release libraries are stripped, and with
 # their symbols go the metadata uniffi-bindgen reads. They're the same Kotlin for every target.

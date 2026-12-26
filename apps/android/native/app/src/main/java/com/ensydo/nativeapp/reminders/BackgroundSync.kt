@@ -116,6 +116,9 @@ object BackgroundSync {
 
         /** The core's `watch` screen now ([WatchLink]); null when it isn't worked out in time. */
         fun watch(): WatchModel? = null
+
+        /** The core died of a bug on the way: whatever is left is a new one's, at the next try. */
+        val died: Boolean get() = false
     }
 
     /** The session kept on this device (a test sets its own). */
@@ -225,6 +228,7 @@ object BackgroundSync {
                 steps.notices()?.let { runCatching { ActivityNotices.post(c, it.events) } }
                 // @feature:capture.watch
                 if (WatchLink.inUse(c)) steps.watch()?.let { runCatching { WatchLink.publish(c, it) } }
+                if (steps.died && !saved) return failed(stop)
                 saved
             } finally {
                 steps.close()
@@ -260,13 +264,14 @@ object BackgroundSync {
     /** The same for an unlock's failure, which has the server's code (http.rs `unauthenticated`) or, without one, the status. */
     internal fun refusedUnlock(code: String?) = code == "unauthenticated" || code == "http_401"
 
-    private class CoreSteps(private val d: Driver, private val notes: ReminderActions.Notes, private val deadline: Long) : Steps {
+    internal class CoreSteps(private val d: Driver, private val notes: ReminderActions.Notes, private val deadline: Long) : Steps {
         override var ended = false
             private set
         override var refused = false
             private set
         override var over = false
             private set
+        override val died get() = d.dead
 
         override fun sync(): Boolean {
             d.send { com.ensydo.nativeapp.AppViewModel.event("sync", "sync").put("now", System.currentTimeMillis()) }
@@ -294,7 +299,7 @@ object BackgroundSync {
             d.send { com.ensydo.nativeapp.AppViewModel.event("screens", "show").put("key", JSONObject(NoticesModel.KEY)) }
             val until = minOf(System.nanoTime() + NOTICES_MS * 1_000_000, deadline)
             while (System.nanoTime() < until) {
-                if (notes.stop()) return null
+                if (notes.stop() || d.dead) return null
                 val model = d.screen(NoticesModel.KEY)?.let { NoticesModel.parse(JSONObject(it)) }
                 if (model != null) {
                     if (model.events.isNotEmpty()) {
