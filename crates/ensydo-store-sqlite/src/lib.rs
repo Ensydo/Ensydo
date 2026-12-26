@@ -92,6 +92,9 @@ const SCHEMA: &str = "
   create index if not exists records_later on records (l) where l = 1;
   -- Every list's own record (listRecords) by index, not by reading every row (zQK6zDIE).
   create index if not exists records_list_root on records (id) where id = space_id;
+  -- What the last move from the Capacitor app took (`moved_in`): a keyed digest of each old
+  -- record, to tell on another move what has changed there since. Added within version 2.
+  create table if not exists moved_rows (id text primary key, digest blob not null) without rowid;
   -- Items by their tags (`tagged`, zQK6zDIE): a keyed hash ([`tag_hash`]) of each tag and of
   -- each tag it's inside (`work/meeting` is under `work` too), in any spelling, so a tag's rename
   -- or removal reads only its tasks. A habit's logs by the habit in the same way
@@ -1096,7 +1099,7 @@ impl SqliteStore {
     pub fn clear(&self) -> Result<()> {
         let tx = self.write()?;
         self.db
-            .execute_batch("delete from records; delete from meta; delete from calendars;")
+            .execute_batch("delete from records; delete from meta; delete from calendars; delete from moved_rows;")
             .map_err(failed)?;
         tx.commit().map_err(failed)
     }

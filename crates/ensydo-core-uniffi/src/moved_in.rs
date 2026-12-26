@@ -330,6 +330,15 @@ impl MoveIn {
         self.with(|m| m.meta(page)).map(Into::into)
     }
 
+    /// Notes that this move took `content`: something of the old app's, `id` of its `kind`, that
+    /// isn't a record or a meta value. A move after an undo knows it again.
+    ///
+    /// # Errors
+    /// The store failed.
+    pub fn took(&self, kind: &str, id: &str, content: &str) -> Result<(), StoreError> {
+        self.with(|m| m.took(kind, id, content))
+    }
+
     /// Takes an account's device binding over, so the app starts unlocked; false when it doesn't
     /// open the master key (nothing is written then).
     ///

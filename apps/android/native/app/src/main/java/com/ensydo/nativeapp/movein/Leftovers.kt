@@ -34,7 +34,7 @@ import uniffi.ensydo_core_uniffi.oldDraft
  *
  * Before the move is settled only: nobody else writes to any of these places until then, so each
  * try starts them over ([clear]). Each part answers how many entries it couldn't take; those stay
- * in the old data. A failure that may pass (the disk, the Keystore) throws, and the move is tried again.
+ * in the old data. What is taken is noted ([MoveIn.took]), so that a move after an undo knows it again. A failure that may pass (the disk, the Keystore) throws, and the move is tried again.
  */
 internal class Leftovers(
     private val app: Context,
@@ -106,7 +106,7 @@ internal class Leftovers(
                     val text = row(at, key, into)?.draft as? String
                     if (text == null) bad++ else if (text.isNotBlank()) bad += comment(key.removePrefix(COMMENT), text, into)
                 }
-                key.startsWith(DRAWING) -> if (row(at, key, into)?.let { drawing(it) } != true) bad++
+                key.startsWith(DRAWING) -> if (row(at, key, into)?.let { drawing(key, it, into) } != true) bad++
                 else -> bad++
             }
         }
@@ -117,7 +117,10 @@ internal class Leftovers(
 
     private fun comment(task: String, text: String, into: MoveIn): Long {
         val value = JSONArray().put(JSONObject().put("key", "commentDraft:$task").put("value", text)).toString()
-        return rust { into.meta(value) }.unreadable.toLong()
+        return rust {
+            into.took(DRAFT, "commentDraft:$task", text)
+            into.meta(value)
+        }.unreadable.toLong()
     }
 
     private suspend fun newTask(db: String, keys: List<Any>, into: MoveIn): Long {
@@ -129,6 +132,8 @@ internal class Leftovers(
         // Its files have a row of their own; an older version had them in the first.
         val second = if (NEW_FILES in keys) read(NEW_FILES).also { if (it == null) bad++ } else null
         val from = second ?: first
+        val content = "$contents ${from?.files.orEmpty().map { "${it.optString("name")} ${it.optString("type")} ${it.optJSONObject("data")?.let(::bytes)?.let(::size)}" }}"
+        rust { into.took(DRAFT, NEW, content) }
         val files = mutableListOf<DraftFile>()
         for (f in from?.files.orEmpty()) {
             val name = nameOf(f.optString("name"), f.optString("type"))
@@ -147,24 +152,30 @@ internal class Leftovers(
     }
 
     /** A drawing changed and not uploaded: a file of its task's or comment's that takes the place of the version it was made from. */
-    private suspend fun drawing(row: Row): Boolean {
+    private suspend fun drawing(key: String, row: Row, into: MoveIn): Boolean {
         val p = row.draft as? JSONObject ?: return false
         val owner = p.optJSONObject("owner")?.opt("id") as? String
         val f = row.files.firstOrNull()
         if (owner.isNullOrEmpty() || f == null) return false
+        val data = f.optJSONObject("data")?.let(::bytes) ?: return false
         val seen = p.optJSONArray("seen")?.let { a -> (0 until a.length()).mapNotNull { a.opt(it) as? String } }.orEmpty()
         val replaces = seen.lastOrNull()?.let { TakenFiles.Replaces(it, AttachActions.DRAWING_TYPE) }
-        return keep(row.at, f, AttachActions.drawingName(p.optString("name")), owner, replaces) != null
+        if (keep(row.at, f, AttachActions.drawingName(p.optString("name")), owner, replaces) == null) return false
+        rust { into.took(DRAFT, key, "$p ${size(data)}") }
+        return true
     }
 
     /** The bytes of a draft's file [f] as a taken file; null when it has none. */
     private suspend fun keep(at: JSONObject, f: JSONObject, name: String, item: String?, replaces: TakenFiles.Replaces?): File? {
         val data = f.optJSONObject("data")?.let(::bytes) ?: return null
-        room(if (data.has("\$big")) data.getLong("\$big") else data.getString("\$b").length.toLong())
+        room(size(data))
         val file = taken.create(name, item, replaces) ?: throw IOException("can't keep a file")
         write(at, data, file)
         return file
     }
+
+    /** How much room [data] needs. */
+    private fun size(data: JSONObject) = if (data.has("\$big")) data.getLong("\$big") else data.getString("\$b").length.toLong()
 
     /** Bytes as the page gives them, or as they are in an opened row (`$u8`, a Blob's one level down). */
     private fun bytes(v: JSONObject): JSONObject? = when {
@@ -231,23 +242,28 @@ internal class Leftovers(
         runCatching { kept(f).let { it.list.count { e -> e.optString("type") !in MARKS } + it.bad } }.getOrDefault(1L)
     }
 
-    /** Tasks added and reminders answered outside the app that it hadn't applied (all but [applied]). */
-    fun queue(user: String, applied: Set<String>): Long {
+    /** Tasks added and reminders answered outside the app that it hadn't applied (all but [applied]). [into]: null when there's no store to note them in. */
+    fun queue(user: String, applied: Set<String>, into: MoveIn?): Long {
         val kept = kept(queueFile)
         var bad = kept.bad
         for (e in kept.list) {
             val qid = e.optString("qid")
             if (qid in applied && qid.isNotEmpty()) continue
             val at = e.optLong("at")
-            when (e.optString("type")) {
-                "add" -> if (!add(user, e, qid, at)) bad++
-                "done", "snooze", "reminderSeen" -> action(e, at)?.let { PendingActions.adopt(app, qid.ifEmpty { "$at" }, it) } ?: bad++
-                // That others' news was seen: at worst it's shown once more.
-                "activitySeen" -> Unit
-                else -> bad++
+            // That others' news was seen: at worst it's shown once more.
+            if (e.optString("type") == "activitySeen") continue
+            val done = when (e.optString("type")) {
+                "add" -> add(user, e, qid, at)
+                "done", "snooze", "reminderSeen" -> action(e, at)?.let { PendingActions.adopt(app, qid.ifEmpty { "$at" }, it) } != null
+                else -> false
             }
+            if (done) took(into, "queue", qid.ifEmpty { "$at" }, e) else bad++
         }
         return bad
+    }
+
+    private fun took(into: MoveIn?, kind: String, id: String, e: JSONObject) {
+        if (into != null) rust { into.took(kind, id, e.toString()) }
     }
 
     private fun add(user: String, e: JSONObject, qid: String, at: Long): Boolean {
@@ -277,7 +293,7 @@ internal class Leftovers(
      * upload didn't succeed. Without: the task is still to be made, with the share's ID, and
      * they're on its card then.
      */
-    fun shared(user: String): Long {
+    fun shared(user: String, into: MoveIn?): Long {
         val kept = kept(sharedFile)
         var bad = kept.bad
         for (share in kept.list) {
@@ -302,6 +318,7 @@ internal class Leftovers(
                 if (copy == null || copy.length() != from.length()) throw IOException("can't keep a shared file")
                 name
             }
+            took(into, "shared", id, share)
             if (task.isNotEmpty() || names.isEmpty() && share.text("title").isBlank() && share.text("text").isBlank()) continue
             val event = AppViewModel.event("add", "shared").put("now", System.currentTimeMillis()).put("id", item)
                 .put("title", share.text("title")).put("text", share.text("text")).put("files", JSONArray(names))
@@ -320,6 +337,9 @@ internal class Leftovers(
         private const val NEW_FILES = "new:files"
         private const val COMMENT = "comment:"
         private const val DRAWING = "drawing:"
+
+        /** What was being written, as the core notes that it was taken. */
+        private const val DRAFT = "draft"
 
         /** How often a sealed row is in memory while it's opened, with room to spare. */
         private const val OPENED = 6
