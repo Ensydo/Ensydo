@@ -116,6 +116,15 @@ fn cmp(a: &Obj, b: &Obj) -> Ordering {
         .then_with(|| cmp_utf16(text(a, "id"), text(b, "id")))
 }
 
+/// The clock times are shown on, from the `settings` record's fields: `auto`, `24` or `12`.
+pub(super) fn time_format(settings: Option<&Obj>) -> String {
+    settings
+        .map(|f| text(f, "timeFormat"))
+        .filter(|s| !s.is_empty())
+        .unwrap_or("auto")
+        .to_owned()
+}
+
 /// The model from the shown lists' open tasks and the `settings` record's fields.
 #[must_use]
 pub fn build(view: &ViewData, settings: Option<&Obj>, cx: &Cx) -> Glance {
@@ -146,11 +155,7 @@ pub fn build(view: &ViewData, settings: Option<&Obj>, cx: &Cx) -> Glance {
     Glance {
         tasks: tasks.into_iter().map(row).collect(),
         days,
-        time_format: settings
-            .map(|f| text(f, "timeFormat"))
-            .filter(|s| !s.is_empty())
-            .unwrap_or("auto")
-            .to_owned(),
+        time_format: time_format(settings),
     }
 }
 

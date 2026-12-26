@@ -69,7 +69,7 @@ fn row(r: &Reminder) -> Value {
         "subject": r.subject,
         "kind": r.kind,
         "date": r.date,
-        "note": note(r),
+        "note": said(&r.note, &r.date),
         "checkable": r.checkable,
         "snoozable": r.snoozable,
     })
@@ -77,17 +77,17 @@ fn row(r: &Reminder) -> Value {
 
 /// A row's line as the fixture has it (`reminderNote`'s message and what it says): whether a day
 /// is said, which (the reminder's own when none), and the time.
-fn note(r: &Reminder) -> Value {
+fn said(note: &Note, own_day: &str) -> Value {
     let when = |w: &When| {
         json!({
             "dated": w.day.is_some(),
-            "date": w.day.as_ref().map_or(r.date.clone(), |d| d.date.clone()),
+            "date": w.day.as_ref().map_or(own_day.to_owned(), |d| d.date.clone()),
             "time": w.time,
         })
     };
     let day = |d: &DateFact, time: Option<&String>| json!({ "dated": true, "date": d.date, "time": time });
-    let own = |time: &String| json!({ "dated": false, "date": r.date, "time": time });
-    let (said, facts) = match &r.note {
+    let own = |time: &String| json!({ "dated": false, "date": own_day, "time": time });
+    let (said, facts) = match note {
         Note::Source { source } => ("source", json!({ "source": source })),
         Note::Nothing => ("nothing", json!({})),
         Note::Overdue { when: w } => ("overdue", when(w)),
@@ -242,13 +242,17 @@ fn the_alarms_are_the_webs() {
     let mut sources = std::collections::BTreeSet::new();
     for case in fx["cases"].as_array().unwrap() {
         let cx = cx(&fx, case);
-        let a = alarms::build(&concerned, &all, &watched, &v, &cx, &|_, _| Vec::new());
+        let a = alarms::build(&concerned, &all, &watched, &v, None, &cx, &|_, _| {
+            Vec::new()
+        });
         let got: Vec<Value> = a
             .reminders
             .iter()
             .map(|r| {
                 sources.insert(r.source.clone());
-                json!({ "id": r.id, "at": r.at, "source": r.source, "occ": r.occ, "local": r.local })
+                json!({ "id": r.id, "at": r.at, "source": r.source, "occ": r.occ, "local": r.local,
+                    "note": said(&r.note, &ensydo_kernel::zone::Zone::local_date(&cx.tz, r.at)),
+                    "until": r.until, "notes": r.notes, "checked": r.checked, "goal": r.goal })
             })
             .collect();
         let at = case["today"].as_str().unwrap();
@@ -267,6 +271,24 @@ fn the_alarms_are_the_webs() {
             "{at}"
         );
     }
+    // Its times are on the clock the settings say, else the phone's.
+    let cx = cx(&fx, &fx["cases"][0]);
+    let clock = |settings: Option<Value>| {
+        let settings = settings.and_then(|s| s.as_object().cloned());
+        alarms::build(
+            &concerned,
+            &all,
+            &watched,
+            &v,
+            settings.as_ref(),
+            &cx,
+            &|_, _| Vec::new(),
+        )
+        .time_format
+    };
+    assert_eq!(clock(None), "auto");
+    assert_eq!(clock(Some(json!({}))), "auto");
+    assert_eq!(clock(Some(json!({ "timeFormat": "12" }))), "12");
     // Routines, the streak reminder, tasks' start and deadline reminders, a snooze.
     assert_eq!(
         sources.into_iter().collect::<Vec<_>>(),
@@ -312,7 +334,7 @@ fn a_date_that_cant_be_read_leaves_every_other_reminder() {
             })
             .collect();
         let watched = std::collections::BTreeSet::new();
-        let alarms = alarms::build(&all, &all, &watched, &v, &cx, &|_, _| Vec::new());
+        let alarms = alarms::build(&all, &all, &watched, &v, None, &cx, &|_, _| Vec::new());
         let tool = build(&all, &v, &cx, &[]);
         let other = |id: &str| !id.starts_with("unreadable");
         let alarms: Vec<_> = alarms

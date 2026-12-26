@@ -34,6 +34,8 @@ data class WatchModel(
     val inbox: List<WatchTask>,
     val lists: List<WatchList>,
     val nextDayAt: Long?,
+    /** The clock its times are shown on: `auto`, `24` or `12`. */
+    val timeFormat: String = "auto",
 ) {
     companion object {
         /** Null while the core's model is another (loading). */
@@ -46,6 +48,7 @@ data class WatchModel(
                 tasks("inbox"),
                 objects(m.optJSONArray("lists")).map(::list),
                 if (m.isNull("nextDayAt")) null else m.optLong("nextDayAt"),
+                m.optString("timeFormat", "auto"),
             )
         }
 

@@ -48,6 +48,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.res.stringResource
@@ -484,9 +485,11 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         )
 
         val newNoteWord = stringResource(R.string.new_note)
+        val dateFormat = LocalSynced.current.dateFormat
+        val locale = LocalConfiguration.current.locales[0]
         fun newTask(note: Boolean = false, text: String = "") {
             // A notebook and the Notes view: the note is made at once and opened (notes.notebook).
-            if (bookLayout(shown, ui)) return vm.newNote(ui, scope, newNoteTitle(newNoteWord), if (shown is Route.List) shown.id else state.inboxId)
+            if (bookLayout(shown, ui)) return vm.newNote(ui, scope, newNoteTitle(newNoteWord, dateFormat, locale), if (shown is Route.List) shown.id else state.inboxId)
             ui.barCard = null
             ui.cardTaskId = null
             // @feature:board.add-card

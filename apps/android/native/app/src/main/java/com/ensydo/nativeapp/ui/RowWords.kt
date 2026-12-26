@@ -83,7 +83,10 @@ class RowWords(
     private fun date(d: DateFact): LocalDate? = runCatching { LocalDate.parse(d.date) }.getOrNull()
 
     companion object {
-        /** The words outside a composition (a notification, the watch), in the phone's locale; no deadline counts down there. */
+        /** The words outside a composition (a notification, the watch), in the phone's locale and on the clock Settings › General picked; no deadline counts down there. */
+        fun of(c: Context, timeFormat: String): RowWords = of(c, clock24(timeFormat, android.text.format.DateFormat.is24HourFormat(c)))
+
+        /** The same on a clock already picked. */
         fun of(c: Context, hours24: Boolean): RowWords {
             val r = c.resources
             return RowWords(
