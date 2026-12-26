@@ -414,7 +414,7 @@ kill_app() {
   adb shell input keyevent KEYCODE_HOME
   sleep 2
   for _ in $(seq 1 10); do
-    adb shell am kill "$PKG"
+    adb shell am kill --user 0 "$PKG" # (Android 8 finds no app without the user)
     [ -z "$(adb shell pidof "$PKG" 2> /dev/null | tr -d '\r' || true)" ] && return 0
     sleep 1
   done

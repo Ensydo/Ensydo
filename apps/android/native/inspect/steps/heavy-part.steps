@@ -31,6 +31,7 @@ tap nav-slot-3
 wait 2500
 tap nav-browse
 wait 1500
+reach "~Load 5000"
 aim "~Load 5000"
 frames start list-{}
 tap +0%,+0%
@@ -46,7 +47,7 @@ wait 900
 frames stop
 tap "~task-[9]"
 wait 2500
-swipe 50%,75% 50%,35%
+swipe card-title 50%,20%
 wait 1200
 back
 wait 1500

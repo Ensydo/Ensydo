@@ -39,11 +39,23 @@ wait 2000
 app start
 wait 6000
 shot reopened
+# It's the last of hundreds in that list, so by search.
+tap nav-search
+wait 1500
+tap search-field
+wait 1500
+type "While"
+wait 2500
 see "While it was gone"
+back
+wait 1200
+back
+wait 1200
 tasks end
 # The biggest list, a long note, a file
 tap nav-browse
 wait 1500
+reach "~Load 5000"
 tap "~Load 5000"
 wait 2500
 shot list
@@ -52,7 +64,7 @@ wait 1500
 tap "~task-[9]"
 wait 2500
 shot card
-swipe 50%,75% 50%,35%
+swipe card-title 50%,20%
 wait 1500
 shot card-below
 back
