@@ -229,6 +229,41 @@ case_logout() {
   old gone
 }
 
+# The phone loses its Keystore key after the move (1vUnh4mw): the app says so, and the log-in brings back
+# what had never synced, attachment included.
+case_lostkey() {
+  local lost
+  head -c 400000 /dev/urandom > "$OUT/holiday.bin"
+  new_account
+  "${cli[@]}" add "Task from the CLI"
+  fresh released
+  old sign-in "$email"
+  old add "Not synced yet"
+  old attach "Not synced yet" "$OUT/holiday.bin"
+  network off
+  update
+  open_native
+  logged "moved, unreadable 0" 180
+  see "Not synced yet"
+  device am force-stop "$PKG"
+  # As Android forgets it: the entry itself. The app's files stay as they are.
+  lost=$(device "sqlite3 /data/misc/keystore/persistent.sqlite \"delete from keyentry where alias='ensydo-vault'; select changes();\"" | tr -d '\r')
+  [ "$lost" = 1 ] || { echo "the Keystore had no such key: $lost" >&2; return 1; }
+  open_native
+  see 'resource-id="lost-login-0"' 120
+  shot lostkey
+  network on
+  tap lost-login-0
+  # The address the old app was signed in at: another one is another account.
+  app_server=http://localhost:8080
+  sign_in "" "Not synced yet"
+  tap "task-$(task_id "Not synced yet")"
+  see "holiday.bin"
+  shot lostkey-back
+  cli_sees "Not synced yet"
+  [ "$("${cli[@]}" ls | grep -cF "Not synced yet")" -eq 1 ] || { echo "a task is there twice" >&2; return 1; }
+}
+
 # Hardly any space left: it says so, and goes on once there is some.
 case_full() {
   local kb spare
@@ -265,7 +300,7 @@ done
 trap 'adb emu kill > /dev/null 2>&1 || true' EXIT
 
 failed=()
-for name in ${MOVE_CASES:-account undo local oldest killed logout nobody full}; do
+for name in ${MOVE_CASES:-account undo local oldest killed logout nobody lostkey full}; do
   echo "::group::$name"
   # Not `if (…)`: that would switch `set -e` off inside.
   set +e
