@@ -32,8 +32,7 @@ describe('the Google Play upload (RDNowZFa)', () => {
     // Published, not "publish ran": a release that isn't out has no bundle to read (gGCekgZA).
     expect(jobs.get('play')).toMatch(/needs\.publish\.result == 'success'/);
     for (const [name, text] of jobs)
-      if (name !== 'play' && name !== 'play-native')
-        expect(text.slice(0, 400), name).not.toMatch(/\bplay(?:-native)?\b/);
+      if (name !== 'play') expect(text.slice(0, 400), name).not.toMatch(/\bplay\b/);
   });
 
   it('has its key only in env, not in the install, and skips the upload without it', () => {
@@ -57,41 +56,6 @@ describe('the Google Play upload (RDNowZFa)', () => {
       expect(step(name)).toMatch(/if: steps\.key\.outputs\.set == 'true'/);
     expect(runOf(step('Upload to Google Play'))).toMatch(
       /^run: node packages\/release\/src\/gh-release\.ts play-upload "\$TAG"\n/,
-    );
-  });
-});
-
-describe('the native app’s Google Play upload', () => {
-  const steps = stepsOf('play-native');
-  const step = (name: string) => steps.find((s) => s.name === name)!.text;
-
-  it('runs once the release is out and the native files are signed, and nothing waits for it', () => {
-    expect(jobs.get('play-native')).toMatch(/needs: \[version, publish, android-native-sign\]/);
-    expect(jobs.get('play-native')).toMatch(/needs\.publish\.result == 'success'/);
-    expect(jobs.get('play-native')).toMatch(/needs\.android-native-sign\.result == 'success'/);
-    // The version release's jobs don't need it or the native build.
-    for (const job of ['publish', 'play', 'native-publish'])
-      expect(jobs.get(job)!.slice(0, 400), job).not.toMatch(
-        /\bandroid-native\b(?!-sign)|play-native/,
-      );
-  });
-
-  it('has its key only in env, and downloads, installs and uploads only with it', () => {
-    expect(steps.map((s) => s.name)).toEqual([
-      'Checkout code',
-      'Play key',
-      'Download the signed native files',
-      'Install',
-      'Upload to Google Play',
-    ]);
-    const withKey = steps.filter((s) => s.text.includes('PLAY_SERVICE_ACCOUNT_B64 }}'));
-    expect(withKey.map((s) => s.name)).toEqual(['Play key', 'Upload to Google Play']);
-    for (const s of withKey) expect(runOf(s.text)).not.toContain('secrets.');
-    for (const name of ['Download the signed native files', 'Install', 'Upload to Google Play'])
-      expect(step(name)).toMatch(/if: steps\.key\.outputs\.set == 'true'/);
-    expect(step('Download the signed native files')).toMatch(/name: android-native\n/);
-    expect(runOf(step('Upload to Google Play'))).toMatch(
-      /^run: node packages\/release\/src\/gh-release\.ts play-native "\$TAG" native-files\n/,
     );
   });
 });

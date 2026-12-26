@@ -115,6 +115,12 @@ fn delivered(intent: &str) -> String {
     assert!(extras.contains(&"scheme=com.ensydo.app"), "{intent}");
     assert!(extras.contains(&"package=com.ensydo.nativeapp"), "{intent}");
     assert_eq!(extras.last(), Some(&"end"), "{intent}");
+    // Where the browser can't open the app: this server's page, with the same answer.
+    let page = url_encode(&format!("/api/auth/app-native?{query}"));
+    let fallback = extras
+        .iter()
+        .find_map(|e| e.strip_prefix("S.browser_fallback_url="));
+    assert!(fallback.is_some_and(|f| f.ends_with(&page)), "{intent}");
     format!("com.ensydo.app://auth?{query}")
 }
 
@@ -302,36 +308,36 @@ fn a_redirect_without_a_code_fails() {
     assert_eq!(failed(&finish(&mut app, &server, &back)), "failed");
 }
 
-/// On a server whose App Links the Capacitor app verifies (app.ensydo.com), the native app comes
-/// back by the scheme in an intent for its own package, never by a bare scheme URL; the Capacitor
-/// app's own request keeps the App Link. An App Link redirect counts only on the server the
-/// sign-in went to, at its callback path.
+/// On a server with App Link login (app.ensydo.com) nothing asks for an answer bound to a package
+/// name only (`t=native`, the native app before it was com.ensydo.app): any app may be installed
+/// under that name. An App Link redirect counts only on the server the sign-in went to, at its
+/// callback path.
 // @feature:account.app-handoff
 #[test]
-fn with_app_link_login_the_native_app_comes_back_only_to_itself() {
+fn with_app_link_login_a_sign_in_comes_back_only_by_the_app_link() {
     let Some(server) = Server::start_with(&[("ENSYDO_ANDROID_APP_LINK_LOGIN", "true")]) else {
         return;
     };
     let clock = Clock::new();
     let (web, _, master) = browser(&server, &clock, "handoff-applink");
-    // The Capacitor app (no `to`): the App Link, as before.
-    let (old, _) = hand_off_to(&server, &web, &"A".repeat(43), &"B".repeat(22), None);
-    assert!(old.contains("/api/auth/app-callback?"), "{old}");
+    let (status, body) = server.json(
+        "POST",
+        "/api/auth/app-handoff",
+        web.token.as_deref(),
+        json!({ "challenge": "A".repeat(43), "state": "B".repeat(22), "to": "native" }),
+    );
+    assert_eq!(status, 400, "{body}");
+    assert!(body.get("redirect").is_none(), "{body}");
 
     let mut app = Phone::new(&clock, "handoff-applink-app");
-    let (challenge, state, key) = start(&mut app, &server);
-    let (intent, link) = hand_off_to(&server, &web, &challenge, &state, Some("native"));
-    let redirect = delivered(&intent);
-    // Where the browser can't open the app: this server's page, with the same answer.
-    let query = redirect.split_once('?').unwrap().1;
-    let fallback = url_encode(&format!("/api/auth/app-native?{query}"));
-    let (_, extra) = intent
-        .split_once(";S.browser_fallback_url=")
-        .expect(&intent);
-    assert!(extra.ends_with(&format!("{fallback};end")), "{intent}");
+    let (challenge, state, key, to) = start_as(&mut app, &server, "com.ensydo.app");
+    let (redirect, link) = hand_off_to(&server, &web, &challenge, &state, to.as_deref());
     seal(&server, &web, &master, &link, &key);
-    let query = redirect.split_once('?').unwrap().1;
-    // The same answer as an App Link: on another host, or another path, it isn't this sign-in's.
+    let query = redirect
+        .split_once("/api/auth/app-callback?")
+        .expect(&redirect)
+        .1;
+    // The same answer on another host, or another path, isn't this sign-in's.
     for foreign in [
         format!("https://evil.test/api/auth/app-callback?{query}"),
         format!("https://ensydo.test/api/auth/app-done?{query}"),

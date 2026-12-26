@@ -141,18 +141,14 @@ variable `RELEASE_SCHEDULE` is `on`) or by hand:
 - **Then**, once every gate is green: the GitHub release as a draft that nobody sees, the APK
   and App Bundles, the CLI, the extensions, the Flatpak and the Windows installer onto it, the
   tag `vX.Y.Z`, the images on ghcr.io, and last the release published (and GitHub's latest);
-  after it the rolling `extension`, the rolling `native` and Google Play's internal tracks
+  after it the rolling `extension` and Google Play's internal tracks
   ([deploy/README.md](../deploy/README.md#releases)). A run red before the tag leaves no tag, no
   image and no release, and the next run releases the next unreleased version; one that stopped
   after the tag is finished by the next run: no version is ever skipped.
-- **The native Android app** (`apps/android/native`, built by `android-native`, signed by
-  `android-native-sign` with the same keys) is never on the `vX.Y.Z` release: a
-  server offers phones the first `.apk` of a version release, which must stay the Capacitor app's.
-  Its APK, bundle and R8 mapping (`ensydo-native-<version>-<commit>.*`) go to the rolling
-  pre-release `native` (`native-publish`, `gh-release.ts native`; only the current version's files
-  stay), which servers skip. Nothing on the release's path waits for it, and if it fails the
-  release goes out without it, though the run shows red: check which jobs failed before calling a
-  release broken. The server's update offer and Google Play come later.
+- **The Android app** is the native one (`apps/android/native`, built by `android-native`), signed
+  and attached by `android-sign`: servers offer phones the first `.apk` of the `vX.Y.Z` release, and
+  Google Play gets its bundle. The Capacitor app (`apps/android/android`) is no longer released;
+  its `android` job builds the watch app. Going back is one revert ([the switch](native-switch.md)).
 
 What failed in a Playwright gate runs again alone; only what fails there too makes the gate red
 (the rest counts as flaky; `dev/gate.sh`).
