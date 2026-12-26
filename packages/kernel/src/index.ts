@@ -1067,6 +1067,10 @@ export const profileKeyRecordId: typeof types.profileKeyRecordId = /* @__PURE__ 
   'keys.ts',
   'profileKeyRecordId',
 );
+export const profileKeySettled: typeof types.profileKeySettled = /* @__PURE__ */ port(
+  'sharing.ts',
+  'profileKeySettled',
+);
 export const project: typeof types.project = /* @__PURE__ */ port('view.ts', 'project');
 export const purgeExpired: typeof types.purgeExpired = /* @__PURE__ */ port(
   'repo/trash.ts',
