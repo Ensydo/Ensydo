@@ -252,6 +252,25 @@ class WakeTest {
     }
 
     @Test
+    fun theCapacitorAppsRegistrationIsLeftAloneWhileTheSwitchIsOff() {
+        // This app as its update: the connector still has the distributor that app registered with.
+        switch(false)
+        saved = sunup
+        installed = listOf(ntfy, sunup)
+        offMain { Wake.switched(c) { account } }
+        sync()
+        assertTrue(connector.isEmpty())
+        assertEquals(sunup, saved)
+        // Switched on, it's this app's: Automatic goes on with it, and off lets it go.
+        switch(true)
+        offMain { Wake.switched(c) { account } }
+        assertEquals(listOf("register BVapid"), connector)
+        switch(false)
+        offMain { Wake.switched(c) { account } }
+        assertEquals("unregister", connector.last())
+    }
+
+    @Test
     fun theSwitchOffOfflineLetsGoAtTheNextSync() {
         sync()
         endpoint("https://push.example/up/1")

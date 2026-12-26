@@ -67,7 +67,7 @@ class ForgetFilesTest {
     // @feature:backup.auto-folder
     @Test
     fun logOutForgetsTheBackupFolder() {
-        val backup = app.getSharedPreferences("backup", 0)
+        val backup = app.getSharedPreferences(com.ensydo.nativeapp.backup.BackupFolder.prefsName(app.packageName), 0)
         backup.edit().putString("tree", "content://com.example.docs/tree/backups").putString("last", "{}").commit()
         Thread { AppViewModel.signedOutHere(app, app.getSharedPreferences("forget-test", 0)) {} }.apply { start() }.join()
         assertEquals(null, backup.getString("tree", null))

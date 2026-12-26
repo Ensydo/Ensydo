@@ -50,6 +50,20 @@ class CrashesTest {
         assertNull(Crashes.card.value)
     }
 
+    @Test
+    fun aCrashFromBeforeThisAppWasInstalledIsNotToldOf() {
+        // The Capacitor app's, whose update this app is.
+        val info = app.packageManager.getPackageInfo(app.packageName, 0).apply { lastUpdateTime = 5_000 }
+        org.robolectric.Shadows.shadowOf(app.packageManager).installPackage(info)
+        File(app.filesDir, "last-crash").writeText("4000")
+        Crashes.check(app, now = 6_000)
+        assertNull(Crashes.card.value)
+        // Its own after that is.
+        File(app.filesDir, "last-crash").writeText("7000")
+        Crashes.check(app, now = 8_000)
+        assertEquals(7_000L, Crashes.card.value)
+    }
+
     // @feature:updates.card-swipe-away
     @Test
     fun aCrashFromAnotherDayIsNotToldOf() {
