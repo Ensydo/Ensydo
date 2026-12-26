@@ -103,6 +103,27 @@ class SyncPollTest {
         poll.stop()
     }
 
+    /** ASoWGrDf: the running sync dies with the old network, after the new one came up. */
+    @Test
+    fun backOnlineWhileASyncRunsThatFailsItSyncsAtOnceAndOnlyOnce() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        var syncs = 0
+        val poll = SyncPoll(this, {
+            syncs++
+            if (syncs == 1) gate.await()
+            false
+        }, random = { 0.5 })
+        poll.run()
+        runCurrent()
+        poll.online()
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(2, syncs)
+        // That one failed as well: the usual pauses from here.
+        assertEquals(BACKOFF_MS[1], poll.delay)
+        poll.stop()
+    }
+
     @Test
     fun anUnlockThatFailedIsRetriedLikeASync() = runTest {
         val s = Setup(this)

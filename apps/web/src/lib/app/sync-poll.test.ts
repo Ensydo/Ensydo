@@ -87,6 +87,25 @@ describe('SyncPoll', () => {
     expect(state.syncs).toBe(2);
   });
 
+  it('back online while a sync runs that then fails: syncs at once, and only once', async () => {
+    const gate = Promise.withResolvers<boolean>();
+    let syncs = 0;
+    const poll = new SyncPoll(
+      () => (++syncs === 1 ? gate.promise : Promise.resolve(false)),
+      undefined,
+      undefined,
+      () => 0.5,
+    );
+    void poll.run();
+    poll.online();
+    gate.resolve(false);
+    await settle();
+    expect(syncs).toBe(2);
+    // That one failed as well: the usual pauses from here.
+    expect(poll.delay).toBe(BACKOFF_MS[1]);
+    poll.stop();
+  });
+
   it('takes a silent stream for dead: reconnects it and polls until it is heard again', async () => {
     const { poll, state } = setup();
     poll.heard('ready');
