@@ -111,6 +111,30 @@ pub enum Event {
         #[serde(default)]
         files: Vec<String>,
     },
+    /// Typed or spoken outside the app's window (Android's quick add over other apps, the watch; the
+    /// web's `queue.ts` `add`), kept by the shell until it's written: read as quick add reads it,
+    /// but silently, as nothing showed what was read. The shell may send it again after a cut:
+    /// a task `id` that's there already isn't written twice. Ends as [`Event::Add`] does, with `id`.
+    Quick {
+        /// The time (ms) it was typed: its dates are read from it.
+        now: i64,
+        /// The new task's id, made by the shell when it was typed.
+        id: String,
+        /// What's typed.
+        title: String,
+        /// Its description.
+        #[serde(default)]
+        body: String,
+        /// The page shared with it: the title links to it ([`shared::with_link`]).
+        #[serde(default)]
+        link: String,
+        /// The list picked for it, over a "~list" typed; gone meanwhile: as none picked.
+        #[serde(default)]
+        list: Option<String>,
+        /// The day (`YYYY-MM-DD`) it starts when neither a date nor a deadline is typed.
+        #[serde(default)]
+        or_start: Option<String>,
+    },
     /// A task card's "Add a subtask" field's Enter (`TaskActions.addSubtask`): what's typed, read
     /// as the web reads it (`parseQuickAdd` with `silentReading`: its dates, repeat, deadline,
     /// tags and priority, no lists), becomes a new task under `parent`, after its open subtasks,
@@ -479,6 +503,19 @@ pub fn plan(
     notebooks: &[String],
     filter: Option<&Filter>,
 ) -> Result<Plan, NotAdded> {
+    plan_read(view, cx, input, from, notebooks, filter, false)
+}
+
+/// [`plan`], what's typed read silently (`silentReading`) when nothing showed what was read.
+fn plan_read(
+    view: &ViewData,
+    cx: &Cx,
+    input: &QuickAddInput,
+    from: &AddedFrom,
+    notebooks: &[String],
+    filter: Option<&Filter>,
+    silent: bool,
+) -> Result<Plan, NotAdded> {
     let (group, near) = from.group();
     let from = from.screen();
     let lists = targets(view);
@@ -488,7 +525,7 @@ pub fn plan(
     let reading = Reading {
         language: Some(cx.language.language.clone()),
         day_first: Some(cx.language.day_first),
-        silent: None,
+        silent: silent.then_some(true),
         all_date: None,
     };
     let today = cx.tz.local_date(now);
@@ -944,15 +981,23 @@ async fn stored_list(
     Ok(shown_list(&view, list_id).map(|l| list_end(&view, l, cutoff)))
 }
 
+/// The task `id` when it's there already (also done with or deleted since): an earlier try at
+/// [`Event::Quick`] wrote it.
+async fn written(engine: &Engine, id: Option<&str>) -> Result<Option<String>, String> {
+    let Some(id) = id else { return Ok(None) };
+    let record = engine.storage.get(id).await.map_err(|e| e.to_string())?;
+    Ok(record.map(|_| id.to_owned()))
+}
+
 /// The engine task: the automatic reminder, the order, `createItem`.
 async fn add(
     engine: Rc<Engine>,
     plan: Plan,
     lines: Vec<DraftLine>,
     known: Option<ListEnd>,
-    cx: Cx,
-    now: f64,
+    (cx, now): (Cx, f64),
     ends: Rc<RefCell<BTreeMap<String, String>>>,
+    id: Option<String>,
 ) -> Result<String, String> {
     let cutoff = iso_string(now - COLD_DAYS * DAY_MS).map_err(|e| e.to_string())?;
     let reminder = if plan.note {
@@ -1003,7 +1048,7 @@ async fn add(
         }
         values.insert("checklist".into(), new_checklist(&checklist, &engine.now()));
     }
-    create_item(engine.as_ref(), &plan.list_id, &values, None)
+    create_item(engine.as_ref(), &plan.list_id, &values, id)
         .await
         .map_err(|e| e.to_string())
 }
@@ -1079,6 +1124,42 @@ fn with_draft(plan: &mut Plan, draft: Option<Draft>) -> Vec<DraftLine> {
         .collect()
 }
 
+/// What [`Event::Quick`] makes: [`plan`] read silently, in the picked `list` when a task can go
+/// there, on `or_start` when no date or deadline was typed.
+fn plan_quick(
+    view: &ViewData,
+    cx: &Cx,
+    input: &QuickAddInput,
+    list: Option<&str>,
+    or_start: Option<&str>,
+) -> Result<Plan, NotAdded> {
+    let list = list.filter(|id| targets(view).iter().any(|l| l.id == *id));
+    let mut p = plan_read(view, cx, input, &AddedFrom::Other, &[], None, true)?;
+    if let Some(id) = list.filter(|id| *id != p.list_id) {
+        id.clone_into(&mut p.list_id);
+        let section = first_section(view, id).map_or(Value::Null, Value::String);
+        p.values.insert("section".into(), section);
+    }
+    let undated = |k: &str| p.values.get(k).is_none_or(Value::is_null);
+    if let Some(date) = or_start.filter(|d| is_day(d))
+        && undated("start")
+        && undated("deadline")
+    {
+        p.values
+            .insert("start".into(), json!({ "date": date, "time": null }));
+    }
+    Ok(p)
+}
+
+/// `/^\d{4}-\d{2}-\d{2}$/`.
+fn is_day(s: &str) -> bool {
+    s.len() == 10
+        && s.bytes().enumerate().all(|(i, b)| match i {
+            4 | 7 => b == b'-',
+            _ => b.is_ascii_digit(),
+        })
+}
+
 /// Handles an [`Event`]: reads what's typed in the screens' context and starts the add on the
 /// engine.
 pub fn update(
@@ -1088,7 +1169,7 @@ pub fn update(
     event: Event,
     fx: &mut Effects<'_>,
 ) {
-    let (input, planned, draft) = match event {
+    let (input, planned, draft, id) = match event {
         Event::Add {
             mut input,
             from,
@@ -1118,7 +1199,7 @@ pub fn update(
             if let (Some(title), Ok(p)) = (unnamed, &mut planned) {
                 p.values.insert("title".into(), json!(title));
             }
-            (input, planned, draft.map(|d| *d))
+            (input, planned, draft.map(|d| *d), None)
         }
         Event::Shared {
             now,
@@ -1154,7 +1235,57 @@ pub fn update(
                 body: made.body,
                 ..Draft::default()
             };
-            (input, planned, Some(draft))
+            (input, planned, Some(draft), None)
+        }
+        Event::Quick {
+            now,
+            id,
+            title,
+            body,
+            link,
+            list,
+            or_start,
+        } => {
+            let input = QuickAddInput {
+                text: title,
+                ignored: Vec::new(),
+                now,
+                note: false,
+                picked: false,
+            };
+            let cx = screens.cx_at(now);
+            let mut body = body.trim().to_owned();
+            let quick = |input: &QuickAddInput| {
+                let (list, day) = (list.as_deref(), or_start.as_deref());
+                plan_quick(screens.view(), &cx, input, list, day)
+            };
+            let planned = match quick(&input) {
+                // Marks or a date only ("#home"): nobody is there to ask, so they are the title.
+                Err(NotAdded::NoTitle) if !input.text.trim().is_empty() => {
+                    let plain = QuickAddInput {
+                        text: "-".to_owned(),
+                        ..input.clone()
+                    };
+                    quick(&plain).map(|mut p| {
+                        p.values
+                            .insert("title".into(), json!(one_line(&input.text)));
+                        p
+                    })
+                }
+                planned => planned,
+            }
+            .map(|mut p| {
+                let title = p.values.get("title").and_then(Value::as_str);
+                let made = shared::with_link(title.unwrap_or_default(), &link, &body);
+                p.values.insert("title".into(), json!(made.title));
+                body = made.body;
+                p
+            });
+            let draft = Draft {
+                body,
+                ..Draft::default()
+            };
+            (input, planned, Some(draft), Some(id))
         }
         Event::Subtask { now, parent, text } => {
             return subtask(adds, screens, host, now, &parent, &text, fx);
@@ -1185,7 +1316,11 @@ pub fn update(
     host.run_task(input.now, fx, move |engine| async move {
         turn.wait().await;
         let done = match engine {
-            Some(engine) => add(engine, plan, lines, known, cx, now, ends).await,
+            Some(engine) => match written(&engine, id.as_deref()).await {
+                Ok(Some(id)) => Ok(id),
+                Ok(None) => add(engine, plan, lines, known, (cx, now), ends, id).await,
+                Err(e) => Err(e),
+            },
             None => Err("the engine isn't open".to_owned()),
         };
         match done {
