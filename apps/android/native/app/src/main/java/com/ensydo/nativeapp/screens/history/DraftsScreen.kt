@@ -4,6 +4,7 @@ import android.content.res.Configuration
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -44,7 +45,9 @@ import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.lucide.FilePen
+import kotlinx.coroutines.delay
 
 /** History's Drafts, from its view model: the screen's state in, Restore and Let go out. */
 @Composable
@@ -173,6 +176,11 @@ private fun DraftRow(d: DraftRowModel, ui: Chrome, onRestore: (() -> Unit)?, onL
             flash.snapTo(0f)
         } else {
             flash.snapTo(1f)
+            // Without motion it's lit and then not, for as long.
+            if (motion.reduced) {
+                delay(EnsydoTokens.duration.flash.toLong())
+                flash.snapTo(0f)
+            }
             flash.animateTo(0f, motion.tween(EnsydoTokens.duration.flash, easing = Ease.CssEaseOut))
         }
     }
@@ -191,9 +199,9 @@ private fun DraftRow(d: DraftRowModel, ui: Chrome, onRestore: (() -> Unit)?, onL
     ) {
         Txt(title, Type.rowTitle, c.foreground, Modifier.testTag("draft-title"), maxLines = 3)
         Txt(where, Type.body, c.mutedForeground, Modifier.testTag("draft-where"), maxLines = 3)
-        Txt(changed, Type.body, c.mutedForeground)
-        if (changes.isNotEmpty()) Txt(changes, Type.body, c.foreground, Modifier.testTag("draft-changes"), maxLines = 2)
-        Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Txt(changed, Type.body, c.mutedForeground, maxLines = atLarge())
+        if (changes.isNotEmpty()) Txt(changes, Type.body, c.foreground, Modifier.testTag("draft-changes"), maxLines = atLarge(4, 2))
+        FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (onRestore != null) {
                 Button(onClick = onRestore, modifier = Modifier.testTag("draft-restore-${d.id}")) { Text(stringResource(R.string.restore)) }
             }

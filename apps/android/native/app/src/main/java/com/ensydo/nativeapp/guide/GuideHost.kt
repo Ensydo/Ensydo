@@ -11,13 +11,16 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -268,7 +271,8 @@ internal fun placeGuide(anchor: Rect?, w: Float, h: Float, window: Rect, margin:
     val fitsUnder = anchor.bottom + gap + h + margin <= window.bottom
     val fitsOver = anchor.top - gap - h >= window.top + margin
     val under = if (below) fitsUnder || !fitsOver else !fitsOver
-    val top = if (under) anchor.bottom + gap else anchor.top - gap - h
+    // Never past the window: its buttons are at its end (large letters, the keyboard open).
+    val top = (if (under) anchor.bottom + gap else anchor.top - gap - h).coerceAtMost((window.bottom - margin - h).coerceAtLeast(window.top + margin)).coerceAtLeast(window.top + margin)
     return clear(GuidePlace(left, top, (anchor.center.x - left).coerceIn(12f, (w - 12f).coerceAtLeast(12f)), under))
 }
 
@@ -301,14 +305,16 @@ private fun Bubble(b: GuideBubble, task: GuideTask?, draft: GuideDraft?, beat: B
         Modifier
             .offset { placed?.let { IntOffset(it.left.roundToInt(), it.top.roundToInt()) } ?: IntOffset(0, -100_000) }
             .widthIn(max = 272.dp)
+            .heightIn(max = with(density) { (window.height - 2 * margin).coerceAtLeast(0f).toDp() })
             .onGloballyPositioned {
                 measured = it.size.toSize()
                 Guide.bubble = it.boundsInRoot()
             }
             .background(c.primary, RoundedCornerShape(Radii.radiusXl))
-            .padding(6.dp)
             .testTag("guide")
-            .semantics { liveRegion = LiveRegionMode.Polite },
+            .semantics { liveRegion = LiveRegionMode.Polite }
+            .verticalScroll(rememberScrollState())
+            .padding(6.dp),
     ) {
         Txt(guideText(b, task, draft), Type.row, c.onPrimary, Modifier.padding(horizontal = 8.dp, vertical = 6.dp).testTag("guide-text"), maxLines = Int.MAX_VALUE)
         if (b.dates) {
@@ -319,8 +325,8 @@ private fun Bubble(b: GuideBubble, task: GuideTask?, draft: GuideDraft?, beat: B
                 }
             }
         }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Txt(stringResource(R.string.start_progress, beat.ordinal + 1, Beat.entries.size), Type.xs, c.onPrimary.copy(alpha = 0.75f), Modifier.padding(start = 8.dp).weight(1f).testTag("guide-progress"))
+        val progress = @Composable { m: Modifier -> Txt(stringResource(R.string.start_progress, beat.ordinal + 1, Beat.entries.size), Type.xs, c.onPrimary.copy(alpha = 0.75f), Modifier.padding(start = 8.dp).then(m).testTag("guide-progress")) }
+        val buttons = @Composable {
             TextButton(
                 onClick = {
                     Guide.skip()
@@ -352,6 +358,15 @@ private fun Bubble(b: GuideBubble, task: GuideTask?, draft: GuideDraft?, beat: B
                         ),
                     )
                 }
+            }
+        }
+        if (LocalDensity.current.fontScale > 1f) {
+            progress(Modifier)
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) { buttons() }
+        } else {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                progress(Modifier.weight(1f))
+                buttons()
             }
         }
     }

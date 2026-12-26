@@ -8,6 +8,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
@@ -77,9 +78,9 @@ class UpdatesComposeTest : NotesComposeTest() {
     fun othersChangesShowWithWhatsNewAndWhereTheSeenStart() {
         show()
         rule.onNodeWithTag("for-you-summary").assertIsDisplayed()
-        assertEquals(1, count("history-new-dot"))
+        assertEquals(1, rule.onAllNodesWithTag("history-new-dot", useUnmergedTree = true).fetchSemanticsNodes().size)
         assertEquals(1, count("feed-seen-line"))
-        rule.onNodeWithTag("history-quote").assertIsDisplayed()
+        rule.onNodeWithTag("history-quote", useUnmergedTree = true).assertIsDisplayed()
         // Opening it ticks the core, so what came due shows as missed.
         assertTrue(core.sent.any { it.optString("feature") == "screens" && it.optString("event") == "tick" })
     }

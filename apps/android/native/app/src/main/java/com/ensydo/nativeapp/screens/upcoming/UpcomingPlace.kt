@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.upcoming
 
+import com.ensydo.nativeapp.ui.FocusRing
 import com.ensydo.nativeapp.ui.readOn
 import com.ensydo.nativeapp.ui.Ok
 import com.ensydo.nativeapp.ui.LocalFilterGround
@@ -217,7 +218,7 @@ internal fun ViewSwitch(shown: CalendarRange?, onPick: (CalendarRange?) -> Unit)
                         .heightIn(min = 34.dp)
                         .then(if (on) Modifier.background(t?.button ?: c.segmentOn, CircleShape) else Modifier)
                         // (To the finger it's 48 dp high: Compose widens a smaller target.)
-                        .selectable(selected = on, interactionSource = null, indication = null, role = Role.Tab) { onPick(view) }
+                        .selectable(selected = on, interactionSource = null, indication = FocusRing, role = Role.Tab) { onPick(view) }
                         .testTag("upcoming-part-" + (view?.tag ?: "list")),
                     contentAlignment = Alignment.Center,
                 ) {

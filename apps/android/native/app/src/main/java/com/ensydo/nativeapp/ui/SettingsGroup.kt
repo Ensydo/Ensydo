@@ -25,6 +25,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
@@ -55,7 +57,7 @@ internal fun Group(
     val shape = RoundedCornerShape(Radii.radiusPage)
     Column(modifier.padding(horizontal = 8.dp)) {
         if (title != null) Row(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Txt(title, Type.meta.copy(fontWeight = FontWeights.fontMedium), c.mutedForeground, Modifier.weight(1f, fill = false), maxLines = Int.MAX_VALUE)
+            Txt(title, Type.meta.copy(fontWeight = FontWeights.fontMedium), c.mutedForeground, Modifier.weight(1f, fill = false).semantics { heading() }, maxLines = Int.MAX_VALUE)
             if (scope != null) {
                 Txt(
                     scope,

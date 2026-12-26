@@ -344,7 +344,7 @@ fun TaskRow(
                     Modifier
                         .width(30.dp)
                         .height(firstLine)
-                        .toggleable(picked, interactionSource = null, indication = null, role = Role.Checkbox) { pick(task.id) }
+                        .toggleable(picked, interactionSource = null, indication = FocusRing, role = Role.Checkbox) { pick(task.id) }
                         .semantics { contentDescription = pickLabel }
                         .testTag("pick-${task.id}"),
                     contentAlignment = Alignment.CenterEnd,

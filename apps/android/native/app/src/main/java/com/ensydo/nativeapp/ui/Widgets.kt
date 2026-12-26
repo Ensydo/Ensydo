@@ -1,5 +1,7 @@
 package com.ensydo.nativeapp.ui
 
+import android.text.format.DateFormat
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
@@ -8,7 +10,13 @@ import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.ui.input.key.isAltPressed
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import com.ensydo.nativeapp.ui.tokens.Radii
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -18,6 +26,8 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
@@ -62,6 +72,9 @@ import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.ui.lucide.Inbox
 import com.ensydo.nativeapp.ui.lucide.List
 import com.ensydo.nativeapp.R
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 import org.json.JSONObject
 import kotlin.math.ceil
 
@@ -169,9 +182,35 @@ internal fun wrappedAlign() = if (LocalDensity.current.fontScale > 1f) TextAlign
 internal fun linesAt(maxLines: Int, fontScale: Float): Int =
     if (maxLines !in 3..100 || fontScale <= 1f) maxLines else ceil(maxLines * fontScale).toInt() + 1
 
-/** A tap without a ripple (the web app has none; pressed states are fills); TalkBack says [label] for what it does. */
+/**
+ * A text that appears by itself (an error, what an action ended with): TalkBack says it when it
+ * comes, without being on it.
+ */
+internal fun Modifier.announced() = semantics { liveRegion = LiveRegionMode.Polite }
+
+/** [Txt]'s limit for a name or title of one line ([usual]): [lines] with larger letters, which would lose more of it. */
+@Composable
+internal fun atLarge(lines: Int = 3, usual: Int = 1) = if (LocalDensity.current.fontScale > 1f) lines else usual
+
+/** A line of words that wraps only with larger letters; at the usual size it stays one row. */
+@Composable
+internal fun WordsRow(modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    if (LocalDensity.current.fontScale > 1f) {
+        FlowRow(modifier, itemVerticalAlignment = Alignment.CenterVertically) { content() }
+    } else {
+        Row(modifier, verticalAlignment = Alignment.CenterVertically) { content() }
+    }
+}
+
+private val dateFormats = ConcurrentHashMap<Pair<Locale, String>, DateTimeFormatter>()
+
+/** The locale's date format for [skeleton] ("dMMM"), kept: making one is slow, and a calendar asks for it per day. */
+internal fun dateFormat(locale: Locale, skeleton: String): DateTimeFormatter =
+    dateFormats.getOrPut(locale to skeleton) { DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, skeleton), locale) }
+
+/** A tap without a ripple (the web app has none; pressed states are fills), ringed while a keyboard has it in focus; TalkBack says [label] for what it does. */
 fun Modifier.tap(enabled: Boolean = true, role: Role? = Role.Button, label: String? = null, onClick: () -> Unit): Modifier =
-    this.clickable(interactionSource = null, indication = null, enabled = enabled, onClickLabel = label, role = role, onClick = onClick)
+    this.clickable(interactionSource = null, indication = FocusRing, enabled = enabled, onClickLabel = label, role = role, onClick = onClick)
 
 /** A box that fills with [pressed] while a finger is on it. */
 @Composable
@@ -196,9 +235,9 @@ fun PressBox(
             .background(if (down) pressed else fill)
             .then(
                 if (onHold == null) {
-                    Modifier.clickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+                    Modifier.clickable(interactionSource = source, indication = FocusRing, enabled = enabled, role = Role.Button, onClick = onClick)
                 } else {
-                    Modifier.combinedClickable(interactionSource = source, indication = null, enabled = enabled, role = Role.Button, onLongClickLabel = holdLabel, onLongClick = onHold, onClick = onClick)
+                    Modifier.combinedClickable(interactionSource = source, indication = FocusRing, enabled = enabled, role = Role.Button, onLongClickLabel = holdLabel, onLongClick = onHold, onClick = onClick)
                 },
             ),
         contentAlignment = contentAlignment,
@@ -218,7 +257,7 @@ fun SmallButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifie
         modifier
             .size(48.dp)
             .semantics { contentDescription = label }
-            .clickable(interactionSource = source, indication = null, role = Role.Button, onClick = onClick),
+            .clickable(interactionSource = source, indication = FocusRing, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.CenterEnd,
     ) {
         Box(Modifier.padding(end = end).size(look).background(if (down) LocalColors.current.accent else Color.Transparent, CircleShape), contentAlignment = Alignment.Center, content = content)
@@ -405,6 +444,17 @@ internal fun Modifier.onEnterKey(act: () -> Unit): Modifier = onPreviewKeyEvent 
     val enter = e.key == Key.Enter || e.key == Key.NumPadEnter
     if (enter && e.type == KeyEventType.KeyDown) act()
     enter
+}
+
+/** Tab goes on to the next control and Shift+Tab back: a field that wraps would type a tab and keep the keyboard in it. */
+@Composable
+internal fun Modifier.tabLeaves(): Modifier {
+    val focus = LocalFocusManager.current
+    return onPreviewKeyEvent { e ->
+        if (e.key != Key.Tab || e.isCtrlPressed || e.isAltPressed) return@onPreviewKeyEvent false
+        if (e.type == KeyEventType.KeyDown) focus.moveFocus(if (e.isShiftPressed) FocusDirection.Previous else FocusDirection.Next)
+        true
+    }
 }
 
 /** What dragging a sheet's or card's grip does, for TalkBack: Expand while it's low, Collapse while it's [tall]. */

@@ -51,6 +51,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import com.ensydo.nativeapp.CardAssignee
+import com.ensydo.nativeapp.ui.FocusRing
 import com.ensydo.nativeapp.ui.PersonAvatar
 import com.ensydo.nativeapp.ui.PressBox
 import com.ensydo.nativeapp.ui.lucide.X
@@ -210,7 +211,7 @@ private fun RoutineCircle(r: ListRoutine, taps: RoutineTaps, people: Map<String,
                 .clip(CircleShape)
                 .combinedClickable(
                     interactionSource = null,
-                    indication = null,
+                    indication = FocusRing,
                     role = Role.Button,
                     onLongClickLabel = stringResource(R.string.routine_circle_details),
                     onLongClick = { taps.open(r.id) },

@@ -69,6 +69,7 @@ import com.ensydo.nativeapp.ui.PressBox
 import com.ensydo.nativeapp.ui.SearchField
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.filterChipBorder
 import com.ensydo.nativeapp.ui.lucide.Activity
 import com.ensydo.nativeapp.ui.lucide.Check
@@ -254,7 +255,7 @@ private fun MenuChoice(label: String, on: Boolean, tag: String, onClick: () -> U
         text = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (depth > 0) Spacer(Modifier.size((16 * depth).dp))
-                Text(label, maxLines = 1)
+                Text(label, maxLines = atLarge(2))
             }
         },
         leadingIcon = icon?.let { { Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) { it() } } },

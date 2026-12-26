@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.upcoming
 
+import com.ensydo.nativeapp.ui.FocusRing
 import com.ensydo.nativeapp.ui.readOn
 import com.ensydo.nativeapp.ui.LocalFilterGround
 import androidx.compose.ui.graphics.Color
@@ -491,7 +492,7 @@ private fun RowScope.DayCell(day: StripDay, selected: Boolean, sizes: StripSizes
             .weight(1f)
             .height(sizes.row)
             .alpha(if (day.inMonth) 1f else OTHER_MONTH)
-            .selectable(selected = selected, interactionSource = null, indication = null, role = Role.Button) { onPick(day) }
+            .selectable(selected = selected, interactionSource = null, indication = FocusRing, role = Role.Button) { onPick(day) }
             .semantics { contentDescription = label }
             // (A day beside its month is in another page too.)
             .testTag(if (day.inMonth) "upcoming-day-" + day.date else "upcoming-day-outside"),

@@ -6,6 +6,7 @@ import com.ensydo.nativeapp.ui.rememberStuckHead
 import com.ensydo.nativeapp.ui.SectionHeads
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -102,7 +103,7 @@ fun CompletedContent(
         if (model == null) return@Page
         if (model.hasWontdo || model.wontdo) {
             item(key = "tabs", contentType = "tabs") {
-                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ChoiceChip(stringResource(R.string.view_completed), !model.wontdo, "completed-tab-done") { onWontdo(false) }
                     ChoiceChip(stringResource(R.string.wontdo_name), model.wontdo, "completed-tab-wontdo") { onWontdo(true) }
                 }

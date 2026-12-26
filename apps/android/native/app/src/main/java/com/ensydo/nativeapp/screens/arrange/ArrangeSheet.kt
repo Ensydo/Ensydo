@@ -1,7 +1,10 @@
 package com.ensydo.nativeapp.screens.arrange
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -29,6 +32,11 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -39,6 +47,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
@@ -48,6 +57,7 @@ import com.ensydo.nativeapp.core.BrowseArea
 import com.ensydo.nativeapp.core.BrowseModel
 import com.ensydo.nativeapp.core.BrowsePlace
 import com.ensydo.nativeapp.ui.AreaMark
+import com.ensydo.nativeapp.ui.FocusRing
 import com.ensydo.nativeapp.ui.arrangeMove
 import com.ensydo.nativeapp.ui.EnsydoSheet
 import com.ensydo.nativeapp.ui.EnsydoTokens
@@ -58,6 +68,7 @@ import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.lucide.GripVertical
 import com.ensydo.nativeapp.ui.lucide.Layers
 import com.ensydo.nativeapp.ui.lucide.Users
@@ -109,7 +120,7 @@ internal fun ArrangeBody(browse: BrowseModel, onMove: (ArrangeMove) -> Unit, onD
 
     Column(Modifier.fillMaxWidth().navigationBarsPadding().testTag("arrange-sheet")) {
         Row(Modifier.fillMaxWidth().padding(start = 20.dp, end = 12.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Txt(stringResource(R.string.arrange_title), Type.sheetTitle, c.foreground, Modifier.weight(1f))
+            Txt(stringResource(R.string.arrange_title), Type.sheetTitle, c.foreground, Modifier.weight(1f).semantics { heading() }, maxLines = atLarge())
             TextButton(onClick = onDone, modifier = Modifier.testTag("arrange-done")) {
                 Txt(stringResource(R.string.action_done), Type.rowMedium, c.primaryText)
             }
@@ -147,7 +158,7 @@ internal fun ArrangeBody(browse: BrowseModel, onMove: (ArrangeMove) -> Unit, onD
                             Spacer(Modifier.width(10.dp))
                             val name = g.name?.ifEmpty { stringResource(R.string.untitled) }
                                 ?: stringResource(if (g.shared) R.string.area_shared_with_you else R.string.area_default)
-                            Txt(name, Type.rowSemibold, c.foreground, Modifier.weight(1f))
+                            Txt(name, Type.rowSemibold, c.foreground, Modifier.weight(1f).semantics { heading() })
                             if (g.movable != null && g.id != null) {
                                 Grip(
                                     name,
@@ -252,6 +263,7 @@ private fun Grip(
     val upLabel = stringResource(R.string.section_move_up)
     val downLabel = stringResource(R.string.section_move_down)
     val at = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val source = remember { MutableInteractionSource() }
     // The gesture outlives recompositions: it calls the latest callbacks.
     val start by rememberUpdatedState(onStart)
     val moved by rememberUpdatedState(onMove)
@@ -262,6 +274,19 @@ private fun Grip(
         Modifier
             .size(44.dp)
             .onGloballyPositioned { at[0] = it }
+            // A keyboard moves it a step with the arrows.
+            .onKeyEvent { e ->
+                val up = when (e.key) {
+                    Key.DirectionUp -> true
+                    Key.DirectionDown -> false
+                    else -> return@onKeyEvent false
+                }
+                val move = step(up) ?: return@onKeyEvent false
+                if (e.type == KeyEventType.KeyDown) onStep(move)
+                true
+            }
+            .indication(source, FocusRing)
+            .focusable(interactionSource = source)
             .pointerInput(Unit) {
                 detectDragGestures(
                     onDragStart = { p -> at[0]?.let { start(it.positionInRoot().y + p.y, topNow()) } },

@@ -2,9 +2,13 @@ package com.ensydo.nativeapp.screens.arrange
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
 import com.ensydo.nativeapp.core.BrowseArea
 import com.ensydo.nativeapp.core.BrowseModel
 import com.ensydo.nativeapp.core.BrowsePlace
@@ -84,5 +88,24 @@ class ArrangeComposeTest : NotesComposeTest() {
         // Nowhere to go that way: not offered.
         assertEquals(listOf("Move down"), actions("arrange-grip-garden").map { it.label })
         assertEquals(listOf("Move up"), actions("arrange-area-grip-work").map { it.label })
+    }
+
+    /** A keyboard has the grip too: the arrows move its row a step (eTJgNVCf). */
+    // @feature:views.phone-arrange
+    @Test
+    @OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+    fun theArrowsMoveAGripsRow() {
+        val moves = mutableListOf<ArrangeMove>()
+        rule.setContent { EnsydoTheme { ArrangeBody(browse, { moves += it }) {} } }
+        val grip = rule.onNodeWithTag("arrange-grip-garden")
+        grip.performSemanticsAction(SemanticsActions.RequestFocus)
+        grip.performKeyInput { pressKey(androidx.compose.ui.input.key.Key.DirectionDown) }
+        rule.waitForIdle()
+        assertEquals(listOf<ArrangeMove>(ArrangeMove.List("garden", "home", 1)), moves)
+        // Nowhere to go up: the arrow leaves the grip instead.
+        grip.performKeyInput { pressKey(androidx.compose.ui.input.key.Key.DirectionUp) }
+        rule.waitForIdle()
+        grip.assertIsNotFocused()
+        assertEquals(listOf<ArrangeMove>(ArrangeMove.List("garden", "home", 1)), moves)
     }
 }
