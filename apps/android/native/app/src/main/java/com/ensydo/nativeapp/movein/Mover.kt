@@ -71,6 +71,8 @@ sealed interface Moved {
         val entries: Long = 0,
         /** Some of it opens: that can come along. */
         val some: Boolean = false,
+        /** Another profile beside theirs, which stays behind as well. */
+        val other: String? = null,
     )
 
     /** The phone is nearly full. */
@@ -154,7 +156,7 @@ class Mover(
         one.withLock {
             if (!MoveGate.settled(app)) {
                 undo()
-                MoveGate.settle(app, if (rest.entries > 0) rest.entries else MoveGate.UNKNOWN, rest.owner ?: MoveGate.ANYONE)
+                MoveGate.settle(app, if (rest.entries > 0) rest.entries else MoveGate.UNKNOWN, rest.owner ?: MoveGate.ANYONE, other = rest.other, others = if (rest.other == null) 0 else MoveGate.UNKNOWN)
             }
             MoveGate.hear(app)
         }
@@ -163,6 +165,7 @@ class Mover(
     /** What the last try left here goes: the app starts as if there had been none. Cut short, the next start moves again. */
     private fun undo() {
         remove(withJournals(File(dir, AppViewModel.DB)))
+        LeftProfile.undoTried(app)
         if (MoveGate.isBack(app)) {
             // The store and the session are the log-in's.
             if (MoveGate.kept(app).exists()) Leftovers(app, NOBODY, {}, { _, _, _ -> }, over = true).clear()
@@ -170,6 +173,7 @@ class Mover(
         }
         // Without `began` nothing was written; and what's here is the app's own.
         if (!MoveGate.hasBegun(app)) return
+        LeftProfile.undo(app)
         Leftovers(app, NOBODY, {}, { _, _, _ -> }).clear()
         keys.forget()
         remove(withJournals(target))
@@ -198,6 +202,7 @@ class Mover(
         Log.w(TAG, "the log-in didn't hold")
         // What a try before this one took would be there twice after the next.
         if (MoveGate.kept(app).exists()) Leftovers(app, NOBODY, {}, { _, _, _ -> }, over = true).clear()
+        LeftProfile.undoTried(app)
         keys.forget()
         MoveGate.waitAgain(app)
         return null
@@ -247,16 +252,18 @@ class Mover(
         val local = about.getJSONObject("local")
         // Nobody signed in: a profile on this phone only that was logged out of kept its tasks here
         // (no lock: the old start screen's Continue opened it), so it opens again.
-        val known = local.text(ME) ?: local.text(LOCAL_LEFT)?.takeIf(::isLocal)
+        val beside = LeftProfile(app, old, local, source(old, local), step)
+        val known = local.text(ME) ?: beside.asItself()
         if (known == null) {
             // Signed in, and the old data has gone meanwhile.
-            if (home != null) return done(home.session.userId, null, 0)
+            if (home != null) return done(home.session.userId, null, 0, beside.take(home.session.userId, alone = false, again = false))
             // Tasks, and nothing says whose: never taken for nothing to move.
             val dbs = about.getJSONArray("dbs")
-            if ((0 until dbs.length()).any { isAccounts(dbs.getString(it)) }) return Moved.Locked(Moved.Way.None, Moved.Rest(entries = count(old, dbs)))
+            if ((0 until dbs.length()).any { isAccounts(dbs.getString(it)) && dbs.getString(it) != beside.done() }) return Moved.Locked(Moved.Way.None, Moved.Rest(entries = count(old, dbs)))
             // Typed or shared with nobody signed in: said, and left where it is.
             settings.looks()
-            return done(null, null, Leftovers(app, old, {}, { _, _, _ -> }).waiting())
+            val waiting = Leftovers(app, old, {}, { _, _, _ -> }).waiting()
+            return done(null, null, waiting, beside.take(null, alone = false, again = true))
         }
         val me = runCatching { JSONObject(known) }.getOrNull()
         // `opt`: a number or an object there is no id.
@@ -264,7 +271,7 @@ class Mover(
         if (id.isNullOrEmpty()) return Moved.Locked(Moved.Way.None, Moved.Rest(entries = count(old, about.getJSONArray("dbs"))))
         val who = Who(id, me.optBoolean("local"), local)
         if (home != null && (home.session.userId != id || who.local)) return failed("other")
-        rest = Moved.Rest(id, who.local, server(who))
+        rest = Moved.Rest(id, who.local, server(who), other = beside.other(id))
         val db = "ensydo-$id"
         val shape = old.ask("open", JSONObject().put("db", db)) as JSONObject?
             // Signed in, and never opened here: only the session.
@@ -272,13 +279,13 @@ class Mover(
                 val session = if (home == null) session(who, null) else null
                 MoveGate.begin(app)
                 settings.keep(fill = home != null)
-                return done(id, session, outside(old, id, emptySet(), home) + settings.unsent)
+                return done(id, session, outside(old, id, emptySet(), home) + settings.unsent, beside.take(id, who.local, again = home == null))
             }
         // Before version 3 (Dexie's times ten) the rows were of a format the server dropped, and the web app's upgrade does too.
         val tables = if (shape.getInt("version") < 30) JSONObject() else shape.getJSONObject("tables")
 
         val meta = if (shape.getJSONObject("tables").has("meta")) all(old, db, "meta") else emptyList()
-        val values = meta.flatMap { page -> JSONArray(page).objects().map { it.optString("key") to (it.opt("value") as? String) } }.toMap()
+        val values = values(meta)
         val storage = opened(values["localKey"])
         val total = tables.optLong("records")
         val rest = rest.copy(entries = total).also { rest = it }
@@ -357,6 +364,8 @@ class Mover(
         unreadable += work
         if (tables.has("files")) unreadable += files(old, db, who.local) { progress(WRITTEN + COMPARED + it * FILES) }
         step("files")
+        // Before its own store is in place: cut short in between, all of it starts over.
+        val stays = beside.take(id, who.local, again = home == null)
 
         // In place, and nobody reads it before [done]: the key first, as the store is nothing without it.
         if (home == null) {
@@ -388,7 +397,7 @@ class Mover(
         }
         step("way-back")
         settings.keep(fill = home != null)
-        return done(id, session, unreadable, values["clock"]).also { progress(1f) }
+        return done(id, session, unreadable, stays, values["clock"]).also { progress(1f) }
     }
 
     /** Titles and descriptions the old app hadn't stored when it closed (its kept-edits.ts): the core writes them at its first start. */
@@ -429,34 +438,22 @@ class Mover(
         runCatching { JSONArray(json) }.getOrNull()?.let { a -> (0 until a.length()).mapNotNull { a.opt(it) as? String }.toSet() }.orEmpty()
 
     /** The last two steps: who is signed in, and that everything of [owner]'s is here. */
-    private fun done(owner: String?, session: Session?, unreadable: Long, clock: String? = null): Moved {
+    private fun done(owner: String?, session: Session?, unreadable: Long, stays: Stays, clock: String? = null): Moved {
         if (session != null) {
             MoveGate.begin(app)
             keys.saveMovedSession(session)
             step("session")
         }
-        MoveGate.settle(app, unreadable, owner, clock)
-        return Moved.Done(unreadable)
+        // Another profile's are noted as that one's: this account's log-out neither speaks of them nor forgets them.
+        MoveGate.settle(app, unreadable, owner, clock, stays.whose, stays.n)
+        LeftProfile.over(app)
+        return Moved.Done(unreadable + stays.n)
     }
 
     private class Who(val id: String, val local: Boolean, val values: JSONObject)
 
     /** A value the old app may have wrapped with the Keystore. [value] null: there's none, or the Keystore has lost its key. */
-    private class Opened(val value: String?, val wrapped: Boolean)
-
-    /** Throws when the Keystore fails for now: that's a retry, never "gone". */
-    private fun opened(stored: String?): Opened = when {
-        stored.isNullOrEmpty() -> Opened(null, false)
-        !Vault.isSealed(stored) -> Opened(stored, false)
-        else -> Opened(
-            try {
-                Vault.open(stored)
-            } catch (_: Vault.Gone) {
-                null
-            },
-            true,
-        )
-    }
+    internal class Opened(val value: String?, val wrapped: Boolean)
 
     /** Who is signed in; null when the account's token is gone: the store is theirs again once they have signed in. */
     private fun session(who: Who, into: MoveIn?): Session? {
@@ -577,13 +574,17 @@ class Mover(
         if (free() - more < RESERVE) throw Full()
     }
 
-    private class Full : Exception()
-
     /** A person's database, not one of its helpers' (the AI's, the search by meaning's). */
     private fun isAccounts(db: String) = db.startsWith("ensydo-") && !db.endsWith("-ai") && !db.endsWith("-meaning")
 
-    /** As the old app's `leftLocal`: only a profile on this phone was ever left like that. */
-    private fun isLocal(me: String) = runCatching { JSONObject(me).optBoolean("local") }.getOrDefault(false)
+    private fun source(old: OldData, local: JSONObject) = object : LeftProfile.Source {
+        override suspend fun records(db: String, total: Long, tables: JSONObject, take: (String) -> MovedRows) = records(old, db, total, tables, {}, take)
+        override suspend fun meta(db: String) = all(old, db, "meta")
+        override fun typed(db: String, into: MoveIn) = typed(local, db, into)
+        override suspend fun files(db: String) = files(old, db, local = true) {}
+        override fun room(more: Long) = this@Mover.room(more)
+        override fun full() = free() < RESERVE
+    }
 
     private fun remove(files: List<File>) {
         for (f in files) if (f.exists() && !f.delete()) throw IOException("can't replace ${f.name}")
@@ -593,12 +594,9 @@ class Mover(
 
     private fun JSONObject.text(key: String): String? = opt(key) as? String
 
-    private fun JSONArray.objects(): List<JSONObject> = (0 until length()).mapNotNull { optJSONObject(it) }
-
     companion object {
         private const val TAG = "EnsydoMove"
         private const val ME = "ensydo:me"
-        private const val LOCAL_LEFT = "ensydo:local-left"
         private const val ME_PRIVATE = "ensydo:me-private"
 
         /** Followed by the database and the page's own ID. */
@@ -618,6 +616,26 @@ class Mover(
         /** How long a store of the app's or a reminder's may take to close. */
         private const val CLOSE_NS = 30_000_000_000L
 
+        /** The small values of [pages], by their key. */
+        internal fun values(pages: List<String>): Map<String, String?> = pages.flatMap { page ->
+            val rows = JSONArray(page)
+            (0 until rows.length()).mapNotNull(rows::optJSONObject).map { it.optString("key") to (it.opt("value") as? String) }
+        }.toMap()
+
+        /** Throws when the Keystore fails for now: that's a retry, never "gone". */
+        internal fun opened(stored: String?): Opened = when {
+            stored.isNullOrEmpty() -> Opened(null, false)
+            !Vault.isSealed(stored) -> Opened(stored, false)
+            else -> Opened(
+                try {
+                    Vault.open(stored)
+                } catch (_: Vault.Gone) {
+                    null
+                },
+                true,
+            )
+        }
+
         /** For what needs no old data. */
         private val NOBODY = object : OldData {
             override suspend fun ask(op: String, q: JSONObject): Any? = throw OldDataException("nobody")
@@ -632,3 +650,6 @@ class Mover(
         val progress: StateFlow<Float> = _progress
     }
 }
+
+/** The phone has no room for what's being kept: said as that, and never counted as a failed try. */
+internal class Full : Exception()

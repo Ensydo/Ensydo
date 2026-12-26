@@ -276,6 +276,21 @@ class OldCopyTest {
         }
     }
 
+    /** The one Start syncing had taken out says whose it is too: its tasks may be nowhere else. */
+    @Test
+    fun aProfileOnItsWayIsntOneThatNobodyOwns() {
+        MoveGate.settle(app, MoveGate.UNKNOWN, MoveGate.ANYONE)
+        val old = old().apply {
+            local["ensydo:me"] = "{broken"
+            local["ensydo:move"] = """{"me":{"id":"u12","local":true}}"""
+            local["ensydo:typed:ensydo-u12:tab"] = "[]"
+        }
+        ask("u7", OldCopy.What.Data)
+        assertTrue(run(old))
+        assertEquals(setOf("ensydo-p1", "ensydo-p1-ai", "ensydo-p1-meaning", "ensydo-u12", "ensydo-u12-ai", "ensydo-u12-meaning", "pending-move"), old.dbs.keys)
+        assertTrue("ensydo:typed:ensydo-u12:tab" in old.local)
+    }
+
     /** The first tries just couldn't open it: once it can be read, it's its owner's, and nobody else hears of it. */
     @Test
     fun whoseItIsIsReadLater() {
