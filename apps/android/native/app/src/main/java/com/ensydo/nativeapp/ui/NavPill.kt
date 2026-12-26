@@ -460,6 +460,7 @@ fun BarLayer(
             label = "hold",
         )
         if (cardOpen || hold > 0f) {
+            val closeLabel = stringResource(R.string.close_menu)
             Box(
                 Modifier
                     .fillMaxSize()
@@ -468,7 +469,8 @@ fun BarLayer(
                     .tap(role = null) {
                         ui.barCard = null
                         ui.holdMenu = false
-                    },
+                    }
+                    .semantics { contentDescription = closeLabel },
             )
         }
 
