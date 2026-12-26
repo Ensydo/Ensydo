@@ -21,6 +21,8 @@
 //! Tests: `tests/cases.rs` (`sync/storage-cases.ts`'s cases, and what the file holds) and
 //! `tests/core.rs` (the core's sync engine on this store).
 
+pub mod moved_in;
+
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 use std::fmt::Display;

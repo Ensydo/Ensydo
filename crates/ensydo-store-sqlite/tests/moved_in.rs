@@ -1,0 +1,327 @@
+//! The move from the Capacitor app (`moved_in`): rows the web app sealed (the kernel's fixture)
+//! and plain ones from before, the storage key's rules, keys that stay out, and a file that's
+//! whole after its journal was folded in.
+#![expect(
+    clippy::unwrap_used,
+    clippy::indexing_slicing,
+    reason = "the helpers outside #[test] fns; a panic fails the test"
+)]
+
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicU8, Ordering};
+
+use ensydo_kernel::encoding::to_base64;
+use ensydo_kernel::keys::seal_key;
+use ensydo_kernel::local_crypto::LocalKey;
+use ensydo_kernel::random::Random;
+use ensydo_store_sqlite::SqliteStore;
+use ensydo_store_sqlite::moved_in::{Counts, KeyChoice, MoveIn, OldKey, storage_key};
+use serde_json::{Value, json};
+use zeroize::Zeroizing;
+
+const FIXTURE: &str = include_str!("../../ensydo-kernel/fixtures/local.fixture.json");
+const DB: &str = "ensydo-u1";
+
+fn fixture() -> Value {
+    serde_json::from_str(FIXTURE).unwrap()
+}
+
+fn stored_key() -> String {
+    fixture()["key"].as_str().unwrap().to_owned()
+}
+
+fn key() -> LocalKey {
+    LocalKey::from_stored(&stored_key()).unwrap()
+}
+
+/// Repeatable bytes that are no literal.
+struct Xor(u64);
+impl Random for Xor {
+    fn fill(&mut self, dest: &mut [u8]) {
+        for b in dest {
+            self.0 ^= self.0 << 13;
+            self.0 ^= self.0 >> 7;
+            self.0 ^= self.0 << 17;
+            *b = self.0.to_le_bytes()[0];
+        }
+    }
+}
+
+fn seed() -> Zeroizing<[u8; 32]> {
+    static OPENS: AtomicU8 = AtomicU8::new(1);
+    Zeroizing::new([OPENS.fetch_add(1, Ordering::Relaxed); 32])
+}
+
+struct Dir(PathBuf);
+impl Dir {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the test's files, in a directory of its own"
+    )]
+    fn new(name: &str) -> Self {
+        let dir = std::env::temp_dir().join(format!("ensydo-move-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        Self(dir)
+    }
+    fn file(&self) -> String {
+        self.0.join("ensydo.db").to_str().unwrap().to_owned()
+    }
+}
+impl Drop for Dir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+/// A fixture row as the page hands it over: bytes as `{"$b": …}`.
+fn as_read(mut row: Value) -> Value {
+    for k in ["n", "ct"] {
+        row[k] = json!({ "$b": row[k] });
+    }
+    row
+}
+
+fn sealed_rows() -> Vec<Value> {
+    let rows = fixture()["records"].as_array().unwrap().clone();
+    rows.into_iter()
+        .map(|r| as_read(r["row"].clone()))
+        .collect()
+}
+
+fn plain(id: &str, title: &str) -> Value {
+    json!({
+        "id": id, "spaceId": "L", "keyId": "L:1", "seq": 7, "dirty": true, "rev": 3, "d": 1,
+        "payload": { "type": "item", "schema": 4, "ts": {}, "fields": { "title": title } },
+        "synced": null,
+        "pending": { "space_id": "L", "id": id, "key_id": "L:1", "seq": 9,
+                     "ciphertext": { "$b": to_base64(&[1, 2, 3]) } },
+    })
+}
+
+fn page(rows: &[Value]) -> String {
+    Value::from(rows.to_vec()).to_string()
+}
+
+#[test]
+fn moves_rows_the_web_app_sealed_and_plain_ones_and_they_read_the_same() {
+    let dir = Dir::new("rows");
+    let mut rows = sealed_rows();
+    rows.push(plain("old", "Grüße 🎉"));
+    let all = u64::try_from(rows.len()).unwrap();
+    let good = Counts {
+        good: all,
+        unreadable: 0,
+    };
+
+    let into = MoveIn::open(&dir.file(), key(), &seed()).unwrap();
+    let (first, rest) = rows.split_at(4);
+    into.records(&page(first)).unwrap();
+    into.records(&page(rest)).unwrap();
+    assert_eq!(into.check_records(&page(&rows)), Ok(good));
+    assert_eq!(into.finish(), Ok(all));
+
+    // As the app opens it: the content, what waits to be pushed, and what waits to be merged.
+    let store = SqliteStore::open(&dir.file(), key(), &seed()).unwrap();
+    for r in fixture()["records"].as_array().unwrap() {
+        let want = &r["record"];
+        let got = store.get(want["id"].as_str().unwrap()).unwrap().unwrap();
+        assert_eq!(got.seq, want["seq"].as_u64().unwrap());
+        assert_eq!(got.dirty, want["dirty"].as_bool().unwrap());
+        assert_eq!(got.pending.is_some(), !want["pending"].is_null());
+        let title = |p: &Value| p["fields"]["title"].clone();
+        let payload = got.payload.map_or(Value::Null, Value::Object);
+        assert_eq!(title(&payload), title(&want["payload"]));
+    }
+    let old = store.get("old").unwrap().unwrap();
+    assert_eq!(old.payload.unwrap()["fields"]["title"], "Grüße 🎉");
+    assert_eq!(old.pending.unwrap().ciphertext, vec![1, 2, 3]);
+    assert!(store.dirty().unwrap().iter().any(|r| r.id == "old"));
+}
+
+#[test]
+fn the_file_alone_is_whole_after_finish() {
+    let dir = Dir::new("journal");
+    let into = MoveIn::open(&dir.file(), key(), &seed()).unwrap();
+    into.records(&page(&[plain("a", "t")])).unwrap();
+    into.finish().unwrap();
+    // The app renames only the database.
+    let moved = Dir::new("journal-moved");
+    std::fs::rename(dir.file(), moved.file()).unwrap();
+    let store = SqliteStore::open(&moved.file(), key(), &seed()).unwrap();
+    assert!(store.get("a").unwrap().is_some());
+}
+
+#[test]
+fn a_row_that_doesnt_open_is_counted_and_left_out() {
+    let dir = Dir::new("bad");
+    let into = MoveIn::open(&dir.file(), key(), &seed()).unwrap();
+    let bad: Vec<Value> = fixture()["bad"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .cloned()
+        .map(as_read)
+        .collect();
+    let mut rows = bad.clone();
+    rows.extend([plain("a", "t"), json!("not a row"), json!({ "id": "x" })]);
+    let counts = Counts {
+        good: 1,
+        unreadable: u64::try_from(bad.len()).unwrap() + 2,
+    };
+    assert_eq!(into.records(&page(&rows)), Ok(counts));
+    assert_eq!(into.check_records(&page(&rows)), Ok(counts));
+    assert_eq!(into.finish(), Ok(1));
+}
+
+#[test]
+fn the_second_read_finds_a_missing_or_changed_record() {
+    let dir = Dir::new("check");
+    let into = MoveIn::open(&dir.file(), key(), &seed()).unwrap();
+    into.records(&page(&[plain("a", "one")])).unwrap();
+    assert!(into.check_records(&page(&[plain("a", "two")])).is_err());
+    let missing = into.check_records(&page(&[plain("secret-id", "secret title")]));
+    // The error says nothing of the record.
+    assert!(!missing.unwrap_err().0.contains("secret"));
+    let broken = into.records("[{\"id\":\"secret");
+    assert!(!broken.unwrap_err().0.contains("secret"));
+}
+
+#[test]
+fn doesnt_move_into_a_store_that_holds_something() {
+    let dir = Dir::new("live");
+    let into = MoveIn::open(&dir.file(), key(), &seed()).unwrap();
+    into.records(&page(&[plain("a", "t")])).unwrap();
+    into.finish().unwrap();
+    assert!(MoveIn::open(&dir.file(), key(), &seed()).is_err());
+}
+
+#[test]
+fn meta_values_come_along_but_the_old_keys_dont() {
+    let dir = Dir::new("meta");
+    let into = MoveIn::open(&dir.file(), key(), &seed()).unwrap();
+    let sealed = &fixture()["strings"][0];
+    let id = sealed["id"].as_str().unwrap();
+    let rows = [
+        json!({ "key": id, "value": sealed["sealed"] }),
+        json!({ "key": "cursors", "value": "{\"L\":4}" }),
+        json!({ "key": "clock", "value": "lk1:AAAA" }),
+        json!({ "key": "localKey", "value": stored_key() }),
+        json!({ "key": "localKeys", "value": "{}" }),
+    ];
+    assert_eq!(
+        into.meta(&page(&rows)),
+        Ok(Counts {
+            good: 2,
+            unreadable: 1
+        })
+    );
+    into.finish().unwrap();
+    let store = SqliteStore::open(&dir.file(), key(), &seed()).unwrap();
+    assert_eq!(
+        store.get_meta(id).unwrap().as_deref(),
+        sealed["value"].as_str()
+    );
+    assert_eq!(
+        store.get_meta("cursors").unwrap().as_deref(),
+        Some("{\"L\":4}")
+    );
+    assert_eq!(store.get_meta("localKey").unwrap(), None);
+    assert_eq!(store.get_meta("localKeys").unwrap(), None);
+}
+
+#[test]
+fn an_accounts_binding_is_taken_over_only_if_it_opens() {
+    let dir = Dir::new("bind");
+    let mut rng = Xor(5);
+    let (copy, master) = (rng.array::<32>(), rng.array::<32>());
+    let sealed = seal_key(&mut rng, &copy, &master, "device:u1").unwrap();
+    let sealed = serde_json::to_string(&sealed).unwrap();
+    let copy = to_base64(&copy);
+    let into = MoveIn::open(&dir.file(), key(), &seed()).unwrap();
+    assert!(into.bind("u2", &sealed, &copy).is_err());
+    into.bind("u1", &sealed, &copy).unwrap();
+    into.finish().unwrap();
+    let store = SqliteStore::open(&dir.file(), key(), &seed()).unwrap();
+    assert_eq!(store.get_meta("sealedMasterKey").unwrap(), Some(sealed));
+    assert_eq!(store.get_meta("sessionKeyCopy").unwrap(), Some(copy));
+}
+
+#[test]
+fn a_local_profiles_master_key_is_bound_to_the_device() {
+    let dir = Dir::new("local");
+    let master = Xor(9).array::<32>();
+    let into = MoveIn::open(&dir.file(), key(), &seed()).unwrap();
+    into.bind_local("u1", &master, Some("{\"slot\":1}"))
+        .unwrap();
+    into.finish().unwrap();
+    let store = SqliteStore::open(&dir.file(), key(), &seed()).unwrap();
+    let meta = |k: &str| store.get_meta(k).unwrap().unwrap();
+    let opened = ensydo_kernel::account::open_binding(
+        &meta("sealedMasterKey"),
+        &meta("sessionKeyCopy"),
+        "u1",
+    );
+    assert_eq!(opened.unwrap().as_slice(), master);
+    assert_eq!(meta("localRecovery"), "{\"slot\":1}");
+}
+
+/// The storage key's rules (`Keyring.keepWith`), as the security review asked for them.
+#[test]
+fn the_master_keys_copy_decides_about_a_plain_storage_key() {
+    let mut rng = Xor(21);
+    let (ours, other) = (rng.array::<32>(), rng.array::<32>());
+    let (master, wrong) = (rng.array::<32>(), rng.array::<32>());
+    let copy = seal_key(&mut rng, &master, &ours, "local:ensydo-u1").unwrap();
+    let copy = serde_json::to_string(&copy).unwrap();
+    let (ours, other) = (to_base64(&ours), to_base64(&other));
+    let choose = |stored: Option<&str>, wrapped, copy: Option<&str>, master: Option<&[u8]>| {
+        storage_key(OldKey {
+            stored,
+            wrapped,
+            copy,
+            master,
+            db: DB,
+        })
+    };
+    let uses = |k: &str| KeyChoice::Use(Zeroizing::new(k.to_owned()));
+    let (copy, master, wrong) = (Some(copy.as_str()), Some(&master[..]), Some(&wrong[..]));
+
+    // Plain: the same as the copy; another (planted); one that can't be checked; no copy.
+    assert_eq!(choose(Some(&ours), false, copy, master), uses(&ours));
+    assert_eq!(choose(Some(&other), false, copy, master), uses(&ours));
+    assert_eq!(
+        choose(Some(&ours), false, copy, None),
+        KeyChoice::NeedsMaster
+    );
+    assert_eq!(
+        choose(Some(&ours), false, copy, wrong),
+        KeyChoice::NeedsMaster
+    );
+    assert_eq!(
+        choose(Some(&ours), false, Some("{}"), master),
+        KeyChoice::NeedsMaster
+    );
+    assert_eq!(choose(Some(&ours), false, None, None), uses(&ours));
+    // Out of the Keystore: ours, unless the copy holds another.
+    assert_eq!(choose(Some(&ours), true, copy, master), uses(&ours));
+    assert_eq!(choose(Some(&ours), true, copy, None), uses(&ours));
+    assert_eq!(
+        choose(Some(&other), true, copy, master),
+        KeyChoice::Mismatch
+    );
+    // The Keystore lost it: the copy opens it, or nothing does.
+    assert_eq!(choose(None, true, copy, master), uses(&ours));
+    assert_eq!(choose(None, true, copy, None), KeyChoice::NeedsMaster);
+    assert_eq!(choose(None, true, None, None), KeyChoice::Lost);
+    assert_eq!(choose(None, false, None, None), KeyChoice::New);
+    // A copy bound to another database isn't this one's.
+    let elsewhere = OldKey {
+        stored: None,
+        wrapped: true,
+        copy,
+        master,
+        db: "ensydo-u2",
+    };
+    assert_eq!(storage_key(elsewhere), KeyChoice::NeedsMaster);
+}

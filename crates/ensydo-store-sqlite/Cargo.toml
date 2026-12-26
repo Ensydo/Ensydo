@@ -10,13 +10,10 @@ publish.workspace = true
 [dependencies]
 ensydo-core = { path = "../ensydo-core" }
 ensydo-kernel = { path = "../ensydo-kernel" }
+ensydo-types = { path = "../ensydo-types" }
 rusqlite.workspace = true
 serde_json.workspace = true
 zeroize.workspace = true
-
-[dev-dependencies]
-# The tests' server records and the stub server (tests/).
-ensydo-types = { path = "../ensydo-types" }
 
 [lints]
 workspace = true

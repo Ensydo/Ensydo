@@ -1,0 +1,432 @@
+//! The move from the Capacitor app (`com.ensydo.app` before the native app): its database, read
+//! by the shell from the old WebView's `IndexedDB` and handed over as stored, written into a store
+//! of this crate's beside the live one, and compared with the source again before the shell puts
+//! it in place. The old data is only ever read.
+//!
+//! - [`storage_key`]: which storage key the old rows are opened with, as the web app's
+//!   `Keyring.keepWith` decides (`apps/web/src/lib/local-key.ts`). The new store keeps it.
+//! - [`MoveIn`]: the rows, in pages: [`MoveIn::records`] and [`MoveIn::meta`] write,
+//!   [`MoveIn::check_records`] compares a second read of the source, [`MoveIn::finish`] checks
+//!   the file and folds its journal in.
+//!
+//! A row is JSON as the page writes it, bytes as `{"$b": base64}`. A row that doesn't open isn't
+//! written (a store with one could not be read at all) but counted, so the shell can say so and
+//! keep the old copy. Errors and counts never hold content.
+
+use std::cell::Cell;
+
+use ensydo_core::features::sync::random::Stream;
+use ensydo_kernel::account::{self, DEVICE_COPY, Meta};
+use ensydo_kernel::keys::{SealedKey, open_key_labelled};
+use ensydo_kernel::local_crypto::{LocalKey, NONCE_BYTES, SealedRow, is_sealed_string};
+use ensydo_kernel::merge::Obj;
+use ensydo_kernel::random::Random;
+use ensydo_kernel::sync::engine::EngineError;
+use ensydo_kernel::sync::storage::{LocalRecord, with_start};
+use ensydo_types::protocol::ServerRecord;
+use serde_json::{Map, Value};
+use zeroize::Zeroizing;
+
+use crate::{META, Nonces, Result, SqliteReader, SqliteStore, failed};
+
+/// The old database's meta values the storage key doesn't seal (`local-key.ts` `PLAIN_META`):
+/// its keys and its own bookkeeping. They're taken over by [`storage_key`], [`MoveIn::bind`] and
+/// [`MoveIn::bind_local`], never copied as they are.
+const NOT_COPIED: [&str; 7] = [
+    "localKey",
+    "localKeyMk",
+    "atRest",
+    "laterTagged",
+    "sealedMasterKey",
+    "sessionKeyCopy",
+    "localKeys",
+];
+
+/// The old storage key as the shell found it.
+#[derive(Clone, Copy)]
+pub struct OldKey<'a> {
+    /// The key (base64), out of the Keystore where it was wrapped. `None`: there is none, or
+    /// the Keystore has lost what opens it.
+    pub stored: Option<&'a str>,
+    /// The stored value was wrapped by the Keystore (whether or not it opened).
+    pub wrapped: bool,
+    /// `localKeyMk`: its copy sealed with the master key.
+    pub copy: Option<&'a str>,
+    /// The master key, if it's at hand.
+    pub master: Option<&'a [u8]>,
+    /// The old database's name (`ensydo-<user id>`), which the copy is bound to.
+    pub db: &'a str,
+}
+
+/// What [`storage_key`] decided.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum KeyChoice {
+    /// This one (as stored, base64).
+    Use(Zeroizing<String>),
+    /// The master key has to decide first: sign in, or the recovery key.
+    NeedsMaster,
+    /// The Keystore's key isn't the one the master key's copy holds: nothing is moved.
+    Mismatch,
+    /// The key is gone and nothing else opens it.
+    Lost,
+    /// The database never had one (from before rows were sealed): the store gets a new one.
+    New,
+}
+
+/// The storage key the old rows are opened with. A key the Keystore opened is ours, unless the
+/// master key's copy says otherwise. A plain one may have been planted in the files: the copy
+/// decides, and while it can't be opened nothing is moved with it.
+#[must_use]
+pub fn storage_key(old: OldKey<'_>) -> KeyChoice {
+    let set = |v: Option<&'_ str>| v.is_some_and(|v| !v.is_empty());
+    let has_copy = set(old.copy);
+    let copied = old
+        .copy
+        .filter(|_| has_copy)
+        .and_then(|json| serde_json::from_str::<SealedKey>(json).ok())
+        .zip(old.master)
+        .and_then(|(sealed, master)| {
+            open_key_labelled(master, &sealed, &format!("local:{}", old.db))
+        })
+        .map(|(key, _)| Zeroizing::new(ensydo_kernel::encoding::to_base64(&key)));
+    match (old.stored.filter(|_| set(old.stored)), copied) {
+        (Some(stored), Some(copied)) if *stored == **copied => KeyChoice::Use(copied),
+        (Some(_), Some(_)) if old.wrapped => KeyChoice::Mismatch,
+        (_, Some(copied)) => KeyChoice::Use(copied),
+        (Some(stored), None) if old.wrapped || !has_copy => {
+            KeyChoice::Use(Zeroizing::new(stored.to_owned()))
+        }
+        (_, None) if has_copy => KeyChoice::NeedsMaster,
+        (_, None) if old.wrapped => KeyChoice::Lost,
+        (_, None) => KeyChoice::New,
+    }
+}
+
+/// How many rows of a page were taken and how many don't open.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Counts {
+    /// Written, or the same as the source.
+    pub good: u64,
+    /// Rows that don't open with the storage key, or aren't records.
+    pub unreadable: u64,
+}
+
+/// A store being filled from the old app's database, in a file of its own.
+pub struct MoveIn {
+    store: SqliteStore,
+    /// Records written by this run, for [`MoveIn::finish`].
+    moved: Cell<u64>,
+}
+
+impl MoveIn {
+    /// A new store at `path`, which must not hold one yet. `seed` as [`SqliteStore::open`]'s.
+    ///
+    /// # Errors
+    /// SQLite can't set the file up, or it holds something already.
+    pub fn open(path: &str, key: LocalKey, seed: &Zeroizing<[u8; 32]>) -> Result<Self> {
+        let store = SqliteStore::open(path, key, seed)?;
+        if store.count_all()? != 0 {
+            return Err(failed("The file to move into isn't empty"));
+        }
+        // The one write that must survive a power cut, not only a crash.
+        store
+            .db
+            .pragma_update(None, "synchronous", "full")
+            .map_err(failed)?;
+        Ok(Self {
+            store,
+            moved: Cell::new(0),
+        })
+    }
+
+    /// Writes a page of the old `records`, in one transaction, each opened (or, from before rows
+    /// were sealed, read) and sealed again.
+    ///
+    /// # Errors
+    /// The page isn't a list, or SQLite failed. None of the page is kept then.
+    pub fn records(&self, page: &str) -> Result<Counts> {
+        let mut counts = Counts::default();
+        let tx = self.store.write()?;
+        for row in rows(page)? {
+            if let Some(r) = self.open_old(&row) {
+                self.store.put(&r)?;
+                counts.good += 1;
+            } else {
+                counts.unreadable += 1;
+            }
+        }
+        tx.commit().map_err(failed)?;
+        self.moved.set(self.moved.get() + counts.good);
+        Ok(counts)
+    }
+
+    /// Compares a page of a second read of the old `records` with what was written.
+    ///
+    /// # Errors
+    /// A record is missing or differs, the page isn't a list, or SQLite failed.
+    pub fn check_records(&self, page: &str) -> Result<Counts> {
+        let mut counts = Counts::default();
+        for row in rows(page)? {
+            let Some(r) = self.open_old(&row) else {
+                counts.unreadable += 1;
+                continue;
+            };
+            if SqliteReader::get(&self.store, &r.id)?.as_ref() != Some(&r) {
+                return Err(failed("A moved record isn't the old one"));
+            }
+            counts.good += 1;
+        }
+        Ok(counts)
+    }
+
+    /// Writes the old `meta` values (sync positions, the clock, what waits to be done), but not
+    /// the keys ([`NOT_COPIED`]).
+    ///
+    /// # Errors
+    /// The page isn't a list, or SQLite failed. None of the page is kept then.
+    pub fn meta(&self, page: &str) -> Result<Counts> {
+        let mut counts = Counts::default();
+        let tx = self.store.write()?;
+        for row in rows(page)? {
+            let key = row.get("key").and_then(Value::as_str);
+            if key.is_some_and(|k| NOT_COPIED.contains(&k)) {
+                continue;
+            }
+            let value = key.zip(row.get("value").and_then(Value::as_str));
+            let opened = value.and_then(|(key, value)| Some((key, self.open_meta(key, value)?)));
+            if let Some((key, value)) = opened {
+                self.store.set_meta(key, &value)?;
+                counts.good += 1;
+            } else {
+                counts.unreadable += 1;
+            }
+        }
+        tx.commit().map_err(failed)?;
+        Ok(counts)
+    }
+
+    /// Takes an account's binding over: the sealed master key and its device copy, so the app
+    /// starts unlocked. They must open: nothing is written otherwise.
+    ///
+    /// # Errors
+    /// They don't open, or SQLite failed.
+    pub fn bind(&self, user_id: &str, sealed: &str, copy: &str) -> Result<()> {
+        if account::open_binding(sealed, copy, user_id).is_none() {
+            return Err(failed("The device's copy of the master key doesn't open"));
+        }
+        let tx = self.store.write()?;
+        self.store.set_meta("sealedMasterKey", sealed)?;
+        self.store.set_meta(DEVICE_COPY, copy)?;
+        tx.commit().map_err(failed)
+    }
+
+    /// Takes a local profile's master key over (the old `localKeys`): bound to this device as
+    /// the native app binds one, and its recovery slot (JSON) once its key is known.
+    ///
+    /// # Errors
+    /// The key can't be sealed, or SQLite failed.
+    pub fn bind_local(&self, user_id: &str, master: &[u8], recovery: Option<&str>) -> Result<()> {
+        // A stream of its own: the store's is in use while a value is sealed.
+        let seed = {
+            let mut nonces = self
+                .store
+                .nonces
+                .try_borrow_mut()
+                .map_err(|_| failed("The store's nonces are in use"))?;
+            Zeroizing::new(nonces.array::<32>())
+        };
+        let mut rng = Nonces(Stream::new(&seed));
+        let tx = self.store.write()?;
+        ready(account::bind_local(
+            &mut rng,
+            &StoreMeta(&self.store),
+            user_id,
+            master,
+        ))?
+        .map_err(failed)?;
+        if let Some(slot) = recovery {
+            self.store.set_meta("localRecovery", slot)?;
+        }
+        tx.commit().map_err(failed)
+    }
+
+    /// The file whole and sound: as many records as were written, `SQLite`'s own check, and its
+    /// journal folded in, so the one file is all there is to put in place. The shell syncs the
+    /// file and its folder afterwards.
+    ///
+    /// # Errors
+    /// One of them isn't so.
+    pub fn finish(self) -> Result<u64> {
+        let kept = self.store.count_all()?;
+        if kept != self.moved.get() {
+            return Err(failed("The moved store doesn't hold every record written"));
+        }
+        let sound: String = self
+            .store
+            .db
+            .query_row("pragma integrity_check", [], |row| row.get(0))
+            .map_err(failed)?;
+        if sound != "ok" {
+            return Err(failed("The moved store's file is damaged"));
+        }
+        let busy: i64 = self
+            .store
+            .db
+            .query_row("pragma wal_checkpoint(truncate)", [], |row| row.get(0))
+            .map_err(failed)?;
+        if busy != 0 {
+            return Err(failed("The moved store's journal is still in use"));
+        }
+        Ok(kept)
+    }
+
+    /// An old meta value, opened; one from before they were sealed as it is.
+    fn open_meta(&self, key: &str, value: &str) -> Option<String> {
+        if is_sealed_string(value) {
+            self.store.key.open_string(META, key, value).ok()
+        } else {
+            Some(value.to_owned())
+        }
+    }
+
+    /// An old row as a record, read as the store reads its own (`with_start`).
+    fn open_old(&self, row: &Value) -> Option<LocalRecord> {
+        let row = row.as_object()?;
+        let r = if row.contains_key("ct") {
+            self.store.key.open_record(&sealed_row(row)?).ok()?
+        } else {
+            plain_row(row)?
+        };
+        with_start(r).ok()
+    }
+}
+
+impl SqliteStore {
+    /// How many records the store holds.
+    fn count_all(&self) -> Result<u64> {
+        self.db
+            .query_row("select count(*) from records", [], |row| row.get(0))
+            .map_err(failed)
+    }
+}
+
+/// The store as the kernel's account flows read and write its meta values.
+struct StoreMeta<'a>(&'a SqliteStore);
+
+impl Meta for StoreMeta<'_> {
+    async fn get_meta(&self, key: &str) -> std::result::Result<Option<String>, EngineError> {
+        Ok(self.0.reads.get_meta(key)?)
+    }
+    async fn set_meta(&self, key: &str, value: &str) -> std::result::Result<(), EngineError> {
+        Ok(self.0.set_meta(key, value)?)
+    }
+}
+
+/// A future that never waits (the store answers at once), run to its end.
+fn ready<F: Future>(f: F) -> Result<F::Output> {
+    let mut f = std::pin::pin!(f);
+    let mut cx = std::task::Context::from_waker(std::task::Waker::noop());
+    match f.as_mut().poll(&mut cx) {
+        std::task::Poll::Ready(v) => Ok(v),
+        std::task::Poll::Pending => Err(failed("The store didn't answer at once")),
+    }
+}
+
+fn rows(page: &str) -> Result<Vec<Value>> {
+    // The parser's own message may quote the page: never passed on.
+    serde_json::from_str(page).map_err(|_| failed("The page isn't a list of rows"))
+}
+
+/// `{"$b": base64}`
+fn bytes(v: Option<&Value>) -> Option<Vec<u8>> {
+    ensydo_kernel::encoding::from_base64(v?.get("$b")?.as_str()?).ok()
+}
+
+/// The columns every stored form has: `rev` and `dirty` may be missing in the oldest rows.
+struct Columns {
+    id: String,
+    space_id: String,
+    key_id: String,
+    seq: u64,
+    rev: u64,
+    dirty: bool,
+}
+
+fn columns(row: &Map<String, Value>) -> Option<Columns> {
+    let text = |k: &str| row.get(k).and_then(Value::as_str).map(str::to_owned);
+    let num = |k: &str| match row.get(k) {
+        None | Some(Value::Null) => Some(0),
+        Some(v) => v.as_u64(),
+    };
+    Some(Columns {
+        id: text("id")?,
+        space_id: text("spaceId")?,
+        key_id: text("keyId")?,
+        seq: num("seq")?,
+        rev: num("rev")?,
+        dirty: match row.get("dirty") {
+            None | Some(Value::Null) => false,
+            Some(v) => v.as_bool()?,
+        },
+    })
+}
+
+fn sealed_row(row: &Map<String, Value>) -> Option<SealedRow> {
+    let c = columns(row)?;
+    let n: [u8; NONCE_BYTES] = bytes(row.get("n"))?.try_into().ok()?;
+    // The index columns are made anew when the record is written.
+    Some(SealedRow {
+        id: c.id,
+        space_id: c.space_id,
+        key_id: c.key_id,
+        seq: c.seq,
+        rev: c.rev,
+        dirty: c.dirty,
+        n,
+        ct: bytes(row.get("ct"))?,
+        ..SealedRow::default()
+    })
+}
+
+/// `Some(None)` for a missing value or null, `None` for anything but an object.
+fn object(v: Option<&Value>) -> Option<Option<Obj>> {
+    match v {
+        None | Some(Value::Null) => Some(None),
+        Some(Value::Object(o)) => Some(Some(o.clone())),
+        Some(_) => None,
+    }
+}
+
+fn plain_row(row: &Map<String, Value>) -> Option<LocalRecord> {
+    let c = columns(row)?;
+    let pending = match row.get("pending") {
+        None | Some(Value::Null) => None,
+        Some(p) => Some(pending_of(p)?),
+    };
+    Some(LocalRecord {
+        id: c.id,
+        space_id: c.space_id,
+        key_id: c.key_id,
+        payload: object(row.get("payload"))?,
+        seq: c.seq,
+        dirty: c.dirty,
+        rev: c.rev,
+        synced: object(row.get("synced"))?,
+        pending,
+    })
+}
+
+fn pending_of(p: &Value) -> Option<ServerRecord> {
+    let text = |k: &str| p.get(k).and_then(Value::as_str).map(str::to_owned);
+    Some(ServerRecord {
+        space_id: text("space_id")?,
+        id: text("id")?,
+        key_id: text("key_id")?,
+        seq: p.get("seq").and_then(Value::as_u64)?,
+        ciphertext: bytes(p.get("ciphertext"))?,
+        trashed: match p.get("trashed") {
+            None | Some(Value::Null) => None,
+            Some(t) => Some(t.as_bool()?),
+        },
+    })
+}
