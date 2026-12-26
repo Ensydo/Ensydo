@@ -69,10 +69,10 @@ describe('the release', () => {
       'utf8',
     );
     // The Gradle call, whatever flags it takes before the task (ojAoH0NY's pins and mirror).
-    const bundle = workflow.search(/\.\/gradlew --no-daemon -q [^\n]*\bbundlePlayRelease\b/);
+    const bundle = workflow.search(/\.\/gradlew --no-daemon [^\n]*:app:bundlePlayRelease\b/);
     const check = workflow.indexOf('scripts/check-features.ts', bundle);
     expect(bundle).toBeGreaterThan(0);
     expect(check).toBeGreaterThan(bundle);
-    expect(check).toBeLessThan(workflow.indexOf('-play.aab"', bundle));
+    expect(check).toBeLessThan(workflow.indexOf('name: android-unsigned-phone', bundle));
   });
 });
