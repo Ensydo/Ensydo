@@ -35,6 +35,8 @@
 #
 # Run workflow with dry=true builds and tests everything and writes nothing (no tag, release or
 # image push; the steps log what they would do): the rehearsal's run (lSFYxBRg).
+# The one exception, off by default: `keep-signed-apk=true` with it keeps the signed play APK for a
+# day as an artifact of the run (docs/native-switch.md, "The switch").
 #
 # Public-repo rules (packages/release/src/github-workflows.test.ts): no pull_request or push
 # triggers, so no stranger's code ever runs here; every job that reads a secret or gets a write
@@ -62,6 +64,9 @@ on:
         default: ''
       dry:
         description: 'true = build and test everything, write nothing (no tag, release or push)'
+        default: 'false'
+      keep-signed-apk:
+        description: 'With dry, true = keep the signed play APK for a day as an artifact, which anyone signed in to GitHub can download (docs/native-switch.md)'
         default: 'false'
 
 permissions:
@@ -848,6 +853,21 @@ jobs:
           if-no-files-found: error
           retention-days: 3
           compression-level: 0
+
+      # The one thing a dry run may keep, and only when asked: the owner tries the update with the
+      # real key on their own phone before anyone gets it. No job downloads this name.
+      - name: Keep the signed APK for a day
+        if: ${{ inputs.dry == 'true' && inputs.keep-signed-apk == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dry-run-signed-apk
+          path: signed/*-play.apk
+          if-no-files-found: error
+          retention-days: 1
+          compression-level: 0
+      - name: Say to delete it
+        if: ${{ inputs.dry == 'true' && inputs.keep-signed-apk == 'true' }}
+        run: echo "**\`dry-run-signed-apk\` is validly signed and not released. Delete it here as soon as it's downloaded.** Sync or make a backup on the phone before installing it." >> "$GITHUB_STEP_SUMMARY"
 
   # The agents' CLI (apps/cli with packages/kernel and packages/client bundled), one file for Node
   # 24, with the Rust kernel (crates/ensydo-wasm/shim/build.sh --app) embedded. On the
