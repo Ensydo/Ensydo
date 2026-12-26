@@ -1,6 +1,5 @@
 package com.ensydo.nativeapp.screens.settings
 
-import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -9,7 +8,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -24,6 +22,7 @@ import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.TriangleAlert
+import com.ensydo.nativeapp.ui.momentText
 import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 
 /** Where UnifiedPush distributors are listed, for phones without one (NativeHealth.svelte's). */
@@ -99,15 +98,13 @@ internal fun WakeChoice(w: WakeState, onWake: (String) -> Unit) {
     )
 }
 
-/** "Last instant update: Dec 23, 09:00 (unifiedpush)", once one came. */
+/** "Last instant update: 12/23/2026, 09:00 (unifiedpush)", once one came. */
 @Composable
 internal fun LastWakeLine(w: WakeState) {
     val last = w.lastWake ?: return
-    val context = LocalContext.current
-    val whenText = DateUtils.formatDateTime(context, last.at, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH)
     val via = last.urgency?.let { "${last.transport}, $it" } ?: last.transport
     Txt(
-        stringResource(R.string.native_check_last_wake, whenText, via),
+        stringResource(R.string.native_check_last_wake, momentText(last.at), via),
         Type.meta,
         LocalColors.current.mutedForeground,
         Modifier.padding(horizontal = 16.dp).padding(bottom = 10.dp).testTag("native-last-wake"),

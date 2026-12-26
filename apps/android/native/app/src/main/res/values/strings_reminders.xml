@@ -7,6 +7,10 @@
     <string name="reminders_deadline">Deadline</string>
     <string name="reminders_snoozed">Snoozed</string>
     <string name="notif_routine_streak">Last day to keep your streak</string>
+    <string name="notif_routine_first">Time for your routine</string>
+    <string name="notif_routine_goal">%1$s of %2$s today</string>
+    <string name="notif_routine_open">Still open today</string>
+    <string name="notif_checked">%1$d of %2$d checked</string>
     <string name="reminders_habit">Routine</string>
     <string name="notif_snooze">Snooze %1$d min</string>
     <plurals name="notif_routines">
@@ -19,7 +23,7 @@
     <string name="channel_routines_desc">Reminders of your routines</string>
     <string name="lock_reminder">Reminder</string>
     <string name="lock_routine">Routine reminder</string>
-    <string name="notif_snooze_morning">Tomorrow morning</string>
+    <string name="notif_snooze_morning">Tomorrow %1$s</string>
     <plurals name="nudge_tasks">
         <item quantity="one">%1$d overdue</item>
         <item quantity="other">%1$d overdue</item>

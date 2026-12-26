@@ -1,6 +1,5 @@
 package com.ensydo.nativeapp.screens.settings
 
-import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -11,7 +10,6 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -28,6 +26,7 @@ import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.TriangleAlert
+import com.ensydo.nativeapp.ui.momentText
 import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 
 /**
@@ -59,14 +58,12 @@ internal fun LazyListScope.deviceHealth(device: DeviceNotify, onFix: (HealthFix)
     }
 }
 
-/** "Next reminder: Call mom, Dec 23, 09:00", or none coming. */
+/** "Next reminder: Call mom, 12/23/2026, 09:00", or none coming. */
 @Composable
 private fun nextLine(h: DeviceHealth): String {
     val next = h.next ?: return stringResource(R.string.native_check_next_none)
-    val context = LocalContext.current
     val title = next.first.ifEmpty { stringResource(R.string.notif_untitled) }
-    val whenText = DateUtils.formatDateTime(context, next.second, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_MONTH)
-    return stringResource(R.string.native_check_next, title, whenText)
+    return stringResource(R.string.native_check_next, title, momentText(next.second))
 }
 
 /** A check: ticked, or a warning with its Fix. */

@@ -132,7 +132,7 @@ fn routine_amount(h: &Obj, key: &str) -> Option<Value> {
 }
 
 /// `r.amount.step`, at least 1.
-fn step_of(h: &Obj) -> f64 {
+pub(super) fn step_of(h: &Obj) -> f64 {
     routine_amount(h, "step")
         .and_then(|s| s.as_f64())
         .unwrap_or(1.0)

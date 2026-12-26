@@ -1434,7 +1434,13 @@ impl Screens {
                             calendars::event_alarms(&self.calendars, v, cx, from, days)
                         };
                         Screen::Alarms(Box::new(alarms::build(
-                            &records, &all, &watched, v, cx, &events,
+                            &records,
+                            &all,
+                            &watched,
+                            v,
+                            self.settings_fields(),
+                            cx,
+                            &events,
                         )))
                     }
                 }
@@ -1614,7 +1620,12 @@ impl Screens {
             ScreenKey::Glance => {
                 Screen::Glance(Box::new(glance::build(v, self.settings_fields(), cx)))
             }
-            ScreenKey::Watch => Screen::Watch(Box::new(watch::build(v, cx, &self.spaces))),
+            ScreenKey::Watch => Screen::Watch(Box::new(watch::build(
+                v,
+                self.settings_fields(),
+                cx,
+                &self.spaces,
+            ))),
             ScreenKey::Notices => {
                 let shared = self.shared_spaces();
                 // (Told at once, "Someone" while no address is known: a shell may tell only this

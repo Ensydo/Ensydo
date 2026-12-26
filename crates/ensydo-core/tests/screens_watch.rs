@@ -255,6 +255,19 @@ fn a_tasks_details_are_its_start() {
 }
 
 #[test]
+fn its_clock_is_the_settings() {
+    let at = |fields: &Value| {
+        watch(vec![
+            list("u1", &json!({ "name": "Inbox" })),
+            record("s1", "u1", "settings", fields),
+        ])
+        .time_format
+    };
+    assert_eq!(at(&json!({})), "auto");
+    assert_eq!(at(&json!({ "timeFormat": "24" })), "24");
+}
+
+#[test]
 fn lists_are_the_inbox_and_the_sidebars_with_their_areas() {
     let w = watch(vec![
         list("inbox", &json!({ "name": "", "inbox": true, "order": "z" })),

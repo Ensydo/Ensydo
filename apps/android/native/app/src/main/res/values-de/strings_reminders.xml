@@ -7,6 +7,10 @@
     <string name="reminders_deadline">Frist</string>
     <string name="reminders_snoozed">Geschlummert</string>
     <string name="notif_routine_streak">Letzter Tag, um deine Serie zu halten</string>
+    <string name="notif_routine_first">Zeit für deine Routine</string>
+    <string name="notif_routine_goal">%1$s von %2$s heute</string>
+    <string name="notif_routine_open">Heute noch offen</string>
+    <string name="notif_checked">%1$d von %2$d abgehakt</string>
     <string name="reminders_habit">Routine</string>
     <string name="notif_snooze">%1$d Min. schlummern</string>
     <plurals name="notif_routines">
@@ -19,7 +23,7 @@
     <string name="channel_routines_desc">Erinnerungen an deine Routinen</string>
     <string name="lock_reminder">Erinnerung</string>
     <string name="lock_routine">Routine-Erinnerung</string>
-    <string name="notif_snooze_morning">Morgen früh</string>
+    <string name="notif_snooze_morning">Morgen %1$s</string>
     <plurals name="nudge_tasks">
         <item quantity="one">%1$d überfällig</item>
         <item quantity="other">%1$d überfällig</item>

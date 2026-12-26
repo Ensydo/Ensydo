@@ -30,7 +30,6 @@ import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.ScreenState
-import com.ensydo.nativeapp.screens.routines.dayLabel
 import com.ensydo.nativeapp.ui.Button
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.Ease
@@ -47,6 +46,7 @@ import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.lucide.FilePen
+import com.ensydo.nativeapp.ui.momentText
 import kotlinx.coroutines.delay
 
 /** History's Drafts, from its view model: the screen's state in, Restore and Let go out. */
@@ -187,7 +187,7 @@ private fun DraftRow(d: DraftRowModel, ui: Chrome, onRestore: (() -> Unit)?, onL
     val untitled = stringResource(R.string.untitled)
     val title = if (d.comment) stringResource(R.string.drafts_comment_on, d.title.ifEmpty { untitled }) else d.title.ifEmpty { untitled }
     val where = stringResource(R.string.trash_in_list, listName(d.list)) + " · " + fateText(d.fate)
-    val changed = stringResource(R.string.drafts_changed_at, dayLabel(d.day, d.days, d.thisYear) + ", " + d.time)
+    val changed = stringResource(R.string.drafts_changed_at, momentText(d.day, d.time))
     val changes = d.changes.map { changeText(it) }.joinToString(" · ")
     Column(
         Modifier
