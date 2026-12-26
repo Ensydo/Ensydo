@@ -12,18 +12,19 @@ mod common;
 
 use std::sync::LazyLock;
 
-use common::{Clock, Phone, Server};
+use common::{Clock, OsRandom, Phone, Server};
 use ensydo_core::Event;
 use ensydo_core::features::account::{
     EmailCodePurpose, Event as AccountEvent, Handover, Outcome, ResetStep, Sensitive, safety_code,
 };
 use ensydo_core::features::lists;
 use ensydo_core::features::sync::Event as SyncEvent;
-use ensydo_kernel::keys::unwrap_recovery_slot;
+use ensydo_kernel::keys::{LOGIN_KDF, seal, unwrap_recovery_slot};
+use ensydo_kernel::legacy_labels::{OLD_AAD_LOGIN, derive_old_login_keys};
 use ensydo_kernel::sodium::Key;
 use ensydo_kernel::sync::engine::RecordRef;
 use ensydo_server::auth::new_token;
-use ensydo_types::keys::KeyBlob;
+use ensydo_types::keys::{KeyBlob, LoginSlot, UnlockSlot};
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
@@ -1444,4 +1445,107 @@ fn reset_password_with_two_step_asks_for_the_code() {
     assert_eq!(phone.open(&server), None);
     assert_eq!(phone.sync(&server), None);
     assert_eq!(phone.title(TASK), Some(json!("x")));
+}
+
+/// The account as builds with todo's labels (the app's former name) left it: the password's hash
+/// and the login slot, both from the old keys on `LOGIN_KDF`.
+fn as_before_the_rename(server: &Server, phone: &Phone, email: &str, recovery: &str) {
+    let old = derive_old_login_keys(email, &PW, &LOGIN_KDF).unwrap();
+    let hash = server
+        .rt
+        .block_on(ensydo_server::passwords::hash_password(&old.auth_key))
+        .unwrap();
+    server.exec(&format!(
+        "update users set password_labels = null, login_kdf = null, password_hash = '{hash}' where id = '{}'",
+        phone.user_id
+    ));
+    let token = phone.token.as_deref();
+    let (status, body) = server.json("GET", "/api/keys", token, Value::Null);
+    assert_eq!(status, 200, "{body}");
+    let blob: KeyBlob = serde_json::from_value(body["blob"].clone()).unwrap();
+    let master = unwrap_recovery_slot(&blob.recovery, recovery).unwrap();
+    let key = old.wrap_key.as_slice();
+    let sealed = seal(&mut OsRandom, key, &master, OLD_AAD_LOGIN).unwrap();
+    let UnlockSlot::Login(slot) = blob.passphrase else {
+        panic!("not a login slot");
+    };
+    let slot = LoginSlot {
+        nonce: sealed.nonce,
+        ciphertext: sealed.ciphertext,
+        labels: None,
+        kdf: None,
+        ..slot
+    };
+    let blob = KeyBlob {
+        passphrase: UnlockSlot::Login(slot),
+        ..blob
+    };
+    let body = json!({ "blob": blob, "rev": body["rev"] });
+    let (status, body) = server.json("PUT", "/api/keys", token, body);
+    assert_eq!(status, 200, "{body}");
+}
+
+/// Which labels the server tells a sign-in to derive (`1`: the earlier ones too).
+fn labels(server: &Server, email: &str) -> Value {
+    let body = json!({ "email": email });
+    let (status, body) = server.json("POST", "/api/auth/password/params", None, body);
+    assert_eq!(status, 200, "{body}");
+    body["labels"].clone()
+}
+
+/// An account from before the rename whose password was checked (and its hash renewed) while its
+/// login slot stayed the old one: the password alone still opens the data on a new device, which
+/// renews the slot, with and without two-step sign-in.
+#[test]
+fn an_old_login_slot_opens_after_the_hash_was_renewed() {
+    let Some(server) = Server::start() else {
+        return;
+    };
+    let clock = Clock::new();
+    for (name, two_step) in [("plain", false), ("twostep", true)] {
+        let (mut first, email, recovery) = signed_up_with_recovery(&server, &clock, name);
+        let secret = two_step.then(|| enable_two_step(&server, &first));
+        as_before_the_rename(&server, &first, &email, &recovery);
+        assert_eq!(labels(&server, &email), 1);
+
+        if two_step {
+            // The password was right, the code never typed.
+            let out = Phone::new(&clock, "given up").sign_in(&server, &email, &PW);
+            assert!(matches!(out, Outcome::TwoStep { .. }), "{out:?}");
+        } else {
+            // "Confirm it's you" on the device still signed in.
+            let now = first.now();
+            let event = AccountEvent::ReauthPassword {
+                now,
+                email: email.clone(),
+                password: PW.as_str().into(),
+            };
+            assert_eq!(first.account(&server, event), Outcome::Reauthed);
+        }
+        let old = derive_old_login_keys(&email, &PW, &LOGIN_KDF).unwrap();
+        let body = json!({ "email": email, "password": old.auth_key });
+        let (status, _) = server.json("POST", "/api/auth/password/login", None, body);
+        assert_eq!(status, 401, "the hash wasn't renewed");
+
+        // The second time on the renewed slot.
+        for after in [2, 2] {
+            let mut fresh = Phone::new(&clock, "fresh");
+            let mut out = fresh.sign_in(&server, &email, &PW);
+            if let (Outcome::TwoStep { challenge }, Some(secret)) = (&out, &secret) {
+                server.exec("update totp_factors set last_step = 0");
+                let step = ensydo_server::two_step::step_of(ensydo_server::two_step::now_ms());
+                let event = AccountEvent::TwoStep {
+                    now: fresh.now(),
+                    challenge: challenge.clone(),
+                    code: ensydo_server::two_step::totp_at(secret, step).into(),
+                };
+                out = fresh.account(&server, event);
+            }
+            assert!(matches!(out, Outcome::SignedIn { .. }), "{name}: {out:?}");
+            assert_eq!(fresh.open(&server), None);
+            assert_eq!(fresh.sync(&server), None);
+            assert_eq!(fresh.title(TASK), Some(json!("x")));
+            assert_eq!(labels(&server, &email), after);
+        }
+    }
 }
