@@ -94,7 +94,7 @@ class AlarmReceiver : BroadcastReceiver() {
                     Notices.arm(c)
                     ReminderActions.writeWaiting(c)
                 }
-                TEST -> Notices.test(c)
+                TEST -> Health.testCame(c)
                 SYNC_CHECK -> SyncNotice.check(c)
                 // FIRE, a restart, an update, the clock, the zone, the exact-alarm permission.
                 else -> {

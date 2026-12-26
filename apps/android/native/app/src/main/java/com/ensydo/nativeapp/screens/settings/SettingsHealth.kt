@@ -14,6 +14,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.reminders.BackgroundRuns
+import com.ensydo.nativeapp.reminders.BackgroundSync
 import com.ensydo.nativeapp.reminders.DeviceHealth
 import com.ensydo.nativeapp.reminders.HealthFix
 import com.ensydo.nativeapp.ui.Group
@@ -52,7 +54,9 @@ internal fun LazyListScope.deviceHealth(device: DeviceNotify, onFix: (HealthFix)
             device.wake?.let { WakeRow(it) }
             device.wake?.let { WakeChoice(it, onWake) }
             Txt(nextLine(h), Type.meta, LocalColors.current.mutedForeground, Modifier.padding(horizontal = 16.dp, vertical = 10.dp).testTag("health-next"), maxLines = 3)
+            h.background?.let { FactLine(lastRunLine(it), "health-last-run") }
             device.wake?.let { LastWakeLine(it) }
+            h.lastLate?.let { FactLine(stringResource(R.string.native_check_last_shown, it), "health-last-shown") }
             TestLater(device.testSent, onTestLater)
         }
     }
@@ -65,6 +69,24 @@ private fun nextLine(h: DeviceHealth): String {
     val title = next.first.ifEmpty { stringResource(R.string.notif_untitled) }
     return stringResource(R.string.native_check_next, title, momentText(next.second))
 }
+
+/** "Last background sync: 12/23/2026, 09:00 (worked)", or none yet. */
+@Composable
+private fun lastRunLine(b: BackgroundRuns): String {
+    val (at, end) = b.last ?: return stringResource(R.string.native_check_last_run_none)
+    val result = when (end) {
+        BackgroundSync.Outcome.Synced -> R.string.native_check_run_synced
+        BackgroundSync.Outcome.Live -> R.string.native_check_run_live
+        BackgroundSync.Outcome.Skipped -> R.string.native_check_run_skipped
+        BackgroundSync.Outcome.Failed -> R.string.native_check_run_failed
+    }
+    return stringResource(R.string.native_check_last_run, momentText(at), stringResource(result))
+}
+
+/** A quiet line of what happened last. */
+@Composable
+private fun FactLine(text: String, tag: String) =
+    Txt(text, Type.meta, LocalColors.current.mutedForeground, Modifier.padding(horizontal = 16.dp).padding(bottom = 10.dp).testTag(tag), maxLines = 3)
 
 /** A check: ticked, or a warning with its Fix. */
 @Composable

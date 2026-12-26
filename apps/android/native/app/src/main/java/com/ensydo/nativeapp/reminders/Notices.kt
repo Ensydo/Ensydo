@@ -54,6 +54,13 @@ object Notices {
         val (together, alone) = Alarms.joinRoutines(plan.due) { it.habit }
         for (group in together) showRoutines(c, group)
         for (a in alone) show(c, a)
+        // How late the last of those that showed came: one channel may be off, the other not.
+        if (plan.due.isNotEmpty()) {
+            val tasks = NotifyAsk.shows(c, Alarms.CHANNEL)
+            val routines = NotifyAsk.shows(c, Alarms.ROUTINES_CHANNEL)
+            val at = plan.due.maxOf { if (if (it.habit) routines else tasks) it.at else 0L }
+            if (at > 0) Health.came(c, at)
+        }
         Alarms.commit(prefs, plan)
         // (One tapped or swiped away tells nobody: the stack's summary follows here.)
         if (plan.due.isEmpty()) NoticeGroup.cancel(c)

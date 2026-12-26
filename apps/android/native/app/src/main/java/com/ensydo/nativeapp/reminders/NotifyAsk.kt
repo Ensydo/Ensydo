@@ -86,11 +86,20 @@ object NotifyAsk {
     fun offChannel(c: Context): String? {
         if (Build.VERSION.SDK_INT < 26) return null
         val nm = c.getSystemService(NotificationManager::class.java)
-        return listOf(Alarms.CHANNEL, Alarms.ROUTINES_CHANNEL).firstOrNull { id ->
-            val ch = nm.getNotificationChannel(id) ?: return@firstOrNull false
-            ch.importance == NotificationManager.IMPORTANCE_NONE ||
-                Build.VERSION.SDK_INT >= 28 && ch.group != null && nm.getNotificationChannelGroup(ch.group)?.isBlocked == true
-        }
+        return listOf(Alarms.CHANNEL, Alarms.ROUTINES_CHANNEL).firstOrNull { isOff(nm, it) }
+    }
+
+    /** What's posted on [channel] shows, whether or not the other reminders' channel is off. */
+    fun shows(c: Context, channel: String): Boolean {
+        OffMain.check("NotifyAsk.shows")
+        val nm = c.getSystemService(NotificationManager::class.java)
+        return runCatching { !off(c) && nm.areNotificationsEnabled() && (Build.VERSION.SDK_INT < 26 || !isOff(nm, channel)) }.getOrDefault(false)
+    }
+
+    private fun isOff(nm: NotificationManager, id: String): Boolean {
+        val ch = nm.getNotificationChannel(id) ?: return false
+        return ch.importance == NotificationManager.IMPORTANCE_NONE ||
+            Build.VERSION.SDK_INT >= 28 && ch.group != null && nm.getNotificationChannelGroup(ch.group)?.isBlocked == true
     }
 
     /** The permission isn't given yet (Android 13 on): turning them on starts with Android's prompt. */

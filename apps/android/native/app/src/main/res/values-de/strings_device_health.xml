@@ -13,6 +13,13 @@
     <string name="native_check_fix">Beheben</string>
     <string name="native_check_next">Nächste Erinnerung: %1$s, %2$s</string>
     <string name="native_check_next_none">Keine Erinnerungen geplant</string>
+    <string name="native_check_last_run">Zuletzt im Hintergrund synchronisiert: %1$s (%2$s)</string>
+    <string name="native_check_last_run_none">Noch nicht im Hintergrund synchronisiert</string>
+    <string name="native_check_run_synced">erfolgreich</string>
+    <string name="native_check_run_live">App war offen</string>
+    <string name="native_check_run_skipped">abgebrochen</string>
+    <string name="native_check_run_failed">fehlgeschlagen</string>
+    <string name="native_check_last_shown">Die letzte Erinnerung kam %1$d s nach ihrer Zeit</string>
     <string name="native_check_test">Test-Erinnerung in einer Minute</string>
     <string name="native_check_test_sent">In einer Minute kommt eine Test-Erinnerung.</string>
 </resources>
