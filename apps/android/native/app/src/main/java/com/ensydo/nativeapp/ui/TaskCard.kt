@@ -885,7 +885,7 @@ fun TaskCardOverlay(
     // @feature:tasks.subtasks
     val subtaskAdd = rememberSubtaskAdd(task, LocalAddSubtask.current)
     val asked = remember(subtaskAdd) { CardAsked(subtaskAdd) }
-    val order = menuOrder().takeIf { task != null }
+    val order = menuOrder()
     val canPriority = if (task == null) onDraftPriority != null else onPriority != null
     // @feature:tasks.priority
     val priorities = if (!canPriority || !(priorityOpen || moreOpen)) emptyList() else listOf(3, 2, 1, 0).map { p ->
@@ -903,7 +903,8 @@ fun TaskCardOverlay(
         if (onTags != null) add(CardMenuEntry("tags", stringResource(R.string.add_tag), LucidePaths.Tag) { onTags() })
         if (canPriority) add(CardMenuEntry("priority", stringResource(R.string.batch_priority), LucidePaths.Flag, sub = priorities) { priorityOpen = true })
         // And the band's own that weren't chosen for it, as an open task's (a file can't be attached otherwise).
-        if (keyed.value == null) addAll(
+        if (keyed.value == null && order != null) addAll(draftMenuAdd(checklist = !req.note, { asked.checklist++ }, attachFrom, onDraw))
+        if (keyed.value == null && order == null) addAll(
             cardMoreDetail(shown, dates, onWhen, draftChecklist(draftMode, draftOpen, draftDone), { asked.checklist++ }, attachOpen.takeIf { attachButton != null }),
         )
     }
@@ -1033,7 +1034,7 @@ fun TaskCardOverlay(
     CardMoreSheet(
         visible = moreOpen && geo.phase != CardPhase.Closing,
         entries = menu,
-        title = task?.title,
+        title = task?.title ?: title.trim(),
         set = if (order == null) null else MenuSet(
             onWhen = dates?.let { { onWhen(WhenPage.Main) } },
             whenChip = facts.whenChip,

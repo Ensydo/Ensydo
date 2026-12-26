@@ -953,7 +953,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     onSubtaskCheck = { sub, done -> vm.setDone(sub.id, done) },
                     checklist = card?.checklist ?: CardChecklist(),
                     onChecklist = { task, tap -> vm.checklist(task.id, tap) },
-                    onQuickDay = req.task?.let { task -> { d -> vm.editWhen(task.id, WhenEdit.Quick(d.date, d.kind == "evening")) } },
+                    onQuickDay = { d -> WhenEdit.Quick(d.date, d.kind == "evening").let { e -> req.task?.let { vm.editWhen(it.id, e) } ?: picks?.editWhen(e) } },
                     draftFiles = staged.size,
                     onDraw = draw,
                     attachFrom = (req.task?.id ?: stage)?.let { item ->
