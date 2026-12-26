@@ -1,9 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- The words several features share; a feature's own are in its strings_<feature>.xml. Each takes the web's message of the same name (apps/web/messages/en.json; German in values-de from de.json). -->
 <resources>
-    <string name="app_name">Ensydo Native</string>
     <!-- Compose's own word for the dimmed page behind a sheet, which only a screen reader says: its German is about a spreadsheet ("Tabelle schließen"), so ours takes its place by name. -->
     <string name="close_sheet">Close sheet</string>
+    <!-- (app_name is in app/build.gradle: it goes with the app's ID.) -->
+    <string name="native_not_yet">Not in the app yet</string>
     <string name="group_pinned">Pinned</string>
     <string name="overdue">Overdue</string>
     <string name="view_completed">Completed</string>
