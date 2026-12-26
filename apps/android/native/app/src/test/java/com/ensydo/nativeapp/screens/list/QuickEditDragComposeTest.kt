@@ -119,6 +119,16 @@ class QuickEditDragComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("quick-edit").assertDoesNotExist()
     }
 
+    /** The window got shorter (a fold, split screen): the bar's place is still the taller one's for a moment, below this one. */
+    // @feature:tasks.quick-edit
+    @Test
+    fun aWindowShorterThanTheBarsOldPlaceDoesNotCrash() {
+        ui.listDrop.bulkTop = 1500f
+        show()
+        rule.waitForIdle()
+        rule.onNodeWithTag("task-n1").assertExists()
+    }
+
     /** Let go on Quick edit before it opens: nothing is set and the list drops nothing. */
     // @feature:tasks.quick-edit
     @Test
