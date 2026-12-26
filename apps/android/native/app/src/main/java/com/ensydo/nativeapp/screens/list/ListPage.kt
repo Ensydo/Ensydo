@@ -226,7 +226,7 @@ fun ListPageScreen(
     val shownModel = (state as? ScreenState.Ready)?.model
     val pageFilter = rememberPageFilter(ui, look?.filter?.query.orEmpty(), vm::setQuery, available = shownModel?.board != true, slow = shownModel?.windowed == true)
     // @feature:keys.layout
-    LayoutKeys(ui, vm::setLayout)
+    LayoutKeys(ui, shownModel?.board, vm::setLayout)
     Box(Modifier.fillMaxSize()) {
     CompositionLocalProvider(LocalPickDoneKind provides remember(vm) { vm::doneKind }) { ListContent(
         state = state,

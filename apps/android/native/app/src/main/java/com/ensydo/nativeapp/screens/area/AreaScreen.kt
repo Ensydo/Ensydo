@@ -94,7 +94,7 @@ fun AreaScreen(
     }
     val boardState by board.board.collectAsState()
     // @feature:keys.layout
-    LayoutKeys(ui, list::setLayout)
+    LayoutKeys(ui, onLayout = list::setLayout)
     val width by list.columnWidth.collectAsState()
     // A routine's details over the page while one is open (its id).
     var routineOpen by rememberSaveable { mutableStateOf<String?>(null) }

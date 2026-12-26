@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The guide's offers in the first week (guide/Offers.kt). -->
+<resources>
+    <string name="offer_no">No thanks</string>
+    <string name="offer_calendar">Tasks with a time are on your Calendar too.</string>
+    <string name="offer_calendar_go">Open Calendar</string>
+    <string name="offer_routine">Doing this often? As a routine it keeps a streak.</string>
+    <string name="offer_routine_go">Make it a routine</string>
+    <string name="offer_board">This list has sections. Show them as board columns?</string>
+    <string name="offer_board_go">Show as board</string>
+    <string name="offer_lists">A busy Inbox? Lists keep things apart.</string>
+    <string name="offer_routine_done">Now a routine, in Routines</string>
+</resources>

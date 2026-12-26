@@ -1,17 +1,6 @@
 package com.ensydo.nativeapp.ui
 
-import androidx.compose.ui.unit.Dp
-import androidx.compose.foundation.layout.fillMaxHeight
-import com.ensydo.nativeapp.ui.lucide.CornerLeftUp
-import com.ensydo.nativeapp.guide.Guide
-import com.ensydo.nativeapp.guide.GuideDrafting
-import com.ensydo.nativeapp.guide.guideAnchor
-import com.ensydo.nativeapp.ui.lucide.ChevronDown
 import android.os.SystemClock
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.state.ToggleableState
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.semantics.Role
 import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animate
@@ -28,6 +17,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -44,19 +34,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.text.input.VisualTransformation
-import androidx.compose.ui.text.style.ResolvedTextDirection
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
@@ -66,12 +49,15 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -79,10 +65,13 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.lerp
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.isUnspecified
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -94,24 +83,40 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTag
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.ResolvedTextDirection
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.ensydo.nativeapp.CardChecklist
+import com.ensydo.nativeapp.CardFacts
 import com.ensydo.nativeapp.CheckLine
 import com.ensydo.nativeapp.DraftLine
 import com.ensydo.nativeapp.NewTaskDraft
-import com.ensydo.nativeapp.CardFacts
 import com.ensydo.nativeapp.Progress
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.TaskRow as Task
+import com.ensydo.nativeapp.guide.Guide
+import com.ensydo.nativeapp.guide.GuideDrafting
+import com.ensydo.nativeapp.guide.guideAnchor
 import com.ensydo.nativeapp.notes.ChipTransformation
 import com.ensydo.nativeapp.notes.LinkTap
 import com.ensydo.nativeapp.notes.LocalNoteLinks
@@ -121,41 +126,44 @@ import com.ensydo.nativeapp.notes.NoteLinkMenu
 import com.ensydo.nativeapp.notes.NotesCore
 import com.ensydo.nativeapp.notes.NotesDraft
 import com.ensydo.nativeapp.notes.NotesEditor
-import com.ensydo.nativeapp.notes.SaveNotes
 import com.ensydo.nativeapp.notes.NotesModel
+import com.ensydo.nativeapp.notes.SaveNotes
 import com.ensydo.nativeapp.notes.UniffiNotesCore
 import com.ensydo.nativeapp.notes.editTitle
 import com.ensydo.nativeapp.notes.linkAt
 import com.ensydo.nativeapp.notes.linkTaps
-import com.ensydo.nativeapp.ui.dates.QuickDay
-import com.ensydo.nativeapp.ui.lucide.Check
-import com.ensydo.nativeapp.ui.lucide.Copy
-import com.ensydo.nativeapp.ui.lucide.SkipForward
-import com.ensydo.nativeapp.ui.lucide.Flag
 import com.ensydo.nativeapp.screens.settings.LocalSynced
-import androidx.compose.runtime.CompositionLocalProvider
-import com.ensydo.nativeapp.ui.lucide.ListIndentDecrease
-import com.ensydo.nativeapp.ui.lucide.SquareCheck
-import com.ensydo.nativeapp.ui.lucide.StickyNote
-import com.ensydo.nativeapp.ui.lucide.CircleSlash
-import com.ensydo.nativeapp.ui.lucide.Tag
-import com.ensydo.nativeapp.ui.lucide.User
+import com.ensydo.nativeapp.tips.Tips
+import com.ensydo.nativeapp.ui.dates.QuickDay
 import com.ensydo.nativeapp.ui.dates.WhenButtons
 import com.ensydo.nativeapp.ui.dates.WhenButtonsComing
 import com.ensydo.nativeapp.ui.dates.WhenModel
-import com.ensydo.nativeapp.ui.dates.repeatLabel
 import com.ensydo.nativeapp.ui.dates.WhenPage
+import com.ensydo.nativeapp.ui.dates.repeatLabel
+import com.ensydo.nativeapp.ui.lucide.Check
+import com.ensydo.nativeapp.ui.lucide.ChevronDown
+import com.ensydo.nativeapp.ui.lucide.CircleSlash
+import com.ensydo.nativeapp.ui.lucide.Copy
+import com.ensydo.nativeapp.ui.lucide.CornerLeftUp
 import com.ensydo.nativeapp.ui.lucide.Ellipsis
+import com.ensydo.nativeapp.ui.lucide.Flag
 import com.ensydo.nativeapp.ui.lucide.FolderInput
 import com.ensydo.nativeapp.ui.lucide.ListChecks
+import com.ensydo.nativeapp.ui.lucide.ListIndentDecrease
 import com.ensydo.nativeapp.ui.lucide.ListTree
 import com.ensydo.nativeapp.ui.lucide.MessageSquarePlus
 import com.ensydo.nativeapp.ui.lucide.Paperclip
 import com.ensydo.nativeapp.ui.lucide.Pin
 import com.ensydo.nativeapp.ui.lucide.PinOff
+import com.ensydo.nativeapp.ui.lucide.Plus
 import com.ensydo.nativeapp.ui.lucide.Signature
+import com.ensydo.nativeapp.ui.lucide.SkipForward
+import com.ensydo.nativeapp.ui.lucide.SquareCheck
+import com.ensydo.nativeapp.ui.lucide.StickyNote
+import com.ensydo.nativeapp.ui.lucide.Tag
 import com.ensydo.nativeapp.ui.lucide.Trash2
 import com.ensydo.nativeapp.ui.lucide.Undo2
+import com.ensydo.nativeapp.ui.lucide.User
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -166,20 +174,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.snapshots.Snapshot
-import kotlinx.coroutines.flow.collectLatest
-import kotlinx.coroutines.flow.first
-import androidx.compose.ui.graphics.isUnspecified
-import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.geometry.lerp
-import com.ensydo.nativeapp.ui.lucide.Plus
 
 /** Where a card comes from: a row's box, the + (a new task), the place in the list + was let go on, or nowhere (a search result). */
 sealed interface CardOrigin {
@@ -1042,7 +1041,7 @@ fun TaskCardOverlay(
     var priorityOpen by remember { mutableStateOf(false) }
     // @feature:tasks.subtasks
     val subtaskAdd = rememberSubtaskAdd(task, LocalAddSubtask.current)
-    val asked = remember(subtaskAdd) { CardAsked(subtaskAdd) }
+    val asked = remember(subtaskAdd, task?.id) { CardAsked(subtaskAdd, task?.id.orEmpty()) }
     val order = menuOrder()
     val canPriority = if (task == null) onDraftPriority != null else onPriority != null
     // @feature:tasks.priority
@@ -1840,7 +1839,12 @@ private fun CardContent(
                             onChecklist,
                             bodyAlpha.padding(start = 2.dp, top = 16.dp),
                             focusAdd = focusChecklist,
-                            onFocused = { focusChecklist = false },
+                            onFocused = {
+                                focusChecklist = false
+                                // The first one ever: what a checklist is, once.
+                                // @feature:onboarding.tips
+                                Tips.explain(Tips.EXPLAIN_CHECKLIST, asked.taskId)
+                            },
                         )
                         // Its subtasks, 16 under the notes (the web's mt-4).
                         CardSubtasks(subtasks, subtaskProgress, listName, onSubtaskCheck, onOpenSubtask, bodyAlpha.padding(top = 16.dp), asked.subtaskAdd)
@@ -2020,7 +2024,7 @@ private fun AgainButton(enabled: Boolean, onClick: () -> Unit) {
 /** What ⋯ asks of the card itself, counted: its checklist's toggle, its comment field, its Move to. */
 @Stable
 /** [subtaskAdd]: the card's "Add a subtask", which ⋯ → Subtask opens (AddSubtask.kt); none: not offered. */
-private class CardAsked(val subtaskAdd: SubtaskAdd? = null) {
+private class CardAsked(val subtaskAdd: SubtaskAdd? = null, val taskId: String = "") {
     var checklist by mutableIntStateOf(0)
     var comment by mutableIntStateOf(0)
     var move by mutableIntStateOf(0)

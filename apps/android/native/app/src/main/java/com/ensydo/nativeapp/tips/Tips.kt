@@ -13,6 +13,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
+import com.ensydo.nativeapp.guide.Guide
+import com.ensydo.nativeapp.guide.Offers
 import org.json.JSONObject
 
 /**
@@ -33,6 +35,9 @@ object Tips {
         "quick-add" to PLUS,
         "go-sections" to JUMP,
     )
+
+    /** What a checklist and a subtask are (the core's `EXPLAIN`), at the field of the first one started. */
+    private val explains = mapOf(EXPLAIN_CHECKLIST to CHECKLIST, EXPLAIN_SUBTASK to SUBTASK)
 
     /** The tips due, in the core's order (`Call::Tips`). */
     var due by mutableStateOf<List<String>>(emptyList())
@@ -124,9 +129,30 @@ object Tips {
     }
 
     /** The core said ([com.ensydo.nativeapp.core.SyncNote.Tips]). */
-    fun answer(due: List<String>, allowed: Boolean) {
+    fun answer(due: List<String>, allowed: Boolean, explain: String? = null) {
         this.due = due.filter { it in anchorOf }
         this.allowed = allowed
+        val field = explains[explain]
+        if (explain == null || field == null || current != null) return
+        current = TipShown(explain, field, tried = false)
+        shownAt = inSight(field)
+    }
+
+    /**
+     * A checklist or a subtask was started on task [task] (empty: a new one; [id]: of [explains]): what it is, at its
+     * field, if the core says so (the first time only). Not while another bubble shows.
+     */
+    fun explain(id: String, task: String) {
+        if (current != null || Guide.running || Offers.current != null || id in told) return
+        event("explain", id) { put("task", task) }
+    }
+
+    /** Whether the bubble shows at an open card's field, not on a calm page. */
+    internal val explaining: Boolean get() = current?.id in explains
+
+    /** The app is in front again: a day may have passed, so the core says again whether a bubble may show. */
+    internal fun back() {
+        if (!allowed) event("settings")
     }
 
     /** The slow way of [id] was used once more. */
@@ -161,7 +187,7 @@ object Tips {
     fun hide() {
         val shown = current ?: return
         current = null
-        if (!shown.tried && shown.id in anchorOf) event("hidden", shown.id)
+        if (!shown.tried && (shown.id in anchorOf || shown.id in explains)) event("hidden", shown.id)
     }
 
     /** A Help card's Try it: once Settings has closed, the bubble points at the real button. */
@@ -229,10 +255,10 @@ object Tips {
         shownAt = null
     }
 
-    private fun event(name: String, id: String? = null) {
+    internal fun event(name: String, id: String? = null, more: JSONObject.() -> Unit = {}) {
         val at = System.currentTimeMillis()
         sink?.invoke {
-            JSONObject().put("feature", "tips").put("event", name).put("now", at).apply { if (id != null) put("id", id) }
+            JSONObject().put("feature", "tips").put("event", name).put("now", at).apply { if (id != null) put("id", id) }.apply(more)
         }
     }
 
@@ -240,6 +266,10 @@ object Tips {
     const val BROWSE = "browse"
     const val TASK = "task"
     const val JUMP = "jump"
+    const val CHECKLIST = "checklist"
+    const val SUBTASK = "subtask"
+    const val EXPLAIN_CHECKLIST = "explain-checklist"
+    const val EXPLAIN_SUBTASK = "explain-subtask"
 }
 
 /** The bubble: tip or Help card [id], at its [anchor] (none: low in the middle), [tried] from a Help card. */

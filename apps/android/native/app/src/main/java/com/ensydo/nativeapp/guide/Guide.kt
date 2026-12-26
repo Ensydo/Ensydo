@@ -88,6 +88,7 @@ object Guide {
         sink = null
         loaded = false
         answer(null)
+        Offers.clear()
     }
 
     /** Reads again where it stands (at the start, and when it ended on another device). */
@@ -181,7 +182,7 @@ object Guide {
 
     /** Whether [key] is wanted now, for task [id] when it's a row's. */
     internal fun watching(key: String, id: String?): Boolean {
-        val s = state ?: return false
+        val s = state ?: return Offers.watching(key, id)
         return id == null || id == s.taskId
     }
 
@@ -225,6 +226,7 @@ object Guide {
     const val BROWSE = "browse"
     const val ROUTINES = "browse-routines"
     const val CALENDAR = "browse-calendar"
+    const val VIEW = "view"
 
     /** A place on the bar, by its choice's value (the Inbox: [GuideTask.INBOX]). */
     fun slot(value: String): String = "slot:$value"
@@ -232,7 +234,7 @@ object Guide {
 
 /**
  * Marks something the guide points at ([key]; a row's with its task's [id]), measured only while
- * the guide runs, so a row costs one state read otherwise.
+ * the guide or an offer wants it, so a row costs one state read otherwise.
  */
 @Composable
 fun Modifier.guideAnchor(key: String?, id: String? = null): Modifier {
