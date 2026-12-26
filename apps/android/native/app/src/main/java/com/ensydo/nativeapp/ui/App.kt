@@ -414,7 +414,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             }
         }
     }
-    val search: SearchViewModel = viewModel { SearchViewModel(vm.screens, SearchStore.prefs(appContext)) }
+    val search: SearchViewModel = viewModel { SearchViewModel(vm.screens, SearchStore.prefs(appContext), com.ensydo.nativeapp.meaning.MeaningHub) }
     // The trial's search, from a page's header and Browse's field: a new one each time, as the bar's Search starts it.
     val startSearch = remember(ui, search) {
         {

@@ -99,9 +99,11 @@ data class SearchModel(
     val options: List<FilterOption> = emptyList(),
     /** The shown calendars' events the words find (feature search.events). */
     val events: List<EventHit> = emptyList(),
+    /** The tasks related by meaning that the words didn't find, best first, shown after [tasks] (feature search.by-meaning; no words marked, no reason given). */
+    val related: List<Hit> = emptyList(),
 ) {
     /** Typed, and nothing found. */
-    val none get() = !recent && tasks.isEmpty() && lists.isEmpty() && tags.isEmpty() && events.isEmpty()
+    val none get() = !recent && tasks.isEmpty() && lists.isEmpty() && tags.isEmpty() && events.isEmpty() && related.isEmpty()
 
     /** A filter other than a tag is being typed: what can follow it shows instead of results. */
     val picking get() = typing != null && typing != FilterKind.Tag
@@ -124,6 +126,7 @@ data class SearchModel(
             typing = json.optStringOrNull("typing")?.let(::kind),
             options = json.optJSONArray("options")?.objects()?.map { option(it, people) }.orEmpty(),
             events = json.optJSONArray("events")?.objects()?.map(EventHit::parse).orEmpty(),
+            related = json.optJSONArray("related")?.objects()?.map { Hit(TaskRow.parse(it.getJSONObject("row")), emptyList(), null, 0) }.orEmpty(),
         )
 
         private fun kind(k: String): FilterKind = when (k) {

@@ -83,6 +83,8 @@ import com.ensydo.nativeapp.feedback.ReportPlan
 import com.ensydo.nativeapp.feedback.ReportState
 import com.ensydo.nativeapp.feedback.reportEvent
 import com.ensydo.nativeapp.ui.DEFAULT_SERVER
+import com.ensydo.nativeapp.meaning.MeaningFiles
+import com.ensydo.nativeapp.meaning.MeaningHub
 import com.ensydo.nativeapp.core.DriverListener
 import com.ensydo.nativeapp.core.FilesHub
 import com.ensydo.nativeapp.core.FilesNote
@@ -2153,6 +2155,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         d.send { event("screens", "show").put("key", JSONObject(Driver.BROWSE)) }
         // The screens the app has open show on this core too.
         screens.attach(d)
+        // @feature:search.by-meaning
+        MeaningHub.attach(getApplication(), d, session, File(dbPath())) { keys.storageKey(File(dbPath())) }
     }
 
     /**
@@ -4001,6 +4005,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         if (queuedFlows.remove(Flow.LocalMove) != null) localMove.dropped(queued = true)
         Tips.detach()
         Guide.detach()
+        MeaningHub.detach()
         // Before a reminder's button can open its own core (live gone): it waits for this store to close.
         ReminderActions.appLetsGo(driver?.storeClosed)
         ReminderActions.liveClosed()
@@ -4073,13 +4078,14 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                         state = state.copy(syncStatus = note.status, syncError = note.error, syncLimit = limit, syncNoticeClosed = closedLimit.closes(limit))
                     }
                     // Records changed underneath: the core's screens follow them.
-                    SyncNote.Received, SyncNote.WriteDone -> Unit
+                    SyncNote.Received, SyncNote.WriteDone -> MeaningHub.changed()
                     is SyncNote.FirstSync -> if (state.session?.local != true) state = state.copy(firstSyncPulled = note.pulled.takeIf { note.on })
                     // After the sync's `idle` (which cleared the last limit): lists it left out.
                     is SyncNote.LeftOut -> (syncLimit(note.code) ?: state.syncLimit).let { limit ->
                         state = state.copy(syncLimit = limit, syncNoticeClosed = closedLimit.closes(limit))
                     }
                     is SyncNote.Added -> {
+                        MeaningHub.changed()
                         addEnds.ended(note.id)
                         Guide.added(note.id)
                     }
@@ -6437,6 +6443,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         /** Delete everything of a local profile: its store, its kept [move], its keys and its attachments. Blocking, off the main thread. */
         internal fun deletedLocally(app: Application, keys: DeviceKeys, db: File, move: Boolean) {
             runCatching { keys.deleteLocal(db, move) }.onFailure { Log.w(TAG, "the local profile's files: ${it::class.simpleName}") }
+            // Its index for search by meaning (sealed with the store's key); the model stays.
+            runCatching { MeaningFiles.forget(db) }
             // Its attachments, kept on this phone (sealed).
             runCatching { Transfers.localOf(app).deleteRecursively() }
             // What was typed for it, and what the widget kept, while its session was still here (signedOutHere may have run before).
@@ -6485,6 +6493,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             // The background sync was the account's: nothing to sync until the next one signs in.
             runCatching { SyncWork.cancel(app) }
             forgetFiles(app)
+            // The account's index for search by meaning; the model (public) stays, as on the web.
+            runCatching { MeaningFiles.forget(app.noBackupFilesDir.resolve(DB)) }
             runCatching { wake(app) }
         }
 

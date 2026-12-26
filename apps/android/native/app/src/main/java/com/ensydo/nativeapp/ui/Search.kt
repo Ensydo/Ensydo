@@ -650,6 +650,7 @@ fun SearchResultList(
     val tagsLabel = stringResource(R.string.tags)
     val listsLabel = stringResource(R.string.nav_lists)
     val tasksLabel = stringResource(R.string.tool_tasks)
+    val relatedLabel = stringResource(R.string.search_related)
     val eventsLabel = stringResource(R.string.search_events)
     val commandsLabel = stringResource(R.string.cmd_group_commands)
     val taskLabel = stringResource(R.string.cmd_group_task)
@@ -659,7 +660,7 @@ fun SearchResultList(
             heading("task", taskLabel)
             items(taskActions, key = { "command:" + it.id }) { cmd -> CommandRow(cmd, onRun = { onCommand(cmd) }) }
         }
-        if (model != null) found(model, tagsLabel, listsLabel, tasksLabel, onOpenTask, onOpenList, onTag, onPick)
+        if (model != null) found(model, tagsLabel, listsLabel, tasksLabel, relatedLabel, onOpenTask, onOpenList, onTag, onPick)
         // After the tasks, as the web's (zwPKuwNj).
         // @feature:search.events
         if (model != null && !model.picking && model.events.isNotEmpty()) {
@@ -679,6 +680,7 @@ private fun LazyListScope.found(
     tagsLabel: String,
     listsLabel: String,
     tasksLabel: String,
+    relatedLabel: String,
     onOpenTask: (TaskRow) -> Unit,
     onOpenList: (String) -> Unit,
     onTag: (String) -> Unit,
@@ -697,6 +699,13 @@ private fun LazyListScope.found(
     if (model.tasks.isNotEmpty()) {
         heading("tasks", tasksLabel)
         items(model.tasks, key = { "task:" + it.task.id }, contentType = { "task" }) { hit ->
+            HitRow(hit, onOpen = { onOpenTask(hit.task) })
+        }
+    }
+    // @feature:search.by-meaning
+    if (model.related.isNotEmpty()) {
+        heading("related", relatedLabel)
+        items(model.related, key = { "related:" + it.task.id }, contentType = { "task" }) { hit ->
             HitRow(hit, onOpen = { onOpenTask(hit.task) })
         }
     }
