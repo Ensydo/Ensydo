@@ -1,6 +1,10 @@
 package com.ensydo.nativeapp.ui
 
 import android.content.Context
+import android.view.View
+import android.view.ViewTreeObserver
+import android.view.WindowManager
+import android.view.inspector.WindowInspector
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -141,6 +145,31 @@ class DevQuickTest : NotesComposeTest() {
         sheet = true
         rule.waitForIdle()
         rule.onNodeWithTag("inside").assertExists()
+    }
+
+    /** The app's windows, the lowest first. */
+    private fun windows() = WindowInspector.getGlobalWindowViews().filter { it.isAttachedToWindow }
+
+    private fun View.isQuick() = (layoutParams as WindowManager.LayoutParams).title == "Developer quick access"
+
+    @Test
+    fun aSheetOpenedLaterIsUnderIt() {
+        show()
+        sheet = true
+        rule.waitForIdle()
+        // (Robolectric doesn't tell a window that it lost the focus, as Android does then.)
+        rule.runOnUiThread {
+            val app = windows().first { !it.isQuick() }.viewTreeObserver
+            ViewTreeObserver::class.java.getDeclaredMethod("dispatchOnWindowFocusChange", Boolean::class.javaPrimitiveType).apply { isAccessible = true }.invoke(app, false)
+        }
+        rule.waitForIdle()
+        assertEquals("the app, the sheet and the button", 3, windows().size)
+        assertTrue(windows().last().isQuick())
+        rule.onNodeWithTag("inside").assertExists()
+        button().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("inside").assertDoesNotExist()
+        assertEquals(developer, nav.current)
     }
 
     @Test
