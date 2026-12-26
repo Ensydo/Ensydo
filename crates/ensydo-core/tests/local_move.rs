@@ -1030,6 +1030,49 @@ fn an_add_after_the_store_was_cleared_keeps_the_lists_ids() {
     assert_ne!(lists(&other), lists(&first));
 }
 
+/// An Add cut short into an account with data of its own, then that account signed out (its store
+/// cleared) and logged into again: with the kept ids, a second Add has every task and list once.
+/// (Without them, a list and its tasks come twice, as in the web app; nothing is missing.)
+// @feature:sync.local-tasks-choice
+#[test]
+fn a_second_add_into_a_used_account_has_every_task_once() {
+    let mut p = local();
+    p.event(json!({"feature": "lists", "event": "ensureInbox"}));
+    p.event(json!({"feature": "lists", "event": "create", "name": "Garden"}));
+    let garden = p.list("Garden");
+    p.write(LOCAL, "t1", json!({"title": "Water", "order": "a0"}));
+    p.write(LOCAL, "t2", json!({"title": "Call mum", "order": "a1"}));
+    p.event(json!({"feature": "batch", "event": "move", "ids": ["t1"], "listId": garden}));
+    let Outcome::LocalPacked { bundle, .. } = p.account(json!({"event": "packLocal"})) else {
+        panic!("not packed")
+    };
+    let mut add = json!({"event": "addLocal", "bundle": bundle.expose(), "join": true});
+    let mut first = Device::open(ACCOUNT, 0x22, 2);
+    first.event(json!({"feature": "lists", "event": "ensureInbox"}));
+    first.sync();
+    let (synced, skipped, moved) = added(first.account(add.clone()));
+    assert_eq!((synced, skipped), (true, 0));
+    // As a new log-in has it: the account's records, nothing this device had remembered.
+    let again = || {
+        let mut d = Device::open(ACCOUNT, 0x22, 3);
+        d.server = first.server.clone();
+        d.seq = first.seq;
+        d.records = first.records.clone();
+        d.sync();
+        d
+    };
+    let mut without = again();
+    assert_eq!(added(without.account(add.clone())).1, 0);
+    let all = without.titles();
+    assert!(all.contains(&"Water".to_owned()) && all.contains(&"Call mum".to_owned()));
+    add["moved"] = json!(moved.unwrap());
+    let mut with = again();
+    let (synced, skipped, _) = added(with.account(add));
+    assert_eq!((synced, skipped), (true, 0));
+    assert_eq!(with.titles(), ["Call mum", "Water"]);
+    assert_eq!(with.records.len(), first.records.len());
+}
+
 /// An Add that wrote everything but couldn't push it all: `checkLocal` says when the server has it,
 /// without adding the bundle again (review M1).
 // @feature:sync.local-tasks-choice
