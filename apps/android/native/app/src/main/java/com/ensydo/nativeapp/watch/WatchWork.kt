@@ -21,7 +21,9 @@ class WatchWork(c: Context, params: WorkerParameters) : Worker(c, params) {
         // The day's own job only starts the other: that one sets the next day's.
         if (DAY in tags) return Result.success().also { soon(applicationContext) }
         // What it added while the profile was on its way to an account (Start syncing), for hours if need be.
-        val added = WatchLink.again(applicationContext)
+        // And what it sent while the Capacitor app's data was still on its way here.
+        val resumed = WatchLink.resume(applicationContext)
+        val added = WatchLink.again(applicationContext) && resumed
         val done = try {
             ReminderActions.watch(applicationContext)
         } catch (e: Exception) {
