@@ -419,9 +419,9 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     }
 
     /// `startFrom`: gives a record made here and never synced the last synced version of the
-    /// record it was made from (a move's copy), as what text merges against. Copies other
-    /// devices make of the same record under the same ID (repo/moved.ts) then merge line by
-    /// line, not last write wins.
+    /// record it was made from (a move's copy, or a repeating task's completed one), as what text
+    /// merges against. Copies other devices make of the same record under the same ID
+    /// (repo/moved.ts) then merge line by line, not last write wins.
     ///
     /// # Errors
     /// Storage failures.
