@@ -18,6 +18,9 @@
 //! sealed to them (`sealSpaceKey`, `kind: 'profile'`), once they have both keys and the list's
 //! own member record names them with those keys (`vouched`): the server's word that someone is in
 //! a list isn't enough. Those in no shared list any more are taken out of the profile space.
+//! The key only goes out once its record is on the server (`profileKeySettled`): one that still
+//! loses to another device's is one nobody could read the profile with. Until then the run
+//! doesn't count as done, and the next sync sends it.
 //!
 //! [`SyncEngine::cursors`]: ensydo_kernel::sync::engine::SyncEngine::cursors
 
@@ -28,7 +31,9 @@ use ensydo_kernel::members::vouched;
 use ensydo_kernel::merge::Obj;
 use ensydo_kernel::nesting::Sharer as _;
 use ensydo_kernel::repo::settings::{own_avatar, update_settings};
-use ensydo_kernel::sharing::{UserInfo, can_seal, ensure_profile, seal_space_key};
+use ensydo_kernel::sharing::{
+    UserInfo, can_seal, ensure_profile, profile_key_settled, seal_space_key,
+};
 use ensydo_kernel::sync::storage::StorageAdapter as _;
 use ensydo_kernel::sync::transport::{Method, encode_uri_component as enc};
 use ensydo_types::protocol::{SpaceKind, SpaceRole};
@@ -237,7 +242,15 @@ pub(crate) async fn sync(s: &CoreSharer, sent: &RefCell<Sent>) -> Result<Outcome
         .map(|p| p.user.id.clone())
         .collect();
     let mut shared = 0;
+    let mut waiting = false;
     for user in named.values().filter(|u| !has.contains(&u.id)) {
+        if !profile_key_settled(e, &space)
+            .await
+            .map_err(|x| engine(&x))?
+        {
+            waiting = true;
+            break;
+        }
         let sealed = seal_space_key(e, &space, user, &Obj::new())
             .await
             .map_err(|x| sharing_failure(&x))?;
@@ -256,7 +269,9 @@ pub(crate) async fn sync(s: &CoreSharer, sent: &RefCell<Sent>) -> Result<Outcome
                 removed += 1;
             }
         }
-        sent.borrow_mut().to = Some(to);
+        if !waiting {
+            sent.borrow_mut().to = Some(to);
+        }
     }
     Ok(Outcome::ProfileSynced {
         space_id: space,
