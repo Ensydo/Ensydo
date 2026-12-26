@@ -36,7 +36,7 @@ class NewRowGapTest : NotesComposeTest() {
 
     /** The new row, last in the list so that nothing else is drawn where it is: whether it shows, a moment after it came and at the end. */
     private fun comes(newest: String?): Pair<Boolean, Boolean> {
-        val ui = Chrome().apply { newestAdded = { newest } }
+        val ui = Chrome().apply { if (newest != null) { adds.sent(); adds.ended(newest) } }
         rule.setContent {
             view = LocalView.current
             EnsydoTheme {

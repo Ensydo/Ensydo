@@ -233,7 +233,7 @@ fun TaskRow(
     val air = with(LocalDensity.current) { GROUP_AIR.toPx() }
     val bounds = Modifier.onGloballyPositioned {
         val r = it.boundsInRoot().translate(-shift(), 0f)
-        ui.rowBounds[task.id] = r
+        val moved = ui.rowBounds.put(task.id, r) != r
         ui.rowLines[task.id] = lines
         // @feature:tasks.add-drag-plus
         // (In a group, the item's own height: the row is a little inside it.)
@@ -241,7 +241,8 @@ fun TaskRow(
         if (takesPlus) ui.plusBounds[task.id] = item else ui.plusBounds.remove(task.id)
         if (takesPlus && plusGroup != null) ui.plusGroups[task.id] = plusGroup else ui.plusGroups.remove(task.id)
         if (sub) ui.subBounds[task.id] = item else ui.subBounds.remove(task.id)
-        ui.plus.rowMoved()
+        ui.landing?.came(task.id, item)
+        if (moved) ui.plus.rowMoved()
     }
     Box(
         modifier
@@ -249,7 +250,7 @@ fun TaskRow(
             .guideAnchor(Guide.ROW, task.id)
             .fillMaxWidth()
             .then(if (ground != null) Modifier.padding(horizontal = GROUP_MARGIN) else Modifier.padding(start = 8.dp + 24.dp * depth, end = 8.dp).then(bounds))
-            .graphicsLayer { alpha = if (ui.cardTaskId == task.id) 0f else 1f }
+            .graphicsLayer { alpha = if (ui.cardTaskId == task.id || ui.landing?.hides(task.id) == true) 0f else 1f }
             .then(if (ground != null) Modifier.clipTo(ground) else Modifier.clip(RoundedCornerShape(EnsydoTokens.radius.row)))
             .drawBehind {
                 if (wash.value > 0f) {
@@ -259,7 +260,7 @@ fun TaskRow(
                         center = Offset(16.dp.toPx(), size.height / 2f),
                     )
                 }
-                if (flash.value > 0f) drawRect(c.state.copy(alpha = (if (c.dark) 0.18f else 0.12f) * flash.value))
+                if (flash.value > 0f) drawRect(if (flashed?.second == ui.flashLit) c.plusLit.let { it.copy(alpha = it.alpha * flash.value) } else c.state.copy(alpha = (if (c.dark) 0.18f else 0.12f) * flash.value))
             }
             .tap(onClick = onOpen)
             .semantics {

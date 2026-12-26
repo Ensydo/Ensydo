@@ -81,7 +81,9 @@ internal fun Modifier.enterKeys(
  */
 // @feature:tasks.add-again
 internal class AddAgain {
-    private var fired = false
+    /** It's being added: nothing on the card adds it again. */
+    var fired = false
+        private set
 
     /** [draft]: what's on the card once its notes have caught up (title, kept words, draft); [sent]: it's being added. */
     fun fire(scope: CoroutineScope, add: AddNew?, close: () -> Unit, sent: () -> Unit, draft: suspend () -> Triple<String, List<String>, NewTaskDraft>?) {
@@ -113,7 +115,13 @@ internal suspend fun nextCard(req: CardRequest, ends: AddEnds, send: () -> Boole
     }
     val id = withTimeoutOrNull(ADD_AGAIN_WAIT_MS) { added.await() }
     added.cancel()
-    id?.let { CardRequest(null, CardOrigin.None, section = req.section, beside = Beside(it, before = false, group = req.beside?.group), pinned = req.pinned) }
+    // (It stands where this one does, as large, with what was typed after this one was sent.)
+    id?.let {
+        CardRequest(
+            null, req.origin as? CardOrigin.Plus ?: CardOrigin.None, section = req.section, beside = Beside(it, before = false, group = req.beside?.group), pinned = req.pinned,
+            still = true, full = req.hand.full(), text = req.hand.late(),
+        )
+    }
 }
 
 /**
@@ -128,11 +136,35 @@ internal fun AppViewModel.addAgain(ui: Chrome, req: CardRequest, inList: Boolean
         scope.launch {
             val d = draft.copy(picks = picks?.settled() ?: draft.picks)
             val next = nextCard(req, addEnds) { addTask(title, req.section, null, kept, d, beside = req.beside, pinned = req.pinned, card = card).also { if (it) sent() } }
-            // (Still this card: else it was closed or another opened meanwhile.)
-            if (ui.card?.nonce == req.nonce) ui.card = next
+            // (Still this card: else it was closed, or is on its way out, or another opened meanwhile.)
+            if (ui.card?.nonce == req.nonce && !req.hand.leaving) ui.card = next?.inPlace(ui, req)
         }
     }
 }
+
+/** The next card, when the one before ([req]) stood for a place in the list: open already, for the place right below the task added. */
+// @feature:tasks.add-drag-plus
+internal fun CardRequest.inPlace(ui: Chrome, req: CardRequest): CardRequest {
+    val place = (req.origin as? CardOrigin.Spot)?.place?.next(beside?.id ?: return this) ?: return this
+    ui.place = place
+    return copy(origin = CardOrigin.Spot(place))
+}
+
+/** What a new task's open card tells the next one ([nextCard]). */
+// @feature:tasks.add-again
+internal class CardHand {
+    /** It's on its way out: no other follows. */
+    var leaving = false
+
+    /** How high it was as it opened (px), if it fills the screen now; else 0. */
+    var full: () -> Float = { 0f }
+
+    /** What was typed into its title after it was sent. */
+    var late: () -> String = { "" }
+}
+
+/** What was typed into the title [sent] since, which is [now]; nothing when what was sent itself was changed. */
+internal fun typedSince(sent: String, now: String): String = if (now.startsWith(sent)) now.substring(sent.length).trimStart() else ""
 
 /** Ctrl+Enter in a field under the title (its description): [onFinish], saved and closed, as the web's. */
 // @feature:keys.title-fields

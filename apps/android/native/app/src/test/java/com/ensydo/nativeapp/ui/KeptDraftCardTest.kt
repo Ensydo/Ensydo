@@ -515,4 +515,14 @@ class KeptDraftCardTest : NotesComposeTest() {
         assertEquals(listOf("" to 1), added.map { it.first to it.second.files })
         assertEquals(null, store.value.value)
     }
+
+    // Typed after Add and start another, and closed before the next card was there: the next new task starts with it.
+    // @feature:tasks.draft-kept
+    // @feature:tasks.add-again
+    @Test
+    fun whatWasTypedForTheNextOneIsKept() = runBlocking {
+        val store = memory()
+        KeptDraftCard(store, "inbox", null).closed(null, added = true, next = "Bread")
+        assertEquals("Bread", store.value.value?.title)
+    }
 }
