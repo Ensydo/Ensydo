@@ -38,9 +38,11 @@ to `*.events.data.microsoft.com`) on by default, Android included.
 - **ABIs:** `arm64-v8a`, `x86_64` (the emulator) and `armeabi-v7a` (`ANDROID_ABIS`), one library
   each.
 - **No telemetry:** `--no_telemetry`, and `check-no-telemetry.sh` fails the build if the library has
-  the 1DS SDK's symbols, its collector hosts, or the curl, TLS and SQLite code it brings. The
-  workflow also runs it on the official 1.31.1 AAR, where it must fail (it does: 167 of the SDK's
-  symbols and `mobile.events.data.microsoft.com`).
+  the 1DS SDK's symbols, its collector hosts, or the curl, TLS and SQLite code it brings (exit 1;
+  exit 2 when it can't read a file, never "no telemetry"). The workflow also runs it on the
+  official 1.31.1 AAR, where it must find the SDK's own symbols (it does: 167 of them, and
+  `mobile.events.data.microsoft.com`). On the app's Rust core it runs with `--app`, which leaves out
+  `sqlite3_open` (the core's own SQLite, rusqlite) and looks for everything else.
 
 ## The model is ours too
 
@@ -76,13 +78,15 @@ same. (On x86_64: the arm64 kernels themselves are only checked by running the a
 ## How it's built and reaches the app
 
 `.github/workflows/onnxruntime.yml` runs `model.sh`, `build.sh` for each ABI (arm64-v8a twice, on
-two runners) and the equivalence check when something here changes, or by hand, and compares the
-two arm64-v8a libraries' bytes. It's no part of CI: the
-library takes about half an hour to build. The library and the model are the run's artifacts.
+two runners) and the equivalence check on a pull request that changes something here, or by hand.
+It's no part of CI's gate: the library takes about half an hour to build. The library and the
+model are the run's artifacts.
 
-- **Reproducible:** the two arm64-v8a copies of run 51942437680 are byte for byte the same,
-  75,508,084 bytes, SHA-256 `ca6f2904…6deace` (`LIB_SHA256_ARM64_V8A` in `versions.env`; the
-  compare job says whether a new build still matches it).
+- **Reproducible, and checked against what's committed:** every build so far made the same bytes
+  for each ABI (runs 51942437680 and 51946128810, arm64-v8a twice in each). `libs.sha256` holds
+  each ABI's SHA-256 and size, and the workflow's compare job fails when the two arm64-v8a copies
+  differ or when any ABI's library isn't the one listed (`check-lib.sh`). A change that moves the
+  bytes (a new version, other flags) updates `libs.sha256` in the same commit, after review.
 - **Size** (the Rust core `libensydo_core_uniffi.so`, release, stripped, API 24; bytes):
 
   | ABI         | without meaning | + tokenizer, `ort` (no library) | + our library | + pyke's prebuilt |
@@ -94,18 +98,24 @@ library takes about half an hour to build. The library and the model are the run
   Our library itself adds 2.9 MB on arm64-v8a (pyke's full one 20.8 MB); search by meaning in all
   4.0 MB. The model (98 MB `.ort`) is downloaded, not in the APK.
 
-Before it ships (not done yet):
-
-- **Release isolation:** the app's release build checks the library it links against
-  `LIB_SHA256_ARM64_V8A` (one per ABI), so a cache or an artifact from anywhere else can't reach the
-  signed release; or the release workflow builds it itself, in its own job, from this directory.
-- A cache, if wanted, is keyed by `hashFiles('dev/onnxruntime/**')` (commit, flags, toolchain, hash
-  lists) and only for the workflows a pull request can't write to.
+**Release plan.** Nothing a pull request's run made reaches the signed build: no artifact of a
+pull request's run (this workflow's included) and no cache a pull request could have written. The
+release workflow builds the libraries itself, in its own job, from this directory at the commit it
+releases, with no cache; `crates/dev/core-android.sh` then links a library only after
+`check-lib.sh` passed for its ABI, so the bytes it signs are the ones `libs.sha256` names, and a
+library that differs stops the build. A cache, if one is ever wanted, is keyed by
+`hashFiles('dev/onnxruntime/**')` (commit, flags, toolchain, hash lists), saved only on main, and
+never restored by the release workflow.
 
 ## Security fixes
 
-`cargo deny` and `pnpm audit` don't see this library or what it compiles in. Whoever owns search by
-meaning on Android watches ONNX Runtime's releases and security advisories
-(github.com/microsoft/onnxruntime/security) and those of protobuf, Abseil and RE2, and moves
-`versions.env` (and `deps.sha256`, `requirements.txt`) to the fixed release. The model is our own,
+`cargo deny` and `pnpm audit` don't see this library or what it compiles in. A weekly check does:
+the `onnxruntime-advisories` job in `.github/workflows/nightly.yml` (Mondays, and every run by
+hand) runs `advisories.py` on GitHub's advisory database (the Python wheel's and the Android AAR's
+package names), microsoft/onnxruntime's own published advisories and OSV. It goes red with one
+line naming the advisory when one covers `ORT_TAG`, and only warns, in the run's summary, when a
+newer release is out that fixes nothing known. Its self-test (`advisories.py --self-test`, the
+fixtures in `advisories-test/`) runs first. A red one: move `versions.env` (and `deps.sha256`,
+`requirements.txt`, `libs.sha256`) to the fixed release. It doesn't cover what ONNX Runtime
+compiles in (protobuf, Abseil, RE2): their advisories reach us through ONNX Runtime's releases. The model is our own,
 hash-checked file, which keeps the parser's exposure to untrusted input small.
