@@ -16,10 +16,6 @@ tap about-version 5
 wait 900
 back
 wait 900
-back
-wait 900
-back
-wait 900
 include draft-menu-look D
 include draft-menu-look E
 include draft-menu-look F
