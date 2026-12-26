@@ -123,7 +123,8 @@ describe('the rotation', () => {
   });
 });
 
-describe('the folder', () => {
+// Each backup is flushed to the disk (fsync), which took 130 ms on a busy CI runner; some tests write 40.
+describe('the folder', { timeout: 30_000 }, () => {
   const tmp = () => mkdtempSync(join(tmpdir(), 'ensydo-backups-'));
 
   /** The app's list of the backups it made (in its data folder) */
