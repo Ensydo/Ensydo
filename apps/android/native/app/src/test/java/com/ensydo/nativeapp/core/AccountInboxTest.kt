@@ -10,6 +10,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.test.core.app.ApplicationProvider
 import com.ensydo.nativeapp.AppViewModel
+import com.ensydo.nativeapp.LeftAccount
 import com.ensydo.nativeapp.LinkAsk
 import com.ensydo.nativeapp.DraftFile
 import com.ensydo.nativeapp.DraftLine
@@ -17,6 +18,7 @@ import com.ensydo.nativeapp.NewCard
 import com.ensydo.nativeapp.NewTaskDraft
 import com.ensydo.nativeapp.Phase
 import com.ensydo.nativeapp.backup.BackupHold
+import com.ensydo.nativeapp.movein.OldCopy
 import com.ensydo.nativeapp.reminders.AlarmBook
 import com.ensydo.nativeapp.reminders.ReminderActions
 import com.ensydo.nativeapp.screens.RealCore
@@ -484,6 +486,33 @@ class AccountInboxTest {
         assertEquals(false, offMain { DeviceKeys(app).session() }?.ended)
     }
 
+    // @feature:account.logout @feature:account.delete @feature:account.login-two-step
+    /** The start screen says what was done, until the next log-in, which says how many backup codes are left. */
+    @Test
+    fun loggedOutIsSaidAndABackupCodeSaysHowManyAreLeft() {
+        assumeTrue(RealCore.available)
+        val vm = signedUp()
+        assertNull(vm.states.value.leftAccount)
+        vm.forgetHere(gone = OldCopy.What.Data)
+        assertEquals(LeftAccount.LoggedOut, vm.states.value.leftAccount)
+        settle()
+
+        server.codesLeft = 7
+        vm.signIn(server.url, "a@example.org", "a long enough password")
+        until("asked for the code") { vm.states.value.twoStep && !vm.states.value.signingIn }
+        vm.signInCode("abcd-efgh")
+        until("logged in") { vm.states.value.phase == Phase.Ready }
+        assertNull(vm.states.value.leftAccount)
+        assertEquals("backupLeft" to 7, vm.undoToast.value?.let { it.kind to it.count })
+
+        vm.forgetHere(gone = OldCopy.What.Account)
+        assertEquals(LeftAccount.Deleted, vm.states.value.leftAccount)
+        settle()
+        // One that only leaves its store says nothing.
+        vm.forgetHere()
+        assertNull(vm.states.value.leftAccount)
+    }
+
     /** Signed up and synced, then a task due today that couldn't be synced yet. */
     private fun withAnUnsyncedTask(): AppViewModel {
         val vm = signedUp()
@@ -691,6 +720,10 @@ private class NewAccountServer : AutoCloseable {
     @Volatile
     var user = USER
 
+    /** Two-step sign-in is on: how many backup codes are left after the one used. */
+    @Volatile
+    var codesLeft: Int? = null
+
     /** The key blob the account put here, as JSON. */
     @Volatile
     private var blob: String? = null
@@ -748,7 +781,8 @@ private class NewAccountServer : AutoCloseable {
         "GET /auth/methods" -> json("""{"password":true,"signup":"open"}""")
         "POST /auth/password/signup" -> json("""{"token":"tok"}""")
         "POST /auth/invitation" -> json("""{"from":"Ann","email":"a@example.org"}""")
-        "POST /auth/password/login" -> json("""{"token":"tok2"}""")
+        "POST /auth/password/login" -> json(if (codesLeft == null) """{"token":"tok2"}""" else """{"twoStep":"c1"}""")
+        "POST /auth/two-step" -> json("""{"token":"tok2","backupLeft":$codesLeft}""")
         "GET /me" -> json("""{"id":"$user","email":"$email","emailVerified":true}""")
         "POST /auth/email/change" -> json("{}").also { email = org.json.JSONObject(String(body, Charsets.UTF_8)).getString("email") }
         "PUT /keys" -> json("""{"rev":1}""").also { blob = org.json.JSONObject(String(body, Charsets.UTF_8)).getJSONObject("blob").toString() }

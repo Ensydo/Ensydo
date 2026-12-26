@@ -1413,6 +1413,9 @@ pub enum Outcome {
         /// [`Event::ResetPassword`]: what the reset ended besides the sessions, when anything.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         revoked: Option<Revoked>,
+        /// [`Event::TwoStep`] with a backup code: how many are left, for the shell to say.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        backup_left: Option<u64>,
     },
     /// The sign-in needs its second step: [`Event::TwoStep`] with this challenge.
     TwoStep {
@@ -2591,7 +2594,11 @@ async fn two_step(ctx: &mut Ctx, challenge: &str, code: &Sensitive) -> Result<Ou
         }
         return Err(failure);
     }
-    signed_in(ctx, keys, device, again, &json).await
+    let mut outcome = signed_in(ctx, keys, device, again, &json).await?;
+    if let Outcome::SignedIn { backup_left, .. } = &mut outcome {
+        *backup_left = json.get("backupLeft").and_then(Value::as_u64);
+    }
+    Ok(outcome)
 }
 
 /// After the server took the login: the second step, or the session, the user, the master key
@@ -2644,6 +2651,7 @@ async fn signed_in(
             device,
             recovery_key,
             revoked: None,
+            backup_left: None,
         }),
         Err(failure) => {
             // The password signed in but doesn't open the data: the recovery key comes next.

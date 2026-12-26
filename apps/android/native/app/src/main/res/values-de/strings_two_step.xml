@@ -25,4 +25,8 @@
     <string name="two_step_new_codes">Neue Ersatzcodes</string>
     <string name="two_step_turn_off">Ausschalten</string>
     <string name="two_step_off_confirm">Zwei-Faktor-Authentifizierung ausschalten? Dann reicht wieder dein Passwort allein.</string>
+    <plurals name="two_step_backup_left">
+        <item quantity="one">Mit einem Ersatzcode angemeldet: noch %1$d. Neue gibt es unter Einstellungen › Datenschutz &amp; Sicherheit.</item>
+        <item quantity="other">Mit einem Ersatzcode angemeldet: noch %1$d. Neue gibt es unter Einstellungen › Datenschutz &amp; Sicherheit.</item>
+    </plurals>
 </resources>

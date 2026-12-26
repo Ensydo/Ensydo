@@ -26,4 +26,8 @@
     <string name="two_step_new_codes">New backup codes</string>
     <string name="two_step_turn_off">Turn off</string>
     <string name="two_step_off_confirm">Turn two-factor authentication off? Your password alone signs in again.</string>
+    <plurals name="two_step_backup_left">
+        <item quantity="one">Signed in with a backup code: %1$d left. Make new ones in Settings › Privacy &amp; security.</item>
+        <item quantity="other">Signed in with a backup code: %1$d left. Make new ones in Settings › Privacy &amp; security.</item>
+    </plurals>
 </resources>

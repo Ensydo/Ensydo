@@ -111,6 +111,14 @@ class BrowserSignInComposeTest : NotesComposeTest() {
         rule.onNodeWithText("Signed in as ada@example.test").assertExists()
     }
 
+    // @feature:account.login-two-step
+    @Test
+    fun aBackupCodeUsedSaysHowManyAreLeft() {
+        val t = UndoToast(undo = 0, kind = "backupLeft", count = 1, call = "account", note = true)
+        rule.setContent { EnsydoTheme { Box(Modifier.fillMaxSize()) { UndoHost(t, 8.dp, onUndo = {}, onGone = {}) } } }
+        rule.onNodeWithText("Signed in with a backup code: 1 left. Make new ones in Settings › Privacy & security.").assertExists()
+    }
+
     // @feature:account.app-handoff
     @Test
     fun signedInAlreadyAStaleRedirectIsANote() {
