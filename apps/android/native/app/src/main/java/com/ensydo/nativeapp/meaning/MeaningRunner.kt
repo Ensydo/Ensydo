@@ -165,6 +165,9 @@ class MeaningRunner internal constructor(
     /** Read once, on this thread. */
     private var low: Boolean? = null
 
+    /** A change ([changed]) the core hasn't been told of, or whose rounds a [trim] held back: [settled] runs them. */
+    private var pending = false
+
     private var settle: ScheduledFuture<*>? = null
     private var idle: ScheduledFuture<*>? = null
     private var resume: ScheduledFuture<*>? = null
@@ -187,8 +190,17 @@ class MeaningRunner internal constructor(
 
     /** The tasks changed (a write, a sync): rounds once things settle. */
     fun changed() = later(0) {
+        pending = true
         settle?.cancel(false)
-        settle = schedule(timing.settle) { step { m -> m.changed(); rounds(m) } }
+        settle = schedule(timing.settle) { settled() }
+    }
+
+    /** The core is told of the change and its rounds run; while paused they wait for the resume ([trim]). */
+    private fun settled() = step { m ->
+        m.changed()
+        if (paused) return@step
+        pending = false
+        rounds(m)
     }
 
     /** Settings' switch: on or off on this device. Off closes the index and frees the model. */
@@ -210,15 +222,25 @@ class MeaningRunner internal constructor(
         downloads.now(if (session.local) DEFAULT_SERVER else session.server)
     }
 
-    /** Settings' Remove: the model goes (the index stays, for when it's back). */
+    /**
+     * Settings' Remove: the model goes (the index stays, for when it's back). The cancel only asks:
+     * the files go once a download that's writing them stopped ([ModelFetch.removing]), and one
+     * that hasn't started writing writes nothing after.
+     */
     fun removeModel() = later(0) {
         downloads.cancel()
         val m = meaning
+        ModelFetch.removing {
+            if (m != null) {
+                step { it.removeModel() }
+            } else {
+                // Not open (off, or a phone low on memory): the files are only these.
+                models.deleteRecursively()
+            }
+        }
         if (m != null) {
-            step { it.removeModel(); refresh(it) }
+            step { refresh(it) }
         } else {
-            // Not open (off, or a phone low on memory): the files are only these.
-            models.deleteRecursively()
             _status.value = if (lowRam()) MeaningStatus.LowMemory else MeaningStatus.Off(present())
         }
     }
@@ -226,7 +248,8 @@ class MeaningRunner internal constructor(
     /**
      * The system asks for memory back ([MeaningHub]'s `onTrimMemory`, `onLowMemory`): the model
      * is freed now, and indexing waits [MeaningTiming.pause] (a round running now ends first: they
-     * share this thread). A search still works, and loads the model for itself.
+     * share this thread). A search still works, and loads the model for itself. A change that
+     * was settling is kept ([pending]): the resume runs its rounds.
      */
     fun trim() = later(0) {
         settle?.cancel(false)
@@ -236,7 +259,7 @@ class MeaningRunner internal constructor(
         meaning?.let { m -> runCatching { m.release() } }
         resume = schedule(timing.pause) {
             paused = false
-            step { m -> if (refresh(m)) rounds(m) }
+            if (pending) settled() else step { m -> if (refresh(m)) rounds(m) }
         }
     }
 

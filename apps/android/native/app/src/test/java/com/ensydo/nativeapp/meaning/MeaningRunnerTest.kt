@@ -11,7 +11,10 @@ import com.ensydo.nativeapp.core.Session
 import com.ensydo.nativeapp.core.rust
 import com.ensydo.nativeapp.screens.RealCore
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.concurrent.withLock
 import kotlinx.coroutines.CoroutineScope
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -196,9 +199,64 @@ class MeaningRunnerTest {
         idle(150)
         assertEquals("paused", 1, reads.n.get())
         idle(fast.pause)
+        assertEquals("the change made in the pause, at its end", 2, reads.n.get())
         r.changed()
         idle(150)
-        assertEquals("again after the pause", 2, reads.n.get())
+        assertEquals("again after the pause", 3, reads.n.get())
+    }
+
+    // An edit less than the settle before the system asked for memory back: the trim cancelled its
+    // settle, and the core never heard of it, so it was never embedded. Its rounds run at the resume.
+    // @feature:search.by-meaning
+    @Test
+    fun aChangeRightBeforeATrimRunsAfterThePause() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val reads = Reads()
+        val r = runner({ realOpen() }, reads = reads)
+        idle(fast.start * 4)
+        r.changed()
+        r.trim()
+        idle(150)
+        assertEquals("paused", 0, reads.n.get())
+        idle(fast.pause)
+        assertEquals("the change's round ran at the resume", 1, reads.n.get())
+    }
+
+    // Remove while a download is keeping its last file: the cancel only asks, so the removal waits
+    // for the download's lock, and the file it kept goes too (it came back after Remove before).
+    // @feature:search.by-meaning
+    @Test
+    fun aRemoveWaitsForTheDownloadThatIsWritingAndItsFileGoesToo() {
+        val downloads = Downloads()
+        val r = runner({ null }, on = false, downloads = downloads)
+        idle(fast.start * 4)
+        models.mkdirs()
+        val holding = CountDownLatch(1)
+        val release = CountDownLatch(1)
+        val kept = File(models, "kept-by-the-download")
+        val download = Thread {
+            ModelFetch.writing.withLock {
+                holding.countDown()
+                release.await(10, TimeUnit.SECONDS)
+                kept.writeText("the model")
+            }
+        }.apply { start() }
+        try {
+            holding.await()
+            r.removeModel()
+            val until = System.nanoTime() + 10_000_000_000
+            while (!ModelFetch.writing.hasQueuedThreads()) {
+                assertTrue("the removal waits for the download", System.nanoTime() < until)
+                Thread.sleep(5)
+            }
+            assertEquals(listOf("cancel"), downloads.asked.filter { it != "old" })
+        } finally {
+            release.countDown()
+            download.join()
+        }
+        idle(200)
+        assertFalse(kept.exists())
+        assertFalse(models.exists())
     }
 
     // Which of the system's calls free the model: running low and worse, or in the background; not the screen going.
