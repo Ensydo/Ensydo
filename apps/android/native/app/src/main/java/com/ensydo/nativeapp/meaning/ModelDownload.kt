@@ -26,8 +26,9 @@ import java.io.InputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 import java.util.zip.GZIPInputStream
-import kotlinx.coroutines.runBlocking
 import uniffi.ensydo_core_uniffi.MeaningException
 import uniffi.ensydo_core_uniffi.ModelDownload
 import uniffi.ensydo_core_uniffi.meaningBaseOfInstance
@@ -54,6 +55,12 @@ class ModelFetch(
      */
     fun fetch(base: String, progress: (Long, Long) -> Unit = { _, _ -> }, stopped: () -> Boolean = { false }): Boolean {
         OffMain.check("ModelFetch.fetch")
+        // One writer of the `.part` files at a time: a "Download now" replaces a waiting or running
+        // download, and the one it replaces may still be writing until it sees it was stopped.
+        return writing.withLock { fetchAlone(base, progress, stopped) }
+    }
+
+    private fun fetchAlone(base: String, progress: (Long, Long) -> Unit, stopped: () -> Boolean): Boolean {
         dir.mkdirs()
         val files = rust { meaningDownloads(dir.path, base) }
         val total = files.sumOf { it.download.toLong() }
@@ -116,6 +123,9 @@ class ModelFetch(
     companion object {
         private const val TAG = "EnsydoMeaning"
         private const val BUFFER = 64 * 1024
+
+        /** Held while the model's files are written ([fetch]): this process is their only writer. */
+        internal val writing = ReentrantLock()
 
         /** Progress at most every this many bytes. */
         private const val STEP = 1L shl 20
@@ -187,8 +197,8 @@ class ModelFetch(
  * The model's download in the background (RDDu4kBq): on Wi-Fi (an unmetered network) while
  * charging, by itself once a profile with a server opens ([auto]); "Download now" ([now]) with any
  * network, mobile data too, without asking: as the old app (apps/web meaning.svelte.ts
- * `mayDownloadNow`, `downloadNow`). Never on a phone low on memory. What the old app had downloaded
- * is taken from it first ([OldModel]). Silent: no notification; Settings › Assist & search shows its progress. One at a time.
+ * `mayDownloadNow`, `downloadNow`). Never on a phone low on memory. The only writer of the model's
+ * files ([ModelFetch]; the old app's copy is other files, only deleted: [OldModel]). Silent: no notification; Settings › Assist & search shows its progress. One at a time.
  */
 class MeaningDownloadWork(context: Context, params: WorkerParameters) : Worker(context, params) {
     override fun doWork(): Result {
@@ -198,8 +208,6 @@ class MeaningDownloadWork(context: Context, params: WorkerParameters) : Worker(c
         val server = inputData.getString(SERVER) ?: return Result.success()
         return try {
             CoreLibrary.load()
-            // What the old app downloaded first: those files need no network ([OldModel]).
-            if (OldModel.due(c)) runBlocking { OldModel.run(c, MeaningFiles.modelsDir(c), take = true) }
             val base = ModelFetch.baseOf(server, prefs) ?: return Result.success()
             val fetched = ModelFetch(MeaningFiles.modelsDir(c)).fetch(
                 base,

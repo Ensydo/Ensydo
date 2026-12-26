@@ -89,6 +89,47 @@ class ModelFetchTest {
         dir.deleteRecursively()
     }
 
+    // A "Download now" replaces a download that may still be writing: the two never write the model's files at once.
+    // @feature:search.by-meaning
+    @Test
+    fun twoDownloadsNeverWriteAtOnce() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val dir = Files.createTempDirectory("models").toFile()
+        val entered = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val seen = java.util.Collections.synchronizedList(mutableListOf<String>())
+        val bytes = gzip { it.write("not the model".toByteArray()) }
+        val first = ModelFetch(dir) {
+            seen += "first"
+            entered.countDown()
+            release.await()
+            ByteArrayInputStream(bytes)
+        }
+        val second = ModelFetch(dir) { seen += "second"; ByteArrayInputStream(bytes) }
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(2)
+        try {
+            val a = pool.submit { runCatching { first.fetch(base) } }
+            entered.await()
+            val b = pool.submit { runCatching { second.fetch(base) } }
+            // The second waits for the lock the first holds while it writes.
+            val until = System.nanoTime() + 10_000_000_000
+            while (!ModelFetch.writing.hasQueuedThreads()) {
+                assertTrue("the second download waits", System.nanoTime() < until)
+                Thread.yield()
+            }
+            assertEquals(listOf("first"), seen.toList())
+            release.countDown()
+            a.get()
+            b.get()
+            assertEquals(listOf("first", "second"), seen.toList())
+            assertEquals(emptyList<String>(), dir.list()!!.toList())
+        } finally {
+            release.countDown()
+            pool.shutdown()
+            dir.deleteRecursively()
+        }
+    }
+
     // /api/instance's answer is read up to 64 KB: a longer one is no answer, and the last known place stays.
     // @feature:search.by-meaning
     @Test

@@ -40,8 +40,9 @@ What the two share under one ID, and why going back still works:
 - **WorkManager's database and the WebView's folder.** The work has other names, and the move cancels
   the Capacitor app's, which that app sets again when it comes back. The native app never clears the
   WebView's data: the Capacitor app's is still there when it comes back. The one exception is search by
-  meaning's model (Cache Storage `ensydo-model`, ~124 MB, public): taken over where the core's hash
-  check passes, then deleted (`meaning/OldModel.kt`); after an undo the Capacitor app downloads it again
+  meaning's model (Cache Storage `ensydo-model`, ~124 MB, public; the native app's model is other
+  files, so nothing of it is taken over): deleted once per move (`meaning/OldModel.kt`, `dropCache` in
+  forget.js); after an undo the Capacitor app downloads it again
   ([decision](decisions/search-by-meaning-native-memory-and-the-old-model.md)).
 
 Of the preference files only `backup` had the same name, so the native app's is `backup-native`; the
