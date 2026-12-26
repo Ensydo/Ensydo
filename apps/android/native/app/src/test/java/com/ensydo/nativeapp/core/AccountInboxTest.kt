@@ -257,6 +257,80 @@ class AccountInboxTest {
         assertNull(vm.states.value.localTasks)
     }
 
+    // @feature:account.app-handoff
+    /**
+     * The app closed (or was killed) once the tasks left for an invitation, before its sign-up was
+     * done: the next start opens the invitation again (the web keeps its token, keepJoinToken), kept
+     * sealed with the move, never in the clear; the new account then takes the tasks.
+     */
+    @Test
+    fun anInvitationWhoseAppClosedOpensAgainAtTheNextStart() {
+        assumeTrue(RealCore.available)
+        val vm = localProfileWithATask()
+        vm.openLink(invitation)
+        until("asked") { vm.states.value.linkAsk?.local == true }
+        vm.answerLink(true)
+        until("the invitation") { vm.states.value.join?.email == "a@example.org" && !vm.states.value.signingIn }
+        val file = DeviceKeys(app).localMoveFile
+        assertFalse(String(file.readBytes(), Charsets.ISO_8859_1).contains("invited-here"))
+        stop()
+
+        val next = start()
+        until("the invitation again") { next.states.value.join?.email == "a@example.org" && !next.states.value.signingIn }
+        assertEquals(server.url, next.states.value.join?.server)
+        assertTrue(next.states.value.localMoving)
+        next.signUp(server.url, "a@example.org", "a long enough password")
+        until("signed up") { next.states.value.phase == Phase.Ready && next.states.value.session?.local == false }
+        assertTrue(server.signUps.single().contains("\"invited-here\""))
+        until("its task moved in") { next.states.value.browse?.smart?.any { it.view == "today" && it.today == 1 } == true && !file.exists() }
+    }
+
+    // @feature:account.app-handoff
+    /**
+     * An invitation said yes to whose move stopped (unsent comments answered with Cancel) goes with
+     * it: a plain Start syncing after it opens the start screen's ways, no invitation, and nothing
+     * asks the invitation's server.
+     */
+    @Test
+    fun aCancelledInvitationsMoveTakesTheInvitationAlong() {
+        assumeTrue(RealCore.available)
+        val vm = localProfileWithATask()
+        vm.keepCommentDraft("task-1", "Not sent yet")
+        vm.openLink(invitation)
+        until("asked") { vm.states.value.linkAsk?.local == true }
+        vm.answerLink(true)
+        until("asked about the comments") { vm.states.value.unsentComments == 1 }
+        vm.unsentCommentsSeen()
+        assertNull(vm.states.value.startWay)
+        assertEquals(Phase.Ready, vm.states.value.phase)
+
+        vm.startSyncing()
+        vm.startSyncingAnyway()
+        until("moved out") { vm.states.value.phase == Phase.SignedOut && vm.states.value.localMoving && !vm.states.value.localMoveBusy }
+        settle()
+        assertNull(vm.states.value.join)
+        assertNull(vm.states.value.linkAsk)
+        assertNull(vm.states.value.startWay)
+        assertFalse(server.asked.any { it == "POST /auth/invitation" })
+        var kept: PendingMove? = null
+        thread { kept = LocalMoves(DeviceKeys(app).localMoveFile).read() }.join()
+        assertNull(kept?.invite)
+        assertTrue(kept != null)
+    }
+
+    private val invitation get() = "com.ensydo.app://join?server=${URLEncoder.encode(server.url, "UTF-8")}&token=invited-here"
+
+    /** A local profile with a task due today. */
+    private fun localProfileWithATask(): AppViewModel {
+        val vm = start()
+        until("signed out") { vm.states.value.phase == Phase.SignedOut }
+        vm.getStarted()
+        until("its Inbox") { vm.states.value.phase == Phase.Ready && vm.states.value.browse?.inbox != null }
+        until("added") { vm.addTask("Came along today", inbox = true) }
+        until("its task") { vm.states.value.browse?.smart?.any { it.view == "today" && it.today == 1 } == true }
+        return vm
+    }
+
     /** Lets what was started run its course. */
     private fun settle() = repeat(25) {
         shadowOf(Looper.getMainLooper()).idle()

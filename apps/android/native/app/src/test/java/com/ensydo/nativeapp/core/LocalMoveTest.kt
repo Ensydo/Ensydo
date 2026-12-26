@@ -5,6 +5,7 @@ import java.util.concurrent.Executors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -506,6 +507,60 @@ class LocalMoveTest {
         own.move.done(LocalAdded(synced = false, skipped = 1))
         own.settle()
         assertNotNull(own.kept())
+    }
+
+    /**
+     * An invitation opened over the profile is kept with its move, sealed, so a restart opens it
+     * again; never in the move's text, a plain Start syncing doesn't take an earlier one along, and
+     * the answer for the new account drops it.
+     */
+    // @feature:account.app-handoff
+    @Test
+    fun anInvitationIsKeptSealedWithItsMoveUntilItsAccountTakesTheTasks() {
+        val s = Setup()
+        s.move.startSyncing(MoveInvite("https://example.com", "invited-here"))
+        s.move.done(LocalPacked(bundle, made, "profile-1"))
+        s.settle()
+        s.move.done(AccountNote.SignedOut)
+        s.settle()
+        assertTrue(s.file.readText().startsWith("sealed:"))
+        assertEquals(MoveInvite("https://example.com", "invited-here"), s.kept()?.invite)
+        assertFalse(s.kept().toString().contains("invited-here"))
+        assertFalse(MoveInvite("https://example.com", "invited-here").toString().contains("invited-here"))
+        // Read again at a start.
+        val again = Setup()
+        again.load()
+        assertEquals("invited-here", again.move.pending?.invite?.token)
+        // The new account's answer: it's used.
+        again.move.opened(account, newAccount = true)
+        again.settle()
+        assertNull(again.kept()?.invite)
+    }
+
+    // @feature:account.app-handoff
+    @Test
+    fun anInvitationPutAsideIsntOpenedAgainNorTakenByTheNextMove() {
+        val s = Setup()
+        s.move.startSyncing(MoveInvite("https://example.com", "invited-here"))
+        s.move.done(LocalPacked(bundle, made, "profile-1"))
+        s.settle()
+        s.move.done(AccountNote.SignedOut)
+        s.settle()
+        runBlocking { assertTrue(s.move.forgetInvite()) }
+        assertNull(s.move.pending?.invite)
+        assertNull(s.kept()?.invite)
+        assertEquals("profile-1", s.kept()?.userId)
+
+        // A Start syncing whose invitation went (Cancel before it packed), then a plain one: none kept.
+        val next = Setup()
+        next.file.delete()
+        next.move.startSyncing(MoveInvite("https://example.com", "invited-here"))
+        next.move.done(AccountNote.Failed("changed_too_often"))
+        next.settle()
+        next.move.startSyncing()
+        next.move.done(LocalPacked(bundle, made, "profile-1"))
+        next.settle()
+        assertNull(next.kept()?.invite)
     }
 
     /** The kept user id is read from the file, never from the bundle (review item 7). */
