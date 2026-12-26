@@ -37,6 +37,8 @@ class ForgetFilesTest {
         prefs.edit().putString(com.ensydo.nativeapp.core.ColdStart.LAST_SPACE, "list:1").putString(com.ensydo.nativeapp.core.ColdStart.LAST_VIEW, "upcoming").commit()
         val start = app.getSharedPreferences("ensydo-start", 0)
         start.edit().putBoolean("synced", true).commit()
+        val dones = app.getSharedPreferences(com.ensydo.nativeapp.screens.smart.PrefsSmartLookStore.DONES, 0)
+        dones.edit().putString("tag:therapy", "{\"showDone\":true}").commit()
         var left: Int? = null
         var place: String? = "unset"
         var view: String? = "unset"
@@ -51,6 +53,8 @@ class ForgetFilesTest {
         assertEquals(0, left)
         assertEquals(null, place)
         assertEquals(null, view)
+        // A tag's Completed choice names the tag (the web's `ensydo:view-done` in `PLACE_KEYS`).
+        assertEquals(emptyMap<String, Any?>(), dones.all)
         assertEquals("the next account's guide waits for its own sync", false, start.contains("synced"))
     }
 

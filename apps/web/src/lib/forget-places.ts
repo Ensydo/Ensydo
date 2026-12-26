@@ -11,7 +11,8 @@ import { VIEW_KEY } from './workspace/views';
  * `tag:<name>`), To schedule's filters (calendar-page/plan.svelte.ts; tag names only from an
  * older version) and the folded sections and groups (list-actions.svelte.ts; a group by tag is
  * folded as `<view>:tag:#<name>`, TaskGroups.svelte), and the last searches
- * (mobile-nav/recent-searches.svelte.ts).
+ * (mobile-nav/recent-searches.svelte.ts), and the views' Completed choices
+ * (workspace/model.svelte.ts; a tag's kept as `tag:<name>`).
  */
 const PLACE_KEYS = [
   VIEW_KEY,
@@ -19,6 +20,7 @@ const PLACE_KEYS = [
   'ensydo:calendar-plan-filters',
   'ensydo:collapsed-sections',
   'ensydo:recent-searches',
+  'ensydo:view-done',
 ];
 
 /**
