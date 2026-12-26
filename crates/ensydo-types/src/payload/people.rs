@@ -323,6 +323,13 @@ pub struct MemberFields {
         deserialize_with = "crate::js::present::deserialize"
     )]
     pub key_version: Option<u64>,
+    /// They can't read some records under key versions older than this: write those again.
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
+    pub rewrite: Option<u64>,
     /// The generation of identity keys `publicKey` is of.
     #[serde(
         default,

@@ -125,6 +125,7 @@ export const MERGE_STRATEGIES: Record<FieldPayload['type'], Record<string, Strat
     publicKey: 'lww',
     removed: 'lww',
     keyVersion: 'max',
+    rewrite: 'max',
     keyEpoch: 'lww',
   },
   agent: { agentId: 'lww', name: 'lww', key: 'lww', deletedAt: 'lww' },
