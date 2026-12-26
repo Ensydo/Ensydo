@@ -12,7 +12,8 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- A new task spoken with its mic (tasks.voice-add): asked for at the first use. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
-    <!-- usesCleartextTraffic: a self-hosted server on the LAN, and CI's test server, speak plain HTTP. -->
+    <!-- usesCleartextTraffic: a self-hosted server on the LAN, and CI's test server, speak plain HTTP.
+         To a server on the internet the app never does (core/ServerConnection.kt). -->
     <application
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
@@ -23,6 +24,10 @@
         android:localeConfig="@xml/locales_config"
         android:theme="@android:style/Theme.Material.NoActionBar"
         android:usesCleartextTraffic="true">
+        <!-- The app's half of the link to the default server's /.well-known/assetlinks.json
+             (get_login_creds), as the Capacitor app's: Google Password Manager offers the passwords
+             saved on the website here too. -->
+        <meta-data android:name="asset_statements" android:resource="@string/asset_statements" />
         <!-- The start splash (Theme.Ensydo.Starting) only on this activity: MainActivity installs it.
              configChanges: the theme, a turn, a fold and a split screen recompose in place, as in the
              old app: open sheets and half-typed text stay; Compose reads the new configuration. -->
