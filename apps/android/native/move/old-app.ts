@@ -157,6 +157,14 @@ try {
     await page.getByTestId('task-title').filter({ hasText: rest[0]! }).first().click();
     await page.getByTestId('attach-input').first().setInputFiles(rest[1]!);
     await title(basename(rest[1]!)).waitFor();
+    // The task's card lies over the page's buttons, also at the next start: one Escape ends the
+    // typing, the next closes it.
+    const add = page.getByTestId('fab-add');
+    for (let i = 0; i < 4 && !(await add.isVisible()); i++) {
+      await page.keyboard.press('Escape');
+      await add.waitFor({ timeout: 3000 }).catch(() => {});
+    }
+    await add.waitFor();
   } else if (what === 'sees') {
     if (online) await passOn(page);
     await inbox();
