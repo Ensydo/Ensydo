@@ -1,0 +1,65 @@
+# A list someone shares: accepted, worked on together, a task done and renamed by them while it's open
+# here, one they delete while its card is open, one given to me.
+account invited
+app stop
+app start
+wait 6000
+tap nav-search
+wait 1200
+tap search-field
+wait 900
+type "updates"
+wait 1200
+tap "~Go to Updates"
+wait 2000
+tap "Accept"
+wait 4000
+tap nav-browse
+wait 900
+swipe 50%,70% 50%,15%
+wait 900
+tap "~Summer at the lake"
+wait 2500
+shot shared
+tap new-task
+wait 1200
+type "Rent a boat"
+tap new-task-save
+wait 2500
+tap "row:Book the cabin"
+wait 1500
+shot card
+guest edit "task:Book the cabin" --title "Book the big cabin" --priority high
+wait 45000
+shot renamed-by-them
+tap card-title
+wait 1200
+key MOVE_END
+type " now"
+wait 500
+guest edit "task:Book the big cabin" --body "Four beds"
+wait 45000
+shot typing-while-they-edit
+tap new-task-save
+wait 2000
+shot saved
+wait 5000
+guest comment "task:Rent a boat" "I have one"
+wait 40000
+shot list-after-comment
+tap "row:Rent a boat"
+wait 2500
+shot their-comment
+guest rm "task:Rent a boat"
+wait 45000
+shot deleted-while-open
+back
+wait 1500
+shot after-deleted
+app stop
+app start
+wait 5000
+shot restarted
+tap nav-slot-0
+wait 1500
+shot inbox

@@ -60,7 +60,7 @@ VERBS = {
     "language": [(LANGUAGE,)],
     "screen": [(r"phone|[1-9][0-9]{2,3}x[1-9][0-9]{2,3}",)],
     "turn": [(r"side|upright",)],
-    "app": [(r"start|stop|home|compile",)],
+    "app": [(r"start|stop|kill|home|compile",)],
     "other": [(CLI, ...)],
     "guest": [(CLI, ...)],
     "offline": [(r"on|off",)],
