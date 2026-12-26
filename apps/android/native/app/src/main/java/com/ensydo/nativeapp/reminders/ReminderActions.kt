@@ -592,7 +592,7 @@ object ReminderActions {
     }
 
     /** Starts [d]'s screens with the alarms shown, unlocks it and opens its engine; false when one step didn't end well. */
-    private fun ready(c: Context, d: Driver, session: Session, notes: Notes): Boolean {
+    internal fun ready(c: Context, d: Driver, session: Session, notes: Notes, stepMs: Long = STEP_MS): Boolean {
         val at = System.currentTimeMillis()
         d.send { AppViewModel.screensStart(session, at, c.getString(R.string.list_inbox)) }
         d.send { AppViewModel.event("screens", "show").put("key", JSONObject(AlarmsModel.KEY)) }
@@ -603,13 +603,13 @@ object ReminderActions {
             AppViewModel.event("account", if (session.local) "startLocal" else "unlock").put("now", at).put("userId", session.userId)
                 .apply { if (session.local) put("kept", true) }
         }
-        val unlocked = notes.await(STEP_MS) { it as? AccountNote }
+        val unlocked = notes.await(stepMs) { it as? AccountNote }
         if (unlocked !is AccountNote.Unlocked || !unlocked.unlocked) {
             Log.w(TAG, "a core of its own: not unlocked ($unlocked)")
             return false
         }
         d.send { AppViewModel.event("sync", "open").put("now", at).put("userId", session.userId) }
-        if (notes.await(STEP_MS) { n -> n.takeIf { it is SyncNote.Ended && it.call == "open" || it is SyncNote.Failed && it.call == "open" } } !is SyncNote.Ended) {
+        if (notes.await(stepMs) { n -> n.takeIf { it is SyncNote.Ended && it.call == "open" || it is SyncNote.Failed && it.call == "open" } } !is SyncNote.Ended) {
             Log.w(TAG, "a core of its own: the engine didn't open")
             return false
         }
