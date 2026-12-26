@@ -163,6 +163,14 @@ android {
         // What the app and its picture reader's process say to each other (reading/).
         aidl true
     }
+    // Only this one check (native-app.yml's lintPlayRelease): a call into an Android newer than minSdk,
+    // in our code or the core's generated Kotlin, compiles and passes every test, and ends the app on
+    // the old phone (Fi8Zh2vC).
+    lint {
+        checkOnly 'NewApi'
+        abortOnError true
+        checkReleaseBuilds false
+    }
     // The screenshot tests draw with the app's resources on Robolectric. Their images are in
     // app/screenshots: `./gradlew :app:recordRoborazziPlayRelease` records them anew after a change on
     // purpose, `verifyRoborazziPlayRelease` (CI) fails on a difference.

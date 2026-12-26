@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.ui
 
+import android.annotation.SuppressLint
 import android.Manifest
 import android.content.Context
 import android.content.ComponentName
@@ -277,6 +278,7 @@ class VoiceInput(
      * Listens: [onTitle] gets the title with what's heard after [before]. Only once [look]ed for
      * this language and [told]: else nothing listens (the mic's tap waits for [look] and explains).
      */
+    @SuppressLint("NewApi") // Android 12's on-device recognizer only where `hasOnDevice` found one.
     fun start(before: String, onTitle: (String) -> Unit): Boolean {
         stop()
         note = null

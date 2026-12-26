@@ -1,0 +1,5 @@
+# The Kotlin bindings run on Android 8 (minSdk 26). Without this they call
+# `java.lang.ref.Reference.reachabilityFence`, which Android has only from 9 on: every call into
+# the core then ends the app there (Fi8Zh2vC).
+[bindings.kotlin]
+java_8_compatible = true
