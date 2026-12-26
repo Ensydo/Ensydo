@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.notes.LinkedTask
 import com.ensydo.nativeapp.screens.RowRefs
+import com.ensydo.nativeapp.screens.list.doneSplit
 import com.ensydo.nativeapp.screens.list.ChipBar
 import com.ensydo.nativeapp.screens.list.DoneMode
 import com.ensydo.nativeapp.screens.list.ListFilters
@@ -138,7 +139,7 @@ data class ViewPageModel(
                         ListPart(groupKeyOf(key), groupHeadOf(key, group), rows, p.getInt("open"), at)
                     }
                     // The Completed heading counts what it holds, as a list's does.
-                    done != null -> ListPart(DONE, PartHead.Completed, rows, done.optInt("count"), at)
+                    done != null -> ListPart(DONE, PartHead.Completed, rows, done.optInt("count"), at, completed = doneSplit(p))
                     else -> ListPart("rows:$i", null, rows, p.getInt("open"), at)
                 }
             }

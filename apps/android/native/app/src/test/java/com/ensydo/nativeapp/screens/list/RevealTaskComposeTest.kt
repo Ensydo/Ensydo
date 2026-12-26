@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.screens.list
 
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -31,8 +32,11 @@ class RevealTaskComposeTest : NotesComposeTest() {
     private val asked = mutableListOf<Pair<Int, Int>>()
     private var onAsked: (Int, Int) -> Unit = { _, _ -> }
 
+    private var picked: (DoneKind) -> Unit = {}
+
     private fun page() = rule.setContent {
         EnsydoTheme {
+          CompositionLocalProvider(LocalPickDoneKind provides { picked(it) }) {
             state = rememberLazyListState()
             ListContent(
                 ScreenState.Ready(model),
@@ -44,6 +48,7 @@ class RevealTaskComposeTest : NotesComposeTest() {
                 {}, { _, _ -> }, {}, {}, {}, { folded = if (it in folded) folded - it else folded + it }, {},
                 onWindow = { from, to -> asked += from to to; onAsked(from, to) },
             )
+          }
         }
     }
 
@@ -107,6 +112,24 @@ class RevealTaskComposeTest : NotesComposeTest() {
         assertEquals("the whole list, once", 1, asked.count { it == 0 to 300 })
         assertTrue("in sight", inSight())
         assertEquals(task, ui.flash?.first)
+        assertNull(ui.reveal)
+    }
+
+    // Completed shows only its won't-do tasks: a done one to show brings them all back.
+    // @feature:tasks.wont-do
+    @Test
+    fun aTaskOfTheOtherKindOfCompletedShowsThemAll() {
+        fun list(kind: DoneKind) = sampleDoneList.copy(
+            count = 20,
+            parts = sampleDoneList.parts.map { if (it.head == PartHead.Completed) it.copy(at = 17, rows = if (kind == DoneKind.All) it.rows else it.rows.drop(1), completed = DoneSplit(1, 2, kind)) else it },
+        )
+        val done = sampleDoneList.parts.last().rows.first().task.id
+        model = list(DoneKind.WontDo)
+        ui.reveal = done
+        picked = { model = list(it) }
+        page()
+        rule.waitForIdle()
+        assertEquals(done, ui.flash?.first)
         assertNull(ui.reveal)
     }
 }

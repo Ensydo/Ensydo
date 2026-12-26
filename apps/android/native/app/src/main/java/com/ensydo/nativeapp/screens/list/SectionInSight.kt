@@ -56,6 +56,7 @@ internal fun RevealTask(ui: Chrome, model: ListModel?, folded: Set<String>, list
     val now by rememberUpdatedState(Triple(model, folded, inset))
     val unfold by rememberUpdatedState(onToggleFold)
     val wide by rememberUpdatedState(onWindow)
+    val pickKind by rememberUpdatedState(LocalPickDoneKind.current)
     LaunchedEffect(id) {
         if (id == null) return@LaunchedEffect
         var asked = false
@@ -65,7 +66,10 @@ internal fun RevealTask(ui: Chrome, model: ListModel?, folded: Set<String>, list
                 m?.let { rowPlace(it, f, id) }.also { found ->
                     if (found == null && m?.windowed == true && !asked) {
                         asked = true
-                        wide(0, m.count)
+                        // It may be of the kind Completed doesn't show now.
+                        val completed = m.parts.firstNotNullOfOrNull { it.completed }
+                        if (completed != null && completed.kind != DoneKind.All) pickKind(DoneKind.All)
+                        wide(0, m.count + (completed?.let { it.done + it.wontDo } ?: 0))
                     }
                 }
             }.first { (at, fold) ->

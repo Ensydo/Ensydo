@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.view
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import com.ensydo.nativeapp.ui.GroupPlace
 import com.ensydo.nativeapp.ui.noPlaces
@@ -7,6 +8,8 @@ import com.ensydo.nativeapp.ui.STUCK
 import com.ensydo.nativeapp.ui.sticks
 import com.ensydo.nativeapp.ui.rememberStuckHead
 import com.ensydo.nativeapp.ui.SectionHeads
+import com.ensydo.nativeapp.screens.list.LocalPickDoneKind
+import com.ensydo.nativeapp.screens.list.CompletedHeading
 import com.ensydo.nativeapp.screens.list.ChipTaps
 import com.ensydo.nativeapp.screens.list.FilterBar
 import com.ensydo.nativeapp.screens.list.rememberChipTaps
@@ -208,7 +211,7 @@ fun ViewPageScreen(
                 columnWidth = columnWidth,
                 chips = chips,
             )
-        } else ViewPageContent(
+        } else CompositionLocalProvider(LocalPickDoneKind provides remember(vm) { vm::doneKind }) { ViewPageContent(
             state, head, empty, tag, ui, rememberLazyListState(), onOpenTask, onCheck, vm::window, onDescribe, notesCore,
             onView = if (smart) ({ ui.headerMenu = HeaderMenu.View }) else null,
             chips = if (smart) chips else null,
@@ -216,7 +219,7 @@ fun ViewPageScreen(
             onDoneOff = if (smart) ({ vm.setDoneMode(DoneMode.Off) }) else null,
             folded = vm.folds.folded.collectAsState().value,
             onToggleFold = vm.folds::toggle,
-        )
+        ) }
         // @feature:views.options
         if (smart) {
             val options = if (asBoard) (boardState as? ScreenState.Ready)?.model?.board?.options else (state as? ScreenState.Ready)?.model?.options
@@ -414,7 +417,8 @@ private fun LazyListScope.view(
 @Composable
 private fun ViewHead(part: ListPart, head: PartHead, groups: PageGroups?, onTap: (() -> Unit)?, key: Any = part.key, places: State<Map<Any, GroupPlace>> = noPlaces) =
     GroupHead(groups, part.key, alone = part.rows.isEmpty(), key = key, moved = places) {
-        PartHeadingRow(head, folded = part.folded, onTap = onTap, modifier = Modifier.testTag("section-" + part.key))
+        val tag = Modifier.testTag("section-" + part.key)
+        if (head == PartHead.Completed) CompletedHeading(part.completed, onTap, tag, chips = key != STUCK) else PartHeadingRow(head, folded = part.folded, onTap = onTap, modifier = tag)
     }
 
 /** A note's preview lines at most (TaskRow.svelte's `line-clamp-3` in the Notes view). */

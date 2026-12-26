@@ -2,6 +2,8 @@ package com.ensydo.nativeapp.screens.view
 
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.list.DoneMode
+import com.ensydo.nativeapp.screens.list.DoneKind
+import com.ensydo.nativeapp.screens.list.DoneSplit
 import com.ensydo.nativeapp.screens.list.PartHead
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -90,6 +92,21 @@ class ViewPageModelTest {
         assertEquals(PartHead.Completed, done.head)
         assertEquals(2, done.open)
         assertEquals(9, done.at)
+        assertNull(done.completed)
+    }
+
+    /** Completed with won't-do tasks counts them apart, and says which kind its rows are. */
+    // @feature:tasks.wont-do
+    @Test
+    fun readsCompletedsCountsOfEachKind() {
+        val json = JSONObject(
+            """{"screen":"view","view":{"kind":"tag","tag":"work"},"name":null,"options":${options("section")},"offersDone":true,""" +
+                """"count":3,"doneCount":5,"from":0,""" +
+                """"parts":[{"head":{"done":{"count":5}},"at":1,"rows":2,"open":0,"completed":{"done":3,"wontdo":2,"kind":"wontdo"}}],"items":[]}""",
+        )
+        val done = ViewPageModel.parse(json).parts.single()
+        assertEquals(DoneSplit(done = 3, wontDo = 2, kind = DoneKind.WontDo), done.completed)
+        assertEquals(2, done.rows.size)
     }
 
     /** The page's list items back to the core's: the header, then rows (no heading for `all`), a gap and Completed's heading. */
