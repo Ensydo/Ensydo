@@ -17,19 +17,16 @@
 #   `attach` puts the files below onto it; once every one is there, `tag`, then `images`
 #   (ghcr.io, public, for self-hosters), then `publish`, the run's last write: the draft published
 #   as the release and GitHub's latest; after it `extension-publish` (the rolling pre-release
-#   `extension`), `native-publish` (the rolling pre-release `native`), `play` (Google Play's
-#   internal tracks) and `play-native` (the native app's own Play app). So the release appears only complete,
+#   `extension`) and `play` (Google Play's internal tracks). So the release appears only complete,
 #   at the very end (`releases/latest/download/…` never points at one without its files), and a
 #   run red before the tag leaves no tag and no image: the next run releases the next unreleased
 #   version, normally the same one (gh-release.ts `version`); one that stopped after the tag is
 #   finished by the next run, on the tagged commit. No version is ever skipped.
-# - The files, built while the gates run: `android` (APK, AAB, the watch app when it changed),
-#   `android-native` (the native Android app's APK, AAB and R8 mapping: signed by
-#   `android-native-sign`, and never on the version release, where servers offer phones the first APK;
-#   it goes to `native-publish`'s pre-release and `play-native`, and its failure holds nothing back),
+# - The files, built while the gates run: `android-native` (the Android app: APK, AAB and R8
+#   mapping, docs/native-switch.md), `android` (the watch app, when it changed),
 #   `cli`, `extension`, `desktop` (Flatpak), `windows` (installer). Builds run every dependency's
 #   code (pnpm install, Gradle), so none of them gets a secret or a write permission: the Android
-#   keys only reach `android-sign` and `android-native-sign`, which install and build nothing, the AMO key `extension-sign`,
+#   keys only reach `android-sign`, which installs and builds nothing, the AMO key `extension-sign`,
 #   which installs only the extension's own tools; of the jobs that handle the files only `attach`
 #   writes (github-workflows.test.ts).
 #   Signing waits for the gates (`draft`), so a commit they turn down gets no signed file.
@@ -500,9 +497,9 @@ jobs:
   # gates' end; `android-sign` and `extension-sign` sign apart from them, `attach` puts the files
   # on the draft.
   #
-  # The Android app, unsigned: the Play flavor's APK and AAB, and the Wear OS app's when the
-  # watch's code changed since the last release that has it (wear.ts). versionCode is the build
-  # number (dev/build-number), versionName the version. No caches (a poisoned SDK or ~/.gradle
+  # The Wear OS app, unsigned, when the watch's code changed since the last release that has it
+  # (wear.ts); the phone's app is `android-native`'s. versionCode is the build number
+  # (dev/build-number) and the watch's offset, versionName the version. No caches (a poisoned SDK or ~/.gradle
   # would change what gets signed): the SDK and Gradle's dependencies are fetched fresh, the
   # tools zip pinned by checksum (its SHA-1 as Google's repository2-3.xml lists it:
   # 5fdcc763663eefb86a5b8879697aa6088b041e70), every dependency by its SHA-256 in
@@ -582,15 +579,6 @@ jobs:
           pnpm -C apps/web build
           pnpm -C apps/android exec cap sync android
 
-      - name: APK
-        run: |
-          export ENSYDO_VERSION_CODE="$BUILD" ENSYDO_VERSION_NAME="$VERSION_NAME"
-          (cd apps/android/android && ./gradlew --no-daemon -q --init-script ../maven-central-mirror.gradle --dependency-verification=strict assemblePlayRelease)
-          apk=apps/android/android/app/build/outputs/apk/play/release/app-play-release-unsigned.apk
-          pnpm -C apps/android exec tsx scripts/check-assets.ts "$PWD/$apk" "$PWD/apps/web/build"
-          cp "$apk" "release-files/$STEM-play.apk"
-          gzip -9c apps/android/android/app/build/outputs/mapping/playRelease/mapping.txt > "release-files/$STEM-play-mapping.txt.gz"
-
       - name: Watch app needed
         id: wear
         env:
@@ -607,14 +595,6 @@ jobs:
           cp apps/android/android/wear/build/outputs/apk/release/wear-release-unsigned.apk "release-files/$STEM-wear.apk"
           gzip -9c apps/android/android/wear/build/outputs/mapping/release/mapping.txt > "release-files/$STEM-wear-mapping.txt.gz"
 
-      - name: AAB
-        run: |
-          export ENSYDO_VERSION_CODE="$BUILD" ENSYDO_VERSION_NAME="$VERSION_NAME"
-          (cd apps/android/android && ./gradlew --no-daemon -q --init-script ../maven-central-mirror.gradle --dependency-verification=strict bundlePlayRelease)
-          aab=apps/android/android/app/build/outputs/bundle/playRelease/app-play-release.aab
-          pnpm -C apps/android exec tsx scripts/check-features.ts "$PWD/$aab"
-          cp "$aab" "release-files/$STEM-play.aab"
-
       - name: Watch AAB
         if: steps.wear.outputs.build == 'true'
         env:
@@ -627,9 +607,10 @@ jobs:
       - name: Upload the unsigned files
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: android-unsigned
+          name: android-unsigned-watch
           path: release-files
-          if-no-files-found: error
+          # Only the releases that change the watch app have files here (wear.ts).
+          if-no-files-found: ignore
           retention-days: 3
           compression-level: 0
 
@@ -668,13 +649,12 @@ jobs:
           retention-days: 3
 
   # The native Android app (apps/android/native, YAFjltcK): Compose over the Rust core, built unsigned
-  # for `android-native-sign`. On the runner itself, not in `android`'s container: the NDK, the JDK and
-  # Rust come with the runner image (as in native-app.yml). Nothing on the release's path waits for
-  # it: `android-native-sign` signs its files, and `native-publish` puts them on the
-  # rolling pre-release `native`, never on the version release (servers offer phones the first
-  # .apk of that, which must stay the Capacitor app's: crates/ensydo-server/src/releases.rs). Arm
-  # and x86_64 only: the phones and the emulator. No caches either, and Gradle's dependencies as in `android`:
-  # pinned (gradle/verification-metadata.xml), Maven Central's through Google's copy first.
+  # for `android-sign`: the Play flavor's APK and AAB as com.ensydo.app, the version release's app
+  # for phones (docs/native-switch.md). versionCode is the build number (dev/build-number),
+  # versionName the version. On the runner itself, not in `android`'s container: the NDK, the JDK and
+  # Rust come with the runner image (as in native-app.yml). Arm and x86_64 only: the phones and the
+  # emulator. No caches either, and Gradle's dependencies as in `android`: pinned
+  # (gradle/verification-metadata.xml), Maven Central's through Google's copy first.
   android-native:
     needs: [version, drawing-page]
     if: needs.version.outputs.release == 'true'
@@ -752,7 +732,7 @@ jobs:
           export ENSYDO_VERSION_CODE="$BUILD" ENSYDO_VERSION_NAME="${TAG#v}"
           ./gradlew --no-daemon --init-script ../maven-central-mirror.gradle --dependency-verification=strict -PensydoCore="$RUNNER_TEMP/rust-core" -PmermaidJs="$RUNNER_TEMP/mermaid/mermaid.min.js" -PwordData="$RUNNER_TEMP/words" -PdrawingPage="$RUNNER_TEMP/drawing-page" -PensydoUnsigned=true :app:assemblePlayRelease :app:bundlePlayRelease
           out="$GITHUB_WORKSPACE/native-files"
-          stem="ensydo-native-${TAG#v}-${SHA::7}"
+          stem="ensydo-${TAG#v}-${SHA::7}-play"
           mkdir -p "$out"
           apk=app/build/outputs/apk/play/release/app-play-release-unsigned.apk
           for abi in arm64-v8a x86_64; do
@@ -764,24 +744,33 @@ jobs:
           gzip -9c app/build/outputs/mapping/playRelease/mapping.txt > "$out/$stem-mapping.txt.gz"
           ls -l "$out"
 
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      # Nothing in the bundle keeps Play from offering the app to tablets, desktops or XR (JbH78Bzq).
+      - name: Play's device classes
+        run: node apps/android/scripts/check-features.ts native-files/*-play.aab
+
       - name: Upload the unsigned files
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: android-native-unsigned
+          name: android-unsigned-phone
           path: native-files
           if-no-files-found: error
           retention-days: 3
           compression-level: 0
 
-  # Signs what `android` built (apps/android/scripts/sign.sh): the app signing key for the APKs,
+  # Signs what `android-native` and `android` built (apps/android/scripts/sign.sh): the app signing key for the APKs,
   # the upload key for the bundles (without it, no AAB). The keys only ever reach this job, which
   # installs and builds nothing: the JDK's jarsigner, and apksigner and zipalign from Google's
   # build-tools, fetched fresh (the tools zip pinned by checksum, as in `android`).
   # Only after the gates (`draft`): a commit they turned down gets no signed app. A dry run signs
   # and checks but keeps the files (artifacts of a public repo can be downloaded by anyone).
   android-sign:
-    needs: [version, android, draft]
-    if: ${{ !cancelled() && needs.draft.result == 'success' && needs.android.result == 'success' }}
+    needs: [version, android, android-native, draft]
+    if: ${{ !cancelled() && needs.draft.result == 'success' && needs.android.result == 'success' && needs.android-native.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: release
@@ -817,8 +806,19 @@ jobs:
       - name: Download the unsigned files
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: android-unsigned
+          pattern: android-unsigned-*
+          merge-multiple: true
           path: unsigned
+
+      # Phones install what this signs over the app they have: the phone's APK must be the native
+      # app (its core in it) under that app's ID.
+      - name: It is the native app
+        run: |
+          apks=(unsigned/*-play.apk)
+          [ "${#apks[@]}" = 1 ] && [ -f "${apks[0]}" ] || { echo "not one APK for phones: ${apks[*]}" >&2; exit 1; }
+          id=$("$ANDROID_HOME/build-tools/35.0.0/aapt2" dump packagename "${apks[0]}")
+          [ "$id" = com.ensydo.app ] || { echo "${apks[0]} is $id, not com.ensydo.app: not signing it" >&2; exit 1; }
+          grep -qx 'lib/arm64-v8a/libensydo_core_uniffi.so' <(unzip -Z1 "${apks[0]}") || { echo "${apks[0]} isn't the native app" >&2; exit 1; }
 
       - name: Sign
         env:
@@ -833,78 +833,6 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android
-          path: signed
-          if-no-files-found: error
-          retention-days: 3
-          compression-level: 0
-
-  # Signs what `android-native` built, as `android-sign` does the Capacitor app's (the same keys
-  # and script), in a job of its own so nothing on the release's path (`attach`) waits for the
-  # native build or fails with it. Its artifact, `android-native`, only goes to `native-publish` and `play-native` (kept 3 days: a later rerun of `play-native` finds nothing).
-  android-native-sign:
-    needs: [version, android-native, draft]
-    if: ${{ !cancelled() && needs.draft.result == 'success' && needs.android-native.result == 'success' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    environment: release
-    permissions:
-      contents: read
-    container:
-      image: ghcr.io/ensydo/mirror/docker.io/library/eclipse-temurin:21-jdk-noble@sha256:06c1f157dacf6b68198bd9a4186dd4c34ef24e65d7bbbe2a0cf8e62571ad38c9
-    env:
-      ANDROID_HOME: /opt/android-sdk
-    steps:
-      - name: Tools
-        run: |
-          { for i in 1 2 3 4 5; do apt-get update -qq --error-on=any -o Acquire::Retries=3 && break; [ "$i" = 5 ] && exit 1; sleep 20; done; } && apt-get install -o Acquire::Retries=3 -qq -y --no-install-recommends git unzip curl >/dev/null
-
-      - name: Checkout the signing script
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          ref: ${{ needs.version.outputs.sha }}
-          sparse-checkout: apps/android/scripts/sign.sh
-          sparse-checkout-cone-mode: false
-
-      - name: Build tools
-        run: |
-          tools="$ANDROID_HOME/cmdline-tools"
-          mkdir -p "$tools"
-          curl -fsSL -o /tmp/tools.zip https://dl.google.com/android/repository/commandlinetools-linux-13114758_latest.zip
-          echo "7ec965280a073311c339e571cd5de778b9975026cfcbe79f2b1cdcb1e15317ee  /tmp/tools.zip" | sha256sum -c -
-          unzip -q /tmp/tools.zip -d "$tools" && mv "$tools/cmdline-tools" "$tools/latest"
-          "$tools/latest/bin/sdkmanager" --licenses < <(yes) >/dev/null
-          "$tools/latest/bin/sdkmanager" "build-tools;35.0.0" >/dev/null
-
-      - name: Download the unsigned files
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: android-native-unsigned
-          path: unsigned
-
-      # The key is the Capacitor app's: sign only what is the native app (its own application ID),
-      # so a build that went wrong (a bad dependency in its job) can't come out as an update to
-      # `com.ensydo.app`. The AAB goes to the native app's own Play listing, which refuses another ID.
-      - name: It is the native app
-        run: |
-          for apk in unsigned/*.apk; do
-            id=$("$ANDROID_HOME/build-tools/35.0.0/aapt2" dump packagename "$apk")
-            [ "$id" = com.ensydo.nativeapp ] || { echo "$apk is $id, not com.ensydo.nativeapp: not signing it" >&2; exit 1; }
-          done
-
-      - name: Sign
-        env:
-          APK_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
-          APK_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          UPLOAD_KEYSTORE_B64: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_B64 }}
-          UPLOAD_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEYSTORE_PASSWORD }}
-        run: BUILD_TOOLS="$ANDROID_HOME/build-tools/35.0.0" bash apps/android/scripts/sign.sh unsigned signed
-
-      - name: Upload the signed files
-        if: ${{ env.DRY == '' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: android-native
           path: signed
           if-no-files-found: error
           retention-days: 3
@@ -1493,38 +1421,6 @@ jobs:
           SHA: ${{ needs.version.outputs.sha }}
         run: node packages/release/src/gh-release.ts extension "$SHA"
 
-  # The native Android app as the rolling pre-release `native`, once the release is out (never on
-  # the version release: servers offer phones its first APK). Skipped when `android-native` or its
-  # signing failed, and in a dry run (nothing was uploaded). Apart from `play` and
-  # `extension-publish`: none holds another back.
-  native-publish:
-    needs: [version, publish, android-native-sign]
-    if: ${{ !cancelled() && needs.publish.result == 'success' && needs.android-native-sign.result == 'success' && inputs.dry != 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    environment: release
-    permissions:
-      contents: write
-    container:
-      image: ghcr.io/ensydo/mirror/docker.io/library/node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          ref: ${{ needs.version.outputs.sha }}
-
-      - name: Download the signed native files
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: android-native
-          path: native-files
-      - name: Publish them as `native`
-        env:
-          TOKEN: ${{ github.token }}
-          SHA: ${{ needs.version.outputs.sha }}
-        run: node packages/release/src/gh-release.ts native "$SHA" native-files
-
   # Google Play's internal testing: the App Bundles on the published release (play.ts). Skipped
   # without PLAY_SERVICE_ACCOUNT_B64, and in a dry run (it reads the release's files).
   play:
@@ -1567,55 +1463,3 @@ jobs:
           TAG: ${{ needs.version.outputs.tag }}
           PLAY_SERVICE_ACCOUNT_B64: ${{ secrets.PLAY_SERVICE_ACCOUNT_B64 }}
         run: node packages/release/src/gh-release.ts play-upload "$TAG"
-
-  # The native Android app's bundle onto its own Play app's internal track (play.ts uploadNative),
-  # from `android-native-sign`'s files: once the release is out, like `play`, and only when the
-  # native build and its signing went through. Nothing waits for it, so a native failure still holds
-  # nothing back. Skipped without PLAY_SERVICE_ACCOUNT_B64, and in a dry run.
-  play-native:
-    needs: [version, publish, android-native-sign]
-    if: ${{ !cancelled() && needs.publish.result == 'success' && needs.android-native-sign.result == 'success' && inputs.dry != 'true' }}
-    concurrency:
-      group: play-native
-    runs-on: ubuntu-latest
-    timeout-minutes: 40
-    environment: release
-    permissions:
-      contents: read
-    container:
-      image: ghcr.io/ensydo/mirror/docker.io/library/node:24-bookworm@sha256:8fa96264f302f58bbb13aa7339c541547b56975766ce956c875da149452a3e40
-    steps:
-      - name: Checkout code
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          ref: ${{ needs.version.outputs.sha }}
-
-      - name: Play key
-        id: key
-        env:
-          PLAY_SERVICE_ACCOUNT_B64: ${{ secrets.PLAY_SERVICE_ACCOUNT_B64 }}
-        run: |
-          if [ -n "$PLAY_SERVICE_ACCOUNT_B64" ]; then echo "set=true" >> "$GITHUB_OUTPUT"
-          else echo "no PLAY_SERVICE_ACCOUNT_B64 secret: not uploading to Google Play"; fi
-
-      - name: Download the signed native files
-        if: steps.key.outputs.set == 'true'
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: android-native
-          path: native-files
-
-      - name: Install
-        if: steps.key.outputs.set == 'true'
-        run: |
-          corepack enable
-          pnpm install --frozen-lockfile --filter @ensydo/release
-
-      - name: Upload to Google Play
-        if: steps.key.outputs.set == 'true'
-        env:
-          TOKEN: ${{ github.token }}
-          TAG: ${{ needs.version.outputs.tag }}
-          PLAY_SERVICE_ACCOUNT_B64: ${{ secrets.PLAY_SERVICE_ACCOUNT_B64 }}
-        run: node packages/release/src/gh-release.ts play-native "$TAG" native-files

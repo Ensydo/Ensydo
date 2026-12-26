@@ -676,30 +676,34 @@ describe('the release workflow (P0eiKjae)', () => {
     // The release text and the files: the draft's, never a published release's before the end.
     for (const gone of ['notes', 'latest']) expect(job(gone), gone).toBe('');
   });
-  // YAFjltcK: servers offer phones the first .apk of the version release, so the native app's files
-  // only ever go to the rolling pre-release `native`, and no gate waits for its build.
-  it("keeps the native Android app off the version release and off the release's path", () => {
+  // The switch (docs/native-switch.md): servers offer phones the first .apk of the version release,
+  // and that is the native app, an update of the Capacitor app in place.
+  it('signs and attaches the native Android app as the app for phones, and no other', () => {
     const needs = (name: string) =>
       (/^ {4}needs: \[([^\]]*)\]$/m.exec(job(name))?.[1] ?? '').split(', ');
-    const waiting = jobsOf(code)
-      .filter((j) => needs(j.slice(2, j.indexOf(':'))).includes('android-native'))
-      .map((j) => j.slice(2, j.indexOf(':')))
-      .sort();
-    expect(waiting).toEqual(['android-native-sign']);
-    // `android-sign`, which `attach` waits for, never waits for the native build.
-    expect(needs('android-sign')).not.toContain('android-native');
-    // Its own artifacts: `attach` takes `android`'s, and puts it on the version release.
-    expect(job('android-native')).toMatch(/name: android-native-unsigned/);
-    expect(job('android-native-sign')).toMatch(/name: android-native\n/);
-    expect(job('android-sign')).not.toMatch(/android-native/);
-    expect(job('attach')).not.toMatch(/android-native/);
-    expect(needs('native-publish')).toEqual(['version', 'publish', 'android-native-sign']);
-    expect(job('native-publish')).toMatch(/needs\.publish\.result == 'success'/);
-    expect(job('native-publish')).toMatch(/inputs\.dry != 'true'/);
-    const only = jobsOf(code)
-      .filter((j) => j.includes('gh-release.ts native '))
-      .map((j) => j.slice(2, j.indexOf(':')));
-    expect(only).toEqual(['native-publish']);
+    expect(needs('android-sign')).toEqual(['version', 'android', 'android-native', 'draft']);
+    expect(job('android-sign')).toMatch(/needs\.android-native\.result == 'success'/);
+    expect(job('android-native')).toMatch(/name: android-unsigned-phone\n/);
+    expect(job('android')).toMatch(/name: android-unsigned-watch\n/);
+    expect(job('android-sign')).toMatch(/pattern: android-unsigned-\*\n/);
+    // The Capacitor app is built for no release.
+    expect(code).not.toMatch(/:app:assemblePlayRelease(?! :app:bundlePlayRelease)/);
+    expect(job('android')).not.toMatch(/(?<!:wear:)(?:assemble|bundle)\w*Release/);
+    // The bundle's features are checked before anything can reach Play (JbH78Bzq).
+    expect(job('android-native')).toMatch(/check-features\.ts native-files\/\*-play\.aab/);
+    // Before the keys: the phone's APK is com.ensydo.app with the Rust core in it.
+    const sign = job('android-sign');
+    const check = sign.indexOf('- name: It is the native app');
+    expect(check).toBeGreaterThan(-1);
+    expect(check).toBeLessThan(sign.indexOf('- name: Sign\n'));
+    expect(
+      readFileSync(
+        new URL('../../../apps/android/native/gradle.properties', import.meta.url),
+        'utf8',
+      ),
+    ).toMatch(/^ensydoAppId=com\.ensydo\.app$/m);
+    // CI tests the app under the ID it's released with.
+    expect(code + read('native-app.yml')).not.toContain('-PensydoAppId');
     // It holds no secret and no write permission: it runs Gradle and Cargo.
     expect(job('android-native')).not.toMatch(/secrets\.|write/);
   });
