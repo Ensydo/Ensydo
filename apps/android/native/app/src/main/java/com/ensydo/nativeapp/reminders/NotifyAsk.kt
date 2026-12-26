@@ -57,11 +57,26 @@ object NotifyAsk {
     private const val PREFS = "ensydo-notify"
     private const val ASKED = "asked"
 
-    /** Android lets the app post notifications, and neither reminders' channel (tasks', routines') is turned off. */
+    /** Turned off in the app itself: only the Capacitor app could, and its choice came along (movein/OldSettings). */
+    private const val OFF = "off"
+
+    /** Reminders were turned off on this phone in the old app: none shows until they're turned on. */
+    fun off(c: Context): Boolean = c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(OFF, false)
+
+    /** Ends [off], and arms the next reminder; whether they can show now (false when they weren't [off]). */
+    fun backOn(c: Context): Boolean {
+        OffMain.check("NotifyAsk.backOn")
+        if (!off(c)) return false
+        c.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(OFF).commit()
+        Notices.arm(c)
+        return allowed(c)
+    }
+
+    /** They aren't [off], Android lets the app post notifications, and neither reminders' channel (tasks', routines') is turned off. */
     fun allowed(c: Context): Boolean {
         OffMain.check("NotifyAsk.allowed")
         val nm = c.getSystemService(NotificationManager::class.java)
-        return runCatching { nm.areNotificationsEnabled() && !channelOff(c) }.getOrDefault(false)
+        return runCatching { !off(c) && nm.areNotificationsEnabled() && !channelOff(c) }.getOrDefault(false)
     }
 
     /** The app may post, but a reminders' channel (or its group) was turned off in the system's settings. */
@@ -102,7 +117,7 @@ object NotifyAsk {
 }
 
 /**
- * Turns notifications on: Android's prompt while the permission isn't given, else its settings
+ * Turns notifications on: only the old app's switch was off ([NotifyAsk.off]), then that's all; else Android's prompt while the permission isn't given, else its settings
  * page. A refusal for good shows no prompt (Android's "would explain" is false before and after
  * it): its settings page is where they're allowed then; a refusal in the prompt itself is the
  * user's answer. [onDone] after either, to read them again.
@@ -126,11 +141,13 @@ fun rememberTurnOnNotifications(onDone: () -> Unit): () -> Unit {
     }
     return {
         scope.launch {
-            val needs = withContext(Dispatchers.IO) {
+            val (on, needs) = withContext(Dispatchers.IO) {
                 NotifyAsk.markAsked(context)
-                NotifyAsk.needsPermission(context)
+                NotifyAsk.backOn(context) to NotifyAsk.needsPermission(context)
             }
-            if (needs) {
+            if (on) {
+                onDone()
+            } else if (needs) {
                 explainedBefore = explains()
                 ask.launch(Manifest.permission.POST_NOTIFICATIONS)
             } else {
