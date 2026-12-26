@@ -2,7 +2,8 @@
 # Starts the native app's inspection on GitHub, waits for it and unpacks what it saw (README.md).
 #   apps/android/native/inspect/run [--script <name> | --steps '<steps>'] [--ref <branch>]
 #     [--theme light|dark] [--font 1.0] [--language en|de] [--run <run ID>] [--label <text>]
-#     [--tasks <n>] [--what steps|start|record] [--compare <run ID>] [--out <folder>]
+#     [--tasks <n>] [--what steps|start|record] [--compare <run ID>] [--android <API level>]
+#     [--out <folder>]
 # Exits 1 when the run is red (a step failed); what it saw is unpacked all the same.
 set -euo pipefail
 repo=ensydo/ensydo
@@ -12,7 +13,7 @@ declare -A inputs=()
 while [ $# -gt 0 ]; do
   [ $# -ge 2 ] || { echo "$1 needs a value" >&2; exit 2; }
   case $1 in
-    --script | --steps | --theme | --font | --language | --run | --label | --what | --compare | --tasks) inputs[${1#--}]=$2 ;;
+    --script | --steps | --theme | --font | --language | --run | --label | --what | --compare | --tasks | --android) inputs[${1#--}]=$2 ;;
     --ref) ref=$2 ;;
     --out) out=$2 ;;
     *) echo "no such option: $1" >&2; exit 2 ;;

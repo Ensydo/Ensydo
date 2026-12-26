@@ -37,6 +37,9 @@ on:
       tasks:
         description: This many more tasks in the seeded account (2000, 18000), for `frames` and `profile`
         default: ''
+      android:
+        description: The emulator's Android as its API level, with steps (26 is the oldest there is an app for; empty is 35)
+        default: ''
       run:
         description: ID of an earlier run of this workflow whose APK and server to use (empty builds them)
         default: ''
@@ -116,6 +119,7 @@ jobs:
           INSPECT_SCRIPT: ${{ inputs.script }}
           INSPECT_STEPS: ${{ inputs.steps }}
           INSPECT_TASKS: ${{ inputs.tasks }}
+          INSPECT_ANDROID: ${{ inputs.android }}
           INSPECT_THEME: ${{ inputs.theme }}
           INSPECT_FONT: ${{ inputs.font }}
           INSPECT_LANGUAGE: ${{ inputs.language }}

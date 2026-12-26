@@ -57,6 +57,8 @@ adb() {
 }
 
 device() { adb shell "$@" < /dev/null; }
+# The emulator's Android, as its API level.
+api() { device getprop ro.build.version.sdk | tr -d '\r'; }
 
 new_account() {
   # The second device: the CLI, in a home of its own.
@@ -129,8 +131,10 @@ install_app() {
   adb shell svc power stayon true
   adb install -r "$1"
   # Reminders may show without the app asking first (its dialog would cover the screens the run taps).
-  adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS
-  adb logcat -c
+  # Before Android 13 there's nothing to grant.
+  [ "$(api)" -lt 33 ] || adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS
+  # Android 8 can say "failed to clear the 'main' log" while others write to it: the older lines do no harm.
+  adb logcat -c || true
   # The driver's trace (each effect's kind, each server call's path, status and time; never content).
   adb shell setprop log.tag.EnsydoDriver DEBUG
 }
@@ -138,7 +142,7 @@ install_app() {
 # Compiles what the APK's baseline profile names, and nothing learnt on this emulator.
 compile() {
   device am force-stop "$PKG"
-  device pm art clear-app-profiles "$PKG" > /dev/null
+  [ "$(api)" -lt 34 ] || device pm art clear-app-profiles "$PKG" > /dev/null
   device am broadcast -f 0x20 -a androidx.profileinstaller.action.INSTALL_PROFILE \
     -n "$PKG/androidx.profileinstaller.ProfileInstallReceiver" | tee "$OUT/profile-install.txt"
   # The receiver answers 1 when the profile is there (2: it was already).
@@ -415,4 +419,9 @@ kill_app() {
   done
   echo "the app's process didn't end" >&2
   return 1
+}
+# What the app holds in memory (PSS), its WebView's own processes too.
+memory() {
+  device dumpsys meminfo > "$OUT/meminfo.txt"
+  python3 "$SMOKE/measure.py" all "$OUT/meminfo.txt" "$PKG"
 }

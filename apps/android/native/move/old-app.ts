@@ -12,6 +12,10 @@
  *   node old-app.ts log-out              out of the profile on this phone only: it stays there
  *   node old-app.ts attach <title> <file>   a file on that task
  *   node old-app.ts sees <title>...      fails unless the app shows them
+ *   node old-app.ts settle               passes its requests on until it has fetched everything
+ *   node old-app.ts at <what>            where to tap for it, in shares of the screen ("0.5000,0.9000"):
+ *                                        a place or list of Browse by its name, `tick` the first
+ *                                        task's check box, `search` the search field, open and empty
  *   node old-app.ts gone                 fails if anyone's tasks or session are still in its storage
  *
  * The released app allows no plain http, and the test server speaks nothing else: while this
@@ -62,11 +66,14 @@ const page = await Promise.race([
 page.setDefaultTimeout(60_000);
 say(`at ${page.url()}`);
 
+/** When the page last asked the server for something. */
+const traffic = { last: 0 };
 async function passOn(p: Page) {
   const cdp = await p.context().newCDPSession(p);
   await cdp.send('Page.setBypassCSP', { enabled: true });
   await p.route(`${PHONE_SERVER}/**`, async (route) => {
     const r = route.request();
+    traffic.last = Date.now();
     const headers = await r.allHeaders();
     for (const h of ['host', 'connection', 'content-length', 'accept-encoding']) delete headers[h];
     try {
@@ -100,6 +107,7 @@ async function inbox() {
   await page.getByText('Inbox', { exact: true }).last().click();
 }
 
+let at = '';
 const title = (t: string) => page.getByText(t, { exact: true }).first();
 
 try {
@@ -188,6 +196,36 @@ try {
     if (online) await passOn(page);
     await inbox();
     for (const t of rest) await title(t).waitFor();
+  } else if (what === 'settle') {
+    await passOn(page);
+    traffic.last = Date.now();
+    const until = Date.now() + 240_000;
+    while (Date.now() - traffic.last < 12_000 && Date.now() < until) await page.waitForTimeout(500);
+  } else if (what === 'at') {
+    let target;
+    if (rest[0] === 'tick') {
+      target = page.locator('main').getByRole('checkbox', { name: 'Mark as done' }).first();
+    } else if (rest[0] === 'search') {
+      // Pressed again, the card of Go to becomes the search.
+      await page.getByTestId('fab-go').click();
+      await page.getByTestId('nav-menu-go').waitFor();
+      await page.getByTestId('fab-go').click();
+      target = page.getByTestId('fs-input');
+    } else {
+      await page.getByTestId('fab-places').click();
+      target = page
+        .getByTestId('nav-menu-places')
+        .getByTestId('all-lists-box')
+        .getByRole('link', { name: new RegExp(`^${rest[0]!}`) })
+        .first();
+      await target.scrollIntoViewIfNeeded();
+    }
+    await target.waitFor();
+    await page.waitForTimeout(1000);
+    const box = (await target.boundingBox())!;
+    const size = await page.evaluate(() => [innerWidth, innerHeight] as const);
+    const share = (at: number, of: number) => (at / of).toFixed(4);
+    at = `${share(box.x + box.width / 2, size[0])},${share(box.y + box.height / 2, size[1])}`;
   } else if (what === 'gone') {
     // Names only: it must hold nobody's any more.
     const left = await page.evaluate(async () => [
@@ -203,6 +241,8 @@ try {
   // Its writes are on the disk before the app is stopped.
   await page.waitForTimeout(3000);
   say(`${what} done`);
+  // The last line, for move.sh to read.
+  if (at) console.log(at);
 } catch (e) {
   await page.screenshot({ path: `${OUT}/old-app-failed.png` }).catch(() => {});
   throw e;

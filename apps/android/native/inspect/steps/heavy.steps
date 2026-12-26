@@ -1,0 +1,63 @@
+# Somebody's account of years (README.md, `seed heavy`) on a new phone, about ten minutes of use while
+# another person works in the lists they share, and the app ended in the background and opened again.
+# Run it with `--android 26` too: the oldest Android there is an app for.
+memory small
+app compile
+wait 5000
+starts small 3
+seed heavy
+app stop
+app start
+wait 60000
+memory fetched
+app compile
+wait 8000
+starts heavy 3
+wait 4000
+shot start
+guest busy
+include heavy-part 1
+include heavy-part 2
+include heavy-part 3
+include heavy-part 4
+guest idle
+wait 5000
+# Ended in the background with a list open: it comes back there, with what the other person did.
+tap nav-browse
+wait 1500
+swipe 50%,85% 50%,25% 80
+wait 700
+swipe 50%,85% 50%,25% 80
+wait 900
+reach "~Load 150"
+tap "~Load 150"
+wait 2500
+shot shared-list
+guest add "While it was gone" --list "Load 150"
+app kill
+wait 2000
+app start
+wait 6000
+shot reopened
+see "While it was gone"
+tasks end
+# The biggest list, a long note, a file
+tap nav-browse
+wait 1500
+tap "~Load 5000"
+wait 2500
+shot list
+swipe 50%,40% 50%,75%
+wait 1500
+tap "~task-[9]"
+wait 2500
+shot card
+swipe 50%,75% 50%,35%
+wait 1500
+shot card-below
+back
+wait 1500
+tap nav-slot-3
+wait 3000
+shot routines
+memory end

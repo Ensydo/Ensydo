@@ -12,6 +12,36 @@ bulk() {
   SESSION=1 LISTS=$2 AREAS=$((areas < 12 ? areas : 12)) FIRST=0.5 DONE=0.2 \
     "${cli[@]/ensydo.mjs/seed.mjs}" "$host_server" "$email" "$1" "$XDG_CONFIG_HOME/ensydo"
 }
+# The account of somebody who has used Ensydo for years: 5,000 tasks (one in twenty with long notes) in 60
+# lists with sections, in 12 areas, 12 routines with 300 check-ins, 300 files, and two lists another person
+# shares with it ("Load 150", "Load 120"): `guest_edits` works on those meanwhile.
+heavy() {
+  SECTIONS=4 NOTES=0.05 ROUTINES=12 CHECKINS=300 FILES=300 FILE="$SMOKE/../app/screenshots/trash-light.png" bulk 5000 60 || return 1
+  (
+    # Said at each step: inspect.sh calls this where `set -e` is off.
+    guest="guest-$(date +%s)-$RANDOM@example.test"
+    as_guest
+    mkdir -p "$XDG_CONFIG_HOME"
+    ENSYDO_PASSWORD="Guest$RANDOM$RANDOM$RANDOM" "${cli[@]}" signup "$host_server" "$guest" < /dev/null || exit 1
+    for n in 150 120; do
+      bulk "$n" 1 && "${cli[@]}" share "Load $n" "$email" || exit 1
+    done
+  ) || return 1
+  local invite
+  for invite in $("${cli[@]}" invites | awk '/^[^ ]/ { print $1 }'); do "${cli[@]}" accept "$invite" || return 1; done
+}
+# The person who shares lists with the account: their CLI, in a home of its own (in a subshell).
+as_guest() { export XDG_CONFIG_HOME="$OUT/cli-home/guest"; }
+# That person at work in both lists, a change every few seconds, until it's killed.
+guest_edits() {
+  local n=0
+  as_guest
+  while :; do
+    n=$((n + 1))
+    "${cli[@]}" add "Meanwhile $n" --list "Load 150" || true
+    "${cli[@]}" add "Also meanwhile $n" --list "Load 120" --start today || true
+  done
+}
 seed() {
   local add=("${cli[@]}" add) i id
   [ "${INSPECT_TASKS:-0}" -eq 0 ] || bulk "$INSPECT_TASKS" 40

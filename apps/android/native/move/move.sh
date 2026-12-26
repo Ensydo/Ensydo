@@ -565,6 +565,117 @@ case_placed() {
   same_places undone
 }
 
+# A stretch of the screen, recorded while "$3..." runs and $2 seconds after, read by inspect/ruler.py
+# (its words before the name in $1: "tap 0.5,0.9 today"). Lines go to times.txt.
+timed() { # <app> <ruler's what> <where, or -> <name> <seconds> <command...>
+  local app=$1 what=$2 where=$3 name=$4 hold=$5 file="$1-$4-$round"
+  shift 5
+  adb shell screenrecord --bit-rate 6000000 --time-limit 60 "/sdcard/$file.mp4" < /dev/null > /dev/null 2>&1 &
+  local recorder=$!
+  sleep 2
+  "$@" > /dev/null
+  sleep "$hold"
+  device pkill -INT screenrecord || true
+  wait "$recorder" || true
+  adb pull "/sdcard/$file.mp4" "$OUT/$file.mp4" > /dev/null
+  device rm "/sdcard/$file.mp4"
+  [ "$where" != - ] || where=
+  echo "$app $name: $(python3 -I "$MOVE/../inspect/ruler.py" "$what" "$OUT/$file.mp4" ${where:+"$where"} 2>&1)" | tee -a "$OUT/times.txt"
+}
+# A finger on the touch screen itself, which show_touches draws: at $1 ("0.5,0.9"), on to $2 within $3 ms.
+finger() {
+  local size way
+  size=$(device wm size | tail -1 | grep -oE '[0-9]+x[0-9]+')
+  way=$(awk -v w="${size%x*}" -v h="${size#*x}" -v a="$1" -v b="${2:-$1}" \
+    'BEGIN { split(a, p, ","); split(b, q, ","); printf "%d,%d:%d,%d", p[1] * w, p[2] * h, q[1] * w, q[2] * h }')
+  python3 "$MOVE/../inspect/fingers.py" "${size%x*}" "${size#*x}" "${3:-60}" "$way"
+}
+flicks() { for _ in 1 2 3; do finger 0.5,0.75 0.5,0.3 150; sleep 0.9; done; }
+# Where the next tap goes, in either app; it gets there first (a menu open, a field there).
+spot() { # <app> <what>
+  local size at view
+  size=$(device wm size | tail -1 | grep -oE '[0-9]+x[0-9]+')
+  if [ "$1" = old ]; then
+    at=$(old at "$2" | tail -1) || return 1
+    # It answers in shares of its page, which leaves out the bars at the top and the bottom.
+    dump > "$OUT/ui.xml"
+    view=$(grep -oE 'class="android.webkit.WebView"[^>]*bounds="[^"]+"' "$OUT/ui.xml" | head -1 | grep -oE '[0-9]+' | tail -4 | tr '\n' ' ')
+    awk -v p="$at" -v v="$view" -v w="${size%x*}" -v h="${size#*x}" \
+      'BEGIN { split(p, q, ","); split(v, b, " "); printf "%.4f,%.4f\n", (b[1] + q[1] * (b[3] - b[1])) / w, (b[2] + q[2] * (b[4] - b[2])) / h }'
+    return
+  fi
+  case $2 in
+    Today) at=$(at nav-slot-1) ;;
+    tick) at=$(at "$(dump > "$OUT/ui.xml"; grep -oE 'resource-id="check-[0-9a-f-]+"' "$OUT/ui.xml" | sed -n 's/.*"\(.*\)"/\1/;2p')") ;;
+    search) tap nav-search && sleep 1 && at=$(at search-field) ;;
+    *) tap nav-browse && sleep 1.5 && at=$(at "~$2") ;;
+  esac || return 1
+  awk -v p="$at" -v w="${size%x*}" -v h="${size#*x}" 'BEGIN { split(p, q, " "); printf "%.4f,%.4f\n", q[1] / w, q[2] / h }'
+}
+launch() { device am start -n "$(device cmd package resolve-activity --brief "$PKG" | tail -1 | tr -d '\r')"; }
+# One app, a day's doings on the large account: starts, places, the biggest list, a tick, search; three rounds.
+measured() { # <app>
+  local app=$1 place where
+  for round in 1 2 3; do
+    device input keyevent KEYCODE_HOME
+    sleep 2
+    device am force-stop "$PKG"
+    sleep 1
+    timed "$app" change - start 12 launch
+    [ "$round" != 1 ] || shot "$app-start"
+    for place in Today Upcoming "Load 5000"; do
+      where=$(spot "$app" "$place")
+      sleep 1.5
+      timed "$app" tap "$where" "${place// /-}" 4 finger "$where"
+      [ "$round" != 1 ] || shot "$app-${place// /-}"
+    done
+    where=$(spot "$app" tick)
+    sleep 1.5
+    timed "$app" tap "$where" tick 4 finger "$where"
+    timed "$app" scroll - scroll 2 flicks
+    where=$(spot "$app" search)
+    finger "$where"
+    sleep 2
+    timed "$app" change - search 4 device input text invoice
+    [ "$round" != 1 ] || shot "$app-search"
+    echo "$app memory: $(memory)" | tee -a "$OUT/times.txt"
+    # Ended in the background, as Android does, with a list open.
+    kill_app
+    sleep 1
+    timed "$app" change - reopened 12 launch
+    [ "$round" != 1 ] || shot "$app-reopened"
+  done
+}
+# The large, long-used account (inspect/seed.sh `heavy`) in the old app and then in this one, on the same
+# emulator with the same ruler: times.txt. Both without a network, after everything was fetched.
+case_heavy() {
+  local began
+  new_account
+  heavy
+  "${cli[@]}" add "Task from the CLI"
+  fresh released
+  for scale in window_animation_scale transition_animation_scale animator_duration_scale; do device settings put global "$scale" 1; done
+  device settings put system show_touches 1
+  began=$SECONDS
+  old sign-in "$email"
+  echo "old signed in: $((SECONDS - began)) s" | tee -a "$OUT/times.txt"
+  old settle
+  measured old
+  network off
+  update
+  began=$SECONDS
+  open_native
+  logged "moved, unreadable 0" 300
+  echo "new moved: $((SECONDS - began)) s" | tee -a "$OUT/times.txt"
+  # Where the old one was.
+  see "Load 5000"
+  no_sign_in
+  compile
+  open_native
+  sleep 15
+  measured new
+}
+
 boot_emulator
 as_root
 adb shell svc power stayon true
