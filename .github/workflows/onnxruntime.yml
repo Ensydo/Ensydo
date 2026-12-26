@@ -1,0 +1,212 @@
+# Our own minimal ONNX Runtime for Android (rOhEQvBu): search by meaning on the native app links it
+# into the Rust core through the `ort` crate. Only our own build may ship (no prebuilt, no official
+# AAR: their telemetry is on by default), so it's built here from a pinned commit, with every
+# download checked by SHA-256, offline, without telemetry and with only the model's operators.
+# What and why: dev/onnxruntime/README.md. Not a gate and not part of CI: it runs on a pull
+# request that changes what it builds (dev/onnxruntime) or by hand. It builds the library for each
+# of the app's ABIs, arm64-v8a twice, on two runners, comparing the bytes: the same bytes mean a
+# release can check the library against a committed SHA-256 instead of building it again. And it
+# checks that the minimal library embeds a fixed set of texts as the full one does (equivalence).
+name: ONNX Runtime
+
+permissions:
+  contents: read
+
+concurrency:
+  group: onnxruntime-${{ github.ref }}
+  cancel-in-progress: false
+
+# A pull request that changes what it builds, or by hand. A pull request's run has the read-only
+# token and no secrets like every other, and nothing it makes reaches a release
+# (dev/onnxruntime/README.md, "Release plan").
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - 'dev/onnxruntime/**'
+      - '.github/workflows/onnxruntime.yml'
+  workflow_dispatch:
+
+jobs:
+  # The model in ORT format (the only format a minimal build reads) and its operators, checked
+  # against what's committed; and the telemetry check shown to find the official AAR's.
+  model:
+    if: ${{ !github.event.pull_request.draft }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Python tools (pinned by hash)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q --require-hashes --no-deps -r dev/onnxruntime/requirements.txt
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+
+      - name: The model in ORT format
+        run: dev/onnxruntime/model.sh out/model
+
+      - name: The telemetry check finds the official AAR's telemetry
+        run: |
+          source dev/onnxruntime/versions.env
+          mkdir -p out/aar
+          curl -sSfL --retry 3 -o out/aar/onnxruntime.aar "$AAR_URL"
+          echo "$AAR_SHA256  out/aar/onnxruntime.aar" | sha256sum -c -
+          abi=${ANDROID_ABIS%% *}
+          unzip -q -o out/aar/onnxruntime.aar "jni/$abi/libonnxruntime.so" -d out/aar
+          # It must fail on the 1DS SDK's own symbols, not on anything else (exit 2: a read error).
+          rc=0
+          dev/onnxruntime/check-no-telemetry.sh "out/aar/jni/$abi/libonnxruntime.so" 2> out/aar/hits.txt || rc=$?
+          cat out/aar/hits.txt
+          if [ "$rc" != 1 ] || ! grep -q ' × Microsoft12Applications6Events$' out/aar/hits.txt; then
+            echo "the check missed the official AAR's telemetry (exit $rc)" >&2
+            exit 1
+          fi
+          echo "The check finds the official AAR's telemetry (the 1DS SDK's symbols), as it should." | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: The model
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: onnxruntime-model
+          path: |
+            out/model/granite.ort
+            out/model/required_operators_and_types.config
+          retention-days: 14
+
+  build:
+    needs: model
+    strategy:
+      fail-fast: false
+      matrix:
+        # host: the same library for Linux x86_64, only for the equivalence check.
+        include:
+          - { target: arm64-v8a, copy: 1 }
+          - { target: arm64-v8a, copy: 2 }
+          - { target: x86_64, copy: 1 }
+          - { target: armeabi-v7a, copy: 1 }
+          - { target: host, copy: 1 }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 150
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Python tools, CMake and Ninja (pinned by hash)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q --require-hashes --no-deps -r dev/onnxruntime/requirements.txt
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+
+      # Not the runner's NDK: the pinned one, checked by SHA-256.
+      - name: The NDK
+        run: |
+          source dev/onnxruntime/versions.env
+          curl -sSfL --retry 3 -o "$RUNNER_TEMP/ndk.zip" "$NDK_URL"
+          echo "$NDK_SHA256  $RUNNER_TEMP/ndk.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/ndk.zip" -d "$RUNNER_TEMP/ndk"
+          rm "$RUNNER_TEMP/ndk.zip"
+          echo "ANDROID_NDK_HOME=$(echo "$RUNNER_TEMP"/ndk/android-ndk-*)" >> "$GITHUB_ENV"
+
+      - name: Build
+        env:
+          TARGET: ${{ matrix.target }}
+        run: dev/onnxruntime/build.sh "$RUNNER_TEMP/ort" out/ort "$TARGET"
+
+      - name: The library
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: onnxruntime-${{ matrix.target }}-${{ matrix.copy }}
+          path: out/ort
+          retention-days: 14
+
+  # Reproducible, and the bytes libs.sha256 names? Fails when the two arm64-v8a copies differ or
+  # when any ABI's library isn't the committed one (check-lib.sh): a change that moves the bytes
+  # updates libs.sha256 in the same commit.
+  compare:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: The libraries
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: onnxruntime-*-[12]
+          path: out
+
+      - name: Compare
+        run: |
+          a=out/onnxruntime-arm64-v8a-1/libonnxruntime.a
+          b=out/onnxruntime-arm64-v8a-2/libonnxruntime.a
+          rc=0
+          {
+            echo "### Our ONNX Runtime for Android"
+            echo
+            echo "| library | bytes | SHA-256 |"
+            echo "| --- | --- | --- |"
+            for f in out/onnxruntime-*/libonnxruntime.a; do echo "| $f | $(stat -c %s "$f") | $(sha256sum "$f" | cut -c1-64) |"; done
+            echo
+            if cmp -s "$a" "$b"; then
+              echo "The two arm64-v8a builds are byte for byte the same."
+            else
+              echo "The two arm64-v8a builds differ: $(cmp -l "$a" "$b" | wc -l) bytes."
+              rc=1
+            fi
+            for abi in arm64-v8a armeabi-v7a x86_64; do
+              dev/onnxruntime/check-lib.sh "$abi" "out/onnxruntime-$abi-1/libonnxruntime.a" 2>&1 || rc=1
+            done
+          } > out/compare.md
+          cat out/compare.md
+          cat out/compare.md >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"
+
+  # The same results as the full library: a reduced build can drop an operator or a type quietly.
+  # The fixed set of equivalence.json, embedded by the onnxruntime wheel from the ONNX model and by
+  # our minimal build (for this machine: host) from the ORT model.
+  equivalence:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Python tools (pinned by hash)
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install -q --require-hashes --no-deps -r dev/onnxruntime/requirements.txt
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+
+      - name: The model in ORT format
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: onnxruntime-model
+          path: out/model
+
+      - name: Our minimal library, for this machine
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: onnxruntime-host-1
+          path: out/host
+
+      - name: The ONNX model and its tokenizer
+        run: |
+          source dev/onnxruntime/versions.env
+          curl -sSfL --retry 3 -o out/model.onnx "$MODEL_URL"
+          echo "$MODEL_SHA256  out/model.onnx" | sha256sum -c -
+          curl -sSfL --retry 3 -o out/tokenizer.json "$TOKENIZER_URL"
+          echo "$TOKENIZER_SHA256  out/tokenizer.json" | sha256sum -c -
+
+      - name: Compare
+        run: |
+          gcc -O2 -I out/host/include -o out/embed dev/onnxruntime/embed.c out/host/libonnxruntime.a \
+            -lstdc++ -lpthread -ldl -lm
+          rc=0
+          python3 -I dev/onnxruntime/equivalence.py out/embed out/model.onnx out/model/granite.ort \
+            out/tokenizer.json > out/equivalence.txt || rc=$?
+          cat out/equivalence.txt
+          { echo '### Minimal vs full library'; echo '```'; cat out/equivalence.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit "$rc"

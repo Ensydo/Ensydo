@@ -1,0 +1,23 @@
+# Every file ONNX Runtime's CMake may fetch for this build (cmake/deps.txt names them with a
+# SHA-1): name, our SHA-256, URL exactly as deps.txt has it. build.sh puts them in its local
+# mirror after checking them and builds with the network shut, so nothing else is fetched.
+abseil_cpp b2bdcf6682d8cb53df365bcc5d6c318a22e55821d9978a10fdb61404c026daff https://github.com/abseil/abseil-cpp/archive/refs/tags/20250814.0.zip
+cxxopts 57b5f012372d4c0e0a975b2e534e9af647cd20530fc72f73a75a61e05e0f997e https://github.com/jarro2783/cxxopts/archive/3c73d91c0b04e2b59462f0a741be8c07024c1bc0.zip
+date f4300b96f7a304d4ef9bf6e0fa3ded72159f7f2d0f605bdde3e030a0dba7cf9f https://github.com/HowardHinnant/date/archive/refs/tags/v3.0.1.zip
+dlpack 14e8b3f03ab7461f56b3fa7ffd4acfb6e6a65f895dc4b50548cab259229afcbd https://github.com/dmlc/dlpack/archive/5c210da409e7f1e51ddf445134a4376fdbd70d7d.zip
+eigen 6a60d76351f97132669daeeb721d6bf14b008101883ad2d687a3201c5c461eb0 https://github.com/eigen-mirror/eigen/archive/1d8b82b0740839c0de7f1242a3585e3390ff5f33/eigen-1d8b82b0740839c0de7f1242a3585e3390ff5f33.zip
+flatbuffers 57bd580c0772fd1a726c34ab8bf05325293bc5f9c165060a898afa1feeeb95e1 https://github.com/google/flatbuffers/archive/refs/tags/v23.5.26.zip
+fp16 e66e65515fa09927b348d3d584c68be4215cfe664100d01c9dbc7655a5716d70 https://github.com/Maratyszcza/FP16/archive/0a92994d729ff76a58f692d3028ca1b64b145d91.zip
+fxdiv 3d7b0e9c4c658a84376a1086126be02f9b7f753caa95e009d9ac38d11da444db https://github.com/Maratyszcza/FXdiv/archive/63058eff77e11aa15bf531df5dd34395ec3017c8.zip
+json 04022b05d806eb5ff73023c280b68697d12b93e1b7267a0b22a1a39ec7578069 https://github.com/nlohmann/json/archive/refs/tags/v3.11.3.zip
+kleidiai a5b3a7195b5302d3d68a067e19db63e663f9dfc8d19b46bd5253a68a7b8f1247 https://github.com/ARM-software/kleidiai/archive/refs/tags/v1.30.0.tar.gz
+microsoft_gsl c9291d95f5f6e5c561990d06a589b01d89e553d0f366f0ce723dd1788e7a6076 https://github.com/microsoft/GSL/archive/refs/tags/v4.2.1.zip
+mp11 81431bdc44c439a324e02c07ed067f8f556419fd86f2d8b486ff568df6aac899 https://github.com/boostorg/mp11/archive/refs/tags/boost-1.82.0.zip
+onnx 8dc1181d33529a1249e031226126d0699ac9bdfc571ee530ee3a12f4656f2be3 https://github.com/onnx/onnx/archive/refs/tags/v1.22.0.zip
+protobuf 16498d7dc7967e9b100632138babd4b86b61592beeccdd556f67539d9c231355 https://github.com/protocolbuffers/protobuf/releases/download/v33.6/protobuf-33.6.tar.gz
+protoc_linux_x64 9c49962391ff8b5754342509efc3885db91dfe11a358e1e98c9a71518f0ad199 https://github.com/protocolbuffers/protobuf/releases/download/v33.6/protoc-33.6-linux-x86_64.zip
+psimd dc615342bcbe51ca885323e51b68b90ed9bb9fa7df0f4419dbfa0297d5e837b7 https://github.com/Maratyszcza/psimd/archive/072586a71b55b7f8c584153d223e95687148a900.zip
+pthreadpool b193fcb18abf0d5bdb989968ccd8e274ae0ce8d89b0f1a61763582fb716b259c https://github.com/google/pthreadpool/archive/dcc9f28589066af0dbd4555579281230abbf74dd.zip
+pytorch_cpuinfo b93044263ee072e9be3577bda52f48d5a4dd9fcb80091529471c8d2bfe59219d https://github.com/pytorch/cpuinfo/archive/66ee79c038d70dad9f08705b2c9b3e58f6d8f512.zip
+re2 a835fe55fbdcd8e80f38584ab22d0840662c67f2feb36bd679402da9641dc71e https://github.com/google/re2/archive/refs/tags/2024-07-02.zip
+safeint 3ffbd9a2fdff45da77da3e7269e9aa512ea43bed5c38ce8fd8f3d1068a032c3f https://github.com/dcleblanc/SafeInt/archive/refs/tags/3.0.28.zip
