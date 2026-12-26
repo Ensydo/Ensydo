@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
@@ -54,6 +55,8 @@ import com.ensydo.nativeapp.ui.PersonAvatar
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.announced
+import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
 import com.ensydo.nativeapp.ui.lucide.Plus
 import com.ensydo.nativeapp.ui.menuItemColors
@@ -213,7 +216,7 @@ fun ShareGroupsContent(state: ShareGroupsState, onAdd: (String) -> Unit, onAsk: 
     val m = state.model
     if (m.addable.isEmpty() && m.linked.isEmpty() && !state.failed) return
     Column(modifier.fillMaxWidth().testTag("share-groups-part"), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (state.failed) Txt(stringResource(R.string.settings_offline), Type.body, c.destructive, Modifier.testTag("share-groups-error"), maxLines = 3)
+        if (state.failed) Txt(stringResource(R.string.settings_offline), Type.body, c.destructive, Modifier.announced().testTag("share-groups-error"), maxLines = 3)
         if (m.addable.isNotEmpty()) {
             FlowRow(
                 Modifier.fillMaxWidth().testTag("share-groups"),
@@ -221,7 +224,7 @@ fun ShareGroupsContent(state: ShareGroupsState, onAdd: (String) -> Unit, onAsk: 
                 verticalArrangement = Arrangement.spacedBy(6.dp),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                Txt(stringResource(R.string.share_your_groups), Type.xs, c.mutedForeground)
+                Txt(stringResource(R.string.share_your_groups), Type.xs, c.mutedForeground, Modifier.semantics { heading() })
                 for (g in m.addable) {
                     OutlinedButton(onClick = { onAdd(g.id) }, enabled = !state.busy, modifier = Modifier.testTag("share-add-group")) {
                         Ico(LucidePaths.Plus, c.foreground, 14.dp)
@@ -253,8 +256,8 @@ private fun GroupRow(g: LinkedGroup, owner: Boolean, busy: Boolean, onAsk: (Link
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Txt(everyone, Type.body, c.foreground)
-            Txt(g.people.joinToString(", ") { it.ifEmpty { you } }, Type.xs, c.mutedForeground)
+            Txt(everyone, Type.body, c.foreground, maxLines = atLarge())
+            Txt(g.people.joinToString(", ") { it.ifEmpty { you } }, Type.xs, c.mutedForeground, maxLines = atLarge())
         }
         if (owner) {
             var menu by remember { mutableStateOf(false) }

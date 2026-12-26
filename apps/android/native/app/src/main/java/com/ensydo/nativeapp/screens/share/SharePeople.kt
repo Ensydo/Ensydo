@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
@@ -47,6 +48,8 @@ import com.ensydo.nativeapp.ui.PersonAvatar
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.announced
+import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.lucide.Bot
 import com.ensydo.nativeapp.ui.lucide.Mail
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
@@ -218,7 +221,7 @@ fun SharePeopleContent(
     Column(modifier.fillMaxWidth().testTag("share-people")) {
         if (state.failed || p.failed) {
             val why = if (state.noRoom) R.string.share_make_owner_no_room else R.string.settings_offline
-            Txt(stringResource(why), Type.body, c.destructive, Modifier.padding(vertical = 4.dp).testTag("share-people-error"), maxLines = 3)
+            Txt(stringResource(why), Type.body, c.destructive, Modifier.padding(vertical = 4.dp).announced().testTag("share-people-error"), maxLines = 3)
         }
         for (person in p.people) PersonRow(person, state.busy, onDetails, onAsk, onRemove)
         // @feature:share.withdraw
@@ -228,7 +231,7 @@ fun SharePeopleContent(
                 Box(Modifier.size(36.dp).background(c.fillQuiet, CircleShape), contentAlignment = Alignment.Center) { Ico(LucidePaths.Mail, c.mutedForeground, 18.dp) }
                 Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) {
-                    Txt(w.email, Type.body, c.foreground)
+                    Txt(w.email, Type.body, c.foreground, maxLines = atLarge())
                     // Without user discovery every one reads the same (PendingInvites.svelte).
                     val status = when {
                         !discovery -> R.string.share_pending_waiting
@@ -238,7 +241,8 @@ fun SharePeopleContent(
                     Txt(stringResource(status), Type.xs, c.mutedForeground, maxLines = Int.MAX_VALUE)
                 }
                 if (w.canWithdraw) {
-                    TextButton(onClick = { onWithdraw(w) }, enabled = !state.busy, modifier = Modifier.testTag("share-pending-withdraw")) {
+                    val withdraw = stringResource(R.string.share_withdraw_label, w.email)
+                    TextButton(onClick = { onWithdraw(w) }, enabled = !state.busy, modifier = Modifier.semantics { contentDescription = withdraw }.testTag("share-pending-withdraw")) {
                         Text(stringResource(R.string.share_withdraw), color = c.mutedForeground)
                     }
                 }
@@ -266,12 +270,15 @@ private fun PersonRow(p: SharePerson, busy: Boolean, onDetails: (String) -> Unit
     val hasMenu = !p.invited && (p.canMakeOwner || p.canRemove)
     var menu by remember { mutableStateOf(false) }
     val details = stringResource(R.string.share_details_label, name)
+    val withdraw = stringResource(R.string.share_withdraw_label, p.email ?: name)
+    val options = stringResource(R.string.share_role_label, name, roleWords(p.role))
     Row(
         Modifier
             .fillMaxWidth()
             .combinedClickable(
                 role = Role.Button,
                 onClickLabel = details,
+                onLongClickLabel = options,
                 onLongClick = if (hasMenu && !busy) ({ menu = true }) else null,
                 onClick = { onDetails(p.id) },
             )
@@ -283,16 +290,16 @@ private fun PersonRow(p: SharePerson, busy: Boolean, onDetails: (String) -> Unit
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Txt(name, Type.body, c.foreground, Modifier.weight(1f, fill = false))
+                Txt(name, Type.body, c.foreground, Modifier.weight(1f, fill = false), maxLines = atLarge())
                 if (p.agent) AgentBadge()
                 if (p.me) Txt("(" + stringResource(R.string.share_you) + ")", Type.body, c.mutedForeground)
                 // @feature:share.security-code
                 if (p.keyChanged) KeyWarning(14)
             }
-            p.email?.let { Txt(it, Type.xs, c.mutedForeground) }
+            p.email?.let { Txt(it, Type.xs, c.mutedForeground, maxLines = atLarge()) }
         }
         when {
-            p.invited && p.canRemove -> TextButton(onClick = { onRemove(p) }, enabled = !busy, modifier = Modifier.testTag("share-withdraw")) {
+            p.invited && p.canRemove -> TextButton(onClick = { onRemove(p) }, enabled = !busy, modifier = Modifier.semantics { contentDescription = withdraw }.testTag("share-withdraw")) {
                 Text(stringResource(R.string.share_withdraw), color = c.mutedForeground)
             }
             hasMenu -> Box {
@@ -381,10 +388,10 @@ fun PersonDetails(p: SharePerson, onBack: () -> Unit, modifier: Modifier = Modif
             Spacer(Modifier.width(12.dp))
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Txt(name, Type.rowMedium, c.foreground, Modifier.weight(1f, fill = false))
+                    Txt(name, Type.rowMedium, c.foreground, Modifier.weight(1f, fill = false), maxLines = atLarge())
                     if (p.agent) AgentBadge()
                 }
-                if (!p.agent) p.email?.let { Txt(it, Type.body, c.mutedForeground) }
+                if (!p.agent) p.email?.let { Txt(it, Type.body, c.mutedForeground, maxLines = atLarge()) }
                 Txt(roleWords(p.role), Type.xs, c.mutedForeground)
             }
         }
@@ -403,8 +410,8 @@ fun PersonDetails(p: SharePerson, onBack: () -> Unit, modifier: Modifier = Modif
                     Modifier.fillMaxWidth()
                         .background(c.fillQuiet, RoundedCornerShape(EnsydoTokens.radius.control))
                         .padding(horizontal = 12.dp, vertical = 8.dp)
-                        .semantics { contentDescription = p.fingerprint }
-                        .testTag("share-security-code"),
+                        .testTag("share-security-code")
+                        .clearAndSetSemantics { contentDescription = p.fingerprint },
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     for (line in groups.chunked(4)) {

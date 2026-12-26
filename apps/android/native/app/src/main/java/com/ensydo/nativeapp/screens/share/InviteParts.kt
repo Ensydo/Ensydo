@@ -115,6 +115,7 @@ fun SomeoneNew(
             inset = 0.dp,
             modifier = Modifier.weight(1f),
             placeholder = stringResource(R.string.share_email_placeholder),
+            description = stringResource(R.string.share_email_placeholder),
             onDone = { add() },
         )
         PrimaryButton(stringResource(R.string.share_add), "$tag-new-add", enabled = address.isNotBlank() && enabled, modifier = Modifier, onClick = add)

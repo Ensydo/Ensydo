@@ -287,4 +287,16 @@ class GroupsComposeTest : NotesComposeTest() {
         }
         assertTrue(backs.isEmpty())
     }
+
+    /** Someone who can't be managed is words, no button that does nothing (eTJgNVCf). */
+    @Test
+    fun a_member_without_a_menu_is_no_button() {
+        page(family.id)
+        val rows = rule.onAllNodes(hasTestTag("group-person")).fetchSemanticsNodes()
+        val managed = family.people.count { it.canManage }
+        fun presses(n: androidx.compose.ui.semantics.SemanticsNode): Boolean =
+            n.config.contains(androidx.compose.ui.semantics.SemanticsActions.OnLongClick) || n.children.any(::presses)
+        assertTrue(managed in 1 until rows.size)
+        assertEquals(managed, rows.count(::presses))
+    }
 }

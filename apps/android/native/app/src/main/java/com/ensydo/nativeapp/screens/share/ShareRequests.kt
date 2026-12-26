@@ -7,7 +7,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -19,7 +21,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
@@ -35,6 +39,8 @@ import com.ensydo.nativeapp.ui.PersonAvatar
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.announced
+import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.lucide.Hourglass
 import com.ensydo.nativeapp.ui.lucide.TriangleAlert
 
@@ -64,20 +70,20 @@ fun ShareRequestSheet(vm: ShareRequestsViewModel, active: Boolean) {
 fun ShareRequestContent(row: ShareRequestRow, busy: Boolean, failed: Boolean, onAccept: () -> Unit, onDecline: () -> Unit, refused: Boolean = false) {
     val c = LocalColors.current
     Column(
-        Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 12.dp).testTag("share-request"),
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).navigationBarsPadding().padding(horizontal = 20.dp).padding(top = 4.dp, bottom = 12.dp).testTag("share-request"),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             PersonAvatar(row.avatar, 40.dp, Type.label)
             Column(Modifier.weight(1f)) {
-                Txt(stringResource(R.string.share_request_title, row.name.ifEmpty { "?" }), Type.rowSemibold, c.foreground, Modifier.testTag("share-request-title"), maxLines = 3)
-                row.email?.let { Txt(it, Type.xs, c.mutedForeground) }
+                Txt(stringResource(R.string.share_request_title, row.name.ifEmpty { "?" }), Type.rowSemibold, c.foreground, Modifier.semantics { heading() }.testTag("share-request-title"), maxLines = atLarge(6, usual = 3))
+                row.email?.let { Txt(it, Type.xs, c.mutedForeground, maxLines = atLarge()) }
             }
         }
         if (row.keyChanged) {
             Row(Modifier.testTag("share-request-key-changed"), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Ico(LucidePaths.TriangleAlert, c.destructive, 16.dp)
-                Txt(stringResource(R.string.invite_key_changed), Type.body, c.destructive, maxLines = 5)
+                Txt(stringResource(R.string.invite_key_changed), Type.body, c.destructive, maxLines = atLarge(Int.MAX_VALUE, usual = 5))
             }
         }
         if (row.fingerprint.isNotEmpty()) {
@@ -88,8 +94,8 @@ fun ShareRequestContent(row: ShareRequestRow, busy: Boolean, failed: Boolean, on
                     Modifier.fillMaxWidth()
                         .background(c.fillQuiet, RoundedCornerShape(EnsydoTokens.radius.control))
                         .padding(horizontal = 12.dp, vertical = 8.dp)
-                        .semantics { contentDescription = row.fingerprint }
-                        .testTag("share-request-code"),
+                        .testTag("share-request-code")
+                        .clearAndSetSemantics { contentDescription = row.fingerprint },
                     verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     for (line in row.fingerprint.split(' ').chunked(4)) {
@@ -102,8 +108,8 @@ fun ShareRequestContent(row: ShareRequestRow, busy: Boolean, failed: Boolean, on
             }
         }
         // Refused: who asks or their key isn't what was shown; the core asks again, and the row shows what it is now.
-        if (refused) Txt(stringResource(R.string.share_request_changed), Type.xs, c.destructive, Modifier.testTag("share-request-refused"), maxLines = 3)
-        if (failed) Txt(stringResource(R.string.settings_offline), Type.xs, c.destructive, Modifier.testTag("share-request-failed"), maxLines = 3)
+        if (refused) Txt(stringResource(R.string.share_request_changed), Type.xs, c.destructive, Modifier.announced().testTag("share-request-refused"), maxLines = 3)
+        if (failed) Txt(stringResource(R.string.settings_offline), Type.xs, c.destructive, Modifier.announced().testTag("share-request-failed"), maxLines = 3)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             TextButton(onClick = onDecline, enabled = !busy, modifier = Modifier.weight(1f).testTag("share-request-decline")) {
                 Text(stringResource(R.string.invite_decline), color = c.foreground)
