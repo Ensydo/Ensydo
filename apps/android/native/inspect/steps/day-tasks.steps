@@ -1,6 +1,8 @@
 # A day with tasks: quick adds with a date in their words, subtasks and their parent done and undone, a
 # move and a delete taken back, a title being typed when Android ends the app, the phone turned with a
 # new task half written. `tasks` says what the other device has after each part. By tag, in any language.
+# (First, so that the turns later only turn: see `turn` in inspect.sh.)
+turn upright
 tap new-task
 wait 1200
 type "Buy paint tomorrow 5pm #home"
@@ -105,6 +107,7 @@ wait 600
 turn side
 wait 2500
 shot turned-draft
+see "Half written"
 turn upright
 wait 2500
 shot upright-draft

@@ -1,4 +1,6 @@
 # The phone turned with a card open: the card stays, with what was typed in it.
+# (First, so that the turns later only turn: see `turn` in inspect.sh.)
+turn upright
 tap "row:Call the dentist"
 wait 1200
 tap card-title
@@ -8,6 +10,7 @@ wait 600
 turn side
 wait 4000
 shot turned-open-card
+see "Call the dentist again"
 turn upright
 wait 4000
 shot upright-open-card
@@ -21,6 +24,7 @@ wait 600
 turn side
 wait 4000
 shot turned-new-open
+see "A new one"
 turn upright
 wait 4000
 shot upright-new-open
