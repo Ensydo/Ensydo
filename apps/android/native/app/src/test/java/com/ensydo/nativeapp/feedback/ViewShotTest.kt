@@ -2,6 +2,11 @@ package com.ensydo.nativeapp.feedback
 
 import android.app.Activity
 import android.graphics.Bitmap
+import android.graphics.BitmapShader
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Shader
 import android.view.WindowManager
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Image
@@ -116,6 +121,26 @@ class ViewShotTest : NotesComposeTest() {
             activity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
             assertNull(viewShot(activity, own))
             activity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+    }
+
+    /** A shape a picture fills is a box, whichever call draws it. */
+    @Test
+    fun aPictureInAnyShapeIsGrey() {
+        val photo = Bitmap.createBitmap(40, 40, Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.MAGENTA) }
+        val filled = Paint().apply { shader = BitmapShader(photo, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) }
+        val all = RectF(0f, 0f, 40f, 40f)
+        val hole = RectF(18f, 18f, 22f, 22f)
+        val shapes = mapOf<String, Canvas.() -> Unit>(
+            "arc" to { drawArc(all, 0f, 300f, true, filled) },
+            "arc, by its sides" to { drawArc(0f, 0f, 40f, 40f, 0f, 300f, true, filled) },
+            "ring" to { drawDoubleRoundRect(all, 4f, 4f, hole, 1f, 1f, filled) },
+            "ring, by its corners" to { drawDoubleRoundRect(all, FloatArray(8) { 4f }, hole, FloatArray(8) { 1f }, filled) },
+        )
+        for ((name, draw) in shapes) {
+            fun drawn(on: (Bitmap) -> Canvas) = Bitmap.createBitmap(40, 40, Bitmap.Config.ARGB_8888).also { on(it).draw() }.getPixel(20, 8)
+            assertTrue("$name is there", magenta(drawn(::Canvas)))
+            assertEquals(name, 0xFF9A9A9A.toInt(), drawn { GreyCanvas(it, emptySet()) })
         }
     }
 }
