@@ -74,7 +74,8 @@ set_screen() {
 }
 # The phone really turned, with what then sits at its sides: a camera hole and the three buttons. They
 # stay when it's turned back: adding or taking them starts the activity again, which turning a phone
-# doesn't. So a script that checks what survives a turn begins with `turn upright`.
+# doesn't. So a script that checks what survives a turn begins with `turn side`, `turn upright` (Android 11
+# takes the buttons only at the second turn).
 turn() {
   local hole=com.android.internal.display.cutout.emulation.hole
   local buttons=com.android.internal.systemui.navbar.threebutton
