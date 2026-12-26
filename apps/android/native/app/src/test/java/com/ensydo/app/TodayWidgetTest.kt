@@ -325,6 +325,19 @@ class TodayWidgetTest {
         }
     }
 
+    /** The app isn't opened for it: the end of the move itself draws the widget placed under the old app. */
+    // @feature:capture.today-widget
+    @Test
+    fun theEndOfTheMoveDrawsThePlacedWidget() {
+        ReminderActions.live = null
+        fun count() = "${shadowOf(AppWidgetManager.getInstance(c)).getViewFor(placed).findViewById<TextView>(R.id.widget_count).text}"
+        assertEquals("", text(R.id.widget_count))
+        keep(task("a"), task("b"))
+        assertEquals("", count())
+        off { ReminderActions.moved(c) }
+        assertEquals("2", count())
+    }
+
     // @feature:account.logout
     @Test
     fun aLogOutLeavesNoTask() {
