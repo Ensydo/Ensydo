@@ -174,9 +174,12 @@ describe("TalkBack's frame in a picture", () => {
     expect(framed(20, 20, [0, 0, 5, 5])).toMatchObject({ status: 1, stdout: 'no frame\n' });
   });
 
-  it("doesn't take the whole screen for something under the finger", () => {
+  it("doesn't take the page behind a card or a sheet for something under the finger", () => {
     expect(framed(20, 20, [0, 0, 59, 59])).toMatchObject({ status: 1, stdout: '0 0 59 59\n' });
-    expect(framed(20, 20, [0, 0, 59, 40])).toMatchObject({ status: 0 });
+    expect(framed(20, 20, [0, 0, 59, 40])).toMatchObject({ status: 1, stdout: '0 0 59 40\n' });
+    // A row as wide as the screen, and something tall but narrower, are what the finger is on.
+    expect(framed(20, 20, [0, 10, 59, 30])).toMatchObject({ status: 0 });
+    expect(framed(20, 20, [5, 0, 54, 59])).toMatchObject({ status: 0 });
   });
 });
 
