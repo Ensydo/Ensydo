@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   import FingerprintPattern from '@lucide/svelte/icons/fingerprint-pattern';
   import type { PasskeyInfo } from '@ensydo/kernel';
   import { app } from '#lib/app.svelte.js';
@@ -10,6 +11,7 @@
   import {
     listPasskeys,
     PasskeyCancelled,
+    PasskeyFailed,
     passkeysAvailable,
     reauthWithPasskey,
   } from '#lib/passkeys.js';
@@ -26,11 +28,14 @@
   let error = $state<string | null>(null);
   let passkeys = $state<PasskeyInfo[]>([]);
   const me = $derived(app.me);
+  /** The address as it is now: it may have changed on another device, and the keys come from it. */
+  let fresh: Promise<unknown> = Promise.resolve();
 
   $effect(() => {
     if (!reauth.asking) return;
     password = '';
     error = null;
+    fresh = untrack(() => app.refreshMe()).catch(() => null);
     void listPasskeys()
       .then((list) => (passkeys = list))
       .catch(() => (passkeys = []));
@@ -44,6 +49,7 @@
     busy = true;
     error = null;
     try {
+      await fresh;
       const params = await loginParams(me?.email ?? '');
       const failed =
         typeof params === 'string'
@@ -70,7 +76,11 @@
       await reauthWithPasskey();
       reauth.done(true);
     } catch (err) {
-      if (!(err instanceof PasskeyCancelled)) error = m.reauth_passkey_failed();
+      if (err instanceof PasskeyCancelled) return;
+      error =
+        err instanceof PasskeyFailed && err.code === 'password_required'
+          ? m.reauth_password_only()
+          : m.reauth_passkey_failed();
     } finally {
       busy = false;
     }

@@ -73,6 +73,8 @@ export interface AccountHost {
   readonly storage: DexieStorage;
   /** Opens the app; with a null master key it starts locked (offline start). */
   start(masterKey: Uint8Array | null, opts?: { bind?: boolean }): Promise<void>;
+  /** Asks the server for the account's data anew (`me`, its email). */
+  refreshMe(): Promise<unknown>;
 }
 
 const sameBytes = (a: Uint8Array, b: Uint8Array) =>
@@ -105,9 +107,10 @@ export class Account {
   /**
    * Password accounts: the keys from the login password (deriveAllLoginKeys: `wrapKey` unlocks the
    * data, `old` the same from todo's labels, which a login slot from an older version opens with),
-   * kept in memory from the login until the app is unlocked. Never stored.
+   * kept in memory from the login until the app is unlocked. Never stored. State: the recovery
+   * key's screen asks for the password once it's gone (`loginKeyHeld`).
    */
-  private loginKey: LoginKeys | null = null;
+  private loginKey = $state.raw<LoginKeys | null>(null);
   /**
    * A password the user just gave (login, unlock) whose keys are on weaker parameters than
    * DEFAULT_KDF: the account moves to it once the app is unlocked (strengthenLogin). Memory only.
@@ -786,9 +789,18 @@ export class Account {
     await this.relabel(masterKey, { recoveryKey });
     const login = this.loginKey ?? (await this.checkedLoginKey(password));
     const slot = await wrapWithLoginKey(masterKey, login.wrapKey, login.kdf);
-    const saved = await keysChange(() =>
-      replacePassphraseSlot(api.account, { blob: this.blob!, rev: this.rev }, slot),
-    );
+    let saved;
+    try {
+      saved = await replacePassphraseSlot(api.account, { blob: this.blob!, rev: this.rev }, slot);
+    } catch (err) {
+      if (!(err instanceof api.ReauthRequiredError)) throw err;
+      // The sign-in is from a while ago, or the email changed on another device since: this slot
+      // may be wrapped for the old address, so it isn't sent again. The password is asked for (the
+      // recovery key stays typed in), and its keys are made for the address as it is now.
+      this.loginKey = null;
+      await this.host.refreshMe();
+      throw new Error(m.reauth_cancelled(), { cause: err });
+    }
     if (!saved) {
       await this.loadKeys();
       throw new Error(m.keys_changed());
