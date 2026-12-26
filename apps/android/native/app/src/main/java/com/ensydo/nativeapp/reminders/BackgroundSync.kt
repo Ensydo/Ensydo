@@ -99,6 +99,9 @@ object BackgroundSync {
         /** Whether the server refused the session (401) in [sync]. */
         val refused: Boolean get() = false
 
+        /** Whether it did with its own code: the session is over ([endedSession]). */
+        val over: Boolean get() = false
+
         /** Tells the server the reminders' schedule, after the sync's records are in. */
         fun upload()
 
@@ -205,9 +208,12 @@ object BackgroundSync {
                 if (!steps.sync()) {
                     if (steps.ended) SyncNotice.ran(c)
                     if (steps.refused) SyncNotice.refused(c)
+                    // The app lets go of the account at its next start, before anything shows, also offline.
+                    if (steps.over) runCatching { DeviceKeys(c).ended(s) }
                     return failed(stop)
                 }
                 SyncNotice.synced(c)
+                if (s.ended) runCatching { DeviceKeys(c).ended(s, false) }
                 // The app opening meanwhile uploads after its own sync, and its alarms watch arms.
                 if (stop()) return Outcome.Skipped
                 steps.upload()
@@ -245,6 +251,12 @@ object BackgroundSync {
     /** The kernel's words for a request the server refused with a 401 (transport.rs `http_message`), without or with a code. */
     internal fun refusedSession(error: String?) = error != null && (error == "HTTP 401" || error.startsWith("HTTP 401 "))
 
+    /**
+     * [refusedSession], and by the server itself (http.rs `unauthenticated`): the session is over. A 401 without
+     * its code may be a proxy's or a Wi-Fi's log-in page in front of it: that ends nothing.
+     */
+    internal fun endedSession(error: String?) = error == "HTTP 401 unauthenticated"
+
     /** The same for an unlock's failure, which has the server's code (http.rs `unauthenticated`) or, without one, the status. */
     internal fun refusedUnlock(code: String?) = code == "unauthenticated" || code == "http_401"
 
@@ -253,12 +265,15 @@ object BackgroundSync {
             private set
         override var refused = false
             private set
+        override var over = false
+            private set
 
         override fun sync(): Boolean {
             d.send { com.ensydo.nativeapp.AppViewModel.event("sync", "sync").put("now", System.currentTimeMillis()) }
             val end = notes.await(SYNC_MS) { n -> n.takeIf { it == SyncNote.Synced || it is SyncNote.Failed && it.call == "sync" } }
             ended = end is SyncNote.Failed
             refused = refusedSession((end as? SyncNote.Failed)?.error)
+            over = endedSession((end as? SyncNote.Failed)?.error)
             if (end != SyncNote.Synced) Log.w(TAG, "the background sync didn't end well: ${(end as? SyncNote.Failed)?.error ?: "timeout"}")
             return end == SyncNote.Synced
         }

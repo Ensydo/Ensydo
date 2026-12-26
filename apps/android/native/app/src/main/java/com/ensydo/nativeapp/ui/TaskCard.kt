@@ -800,6 +800,8 @@ fun TaskCardOverlay(
     // And after a pause in typing, as on the web: Android may end the app right after it's left.
     if (!isNew) {
         val save by rememberUpdatedState { commitTitle() }
+        // Also when the whole app's screen goes under it (the session ended).
+        DisposableEffect(Unit) { onDispose { save() } }
         LaunchedEffect(titles) {
             snapshotFlow { titles.text }.collectLatest {
                 delay(TITLE_SAVE_MS)
