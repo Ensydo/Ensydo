@@ -124,13 +124,19 @@ object OldCopy {
 
     private fun marker(c: Context, what: What, userId: String) = Asked(File(MoveGate.dir(c), "$PREFIX${what.name}-${Uri.encode(userId)}"), what, userId)
 
-    /** [a] is on the disk. On a full one, the spare file or the marker of the smaller deletion becomes it. */
+    /**
+     * [a] is on the disk. On a full one, the spare file or the marker of the smaller deletion becomes it. One from
+     * before the old app ran again would be dropped ([outdated]), and this is about what's there now: it's written anew.
+     */
     private fun note(c: Context, a: Asked): Boolean = try {
-        if (!a.file.exists()) MoveGate.note(a.file, MoveGate.stamp(c))
+        if (!a.file.exists() || old(c, a.file)) MoveGate.note(a.file, MoveGate.stamp(c))
         true
     } catch (_: IOException) {
-        listOf(MoveGate.spare(c, a.userId), marker(c, What.Keys, a.userId).file).any { MoveGate.become(it, a.file) }
+        listOf(MoveGate.spare(c, a.userId), marker(c, What.Keys, a.userId).file).any { !old(c, it) && MoveGate.become(it, a.file) }
     }
+
+    /** Whether the old app ran again since marker [f] was written. */
+    private fun old(c: Context, f: File) = MoveGate.ranSince(c, runCatching { f.readText() }.getOrDefault(""))
 
     private fun now(c: Context, all: List<Asked>, after: Long = LATER_MS) {
         Log.w(TAG, "what's to be deleted couldn't be noted")
@@ -154,8 +160,12 @@ object OldCopy {
         if (again && all.isNotEmpty()) now(c, all, 0)
     }
 
-    /** How many entries of [userId]'s only the old data has ([MoveGate.leftOf]), with those of a profile that became theirs. */
-    fun onlyThere(c: Context, userId: String): Long = (joined(c) + userId).map { MoveGate.leftOf(c, it) }.firstOrNull { it != 0L } ?: 0L
+    /**
+     * How many entries of [userId]'s only the old data has ([MoveGate.leftOf]), with those of a profile that became
+     * theirs. [MoveGate.UNKNOWN] too when the old app ran again after the move: what it changed since is nowhere else.
+     */
+    fun onlyThere(c: Context, userId: String): Long =
+        (joined(c) + userId).map { MoveGate.leftOf(c, it) }.firstOrNull { it != 0L } ?: if (MoveGate.ranSinceMove(c)) MoveGate.UNKNOWN else 0L
 
     /** Sets the job when something is still to go: after [ask], and at each start. Off the main thread. */
     fun ifAsked(c: Context) {
@@ -224,8 +234,7 @@ object OldCopy {
 
     /** The old app ran again since: what it holds now isn't what the person deleted. The request is dropped. */
     private fun outdated(c: Context, a: Asked): Boolean {
-        val then = runCatching { a.file.readText() }.getOrDefault("")
-        if (!MoveGate.ranSince(c, then)) return false
+        if (!old(c, a.file)) return false
         Log.w(TAG, "the old copy: ${a.what.name} dropped, the old app ran since")
         a.file.delete()
         return true

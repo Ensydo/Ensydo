@@ -388,6 +388,49 @@ class OldCopyTest {
         assertFalse("ensydo-u1" in old.dbs)
     }
 
+    /** Back to the old app and updated again: what was changed there is nowhere else, so the question says so; their yes takes it. */
+    @Test
+    fun whatTheOldAppChangedAfterTheMoveIsSaidAndThenGoes() {
+        val old = old()
+        val files = native()
+        MoveGate.settle(app, 0, "u1")
+        assertEquals(0L, OldCopy.onlyThere(app, "u1"))
+        files[0].writeText("[1, 2]")
+        assertEquals(MoveGate.UNKNOWN, OldCopy.onlyThere(app, "u1"))
+        ask("u1", OldCopy.What.Data)
+        assertTrue(run(old))
+        assertFalse("ensydo-u1" in old.dbs)
+        assertTrue(files.none { it.exists() })
+        assertEquals(0L, OldCopy.onlyThere(app, "u1"))
+    }
+
+    /** A request that was never done, and the old app ran since: the next yes is about what's there now. */
+    @Test
+    fun aNewRequestIsntTheOldOne() {
+        val old = old()
+        val files = native()
+        ask("u1", OldCopy.What.Data)
+        files[0].writeText("[1, 2]")
+        ask("u1", OldCopy.What.Data)
+        assertTrue(run(old))
+        assertFalse("ensydo-u1" in old.dbs)
+    }
+
+    /** On a full disk too: no marker from before becomes it, so it's done right away. */
+    @Test
+    fun onAFullDiskNoOldMarkerBecomesANewRequest() {
+        val files = native()
+        MoveGate.settle(app, 0, "u1")
+        ask("u1", OldCopy.What.Keys)
+        MoveGate.settle(app, 0, "u1")
+        files[0].writeText("[1, 2]")
+        full("forget-Data-u1") {
+            ask("u1", OldCopy.What.Data)
+            assertEquals(listOf("forget-Keys-u1"), asked())
+        }
+        assertTrue(MoveGate.spare(app, "u1").exists())
+    }
+
     /** Before the move is through nobody was signed in here, and an app of its own has no old data. */
     @Test
     fun nothingIsAskedBeforeTheMoveOrWithoutTheOldApp() {
