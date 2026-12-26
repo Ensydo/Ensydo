@@ -297,6 +297,7 @@
   "reauth_confirm": "Confirm",
   "reauth_passkey": "Use a passkey",
   "reauth_passkey_failed": "That passkey didn't work. Try again?",
+  "reauth_password_only": "Your email address changed. Confirm with your password this time.",
   "reauth_wrong_password": "That's not your password.",
   "reauth_cancelled": "Nothing was changed: confirm it's you to go on.",
   "reset_revoked": "The password reset removed ways into your account that someone else may have added.",

@@ -2,6 +2,7 @@ import {
   generateKey,
   generateRecoveryKey,
   LOGIN_KDF,
+  unwrapWithLoginKey,
   unwrapWithRecoveryKey,
   wrapWithLoginKey,
   wrapWithRecoveryKey,
@@ -13,16 +14,26 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 let server: { blob: KeyBlob; rev: number };
 let lost = false;
 let offline = false;
+/** The email changed on another device: the server takes new keys only once the password came. */
+let reauth = false;
 vi.mock('../api', () => {
   class NetworkError extends Error {}
+  class ReauthRequiredError extends Error {}
   return {
     NetworkError,
+    ReauthRequiredError,
+    loginParams: async () => ({ kdf: LOGIN_KDF, labels: 2 }),
+    verifyPassword: async () => {
+      reauth = false;
+      return null;
+    },
     account: {
       getKeys: async () => {
         if (offline) throw new NetworkError('offline');
         return structuredClone(server);
       },
       putKeys: async (blob: KeyBlob, rev: number) => {
+        if (reauth) throw new ReauthRequiredError();
         if (server.rev !== rev) return null;
         server = structuredClone({ blob, rev: rev + 1 });
         if (lost) throw new NetworkError('lost');
@@ -32,7 +43,15 @@ vi.mock('../api', () => {
   };
 });
 const wrapKey = new Uint8Array(32);
-vi.mock('../kdf', () => ({ loginKeysInWorker: async () => ({ wrapKey }) }));
+/** The new address's keys: others than the old one's. */
+const newWrapKey = new Uint8Array(32).fill(1);
+vi.mock('../kdf', () => ({
+  loginKeysInWorker: async (email: string) => ({
+    wrapKey: email === 'new@example.test' ? newWrapKey : wrapKey,
+    authKey: 'auth',
+    kdf: LOGIN_KDF,
+  }),
+}));
 vi.mock('../passkeys', () => ({}));
 vi.mock('../passkey-offer', () => ({ offerPasskey: () => {}, markPasskeyStep: () => {} }));
 vi.mock('../device-link', () => ({}));
@@ -48,7 +67,7 @@ const { Account } = await import('./account.svelte');
 let masterKey: Uint8Array;
 let account: InstanceType<typeof Account>;
 beforeEach(async () => {
-  lost = offline = false;
+  lost = offline = reauth = false;
   masterKey = await generateKey();
   server = {
     blob: {
@@ -86,5 +105,30 @@ describe('Account.newRecoveryKey', () => {
     server = { blob: { ...server.blob, recovery: other }, rev: 4 };
     await expect(save()).rejects.toThrow();
     expect(server.blob.recovery).toEqual(other);
+  });
+});
+
+describe('Account.recover', () => {
+  it('after the email changed on another device: the password opens the data with the new one', async () => {
+    const recoveryKey = await generateRecoveryKey();
+    server.blob.recovery = await wrapWithRecoveryKey(masterKey, recoveryKey);
+    const stored = structuredClone(server.blob);
+    const host = {
+      me: { id: 'u', email: 'a@example.test' },
+      storage: { getMeta: async () => null, setMeta: async () => {} },
+      message: null,
+      start: async () => {},
+      refreshMe: async () => (host.me.email = 'new@example.test'),
+    };
+    const waiting = new Account(host as never);
+    // Signed in with the old address, and waiting for the recovery key.
+    waiting.loggedIn({ wrapKey, authKey: 'auth', kdf: LOGIN_KDF } as never);
+    reauth = true;
+    await expect(waiting.recover(recoveryKey, '')).rejects.toThrow();
+    // Nothing from the old address was saved, and the password is asked for now.
+    expect(server.blob).toEqual(stored);
+    expect(waiting.loginKeyHeld).toBe(false);
+    await waiting.recover(recoveryKey, 'password');
+    expect(await unwrapWithLoginKey(server.blob, newWrapKey)).toEqual(masterKey);
   });
 });
