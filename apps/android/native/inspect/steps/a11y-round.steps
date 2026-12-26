@@ -1,0 +1,78 @@
+# In one go: TalkBack's day, then what a hardware keyboard has left to show (out of a note with Tab, a
+# card closed with Escape, Page Down in the calendar), then the way in at 200 % in German with both.
+include a11y-talkback day
+app stop
+app start
+wait 6000
+other add "Fold the laundry" --top "--body=- [ ] Swimsuit"
+wait 6000
+reach "row:Fold the laundry"
+tap "row:Fold the laundry"
+wait 1800
+tap "~Swimsuit@80%,30%"
+wait 1500
+shot note
+include a11y-tab note
+# The first puts the on-screen keyboard away, the second closes the card.
+key ESCAPE
+wait 1000
+shot escape-once
+key ESCAPE
+wait 1500
+shot closed
+app stop
+app start
+wait 6000
+tap nav-browse
+wait 900
+tap browse-calendar
+wait 1500
+tap calendar-view
+wait 700
+tap "Day"
+wait 1500
+include a11y-tab hours
+key PAGE_DOWN
+wait 900
+shot hours-down
+tap calendar-view
+wait 700
+tap "Month"
+wait 1500
+include a11y-tab month
+key DPAD_DOWN
+wait 500
+key PAGE_DOWN
+wait 1500
+shot month-down
+key DPAD_RIGHT
+wait 500
+shot month-right
+app stop
+app start
+wait 6000
+language de
+font 2.0
+wait 3000
+include start start
+back
+wait 1200
+include a11y-tab login
+fill signin-email "nobody@example.org"
+fill signin-password "not the password"
+back
+wait 1000
+shot login-filled
+talkback on
+wait 1500
+talkback next
+wait 1200
+shot login-talkback
+talkback next
+wait 1200
+shot login-talkback-next
+talkback off
+reach signin-submit
+tap signin-submit
+wait 6000
+shot login-wrong
