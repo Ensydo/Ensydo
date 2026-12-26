@@ -6,6 +6,7 @@
  *   node old-app.ts sign-in <email>      logs in and waits for the first sync (ENSYDO_PASSWORD)
  *   node old-app.ts start-local          Get started: tasks on this phone only
  *   node old-app.ts add <title>...       new tasks in the Inbox
+ *                                        ("typed => shown" when what's typed isn't its whole title)
  *   node old-app.ts attach <title> <file>   a file on that task
  *   node old-app.ts sees <title>...      fails unless the app shows them
  *
@@ -111,13 +112,14 @@ try {
   } else if (what === 'add') {
     if (online) await passOn(page);
     await inbox();
-    for (const t of rest) {
+    for (const wanted of rest) {
+      const [t = '', shown = t] = wanted.split(' => ');
       await page.getByTestId('fab-add').click();
       const card = page.getByTestId('new-task-sheet').or(page.getByTestId('new-task-card')).first();
       await card.getByLabel('Title').fill(t);
       await card.getByLabel('Title').press('Enter');
       await card.waitFor({ state: 'hidden' });
-      await title(t).waitFor();
+      await title(shown).waitFor();
     }
   } else if (what === 'attach') {
     await inbox();

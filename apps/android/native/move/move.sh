@@ -232,6 +232,167 @@ case_full() {
   shot full-then-moved
 }
 
+# Touches on the launcher and the notification panel, at places as in inspect/at.py: "~part", "50%,40%".
+at() {
+  local at end=$((SECONDS + ${2:-20})) size
+  size=$(device wm size | tail -1 | grep -oE '[0-9]+x[0-9]+')
+  while :; do
+    dump > "$OUT/ui.xml"
+    at=$(python3 -I "$MOVE/../inspect/at.py" "$OUT/ui.xml" "${size%x*}" "${size#*x}" 0 0 "$1")
+    [ -z "$at" ] || { echo "$at"; return 0; }
+    [ "$SECONDS" -lt "$end" ] || { echo "not on the screen: $1" >&2; dump > "$OUT/ui-missing.xml"; return 1; }
+    sleep 1
+  done
+}
+touch() { # <where> [<ms held>]
+  local p
+  p=$(at "$1") || return 1
+  # shellcheck disable=SC2086 # "x y"
+  device input swipe $p $p "${2:-60}"
+  sleep 2
+}
+# Types into the field that has the focus, again when the emulator lost keys (as smoke's `fill`).
+typed() {
+  local _ word sep
+  for _ in 1 2 3; do
+    sep=
+    # A word at a time: Android drops keys that waited 10 s, which a long title does here.
+    for word in $1; do
+      type_text "$sep$word"
+      sep=" "
+    done
+    see "\"$1\"" 8 > /dev/null 2>&1 && return 0
+    echo "the typed text didn't arrive whole, again: $1" >&2
+    device input keyevent KEYCODE_MOVE_END
+    # shellcheck disable=SC2046 # one keycode per word
+    for word in $1 _; do device input keyevent $(printf 'KEYCODE_DEL %.0s' $(seq 1 $((${#word} + 1)))); done
+  done
+  return 1
+}
+home() { device input keyevent KEYCODE_HOME; sleep 2; }
+# The app icon's menu, on the home screen or among all apps.
+icon_menu() {
+  local try
+  for try in 1 2 3; do
+    home
+    at "Ensydo" 3 > /dev/null 2>&1 || { device input swipe 540 1900 540 500 250; sleep 2; }
+    # The first hold may only bring up the launcher's own hint, which covers the menu.
+    touch "Ensydo" 1200 && at "$1" 5 > /dev/null && return 0
+  done
+  echo "the icon's menu never showed: $1" >&2
+  return 1
+}
+# Drags a shortcut out of the icon's menu to $2 on the home screen.
+pin() {
+  local from to
+  icon_menu "$1"
+  from=$(at "$1")
+  to=$(at "$2")
+  # shellcheck disable=SC2086
+  set -- $from $to
+  local i moves="input motionevent DOWN $1 $2; sleep 1.2;"
+  for i in $(seq 1 12); do moves+="input motionevent MOVE $(($1 + ($3 - $1) * i / 12)) $(($2 + ($4 - $2) * i / 12));"; done
+  device "$moves sleep 1; input motionevent UP $3 $4"
+  sleep 2
+}
+# What the launcher and the panel hold of the app, one line each, as $1.
+placed() {
+  device dumpsys appwidget | tr -d '\r' > "$OUT/appwidget-$1.txt"
+  device dumpsys shortcut > "$OUT/shortcut-$1.txt"
+  python3 -I "$MOVE/placed.py" "$OUT/appwidget-$1.txt" "$OUT/shortcut-$1.txt" "$(device settings get secure sysui_qs_tiles | tr -d '\r')" | tee "$OUT/placed-$1.txt"
+}
+same_places() {
+  cmp "$OUT/placed-before.txt" "$OUT/placed-$1.txt" || { echo "not what was placed before ($1)" >&2; return 1; }
+}
+
+# What people have put on their home screen and into the panel is still theirs after the update,
+# and works: the Today widget, the quick settings tile and two pinned shortcuts (v6FsxR3e).
+case_placed() {
+  fresh released
+  old start-local
+  old add "Only on this phone" "Water the plants today => Water the plants"
+  pin "New task" "25%,35%"
+  pin "Add to Inbox" "75%,35%"
+  icon_menu "Widgets"
+  touch "Widgets"
+  touch "~Today"
+  touch "~Add"
+  device cmd statusbar add-tile com.ensydo.app/com.ensydo.app.QuickAddTile
+  home
+  shot placed-before
+  placed before
+  python3 -I "$MOVE/placed.py" --all "$OUT/placed-before.txt"
+  network off
+  # As the phone updates an app nobody stopped by hand: `update`'s force stop greys the widgets.
+  device am kill "$PKG"
+  adb install --no-incremental -r "$OUT/apks/native.apk"
+  sleep 3
+  home
+  shot placed-updated
+  placed updated
+  same_places updated
+  # Without the app being opened: as after an update that came at night.
+  sleep 60
+  shot placed-minute-later
+  device logcat -d -s EnsydoMove EnsydoWidget
+  open_native
+  logged "moved, unreadable 0" 180
+  see "Only on this phone"
+  home
+  shot placed-moved
+  see "Water the plants" 30
+  touch "Water the plants"
+  # The task's card, not only the app.
+  at "detail-more" 40 > /dev/null || { shot placed-row-opened; return 1; }
+  shot placed-row-opened
+  home
+  touch "Done"
+  sleep 3
+  shot placed-ticked
+  dump > "$OUT/ui.xml"
+  ! grep -qF "Water the plants" "$OUT/ui.xml" || { echo "the tick didn't take the row" >&2; return 1; }
+  touch "Add to Inbox"
+  at "new-task-input" 60 > /dev/null || { shot placed-shortcut-inbox; return 1; }
+  typed "From the Inbox shortcut"
+  shot placed-shortcut-inbox
+  touch "new-task-save"
+  home
+  at "Add to Inbox" > /dev/null
+  # The shortcut's icon, not the widget's button of the same name: that has no text.
+  touch "$(python3 -I "$MOVE/placed.py" --icon "$OUT/ui.xml" "New task" || echo "New task")"
+  shot placed-shortcut-new
+  see "What needs doing?" 20
+  typed "From the shortcut"
+  device input keyevent KEYCODE_ENTER
+  sleep 3
+  home
+  device cmd statusbar expand-settings
+  sleep 3
+  shot placed-tile
+  # By its label: the notification under it has a button of the same name.
+  touch "com.android.systemui:id/tile_label"
+  see "What needs doing?" 20
+  typed "From the tile"
+  device input keyevent KEYCODE_ENTER
+  sleep 3
+  open_native
+  see "From the shortcut"
+  see "From the tile"
+  see "From the Inbox shortcut"
+  shot placed-tasks
+  home
+  placed after
+  same_places after
+  # The way back leaves them too.
+  device am kill "$PKG"
+  adb install --no-incremental -r "$OUT/apks/undo.apk"
+  sleep 5
+  home
+  shot placed-undone
+  placed undone
+  same_places undone
+}
+
 boot_emulator
 as_root
 adb shell svc power stayon true
@@ -241,7 +402,7 @@ done
 trap 'adb emu kill > /dev/null 2>&1 || true' EXIT
 
 failed=()
-for name in ${MOVE_CASES:-account undo local oldest killed nobody full}; do
+for name in ${MOVE_CASES:-account undo local oldest killed nobody full placed}; do
   echo "::group::$name"
   # Not `if (…)`: that would switch `set -e` off inside.
   set +e
