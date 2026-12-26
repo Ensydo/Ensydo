@@ -115,7 +115,7 @@ object QuickAdds {
             if (link.isNotEmpty()) event.put("link", link)
             if (list.isNotEmpty()) event.put("list", list)
             if (start.isNotEmpty()) event.put("orStart", start)
-            val sealed = Vault.seal(JSONObject().put("user", session.userId).put("event", event).toString())
+            val sealed = Vault.seal(JSONObject().put("user", session.userId).put("event", event).toString(), first = false)
             if (prefs(c).edit().putString(id, sealed).commit()) Kept.Kept else Kept.Failed
         } catch (e: Exception) {
             Log.w(TAG, "a quick add couldn't be kept: ${e::class.simpleName}")
