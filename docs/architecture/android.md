@@ -2,6 +2,10 @@
 
 Part of [the architecture](../architecture.md).
 
+**The app people get is the native one:** [The native app (Rust core)](#the-native-app-rust-core), below. The sections before it describe the Capacitor app it replaced, which is no longer released: its code stays in the tree for the way back ([the switch](../native-switch.md)), and phones the native app can't run on keep its last version. The server's side of [Instant sync](#instant-sync) serves both.
+
+## The Capacitor app (no longer released)
+
 The crypto, merge and sync are JavaScript (core), so native code can't read or change a task by itself. Three pieces connect them (`apps/android/android/app/src/main/java/com/ensydo/app/`, `Vault.kt` in the shared module `apps/android/android/shared/` (`com.ensydo.shared`), `apps/web/src/lib/native/`):
 
 - **Token and sealed key bound to the phone (`Vault.kt`, `native/vault.ts`; [why](../decisions/the-android-app-binds-its-token-and-sealed-key-to-the.md)):** the session token (localStorage `ensydo:token-ks`) and the sealed master key (meta `sealedMasterKey`, prefix `ks1:`) are wrapped with a non-exportable AES-256-GCM key in the AndroidKeyStore (alias `ensydo-vault`, no user authentication, so background runs open them while the phone is locked). The app opens the token at boot, the background page at the start of each run (`EnsydoNative.vaultOpen`); `token()` then reads it from memory. Plain values from older builds are wrapped on the first start and the plain copy goes only once the stored wrapped one opens to the same value. On another phone (device-to-device transfer copies the files, not the Keystore key) neither opens: the app shows the login (the server and local data stay), then unlock, and binds anew. An APK without `Vault` (older native code) keeps both plain. Local mode's master key isn't wrapped: losing it there loses the data.

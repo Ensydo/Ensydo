@@ -172,8 +172,8 @@ flowchart TB
   are, how big they are and when they change, and when reminders are due (not for what). Details
   in [What the server sees](crypto-details.md#what-the-server-sees).
 - The server delivers the web app’s code, so people trust it not to change that code. The Android
-  app runs only the code its APK brings: only an app update, signed with the release key, changes
-  it ([App code](crypto-details.md#app-code)).
+  app is native and runs only the code its APK brings: only an app update, signed with the release
+  key, changes it ([App code](crypto-details.md#app-code)).
 
 ## In detail
 
