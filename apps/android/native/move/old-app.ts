@@ -6,7 +6,7 @@
  *   node old-app.ts sign-in <email>      logs in and waits for the first sync (ENSYDO_PASSWORD)
  *   node old-app.ts start-local          Get started: tasks on this phone only
  *   node old-app.ts add <title>...       new tasks in the Inbox
- *   node old-app.ts attach <file>        a file on the newest task
+ *   node old-app.ts attach <title> <file>   a file on that task
  *   node old-app.ts sees <title>...      fails unless the app shows them
  *
  * The released app allows no plain http, and the test server speaks nothing else: while this
@@ -91,8 +91,12 @@ try {
     await page.getByTestId('start-login').click();
     const server = page.locator('#server');
     const change = page.getByTestId('login-server-change');
-    await server.or(change).first().waitFor();
-    if (!(await server.isVisible())) await change.click();
+    // Another server is behind More ways, or a button of its own when it's the only way there is.
+    const other = page.getByTestId('other-server');
+    const more = page.getByRole('button', { name: 'More ways to log in' });
+    await server.or(change).or(other).or(more).first().waitFor();
+    if (await more.isVisible()) await more.click();
+    if (!(await server.isVisible())) await change.or(other).first().click();
     await server.fill(PHONE_SERVER);
     await page.locator('#email').fill(rest[0]!);
     await page.locator('#password').fill(process.env.ENSYDO_PASSWORD!);
@@ -116,9 +120,9 @@ try {
     }
   } else if (what === 'attach') {
     await inbox();
-    await page.getByTestId('task-title').first().click();
-    await page.getByTestId('attach-input').first().setInputFiles(rest[0]!);
-    await title(basename(rest[0]!)).waitFor();
+    await page.getByTestId('task-title').filter({ hasText: rest[0]! }).first().click();
+    await page.getByTestId('attach-input').first().setInputFiles(rest[1]!);
+    await title(basename(rest[1]!)).waitFor();
   } else if (what === 'sees') {
     await inbox();
     for (const t of rest) await title(t).waitFor();
