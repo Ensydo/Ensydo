@@ -2960,6 +2960,43 @@ describe('two owners never make two keys of one version (2UISYvKQ)', () => {
     expect(await version(ann, list)).toBe(3);
   });
 
+  // 3ogqgHkQ: the first owner left, so the two away know only whom that one handed it to.
+  it('handed on twice while the last owner and a member were away, everyone reads it', async () => {
+    const world = new World();
+    const people = [
+      await world.user('ann'),
+      await world.user('bob'),
+      await world.user('cy'),
+      await world.user('dan'),
+    ] as const;
+    const [ann, bob, cy, dan] = people;
+    const list = await createList(ann.engine, { name: 'Groceries', order: 'a0' });
+    await createItem(ann.engine, list, { title: 'Milk', order: 'a0' });
+    await ann.engine.sync();
+    for (const p of [bob, cy, dan]) {
+      await trustContact(ann.engine, p.info, false);
+      await inviteToList(ann.s, await ann.lists(), { id: list, name: 'Groceries' }, p.info);
+      expect(await p.accept()).toBe(1);
+    }
+    for (let i = 0; i < 2; i++) for (const p of people) await p.housekeeping();
+    await makeOwner(ann.s, await ann.lists(), { id: list }, bob.id);
+    // They hear that it goes to Bob, then nothing more.
+    for (const p of [cy, dan]) await p.housekeeping();
+    await bob.housekeeping();
+    await leaveList(ann.s, await ann.lists(), { id: list });
+    await bob.housekeeping();
+    await createItem(bob.engine, list, { title: 'Eggs', order: 'a1' });
+    await bob.engine.sync();
+    await makeOwner(bob.s, await bob.lists(), { id: list }, cy.id);
+    for (let i = 0; i < 3; i++) for (const p of [dan, cy, bob]) await p.housekeeping();
+    for (const p of [bob, cy, dan]) {
+      expect(await p.titles(list)).toEqual(['Eggs', 'Milk']);
+      const owner = await listOwner(p.engine, list);
+      // (Named as the next one until their own first key version.)
+      expect([owner?.user, owner?.next]).toContain(cy.id);
+    }
+  });
+
   it('a device that hasn’t heard of the handover makes no key any more', async () => {
     const world = new World();
     const { ann, bob, list } = await danLeft(world);

@@ -1655,6 +1655,13 @@ async fn follow_heir<S: Sharer>(
     if res.members.iter().any(|p| p.user.id == owner.user) {
         return Ok(false);
     }
+    // The one they handed it to may have handed it on: what that one sent is taken as from the
+    // next owner now, and never once someone else is noted (3ogqgHkQ).
+    if take_waiting(s, &space.id).await?
+        && list_owner(engine, &space.id).await?.as_ref() != Some(owner)
+    {
+        return Ok(true);
+    }
     if space.role == SpaceRole::Owner {
         set_list_owner(engine, &space.id, s.me(), None, Some(Some(&owner.user))).await?;
         return Ok(true);
