@@ -493,6 +493,17 @@ pub async fn unlock_on_device(
     Ok(open_sealed(rng, storage, &raw, &local, user_id).await)
 }
 
+/// The master key from a device's binding as another store keeps it (`sealed`: the JSON of its
+/// `sealedMasterKey`, `copy`: its `sessionKeyCopy`), one sealed with todo's label included.
+/// Nothing is written. `None` when the copy doesn't open it. For the move from the Capacitor app
+/// (`ensydo-store-sqlite` `moved_in`), whose storage key is checked before there is a store.
+#[must_use]
+pub fn open_binding(sealed: &str, copy: &str, user_id: &str) -> Option<Zeroizing<Vec<u8>>> {
+    let key = Zeroizing::new(from_base64(copy).ok()?);
+    let sealed: SealedKey = serde_json::from_str(sealed).ok()?;
+    open_key_labelled(&key, &sealed, &device_context(user_id)).map(|(key, _)| key)
+}
+
 /// `unbindDevice(storage)`: forgets this device's binding; the next unlock asks.
 ///
 /// # Errors
