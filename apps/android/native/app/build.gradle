@@ -80,6 +80,20 @@ abstract class WordData extends DefaultTask {
     }
 }
 
+// The launcher's shortcuts: app/shortcuts.xml with the build's application ID, which the launcher needs spelled out.
+abstract class Shortcuts extends DefaultTask {
+    @InputFile @PathSensitive(PathSensitivity.NONE) abstract RegularFileProperty getTemplate()
+    @Input abstract Property<String> getApplicationId()
+    @OutputDirectory abstract DirectoryProperty getOutputDir()
+
+    @TaskAction
+    void write() {
+        def dir = new File(outputDir.get().asFile, 'xml')
+        dir.mkdirs()
+        new File(dir, 'shortcuts.xml').setText(template.get().asFile.getText('UTF-8').replace('@applicationId@', applicationId.get()), 'UTF-8')
+    }
+}
+
 // -PmermaidJs=<file>: another copy of it (the release job downloads the pinned one and checks its hash).
 def mermaidBundle = file(findProperty('mermaidJs') ?: "$rootDir/../../web/node_modules/mermaid/dist/mermaid.min.js")
 def webDir = file("$rootDir/../../web")
@@ -165,6 +179,11 @@ androidComponents {
             inputs.files(files(mermaidBundle))
         }
         variant.sources.assets.addGeneratedSourceDirectory(copy, MermaidAssets::getOutputDir)
+        def shortcuts = tasks.register("shortcuts${variant.name.capitalize()}", Shortcuts) {
+            template = file('shortcuts.xml')
+            applicationId = variant.applicationId
+        }
+        variant.sources.res.addGeneratedSourceDirectory(shortcuts, Shortcuts::getOutputDir)
         def words = tasks.register("wordData${variant.name.capitalize()}", WordData) { packed.from(wordData) }
         variant.sources.assets.addGeneratedSourceDirectory(words, WordData::getOutputDir)
         def drawing = tasks.register("drawingAsset${variant.name.capitalize()}", DrawingAssets) {

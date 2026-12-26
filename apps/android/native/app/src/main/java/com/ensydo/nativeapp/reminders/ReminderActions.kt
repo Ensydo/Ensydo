@@ -5,6 +5,7 @@ import android.util.Log
 import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.capture.QuickAddNotice
+import com.ensydo.nativeapp.capture.QuickAdds
 import com.ensydo.nativeapp.capture.TodayCount
 import com.ensydo.nativeapp.core.AccountNote
 import com.ensydo.nativeapp.core.BrowseModel
@@ -114,6 +115,15 @@ object ReminderActions {
          */
         fun add(title: String, until: Long): Boolean? = false
 
+        /**
+         * Writes a task typed over other apps ([QuickAdds]) for account [user]: [event] is the
+         * core's `add` `quick` with the task's [id]. The app calls [quickEnded] as it ends.
+         */
+        fun quick(id: String, user: String, event: JSONObject) = Unit
+
+        /** Whether the app's profile is leaving its store (Start syncing): what's written now wouldn't come along. */
+        fun moving(): Boolean = false
+
         /** Sends an event that isn't a reminder's (a notification of others' news swiped away) once the core is unlocked. */
         fun send(event: JSONObject) = Unit
         /** The backup folder's daily backup, if it's due, by [until] ([System.nanoTime]): true once one was written ([com.ensydo.nativeapp.backup.BackupWork]). */
@@ -157,7 +167,7 @@ object ReminderActions {
     }
 
     /**
-     * Writes what's waiting ([PendingActions]): to the app's core when it's open, else with a core
+     * Writes what's waiting ([PendingActions], [QuickAdds]): to the app's core when it's open, else with a core
      * of its own. True when nothing is left to try again later. With a [deadline] (a
      * notification's receiver, [System.nanoTime]) it waits for [gate] only [GATE_WAIT_MS] and
      * leaves the rest to [ReminderWork]; without, it waits as long as the gate is held. Either
@@ -187,7 +197,7 @@ object ReminderActions {
                 // The app may have opened while this waited.
                 toLive(c) -> return true
                 // Another run may have written them meanwhile.
-                PendingActions.all(c).isEmpty() -> return true
+                PendingActions.all(c).isEmpty() && QuickAdds.waiting(c).isEmpty() -> return true
                 else -> try {
                     alone(c, PendingActions.all(c).map { it.qid to it.event }, deadline ?: (System.nanoTime() + BUDGET_MS * 1_000_000))
                 } catch (e: Exception) {
@@ -199,7 +209,7 @@ object ReminderActions {
             gate.unlock()
         }
         Notices.arm(c)
-        return wrote && PendingActions.all(c).isEmpty()
+        return wrote && PendingActions.all(c).isEmpty() && !QuickAdds.any(c)
     }
 
     /**
@@ -312,6 +322,9 @@ object ReminderActions {
     /** Sent to the app's core but not written yet, oldest first: its `reminder` calls end in that order. */
     private val sent = ArrayDeque<String>()
 
+    /** The [QuickAdds] the app's core has and hasn't ended yet, by their tasks' ids; under [sent]'s lock. */
+    private val quickSent = HashSet<String>()
+
     /** The context [sent]'s entries are kept in. */
     @Volatile
     private var sentIn: Context? = null
@@ -327,6 +340,9 @@ object ReminderActions {
             PendingActions.tried(c, e.qid)
             l.reminder(e.event)
         }
+        // Opened before the lock, which the main thread takes too.
+        val adds = QuickAdds.waiting(c)
+        for (a in synchronized(sent) { adds.filter { quickSent.add(it.id) } }) l.quick(a.id, a.user, a.event)
         return true
     }
 
@@ -342,9 +358,21 @@ object ReminderActions {
         if (written && c != null) disk.execute { runCatching { PendingActions.remove(c, qid) } }
     }
 
+    /** The app's core is done with quick add [id]: [written], it goes from the disk; else it's sent again with the next [write]. Any thread. */
+    fun quickEnded(id: String, written: Boolean) {
+        val c = synchronized(sent) {
+            quickSent.remove(id)
+            sentIn
+        }
+        if (written && c != null) disk.execute { runCatching { QuickAdds.remove(c, id) } }
+    }
+
     /** The app's core closed: what it didn't write stays on disk, for the next run or the job. */
     fun liveClosed() {
-        synchronized(sent) { sent.clear() }
+        synchronized(sent) {
+            sent.clear()
+            quickSent.clear()
+        }
     }
 
     private val disk = java.util.concurrent.Executors.newSingleThreadExecutor { Thread(it, "ensydo-actions").apply { isDaemon = true } }
@@ -384,7 +412,7 @@ object ReminderActions {
     }
 
     /**
-     * Writes [events] in order with a core of its own, each dropped from what's waiting
+     * Writes [events] in order, then the [QuickAdds], with a core of its own, each dropped from what's waiting
      * ([PendingActions], by its qid; null: not kept) once written; false when it couldn't write
      * them all (signed out, not unlocked, no engine, a failure or the time up): the rest waits.
      */
@@ -408,8 +436,12 @@ object ReminderActions {
                     }
                 }
             }
+            val added = quickAdds(c, d, session, notes)
+            if (QuickAdds.any(c)) all = false
             // The alarms as they are after the write (the screens follow it before the next note).
             keep(c, d, deadline)
+            // @feature:capture.quick-add-notification
+            if (added) todayCount(d, deadline)?.let { QuickAddNotice.counted(c, it) }
             // Just this device: nothing to push.
             if (session.local) return all
             d.send { AppViewModel.event("sync", "sync").put("now", System.currentTimeMillis()) }
@@ -419,6 +451,27 @@ object ReminderActions {
             // Closed before the gate lets go: never two cores over the store.
             d.closeAndWait(closing)
         }
+    }
+
+    /**
+     * Writes the [QuickAdds] of [session]'s account with [d], each off the disk once it's written;
+     * whether any was. One that fails doesn't hold up the next, and stays.
+     */
+    // @feature:capture.quick-add-over-apps
+    private fun quickAdds(c: Context, d: Driver, session: Session, notes: Notes): Boolean {
+        var any = false
+        for (a in QuickAdds.waiting(c)) {
+            if (a.user != session.userId) continue
+            d.send { a.event }
+            val done = notes.await(STEP_MS) { n -> n.takeIf { it is SyncNote.Added && it.id == a.id || it is SyncNote.Failed && it.call == "add" } }
+            if (done is SyncNote.Added) {
+                QuickAdds.remove(c, a.id)
+                any = true
+            } else {
+                Log.w(TAG, "a quick add wasn't written: ${(done as? SyncNote.Failed)?.error ?: "timeout"}")
+            }
+        }
+        return any
     }
 
     /**

@@ -175,6 +175,7 @@ import uniffi.ensydo_core_uniffi.SqliteStore
 import com.ensydo.nativeapp.screens.search.SearchStore
 import com.ensydo.nativeapp.capture.QuickAddAsk
 import com.ensydo.nativeapp.capture.QuickAddNotice
+import com.ensydo.nativeapp.capture.QuickAdds
 import com.ensydo.nativeapp.capture.SharedIn
 import com.ensydo.nativeapp.capture.TodayCount
 import com.ensydo.nativeapp.capture.ShareTarget
@@ -1215,10 +1216,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     }
 
     /**
-     * The quick-add notification's Quick add and Speak (MainActivity): the new task card for the
-     * Inbox, listening for Speak; taken by the app once it's ready ([quickAddTaken]).
+     * The launcher's Add to Inbox and quick add's Open in the app (MainActivity): the new task card
+     * for the Inbox; taken by the app once it's ready ([quickAddTaken]).
      */
-    // @feature:capture.quick-add-notification
+    // @feature:capture.launcher-shortcuts @feature:capture.quick-add-over-apps
     val quickAddAsk = MutableStateFlow<QuickAddAsk?>(null)
 
     fun quickAddTaken(ask: QuickAddAsk) {
@@ -1247,6 +1248,22 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         override fun add(title: String, until: Long): Boolean? = runBlocking(Dispatchers.Main) {
             addEnds.quickAdd(until, { unlockedNow.first { it != null }; _states.first { it.inboxHere } }) { addTask(title, inbox = true, keep = false) }
         }
+
+        // Quick add over other apps (QuickAdds): written once the engine and its Inbox are here,
+        // for the account it was typed for, and told; one that isn't stays on disk.
+        // @feature:capture.quick-add-over-apps
+        override fun quick(id: String, user: String, event: JSONObject) {
+            viewModelScope.launch {
+                unlockedNow.first { it != null }
+                _states.first { it.inboxHere && !it.localMoveBusy }
+                val end = async(start = CoroutineStart.UNDISPATCHED) { withTimeoutOrNull(QUICK_ADD_MS) { addEnds.added.first { it == id } } }
+                val sent = unlockedAs?.userId == user && driver?.send { event } == true
+                if (sent) addEnds.sent() else end.cancel()
+                ReminderActions.quickEnded(id, written = sent && end.await() != null)
+            }
+        }
+
+        override fun moving(): Boolean = state.localMoveBusy
 
         // Others' news swiped away (ActivityNotices): sent as a reminder's is, once unlocked.
         override fun send(event: JSONObject) = reminder(event)
@@ -1544,6 +1561,12 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         if (inbox) driver?.send { event("lists", "ensureInbox").put("now", at) }
         // Get started's backup step asks whether they're on.
         backupShown()
+        writeKept()
+    }
+
+    /** What was tapped or typed outside the app and is still on disk (a killed run's, x9r0Vqk6): this core writes it now. */
+    private fun writeKept() {
+        viewModelScope.launch(Dispatchers.IO) { runCatching { ReminderActions.write(getApplication()) } }
     }
 
     /**
@@ -1558,8 +1581,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         // Reminder buttons tapped while it opened (they wait for the engine in the core).
         for (e in waitingActions) driver?.send { e }
         waitingActions.clear()
-        // And those a killed run left on disk (x9r0Vqk6): this core writes them now.
-        viewModelScope.launch(Dispatchers.IO) { runCatching { ReminderActions.write(getApplication()) } }
+        writeKept()
         // An unlock retried by the poll is its sync for now; the sync itself follows at once.
         syncDone(true)
         poll().run()
@@ -3210,6 +3232,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             for (e in waitingActions) driver?.send { e }
             waitingActions.clear()
             driver?.send { event("lists", "ensureInbox").put("now", at) }
+            writeKept()
         }
         // @feature:backup.include-attachments
         // The records are in: now the attachments, from the zip (the web's `restoreFrom`).
@@ -5603,7 +5626,12 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             runCatching { keys.deleteLocal(db, move) }.onFailure { Log.w(TAG, "the local profile's files: ${it::class.simpleName}") }
             // Its attachments, kept on this phone (sealed).
             runCatching { Transfers.localOf(app).deleteRecursively() }
+            // What was typed for it while its session was still here (signedOutHere may have run before).
+            runCatching { QuickAdds.clear(app) }
         }
+
+        /** How long a quick add's end is waited for before it's left on disk to be sent again. */
+        private const val QUICK_ADD_MS = 60_000L
 
         /**
          * At log-out, the account's plaintext copies left in the cache: the shared .ics files (a

@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The launcher's long-press shortcuts: res/xml/shortcuts.xml of each build, with its application ID
+     (build.gradle; the launcher needs it spelled out). IDs, actions and classes are the Capacitor
+     app's: the ones people pinned to a home screen keep working after the update in place. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="new-task"
+        android:enabled="true"
+        android:icon="@drawable/shortcut_add"
+        android:shortcutShortLabel="@string/new_task">
+        <intent
+            android:action="com.ensydo.app.NEW_TASK"
+            android:targetPackage="@applicationId@"
+            android:targetClass="com.ensydo.app.QuickAddActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="speak-task"
+        android:enabled="true"
+        android:icon="@drawable/shortcut_mic"
+        android:shortcutShortLabel="@string/speak_task">
+        <intent
+            android:action="com.ensydo.app.SPEAK"
+            android:targetPackage="@applicationId@"
+            android:targetClass="com.ensydo.app.QuickAddActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="add-to-inbox"
+        android:enabled="true"
+        android:icon="@drawable/shortcut_inbox"
+        android:shortcutShortLabel="@string/shortcut_inbox"
+        android:shortcutLongLabel="@string/shortcut_inbox_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="@applicationId@"
+            android:targetClass="com.ensydo.app.MainActivity">
+            <extra android:name="com.ensydo.app.ADD_TASK" android:value="inbox" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="today"
+        android:enabled="true"
+        android:icon="@drawable/shortcut_today"
+        android:shortcutShortLabel="@string/today">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="@applicationId@"
+            android:targetClass="com.ensydo.app.MainActivity">
+            <extra android:name="com.ensydo.app.OPEN_VIEW" android:value="today" />
+        </intent>
+    </shortcut>
+</shortcuts>

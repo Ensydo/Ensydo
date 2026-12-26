@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- What the phone has of Ensydo outside its window: quick add over other apps, its tile, the launcher's shortcuts. -->
+<resources>
+    <string name="new_task_hint">What needs doing?</string>
+    <string name="shortcut_inbox">Add to Inbox</string>
+    <string name="shortcut_inbox_long">New task at the top of the Inbox</string>
+    <string name="add">Add</string>
+    <string name="open_in_app">Open in the app</string>
+    <string name="added">Task added</string>
+    <string name="speak">Speak: tap, or hold while talking</string>
+    <string name="stop_listening">Stop listening</string>
+    <string name="listening_now">Listening</string>
+    <string name="let_go">Let go to stop</string>
+    <string name="speak_task">Speak a task</string>
+    <string name="voice_unavailable">Speech recognition isn\'t available on this phone</string>
+    <string name="description">Description</string>
+    <string name="remove_link">Remove link</string>
+    <string name="share_quick">Quick add to Ensydo</string>
+    <string name="process_text">Add to Ensydo</string>
+    <string name="today">Today</string>
+    <string name="open_to_log_in">Open the app to log in</string>
+</resources>
