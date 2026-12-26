@@ -266,6 +266,7 @@ fun PressBox(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val source = remember { MutableInteractionSource() }
+    val ring = remember(shape) { ShapeRing(shape) }
     val down by source.collectIsPressedAsState()
     Box(
         modifier
@@ -273,9 +274,9 @@ fun PressBox(
             .background(if (down) pressed else fill)
             .then(
                 if (onHold == null) {
-                    Modifier.clickable(interactionSource = source, indication = FocusRing, enabled = enabled, role = Role.Button, onClick = onClick)
+                    Modifier.clickable(interactionSource = source, indication = ring, enabled = enabled, role = Role.Button, onClick = onClick)
                 } else {
-                    Modifier.combinedClickable(interactionSource = source, indication = FocusRing, enabled = enabled, role = Role.Button, onLongClickLabel = holdLabel, onLongClick = onHold, onClick = onClick)
+                    Modifier.combinedClickable(interactionSource = source, indication = ring, enabled = enabled, role = Role.Button, onLongClickLabel = holdLabel, onLongClick = onHold, onClick = onClick)
                 },
             ),
         contentAlignment = contentAlignment,

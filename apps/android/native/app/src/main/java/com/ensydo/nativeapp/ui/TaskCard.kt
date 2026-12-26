@@ -1267,7 +1267,7 @@ fun TaskCardOverlay(
         )
 
         Layout(
-            modifier = Modifier.fillMaxSize().peekBack(peek) { geo.middle }.semantics { paneTitle = paneName },
+            modifier = Modifier.fillMaxSize().peekBack(peek) { geo.middle }.keyFocus(take = !isNew && !req.selectTitle).semantics { paneTitle = paneName },
             content = {
                 // 0: the surface (fill and shadow), sized to the moving box.
                 Box(
@@ -2174,6 +2174,8 @@ private fun TitleField(
                 // A hardware keyboard's Enter saves as the keyboard's Done does; Shift+Enter in a new task's adds it and the next.
                 // Alt+Enter keeps the mark at the cursor as text.
                 .enterKeys(isNew, onSave, onSaveAgain, onTab, markAtCursor(marks, value.selection.min)?.let { m -> { keep?.keepAsText(title.substring(m.start, m.end)) } })
+                // (Tab without a description, and Shift+Tab: on to the next, never a tab in the title.)
+                .tabLeaves()
                 .testTag(if (isNew) "new-task-input" else "card-title")
                 .guideAnchor(if (isNew) Guide.TITLE else null)
                 .caretInSight(value, transformation) { layout },
