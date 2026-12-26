@@ -27,7 +27,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.ensydo.nativeapp.CardAssignee
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.nav.Route
@@ -45,6 +48,7 @@ import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.Ok
+import com.ensydo.nativeapp.ui.PersonAvatar
 import com.ensydo.nativeapp.ui.PressBox
 import com.ensydo.nativeapp.ui.TitleAndValue
 import com.ensydo.nativeapp.ui.Txt
@@ -180,6 +184,8 @@ fun SettingsHome(
     plan: Boolean = false,
     /** The account's recovery key isn't saved yet: said on top, a tap opens where a new one is made. */
     recoveryUnsaved: Boolean = false,
+    /** The user's circle and name, on the profile's card; null: not read yet, or no account. */
+    me: CardAssignee? = null,
     onOpen: (String, String?) -> Unit,
 ) {
     val c = LocalColors.current
@@ -226,13 +232,19 @@ fun SettingsHome(
                     }
                 }
             }
-            sectionList(sections, values, developer, onStartSync) { onOpen(it, null) }
+            sectionList(sections, values, developer, onStartSync, me) { onOpen(it, null) }
         }
     } }
 }
 
+/** The user as the profile's card shows them: their circle, named by [email] while they have no name. */
+internal fun ownFace(profile: OwnProfile?, email: String): CardAssignee {
+    val face = (profile ?: OwnProfile()).avatar
+    return if (face.name.isEmpty()) face.copy(name = email) else face
+}
+
 /** The sections, the profile's card first, then each group's under its name. */
-private fun LazyListScope.sectionList(sections: List<SettingsSection>, values: Map<String, String>, developer: Boolean, onStartSync: (() -> Unit)?, onOpen: (String) -> Unit) {
+private fun LazyListScope.sectionList(sections: List<SettingsSection>, values: Map<String, String>, developer: Boolean, onStartSync: (() -> Unit)?, me: CardAssignee?, onOpen: (String) -> Unit) {
     val groups = sections.map { it.group }.distinct()
     for (group in groups) {
         item(key = "group-${group ?: "top"}", contentType = "group") {
@@ -243,13 +255,16 @@ private fun LazyListScope.sectionList(sections: List<SettingsSection>, values: M
                     val look = sectionLook(s.id, LocalNoAccount.current) ?: continue
                     // A local profile's card says where its tasks are, and has the way to sync them.
                     val local = s.id == "profile" && LocalNoAccount.current
+                    val face = me?.takeIf { s.id == "profile" && !local }
                     // @feature:settings.sections-nav
                     SectionRow(
                         look.icon,
                         stringResource(look.label),
                         values[s.id],
                         "settings-section-${s.id}",
-                        under = if (local) stringResource(R.string.local_only_here) else null,
+                        under = if (local) stringResource(R.string.local_only_here) else face?.name?.ifEmpty { null },
+                        // @feature:settings.profile
+                        face = face,
                         action = onStartSync?.takeIf { local }?.let { { StartSyncButton(it) } },
                     ) { onOpen(s.id) }
                 }
@@ -308,6 +323,8 @@ internal fun SectionRow(
     action: (@Composable () -> Unit)? = null,
     /** The icon's colour; the quiet one by default. */
     tint: Color? = null,
+    /** Whose it is: their circle, in the icon's place. */
+    face: CardAssignee? = null,
     onClick: () -> Unit,
 ) {
     val c = LocalColors.current
@@ -321,7 +338,12 @@ internal fun SectionRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Ico(icon, tint ?: c.mutedForeground, 18.dp)
+        if (face != null) {
+            // Grows with its letters; its name is said, not they.
+            Box(Modifier.testTag("settings-face").clearAndSetSemantics { }) { PersonAvatar(face, with(LocalDensity.current) { 44.sp.toDp() }, Type.rowSemibold) }
+        } else {
+            Ico(icon, tint ?: c.mutedForeground, 18.dp)
+        }
         TitleAndValue(Modifier.weight(1f), gap = 12.dp, title = {
             Column {
                 Txt(label, Type.row, c.foreground, maxLines = Int.MAX_VALUE)
@@ -359,12 +381,14 @@ private fun StartSyncButton(onClick: () -> Unit) {
 
 /**
  * What's set in a section, beside it in the list (sections.ts `value`): a theme or a language
- * chosen (nothing for the system's), a [reply] to the user's feedback not seen yet.
+ * chosen (nothing for the system's), whether [notifications] come on this phone (nothing until
+ * that's read), a [reply] to the user's feedback not seen yet.
  */
 @Composable
-fun sectionValues(look: Appearance?, language: LanguageChoice?, reply: Boolean = false): Map<String, String> = buildMap {
+fun sectionValues(look: Appearance?, language: LanguageChoice?, reply: Boolean = false, notifications: Boolean? = null): Map<String, String> = buildMap {
     val theme = look?.theme ?: ThemeChoice.SYSTEM
     if (theme != ThemeChoice.SYSTEM) put("appearance", themeLabel(theme))
+    if (notifications != null) put("notifications", stringResource(if (notifications) R.string.settings_value_on else R.string.settings_value_off))
     if (language != null && language != LanguageChoice.System) put("general", languageLabel(language))
     // @feature:feedback.thread
     if (reply) put("yourfeedback", stringResource(R.string.feedback_new_reply))

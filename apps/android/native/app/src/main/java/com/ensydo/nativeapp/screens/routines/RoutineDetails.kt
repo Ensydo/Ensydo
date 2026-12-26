@@ -6,6 +6,9 @@ import androidx.compose.ui.semantics.stateDescription
 import com.ensydo.nativeapp.screens.list.HeadingNameField
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.TextRange
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -114,7 +117,8 @@ fun RoutineDetails(
         // One only watched has its ⋯ too: Category and Stop watching (`HabitDetail.svelte`).
         Head(model, ink, c, onMenu, onShare.takeUnless { r.watching })
         // @feature:habits.description
-        Description(model.description, model.descriptionMax, describing, onDescribing, onDescribe.takeUnless { r.watching }, c)
+        // (Another routine opened over this one: what's typed is this one's.)
+        key(r.id) { Description(model.description, model.descriptionMax, describing, onDescribing, onDescribe.takeUnless { r.watching }, c) }
         // @feature:habits.details
         when {
             r.watching -> WatchNote(model.owner, c)
@@ -188,6 +192,16 @@ private fun Description(text: String, max: Int, describing: Boolean, onDescribin
     if (describing && onDescribe != null) {
         // As it was when typing started: a synced change doesn't replace what's being typed.
         var draft by remember { mutableStateOf(TextFieldValue(text, TextRange(text.length))) }
+        val ended = remember { booleanArrayOf(false) }
+        fun end(typed: String?) {
+            if (ended[0]) return
+            ended[0] = true
+            onDescribing(false)
+            if (typed != null && typed.trim() != text) onDescribe(typed)
+        }
+        // Gone with its sheet (another routine's reminder tapped): kept, as on leaving the field.
+        val leave by rememberUpdatedState { end(draft.text) }
+        DisposableEffect(Unit) { onDispose { leave() } }
         Row(Modifier.fillMaxWidth().background(c.foreground.copy(alpha = 0.06f), RoundedCornerShape(EnsydoTokens.radius.control)).padding(horizontal = 4.dp, vertical = 2.dp)) {
             HeadingNameField(
                 draft,
@@ -196,10 +210,8 @@ private fun Description(text: String, max: Int, describing: Boolean, onDescribin
                 "routine-description-input",
                 Type.body,
                 placeholder = stringResource(R.string.habit_description_add),
-            ) { typed ->
-                onDescribing(false)
-                if (typed != null && typed.trim() != text) onDescribe(typed)
-            }
+                // (As typed by now: a field going away says what it last drew.)
+            ) { typed -> end(typed?.let { draft.text }) }
         }
         return
     }

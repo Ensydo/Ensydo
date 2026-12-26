@@ -12,6 +12,7 @@ import com.ensydo.nativeapp.notes.inSight
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -19,11 +20,14 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
+import com.ensydo.nativeapp.CardAssignee
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.ui.Appearance
@@ -298,11 +302,46 @@ class SettingsSectionsComposeTest : NotesComposeTest() {
     @Test
     fun aChosenThemeAndLanguageShowBesideTheirSection() {
         var values = emptyMap<String, String>()
+        var allowed by mutableStateOf<Boolean?>(null)
         rule.setContent {
-            EnsydoTheme { values = sectionValues(Appearance(theme = ThemeChoice.DARK), LanguageChoice.Deutsch) }
+            EnsydoTheme { values = sectionValues(Appearance(theme = ThemeChoice.DARK), LanguageChoice.Deutsch, notifications = allowed) }
         }
         rule.waitForIdle()
         assertEquals(mapOf("appearance" to "Dark", "general" to "Deutsch"), values)
+        // Whether notifications come, once it's read.
+        allowed = false
+        rule.waitForIdle()
+        assertEquals("Off", values["notifications"])
+        allowed = true
+        rule.waitForIdle()
+        assertEquals("On", values["notifications"])
+    }
+
+    // @feature:settings.profile
+    @Test
+    fun theProfilesCardNamesTheUser() {
+        rule.setContent {
+            EnsydoTheme {
+                SettingsHome(SearchCore(), sectionsSample(), remember { Chrome() }, me = CardAssignee("u1", "Ann Lee", true, "blue", "AL", null)) { _, _ -> }
+            }
+        }
+        // The circle in the icon's place, the name under "Profile".
+        for (text in listOf("Profile", "Ann Lee")) rule.onAllNodesWithText(text, useUnmergedTree = true).assertCountEquals(1)
+        rule.onAllNodesWithTag("settings-face", useUnmergedTree = true).assertCountEquals(1)
+        // Its letters aren't read out before the name.
+        rule.onAllNodesWithText("Ann Lee").assertCountEquals(1)
+        rule.onAllNodesWithText("AL").assertCountEquals(0)
+    }
+
+    // @feature:settings.profile
+    @Test
+    fun theProfilesCardHasTheProfilesNameElseTheEmail() {
+        fun json(name: String) = JSONObject("""{"profile":{"name":"$name","initials":"","color":"","avatar":{"color":"blue","letters":"AL"},"colors":[]}}""")
+        assertEquals("Ann Lee", ownFace(OwnProfile.parse(json("Ann Lee")), "ann@example.com").name)
+        assertEquals("ann@example.com", ownFace(OwnProfile.parse(json("")), "ann@example.com").name)
+        // Not on this device yet: a person's sign and the email.
+        val none = ownFace(null, "ann@example.com")
+        assertEquals("ann@example.com" to "", none.name to none.letters)
     }
 
     // @feature:settings.about @feature:settings.get-apps

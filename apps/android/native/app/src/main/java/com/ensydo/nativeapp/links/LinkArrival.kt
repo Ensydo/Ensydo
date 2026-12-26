@@ -14,7 +14,7 @@ import com.ensydo.nativeapp.ui.Chrome
  * What stands over the pages makes way for the place a link opened, which would open unseen behind
  * it: Browse and the bar's other cards, the menus and search at once; an open task card saves and
  * closes first ([shutCard]: whether it has to), unless the link leads to that very task. Then the
- * link's own task opens ([openTask]). The link waits in [LinkOpener.arrival] until then, so a turned
+ * link's own task opens ([openTask]), or its routine's details (a routine's reminder). The link waits in [LinkOpener.arrival] until then, so a turned
  * phone or a later link meanwhile loses nothing. Sheets stay: they may hold something typed.
  */
 // @feature:views.url-links
@@ -39,6 +39,8 @@ internal fun LinkArrival(ui: Chrome, links: LinkOpener, shutCard: (Boolean) -> U
         shutCard(waits)
         if (link == null || (open != null && !shown)) return@LaunchedEffect
         if (open == null) link.task?.let(openTask)
+        // @feature:habits.reminders
+        link.routine?.let { ui.openRoutine = it }
         links.arrived(link)
     }
 }

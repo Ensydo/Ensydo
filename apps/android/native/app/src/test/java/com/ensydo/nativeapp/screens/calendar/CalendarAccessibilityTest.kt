@@ -43,6 +43,8 @@ import com.ensydo.nativeapp.screens.routines.RoutineCard
 import com.ensydo.nativeapp.screens.routines.RoutineRow
 import com.ensydo.nativeapp.screens.routines.RoutinesView
 import com.ensydo.nativeapp.screens.routines.sampleRoutines
+import com.ensydo.nativeapp.screens.settings.LocalSynced
+import com.ensydo.nativeapp.screens.settings.SettingsModel
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.tap
@@ -72,10 +74,10 @@ class CalendarAccessibilityTest : NotesComposeTest() {
 
     private fun said(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().map { it.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString().orEmpty() }
 
-    private fun show(range: CalendarRange, opens: MutableList<TaskRow> = mutableListOf(), checks: MutableList<String> = mutableListOf()) {
+    private fun show(range: CalendarRange, opens: MutableList<TaskRow> = mutableListOf(), checks: MutableList<String> = mutableListOf(), synced: SettingsModel = SettingsModel()) {
         rule.setContent {
             EnsydoTheme {
-                CompositionLocalProvider(LocalOpenTask provides { opens += it }, LocalCheckTask provides { id, _ -> checks += id }) {
+                CompositionLocalProvider(LocalSynced provides synced, LocalOpenTask provides { opens += it }, LocalCheckTask provides { id, _ -> checks += id }) {
                     when (range) {
                         CalendarRange.Schedule -> Schedule(run, 0.dp)
                         else -> CalendarContent(
@@ -112,6 +114,19 @@ class CalendarAccessibilityTest : NotesComposeTest() {
         block.performSemanticsAction(SemanticsActions.OnClick)
         rule.waitForIdle()
         assertEquals(listOf("Release"), opens.map { it.title })
+    }
+
+    /** German's hours on a 12-hour clock are long ("9 Uhr AM"): the grid leaves them room (KffMuG5y). */
+    // @feature:calendar.views
+    @Config(qualifiers = "de-w412dp-h915dp-xxhdpi")
+    @Test
+    fun aLongHourIsReadWhole() {
+        show(CalendarRange.ThreeDays, synced = SettingsModel(timeFormat = "12"))
+        val hours = rule.onAllNodesWithTag("calendar-hour-label").fetchSemanticsNodes().map { n ->
+            mutableListOf<TextLayoutResult>().also { n.config[SemanticsActions.GetTextLayoutResult].action!!(it) }.first()
+        }
+        assertTrue(hours.toString(), hours.any { "AM" in it.layoutInput.text })
+        assertEquals(emptyList<String>(), hours.filter { it.hasVisualOverflow || it.isLineEllipsized(0) }.map { it.layoutInput.text.text })
     }
 
     // @feature:calendar.views

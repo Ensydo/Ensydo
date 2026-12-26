@@ -1349,13 +1349,15 @@ private fun groupLook(head: PartHead): GroupLook {
 
 /** A day's date and how far off it is ("Dec 18 · in 2 days"); not for today. */
 @Composable
-private fun dayHint(head: PartHead.Group): String? {
+internal fun dayHint(head: PartHead.Group): String? {
     val date = head.date?.let { runCatching { LocalDate.parse(it) }.getOrNull() } ?: return null
     if (head.days <= 0L) return null
     val context = LocalContext.current
     val locale = Locale.getDefault()
     val sameYear = date.minusDays(head.days).year == date.year
-    val pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, if (sameYear) "MMMd" else "yMMMd")
+    // Tomorrow's heading doesn't name the weekday, the other days' do.
+    val parts = (if (sameYear) "MMMd" else "yMMMd") + if (head.days == 1L) "EEE" else ""
+    val pattern = android.text.format.DateFormat.getBestDateTimePattern(locale, parts)
     val day = date.format(java.time.format.DateTimeFormatter.ofPattern(pattern, locale))
     // Tomorrow's heading already says so.
     if (head.days <= 1L) return day

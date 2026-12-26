@@ -227,7 +227,7 @@ class NoticesTest {
         val task = "0b6d6a4e-7f0e-4a53-9a55-0c8f3a1b2c3d"
         alarms(alarm(task, now - minute / 2), alarm("t2", now - minute / 2), alarm("h1", now - minute / 2, source = "habit", habit = true))
         assertEquals(
-            setOf("https://app.ensydo.com/t/$task", "https://app.ensydo.com/t/t2", "https://app.ensydo.com/routines"),
+            setOf("https://app.ensydo.com/t/$task", "https://app.ensydo.com/t/t2", "https://app.ensydo.com/t/h1"),
             shown().map(::tapped).toSet(),
         )
     }

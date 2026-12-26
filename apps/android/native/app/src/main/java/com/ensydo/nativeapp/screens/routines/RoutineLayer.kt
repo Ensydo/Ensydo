@@ -107,6 +107,8 @@ fun BoxScope.RoutineLayer(
     LaunchedEffect(vm) { vm.adds.collect { ask = it } }
     // @feature:habits.share @feature:share.routines
     var sharing by rememberSaveable(open) { mutableStateOf(false) }
+    // Another routine opened over it (a reminder tapped): Share's picks go with the one they were for.
+    LaunchedEffect(open) { if (vm.draft.value.let { it != null && it.id != open }) vm.closeShare() }
     // What Share asked about (a key that changed, an address with no account), one dialog at a time: the view model's.
     val asks by vm.asks.collectAsState()
     LaunchedEffect(vm) {

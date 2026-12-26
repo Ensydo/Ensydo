@@ -8,7 +8,7 @@ import org.json.JSONObject
 /**
  * Where a link leads, as the core read it (its `link` reader, crates/ensydo-core/src/screens/link.rs
  * `LinkPlace`, the web's routes.ts `parsePath`): a view by kind ([view]: `inbox`, `list`, `today`,
- * `habits`, `tag`, `filter`, `settings`, …), its list's or filter's [id], its [tag] or Settings'
+ * `habits`, `tag`, `filter`, `settings`, …), its list's, filter's or routine's [id], its [tag] or Settings'
  * [section], and the task open in it ([task], with its [row] for the card). Nothing set: not a link
  * to a view or task.
  */

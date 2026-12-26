@@ -170,6 +170,24 @@ class LinkArrivalTest : NotesComposeTest() {
         assertEquals(listOf("Milk"), opened.map { it.title })
     }
 
+    // @feature:habits.reminders
+    @Test
+    fun aRoutinesReminderOpensThatRoutineOnceTheCardClosed() {
+        ui.card = cardOf("t9")
+        show()
+        open("""{"view":"habits","id":"h1"}""")
+        assertEquals(Route.Routines, nav.current)
+        assertTrue("the open card saves and closes first", shut)
+        assertNull(ui.openRoutine)
+        rule.runOnIdle { ui.card = null }
+        rule.waitForIdle()
+        assertEquals("h1", ui.openRoutine)
+        // The page alone (the Routines tile's link) opens none.
+        rule.runOnIdle { ui.openRoutine = null }
+        open("""{"view":"habits"}""")
+        assertNull(ui.openRoutine)
+    }
+
     private companion object {
         const val TODAY = """{"view":"today"}"""
         const val BREAD = """{"view":"list","id":"l1","task":"t2","row":{"id":"t2","title":"Bread","done":false,"listId":"l1"}}"""
