@@ -50,7 +50,7 @@ class AccountResultTest {
     // @feature:account.forgot-password
     @Test
     fun aResetsFailureKeepsItsCodeAndTheStepItGoesBackTo() {
-        assertEquals(AccountNote.Failed("invalid_token", step = "forgot"), read("""{"outcome":"failed","code":"invalid_token","status":400,"step":"forgot"}"""))
+        assertEquals(AccountNote.Failed("invalid_token", step = "forgot", status = 400), read("""{"outcome":"failed","code":"invalid_token","status":400,"step":"forgot"}"""))
         assertEquals(AccountNote.Failed("wrong_recovery_key", step = "key"), read("""{"outcome":"failed","code":"wrong_recovery_key","step":"key"}"""))
         assertEquals(AccountNote.Failed("code_required", step = "code"), read("""{"outcome":"failed","code":"code_required","step":"code"}"""))
         // No step: the reset stays where it is.
@@ -62,7 +62,7 @@ class AccountResultTest {
     @Test
     fun theAccountIsDeleted() {
         assertEquals(AccountNote.Deleted, read("""{"outcome":"deleted"}"""))
-        assertEquals(AccountNote.Failed("shared_lists"), read("""{"outcome":"failed","code":"shared_lists","status":409}"""))
+        assertEquals(AccountNote.Failed("shared_lists", status = 409), read("""{"outcome":"failed","code":"shared_lists","status":409}"""))
     }
 
     // @feature:account.safety-code

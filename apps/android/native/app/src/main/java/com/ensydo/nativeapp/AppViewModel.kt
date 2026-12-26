@@ -2251,8 +2251,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 lockedSession = session
                 // A retry the poll ran: it failed. A cold start's: the poll retries it.
                 if (syncWaiter != null) syncDone(false) else poll().failed()
-                val code = (note as? AccountNote.Failed)?.code
-                state = state.copy(syncStatus = "error", syncError = if (code == "unreachable") "offline" else code)
+                state = state.copy(syncStatus = "error", syncError = unlockSyncError(note))
             }
         }
     }
@@ -5919,4 +5918,14 @@ internal fun addedFromJson(route: Route, space: String?, section: String?, spot:
     route is Route.Tag -> JSONObject().put("from", "tag").put("tag", route.name)
     route is Route.Area -> JSONObject().put("from", "area")
     else -> JSONObject().put("from", "other")
+}
+
+/**
+ * The sync error of an unlock that failed for now: offline when the server couldn't be reached or
+ * failed itself (5xx), as the web's engine, still locked then, fails its sync with LockedError;
+ * else the core's code.
+ */
+internal fun unlockSyncError(note: AccountNote): String? {
+    val failed = note as? AccountNote.Failed ?: return null
+    return if (failed.code == "unreachable" || (failed.status ?: 0) >= 500) "offline" else failed.code
 }
