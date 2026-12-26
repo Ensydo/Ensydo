@@ -4,12 +4,15 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
@@ -131,6 +134,30 @@ class AddSubtaskTest {
         assertEquals(listOf("t1:Pack", "t1:Water the plants"), sent)
         field.assertIsFocused()
         assertEquals("", field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+    }
+
+    // A key right after Enter, before the screen has drawn the empty field: it's the next one's, and
+    // the one just sent isn't added a second time as the field is left.
+    // @feature:tasks.subtasks
+    @Test
+    fun aKeyRightAfterEnterDoesNotAddItTwice() {
+        show()
+        compose.waitForIdle()
+        val field = compose.onNodeWithTag("subtask-add")
+        field.performClick()
+        field.performTextInput("Pack")
+        compose.waitForIdle()
+        enterThen(field, Key.Backspace)
+        compose.runOnUiThread { focus.clearFocus() }
+        compose.waitForIdle()
+        assertEquals(listOf("t1:Pack"), sent)
+        field.performClick()
+        field.performTextInput("Water")
+        compose.waitForIdle()
+        enterThen(field, Key.X)
+        compose.runOnUiThread { focus.clearFocus() }
+        compose.waitForIdle()
+        assertEquals(listOf("t1:Pack", "t1:Water", "t1:x"), sent)
     }
 
     // Many of them, the card at its tallest: each new row pushes the field down, and it stays over the bottom row.
@@ -308,3 +335,12 @@ class AddSubtaskTest {
 
 private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.onAllNodesWithTagCount(tag: String) =
     onAllNodes(androidx.compose.ui.test.hasTestTag(tag)).fetchSemanticsNodes().size
+
+/** Enter and then [key] on a keyboard with keys, both before the next frame. */
+@OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
+internal fun enterThen(field: SemanticsNodeInteraction, key: Key) = field.performKeyInput {
+    keyDown(Key.Enter)
+    keyUp(Key.Enter)
+    keyDown(key)
+    keyUp(key)
+}

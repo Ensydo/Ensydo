@@ -13,6 +13,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -101,7 +102,8 @@ internal fun SubtaskAddField(add: SubtaskAdd, subtasks: Int) {
     val c = LocalColors.current
     val label = stringResource(R.string.add_subtask)
     // Not saved across a rotation: the blur as the old screen goes has added it already.
-    var typed by remember(add) { mutableStateOf("") }
+    val line = remember(add) { AddLine() }
+    SideEffect { line.drawn() }
     var focused by remember(add) { mutableStateOf(false) }
     val requester = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
@@ -125,8 +127,7 @@ internal fun SubtaskAddField(add: SubtaskAdd, subtasks: Int) {
     AfterWindowChange { if (focused) sight.bringIntoView() }
     /** Sends what's typed and empties the field; what it sent. */
     fun addTyped(): String {
-        val text = typed
-        typed = ""
+        val text = line.take()
         add.add(text)
         return text
     }
@@ -136,8 +137,8 @@ internal fun SubtaskAddField(add: SubtaskAdd, subtasks: Int) {
             Ico(LucidePaths.Plus, c.primaryText, 16.dp)
         }
         BasicTextField(
-            value = typed,
-            onValueChange = { typed = it.replace("\n", " ") },
+            value = line.text,
+            onValueChange = line::typed,
             textStyle = Type.body.copy(color = c.foreground),
             cursorBrush = SolidColor(c.primary),
             // Enter adds it and the field stays, empty, for the next one.
@@ -159,7 +160,7 @@ internal fun SubtaskAddField(add: SubtaskAdd, subtasks: Int) {
                 .semantics { contentDescription = label },
             decorationBox = { inner ->
                 Box {
-                    if (typed.isEmpty()) Txt(label, Type.body, c.mutedForeground)
+                    if (line.text.isEmpty()) Txt(label, Type.body, c.mutedForeground)
                     inner()
                 }
             },
