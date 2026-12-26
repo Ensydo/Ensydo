@@ -1,0 +1,7 @@
+# play-pictures: the open list in the dark theme.
+wait 1500
+theme dark
+wait 3000
+shot list-dark.{}
+theme light
+wait 2500

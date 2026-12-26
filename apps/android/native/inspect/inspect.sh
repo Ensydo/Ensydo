@@ -313,6 +313,28 @@ on_cli() {
   "${cli[@]}" "${words[@]}"
 }
 
+# The account of the store's pictures (apps/cli/dev/demo.ts), in language $1: made, and the app signed in
+# to it on the demo's day, Tuesday 10 Nov 2026, 9:41 in Berlin, with a tidy status bar.
+demo_account() {
+  local shows
+  export XDG_CONFIG_HOME="$OUT/cli-home/demo-$1"
+  mkdir -p "$XDG_CONFIG_HOME"
+  email="demo-$1-$(date +%s)-$RANDOM@example.test"
+  shows=$("${cli[@]/ensydo.mjs/demo.mjs}" "$host_server" "$email" "$1" "$XDG_CONFIG_HOME/ensydo" < /dev/null | tail -1) || return 1
+  set_language "$1" && device cmd alarm set-timezone Europe/Berlin > /dev/null &&
+    clock_to "$(date -d 2026-11-10T09:41:00+01:00 +%s)" && status_bar || return 1
+  open_app && sign_in "" "$shows"
+}
+# The phone's status bar as in an advert, by its own demo mode: 9:41, full battery and signal, nothing else.
+status_bar() {
+  local part
+  device settings put global sysui_demo_allowed 1 || return 1
+  for part in "enter" "clock -e hhmm 0941" "battery -e level 100 -e plugged false -e powersave false" \
+    "network -e wifi show -e level 4 -e fully true" "network -e mobile hide" "notifications -e visible false"; do
+    device "am broadcast -a com.android.systemui.demo -e command $part" > /dev/null || return 1
+  done
+}
+
 # Runs one step, its words checked by words.py.
 step() {
   local verb=$1
@@ -400,6 +422,7 @@ step() {
           mkdir -p "$XDG_CONFIG_HOME"
           email="new-$(date +%s)-$RANDOM@example.test"
           "${cli[@]}" signup "$host_server" "$email" < /dev/null && sign_in "" Inbox ;;
+        demo) demo_account "$2" ;; # signed out too
       esac ;;
     other) on_cli "$@" ;; # the account's other device
     guest) # the person who shared a list (`account invited`, `seed heavy`)

@@ -96,6 +96,7 @@ together: a target with a space needs them. The list is checked before the emula
 | `outside killed`                                     | ends the app's process as Android does in the background                      |
 | `outside reboot`                                     | restarts the phone, back to its home screen, the app not opened               |
 | `account invited`, `account new`                     | someone shares a list with it; signed out, signs in to an empty account       |
+| `account demo en\|de`                                | signed out, signs in to the store pictures' account, on its day (see below)   |
 
 `<where>` is a testTag, a text or a content description in full (`nav-browse`), a part of one
 (`~Website`), a task by its title (`"row:Call the dentist"`, `"check:Call the dentist"` for its box), a
@@ -125,6 +126,11 @@ task held without moving changes nothing.
 four lists (sections, a list long enough to scroll, an empty one, German names), a task with notes,
 subtasks and a comment. No routines or calendar events yet. Add what a screen needs there, and a
 script worth keeping to `steps/`.
+
+`account demo` makes another one: the made-up week of the website's and Google Play's pictures
+(`apps/web/e2e-marketing/demo.ts`, written by `apps/cli/dev/demo.ts`), with the phone's clock on its
+day, 10 Nov 2026, 9:41, and a tidy status bar. `play-pictures.steps` takes Google Play's screens
+from it; `pnpm pictures --shots` in `apps/android` runs that ([pictures.md](../../store/pictures.md)).
 
 `--tasks 18000` adds that many (`apps/cli/dev/seed.ts`): half in one long list, "Load 18000", the
 rest in 39 more, in 12 areas; a quarter have a date around today.

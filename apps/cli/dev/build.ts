@@ -61,6 +61,8 @@ async function bundle(entry: string, name: string, quality: number) {
     outfile: tmpfile,
     banner: { js: '#!/usr/bin/env node' },
     plugins: [embedKernel],
+    // dev/demo.ts takes the demo's data from apps/web, whose packages needn't be installed.
+    nodePaths: [fileURLToPath(new URL('node_modules', root))],
     logLevel: 'warning',
   });
   // The kernel goes after the code, in a comment: what every command parses is a comment's worth of
@@ -75,7 +77,10 @@ async function bundle(entry: string, name: string, quality: number) {
 }
 
 // `--quick` (the tests' build): quality 4, ~1 s instead of ~20 for brotli's best, which only the
-// release's file needs. `--seed`: dev/seed.ts too, for the native app's inspection, whose machine
-// has Node but no packages.
+// release's file needs. `--seed`: dev/seed.ts and dev/demo.ts too, for the native app's inspection,
+// whose machine has Node but no packages.
 await bundle('src/main.ts', 'ensydo', process.argv.includes('--quick') ? 4 : 11);
-if (process.argv.includes('--seed')) await bundle('dev/seed.ts', 'seed', 4);
+if (process.argv.includes('--seed')) {
+  await bundle('dev/seed.ts', 'seed', 4);
+  await bundle('dev/demo.ts', 'demo', 4);
+}
