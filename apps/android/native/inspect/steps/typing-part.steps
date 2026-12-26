@@ -1,7 +1,5 @@
 # One round of `typing`, {}: how large the account is. The same twelve letters each time, two a step
 # (one frame each on this emulator): a new task's title, a word with a date in it, a task's title, its notes.
-tap nav-inbox
-wait 1500
 tap new-task
 wait 2000
 type "C"
