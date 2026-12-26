@@ -12,6 +12,8 @@ import com.ensydo.nativeapp.screens.list.ListPart
 import com.ensydo.nativeapp.screens.list.PartHead
 import com.ensydo.nativeapp.screens.list.PartRow
 import com.ensydo.nativeapp.screens.list.WindowRows
+import com.ensydo.nativeapp.screens.list.folded
+import com.ensydo.nativeapp.screens.list.groupFoldKey
 import com.ensydo.nativeapp.screens.today.TodayEvents
 import com.ensydo.nativeapp.screens.view.groupHeadOf
 import com.ensydo.nativeapp.screens.view.groupKeyOf
@@ -95,6 +97,13 @@ data class UpcomingModel(
     /** The filter bar above the tasks. */
     val chips: ChipBar get() = ChipBar(filters, doneCount, options.doneMode)
 
+    /** The key [part] is folded by on this device (the web's); null: it doesn't fold. */
+    // @feature:views.sort-group
+    fun foldKey(part: ListPart): String? = groupFoldKey("upcoming", options.group, part.head)
+
+    /** With the rows of the groups folded away ([folds]: their [foldKey]s) left out. */
+    fun folded(folds: Set<String>): UpcomingModel = if (folds.isEmpty()) this else copy(parts = parts.folded(folds, ::foldKey))
+
     /** What a drag shows: [parts] with the [slots] put in where the core says. */
     fun dragging(): UpcomingModel {
         if (slots.isEmpty()) return this
@@ -121,7 +130,7 @@ data class UpcomingModel(
         return copy(parts = parts.take(at) + part + parts.drop(at), slots = emptyList())
     }
 
-    val empty: Boolean get() = parts.all { it.head == PartHead.Completed || it.rows.isEmpty() }
+    val empty: Boolean get() = parts.all { it.head == PartHead.Completed || it.rows.isEmpty() && !it.folded }
 
     companion object {
         /** Upcoming's options before the core sent any (its defaults: by date, by date). */

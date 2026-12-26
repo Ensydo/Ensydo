@@ -13,6 +13,8 @@ import com.ensydo.nativeapp.screens.list.ListPart
 import com.ensydo.nativeapp.screens.list.PartHead
 import com.ensydo.nativeapp.screens.list.PartRow
 import com.ensydo.nativeapp.screens.list.WindowRows
+import com.ensydo.nativeapp.screens.list.folded
+import com.ensydo.nativeapp.screens.list.groupFoldKey
 import com.ensydo.nativeapp.screens.tags.TagColour
 import org.json.JSONArray
 import org.json.JSONObject
@@ -57,8 +59,15 @@ data class ViewPageModel(
 
     val windowed: Boolean get() = count >= 0
 
+    /** The key [part] is folded by on this device (the web's: one for every tag's view, one for every filter's); null: it doesn't fold. */
+    // @feature:views.sort-group
+    fun foldKey(part: ListPart): String? = groupFoldKey(kind, options.group, part.head)
+
+    /** With the rows of the groups folded away ([folds]: their [foldKey]s) left out. */
+    fun folded(folds: Set<String>): ViewPageModel = if (folds.isEmpty()) this else copy(parts = parts.folded(folds, ::foldKey))
+
     /** No open task to show (a Completed section alone doesn't count). */
-    val empty: Boolean get() = parts.all { it.head == PartHead.Completed || it.rows.isEmpty() }
+    val empty: Boolean get() = parts.all { it.head == PartHead.Completed || it.rows.isEmpty() && !it.folded }
 
     /** The filter bar above the tasks. */
     val chips: ChipBar get() = ChipBar(filters, doneCount, options.doneMode, offersDone)

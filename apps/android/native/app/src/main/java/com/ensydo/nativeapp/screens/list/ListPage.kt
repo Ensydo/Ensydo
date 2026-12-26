@@ -1025,10 +1025,12 @@ internal fun gapAfterRoutines(model: ListModel): Boolean {
     return first != null && first.head == null
 }
 
-/** The fold key of a part: the section's id, `<list>:pinned`; null where a part can't fold. */
+/** The fold key of a part: the section's id, `<list>:pinned`, a group's ([groupFoldKey]); null where a part can't fold. */
 internal fun foldKey(model: ListModel, part: ListPart): String? = when (val h = part.head) {
     PartHead.Pinned -> model.id + ":pinned"
     is PartHead.Section -> h.id
+    // @feature:views.sort-group
+    is PartHead.Group -> groupFoldKey(model.id, model.options.group, h)
     else -> null
 }
 

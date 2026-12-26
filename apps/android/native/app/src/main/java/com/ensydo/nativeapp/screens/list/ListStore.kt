@@ -37,6 +37,9 @@ interface ListStore {
         saveFolded(if (folded) now + key else now - key)
     }
 
+    /** Each group folded or unfolded, for the other open pages ([KeptFolds]); null: each page for itself. */
+    val foldTaps: MutableSharedFlow<FoldTap>? get() = null
+
     /** This device's column width for boards that chose none (dp); null: the core's. */
     fun defaultColumnWidth(): Int? = null
     /** Saves it and tells [defaultColumnWidths]. */
@@ -95,6 +98,8 @@ class PrefsListStore(context: Context) : ListStore {
         prefs.edit().putStringSet(FOLDED, keys.toSet()).apply()
     }
 
+    override val foldTaps: MutableSharedFlow<FoldTap> get() = FOLD_TAPS
+
     override fun defaultColumnWidth(): Int? = prefs.getInt(DEFAULT_COLUMN_W, 0).takeIf { it > 0 }
 
     override fun saveDefaultColumnWidth(width: Int) {
@@ -108,14 +113,18 @@ class PrefsListStore(context: Context) : ListStore {
         k.removePrefix(LOOK).takeIf { k.startsWith(LOOK) && v is String && runCatching { JSONObject(v).optBoolean("notebook") }.getOrDefault(false) }
     }
 
-    private companion object {
-        const val LOOK = "look:"
-        const val DEFAULT_COLUMN_W = "default-column-w"
-        const val FOLDED = "folded"
-        const val DEFAULT_VIEW = "default-view"
+    companion object {
+        private const val LOOK = "look:"
+        private const val DEFAULT_COLUMN_W = "default-column-w"
+        private const val FOLDED = "folded"
+        private const val DEFAULT_VIEW = "default-view"
+
+        /** At log-out: a group by tag is folded by the tag's name (`today:tag:#name`). Blocking, off the main thread. */
+        fun forgetFolded(context: Context) = PrefsListStore(context).prefs.edit().remove(FOLDED).apply()
 
         /** One for the app: each list page has a store of its own, and every open list hears it (the newest replayed, for a list whose watch starts after its look was read). */
-        val DEFAULT_VIEWS = MutableSharedFlow<ViewConfig>(replay = 1)
-        val DEFAULT_COLUMN_WIDTHS = MutableSharedFlow<Int>(replay = 1)
+        private val DEFAULT_VIEWS = MutableSharedFlow<ViewConfig>(replay = 1)
+        private val DEFAULT_COLUMN_WIDTHS = MutableSharedFlow<Int>(replay = 1)
+        private val FOLD_TAPS = MutableSharedFlow<FoldTap>(extraBufferCapacity = 16)
     }
 }

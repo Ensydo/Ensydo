@@ -124,7 +124,7 @@ internal class OldSettings(context: Context, private val local: JSONObject) {
         )
         private val BEATS = setOf("add", "open", "when", "more", "finish", "routines", "calendar")
         private val TIME = Regex("([01]\\d|2[0-3]):[0-5]\\d")
-        private val PINNED = Regex("([^:]+):[^:]+:pinned")
+        private val GROUP = Regex("([^:]+):([^:]+):(.+)")
 
         /**
          * [local] is the old `localStorage`; [old], [backup] and [push] are its native preferences,
@@ -207,8 +207,14 @@ internal class OldSettings(context: Context, private val local: JSONObject) {
                 val folded = strings("collapsed-sections").mapNotNull { key ->
                     when {
                         ':' !in key || key.startsWith("habits:") || key.startsWith("schedule:") -> key
-                        // The web folds each group's pinned tasks by itself, the phone a list's as one.
-                        else -> PINNED.matchEntire(key)?.let { "${it.groupValues[1]}:pinned" }
+                        // Its tasks completed on a day: they don't fold here.
+                        key.startsWith("completed:") -> null
+                        // A view's groups ("today:due:overdue") fold by the web's keys; of a list, the
+                        // web folds each grouping's pinned tasks by itself, the phone them as one.
+                        else -> GROUP.matchEntire(key)?.let { m ->
+                            val (page, _, group) = m.destructured
+                            if (group == "pinned" && SmartView.entries.none { it.id == page }) "$page:pinned" else key
+                        }
                     }
                 }.toSet()
                 if (folded.isNotEmpty()) put("list-looks", "folded", folded)
@@ -346,6 +352,8 @@ internal class OldSettings(context: Context, private val local: JSONObject) {
                 // The web's sidebar folds areas by their key, and its saved filters.
                 val areas = strings("sidebar-folded").filter { it != "filters" }.map { "area:$it" }
                 if (areas.isNotEmpty()) put("routines", "folded", areas.joinToString(","))
+                val groups = strings("habit-categories-folded")
+                if (groups.isNotEmpty()) put("routines", "groups-folded", groups.joinToString(","))
                 put("icons", "emoji-skin", whole("emoji-skin")?.takeIf { it >= 0 })
                 for (key in listOf("recent-emojis", "recent-icons")) {
                     val used = obj(key) ?: continue

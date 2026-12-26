@@ -43,6 +43,7 @@ import com.ensydo.nativeapp.screens.routines.ShareAsks
 import com.ensydo.nativeapp.screens.filters.FilterEditorHost
 import com.ensydo.nativeapp.screens.routines.RoutineEditorHost
 import com.ensydo.nativeapp.screens.list.DropSlot
+import com.ensydo.nativeapp.screens.list.PrefsListStore
 import com.ensydo.nativeapp.screens.list.UNPINS
 import com.ensydo.nativeapp.screens.smart.ColumnDrop
 import com.ensydo.nativeapp.screens.smart.PrefsSmartLookStore
@@ -6471,6 +6472,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             // And each tag's and filter's Completed choice, kept by the tag's name (the web's
             // `ensydo:view-done` in `PLACE_KEYS`).
             runCatching { PrefsSmartLookStore.forgetDones(app) }
+            // And the folded sections and groups, a tag's by its name (`collapsed-sections` in `PLACE_KEYS`).
+            runCatching { PrefsListStore.forgetFolded(app) }
             // And what was searched for (the web's `recentSearches` in `PLACE_KEYS`).
             runCatching { SearchStore.forget(app) }
             // That it synced: the next account's guide waits for its own first sync.

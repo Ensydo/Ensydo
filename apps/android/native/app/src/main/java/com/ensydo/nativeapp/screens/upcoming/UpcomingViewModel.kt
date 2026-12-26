@@ -19,6 +19,7 @@ import com.ensydo.nativeapp.screens.tickAtDayEnd
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import com.ensydo.nativeapp.screens.list.KeptFold
+import com.ensydo.nativeapp.screens.list.KeptFolds
 import com.ensydo.nativeapp.screens.list.ListLook
 import com.ensydo.nativeapp.screens.list.ListStore
 import kotlinx.coroutines.flow.Flow
@@ -55,6 +56,10 @@ class UpcomingViewModel(
     /** The Schedule's block folded: `schedule:upcoming` in the folded keys (the web's `ScheduleBlock`). */
     // @feature:calendars.events-in-today
     val scheduleFold = KeptFold(store, SCHEDULE_FOLD, viewModelScope, io)
+
+    /** The groups folded away ([UpcomingModel.foldKey]), in the same folded keys (the web's `TaskGroups`). */
+    // @feature:views.sort-group
+    val folds = KeptFolds(store, viewModelScope, io)
 
     /** The look the key carries now (its filter's query is what's typed in the page filter). */
     val look: StateFlow<ListLook?> = screen.look
