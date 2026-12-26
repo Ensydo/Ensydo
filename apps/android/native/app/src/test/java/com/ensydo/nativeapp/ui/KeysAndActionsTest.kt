@@ -5,13 +5,20 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.input.InputModeManager
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -23,6 +30,7 @@ import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
@@ -192,6 +200,58 @@ class KeysAndActionsTest : NotesComposeTest() {
         focus("notes-row-1")
         press("notes-row-1", Key.Tab)
         assertTrue(sent.toString(), sent.single() is EditOp.Tab)
+    }
+
+    // @feature:tasks.description
+    @Test
+    fun walkingThroughTheNotesWithTabChangesNothing() {
+        val sent = mutableListOf<EditOp>()
+        fun item(i: Int, text: String) = NoteRow(listOf(0, i, 0), RowKind.Paragraph, 0, 1, NoteMarker.Check(false), 0, null, text, emptyList())
+        val model = NotesModel(listOf(item(0, "one"), item(1, "two"), row(1, "")), null, "{}", "", 0)
+        var end by mutableIntStateOf(0)
+        lateinit var keys: InputModeManager
+        show {
+            keys = LocalInputModeManager.current
+            Column {
+                NotesEditorContent(model, { true }, { _, op, _ -> sent += op }, focusEnd = end)
+                Box(Modifier.size(48.dp).tap {}.testTag("below"))
+            }
+        }
+        await { count("notes-row-2") > 0 }
+        // Into them from the title (their end), on, and back up through all of them.
+        rule.runOnUiThread { keys.requestInputMode(InputMode.Keyboard); end = 1 }
+        rule.waitForIdle()
+        press("notes-row-2", Key.Tab)
+        rule.onNodeWithTag("below").assertIsFocused()
+        rule.onNodeWithTag("below").performKeyInput { withKeyDown(Key.ShiftLeft) { repeat(3) { pressKey(Key.Tab) } } }
+        rule.waitForIdle()
+        assertEquals(emptyList<EditOp>(), sent)
+        // A box ticked on the way is no writing: Tab still goes on.
+        rule.onRoot().performKeyInput { pressKey(Key.Spacebar) }
+        rule.waitForIdle()
+        assertEquals(listOf<EditOp>(EditOp.ToggleCheck), sent)
+        rule.onRoot().performKeyInput { withKeyDown(Key.ShiftLeft) { repeat(2) { pressKey(Key.Tab) } } }
+        rule.onRoot().performKeyInput { repeat(3) { pressKey(Key.Tab) } }
+        rule.waitForIdle()
+        rule.onNodeWithTag("notes-row-1").assertIsFocused()
+        assertEquals(listOf<EditOp>(EditOp.ToggleCheck), sent)
+        // Once a key did something there, Tab writes again.
+        press("notes-row-1", Key.DirectionLeft)
+        press("notes-row-1", Key.Tab)
+        assertTrue(sent.toString(), sent.last() is EditOp.Tab)
+    }
+
+    // @feature:tasks.description
+    @Test
+    fun tabLeavesALineInsideAListsFirstItem() {
+        val sent = mutableListOf<EditOp>()
+        val item = NoteRow(listOf(0, 0, 0), RowKind.Paragraph, 0, 1, NoteMarker.Check(false), 0, null, "one", emptyList())
+        val inside = NoteRow(listOf(0, 0, 1), RowKind.Paragraph, 0, 1, NoteMarker.None, 0, null, "", emptyList())
+        show { NotesEditorContent(NotesModel(listOf(item, inside), null, "{}", "", 0), { true }, { _, op, _ -> sent += op }) }
+        await { count("notes-row-1") > 0 }
+        focus("notes-row-1")
+        press("notes-row-1", Key.Tab)
+        assertEquals(emptyList<EditOp>(), sent)
     }
 
     @Test

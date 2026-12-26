@@ -140,7 +140,8 @@ internal fun Modifier.keyFocus(take: Boolean = true): Modifier {
         .focusGroup()
 }
 
-private val walks = setOf(FocusDirection.Next, FocusDirection.Previous, FocusDirection.Up, FocusDirection.Down, FocusDirection.Left, FocusDirection.Right)
+/** The directions of Tab and the arrows. */
+internal val walks = setOf(FocusDirection.Next, FocusDirection.Previous, FocusDirection.Up, FocusDirection.Down, FocusDirection.Left, FocusDirection.Right)
 
 /**
  * A page of a pager that keeps its neighbours ready: they stand beside it only while it turns. Else
