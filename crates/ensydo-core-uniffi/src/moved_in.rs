@@ -214,6 +214,17 @@ pub fn fresh_store(
     })
 }
 
+/// Takes what opens the master key without a password out of the store at `path`; the records stay
+/// for the account's next log-in.
+///
+/// # Errors
+/// The key or the store's file isn't usable.
+#[uniffi::export]
+pub fn unbind_store(path: &str, key: &str, seed: Vec<u8>) -> Result<(), StoreError> {
+    let key = LocalKey::from_stored(key).map_err(|e| refused(&e.to_string()))?;
+    store::unbind(path, key, &seed_of(seed)?).map_err(|e| refused(&e.0))
+}
+
 pub(crate) fn seed_of(seed: Vec<u8>) -> Result<Zeroizing<[u8; 32]>, StoreError> {
     let seed = Zeroizing::new(seed);
     <[u8; 32]>::try_from(seed.as_slice())
@@ -237,6 +248,40 @@ impl From<store::Counts> for MovedRows {
             unreadable: c.unreadable,
         }
     }
+}
+
+/// Fresh random seeds (32 bytes each) for the two stores of [`MoveIn::again`].
+#[derive(uniffi::Record)]
+pub struct JoinSeeds {
+    /// For the new store.
+    pub joined: Vec<u8>,
+    /// For this app's.
+    pub native: Vec<u8>,
+}
+
+/// Which device binding a second move took ([`MoveIn::bind_again`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum MovedBinding {
+    /// The old app's.
+    Old,
+    /// This app's: the old one's doesn't open, or there is none.
+    Native,
+    /// None: they hold different master keys. The password says which is the account's, before
+    /// anything is sent.
+    Differ,
+    /// None opens: the app asks for the password.
+    Neither,
+}
+
+/// What became of a text being written in the old app ([`MoveIn::draft`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum MovedDraft {
+    /// It's in the new store.
+    Taken,
+    /// The last move took it already, and what this app made of it since stands.
+    Had,
+    /// This app has another one in its place, which stays.
+    Other,
 }
 
 /// A store being filled from the old app's data, beside the live one. Its errors never say what
@@ -296,6 +341,34 @@ impl MoveIn {
         Ok(Self(Mutex::new(Some(into))))
     }
 
+    /// As [`MoveIn::open`], for a move after one that was undone: this app's store at `native`, as
+    /// it was left, is joined in with that one's `key`; the old rows open with `old_key` if that's
+    /// another. It's only read, and nothing else may have it open. The meta values come before the
+    /// records. `now` in ms.
+    ///
+    /// # Errors
+    /// As [`MoveIn::open`]'s; the store at `native` doesn't open whole, is somebody else's or of
+    /// another format.
+    #[uniffi::constructor]
+    pub fn again(
+        path: &str,
+        native: &str,
+        key: &str,
+        old_key: Option<String>,
+        seeds: JoinSeeds,
+        user_id: &str,
+        now: f64,
+    ) -> Result<Self, StoreError> {
+        let key = LocalKey::from_stored(key).map_err(|e| refused(&e.to_string()))?;
+        let old_key = old_key
+            .map(|k| LocalKey::from_stored(&k).map_err(|e| refused(&e.to_string())))
+            .transpose()?;
+        let seeds = (&seed_of(seeds.joined)?, &seed_of(seeds.native)?);
+        let into = store::MoveIn::again(path, native, key, old_key, seeds, user_id, now)
+            .map_err(|e| refused(&e.0))?;
+        Ok(Self(Mutex::new(Some(into))))
+    }
+
     /// Writes a page of the old `records` (a JSON list, bytes as `{"$b": base64}`), all or none.
     ///
     /// # Errors
@@ -330,6 +403,46 @@ impl MoveIn {
         self.with(|m| m.meta(page)).map(Into::into)
     }
 
+    /// Takes an account's device binding over, so the app starts unlocked; false when it doesn't
+    /// open the master key (nothing is written then).
+    ///
+    /// # Errors
+    /// The store failed.
+    pub fn bind(&self, user_id: &str, sealed: &str, copy: &str) -> Result<bool, StoreError> {
+        self.with(|m| m.bind(user_id, sealed, copy))
+    }
+
+    /// Takes one of the two apps' device bindings over on a second move ([`MoveIn::again`]): the old
+    /// one's, which was used last, if both hold the same master key.
+    ///
+    /// # Errors
+    /// The store failed.
+    pub fn bind_again(
+        &self,
+        user_id: &str,
+        sealed: &str,
+        copy: &str,
+    ) -> Result<MovedBinding, StoreError> {
+        let binding = self.with(|m| m.bind_again(user_id, sealed, copy))?;
+        Ok(match binding {
+            store::Binding::Old => MovedBinding::Old,
+            store::Binding::Native => MovedBinding::Native,
+            store::Binding::Differ => MovedBinding::Differ,
+            store::Binding::Neither => MovedBinding::Neither,
+        })
+    }
+
+    /// Whether a local profile's `master_key` (base64) is the one its records in this app were
+    /// made under, or none is known there: with another, nothing may be joined.
+    ///
+    /// # Errors
+    /// It isn't a key, or this isn't a second move.
+    pub fn same_master(&self, user_id: &str, master_key: &str) -> Result<bool, StoreError> {
+        let master = from_base64(master_key).map_err(|_| refused("not a key"))?;
+        let master = Zeroizing::new(master);
+        self.with(|m| m.same_master(user_id, &master))
+    }
+
     /// Notes that this move took `content`: something of the old app's, `id` of its `kind`, that
     /// isn't a record or a meta value. A move after an undo knows it again.
     ///
@@ -339,13 +452,42 @@ impl MoveIn {
         self.with(|m| m.took(kind, id, content))
     }
 
-    /// Takes an account's device binding over, so the app starts unlocked; false when it doesn't
-    /// open the master key (nothing is written then).
+    /// Whether the last move took this very `content` already ([`MoveIn::took`]).
     ///
     /// # Errors
     /// The store failed.
-    pub fn bind(&self, user_id: &str, sealed: &str, copy: &str) -> Result<bool, StoreError> {
-        self.with(|m| m.bind(user_id, sealed, copy))
+    pub fn had_before(&self, kind: &str, id: &str, content: &str) -> Result<bool, StoreError> {
+        self.with(|m| m.had_before(kind, id, content))
+    }
+
+    /// Takes a text the old app has under the meta value `key` while it's being written.
+    ///
+    /// # Errors
+    /// The store failed.
+    pub fn draft(&self, key: &str, text: &str) -> Result<MovedDraft, StoreError> {
+        let draft = self.with(|m| m.draft(key, text))?;
+        Ok(match draft {
+            store::Draft::Taken => MovedDraft::Taken,
+            store::Draft::Had => MovedDraft::Had,
+            store::Draft::Other => MovedDraft::Other,
+        })
+    }
+
+    /// How many records of the old app's were left out on a second move, as they were deleted in
+    /// this app and nobody has changed them since.
+    ///
+    /// # Errors
+    /// The store is closed.
+    pub fn left_out(&self) -> Result<u64, StoreError> {
+        self.with(|m| Ok(m.left_out() as u64))
+    }
+
+    /// How many versions a second move kept apart, as they couldn't be joined.
+    ///
+    /// # Errors
+    /// The store is closed.
+    pub fn kept_apart(&self) -> Result<u64, StoreError> {
+        self.with(|m| Ok(m.kept_apart() as u64))
     }
 
     /// Takes a local profile's master key (base64) over, with its recovery slot (JSON) if its
