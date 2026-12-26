@@ -88,6 +88,7 @@ import kotlin.math.sqrt
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import com.ensydo.nativeapp.R
@@ -360,11 +361,11 @@ private fun Modifier.pulledSheet(peek: BackPeek, state: SheetState, scrim: Color
         }
 }
 
-/** A form in a sheet: it scrolls when it's taller than the room above the keyboard. Each [step] of it starts at its top. */
+/** A form in a sheet: it scrolls when it's taller than the room above the keyboard. Each [step] of it starts at its top, and TalkBack says its [title] as it comes. */
 @Composable
-internal fun ColumnScope.SheetForm(step: Any? = null, content: @Composable ColumnScope.() -> Unit) {
+internal fun ColumnScope.SheetForm(step: Any? = null, title: String? = null, content: @Composable ColumnScope.() -> Unit) {
     val scroll = key(step) { rememberScrollState() }
-    Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(scroll), content = content)
+    Column(Modifier.weight(1f, fill = false).fillMaxWidth().semantics { if (title != null) paneTitle = title }.verticalScroll(scroll), content = content)
 }
 
 /**
