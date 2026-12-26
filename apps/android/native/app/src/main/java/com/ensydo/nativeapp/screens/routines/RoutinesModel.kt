@@ -142,6 +142,11 @@ data class Routine(
     val dueIn: Long?,
     /** A chore in a list: whose turn it is (a user id). */
     val turn: String?,
+    /** ([turn]) It's the user's, or this person's; empty: not known yet. */
+    val yourTurn: Boolean = false,
+    val turnName: String = "",
+    /** A chore: who did it last. */
+    val last: LastDone? = null,
     /** The table's days, oldest first, today last: the screen shows the last as many as fit. */
     val recent: List<RoutineDay>,
     val often: OftenSays,
@@ -334,6 +339,10 @@ data class RoutineDetailsModel(
     }
 }
 
+/** Who did a chore last ([name] empty: not known yet) and how many days ago. */
+@Immutable
+data class LastDone(val name: String, val you: Boolean, val days: Long)
+
 internal fun routine(c: JSONObject): Routine {
     val stats = c.getJSONObject("stats")
     return Routine(
@@ -353,6 +362,9 @@ internal fun routine(c: JSONObject): Routine {
         rate = stats.num("rate"),
         dueIn = if (c.isNull("dueIn")) null else c.getLong("dueIn"),
         turn = c.str("turn"),
+        yourTurn = c.optBoolean("yourTurn"),
+        turnName = c.optString("turnName"),
+        last = c.optJSONObject("last")?.let { LastDone(it.optString("name"), it.optBoolean("you"), it.optLong("days")) },
         recent = days(c.optJSONArray("recent")),
         often = often(c.optJSONObject("often")),
         takesPart = c.optBoolean("takesPart", true),

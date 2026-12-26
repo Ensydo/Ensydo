@@ -286,6 +286,7 @@ private fun Lead(
                 Column(Modifier.weight(1f)) {
                     val overdue = (r.dueIn ?: 0) < 0
                     dueLabel(r.dueIn)?.let { Txt(it, RoutineType.lead, if (overdue) c.warning else c.foreground, Modifier.testTag("routine-due"), maxLines = atLarge()) }
+                    ChoreLine(r, c, Modifier.padding(top = 4.dp), wraps = true)
                 }
             }
             else -> {

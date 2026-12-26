@@ -180,6 +180,40 @@ fn cards_and_details_are_the_webs() {
     assert!(checked > 60, "{checked}");
 }
 
+/// What a chore's card says of its people without the shell looking anyone up: whose turn it is and
+/// who did it last by name, and how long ago.
+#[test]
+fn a_chore_names_whose_turn_it_is_and_who_did_it_last() {
+    let fx = fixture();
+    let v = view(&fx);
+    let today = fx["today"].as_str().unwrap();
+    let case = &fx["cases"][1];
+    assert_eq!(case["me"], "robin");
+    let ppl = people(case);
+    let mut cx = cx(today, case);
+    let chore = |cx: &Cx| {
+        details(&v, cx, "their home", &|_| ppl.clone(), &[], &|_| None)
+            .unwrap()
+            .card
+    };
+    // Nobody's name is known yet.
+    let c = chore(&cx);
+    assert!(c.your_turn);
+    assert_eq!(c.turn_name, "");
+    let last = c.last.unwrap();
+    assert_eq!((last.name.as_str(), last.you, last.days), ("", false, 14));
+
+    cx.emails = std::sync::Arc::new([("sam".to_owned(), "sam@example.org".to_owned())].into());
+    assert_eq!(chore(&cx).last.unwrap().name, "sam");
+    cx.me = Some("sam".into());
+    cx.emails = std::sync::Arc::new([("robin".to_owned(), "robin@example.org".to_owned())].into());
+    let c = chore(&cx);
+    assert!(!c.your_turn);
+    assert_eq!(c.turn_name, "robin");
+    let last = c.last.unwrap();
+    assert_eq!((last.name.as_str(), last.you, last.days), ("", true, 14));
+}
+
 fn look(v: &Value) -> RoutinesLook {
     serde_json::from_value(v.clone()).unwrap()
 }
