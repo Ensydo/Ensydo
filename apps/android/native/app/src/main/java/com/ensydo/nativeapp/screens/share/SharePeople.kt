@@ -28,7 +28,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -48,9 +47,9 @@ import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.NameAndMarks
 import com.ensydo.nativeapp.ui.PersonAvatar
 import com.ensydo.nativeapp.ui.TextButton
-import com.ensydo.nativeapp.ui.TitleAndValue
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.WordsAndEnd
 import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.lucide.Bot
@@ -233,20 +232,23 @@ fun SharePeopleContent(
                 // As wide as a person's circle, so the addresses line up.
                 Box(Modifier.size(36.dp).background(c.fillQuiet, CircleShape), contentAlignment = Alignment.Center) { Ico(LucidePaths.Mail, c.mutedForeground, 18.dp) }
                 Spacer(Modifier.width(12.dp))
-                Column(Modifier.weight(1f)) {
-                    Txt(w.email, Type.body, c.foreground, maxLines = atLarge())
-                    // Without user discovery every one reads the same (PendingInvites.svelte).
-                    val status = when {
-                        !discovery -> R.string.share_pending_waiting
-                        w.admin -> R.string.share_pending_admin
-                        else -> R.string.share_pending_email
+                WordsAndEnd(words = {
+                    Column {
+                        Txt(w.email, Type.body, c.foreground, maxLines = atLarge())
+                        // Without user discovery every one reads the same (PendingInvites.svelte).
+                        val status = when {
+                            !discovery -> R.string.share_pending_waiting
+                            w.admin -> R.string.share_pending_admin
+                            else -> R.string.share_pending_email
+                        }
+                        Txt(stringResource(status), Type.xs, c.mutedForeground, maxLines = Int.MAX_VALUE)
                     }
-                    Txt(stringResource(status), Type.xs, c.mutedForeground, maxLines = Int.MAX_VALUE)
-                }
-                if (w.canWithdraw) {
-                    val withdraw = stringResource(R.string.share_withdraw_label, w.email)
-                    TextButton(onClick = { onWithdraw(w) }, enabled = !state.busy, modifier = Modifier.semantics { contentDescription = withdraw }.testTag("share-pending-withdraw")) {
-                        Text(stringResource(R.string.share_withdraw), color = c.mutedForeground)
+                }) {
+                    if (w.canWithdraw) {
+                        val withdraw = stringResource(R.string.share_withdraw_label, w.email)
+                        TextButton(onClick = { onWithdraw(w) }, enabled = !state.busy, modifier = Modifier.semantics { contentDescription = withdraw }.testTag("share-pending-withdraw")) {
+                            Text(stringResource(R.string.share_withdraw), color = c.mutedForeground)
+                        }
                     }
                 }
             }
@@ -291,7 +293,7 @@ private fun PersonRow(p: SharePerson, busy: Boolean, onDetails: (String) -> Unit
     ) {
         PersonAvatar(p.avatar, 36.dp, Type.label)
         Spacer(Modifier.width(12.dp))
-        val words = @Composable {
+        WordsAndEnd(words = {
             Column {
                 NameAndMarks(6.dp, name = { Txt(name, Type.body, c.foreground, it, maxLines = atLarge()) }) {
                     if (p.agent) AgentBadge()
@@ -301,8 +303,7 @@ private fun PersonRow(p: SharePerson, busy: Boolean, onDetails: (String) -> Unit
                 }
                 p.email?.let { Txt(it, Type.xs, c.mutedForeground, maxLines = atLarge()) }
             }
-        }
-        val end = @Composable {
+        }) {
             when {
                 p.invited && p.canRemove -> TextButton(onClick = { onRemove(p) }, enabled = !busy, modifier = Modifier.semantics { contentDescription = withdraw }.testTag("share-withdraw")) {
                     Text(stringResource(R.string.share_withdraw), color = c.mutedForeground)
@@ -347,13 +348,6 @@ private fun PersonRow(p: SharePerson, busy: Boolean, onDetails: (String) -> Unit
                 }
                 else -> Txt(roleWords(p.role), Type.xs, c.mutedForeground, Modifier.padding(horizontal = 8.dp))
             }
-        }
-        // (With larger letters the end goes under the name where it would leave it no room.)
-        if (LocalDensity.current.fontScale > 1f) {
-            TitleAndValue(Modifier.weight(1f), gap = 0.dp, title = words, value = end)
-        } else {
-            Box(Modifier.weight(1f)) { words() }
-            end()
         }
     }
 }

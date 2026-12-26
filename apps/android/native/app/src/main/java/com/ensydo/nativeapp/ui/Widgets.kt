@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -256,6 +257,20 @@ internal fun NameAndMarks(gap: Dp, name: @Composable (Modifier) -> Unit, marks: 
             name(Modifier.weight(1f, fill = false))
             marks()
         }
+    }
+}
+
+/**
+ * What a row says ([words]) and its button or value at the [end]: with larger letters the end goes
+ * under the words where it would leave them no room ([gap]: between them there, as the row's own).
+ */
+@Composable
+internal fun RowScope.WordsAndEnd(gap: Dp = 0.dp, words: @Composable () -> Unit, end: @Composable () -> Unit) {
+    if (LocalDensity.current.fontScale > 1f) {
+        TitleAndValue(Modifier.weight(1f), gap = gap, title = words, value = end)
+    } else {
+        Box(Modifier.weight(1f)) { words() }
+        end()
     }
 }
 
