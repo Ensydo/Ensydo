@@ -51,8 +51,14 @@ class DeviceKeys(context: Context) {
     fun session(): Session? {
         OffMain.check("DeviceKeys.session")
         if (!MoveGate.settled(app)) return null
-        return Vault.readSealed(sessionFile)?.let { runCatching { Session.fromJson(it) }.getOrNull() }
+        return kept()
     }
+
+    /** [session], whether or not the Capacitor app's data is here: for the move itself. */
+    internal fun kept(): Session? = Vault.readSealed(sessionFile)?.let { runCatching { Session.fromJson(it) }.getOrNull() }
+
+    /** The storage key there is, never a new one: for the move itself. */
+    internal fun keptKey(): String? = Vault.readSealed(storageFile)
 
     /**
      * The storage key as stored (base64), made on first use. A new key can't open a database

@@ -28,7 +28,7 @@ import kotlinx.coroutines.withTimeout
 import org.json.JSONObject
 
 /** The Capacitor app's stored data, asked piece by piece (assets/movein/page.js says what it answers). */
-interface OldData {
+fun interface OldData {
     /** The answer's `ok`: a JSONObject, a JSONArray, a String or null. Throws [OldDataException]. */
     suspend fun ask(op: String, q: JSONObject = JSONObject()): Any?
 }

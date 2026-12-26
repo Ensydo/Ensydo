@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.os.StrictMode
 import android.os.SystemClock
 import android.util.Log
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
@@ -41,6 +42,7 @@ import com.ensydo.nativeapp.core.DeviceKeys
 import com.ensydo.nativeapp.core.MoveGate
 import com.ensydo.nativeapp.core.PasskeyHost
 import com.ensydo.nativeapp.feedback.Crashes
+import com.ensydo.nativeapp.movein.MoveInActions
 import com.ensydo.nativeapp.movein.MoveInScreen
 import com.ensydo.nativeapp.movein.MoveInViewModel
 import com.ensydo.nativeapp.movein.Moved
@@ -221,6 +223,14 @@ class MainActivity : ComponentActivity() {
                     // Reminders need the permission to show (Android 13 on): asked once, with why first,
                     // when the phone first has one to fire.
                     NotifyExplain(vm.hasAlarms)
+                    // @feature:app.move-in
+                    // The old app's data waited for this log-in: a start of its own moves it, with nothing of this one's open.
+                    val oldDataNext = vm.oldDataNext.collectAsState().value
+                    LaunchedEffect(oldDataNext) {
+                        if (oldDataNext) {
+                            startActivity(Intent(this@MainActivity, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK))
+                        }
+                    }
                     EnsydoApp(vm)
                 }
             }
@@ -237,7 +247,20 @@ class MainActivity : ComponentActivity() {
             val ended = vm.ended.collectAsState().value
             LaunchedEffect(ended) { if (ended is Moved.Done && ended.unreadable == 0L) recreate() }
             val progress = Mover.progress.collectAsState()
-            EnsydoTheme { MoveInScreen(ended, { progress.value }, onContinue = { vm.goOn(::recreate) }, onTryAgain = vm::tryAgain) }
+            // A recovery key is typed there: kept out of screenshots and the recent apps.
+            val secret = ended is Moved.Locked && (ended.way == Moved.Way.RecoveryKey || ended.way == Moved.Way.Passphrase)
+            SideEffect { window.setFlags(if (secret) WindowManager.LayoutParams.FLAG_SECURE else 0, WindowManager.LayoutParams.FLAG_SECURE) }
+            val on = remember {
+                MoveInActions(
+                    onContinue = { vm.goOn(::recreate) },
+                    onLogIn = { vm.logIn(it, ::recreate) },
+                    onUnlock = vm::unlock,
+                    onMoveRest = vm::moveTheRest,
+                    onWithout = { vm.goOnWithout(it, ::recreate) },
+                    onTryAgain = vm::tryAgain,
+                )
+            }
+            EnsydoTheme { MoveInScreen(ended, { progress.value }, on) }
         }
     }
 

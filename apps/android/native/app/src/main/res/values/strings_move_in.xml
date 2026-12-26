@@ -12,6 +12,31 @@
         <item quantity="one">%d entry from the old app couldn’t be read and wasn’t moved. It’s still on this phone.</item>
         <item quantity="other">%d entries from the old app couldn’t be read and weren’t moved. They’re still on this phone.</item>
     </plurals>
+    <string name="move_in_login_title">Log in to bring your tasks along</string>
+    <string name="move_in_login_text">This phone can’t open the old app’s data by itself any more. Log in to your account and everything moves over, with the changes that haven’t synced yet.</string>
+    <string name="move_in_recovery_title">Enter your recovery key</string>
+    <string name="move_in_recovery_text">This phone can’t open the old app’s data by itself any more. Your tasks are only on this phone, and your recovery key opens them.</string>
+    <string name="move_in_passphrase_title">Enter your passphrase</string>
+    <string name="move_in_passphrase_text">This phone can’t open the old app’s data by itself any more. Your tasks are only on this phone, and your passphrase or your recovery key opens them.</string>
+    <string name="move_in_passphrase_label">Passphrase or recovery key</string>
+    <string name="move_in_passphrase_wrong">That doesn’t match. Check it and try again.</string>
+    <string name="move_in_unlock">Unlock</string>
+    <string name="move_in_locked_title">The old app’s data doesn’t open</string>
+    <plurals name="move_in_locked_text">
+        <item quantity="one">%d entry can’t be read. It isn’t deleted and stays on this phone.</item>
+        <item quantity="other">%d entries can’t be read. They aren’t deleted and stay on this phone.</item>
+    </plurals>
+    <string name="move_in_rest">Move the rest</string>
+    <string name="move_in_without">Continue without them</string>
+    <string name="move_in_without_title">Continue without them?</string>
+    <plurals name="move_in_without_account">
+        <item quantity="one">%d entry from the old app stays behind. If it had synced, it comes back with your account. Changes that hadn’t synced don’t.</item>
+        <item quantity="other">%d entries from the old app stay behind. What had synced comes back with your account. Changes that hadn’t synced don’t.</item>
+    </plurals>
+    <plurals name="move_in_without_local">
+        <item quantity="one">%d entry from the old app stays behind. It’s only on this phone, and no server has it.</item>
+        <item quantity="other">%d entries from the old app stay behind. They’re only on this phone, and no server has them.</item>
+    </plurals>
     <plurals name="move_in_only_there">
         <item quantity="one">%d entry from before the app’s update couldn’t be moved and is only on this phone. It’s deleted too.</item>
         <item quantity="other">%d entries from before the app’s update couldn’t be moved and are only on this phone. They’re deleted too.</item>
