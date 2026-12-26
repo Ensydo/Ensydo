@@ -727,7 +727,7 @@ pub(crate) fn former_ids(r: &LocalRecord) -> impl Iterator<Item = &str> {
     r.payload.iter().flat_map(former_ids_in)
 }
 
-fn former_ids_in(p: &Obj) -> impl Iterator<Item = &str> {
+pub(crate) fn former_ids_in(p: &Obj) -> impl Iterator<Item = &str> {
     fields_of(p)
         .get("formerIds")
         .and_then(Value::as_array)
@@ -863,10 +863,19 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
     let mut done: Vec<String> = Vec::new();
     for kept in rescued {
         let p = &kept.payload;
+        // Of several copies, one that can be written.
         let to: Option<&LocalRecord> = match type_of(p) {
-            "item" => moved_to.get(&kept.id).copied(),
-            "comment" => str_field(fields_of(p), "item")
-                .and_then(|item| comment_copy(p, &copies_of(item, &by_id, &copies), &all)),
+            "item" => copies.get(&kept.id).and_then(|to| {
+                let can = to.iter().find(|r| writable(&r.space_id));
+                can.or(to.first()).copied()
+            }),
+            "comment" => str_field(fields_of(p), "item").and_then(|item| {
+                let (mut on, viewed): (Vec<&str>, Vec<&str>) = copies_of(item, &by_id, &copies)
+                    .into_iter()
+                    .partition(|id| by_id.get(id).is_none_or(|r| writable(&r.space_id)));
+                on.extend(viewed);
+                comment_copy(p, &on, &all)
+            }),
             _ => None,
         };
         match to {
@@ -879,9 +888,13 @@ pub async fn rejoin_moved<St: StorageAdapter, T: Transport, Sh: Shell>(
                 )),
                 Err(e) => return Err(e),
             },
+            // The copy is here, in a list this user may only view by now: kept until it can be
+            // written again or is moved on. What it was copied from may be gone by then, and this
+            // the only place that has the changes (1dyej9gQ).
+            Some(_) => {}
             // Others' changes to what a move here copied, and the copy is gone (deleted for
-            // good since) or can't be written: nothing to bring them to, and no task to restore.
-            _ => {
+            // good since): nothing to bring them to, and no task to restore.
+            None => {
                 if kept.partial == Some(true) {
                     done.push(kept.id.clone());
                 }

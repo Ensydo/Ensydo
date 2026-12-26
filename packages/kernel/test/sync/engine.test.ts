@@ -6010,6 +6010,115 @@ describe('a move and what other devices did to the task meanwhile (W1W0v2AG)', (
     expect((await again.rescued()).map((k) => k.id)).toEqual([gone]);
   });
 
+  it('a line another device typed goes along to a list this user may only view by now (1dyej9gQ)', async () => {
+    for (const how of ['directly', 'by way of others'] as const) {
+      const { server, engines, from, to } = await devices(3);
+      const [a, b, other] = engines as [SyncEngine, SyncEngine, SyncEngine];
+      const between = await createList(a, { name: 'Between', order: 'a2' });
+      const x = await createItem(a, from, { title: 'x', body: 'one', order: 'a0' });
+      await a.sync();
+      await b.sync();
+      // Offline, not knowing yet that it may only view the list the task ends up in.
+      let copy = x;
+      const way = how === 'directly' ? [to] : [between, from, to];
+      for (const list of way) copy = await moveTree(a, copy, list);
+      server.roles.set(to, 'viewer');
+      await updateItem(b, x, { body: 'one\ntwo' });
+      await b.sync();
+      await a.sync();
+      await a.sync();
+      expect((await fieldsOf(a, copy)).body, how).toBe('one');
+      // Nothing for the user to do about it: no draft.
+      expect(drafts(await a.rescued(), await a.storage.all()), how).toEqual([]);
+
+      server.roles.delete(to);
+      await a.sync();
+      for (const e of [b, other]) await e.sync();
+      for (const e of [a, b, other]) {
+        expect((await fieldsOf(e, copy)).body, how).toBe('one\ntwo');
+        expect(await e.storage.get(x), how).toBeUndefined();
+        expect(await e.rescued(), how).toEqual([]);
+      }
+    }
+  });
+
+  it('it is in the task that comes back where that list goes away before it can be written again (1dyej9gQ)', async () => {
+    const { server, engines, from, to } = await devices();
+    const [a, b] = engines as [SyncEngine, SyncEngine];
+    const between = await createList(a, { name: 'Between', order: 'a2' });
+    const x = await createItem(a, from, { title: 'x', body: 'one', order: 'a0' });
+    await a.sync();
+    await b.sync();
+    let copy = x;
+    for (const list of [between, from, to]) copy = await moveTree(a, copy, list);
+    server.roles.set(to, 'viewer');
+    await updateItem(b, x, { body: 'one\ntwo' });
+    await b.sync();
+    await a.sync();
+    server.roles.set(to, 'gone');
+    await a.sync();
+    await a.sync();
+    await b.sync();
+    for (const e of [a, b]) {
+      expect((await fieldsOf(e, x)).body).toBe('one\ntwo');
+      expect((await e.storage.get(x))?.spaceId).toBe(from);
+    }
+    expect((await a.rescued()).filter((k) => k.partial)).toEqual([]);
+  });
+
+  it('it goes along where the task is moved on out of that list (1dyej9gQ)', async () => {
+    const { server, engines, from, to } = await devices();
+    const [a, b] = engines as [SyncEngine, SyncEngine];
+    const last = await createList(a, { name: 'Last', order: 'a2' });
+    const x = await createItem(a, from, { title: 'x', body: 'one', order: 'a0' });
+    const note = await createComment(a, x, { body: 'a note', author: userId });
+    await a.sync();
+    await b.sync();
+    const stuck = await moveTree(a, x, to);
+    server.roles.set(to, 'viewer');
+    await updateItem(b, x, { body: 'one\ntwo' });
+    await editComment(b, note, 'a note, edited');
+    await b.sync();
+    await a.sync();
+    const copy = await moveTree(a, stuck, last);
+    await a.sync();
+    await b.sync();
+    for (const e of [a, b]) {
+      expect((await fieldsOf(e, copy)).body).toBe('one\ntwo');
+      expect(await contents(e)).toContainEqual(['comment', last, 'a note, edited', copy]);
+      expect(await e.rescued()).toEqual([]);
+    }
+  });
+
+  it('of two copies, what was typed goes to the one that can be written (1dyej9gQ)', async () => {
+    // Either of the two may have the smaller ID.
+    for (let i = 0; i < 6; i++) {
+      const { server, engines, from, to } = await devices(3);
+      const [a, b, c] = engines as [SyncEngine, SyncEngine, SyncEngine];
+      const other = await createList(a, { name: 'Other', order: 'a2' });
+      const x = await createItem(a, from, { title: 'x', body: 'one', order: 'a0' });
+      const note = await createComment(a, x, { body: 'a note', author: userId });
+      for (const e of [a, b, c]) await e.sync();
+      await moveTree(a, x, to);
+      server.roles.set(to, 'viewer');
+      await updateItem(b, x, { body: 'one\ntwo' });
+      await editComment(b, note, 'a note, edited');
+      await b.sync();
+      await a.sync();
+      await c.sync();
+      const copy = await moveTree(c, x, other);
+      await c.sync();
+      await a.sync();
+      expect(await a.rescued()).toEqual([]);
+      // Taken out there: it stays out.
+      await updateItem(c, copy, { body: 'one' });
+      await c.sync();
+      server.roles.set(to, 'gone');
+      for (let n = 0; n < 2; n++) for (const e of [a, c]) await e.sync();
+      for (const e of [a, c]) expect((await fieldsOf(e, copy)).body).toBe('one');
+    }
+  });
+
   it('counts a kept Draft as unsynced, so logout asks before it goes (tb3cyt05)', async () => {
     const { engines, from } = await devices();
     const [a, b] = engines as [SyncEngine, SyncEngine];

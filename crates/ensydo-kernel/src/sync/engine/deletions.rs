@@ -21,7 +21,7 @@ use super::{
 use crate::ids::new_id;
 use crate::keys::record_ids;
 use crate::merge::{merge_base, payloads_equal};
-use crate::moved::{changed_since, rescued_ids};
+use crate::moved::{changed_since, former_ids_in, rescued_ids};
 use crate::repo::type_of;
 use crate::sync::shell::{Shell, ShellRandom};
 use crate::sync::storage::{LocalRecord, StorageAdapter};
@@ -199,6 +199,18 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             .await?;
             self.look_at_moves(&twice.into_iter().collect::<Vec<_>>())
                 .await?;
+        }
+        // A copy moved on that changes are still kept for (its list could only be viewed): they go
+        // to the new one.
+        let former: BTreeSet<&str> = moved
+            .values()
+            .filter_map(|r| r.payload.as_ref())
+            .flat_map(former_ids_in)
+            .collect_set();
+        if !former.is_empty() {
+            let mut kept = rescued_ids(&self.rescued().await?);
+            kept.retain(|id| former.contains(id.as_str()));
+            self.look_at_moves(&kept).await?;
         }
         let here = records.iter().map(|r| (r.id.clone(), None)).collect();
         self.swap_brought(&here, copies).await?;
