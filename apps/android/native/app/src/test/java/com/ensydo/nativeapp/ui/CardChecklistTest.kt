@@ -4,6 +4,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -165,6 +168,30 @@ class CardChecklistTest {
         compose.waitForIdle()
         compose.onNodeWithTag("checklist-add").assertIsFocused()
     }
+
+    /** With no field focused in between, the keyboard would close and open again (9hSUMEKu). */
+    // @feature:tasks.checklist-mode
+    @Test
+    fun turningItOnOrOffWhileTypingAlwaysHasAFieldFocused() {
+        show(CardChecklist(allowed = true), answer = true)
+        compose.onNodeWithTag("card-title").performClick()
+        compose.waitForIdle()
+        fun toggle(until: () -> Boolean) {
+            compose.onNodeWithTag("checklist-toggle").performClick()
+            var frames = 0
+            while (!until()) {
+                check(++frames < 2000)
+                assertEquals("frame $frames", 1, writing())
+                Thread.sleep(2)
+            }
+            assertEquals(1, writing())
+        }
+        toggle { compose.onAllNodes(hasTestTag("checklist-add") and isFocused()).fetchSemanticsNodes().isNotEmpty() }
+        toggle { compose.onAllNodesWithTag("checklist").fetchSemanticsNodes().isEmpty() }
+        compose.onNodeWithTag("card-title").assertIsFocused()
+    }
+
+    private fun writing() = compose.onAllNodes(isFocused() and hasSetTextAction()).fetchSemanticsNodes().size
 
     // A line typed but not entered is kept when the card's ✓ closes it, as the web adds it on blur (Xy5okTUc).
     // @feature:tasks.checklist

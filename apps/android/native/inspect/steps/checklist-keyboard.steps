@@ -1,0 +1,36 @@
+# The checklist button while the keyboard is up (tasks.checklist-mode, 9hSUMEKu): on and off, in a new task and
+# in an open one. Read the videos frame by frame: the keyboard never moves.
+app compile
+wait 8000
+tap new-task
+wait 1800
+type "Pack for Rome"
+wait 600
+record start new
+tap checklist-toggle
+wait 1500
+type "Socks"
+wait 600
+key ENTER
+wait 600
+type "Camera"
+wait 600
+tap checklist-toggle
+wait 2500
+record stop
+shot new-off
+tap new-task-save
+wait 1800
+tap "row:Team lunch"
+wait 1500
+tap card-title
+wait 1500
+record start open
+tap checklist-toggle
+wait 1500
+type "Book a table"
+wait 600
+tap checklist-toggle
+wait 2500
+record stop
+shot open-off
