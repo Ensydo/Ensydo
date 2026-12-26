@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.screens.list
 
 import android.view.View
+import android.view.accessibility.AccessibilityNodeInfo
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -118,6 +119,27 @@ class StuckHeadComposeTest : NotesComposeTest() {
         assertEquals(at.top - 10, stuck("sec:s1")!!.top, 1f)
         rule.runOnIdle { state.dispatchRawDelta(-10f) }
         assertEquals(at.top, stuck("sec:s1")!!.top, 1f)
+    }
+
+    /** What TalkBack reads of [section]'s title: its headings that are there and seen. */
+    private fun headings(section: String): List<AccessibilityNodeInfo> {
+        val ids = rule.onAllNodes(hasTestTag("section-$section") or hasAnyAncestor(hasTestTag("section-$section")), useUnmergedTree = true).fetchSemanticsNodes().map { it.id }
+        return rule.runOnIdle { ids.mapNotNull { view.accessibilityNodeProvider.createAccessibilityNodeInfo(it) }.filter { it.isHeading && it.isVisibleToUser } }
+    }
+
+    /** One heading for TalkBack, not two, wherever the title is; and none that's only ready for later. */
+    @Test
+    fun talkBackReadsItsTitleOnce() {
+        show()
+        for (y in listOf(0, 200, 330, 350, 480)) {
+            scrollTo(y)
+            for (s in listOf("sec:s1", "sec:s2")) {
+                val there = stuck(s) ?: own(s)?.takeIf { it.top >= line && it.bottom < 440 }
+                val read = headings(s).size
+                // (Partly out of sight: read or not, never twice.)
+                if (there != null) assertEquals("$s at $y", 1, read) else assertTrue("$s at $y", read <= 1)
+            }
+        }
     }
 
     /** A jump within one frame: neither two titles nor none, whichever stayed before it. */
