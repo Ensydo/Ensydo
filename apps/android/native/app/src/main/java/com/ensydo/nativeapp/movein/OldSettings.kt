@@ -2,6 +2,8 @@ package com.ensydo.nativeapp.movein
 
 import android.content.Context
 import android.util.Base64
+import com.ensydo.nativeapp.AppId
+import com.ensydo.nativeapp.backup.BackupFolder
 import com.ensydo.nativeapp.core.DeviceKeys
 import com.ensydo.nativeapp.core.rust
 import com.ensydo.nativeapp.screens.list.ListLook
@@ -31,7 +33,8 @@ internal class OldSettings(context: Context, private val local: JSONObject) {
     private val app = context.applicationContext
 
     private val planned by lazy {
-        plan(local, app.getSharedPreferences(OLD_NATIVE, Context.MODE_PRIVATE).all) {
+        fun old(name: String) = app.getSharedPreferences(name, Context.MODE_PRIVATE).all
+        plan(local, old(OLD_NATIVE), old(OLD_BACKUP), old(OLD_PUSH)) {
             Base64.encodeToString(DeviceKeys.random32(), Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
         }
     }
@@ -102,6 +105,10 @@ internal class OldSettings(context: Context, private val local: JSONObject) {
     companion object {
         /** The old app's native preferences. */
         const val OLD_NATIVE = "ensydo-native"
+
+        /** Its daily backup's folder, and its choice of instant sync. */
+        const val OLD_BACKUP = "backup"
+        const val OLD_PUSH = "ensydo-push"
         private const val APPEARANCE = "appearance"
 
         /** Views that aren't a list (the web's `SPECIAL`, workspace/views.ts). */
@@ -113,10 +120,25 @@ internal class OldSettings(context: Context, private val local: JSONObject) {
         private val TIME = Regex("([01]\\d|2[0-3]):[0-5]\\d")
         private val PINNED = Regex("([^:]+):[^:]+:pinned")
 
-        /** [local] is the old `localStorage`, [old] its native preferences; [newKey] makes a feedback reply key. */
-        fun plan(local: JSONObject, old: Map<String, *>, newKey: () -> String): Plan = Planner(local, old, newKey).plan()
+        /**
+         * [local] is the old `localStorage`; [old], [backup] and [push] are its native preferences,
+         * its backup folder's and instant sync's; [newKey] makes a feedback reply key.
+         */
+        fun plan(
+            local: JSONObject,
+            old: Map<String, *>,
+            backup: Map<String, *> = emptyMap<String, Any>(),
+            push: Map<String, *> = emptyMap<String, Any>(),
+            newKey: () -> String,
+        ): Plan = Planner(local, old, backup, push, newKey).plan()
 
-        private class Planner(private val local: JSONObject, private val old: Map<String, *>, private val newKey: () -> String) {
+        private class Planner(
+            private val local: JSONObject,
+            private val old: Map<String, *>,
+            private val backup: Map<String, *>,
+            private val push: Map<String, *>,
+            private val newKey: () -> String,
+        ) {
             private val prefs = LinkedHashMap<String, LinkedHashMap<String, Any>>()
             private val metas = LinkedHashMap<String, String>()
             private var unsent = 0L
@@ -127,6 +149,8 @@ internal class OldSettings(context: Context, private val local: JSONObject) {
                 listLooks()
                 smartLooks()
                 device()
+                backupFolder()
+                reminders()
                 screens()
                 usage()
                 tips()
@@ -240,6 +264,56 @@ internal class OldSettings(context: Context, private val local: JSONObject) {
                 put("ensydo-quick-add", "on", old["quickAddNotification"] as? Boolean)
                 put("ensydo-quick-add", "kept", old["quickAddKept"] as? Boolean)
                 put("ensydo-quick-add", "hides", old["quickAddHides"] as? Boolean)
+            }
+
+            /**
+             * The daily backup's folder goes on: Android's permission for it is the app's, so it's held
+             * still. When the last one was made comes along, and which files there are this install's,
+             * so they go as new ones are written. The old app didn't note whether the one before the
+             * last was complete: with something missing in the last, that one is left out, so nothing
+             * here ever deletes it. Files it doesn't call finished were cut off.
+             */
+            // @feature:backup.auto-folder
+            private fun backupFolder() {
+                val tree = (backup["tree"] as? String)?.takeIf { it.isNotEmpty() } ?: return
+                val owner = (obj("me") ?: obj("local-left"))?.opt("id") as? String ?: return
+                val file = BackupFolder.prefsName(AppId.CAPACITOR)
+                put(file, "tree", tree)
+                put(file, "owner", owner)
+                val files = (backup["made:$owner"] as? Set<*>).orEmpty().filterIsInstance<String>()
+                val last = obj("backup-last") ?: return
+                val finished = last.optJSONArray("ids")?.let { a -> List(a.length()) { a.optString(it) } }.orEmpty()
+                // (Another profile's, or none finished: then nothing is known of the files.)
+                if (finished.isEmpty() || finished.any { it !in files }) return
+                val whole = last.optInt("missing", 1) == 0
+                val made = JSONArray()
+                fun made(id: String, written: Boolean, complete: Boolean) =
+                    made.put(JSONObject().put("id", id).put("at", 0L).put("written", written).put("complete", complete))
+                // In the order they were made.
+                for (id in files) if (id !in finished) made(id, written = false, complete = false)
+                if (whole) finished.drop(1).asReversed().forEach { made(it, written = true, complete = false) }
+                made(finished.first(), written = true, complete = whole)
+                put(file, "made:$owner", made.toString())
+                val at = last.optLong("at")
+                if (at > 0) {
+                    put(
+                        file,
+                        "last",
+                        JSONObject().put("at", at).put("bytes", last.optLong("bytes")).put("missing", last.optInt("missing")).put("ids", JSONArray(finished)).toString(),
+                    )
+                }
+            }
+
+            /**
+             * What the shared scheduler ([com.ensydo.shared.Alarms]) kept, in the same words: a reminder
+             * that came due during the update still shows, and none shows again. And how changes reach
+             * the phone at once (Wake.kt), which has the same choices.
+             */
+            private fun reminders() {
+                put("ensydo-alarms", "since", (old["since"] as? Long)?.takeIf { it > 0 })
+                put("ensydo-alarms", "sinceLocal", (old["sinceLocal"] as? String)?.takeIf { it.isNotEmpty() })
+                put("ensydo-alarms", "shown", (old["shown"] as? Set<*>)?.filterIsInstance<String>()?.toSet()?.takeIf { it.isNotEmpty() })
+                put("ensydo-wake", "choice", (push["choice"] as? String)?.takeIf { it.isNotEmpty() })
             }
 
             /** What single screens keep. */

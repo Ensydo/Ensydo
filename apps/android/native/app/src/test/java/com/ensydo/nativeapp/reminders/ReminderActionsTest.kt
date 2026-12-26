@@ -169,6 +169,10 @@ class ReminderActionsTest {
         val e = offMain { PendingActions.add(c, done("t1", "2026-12-22")) }
         repeat(PendingActions.MAX_TRIES) { offMain { PendingActions.tried(c, e.qid) } }
         assertEquals(1, pending().size)
+        // One the app's opening cut short doesn't count.
+        offMain { PendingActions.untried(c, e.qid) }
+        offMain { PendingActions.tried(c, e.qid) }
+        assertEquals(1, pending().size)
         offMain { PendingActions.tried(c, e.qid) }
         assertTrue(pending().isEmpty())
     }
