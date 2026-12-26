@@ -20,7 +20,7 @@ shot list
 tasks before
 talkback on
 wait 1500
-talkback find 50%,30%
+talkback find 30%,39%
 shot list-found
 talkback next
 wait 1200
@@ -40,7 +40,7 @@ back
 wait 2000
 shot card-closed
 # The row's box.
-talkback find 7%,30%
+talkback find 6%,39%
 shot at-box
 talkback activate
 wait 3000
