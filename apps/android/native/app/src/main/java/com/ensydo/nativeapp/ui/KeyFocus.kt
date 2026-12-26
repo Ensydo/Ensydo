@@ -8,6 +8,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -18,6 +19,7 @@ import androidx.compose.ui.focus.FocusRequesterModifierNode
 import androidx.compose.ui.focus.FocusState
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.requestFocus
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
@@ -192,4 +194,32 @@ internal fun Modifier.onlyInSight(pager: PagerState, page: Int): Modifier = layo
     layout(placeable.width, placeable.height) {
         if (page == pager.currentPage || pager.isScrollInProgress || pager.currentPageOffsetFraction != 0f) placeable.place(0, 0)
     }
+}
+
+/** Which page of a pager a keyboard's focus is on, for [focusTurns]. */
+@Stable
+internal class PagerFocus {
+    var on: Int? = null
+}
+
+/**
+ * A page of a pager: once the pages have turned, the focus that was on another one comes along
+ * to this one. Else it stays on a page no longer in sight, and Enter opens what nobody sees.
+ */
+@Composable
+internal fun Modifier.focusTurns(pager: PagerState, page: Int, focus: PagerFocus): Modifier {
+    val own = remember { FocusRequester() }
+    val focuses = LocalFocusManager.current
+    LaunchedEffect(pager, page, focus) {
+        snapshotFlow { pager.settledPage == page && !pager.isScrollInProgress }.collect { here ->
+            if (!here || (focus.on ?: page) == page) return@collect
+            // (Once it's placed: what isn't takes no focus.)
+            withFrameNanos {}
+            // An empty day has nothing to take it: then nothing has it, rather than what's out of sight.
+            if (!own.requestFocus(FocusDirection.Enter)) focuses.clearFocus()
+        }
+    }
+    return focusRequester(own)
+        .onFocusChanged { if (it.hasFocus) focus.on = page else if (focus.on == page) focus.on = null }
+        .focusGroup()
 }

@@ -1,6 +1,8 @@
 package com.ensydo.nativeapp.screens.upcoming
 
 import com.ensydo.nativeapp.ui.FocusRing
+import com.ensydo.nativeapp.ui.PagerFocus
+import com.ensydo.nativeapp.ui.focusTurns
 import com.ensydo.nativeapp.ui.onlyInSight
 import com.ensydo.nativeapp.ui.readOn
 import com.ensydo.nativeapp.ui.LocalFilterGround
@@ -404,6 +406,7 @@ private fun MonthPages(
 ) {
     key(months.pager) {
         val pager = months.pager
+        val keyed = remember { PagerFocus() }
         HorizontalPager(
             pager,
             modifier.fillMaxWidth().wrapContentHeight(Alignment.Top, unbounded = true).height((sizes.row + ROW_GAP) * 6),
@@ -415,7 +418,7 @@ private fun MonthPages(
             if (model != null) {
                 LaunchedEffect(model.month, model.prev, model.next) { months.named(page, model.month, model.prev, model.next) }
                 val rows = remember(model) { model.strip() }
-                Column(Modifier.fillMaxWidth().onlyInSight(pager, page), verticalArrangement = Arrangement.spacedBy(ROW_GAP)) {
+                Column(Modifier.fillMaxWidth().onlyInSight(pager, page).focusTurns(pager, page, keyed), verticalArrangement = Arrangement.spacedBy(ROW_GAP)) {
                     for (week in rows) Days(week, sizes, selected, onPick)
                 }
             }
@@ -428,6 +431,7 @@ private fun WeekPages(weeks: StripPages, source: StripSource, now: CalendarDaysM
     // Another anchor is another run of pages.
     key(weeks.pager) {
         val pager = weeks.pager
+        val keyed = remember { PagerFocus() }
         HorizontalPager(pager, Modifier.fillMaxWidth().height(sizes.row), beyondViewportPageCount = 1) { page ->
             if (!weeks.known(page)) return@HorizontalPager
             // (The strip holds the page that shows already: no empty frame when it's drawn anew.)
@@ -435,7 +439,7 @@ private fun WeekPages(weeks: StripPages, source: StripSource, now: CalendarDaysM
             if (model != null) {
                 LaunchedEffect(model.from, model.prev, model.next) { weeks.named(page, model.from, model.prev, model.next) }
                 val days = remember(model) { model.days.map { it.strip() } }
-                Box(Modifier.onlyInSight(pager, page)) { Days(days, sizes, selected, onPick) }
+                Box(Modifier.onlyInSight(pager, page).focusTurns(pager, page, keyed)) { Days(days, sizes, selected, onPick) }
             }
         }
     }
