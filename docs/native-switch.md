@@ -40,7 +40,9 @@ What the two share under one ID, and why going back still works:
   the Capacitor app's, which that app sets again when it comes back. The native app never clears the
   WebView's data: the Capacitor app's is still there when it comes back.
 
-Of the preference files only `backup` had the same name (above).
+Of the preference files only `backup` had the same name, so the native app's is `backup-native`; the
+folder in it is taken over (`movein/OldSettings.kt`), with the reminders shown already and the choice
+of instant sync.
 
 ## Two builds: play and foss
 
