@@ -3,4 +3,5 @@
 <resources>
     <string name="rename_tag">Umbenennen</string>
     <string name="tag_rename_title">Tag umbenennen</string>
+    <string name="tag_rename_merge">Einen Tag namens %1$s gibt es schon: die Aufgaben haben danach nur noch diesen.</string>
 </resources>
