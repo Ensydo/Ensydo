@@ -57,6 +57,7 @@ import com.ensydo.nativeapp.ui.SheetForm
 import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.WordsAndEnd
 import com.ensydo.nativeapp.ui.account.ConfirmEmailBody
 import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.atLarge
@@ -306,11 +307,14 @@ private fun PersonLine(icon: List<String>, email: String, trailing: String?, mod
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Box(Modifier.size(28.dp).background(c.fillQuiet, CircleShape), contentAlignment = Alignment.Center) { Ico(icon, c.foreground, 15.dp) }
-        Column(Modifier.weight(1f)) {
-            Txt(email, Type.body, c.foreground, maxLines = atLarge())
-            under?.let { Txt(it, Type.xs, c.mutedForeground, maxLines = atLarge()) }
+        WordsAndEnd(10.dp, words = {
+            Column {
+                Txt(email, Type.body, c.foreground, maxLines = atLarge())
+                under?.let { Txt(it, Type.xs, c.mutedForeground, maxLines = atLarge()) }
+            }
+        }) {
+            trailing?.let { Txt(it, Type.xs, c.mutedForeground, maxLines = atLarge(3, 2)) }
         }
-        trailing?.let { Txt(it, Type.xs, c.mutedForeground, maxLines = 2) }
     }
 }
 
