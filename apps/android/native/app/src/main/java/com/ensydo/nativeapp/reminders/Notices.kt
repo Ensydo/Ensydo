@@ -109,9 +109,12 @@ object Notices {
     /** How far back the core surely lists what fired: its 12 h, less what a list may be old. */
     private const val LISTED_MS = Alarms.LOOK_BACK_MS - 30 * 60_000L
 
-    /** Signed out: no alarm, no reminder left on screen, no task in the widget, nothing kept. */
+    /**
+     * Signed out: no alarm, no reminder left on screen, no task in the widget, nothing kept. Without
+     * [taps] the buttons tapped and not written yet stay, for the same account's next log-in.
+     */
     @Synchronized
-    fun clear(c: Context) {
+    fun clear(c: Context, taps: Boolean = true) {
         OffMain.check("Notices.clear")
         // First, and whatever comes of the rest: these show titles on the home screen.
         try {
@@ -122,7 +125,7 @@ object Notices {
         Alarms.set(c, AlarmBook.prefs(c), 0, AlarmReceiver.fire(c))
         NoticeGroup.cancel(c) { it.tag == TAG_ONE || it.tag == TAG_ROUTINES }
         AlarmBook.clear(c)
-        PendingActions.clear(c)
+        if (taps) PendingActions.clear(c)
         ActivityNotices.clear(c)
     }
 

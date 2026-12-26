@@ -4,6 +4,7 @@ import java.io.File
 import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
+import java.net.URLConnection
 
 /**
  * How the app names itself to its server, which lists it by that under Signed in ("Android app";
@@ -28,7 +29,7 @@ class Http(server: String, @Volatile var token: String? = null) : TransferNet {
     val host: String = runCatching { URL(server).host }.getOrDefault("")
 
     override fun upload(method: String, path: String, headers: List<Pair<String, String>>, file: File, sent: (Long, Long) -> Unit): HttpResponse {
-        val conn = URL(base + path).openConnection() as HttpURLConnection
+        val conn = open(URL(base + path)) as HttpURLConnection
         try {
             conn.requestMethod = method
             conn.connectTimeout = 15_000
@@ -76,7 +77,7 @@ class Http(server: String, @Volatile var token: String? = null) : TransferNet {
     }
 
     override fun download(path: String, headers: List<Pair<String, String>>, file: File): HttpResponse {
-        val conn = URL(base + path).openConnection() as HttpURLConnection
+        val conn = open(URL(base + path)) as HttpURLConnection
         try {
             conn.connectTimeout = 15_000
             conn.readTimeout = 120_000
@@ -119,7 +120,7 @@ class Http(server: String, @Volatile var token: String? = null) : TransferNet {
      * the app's default one): never with the session's token.
      */
     fun send(method: String, path: String, headers: List<Pair<String, String>> = emptyList(), body: ByteArray? = null, session: Boolean = true, server: String? = null): HttpResponse {
-        val conn = URL((server?.let { it.trimEnd('/') + "/api" } ?: base) + path).openConnection() as HttpURLConnection
+        val conn = open(URL((server?.let { it.trimEnd('/') + "/api" } ?: base) + path)) as HttpURLConnection
         try {
             conn.requestMethod = method
             conn.connectTimeout = 15_000
@@ -150,4 +151,9 @@ class Http(server: String, @Volatile var token: String? = null) : TransferNet {
         if (body != null) listOf("content-type" to "application/json") else emptyList(),
         body?.toByteArray(Charsets.UTF_8),
     )
+
+    companion object {
+        /** Tests go through Android's own client where the JVM's differs (its answer to a refused request has no body). */
+        internal var open: (URL) -> URLConnection = URL::openConnection
+    }
 }

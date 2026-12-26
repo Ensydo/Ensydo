@@ -12,18 +12,19 @@ import uniffi.ensydo_core_uniffi.newStorageKey
 /**
  * Who is signed in on this device, and where. [local]: the profile of "Just this device" (the
  * web's local profile, `onboarding.local-mode`): no server, no email, no token, never synced.
+ * [ended]: the server refused it, and the app hasn't let go of its keys yet ([DeviceKeys.ended]).
  */
 @Immutable
-data class Session(val server: String, val email: String, val userId: String, val token: String, val local: Boolean = false) {
+data class Session(val server: String, val email: String, val userId: String, val token: String, val local: Boolean = false, val ended: Boolean = false) {
     // The token stays out of logs.
     override fun toString() = if (local) "Session(local, $userId)" else "Session($server, $userId)"
 
     fun toJson(): String = JSONObject().put("server", server).put("email", email).put("userId", userId).put("token", token)
-        .apply { if (local) put("local", true) }.toString()
+        .apply { if (local) put("local", true) }.apply { if (ended) put("ended", true) }.toString()
 
     companion object {
         fun fromJson(json: String): Session = JSONObject(json).let {
-            Session(it.getString("server"), it.getString("email"), it.getString("userId"), it.getString("token"), it.optBoolean("local"))
+            Session(it.getString("server"), it.getString("email"), it.getString("userId"), it.getString("token"), it.optBoolean("local"), it.optBoolean("ended"))
         }
 
         /** A new profile on this device only, under a random id that stays its own. */
@@ -120,9 +121,21 @@ class DeviceKeys(context: Context) {
     /** The move's last step: who is signed in. */
     fun saveMovedSession(session: Session) = save(session)
 
-    fun save(session: Session) {
+    fun save(session: Session): Unit = synchronized(WAY_BACK) {
         OffMain.check("DeviceKeys.save")
         writeSealed(sessionFile, session.toJson())
+    }
+
+    /**
+     * Notes with the session kept here that the server [ended] it (or that it works after all), if it's still
+     * [session]: whatever stops the app before it let go of the account, its next start does that before anything
+     * shows, also offline. Never a local profile's.
+     */
+    fun ended(session: Session, ended: Boolean = true): Unit = synchronized(WAY_BACK) {
+        OffMain.check("DeviceKeys.ended")
+        val now = kept() ?: return
+        if (session.local || now.ended == ended || now.copy(ended = session.ended) != session) return
+        writeSealed(sessionFile, now.copy(ended = ended).toJson())
     }
 
     /**
@@ -167,7 +180,7 @@ class DeviceKeys(context: Context) {
     }
 
     companion object {
-        /** One writer or deleter of the way back at a time. */
+        /** One writer or deleter of the session and the way back at a time. */
         private val WAY_BACK = Any()
 
         /** What [Vault.seal] writes, whole or not. */

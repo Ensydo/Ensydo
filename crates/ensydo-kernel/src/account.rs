@@ -439,6 +439,15 @@ pub async fn is_bound(storage: &impl Meta) -> Result<bool> {
     Ok(set_value(storage.get_meta(SEALED_MK).await?).is_some())
 }
 
+/// Whether this device's store was ever bound: it is, or its binding was dropped since
+/// ([`unbind_device`] leaves the keys there, empty).
+///
+/// # Errors
+/// The storage's.
+pub async fn was_bound(storage: &impl Meta) -> Result<bool> {
+    Ok(storage.get_meta(SEALED_MK).await?.is_some())
+}
+
 /// `unlockFromSession(storage, api, userId, sessionKey?)`: the master key, if this device is
 /// bound to the current session; `None` if it isn't (or no longer is), and then the binding is
 /// dropped. `session_key`: the session's key if it was asked for already (else the API is asked).

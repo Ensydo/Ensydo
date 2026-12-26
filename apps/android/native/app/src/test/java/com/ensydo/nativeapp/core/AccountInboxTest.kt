@@ -14,6 +14,7 @@ import com.ensydo.nativeapp.DraftLine
 import com.ensydo.nativeapp.NewCard
 import com.ensydo.nativeapp.NewTaskDraft
 import com.ensydo.nativeapp.Phase
+import com.ensydo.nativeapp.reminders.AlarmBook
 import com.ensydo.nativeapp.reminders.ReminderActions
 import com.ensydo.nativeapp.screens.RealCore
 import com.ensydo.nativeapp.ui.account.DeviceName
@@ -57,12 +58,14 @@ class AccountInboxTest {
     @Before
     fun key() {
         Vault.testKey = SecretKeySpec(ByteArray(32) { 7 }, "AES")
+        AndroidHttp.use()
     }
 
     @After
     fun close() {
         stop()
         server.close()
+        AndroidHttp.letGo()
         Vault.testKey = null
     }
 
@@ -347,6 +350,164 @@ class AccountInboxTest {
         assertTrue(kept != null)
     }
 
+    // @feature:account.login
+    /**
+     * Logged out from another device (Kg28w9cn): the app went on as if nothing was, and never synced
+     * again. Now the log-in is asked for, nobody else gets in, and what wasn't synced is there after it.
+     */
+    @Test
+    fun aSessionTheServerEndedAsksForTheLogInAndKeepsWhatWasntSynced() {
+        assumeTrue(RealCore.available)
+        val vm = withAnUnsyncedTask()
+        AlarmBook.prefs(app).edit().putString("marker", "kept").commit()
+        server.refused += "tok"
+        server.down = false
+        vm.sync()
+        until("the log-in") { vm.states.value.phase == Phase.SignedOut && !vm.states.value.signingIn }
+        assertEquals("locked", vm.states.value.signInError)
+        assertNull(vm.states.value.session)
+        assertNull(vm.states.value.browse)
+        until("its session gone") { offMain { DeviceKeys(app).session() } == null }
+        assertEquals("its reminders ring on", "kept", AlarmBook.prefs(app).getString("marker", null))
+
+        // Another account, and a profile without one: refused.
+        server.user = "0190a000-0000-7000-8000-000000000002"
+        vm.signIn(server.url, "b@example.org", "another long password")
+        until("another account refused") { !vm.states.value.signingIn }
+        assertEquals("bound", vm.states.value.signInError)
+        assertEquals(Phase.SignedOut, vm.states.value.phase)
+        vm.getStarted()
+        until("a profile refused") { !vm.states.value.signingIn && vm.states.value.phase == Phase.SignedOut }
+        settle()
+        assertEquals(Phase.SignedOut, vm.states.value.phase)
+
+        logInAgain(vm)
+    }
+
+    // @feature:account.login
+    /** Anything but the server's own "unauthenticated" is a sync error: a Wi-Fi's log-in page, a proxy, a server that fails. */
+    @Test
+    fun anotherErrorOfTheSyncEndsNoSession() {
+        assumeTrue(RealCore.available)
+        val vm = withAnUnsyncedTask()
+        for (answer in listOf(401 to "", 401 to "<html>Log in to the Wi-Fi</html>", 403 to """{"error":"unauthenticated"}""", 500 to """{"error":"unauthenticated"}""", 401 to """{"error":"other"}""")) {
+            server.syncs = answer
+            val before = server.asked.size
+            vm.sync()
+            until("a sync for $answer") { server.asked.drop(before).any { it.startsWith("POST /sync/") } && vm.states.value.syncStatus == "error" }
+            settle()
+            assertEquals("$answer", Phase.Ready, vm.states.value.phase)
+        }
+        server.syncs = null
+        server.down = false
+        vm.sync()
+        until("synced again") { vm.states.value.syncStatus == "idle" }
+        assertEquals(false, offMain { DeviceKeys(app).session() }?.ended)
+    }
+
+    // @feature:account.login
+    /** Refused with the app off screen, then closed: the next start shows the log-in, never the tasks, also offline. */
+    @Test
+    fun aSessionRefusedOffScreenEndsAtTheNextStartEvenOffline() {
+        assumeTrue(RealCore.available)
+        val vm = withAnUnsyncedTask()
+        vm.shown(false)
+        server.refused += "tok"
+        server.down = false
+        vm.sync()
+        until("noted") { offMain { DeviceKeys(app).session() }?.ended == true }
+        assertEquals(Phase.Ready, vm.states.value.phase)
+        stop()
+
+        server.down = true
+        val next = start()
+        val seen = mutableListOf<Any?>()
+        until("the log-in") {
+            next.states.value.let { s -> if (s.phase == Phase.Ready || s.browse != null) seen += s.phase }
+            next.states.value.signInError == "locked"
+        }
+        assertEquals(emptyList<Any?>(), seen)
+        assertNull(next.states.value.session)
+        server.down = false
+        logInAgain(next)
+    }
+
+    // @feature:account.login
+    /** Shown again before it was closed: ended then. */
+    @Test
+    fun aSessionRefusedOffScreenEndsOnceTheAppIsShownAgain() {
+        assumeTrue(RealCore.available)
+        val vm = withAnUnsyncedTask()
+        vm.shown(false)
+        server.refused += "tok"
+        server.down = false
+        vm.sync()
+        until("noted") { offMain { DeviceKeys(app).session() }?.ended == true }
+        vm.shown(true)
+        until("the log-in") { vm.states.value.phase == Phase.SignedOut && !vm.states.value.signingIn }
+        logInAgain(vm)
+    }
+
+    // @feature:account.login
+    /** The old session's refusal comes in once its account logged in anew: the new session stays. */
+    @Test
+    fun aLateRefusalOfAnOldSessionLeavesTheNewLogIn() {
+        assumeTrue(RealCore.available)
+        val vm = withAnUnsyncedTask()
+        val held = java.util.concurrent.CountDownLatch(1)
+        server.refused += "tok"
+        server.hold = held
+        server.down = false
+        val before = server.asked.size
+        vm.sync()
+        until("a sync under way") { server.asked.drop(before).any { it.startsWith("POST /sync/") } }
+        vm.forgetHere()
+        until("logged out") { vm.states.value.phase == Phase.SignedOut }
+        settle()
+        vm.signIn(server.url, "a@example.org", "a long enough password")
+        until("logged in") { vm.states.value.phase == Phase.Ready }
+        server.hold = null
+        held.countDown()
+        settle()
+        until("synced") { vm.states.value.syncStatus == "idle" }
+        assertEquals(Phase.Ready, vm.states.value.phase)
+        assertEquals("tok2", vm.states.value.session?.token)
+        assertEquals(false, offMain { DeviceKeys(app).session() }?.ended)
+    }
+
+    /** Signed up and synced, then a task due today that couldn't be synced yet. */
+    private fun withAnUnsyncedTask(): AppViewModel {
+        val vm = signedUp()
+        until("synced") { vm.states.value.browse?.inbox != null && vm.states.value.syncStatus == "idle" }
+        // (What the first start writes goes up before.)
+        settle()
+        until("synced") { vm.states.value.syncStatus == "idle" }
+        server.down = true
+        assertTrue(vm.addTask("Buy milk today", inbox = true))
+        until("its task") { today(vm) }
+        until("not synced") { vm.states.value.syncStatus == "error" }
+        return vm
+    }
+
+    private fun today(vm: AppViewModel) = vm.states.value.browse?.smart?.any { it.view == "today" && it.today == 1 } == true
+
+    /** The account's own log-in: its unsynced task is there, and goes up. */
+    private fun logInAgain(vm: AppViewModel) {
+        val pushed = server.pushed
+        server.user = NewAccountServer.USER
+        vm.signIn(server.url, "a@example.org", "a long enough password")
+        until("logged in again (${vm.states.value.signInError})") { vm.states.value.phase == Phase.Ready }
+        until("its task") { today(vm) }
+        until("its task on the server") { server.pushed > pushed && vm.states.value.syncStatus == "idle" }
+        assertEquals("tok2", offMain { DeviceKeys(app).session() }?.token)
+    }
+
+    private fun <T> offMain(work: () -> T): T {
+        var out: Result<T>? = null
+        thread { out = runCatching(work) }.join()
+        return out!!.getOrThrow()
+    }
+
     private val invitation get() = "com.ensydo.app://join?server=${URLEncoder.encode(server.url, "UTF-8")}&token=invited-here"
 
     /** A local profile with a task due today. */
@@ -399,7 +560,8 @@ class AccountInboxTest {
         val end = System.currentTimeMillis() + 30_000
         while (!test()) {
             check(System.currentTimeMillis() < end) { "never: $what; asked: ${server.asked}" }
-            shadowOf(Looper.getMainLooper()).idle()
+            // (With its clock: what waits a moment, as a push does, comes too.)
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(20))
             Thread.sleep(20)
         }
     }
@@ -416,6 +578,27 @@ private class NewAccountServer : AutoCloseable {
 
     @Volatile
     var down = false
+
+    /** The tokens of sessions that ended. */
+    val refused = CopyOnWriteArraySet<String>()
+
+    /** What every sync gets instead of its answer, if anything; [hold]: what a refused one waits for first. */
+    @Volatile
+    var syncs: Pair<Int, String>? = null
+
+    @Volatile
+    var hold: java.util.concurrent.CountDownLatch? = null
+
+    /** Who a log-in is. */
+    @Volatile
+    var user = USER
+
+    /** The key blob the account put here, as JSON. */
+    @Volatile
+    private var blob: String? = null
+
+    /** How many records came. */
+    val pushed: Long @Synchronized get() = seq
 
     /** The records pushed, by space and id, and the lists they made. */
     private val records = LinkedHashMap<Pair<Any?, Any?>, Map<String, Any?>>()
@@ -439,7 +622,15 @@ private class NewAccountServer : AutoCloseable {
         val ask = "$method ${path.removePrefix("/api")}"
         asked += ask
         if (ask == "POST /auth/password/signup") signUps += String(body, Charsets.UTF_8)
-        val (status, answer) = answer(ask, body)
+        val token = head["authorization"]?.removePrefix("Bearer ")
+        val (status, answer) = when {
+            token in refused && !ask.startsWith("POST /auth/") -> {
+                if ("/sync/" in ask) hold?.await()
+                401 to """{"error":"unauthenticated"}""".toByteArray()
+            }
+            "/sync/" in ask && syncs != null -> syncs!!.let { it.first to it.second.toByteArray() }
+            else -> answer(ask, body)
+        }
         s.getOutputStream().run {
             write("HTTP/1.1 $status Status\r\nContent-Length: ${answer.size}\r\nConnection: close\r\n\r\n".toByteArray())
             write(answer)
@@ -451,8 +642,10 @@ private class NewAccountServer : AutoCloseable {
         "GET /auth/methods" -> json("""{"password":true,"signup":"open"}""")
         "POST /auth/password/signup" -> json("""{"token":"tok"}""")
         "POST /auth/invitation" -> json("""{"from":"Ann","email":"a@example.org"}""")
-        "GET /me" -> json("""{"id":"$USER","email":"a@example.org"}""")
-        "PUT /keys" -> json("""{"rev":1}""")
+        "POST /auth/password/login" -> json("""{"token":"tok2"}""")
+        "GET /me" -> json("""{"id":"$user","email":"a@example.org"}""")
+        "PUT /keys" -> json("""{"rev":1}""").also { blob = org.json.JSONObject(String(body, Charsets.UTF_8)).getJSONObject("blob").toString() }
+        "GET /keys" -> blob?.let { json("""{"blob":$it,"rev":1}""") } ?: (404 to """{"error":"not_found"}""".toByteArray())
         "PUT /session/key", "PUT /identity", "PUT /reminders" -> json("{}")
         "GET /shares" -> json("""{"shares":[]}""")
         "GET /groups" -> json("""{"groups":[]}""")

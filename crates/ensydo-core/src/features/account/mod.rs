@@ -56,7 +56,7 @@ use std::rc::Rc;
 use ensydo_kernel::account::AccountApi;
 use ensydo_kernel::account::{
     DEVICE_COPY, LoginWrapKeys, Meta, STORE_OWNER, bind_device, bind_local, is_bound,
-    open_password_keys, unlock_from_session, unlock_on_device,
+    open_password_keys, unbind_device, unlock_from_session, unlock_on_device, was_bound,
 };
 use ensydo_kernel::keys::{
     KeyError, PARAMS_BEFORE, checked_login_params, generate_key, unwrap_recovery_slot,
@@ -250,6 +250,19 @@ pub enum Event {
     DeleteLocal {
         /// The time.
         now: i64,
+    },
+    /// The server ended the session (a sync answered with 401), or the key doesn't open here any
+    /// more: this device's copy of the master key goes, as in the web's sync loop (`unbindDevice`),
+    /// and the store says whose it is ([`STORE_OWNER`]), so that only the same account's next
+    /// sign-in takes its records over, unsynced ones among them. Nothing else is touched and no
+    /// server is asked. Ends with [`Outcome::SignedOut`]; the shell then closes the core, which
+    /// lets writes still running end. Never for a local profile: this is its only key.
+    EndSession {
+        /// The time.
+        now: i64,
+        /// The account whose session ended.
+        #[serde(rename = "userId")]
+        user_id: String,
     },
     /// Start syncing, first step (`sync.start`): the open local profile's data as a bundle for the
     /// shell to keep ([`Outcome::LocalPacked`], [`local_move`]).
@@ -863,6 +876,7 @@ impl Event {
             | Self::Unlock { now, .. }
             | Self::StartLocal { now, .. }
             | Self::DeleteLocal { now }
+            | Self::EndSession { now, .. }
             | Self::SignOut { now, .. }
             | Self::ChangePassword { now, .. }
             | Self::Methods { now }
@@ -938,6 +952,7 @@ impl Event {
             Self::Unlock { .. } => Call::Unlock,
             Self::StartLocal { .. } => Call::StartLocal,
             Self::DeleteLocal { .. } => Call::DeleteLocal,
+            Self::EndSession { .. } => Call::EndSession,
             #[cfg(feature = "screens")]
             Self::PackLocal { .. } => Call::PackLocal,
             #[cfg(feature = "screens")]
@@ -1075,6 +1090,8 @@ pub enum Call {
     StartLocal,
     /// [`Event::DeleteLocal`]
     DeleteLocal,
+    /// [`Event::EndSession`]
+    EndSession,
     /// [`Event::PackLocal`]
     #[cfg(feature = "screens")]
     PackLocal,
@@ -1918,6 +1935,7 @@ async fn run(ctx: &mut Ctx, event: Event) -> Result<Outcome, Failure> {
         #[cfg(not(feature = "screens"))]
         Event::StartLocal { user_id, .. } => start_local(ctx, &user_id).await,
         Event::DeleteLocal { .. } => delete_local(ctx).await,
+        Event::EndSession { user_id, .. } => end_session(ctx, &user_id).await,
         #[cfg(feature = "screens")]
         Event::PackLocal { files, .. } => local_move::pack(ctx, files).await,
         #[cfg(feature = "screens")]
@@ -2795,6 +2813,28 @@ async fn delete_local(ctx: &mut Ctx) -> Result<Outcome, Failure> {
     open_engine(ctx).await;
     stop_engine(ctx);
     clear(ctx).await;
+    Ok(Outcome::SignedOut)
+}
+
+/// [`Event::EndSession`]. The owner first: without its keys, only that keeps another account out
+/// ([`refuse_owned`]); when it can't be written the keys stay, which do the same ([`refuse_bound`]).
+/// Also for a store whose keys an unlock dropped already (they're there, empty). A store that says
+/// it's someone else's keeps saying so, and one that never had keys has nothing of an account to
+/// mark (a fresh one, after a lost storage key).
+async fn end_session(ctx: &Ctx, user_id: &str) -> Result<Outcome, Failure> {
+    let failed = |e| Failure::from_engine(&e);
+    if was_bound(&ctx.meta).await.map_err(failed)? {
+        let owner = ctx.meta.get_meta(STORE_OWNER).await.map_err(failed)?;
+        if owner.is_none_or(|o| o.is_empty()) {
+            ctx.meta
+                .set_meta(STORE_OWNER, user_id)
+                .await
+                .map_err(failed)?;
+        }
+        unbind_device(&ctx.meta).await.map_err(failed)?;
+    }
+    *ctx.master_key.borrow_mut() = None;
+    *ctx.pending.borrow_mut() = None;
     Ok(Outcome::SignedOut)
 }
 

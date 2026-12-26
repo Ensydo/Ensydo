@@ -1550,7 +1550,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             val store = SqliteStore.open(dbPath(), key, DeviceKeys.random32())
             StartMarks.mark("store")
             val h = Http(server, token)
-            (Driver(Core.withSeed(DeviceKeys.random32()), store, h, listener, Transfers.of(getApplication(), h), ::isOnline, PasskeyHost) to h).also { (d, _) ->
+            (Driver(Core.withSeed(DeviceKeys.random32()), store, h, listening(h), Transfers.of(getApplication(), h), ::isOnline, PasskeyHost) to h).also { (d, _) ->
                 ReminderActions.live = reminderActions
                 unclaimed.set(d)
                 if (cleared) closeUnclaimed()
@@ -1598,7 +1598,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
      * starts on among them, so its rows are there when the page is composed.
      */
     private fun openEarly(session: Session, inbox: String?): Result<Pair<Driver, Http>> =
-        openOffMain(session.server, session.token).onSuccess { (d, _) ->
+        // (Nothing of an account whose session ended is worked out.)
+        if (session.ended) openOffMain(session.server, session.token) else openOffMain(session.server, session.token).onSuccess { (d, _) ->
             startScreens(session, d)
             if (inbox != null) {
                 val key = listKey(inbox, listStore.deviceLook(inbox))
@@ -1645,6 +1646,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             state = state.copy(startWay = null)
             return
         }
+        // The server ended it while the app was off screen, or the app stopped in the middle of that.
+        if (session.ended) return endSession(session)
         // Browse may have come first, and named the Inbox: else as the last one named it, so the
         // header says Inbox before it comes.
         val named = state.browse?.inbox?.id
@@ -2083,6 +2086,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     /** The app came on screen or went off it (the activity's start and stop). */
     fun shown(on: Boolean) {
         shown = on
+        calendarWake.shown(on)
+        // Its session was refused while it was off screen.
+        if (on) sessionOver?.let { if (mayEnd(it)) return endSession(it) }
         // Off screen the stream closes (no radio kept awake for it); shown again it connects anew.
         if (on) {
             syncStream?.takeIf { !it.started }?.start()
@@ -2093,7 +2099,6 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         syncPoll?.visible(on)
         // What changed since the unlock (another master key or recovery key).
         if (!on) keepWayBack()
-        calendarWake.shown(on)
         // The day may have changed while it was away: Today and the dates read the time again.
         if (on) {
             // What the team answered meanwhile (the core asks at most every 6 hours).
@@ -2173,6 +2178,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         data class Unlock(val session: Session) : Flow
 
         data object SignOut : Flow
+
+        /** Letting go of [session]'s keys, which the server ended (`endSession`); [locked]: its data didn't open here any more. */
+        data class EndSession(val session: Session, val locked: Boolean) : Flow
 
         /** Local mode's Delete everything (`deleteLocal`). */
         data object DeleteLocal : Flow
@@ -2311,6 +2319,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             Flow.Invitation -> invitation(note)
             is Flow.Unlock -> unlocked(f.session, note)
             Flow.SignOut -> signedOut(note)
+            is Flow.EndSession -> sessionEnded(f, note)
             Flow.DeleteLocal -> localDeleted(note)
             Flow.DropSignIn -> signInDropped()
             Flow.DropLink -> if (note is AccountNote.Failed) Log.w(TAG, "device link: drop ${note.code}")
@@ -2583,24 +2592,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             // session goes and the password is asked for again.
             note is AccountNote.Unlocked || (note is AccountNote.Failed && note.code in SESSION_GONE) -> {
                 Log.w(TAG, "unlock failed: $note")
-                closeDriver()
-                // (The photos taken for them stay on the phone for the account, as its other unsent ones.)
-                draftFiles.letGo()
-                keptDrafts.signedOut()
-                forgetToast()
-                val app = getApplication<Application>()
-                // The server refused the session (never: it couldn't be reached): the old app's copy of it goes too.
-                val refused = session.userId.takeIf { note is AccountNote.Failed }
-                // No reminder of an account this phone can't open any more. (Tasks typed over other
-                // apps stay, sealed, for its next log-in: they were told as added. QuickAdds.)
-                viewModelScope.launch(Dispatchers.IO) {
-                    if (refused != null) runCatching { OldCopy.ask(app, refused, OldCopy.What.Keys) }
-                    runCatching { keys.forget() }
-                    runCatching { Notices.clear(app) }
-                    runCatching { QuickAddNotice.refresh(app) }
-                    runCatching { WatchLink.signedOut(app, ended = true) }
-                }
-                state = UiState(phase = Phase.SignedOut, signInError = "locked", startWays = state.startWays)
+                endSession(session, locked = true, refused = note is AccountNote.Failed)
             }
             // Offline, or the server failed for now: the local list stays, and the next sync
             // tries the unlock again.
@@ -2612,6 +2604,95 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 state = state.copy(syncStatus = "error", syncError = unlockSyncError(note))
             }
         }
+    }
+
+    /** The session the server refused while the app was off screen: ended once it's shown again ([shown]). */
+    private var sessionOver: Session? = null
+
+    /** [listener] for a core whose requests [http] sends: a sync the server refused is told with the session it was for. */
+    private fun listening(http: Http): DriverListener = object : DriverListener by listener {
+        override fun onSync(note: SyncNote) {
+            listener.onSync(note)
+            if (note is SyncNote.Failed && note.call == "sync" && BackgroundSync.endedSession(note.error)) viewModelScope.launch { sessionRefused(http) }
+        }
+    }
+
+    /**
+     * A sync's 401 from the server itself, as the web's sync loop takes it: the session is over (logged out
+     * from another device, the password changed), so the log-in is asked for. [from]: the core it's from; a
+     * late one of a core that's gone says nothing about the session there is now.
+     */
+    private fun sessionRefused(from: Http) {
+        val s = unlockedAs ?: return
+        if (from !== http || from.token != s.token || !mayEnd(s)) return
+        if (shown) return endSession(s)
+        // Off screen the notice says it ([SyncNotice]); noted, so that a start before this app is shown again ends it too.
+        sessionOver = s
+        viewModelScope.launch(Dispatchers.IO) { runCatching { keys.ended(s) } }
+    }
+
+    /** Whether [s] is the account open now, with nothing under way that changes that by itself (else the next sync says it again). */
+    private fun mayEnd(s: Session) = !s.local && s === unlockedAs && state.phase == Phase.Ready && driver != null &&
+        flow == null && queuedFlows.isEmpty() && !state.loggingOut && !state.signingIn && !localMove.busy
+
+    /**
+     * Lets go of [session], which the server ended, so that its account logs in again (the web's `unbindDevice`
+     * and lock): its screens go first, then the core drops its keys and says whose store it is, so that no other
+     * account takes it over; its tasks, unsynced ones among them, stay sealed for its next log-in. In an order
+     * that ends the same way at the next start wherever it's cut off ([DeviceKeys.ended]). [locked]: its data
+     * doesn't open here any more; [refused]: the server said so (never: it couldn't be reached).
+     */
+    private fun endSession(session: Session, locked: Boolean = false, refused: Boolean = true) {
+        val open = state.phase == Phase.Ready && !locked
+        flow = Flow.EndSession(session, locked)
+        sessionOver = null
+        stopSync()
+        syncDone(false)
+        forgetToast()
+        state = UiState(phase = Phase.SignedOut, signingIn = true, startWays = state.startWays)
+        viewModelScope.launch {
+            // What's typed in an open card is written as the card goes: with this core, still open.
+            if (open) delay(CARD_SAVES_MS)
+            draftQueue.flush()
+            withContext(Dispatchers.IO) {
+                runCatching { keys.ended(session) }
+                // The old app's copy of its session goes too.
+                if (refused) runCatching { OldCopy.ask(getApplication(), session.userId, OldCopy.What.Keys) }
+            }
+            val at = now()
+            if (driver?.send { event("account", "endSession").put("now", at).put("userId", session.userId) } != true) accountDone(AccountNote.Failed("closed"))
+        }
+    }
+
+    /** The core let go of [f]'s keys; or it couldn't write that: then the session stays noted as over, and the next start tries again. */
+    private fun sessionEnded(f: Flow.EndSession, note: AccountNote) {
+        val done = note is AccountNote.SignedOut
+        if (!done) Log.w(TAG, "ending the session: $note")
+        val app = getApplication<Application>()
+        // (Tasks typed over other apps stay, sealed, for its next log-in: they were told as added. QuickAdds.)
+        if (f.locked) {
+            // (The photos taken for them stay on the phone for the account, as its other unsent ones.)
+            draftFiles.letGo()
+            keptDrafts.signedOut()
+        }
+        // What waited for a turn isn't the next log-in's, nor is what was asked for this one's settings.
+        localMove.dropped(queued = queuedFlows.containsKey(Flow.LocalMove))
+        queuedFlows.clear()
+        accountSettingsAsked = false
+        twoStepSettings.reset()
+        passkeySettings.reset()
+        recoveryCheckAsked = false
+        syncedOnce.value = false
+        trialFrom = null
+        closeDriver(then = {
+            if (done) runCatching { keys.forget() }
+            // No reminder of an account this phone can't open any more. One whose session ended rings on, as its
+            // notice says and as in the Capacitor app: a missed one is worse. A Done waits for the log-in either way.
+            if (f.locked) runCatching { Notices.clear(app, taps = false) } else runCatching { GlanceBook.clear(app) }.also { runCatching { TodayWidget.update(app) } }
+            runCatching { QuickAddNotice.refresh(app) }
+            runCatching { WatchLink.signedOut(app, ended = true) }
+        })
+        state = UiState(phase = Phase.SignedOut, signInError = "locked", startWays = state.startWays)
     }
 
     private fun signedOut(note: AccountNote) {
@@ -4031,6 +4112,11 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                     SyncNote.Synced -> {
                         syncDone(true)
                         if (state.session?.local == false) viewModelScope.launch(Dispatchers.IO) { SyncNotice.synced(getApplication()) }
+                        // (Refused off screen, and then it worked after all.)
+                        sessionOver?.let { s ->
+                            sessionOver = null
+                            viewModelScope.launch(Dispatchers.IO) { runCatching { keys.ended(s, false) } }
+                        }
                         // An Add of a profile's tasks that failed for now tries once more.
                         localMove.synced()
                         accountInbox()
@@ -6300,6 +6386,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
 
         private const val TAG = "Ensydo"
 
+        /** How long an open card has to save what's typed in it once its screen goes ([endSession]): a few frames. */
+        private const val CARD_SAVES_MS = 150L
+
         /** The back stack in the saved state. */
         private const val NAV = "nav"
 
@@ -6425,7 +6514,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         private const val DEVICE_PREFIX = "device:"
 
         /** Unlock failures that mean the session is gone (the server refused it), not that it failed for now. */
-        private val SESSION_GONE = setOf("http_401", "unauthorized", "reauth_required")
+        private val SESSION_GONE = setOf("http_401", "unauthenticated", "unauthorized", "reauth_required")
 
         private const val PUSH_DELAY_MS = 800L
 

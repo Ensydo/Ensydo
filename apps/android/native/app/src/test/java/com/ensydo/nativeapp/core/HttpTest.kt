@@ -48,3 +48,42 @@ class HttpTest {
         assertEquals(List(3) { "Android app" }, agents.toList())
     }
 }
+
+/** Requests through the HTTP client a phone has (the framework's OkHttp), not the JVM's. */
+internal object AndroidHttp {
+    fun use() {
+        val handler = Class.forName("com.android.okhttp.HttpHandler").getDeclaredConstructor().newInstance() as java.net.URLStreamHandler
+        Http.open = { java.net.URL(null, it.toString(), handler).openConnection() }
+    }
+
+    fun letGo() {
+        Http.open = java.net.URL::openConnection
+    }
+}
+
+@org.junit.runner.RunWith(org.robolectric.RobolectricTestRunner::class)
+class HttpRefusedTest {
+    // @feature:account.login
+    /** Why the server refused a request with a body is read on a phone: only its own word ends a session (Kg28w9cn). */
+    @Test
+    fun aRefusedRequestSaysWhy() {
+        val why = """{"error":"unauthenticated"}"""
+        ServerSocket(0, 50, InetAddress.getByName("127.0.0.1")).use { socket ->
+            thread(isDaemon = true) {
+                socket.accept().use { s ->
+                    val input = s.getInputStream().bufferedReader(Charsets.ISO_8859_1)
+                    while (!input.readLine().isNullOrEmpty()) Unit
+                    repeat(4) { input.read() }
+                    s.getOutputStream().write("HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nContent-Length: ${why.length}\r\nConnection: close\r\n\r\n$why".toByteArray())
+                }
+            }
+            AndroidHttp.use()
+            try {
+                val answer = Http("http://127.0.0.1:${socket.localPort}", "token").send("POST", "/sync/pull", body = byteArrayOf(1, 2, 3, 4))
+                assertEquals(401 to why, answer.status to answer.text)
+            } finally {
+                AndroidHttp.letGo()
+            }
+        }
+    }
+}
