@@ -205,16 +205,46 @@ Before it lands, all of this is on `main`:
    a real watch (or its emulator) paired: CI can't.
 3. The store texts and pictures for the native app (`apps/android/store/`).
 
-Then: stop the scheduled releases (`RELEASE_SCHEDULE`), or the next one takes the switch along by
-itself; rebase the branch and land it as any change; do a dry run of the release, which builds and
-signs everything and writes nothing; release by hand, and turn the schedule on again. The signing
-job refuses an APK whose certificate isn't the one of every release so far (`sign.sh`): Android
-would refuse it as an update.
+Then:
+
+1. Stop the scheduled releases (`RELEASE_SCHEDULE`), or the next one takes the switch along by itself.
+2. Land the branch on `main` as it is, with nothing newer beside it.
+3. Run the Release workflow by hand on that commit with `play-only=true`. It builds, tests and signs
+   everything as a release does, and once all of that is green puts **only the phone's bundle** on Google Play's internal testing
+   track of `com.ensydo.app`: no tag, no GitHub release, no images, no APK of ours. The signing job
+   refuses an APK whose certificate isn't the one of every release so far (`sign.sh`): Android would
+   refuse it as an update.
+4. The owner tries it on their own phone (below), then says go or no.
+5. Go: release by hand, the same commit, and turn the schedule on again. That build has the same
+   versionCode; Play takes one only once, so the `play` job leaves the bundle there and only sets the
+   track again (`play.ts` `publish`): the testers keep the build they tried. The APK on GitHub is the
+   second build of the same commit.
+   No: undo it (below) before the schedule goes on again.
+
+**The try.** It's a normal update from Google Play over the old app. **Every internal tester of
+`com.ensydo.app` gets it**, usually within minutes and by itself where Play updates apps automatically:
+an internal release can't be held to one person ([Google](https://support.google.com/googleplay/android-developer/answer/9845334)).
+Who shouldn't have it yet comes off the list in the Play Console first.
+
+- First sync, and make a backup file. Never uninstall the app: that deletes its data.
+- Update Ensydo in Google Play. If Play offers no update or Android refuses it, stop: nothing has
+  changed on the phone. That happens where the old app is our own APK and Play signs with another key.
+- Going back on that phone needs a Capacitor build with a higher number, as for everyone ("Undoing
+  it"): the next release after the switch is reverted. If the native app is fixed instead, the fix gets
+  a higher number too, as every commit does.
+
+**The key Play signs with.** The run's last job (`play-cert`) reads it from Play
+([generatedapks.list](https://developers.google.com/android-publisher/api-ref/rest/v3/generatedapks/list))
+and writes in the run's summary whether it's `RELEASE_CERT_SHA256`, `OLD_RELEASE_CERT_SHA256`
+(`crates/ensydo-server/src/config.rs`) or another one. When Play doesn't say, because the service
+account may not read it or has no answer yet, that job is red and says NOT CHECKED: the upload stands,
+and "Re-run failed jobs" only asks again.
 
 Whoever has our own APK is offered the update at once, by every server; there is no staged rollout
-there. To stop it, delete the `-play.apk` from the GitHub release: servers then don't offer that
-release any more. On Google Play it reaches the internal track first; other tracks are promoted by
-hand, best as a staged rollout.
+there. To stop it, delete the `-play.apk` from the GitHub release: servers stop offering it within
+about 5 minutes, one that can't reach GitHub within a day. Phones that have it keep it. On Google
+Play it reaches the internal track first; other tracks are promoted by hand, best as a staged
+rollout.
 
 Our own old app's update offer opens the server's `/android?apk`, which has our own APK also where
 `/android` itself only shows Google Play (app.ensydo.com). So it doesn't matter there which key Play

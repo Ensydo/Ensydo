@@ -737,9 +737,51 @@ describe('the release workflow (P0eiKjae)', () => {
     );
   });
   it('a dry run writes nothing: every write goes through DRY or is skipped', () => {
-    expect(code).toMatch(/^ {2}DRY: \$\{\{ inputs\.dry == 'true' && '1' \|\| '' \}\}$/m);
+    expect(code).toMatch(
+      /^ {2}DRY: \$\{\{ \(inputs\.dry == 'true' \|\| inputs\.play-only == 'true'\) && '1' \|\| '' \}\}$/m,
+    );
     expect(job('images')).toMatch(/if \[ -n "\$DRY" \]/);
-    expect(job('play')).toMatch(/inputs\.dry != 'true'/);
+    expect(job('play')).toMatch(/&& inputs\.dry != 'true' && inputs\.play-only != 'true' \}\}$/m);
+    // DRY isn't undone anywhere, and only the two upload steps and `play` ask for it another way.
+    expect(code.match(/^\s*DRY:/gm)).toHaveLength(1);
+  });
+  // The switch's first step (docs/native-switch.md): Google Play's testers before any release.
+  it('play-only is a dry run plus the phone’s bundle on Google Play, off by default', () => {
+    // A choice: with free text, `yes` would be neither a dry run nor play-only but a real release.
+    for (const input of ['dry', 'play-only'])
+      expect(code).toMatch(
+        new RegExp(
+          `\\n {6}${input}:\\n {8}description: .*\\n {8}type: choice\\n {8}options: \\['false', 'true'\\]\\n {8}default: 'false'\\n`,
+        ),
+      );
+    const asked = "inputs.play-only == 'true' && inputs.dry != 'true' }}\n";
+    // The bundle alone leaves the signing job, never an APK, under a name only `play-first` reads.
+    const steps = job('android-sign')
+      .split(/\n(?= {6}- )/)
+      .filter((x) => x.includes('play-only'));
+    expect(steps).toHaveLength(1);
+    expect(steps[0]).toContain(`        if: \${{ ${asked}`);
+    expect(steps[0]).toMatch(/\n {10}path: signed\/\*-play\.aab\n/);
+    expect(steps[0]).toMatch(/\n {10}retention-days: 1\n/);
+    expect(code.match(/name: play-only-bundle\n/g)).toHaveLength(2);
+    const first = job('play-first');
+    // Only a commit whose every build is green goes to the testers.
+    expect(first).toMatch(
+      /^ {4}needs: \[version, android-sign, cli, extension, desktop, windows\]$/m,
+    );
+    for (const build of ['android-sign', 'cli', 'extension', 'desktop', 'windows'])
+      expect(first, build).toContain(`needs.${build}.result == 'success'`);
+    expect(first).toContain(`&& ${asked}`);
+    expect(first).toMatch(/name: play-only-bundle\n/);
+    // It writes nothing on GitHub, and no release job waits for it.
+    for (const name of ['play-first', 'play-cert']) {
+      expect(job(name)).toMatch(/^ {4}permissions:\n {6}contents: read\n {4}\w/m);
+      expect([...job(name).matchAll(/gh-release\.ts ([\w-]+)/g)].map((m) => m[1])).toEqual([name]);
+    }
+    // The key is asked for apart: again without touching the track.
+    expect(job('play-cert')).toMatch(/needs\.play-first\.result == 'success' \}\}$/m);
+    const after = jobsOf(code).filter((j) => /^ {4}needs: .*play-(?:first|cert)/m.test(j));
+    expect(after).toEqual([job('play-cert')]);
   });
   it('runs gh-release.ts only where Node 24 is (it needs .ts and import.meta.main)', () => {
     for (const j of jobsOf(code).filter((x) => x.includes('gh-release.ts')))

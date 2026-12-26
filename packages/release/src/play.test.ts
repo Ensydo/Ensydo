@@ -58,6 +58,124 @@ describe('bundlesOf', () => {
   });
 });
 
+describe('uploadFirst', () => {
+  const SHA = 'f4c5e38aaaa';
+  const dirWith = (...names: string[]) => {
+    const dir = mkdtempSync(join(tmpdir(), 'play-first-'));
+    for (const n of names) writeFileSync(join(dir, n), '2324');
+    return dir;
+  };
+  const first = (dir: string, p: ReturnType<typeof fakePlay>, key: string | undefined = 'S0VZ') =>
+    play.uploadFirst(
+      { tag: 'v0.653.0', sha: SHA, build: 2324, dir },
+      { key, edits: async () => p.edits, body: BODY, log: () => {} },
+    );
+
+  it('puts the phone’s bundle on the internal track, and the release after it only sets the track', async () => {
+    const p = fakePlay();
+    await first(dirWith(PHONE), p);
+    expect(p.calls.map((c) => c.split(' {')[0])).toEqual([
+      'insert',
+      'tracks e1',
+      'bundles e1',
+      `upload e1 ${PHONE}`,
+      'setTrack e1 internal',
+      'commit e1',
+    ]);
+    // The same commit's release, built anew: another file, the same versionCode.
+    p.calls.length = 0;
+    const r = await run(rel(PHONE), p);
+    expect(r.result).toBe('done');
+    expect(p.calls).toEqual([
+      'insert',
+      'tracks e2',
+      'bundles e2',
+      `setTrack e2 internal {"name":"0.653.0","versionCodes":["2324"],"status":"completed",${NOTES}}`,
+      'commit e2',
+    ]);
+  });
+
+  it('also when Play took the versionCode but doesn’t list it', async () => {
+    const p = fakePlay();
+    const upload = p.edits.upload;
+    p.edits.upload = async (...a) => {
+      await upload(...a);
+      throw new Error('Version code 2324 has already been used.');
+    };
+    const r = await run(rel(PHONE), p);
+    expect(r.result).toBe('done');
+    expect(r.logs).toContain(
+      `::warning::${PHONE}: Play took versionCode 2324 before, using that bundle`,
+    );
+    expect(p.calls.at(-1)).toBe('commit e1');
+  });
+
+  it('refuses anything but that one bundle, and a missing key', async () => {
+    const p = fakePlay();
+    await expect(first(dirWith(), p)).rejects.toThrow('has nothing, not only');
+    await expect(first(dirWith(PHONE, WEAR), p)).rejects.toThrow('not only');
+    await expect(first(dirWith(PHONE.replace('.aab', '.apk')), p)).rejects.toThrow('not only');
+    await expect(first(dirWith(PHONE), p, '')).rejects.toThrow('nothing went to Google Play');
+    expect(p.calls).toEqual([]);
+    await expect(first(dirWith(PHONE), fakePlay({ fail: 'commit' }))).rejects.toThrow(
+      `Google Play, ${PHONE}: commit broke`,
+    );
+  });
+});
+
+describe('signedBy', () => {
+  const known = play.knownCerts();
+  const [ours, old] = [...known.keys()] as [string, string];
+  const colons = (h: string) => h.toUpperCase().match(/../g)!.join(':');
+  const ask = async (certs: play.CertDeps['certs'], key: string | undefined = 'S0VZ') => {
+    const waits: number[] = [];
+    const r = await play.signedBy(7, {
+      key,
+      certs,
+      known,
+      wait: async (ms) => waits.push(ms),
+    });
+    return { ...r, waits: waits.length };
+  };
+
+  it('names the certificate, however Play writes it', async () => {
+    expect([...known.values()]).toEqual(['RELEASE_CERT_SHA256', 'OLD_RELEASE_CERT_SHA256']);
+    for (const form of [ours, colons(ours), Buffer.from(ours, 'hex').toString('base64')])
+      expect(await ask(async () => [form])).toEqual({
+        checked: true,
+        text: `Play's signing key: ${colons(ours)} is RELEASE_CERT_SHA256`,
+        waits: 0,
+      });
+    expect((await ask(async () => [old])).text).toMatch(/ is OLD_RELEASE_CERT_SHA256$/);
+    expect((await ask(async () => ['ab'.repeat(32)])).text).toMatch(/ is ANOTHER certificate, /);
+    expect((await ask(async () => [ours, 'ab'.repeat(32), ours])).text).toMatch(
+      /^Play's signing key: 2 keys\. .* is RELEASE_CERT_SHA256; .* is ANOTHER /,
+    );
+  });
+
+  it('says NOT CHECKED when Play doesn’t answer, never that it’s the same', async () => {
+    const denied = await ask(async () => {
+      throw new Error('The caller does not have permission');
+    });
+    expect(denied).toMatchObject({ checked: false, waits: 0 });
+    expect(denied.text).toContain('NOT CHECKED (The caller does not have permission)');
+    expect(await ask(async () => [])).toMatchObject({ checked: false, waits: 5 });
+    expect(await ask(async () => [ours], '')).toMatchObject({ checked: false });
+    // One key read and one not is no answer either.
+    for (const odd of ['', 'abc'])
+      expect(await ask(async () => [ours, odd])).toMatchObject({ checked: false });
+  });
+
+  it('waits for Play to make the APKs', async () => {
+    let n = 0;
+    const r = await ask(async () => {
+      if (++n === 1) throw new Error('not found');
+      return n < 3 ? [] : [ours];
+    });
+    expect(r).toMatchObject({ checked: true, waits: 2 });
+  });
+});
+
 describe('trackFor', () => {
   it('takes the internal track the app has, the watch its Wear OS one', () => {
     expect(play.trackFor('phone', ['production', 'qa', 'wear:qa'])).toBe('qa');
