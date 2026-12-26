@@ -74,6 +74,7 @@ object OldCopy {
     private const val JOINED = "joined-"
     private const val ME = "ensydo:me"
     private const val LOCAL_LEFT = "ensydo:local-left"
+    private const val MOVE = "ensydo:move"
     private val TOKENS = setOf("ensydo:token", "ensydo:token-ks")
 
     /** What the old app's log-out took from its plain storage (app.svelte.ts `forget`, forget-places.ts). */
@@ -114,10 +115,18 @@ object OldCopy {
     fun joined(c: Context, userId: String) {
         if (!MoveGate.settled(c) || !MoveGate.hasOldData(c) || MoveGate.waits(c)) return
         try {
-            MoveGate.mark(c, "$JOINED${Uri.encode(userId)}")
+            noteJoined(c, userId)
         } catch (_: IOException) {
             Log.w(TAG, "a profile that moved on couldn't be noted")
         }
+    }
+
+    /** The same, before the move is settled: profile [userId]'s tasks wait to go into an account. Throws when it can't be written. */
+    internal fun noteJoined(c: Context, userId: String) = MoveGate.mark(c, "$JOINED${Uri.encode(userId)}")
+
+    /** They don't ([only] that profile's): the move starts over. */
+    internal fun unnoteJoined(c: Context, only: String? = null) {
+        for (id in joined(c)) if ((only == null || id == only) && !File(MoveGate.dir(c), "$JOINED${Uri.encode(id)}").delete()) throw IOException("can't delete a marker")
     }
 
     private fun joined(c: Context): List<String> =
@@ -284,11 +293,13 @@ object OldCopy {
         val mine = if (local.has(ME)) me?.opt("id") == a.userId else wasLeft
         val values = there.filter { mine && (it in VALUES || it.startsWith(FEEDBACK) || (a.what == What.Account && it == "ensydo:last-email")) }
         if (ownerless && id(me) == null) {
-            val other = id(profile(local, LOCAL_LEFT))?.takeIf { it != a.userId }
-            fun others(name: String) = other != null && name in databases(other)
+            // (Start syncing's too: its tasks may be nowhere else.)
+            val left = id(profile(local, LOCAL_LEFT))?.takeIf { it != a.userId }
+            val moving = id(profile(local, MOVE)?.optJSONObject("me"))?.takeIf { it != a.userId }
+            fun others(name: String) = listOfNotNull(left, moving).any { name in databases(it) }
             return ToGo(
                 there.filter {
-                    it in VALUES || it.startsWith(FEEDBACK) || it == "ensydo:last-email" || (it == LOCAL_LEFT && other == null) ||
+                    it in VALUES || it.startsWith(FEEDBACK) || it == "ensydo:last-email" || (it == LOCAL_LEFT && left == null) ||
                         (it.startsWith(Mover.TYPED) && !others(it.removePrefix(Mover.TYPED).substringBefore(':')))
                 },
                 dbs.filter { it.startsWith("ensydo-") && !others(it) },

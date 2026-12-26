@@ -76,6 +76,7 @@ At its first start as `com.ensydo.app` over a Capacitor app, the native app take
 over ([decision](decisions/the-capacitor-app-s-data-is-read-in-a-hidden-webview-and-stays.md)):
 the session, tasks, files, drafts, waiting changes and this phone's settings. The code is
 `movein/` in the native app (`Mover`: the steps; `Leftovers`: what waited in the old app;
+`LeftProfile`: a profile kept beside an account;
 `OldSettings`; `OldCopy`: deleting the old data when the person says so), `core/MoveGate.kt` (who has
 to wait for it) and `moved_in.rs` in `ensydo-store-sqlite` and `ensydo-core-uniffi`.
 
@@ -107,8 +108,15 @@ Titles and descriptions the old app hadn't stored yet (its `kept-edits.ts`) come
 `typedEdits`; the core writes them at its first start (`repo/typed_edits.rs` in the kernel): a title
 changed since stays as it is, a description is merged.
 
-**Open before the switch:** a profile without an account that the old app kept beside a signed-in
-one isn't moved yet; and after going back to the Capacitor app and updating again, `done` is still
+A profile without an account that the old app kept beside a signed-in one (somebody logged out of it, or
+Start syncing was cut short; `ensydo:local-left`, `ensydo:move`) comes along as the kept move Start syncing
+in this app makes (`LeftProfile`): its records go through a store of their own (`move/left.db`), the core
+packs them, and the app then asks what becomes of them, or goes on with what was answered. With nobody
+signed in it opens again as itself. There's room for one: a second profile, one whose keys don't open here
+and one's unsent drafts stay in the old data and are counted in `left`. It never holds up the account: when it
+fails twice, or its tries were cut off four times (`left-tries`), it stays too.
+
+**Open before the switch:** after going back to the Capacitor app and updating again, `done` is still
 there, so what was changed in between isn't moved (only recorded, see `done` above).
 
 ### Proving it on an emulator

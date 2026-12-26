@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.KeptDrafts
 import com.ensydo.nativeapp.core.DeviceKeys
+import com.ensydo.nativeapp.core.LocalMoves
 import com.ensydo.nativeapp.core.MoveGate
 import com.ensydo.nativeapp.core.MoveOpenException
 import com.ensydo.nativeapp.core.Session
@@ -454,8 +455,8 @@ class MoverTest {
 
     private fun markers() = MoveGate.dir(app).list().orEmpty().toSet()
 
-    private fun waiting(old: FakeOldData) {
-        assertEquals(Moved.Locked(Moved.Way.SignIn, rest), move(old))
+    private fun waiting(old: FakeOldData, other: String? = null) {
+        assertEquals(Moved.Locked(Moved.Way.SignIn, rest.copy(other = other)), move(old))
         assertFalse(MoveGate.settled(app))
         runBlocking { mover(old).waitForLogin(rest) }
         assertTrue(MoveGate.settled(app))
@@ -544,6 +545,41 @@ class MoverTest {
             assertEquals(at, Moved.Done(0), move(old))
             assertEquals(at, session, DeviceKeys(app).session())
             assertEquals(at, 5, moved { titles(it).size })
+        }
+    }
+
+    /** A profile left beside the account comes after the log-in too, killed after any step: once, and with the account's own whole. */
+    @Test
+    fun aLogInBringsTheProfileBesideItToo() {
+        for (at in listOf("none", "left-read", "left-files", "left-kept", "left", "store", "way-back")) {
+            clean()
+            Vault.testKey = SecretKeySpec(ByteArray(32) { 7 }, "AES")
+            val old = lockedOut()
+            old.local["ensydo:local-left"] = """{"id":"p1","local":true}"""
+            val mine = row("mine", "Only here").put("spaceId", "p1").put("keyId", "master").put("seq", 0).put("dirty", true)
+            mine.getJSONObject("payload").put("ts", JSONObject().put("title", "00000000100aadev2"))
+            old.table("ensydo-p1", "records", listOf(mine))
+            old.meta(
+                "ensydo-p1",
+                "localKey" to newStorageKey(DeviceKeys.random32()),
+                "localKeys" to JSONObject().put("masterKey", Vault.seal(MASTER)).toString(),
+                "payloadSchema" to "4",
+            )
+            waiting(old, other = "p1")
+            assertFalse(at, DeviceKeys(app).localMoveFile.exists())
+            val session = logIn()
+            if (at != "none") {
+                assertThrows(at, Stop::class.java) { runBlocking { mover(old, step = { if (it == at) throw Stop() }).run() } }
+                MoveGate.forget()
+                assertNull(at, DeviceKeys(app).session())
+            }
+            assertEquals(at, Moved.Done(0), move(old))
+            assertEquals(at, session, DeviceKeys(app).session())
+            assertEquals(at, 5, moved { titles(it).size })
+            val kept = LocalMoves(DeviceKeys(app).localMoveFile).read()!!
+            assertEquals(at, "p1", kept.userId)
+            assertEquals(at, 1L, kept.counts.tasks)
+            assertNull(at, kept.into)
         }
     }
 

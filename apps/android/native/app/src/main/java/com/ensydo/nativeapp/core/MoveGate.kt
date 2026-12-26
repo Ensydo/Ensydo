@@ -113,9 +113,11 @@ object MoveGate {
     /**
      * Everything is in place but [unreadable] entries of [owner]'s ([UNKNOWN], [ANYONE]), or there was
      * nothing. [clock]: the old data's own, sealed as it's stored; the old app writes it anew with every change.
+     * [others] more are the profile [other]'s, beside it.
      */
-    fun settle(c: Context, unreadable: Long = 0, owner: String? = null, clock: String? = null) {
-        if (unreadable != 0L) write(left(c), "$unreadable\n${owner.orEmpty()}") else left(c).delete()
+    fun settle(c: Context, unreadable: Long = 0, owner: String? = null, clock: String? = null, other: String? = null, others: Long = 0) {
+        val rest = listOf(unreadable to owner, others to other).filter { it.first != 0L }.map { "${it.first}\n${it.second.orEmpty()}" }
+        if (rest.isNotEmpty()) write(left(c), rest.joinToString("\n")) else left(c).delete()
         if (owner != null && owner != ANYONE) write(spare(c, owner), stamp(c))
         write(done(c), JSONObject().put("owner", owner).put("clock", clock).put("files", stamp(c)).toString())
         // Only now: without them, and without `done`, the move would begin again over a store in use.
@@ -177,31 +179,37 @@ object MoveGate {
      * How many entries of the old data couldn't be moved. While it isn't 0 the old data must stay.
      * A file that can't be read counts as one: it's only there when something was left.
      */
-    fun unreadable(c: Context): Long = left(c).let { f ->
-        if (!f.exists()) 0 else runCatching { f.readText().substringBefore('\n').toLong() }.getOrDefault(1).coerceAtLeast(1)
-    }
+    fun unreadable(c: Context): Long =
+        if (!left(c).exists()) 0 else runCatching { rest(c).sumOf { it.first.coerceAtLeast(0) } }.getOrDefault(1).coerceAtLeast(1)
+
+    /** How many stayed behind, and whose: the account's, and those of a profile beside it. Throws when it can't be read. */
+    private fun rest(c: Context): List<Pair<Long, String>> =
+        left(c).readText().split('\n').chunked(2).map { (it[0].toLongOrNull()?.takeIf { n -> n > 0 } ?: UNKNOWN) to it.getOrElse(1) { "" } }
+
+    private fun writeRest(c: Context, rest: List<Pair<Long, String>>) = write(left(c), rest.joinToString("\n") { "${it.first}\n${it.second}" })
 
     /** What stayed behind of [owner]'s: how many, 0, or [UNKNOWN]. What nobody could read the owner of may be theirs. */
     fun leftOf(c: Context, owner: String): Long {
-        val f = left(c)
-        if (!f.exists()) return 0
-        val text = runCatching { f.readText() }.getOrNull() ?: return UNKNOWN
-        if (text.substringAfter('\n', "") !in listOf(owner, ANYONE)) return 0
-        return text.substringBefore('\n').toLongOrNull()?.takeIf { it > 0 } ?: UNKNOWN
+        if (!left(c).exists()) return 0
+        val rest = runCatching { rest(c) }.getOrNull() ?: return UNKNOWN
+        return rest.firstOrNull { it.second in listOf(owner, ANYONE) }?.first ?: 0
     }
 
     /** Whether something stayed behind and nobody could read whose ([ANYONE]). */
-    fun ownerless(c: Context) = leftOwner(c) == ANYONE
+    fun ownerless(c: Context) = left(c).exists() && runCatching { rest(c) }.getOrNull()?.any { it.second == ANYONE } == true
 
     /** What was [ownerless] is [owner]'s after all. */
-    fun owned(c: Context, owner: String) = write(left(c), "${left(c).readText().substringBefore('\n')}\n$owner")
+    fun owned(c: Context, owner: String) = writeRest(c, rest(c).map { if (it.second == ANYONE) it.first to owner else it })
 
-    /** [owner] deleted their old data, and what was [ownerless] with it: nothing of that is left behind there any more. */
+    /** [owner] deleted their old data, and what was [ownerless] with it: nothing of that is left behind there any more. Another's still is. */
     fun leftGone(c: Context, owner: String) {
-        if (leftOwner(c) in listOf(owner, ANYONE) && !left(c).delete()) throw IOException("can't delete a marker")
+        if (!left(c).exists()) return
+        val all = runCatching { rest(c) }.getOrNull() ?: return
+        val stays = all.filterNot { it.second in listOf(owner, ANYONE) }
+        if (stays.isEmpty()) {
+            if (!left(c).delete()) throw IOException("can't delete a marker")
+        } else if (stays.size < all.size) writeRest(c, stays)
     }
-
-    private fun leftOwner(c: Context): String? = runCatching { left(c).readText().substringAfter('\n', "") }.getOrNull()?.ifEmpty { null }
 
     @Volatile
     private var heard = false

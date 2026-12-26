@@ -237,7 +237,7 @@ case_logout() {
 }
 
 # The phone loses its Keystore key after the move (1vUnh4mw): the app says so, and the log-in brings back
-# what had never synced, attachment included.
+# what had never synced.
 case_lostkey() {
   new_account
   "${cli[@]}" add "Task from the CLI"
