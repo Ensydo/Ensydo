@@ -320,7 +320,8 @@ updated, pnpm stops on the patch: drop it if the new version has the fix, else m
   on every drag; the rule is in `routes/layout.css` for good instead. Chrome rebuilds its
   `@font-face` set whenever a sheet with an `@layer` is added or removed, and for a frame every
   title was laid out in fallback metrics (motion:check `drag*`). **Never inject or
-  remove a stylesheet with an `@layer` at runtime.** It also clears what its Accessibility
+  remove a stylesheet with an `@layer` at runtime** (the one exception: `static/old-css.js`, only for
+  Chrome 119 to 124, where the app was unusable without it). It also clears what its Accessibility
   plugin queued for the next frame when the plugin is destroyed: our lists go without that plugin
   (`lib/dnd.ts`), but `DragDropProvider` makes the manager with it first, and two hidden elements
   stayed in the page for a view left, so layout got slower the longer a tab was open
