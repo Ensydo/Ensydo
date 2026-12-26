@@ -18,6 +18,7 @@ import com.ensydo.nativeapp.NewTaskDraft
 import com.ensydo.nativeapp.notes.FakeNotesCore
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.screens.RealCore
+import com.ensydo.nativeapp.tips.Tips
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assume.assumeTrue
@@ -79,6 +80,25 @@ class NewTaskCardTest : NotesComposeTest() {
             listOf("Shop" to NewTaskDraft("md1", true, listOf(DraftLine("d1", "Bread"), DraftLine("d0", "Oat milk", true)), unnamed = "Unnamed task")),
             added,
         )
+    }
+
+    // The first checklist ever may be a new task's: explained there too (as the web's NewTaskDraft).
+    // @feature:onboarding.tips
+    @Test
+    fun itsChecklistAsksForItsExplanation() {
+        val asked = mutableListOf<org.json.JSONObject>()
+        Tips.clear()
+        Tips.attach { build -> asked += build(); true }
+        try {
+            show()
+            await { count("notes-row-0") > 0 }
+            toggle()
+            await { asked.any { it.getString("event") == "explain" } }
+            val e = asked.single { it.getString("event") == "explain" }
+            assertEquals("no task of its own yet", "explain-checklist" to "", e.getString("id") to e.getString("task"))
+        } finally {
+            Tips.clear()
+        }
     }
 
     // No list for it yet (an account before its first sync, a1jkqT0O): it stays, with what's written, until there is one.

@@ -83,9 +83,9 @@ sealed interface SyncNote {
     @Immutable
     data class Plan(val view: PlanView, val from: Driver? = null) : SyncNote
 
-    /** The tips' flow ended (`{"call":"tips","due":[…],"allowed":…}`): the tips due and whether one may show now. */
+    /** The tips' flow ended (`{"call":"tips","due":[…],"allowed":…}`): the tips due and whether one may show now; [explain]: the one asked for that may. */
     @Immutable
-    data class Tips(val due: List<String>, val allowed: Boolean) : SyncNote
+    data class Tips(val due: List<String>, val allowed: Boolean, val explain: String? = null) : SyncNote
 
     /** Where the guide for someone new stands now (null: not running here), and how it just ended ([com.ensydo.nativeapp.guide.Guide]). */
     data class Guide(val state: JSONObject?, val ended: JSONObject?) : SyncNote
@@ -1074,7 +1074,7 @@ internal fun syncNote(op: JSONObject): SyncNote = when (op.optString("op")) {
             call == "usage" -> op.getJSONObject("call").let { c -> SyncNote.Usage(c.optBoolean("ask"), if (c.isNull("choice")) null else c.getBoolean("choice")) }
             call == "plan" -> SyncNote.Plan(PlanView.parse(op.getJSONObject("call").getJSONObject("view")))
             call == "guide" -> op.getJSONObject("call").let { c -> SyncNote.Guide(c.optJSONObject("state"), c.optJSONObject("ended")) }
-            call == "tips" -> op.getJSONObject("call").let { c -> SyncNote.Tips(c.optJSONArray("due")?.let { a -> List(a.length()) { a.getString(it) } }.orEmpty(), c.optBoolean("allowed")) }
+            call == "tips" -> op.getJSONObject("call").let { c -> SyncNote.Tips(c.optJSONArray("due")?.let { a -> List(a.length()) { a.getString(it) } }.orEmpty(), c.optBoolean("allowed"), c.optString("explain").ifEmpty { null }) }
             routine -> SyncNote.Checkin(op.getJSONObject("call").toString())
             // An Archive's or Delete's end offers its Undo; a Create's opens the list it made, a Duplicate's both;
             // an Export's carries its file.

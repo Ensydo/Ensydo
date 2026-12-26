@@ -191,7 +191,7 @@ fun ViewPageScreen(
     // @feature:tags.filter
     val chips = rememberChipTaps(vm.look, vm::cycleDone, vm::resetFilter, vm::setFilter, vm::allTags)
     // @feature:keys.layout
-    LayoutKeys(ui, vm::setLayout)
+    LayoutKeys(ui, onLayout = vm::setLayout)
     // The view as a board (View options' Layout, Sk7dTdLv): the core's columns in place of the list.
     // @feature:views.smart-board
     val boardState by vm.board.collectAsState()

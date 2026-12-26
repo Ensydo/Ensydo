@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.tips
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -16,12 +17,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.notes.inSight
 import com.ensydo.nativeapp.screens.settings.LocalSynced
@@ -241,6 +249,137 @@ class TipsComposeTest : NotesComposeTest() {
         assertEquals("rows moving in sight don't wake the wait", tick, Tips.anchorTick)
         rows.forEach { Tips.forget(Tips.TASK, it) }
         assertEquals("the last row gone: looked at again", tick + 1, Tips.anchorTick)
+    }
+
+    /** A card's add field with [SubtaskAddField]'s anchor, [there] or still to come. */
+    private fun card(there: () -> Boolean = { true }, covered: () -> Boolean = { false }, under: () -> Unit = {}) = rule.setContent {
+        EnsydoTheme {
+            Box(Modifier.fillMaxSize().tipTouches()) {
+                Box(Modifier.fillMaxSize().clickable { under() })
+                if (there()) Box(Modifier.align(Alignment.Center).size(200.dp, 36.dp).tipAnchor(Tips.SUBTASK).testTag("field"))
+                Box(Modifier.align(Alignment.TopStart).padding(8.dp).size(48.dp).testTag("elsewhere"))
+                TipHost(busy = true, inSettings = false, onLeave = {}, onAll = {}, covered = covered())
+            }
+        }
+    }
+
+    // @feature:onboarding.tips
+    @Test
+    fun theFirstSubtaskSaysWhatOneIsAtItsFieldOverTheCard() {
+        card()
+        rule.runOnIdle { Tips.explain(Tips.EXPLAIN_SUBTASK, "t1") }
+        assertEquals(listOf("start", "explain:explain-subtask"), events())
+        assertEquals("t1", sent.last().getString("task"))
+        rule.waitForIdle()
+        assertEquals("the core's word first", 0, count("tip"))
+        rule.runOnIdle { Tips.answer(emptyList(), allowed = false, explain = Tips.EXPLAIN_SUBTASK) }
+        await { count("tip") == 1 }
+        val tip = rule.onNodeWithTag("tip").fetchSemanticsNode().boundsInRoot
+        val field = rule.onNodeWithTag("field").fetchSemanticsNode().boundsInRoot
+        assertTrue("beside its field, not over it: $tip $field", tip.bottom <= field.top || tip.top >= field.bottom)
+        rule.onAllNodes(hasTestTag("tip-ok") and inSight)[0].performClick()
+        await { count("tip") == 0 }
+        assertEquals("learned:explain-subtask", events().last())
+        Tips.explain(Tips.EXPLAIN_SUBTASK, "t2")
+        assertEquals("never asked again", "learned:explain-subtask", events().last())
+    }
+
+    // @feature:onboarding.tips
+    @Test
+    fun aTouchElsewherePutsTheExplanationAwayAndASheetCoversIt() {
+        var covered by mutableStateOf(true)
+        card(covered = { covered })
+        rule.runOnIdle { Tips.answer(emptyList(), allowed = false, explain = Tips.EXPLAIN_SUBTASK) }
+        rule.waitForIdle()
+        assertEquals("under the sheet", 0, count("tip"))
+        rule.runOnIdle { covered = false }
+        await { count("tip") == 1 }
+        rule.onNodeWithTag("elsewhere").performClick()
+        await { count("tip") == 0 }
+        assertEquals(listOf("start", "hidden:explain-subtask"), events())
+    }
+
+    // @feature:onboarding.tips
+    @Test
+    fun anExplanationWhoseFieldNeverComesGoes() {
+        card(there = { false })
+        rule.runOnIdle { Tips.answer(emptyList(), allowed = false, explain = Tips.EXPLAIN_SUBTASK) }
+        rule.waitForIdle()
+        assertEquals("nothing to point at", 0, count("tip"))
+        await { rule.mainClock.advanceTimeBy(500); Tips.current == null }
+    }
+
+    // @feature:onboarding.tips
+    @Test
+    fun aTouchOnTheExplanationsTextStaysOnIt() {
+        var under = 0
+        card(under = { under++ })
+        rule.runOnIdle { Tips.answer(emptyList(), allowed = false, explain = Tips.EXPLAIN_SUBTASK) }
+        await { count("tip") == 1 }
+        rule.onNodeWithTag("tip-text", useUnmergedTree = true).performTouchInput { click() }
+        rule.waitForIdle()
+        assertEquals("the card under it isn't touched", 0, under)
+        assertEquals(1, count("tip"))
+    }
+
+    // @feature:onboarding.tips
+    @Test
+    fun aFieldOutOfSightForAMomentKeepsItsExplanation() {
+        var there by mutableStateOf(true)
+        card(there = { there })
+        rule.runOnIdle { Tips.answer(emptyList(), allowed = false, explain = Tips.EXPLAIN_SUBTASK) }
+        await { count("tip") == 1 }
+        rule.mainClock.autoAdvance = false
+        rule.runOnUiThread { there = false }
+        rule.mainClock.advanceTimeBy(200)
+        rule.runOnUiThread { there = true }
+        rule.mainClock.advanceTimeBy(2_000)
+        assertEquals("the card scrolled as the keyboard came", Tips.EXPLAIN_SUBTASK, Tips.current?.id)
+        rule.runOnUiThread { there = false }
+        rule.mainClock.advanceTimeBy(2_000)
+        rule.mainClock.autoAdvance = true
+        await { rule.mainClock.advanceTimeBy(100); Tips.current == null }
+        assertEquals("hidden:explain-subtask", events().last())
+    }
+
+    // @feature:onboarding.tips
+    @Test
+    @Config(qualifiers = "w640dp-h180dp-land", fontScale = 1.5f)
+    fun onALowScreenTheExplanationScrollsToItsButtons() {
+        card()
+        rule.runOnIdle { Tips.answer(emptyList(), allowed = false, explain = Tips.EXPLAIN_SUBTASK) }
+        await { count("tip") == 1 }
+        val tip = rule.onNodeWithTag("tip").fetchSemanticsNode().boundsInRoot
+        val all = rule.onRoot().fetchSemanticsNode().boundsInRoot
+        assertTrue("inside the screen: $tip $all", tip.top >= all.top && tip.bottom <= all.bottom)
+        rule.onNodeWithTag("tip-ok").performScrollTo().performClick()
+        await { count("tip") == 0 }
+        assertEquals("learned:explain-subtask", events().last())
+    }
+
+    // @feature:onboarding.tips
+    @Test
+    fun backInTheAppTheCoreSaysAgainWhetherOneMayShow() {
+        val owner = object : LifecycleOwner {
+            override val lifecycle = LifecycleRegistry(this)
+        }
+        rule.runOnUiThread { owner.lifecycle.currentState = Lifecycle.State.RESUMED }
+        rule.setContent {
+            CompositionLocalProvider(LocalLifecycleOwner provides owner) {
+                EnsydoTheme { TipHost(busy = false, inSettings = false, onLeave = {}, onAll = {}) }
+            }
+        }
+        rule.waitForIdle()
+        assertEquals("nothing more at the start", listOf("start"), events())
+        fun leaveAndComeBack() = rule.runOnUiThread {
+            owner.lifecycle.currentState = Lifecycle.State.CREATED
+            owner.lifecycle.currentState = Lifecycle.State.RESUMED
+        }
+        leaveAndComeBack()
+        assertEquals(listOf("start", "settings"), events())
+        rule.runOnIdle { Tips.answer(emptyList(), allowed = true) }
+        leaveAndComeBack()
+        assertEquals("one may show already", listOf("start", "settings"), events())
     }
 
     private fun bubble(name: String) {

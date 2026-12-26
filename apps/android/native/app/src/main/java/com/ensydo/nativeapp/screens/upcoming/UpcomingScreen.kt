@@ -175,7 +175,7 @@ fun UpcomingScreen(
     // @feature:tags.filter
     val chips = rememberChipTaps(vm.look, vm::cycleDone, vm::resetFilter, vm::setFilter, vm::allTags)
     // @feature:keys.layout
-    LayoutKeys(ui, vm::setLayout)
+    LayoutKeys(ui, onLayout = vm::setLayout)
     Box(Modifier.fillMaxSize()) {
         if (asBoard) {
             if (again != null) BackToTop(again, listState)

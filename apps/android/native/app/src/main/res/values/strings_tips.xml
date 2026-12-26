@@ -20,4 +20,6 @@
     <string name="help_card_long_press_text">Press and hold a task to select it, then tap more. The bar at the bottom changes them all at once.</string>
     <string name="help_card_quick_add">Type it into the title</string>
     <string name="help_card_quick_add_text">Dates, repeats, tags, priority and list are read from the title: “Call Anna tomorrow 5pm #phone !high ~Work”, “Yoga every monday”.</string>
+    <string name="tip_explain_checklist">A checklist is quick ticks inside this task. A step that needs its own date, reminder or person works better as a subtask: a task of its own that also shows in the list.</string>
+    <string name="tip_explain_subtask">A subtask is a task of its own: it can have a date, a reminder and a person, and it shows in the list under this task. For quick ticks inside the task, turn it into a checklist (in its ⋯ menu).</string>
 </resources>

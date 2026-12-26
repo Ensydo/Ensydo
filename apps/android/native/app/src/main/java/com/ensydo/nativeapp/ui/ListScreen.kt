@@ -26,6 +26,8 @@ import com.ensydo.nativeapp.ui.lucide.CircleQuestionMark
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
 import com.ensydo.nativeapp.ui.lucide.Link2
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.guide.Guide
+import com.ensydo.nativeapp.guide.guideAnchor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.Role
@@ -346,7 +348,7 @@ fun Page(
                     if (onSearch != null) HeaderButton(LucidePaths.Search, searchLabel, "page-search", onClick = onSearch)
                     if (onLegend != null) HeaderButton(LucidePaths.CircleQuestionMark, stringResource(R.string.routines_legend), "routines-legend-open", onClick = onLegend)
                     if (onLayers != null) HeaderButton(LucidePaths.Layers, stringResource(R.string.habits_shown_title), "habits-layers-button", onClick = onLayers)
-                    if (onView != null) HeaderButton(LucidePaths.Settings2, stringResource(R.string.view_options), "view-options", if (pill) null else viewMenu, onView)
+                    if (onView != null) HeaderButton(LucidePaths.Settings2, stringResource(R.string.view_options), "view-options", if (pill) null else viewMenu, Guide.VIEW.takeIf { !pill }, onView)
                     if (more) HeaderButton(LucidePaths.EllipsisVertical, stringResource(R.string.more), "more") { ui.headerMenu = HeaderMenu.More }
                 }
             }
@@ -533,7 +535,7 @@ fun Page(
                     if (onSearch != null) HeaderButton(LucidePaths.Search, searchLabel, "pill-page-search", onClick = onSearch)
                     if (onLegend != null) HeaderButton(LucidePaths.CircleQuestionMark, stringResource(R.string.routines_legend), "pill-routines-legend-open", onClick = onLegend)
                     if (onLayers != null) HeaderButton(LucidePaths.Layers, stringResource(R.string.habits_shown_title), "pill-habits-layers-button", onClick = onLayers)
-                    if (onView != null) HeaderButton(LucidePaths.Settings2, stringResource(R.string.view_options), "pill-view-options", if (pill) viewMenu else null, onView)
+                    if (onView != null) HeaderButton(LucidePaths.Settings2, stringResource(R.string.view_options), "pill-view-options", if (pill) viewMenu else null, Guide.VIEW.takeIf { pill }, onView)
                     if (more) HeaderButton(LucidePaths.EllipsisVertical, stringResource(R.string.more), "pill-more") { ui.headerMenu = HeaderMenu.More }
                 }
             }
@@ -719,15 +721,16 @@ internal fun PageHeadRow(head: PageHead, tag: String) {
     }
 }
 
-/** A header button; [menu], when it has one, drops from it (the header's or the pill's, whichever shows). */
+/** A header button; [menu], when it has one, drops from it (the header's or the pill's, whichever shows). [anchor]: the guide's name for it. */
 @Composable
-private fun HeaderButton(icon: List<String>, label: String, tag: String, menu: (@Composable () -> Unit)? = null, onClick: () -> Unit) {
+private fun HeaderButton(icon: List<String>, label: String, tag: String, menu: (@Composable () -> Unit)? = null, anchor: String? = null, onClick: () -> Unit) {
     val c = LocalColors.current
     Box {
         PressBox(
             onClick = onClick,
             modifier = Modifier
                 .size(44.dp)
+                .guideAnchor(anchor)
                 .testTag(tag)
                 .semantics { contentDescription = label },
             shape = CircleShape,

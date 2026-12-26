@@ -10,8 +10,10 @@ import com.ensydo.nativeapp.screens.RealCore
 import com.ensydo.nativeapp.tips.Tips
 import com.ensydo.shared.Vault
 import javax.crypto.spec.SecretKeySpec
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
@@ -64,9 +66,15 @@ class GuideStartRealCoreTest {
         assertFalse(Guide.loaded)
         // The next start, a cold one: tips show from the second start the core counted.
         val second = ViewModelStore()
-        second.put("app", AppViewModel(app))
+        val again = AppViewModel(app).also { second.put("app", it) }
         until("the guide read again") { Guide.loaded }
         until("the second start counted") { Tips.allowed }
+        // The offers' screen, as OfferHost asks for it: none due without tasks.
+        val key = """{"screen":"offers","list":"${again.states.value.inboxId}","board":false}"""
+        val watch = again.screens.watch(key) {}
+        until("the offers read") { again.screens.read(key)?.let { OffersScreen.parse(JSONObject(it)) } != null }
+        assertNull(OffersScreen.parse(JSONObject(again.screens.read(key)!!))?.offer)
+        watch.close()
         second.clear()
     }
 }

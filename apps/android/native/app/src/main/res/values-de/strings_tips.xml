@@ -20,4 +20,6 @@
     <string name="help_card_long_press_text">Halte eine Aufgabe gedrückt, um sie auszuwählen, dann tippe weitere an. Die Leiste unten ändert alle auf einmal.</string>
     <string name="help_card_quick_add">In den Titel schreiben</string>
     <string name="help_card_quick_add_text">Datum, Wiederholung, Tags, Priorität und Liste werden aus dem Titel gelesen: „Anna anrufen morgen 17 Uhr #telefon !hoch ~Arbeit“, „Yoga jeden Montag“.</string>
+    <string name="tip_explain_checklist">Eine Checkliste sind schnelle Haken in dieser Aufgabe. Braucht ein Schritt ein eigenes Datum, eine Erinnerung oder eine Person, passt eine Unteraufgabe besser: eine eigene Aufgabe, die auch in der Liste steht.</string>
+    <string name="tip_explain_subtask">Eine Unteraufgabe ist eine eigene Aufgabe: mit Datum, Erinnerung und Person, und sie steht in der Liste unter dieser Aufgabe. Für schnelle Haken in der Aufgabe wandle sie in eine Checkliste um (im ⋯-Menü).</string>
 </resources>
