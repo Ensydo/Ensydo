@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.meaning
 
+import android.app.ActivityManager
 import android.content.Context
 import android.content.SharedPreferences
 import com.ensydo.nativeapp.core.OffMain
@@ -36,6 +37,24 @@ object MeaningFiles {
         closing.get()?.await(CLOSE_WAIT_MS, TimeUnit.MILLISECONDS)
         for (f in indexFiles(db)) runCatching { f.delete() }
     }
+
+    /**
+     * At a log-out or Delete everything: the model's download that was asked for that account stops,
+     * and where its server said the model is goes (the next one's server says its own). The model's
+     * files stay, as on the web. Blocking: off the main thread.
+     */
+    fun signedOut(context: Context) {
+        OffMain.check("MeaningFiles.signedOut")
+        runCatching { MeaningDownloadWork.cancel(context) }
+        MeaningPrefs.of(context).knownBase = null
+    }
+
+    /**
+     * A phone Android calls low on memory: search by meaning never loads there (the model takes
+     * ~330 MB while loaded, ~490 MB at its load), and the search is the ordinary one.
+     */
+    fun lowRam(context: Context): Boolean =
+        context.getSystemService(ActivityManager::class.java)?.isLowRamDevice == true
 
     private const val CLOSE_WAIT_MS = 10_000L
 }
