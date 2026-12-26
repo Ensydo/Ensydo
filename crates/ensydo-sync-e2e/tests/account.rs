@@ -191,6 +191,137 @@ fn change_password() {
     assert_eq!(other.title(TASK), Some(json!("x")));
 }
 
+fn change_email(
+    phone: &mut Phone,
+    server: &Server,
+    from: &str,
+    to: &str,
+    password: &str,
+    code: Option<&str>,
+) -> Outcome {
+    let now = phone.now();
+    let event = AccountEvent::ChangeEmail {
+        now,
+        email: from.to_owned(),
+        to: to.to_owned(),
+        password: password.into(),
+        code: code.map(Into::into),
+        locale: Some("en".to_owned()),
+    };
+    phone.account(server, event)
+}
+
+/// pVLrTpsi: the password is checked before a code goes out; with the code the account moves, its
+/// data still opens with the same password, and the old address signs in no more.
+#[test]
+fn change_the_email() {
+    let Some(server) = Server::start() else {
+        return;
+    };
+    let clock = Clock::new();
+    let (mut phone, from) = signed_up(&server, &clock, "one", true);
+    let (_, taken) = signed_up(&server, &clock, "neighbour", false);
+    let mut stays = Phone::new(&clock, "stays");
+    signed_in(&stays.sign_in(&server, &from, &PW));
+    let to = email("moved");
+    let typed = format!(" {} ", to.to_uppercase());
+
+    let out = change_email(&mut phone, &server, &from, &to, &WRONG_PW, None);
+    assert_eq!(failed(&out), "invalid_credentials");
+    let out = change_email(&mut phone, &server, &from, &from, &PW, None);
+    assert_eq!(failed(&out), "same_email");
+    let out = change_email(&mut phone, &server, &from, &taken, &PW, None);
+    assert_eq!(failed(&out), "email_taken");
+    let out = change_email(&mut phone, &server, &from, &typed, &PW, None);
+    assert_eq!(out, Outcome::CodeSent { sent: true });
+
+    let right = server.change_code(&to, &phone.user_id);
+    let wrong = if right == "000000" {
+        "111111"
+    } else {
+        "000000"
+    };
+    let out = change_email(&mut phone, &server, &from, &to, &PW, Some(wrong));
+    assert_eq!(failed(&out), "wrong_code");
+    // Nothing moved yet.
+    signed_in(&Phone::new(&clock, "before").sign_in(&server, &from, &PW));
+    let out = change_email(&mut phone, &server, &from, &typed, &PW, Some(&right));
+    assert_eq!(out, Outcome::EmailChanged { email: to.clone() });
+
+    // This device stays signed in, and hears the address the server has.
+    let now = phone.now();
+    let out = phone.account(&server, AccountEvent::EmailStatus { now });
+    let email = Some(to.clone());
+    assert_eq!(
+        out,
+        Outcome::EmailStatus {
+            verified: true,
+            email
+        }
+    );
+    assert_eq!(phone.sync(&server), None);
+
+    // Another device stays signed in too, and hears the new address.
+    let now = stays.now();
+    let out = stays.account(&server, AccountEvent::EmailStatus { now });
+    assert_eq!(
+        out,
+        Outcome::EmailStatus {
+            verified: true,
+            email: Some(to.clone())
+        }
+    );
+
+    let mut other = Phone::new(&clock, "two");
+    let out = other.sign_in(&server, &from, &PW);
+    assert_eq!(failed(&out), "invalid_credentials");
+    let out = other.sign_in(&server, &to, &PW);
+    assert_eq!(signed_in(&out).0, phone.user_id);
+    assert_eq!(other.open(&server), None);
+    assert_eq!(other.sync(&server), None);
+    assert_eq!(other.title(TASK), Some(json!("x")));
+}
+
+/// A server without mail can prove no address: with the right password the account moves at once.
+#[test]
+fn change_the_email_on_a_server_without_mail() {
+    let Some(mut server) = Server::start() else {
+        return;
+    };
+    let clock = Clock::new();
+    let (mut phone, from) = signed_up(&server, &clock, "one", true);
+    server.down();
+    server.mail = false;
+    server.up();
+    let to = email("moved");
+    let out = change_email(&mut phone, &server, &from, &to, &WRONG_PW, None);
+    assert_eq!(failed(&out), "invalid_credentials");
+    let out = change_email(&mut phone, &server, &from, &to, &PW, None);
+    assert_eq!(out, Outcome::EmailChanged { email: to.clone() });
+    let mut other = Phone::new(&clock, "two");
+    signed_in(&other.sign_in(&server, &to, &PW));
+    assert_eq!(other.open(&server), None);
+}
+
+/// Without the master key the login slot can't follow: refused, and the old address still opens
+/// the account.
+#[test]
+fn change_the_email_without_the_master_key_is_locked() {
+    let Some(server) = Server::start() else {
+        return;
+    };
+    let clock = Clock::new();
+    let (first, from) = signed_up(&server, &clock, "one", true);
+    let mut phone = Phone::new(&clock, "same");
+    phone.token = first.token.clone();
+    phone.user_id = first.user_id.clone();
+    let to = email("moved");
+    let code = server.change_code(&to, &phone.user_id);
+    let out = change_email(&mut phone, &server, &from, &to, &PW, Some(&code));
+    assert_eq!(failed(&out), "locked");
+    signed_in(&Phone::new(&clock, "two").sign_in(&server, &from, &PW));
+}
+
 #[test]
 fn sessions_and_revoking_the_others() {
     let Some(server) = Server::start() else {
@@ -357,7 +488,13 @@ fn confirm_the_email_address() {
     // The sign-up's code proved the address already.
     let now = phone.now();
     let out = phone.account(&server, AccountEvent::EmailStatus { now });
-    assert_eq!(out, Outcome::EmailStatus { verified: true });
+    assert_eq!(
+        out,
+        Outcome::EmailStatus {
+            verified: true,
+            email: Some(email.clone())
+        }
+    );
     let now = phone.now();
     let code = AccountEvent::EmailCode {
         now,
@@ -370,7 +507,13 @@ fn confirm_the_email_address() {
     server.exec("update users set email_verified = false");
     let now = phone.now();
     let out = phone.account(&server, AccountEvent::EmailStatus { now });
-    assert_eq!(out, Outcome::EmailStatus { verified: false });
+    assert_eq!(
+        out,
+        Outcome::EmailStatus {
+            verified: false,
+            email: Some(email.clone())
+        }
+    );
     let now = phone.now();
     let code = AccountEvent::EmailCode {
         now,
@@ -399,7 +542,13 @@ fn confirm_the_email_address() {
     assert_eq!(out, Outcome::EmailConfirmed);
     let now = phone.now();
     let out = phone.account(&server, AccountEvent::EmailStatus { now });
-    assert_eq!(out, Outcome::EmailStatus { verified: true });
+    assert_eq!(
+        out,
+        Outcome::EmailStatus {
+            verified: true,
+            email: Some(email.clone())
+        }
+    );
 }
 
 #[test]

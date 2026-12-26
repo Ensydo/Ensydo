@@ -36,7 +36,7 @@ export const APPS: Manifest['APPS'] = {
 export const FEATURES: Feature[] = [
   // Android (m6z6i52m): the login's Continue with the browser signs in and unlocks, and Play's install referrer (an invitation, or opened from the web) opens it; without the browser's key it asks for the password or a passkey instead of opening locked.
   { id: 'account.app-handoff', title: 'Continue an invitation or login between the browser and the Android app', web: 'done', android: 'done' },
-  { id: 'account.change-email', title: 'Change the email address, confirmed with a code sent to the new one', web: 'done', android: 'gap:pVLrTpsi' },
+  { id: 'account.change-email', title: 'Change the email address, confirmed with a code sent to the new one', web: 'done', android: 'done' },
   { id: 'account.change-password', title: 'Change the password (other devices are logged out)', web: 'done', android: 'done' },
   { id: 'account.delete', title: 'Delete my account and all its data', web: 'done', android: 'done' },
   { id: 'account.email-confirm', title: 'Confirm my email address with the emailed link or code', web: 'done', android: 'done' },

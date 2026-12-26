@@ -135,7 +135,7 @@ fun RouteScope.settingsRoutes() {
             onEmails = vm::setReminderEmails,
             // @feature:settings.agents
             access = signedIn?.let { session ->
-                { AccessSettings(viewModel { AccessViewModel(vm.screens, session.server, session.email) }) }
+                { AccessSettings(viewModel(key = "access-${session.email}") { AccessViewModel(vm.screens, session.server, session.email) }) }
             },
             // @feature:account.profile
             onProfile = state.session?.let {
@@ -199,6 +199,9 @@ fun RouteScope.settingsRoutes() {
                         vm::sendEmailCode,
                         vm::confirmEmail,
                         vm::changePassword,
+                        // @feature:account.change-email
+                        onChangeEmail = vm::changeEmail,
+                        onOtherEmail = vm::otherEmail,
                         // @feature:account.logout-others
                         onLogOutDevice = vm::logOutDevice,
                         onLogOutOthers = vm::logOutOtherDevices,

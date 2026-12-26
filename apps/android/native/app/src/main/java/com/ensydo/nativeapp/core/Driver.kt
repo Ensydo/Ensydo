@@ -274,9 +274,13 @@ sealed interface AccountNote {
         val items: Map<String, String> = emptyMap(),
     ) : AccountNote
 
-    /** `emailStatus`: whether the account's address is confirmed. */
+    /** `emailStatus`: whether the account's address is confirmed, and the address the server has ("": it said none). */
     @Immutable
-    data class EmailStatus(val verified: Boolean) : AccountNote
+    data class EmailStatus(val verified: Boolean, val email: String = "", val from: Driver? = null) : AccountNote
+
+    /** `changeEmail`: the account signs in with [email] now (the other devices stay logged in, and learn it from `emailStatus`). */
+    @Immutable
+    data class EmailChanged(val email: String, val from: Driver? = null) : AccountNote
 
     /** `reminderEmails`: whether reminders can be emailed, and are. */
     @Immutable
@@ -463,6 +467,13 @@ class Driver(
         }
     }
 
+    /** An address names the core that said it: a closed one's late answer isn't the next account's address. */
+    private fun saidHere(note: AccountNote): AccountNote = when (note) {
+        is AccountNote.EmailStatus -> note.copy(from = this)
+        is AccountNote.EmailChanged -> note.copy(from = this)
+        else -> note
+    }
+
     /** [use] with the store, on its thread, after what was asked of it so far; nothing once it's closed. */
     fun onStore(use: (SqliteStore) -> Unit) {
         try {
@@ -626,7 +637,7 @@ class Driver(
                     // The flat list view changed: nothing here draws it.
                     kind == "render" -> Unit
                     id == null && kind == "sync" -> listener.onSync(syncNote(JSONObject(effect)).let { if (it is SyncNote.Plan) it.copy(from = this) else it })
-                    id == null && kind == "account" -> accountNote(JSONObject(effect))?.let(listener::onAccount)
+                    id == null && kind == "account" -> accountNote(JSONObject(effect))?.let { listener.onAccount(saidHere(it)) }
                     id == null && kind == "screens" -> {
                         val note = JSONObject(effect)
                         note.optJSONArray("changed")?.let(listener::onScreens)
@@ -1073,7 +1084,8 @@ internal fun accountResult(result: JSONObject): AccountNote = when (result.optSt
         stringMap(result.optJSONObject("spaces")),
         stringMap(result.optJSONObject("items")),
     )
-    "emailStatus" -> AccountNote.EmailStatus(result.getBoolean("verified"))
+    "emailStatus" -> AccountNote.EmailStatus(result.getBoolean("verified"), if (result.isNull("email")) "" else result.optString("email"))
+    "emailChanged" -> AccountNote.EmailChanged(result.getString("email"))
     "emailConfirmed" -> AccountNote.EmailConfirmed
     "reminderEmails" -> AccountNote.ReminderEmails(com.ensydo.nativeapp.screens.settings.ReminderEmails.parse(result))
     "reminderEmailsSet" -> AccountNote.ReminderEmailsSet(result.getBoolean("on"))

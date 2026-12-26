@@ -64,6 +64,8 @@ data class AccountSettingsState(
     val emailError: String? = null,
     /** Just confirmed: said in the email's row. */
     val emailConfirmed: Boolean = false,
+    /** Moving the account to another address. */
+    val emailChange: EmailChange = EmailChange(),
     val passwordBusy: Boolean = false,
     /** Why the last change failed (the core's code). */
     val passwordError: String? = null,
@@ -113,6 +115,7 @@ data class Telemetry(val available: Boolean, val on: Boolean, val usageStats: Bo
  * ([deleteSheet], the core's screen). Shown, it asks the core whether the address is confirmed
  * and for the devices ([onShown]).
  */
+// @feature:account.change-email
 // @feature:account.change-password
 // @feature:account.delete
 // @feature:account.email-confirm
@@ -128,6 +131,10 @@ fun AccountSettingsSection(
     onConfirmEmail: (code: String) -> Unit,
     onChangePassword: (current: String, next: String) -> Unit,
     modifier: Modifier = Modifier,
+    /** Changes the address: without a code, the core mails one to it first. */
+    onChangeEmail: (to: String, password: String, code: String?) -> Unit = { _, _, _ -> },
+    /** "Another address", once the code went out. */
+    onOtherEmail: () -> Unit = {},
     /** A device's Log out (this device's logs this device out). */
     onLogOutDevice: (DeviceRow) -> Unit = {},
     /** "Log out all other devices", confirmed. */
@@ -153,10 +160,12 @@ fun AccountSettingsSection(
     val shown by rememberUpdatedState(onShown)
     LaunchedEffect(Unit) { shown() }
     var confirming by rememberSaveable { mutableStateOf(false) }
+    var moving by rememberSaveable { mutableStateOf(false) }
     var changing by rememberSaveable { mutableStateOf(false) }
     var deleting by rememberSaveable { mutableStateOf(false) }
     // Done: the form closes, and its row says so.
     LaunchedEffect(state.emailConfirmed) { if (state.emailConfirmed) confirming = false }
+    LaunchedEffect(state.emailChange.done) { if (state.emailChange.done != null) moving = false }
     LaunchedEffect(state.passwordChanged) { if (state.passwordChanged) changing = false }
 
     Column(modifier.testTag("settings-account")) {
@@ -172,19 +181,28 @@ fun AccountSettingsSection(
                 stringResource(R.string.email_status),
                 email,
                 "settings-email",
-                action = if (state.emailVerified == false && !state.emailConfirmed) {
-                    stringResource(R.string.email_confirm_action) to {
-                        onFormOpened()
-                        confirming = true
-                    }
-                } else {
-                    null
+                // @feature:account.change-email
+                action = stringResource(R.string.action_change) to {
+                    onFormOpened()
+                    moving = true
                 },
             ) {
                 when {
+                    state.emailChange.done != null -> Done(stringResource(R.string.email_change_done, state.emailChange.done), "settings-email-changed")
                     state.emailConfirmed -> Done(stringResource(R.string.email_verified), "settings-email-done")
-                    state.emailVerified == false ->
+                    state.emailVerified == false -> {
                         Txt(stringResource(R.string.email_not_confirmed), Type.meta, c.warning, Modifier.testTag("settings-email-unconfirmed"), maxLines = 3)
+                        TextAction(
+                            stringResource(R.string.email_confirm_action),
+                            "settings-email-confirm",
+                            style = Type.meta.copy(fontWeight = FontWeights.fontMedium),
+                            color = c.primaryText,
+                            inset = 0.dp,
+                        ) {
+                            onFormOpened()
+                            confirming = true
+                        }
+                    }
                     state.emailVerified == true -> Row(
                         Modifier.testTag("settings-email-confirmed"),
                         verticalAlignment = Alignment.CenterVertically,
@@ -239,6 +257,9 @@ fun AccountSettingsSection(
     EnsydoSheet(visible = confirming, onDismiss = { confirming = false }) {
         SheetForm { ConfirmEmailBody(state, email, onSendCode, onConfirmEmail, onCancel = { confirming = false }) }
     }
+    EnsydoSheet(visible = moving, onDismiss = { moving = false }) {
+        SheetForm { ChangeEmailBody(state.emailChange, onChangeEmail, onOtherEmail, onCancel = { moving = false }) }
+    }
     EnsydoSheet(visible = changing, onDismiss = { changing = false }) {
         SheetForm { ChangePasswordBody(state, onChangePassword, onCancel = { changing = false }) }
     }
@@ -249,12 +270,14 @@ fun AccountSettingsSection(
     }
 }
 
-/** A failure code of Settings › Account in the web's words (ChangePassword's and ConfirmEmail's maps). */
+/** A failure code of Settings › Account in the web's words (ChangePassword's, ConfirmEmail's and EmailStatus' maps). */
 @Composable
-private fun accountMessage(code: String, password: Boolean): String = stringResource(
+internal fun accountMessage(code: String, password: Boolean): String = stringResource(
     when (code) {
         "invalid_credentials" -> if (password) R.string.settings_password_wrong else R.string.login_failed
         "no_mail" -> R.string.email_confirm_no_mail
+        "email_taken" -> R.string.email_change_taken
+        "same_email" -> R.string.email_change_same
         "wrong_code" -> R.string.email_code_wrong
         "expired_code" -> R.string.email_code_expired
         "too_many_attempts" -> R.string.login_too_many

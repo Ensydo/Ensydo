@@ -28,6 +28,8 @@ class AccountSettingsComposeTest : NotesComposeTest() {
                 onSendCode = { taps += "send" },
                 onConfirmEmail = { taps += "confirm:$it" },
                 onChangePassword = { cur, next -> taps += "change:$cur:$next" },
+                onChangeEmail = { to, password, code -> taps += "move:$to:$password:$code" },
+                onOtherEmail = { taps += "other" },
             )
         }
     }
@@ -38,7 +40,7 @@ class AccountSettingsComposeTest : NotesComposeTest() {
         section(AccountSettingsState(emailVerified = false))
         rule.onNodeWithText("a@example.com").assertIsDisplayed()
         rule.onNodeWithTag("settings-email-unconfirmed").assertIsDisplayed()
-        rule.onNodeWithTag("settings-email-action").performClick()
+        rule.onNodeWithTag("settings-email-confirm").performClick()
         rule.onNodeWithTag("email-confirm-submit").assertIsDisplayed()
         assertEquals(listOf("shown", "opened", "send"), taps)
     }
@@ -48,7 +50,7 @@ class AccountSettingsComposeTest : NotesComposeTest() {
     fun aConfirmedEmailSaysSoWithoutConfirm() {
         section(AccountSettingsState(emailVerified = true))
         rule.onNodeWithText("Confirmed").assertIsDisplayed()
-        assertEquals(0, count("settings-email-action"))
+        assertEquals(0, count("settings-email-confirm"))
     }
 
     // @feature:account.email-confirm
@@ -150,5 +152,89 @@ class AccountSettingsComposeTest : NotesComposeTest() {
         assertEquals(emptyList<String>(), taps)
         state = AccountSettingsState(emailVerified = false, emailError = "no_mail")
         rule.onNodeWithText("This server can't send email, so there's no code to confirm with.").assertIsDisplayed()
+    }
+
+    // @feature:account.change-email
+    @Test
+    fun changingTheEmailAsksForThePasswordThenTheCodeAndSaysTheNewAddress() {
+        var state by mutableStateOf(AccountSettingsState(emailVerified = true))
+        rule.setContent {
+            EnsydoTheme {
+                AccountSettingsSection(
+                    state, "a@example.com", {}, { taps += "opened" }, {}, {}, { _, _ -> },
+                    onChangeEmail = { to, password, code -> taps += "move:$to:$password:$code" },
+                )
+            }
+        }
+        rule.onNodeWithTag("settings-email-action").performClick()
+        rule.onNodeWithTag("email-change-new").performTextInput("b@example.com")
+        // Not without the password.
+        rule.onNodeWithTag("email-change-submit").performClick()
+        rule.onNodeWithTag("email-change-password").performTextInput("my password")
+        rule.onNodeWithTag("email-change-submit").performClick()
+        assertEquals(listOf("opened", "move:b@example.com:my password:null"), taps)
+
+        state = state.copy(emailChange = EmailChange(sentTo = "b@example.com"))
+        rule.waitForIdle()
+        rule.onNodeWithText("We sent a 6-digit code to b@example.com. It works for 15 minutes.").assertIsDisplayed()
+        assertEquals(0, count("email-change-new"))
+        assertEquals(0, count("email-change-password"))
+        rule.onNodeWithTag("email-change-code").performTextInput("12 34 56")
+        rule.onNodeWithTag("email-change-submit").performClick()
+        assertEquals("move:b@example.com:my password:123456", taps.last())
+
+        state = state.emailMoved("b@example.com")
+        rule.waitForIdle()
+        assertEquals(0, count("email-change-submit"))
+        rule.onNodeWithText("Done: you sign in with b@example.com now.").assertIsDisplayed()
+    }
+
+    // @feature:account.change-email
+    @Test
+    fun aWrongCodeIsTypedAgainAndAnotherOneOrAddressCanBeAskedFor() {
+        var state by mutableStateOf(EmailChange())
+        rule.setContent {
+            EnsydoTheme { Column { ChangeEmailBody(state, { to, _, code -> taps += "move:$to:$code" }, { taps += "other" }, {}) } }
+        }
+        rule.onNodeWithTag("email-change-new").performTextInput("b@example.com")
+        rule.onNodeWithTag("email-change-password").performTextInput("my password")
+        state = EmailChange(sentTo = "b@example.com")
+        rule.waitForIdle()
+        rule.onNodeWithTag("email-change-code").performTextInput("111111")
+        state = state.failed("wrong_code")
+        rule.waitForIdle()
+        rule.onNodeWithText("That code doesn't match. Check the newest email from Ensydo.").assertIsDisplayed()
+        // The wrong one is gone: nothing to send yet.
+        rule.onNodeWithTag("email-change-submit").performClick()
+        rule.onNodeWithTag("email-change-again").performClick()
+        rule.onNodeWithTag("email-change-other").performClick()
+        assertEquals(listOf("move:b@example.com:null", "other"), taps)
+        // Changed elsewhere meanwhile: the password is asked for again.
+        state = state.failed("invalid_credentials")
+        rule.waitForIdle()
+        assertEquals(null, state.sentTo)
+        rule.onNodeWithTag("email-change-password").assertIsDisplayed()
+    }
+
+    // @feature:account.change-email
+    @Test
+    fun aFormThatLostItsPasswordAsksForItBesideTheCode() {
+        rule.setContent {
+            EnsydoTheme { Column { ChangeEmailBody(EmailChange(sentTo = "b@example.com"), { to, p, code -> taps += "move:$to:$p:$code" }, {}, {}) } }
+        }
+        rule.onNodeWithTag("email-change-code").performTextInput("123456")
+        rule.onNodeWithTag("email-change-submit").performClick()
+        rule.onNodeWithTag("email-change-password").performTextInput("my password")
+        rule.onNodeWithTag("email-change-submit").performClick()
+        assertEquals(listOf("move:b@example.com:my password:123456"), taps)
+    }
+
+    // @feature:account.change-email
+    @Test
+    fun aTakenAddressSaysSo() {
+        rule.setContent {
+            EnsydoTheme { Column { ChangeEmailBody(EmailChange(error = "email_taken"), { _, _, _ -> }, {}, {}) } }
+        }
+        rule.onNodeWithText("Another account signs in with that address.").assertIsDisplayed()
     }
 }
