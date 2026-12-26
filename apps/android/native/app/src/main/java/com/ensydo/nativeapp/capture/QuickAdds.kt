@@ -3,6 +3,7 @@ package com.ensydo.nativeapp.capture
 import android.content.Context
 import android.content.SharedPreferences
 import android.util.Log
+import com.ensydo.nativeapp.BuildConfig
 import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.core.DeviceKeys
 import com.ensydo.nativeapp.core.MoveGate
@@ -289,10 +290,46 @@ object QuickAdds {
         if (!prefs(c).edit().putString(id, sealed).commit()) throw IOException("a quick add couldn't be kept")
     }
 
-    /** What waits for the account signed in now, oldest first. */
+    /**
+     * What waits for the account signed in now, oldest first; without one that cores of this
+     * version died on [MAX_DEATHS] times ([died]) in the last [REST_MS]. All of it for a profile
+     * that leaves its store ([handOver]): that can't wait a day, and the person is there.
+     */
     fun waiting(c: Context): List<Entry> {
         OffMain.check("QuickAdds.waiting")
-        return look(c).first
+        val deaths = deaths(c)
+        val now = System.currentTimeMillis()
+        return look(c).first.filterNot { e ->
+            val (times, at) = deathsOf(deaths, e.id) ?: return@filterNot false
+            !held && times >= MAX_DEATHS && now - at in 0 until REST_MS
+        }
+    }
+
+    /** How often a core may die with a task before that waits, and how long: it's kept, and tried once more after it. */
+    private const val MAX_DEATHS = 2
+    private const val REST_MS = 24 * 3_600_000L
+
+    /** How often cores of this version died on [id], and when last; null for none (an update may have mended it). */
+    private fun deathsOf(prefs: SharedPreferences, id: String): Pair<Long, Long>? {
+        val (times, at, version) = prefs.getString(id, null)?.split(' ')?.mapNotNull(String::toLongOrNull)?.takeIf { it.size == 3 } ?: return null
+        return (times to at).takeIf { version == BuildConfig.VERSION_CODE.toLong() }
+    }
+
+    /** By a task's id, how often a core died while it was being written, when last and in which version. */
+    private fun deaths(c: Context): SharedPreferences = c.getSharedPreferences("$PREFS-died", Context.MODE_PRIVATE)
+
+    /**
+     * A core died of a bug (a panic) while writing [ids]: counted, on disk before this returns,
+     * so a task that a core dies on doesn't end every core (and the app with it) that comes next.
+     */
+    @Synchronized
+    fun died(c: Context, ids: List<String>) {
+        OffMain.check("QuickAdds.died")
+        val prefs = deaths(c)
+        val at = System.currentTimeMillis()
+        prefs.edit().apply {
+            for (id in ids) putString(id, "${(deathsOf(prefs, id)?.first ?: 0) + 1} $at ${BuildConfig.VERSION_CODE}")
+        }.commit()
     }
 
     /**
@@ -340,6 +377,7 @@ object QuickAdds {
     fun remove(c: Context, id: String) {
         OffMain.check("QuickAdds.remove")
         prefs(c).edit().remove(id).commit()
+        if (deaths(c).contains(id)) deaths(c).edit().remove(id).commit()
     }
 
     /**
@@ -354,6 +392,7 @@ object QuickAdds {
         OffMain.check("QuickAdds.clear")
         val stays = !all && (held || !MoveGate.settled(c) || anothers(c, who))
         prefs(c).edit().apply { prefs(c).all.keys.filterNot { stays && it.startsWith(HELD) }.forEach(::remove) }.commit()
+        deaths(c).edit().clear().commit()
     }
 
     /** Whether what was typed during the move may be another account's than [who]'s. */

@@ -604,7 +604,7 @@ class Mover(
             runCatching {
                 CoreLibrary.load()
                 val kept = keys.keptKey()!!
-                SqliteStore.open(target.path, kept, DeviceKeys.random32()).use { keys.writeWayBack(it, kept, id, server(who), who.local) }
+                rust { SqliteStore.open(target.path, kept, DeviceKeys.random32()) }.use { keys.writeWayBack(it, kept, id, server(who), who.local) }
             }.onFailure { Log.w(TAG, "no way back kept yet: ${it::class.simpleName}") }
         }
         step("way-back")
