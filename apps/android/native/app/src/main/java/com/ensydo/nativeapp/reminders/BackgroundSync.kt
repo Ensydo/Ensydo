@@ -214,7 +214,10 @@ object BackgroundSync {
             }
         }
         // As the app's alarms watch does, once kept (out of the gate: the app may open meanwhile).
-        if (kept) Notices.arm(c)
+        if (kept) {
+            Notices.settle(c)
+            Notices.arm(c)
+        }
         return Outcome.Synced
     }
 
