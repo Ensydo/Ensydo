@@ -98,6 +98,7 @@ fun undoText(t: UndoToast): String? {
         // @feature:history.trash
         "taskPurged" -> stringResource(R.string.toast_task_purged)
         "listPurged" -> stringResource(R.string.toast_list_purged)
+        "trashEmptied" -> stringResource(R.string.toast_trash_emptied)
         "listLeft" -> stringResource(R.string.share_left)
         "checklistDeleted" -> stringResource(R.string.toast_checklist_deleted)
         "tagRenamed" -> pluralStringResource(R.plurals.toast_tag_renamed, t.count, t.count, t.name)

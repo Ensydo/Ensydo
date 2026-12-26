@@ -19,6 +19,7 @@ fun RouteScope.binRoutes() {
             onRestoreTask = { id -> vm.restoreTask(id) },
             purging = vm.purging,
             onPurge = { kind, id -> vm.purgeLater(kind, id) },
+            onEmpty = vm::emptyTrash,
         )
     }
 }

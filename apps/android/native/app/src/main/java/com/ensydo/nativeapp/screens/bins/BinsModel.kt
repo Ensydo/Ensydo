@@ -42,8 +42,13 @@ data class BinModel(
     val tasks: List<BinTask> = emptyList(),
     /** The Trash: how many days what's deleted stays there (its note); null in the Archive. */
     val keepDays: Int? = null,
+    /** The Trash: the tasks and lists Empty trash deletes for good (what the user may). */
+    val emptyTasks: List<String> = emptyList(),
+    val emptyLists: List<String> = emptyList(),
 ) {
     companion object {
+        private fun ids(json: JSONObject, key: String) = json.optJSONArray(key)?.let { a -> List(a.length(), a::getString) }.orEmpty()
+
         /** Parses the core's model; off the main thread ([BinViewModel]). */
         fun parse(json: JSONObject): BinModel {
             val lists = json.getJSONArray("lists")
@@ -73,6 +78,8 @@ data class BinModel(
                     }
                 }.orEmpty(),
                 keepDays = if (json.has("keepDays")) json.getInt("keepDays") else null,
+                emptyTasks = ids(json, "emptyTasks"),
+                emptyLists = ids(json, "emptyLists"),
             )
         }
     }

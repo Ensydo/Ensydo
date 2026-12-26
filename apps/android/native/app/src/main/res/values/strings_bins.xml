@@ -4,6 +4,8 @@
     <string name="view_archive">Archived lists</string>
     <string name="view_trash">Trash</string>
     <string name="empty_archive">No archived lists. Archive a list from its menu to tuck it away without deleting it.</string>
+    <string name="empty_trash">Empty trash</string>
+    <string name="toast_trash_emptied">Trash emptied</string>
     <string name="trash_empty">The trash is empty.</string>
     <string name="restore_list">Restore list</string>
     <string name="restore_task">Restore task</string>

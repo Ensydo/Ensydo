@@ -4,6 +4,8 @@
     <string name="view_archive">Archivierte Listen</string>
     <string name="view_trash">Papierkorb</string>
     <string name="empty_archive">Keine archivierten Listen. Archiviere eine Liste über ihr Menü, um sie wegzulegen, ohne sie zu löschen.</string>
+    <string name="empty_trash">Papierkorb leeren</string>
+    <string name="toast_trash_emptied">Papierkorb geleert</string>
     <string name="trash_empty">Der Papierkorb ist leer.</string>
     <string name="restore_list">Liste wiederherstellen</string>
     <string name="restore_task">Aufgabe wiederherstellen</string>
