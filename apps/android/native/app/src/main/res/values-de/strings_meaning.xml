@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Suche nach Bedeutung (rOhEQvBu): die Texte der Web-App gleichen Namens (apps/web/messages/de.json). -->
+<resources>
+    <string name="search_related">Ähnliche</string>
+    <string name="ai_meaning_desc">Die Suche findet auch verwandte Aufgaben, in jeder Sprache, mit einem Modell auf diesem Gerät.</string>
+    <string name="ai_meaning_off">Auf diesem Gerät aus.</string>
+    <string name="ai_meaning_absent">Noch nicht geladen (%1$s).</string>
+    <string name="ai_meaning_waiting_app">Lädt von selbst im WLAN, während das Gerät lädt (%1$s).</string>
+    <string name="ai_meaning_downloading">Wird geladen… %1$d %%</string>
+    <string name="ai_meaning_indexing">Liest deine Aufgaben… %1$d von %2$d</string>
+    <string name="ai_meaning_ready">Bereit.</string>
+    <string name="ai_meaning_unavailable">Dieser Server bietet sie nicht an.</string>
+    <string name="ai_meaning_failed">Das hat nicht geklappt: %1$s</string>
+    <string name="ai_download_now">Jetzt laden</string>
+    <string name="ai_remove_model">Geladenes Modell entfernen</string>
+</resources>

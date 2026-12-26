@@ -46,6 +46,19 @@ class SearchModelTest {
         assertEquals(listOf("milk"), m.tags)
     }
 
+    // @feature:search.by-meaning
+    @Test
+    fun readsTheTasksRelatedByMeaningAfterTheFoundOnes() {
+        val json = """{"screen":"search","query":"groceries","tasks":[],"hiddenTasks":0,"lists":[],"tags":[],"hiddenTags":0,"recent":false,
+            "related":[{"row":${row("m", "Buy milk")}},{"row":${row("e", "Eggs")}}]}"""
+        val m = SearchModel.parse(JSONObject(json))
+        assertEquals(listOf("m", "e"), m.related.map { it.task.id })
+        // No words marked and no reason given (RDDu4kBq).
+        assertTrue(m.related.all { it.marks.isEmpty() && it.context == null })
+        assertFalse(m.none)
+        assertTrue(SearchModel.parse(JSONObject(json).apply { remove("related") }).none)
+    }
+
     /** Who wrote a found comment and the people to filter by come once for the results (the core's `rowPeople`). */
     @Test
     fun hasTheFacesOfTheirPeople() {

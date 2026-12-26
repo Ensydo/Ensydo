@@ -321,6 +321,18 @@ object DevSwitches {
         defaultOn = true,
     )
 
+    /**
+     * Search by meaning (rOhEQvBu; the web's search.by-meaning): the model downloaded on Wi-Fi
+     * while charging, the tasks indexed in the background, related tasks under the found ones,
+     * and Settings › Assist & search. Off until it's done on this app.
+     */
+    val Meaning = DevSwitch(
+        "meaning",
+        "Search by meaning",
+        "Downloads the model (on Wi-Fi while charging, or Download now in Settings › Assist & search), reads your tasks in the background and adds related tasks under the found ones.",
+        "rOhEQvBu",
+    )
+
     /** How lists, islands and glass look: a group of its own in Settings, with [LookPreset]s and one reset. */
     val looks: List<DevSwitch> = listOf(
         ListHeader, HeaderThrough, HeaderDarkDay, HeaderDarkNight, HeaderTint, HeaderButtonDay, HeaderButtonNight, HeaderTitle,
@@ -328,7 +340,7 @@ object DevSwitches {
         Islands, IslandsSolid, GlassIslands, GlassSheets, GlassClear, GlassBlur,
     )
 
-    val all: List<DevSwitch> = listOf(QuickAccess, BarTrial, BarLabels, BarHeight, Sheets, PredictiveBack, BackgroundSync) + listOf(
+    val all: List<DevSwitch> = listOf(QuickAccess, BarTrial, BarLabels, BarHeight, Sheets, PredictiveBack, BackgroundSync, Meaning) + listOf(
         BackPages, BackPageSide, BackPageFar, BackPageFade, BackPageReach,
     ) + backPagesSlide + listOf(
         BackSheets, BackSheetFar, BackSheetFade, BackSheetReach,

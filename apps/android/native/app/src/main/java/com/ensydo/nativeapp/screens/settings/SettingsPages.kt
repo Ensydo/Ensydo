@@ -84,6 +84,7 @@ typealias SettingsPage = LazyListScope.(SettingsPageArgs) -> Unit
 val settingsPages: Map<String, SettingsPage> = mapOf(
     "about" to aboutPage,
     "agents" to agentsPage,
+    "ai" to aiPage,
     "appearance" to appearancePage,
     "data" to dataPage,
     "developer" to developerPage,
