@@ -571,9 +571,17 @@ for scale in window_animation_scale transition_animation_scale animator_duration
 done
 # No on-screen keyboard: typed keys then go straight into the field. On a busy runner Google's keyboard
 # gave up on the app's answers and dropped letters ("http://loca", run 51900457536).
-for keyboard in $(device ime list -s | tr -d '\r'); do
-  device ime disable "$keyboard" > /dev/null
-done
+# Its whole package: Android turns a system keyboard that was only switched off back on when none is left.
+keyboard=$(device settings get secure default_input_method | tr -d '\r')
+if [[ $keyboard == */* ]]; then
+  device pm disable-user --user 0 "${keyboard%%/*}"
+  sleep 2
+fi
+echo "keyboards left: $(device ime list -s | tr -d '\r' | paste -sd' ')"
+if device ime list -s | grep -qF "${keyboard%%/*}/"; then
+  echo "the on-screen keyboard is still on: $keyboard" >&2
+  exit 1
+fi
 trap 'adb emu kill > /dev/null 2>&1 || true' EXIT
 
 failed=()
