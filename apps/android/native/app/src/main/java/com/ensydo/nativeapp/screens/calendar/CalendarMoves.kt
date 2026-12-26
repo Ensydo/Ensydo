@@ -29,13 +29,12 @@ internal fun timesAround(start: Int): List<Int> = listOf(
     start + 60,
 ).filter { it in 0..DAY - QUARTER }.map(::shown).distinct()
 
-/** The ends a block can get: a quarter hour less and more. */
+/** The ends a block can get: the quarters around its end, as the core snaps them, a quarter hour after its start at least. */
 internal fun endsAround(b: DayBlock): List<Int> {
-    // At midnight it may be the rest of yesterday's task, whose length isn't this block's.
-    if (b.start == 0) return emptyList()
     val end = if (b.point) b.start else b.end
-    val room = b.start + 1..DAY - QUARTER
-    return listOf(end - QUARTER, end + QUARTER).filter { it in room }
+    val least = b.start + QUARTER
+    val later = maxOf(end + 1, least)
+    return listOf((end - 1).floorDiv(QUARTER) * QUARTER, (later + QUARTER - 1) / QUARTER * QUARTER).filter { it in least..DAY - QUARTER }
 }
 
 private fun dayName(date: LocalDate, r: Resources): String =

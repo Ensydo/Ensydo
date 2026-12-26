@@ -538,7 +538,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
 
         // What the bar and Browse's sheet show when they're glass.
         val pages = rememberGlassSource((devOn(DevSwitches.GlassIslands) || devOn(DevSwitches.GlassSheets)) && blurs())
-        Box(Modifier.fillMaxSize().pageFocus().glassSource(pages)) {
+        Box(Modifier.fillMaxSize().glassSource(pages)) {
             PageStack(stack, ui, onBack = { vm.nav.back() }) { r, pageUi, below ->
                 CompositionLocalProvider(
                     LocalRowSelection provides rowSelection, LocalListDrop provides ui.listDrop, LocalRowWrites provides rowWrites, LocalPageSearch provides pageSearch, LocalPullSearch provides pullSearch, LocalPlusHost provides pageUi,
