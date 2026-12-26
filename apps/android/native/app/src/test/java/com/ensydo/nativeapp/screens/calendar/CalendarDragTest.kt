@@ -185,7 +185,12 @@ class CalendarDragTest {
         val block = days.days[day].blocks.first { it.item.title == "Release" }
         assertEquals(listOf(615), endsAround(block.copy(start = 600, end = 600, point = true)))
         assertEquals(listOf(630), endsAround(block.copy(start = 600, end = 615)))
-        assertEquals(emptyList<Int>(), endsAround(block.copy(start = 0, end = 60)))
+        assertEquals(listOf(45, 75), endsAround(block.copy(start = 0, end = 60)))
+        // At the quarter the core snaps to, and a quarter hour long at least.
+        assertEquals(listOf(600, 615), endsAround(block.copy(start = 540, end = 610)))
+        assertEquals(listOf(615, 630), endsAround(block.copy(start = 600, end = 620)))
+        assertEquals(listOf(630), endsAround(block.copy(start = 605, end = 605, point = true)))
+        assertEquals(listOf(615), endsAround(block.copy(start = 600, end = 605)))
         assertEquals(listOf(23 * 60 + 45), endsAround(block.copy(start = 1380, end = 1440)))
     }
 

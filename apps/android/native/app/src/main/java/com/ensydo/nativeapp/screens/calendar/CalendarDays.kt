@@ -11,6 +11,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.stateDescription
+import com.ensydo.nativeapp.ui.FocusHome
 import com.ensydo.nativeapp.ui.FocusRing
 import com.ensydo.nativeapp.ui.LocalPlusHost
 import androidx.compose.ui.layout.findRootCoordinates
@@ -720,8 +721,8 @@ internal fun Modifier.opens(task: TaskRow?, event: String?): Modifier {
     val open = LocalOpenTask.current
     val details = LocalOpenEvent.current
     return when {
-        task != null -> clickable { open(task) }
-        event != null -> clickable { details(event) }
+        task != null -> then(FocusHome).clickable { open(task) }
+        event != null -> then(FocusHome).clickable { details(event) }
         else -> this
     }
 }

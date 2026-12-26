@@ -10,12 +10,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -81,10 +84,10 @@ class KeyFocusTest : NotesComposeTest() {
         }
         CompositionLocalProvider(LocalPageFocus provides rememberPageFocus(), LocalInputModeManager provides if (touched) touch else input) {
             Box(Modifier.fillMaxSize()) {
-                Column(Modifier.fillMaxSize().pageFocus()) {
-                    for (id in listOf("a", "b", "c")) Box(Modifier.fillMaxWidth().height(48.dp).tap { open = TaskRow(id, id, done = false, listId = "inbox") }.testTag("row-$id"))
+                LazyColumn(Modifier.fillMaxSize()) {
+                    items(listOf("a", "b", "c"), key = { it }) { id -> Box(Modifier.fillMaxWidth().height(48.dp).tap { open = TaskRow(id, id, done = false, listId = "inbox") }.testTag("row-$id")) }
                 }
-                open?.let { task ->
+                open?.let { task -> key(task.id) {
                     TaskCardOverlay(
                         req = remember(task) { CardRequest(task, CardOrigin.None) },
                         listName = "Inbox",
@@ -96,7 +99,7 @@ class KeyFocusTest : NotesComposeTest() {
                         onCheckOff = {},
                         onUncheck = {},
                     )
-                }
+                } }
             }
         }
     }
@@ -125,6 +128,20 @@ class KeyFocusTest : NotesComposeTest() {
         assertTrue("$walked", "card-title" in walked && "detail-more" in walked)
         assertTrue("$walked", walked.none { it == null || it.startsWith("row-") })
         repeat(30) { key(Key.Tab, shift = true) }
+        assertEquals("card-check", focused())
+        rule.runOnUiThread { open = null }
+        rule.waitForIdle()
+        rule.onNodeWithTag("row-b").assertIsFocused()
+    }
+
+    // @feature:tasks.open-details
+    @Test
+    fun theRowGetsTheFocusBackAfterACardThatOpenedAnother() {
+        list()
+        focus("row-b")
+        key(Key.Enter)
+        rule.runOnUiThread { open = TaskRow("sub", "sub", done = false, listId = "inbox") }
+        rule.waitForIdle()
         assertEquals("card-check", focused())
         rule.runOnUiThread { open = null }
         rule.waitForIdle()
