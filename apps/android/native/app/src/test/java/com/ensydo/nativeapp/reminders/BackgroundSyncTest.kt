@@ -35,6 +35,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.shadows.ShadowLog
 
 /**
  * Sync in the background (a1jkqT0O, step 1): one periodic job, kept across starts, that syncs
@@ -547,6 +548,34 @@ class BackgroundSyncTest {
         assertEquals(BackgroundSync.Outcome.Skipped, out[0])
         assertEquals(listOf("open", "sync", "close"), asked)
         assertFalse("the gate is free for the app", ReminderActions.gate.isLocked)
+    }
+
+    // The smoke run (smoke/lib.sh) waits for the run after one WorkManager stopped: it starts it again itself.
+    // @feature:reminders.push-choice
+    @Test
+    fun aRunWorkManagerStoppedSaysSoInTheLog() {
+        fun said() = ShadowLog.getLogsForTag("EnsydoSync").map { it.msg }.filter { it.startsWith("run ") }
+        val worker = TestListenableWorkerBuilder<SyncWork>(c).build()
+        val opens = BackgroundSync.open
+        // Stopped while its core opens, as WorkManager does when it sets its jobs again.
+        BackgroundSync.open = { _, _, _, stop ->
+            worker.stop(WorkInfo.STOP_REASON_UNKNOWN)
+            assertTrue(stop())
+            null
+        }
+        offMain { worker.startWork().get() }
+        assertEquals(listOf("run periodic: Skipped, stopped"), said())
+        // Cut short by a reminder's button: Skipped, and nothing starts it again.
+        BackgroundSync.open = { _, _, _, _ ->
+            ReminderActions.actionWaiting.incrementAndGet()
+            null
+        }
+        work()
+        assertEquals("run periodic: Skipped", said().last())
+        ReminderActions.actionWaiting.set(0)
+        BackgroundSync.open = opens
+        work()
+        assertEquals("run periodic: Synced", said().last())
     }
 
     @Test
