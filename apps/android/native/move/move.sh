@@ -480,11 +480,10 @@ case_copy() {
   shot copy-restore
   heard copy-restore 6
   tap restore-run
-  see 'resource-id="restore-result"' 120
+  # The start screen makes way for the tasks themselves.
+  see "Only on this phone" 120
   shot copy-restored
   heard copy-restored 4
-  tap restore-close
-  see "Only on this phone"
   tap "task-$(task_id "With a file")"
   see "holiday.bin"
   shot copy-restored-file
