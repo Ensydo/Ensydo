@@ -7,7 +7,7 @@
 #   INSPECT_SCRIPT  a file of steps/ without its ending (default: tour), or
 #   INSPECT_STEPS   the steps themselves, separated by new lines or " ;; "
 #   INSPECT_TASKS   this many more tasks in the account (seed.sh)
-#   INSPECT_ANDROID  the emulator's Android as its API level (35, 37.2; `31-nogoogle`: without Google's services); before 29 there's no held finger, theme or language
+#   INSPECT_ANDROID  the emulator's Android as its API level (35, 37.2; `31-nogoogle`: without Google's services); before 29 there's no held finger or theme
 #   INSPECT_THEME light|dark, INSPECT_FONT (1.0), INSPECT_LANGUAGE (en, de)
 # A step is data: words.py splits it into words and checks each, and no shell ever runs it.
 set -euo pipefail
@@ -64,7 +64,17 @@ editing=    # the process of `guest busy`
 
 set_theme() { device cmd uimode night "$([ "$1" = dark ] && echo yes || echo no)" > /dev/null; }
 set_font() { device settings put system font_scale "$1"; }
-set_language() { device cmd locale set-app-locales "$PKG" --locales "$1"; }
+# An app has its own language from Android 13 on; before, the whole phone's is changed, which starts Android again.
+set_language() {
+  if [ "$(api)" -ge 33 ]; then device cmd locale set-app-locales "$PKG" --locales "$1"; return; fi
+  as_root && device "setprop persist.sys.locale $1; setprop sys.boot_completed 0; stop; start" || return 1
+  for _ in $(seq 1 60); do
+    sleep 3
+    [ "$(device getprop sys.boot_completed | tr -d '\r')" != 1 ] || { sleep 10; tunnel_again; return; }
+  done
+  echo "Android didn't start again" >&2
+  return 1
+}
 # The screen's size in dp ("915x411": this phone on its side), or the phone's own again.
 set_screen() {
   if [ "$1" = phone ]; then
