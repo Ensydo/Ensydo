@@ -261,7 +261,7 @@
       "event": "answer",
       "ask": {
         "ask": "keyChanged",
-        "list": "b0977af2-df01-4e73-ab04-cff6b24d6357",
+        "list": "eae07df9-6c44-4f8c-908d-e40ca683eb20",
         "listName": "Pages",
         "email": "sam@example.com",
         "name": "sam",
@@ -333,7 +333,7 @@
     {
       "call": "routineShared",
       "id": "p",
-      "moved": "eae07df9-6c44-4f8c-908d-e40ca683eb20",
+      "moved": "e4e1d8bf-025f-4522-aeb0-49b21c3e9988",
       "name": "Pages",
       "plan": {
         "kind": "new",
@@ -341,7 +341,7 @@
           "sam"
         ]
       },
-      "list": "b0977af2-df01-4e73-ab04-cff6b24d6357",
+      "list": "eae07df9-6c44-4f8c-908d-e40ca683eb20",
       "listName": "Pages",
       "invites": [
         {
@@ -359,7 +359,7 @@
       "asks": [
         {
           "ask": "keyChanged",
-          "list": "b0977af2-df01-4e73-ab04-cff6b24d6357",
+          "list": "eae07df9-6c44-4f8c-908d-e40ca683eb20",
           "listName": "Pages",
           "email": "sam@example.com",
           "name": "sam",
@@ -368,14 +368,14 @@
       ],
       "written": [
         "p",
-        "eae07df9-6c44-4f8c-908d-e40ca683eb20",
-        "ab80adbf-d57b-81ed-d188-5a6910b40b9a",
-        "b0977af2-df01-4e73-ab04-cff6b24d6357"
+        "e4e1d8bf-025f-4522-aeb0-49b21c3e9988",
+        "9dee2808-8dac-8a57-d6f1-43f02475d339",
+        "eae07df9-6c44-4f8c-908d-e40ca683eb20"
       ]
     },
     {
       "call": "routineAnswered",
-      "list": "b0977af2-df01-4e73-ab04-cff6b24d6357",
+      "list": "eae07df9-6c44-4f8c-908d-e40ca683eb20",
       "invite": {
         "person": "email:sam@example.com",
         "email": "sam@example.com",

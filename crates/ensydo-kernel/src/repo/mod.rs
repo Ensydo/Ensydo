@@ -122,7 +122,8 @@ pub fn field_defaults(kind: &str) -> Option<Obj> {
         "member" => json!({ "removed": false }),
         "agent" | "attachments" => json!({ "deletedAt": null }),
         "comment" => json!({ "editedAt": null, "deletedAt": null, "attachments": {} }),
-        "read" | "follow" | "notify" | "seen" | "looked" | "reminderSeen" | "device" => json!({}),
+        "inviteTimes" | "read" | "follow" | "notify" | "seen" | "looked" | "reminderSeen"
+        | "device" => json!({}),
         "habit" => json!({
             "description": "", "icon": null, "color": null, "reminders": [],
             "archivedAt": null, "deletedAt": null, "checkins": {}, "category": null,

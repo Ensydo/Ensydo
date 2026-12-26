@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::{AttachmentEntry, Extra, Stamped};
-use crate::js::Record;
+use crate::js::{JsNumber, Record};
 
 /// `ContactFieldsSchema`: someone the user shares lists with: their first-seen public key.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -240,6 +240,41 @@ pub struct ExpectedFields {
         deserialize_with = "crate::js::present::deserialize"
     )]
     pub done: Option<bool>,
+    /// Fields from newer clients.
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
+/// `InviteTimesFieldsSchema`: when the user, as a list's owner, invited a person and when they
+/// were gone from it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct InviteTimesFields {
+    /// The list.
+    pub list: String,
+    /// The person's user ID.
+    pub user: String,
+    /// Their public key; another key has a record of its own.
+    #[serde(rename = "publicKey")]
+    pub public_key: String,
+    /// When the user last invited them (ms).
+    #[serde(
+        rename = "invitedAt",
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
+    pub invited_at: Option<JsNumber>,
+    /// When they were last known to be out of it (ms).
+    #[serde(
+        rename = "goneAt",
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "crate::js::present::deserialize"
+    )]
+    pub gone_at: Option<JsNumber>,
+    /// The generation of identity keys it was written in.
+    #[serde(rename = "keyEpoch")]
+    pub key_epoch: u32,
     /// Fields from newer clients.
     #[serde(flatten)]
     pub extra: Extra,

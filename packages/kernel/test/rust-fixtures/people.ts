@@ -104,6 +104,22 @@ export const peopleFixtures: Fixture[] = [
     ...base('expected', 39),
     fields: { later: 1, list: id(1), from: id(50), publicKey: 'k', at: iso, done: false },
   }),
+  payload('inviteTimes-minimal', {
+    ...base('inviteTimes', 38),
+    fields: { list: id(1), user: id(50), publicKey: 'k', keyEpoch: 1 },
+  }),
+  payload('inviteTimes-full', {
+    ...base('inviteTimes', 39),
+    fields: {
+      later: 1,
+      list: id(1),
+      user: id(50),
+      publicKey: 'k',
+      invitedAt: 1790000000000,
+      goneAt: 1790000000001,
+      keyEpoch: 2,
+    },
+  }),
   payload('viewLink-minimal', {
     ...base('viewLink', 40),
     fields: { list: id(1), link: 'l', token: 't', secret: 's' },
