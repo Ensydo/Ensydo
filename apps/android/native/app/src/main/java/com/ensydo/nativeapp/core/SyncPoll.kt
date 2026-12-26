@@ -52,6 +52,9 @@ class SyncPoll(
     private var polls = 0
     private var running: Job? = null
     private var again = false
+
+    /** The network came back while a sync ran: that one may fail on the old network, the next at once. */
+    private var backOnline = false
     private var stopped = false
     private var timer: Job? = null
 
@@ -109,6 +112,7 @@ class SyncPoll(
     /** Back online: the stream may have died with the old network. */
     fun online() {
         if (live && now() - lastHeard >= STALE_MS) stale()
+        backOnline = running != null
         run()
     }
 
@@ -133,6 +137,7 @@ class SyncPoll(
         // Cleared here, not in the job: what asks for another sync before the job starts (a
         // "sync" event right after "ready") still gets it.
         again = false
+        backOnline = false
         // Started once it's [running]: on an immediate dispatcher a sync that doesn't suspend
         // would end (and its `finally` run) before the assignment, which then kept a finished job.
         val job = scope.launch(start = CoroutineStart.LAZY) {
@@ -148,8 +153,9 @@ class SyncPoll(
                         false
                     }
                     failures = if (ok) 0 else failures + 1
-                    if (!again || stopped || failures != 0) break
+                    if (!again || stopped || (failures != 0 && !backOnline)) break
                     again = false
+                    backOnline = false
                 }
             } finally {
                 if (running === coroutineContext[Job]) {

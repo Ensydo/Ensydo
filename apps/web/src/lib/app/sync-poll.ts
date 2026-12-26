@@ -42,6 +42,8 @@ export class SyncPoll {
   #timer: ReturnType<typeof setTimeout> | undefined;
   #running: Promise<void> | null = null;
   #again = false;
+  /** Back online while a sync ran: that one may fail on the old network, the next runs at once. */
+  #backOnline = false;
   #stopped = false;
   /** When the spread-out catch-up after a short cut runs; null: none waiting */
   #catchUpAt: number | null = null;
@@ -108,6 +110,7 @@ export class SyncPoll {
   /** Back online: the stream may have died with the old network. */
   online() {
     if (this.#live && this.now() - this.#lastHeard >= STALE_MS) this.#stale();
+    this.#backOnline = !!this.#running;
     this.run();
   }
 
@@ -126,6 +129,7 @@ export class SyncPoll {
     const run = (async () => {
       do {
         this.#again = false;
+        this.#backOnline = false;
         // This sync catches up too, and takes what was held.
         this.#catchUpAt = null;
         this.#heldAt = null;
@@ -136,7 +140,7 @@ export class SyncPoll {
           ok = false;
         }
         this.#failures = ok ? 0 : this.#failures + 1;
-      } while (this.#again && !this.#stopped && this.#failures === 0);
+      } while (this.#again && !this.#stopped && (this.#failures === 0 || this.#backOnline));
     })();
     this.#running = run;
     void run.finally(() => {
