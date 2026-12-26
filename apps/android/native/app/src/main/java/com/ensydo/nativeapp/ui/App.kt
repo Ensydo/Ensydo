@@ -806,7 +806,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 // Its list; a new task's is where quick add puts it: the list on screen, else the Inbox.
                 val cardList = req.task?.let { it.listId ?: state.spaceId }
                     ?: if (!req.inbox && (route == Route.Inbox || route is Route.List)) state.spaceId else state.inboxId
-                val card = rememberCard(vm, req.task?.id)
+                var gone by remember { mutableStateOf(false) }
+                val card = rememberCard(vm, req.task?.id) { gone = true }
                 // @feature:attachments.text-search
                 req.task?.let { task ->
                     LaunchedEffect(task.id, card?.attachments, card?.comments?.comments) {
@@ -867,7 +868,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     req = req,
                     kept = kept,
                     startMore = req.more,
-                    shut = afterCard != null,
+                    shut = afterCard != null || gone,
                     // (A new task's `~list` in its title: where it goes.)
                     listName = state.browse?.name(goesTo) ?: stringResource(R.string.list_inbox),
                     sectionName = card?.section,
@@ -1275,11 +1276,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         // A swiped row's dates. (The sheet itself is always here, so it can ride down once the task is let go.)
         val whenId = rowWhen
         val dated = whenId?.let { id ->
-            // Its task gone (deleted, or moved under a new id) once shown: closed, not left hidden and watched.
-            rememberCard(vm, id).also { card ->
-                var shown by remember(id) { mutableStateOf(false) }
-                LaunchedEffect(card == null) { if (card != null) shown = true else if (shown) rowWhen = null }
-            }
+            // Its task gone: closed, not left hidden and watched.
+            rememberCard(vm, id) { rowWhen = null }
         }
         WhenSheet(
             model = dated?.dates,
@@ -1507,17 +1505,28 @@ internal fun openInBrowser(context: android.content.Context, url: String) {
 /**
  * The task whose card is open, from the core's task screen (watched while the card is on screen:
  * its own view model store, cleared with the card): its notes and the tasks they link to; null
- * until the core has them.
+ * until the core has them. [onGone]: it was there and isn't any more ([WhenGone]).
  */
 @Composable
-private fun rememberCard(vm: AppViewModel, taskId: String?): CardModel? {
+private fun rememberCard(vm: AppViewModel, taskId: String?, onGone: () -> Unit): CardModel? {
     if (taskId == null) return null
     val store = remember(taskId) { ViewModelStore() }
     DisposableEffect(store) { onDispose { store.clear() } }
     val owner = remember(store) { object : ViewModelStoreOwner { override val viewModelStore = store } }
     val card = viewModel(owner) { CardViewModel(vm.screens, Route.Card(taskId)) }
     val s by card.state.collectAsState()
+    key(taskId) { WhenGone(s, onGone) }
     return (s as? ScreenState.Ready)?.model
+}
+
+/** Says when what [state] showed is gone (a task deleted for good, or with its list, on another device). Not while it isn't there yet: a new task's card may open before the core has it. */
+@Composable
+internal fun WhenGone(state: ScreenState<*>, onGone: () -> Unit) {
+    var shown by remember { mutableStateOf(false) }
+    val now by rememberUpdatedState(onGone)
+    LaunchedEffect(state is ScreenState.Ready, state == ScreenState.Missing) {
+        if (state is ScreenState.Ready) shown = true else if (shown && state == ScreenState.Missing) now()
+    }
 }
 
 /**
