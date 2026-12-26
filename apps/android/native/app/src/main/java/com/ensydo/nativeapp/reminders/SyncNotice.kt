@@ -15,10 +15,11 @@ import com.ensydo.nativeapp.core.OffMain
 
 /**
  * Reminders must not go stale without anyone noticing while the app is closed, as the Capacitor
- * app's Watchdog says it (cDZx4aQq): nothing synced for [STALE_DAYS] days though there's a network
- * (told at most once a day), or the server refused the session (told once a week). The next sync that
- * works, in the background or in the app, takes both back. Reminders already on the phone keep
- * ringing either way.
+ * app's Watchdog says it (cDZx4aQq): no sync ran for [STALE_DAYS] days though there's a network
+ * (told at most once a day), or the server refused the session (told once a week). A sync that ran
+ * and failed, as when the server can't be reached, is nothing to tell ([ran]): the next one tries
+ * again. The next sync that works, in the background or in the app, takes both back. Reminders
+ * already on the phone keep ringing either way.
  *
  * Looked at every six hours by an inexact alarm ([check]), not by the background sync itself,
  * which may be what doesn't run. Watched only while that sync is set ([SyncWork.schedule],
@@ -34,7 +35,7 @@ object SyncNotice {
 
     private const val PREFS = "ensydo-sync-notice"
 
-    /** The last sync that worked, or since when it's watched. */
+    /** The last sync that ran, or since when it's watched. */
     private const val KEY_SYNCED = "syncedAt"
     private const val KEY_TOLD = "staleTold"
     private const val KEY_TRIED = "tried"
@@ -48,7 +49,7 @@ object SyncNotice {
     private const val OUT_AGAIN_MS = 7 * DAY_MS
     private const val EVERY_MS = 6 * HOUR_MS
 
-    /** A sync that worked is written down this often at most (each edit's push is one). */
+    /** A sync that ran is written down this often at most (each edit's push is one). */
     private const val NOTED_MS = 10 * 60_000L
 
     internal fun prefs(c: Context) = c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -81,21 +82,32 @@ object SyncNotice {
             set.cancel()
         }
         prefs(c).edit().clear().apply()
-        takeBack(c)
+        takeBack(c, STALE_ID)
+        takeBack(c, SIGNED_OUT_ID)
     }
 
     /** A sync worked. */
+    fun synced(c: Context) = noted(c, KEY_TOLD, KEY_OUT)
+
+    /**
+     * A sync ran and failed (offline, the server away, an error of its): what syncs isn't stuck, so
+     * the count of days starts again, as in the Capacitor app. That the session ended stays told.
+     */
+    fun ran(c: Context) = noted(c, KEY_TOLD)
+
+    /** A sync ran: what [over] says was told is over. */
     @Synchronized
-    fun synced(c: Context) {
-        OffMain.check("SyncNotice.synced")
+    private fun noted(c: Context, vararg over: String) {
+        OffMain.check("SyncNotice.noted")
         val p = prefs(c)
         // Not watched: signed out meanwhile, or no background sync.
         if (!p.contains(KEY_SYNCED)) return
         val now = System.currentTimeMillis()
-        val told = p.contains(KEY_TOLD) || p.contains(KEY_OUT)
-        if (!told && !p.contains(KEY_TRIED) && now - p.getLong(KEY_SYNCED, 0) in 0 until NOTED_MS) return
-        p.edit().putLong(KEY_SYNCED, now).remove(KEY_TOLD).remove(KEY_OUT).remove(KEY_TRIED).apply()
-        if (told) takeBack(c)
+        val told = over.filter { p.contains(it) }
+        if (told.isEmpty() && !p.contains(KEY_TRIED) && now - p.getLong(KEY_SYNCED, 0) in 0 until NOTED_MS) return
+        p.edit().putLong(KEY_SYNCED, now).remove(KEY_TRIED).apply { told.forEach { remove(it) } }.apply()
+        if (KEY_TOLD in told) takeBack(c, STALE_ID)
+        if (KEY_OUT in told) takeBack(c, SIGNED_OUT_ID)
     }
 
     /**
@@ -153,7 +165,7 @@ object SyncNotice {
         show(c, STALE_ID, c.getString(R.string.sync_stale_title), c.getString(R.string.sync_stale_body, days))
     }
 
-    private fun takeBack(c: Context) = NoticeGroup.cancel(c) { it.tag == TAG }
+    private fun takeBack(c: Context, id: Int) = NoticeGroup.cancel(c) { it.tag == TAG && it.id == id }
 
     /** Whether it could show. */
     private fun show(c: Context, id: Int, title: String, body: String): Boolean {
