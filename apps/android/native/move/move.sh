@@ -3,7 +3,8 @@
 # Capacitor app, fills them (old-app.ts), updates them to the native app built as com.ensydo.app and
 # checks that nothing is lost and nobody has to sign in again (s0w7UGSM).
 #   apps/android/native/move/move.sh <native apk> <out dir> <old apk> [<older apk>]
-# Env: smoke.sh's (SMOKE_CLI, SMOKE_HOST_SERVER, SMOKE_APP_SERVER), MOVE_CASES (which, default all),
+# Env: smoke.sh's (SMOKE_CLI, SMOKE_HOST_SERVER, SMOKE_APP_SERVER), MOVE_CASES (which, default all;
+# "look:copy" is the case `copy` in German, with the largest letters, and what TalkBack makes of it: look.sh),
 # INSPECT_TASKS (the large account's tasks, default 3000).
 # The APKs are signed anew with one throwaway key: the released ones carry the release key, and an
 # update needs both signed the same. The cases go on after one that failed; the run is red then.
@@ -21,6 +22,10 @@ export SMOKE_GPU=swangle_indirect
 . "$MOVE/../smoke/lib.sh"
 # shellcheck source=../inspect/seed.sh
 . "$MOVE/../inspect/seed.sh"
+# shellcheck source=../inspect/talkback.sh
+. "$MOVE/../inspect/talkback.sh"
+# shellcheck source=look.sh
+. "$MOVE/look.sh"
 RELEASED=$3
 OLDEST=${4:-$3}
 MAIN="$PKG/com.ensydo.nativeapp.MainActivity"
@@ -68,6 +73,7 @@ fresh() { # <old apk>: the Capacitor app on a phone that never had one
 update() {
   device am force-stop "$PKG"
   adb install --no-incremental -r "$OUT/apks/native.apk"
+  dressed
 }
 undo() {
   device am force-stop "$PKG"
@@ -259,8 +265,9 @@ case_lostkey() {
   device am force-stop "$PKG"
   lose_key
   open_native
-  see 'resource-id="lost-login-0"' 120
+  see 'resource-id="lost' 120
   shot lostkey
+  heard lostkey 10
   network on
   tap lost-login-0
   # The address the old app was signed in at: another one is another account.
@@ -398,10 +405,129 @@ case_full() {
   open_native
   see 'resource-id="move-in-retry"' 120
   shot full
+  heard full 4
   device rm /data/local/tmp/fill
   tap move-in-retry
   see "Only on this phone" 120
   shot full-then-moved
+}
+
+# Types a new recovery key again, as it stood there. It's in no log.
+note_key() {
+  local key
+  see 'resource-id="rk-key"' 60
+  heard "$1-key" 9
+  dump > "$OUT/ui.xml"
+  # In lines of some groups each.
+  key=$(python3 "$SMOKE/uiattr.py" "$OUT/ui.xml" rk-key text | tr '\n' '-')
+  noted=${key%-}
+  [ "${#noted}" -gt 20 ] || { echo "no recovery key to read" >&2; return 1; }
+  tap rk-next
+  fill rk-confirm "$noted"
+  heard "$1-again" 6
+  tap rk-save
+}
+
+# Tasks on this phone only that can't be moved (something is in the new store's place): "Save a copy" really
+# saves one, the move still goes through once it can, and on a phone with nothing else the copy brings all back.
+case_copy() {
+  local data=/data/data/$PKG zip owner
+  head -c 400000 /dev/urandom > "$OUT/holiday.bin"
+  device "rm -f /sdcard/Download/ensydo-backup-*"
+  fresh released
+  old start-local
+  old add "Only on this phone" "With a file"
+  old attach "With a file" "$OUT/holiday.bin"
+  network off
+  update
+  owner=$(device stat -c %U "$data" | tr -d '\r')
+  device "mkdir -p $data/no_backup/ensydo.db/in-the-way && chown -R $owner:$owner $data/no_backup && restorecon -R $data/no_backup"
+  open_native
+  logged "failed: disk" 180
+  see 'resource-id="move-in-retry"'
+  shot copy-failed
+  heard copy-failed 4
+  tap move-in-retry
+  # From the second time on.
+  see 'resource-id="move-in-copy"' 180
+  shot copy-offered
+  heard copy-offered 6
+  tap move-in-copy
+  note_key copy
+  # Android's own picker, at Downloads.
+  touch "android:id/button1"
+  see 'resource-id="move-in-title"' 60
+  shot copy-saved
+  heard copy-saved 5
+  zip=$(device "ls /sdcard/Download/ensydo-backup-*.zip" | tr -d '\r')
+  adb pull "$zip" "$OUT/copy.zip" > /dev/null
+  python3 -m zipfile -t "$OUT/copy.zip"
+  python3 -m zipfile -l "$OUT/copy.zip"
+  # Nothing of the old data was touched by it: the move goes through now.
+  device rm -r "$data/no_backup/ensydo.db"
+  tap move-in-retry
+  logged "moved, unreadable 0" 180
+  see "Only on this phone"
+  shot copy-then-moved
+  # The same phone with nothing on it but the file.
+  device pm clear "$PKG" > /dev/null
+  dressed
+  open_native
+  tap start-restore
+  tap restore-pick
+  touch "~${zip##*/}"
+  fill restore-key "$noted"
+  shot copy-restore
+  heard copy-restore 6
+  tap restore-run
+  see 'resource-id="restore-result"' 120
+  shot copy-restored
+  heard copy-restored 4
+  tap restore-close
+  see "Only on this phone"
+  tap "task-$(task_id "With a file")"
+  see "holiday.bin"
+  shot copy-restored-file
+}
+
+# The move as it runs, long enough to see (INSPECT_TASKS), and a new recovery key in Settings after it.
+case_running() {
+  local i
+  new_account
+  bulk "${INSPECT_TASKS:-3000}" 40
+  "${cli[@]}" add "Task from the CLI"
+  fresh released
+  old sign-in "$email"
+  update
+  if [ -n "$look" ]; then
+    talkback on
+    device am start -n "$MAIN" > /dev/null
+    for i in $(seq 1 12); do
+      sleep 1
+      shot "running-$i"
+      [ "$i" != 4 ] || talkback next
+    done
+    said running
+    talkback off
+  else
+    open_native
+  fi
+  logged "moved, unreadable 0" 300
+  see "Task from the CLI"
+  no_sign_in
+  network on
+  tap nav-browse
+  tap account-open
+  tap open-settings
+  tap settings-section-privacy
+  tap key-recovery-new
+  heard new-key-password 5
+  fill key-current "$password" secret
+  tap key-continue
+  note_key new-key
+  see 'resource-id="key-recovery-saved"' 60
+  shot new-key-saved
+  heard new-key-saved 4
 }
 
 # Touches on the launcher and the notification panel, at places as in inspect/at.py: "~part", "50%,40%".
@@ -700,16 +826,21 @@ if device ime list -s | grep -qF "${keyboard%%/*}/"; then
   echo "the on-screen keyboard is still on: $keyboard" >&2
   exit 1
 fi
+measure
 trap 'adb emu kill > /dev/null 2>&1 || true' EXIT
 
 failed=()
-for name in ${MOVE_CASES:-account undo local oldest killed logout nobody lostkey join full left unsaved placed}; do
+for name in ${MOVE_CASES:-account undo local oldest killed logout nobody lostkey join full left unsaved placed copy}; do
+  look=
+  [[ $name != look:* ]] || look=1
+  name=${name#look:}
   echo "::group::$name"
   # Not `if (…)`: that would switch `set -e` off inside.
   set +e
   (set -euo pipefail; "case_$name")
   code=$?
   set -e
+  [ -z "$look" ] || undressed || true
   device logcat -d -b main,system,crash > "$OUT/logcat-$name.txt" || true
   # Neither the tasks nor the session may be in the log.
   if grep -E " Ensydo[A-Za-z]* *:" "$OUT/logcat-$name.txt" | grep -qE "Not synced yet|Only on this phone|ks1:|lk1:"; then
