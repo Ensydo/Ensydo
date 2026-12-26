@@ -28,6 +28,9 @@ wait 700
 tap "Day"
 wait 1500
 include a11y-tab hours
+# From the header down into the day.
+key DPAD_DOWN
+wait 500
 key PAGE_DOWN
 wait 900
 shot hours-down

@@ -61,7 +61,7 @@ together: a target with a space needs them. The list is checked before the emula
 | `act "<label>"`                                      | runs the first one with this label (`"~Free"`: containing it)                 |
 | `talkback on\|off\|next\|previous\|up\|down`         | TalkBack itself, and its flicks (see "TalkBack")                              |
 | `talkback activate\|menu`                            | its double tap; its menu (up, then right)                                     |
-| `talkback find <where>`                              | a finger there: fails unless its frame is around it, and not the whole screen |
+| `talkback find <where>`                              | a finger there: fails unless its frame is around it, and not the page behind  |
 | `talkback to <where>`                                | flicks on until its green frame is around it                                  |
 | `tasks <name>`                                       | the open tasks as the other device has them, into `tasks-<name>.json`         |
 | `back`, `key <NAME>`                                 | the Back button; a key (`ENTER`, `DEL`, `SHIFT_LEFT+ENTER`, …)                |
