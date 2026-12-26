@@ -424,6 +424,8 @@ fun BarLayer(
     here: Int? = current,
     /** The pages, for a glass bar and Browse's glass sheet. */
     behind: GlassSource? = null,
+    /** Sync failed: Browse carries a dot ([syncFailed], the web's browse-sync-dot). */
+    syncDot: Boolean = false,
 ) {
     val motion = LocalMotion.current
     val c = LocalColors.current
@@ -566,6 +568,7 @@ fun BarLayer(
                     onStrip = onStrip,
                     fixed = fixed,
                     here = here,
+                    syncDot = if (syncDot) look.color.copy(alpha = 1f) else null,
                 )
             }
 
@@ -652,6 +655,8 @@ private fun BarButtons(
     onStrip: (BarChoice) -> Unit = {},
     fixed: Boolean = false,
     here: Int? = null,
+    /** Browse's sync dot, ringed in the pill's colour; null: none. */
+    syncDot: Color? = null,
 ) {
     val motion = LocalMotion.current
     val c = LocalColors.current
@@ -773,6 +778,7 @@ private fun BarButtons(
                 picks = ui.picks,
                 opensCard = search || place == null,
                 holds = place == null || !fixed,
+                dotRing = syncDot.takeIf { place == null },
                 modifier = Modifier
                     .offset(x = bx(i), y = buttonY)
                     .width(bw)
@@ -1005,6 +1011,8 @@ private fun BarButton(
     onStripOpen: (right: Boolean, held: Boolean) -> Boolean = { _, _ -> false },
     onStripEnd: (String?) -> Unit = {},
     holds: Boolean = true,
+    /** A red dot by the icon's top right, ringed in this colour (Browse's when sync fails); null: none. */
+    dotRing: Color? = null,
 ) {
     val motion = LocalMotion.current
     val haptics = rememberHaptics()
@@ -1151,6 +1159,14 @@ private fun BarButton(
             contentAlignment = Alignment.Center,
         ) {
             GlyphMark(glyph, ink, Bar.icon)
+            // (Its look: the avatar's reply dot, in the destructive red; aria-hidden on the web.)
+            // @feature:sync.status
+            if (dotRing != null) {
+                Box(
+                    Modifier.align(Alignment.Center).offset(Bar.icon / 2, -Bar.icon / 2).size(12.dp).background(dotRing, CircleShape).padding(2.dp)
+                        .background(LocalColors.current.destructive, CircleShape).testTag("browse-sync-dot"),
+                )
+            }
         }
         if (labelStyle != null) {
             Spacer(Modifier.height(Bar.nameGap))

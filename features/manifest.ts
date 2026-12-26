@@ -325,7 +325,7 @@ export const FEATURES: Feature[] = [
   { id: 'sync.merge', title: 'Same task edited on two devices merges without loss', web: 'done', android: 'done', ios: 'done' },
   // Android: photos or scans taken there and not attached yet are to be saved or discarded first.
   { id: 'sync.start', title: 'Start syncing: create an account and move local tasks in', web: 'done', android: 'done' },
-  // Android: in the account sheet, as on the web (its line with Sync now; offline or failed, a red card with Sync now); the ⋮ menu has no Sync now (sN06fpU9). No dot on Browse shows a failure yet, as the web's browse-sync-dot does.
+  // Android: in the account sheet, as on the web (its line with Sync now; offline or failed, a red card with Sync now); the ⋮ menu has no Sync now (sN06fpU9). Sync failed (not offline): a dot on Browse, as the web's browse-sync-dot.
   { id: 'sync.status', title: 'See sync status and sync now', web: 'done', android: 'done', ios: 'done' },
   // Android: no newer version can wait installed in the background (the web's serverRefused() takes one first), so its Update opens the site's download.
   { id: 'sync.update-required', title: 'Prompt to update the app when the server needs a newer version', web: 'done', android: 'done' },

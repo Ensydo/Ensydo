@@ -672,6 +672,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     peek = if (trial) emptyList() else bar.peek,
                     fixed = trial,
                     plus = FirstSyncView.of(route, state) == null && !ui.barOverPlus && !inSettings(shown),
+                    syncDot = syncFailed(state.session?.local == true, state.syncStatus, state.syncError),
                     recent = bar.recent,
                     onStrip = { choice -> if (!(choice.value == "today" && shown == Route.Today)) openSlot(choice, cycle = choice.value != "upcoming") },
                     picker = {
