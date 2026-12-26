@@ -15,6 +15,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
@@ -74,8 +77,9 @@ internal fun CopyPicker(vm: MoveInViewModel, copying: Copying?) {
 @Composable
 internal fun CopyRuns(copying: Copying.Busy, progress: () -> Float, on: MoveInActions) {
     val c = LocalColors.current
-    Says(stringResource(R.string.move_in_copy_title), stringResource(R.string.move_in_copy_text))
-    val size = Modifier.size(28.dp).testTag("move-in-copying")
+    val title = stringResource(R.string.move_in_copy_title)
+    Says(title, stringResource(R.string.move_in_copy_text))
+    val size = Modifier.size(28.dp).semantics { contentDescription = title }.testTag("move-in-copying")
     if (copying == Copying.Reading) {
         CircularProgressIndicator(progress, size, color = c.primary, trackColor = c.border, strokeWidth = 3.dp)
     } else if (copying == Copying.Writing || copying == Copying.Stopping) {
@@ -108,7 +112,7 @@ internal fun CopySaved(saved: Copying.Saved) {
         return
     }
     val c = LocalColors.current
-    Txt(stringResource(R.string.move_in_copy_done_title), Type.title, c.foreground, Modifier.fillMaxWidth().testTag("move-in-title"), maxLines = Int.MAX_VALUE, align = TextAlign.Center)
+    Txt(stringResource(R.string.move_in_copy_done_title), Type.title, c.foreground, Modifier.fillMaxWidth().semantics { heading() }.testTag("move-in-title"), maxLines = Int.MAX_VALUE, align = TextAlign.Center)
     Spacer(Modifier.height(8.dp))
     Txt(counted(R.plurals.move_in_copy_left, saved.left), Type.body, c.foreground, Modifier.fillMaxWidth().testTag("move-in-copy-left"), maxLines = Int.MAX_VALUE, align = TextAlign.Center)
     Spacer(Modifier.height(8.dp))

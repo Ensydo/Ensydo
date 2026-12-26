@@ -275,7 +275,7 @@ class MoveInActions(
 @Composable
 fun MoveInScreen(ended: Moved?, progress: () -> Float, on: MoveInActions, copying: Copying? = null) {
     val c = LocalColors.current
-    val title = stringResource(titleOf(ended))
+    val title = stringResource(titleOf(ended, copying))
     Box(
         Modifier
             .fillMaxSize()
@@ -308,7 +308,7 @@ fun MoveInScreen(ended: Moved?, progress: () -> Float, on: MoveInActions, copyin
                 }
                 else -> {
                     val space = ended == Moved.NoSpace
-                    if (copying is Copying.Saved) CopySaved(copying) else Says(
+                    if (!space && copying is Copying.Saved) CopySaved(copying) else Says(
                         title,
                         stringResource(if (space) R.string.move_in_space_text else R.string.move_in_failed_text),
                     )
@@ -323,7 +323,7 @@ fun MoveInScreen(ended: Moved?, progress: () -> Float, on: MoveInActions, copyin
                                     stringResource(if (copying == Copying.NoSpace) R.string.move_in_copy_space else R.string.move_in_copy_failed),
                                     Type.xs,
                                     c.destructive,
-                                    Modifier.fillMaxWidth().padding(vertical = 4.dp).testTag("move-in-copy-failed"),
+                                    Modifier.fillMaxWidth().padding(vertical = 4.dp).announced().testTag("move-in-copy-failed"),
                                     maxLines = Int.MAX_VALUE,
                                     align = TextAlign.Center,
                                 )
@@ -338,7 +338,7 @@ fun MoveInScreen(ended: Moved?, progress: () -> Float, on: MoveInActions, copyin
 }
 
 /** What the page says first. */
-private fun titleOf(ended: Moved?): Int = when (ended) {
+private fun titleOf(ended: Moved?, copying: Copying?): Int = when (ended) {
     is Moved.Locked -> when (ended.way) {
         Moved.Way.SignIn -> R.string.move_in_login_title
         Moved.Way.RecoveryKey -> R.string.move_in_recovery_title
@@ -348,7 +348,11 @@ private fun titleOf(ended: Moved?): Int = when (ended) {
     is Moved.Done -> if (ended.unreadable > 0) R.string.move_in_left_title else R.string.move_in_title
     null -> R.string.move_in_title
     Moved.NoSpace -> R.string.move_in_space_title
-    else -> R.string.move_in_failed_title
+    else -> when (copying) {
+        is Copying.Busy -> R.string.move_in_copy_title
+        is Copying.Saved -> R.string.move_in_copy_done_title
+        else -> R.string.move_in_failed_title
+    }
 }
 
 @Composable
