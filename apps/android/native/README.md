@@ -2,8 +2,8 @@
 
 Jetpack Compose over the Rust core (phase 6 of the Rust roadmap): `ensydo-core` through its
 UniFFI binding (`crates/ensydo-core-uniffi`), with local data in SQLite (`ensydo-store-sqlite`).
-Not released: it installs beside the Capacitor app (`../android`) as `com.ensydo.nativeapp` and
-takes that app's place at [the switch](../../../docs/native-switch.md) (`ensydoAppId` in `gradle.properties`). Why it's a build of its own and how it reuses the Capacitor
+The Android app Ensydo releases, as `com.ensydo.app`: the update in place of the Capacitor app
+(`../android`), since [the switch](../../../docs/native-switch.md) (`ensydoAppId` in `gradle.properties`). Why it's a build of its own and how it reuses the Capacitor
 app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a-build-of-its-own-beside-the-capacitor-app.md).
 
 ## What it does so far
@@ -274,20 +274,15 @@ emulator, `arm64-v8a` for phones) and `uniffi-bindgen` at the version in `crates
 
 ## Releases
 
-`.github/workflows/release.yml` builds the app beside the Capacitor app (`android-native`: the core
-for `arm64-v8a` and `x86_64`, R8 on, built unsigned with `-PensydoUnsigned=true`; the version code
-and name come from the release as the Capacitor app's), `android-native-sign` signs it with the same keys,
-and `native-publish` puts the APK, the bundle and the R8 mapping on the rolling pre-release
-`native`, replacing the previous version's files. It is not attached to the `vX.Y.Z` release
-because servers offer phones the first `.apk` of that, which must stay the Capacitor app's update;
-servers skip `native` (a pre-release, neither `vX.Y.Z` nor `android-N`).
+`.github/workflows/release.yml` builds the app (`android-native`: the core for `arm64-v8a` and
+`x86_64`, R8 on, the Play build, unsigned with `-PensydoUnsigned=true`; the version code and name
+are the release's), `android-sign` signs it, and it goes on the `vX.Y.Z` release, where servers
+offer phones the first `.apk`, and to Google Play's internal track.
 The bundle also holds the core's function names, so Play shows a crash in Rust readably
 (`BundleSymbols` in `app/build.gradle` fails the build without them, or when a library for phones still
-has its own). Its Gradle dependencies are pinned
-(`gradle/verification-metadata.xml`, strict in CI and the release: `../README.md`, "Dependency
-verification"); after changing one, run `apps/android/scripts/verification-metadata.sh`. The server's update offer
-and Google Play come later; until then it is installed by hand, beside the Capacitor app (its own
-application ID).
+has its own). Its Gradle dependencies are
+pinned (`gradle/verification-metadata.xml`, strict in CI and the release: `../README.md`,
+"Dependency verification"); after changing one, run `apps/android/scripts/verification-metadata.sh`.
 
 ## CI
 
