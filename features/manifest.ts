@@ -112,7 +112,7 @@ export const FEATURES: Feature[] = [
   { id: 'backup.recovery-key', title: 'Show, copy, download or save the recovery key as text or PDF', web: 'done', android: 'done' },
   { id: 'backup.recovery-key-check', title: 'Periodic check that I still have my recovery key', web: 'done', android: 'done' },
   { id: 'backup.recovery-key-new', title: 'Make a new recovery key', web: 'done', android: 'done' },
-  { id: 'backup.restore', title: 'Restore from a backup into a new account, new device, local mode or the current account (merge)', web: 'done', android: 'partial:fYlVvK8D' },
+  { id: 'backup.restore', title: 'Restore from a backup into a new account, new device, local mode or the current account (merge)', web: 'done', android: 'done' },
   { id: 'billing.payment-return', title: 'Confirm payment after returning from the payment page', web: 'done', android: 'n/a:web payment return page' },
   { id: 'billing.plan', title: 'See plan, choose monthly or yearly, manage billing', web: 'done', android: 'gap:VGdZPQAR' },
   { id: 'billing.plan-notices', title: 'Banners for paused sync, failed payment, trial ending', web: 'done', android: 'gap:VGdZPQAR' },
