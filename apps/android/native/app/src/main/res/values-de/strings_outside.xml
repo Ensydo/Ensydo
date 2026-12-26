@@ -19,4 +19,6 @@
     <string name="process_text">Zu Ensydo hinzufügen</string>
     <string name="today">Heute</string>
     <string name="open_to_log_in">Öffne die App, um dich anzumelden</string>
+    <string name="widget_description">Heutige und überfällige Aufgaben</string>
+    <string name="today_none">Heute nichts fällig</string>
 </resources>

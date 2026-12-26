@@ -317,6 +317,19 @@ outside() {
     share) device am start -W -a android.intent.action.SEND -t text/plain -n "$card" --es android.intent.extra.SUBJECT "'A page'" --es android.intent.extra.TEXT https://example.com/page ;;
     panel) device cmd statusbar add-tile "$tile" && sleep 1 && device cmd statusbar expand-settings && sleep 2 ;;
     tile) device cmd statusbar click-tile "$tile" ;;
+    # Its process gone, as Android ends one that's in the background (a force stop greys its widgets).
+    killed) device am kill "$PKG" && sleep 1 && ! device pidof "$PKG" ;;
+    # As after a night's restart: the lock screen away, the app not started by anyone.
+    reboot)
+      adb reboot && adb wait-for-device || return 1
+      local n
+      for n in $(seq 1 90); do
+        [ "$(adb shell getprop sys.boot_completed 2> /dev/null | tr -d '\r')" != 1 ] || break
+        sleep 2
+      done
+      sleep 20
+      device input keyevent KEYCODE_WAKEUP && device wm dismiss-keyguard && device input keyevent KEYCODE_HOME && sleep 5 ;;
+    widgets) device dumpsys appwidget > "$OUT/widgets.txt" ;;
     shortcuts) device dumpsys shortcut > "$OUT/shortcuts.txt" ;;
     lock) device locksettings set-pin 1234 && device input keyevent KEYCODE_SLEEP && sleep 2 && device input keyevent KEYCODE_WAKEUP && sleep 1 ;;
     unlock)

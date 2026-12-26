@@ -7,9 +7,11 @@ import android.content.Context
 import android.content.res.Resources
 import android.content.Intent
 import android.util.Log
+import com.ensydo.app.TodayWidget
 import com.ensydo.nativeapp.MainActivity
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.OffMain
+import com.ensydo.nativeapp.widget.GlanceBook
 import com.ensydo.shared.Alarms
 
 /**
@@ -45,10 +47,16 @@ object Notices {
         Alarms.set(c, prefs, plan.next, AlarmReceiver.fire(c))
     }
 
-    /** Signed out: no alarm, no reminder left on screen, nothing kept. */
+    /** Signed out: no alarm, no reminder left on screen, no task in the widget, nothing kept. */
     @Synchronized
     fun clear(c: Context) {
         OffMain.check("Notices.clear")
+        // First, and whatever comes of the rest: these show titles on the home screen.
+        try {
+            GlanceBook.clear(c)
+        } finally {
+            TodayWidget.update(c)
+        }
         Alarms.set(c, AlarmBook.prefs(c), 0, AlarmReceiver.fire(c))
         val nm = c.getSystemService(NotificationManager::class.java)
         for (n in nm.activeNotifications) if (n.tag == TAG_ONE || n.tag == TAG_ROUTINES) nm.cancel(n.tag, n.id)
