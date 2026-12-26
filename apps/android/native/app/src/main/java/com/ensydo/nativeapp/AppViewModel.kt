@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp
 
+import com.ensydo.nativeapp.core.MoveGate
 import com.ensydo.nativeapp.guide.Guide
 import com.ensydo.nativeapp.guide.GuideDraft
 import com.ensydo.nativeapp.movein.OldCopy
@@ -2143,6 +2144,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         if (flow == null) queuedFlows.keys.firstOrNull()?.let { queuedFlows.remove(it)?.invoke() }
     }
 
+    /** The account the old app's data waits for has signed in: the activity starts anew, to move it (movein/Mover.kt). */
+    val oldDataNext = MutableStateFlow(false)
+
     private fun signedIn(f: Flow.SignIn, note: AccountNote) {
         // @feature:account.unlock-recovery-key
         if (note is AccountNote.NeedsRecoveryKey) {
@@ -2221,9 +2225,19 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         // From now on the shell sends the session's token with every request.
         http?.token = note.token
         viewModelScope.launch {
+            // @feature:app.move-in
+            // The old app's data waits for this account: it takes this empty store's place before a sync fills it.
+            // (With a new recovery key the account just got new keys: they open nothing old.)
+            val back = note.recoveryKey == null && withContext(Dispatchers.IO) { MoveGate.waitsFor(getApplication(), session) }
             val saved = withContext(Dispatchers.IO) {
                 runCatching {
-                    keys.save(session)
+                    if (back) {
+                        // In this order: a start in between finds nobody signed in, never this store in use.
+                        MoveGate.comeBack(getApplication())
+                        keys.saveMovedSession(session)
+                    } else {
+                        keys.save(session)
+                    }
                     note.device?.let { prefs.edit().putString(DEVICE_PREFIX + f.email, it).apply() }
                 }
             }
@@ -2234,6 +2248,11 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 withContext(Dispatchers.IO) { runCatching { h?.json("POST", "/auth/logout") } }
                 closeDriver()
                 state = state.copy(signingIn = false, signInError = "device")
+                return@launch
+            }
+            if (back) {
+                closeDriver()
+                oldDataNext.value = true
                 return@launch
             }
             unlockedAs = session
