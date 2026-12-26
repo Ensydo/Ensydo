@@ -5,7 +5,8 @@
 #   apps/android/native/move/move.sh <native apk> <out dir> <old apk> [<older apk>]
 # Env: smoke.sh's (SMOKE_CLI, SMOKE_HOST_SERVER, SMOKE_APP_SERVER), MOVE_CASES (which, default all;
 # "look:copy" is the case `copy` in German, with the largest letters, and what TalkBack makes of it: look.sh),
-# INSPECT_TASKS (the large account's tasks, default 3000).
+# INSPECT_TASKS (the large account's tasks, default 3000), MOVE_ANDROID (the phone's Android as an API
+# level, default 36; 26 is the oldest the native app runs on; 28-small: on a phone of 360 by 640 dp).
 # The APKs are signed anew with one throwaway key: the released ones carry the release key, and an
 # update needs both signed the same. The cases go on after one that failed; the run is red then.
 set -euo pipefail
@@ -14,8 +15,15 @@ OUT=$2
 mkdir -p "$OUT/apks"
 OUT=$(cd "$OUT" && pwd)
 export OUT SMOKE_APP_ID=com.ensydo.app
-# The Capacitor app wants WebView 125 or newer; android-35's image has 124, where it only asks for an update.
-export SMOKE_IMAGE="system-images;android-36;google_apis;x86_64"
+ANDROID=${MOVE_ANDROID:-36}
+[[ $ANDROID != *-small ]] || export SMOKE_DEVICE=small_phone
+ANDROID=${ANDROID%-small}
+API=${ANDROID%%.*}
+# The Capacitor app wants WebView 125 or newer, as phones have that update theirs; android-35's image
+# still has 124, where it only asks for an update. Below 36 it's therefore Android without Google's
+# apps: that one takes Android's own WebView 128 (`webview`).
+if [ "$API" -ge 36 ]; then IMAGE_KIND=google_apis; else IMAGE_KIND=default; fi
+export SMOKE_IMAGE="system-images;android-$ANDROID;$IMAGE_KIND;x86_64"
 # With swiftshader_indirect the emulator crashes when the WebView first draws there (dev/android-smoke.sh uses this too).
 export SMOKE_GPU=swangle_indirect
 # shellcheck source=../smoke/lib.sh
@@ -47,6 +55,38 @@ python3 "$MOVE/version-code.py" "$RELEASED" "$OUT/apks/undo-unaligned.apk" 20000
 sign "$OUT/apks/undo-unsigned.apk" undo
 rm "$OUT/apks/undo-unaligned.apk" "$OUT/apks/undo-unsigned.apk"
 
+# Updates the emulator's WebView, as Play does on a phone: the newest Android has published as an APK
+# (Android 8 and up). Signed with Android's public test key, as the WebView in these images is.
+webview() {
+  local at=https://android.googlesource.com/platform apk="$OUT/apks/webview" version
+  fetch() { # <address> <file> <sha256>
+    curl -fsS --retry 5 --retry-all-errors --max-time 300 -o "$2.txt" "$1?format=TEXT"
+    base64 -d "$2.txt" > "$2"
+    rm "$2.txt"
+    echo "$3  $2" | sha256sum -c -
+  }
+  fetch "$at/external/chromium-webview/+/27ac2bdb9a1a4e55dc65bb6cdc752dbfdea3b9f4/128.0.6613.88/x86_64/webview.apk" \
+    "$apk-128.apk" deb1987501d40c4c326697be8fdd7733abdf2e0ab7fb6e028205b0ff786876e5
+  fetch "$at/build/+/045a3d6a3e359633a14853a5a5e1e4f2a11cbdae/target/product/security/testkey.pk8" "$apk.pk8" 495675d32e89a149d5abe191f4e9c0e218b9068714e9b53a7c91e164a0741a23
+  fetch "$at/build/+/045a3d6a3e359633a14853a5a5e1e4f2a11cbdae/target/product/security/testkey.x509.pem" "$apk.pem" a4384ba815b9499a5ce349b4e33c1755278873fe2eac150a068823f526e6dbde
+  # Android 8's image takes it only under the name it has on phones.
+  python3 -I "$MOVE/webview-apk.py" "$apk-128.apk" "$apk-new.apk" $([ "$API" -ge 28 ] || echo com.google.android.webview)
+  "$(dirname "$signer")/zipalign" -p -f 4 "$apk-new.apk" "$apk-aligned.apk"
+  "$signer" sign --key "$apk.pk8" --cert "$apk.pem" --out "$apk.apk" "$apk-aligned.apk"
+  adb install --no-incremental -r "$apk.apk"
+  rm "$apk"*.apk
+  # There may be none for a moment while Android takes the new one.
+  for _ in $(seq 1 30); do
+    # Without -m1: it would close the pipe on the device's side.
+    version=$(device dumpsys webviewupdate | grep "Current WebView package" || true)
+    [[ $version != *128.0.6613.88* ]] || { echo "$version"; return 0; }
+    sleep 2
+  done
+  echo "the new WebView isn't in use:" >&2
+  device dumpsys webviewupdate >&2
+  return 1
+}
+
 # Connecting to a WebView has no time limit of its own in Playwright. Its log says where it stopped.
 old() {
   local log="$OUT/old-app-$(date +%s)-$1.log" code
@@ -61,6 +101,8 @@ old() {
   # Whole pages and scripts are in it: the start of each line will do.
   cut -c1-400 "$log" | tail -n 4000 > "$log.short" && mv "$log.short" "$log"
   [ "$code" -eq 0 ] || { grep -v ' pw:' "$log" | tail -n 30 >&2; echo "old-app.ts $1: exit $code" >&2; }
+  # Not once the native app was there: what's wrong then may be its doing, and isn't tried again.
+  [ "$code" -eq 0 ] || [ -e "$OUT/updated" ] || : > "$OUT/old-app-gave-up"
   return "$code"
 }
 network() {
@@ -75,11 +117,31 @@ fresh() { # <old apk>: the Capacitor app on a phone that never had one
 }
 # The log of the case so far, on top of what's kept of it: a case may start over with a new phone.
 keep_log() {
-  device logcat -d -b main,system,crash >> "$OUT/logcat-$running.txt" || true
-  adb logcat -c
+  local _ whole=
+  # Read whole before it's emptied: lines lost here would pass the check for tasks and keys in it.
+  for _ in 1 2 3; do
+    if device logcat -d -b main,system,crash > "$OUT/logcat.part" && [ -s "$OUT/logcat.part" ]; then
+      whole=1
+      break
+    fi
+    sleep 1
+  done
+  cat "$OUT/logcat.part" >> "$OUT/logcat-$running.txt"
+  rm "$OUT/logcat.part"
+  [ -n "$whole" ] || { echo "the log couldn't be read" >&2; return 1; }
+  # Emptied for sure: an older case's lines would pass for this one's. Android 8 often fails to at first.
+  for _ in $(seq 1 10); do
+    ! adb logcat -c || return 0
+    sleep 1
+  done
+  echo "the log couldn't be emptied" >&2
+  return 1
 }
-# The app's own lines of that log.
-app_log() { grep -E " (Ensydo[A-Za-z]*|RecoveryKey|LocalMove|AndroidRuntime) *:" "$OUT/logcat-$1.txt" || true; }
+# The app's own lines of that log, and of a try the WebView's crash ended.
+app_log() {
+  cat "$OUT/logcat-$1.txt" "$OUT/logcat-$1"-webview-*.txt 2> /dev/null |
+    grep -E " (Ensydo[A-Za-z]*|RecoveryKey|LocalMove|AndroidRuntime) *:" || true
+}
 # The screen, for a check of what isn't on it: never an empty answer, which has nothing on it either.
 whole_screen() {
   for _ in $(seq 1 10); do
@@ -91,6 +153,7 @@ whole_screen() {
   return 1
 }
 update() {
+  : > "$OUT/updated"
   device am force-stop "$PKG"
   adb install --no-incremental -r "$OUT/apks/native.apk"
   dressed
@@ -111,7 +174,7 @@ logged() {
   return 1
 }
 no_sign_in() {
-  whole_screen
+  whole_screen || return 1
   ! grep -qE 'resource-id="(start-login|signin-email|move-in-retry)"' "$OUT/ui.xml" || { echo "it asks to sign in, or the move failed" >&2; return 1; }
 }
 
@@ -557,7 +620,7 @@ at() {
     dump > "$OUT/ui.xml"
     at=$(python3 -I "$MOVE/../inspect/at.py" "$OUT/ui.xml" "${size%x*}" "${size#*x}" 0 0 "$1")
     [ -z "$at" ] || { echo "$at"; return 0; }
-    [ "$SECONDS" -lt "$end" ] || { echo "not on the screen: $1" >&2; dump > "$OUT/ui-missing.xml"; return 1; }
+    [ "$SECONDS" -lt "$end" ] || { echo "not on the screen: $1" >&2; busy; dump > "$OUT/ui-missing.xml"; return 1; }
     sleep 1
   done
 }
@@ -587,30 +650,77 @@ typed() {
   return 1
 }
 home() { device input keyevent KEYCODE_HOME; sleep 2; }
+swipe_up() { # <ms>
+  local size x y
+  size=$(device wm size | tail -1 | grep -oE '[0-9]+x[0-9]+')
+  x=${size%x*} y=${size#*x}
+  device input swipe $((x / 2)) $((y * 79 / 100)) $((x / 2)) $((y * 21 / 100)) "$1"
+}
+# Holds $1 and drags it to $2.
+drag() {
+  local from to
+  from=$(at "$1") || return 1
+  to=$(at "$2") || return 1
+  # shellcheck disable=SC2086
+  set -- $from $to
+  if [ "$API" -lt 30 ]; then
+    device input draganddrop "$@" 3000
+  else
+    local i moves="input motionevent DOWN $1 $2; sleep 1.2;"
+    for i in $(seq 1 12); do moves+="input motionevent MOVE $(($1 + ($3 - $1) * i / 12)) $(($2 + ($4 - $2) * i / 12));"; done
+    device "$moves sleep 1; input motionevent UP $3 $4"
+  fi
+  sleep 2
+}
 # The app icon's menu, on the home screen or among all apps.
 icon_menu() {
-  local try
-  for try in 1 2 3; do
+  local try group
+  for try in 250 1500 3000; do
     home
-    at "Ensydo" 3 > /dev/null 2>&1 || { device input swipe 540 1900 540 500 250; sleep 2; }
+    # A slower swipe each time: where a frame takes seconds, a quick one snaps back.
+    at "Ensydo" 3 > /dev/null 2>&1 || { swipe_up "$try"; sleep 2; }
     # The first hold may only bring up the launcher's own hint, which covers the menu.
-    touch "Ensydo" 1200 && at "$1" 5 > /dev/null && return 0
+    touch "Ensydo" 1200 || continue
+    at "$1" 5 > /dev/null && return 0
+    # Android 17 shows either the app's own entries or the launcher's, the others folded away.
+    for group in "Shortcuts" "Actions"; do
+      at "$group" 1 > /dev/null 2>&1 && touch "$group" && at "$1" 5 > /dev/null && return 0
+    done
   done
   echo "the icon's menu never showed: $1" >&2
   return 1
 }
 # Drags a shortcut out of the icon's menu to $2 on the home screen.
 pin() {
-  local from to
   icon_menu "$1"
-  from=$(at "$1")
-  to=$(at "$2")
-  # shellcheck disable=SC2086
-  set -- $from $to
-  local i moves="input motionevent DOWN $1 $2; sleep 1.2;"
-  for i in $(seq 1 12); do moves+="input motionevent MOVE $(($1 + ($3 - $1) * i / 12)) $(($2 + ($4 - $2) * i / 12));"; done
-  device "$moves sleep 1; input motionevent UP $3 $4"
-  sleep 2
+  drag "$1" "$2"
+}
+# Puts the Today widget on the home screen.
+place_widget() {
+  local _ held
+  for _ in 1 2 3; do
+    icon_menu "Widgets" && touch "Widgets" || continue
+    # Newer launchers have a button for it, the others want it dragged out: by its picture where
+    # that can be found, as its name can lie below the screen's edge.
+    if [ "$API" -ge 35 ]; then
+      touch "~Today" && touch "~Add" || continue
+    elif [ "$API" -lt 28 ]; then
+      # Android 8's launcher picks it up but never sees the finger move or let go here, so it's added by
+      # the action the launcher has for TalkBack: "Add to Home screen".
+      # Whatever that says, the home screen has the last word (below): it can fail after the widget is there.
+      access run "~Add to Home" || access list || true
+      sleep 8
+    else
+      held="com.android.launcher3:id/widget_preview_container"
+      at "$held" 4 > /dev/null 2>&1 || held="~Today"
+      drag "$held" "50%,60%" || continue
+    fi
+    home
+    # Read to the end: `grep -q` would close the pipe on `placed`.
+    placed widget | grep "^widget " > /dev/null && return 0
+    echo "the widget isn't on the home screen, again" >&2
+  done
+  return 1
 }
 # What the launcher and the panel hold of the app, one line each, as $1.
 placed() {
@@ -622,6 +732,38 @@ same_places() {
   cmp "$OUT/placed-before.txt" "$OUT/placed-$1.txt" || { echo "not what was placed before ($1)" >&2; return 1; }
 }
 
+# Writes a task into the field that just opened with the focus, and adds it.
+written() { # <the field> <title> <screenshot>
+  local word sep=
+  if [ "$API" -ge 29 ]; then
+    at "$1" 60 > /dev/null || { shot "$3"; return 1; }
+    typed "$2" || return 1
+    shot "$3"
+    if [ "$1" = new-task-input ]; then
+      touch "new-task-save"
+      return
+    fi
+  else
+    # Before Android 10 the blinking cursor counts as a change of the screen, and uiautomator reads only
+    # one that's still. So it's typed unseen, once the right screen is in front; the caller looks for the
+    # task itself.
+    local activity=QuickAddActivity end=$((SECONDS + 60))
+    [ "$1" != new-task-input ] || activity=MainActivity
+    until device dumpsys window | grep "mFocusedApp=.*$PKG/[A-Za-z.]*\.$activity" > /dev/null; do
+      [ "$SECONDS" -lt "$end" ] || { echo "$activity never opened" >&2; device dumpsys window | grep mFocusedApp >&2; shot "$3"; return 1; }
+      sleep 1
+    done
+    sleep 8
+    for word in $2; do
+      type_text "$sep$word"
+      sep=" "
+    done
+    sleep 2
+    shot "$3"
+  fi
+  device input keyevent KEYCODE_ENTER
+  sleep 3
+}
 # What people have put on their home screen and into the panel is still theirs after the update,
 # and works: the Today widget, the quick settings tile and two pinned shortcuts (v6FsxR3e).
 case_placed() {
@@ -630,10 +772,7 @@ case_placed() {
   old add "Only on this phone" "Water the plants today => Water the plants"
   pin "New task" "25%,35%"
   pin "Add to Inbox" "75%,35%"
-  icon_menu "Widgets"
-  touch "Widgets"
-  touch "~Today"
-  touch "~Add"
+  place_widget
   device cmd statusbar add-tile com.ensydo.app/com.ensydo.app.QuickAddTile
   home
   shot placed-before
@@ -666,36 +805,38 @@ case_placed() {
   touch "Done"
   sleep 3
   shot placed-ticked
-  dump > "$OUT/ui.xml"
+  whole_screen || return 1
   ! grep -qF "Water the plants" "$OUT/ui.xml" || { echo "the tick didn't take the row" >&2; return 1; }
   touch "Add to Inbox"
-  at "new-task-input" 60 > /dev/null || { shot placed-shortcut-inbox; return 1; }
-  typed "From the Inbox shortcut"
-  shot placed-shortcut-inbox
-  touch "new-task-save"
+  written "new-task-input" "From the Inbox shortcut" placed-shortcut-inbox
   home
   at "Add to Inbox" > /dev/null
   # The shortcut's icon, not the widget's button of the same name: that has no text.
   touch "$(python3 -I "$MOVE/placed.py" --icon "$OUT/ui.xml" "New task" || echo "New task")"
-  shot placed-shortcut-new
-  see "What needs doing?" 20
-  typed "From the shortcut"
-  device input keyevent KEYCODE_ENTER
-  sleep 3
+  written "What needs doing?" "From the shortcut" placed-shortcut-new
   home
   device cmd statusbar expand-settings
   sleep 3
   shot placed-tile
-  # By its label: the notification under it has a button of the same name.
-  touch "com.android.systemui:id/tile_label"
-  see "What needs doing?" 20
-  typed "From the tile"
-  device input keyevent KEYCODE_ENTER
-  sleep 3
+  # By its label: the notification under it has a button of the same name. Android 17's small tile has
+  # no label, and its panel no notifications.
+  if at "com.android.systemui:id/tile_label" 5 > /dev/null 2>&1; then
+    touch "com.android.systemui:id/tile_label"
+  else
+    [ "$API" -ge 37 ] || { echo "the tile isn't in the panel" >&2; return 1; }
+    # Not the shortcut on the home screen, if the panel didn't open.
+    at "New task" > /dev/null
+    grep 'resource-id="com.android.systemui:id/qs_pager"' "$OUT/ui.xml" > /dev/null || { echo "the panel isn't open" >&2; return 1; }
+    touch "New task"
+  fi
+  written "What needs doing?" "From the tile" placed-tile-new
   open_native
   see "From the shortcut"
   see "From the tile"
   see "From the Inbox shortcut"
+  # In the list, not still on an open card.
+  whole_screen || return 1
+  ! grep -qF 'resource-id="new-task-input"' "$OUT/ui.xml" || { echo "the new task's card is still open" >&2; return 1; }
   shot placed-tasks
   home
   placed after
@@ -909,42 +1050,83 @@ as_root
 adb shell svc power stayon true
 # The screen's dump stays off the disk, which case_full fills.
 adb shell "mkdir -p /data/local/tmp/ui && mount -t tmpfs tmpfs /data/local/tmp/ui"
-dump() { adb shell uiautomator dump /data/local/tmp/ui/ui.xml > /dev/null 2>&1 && adb shell cat /data/local/tmp/ui/ui.xml || true; }
+# Never the one before it: uiautomator says it's fine when it wrote none, as the screen kept changing.
+dump() { adb shell "cd /data/local/tmp/ui && rm -f ui.xml && uiautomator dump /data/local/tmp/ui/ui.xml > /dev/null 2>&1; cat ui.xml 2> /dev/null" || true; }
+# What keeps the screen changing, when it can't be read for that.
+busy() {
+  [ ! -s "$OUT/ui.xml" ] || return 0
+  echo "the screen couldn't be read: see busy-*.txt" >&2
+  timeout 8 adb shell uiautomator events > "$OUT/busy-events.txt" 2>&1 || true
+  device top -b -n 2 -d 3 > "$OUT/busy-top.txt" 2>&1 || true
+}
 # The emulator's launcher stops answering on a slow runner, and Android's dialog about it covers the app.
 adb shell settings put global hide_error_dialogs 1
+# Android 8 shows it all the same, and its check of apps' links crashes without Google's servers.
+[ "$API" -ge 28 ] || device pm disable-user --user 0 com.android.statementservice
+# The launcher's blur takes the emulator two seconds a frame.
+adb shell settings put global disable_window_blurs 1
 for scale in window_animation_scale transition_animation_scale animator_duration_scale; do
   adb shell settings put global "$scale" 0
 done
 # No on-screen keyboard: typed keys then go straight into the field. On a busy runner Google's keyboard
 # gave up on the app's answers and dropped letters ("http://loca", run 51900457536).
 # Its whole package: Android turns a system keyboard that was only switched off back on when none is left.
-keyboard=$(device settings get secure default_input_method | tr -d '\r')
-if [[ $keyboard == */* ]]; then
-  device pm disable-user --user 0 "${keyboard%%/*}"
+# Google's speech input too, which takes over next: Android 17 lays it over the app.
+none=0
+for _ in $(seq 1 20); do
+  keyboard=$(device ime list -s | tr -d '\r')
+  keyboard=${keyboard%%$'\n'*}
+  # Twice in a row: Android may be about to switch on the next one.
+  if [ -z "$keyboard" ]; then
+    none=$((none + 1))
+    [ "$none" -lt 2 ] || break
+  else
+    none=0
+    if [[ ${keyboard%%/*} == *inputmethod* ]]; then
+      device pm disable-user --user 0 "${keyboard%%/*}"
+    else
+      # Of the speech package only that part: TalkBack speaks with the rest. (`disable-user` takes no parts.)
+      device pm disable --user 0 "$keyboard"
+    fi
+  fi
   sleep 2
-fi
-echo "keyboards left: $(device ime list -s | tr -d '\r' | paste -sd' ')"
-if device ime list -s | grep -qF "${keyboard%%/*}/"; then
-  echo "the on-screen keyboard is still on: $keyboard" >&2
-  exit 1
-fi
+done
+[ "$none" -ge 2 ] || { echo "an on-screen keyboard is still on: $keyboard" >&2; exit 1; }
 measure
 trap 'adb emu kill > /dev/null 2>&1 || true' EXIT
+[ "$API" -ge 36 ] || webview
+device df -h /data
 
-failed=()
+failed=() ran=0
 for name in ${MOVE_CASES:-account undo local oldest killed logout nobody lostkey join full left unsaved placed copy}; do
   look=
   [[ $name != look:* ]] || look=1
   name=${name#look:}
+  # Android 12's Keystore is the first that keeps its keys where `lose_key` can take one away.
+  if [ "$API" -lt 31 ] && [[ $name == lostkey || $name == join ]]; then
+    echo "$name: not on this Android"
+    continue
+  fi
+  ran=$((ran + 1))
   running=$name
   echo "::group::$name"
-  # Not `if (…)`: that would switch `set -e` off inside.
-  set +e
-  (set -euo pipefail; "case_$name")
-  code=$?
-  set -e
-  [ -z "$look" ] || undressed || true
-  keep_log
+  for try in 1 2 3; do
+    rm -f "$OUT/old-app-gave-up" "$OUT/updated" "$OUT/logcat-$name.txt"
+    # Not `if (…)`: that would switch `set -e` off inside.
+    set +e
+    (set -euo pipefail; "case_$name")
+    code=$?
+    set -e
+    [ -z "$look" ] || undressed || true
+    keep_log || code=1
+    # The WebView itself can crash on these images (Android 11), and takes the old app with it: from the start again.
+    # Only when it was the old app that a step gave up on, before the update: a failure of the native one stays one.
+    [ "$code" -ne 0 ] && [ "$try" -lt 3 ] && [ -e "$OUT/old-app-gave-up" ] && [ ! -e "$OUT/updated" ] &&
+      grep -q "crash wasn't handled by all associated  *webviews" "$OUT/logcat-$name.txt" || break
+    echo "::warning::$name: the emulator's WebView crashed under the old app, from the start again"
+    cp "$OUT/logcat-$name.txt" "$OUT/logcat-$name-webview-$try.txt"
+    network on
+  done
   # Neither the tasks nor the session may be in the log.
   # (Not `grep -q`: it stops at the first hit, and pipefail then takes the cut-off app_log for "none".)
   if app_log "$name" | grep -E "Not synced yet|Only on this phone|ks1:|lk1:" > /dev/null; then
@@ -967,4 +1149,5 @@ for name in ${MOVE_CASES:-account undo local oldest killed logout nobody lostkey
   echo "$name: $([ "$code" -eq 0 ] && echo passed || echo FAILED)"
 done
 [ "${#failed[@]}" -eq 0 ] || { echo "failed: ${failed[*]}" >&2; exit 1; }
+[ "$ran" -gt 0 ] || { echo "none of these cases runs on this Android" >&2; exit 1; }
 echo "move: passed"

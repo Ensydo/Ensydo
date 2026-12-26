@@ -58,7 +58,6 @@ recording=  # the running recording's name
 measuring=  # the name of the stretch `frames` measures
 profiling=  # and of the one `profile` records
 editing=    # the process of `guest busy`
-access_ready=
 
 set_theme() { device cmd uimode night "$([ "$1" = dark ] && echo yes || echo no)" > /dev/null; }
 set_font() { device settings put system font_scale "$1"; }
@@ -180,23 +179,6 @@ record() {
 pinch() {
   local a=$((height * $2 / 200)) b=$((height * $3 / 200))
   locate "$1" && fingers "$4" "$px,$((py - a)):$px,$((py - b))" "$px,$((py + a)):$px,$((py + b))"
-}
-# TalkBack's actions of the app's nodes, read and run as TalkBack does (Access.java).
-access() {
-  if [ -z "$access_ready" ]; then
-    local tools android
-    tools=$(printf '%s\n' "$SDK"/build-tools/* | sort -V | tail -1)
-    android=$(printf '%s\n' "$SDK"/platforms/android-*/android.jar | sort -V | tail -1)
-    mkdir -p "$OUT/access" &&
-      javac --release 17 -cp "$android" -d "$OUT/access" "$INSPECT/Access.java" &&
-      "$tools/d8" --min-api 34 --lib "$android" --output "$OUT/access" "$OUT/access/Access.class" &&
-      adb push "$OUT/access/classes.dex" /data/local/tmp/access.dex > /dev/null || return 1
-    rm -r "$OUT/access"
-    access_ready=1
-  fi
-  local words=() word
-  for word in "$@"; do words+=("'${word//\'/\'\\\'\'}'"); done
-  device "CLASSPATH=/data/local/tmp/access.dex:/system/framework/uiautomator.jar app_process /system/bin Access ${words[*]}"
 }
 # What the app's threads have used of the processor so far (ns): "<name> <ns>" each, by id.
 cpu_times() {
