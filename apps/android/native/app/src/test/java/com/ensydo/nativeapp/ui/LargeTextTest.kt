@@ -287,7 +287,13 @@ class LargeTextTest : NotesComposeTest() {
 
     @Test
     @Config(qualifiers = "de-w411dp-h914dp-xxhdpi", fontScale = 2f)
-    fun `a long page title shrinks to its line, and a short one doesn't`() {
+    fun `a long page title shrinks to its line, and a short one doesn't`() = assertTitlesFit()
+
+    @Test
+    @Config(qualifiers = "de-w411dp-h914dp-xxhdpi", fontScale = 1.3f)
+    fun `a short page title keeps its size at a large size`() = assertTitlesFit()
+
+    private fun assertTitlesFit() {
         show {
             Column {
                 PageHeadRow(PageHead("Datenschutz & Sicherheit", LucidePaths.List, Color.Black), "long")
@@ -304,7 +310,7 @@ class LargeTextTest : NotesComposeTest() {
             return l.getLineRight(0) - l.getLineLeft(0)
         }
         assertTrue(width("long") > 0f)
-        assertEquals(width("full"), width("short"), 1f)
+        assertEquals(width("full"), width("short"), 0.01f)
     }
 
     // @feature:groups.manage
