@@ -42,6 +42,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.ensydo.nativeapp.ui.SettingsFrame
 import com.ensydo.nativeapp.ui.SwitchRow
 import com.ensydo.nativeapp.ui.TextButton
+import com.ensydo.nativeapp.ui.atLarge
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -485,7 +486,7 @@ internal fun <T> SelectRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         TitleAndValue(Modifier.weight(1f), gap = 6.dp, title = { Titled(title, desc) }) {
-            Txt(label(on), Type.row, c.mutedForeground, Modifier.testTag("$tag-value"))
+            Txt(label(on), Type.row, c.mutedForeground, Modifier.testTag("$tag-value"), maxLines = atLarge())
         }
         Ico(LucidePaths.ChevronDown, c.mutedForeground, 16.dp)
     }
@@ -493,7 +494,7 @@ internal fun <T> SelectRow(
         AlertDialog(
             onDismissRequest = { open = false },
             modifier = Modifier.testTag("$tag-dialog"),
-            title = { Txt(title, Type.sheetTitle, c.foreground) },
+            title = { Txt(title, Type.sheetTitle, c.foreground, maxLines = atLarge(Int.MAX_VALUE)) },
             text = {
                 // A long list (the overdue digest's) scrolls inside the dialog.
                 Column(Modifier.selectableGroup().verticalScroll(rememberScrollState())) {
@@ -516,7 +517,7 @@ internal fun <T> SelectRow(
                                 onClick = null,
                                 colors = RadioButtonDefaults.colors(selectedColor = c.primary, unselectedColor = c.mutedForeground),
                             )
-                            Txt(label(o), Type.row, c.foreground)
+                            Txt(label(o), Type.row, c.foreground, maxLines = atLarge(Int.MAX_VALUE))
                         }
                     }
                 }
@@ -600,7 +601,7 @@ private fun PageRow(title: String, dark: Boolean, picked: String, onPick: (Strin
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Txt(title, Type.row, c.foreground, Modifier.weight(1f))
+        Txt(title, Type.row, c.foreground, Modifier.weight(1f), maxLines = atLarge())
         Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             for (name in names) {
                 val page = pageTokens(dark, name)
@@ -613,7 +614,7 @@ private fun PageRow(title: String, dark: Boolean, picked: String, onPick: (Strin
                         .background(page.background)
                         .border(1.dp, page.border, CircleShape)
                         .selectable(on, role = Role.RadioButton) { if (!on) onPick(name) }
-                        .semantics { contentDescription = label }
+                        .semantics { contentDescription = "$title: $label" }
                         .testTag("settings-background-$name"),
                     contentAlignment = Alignment.Center,
                 ) {

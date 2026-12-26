@@ -37,13 +37,20 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.screens.routines.dayLabel
+import com.ensydo.nativeapp.ui.TitleAndValue
+import com.ensydo.nativeapp.ui.announced
+import com.ensydo.nativeapp.ui.atLarge
+import com.ensydo.nativeapp.ui.largestLetters
+import com.ensydo.nativeapp.ui.tabLeaves
 import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.Ico
@@ -143,7 +150,7 @@ private fun SourceBack(onBack: () -> Unit) {
 @Composable
 internal fun Said(text: String, error: Boolean, tag: String) {
     val c = LocalColors.current
-    Txt(text, Type.body, if (error) c.destructive else c.foreground, Modifier.padding(horizontal = 16.dp).testTag(tag), maxLines = Int.MAX_VALUE)
+    Txt(text, Type.body, if (error) c.destructive else c.foreground, Modifier.padding(horizontal = 16.dp).announced().testTag(tag), maxLines = Int.MAX_VALUE)
 }
 
 /**
@@ -189,8 +196,8 @@ fun PastedImportSection(
                         preview.sections.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.import_pasted_sections, it, it) },
                     ).joinToString(" · ")
                 }
-                Row(Modifier.fillMaxWidth().heightIn(min = ControlsTouch.control).padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Txt(summary, Type.row, c.foreground, Modifier.weight(1f), maxLines = 3)
+                FoundRow {
+                    Txt(summary, Type.row, c.foreground, it, maxLines = 3)
                     if (preview.count > 0) {
                         PrimaryButton(
                             if (running != null) stringResource(R.string.import_running) else pluralStringResource(R.plurals.import_pasted_start, preview.count, preview.count),
@@ -215,6 +222,17 @@ fun PastedImportSection(
     }
 }
 
+/** What was found with the button that imports it at its end; under it with the largest letters, which leave the words no room. */
+@Composable
+private fun FoundRow(content: @Composable (words: Modifier) -> Unit) {
+    val m = Modifier.fillMaxWidth().heightIn(min = ControlsTouch.control).padding(horizontal = 16.dp, vertical = 6.dp)
+    if (largestLetters()) {
+        Column(m, verticalArrangement = Arrangement.spacedBy(8.dp)) { content(Modifier) }
+    } else {
+        Row(m, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) { content(Modifier.weight(1f)) }
+    }
+}
+
 /** The pasted text's field: several lines, in a monospaced face (the web's textarea). */
 @Composable
 private fun TextBox(text: String, onType: (String) -> Unit) {
@@ -227,7 +245,7 @@ private fun TextBox(text: String, onType: (String) -> Unit) {
         cursorBrush = SolidColor(c.primary),
         minLines = 4,
         maxLines = 12,
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).testTag("import-pasted-text").semantics { contentDescription = label },
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp).tabLeaves().testTag("import-pasted-text").semantics { contentDescription = label },
         decorationBox = { field ->
             Box(Modifier.fillMaxWidth().background(c.fillQuiet, RoundedCornerShape(EnsydoTokens.radius.control)).padding(12.dp)) {
                 if (text.isEmpty()) Txt(stringResource(R.string.import_pasted_placeholder), Type.body, c.mutedForeground)
@@ -241,6 +259,7 @@ private fun TextBox(text: String, onType: (String) -> Unit) {
 @Composable
 private fun PastedRows(rows: List<PastedRow>) {
     val c = LocalColors.current
+    val done = stringResource(R.string.habit_state_done)
     // Lazy: a long paste composes only the rows in sight.
     LazyColumn(Modifier.fillMaxWidth().heightIn(max = 256.dp).testTag("import-pasted-rows"), contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
         items(rows) { r ->
@@ -253,7 +272,8 @@ private fun PastedRows(rows: List<PastedRow>) {
                         r.title,
                         Type.body.copy(textDecoration = if (r.done) TextDecoration.LineThrough else null),
                         if (r.done) c.mutedForeground else c.foreground,
-                        Modifier.weight(1f, fill = false),
+                        Modifier.weight(1f, fill = false).semantics { if (r.done) stateDescription = done },
+                        maxLines = atLarge(),
                     )
                     val start = r.date?.let { d -> dayLabel(d, r.days, r.thisYear) + (r.time?.let { " " + timeLabel(it) } ?: "") }
                     val extra = listOfNotNull(start, *r.tags.map { "#$it" }.toTypedArray(), "!".repeat(r.priority).ifEmpty { null }).joinToString(" ")
@@ -273,8 +293,9 @@ private fun TargetRow(lists: List<ImportTarget>, into: ImportTarget?, untitled: 
     Box {
         PressBox(onClick = { open = true }, modifier = Modifier.fillMaxWidth().heightIn(min = ControlsTouch.control).testTag("import-pasted-target"), shape = RectangleShape, contentAlignment = Alignment.CenterStart) {
             Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Txt(stringResource(R.string.import_pasted_into), Type.row, c.foreground, Modifier.weight(1f))
-                Txt(into?.name?.ifEmpty { untitled } ?: newList, Type.row, c.mutedForeground)
+                TitleAndValue(Modifier.weight(1f), gap = 8.dp, title = { Txt(stringResource(R.string.import_pasted_into), Type.row, c.foreground, maxLines = atLarge()) }) {
+                    Txt(into?.name?.ifEmpty { untitled } ?: newList, Type.row, c.mutedForeground, maxLines = atLarge())
+                }
                 Ico(LucidePaths.ChevronDown, c.mutedForeground, 14.dp)
             }
         }
@@ -293,7 +314,7 @@ private fun TargetRow(lists: List<ImportTarget>, into: ImportTarget?, untitled: 
                         onPick(l?.id)
                     },
                     colors = menuItemColors(),
-                    modifier = Modifier.testTag("import-pasted-target-${l?.id ?: "new"}"),
+                    modifier = Modifier.semantics { selected = l?.id == into?.id }.testTag("import-pasted-target-${l?.id ?: "new"}"),
                 )
             }
         }
@@ -359,10 +380,10 @@ fun TodoistImportSection(
         if (running?.source == TODOIST) ImportProgressBar(running, "import-todoist-progress")
         if (found != null) {
             Group(null, modifier = Modifier.testTag("import-todoist-preview")) {
-                Row(Modifier.fillMaxWidth().heightIn(min = ControlsTouch.control).padding(horizontal = 16.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                FoundRow {
                     val lists = pluralStringResource(R.plurals.import_lists, found.lists, found.lists)
                     val tasks = pluralStringResource(R.plurals.import_tasks, found.tasks, found.tasks)
-                    Txt(stringResource(R.string.import_found, lists, tasks), Type.row, c.foreground, Modifier.weight(1f), maxLines = 3)
+                    Txt(stringResource(R.string.import_found, lists, tasks), Type.row, c.foreground, it, maxLines = 3)
                     PrimaryButton(
                         stringResource(if (running != null) R.string.import_running else R.string.import_start),
                         "import-todoist-start",

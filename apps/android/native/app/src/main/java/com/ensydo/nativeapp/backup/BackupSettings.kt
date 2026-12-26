@@ -48,6 +48,7 @@ import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.account.NewRecoveryKeyBody
 import com.ensydo.nativeapp.ui.account.NewRecoveryKeyState
 import com.ensydo.nativeapp.ui.account.RecoveryKeyActionsVm
+import com.ensydo.nativeapp.ui.announced
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -296,7 +297,7 @@ private fun FolderRow(backup: BackupUi, actions: BackupActions, pick: () -> Unit
 
 @Composable
 private fun Line(text: String, color: androidx.compose.ui.graphics.Color, tag: String) {
-    Txt(text, Type.meta, color, Modifier.padding(horizontal = 24.dp).testTag(tag), maxLines = 3)
+    Txt(text, Type.meta, color, Modifier.padding(horizontal = 24.dp).announced().testTag(tag), maxLines = 3)
 }
 
 /**
@@ -350,10 +351,10 @@ internal fun ColumnScope.RestoreBody(restore: RestoreUi, actions: RestoreActions
         )
     }
     restore.error?.let {
-        Txt(restoreMessage(it), Type.xs, c.destructive, Modifier.padding(horizontal = 20.dp, vertical = 4.dp).testTag("restore-error"), maxLines = 4)
+        Txt(restoreMessage(it), Type.xs, c.destructive, Modifier.padding(horizontal = 20.dp, vertical = 4.dp).announced().testTag("restore-error"), maxLines = 4)
     }
     restore.result?.let { r ->
-        Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp).testTag("restore-result")) {
+        Column(Modifier.padding(horizontal = 20.dp, vertical = 4.dp).announced().testTag("restore-result")) {
             Txt(stringResource(R.string.backup_restored, r.restored), Type.row, c.foreground, maxLines = Int.MAX_VALUE)
             if (r.skipped > 0) Txt(stringResource(R.string.backup_restored_skipped, r.skipped), Type.meta, c.mutedForeground, maxLines = 3)
             if (restore.filesFailed > 0) {

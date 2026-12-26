@@ -25,6 +25,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
@@ -36,9 +37,12 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.QuietAction
 import com.ensydo.nativeapp.ui.TextButton
+import com.ensydo.nativeapp.ui.TitleAndValue
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.LogoutAlert
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.announced
+import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.lucide.Monitor
 import com.ensydo.nativeapp.ui.lucide.Smartphone
 import com.ensydo.nativeapp.ui.timeAgo
@@ -88,7 +92,7 @@ internal fun DevicesGroup(
                 stringResource(if (error == DevicesError.Load) R.string.devices_load_failed else R.string.devices_logout_failed),
                 Type.meta,
                 c.destructive,
-                Modifier.padding(horizontal = 24.dp, vertical = 6.dp).testTag("devices-error"),
+                Modifier.padding(horizontal = 24.dp, vertical = 6.dp).announced().testTag("devices-error"),
                 maxLines = 3,
             )
         }
@@ -123,6 +127,8 @@ internal fun DevicesGroup(
 @Composable
 private fun DeviceItem(row: DeviceRow, enabled: Boolean, onLogOut: () -> Unit) {
     val c = LocalColors.current
+    val name = deviceLabel(row.name)
+    val logOut = stringResource(R.string.action_logout)
     Row(
         Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("device").padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -134,27 +140,35 @@ private fun DeviceItem(row: DeviceRow, enabled: Boolean, onLogOut: () -> Unit) {
         ) {
             Ico(if (row.mobile) LucidePaths.Smartphone else LucidePaths.Monitor, c.mutedForeground, 18.dp)
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Txt(deviceLabel(row.name), Type.row, c.foreground, Modifier.weight(1f, fill = false))
-                if (row.current) {
-                    val pill = RoundedCornerShape(50)
+        // (Log out goes under it where they don't fit side by side.)
+        TitleAndValue(
+            Modifier.weight(1f),
+            gap = 12.dp,
+            title = {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Txt(name, Type.row, c.foreground, Modifier.weight(1f, fill = false), maxLines = atLarge())
+                        if (row.current) {
+                            val pill = RoundedCornerShape(50)
+                            Txt(
+                                stringResource(R.string.devices_this_badge),
+                                Type.micro.copy(fontWeight = FontWeights.fontMedium),
+                                c.mutedForeground,
+                                Modifier.background(c.fillQuiet, pill).padding(horizontal = 8.dp, vertical = 2.dp).testTag("device-this"),
+                            )
+                        }
+                    }
                     Txt(
-                        stringResource(R.string.devices_this_badge),
-                        Type.micro.copy(fontWeight = FontWeights.fontMedium),
+                        stringResource(R.string.devices_times, timeAgo(row.active), timeAgo(row.created)),
+                        Type.xs,
                         c.mutedForeground,
-                        Modifier.background(c.fillQuiet, pill).padding(horizontal = 8.dp, vertical = 2.dp).testTag("device-this"),
+                        maxLines = atLarge(4, 2),
                     )
                 }
-            }
-            Txt(
-                stringResource(R.string.devices_times, timeAgo(row.active), timeAgo(row.created)),
-                Type.xs,
-                c.mutedForeground,
-                maxLines = 2,
-            )
+            },
+        ) {
+            QuietAction(logOut, "device-logout", enabled = enabled, modifier = Modifier.semantics { contentDescription = "$logOut, $name" }, onClick = onLogOut)
         }
-        QuietAction(stringResource(R.string.action_logout), "device-logout", enabled = enabled, onClick = onLogOut)
     }
 }
 

@@ -14,4 +14,6 @@
     <string name="link_gone">Der Code ist abgelaufen oder wurde schon benutzt. Zeig auf dem anderen Gerät einen neuen.</string>
     <!-- Nur Android: das Telefon ist selbst noch gesperrt. -->
     <string name="link_locked">Entsperre Ensydo zuerst auf diesem Gerät und öffne den Link dann noch einmal.</string>
+    <!-- What TalkBack calls the code; Copy link is its way. Android only. -->
+    <string name="link_qr">QR-Code mit dem Link</string>
 </resources>

@@ -98,4 +98,16 @@ class TemplatesComposeTest : NotesComposeTest() {
         open("""{"screen":"templates","templates":[]}""")
         await { count("templates-empty") == 1 }
     }
+
+    /** Every template has a pencil and a bin: each says whose (eTJgNVCf). */
+    // @feature:settings.templates
+    @Test
+    fun the_buttons_say_which_template() {
+        open(two)
+        await { count("template") == 2 }
+        val names = TemplatesModel.parse(JSONObject(two)).templates.map { it.name.ifEmpty { "Untitled" } }
+        fun said(tag: String) = rule.onAllNodesWithTagUnmerged(tag).fetchSemanticsNodes().mapNotNull { it.config.getOrElse(androidx.compose.ui.semantics.SemanticsProperties.ContentDescription) { emptyList() }.firstOrNull() }
+        assertEquals(names.map { "Rename template, $it" }, said("template-rename"))
+        assertEquals(names.map { "Delete, $it" }, said("template-delete"))
+    }
 }

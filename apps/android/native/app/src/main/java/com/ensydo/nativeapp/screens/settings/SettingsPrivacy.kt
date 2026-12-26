@@ -17,6 +17,7 @@ import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.account.PrivacyGroup
 import com.ensydo.nativeapp.ui.account.Telemetry
+import com.ensydo.nativeapp.ui.announced
 
 /**
  * Settings › Privacy & security (PrivacyPage.svelte) holds the account: how you sign in, passkeys,
@@ -108,7 +109,7 @@ internal fun PrivacySwitches(
                     stringResource(R.string.settings_offline),
                     Type.meta,
                     LocalColors.current.destructive,
-                    Modifier.padding(start = 24.dp, end = 24.dp, top = 6.dp).testTag("settings-telemetry-error"),
+                    Modifier.announced().padding(start = 24.dp, end = 24.dp, top = 6.dp).testTag("settings-telemetry-error"),
                     maxLines = 3,
                 )
             }

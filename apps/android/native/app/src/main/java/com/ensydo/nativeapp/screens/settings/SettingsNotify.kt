@@ -18,6 +18,7 @@ import com.ensydo.nativeapp.ui.RowWords
 import com.ensydo.nativeapp.ui.SwitchRow
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.currentRowWords
 import com.ensydo.nativeapp.ui.dates.reminderLabel
 import org.json.JSONObject
@@ -106,7 +107,7 @@ internal fun LazyListScope.notifications(
                 stringResource(R.string.settings_notifications_test_failed),
                 Type.meta,
                 c.destructive,
-                Modifier.padding(horizontal = 24.dp, vertical = 6.dp).testTag("settings-notifications-test-failed"),
+                Modifier.padding(horizontal = 24.dp, vertical = 6.dp).announced().testTag("settings-notifications-test-failed"),
                 maxLines = Int.MAX_VALUE,
             )
         }
@@ -116,7 +117,7 @@ internal fun LazyListScope.notifications(
                 stringResource(R.string.settings_offline),
                 Type.meta,
                 c.destructive,
-                Modifier.padding(horizontal = 24.dp, vertical = 6.dp).testTag("settings-reminder-emails-failed"),
+                Modifier.announced().padding(horizontal = 24.dp, vertical = 6.dp).testTag("settings-reminder-emails-failed"),
                 maxLines = Int.MAX_VALUE,
             )
         }

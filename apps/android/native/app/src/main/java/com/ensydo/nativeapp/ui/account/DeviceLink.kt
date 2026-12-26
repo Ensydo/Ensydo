@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
+import androidx.compose.ui.semantics.contentDescription
 import com.ensydo.nativeapp.ui.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -42,6 +43,8 @@ import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.announced
+import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.tap
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import kotlinx.coroutines.launch
@@ -187,6 +190,7 @@ internal fun ColumnScope.DeviceLinkBody(shown: LinkShown, actions: DeviceLinkAct
                 Type.xs,
                 c.mutedForeground,
                 Modifier.align(Alignment.CenterHorizontally).padding(4.dp).testTag("device-link-waiting"),
+                maxLines = atLarge(),
                 align = TextAlign.Center,
             )
             val url = shown.url
@@ -225,7 +229,7 @@ internal fun ColumnScope.DeviceLinkBody(shown: LinkShown, actions: DeviceLinkAct
                 Type.body,
                 // Red only for a link that isn't this account's; an expired code or offline isn't wrong.
                 if (shown.phase == LinkPhase.Wrong) c.destructive else c.foreground,
-                Modifier.padding(horizontal = 20.dp, vertical = 8.dp).testTag("device-link-status"),
+                Modifier.padding(horizontal = 20.dp, vertical = 8.dp).announced().testTag("device-link-status"),
                 maxLines = 3,
             )
             PrimaryButton(stringResource(R.string.link_new), "device-link-new", onClick = actions.onNew)
@@ -244,6 +248,7 @@ internal fun ColumnScope.DeviceLinkBody(shown: LinkShown, actions: DeviceLinkAct
 @Composable
 private fun QrBox(qr: Qr?, modifier: Modifier) {
     val c = LocalColors.current
+    val said = stringResource(R.string.link_qr)
     Canvas(
         modifier
             .padding(vertical = 8.dp)
@@ -251,6 +256,7 @@ private fun QrBox(qr: Qr?, modifier: Modifier) {
             .aspectRatio(1f)
             .clip(RoundedCornerShape(EnsydoTokens.radius.surface))
             .background(c.qrLight)
+            .semantics { contentDescription = said }
             .testTag("device-link-qr"),
     ) {
         qr ?: return@Canvas

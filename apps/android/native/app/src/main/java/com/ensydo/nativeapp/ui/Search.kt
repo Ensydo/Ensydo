@@ -50,8 +50,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -61,6 +64,8 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
@@ -418,7 +423,10 @@ fun FloatSearchContent(
                 .fillMaxSize()
                 .graphicsLayer { alpha = lift.value * peek.veil }
                 .background(c.barScrim)
-                .tap(role = null) { close() },
+                // A way to close for a finger; a keyboard has Esc and the X, TalkBack the X and Back.
+                .focusProperties { canFocus = false }
+                .tap(role = null) { close() }
+                .semantics { hideFromAccessibility() },
         )
         Column(
             Modifier
@@ -573,13 +581,16 @@ fun FloatSearchContent(
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = {
                         if (!commandsOnly(field.text)) onRemember()
-                        focusManager.clearFocus()
+                        // A keyboard goes on to what's found; on the screen's own, only that one goes.
+                        if (!focusManager.moveFocus(FocusDirection.Down)) focusManager.clearFocus()
                     }),
                     modifier = Modifier.weight(1f).focusRequester(focus).testTag("search-input"),
                     decorationBox = { inner ->
                         Box {
                             if (field.text.isEmpty()) Txt(placeholder, Type.input, c.mutedForeground)
                             inner()
+                            // Unseen, after what's typed: its name for TalkBack ([SheetField]).
+                            if (field.text.isNotEmpty()) Txt(placeholder, Type.input, Color.Transparent)
                         }
                     },
                 )
@@ -631,7 +642,7 @@ fun SearchResultList(
             stringResource(R.string.search_none),
             Type.body,
             c.mutedForeground,
-            Modifier.fillMaxWidth().padding(vertical = 28.dp).testTag("search-none"),
+            Modifier.fillMaxWidth().padding(vertical = 28.dp).announced().testTag("search-none"),
             align = TextAlign.Center,
         )
         return
@@ -714,7 +725,7 @@ private fun LazyListScope.heading(key: String, label: String) {
 
 @Composable
 private fun GroupHeading(label: String) {
-    Txt(label, Type.label, LocalColors.current.mutedForeground, Modifier.padding(start = 12.dp, top = 12.dp, bottom = 4.dp))
+    Txt(label, Type.label, LocalColors.current.mutedForeground, Modifier.padding(start = 12.dp, top = 12.dp, bottom = 4.dp).semantics { heading() })
 }
 
 /** A found task: its title with the words marked, and where else they are. */
@@ -723,9 +734,10 @@ private fun GroupHeading(label: String) {
 private fun HitRow(hit: Hit, onOpen: () -> Unit) {
     val c = LocalColors.current
     val untitled = stringResource(R.string.untitled)
+    val done = stringResource(R.string.habit_state_done)
     PressBox(
         onClick = onOpen,
-        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).testTag("search-task"),
+        modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp).semantics { if (hit.task.done) stateDescription = done }.testTag("search-task"),
         shape = RoundedCornerShape(EnsydoTokens.radius.row),
         contentAlignment = Alignment.CenterStart,
     ) {

@@ -162,14 +162,14 @@ fun AccountSheetBody(view: AccountView, actions: AccountActions, start: @Composa
             Column(Modifier.weight(1f)) {
                 if (view.local) {
                     // @feature:onboarding.local-mode
-                    Txt(stringResource(R.string.local_this_device), Type.rowSemibold, c.foreground)
+                    Txt(stringResource(R.string.local_this_device), Type.rowSemibold, c.foreground, maxLines = atLarge())
                     Row(Modifier.testTag("account-local"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         Ico(LucidePaths.Smartphone, c.mutedForeground, size = 14.dp)
-                        Txt(stringResource(R.string.local_only_here), Type.xs, c.mutedForeground)
+                        Txt(stringResource(R.string.local_only_here), Type.xs, c.mutedForeground, maxLines = atLarge())
                     }
                 } else {
-                    Txt(view.email, Type.rowSemibold, c.foreground, Modifier.testTag("account-email"))
-                    if (view.server.isNotEmpty()) Txt(view.server, Type.xs, c.mutedForeground)
+                    Txt(view.email, Type.rowSemibold, c.foreground, Modifier.testTag("account-email"), maxLines = atLarge())
+                    if (view.server.isNotEmpty()) Txt(view.server, Type.xs, c.mutedForeground, maxLines = atLarge())
                 }
             }
         }
@@ -201,7 +201,8 @@ fun AccountSheetBody(view: AccountView, actions: AccountActions, start: @Composa
                     stringResource(if (view.sync == SyncShown.Synced) detail else head),
                     Type.xs,
                     c.mutedForeground,
-                    Modifier.weight(1f).testTag("account-sync-text"),
+                    Modifier.weight(1f).announced().testTag("account-sync-text"),
+                    maxLines = atLarge(),
                 )
                 IconButton(
                     onClick = actions.onSync,
@@ -230,7 +231,7 @@ fun AccountSheetBody(view: AccountView, actions: AccountActions, start: @Composa
                         stringResource(head),
                         Type.meta.copy(fontWeight = FontWeights.fontSemibold),
                         c.foreground,
-                        Modifier.testTag("account-sync-text"),
+                        Modifier.announced().testTag("account-sync-text"),
                         maxLines = Int.MAX_VALUE,
                     )
                     Txt(stringResource(detail), Type.xs, c.mutedForeground, maxLines = Int.MAX_VALUE)

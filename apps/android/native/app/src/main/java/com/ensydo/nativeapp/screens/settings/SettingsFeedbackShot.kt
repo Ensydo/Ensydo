@@ -58,6 +58,7 @@ import com.ensydo.nativeapp.ui.PressBox
 import com.ensydo.nativeapp.ui.QuietAction
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.announced
 import java.io.File
 import kotlin.math.max
 import kotlinx.coroutines.Dispatchers
@@ -146,7 +147,7 @@ internal fun FeedbackScreenshot(shot: FeedbackShot?, enabled: Boolean, onBusy: (
                 }
             }
         }
-        if (failed) Txt(stringResource(R.string.feedback_screenshot_failed), Type.meta, c.destructive, Modifier.testTag("feedback-screenshot-failed"), maxLines = 3)
+        if (failed) Txt(stringResource(R.string.feedback_screenshot_failed), Type.meta, c.destructive, Modifier.announced().testTag("feedback-screenshot-failed"), maxLines = 3)
     }
     if (editing && shot != null) {
         BlackOut(shot, busy, notCovered, onLeave = { editing = false; notCovered = false }) { boxes ->
