@@ -10,4 +10,6 @@
     <string name="audio_pause">Pause %1$s</string>
     <string name="audio_position">Position in %1$s</string>
     <string name="attachment_open_with">Open with…</string>
+    <string name="viewer_page_name">Page %1$d</string>
+    <string name="attachment_remove_named">Remove %1$s</string>
 </resources>

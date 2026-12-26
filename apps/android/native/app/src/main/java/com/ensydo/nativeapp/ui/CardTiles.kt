@@ -185,7 +185,7 @@ private fun MediaTile(item: String, a: CardAttachment, opening: Boolean, onOpen:
                 }
             }
         }
-        if (onRemove != null) RemoveDot(Modifier.align(Alignment.TopEnd)) { onRemove(a) }
+        if (onRemove != null) RemoveDot(a.name, Modifier.align(Alignment.TopEnd)) { onRemove(a) }
     }
 }
 
@@ -221,14 +221,15 @@ private fun ComingTile(u: Upload) {
 
 /** A tile's ✕ (the web's `removeButton`: a small round button on the tile's corner, always there on touch). */
 @Composable
-internal fun RemoveDot(modifier: Modifier, onRemove: () -> Unit) {
+internal fun RemoveDot(name: String, modifier: Modifier, onRemove: () -> Unit) {
     val c = LocalColors.current
-    val remove = stringResource(R.string.attachment_remove)
+    val remove = stringResource(R.string.attachment_remove_named, name)
     Box(
-        modifier.size(32.dp).semantics { contentDescription = remove }.tap(onClick = onRemove).testTag("attachment-remove"),
-        contentAlignment = Alignment.Center,
+        // (What takes a finger is 48, into the corner: the dot stays where it was.)
+        modifier.size(48.dp).semantics { contentDescription = remove }.tap(onClick = onRemove).testTag("attachment-remove"),
+        contentAlignment = Alignment.TopEnd,
     ) {
-        Box(Modifier.size(24.dp).background(c.background.copy(alpha = 0.9f), CircleShape), contentAlignment = Alignment.Center) {
+        Box(Modifier.padding(4.dp).size(24.dp).background(c.background.copy(alpha = 0.9f), CircleShape), contentAlignment = Alignment.Center) {
             Ico(LucidePaths.X, c.foreground, 14.dp)
         }
     }
@@ -293,7 +294,7 @@ private fun PageCard(item: String, a: CardAttachment, opening: Boolean, onOpen: 
             val under = pv?.pages?.let { pluralStringResource(R.plurals.attachment_pages, it, it) } ?: sizeText(a)
             under?.let { Txt(it, Type.micro, c.mutedForeground, Modifier.testTag("attachment-under")) }
         }
-        if (onRemove != null) RemoveDot(Modifier.align(Alignment.TopEnd)) { onRemove(a) }
+        if (onRemove != null) RemoveDot(a.name, Modifier.align(Alignment.TopEnd)) { onRemove(a) }
     }
 }
 

@@ -266,7 +266,7 @@ fun OwnCapsule(card: OwnCard, onOpen: () -> Unit, onClose: () -> Unit, modifier:
             title,
             Modifier.weight(1f, fill = false).testTag("activity-title"),
             style = Type.row.copy(color = c.foreground, fontWeight = FontWeights.fontSemibold),
-            maxLines = 1,
+            maxLines = atLarge(),
             overflow = TextOverflow.Ellipsis,
         )
         Ico(LucidePaths.ChevronDown, c.mutedForeground, size = 16.dp)
@@ -308,7 +308,7 @@ private fun ActivityFrame(
                     title,
                     Modifier.testTag("activity-title"),
                     style = Type.row.copy(color = c.foreground, fontWeight = FontWeights.fontSemibold),
-                    maxLines = 1,
+                    maxLines = atLarge(),
                     overflow = TextOverflow.Ellipsis,
                 )
                 body()
@@ -344,7 +344,7 @@ fun OthersActivityCard(card: OthersCard, onOpen: () -> Unit, onClose: () -> Unit
             body,
             Modifier.testTag("activity-body"),
             style = Type.row.copy(color = c.mutedForeground),
-            maxLines = 2,
+            maxLines = atLarge(6, 2),
             overflow = TextOverflow.Ellipsis,
         )
         val list = if (summary != null) summary.list else one?.list
@@ -368,7 +368,7 @@ private fun ActivityList(list: FeedList) {
             name,
             Modifier.testTag("activity-list"),
             style = Type.xs.copy(color = c.mutedForeground),
-            maxLines = 1,
+            maxLines = atLarge(),
             overflow = TextOverflow.Ellipsis,
         )
     }
@@ -412,7 +412,7 @@ private fun OwnLineText(line: OwnLine) {
         },
         Modifier.testTag("activity-line"),
         style = Type.row.copy(color = c.mutedForeground),
-        maxLines = 2,
+        maxLines = atLarge(6, 2),
         overflow = TextOverflow.Ellipsis,
     )
 }
