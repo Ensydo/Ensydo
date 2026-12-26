@@ -287,6 +287,35 @@ class AccountInboxTest {
 
     // @feature:account.app-handoff
     /**
+     * Another invitation opened while the tasks wait for the first: it's the one a restart opens
+     * (the web keeps the last token), never the first again.
+     */
+    @Test
+    fun aSecondInvitationWhileTheTasksWaitIsTheOneARestartOpens() {
+        assumeTrue(RealCore.available)
+        val vm = localProfileWithATask()
+        vm.openLink(invitation)
+        until("asked") { vm.states.value.linkAsk?.local == true }
+        vm.answerLink(true)
+        until("the first invitation") { vm.states.value.join?.token == "invited-here" && !vm.states.value.signingIn }
+        vm.openLink(invitation.replace("invited-here", "invited-again"))
+        until("asked") { vm.states.value.linkAsk != null }
+        vm.answerLink(true)
+        until("the second invitation") { vm.states.value.join?.token == "invited-again" && !vm.states.value.signingIn }
+        settle()
+        stop()
+
+        val next = start()
+        until("an invitation again") { next.states.value.join?.email == "a@example.org" && !next.states.value.signingIn }
+        assertEquals("invited-again", next.states.value.join?.token)
+        next.signUp(server.url, "a@example.org", "a long enough password")
+        until("signed up") { next.states.value.phase == Phase.Ready && next.states.value.session?.local == false }
+        assertTrue(server.signUps.single().contains("\"invited-again\""))
+        until("its task moved in") { next.states.value.browse?.smart?.any { it.view == "today" && it.today == 1 } == true && !DeviceKeys(app).localMoveFile.exists() }
+    }
+
+    // @feature:account.app-handoff
+    /**
      * An invitation said yes to whose move stopped (unsent comments answered with Cancel) goes with
      * it: a plain Start syncing after it opens the start screen's ways, no invitation, and nothing
      * asks the invitation's server.

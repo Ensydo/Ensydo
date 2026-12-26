@@ -4695,12 +4695,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         val invite = localMove.pending?.invite ?: return
         val open = now.phase == Phase.SignedOut && now.localMoving && now.join == null && now.reset == null && now.linkAsk == null && recovering == null
         if (state.startWay == StartWay.Join) state = state.copy(startWay = null)
-        if (!open) {
-            // Another invitation took its place. (Over the profile come back, the move and its
-            // invitation are gone already; under a question or another form, it stays for later.)
-            if (now.join != null) localMove.forgetInvite()
-            return
-        }
+        // Another invitation took its place (it's the one kept now, [openJoin]); over the profile come
+        // back, the move and its invitation are gone already; under a question or another form, it
+        // stays for later.
+        if (!open) return
         // Checked again right before: nothing took its place since.
         if (state.join != null || !state.localMoving || state.signingIn || localMove.pending?.invite !== invite) return
         openJoin(invite.server, invite.token)
@@ -4733,6 +4731,9 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             signUpCodeTo = null,
             twoStep = false,
         )
+        // @feature:account.app-handoff
+        // A local profile's tasks wait: this one is kept with them for a restart, in place of one kept before.
+        localMove.keepInvite(MoveInvite(server, token))
         val at = now()
         closeDriver()
         val d = openCore(server, null) ?: return
