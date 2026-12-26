@@ -1527,6 +1527,105 @@ with_db!(
     }
 );
 
+// (cF2edxRv) Whoever hands a list on and goes leaves the new key they sent: nobody else could give
+// it to the new owner. Everything else from them, and all that was for them, goes.
+with_db!(
+    a_former_owners_keys_stay_when_they_go,
+    async |url: String| {
+        for how in ["leaves", "is removed", "leaves the group"] {
+            let w = world(&url);
+            let (ann, bob) = (w.user("ann").await, w.user("bob").await);
+            let (cy, dan) = (w.user("cy").await, w.user("dan").await);
+            let list = w.list(&ann).await;
+            let group = new_id();
+            let db = w.pool.get().await.unwrap();
+            for who in [&bob, &cy] {
+                db.execute(
+                    "insert into space_members (space_id, user_id, role) values ($1, $2, 'editor')",
+                    &[&list, &who.id],
+                )
+                .await
+                .unwrap();
+            }
+            drop(db);
+            let shares = format!("/api/spaces/{list}/shares");
+            let send = async |from: &User, to: &User, kind: &str| {
+                let body = json!({ "to": to.sid, "kind": kind, "sealed": SEALED });
+                let a = w.call(from, "POST", &shares, Some(body)).await;
+                assert_eq!(a.status, StatusCode::NO_CONTENT, "{how}: {}", a.body);
+            };
+            send(&ann, &cy, "key").await;
+            send(&ann, &bob, "key").await;
+            send(&ann, &dan, "invite").await;
+            assert_eq!(w.shares(&dan).await.len(), 1);
+            let owner = json!({ "protocol": SYNC_PROTOCOL, "to": cy.sid });
+            let a = w
+                .call(
+                    &ann,
+                    "POST",
+                    &format!("/api/spaces/{list}/owner"),
+                    Some(owner),
+                )
+                .await;
+            assert_eq!(a.status, StatusCode::NO_CONTENT, "{how}: {}", a.body);
+            send(&cy, &ann, "key").await;
+            assert_eq!(w.shares(&ann).await.len(), 1);
+
+            let member = format!("/api/spaces/{list}/members/{}", ann.id);
+            let (by, path) = match how {
+                "leaves" => (&ann, member),
+                "is removed" => (&cy, member),
+                _ => {
+                    let db = w.pool.get().await.unwrap();
+                    db.batch_execute(&format!(
+                        "insert into groups (id, owner_id) values ('{group}', '{cy}');
+                         insert into group_members (group_id, user_id, sealed, sealed_by)
+                           values ('{group}', '{cy}', 'A', '{cy}'), ('{group}', '{ann}', 'A', '{cy}');
+                         insert into space_groups (space_id, group_id, added_by)
+                           values ('{list}', '{group}', '{cy}');
+                         update space_members set direct = false
+                           where space_id = '{list}' and user_id = '{ann}';
+                         insert into space_member_groups (space_id, user_id, group_id)
+                           values ('{list}', '{ann}', '{group}')",
+                        cy = cy.id,
+                        ann = ann.id,
+                    ))
+                    .await
+                    .unwrap();
+                    (&ann, format!("/api/groups/{group}/members/{}", ann.id))
+                }
+            };
+            let a = w.call(by, "DELETE", &path, None).await;
+            assert_eq!(a.status, StatusCode::NO_CONTENT, "{how}: {}", a.body);
+            assert_eq!(
+                w.member_ids(&cy, list).await.len(),
+                2,
+                "{how}: Ann is out of the list"
+            );
+            assert!(w.rekey_at(list).await.is_some(), "{how}");
+            for who in [&cy, &bob] {
+                let waiting = w.shares(who).await;
+                assert_eq!(waiting.len(), 1, "{how}");
+                assert_eq!(waiting[0]["kind"], "key", "{how}");
+                assert_eq!(waiting[0]["from"]["id"], json!(ann.sid), "{how}");
+            }
+            assert!(w.shares(&dan).await.is_empty(), "{how}");
+            assert!(w.shares(&ann).await.is_empty(), "{how}");
+            let db = w.pool.get().await.unwrap();
+            let left: i64 = db
+                .query_one(
+                    "select count(*) from space_shares
+                     where space_id = $1 and (to_user = $2 or kind = 'invite')",
+                    &[&list, &ann.id],
+                )
+                .await
+                .unwrap()
+                .get(0);
+            assert_eq!(left, 0, "{how}");
+        }
+    }
+);
+
 // (noykaVGa) Whoever sends an open invitation again keeps the group it was sent for.
 with_db!(
     an_open_invitation_says_which_group_it_was_sent_for,

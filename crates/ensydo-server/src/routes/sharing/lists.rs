@@ -433,7 +433,8 @@ async fn is_agent(db: &impl GenericClient, user: Uuid) -> Result<bool, ApiError>
         .is_some())
 }
 
-/// `incoming`: what other users sent this user (only from users still in the list).
+/// `incoming`: what other users sent this user: invitations only from someone who may still
+/// invite, a list's new key also from an owner who handed it on and went (cF2edxRv).
 pub(super) async fn incoming(
     db: &impl GenericClient,
     key: &DataKey,
@@ -757,10 +758,12 @@ pub(super) async fn remove_member(
             &[&space, &user],
         )
         .await?;
+    // The keys they sent stay (only an owner sends them, so they had handed the list on since):
+    // nobody else can give the new owner one they haven't fetched yet (cF2edxRv).
     let shares = tx
         .query(
             "delete from space_shares where space_id = $1
-               and (to_user = $2 or from_user = $2)
+               and (to_user = $2 or (from_user = $2 and kind <> 'key'))
              returning kind",
             &[&space, &user],
         )
