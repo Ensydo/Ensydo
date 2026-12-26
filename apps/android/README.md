@@ -1,5 +1,7 @@
 # Android app
 
+**The app people get is the native one in [`native/`](native/README.md)** ([the switch](../../docs/native-switch.md)): Android 8 or newer on a 64-bit phone. Older and 32-bit phones keep the last version of the Capacitor app, which gets no updates any more. This page describes that Capacitor app, whose code stays for the way back, and what both share: the watch app, the shared module, the releases and Google Play.
+
 A [Capacitor](https://capacitorjs.com) shell around the web app (`apps/web`), which is bundled into the APK and runs at `https://localhost`. Why it's bundled and how login works: `docs/decisions.md` (v0.5).
 
 What the app adds to the web app (`apps/web/src/lib/native/`):
@@ -32,7 +34,7 @@ What the app adds to the web app (`apps/web/src/lib/native/`):
 
 ## Shared Kotlin (`android/shared`)
 
-A library module (`:shared`) that both the Capacitor app (`:app`) and the native app (`apps/android/native`, coming) build from. Platform code (Keystore, reminders, widget, billing, push, passkeys) moves into it as the native app needs it; the Capacitor plugin glue (the `@PluginMethod`s) stays in `app/`. `Vault` (the AndroidKeyStore wrapper) is the first; `Alarms` (the reminder scheduler: what's due, the one exact alarm for the next, each shown once across clock and zone changes, the channels) the second, which the Capacitor app's `Reminders` arms through and the native app will too (9XB7nBy1). Their JVM tests run with Robolectric like the app's: `./gradlew :shared:testDebugUnitTest`.
+A library module (`:shared`) that both the Capacitor app (`:app`) and the native app (`apps/android/native`) build from. Platform code (Keystore, reminders, widget, billing, push, passkeys) moves into it as the native app needs it; the Capacitor plugin glue (the `@PluginMethod`s) stays in `app/`. `Vault` (the AndroidKeyStore wrapper) is the first; `Alarms` (the reminder scheduler: what's due, the one exact alarm for the next, each shown once across clock and zone changes, the channels) the second, which the Capacitor app's `Reminders` arms through and the native app will too (9XB7nBy1). Their JVM tests run with Robolectric like the app's: `./gradlew :shared:testDebugUnitTest`.
 
 ## Build flavors
 

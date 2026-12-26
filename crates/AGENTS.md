@@ -3,8 +3,8 @@
 The Rust core the apps will share ([decision](../docs/decisions/rust-core-guardrails.md)). The app
 image ships it ([decision](../docs/decisions/2026-12-15-the-app-image-runs-the-rust-server.md)): the
 server is `ensydo-server`, and its web app runs on the kernel's WASM through `@ensydo/kernel`
-(packages/kernel). So do the clients that ship that web app (wiHwodtg: the Android app's bundle,
-the desktop app, the extension) and the CLI: there's no TypeScript core
+(packages/kernel). So do the clients that ship that web app (wiHwodtg: the desktop app, the
+extension) and the CLI: there's no TypeScript core
 ([decision](../docs/decisions/2026-12-21-no-typescript-core.md)).
 The root [AGENTS.md](../AGENTS.md) holds too; this file adds what's particular to Rust.
 
