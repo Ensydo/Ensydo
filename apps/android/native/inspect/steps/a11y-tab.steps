@@ -1,0 +1,13 @@
+# Four Tabs, a picture after each ({}: its name), for a11y-keys.
+key TAB
+wait 500
+shot {}-1
+key TAB
+wait 500
+shot {}-2
+key TAB
+wait 500
+shot {}-3
+key TAB
+wait 500
+shot {}-4

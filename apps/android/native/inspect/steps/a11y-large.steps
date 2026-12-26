@@ -1,0 +1,133 @@
+# Large text through the app (`--font 2.0 --language de`): the calendar and its views, a routine, sharing, a task
+# with a checklist and a comment, Reminders, Updates, every page of Settings, signed out. By tag. Look
+# for words that are cut and buttons that can't be reached.
+other add "Bericht schreiben" --start "today 10:10"
+other add "Stromrechnung des letzten Jahres kontrollieren" --start "yesterday 09:00" --remind 0
+other add "Koffer packen" --body "- [ ] Badehose und Sonnencreme einpacken"
+wait 6000
+shot inbox
+tap "row:Koffer packen"
+wait 1500
+shot card
+swipe 50%,70% 50%,30%
+wait 900
+shot card-end
+back
+wait 900
+app stop
+app start
+wait 6000
+tap nav-browse
+wait 900
+tap browse-calendar
+wait 1500
+shot month
+tap calendar-layers
+wait 1200
+shot calendar-layers
+back
+wait 900
+tap calendar-view
+wait 900
+shot calendar-views
+tap "Tag"
+wait 1500
+shot day
+tap calendar-plan
+wait 1500
+shot plan
+back
+wait 900
+tap nav-browse
+wait 900
+reach browse-routines
+tap browse-routines
+wait 1300
+tap new-task
+wait 1300
+shot routine-new
+fill routine-editor-name "Zwanzig Seiten lesen"
+back
+wait 900
+reach routine-editor-save
+shot routine-new-end
+tap routine-editor-save
+wait 1500
+shot routines
+tap routine-name
+wait 1500
+shot routine
+swipe 50%,80% 50%,20%
+wait 900
+shot routine-end
+app stop
+app start
+wait 6000
+tap nav-browse
+wait 900
+reach browse-reminders
+tap browse-reminders
+wait 1500
+shot reminders
+tap nav-browse
+wait 900
+reach "~Website relaunch"
+tap "~Website relaunch"
+wait 1500
+tap more
+wait 1000
+shot list-menu
+tap list-menu-share
+wait 2000
+shot share
+swipe 50%,80% 50%,20%
+wait 900
+shot share-end
+app stop
+app start
+wait 6000
+tap nav-browse
+wait 900
+tap account-open
+wait 1200
+shot account
+reach open-settings
+tap open-settings
+wait 1500
+shot settings
+include a11y-setting profile
+include a11y-setting appearance
+include a11y-setting notifications
+include a11y-setting general
+include a11y-setting calendars
+include a11y-setting agents
+include a11y-setting templates
+include a11y-setting tags
+include a11y-setting data
+include a11y-setting import
+include a11y-setting groups
+include a11y-setting privacy
+include a11y-setting yourfeedback
+include a11y-setting help
+include a11y-setting about
+app stop
+app start
+wait 6000
+tap nav-browse
+wait 900
+tap account-open
+wait 1200
+reach logout
+tap logout
+wait 1500
+shot logout
+tap logout-ask-confirm
+wait 3000
+shot start
+swipe 50%,80% 50%,20%
+wait 900
+shot start-end
+reach start-create
+tap start-create
+wait 1500
+shot sign-up
