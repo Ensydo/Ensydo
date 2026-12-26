@@ -31,7 +31,10 @@ heavy() {
   for invite in $("${cli[@]}" invites | awk '/^[^ ]/ { print $1 }'); do "${cli[@]}" accept "$invite" || return 1; done
 }
 # The person who shares lists with the account: their CLI, in a home of its own (in a subshell).
-as_guest() { export XDG_CONFIG_HOME="$OUT/cli-home/guest"; }
+as_guest() {
+  export XDG_CONFIG_HOME="$OUT/cli-home/guest"
+  [ -z "${guest_cli[*]:-}" ] || cli=("${guest_cli[@]}")
+}
 # That person at work in both lists, a change every few seconds, until it's killed.
 guest_edits() {
   local n=0

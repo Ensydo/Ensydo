@@ -57,6 +57,7 @@ edge=       # the side a held Back gesture came from
 recording=  # the running recording's name
 measuring=  # the name of the stretch `frames` measures
 profiling=  # and of the one `profile` records
+guest_cli=() # the guest's own CLI, after `guest released`
 editing=    # the process of `guest busy`
 
 set_theme() { device cmd uimode night "$([ "$1" = dark ] && echo yes || echo no)" > /dev/null; }
@@ -282,7 +283,23 @@ starts() {
   done
 }
 
-# The CLI with these words; task:<title> stands for that task's id, soon:<n> for the time in n minutes.
+# The address `me:` (the account's) or `guest:` stands for; any other word as it is.
+address() {
+  case $1 in
+    me:) echo "$email" ;;
+    guest:) cat "$OUT/cli-home/guest.txt" ;;
+    *) printf '%s\n' "$1" ;;
+  esac
+}
+# The guest's account, made with their CLI (in a subshell: as_guest).
+new_guest() {
+  local guest
+  guest="guest-$(date +%s)-$RANDOM@example.test"
+  mkdir -p "$XDG_CONFIG_HOME" && echo "$guest" > "$OUT/cli-home/guest.txt" &&
+    ENSYDO_PASSWORD="Guest$RANDOM$RANDOM$RANDOM" "${cli[@]}" signup "$host_server" "$guest" < /dev/null
+}
+# The CLI with these words; task:<title> stands for that task's id, soon:<n> for the time in n minutes,
+# me: and guest: for their addresses, invite: for the newest invitation, file: for a small file.
 on_cli() {
   local words=() word
   for word in "$@"; do
@@ -290,6 +307,13 @@ on_cli() {
       word=$("${cli[@]}" ls --json | python3 "$INSPECT/task-id.py" "${word#task:}") || return 1
     elif [[ $word == soon:* ]]; then
       word=$(date -d "+${word#soon:} minutes" '+%Y-%m-%d %H:%M') || return 1
+    elif [[ $word == invite: ]]; then
+      word=$("${cli[@]}" invites | awk '/^[^ ]/ { id = $1 } END { print id }') || return 1
+    elif [[ $word == file: ]]; then
+      word="$OUT/cli-home/keys.txt"
+      echo "Two keys, the small one is for the boat." > "$word"
+    else
+      word=$(address "$word") || return 1
     fi
     words+=("$word")
   done
@@ -362,9 +386,9 @@ step() {
     back) device input keyevent KEYCODE_BACK ;;
     key) case $1 in *+*) device input keycombination $(printf 'KEYCODE_%s ' ${1//+/ }) ;; *) device input keyevent "KEYCODE_$1" ;; esac ;;
     # adb's `input text` takes plain characters only; titles with others come from `other add`.
-    type) device "input text '${1// /%s}'" ;;
+    type) device "input text '$(address "$1" | sed 's/ /%s/g')'" ;;
     # (A password shows dots: `fill` then compares only how many.)
-    fill) dump > "$OUT/ui.xml"; fill "$1" "$2" "$(python3 "$SMOKE/uiattr.py" "$OUT/ui.xml" "$1" password | grep -x true)" ;;
+    fill) dump > "$OUT/ui.xml"; fill "$1" "$(address "$2")" "$(python3 "$SMOKE/uiattr.py" "$OUT/ui.xml" "$1" password | grep -x true)" ;;
     see) locate "~$1" "${2:-30}" ;;
     wait) sleep "$(seconds "$1")" ;;
     shot) look "$1" ;;
@@ -392,14 +416,13 @@ step() {
       case $1 in
         invited) # another person shares a list with the account
           (
-            guest="guest-$(date +%s)-$RANDOM@example.test"
             as_guest
-            mkdir -p "$XDG_CONFIG_HOME"
-            ENSYDO_PASSWORD="Guest$RANDOM$RANDOM$RANDOM" "${cli[@]}" signup "$host_server" "$guest" < /dev/null &&
+            new_guest &&
               "${cli[@]}" list add "Summer at the lake" &&
               "${cli[@]}" add "Book the cabin" --list "Summer at the lake" &&
               "${cli[@]}" share "Summer at the lake" "$email"
           ) ;;
+        guest) (as_guest && new_guest) ;; # another person, with nothing shared yet
         new) # signed out (tap logout): an account with nothing in it, and the app signed in to it
           export XDG_CONFIG_HOME="$OUT/cli-home/new"
           mkdir -p "$XDG_CONFIG_HOME"
@@ -412,6 +435,8 @@ step() {
       case $1 in
         busy) guest_edits > "$OUT/guest-edits.log" 2>&1 & editing=$! ;;
         idle) [ -z "$editing" ] || { kill "$editing"; wait "$editing" 2> /dev/null || true; editing=; } ;;
+        released) # from here on, the CLI of the newest release that syncs with this server
+          [ -f "${SMOKE_RELEASED_CLI:-}" ] && guest_cli=(node "$SMOKE_RELEASED_CLI") ;;
         *) (as_guest && on_cli "$@") ;;
       esac ;;
     outside) outside "$1" ;;
