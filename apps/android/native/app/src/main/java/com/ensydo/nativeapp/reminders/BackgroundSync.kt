@@ -16,6 +16,7 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
+import com.ensydo.app.TodayWidget
 import com.ensydo.nativeapp.Phase
 import com.ensydo.nativeapp.core.DeviceKeys
 import com.ensydo.nativeapp.core.Driver
@@ -26,6 +27,7 @@ import com.ensydo.nativeapp.push.Wake
 import com.ensydo.nativeapp.screens.updates.NoticesModel
 import com.ensydo.nativeapp.ui.DevStore
 import com.ensydo.nativeapp.ui.DevSwitches
+import com.ensydo.nativeapp.widget.GlanceBook
 import java.util.concurrent.Executor
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -87,6 +89,9 @@ object BackgroundSync {
 
         /** The core's alarms screen now; null when it hasn't worked them out. */
         fun alarms(): String?
+
+        /** The Today widget's tasks now ([ReminderActions.glance]); null when they aren't worked out in time. */
+        fun glance(): String? = null
 
         /** What the sync brought in to tell (updates.shared-notices), said to the core as told; null when it isn't worked out in time. */
         fun notices(): NoticesModel? = null
@@ -185,6 +190,8 @@ object BackgroundSync {
                 steps.upload()
                 // Kept under the gate: the app's core, opened after this one, keeps newer ones.
                 val saved = steps.alarms()?.let { AlarmBook.save(c, it) } == true
+                // @feature:capture.today-widget
+                steps.glance()?.let { if (GlanceBook.save(c, s.userId, it)) TodayWidget.update(c) }
                 // Others' news in shared lists, as notifications (the app isn't open).
                 steps.notices()?.let { runCatching { ActivityNotices.post(c, it.events) } }
                 saved
@@ -223,6 +230,8 @@ object BackgroundSync {
         }
 
         override fun alarms(): String? = ReminderActions.alarms(d, deadline, notes.stop)
+
+        override fun glance(): String? = ReminderActions.glance(d, deadline, notes.stop)
 
         // @feature:updates.shared-notices
         override fun notices(): NoticesModel? {

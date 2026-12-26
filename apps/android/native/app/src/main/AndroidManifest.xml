@@ -207,6 +207,33 @@
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
             </intent-filter>
         </service>
+        <!-- The Today widget, named as the Capacitor app's, so that a placed one stays (TodayWidget.kt). -->
+        <receiver
+            android:name="com.ensydo.app.TodayWidget"
+            android:exported="false"
+            android:label="@string/today">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.LOCALE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_today_info" />
+        </receiver>
+        <service
+            android:name="com.ensydo.app.TodayWidgetService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+        <!-- A tap in its list; nothing shows. Not over the lock screen: a tap there asks for the PIN first. -->
+        <activity
+            android:name="com.ensydo.app.WidgetAction"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/InvisibleTheme" />
         <!-- The reminder alarm, its buttons, and what arms it again (reminders/AlarmReceiver.kt). -->
         <receiver android:name=".reminders.AlarmReceiver" android:exported="false">
             <intent-filter>

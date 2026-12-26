@@ -1,5 +1,8 @@
 package com.ensydo.nativeapp
 
+import com.ensydo.app.TodayWidget
+import com.ensydo.nativeapp.widget.GlanceBook
+import com.ensydo.nativeapp.widget.GlanceWatch
 import com.ensydo.nativeapp.guide.Guide
 import com.ensydo.nativeapp.guide.GuideDraft
 import com.ensydo.nativeapp.tips.Tips
@@ -1222,6 +1225,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     // @feature:capture.quick-add-notification
     private val todayCountDirty = AtomicBoolean()
     private val todayCountWatch = screens.watch(TodayCount.KEY) { todayCountChanged() }
+
+    /** The Today widget's tasks, while the app's core is open. */
+    // @feature:capture.today-widget
+    private val glanceWatch = GlanceWatch(getApplication(), screens, unlockedNow, viewModelScope, alarmWork)
 
     /** What a sync just brought in to tell: a card in view, notifications out of it. */
     // @feature:updates.shared-notices @feature:updates.own-devices
@@ -5621,6 +5628,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         closeDriver()
         alarmsWatch.close()
         todayCountWatch.close()
+        glanceWatch.close()
         activity.close()
         alarmWork.shutdown()
     }
@@ -5705,8 +5713,10 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             runCatching { keys.deleteLocal(db, move) }.onFailure { Log.w(TAG, "the local profile's files: ${it::class.simpleName}") }
             // Its attachments, kept on this phone (sealed).
             runCatching { Transfers.localOf(app).deleteRecursively() }
-            // What was typed for it while its session was still here (signedOutHere may have run before).
+            // What was typed for it, and what the widget kept, while its session was still here (signedOutHere may have run before).
             runCatching { QuickAdds.clear(app) }
+            runCatching { GlanceBook.clear(app) }
+            runCatching { TodayWidget.update(app) }
         }
 
         /** How long a quick add's end is waited for before it's left on disk to be sent again. */

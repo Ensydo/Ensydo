@@ -83,13 +83,19 @@ object PendingActions {
         }
     }
 
+    /** The occurrences (a task's id, the day) ticked off and not written yet. */
+    fun done(c: Context): Set<Pair<String, String>> = done(all(c))
+
+    private fun done(pending: List<Entry>) =
+        pending.map { it.event }.filter { it.optString("event") == "done" }.map { it.optString("id") to it.optString("occ") }.toSet()
+
     /**
      * Of the kept [alarms], those a Done still waiting doesn't settle: a task's reminders of the
      * occurrence it was tapped on (its deadline's later that day, say) don't fire before the core
      * wrote it. A routine's Done checks in once (its goal may want more), so its own stay.
      */
     fun unsettled(alarms: List<Alarm>, pending: List<Entry>): List<Alarm> {
-        val done = pending.map { it.event }.filter { it.optString("event") == "done" }.map { it.optString("id") to it.optString("occ") }.toSet()
+        val done = done(pending)
         if (done.isEmpty()) return alarms
         return alarms.filterNot { a -> !a.habit && a.nudge == null && a.event == null && (a.id to a.occ) in done }
     }

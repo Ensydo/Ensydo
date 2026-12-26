@@ -17,4 +17,10 @@
         <item name="android:activityOpenEnterAnimation">@anim/qa_in</item>
         <item name="android:activityCloseExitAnimation">@anim/qa_out</item>
     </style>
+
+    <!-- com.ensydo.app.WidgetAction: nothing to see. -->
+    <style name="InvisibleTheme" parent="@android:style/Theme.Translucent.NoTitleBar">
+        <item name="android:windowAnimationStyle">@null</item>
+        <item name="android:windowNoDisplay">true</item>
+    </style>
 </resources>

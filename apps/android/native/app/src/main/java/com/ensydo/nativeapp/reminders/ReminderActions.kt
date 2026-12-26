@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.reminders
 
 import android.content.Context
 import android.util.Log
+import com.ensydo.app.TodayWidget
 import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.capture.QuickAddNotice
@@ -22,6 +23,8 @@ import com.ensydo.nativeapp.core.OffMain
 import com.ensydo.nativeapp.core.Session
 import com.ensydo.nativeapp.core.SyncNote
 import com.ensydo.nativeapp.core.Transfers
+import com.ensydo.nativeapp.widget.GlanceBook
+import com.ensydo.nativeapp.widget.GlanceModel
 import java.io.File
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
@@ -159,9 +162,14 @@ object ReminderActions {
             }
             return
         }
+        // A Done's row in the widget goes at once.
+        TodayWidget.update(c)
         ReminderWork.later(c)
         write(c, deadline)
     }
+
+    /** [write] within a receiver's time. */
+    fun writeWaiting(c: Context) = write(c, System.nanoTime() + BUDGET_MS * 1_000_000)
 
     /**
      * Writes what's waiting ([PendingActions], [QuickAdds]): to the app's core when it's open, else with a core
@@ -206,6 +214,8 @@ object ReminderActions {
             gate.unlock()
         }
         Notices.arm(c)
+        // As it's kept now; a Done given up on brings its row back.
+        TodayWidget.update(c)
         return wrote && PendingActions.all(c).isEmpty() && !QuickAdds.any(c)
     }
 
@@ -244,7 +254,7 @@ object ReminderActions {
                 done = notes.await(BUDGET_MS, match = ended)
                 if (done is SyncNote.Added) {
                     runCatching {
-                        keep(c, d, deadline)
+                        keep(c, d, session, deadline)
                         // @feature:capture.quick-add-notification
                         todayCount(d, deadline)?.let { QuickAddNotice.counted(c, it) }
                         if (!session.local) {
@@ -265,7 +275,10 @@ object ReminderActions {
         } finally {
             gate.unlock()
         }
-        if (wrote != false) Notices.arm(c)
+        if (wrote != false) {
+            Notices.arm(c)
+            TodayWidget.update(c)
+        }
         return wrote
     }
 
@@ -345,14 +358,26 @@ object ReminderActions {
 
     /**
      * One of the app's core's `reminder` calls ended ([written]: without an error): the oldest one
-     * sent from here goes ([PendingActions]); a failed one stays for the job to try again. Any
-     * thread; the disk work is off the caller's. A Done from the app's own Reminders page ends
+     * sent from here goes ([PendingActions]); a failed one stays for the job to try again, or was
+     * tried too often, and its row is back in the widget. Any thread; the disk work is off the caller's. A Done from the app's own Reminders page ends
      * the same way and may take the place of one sent from here: that one is already queued in
      * the core behind it, so at worst it's dropped from disk a moment early.
      */
     fun liveEnded(written: Boolean) {
         val (qid, c) = synchronized(sent) { (sent.removeFirstOrNull() ?: return) to sentIn }
-        if (written && c != null) disk.execute { runCatching { PendingActions.remove(c, qid) } }
+        if (c == null) return
+        disk.execute { runCatching { if (written) written(c, qid) else TodayWidget.update(c) } }
+    }
+
+    /**
+     * A core wrote [qid]: a Done's row leaves the widget's kept tasks first, as the tap no longer
+     * hides it once it's off the disk; a kill after that doesn't write it twice.
+     */
+    private fun written(c: Context, qid: String) {
+        val e = PendingActions.all(c).firstOrNull { it.qid == qid }?.event
+        // @feature:capture.today-widget
+        if (e?.optString("event") == "done") GlanceBook.done(c, e.optString("id"), e.optString("occ"))
+        PendingActions.remove(c, qid)
     }
 
     /** The app's core is done with quick add [id]: [written], it goes from the disk; else it's sent again with the next [write]. Any thread. */
@@ -436,7 +461,7 @@ object ReminderActions {
                 d.send { event }
                 when (val done = notes.await(STEP_MS) { n -> n.takeIf { it is SyncNote.Ended && it.call == "reminder" || it is SyncNote.Failed && it.call == "reminder" } }) {
                     // Off the disk the moment it's written: a kill after this doesn't write it twice.
-                    is SyncNote.Ended -> qid?.let { PendingActions.remove(c, it) }
+                    is SyncNote.Ended -> qid?.let { written(c, it) }
                     else -> {
                         Log.w(TAG, "a reminder's action wasn't written: ${(done as? SyncNote.Failed)?.error ?: "timeout"}")
                         all = false
@@ -447,7 +472,7 @@ object ReminderActions {
             val added = quickAdds(c, d, session, notes)
             if (QuickAdds.any(c)) all = false
             // The alarms as they are after the write (the screens follow it before the next note).
-            keep(c, d, deadline)
+            keep(c, d, session, deadline)
             // @feature:capture.quick-add-notification
             if (added) todayCount(d, deadline)?.let { QuickAddNotice.counted(c, it) }
             // Just this device: nothing to push.
@@ -556,9 +581,22 @@ object ReminderActions {
         return true
     }
 
-    /** Keeps the core's alarms once it has them. */
-    private fun keep(c: Context, d: Driver, deadline: Long) {
+    /** Keeps the core's alarms and the widget's tasks once it has them. */
+    private fun keep(c: Context, d: Driver, session: Session, deadline: Long) {
         alarms(d, deadline)?.let { AlarmBook.save(c, it) }
+        glance(d, deadline)?.let { GlanceBook.save(c, session.userId, it) }
+    }
+
+    /** The Today widget's tasks as the core has them now; null when they aren't worked out in time, or once [stop] says so. */
+    // @feature:capture.today-widget
+    internal fun glance(d: Driver, deadline: Long, stop: () -> Boolean = { false }): String? {
+        d.send { AppViewModel.event("screens", "show").put("key", JSONObject(GlanceModel.KEY)) }
+        val until = minOf(System.nanoTime() + STEP_MS * 1_000_000, deadline)
+        while (System.nanoTime() < until && !stop()) {
+            d.screen(GlanceModel.KEY)?.takeIf { GlanceModel.parse(JSONObject(it)) != null }?.let { return it }
+            Thread.sleep(POLL_MS)
+        }
+        return null
     }
 
     /**
