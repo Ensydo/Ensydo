@@ -15,6 +15,7 @@ import android.graphics.RectF
 import android.graphics.Region
 import android.graphics.fonts.Font
 import android.graphics.text.MeasuredText
+import androidx.annotation.RequiresApi
 import com.ensydo.nativeapp.R
 
 /** The view as it's on screen, twice at the same moment: [greyed], without the user's own text and pictures, and [shown], as it is. */
@@ -122,6 +123,7 @@ internal class GreyCanvas(bitmap: Bitmap, private val own: Set<String>) : Canvas
     override fun drawTextRun(text: CharArray, index: Int, count: Int, contextIndex: Int, contextCount: Int, x: Float, y: Float, isRtl: Boolean, paint: Paint) =
         bar(x, y, paint.getRunAdvance(text, index, index + count, contextIndex, contextIndex + contextCount, isRtl, index + count), paint)
 
+    @RequiresApi(29) // Only Android 10 and later draw with it.
     override fun drawTextRun(text: MeasuredText, start: Int, end: Int, contextStart: Int, contextEnd: Int, x: Float, y: Float, isRtl: Boolean, paint: Paint) =
         bar(x, y, text.getWidth(start, end), paint)
 

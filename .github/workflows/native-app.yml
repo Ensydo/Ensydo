@@ -179,6 +179,8 @@ jobs:
           export JAVA_HOME="$JAVA_HOME_21_X64"
           # The tests run on the Play build; the F-Droid build has no Google libraries, and runs those of what differs in it.
           tasks=(:shared:testDebugUnitTest :app:verifyRoborazziPlayRelease :app:noGoogleInFoss :app:testFossReleaseUnitTest --tests '*.store.*' --tests '*.push.*')
+          # No call into an Android newer than the oldest one the app installs on.
+          tasks+=(:app:lintPlayRelease)
           if [ "$SAVES" = true ]; then tasks+=(:app:assemblePlayRelease); fi
           ./gradlew --no-daemon --init-script ../maven-central-mirror.gradle --dependency-verification=strict -PensydoCore="$RUNNER_TEMP/rust-core" -PrustLib="$RUNNER_TEMP/rust-core/host" "${tasks[@]}"
 
