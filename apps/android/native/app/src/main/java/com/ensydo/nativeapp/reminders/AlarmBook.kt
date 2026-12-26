@@ -34,17 +34,20 @@ object AlarmBook {
     }
 
     /** The alarms kept; none before the first save, or when they can't be opened. */
-    fun load(c: Context): List<Alarm> {
-        OffMain.check("AlarmBook.load")
-        val sealed = prefs(c).getString(LIST, null) ?: return emptyList()
+    fun load(c: Context): List<Alarm> = read(c).orEmpty()
+
+    /** The alarms kept; null before the first save, or when they can't be opened. */
+    fun read(c: Context): List<Alarm>? {
+        OffMain.check("AlarmBook.read")
+        val sealed = prefs(c).getString(LIST, null) ?: return null
         return try {
-            AlarmsModel.parse(JSONObject(Vault.open(sealed))).orEmpty()
+            AlarmsModel.parse(JSONObject(Vault.open(sealed)))
         } catch (e: JSONException) {
             Log.w(TAG, "the alarms didn't parse")
-            emptyList()
+            null
         } catch (e: Exception) {
             Log.w(TAG, "the alarms couldn't be opened: ${e::class.simpleName}")
-            emptyList()
+            null
         }
     }
 

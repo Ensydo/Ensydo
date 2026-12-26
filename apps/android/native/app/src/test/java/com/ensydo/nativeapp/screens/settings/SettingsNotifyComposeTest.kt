@@ -17,6 +17,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.reminders.NoticeGroup
 import com.ensydo.nativeapp.reminders.Notices
 import com.ensydo.nativeapp.ui.Appearance
 import com.ensydo.nativeapp.ui.Chrome
@@ -222,7 +223,7 @@ class SettingsNotifyComposeTest : NotesComposeTest() {
         var shown = false
         Thread { shown = Notices.test(app) }.apply { start() }.join()
         assertTrue(shown)
-        val n = shadowOf(nm).allNotifications.single()
+        val n = shadowOf(nm).allNotifications.single { !NoticeGroup.isSummary(it) }
         assertEquals("Test reminder", n.extras.getString("android.title"))
         shadowOf(nm).setNotificationsEnabled(false)
         Thread { shown = Notices.test(app) }.apply { start() }.join()
