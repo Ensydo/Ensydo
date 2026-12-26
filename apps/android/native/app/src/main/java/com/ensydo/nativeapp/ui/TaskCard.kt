@@ -402,6 +402,7 @@ class CardGeo(private val scope: CoroutineScope) {
             }
         }
         val used = dy - left
+        android.util.Log.i("GripDiag", "drag dy=$dy used=$used m=$m1 ty=$ty1 phase=$phase")
         if (used == 0f) return 0f
         if (starting) {
             job?.cancel()
@@ -436,6 +437,7 @@ class CardGeo(private val scope: CoroutineScope) {
     /** Let go (v px/ms, + down): Android's BottomSheetBehavior-like decider ("material"). */
     fun release(v0: Float, close: () -> Unit, flingOff: (Float) -> Unit): Boolean {
         // A finger still down as the card closes (Back, the veil) no longer moves it.
+        android.util.Log.i("GripDiag", "release v0=$v0 m=$m ty=$ty active=$active phase=$phase startedFull=$startedFull dist=$dist")
         if (!active || phase == CardPhase.Closing) return false
         active = false
         val v = if (abs(v0) < 0.05f * density) 0f else v0
