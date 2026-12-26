@@ -19,6 +19,8 @@ permissions:
   contents: read
 
 on:
+  push:
+    branches: [lane4-meaning-measure]
   workflow_dispatch:
     inputs:
       ort_run:
@@ -87,7 +89,7 @@ jobs:
         with:
           name: onnxruntime-x86_64-1
           path: ${{ runner.temp }}/ort-libs/x86_64-linux-android
-          run-id: ${{ inputs.ort_run }}
+          run-id: ${{ inputs.ort_run || '51942437680' }}
           github-token: ${{ github.token }}
 
       # core-android.sh checks the library against dev/onnxruntime/libs.sha256 before it links it.
@@ -125,7 +127,7 @@ jobs:
         with:
           name: onnxruntime-model
           path: ${{ runner.temp }}/ort-model
-          run-id: ${{ inputs.ort_run }}
+          run-id: ${{ inputs.ort_run || '51942437680' }}
           github-token: ${{ github.token }}
 
       - name: The tokenizer, and both named as the app names them
@@ -296,9 +298,9 @@ jobs:
           SMOKE_CLI: node apps/cli/dist/ensydo.mjs
           SMOKE_HOST_SERVER: http://127.0.0.1:8080
           SMOKE_APP_SERVER: http://10.0.2.2:8080
-          SMOKE_RAM: ${{ inputs.ram }}
-          MEANING_TASKS: ${{ inputs.tasks }}
-          MEANING_RUNS: ${{ inputs.runs }}
+          SMOKE_RAM: ${{ inputs.ram || '2048' }}
+          MEANING_TASKS: ${{ inputs.tasks || 'heavy' }}
+          MEANING_RUNS: ${{ inputs.runs || '5' }}
         run: apps/android/native/smoke/meaning-measure.sh "$RUNNER_TEMP/ensydo-native.apk" "$RUNNER_TEMP/meaning-model" "$RUNNER_TEMP/measure"
 
       - name: Server logs
