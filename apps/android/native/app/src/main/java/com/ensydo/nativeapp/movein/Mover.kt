@@ -477,7 +477,7 @@ class Mover(
                 val session = if (home == null) session(who, null) else null
                 MoveGate.begin(app)
                 settings.keep(fill = home != null)
-                return done(id, session, outside(old, id, emptySet(), home) + settings.unsent, beside.take(id, who.local, again = home == null), server = server(who))
+                return done(id, session, outside(old, id, emptySet(), home, null) + settings.unsent, beside.take(id, who.local, again = home == null), server = server(who))
             }
         // Before version 3 (Dexie's times ten) the rows were of a format the server dropped, and the web app's upgrade does too.
         val tables = if (shape.getInt("version") < 30) JSONObject() else shape.getJSONObject("tables")
@@ -550,7 +550,7 @@ class Mover(
             val session = if (home == null) session(who, into) else null
             // Its drafts go into the store too, so before it's finished.
             val applied = values["nativeApplied"]?.let { into.openText("meta", "nativeApplied", it) }
-            work += outside(old, id, applied?.let(::names).orEmpty(), home) { if (tables.has("drafts")) drafts(db, into) else 0 }
+            work += outside(old, id, applied?.let(::names).orEmpty(), home, into) { if (tables.has("drafts")) drafts(db, into) else 0 }
             work += settings.metas(into) + typed(local, db, into)
             step("leftovers")
             into.finish()
@@ -623,10 +623,10 @@ class Mover(
     }
 
     /** What was still to be done, inside the old app ([inside]) and outside it; how much of it couldn't be taken. */
-    private suspend fun outside(old: OldData, id: String, applied: Set<String>, home: Home?, inside: suspend Leftovers.() -> Long = { 0 }): Long {
+    private suspend fun outside(old: OldData, id: String, applied: Set<String>, home: Home?, into: MoveIn?, inside: suspend Leftovers.() -> Long = { 0 }): Long {
         val left = Leftovers(app, old, ::room, { at, data, to -> file(old, at, data, to) }, over = home != null)
         left.clear()
-        val bad = left.inside() + left.queue(id, applied) + left.shared(id)
+        val bad = left.inside() + left.queue(id, applied, into) + left.shared(id, into)
         left.sync()
         return bad
     }

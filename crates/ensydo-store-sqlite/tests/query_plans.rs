@@ -19,7 +19,7 @@ const WHOLE: [&str; 4] = [
     "select id, space_id, key_id, seq, rev, dirty, d, p, c, pa, l, h, n, ct\n  from records",
     "select id, rev, seq from records",
     "select count(*) from records",
-    "delete from records; delete from meta; delete from calendars;",
+    "delete from records; delete from meta; delete from calendars; delete from moved_rows;",
 ];
 
 /// The string literals of `source` (Rust's `"…"`, with `\"` and `\\` escapes).
