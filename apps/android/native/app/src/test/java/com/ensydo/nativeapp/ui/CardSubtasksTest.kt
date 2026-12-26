@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -16,8 +18,10 @@ import com.ensydo.nativeapp.screens.CardModel
 import com.ensydo.nativeapp.notes.NotesCore
 import com.ensydo.nativeapp.notes.awaitNotes
 import com.ensydo.nativeapp.testing.composeRule
+import com.ensydo.nativeapp.ui.lucide.List
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ExternalResource
@@ -59,13 +63,20 @@ class CardSubtasksTest {
         override fun edit(doc: String, caret: String, edit: String) = error("nothing is typed here")
     }
 
-    private fun show() = compose.setContent {
+    private var red: Color? = null
+    private var root: android.view.View? = null
+
+    private fun show(listGlyph: ListGlyph? = null, listColor: String? = null) = compose.setContent {
         EnsydoTheme {
+            root = androidx.compose.ui.platform.LocalView.current
+            red = LocalColors.current.tint("red")
             Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                 TaskCardOverlay(
                     req = CardRequest(task, CardOrigin.None),
                     listName = "Travel",
                     inInbox = false,
+                    listGlyph = listGlyph,
+                    listColor = listColor,
                     rowRect = { null },
                     onSave = {},
                     onRename = { _, _ -> },
@@ -91,6 +102,27 @@ class CardSubtasksTest {
         val text = compose.onNodeWithTag("subtasks-heading").fetchSemanticsNode().config[SemanticsProperties.Text]
         assertEquals(listOf(AnnotatedString("Subtasks 1/2  tasks of their own, also in Travel")), text.map { AnnotatedString(it.text) })
         compose.onNodeWithTag("subtask-s2").assertExists()
+    }
+
+    // @feature:tasks.move
+    /** A plain list icon stood there whatever the list's own (nlnZkKbs). */
+    @Test
+    fun thePlaceAtTheFootHasTheListsOwnIcon() {
+        show(ListGlyph.Emoji("🧳"))
+        compose.awaitNotes()
+        compose.onNodeWithText("🧳", useUnmergedTree = true).assertExists()
+    }
+
+    // @feature:tasks.move
+    @Test
+    fun theListsIconIsInTheListsColour() {
+        show(ListGlyph.Lucide(LucidePaths.List), "red")
+        compose.awaitNotes()
+        val root = root!!.rootView
+        val shot = android.graphics.Bitmap.createBitmap(root.width, root.height, android.graphics.Bitmap.Config.ARGB_8888)
+        compose.runOnUiThread { root.draw(android.graphics.Canvas(shot)) }
+        val pixels = IntArray(shot.width * shot.height).also { shot.getPixels(it, 0, shot.width, 0, 0, shot.width, shot.height) }
+        assertTrue(pixels.any { it == red!!.toArgb() })
     }
 
     // @feature:tasks.subtasks

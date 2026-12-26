@@ -1584,6 +1584,7 @@ impl Screens {
                 let card = task::build(v, cx, id);
                 card.map_or(Screen::Missing, |mut t| {
                     let draft = self.comment_drafts.of(id);
+                    t.name_me(self.own_profile(v, cx).as_ref(), cx);
                     t.assignee
                         .take_if(|a| self.gone_from(&t.row.list_id, &a.id));
                     t.view_only = routine_move::role_in(&self.spaces, &t.row.list_id)

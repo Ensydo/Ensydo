@@ -40,7 +40,7 @@
     <string name="privacy_email_title">E-Mails</string>
     <string name="privacy_email_text">Über den E-Mail-Anbieter des Servers: Adresse bestätigen, Passwort zurücksetzen, Hinweise zur Sicherheit deines Kontos, zum Teilen und zu deinem Tarif, Antworten auf Feedback und Erinnerungen, wenn du sie einschaltest. Eine Einladung zeigt der eingeladenen Person deine E-Mail-Adresse. Eine Erinnerungs-E-Mail sagt, dass etwas fällig ist, nicht was.</string>
     <string name="privacy_calendar_title">Kalender-Links</string>
-    <string name="privacy_calendar_text">Kalender, die du per Link hinzufügst, holt der Server unverschlüsselt ab und reicht sie an dein Gerät weiter, ohne sie zu speichern oder zu loggen. Welche Kalender du hast, bleibt verschlüsselt.</string>
+    <string name="privacy_calendar_text">Im Web holt der Server Kalender, die du per Link hinzufügst, unverschlüsselt ab und reicht sie an dein Gerät weiter, ohne sie zu speichern oder zu loggen. In dieser App ruft das Handy sie selbst ab, ohne den Server. Welche Kalender du hast, bleibt verschlüsselt.</string>
     <string name="privacy_import_title">Importe</string>
     <string name="privacy_import_text">Der Import aus einer anderen App (Einstellungen › Import) läuft auf deinem Gerät. Bei Todoist holt dein Gerät dein Konto direkt von Todoist, mit dem API-Token, das du einfügst; dieser Server sieht weder das Token noch das Gelesene, und das Token wird nicht gespeichert.</string>
     <string name="privacy_link_titles_title">Titel für Links</string>
