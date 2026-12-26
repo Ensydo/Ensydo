@@ -40,7 +40,7 @@ class OldDataException(val reason: String) : Exception(reason)
  * The Capacitor app's origin opened once more, off screen, to read what it kept: a page of the
  * APK's own (`assets/movein/`), and nothing else.
  *
- * - Every request is answered here: the page's two files, or 404. No network, files or content
+ * - Every request is answered here: the page's own files, or 404. No network, files or content
  *   providers, and it can't navigate.
  * - It speaks only over one message port, handed to that origin's page once it has loaded. No
  *   JavaScript interface; no key ever goes to it.
@@ -49,7 +49,7 @@ class OldDataException(val reason: String) : Exception(reason)
  * Any failure (no WebView, being updated, the renderer gone, no answer in time) is an
  * [OldDataException], never an empty answer: nobody may take "can't read" for "nothing there".
  */
-class OldPage private constructor(private val app: Context) : OldData {
+class OldPage private constructor(private val app: Context, private val page: String) : OldData {
     private lateinit var view: WebView
     private var port: WebMessagePort? = null
     private val ready = CompletableDeferred<Unit>()
@@ -121,7 +121,7 @@ class OldPage private constructor(private val app: Context) : OldData {
             override fun onConsoleMessage(m: ConsoleMessage?) = true
         }
         view.webViewClient = Client()
-        view.loadUrl(PAGE)
+        view.loadUrl(page)
     }
 
     private fun connect() {
@@ -139,7 +139,9 @@ class OldPage private constructor(private val app: Context) : OldData {
 
     private inner class Client : WebViewClient() {
         override fun shouldInterceptRequest(v: WebView, r: WebResourceRequest): WebResourceResponse {
-            val type = FILES[r.url.toString()].takeIf { r.method == "GET" } ?: return refused()
+            // forget.js, which deletes, is only there for the page made for it.
+            val files = if (page == FORGET) FORGET_FILES else FILES
+            val type = files[r.url.toString()].takeIf { r.method == "GET" } ?: return refused()
             val headers = mapOf("X-Content-Type-Options" to "nosniff", "Cache-Control" to "no-store")
             return WebResourceResponse(type, "utf-8", 200, "OK", headers, app.assets.open("movein/${r.url.lastPathSegment}"))
         }
@@ -147,7 +149,7 @@ class OldPage private constructor(private val app: Context) : OldData {
         override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest) = true
 
         override fun onPageFinished(v: WebView, url: String) {
-            if (url == PAGE) connect()
+            if (url == page) connect()
         }
 
         override fun onReceivedError(v: WebView, r: WebResourceRequest, e: WebResourceError) {
@@ -173,15 +175,19 @@ class OldPage private constructor(private val app: Context) : OldData {
         private const val PAGE = "$ORIGIN/movein/index.html"
         private val FILES = mapOf(PAGE to "text/html", "$ORIGIN/movein/page.js" to "text/javascript")
 
+        /** The page that also deletes ([OldCopy]). */
+        private const val FORGET = "$ORIGIN/movein/forget.html"
+        private val FORGET_FILES = FILES - PAGE + mapOf(FORGET to "text/html", "$ORIGIN/movein/forget.js" to "text/javascript")
+
         /** The first WebView of a process loads Chromium: slow on an old phone. */
         private const val LOAD_MS = 60_000L
 
         /** One question, a megabyte or a table's count at most. */
         private const val ANSWER_MS = 60_000L
 
-        /** Opens the page, lets [use] read, and closes it, whatever happens. */
-        suspend fun <T> open(c: Context, use: suspend (OldData) -> T): T {
-            val page = OldPage(c.applicationContext)
+        /** Opens the page, lets [use] read (and with [forget] delete), and closes it, whatever happens. */
+        suspend fun <T> open(c: Context, forget: Boolean = false, use: suspend (OldData) -> T): T {
+            val page = OldPage(c.applicationContext, if (forget) FORGET else PAGE)
             try {
                 try {
                     withContext(Dispatchers.Main) { page.load() }

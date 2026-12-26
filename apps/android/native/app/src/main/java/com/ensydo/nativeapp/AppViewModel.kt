@@ -5,6 +5,7 @@ import com.ensydo.nativeapp.widget.GlanceBook
 import com.ensydo.nativeapp.widget.GlanceWatch
 import com.ensydo.nativeapp.guide.Guide
 import com.ensydo.nativeapp.guide.GuideDraft
+import com.ensydo.nativeapp.movein.OldCopy
 import com.ensydo.nativeapp.tips.Tips
 import com.ensydo.nativeapp.ui.AreaMove
 import com.ensydo.nativeapp.ui.openInBrowser
@@ -2391,9 +2392,12 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 keptDrafts.signedOut()
                 forgetToast()
                 val app = getApplication<Application>()
+                // The server refused the session (never: it couldn't be reached): the old app's copy of it goes too.
+                val refused = session.userId.takeIf { note is AccountNote.Failed }
                 // No reminder of an account this phone can't open any more. (Tasks typed over other
                 // apps stay, sealed, for its next log-in: they were told as added. QuickAdds.)
                 viewModelScope.launch(Dispatchers.IO) {
+                    if (refused != null) runCatching { OldCopy.ask(app, refused, OldCopy.What.Keys) }
                     runCatching { keys.forget() }
                     runCatching { Notices.clear(app) }
                     runCatching { QuickAddNotice.refresh(app) }
@@ -2416,7 +2420,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     private fun signedOut(note: AccountNote) {
         if (note is AccountNote.SignedOut) {
             // The core cleared the store (a failed server call only warned).
-            forgetHere()
+            forgetHere(gone = OldCopy.What.Data)
             return
         }
         // Not signed out: the session and the store stay, and so does syncing (its wakes come back with the next sync).
@@ -2430,10 +2434,16 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     /**
      * Signed out: the core goes, and with it the session, the reminders and the screen's state (the
      * web's `forget`). [local]: a local profile deleted (Delete everything), whose store, storage key
-     * and profile go once the store is closed; until then nothing can start on this phone.
+     * and profile go once the store is closed; until then nothing can start on this phone. [gone]: the
+     * person asked for it (never a profile that only leaves its store): what the Capacitor app still
+     * has of them goes too, and that is noted before anything here forgets who it was.
      */
     @VisibleForTesting
-    internal fun forgetHere(local: Boolean = false): Job {
+    internal fun forgetHere(local: Boolean = false, gone: OldCopy.What? = null): Job {
+        val who = state.session?.userId
+        fun oldCopyGoes() {
+            if (gone != null && who != null) runCatching { OldCopy.ask(getApplication(), who, gone) }
+        }
         // A move's step that waited for the core goes with it: it isn't running any more.
         localMove.dropped(queued = queuedFlows.containsKey(Flow.LocalMove))
         // An account's store goes: an Add into it that wasn't all pushed is added again.
@@ -2452,6 +2462,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         closeDriver(
             then = if (!local) null else {
                 {
+                    oldCopyGoes()
                     deletedLocally(getApplication(), keys, File(dbPath()), move)
                     viewModelScope.launch(Dispatchers.Main) { state = state.copy(signingIn = false) }
                 }
@@ -2468,7 +2479,12 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         val app = getApplication<Application>()
         val forgotten = viewModelScope.launch(Dispatchers.IO) {
             // A local profile's goes with its store (above), after it.
-            if (!local) runCatching { keys.forget() }
+            if (!local) {
+                oldCopyGoes()
+                runCatching { keys.forget() }
+                // The attachments this account was told to keep: a log-out takes them, as in the old app.
+                if (gone != null) runCatching { Transfers.heldOf(app).deleteRecursively() }
+            }
             signedOutHere(app, prefs)
         }
         // Signing in or Get started waits for a deleted profile's files (signingIn).
@@ -2503,7 +2519,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             logoutWaiting = true
             return
         }
-        val d = driver ?: run { forgetHere(local = true); return }
+        val d = driver ?: run { forgetHere(local = true, gone = OldCopy.What.Data); return }
         state = state.copy(loggingOut = true)
         flow = Flow.DeleteLocal
         val at = now()
@@ -2514,7 +2530,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     private fun localDeleted(note: AccountNote) {
         if (note !is AccountNote.SignedOut) Log.w(TAG, "delete local: $note")
         // A kept move of this profile's goes with the store (forgetHere, DeviceKeys.deleteLocal).
-        forgetHere(local = true)
+        forgetHere(local = true, gone = OldCopy.What.Data)
     }
 
     /** [UiState.localMoveError] was seen. */
@@ -2625,7 +2641,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
             logoutWaiting = true
             return
         }
-        val d = driver ?: run { forgetHere(); return }
+        val d = driver ?: run { forgetHere(gone = OldCopy.What.Data); return }
         state = state.copy(loggingOut = true, logoutUnsynced = null)
         // No sync starts while the core signs out (it syncs once itself first).
         stopSync()
@@ -2736,7 +2752,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     private fun accountDeleted(note: AccountNote) {
         if (note is AccountNote.Deleted) {
             // The core cleared the store: what's left here goes, as after logging out.
-            forgetHere()
+            forgetHere(gone = OldCopy.What.Account)
             return
         }
         Log.w(TAG, "delete account: ${failure(note)}")
