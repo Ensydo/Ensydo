@@ -6,7 +6,8 @@
 # Env: smoke.sh's (SMOKE_CLI, SMOKE_HOST_SERVER, SMOKE_APP_SERVER), MOVE_CASES (which, default all;
 # "look:copy" is the case `copy` in German, with the largest letters, and what TalkBack makes of it: look.sh),
 # INSPECT_TASKS (the large account's tasks, default 3000), MOVE_ANDROID (the phone's Android as an API
-# level, default 36; 26 is the oldest the native app runs on; 28-small: on a phone of 360 by 640 dp).
+# level, default 36; 26 is the oldest the native app runs on; 28-small: on a phone of 360 by 640 dp;
+# 28-32bit: on a 32-bit one; 24, 28-32bit: for the cases `older` and `narrow` of updates.sh).
 # The APKs are signed anew with one throwaway key: the released ones carry the release key, and an
 # update needs both signed the same. The cases go on after one that failed; the run is red then.
 set -euo pipefail
@@ -18,12 +19,15 @@ export OUT SMOKE_APP_ID=com.ensydo.app
 ANDROID=${MOVE_ANDROID:-36}
 [[ $ANDROID != *-small ]] || export SMOKE_DEVICE=small_phone
 ANDROID=${ANDROID%-small}
+ABI=x86_64
+[[ $ANDROID != *-32bit ]] || ABI=x86
+ANDROID=${ANDROID%-32bit}
 API=${ANDROID%%.*}
 # The Capacitor app wants WebView 125 or newer, as phones have that update theirs; android-35's image
 # still has 124, where it only asks for an update. Below 36 it's therefore Android without Google's
 # apps: that one takes Android's own WebView 128 (`webview`).
 if [ "$API" -ge 36 ]; then IMAGE_KIND=google_apis; else IMAGE_KIND=default; fi
-export SMOKE_IMAGE="system-images;android-$ANDROID;$IMAGE_KIND;x86_64"
+export SMOKE_IMAGE="system-images;android-$ANDROID;$IMAGE_KIND;$ABI"
 # With swiftshader_indirect the emulator crashes when the WebView first draws there (dev/android-smoke.sh uses this too).
 export SMOKE_GPU=swangle_indirect
 # shellcheck source=../smoke/lib.sh
@@ -36,6 +40,8 @@ export SMOKE_GPU=swangle_indirect
 . "$MOVE/look.sh"
 # shellcheck source=ways.sh
 . "$MOVE/ways.sh"
+# shellcheck source=updates.sh
+. "$MOVE/updates.sh"
 RELEASED=$3
 OLDEST=${4:-$3}
 MAIN="$PKG/com.ensydo.nativeapp.MainActivity"
@@ -55,31 +61,53 @@ python3 "$MOVE/version-code.py" "$RELEASED" "$OUT/apks/undo-unaligned.apk" 20000
 sign "$OUT/apks/undo-unsigned.apk" undo
 rm "$OUT/apks/undo-unaligned.apk" "$OUT/apks/undo-unsigned.apk"
 
+# Installs an APK: <file> [-g]. On Android 7 `adb install` now and then never comes back, so there it's copied first.
+put() {
+  local _ at=/data/local/tmp/put.apk
+  [ "$API" -lt 26 ] || { adb install --no-incremental -r "${@:2}" "$1"; return; }
+  for _ in 1 2 3; do
+    ! timeout 120 adb push "$1" "$at" > /dev/null ||
+      ! timeout 180 adb shell "pm install -r ${*:2} $at && rm $at" < /dev/null || return 0
+    echo "installing $(basename "$1") again" >&2
+  done
+  return 1
+}
+
 # Updates the emulator's WebView, as Play does on a phone: the newest Android has published as an APK
-# (Android 8 and up). Signed with Android's public test key, as the WebView in these images is.
+# (for Android 7 an older one). Signed with Android's public test key, as the WebView in these images is.
 webview() {
   local at=https://android.googlesource.com/platform apk="$OUT/apks/webview" version
+  local from=27ac2bdb9a1a4e55dc65bb6cdc752dbfdea3b9f4/128.0.6613.88/$ABI/webview.apk number=128.0.6613.88
+  local sum=deb1987501d40c4c326697be8fdd7733abdf2e0ab7fb6e028205b0ff786876e5
+  [ "$ABI" != x86 ] || sum=d7376f75789db9ab7881ff4ea3521912788853d52ac79fd893af15063422f127
+  # The last one for Android 7.
+  [ "$API" -ge 26 ] || from=aca588a17000289da9b228d94cc82bd751f91f85/prebuilt/x86_64/webview.apk number=119.0.6045.141 \
+    sum=f152c1317fee054a3feb4746ed8028bbe9301c01c51068d65b41ee84e0101949
   fetch() { # <address> <file> <sha256>
     curl -fsS --retry 5 --retry-all-errors --max-time 300 -o "$2.txt" "$1?format=TEXT"
     base64 -d "$2.txt" > "$2"
     rm "$2.txt"
     echo "$3  $2" | sha256sum -c -
   }
-  fetch "$at/external/chromium-webview/+/27ac2bdb9a1a4e55dc65bb6cdc752dbfdea3b9f4/128.0.6613.88/x86_64/webview.apk" \
-    "$apk-128.apk" deb1987501d40c4c326697be8fdd7733abdf2e0ab7fb6e028205b0ff786876e5
+  fetch "$at/external/chromium-webview/+/$from" "$apk-from.apk" "$sum"
   fetch "$at/build/+/045a3d6a3e359633a14853a5a5e1e4f2a11cbdae/target/product/security/testkey.pk8" "$apk.pk8" 495675d32e89a149d5abe191f4e9c0e218b9068714e9b53a7c91e164a0741a23
   fetch "$at/build/+/045a3d6a3e359633a14853a5a5e1e4f2a11cbdae/target/product/security/testkey.x509.pem" "$apk.pem" a4384ba815b9499a5ce349b4e33c1755278873fe2eac150a068823f526e6dbde
   # Android 8's image takes it only under the name it has on phones.
-  python3 -I "$MOVE/webview-apk.py" "$apk-128.apk" "$apk-new.apk" $([ "$API" -ge 28 ] || echo com.google.android.webview)
+  # The 32-bit one is as it should be.
+  if [ "$ABI" = x86 ]; then cp "$apk-from.apk" "$apk-new.apk"; else
+    python3 -I "$MOVE/webview-apk.py" "$apk-from.apk" "$apk-new.apk" $([ "$API" -ge 28 ] || [ "$API" -lt 26 ] || echo com.google.android.webview)
+  fi
   "$(dirname "$signer")/zipalign" -p -f 4 "$apk-new.apk" "$apk-aligned.apk"
   "$signer" sign --key "$apk.pk8" --cert "$apk.pem" --out "$apk.apk" "$apk-aligned.apk"
-  adb install --no-incremental -r "$apk.apk"
+  put "$apk.apk"
   rm "$apk"*.apk
   # There may be none for a moment while Android takes the new one.
   for _ in $(seq 1 30); do
     # Without -m1: it would close the pipe on the device's side.
     version=$(device dumpsys webviewupdate | grep "Current WebView package" || true)
-    [[ $version != *128.0.6613.88* ]] || { echo "$version"; return 0; }
+    # Android 7 doesn't tell, and has only one.
+    [ "$API" -ge 26 ] || version=$(device dumpsys package com.android.webview | grep versionName= || true)
+    [[ $version != *"$number"* ]] || { echo "$version"; return 0; }
     sleep 2
   done
   echo "the new WebView isn't in use:" >&2
@@ -100,7 +128,7 @@ old() {
   done
   # Whole pages and scripts are in it: the start of each line will do.
   cut -c1-400 "$log" | tail -n 4000 > "$log.short" && mv "$log.short" "$log"
-  [ "$code" -eq 0 ] || { grep -v ' pw:' "$log" | tail -n 30 >&2; echo "old-app.ts $1: exit $code" >&2; }
+  [ "$code" -eq 0 ] || { { grep -v ' pw:' "$log" || true; } | tail -n 30 >&2; echo "old-app.ts $1: exit $code" >&2; }
   # Not once the native app was there: what's wrong then may be its doing, and isn't tried again.
   [ "$code" -eq 0 ] || [ -e "$OUT/updated" ] || : > "$OUT/old-app-gave-up"
   return "$code"
@@ -112,7 +140,7 @@ fresh() { # <old apk>: the Capacitor app on a phone that never had one
   adb uninstall "$PKG" > /dev/null 2>&1 || true
   device sh -c "'rm -f /data/local/tmp/fill'"
   # Whole, not streamed while it runs: the app mustn't wait for adb.
-  adb install --no-incremental -r -g "$OUT/apks/$1.apk" > /dev/null
+  put "$OUT/apks/$1.apk" -g > /dev/null
   keep_log
 }
 # The log of the case so far, on top of what's kept of it: a case may start over with a new phone.
@@ -120,7 +148,7 @@ keep_log() {
   local _ whole=
   # Read whole before it's emptied: lines lost here would pass the check for tasks and keys in it.
   for _ in 1 2 3; do
-    if device logcat -d -b main,system,crash > "$OUT/logcat.part" && [ -s "$OUT/logcat.part" ]; then
+    if device logcat -d -b main -b system -b crash > "$OUT/logcat.part" && [ -s "$OUT/logcat.part" ]; then
       whole=1
       break
     fi
@@ -1193,6 +1221,7 @@ for name in ${MOVE_CASES:-account undo local oldest killed logout nobody lostkey
     echo "$name: not on this Android"
     continue
   fi
+  runs_here "$name" || continue
   ran=$((ran + 1))
   running=$name
   echo "::group::$name"
