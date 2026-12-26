@@ -10,7 +10,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import java.util.Date
+import java.time.LocalDate
+import java.util.Locale
 
 /** + in a notebook or the Notes view makes a note at once (S0eHUMHo). */
 @RunWith(RobolectricTestRunner::class)
@@ -37,8 +38,8 @@ class NewNoteTest {
 
     @Test
     fun itsTitleIsNewNoteAndTheDate() {
-        val title = newNoteTitle("New note", Date(0))
-        assertTrue(title, title.startsWith("New note ") && title.any(Char::isDigit))
+        val day = LocalDate.of(2026, 10, 5)
+        assertEquals("New note 2026-10-05", newNoteTitle("New note", "ymd", Locale.US, day))
     }
 
     // It opened as a task: with a check box, which completed the note.

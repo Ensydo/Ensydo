@@ -2,6 +2,8 @@ package com.ensydo.nativeapp.reminders
 
 import androidx.compose.runtime.Immutable
 import com.ensydo.nativeapp.DateFact
+import com.ensydo.nativeapp.screens.reminders.ReminderNote
+import com.ensydo.nativeapp.screens.reminders.RemindersModel
 import com.ensydo.shared.Alarms
 import org.json.JSONObject
 
@@ -33,6 +35,20 @@ data class Alarm(
     val nudge: Overdue? = null,
     /** A calendar event's facts (`source` `event`); null for any other. */
     val event: EventNote? = null,
+    /** What its line says it's for; null in a list kept by a version before it. */
+    val note: ReminderNote? = null,
+    /** The task's time as its wall clock while it's still ahead of the reminder: counted down to. */
+    val until: String? = null,
+    /** The start of the task's description, for the opened notification ("" none). */
+    val notes: String = "",
+    /** Without a description, its checklist's progress. */
+    val checked: Progress? = null,
+    /** A routine's goal for the day in taps, when it's more than one. */
+    val goal: Progress? = null,
+    /** The list's or the routine's stored colour. */
+    val color: String? = null,
+    /** The clock its times are shown on (Settings › General): `auto`, `24` or `12`. */
+    val timeFormat: String = "auto",
 ) : Alarms.Due {
     /**
      * A floating one goes by its wall clock in the phone's zone now, which may not be the one the
@@ -40,6 +56,10 @@ data class Alarm(
      */
     override val at: Long get() = Alarms.instant(local).takeIf { it != 0L } ?: fixedAt
 }
+
+/** So many [done] of [total] (the core's `alarms::Progress`). */
+@Immutable
+data class Progress(val done: Int, val total: Int)
 
 /**
  * What's overdue on a morning's nudge (the core's `alarms::Nudge`), as the notification words it
@@ -72,12 +92,13 @@ object AlarmsModel {
     /** The alarms of the core's model, or null while it's loading (or not the alarms screen). */
     fun parse(json: JSONObject): List<Alarm>? {
         if (json.optString("screen") != "alarms") return null
-        return reminders(json) + nudges(json) + events(json)
+        val clock = json.optString("timeFormat", "auto")
+        return reminders(json, clock) + nudges(json) + events(json, clock)
     }
 
     /** The calendars' event reminders (`events`): no Done or Snooze, a tap opens the app. */
     // @feature:calendars.notifications
-    private fun events(json: JSONObject): List<Alarm> {
+    private fun events(json: JSONObject, clock: String): List<Alarm> {
         val list = json.optJSONArray("events") ?: return emptyList()
         return (0 until list.length()).mapNotNull { list.optJSONObject(it) }.map { e ->
             val start = e.getJSONObject("start")
@@ -102,6 +123,7 @@ object AlarmsModel {
                         start.optString("word", "date"),
                     ),
                 ),
+                timeFormat = clock,
             )
         }
     }
@@ -134,7 +156,7 @@ object AlarmsModel {
         }
     }
 
-    private fun reminders(json: JSONObject): List<Alarm> {
+    private fun reminders(json: JSONObject, clock: String): List<Alarm> {
         val list = json.optJSONArray("reminders") ?: return emptyList()
         return (0 until list.length()).mapNotNull { list.optJSONObject(it) }.map { r ->
             val s = r.optJSONObject("subject")
@@ -150,7 +172,16 @@ object AlarmsModel {
                 habit = s?.optBoolean("habit") ?: (source == "habit" || source == "streak"),
                 list = s?.takeIf { !it.isNull("listName") }?.optString("listName"),
                 inbox = s?.optBoolean("inbox") ?: false,
+                note = r.optJSONObject("note")?.let(RemindersModel::note),
+                until = r.optString("until").takeIf { !r.isNull("until") && it.isNotEmpty() },
+                notes = if (r.isNull("notes")) "" else r.optString("notes"),
+                checked = progress(r.optJSONObject("checked")),
+                goal = progress(r.optJSONObject("goal")),
+                color = s?.takeIf { !it.isNull("color") }?.optString("color"),
+                timeFormat = clock,
             )
         }
     }
+
+    private fun progress(o: JSONObject?): Progress? = o?.let { Progress(it.optInt("done"), it.optInt("total")) }
 }

@@ -363,6 +363,9 @@ class EnsydoColors(val dark: Boolean, private val page: String? = null, private 
     /** A stored colour's tones, or null for none or one this app doesn't know (the calendar's neutral task, an event's blue). */
     fun tone(stored: String?): TintTone? = if (hasTint(stored)) tintTone(stored) else null
 
+    /** A stored colour's ink for what the phone draws itself, a notification's accent (`accent`, snapshot.ts); none for gray. */
+    fun accentInk(stored: String?): Color? = if (parseTint(stored)?.second in listOf(null, Strength.Gray)) null else tintTone(stored).ink
+
     private enum class Strength { Vivid, Soft, Gray }
 
     private fun parseTint(stored: String?): Pair<Int, Strength>? {

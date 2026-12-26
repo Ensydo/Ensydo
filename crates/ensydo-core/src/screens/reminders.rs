@@ -338,7 +338,7 @@ fn kind_of(view: &ViewData, e: &TimelineEntry) -> Kind {
 }
 
 /// A due date's `{ date, time }`, when it has a date.
-fn due_of(v: Option<&Value>) -> Option<(String, Option<String>)> {
+fn due_of(v: Option<&Value>) -> Option<Due> {
     let o = v?.as_object()?;
     let date = text(o, "date").filter(|d| !d.is_empty())?.to_owned();
     let time = text(o, "time").filter(|t| !t.is_empty()).map(str::to_owned);
@@ -347,7 +347,7 @@ fn due_of(v: Option<&Value>) -> Option<(String, Option<String>)> {
 
 /// `when`: its time alone on `today` (the reminder's day), else its day and time, its day alone
 /// without a time.
-fn when(due: &(String, Option<String>), today: &str) -> Option<When> {
+fn when(due: &Due, today: &str) -> Option<When> {
     let (date, time) = due;
     let day = fact_on(date, time.clone(), today)?;
     Some(When {
@@ -357,7 +357,7 @@ fn when(due: &(String, Option<String>), today: &str) -> Option<When> {
 }
 
 /// `onDay`: its day always, its time if it has one.
-fn on_day(due: &(String, Option<String>), today: &str) -> Option<When> {
+fn on_day(due: &Due, today: &str) -> Option<When> {
     let (date, time) = due;
     Some(When {
         day: Some(fact_on(date, time.clone(), today)?),
@@ -365,30 +365,61 @@ fn on_day(due: &(String, Option<String>), today: &str) -> Option<When> {
     })
 }
 
-/// `taskLine(forOccurrence(fields, occ), source, at)`.
-fn task_note(t: &serde_json::Map<String, Value>, e: &TimelineEntry, cx: &Cx) -> Option<Note> {
+/// A due date's day and time ([`due_of`]).
+type Due = (String, Option<String>);
+
+/// `forOccurrence`: the task's start and deadline as they are for `occ`: a repeat's start on it,
+/// the deadline moved along.
+fn dues_on(t: &serde_json::Map<String, Value>, occ: &str) -> Option<(Option<Due>, Option<Due>)> {
     let mut start = due_of(t.get("start"));
     let mut deadline = due_of(t.get("deadline"));
-    // `forOccurrence`: a repeat's start on `occ`, the deadline moved along.
     if let Some((first, _)) = &start
-        && !e.occ.is_empty()
-        && *first != e.occ
+        && !occ.is_empty()
+        && first != occ
     {
-        let shift = days_between(first, &e.occ)?;
+        let shift = days_between(first, occ)?;
         if let Some((d, _)) = &mut deadline {
             #[expect(clippy::cast_precision_loss, reason = "a few days")]
             let moved = add_days(d, shift as f64);
             *d = moved;
         }
         if let Some((d, _)) = &mut start {
-            d.clone_from(&e.occ);
+            occ.clone_into(d);
         }
     }
+    Some((start, deadline))
+}
+
+/// A due date's instant here.
+fn instant(due: &Due, cx: &Cx) -> f64 {
+    due_anchor(&serde_json::json!({ "date": due.0, "time": due.1 }), &cx.tz)
+}
+
+/// `countdownTo`: the time a reminder before it counts down to, as its wall clock
+/// (`YYYY-MM-DDTHH:mm`): its start's or its deadline's; `None` at or after it, for a snooze or a
+/// day without a time.
+pub(super) fn counts_to(view: &ViewData, e: &TimelineEntry, cx: &Cx) -> Option<String> {
+    if e.kind == "habit" {
+        return None;
+    }
+    let (start, deadline) = dues_on(view.tasks.get(&e.id)?, &e.occ)?;
+    let due = match e.source {
+        Source::Start => start,
+        Source::Deadline => deadline,
+        _ => None,
+    }?;
+    let time = due.1.as_deref()?;
+    (instant(&due, cx) > e.at).then(|| format!("{}T{time}", due.0))
+}
+
+/// `taskLine(forOccurrence(fields, occ), source, at)`.
+fn task_note(t: &serde_json::Map<String, Value>, e: &TimelineEntry, cx: &Cx) -> Option<Note> {
+    let (start, deadline) = dues_on(t, &e.occ)?;
     let today = cx.tz.local_date(e.at);
     if let Some(dl) = &deadline {
         // `passedAt`: its time, or the end of its day.
         let passed = if dl.1.is_some() {
-            due_anchor(&serde_json::json!({ "date": dl.0, "time": dl.1 }), &cx.tz)
+            instant(dl, cx)
         } else {
             cx.tz.local_ms(&add_days(&dl.0, 1.0), "00:00")
         };
@@ -457,25 +488,31 @@ fn routine_note(view: &ViewData, e: &TimelineEntry, cx: &Cx) -> Note {
     if target > 1.0 && count > 0.0 {
         return Note::RoutineGoal { count, target };
     }
-    // `laterReminder`: one of its times is earlier that day.
-    let hhmm = cx.tz.local_time(e.at);
-    let earlier = h
-        .get("reminders")
-        .and_then(Value::as_array)
-        .is_some_and(|ts| {
-            ts.iter()
-                .filter_map(Value::as_str)
-                .any(|t| t < hhmm.as_str())
-        });
-    if earlier {
+    if reminded_earlier(h, e, cx) {
         Note::RoutineOpen
     } else {
         Note::Routine
     }
 }
 
+/// `laterReminder`: one of routine `h`'s times is earlier on the day than `e`.
+pub(super) fn reminded_earlier(
+    h: &serde_json::Map<String, Value>,
+    e: &TimelineEntry,
+    cx: &Cx,
+) -> bool {
+    let hhmm = cx.tz.local_time(e.at);
+    h.get("reminders")
+        .and_then(Value::as_array)
+        .is_some_and(|ts| {
+            ts.iter()
+                .filter_map(Value::as_str)
+                .any(|t| t < hhmm.as_str())
+        })
+}
+
 /// `reminderNote`.
-fn note(view: &ViewData, e: &TimelineEntry, cx: &Cx) -> Note {
+pub(super) fn note(view: &ViewData, e: &TimelineEntry, cx: &Cx) -> Note {
     if e.kind == "habit" {
         return routine_note(view, e, cx);
     }

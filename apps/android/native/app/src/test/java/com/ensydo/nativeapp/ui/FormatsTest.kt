@@ -7,6 +7,8 @@ import com.ensydo.nativeapp.screens.calendar.clock
 import com.ensydo.nativeapp.screens.calendar.hourLabel
 import com.ensydo.nativeapp.screens.settings.LocalSynced
 import com.ensydo.nativeapp.screens.settings.SettingsModel
+import java.time.LocalDate
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import org.robolectric.annotation.Config
@@ -37,6 +39,26 @@ class FormatsTest : NotesComposeTest() {
         order.value = "mdy"
         rule.waitForIdle()
         assertEquals(listOf("Dec 26"), shown.distinct())
+    }
+
+    // As the web's formatDate and formatDateTime.
+    // @feature:settings.formats
+    @Test
+    @Config(qualifiers = "en-rUS")
+    fun datesInNumbersFollowThePickedOrder() {
+        val day = LocalDate.of(2026, 10, 5)
+        assertEquals(
+            listOf("05.10.2026", "10/05/2026", "2026-10-05", "10/5/2026", "5.10.2026"),
+            listOf(numericDate(day, "dmy", Locale.US), numericDate(day, "mdy", Locale.US), numericDate(day, "ymd", Locale.US), numericDate(day, "auto", Locale.US), numericDate(day, "auto", Locale.GERMANY)),
+        )
+        var shown = ""
+        rule.setContent {
+            CompositionLocalProvider(LocalSynced provides SettingsModel(timeFormat = "24", dateFormat = "dmy")) {
+                ProvideRowWords { shown = momentText("2026-10-05", "09:05") }
+            }
+        }
+        rule.waitForIdle()
+        assertEquals("05.10.2026, 09:05", shown)
     }
 
     // @feature:settings.formats

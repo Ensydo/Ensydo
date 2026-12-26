@@ -1,7 +1,6 @@
 package com.ensydo.nativeapp.watch
 
 import android.content.Context
-import android.text.format.DateFormat
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.RowWords
 import org.json.JSONArray
@@ -30,7 +29,7 @@ object WatchView {
 
     /** The view of the core's [model]; [done]: a task's occurrence was ticked and isn't written yet. */
     fun of(c: Context, model: WatchModel, done: (id: String, occ: String) -> Boolean): JSONObject {
-        val words = RowWords.of(c, DateFormat.is24HourFormat(c))
+        val words = RowWords.of(c, model.timeFormat)
         fun tasks(of: List<WatchTask>, dated: Boolean = false, day: Boolean = false): JSONArray {
             val out = JSONArray()
             for (t in of) if (!done(t.id, t.occ)) out.put(task(c, t, words, dated, day))

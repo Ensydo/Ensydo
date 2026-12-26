@@ -5,9 +5,11 @@ import android.app.Notification
 import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
+import androidx.compose.ui.graphics.toArgb
 import androidx.test.core.app.ApplicationProvider
 import com.ensydo.nativeapp.capture.OldIntents
 import com.ensydo.nativeapp.ui.ActivityFixtures
+import com.ensydo.nativeapp.ui.EnsydoColors
 import com.ensydo.shared.Alarms
 import com.ensydo.shared.Vault
 import javax.crypto.KeyGenerator
@@ -21,6 +23,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 
 /**
  * The native app's reminders (9XB7nBy1): the core's alarms, kept sealed, show when due with
@@ -63,9 +66,9 @@ class NoticesTest {
             )
 
     /** The core's alarms screen changed to [alarms] (and [nudges]): kept, then armed. */
-    private fun alarms(vararg alarms: JSONObject, nudges: List<JSONObject> = emptyList()) = offMain {
+    private fun alarms(vararg alarms: JSONObject, nudges: List<JSONObject> = emptyList(), clock: String = "auto") = offMain {
         val screen = JSONObject().put("screen", "alarms").put("reminders", JSONArray(alarms.toList()))
-            .put("nudges", JSONArray(nudges)).put("nextChangeAt", JSONObject.NULL)
+            .put("nudges", JSONArray(nudges)).put("nextChangeAt", JSONObject.NULL).put("timeFormat", clock)
         assertTrue(AlarmBook.save(c, screen.toString()))
         Notices.arm(c)
     }
@@ -112,11 +115,89 @@ class NoticesTest {
         assertEquals("Call Anna", n.extras.getString(Notification.EXTRA_TITLE))
         assertEquals("Reminder", n.extras.getCharSequence(Notification.EXTRA_TEXT).toString())
         assertEquals("Work", n.extras.getCharSequence(Notification.EXTRA_SUB_TEXT).toString())
-        assertEquals(listOf("Done", "Snooze 15 min", "Tomorrow morning"), actions(n))
+        assertEquals(listOf("Done", "Snooze 15 min", "Tomorrow 9:00 AM"), actions(n))
         assertEquals(Alarms.CHANNEL, n.channelId)
         // On the lock screen, no title.
         assertEquals(Notification.VISIBILITY_PRIVATE, n.visibility)
         assertEquals("Reminder", n.publicVersion.extras.getString(Notification.EXTRA_TITLE))
+    }
+
+    private fun Notification.text() = extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()
+
+    private fun Notification.big() = extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()
+
+    private fun note(said: String) = JSONObject().put("said", said)
+
+    /** It says what for, on the picked clock, and counts down to the task's time while it's ahead (cVnhWxCQ). */
+    // @feature:reminders.notifications @feature:settings.formats
+    @Test
+    fun itSaysWhatForAndCountsDownToTheTime() {
+        val at = now - minute / 2
+        val until = now + hour
+        alarms(
+            alarm("t1", at).put("note", note("at").put("time", "19:30")).put("until", Alarms.wallClock(until)),
+            alarm("t2", at, source = "deadline").put("note", note("deadline").put("when", JSONObject().put("day", JSONObject().put("date", "2026-12-16").put("days", 0).put("word", "today")).put("time", "17:00"))),
+            clock = "24",
+        )
+        val (ahead, due) = shown().sortedBy { it.extras.getString(Notification.EXTRA_TITLE) }
+        assertEquals("At 19:30", ahead.text())
+        assertEquals(until, ahead.`when`)
+        assertTrue(ahead.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER) && ahead.extras.getBoolean(Notification.EXTRA_CHRONOMETER_COUNT_DOWN))
+        assertEquals("Tomorrow 09:00", actions(ahead).last())
+        assertEquals("Deadline today 17:00", due.text())
+        assertEquals(AlarmBook.load(at = "t2"), due.`when`)
+        assertEquals(false, due.extras.getBoolean(Notification.EXTRA_SHOW_CHRONOMETER))
+        // The lock screen says neither.
+        assertNull(ahead.publicVersion.text())
+    }
+
+    private fun AlarmBook.load(at: String): Long = offMain { load(c) }.single { it.id == at }.at
+
+    /** Opened: the description's start, else the checklist's progress, under the line; the list's colour (cVnhWxCQ). */
+    // @feature:reminders.notifications
+    @Test
+    fun openedItHasTheDescriptionOrTheChecklist() {
+        val at = now - minute / 2
+        val said = alarm("t1", at).put("note", note("due").put("day", JSONObject().put("date", "2026-12-16").put("days", 0).put("word", "today"))).put("notes", "Bring the keys")
+        said.getJSONObject("subject").put("color", "teal")
+        val listed = alarm("t2", at).put("note", note("nothing")).put("checked", JSONObject().put("done", 1).put("total", 3))
+        listed.getJSONObject("subject").put("color", "gray")
+        alarms(said, listed)
+        val (a, b) = shown().sortedBy { it.extras.getString(Notification.EXTRA_TITLE) }
+        assertEquals("Due today\nBring the keys", a.big())
+        assertEquals(EnsydoColors(false).tintTone("teal").ink.toArgb(), a.color)
+        assertNull(b.text())
+        assertEquals("1 of 3 checked", b.big())
+        assertEquals(Notification.COLOR_DEFAULT, b.color)
+        assertNull(a.publicVersion.big())
+    }
+
+    /** A routine's line and its goal for the day (cVnhWxCQ). */
+    // @feature:habits.reminders @feature:reminders.streak
+    @Test
+    @Config(sdk = [35])
+    fun aRoutineSaysHowFarItsDayIs() {
+        val at = now - minute / 2
+        fun routine(id: String, n: JSONObject, before: Long) = alarm(id, at - before * minute, source = "habit", habit = true).put("note", n)
+        alarms(
+            routine("a", note("routine"), 0),
+            routine("b", note("routineGoal").put("count", 1.0).put("target", 3.0), 1).put("goal", JSONObject().put("done", 1).put("total", 3)),
+            routine("c", note("routineOpen"), 2),
+            routine("d", note("routineStreak"), 3),
+        )
+        val all = shown().sortedBy { it.extras.getString(Notification.EXTRA_TITLE) }
+        assertEquals(listOf("Time for your routine", "1 of 3 today", "Still open today", "Last day to keep your streak"), all.map { it.text() })
+        assertEquals(listOf(0 to 0, 3 to 1, 0 to 0, 0 to 0), all.map { it.extras.getInt(Notification.EXTRA_PROGRESS_MAX) to it.extras.getInt(Notification.EXTRA_PROGRESS) })
+    }
+
+    /** The same goal on Android 16, whose bar has a piece per time. */
+    // @feature:habits.reminders
+    @Test
+    @Config(sdk = [36])
+    fun aRoutinesGoalIsAPiecePerTime() {
+        alarms(alarm("a", now - minute / 2, source = "habit", habit = true).put("note", note("routineGoal").put("count", 1.0).put("target", 3.0)).put("goal", JSONObject().put("done", 1).put("total", 3)))
+        val style = Notification.Builder.recoverBuilder(c, shown().single()).style as Notification.ProgressStyle
+        assertEquals(3 to 1, style.progressSegments.size to style.progress)
     }
 
     @Test
