@@ -496,7 +496,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         // @feature:tasks.add-drag-plus
         ui.plusDropsOn(route)
         // (A spot of the page before isn't this one's.)
-        LaunchedEffect(route) { ui.plus.drop = null; ui.place = null; ui.landing = null; ui.sinking = 0f }
+        LaunchedEffect(route) { ui.plus.drop = null; ui.place = null; ui.landings = emptyList(); ui.sinking = 0f }
         ui.dragOff = vm::dragOff
         ui.endTour = vm::endTour
         ui.takeTour = vm::takeTour
