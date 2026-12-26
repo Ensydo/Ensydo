@@ -10,9 +10,7 @@ reach "row:Packing for the lake"
 tap "row:Packing for the lake"
 wait 1500
 shot plain
-tap detail-more
-wait 1300
-tap menu-checklist
+tap checklist-toggle
 wait 1500
 shot checklist-on
 type "Sleeping bags"
