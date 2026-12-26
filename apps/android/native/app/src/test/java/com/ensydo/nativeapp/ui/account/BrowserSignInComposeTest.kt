@@ -3,14 +3,19 @@ package com.ensydo.nativeapp.ui.account
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.dp
+import com.ensydo.nativeapp.Join
 import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.core.UndoToast
 import com.ensydo.nativeapp.notes.NotesComposeTest
@@ -18,10 +23,48 @@ import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.SignInBody
 import com.ensydo.nativeapp.ui.UndoHost
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The sign-in sheet's "Continue with the browser" (account.app-handoff). */
 class BrowserSignInComposeTest : NotesComposeTest() {
+    // @feature:account.app-handoff
+    @Test
+    fun installedFromASignedInBrowserItComesFirstForThatServer() {
+        var asked: String? = null
+        rule.setContent { EnsydoTheme { Column { SignInBody(UiState(fromBrowser = "https://tasks.example"), onBrowser = { asked = it }) { _, _, _ -> } } } }
+        val email = rule.onNodeWithTag("signin-email").getUnclippedBoundsInRoot()
+        val browser = rule.onNodeWithTag("signin-browser").getUnclippedBoundsInRoot()
+        assertTrue("above the email", browser.bottom <= email.top)
+        rule.onNodeWithTag("signin-browser").performClick()
+        assertEquals("https://tasks.example", asked)
+    }
+
+    // @feature:account.app-handoff
+    @Test
+    fun aServerTypedOverItStaysWhenTheActivityIsMadeAnew() {
+        var asked: String? = null
+        val restore = StateRestorationTester(rule)
+        restore.setContent { EnsydoTheme { Column { SignInBody(UiState(fromBrowser = "https://tasks.example"), onBrowser = { asked = it }) { _, _, _ -> } } } }
+        rule.onNodeWithTag("signin-server").performTextReplacement("https://typed.example")
+        restore.emulateSavedInstanceStateRestore()
+        rule.onNodeWithTag("signin-browser").performClick()
+        assertEquals("https://typed.example", asked)
+    }
+
+    // @feature:account.sign-up-invite-only
+    @Test
+    fun anInvitationOpenedAfterItSignsUpOnItsOwnServer() {
+        var server: String? = null
+        val state = mutableStateOf(UiState(fromBrowser = "https://tasks.example"))
+        rule.setContent { EnsydoTheme { Column { SignInBody(state.value, onSignUp = { s, _, _ -> server = s }, onBrowser = {}) { _, _, _ -> } } } }
+        state.value = UiState(join = Join("https://invited.example", "t"), signingUp = true)
+        rule.onNodeWithTag("signin-email").performTextReplacement("ada@example.test")
+        rule.onNodeWithTag("signin-password").performTextReplacement("correct horse battery")
+        rule.onNodeWithTag("signup-submit").performClick()
+        assertEquals("https://invited.example", server)
+    }
+
     // @feature:account.app-handoff
     @Test
     fun theSignInSheetContinuesWithTheBrowserForTheServerTyped() {

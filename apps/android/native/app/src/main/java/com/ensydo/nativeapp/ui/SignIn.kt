@@ -36,7 +36,8 @@ internal fun signInMessage(code: String, backup: Boolean = false): String = when
     "wrong_code" -> stringResource(if (backup) R.string.two_step_login_wrong_backup else R.string.two_step_login_wrong)
     "expired" -> stringResource(R.string.two_step_login_expired)
     "too_many_attempts" -> stringResource(R.string.login_too_many)
-    "unreachable" -> stringResource(R.string.login_unreachable)
+    // (invite_unreachable: the server of an invitation Google Play brought, said yes to.)
+    "unreachable", "invite_unreachable" -> stringResource(R.string.login_unreachable)
     "locked" -> stringResource(R.string.session_expired)
     "bound" -> stringResource(R.string.login_bound)
     else -> "${stringResource(R.string.login_failed)} ($code)"
@@ -136,6 +137,12 @@ internal fun ColumnScope.SignInBody(
     // An invitation names the server, and the address it went to.
     val join = state.join
     LaunchedEffect(join?.server) { join?.server?.let { server = it } }
+    // Once: the server typed over it stays, on a rotation too.
+    var fromBrowser by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(state.fromBrowser) {
+        state.fromBrowser?.takeIf { it != fromBrowser }?.let { server = it }
+        fromBrowser = state.fromBrowser
+    }
     LaunchedEffect(join?.email) { join?.email?.takeIf { it.isNotEmpty() && email.isEmpty() }?.let { email = it } }
     val joining = up && join != null
     if (up && join != null) {
@@ -144,6 +151,10 @@ internal fun ColumnScope.SignInBody(
         SheetTitle(if (up) stringResource(R.string.login_title_signup) else stringResource(R.string.login_title))
         SheetField(stringResource(R.string.login_server), server, { server = it.trim() }, "signin-server", keyboard = KeyboardType.Uri)
     }
+    // @feature:account.app-handoff
+    // Installed from a signed-in browser's link: its way comes first, the others stay below (as on the web).
+    val browserFirst = state.fromBrowser != null && !up && onBrowser != null
+    if (browserFirst) BrowserSignInButton(enabled = !state.signingIn && server.isNotBlank()) { onBrowser(server) }
     SheetField(stringResource(R.string.login_email), email, { email = it.trim() }, "signin-email", EmailKind, KeyboardType.Email)
     SheetField(
         stringResource(R.string.login_password),
@@ -203,7 +214,7 @@ internal fun ColumnScope.SignInBody(
             PasskeySignInButton(enabled = !state.signingIn && server.isNotBlank()) { onPasskey(server) }
         }
         // @feature:account.app-handoff
-        if (onBrowser != null && !joining) {
+        if (onBrowser != null && !joining && !browserFirst) {
             BrowserSignInButton(enabled = !state.signingIn && server.isNotBlank()) { onBrowser(server) }
         }
     }

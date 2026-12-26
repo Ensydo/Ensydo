@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.ui
 
+import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.layout.Arrangement
@@ -48,7 +49,7 @@ import com.ensydo.nativeapp.ui.tokens.Radii
  * title, until it's closed or a sync gets through. [limit]: which; [onClose]: its ×.
  */
 @Immutable
-data class SyncNoticeView(val limit: SyncLimit, val onClose: () -> Unit)
+data class SyncNoticeView(val limit: SyncLimit, val onUpdate: (Context) -> Unit = {}, val onClose: () -> Unit)
 
 /** The sync limit's banner a [Page] shows under its title; null: none. */
 val LocalSyncNotice = compositionLocalOf<SyncNoticeView?> { null }
@@ -69,14 +70,14 @@ internal fun SyncLimit.words(): Pair<Int, Int> = when (this) {
 fun SyncBanner(view: SyncNoticeView, modifier: Modifier = Modifier) {
     val (title, detail) = view.limit.words()
     val context = LocalContext.current
-    // Too old for the server: Update (the site's download), which is what gets it syncing again.
+    // Too old for the server: Update (store/AppUpdate.kt), which is what gets it syncing again.
     val update = view.limit == SyncLimit.Update
     Banner(
         stringResource(title),
         stringResource(detail),
         onClose = view.onClose,
         modifier = modifier.testTag("sync-notice"),
-        action = if (update) stringResource(R.string.update_app_short) to { openUpdate(context) } else null,
+        action = if (update) stringResource(R.string.update_app_short) to { view.onUpdate(context) } else null,
     )
 }
 

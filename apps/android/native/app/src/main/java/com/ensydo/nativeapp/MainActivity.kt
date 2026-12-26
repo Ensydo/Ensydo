@@ -10,6 +10,7 @@ import android.view.View
 import android.view.ViewTreeObserver
 import android.os.Bundle
 import android.os.StrictMode
+import android.os.SystemClock
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -25,8 +26,12 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.core.graphics.drawable.toDrawable
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.LocalDensity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ensydo.nativeapp.capture.OldIntents
@@ -39,6 +44,8 @@ import com.ensydo.nativeapp.reminders.NotifyExplain
 import com.ensydo.nativeapp.reminders.SyncWork
 import com.ensydo.nativeapp.push.Wake
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.store.AppUpdate
+import com.ensydo.nativeapp.store.Review
 import com.ensydo.nativeapp.screens.routines.RoutineEditing
 import com.ensydo.nativeapp.screens.routines.RoutineGiven
 import com.ensydo.nativeapp.screens.settings.LocalSynced
@@ -105,6 +112,7 @@ class MainActivity : ComponentActivity() {
         // A crash ends the process: noted, and told of once at the next start (the crash card).
         Crashes.install(this)
         if (savedInstanceState == null) lifecycleScope.launch(Dispatchers.IO) { Crashes.check(applicationContext) }
+        askForReviews()
         // Compose's own animations (the stock sheets, menus, switches) follow Settings › Animations
         // as well as the system's scale.
         val motionScale = AppMotionScale()
@@ -273,11 +281,43 @@ class MainActivity : ComponentActivity() {
         // Passkeys' system sheet shows over this activity while it's started.
         PasskeyHost.attach(this)
         ViewModelProvider(this)[AppViewModel::class.java].shown(true)
+        lookForUpdate()
+    }
+
+    /** Asks Google Play for its review card at the moment the view model says ([ReviewPrompt]), unless something is being typed. */
+    private fun askForReviews() {
+        val vm = ViewModelProvider(this)[AppViewModel::class.java]
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                vm.reviewMoments.collect {
+                    val typing = ViewCompat.getRootWindowInsets(window.decorView)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+                    if (typing || !hasWindowFocus()) return@collect
+                    vm.reviewAsked()
+                    // (Play's client asks the package manager.)
+                    withContext(Dispatchers.IO) { Review.ask(this@MainActivity) {} }
+                }
+            }
+        }
+    }
+
+    /** A newer version of the app, looked for at a start and as the app comes back; not as the activity is only made anew. */
+    // @feature:platform.update
+    private fun lookForUpdate() {
+        val left = leftAt
+        val away = left?.let { SystemClock.elapsedRealtime() - it }
+        if (looked && away == null) return
+        lifecycleScope.launch {
+            ViewModelProvider(this@MainActivity)[AppViewModel::class.java].lookForUpdate(away) { AppUpdate.startPlay(this@MainActivity) }
+            // Only now: an activity made anew meanwhile (a rotation) ends this and looks itself.
+            looked = true
+            if (leftAt == left) leftAt = null
+        }
     }
 
     override fun onStop() {
         ViewModelProvider(this)[AppViewModel::class.java].shown(false)
         PasskeyHost.detach(this)
+        if (!isChangingConfigurations) leftAt = SystemClock.elapsedRealtime()
         super.onStop()
     }
 
@@ -297,5 +337,11 @@ class MainActivity : ComponentActivity() {
         /** Once per process: a rotation or a new activity doesn't report again. */
         @Volatile
         var reported = false
+
+        /** This run of the app looked for a newer version. */
+        var looked = false
+
+        /** When the app left the screen ([SystemClock.elapsedRealtime]); null while it's on, or was only made anew. */
+        var leftAt: Long? = null
     }
 }

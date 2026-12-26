@@ -65,6 +65,14 @@ class AccountSheetScreenshotTest {
     @Config(qualifiers = "de-w412dp-h915dp-xxhdpi", fontScale = 1.5f)
     fun germanLarge() = capture("account-sheet-de-large", previewAccount)
 
+    // @feature:platform.update
+    @Test
+    fun newVersionLight() = capture("account-sheet-new-version-light", previewAccount.copy(update = true))
+
+    // @feature:platform.update
+    @Test
+    fun newVersionDark() = capture("account-sheet-new-version-dark", previewAccount.copy(update = true, theme = ThemeChoice.DARK))
+
     // @feature:sync.update-required
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")

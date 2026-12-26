@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.store.ReviewPrompt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -149,6 +150,7 @@ class CalendarViewModel(
             JSONObject().put("feature", "batch").put("event", if (done) "complete" else "reopen").put("now", now)
                 .put("ids", org.json.JSONArray().put(id))
         }
+        if (done) ReviewPrompt.tick(id)
     }
 
     /** Task [id] let go on [date]: its top at [minute] from midnight (unsnapped), or all day. */
