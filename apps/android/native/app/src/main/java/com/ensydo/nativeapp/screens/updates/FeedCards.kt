@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
@@ -105,7 +106,7 @@ internal fun DayHeading(card: FeedCard, top: Boolean) {
         currentRowWords().day(card.day),
         Type.label,
         c.mutedForeground,
-        Modifier.padding(start = 16.dp, end = 16.dp, top = if (top) 16.dp else 0.dp, bottom = 8.dp).testTag("feed-day"),
+        Modifier.padding(start = 16.dp, end = 16.dp, top = if (top) 16.dp else 0.dp, bottom = 8.dp).semantics { heading() }.testTag("feed-day"),
     )
 }
 
@@ -189,7 +190,7 @@ internal fun LineView(line: FeedLine, fresh: Boolean) {
     val newLabel = stringResource(R.string.history_new)
     val text = lineText(line, dim = fresh && !line.fresh)
     Row(
-        Modifier.fillMaxWidth().testTag("history-event").semantics { if (line.fresh) stateDescription = newLabel },
+        Modifier.fillMaxWidth().testTag("history-event").semantics(mergeDescendants = true) { if (line.fresh) stateDescription = newLabel },
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Box(Modifier.padding(top = 1.dp).size(20.dp)) {

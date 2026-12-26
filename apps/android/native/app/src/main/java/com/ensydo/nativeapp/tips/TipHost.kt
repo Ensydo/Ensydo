@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -155,7 +156,7 @@ private fun TipBubble(shown: TipShown, window: Rect, onAll: () -> Unit) {
             Ico(LucidePaths.Lightbulb, c.warning, 16.dp, modifier = Modifier.padding(top = 2.dp))
             Txt(tipText(shown), Type.row, c.background, Modifier.testTag("tip-text"), maxLines = Int.MAX_VALUE)
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)) {
+        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)) {
             TextButton(
                 onClick = {
                     Tips.ok()
@@ -182,7 +183,8 @@ internal fun place(anchor: Rect?, w: Float, h: Float, window: Rect, margin: Floa
     val left = (anchor.center.x - w / 2f).coerceIn(window.left + margin, maxLeft)
     val above = anchor.top - gap - h
     val below = above < window.top + margin
-    val top = if (below) anchor.bottom + gap else above
+    // (Never past the window: its buttons are at its end.)
+    val top = if (below) (anchor.bottom + gap).coerceAtMost((window.bottom - margin - h).coerceAtLeast(window.top + margin)) else above
     return Placed(left, top, (anchor.center.x - left).coerceIn(12f, w - 12f), below)
 }
 
