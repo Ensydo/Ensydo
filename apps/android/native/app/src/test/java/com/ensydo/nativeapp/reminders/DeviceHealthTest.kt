@@ -8,12 +8,16 @@ import android.app.NotificationManager
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.test.core.app.ApplicationProvider
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.screens.settings.DeviceNotify
@@ -170,6 +174,67 @@ class DeviceHealthTest : NotesComposeTest() {
             .put("local", Alarms.wallClock(at)).put("subject", JSONObject().put("title", "Call mom").put("habit", false).put("listName", "").put("inbox", true))
         offMain { AlarmBook.save(app, JSONObject().put("screen", "alarms").put("reminders", JSONArray().put(alarm)).put("nudges", JSONArray()).toString()) }
         assertEquals("Call mom" to at, offMain { Health.read(app) }.next)
+    }
+
+    // @feature:reminders.device-health
+    @Test
+    fun howLateTheLastReminderCameIsKept() {
+        fun late() = offMain { Health.read(app) }.lastLate
+        assertNull(late())
+        // (Reminders are at whole minutes.)
+        val at = (System.currentTimeMillis() / 60_000L - 2) * 60_000L
+        val alarm = JSONObject().put("id", "t1").put("at", at).put("source", "start").put("occ", "")
+            .put("local", Alarms.wallClock(at)).put("subject", JSONObject().put("title", "Call mom").put("habit", false).put("listName", "").put("inbox", true))
+        // The same reminder, as if it came for the first time.
+        fun comes(): Long? {
+            offMain {
+                AlarmBook.clear(app)
+                AlarmBook.prefs(app).edit().putLong("since", at - 60_000L).putString("sinceLocal", Alarms.wallClock(at - 60_000L)).commit()
+                AlarmBook.save(app, JSONObject().put("screen", "alarms").put("reminders", JSONArray().put(alarm)).put("nudges", JSONArray()).toString())
+                Notices.arm(app)
+            }
+            return late()
+        }
+        assertTrue("${comes()}", late()!! in 120L..190L)
+        // The routines' channel off says nothing of the tasks' reminders; their own does.
+        val nm = app.getSystemService(NotificationManager::class.java)
+        nm.deleteNotificationChannel(Alarms.ROUTINES_CHANNEL)
+        nm.createNotificationChannel(NotificationChannel(Alarms.ROUTINES_CHANNEL, "Routines", NotificationManager.IMPORTANCE_NONE))
+        assertTrue("${comes()}", late()!! in 120L..190L)
+        nm.deleteNotificationChannel(Alarms.CHANNEL)
+        nm.createNotificationChannel(NotificationChannel(Alarms.CHANNEL, "Reminders", NotificationManager.IMPORTANCE_NONE))
+        assertNull(comes())
+        nm.deleteNotificationChannel(Alarms.CHANNEL)
+        nm.deleteNotificationChannel(Alarms.ROUTINES_CHANNEL)
+        // The test one counts as well: it comes the same way.
+        offMain {
+            Health.testLater(app, System.currentTimeMillis() - Health.TEST_IN_MS)
+            AlarmReceiver.handle(app, Intent(AlarmReceiver.TEST), AlarmReceiver.TEST)
+        }
+        assertTrue("${late()}", late()!! in 0L..10L)
+        offMain { AlarmBook.clear(app) }
+        assertNull(late())
+    }
+
+    // @feature:reminders.device-health
+    @Test
+    fun whatHappenedLastIsSaid() {
+        show(DeviceNotify(allowed = true, health = healthy.copy(background = BackgroundRuns(1_766_480_400_000L to BackgroundSync.Outcome.Failed), lastLate = 4)))
+        rule.onNodeWithTag("health-last-run").assertTextContains("Last background sync: ", substring = true).assertTextContains("(failed)", substring = true)
+        rule.onNodeWithTag("health-last-shown").assertTextContains("Last reminder came 4 s after its time")
+    }
+
+    // @feature:reminders.device-health
+    @Test
+    fun noBackgroundSyncYetIsSaidOnlyWhereItsSet() {
+        var health by mutableStateOf(healthy.copy(background = BackgroundRuns(null)))
+        rule.setContent { EnsydoTheme { SettingsContent(Appearance(), notifySample(), remember { Chrome() }, {}, device = DeviceNotify(allowed = true, health = health), page = "notifications") } }
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag("native-test"))
+        rule.onNodeWithTag("health-last-run").assertTextContains("No background sync yet")
+        assertEquals(0, count("health-last-shown"))
+        health = healthy
+        rule.waitForIdle()
+        assertEquals(0, count("health-last-run"))
     }
 
     // @feature:reminders.device-health

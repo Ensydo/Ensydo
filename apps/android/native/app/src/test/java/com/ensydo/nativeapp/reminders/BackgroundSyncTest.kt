@@ -150,6 +150,26 @@ class BackgroundSyncTest {
         JSONArray(at.map { JSONObject().put("id", "t1").put("at", it).put("source", "start").put("occ", "2026-12-23").put("local", Alarms.wallClock(it)).put("subject", JSONObject().put("title", "t1").put("habit", false).put("listName", "").put("inbox", true)) }),
     ).put("nudges", JSONArray()).toString()
 
+    // @feature:reminders.device-health
+    @Test
+    fun theLastRunIsKeptForSettings() {
+        fun runs() = offMain { Health.read(c) }.background
+        offMain { SyncNotice.stop(c) }
+        work()
+        assertEquals("not set: nothing is said", null, runs())
+        offMain { SyncWork.schedule(c) }
+        assertEquals(BackgroundRuns(null), runs())
+        val before = System.currentTimeMillis()
+        work()
+        assertEquals(BackgroundSync.Outcome.Synced, runs()!!.last!!.second)
+        assertTrue(runs()!!.last!!.first in before..System.currentTimeMillis())
+        synced = false
+        work()
+        assertEquals(BackgroundSync.Outcome.Failed, runs()!!.last!!.second)
+        offMain { SyncWork.cancel(c) }
+        assertEquals(null, runs())
+    }
+
     @Test
     fun theJobIsOneAndKeptAcrossStarts() {
         offMain { SyncWork.schedule(c) }

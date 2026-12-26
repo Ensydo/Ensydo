@@ -14,6 +14,13 @@
     <string name="native_check_fix">Fix</string>
     <string name="native_check_next">Next reminder: %1$s, %2$s</string>
     <string name="native_check_next_none">No reminders coming up</string>
+    <string name="native_check_last_run">Last background sync: %1$s (%2$s)</string>
+    <string name="native_check_last_run_none">No background sync yet</string>
+    <string name="native_check_run_synced">worked</string>
+    <string name="native_check_run_live">app was open</string>
+    <string name="native_check_run_skipped">cut short</string>
+    <string name="native_check_run_failed">failed</string>
+    <string name="native_check_last_shown">Last reminder came %1$d s after its time</string>
     <string name="native_check_test">Send a test reminder in a minute</string>
     <string name="native_check_test_sent">A test reminder comes in a minute.</string>
 </resources>

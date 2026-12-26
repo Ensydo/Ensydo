@@ -41,6 +41,10 @@ object SyncNotice {
 
     /** The last sync that worked, for the account menu. */
     private const val KEY_GOOD = "goodAt"
+
+    /** When the last background run started, and how it ended (a [BackgroundSync.Outcome]'s name). */
+    private const val KEY_RUN = "runAt"
+    private const val KEY_RUN_END = "runEnd"
     private const val KEY_TRIED = "tried"
 
     /** When the ended session was told; there until a sync works. */
@@ -102,6 +106,24 @@ object SyncNotice {
     fun lastGood(c: Context): Long? {
         OffMain.check("SyncNotice.lastGood")
         return prefs(c).getLong(KEY_GOOD, 0).takeIf { it > 0 }
+    }
+
+    /** A background run that started [at] ended with [end]. */
+    // @feature:reminders.device-health
+    @Synchronized
+    fun ranInBackground(c: Context, at: Long, end: BackgroundSync.Outcome) {
+        val p = prefs(c)
+        // (Signed out meanwhile, or turned off: nothing is kept.)
+        if (p.contains(KEY_SYNCED)) p.edit().putLong(KEY_RUN, at).putString(KEY_RUN_END, end.name).apply()
+    }
+
+    /** The background sync's last run; null while it isn't set. */
+    @Synchronized
+    fun background(c: Context): BackgroundRuns? {
+        val p = prefs(c)
+        if (!p.contains(KEY_SYNCED)) return null
+        val end = BackgroundSync.Outcome.entries.firstOrNull { it.name == p.getString(KEY_RUN_END, null) }
+        return BackgroundRuns(end?.let { p.getLong(KEY_RUN, 0) to it })
     }
 
     /**
