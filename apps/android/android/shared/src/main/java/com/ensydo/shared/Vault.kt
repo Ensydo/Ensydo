@@ -28,6 +28,9 @@ object Vault {
     private const val PREFIX = "ks1:"
     private const val TRANSFORM = "AES/GCM/NoPadding"
 
+    /** Before a key that wasn't found is asked for again. */
+    private const val AGAIN_MS = 250L
+
     /** The key's gone (another phone, the app's data restored): the value can't be opened. */
     class Gone : Exception()
 
@@ -86,12 +89,45 @@ object Vault {
     @Volatile
     var testKey: SecretKey? = null
 
+    /** Asks the Keystore for the key; null when it says there's none. Replaced by tests, like [make]. */
+    @Volatile
+    internal var find: () -> SecretKey? = ::found
+
+    @Volatile
+    internal var make: () -> SecretKey = ::made
+
+    /** Whether a missing key was asked for a second time in this process already. */
+    private var missed = false
+
+    /** For the tests: nothing found or missed yet, and the real Keystore asked again. */
+    @Synchronized
+    internal fun forgetFound() {
+        cached = null
+        missed = false
+        find = ::found
+        make = ::made
+    }
+
+    private fun found() = store().getKey(ALIAS, null) as SecretKey?
+
+    /**
+     * Never a new key at the first "there's none": it would take the place of the old one, and all that one
+     * sealed would be lost for good. A Keystore that only just started may say so once, so it's asked again.
+     */
     @Synchronized
     private fun key(create: Boolean): SecretKey? {
         testKey?.let { return it }
         cached?.let { return it }
-        (store().getKey(ALIAS, null) as SecretKey?)?.let { cached = it; return it }
-        if (!create) return null
+        find()?.let { cached = it; return it }
+        if (create || !missed) {
+            Thread.sleep(AGAIN_MS)
+            find()?.let { cached = it; return it }
+            missed = true
+        }
+        return if (create) make().also { cached = it } else null
+    }
+
+    private fun made(): SecretKey {
         val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
         gen.init(
             KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
@@ -100,13 +136,17 @@ object Vault {
                 .setKeySize(256)
                 .build(),
         )
-        return gen.generateKey().also { cached = it }
+        return gen.generateKey()
     }
 
-    /** "ks1:" + base64(IV ‖ ciphertext and tag); the Keystore picks the IV. */
-    fun seal(plain: String): String {
+    /**
+     * "ks1:" + base64(IV ‖ ciphertext and tag); the Keystore picks the IV. [first] false: there's something sealed
+     * on this phone already (someone is signed in), so without a key this throws and makes none.
+     */
+    fun seal(plain: String, first: Boolean = true): String {
+        val key = key(first) ?: throw IllegalStateException("no key")
         val cipher = Cipher.getInstance(TRANSFORM)
-        cipher.init(Cipher.ENCRYPT_MODE, key(true))
+        cipher.init(Cipher.ENCRYPT_MODE, key)
         val out = cipher.iv + cipher.doFinal(plain.toByteArray(Charsets.UTF_8))
         return PREFIX + Base64.encodeToString(out, Base64.NO_WRAP)
     }
