@@ -35,6 +35,7 @@ import com.ensydo.nativeapp.ui.LastTimes
 import com.ensydo.nativeapp.ui.PlusDemoStore
 import com.ensydo.nativeapp.ui.PullHintStore
 import com.ensydo.nativeapp.ui.TextSizeChoice
+import com.ensydo.nativeapp.ui.account.RecoveryUnsaved
 import com.ensydo.shared.Vault
 import java.io.File
 import javax.crypto.spec.SecretKeySpec
@@ -113,6 +114,7 @@ class OldSettingsTest {
         "last-time:reminder" to "07:15",
         "login-devices" to """{"ada@example.org":"device-token"}""",
         "backup-files" to "0",
+        "recovery-unsaved:u1" to "1",
         "reminders-asked" to "1",
         "reminders-off" to "1",
         "backup-later" to "12",
@@ -252,6 +254,7 @@ class OldSettingsTest {
         assertEquals("07:15", runBlocking { LastTimes.of(app, "reminder") })
         assertEquals("device-token", prefs("ensydo").getString("device:ada@example.org", null))
         assertFalse(prefs("ensydo").getBoolean("backupFiles", true))
+        assertTrue(prefs("ensydo").getBoolean(RecoveryUnsaved.KEY + "u1", false))
         assertTrue(NotifyAsk.asked(app))
         assertTrue(NotifyAsk.off(app))
         assertEquals(12L, prefs("ensydo-start").getLong("backup-later", 0))

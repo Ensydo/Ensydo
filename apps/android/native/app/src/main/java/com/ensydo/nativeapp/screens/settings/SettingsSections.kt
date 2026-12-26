@@ -62,6 +62,7 @@ import com.ensydo.nativeapp.ui.lucide.Code
 import com.ensydo.nativeapp.ui.lucide.CreditCard
 import com.ensydo.nativeapp.ui.lucide.Download
 import com.ensydo.nativeapp.ui.lucide.Info
+import com.ensydo.nativeapp.ui.lucide.KeyRound
 import com.ensydo.nativeapp.ui.lucide.LayoutTemplate
 import com.ensydo.nativeapp.ui.lucide.MessageSquareText
 import com.ensydo.nativeapp.ui.lucide.Palette
@@ -177,6 +178,8 @@ fun SettingsHome(
     onStartSync: (() -> Unit)? = null,
     /** Plan is listed: the server has billing and says this account's plan (the core's `plan`). */
     plan: Boolean = false,
+    /** The account's recovery key isn't saved yet: said on top, a tap opens where a new one is made. */
+    recoveryUnsaved: Boolean = false,
     onOpen: (String, String?) -> Unit,
 ) {
     val c = LocalColors.current
@@ -208,6 +211,21 @@ fun SettingsHome(
             val items = labels.entries.associate { (name, text) -> text to settingItem(name) }
             results(query, found) { hit -> onOpen(hit.page, if (hit.setting) items[hit.title] else null) }
         } else {
+            // @feature:backup.recovery-key
+            if (recoveryUnsaved) {
+                item(key = "recovery-unsaved", contentType = "group") {
+                    Group(null, modifier = Modifier.padding(bottom = 24.dp)) {
+                        SectionRow(
+                            LucidePaths.KeyRound,
+                            stringResource(R.string.rk_title),
+                            null,
+                            "settings-recovery-unsaved",
+                            under = stringResource(R.string.recovery_unsaved_desc),
+                            tint = c.warning,
+                        ) { onOpen("privacy", null) }
+                    }
+                }
+            }
             sectionList(sections, values, developer, onStartSync) { onOpen(it, null) }
         }
     } }
@@ -288,6 +306,8 @@ internal fun SectionRow(
     under: String? = null,
     /** A button of its own, before the chevron. */
     action: (@Composable () -> Unit)? = null,
+    /** The icon's colour; the quiet one by default. */
+    tint: Color? = null,
     onClick: () -> Unit,
 ) {
     val c = LocalColors.current
@@ -301,7 +321,7 @@ internal fun SectionRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Ico(icon, c.mutedForeground, 18.dp)
+        Ico(icon, tint ?: c.mutedForeground, 18.dp)
         TitleAndValue(Modifier.weight(1f), gap = 12.dp, title = {
             Column {
                 Txt(label, Type.row, c.foreground, maxLines = Int.MAX_VALUE)
