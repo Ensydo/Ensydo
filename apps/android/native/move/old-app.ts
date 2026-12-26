@@ -13,7 +13,7 @@
  *   node old-app.ts attach <title> <file>   a file on that task
  *   node old-app.ts sees <title>...      fails unless the app shows them
  *   node old-app.ts settle               passes its requests on until it has fetched everything
- *   node old-app.ts at <what>            where to tap for it, in shares of the screen ("0.5000,0.9000"):
+ *   node old-app.ts at <what>            where to tap for it, in its view's pixels ("540,1406"):
  *                                        a place or list of Browse by its name, `tick` the first
  *                                        task's check box, `search` the search field, open and empty
  *   node old-app.ts looks <name>         its main screens in the window as it is now, as old-<name>-<screen>.png
@@ -304,9 +304,10 @@ try {
     await target.waitFor();
     await page.waitForTimeout(1000);
     const box = (await target.boundingBox())!;
-    const size = await page.evaluate(() => [innerWidth, innerHeight] as const);
-    const share = (at: number, of: number) => (at / of).toFixed(4);
-    at = `${share(box.x + box.width / 2, size[0])},${share(box.y + box.height / 2, size[1])}`;
+    // In the view's own pixels, not a share of its height: innerHeight can count the bar below it too.
+    const ratio = await page.evaluate(() => devicePixelRatio);
+    const px = (css: number) => Math.round(css * ratio);
+    at = `${px(box.x + box.width / 2)},${px(box.y + box.height / 2)}`;
   } else if (what === 'looks') {
     // A link of its own page, as the sidebar's are: it has one only where the window is wide.
     const go = async (path: string) => {
