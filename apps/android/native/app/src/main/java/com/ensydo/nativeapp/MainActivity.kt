@@ -52,6 +52,7 @@ import com.ensydo.nativeapp.movein.OldCopy
 import com.ensydo.nativeapp.movein.StuckAlert
 import com.ensydo.nativeapp.reminders.NotifyExplain
 import com.ensydo.nativeapp.reminders.SyncWork
+import com.ensydo.nativeapp.reminders.TapSeen
 import com.ensydo.nativeapp.push.Wake
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.store.AppUpdate
@@ -128,6 +129,7 @@ class MainActivity : ComponentActivity() {
         val developer = DevStore.of(this)
         developer.load()
         holdFirstFrame()
+        if (savedInstanceState == null) takeSeen(intent)
         // A link that opened the app; not again when the activity is only made anew (a rotation).
         if (savedInstanceState == null) openLink(intent, started = true)
         if (savedInstanceState == null) takeShare(intent)
@@ -294,9 +296,16 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         // Taken when the app itself starts.
         if (moving) return setIntent(intent)
+        takeSeen(intent)
         openLink(intent)
         takeShare(intent)
         takeOld(intent)
+    }
+
+    /** A notification was tapped: what it told of is seen ([TapSeen]), so other devices drop theirs. */
+    // @feature:reminders.notifications @feature:updates.shared-notices
+    private fun takeSeen(intent: Intent?) {
+        TapSeen.take(intent, System.currentTimeMillis())?.let(ViewModelProvider(this)[AppViewModel::class.java]::noticeSeen)
     }
 
     /** The launcher's shortcuts (Add to Inbox, Today) and quick add's Open in the app, asked as the Capacitor app's were. */
