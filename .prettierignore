@@ -4,6 +4,8 @@ build/
 crates/ensydo-types/fixtures/
 crates/ensydo-core/fixtures/markdown/
 crates/target/
+# The search-by-meaning tokenizer cut as the parity tool writes it (crates/dev/meaning-tokenizer/parity --fixture)
+crates/ensydo-core-uniffi/tests/fixtures/meaning/granite-cut.json
 # The native notes editor's sample note and the core's answer for it, byte for byte
 apps/android/native/app/src/test/resources/notes-*sample.*
 # The calendar's month and layers as the core gives them (`tests/screens_calendar_page.rs` writes it), byte for byte
