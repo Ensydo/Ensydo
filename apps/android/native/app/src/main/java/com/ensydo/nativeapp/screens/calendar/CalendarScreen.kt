@@ -9,6 +9,8 @@ import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import com.ensydo.nativeapp.ui.PagerFocus
+import com.ensydo.nativeapp.ui.focusTurns
 import com.ensydo.nativeapp.ui.onlyInSight
 import com.ensydo.nativeapp.ui.searchButton
 import com.ensydo.nativeapp.ui.rememberHeadScroll
@@ -544,6 +546,7 @@ private fun CalendarPages(
         }
         Unit
     }
+    val keyed = remember(pager, range, anchor) { PagerFocus() }
     val pages: @Composable (Modifier) -> Unit = { pagesModifier ->
         HorizontalPager(
             state = pager,
@@ -567,11 +570,11 @@ private fun CalendarPages(
                             scope.launch { pager.scrollToPage(CENTRE) }
                         },
                         onAdd,
-                        Modifier.onlyInSight(pager, page).padding(bottom = nav + barRoom()),
+                        Modifier.onlyInSight(pager, page).focusTurns(pager, page, keyed).padding(bottom = nav + barRoom()),
                     )
                 }
             } else {
-                Box(Modifier.onlyInSight(pager, page)) {
+                Box(Modifier.onlyInSight(pager, page).focusTurns(pager, page, keyed)) {
                     val state = daysOf(key)
                     if (state is ScreenState.Ready) {
                         LaunchedEffect(state.model.prev, state.model.next) { named(page, state.model.prev, state.model.next) }

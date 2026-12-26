@@ -33,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.getValue
@@ -42,6 +43,11 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
@@ -76,6 +82,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.rememberUpdatedState
@@ -108,6 +115,7 @@ import java.time.format.DateTimeFormatter
 import com.ensydo.nativeapp.ui.is24Hour
 import com.ensydo.nativeapp.ui.timeLabel
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 /** An hour of the time grid (the web's phone `HOUR`, 3 rem). */
 internal val HOUR = 48.dp
@@ -281,7 +289,14 @@ internal fun DaysGrid(
     val gutter = gutterFor(hourLabels)
     val halfLabel = HALF_LABEL
     CompositionLocalProvider(LocalHour provides hour, LocalGutter provides gutter) { Box(modifier.fillMaxSize().onPlaced { lift.at = it }) {
-        Column(Modifier.fillMaxSize().testTag("calendar-days")) {
+        // @feature:keys.calendar
+        // From the all-day row too, which else turns the day with these keys (J, K and the arrows do).
+        val paging = rememberCoroutineScope()
+        Column(Modifier.fillMaxSize().onPreviewKeyEvent { e ->
+            val by = if (e.key == Key.PageDown) 0.85f else if (e.key == Key.PageUp) -0.85f else return@onPreviewKeyEvent false
+            if (e.type == KeyEventType.KeyDown) paging.launch { scroll.scrollBy(by * scroll.viewportSize) }
+            true
+        }.testTag("calendar-days")) {
             Row(Modifier.fillMaxWidth().padding(start = gutter, end = EDGE)) {
                 model.days.forEachIndexed { i, day -> DayHead(day, model.routines, Modifier.weight(1f), stretches[i]) }
             }
