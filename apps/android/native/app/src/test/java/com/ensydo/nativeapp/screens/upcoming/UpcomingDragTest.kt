@@ -7,11 +7,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.notes.PhoneTouch
+import com.ensydo.nativeapp.notes.inSight
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
@@ -53,7 +55,7 @@ class UpcomingDragTest : NotesComposeTest() {
         rule.waitForIdle()
     }
 
-    private fun top(tag: String) = rule.onNodeWithTag(tag).getUnclippedBoundsInRoot().top
+    private fun top(tag: String) = rule.onNode(hasTestTag(tag) and inSight).getUnclippedBoundsInRoot().top
 
     /** Holds [tag] and moves it by [dy] dp. */
     private fun drag(tag: String, dy: Float) {

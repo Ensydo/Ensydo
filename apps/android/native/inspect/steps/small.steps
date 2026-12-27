@@ -129,9 +129,9 @@ wait 1000
 tap nav-slot-1
 wait 1300
 shot today
-tap nav-slot-1
+tap nav-slot-2
 wait 1300
 shot upcoming
-tap nav-search
+tap page-search
 wait 1300
 shot search

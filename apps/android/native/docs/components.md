@@ -38,9 +38,10 @@ Built from the tokens (`LocalColors.current`, `Type`, `EnsydoTokens`):
 - the search card
 - quick add
 - section headers
-- on trial, behind switches in Settings › Developer (`ui/DevSwitches.kt`): lists as groups of
-  rounded rows (`ui/ListGroups.kt`: a page's `PageGroups`, `Grounded` round each row) and the flat
-  header that scrolls away (`ui/ListHeader.kt`, with stock `FilledTonalIconButton`s)
+- the header that stays, a darker ground with the title and its buttons (`ui/SunkHeader.kt`, F; its
+  buttons are stock `FilledTonalIconButton`s, `ui/ListHeader.kt`)
+- on trial, behind switches in Settings › Developer (`ui/DevSwitches.kt`): the other headers, and lists
+  as groups of rounded rows (`ui/ListGroups.kt`: a page's `PageGroups`, `Grounded` round each row)
 - the settings' groups and rows (`screens/settings/`, SettingsGroup and SettingsRow.svelte)
 - the bottom pill (`ui/NavPill.kt`): its surface morphs into the Browse and Search cards and the
   +'s hold menu grows from it, with the web's gliding highlight, which no stock bar or floating

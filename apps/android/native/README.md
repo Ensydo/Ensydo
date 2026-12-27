@@ -100,10 +100,10 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
   profile.
 - Upcoming (`screens/upcoming/`): the core's Upcoming, read by windows as a list is, its groups
   (pinned, overdue, each day of the week ahead, later, no date) with the list's headings and rows.
-  With the new bottom bar (developer switch `BarTrial`) it's `UpcomingPlace`: a switch in its header,
+  With the usual bottom bar (developer switch `BarTrial`) it's `UpcomingPlace`: a switch in its header,
   which stays put, shows the list or the calendar in its place, kept on the device.
-  Under the header the week (`WeekStrip`, from the core's `calendarDays`) stays put too: it follows
-  the day the list is at, a tap goes to a day, and a day the list doesn't have opens the calendar.
+  Under the header the week (`WeekStrip`, from the core's `calendarDays`) scrolls away with the
+  title (under the old header it stays put and follows the day the list is at): a tap goes to a day, and a day the list doesn't have opens the calendar.
   Pulled down it's the month (`StripPull`; the core's `calendar`), until a day is picked or Back.
 - **Settings, its sections** (`SettingsSections.kt`; FBi7xRUQ): the web's phone layout, the
   sections in their groups as the core's Settings screen lists them (`sections`, settings.rs
@@ -143,8 +143,8 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
   button that opens Settings › Developer and goes back. It is a window of its own, no larger than the button, so
   touches beside it stay the app's, and goes on top again when a sheet or dialog opens. The inspector's tree
   doesn't have it: touch it by its place (`inspect/steps/quick-access.steps`).
-- Looks to try (6XKp4yOX; off by default: `DevSwitches.looks`, Settings › Developer › Looks to try, with
-  presets and a reset): how islands stand out (`ui/IslandLook.kt`), the items' colour in groups D, the
+- Looks to try (6XKp4yOX; `DevSwitches.looks`, Settings › Developer › Looks to try, with presets and a
+  reset; off by default, but for header F, the usual one, MGk4MvrT): how islands stand out (`ui/IslandLook.kt`), the items' colour in groups D, the
   list showing through header F, and glass (`ui/Glass.kt`): what's behind is drawn into a layer
   (`Modifier.glassSource`), which a `Pane` draws again, blurred by the platform's RenderEffect, recorded
   anew before each frame of the window. Android 11 and older don't blur: nearly solid instead. A sheet

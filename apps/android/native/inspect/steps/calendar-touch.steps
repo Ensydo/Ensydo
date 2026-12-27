@@ -72,32 +72,8 @@ shot three-days
 pinch calendar-days 40 55 600
 wait 800
 shot three-days-zoomed
-# Upcoming's calendar (behind the bar trial's developer switch) has the same zoom.
+# Upcoming's calendar has the same zoom.
 back
-wait 800
-tap nav-browse
-wait 800
-tap account-open
-wait 900
-tap open-settings
-wait 1200
-swipe 50%,80% 50%,20%
-wait 700
-swipe 50%,80% 50%,20%
-wait 700
-tap settings-section-about
-wait 1200
-tap about-version 5
-wait 900
-back
-wait 900
-swipe 50%,80% 50%,20%
-wait 700
-swipe 50%,80% 50%,20%
-wait 700
-tap settings-section-developer
-wait 1200
-tap dev-bar-trial
 wait 800
 app stop
 app start

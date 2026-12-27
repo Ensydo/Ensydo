@@ -83,7 +83,7 @@ class NotesViewTest {
         }
         compose.onNodeWithTag("route-notes").assertIsDisplayed()
         compose.onNodeWithText("All your notes in one place").assertIsDisplayed()
-        compose.onNodeWithText("This week").assertIsDisplayed()
+        compose.onNode(hasText("This week") and inSight).assertIsDisplayed()
         compose.onNodeWithText("Earlier").assertIsDisplayed()
         // The note's first lines under its title, each on a line of its own.
         compose.onNodeWithText("Seeds\nand tools", useUnmergedTree = true).assertIsDisplayed()

@@ -83,7 +83,7 @@ internal fun LazyListScope.developer(dev: DevState, onChange: ((DevState) -> Dev
         }
     }
     if (looks.isNotEmpty()) item(key = "dev-looks", contentType = "group") {
-        Group("Looks to try", modifier = Modifier.padding(bottom = 24.dp).testTag("dev-looks"), note = "A preset sets everything in this group at once; change what you like after it. Reset turns it all off.") {
+        Group("Looks to try", modifier = Modifier.padding(bottom = 24.dp).testTag("dev-looks"), note = "A preset sets everything in this group at once; change what you like after it. Reset goes back to the usual look.") {
             Presets(dev, onChange)
             Switches(looks, dev, onChange)
         }
@@ -126,7 +126,7 @@ private fun Presets(dev: DevState, onChange: ((DevState) -> DevState) -> Unit) {
             LookPreset.all.forEach { p -> ChoiceChip(p.name, p.on == set, "dev-preset-${p.key}") { onChange { it.with(DevSwitches.looks, p.on) } } }
         }
         val now = LookPreset.all.firstOrNull { it.on == set }
-        Txt(now?.desc ?: if (set.isEmpty()) "Everything in this group is off." else "A mix of your own.", Type.meta, c.mutedForeground, Modifier.testTag("dev-preset-now"), maxLines = 4)
+        Txt(now?.desc ?: if (set.isEmpty()) "The usual look." else "A mix of your own.", Type.meta, c.mutedForeground, Modifier.testTag("dev-preset-now"), maxLines = 4)
         TextButton(onClick = { onChange { it.with(DevSwitches.looks, emptySet()) } }, enabled = set.isNotEmpty(), modifier = Modifier.testTag("dev-looks-reset")) { Txt("Reset looks", Type.row, LocalContentColor.current) }
     }
 }

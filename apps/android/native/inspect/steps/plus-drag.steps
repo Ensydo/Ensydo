@@ -1,5 +1,5 @@
 # + dragged into the rows (tasks.add-drag-plus): between two tasks, a note, the edges, the Inbox and
-# Cancel targets, then Today and Upcoming, and the list again with the new navigation's bar.
+# Cancel targets, then Today and Upcoming, and the list again.
 # A drag moves to places on the screen: looking a row up by name takes so long that + counts as held.
 tap nav-browse
 wait 900
@@ -95,36 +95,12 @@ tap new-task-save
 wait 1800
 shot upcoming-added
 tap nav-browse
-wait 800
-tap account-open
-wait 900
-tap open-settings
-wait 1200
-swipe 50%,80% 50%,20%
-wait 700
-swipe 50%,80% 50%,20%
-wait 700
-tap settings-section-about
-wait 1200
-tap about-version 5
-wait 900
-back
-wait 900
-swipe 50%,80% 50%,20%
-wait 700
-swipe 50%,80% 50%,20%
-wait 700
-tap settings-section-developer
-wait 1200
-tap dev-bar-trial
-wait 800
-tap nav-browse
 wait 1200
 swipe 50%,70% 50%,15%
 wait 800
 tap "~Website relaunch"
 wait 1500
-record start new-bar
+record start again
 finger down new-task
 finger move 35%,56% 900
 wait 900

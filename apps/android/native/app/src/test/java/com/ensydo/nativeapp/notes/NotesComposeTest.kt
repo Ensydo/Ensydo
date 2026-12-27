@@ -89,8 +89,10 @@ private fun ComposeContentTestRule.shown() = runCatching {
  * Match it in the same query that taps (`onAllNodes(hasTestTag(…) and inSight)[i]`), never by an index
  * taken from an earlier fetch: a page composed in between (a neighbouring month the core answers on
  * its own thread) moves the indices, and the tap lands off screen.
+ * Nor is one that's composed but not placed, which says it's at the root's corner: the second copy of a
+ * section's title that waits to stay under the header (`StuckHead`). TalkBack skips it the same way.
  */
-val inSight = SemanticsMatcher("in sight") { it.boundsInRoot.width > 0f }
+val inSight = SemanticsMatcher("in sight") { it.layoutInfo.isPlaced && it.boundsInRoot.width > 0f }
 
 /** Waits until [editors] notes editors show their first row: each draws nothing until the core has opened its note. */
 fun ComposeContentTestRule.awaitNotes(editors: Int = 1) =

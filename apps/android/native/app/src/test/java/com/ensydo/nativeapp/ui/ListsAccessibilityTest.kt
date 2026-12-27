@@ -14,6 +14,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.semantics.SemanticsPropertyKey
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import com.ensydo.nativeapp.DateFact
@@ -21,6 +22,7 @@ import com.ensydo.nativeapp.Progress
 import com.ensydo.nativeapp.RowWhen
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.notes.inSight
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.area.AreaListContent
 import com.ensydo.nativeapp.screens.area.sampleAreaList
@@ -48,9 +50,11 @@ import org.robolectric.annotation.Config
 class ListsAccessibilityTest : NotesComposeTest() {
     private fun <T> SemanticsNode.at(key: SemanticsPropertyKey<T>): T? = config.getOrNull(key)
 
-    private fun all(n: SemanticsNode = rule.onRoot().fetchSemanticsNode()): List<SemanticsNode> = listOf(n) + n.children.flatMap(::all)
+    /** What TalkBack finds, in its order: not what's composed but nowhere (a section's title that could stay under the header). */
+    private fun all(n: SemanticsNode = rule.onRoot().fetchSemanticsNode()): List<SemanticsNode> =
+        listOf(n) + n.children.filter { it.layoutInfo.isPlaced }.sortedBy { it.at(SemanticsProperties.TraversalIndex) ?: 0f }.flatMap(::all)
 
-    private fun node(tag: String) = rule.onNodeWithTag(tag).fetchSemanticsNode()
+    private fun node(tag: String) = rule.onNode(hasTestTag(tag) and inSight).fetchSemanticsNode()
 
     private fun words(n: SemanticsNode) = n.at(SemanticsProperties.Text).orEmpty().map { it.text }
 
@@ -139,7 +143,7 @@ class ListsAccessibilityTest : NotesComposeTest() {
     private fun overTheRows(look: String) {
         list(emptySet(), looks = setOf("list-header=$look"))
         assertNamedAndRoomy()
-        assertEquals(listOf("Work", "Pinned", "This week"), headings().sortedBy { if (it == "Work") 0 else 1 }.take(3))
+        assertEquals(listOf("Work", "Pinned", "This week"), headings().take(3))
         assertEquals("only one title", 1, headings().count { it == "Work" })
         assertTrue(all().none { "Work" in words(it) && it.at(androidx.compose.ui.semantics.SemanticsActions.OnClick) != null })
     }

@@ -1032,7 +1032,7 @@ spot() { # <app> <what>
   case $2 in
     Today) at=$(at nav-slot-1) ;;
     tick) at=$(at "$(dump > "$OUT/ui.xml"; grep -oE 'resource-id="check-[0-9a-f-]+"' "$OUT/ui.xml" | sed -n 's/.*"\(.*\)"/\1/;2p')") ;;
-    search) tap nav-search && sleep 1 && at=$(at search-field) ;;
+    search) at=$(at page-search) ;;
     *) tap nav-browse && sleep 1.5 && at=$(at "~$2") ;;
   esac || return 1
   awk -v p="$at" -v w="${size%x*}" -v h="${size#*x}" 'BEGIN { split(p, q, " "); printf "%.4f,%.4f\n", q[1] / w, q[2] / h }'
@@ -1131,9 +1131,7 @@ native_looks() {
   shot "new-$name-card"
   device input keyevent BACK
   sleep 1
-  tap nav-browse || return 1
-  sleep 1
-  tap Upcoming || return 1
+  tap nav-slot-2 || return 1
   sleep 2
   shot "new-$name-upcoming"
   tap "Write the launch announcement" || return 1

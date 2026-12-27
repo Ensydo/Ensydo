@@ -108,10 +108,8 @@ wait 1500
 tap "~Ring the doorbell"
 wait 4000
 shot second-opened
-tap nav-search
+tap page-search
 wait 1200
-tap search-field
-wait 900
 type "updates"
 wait 1200
 tap "~Go to Updates"

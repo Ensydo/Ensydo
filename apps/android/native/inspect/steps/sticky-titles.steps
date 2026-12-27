@@ -2,35 +2,6 @@
 # stays, a task dragged up to it, Today, Upcoming, and in the dark.
 tap nav-browse
 wait 900
-tap account-open
-wait 900
-tap open-settings
-wait 1200
-swipe 50%,80% 50%,20%
-wait 700
-swipe 50%,80% 50%,20%
-wait 700
-tap settings-section-about
-wait 1200
-tap about-version 5
-wait 900
-back
-wait 900
-swipe 50%,80% 50%,20%
-wait 700
-swipe 50%,80% 50%,20%
-wait 700
-tap settings-section-developer
-wait 1200
-reach dev-list-header-F
-# (Out from under the bottom bar.)
-swipe 50%,75% 50%,55%
-wait 700
-tap dev-list-header-F
-wait 900
-shot developer
-tap nav-browse
-wait 900
 swipe 50%,70% 50%,15%
 wait 800
 tap "~Website relaunch"

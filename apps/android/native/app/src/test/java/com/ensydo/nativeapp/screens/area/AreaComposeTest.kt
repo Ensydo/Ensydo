@@ -10,6 +10,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -22,6 +23,7 @@ import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.notes.FakeNotesCore
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.notes.PhoneTouch
+import com.ensydo.nativeapp.notes.inSight
 import com.ensydo.nativeapp.screens.list.DropSlot
 import com.ensydo.nativeapp.ui.LocalListDrop
 import com.ensydo.nativeapp.ui.LocalRowSelection
@@ -114,9 +116,9 @@ class AreaComposeTest : NotesComposeTest() {
         await { count("area-list-garden") > 0 }
         assertEquals("home", area)
         val tags = listOf("task-o1", "area-list-chores", "task-c1", "task-c2", "task-c3", "area-list-garden", "task-g0")
-        for (tag in tags) rule.onNodeWithTag(tag).assertIsDisplayed()
+        for (tag in tags) rule.onNode(hasTestTag(tag) and inSight).assertIsDisplayed()
         // Its own tasks first, then the lists in the core's order.
-        val tops = tags.map { rule.onNodeWithTag(it).getUnclippedBoundsInRoot().top }
+        val tops = tags.map { rule.onNode(hasTestTag(it) and inSight).getUnclippedBoundsInRoot().top }
         assertEquals(tops.sorted(), tops)
     }
 

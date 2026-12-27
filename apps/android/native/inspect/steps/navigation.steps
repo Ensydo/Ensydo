@@ -1,30 +1,5 @@
-# The new navigation (Settings > Developer, "New navigation"): turned on, routines made from the
+# The bar's places: routines made from the
 # ideas, then Today's circles, Upcoming's week, month and calendar, and Browse's tiles.
-tap nav-browse
-wait 800
-tap account-open
-wait 900
-tap open-settings
-wait 1200
-swipe 50%,80% 50%,20%
-wait 700
-swipe 50%,80% 50%,20%
-wait 700
-tap settings-section-about
-wait 1200
-tap about-version 5
-wait 900
-back
-wait 900
-swipe 50%,80% 50%,20%
-wait 700
-swipe 50%,80% 50%,20%
-wait 700
-tap settings-section-developer
-wait 1200
-tap dev-bar-trial
-wait 800
-shot switch
 tap nav-slot-0
 wait 1200
 shot inbox

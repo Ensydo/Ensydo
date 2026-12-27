@@ -3,11 +3,13 @@ package com.ensydo.nativeapp.screens.view
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.ensydo.nativeapp.notes.inSight
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.list.ListPart
 import com.ensydo.nativeapp.testing.composeRule
@@ -67,7 +69,7 @@ class ViewPageScreenTest {
         compose.onAllNodesWithText("work").onFirst().assertIsDisplayed()
         // "Prepare the standup" is tagged work/meeting: opening work shows it too (the core picks it).
         compose.onNodeWithText("Prepare the standup").assertIsDisplayed()
-        compose.onNodeWithTag("section-done").assertIsDisplayed()
+        compose.onNode(hasTestTag("section-done") and inSight).assertIsDisplayed()
         compose.onNodeWithText("Send the invoice").performClick()
         compose.waitForIdle()
         assertEquals(listOf(sampleTagView.parts[0].rows[0].task.id), opened)
@@ -106,7 +108,7 @@ class ViewPageScreenTest {
     fun tappingCompletedsHeadingTurnsTheSectionOff() {
         var off = 0
         show(sampleTagView, onDoneOff = { off++ })
-        compose.onNodeWithTag("section-done").performClick()
+        compose.onNode(hasTestTag("section-done") and inSight).performClick()
         compose.waitForIdle()
         assertEquals(1, off)
     }
