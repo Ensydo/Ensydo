@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.lucide.Link2
 import com.ensydo.nativeapp.ui.tokens.TextSizes
+import kotlin.math.ln
 import kotlin.math.pow
 
 /*
@@ -134,38 +135,60 @@ internal fun rememberSunkTones(head: PageHead): HeaderTones {
             // The page's own colour, as the page below.
             button = c.background,
             action = sunkButton(head.color, c, darker, tint, strength),
+            lift = sunkLift(head.color, c, darker, tint, strength),
             straight = straight,
         )
     }
 }
 
 /**
- * The buttons' ground on the header [sunkSurface] makes of the same settings. [strength] is how far
- * it's set off from that, as contrast, so it shows about as much however dark or coloured the header
- * is: at 0 there's none, at 100 it's white in the light theme (MGk4MvrT), in the dark one as much as
- * the page's own colour is on a header [WANTED_NIGHT] darker. It's lighter than the header; darker
- * only where there's hardly anything lighter (a white header) or the icons wouldn't read on it, and
- * then at every strength.
+ * The buttons' ground. It's their own, however dark the header is set (XZb9lxV5): [strength] is how far
+ * it's set off, as contrast, from the header as dark as it usually is. At 0 there's none, at 100 it's
+ * white in the light theme (MGk4MvrT), in the dark one as much lighter as the page's own colour is than
+ * a header [WANTED_NIGHT] darker; no lighter than its icons read on. On a header lighter than that it
+ * has the header's colour, never a greyer one: there its shadow sets it off ([sunkLift]).
  */
 internal fun sunkButton(color: Color, c: EnsydoColors, darker: Int, tint: Int, strength: Int): Color {
     if (strength <= 0) return Color.Transparent
-    val header = sunkSurface(color, c, darker, tint).luminance() + GLARE
-    val ink = c.foreground.luminance() + GLARE
-    // How far it can go either way: to white or black, or to where the icons still read.
-    val up = (if (c.dark) minOf(ink / READS, 1f + GLARE) else 1f + GLARE) / header
-    val down = header / (if (c.dark) GLARE else maxOf(ink * READS, GLARE))
-    val wanted = maxOf(contrast(c.background, sunkSurface(c.foreground, c, if (c.dark) WANTED_NIGHT else WANTED_DAY, 0)), SEEN)
-    val lighter = up >= wanted.pow(ENOUGH)
-    if (lighter && !c.dark && strength >= 100) return Color.White
-    val room = if (lighter) up else down
-    val usual = if (lighter && !c.dark) room else minOf(wanted, room)
-    val most = minOf(if (c.dark) MOST_NIGHT else MOST_DAY, room).coerceAtLeast(usual)
-    val step = if (strength <= 100) usual.pow(FAINTEST + (1f - FAINTEST) * strength / 100f) else usual * (most / usual).pow((strength - 100) / 100f)
-    return ownPage(color, c, tint).atLuminance((if (lighter) header * step else header / step) - GLARE)
+    if (!c.dark && strength >= 100) return Color.White
+    val own = ownButton(color, c, tint, strength)
+    val header = sunkSurface(color, c, darker, tint)
+    return if (own.luminance() < header.luminance()) header else own
 }
 
-/** How dark, in %, the header is on which the page's own colour stands out as a button should, in either theme. */
-private const val WANTED_DAY = 7
+/** [sunkButton]'s on the header as dark as it usually is. */
+private fun ownButton(color: Color, c: EnsydoColors, tint: Int, strength: Int): Color {
+    val usualDark = (if (c.dark) DevSwitches.HeaderDarkNight else DevSwitches.HeaderDarkDay).usual
+    val header = sunkSurface(color, c, usualDark, tint).luminance() + GLARE
+    // How far it can go: to white, or to where the icons still read.
+    val room = ((if (c.dark) (c.foreground.luminance() + GLARE) / READS else 1f + GLARE) / header).coerceAtLeast(1f)
+    val whole = if (c.dark) wantedNight(c) else room
+    val step = if (strength <= 100) whole.pow(part(strength)) else whole * (MOST_NIGHT / whole).coerceAtLeast(1f).pow((strength - 100) / 100f)
+    return ownPage(color, c, tint).atLuminance(header * minOf(step, room) - GLARE)
+}
+
+/** The contrast at 100 % in the dark theme. */
+private fun wantedNight(c: EnsydoColors) = maxOf(contrast(c.background, sunkSurface(c.foreground, c, WANTED_NIGHT, 0)), SEEN)
+
+/** How much of the contrast at 100 % there is at [strength]. */
+private fun part(strength: Int) = FAINTEST + (1f - FAINTEST) * minOf(strength, 100) / 100f
+
+/**
+ * How much of the islands' soft shadow the buttons have, 0 to 1: none where their ground shows as it
+ * should, as on the usual header or a darker one, and the more the less it does: on a lighter header,
+ * or a strongly coloured one in the dark theme, on which nothing lighter lets the icons read. The
+ * weaker the buttons are set, the fainter it is.
+ */
+internal fun sunkLift(color: Color, c: EnsydoColors, darker: Int, tint: Int, strength: Int): Float {
+    if (strength <= 0) return 0f
+    val shows = contrast(sunkButton(color, c, darker, tint, strength), sunkSurface(color, c, darker, tint))
+    val should = (if (c.dark) wantedNight(c) else contrast(Color.White, sunkSurface(color, c, DevSwitches.HeaderDarkDay.usual, 0))).pow(part(strength))
+    // (Colours come in 255 steps, so it's never exactly as it should.)
+    val missing = (1f - ln(shows) / ln(should)).takeIf { it > 0.08f }?.coerceAtMost(1f) ?: 0f
+    return missing * part(strength)
+}
+
+/** How dark, in %, the header is on which the page's own colour stands out as a button should, in the dark theme. */
 private const val WANTED_NIGHT = 30
 
 /** What WCAG's contrast adds to both luminances. */
@@ -174,14 +197,10 @@ private const val GLARE = 0.05f
 /** The least contrast at 100 %, for a black page, whose colour doesn't show on a header that's black too. */
 private const val SEEN = 1.1f
 
-/** The part of the usual step a lighter ground must reach, or it's darker instead. */
-private const val ENOUGH = 0.6f
-
-/** The part of it the lowest strength starts at: anything above 0 shows. */
+/** The part of the usual step the lowest strength starts at: anything above 0 shows. */
 private const val FAINTEST = 0.4f
 
-/** The contrast at 200 %. */
-private const val MOST_DAY = 1.6f
+/** The contrast at 200 %, in the dark theme. */
 private const val MOST_NIGHT = 2.4f
 
 /** This colour as light as [luminance], towards black or white. */

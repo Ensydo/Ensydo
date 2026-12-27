@@ -207,7 +207,7 @@ class SunkHeaderScreenshotTest : NotesComposeTest() {
     @Config(qualifiers = PHONE)
     fun straightLight() = shots("straight-light", "F", SCROLLED, dev = setOf(STRAIGHT)) { Work(it) }
 
-    /** The buttons' ground: none, and as strong as it goes. */
+    /** The buttons' ground: none, half, and as strong as it goes. */
     @Test
     @Config(qualifiers = PHONE)
     fun bareButtonsLight() = shots("buttons-none-light", "D", "half" to 45, dev = setOf("list-header-button-light=0")) { Work(it) }
@@ -218,7 +218,7 @@ class SunkHeaderScreenshotTest : NotesComposeTest() {
 
     @Test
     @Config(qualifiers = "de-$PHONE")
-    fun strongButtonsLight() = shots("buttons-strong-light", "F", groups = "D", dev = setOf("list-header-button-light=200")) { Work(it) }
+    fun halfButtonsLight() = shots("buttons-half-light", "F", groups = "D", dev = setOf("list-header-button-light=50")) { Work(it) }
 
     @Test
     @Config(qualifiers = NIGHT)
@@ -236,6 +236,23 @@ class SunkHeaderScreenshotTest : NotesComposeTest() {
     @Test
     @Config(qualifiers = PHONE)
     fun buttonsWhiteHeader() = shots("buttons-white-header", "D", "half" to 45, dev = ONE) { Work(it) }
+
+    /** Nothing but how dark it is set (XZb9lxV5): the header lighter, its buttons as they were. */
+    @Test
+    @Config(qualifiers = PHONE)
+    fun lighterLight() = shots("lighter-light", "F", dev = setOf("list-header-dark-light=0")) { Work(it) }
+
+    @Test
+    @Config(qualifiers = PHONE)
+    fun halfLighterLight() = shots("lighter-half-light", "F", dev = setOf("list-header-dark-light=2")) { Work(it) }
+
+    @Test
+    @Config(qualifiers = NIGHT)
+    fun lighterDark() = shots("lighter-dark", "F", dev = setOf("list-header-dark-dark=0")) { Work(it) }
+
+    @Test
+    @Config(qualifiers = NIGHT)
+    fun halfLighterDark() = shots("lighter-half-dark", "F", dev = setOf("list-header-dark-dark=10")) { Work(it) }
 
     /** The title's size: its icon, the header's height and the way into the island go with it. */
     @Test
