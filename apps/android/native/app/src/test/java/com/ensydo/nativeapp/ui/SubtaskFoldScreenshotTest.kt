@@ -20,9 +20,10 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /**
- * A list's parents with subtasks (TaskRow.svelte's `subtask-count`): Clean up's shown under it
- * (the chevron down), Pack's folded away (the chevron right), and a checklist's ring on
- * Groceries, which has none. Light and dark at 412 dp.
+ * A list's parents with subtasks (TaskRow.svelte's `subtask-count`), each with its arrow at the
+ * row's end, in one column: Clean up's shown under it (the arrow down), Pack's folded away (the
+ * arrow right), a checklist's ring on Groceries, which has neither, and a long title with a date
+ * and an assignee that wraps before its arrow. Light and dark at 412 dp, and at 1.5× text.
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -54,4 +55,9 @@ class SubtaskFoldScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun dark() = capture("subtask-fold-dark")
+
+    // @feature:tasks.subtask-fold
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi", fontScale = 1.5f)
+    fun largeText() = capture("subtask-fold-large-light")
 }
