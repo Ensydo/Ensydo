@@ -50,6 +50,10 @@ runs:
     - name: Start the Rust server
       shell: bash
       run: |
+        # A made-up service account: the server names the project, Google refuses its sends.
+        PROBE_ACCOUNT=$(openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 2> /dev/null | jq -Rsc '{type: "service_account", project_id: "ensydo", client_email: "probe@example.test", private_key: .}')
+        export PROBE_ACCOUNT
+        echo "PROBE_ACCOUNT=unset" >> "$GITHUB_ENV"
         ENSYDO_IMAGE=ensydo-rs:ci docker compose -p ensydo-native-smoke -f apps/android/native/smoke/compose.yaml up -d --wait
         for _ in $(seq 1 60); do curl -sf http://127.0.0.1:8080/api/health > /dev/null && break; sleep 2; done
         curl -sf http://127.0.0.1:8080/api/health
