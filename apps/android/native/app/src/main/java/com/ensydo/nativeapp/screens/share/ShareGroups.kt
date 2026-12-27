@@ -15,10 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -57,10 +54,10 @@ import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.atLarge
+import com.ensydo.nativeapp.ui.EnsydoMenu
+import com.ensydo.nativeapp.ui.EnsydoMenuItem
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
 import com.ensydo.nativeapp.ui.lucide.Plus
-import com.ensydo.nativeapp.ui.menuItemColors
-import com.ensydo.nativeapp.ui.tokens.Radii
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -273,16 +270,9 @@ private fun GroupRow(g: LinkedGroup, owner: Boolean, busy: Boolean, onAsk: (Link
                     Spacer(Modifier.width(2.dp))
                     Ico(LucidePaths.ChevronDown, c.mutedForeground, 14.dp)
                 }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = RoundedCornerShape(Radii.radiusXl), modifier = Modifier.testTag("share-group-menu")) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.share_group_remove, g.name ?: stringResource(R.string.groups_unnamed))) },
-                        onClick = {
-                            menu = false
-                            onAsk(g)
-                        },
-                        colors = menuItemColors(destructive = true),
-                        modifier = Modifier.testTag("share-group-remove"),
-                    )
+                EnsydoMenu(menu, { menu = false }, Modifier.testTag("share-group-menu")) {
+                    val label = stringResource(R.string.share_group_remove, g.name ?: stringResource(R.string.groups_unnamed))
+                    EnsydoMenuItem(label, "share-group-remove", destructive = true, lines = 3) { onAsk(g) }
                 }
             }
         } else {

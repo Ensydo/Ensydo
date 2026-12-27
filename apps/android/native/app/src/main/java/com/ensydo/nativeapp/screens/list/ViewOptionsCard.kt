@@ -11,9 +11,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,7 +26,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.material3.Slider
 import com.ensydo.nativeapp.ui.Switch
 import kotlin.math.roundToInt
-import com.ensydo.nativeapp.screens.board.COLUMN_WIDTH
 import com.ensydo.nativeapp.screens.board.MAX_COLUMN_WIDTH
 import com.ensydo.nativeapp.screens.board.MIN_COLUMN_WIDTH
 import androidx.compose.ui.res.stringResource
@@ -39,6 +35,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.Choice
+import com.ensydo.nativeapp.ui.EnsydoMenu
+import com.ensydo.nativeapp.ui.EnsydoMenuItem
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LARGE_FONT
@@ -52,7 +50,6 @@ import com.ensydo.nativeapp.ui.lucide.ArrowDownWideNarrow
 import com.ensydo.nativeapp.ui.lucide.ArrowUpNarrowWide
 import com.ensydo.nativeapp.ui.lucide.Calendar
 import com.ensydo.nativeapp.ui.lucide.CalendarClock
-import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
 import com.ensydo.nativeapp.ui.lucide.Flag
 import com.ensydo.nativeapp.ui.lucide.FolderTree
@@ -66,9 +63,7 @@ import com.ensydo.nativeapp.ui.lucide.Rows3
 import com.ensydo.nativeapp.ui.lucide.Tag
 import com.ensydo.nativeapp.ui.lucide.User
 import com.ensydo.nativeapp.ui.lucide.TextAlignStart
-import com.ensydo.nativeapp.ui.menuItemColors
 import com.ensydo.nativeapp.ui.tokens.FontWeights
-import com.ensydo.nativeapp.ui.tokens.Radii
 
 /**
  * A list's View options as the web's phone card (ViewSheet's ViewCardOptions, ViewOptions
@@ -308,26 +303,9 @@ private fun Pick(
                 Ico(LucidePaths.ChevronDown, c.mutedForeground, 16.dp)
             }
         }
-        DropdownMenu(
-            expanded = open,
-            onDismissRequest = { open = false },
-            shape = RoundedCornerShape(Radii.radiusXl),
-            containerColor = c.popover,
-            modifier = Modifier.testTag("$tag-menu"),
-        ) {
-            val colors = menuItemColors()
+        EnsydoMenu(open, { open = false }, Modifier.testTag("$tag-menu")) {
             for (v in options) {
-                DropdownMenuItem(
-                    text = { Text(text(v), maxLines = 1) },
-                    leadingIcon = { Ico(icon(v), colors.leadingIconColor, 16.dp) },
-                    trailingIcon = if (v == value) ({ Ico(LucidePaths.Check, c.foreground, 16.dp) }) else null,
-                    onClick = {
-                        open = false
-                        if (v != value) onPick(v)
-                    },
-                    colors = colors,
-                    modifier = Modifier.testTag("$tag-$v"),
-                )
+                EnsydoMenuItem(text(v), "$tag-$v", icon = icon(v), picked = v == value) { if (v != value) onPick(v) }
             }
         }
     }

@@ -22,10 +22,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -81,6 +78,8 @@ import com.ensydo.nativeapp.ui.TaskBox
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.currentRowWords
+import com.ensydo.nativeapp.ui.EnsydoMenu
+import com.ensydo.nativeapp.ui.EnsydoMenuItem
 import com.ensydo.nativeapp.ui.filterChipBorder
 import com.ensydo.nativeapp.ui.filterChipColors
 import com.ensydo.nativeapp.ui.lucide.AlarmClock
@@ -94,7 +93,6 @@ import com.ensydo.nativeapp.ui.lucide.Eye
 import com.ensydo.nativeapp.ui.lucide.RefreshCw
 import com.ensydo.nativeapp.ui.lucide.Repeat
 import com.ensydo.nativeapp.ui.lucide.X
-import com.ensydo.nativeapp.ui.menuItemColors
 import com.ensydo.nativeapp.ui.tap
 import kotlinx.coroutines.delay
 import java.time.LocalDate
@@ -493,41 +491,12 @@ private fun MissedMenu(m: MissedReminder, actions: ReminderActions) {
             Modifier.size(40.dp).tap { open = true }.semantics { contentDescription = label }.testTag("reminder-more-" + r.id),
             contentAlignment = Alignment.Center,
         ) { Ico(LucidePaths.Ellipsis, c.mutedForeground, 18.dp) }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = RoundedCornerShape(Radii.radiusXl)) {
-            if (!m.seen) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.reminders_mark_seen), maxLines = 1) },
-                    leadingIcon = { Ico(LucidePaths.Eye, c.mutedForeground, 18.dp) },
-                    onClick = {
-                        open = false
-                        actions.onSeen(listOf(m))
-                    },
-                    colors = menuItemColors(),
-                    modifier = Modifier.testTag("reminder-seen-" + r.id),
-                )
-            }
+        EnsydoMenu(open, { open = false }) {
+            if (!m.seen) EnsydoMenuItem(stringResource(R.string.reminders_mark_seen), "reminder-seen-" + r.id, icon = LucidePaths.Eye) { actions.onSeen(listOf(m)) }
             if (r.snoozable) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.notif_snooze, SNOOZE_MINUTES), maxLines = 1) },
-                    leadingIcon = { Ico(LucidePaths.AlarmClock, c.mutedForeground, 18.dp) },
-                    onClick = {
-                        open = false
-                        actions.onSnooze(r)
-                    },
-                    colors = menuItemColors(),
-                    modifier = Modifier.testTag("reminder-snooze-" + r.id),
-                )
+                EnsydoMenuItem(stringResource(R.string.notif_snooze, SNOOZE_MINUTES), "reminder-snooze-" + r.id, icon = LucidePaths.AlarmClock) { actions.onSnooze(r) }
             }
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.reminders_open), maxLines = 1) },
-                leadingIcon = { Ico(LucidePaths.ChevronRight, c.mutedForeground, 18.dp) },
-                onClick = {
-                    open = false
-                    open(r, actions)
-                },
-                colors = menuItemColors(),
-                modifier = Modifier.testTag("reminder-menu-open-" + r.id),
-            )
+            EnsydoMenuItem(stringResource(R.string.reminders_open), "reminder-menu-open-" + r.id, icon = LucidePaths.ChevronRight) { open(r, actions) }
         }
     }
 }

@@ -15,9 +15,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -38,8 +35,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -81,16 +76,15 @@ import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.dates.ReminderWord
+import com.ensydo.nativeapp.ui.EnsydoMenu
+import com.ensydo.nativeapp.ui.EnsydoMenuItem
 import com.ensydo.nativeapp.ui.lucide.Bell
-import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
 import com.ensydo.nativeapp.ui.lucide.Info
-import com.ensydo.nativeapp.ui.menuItemColors
 import com.ensydo.nativeapp.ui.tap
 import com.ensydo.nativeapp.ui.timeAgo
 import com.ensydo.nativeapp.ui.timeLabel
-import com.ensydo.nativeapp.ui.tokens.Radii
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -468,23 +462,9 @@ private fun NotifyRow(notify: String, choices: List<NotifyChoice>, onPick: (Stri
             }
             Ico(LucidePaths.ChevronDown, c.mutedForeground, 16.dp)
         }
-        DropdownMenu(
-            expanded = open,
-            onDismissRequest = { open = false },
-            shape = RoundedCornerShape(Radii.radiusXl),
-            modifier = Modifier.testTag("calendar-notify-menu"),
-        ) {
+        EnsydoMenu(open, { open = false }, Modifier.testTag("calendar-notify-menu")) {
             for (choice in choices) {
-                DropdownMenuItem(
-                    text = { Text(notifyLabel(choice), maxLines = 1) },
-                    trailingIcon = { if (choice.value == notify) Ico(LucidePaths.Check, c.foreground, 16.dp) },
-                    onClick = {
-                        open = false
-                        if (choice.value != notify) onPick(choice.value)
-                    },
-                    colors = menuItemColors(),
-                    modifier = Modifier.semantics { selected = choice.value == notify }.testTag("calendar-notify-${choice.value}"),
-                )
+                EnsydoMenuItem(notifyLabel(choice), "calendar-notify-${choice.value}", picked = choice.value == notify) { if (choice.value != notify) onPick(choice.value) }
             }
         }
     }

@@ -16,8 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -52,12 +50,14 @@ import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.WordsAndEnd
 import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.atLarge
+import com.ensydo.nativeapp.ui.EnsydoMenu
+import com.ensydo.nativeapp.ui.EnsydoMenuItem
 import com.ensydo.nativeapp.ui.lucide.Bot
 import com.ensydo.nativeapp.ui.lucide.Mail
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
 import com.ensydo.nativeapp.ui.lucide.ChevronLeft
 import com.ensydo.nativeapp.ui.lucide.TriangleAlert
-import com.ensydo.nativeapp.ui.menuItemColors
+import com.ensydo.nativeapp.ui.MenuLine
 import com.ensydo.nativeapp.ui.tokens.Radii
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -321,28 +321,11 @@ private fun PersonRow(p: SharePerson, busy: Boolean, onDetails: (String) -> Unit
                         Spacer(Modifier.width(2.dp))
                         Ico(LucidePaths.ChevronDown, c.mutedForeground, 14.dp)
                     }
-                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = RoundedCornerShape(Radii.radiusXl), modifier = Modifier.testTag("share-member-menu")) {
-                        if (p.canMakeOwner) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.share_make_owner)) },
-                                onClick = {
-                                    menu = false
-                                    onAsk(PeopleAsk.MakeOwner(p))
-                                },
-                                colors = menuItemColors(),
-                                modifier = Modifier.testTag("share-make-owner"),
-                            )
-                        }
+                    EnsydoMenu(menu, { menu = false }, Modifier.testTag("share-member-menu")) {
+                        if (p.canMakeOwner) EnsydoMenuItem(stringResource(R.string.share_make_owner), "share-make-owner") { onAsk(PeopleAsk.MakeOwner(p)) }
+                        if (p.canMakeOwner && p.canRemove) MenuLine()
                         if (p.canRemove) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.share_remove, p.email ?: name)) },
-                                onClick = {
-                                    menu = false
-                                    onAsk(PeopleAsk.Remove(p))
-                                },
-                                colors = menuItemColors(destructive = true),
-                                modifier = Modifier.testTag("share-remove"),
-                            )
+                            EnsydoMenuItem(stringResource(R.string.share_remove, p.email ?: name), "share-remove", destructive = true, lines = 3) { onAsk(PeopleAsk.Remove(p)) }
                         }
                     }
                 }

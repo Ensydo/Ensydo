@@ -16,9 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -259,15 +256,9 @@ private fun Cell(favourites: BrowseFavourites, choice: BarChoice, shape: Shape, 
                 Txt(placeLabel(choice), Type.meta, c.foreground, Modifier.fillMaxWidth(), align = TextAlign.Center)
             }
         }
-        DropdownMenu(menu, { menu = false }) {
-            Item(R.string.favourite_change, "favourite-change") {
-                menu = false
-                onChange()
-            }
-            Item(R.string.favourite_remove, "favourite-remove") {
-                menu = false
-                favourites.set(choice.value, null)
-            }
+        EnsydoMenu(menu, { menu = false }) {
+            EnsydoMenuItem(stringResource(R.string.favourite_change), "favourite-change", onClick = onChange)
+            EnsydoMenuItem(stringResource(R.string.favourite_remove), "favourite-remove") { favourites.set(choice.value, null) }
         }
     }
 }
@@ -291,22 +282,13 @@ internal fun FavouriteHold(favourites: BrowseFavourites?, value: String, content
     var menu by remember { mutableStateOf(false) }
     Box {
         content { menu = true }
-        DropdownMenu(menu, { menu = false }) {
+        EnsydoMenu(menu, { menu = false }) {
             if (favourites.has(value)) {
-                Item(R.string.favourite_remove, "favourite-remove") {
-                    menu = false
-                    favourites.set(value, null)
-                }
+                EnsydoMenuItem(stringResource(R.string.favourite_remove), "favourite-remove") { favourites.set(value, null) }
             } else {
-                Item(if (favourites.full) R.string.favourite_full else R.string.favourite_add, "favourite-add", enabled = !favourites.full) {
-                    menu = false
-                    favourites.set(null, value)
-                }
+                val label = stringResource(if (favourites.full) R.string.favourite_full else R.string.favourite_add)
+                EnsydoMenuItem(label, "favourite-add", enabled = !favourites.full) { favourites.set(null, value) }
             }
         }
     }
 }
-
-@Composable
-private fun Item(label: Int, tag: String, enabled: Boolean = true, onClick: () -> Unit) =
-    DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = onClick, enabled = enabled, modifier = Modifier.testTag(tag))

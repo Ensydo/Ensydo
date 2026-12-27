@@ -128,8 +128,7 @@ internal val materialType = Typography(
 
 /**
  * M3's corners from the web's radii. Where a component's own slot differs from the web's corner,
- * the call site passes `shape =` from the tokens: `DropdownMenu` takes `Radii.radiusXl` (the web's
- * menu is rounded-xl, M3's slot is extraSmall), the + FAB `CircleShape`.
+ * the call site passes `shape =` from the tokens: the + FAB takes `CircleShape`; a menu's is [EnsydoMenu]'s.
  */
 internal val materialShapes = Shapes(
     extraSmall = RoundedCornerShape(Radii.radiusSm),

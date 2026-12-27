@@ -3,15 +3,10 @@ package com.ensydo.nativeapp.screens.list
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -37,7 +32,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
@@ -60,11 +54,12 @@ import com.ensydo.nativeapp.ui.lucide.ChevronsUpDown
 import com.ensydo.nativeapp.ui.rememberHaptics
 import com.ensydo.nativeapp.ui.tap
 import com.ensydo.nativeapp.ui.steppedBack
-import com.ensydo.nativeapp.ui.tokens.Radii
 import kotlinx.coroutines.launch
 import com.ensydo.nativeapp.tips.Tips
 import com.ensydo.nativeapp.tips.WatchLongScroll
 import com.ensydo.nativeapp.tips.tipAnchor
+import com.ensydo.nativeapp.ui.EnsydoMenu
+import com.ensydo.nativeapp.ui.EnsydoMenuItem
 
 /** A row of the jump menu (the web's `sectionItems`): a part's [key], its heading's [name] (null: Completed) and its open [count], as the core counted them. */
 @Immutable
@@ -229,28 +224,20 @@ fun SectionJumpMenu(jump: PageJump, listState: LazyListState, open: Boolean, onC
         onClose()
         scope.launch { if (motion.reduced) listState.scrollToItem(index, offset) else listState.animateScrollToItem(index, offset) }
     }
-    DropdownMenu(
-        expanded = open,
-        onDismissRequest = onClose,
-        shape = RoundedCornerShape(Radii.radiusXl),
-        modifier = Modifier.testTag("island-section-menu"),
-    ) {
+    EnsydoMenu(open, onClose, Modifier.testTag("island-section-menu")) {
         val sections = jump.sections()
         val here = jump.current()
         jumpEntries(sections).forEachIndexed { i, e ->
             val on = sections[i].key == here
-            DropdownMenuItem(
-                text = { Txt(e.name, if (on) Type.rowSemibold else Type.row, c.foreground) },
-                trailingIcon = { Txt(e.count.toString(), Type.count, c.mutedForeground) },
-                onClick = { jump.indexOf(sections[i].key)?.let { go(it, -jump.inset) } ?: onClose() },
-                // Closer together than a menu's 48, as the web's entries; 44, the touch size.
-                modifier = Modifier
-                    .height(44.dp)
-                    .testTag(e.tag)
-                    .semantics { selected = on }
-                    .then(if (on) Modifier.background(c.capsule) else Modifier),
-                contentPadding = MenuDefaults.DropdownMenuItemContentPadding,
-            )
+            EnsydoMenuItem(
+                e.name,
+                e.tag,
+                if (on) Modifier.background(c.capsule) else Modifier,
+                picked = on,
+                strong = on,
+                end = { Txt(e.count.toString(), Type.count, c.mutedForeground) },
+                lines = 1,
+            ) { jump.indexOf(sections[i].key)?.let { go(it, -jump.inset) } }
         }
         JumpEnds(toTop(listState) { go(0) }, toBottom(listState) { go(it) }, modifier = Modifier.padding(8.dp))
     }
