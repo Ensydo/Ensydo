@@ -215,7 +215,7 @@ private fun ownPage(color: Color, c: EnsydoColors, tint: Int): Color {
 }
 
 /** Fills with the header's surface down to the page's top edge, whose two round corners are left out at the bottom; they end [TUCK] below this. A [straight][HeaderTones.straight] one ends where they'd start. It's drawn [up] px higher (its top is the screen's). */
-internal fun Modifier.sunkGround(t: HeaderTones, up: () -> Float = { 0f }): Modifier = drawWithCache {
+internal fun Modifier.sunkGround(t: HeaderTones, up: () -> Float = { 0f }): Modifier = tellsGround(t.surface, TUCK - SUNK_CORNER, up).drawWithCache {
     val bottom = size.height + TUCK.toPx()
     val corner = SUNK_CORNER.toPx()
     val path = Path().apply { if (t.straight) addRect(Rect(0f, 0f, size.width, bottom - corner)) else pageCut(size.width, bottom, corner) }
@@ -223,7 +223,7 @@ internal fun Modifier.sunkGround(t: HeaderTones, up: () -> Float = { 0f }): Modi
 }
 
 /** The ground of the header that stays with the list showing [through] it; [pane]: that, blurred. */
-internal fun Modifier.sunkThrough(t: HeaderTones, through: ThroughLook, pane: Pane?): Modifier = pane(pane).drawWithCache {
+internal fun Modifier.sunkThrough(t: HeaderTones, through: ThroughLook, pane: Pane?): Modifier = tellsGround(t.surface, TUCK - SUNK_CORNER) { 0f }.pane(pane).drawWithCache {
     val area = Rect(0f, 0f, size.width, size.height + TUCK.toPx())
     val path = Path().apply { pageCut(area.width, area.bottom, SUNK_CORNER.toPx()) }
     // (To the title's end; what's below it fades.)

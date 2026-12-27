@@ -77,7 +77,7 @@ internal object BackShift {
 
     /** How long all of it takes, as the Back button has it. */
     const val MS = 200
-    private val WAY = 48.dp
+    val WAY = 48.dp
 
     val style = BackStyle(PICK, far = 0f, fade = 1f, reach = 1f)
 

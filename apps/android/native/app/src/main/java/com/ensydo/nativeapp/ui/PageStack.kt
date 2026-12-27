@@ -37,8 +37,6 @@ fun PageStack(stack: List<Route>, ui: Chrome, onBack: () -> Unit, onLeaving: () 
     val leaving by remember(peek) { derivedStateOf { peek.gone > 0f } }
     val under = if (peek.out) stack.getOrNull(stack.size - 2) else null
     val c = LocalColors.current
-    // Neither page is solid: the page's own ground is behind both.
-    if (under != null && peek.style?.shifts == true) Box(Modifier.fillMaxSize().background(c.background))
     // Two cards going by: something to stand out from.
     if (under != null && peek.style?.pick == "F") Box(Modifier.fillMaxSize().background(c.background).background(c.sheetScrim))
     WithRouteOwners(stack, listOfNotNull(under, route)) { r ->
@@ -46,7 +44,11 @@ fun PageStack(stack: List<Route>, ui: Chrome, onBack: () -> Unit, onLeaving: () 
         // With the one-shots as they are, so none plays again when it comes to the top.
         val pageUi = if (top) ui else remember { Chrome().apply { describe = ui.describe; flash = ui.flash; flashSeen = ui.flash?.second ?: 0L; start = ui.start; below = true } }
         Box(if (top) Modifier.fillMaxSize().peekPage(peek) else Modifier.fillMaxSize().underPage(peek, c.background).clearAndSetSemantics {}) {
-            CompositionLocalProvider(LocalPageGround provides ui.ground.takeIf { top }) { page(r, pageUi, !top) }
+            // (What lies on the page below lies on what it goes on as too, so not in here.)
+            val grounds = remember { PageGrounds() }
+            Box(Modifier.fillMaxSize().wider(peek, grounds, c.background, top).groundsOf(grounds)) {
+                CompositionLocalProvider(LocalPageGround provides ui.ground.takeIf { top }, LocalPageGrounds provides grounds) { page(r, pageUi, !top) }
+            }
             // On its way out it takes no more taps.
             if (top && leaving) NoTaps()
             if (!top) {
@@ -75,4 +77,18 @@ private fun NoTaps() = Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitPoin
 
 /** The page below under a style being tried: on its way to where it's at rest. */
 private fun Modifier.underPage(peek: BackPeek, fill: Color): Modifier =
-    if (peek.style == null) this else posed(fill, { peek.out }, { peek.way }) { peek.style?.let { BackPages.under(it, peek.value, peek.gone) } }
+    if (peek.style == null) this else posed(fill, { peek.out }, { peek.way }) {
+        // (Signal's fades in over its own grounds, so it's solid: [wider].)
+        peek.style?.let { s -> BackPages.under(s, peek.value, peek.gone).let { if (s.shifts) it.copy(alpha = 1f) else it } }
+    }
+
+/** Under a style that goes to the right: the page goes on where the other one doesn't cover the room beside it ([edgeOn]). */
+private fun Modifier.wider(peek: BackPeek, grounds: PageGrounds, fill: Color, top: Boolean): Modifier {
+    val s = peek.style?.takeIf { peek.out } ?: return this
+    return when {
+        s.shifts -> edgeOn(grounds, fill, left = top, bare = { if (top) 0f else 1f - BackShift.under(peek.value).alpha }) { BackShift.WAY.toPx() }
+        // (On its left the previous page shows.)
+        s.slides && !top && s.under > 0f -> edgeOn(grounds, fill, left = false) { it * s.under }
+        else -> this
+    }
+}
