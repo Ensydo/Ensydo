@@ -1,8 +1,7 @@
 <script lang="ts">
   import { tip } from '#lib/tip.js';
+  import TagDot from './TagDot.svelte';
   import { cn } from '#lib/utils.js';
-  import { app } from '#lib/app.svelte.js';
-  import { colorBg, colorText } from '#lib/lists.js';
   import { m } from '#lib/i18n.js';
   import Check from '@lucide/svelte/icons/check';
   import TagIcon from '@lucide/svelte/icons/tag';
@@ -114,8 +113,7 @@
           data-testid="tag-option"
           data-applied={state}
         >
-          <!-- (In a span: the highlighted item greys its own icons, not the tag's colour.) -->
-          <span class="contents"><TagIcon class={colorText(app.tagColor(tag))} /></span>
+          <TagDot {tag} row />
           <span class="flex-1 truncate">{tag}</span>
           {#if state === 'some'}
             <span class="text-muted-foreground text-xs tabular-nums" data-testid="tag-count"
@@ -190,8 +188,7 @@
         class="bg-muted text-foreground inline-flex h-6 items-center gap-1.5 rounded-pill pr-0.5 pl-2.5 text-xs"
         data-testid="tag"
       >
-        <span class="size-1.5 shrink-0 rounded-full {colorBg(app.tagColor(tag))}" aria-hidden="true"
-        ></span>
+        <TagDot {tag} />
         {tag}
         <button
           type="button"

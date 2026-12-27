@@ -1,8 +1,10 @@
 package com.ensydo.nativeapp.ui
 
-import androidx.compose.ui.test.assertContentDescriptionEquals
-import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
@@ -50,6 +52,17 @@ class CardChipTapsTest {
         compose.setContent { EnsydoTheme { CardChips(facts, onTags = { calls += "tags" }) } }
         compose.onNodeWithTag("detail-tags").performClick()
         assertEquals(listOf("tags"), calls)
+    }
+
+    /** One chip for each tag, not one for all of them: a colour each (8bD84R6A). */
+    // @feature:tags.add
+    @Test
+    fun everyTagHasItsChip() {
+        compose.setContent { EnsydoTheme { CardChips(CardFacts(tags = listOf("home", "trip")), onTags = { calls += "tags" }) } }
+        val chips = compose.onAllNodesWithTag("detail-tags")
+        chips.assertCountEquals(2)
+        for ((i, tag) in listOf("home", "trip").withIndex()) chips[i].assertContentDescriptionEquals("Tags: $tag").performClick()
+        assertEquals(listOf("tags", "tags"), calls)
     }
 
     // @feature:tasks.assign

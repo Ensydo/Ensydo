@@ -268,7 +268,7 @@ private fun RecentContent(
     }
     if (model.tags.isNotEmpty()) {
         Spacer(Modifier.height(GroupGap))
-        TagChips(model.tags, all = more, onTag)
+        TagChips(model.tags, model.tagColors, all = more, onTag)
     }
     if (!more && (model.tasks.size > few || places.size > few || searches.isNotEmpty() || model.tags.size > TAGS_ON_LINE)) {
         SearchRow("search-more", onClick = { more = true }) {
@@ -585,7 +585,7 @@ fun FloatSearchContent(
                             close { pick.onOpenList(id) }
                         },
                         // Only a tag is on: its own page is a tap away.
-                        tag = chips.singleOrNull()?.takeIf { it.kind == FilterKind.Tag && field.text.isBlank() }?.name,
+                        tag = chips.singleOrNull()?.takeIf { it.kind == FilterKind.Tag && field.text.isBlank() },
                         onTag = { tag ->
                             onRemember()
                             close { pick.onOpenTag(tag) }
@@ -694,7 +694,7 @@ fun SearchResultList(
     onCommand: (PaletteCommand) -> Unit = {},
     taskActions: List<PaletteCommand> = emptyList(),
     onOpenEvent: (String) -> Unit = {},
-    tag: String? = null,
+    tag: FilterOption? = null,
     recents: (@Composable () -> Unit)? = null,
 ) {
     val c = LocalColors.current
@@ -727,9 +727,9 @@ fun SearchResultList(
         if (tag != null) {
             item(key = "tag") {
                 // @feature:tags.view
-                SearchRow("search-open-tag", onClick = { onTag(tag) }) {
-                    Lead { Ico(LucidePaths.Tag, c.mutedForeground, 18.dp) }
-                    Txt(stringResource(R.string.search_open_tag, "#$tag"), Type.row, c.foreground, Modifier.weight(1f))
+                SearchRow("search-open-tag", onClick = { onTag(tag.name) }) {
+                    Lead { Dot(tag.color, size = DotSize.Row) }
+                    Txt(stringResource(R.string.search_open_tag, "#${tag.name}"), Type.row, c.foreground, Modifier.weight(1f))
                     Ico(LucidePaths.ChevronRight, c.mutedForeground, 18.dp)
                 }
             }
@@ -796,7 +796,8 @@ private fun ContextLine(context: com.ensydo.nativeapp.screens.search.Context, mo
         val (icon, label) = when (val s = context.source) {
             Source.Body -> LucidePaths.NotebookText to stringResource(R.string.search_in_description)
             is Source.Checklist -> LucidePaths.ListChecks to stringResource(R.string.search_in_checklist)
-            Source.Tag -> LucidePaths.Tag to stringResource(R.string.search_in_tag)
+            // (Its dot, below.)
+            is Source.Tag -> null to stringResource(R.string.search_in_tag)
             // The name found is the text itself: said once.
             is Source.File -> LucidePaths.Paperclip to s.name.takeIf { it != context.text }
             // Who wrote it, and when (below).
@@ -817,6 +818,10 @@ private fun ContextLine(context: com.ensydo.nativeapp.screens.search.Context, mo
                 Txt(" · " + timeAgo(s.ago), Type.xs, c.mutedForeground)
             }
             Spacer(Modifier.width(6.dp))
+        }
+        (context.source as? Source.Tag)?.let {
+            Dot(it.color)
+            Spacer(Modifier.width(4.dp))
         }
         if (icon != null) {
             Ico(icon, c.mutedForeground, 12.dp)
@@ -959,15 +964,19 @@ private fun OfferedChip(option: FilterOption, tag: String, onPick: () -> Unit) {
     )
 }
 
-/** A filter's mark: the person's face, the list's icon, else its kind's. */
+/** A filter's mark: the person's face, the tag's colour, the list's icon, else its kind's. */
 @Composable
 private fun OptionMark(option: FilterOption, mono: Color? = null) {
     val face = option.face
-    if (face != null) PersonAvatar(face, 16.dp, FaceLetters) else FoundMark(option.mark, kindIcon(option.kind), mono)
+    when {
+        face != null -> PersonAvatar(face, 16.dp, FaceLetters)
+        option.kind == FilterKind.Tag -> Dot(option.color, size = DotSize.Row, ink = mono)
+        else -> FoundMark(option.mark, kindIcon(option.kind), mono)
+    }
 }
 
 /** A tag as the filter the core reads it back as. */
-private fun tagOption(tag: String) = FilterOption(FilterKind.Tag, FilterKind.Tag.prefix + tag, tag)
+private fun tagOption(tag: String, color: String? = null) = FilterOption(FilterKind.Tag, FilterKind.Tag.prefix + tag, tag, color = color)
 
 /** A page of the filter button: the kinds of filter ([kind] null), or every filter of one. */
 @Immutable
@@ -1047,10 +1056,10 @@ private fun ListHitRow(hit: ListHit, onOpen: () -> Unit) {
 // @feature:search.filters
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TagChips(tags: List<String>, all: Boolean, onTag: (String) -> Unit) {
+private fun TagChips(tags: List<String>, colors: Map<String, String>, all: Boolean, onTag: (String) -> Unit) {
     if (all) {
         FlowRow(Modifier.fillMaxWidth().padding(horizontal = 12.dp).testTag("search-tags"), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            for (tag in tags) OfferedChip(tagOption(tag), "search-tag") { onTag(tag) }
+            for (tag in tags) OfferedChip(tagOption(tag, colors[tag]), "search-tag") { onTag(tag) }
         }
     } else {
         LazyRow(
@@ -1060,7 +1069,7 @@ private fun TagChips(tags: List<String>, all: Boolean, onTag: (String) -> Unit) 
             // Over the bar the + covers the line's end: the last tag scrolls clear of it.
             contentPadding = PaddingValues(start = 12.dp, end = 76.dp),
         ) {
-            items(tags, key = { it }) { tag -> OfferedChip(tagOption(tag), "search-tag") { onTag(tag) } }
+            items(tags, key = { it }) { tag -> OfferedChip(tagOption(tag, colors[tag]), "search-tag") { onTag(tag) } }
         }
     }
 }

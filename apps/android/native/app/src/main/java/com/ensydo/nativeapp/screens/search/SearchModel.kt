@@ -4,6 +4,7 @@ import androidx.compose.runtime.Immutable
 import com.ensydo.nativeapp.CardAssignee
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.screens.RowRefs
+import com.ensydo.nativeapp.tagColors
 import com.ensydo.nativeapp.ui.ListGlyph
 import com.ensydo.nativeapp.ui.listGlyph
 import org.json.JSONArray
@@ -25,7 +26,8 @@ sealed interface Source {
 
     data class File(val name: String) : Source
 
-    data object Tag : Source
+    /** A tag, its [color] as stored (null: cut in the text, so not told). */
+    data class Tag(val color: String?) : Source
 }
 
 /** How long ago, in its largest whole unit (the core's `Ago`). */
@@ -74,10 +76,10 @@ enum class FilterKind(val prefix: String) {
 /**
  * A filter on or offered (the core's `FilterOption`): [token] is what it is in a query (`#travel`,
  * `in:<list id>`, `@<user id>`, `is:done`); [name] the tag, list name (empty: untitled), person's
- * name, or `open`/`done`; [you] the person is the user, [face] how they're drawn; [mark] a list's icon and colour.
+ * name, or `open`/`done`; [you] the person is the user, [face] how they're drawn; [mark] a list's icon and colour; [color] a tag's.
  */
 @Immutable
-data class FilterOption(val kind: FilterKind, val token: String, val name: String, val you: Boolean = false, val mark: HitMark? = null, val face: CardAssignee? = null)
+data class FilterOption(val kind: FilterKind, val token: String, val name: String, val you: Boolean = false, val mark: HitMark? = null, val face: CardAssignee? = null, val color: String? = null)
 
 /** A filter the last words typed, [words], could mean (the core's `Suggestion`): picked, it takes their place. */
 @Immutable
@@ -106,6 +108,8 @@ data class SearchModel(
     val events: List<EventHit> = emptyList(),
     /** The tasks related by meaning that the words didn't find, best first, shown after [tasks] (feature search.by-meaning; no words marked, no reason given). */
     val related: List<Hit> = emptyList(),
+    /** The colours of the tags it names, as stored, by tag (the core's `tagColors`). */
+    val tagColors: Map<String, String> = emptyMap(),
 ) {
     /** Typed, and nothing found (tags aren't: they're offered as filters). */
     val none get() = !recent && tasks.isEmpty() && lists.isEmpty() && events.isEmpty() && related.isEmpty()
@@ -121,13 +125,13 @@ data class SearchModel(
 
     companion object {
         /** Pictures decoded: call it off the main thread. */
-        fun parse(json: JSONObject): SearchModel = parse(json, RowRefs.of(json).people)
+        fun parse(json: JSONObject): SearchModel = parse(json, RowRefs.of(json).people, json.tagColors())
 
         private fun lastWords(json: JSONObject, count: Int) = json.getString("query").split(Regex("\\s+")).filter { it.isNotEmpty() }.takeLast(count)
 
-        private fun parse(json: JSONObject, people: Map<String, CardAssignee>) = SearchModel(
+        private fun parse(json: JSONObject, people: Map<String, CardAssignee>, colors: Map<String, String>) = SearchModel(
             query = json.getString("query"),
-            tasks = json.getJSONArray("tasks").objects().map { hit(it, people) },
+            tasks = json.getJSONArray("tasks").objects().map { hit(it, people, colors) },
             hiddenTasks = json.optInt("hiddenTasks"),
             lists = json.getJSONArray("lists").objects().map { l ->
                 ListHit(l.getString("id"), l.getString("name"), l.optStringOrNull("section"), mark(l))
@@ -135,12 +139,13 @@ data class SearchModel(
             tags = json.getJSONArray("tags").let { a -> List(a.length()) { a.getString(it) } },
             hiddenTags = json.optInt("hiddenTags"),
             recent = json.getBoolean("recent"),
-            filters = json.optJSONArray("filters")?.objects()?.map { option(it, people) }.orEmpty(),
+            filters = json.optJSONArray("filters")?.objects()?.map { option(it, people, colors) }.orEmpty(),
             typing = json.optStringOrNull("typing")?.let(::kind),
-            options = json.optJSONArray("options")?.objects()?.map { option(it, people) }.orEmpty(),
-            suggested = json.optJSONArray("suggested")?.objects()?.map { Suggestion(option(it, people), lastWords(json, it.getInt("replaces"))) }.orEmpty(),
+            options = json.optJSONArray("options")?.objects()?.map { option(it, people, colors) }.orEmpty(),
+            suggested = json.optJSONArray("suggested")?.objects()?.map { Suggestion(option(it, people, colors), lastWords(json, it.getInt("replaces"))) }.orEmpty(),
             events = json.optJSONArray("events")?.objects()?.map(EventHit::parse).orEmpty(),
             related = json.optJSONArray("related")?.objects()?.map { Hit(TaskRow.parse(it.getJSONObject("row")), emptyList(), null, 0) }.orEmpty(),
+            tagColors = colors,
         )
 
         private fun kind(k: String): FilterKind = when (k) {
@@ -151,42 +156,46 @@ data class SearchModel(
             else -> throw org.json.JSONException("a filter's kind: $k")
         }
 
-        private fun option(o: JSONObject, people: Map<String, CardAssignee>): FilterOption {
+        private fun option(o: JSONObject, people: Map<String, CardAssignee>, colors: Map<String, String>): FilterOption {
             val kind = kind(o.getString("kind"))
             val token = o.getString("token")
             val face = if (kind == FilterKind.Person) people[token.removePrefix(kind.prefix)] else null
-            return FilterOption(kind, token, o.getString("name"), o.optBoolean("you"), o.optJSONObject("mark")?.let(::mark), face)
+            val name = o.getString("name")
+            val color = if (kind == FilterKind.Tag) colors[name] else null
+            return FilterOption(kind, token, name, o.optBoolean("you"), o.optJSONObject("mark")?.let(::mark), face, color)
         }
 
         private fun mark(m: JSONObject): HitMark? =
             m.optJSONObject("icon")?.let { HitMark(listGlyph(it), m.optStringOrNull("color"), m.optBoolean("inbox")) }
 
-        private fun hit(h: JSONObject, people: Map<String, CardAssignee>): Hit {
+        private fun hit(h: JSONObject, people: Map<String, CardAssignee>, colors: Map<String, String>): Hit {
             val row = h.getJSONObject("row")
             return Hit(
                 task = TaskRow.parse(row),
                 marks = marks(h.getJSONArray("title")),
                 context = h.optJSONObject("context")?.let { c ->
-                    Context(source(c.getJSONObject("source"), people), c.getString("text"), marks(c.getJSONArray("ranges")))
+                    Context(source(c, people, colors), c.getString("text"), marks(c.getJSONArray("ranges")))
                 },
                 more = h.optInt("more"),
             )
         }
 
-        private fun source(s: JSONObject, people: Map<String, CardAssignee>): Source = when (val kind = s.getString("kind")) {
-            "body" -> Source.Body
-            "checklist" -> Source.Checklist(s.getBoolean("done"))
-            "comment" -> Source.Comment(
-                author = s.getString("author"),
-                at = s.getString("at"),
-                name = s.optString("name"),
-                you = s.optBoolean("you"),
-                ago = s.optJSONObject("ago")?.let(Ago::parse),
-                face = people[s.getString("author")],
-            )
-            "file" -> Source.File(s.getString("name"))
-            "tag" -> Source.Tag
-            else -> throw org.json.JSONException("a hit's source: $kind")
+        private fun source(c: JSONObject, people: Map<String, CardAssignee>, colors: Map<String, String>): Source = c.getJSONObject("source").let { s ->
+            when (val kind = s.getString("kind")) {
+                "body" -> Source.Body
+                "checklist" -> Source.Checklist(s.getBoolean("done"))
+                "comment" -> Source.Comment(
+                    author = s.getString("author"),
+                    at = s.getString("at"),
+                    name = s.optString("name"),
+                    you = s.optBoolean("you"),
+                    ago = s.optJSONObject("ago")?.let(Ago::parse),
+                    face = people[s.getString("author")],
+                )
+                "file" -> Source.File(s.getString("name"))
+                "tag" -> Source.Tag(colors[c.getString("text").removePrefix("#")])
+                else -> throw org.json.JSONException("a hit's source: $kind")
+            }
         }
 
         private fun marks(a: JSONArray) = a.objects().map { Mark(it.getInt("start"), it.getInt("end")) }
