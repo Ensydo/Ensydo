@@ -22,7 +22,7 @@ import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.LocalColors
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Test
-import com.ensydo.nativeapp.ui.SheetTitle
+import com.ensydo.nativeapp.ui.SheetGroups
 import com.ensydo.nativeapp.R
 import androidx.compose.ui.res.stringResource
 import com.ensydo.nativeapp.ui.SheetHead
@@ -76,7 +76,7 @@ class RoutinesScreenshotTest {
             val c = LocalColors.current
             Box(Modifier.fillMaxSize().background(c.background).background(c.sheetScrim), contentAlignment = Alignment.BottomCenter) {
                 val r = EnsydoTokens.radius.sheet
-                Column(Modifier.fillMaxWidth().background(c.popover, RoundedCornerShape(topStart = r, topEnd = r)).padding(top = 20.dp)) {
+                SheetSurface {
                     RoutineDaySheet(sheet, ScreenState.Ready(model), {}, {})
                 }
             }
@@ -180,8 +180,9 @@ class RoutinesScreenshotTest {
             val c = LocalColors.current
             Box(Modifier.fillMaxSize().background(c.background).background(c.sheetScrim), contentAlignment = Alignment.BottomCenter) {
                 val r = EnsydoTokens.radius.sheet
-                Column(Modifier.fillMaxWidth().background(c.popover, RoundedCornerShape(topStart = r, topEnd = r)).padding(top = 20.dp, bottom = 24.dp)) {
-                    RoutineLayers(sampleLayers, {}, {}, onFold = {})
+                SheetSurface {
+                    SheetHead(stringResource(R.string.habits_shown_title))
+                    RoutineLayers(sampleLayers, {}, {}, onFold = {}, sheet = true)
                 }
             }
         }
@@ -223,9 +224,9 @@ class RoutinesScreenshotTest {
             val c = LocalColors.current
             Box(Modifier.fillMaxSize().background(c.background).background(c.sheetScrim), contentAlignment = Alignment.BottomCenter) {
                 val r = EnsydoTokens.radius.sheet
-                Column(Modifier.fillMaxWidth().background(c.popover, RoundedCornerShape(topStart = r, topEnd = r)).padding(top = 20.dp, bottom = 24.dp)) {
-                    SheetTitle(stringResource(R.string.routines_legend))
-                    RoutinesLegend(Modifier.padding(horizontal = 20.dp))
+                SheetSurface {
+                    SheetHead(stringResource(R.string.routines_legend))
+                    SheetGroups { RoutinesLegend() }
                 }
             }
         }

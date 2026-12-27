@@ -107,7 +107,7 @@ class RoutineEditorComposeTest : NotesComposeTest() {
         open(0)
         rule.onNodeWithTag("routine-editor-often").performClick()
         rule.onNodeWithTag("routine-editor-preset-weekdays").performClick()
-        rule.onNodeWithTag("routine-editor-back").performClick()
+        rule.onNodeWithTag("page-back").performClick()
         rule.onNodeWithTag("routine-editor-amount").performClick()
         rule.onNodeWithTag("routine-editor-unit-km").performClick()
         rule.onNodeWithTag("routine-editor-target").performTextReplacement("30")

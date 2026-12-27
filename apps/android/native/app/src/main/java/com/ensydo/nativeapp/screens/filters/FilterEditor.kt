@@ -4,18 +4,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -51,12 +44,15 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.SheetField
-import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
-import com.ensydo.nativeapp.ui.lucide.ChevronLeft
 import com.ensydo.nativeapp.ui.lucide.Flag
 import com.ensydo.nativeapp.ui.priorityName
+import com.ensydo.nativeapp.ui.rememberHeld
+import com.ensydo.nativeapp.ui.SheetGroup
+import com.ensydo.nativeapp.ui.SheetGroups
+import com.ensydo.nativeapp.ui.SheetHead
+import com.ensydo.nativeapp.ui.SheetLook
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -74,44 +70,37 @@ private val STATUSES = listOf("open", "done", "wontdo", "all")
  */
 // @feature:views.saved-filters
 @Composable
-fun FilterEditor(model: FilterEditorModel, onChange: (FilterChange) -> Unit, onSave: (name: String) -> Unit, iconPage: Boolean = false) {
+fun ColumnScope.FilterEditor(model: FilterEditorModel, onChange: (FilterChange) -> Unit, onSave: (name: String) -> Unit, iconPage: Boolean = false) {
     val c = LocalColors.current
     // What's typed, from the draft the editor opened with.
     var name by rememberSaveable { mutableStateOf(model.draft.name) }
     var icon by rememberSaveable { mutableStateOf(iconPage) }
     val title = stringResource(if (model.draft.creating) R.string.new_filter else R.string.filter_edit)
+    val back = { icon = false }
+    SheetHead(title, back.takeIf { icon })
     if (icon) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 16.dp).padding(bottom = 16.dp).testTag("filter-editor")) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                val back = stringResource(R.string.action_back)
-                IconButton(onClick = { icon = false }, modifier = Modifier.testTag("filter-icon-back").semantics { contentDescription = back }) {
-                    Ico(LucidePaths.ChevronLeft, c.foreground, 20.dp)
+        SheetGroups(Modifier.testTag("filter-editor")) {
+            SheetGroup {
+                IconChooser(model.draft.icon, c.foreground) {
+                    onChange(FilterChanges.icon(it))
+                    back()
                 }
-                Txt(title, Type.sheetTitle, c.foreground)
-            }
-            IconChooser(model.draft.icon, c.foreground) {
-                onChange(FilterChanges.icon(it))
-                icon = false
             }
         }
         return
     }
-    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(bottom = 8.dp).testTag("filter-editor")) {
-        SheetTitle(title)
-        Column(
-            Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).testTag("filter-rules"),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
+    SheetGroups(Modifier.testTag("filter-rules")) {
+        SheetGroup {
             NameRow(model, name, { name = it.replace('\n', ' ').take(model.nameMax) }) { icon = true }
-            Txt(stringResource(R.string.filter_rules_hint), Type.xs, c.mutedForeground, maxLines = Int.MAX_VALUE)
-            Rules(model, onChange)
+            Txt(stringResource(R.string.filter_rules_hint), Type.meta, c.mutedForeground, maxLines = Int.MAX_VALUE)
         }
-        PrimaryButton(
-            stringResource(if (model.draft.creating) R.string.filter_create else R.string.action_save),
-            "filter-save",
-            enabled = name.isNotBlank(),
-        ) { onSave(name) }
+        Rules(model, onChange)
     }
+    PrimaryButton(
+        stringResource(if (model.draft.creating) R.string.filter_create else R.string.action_save),
+        "filter-save",
+        enabled = name.isNotBlank(),
+    ) { onSave(name) }
 }
 
 /** The icon's tile (opens the chooser) and the name beside it. */
@@ -208,8 +197,8 @@ private fun Rules(model: FilterEditorModel, onChange: (FilterChange) -> Unit) {
 /** A rule's label over its choices. */
 @Composable
 private fun Rule(label: Int, content: @Composable ColumnScope.() -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Txt(stringResource(label), Type.label, LocalColors.current.mutedForeground, Modifier.semantics { heading() })
+    SheetGroup {
+        Txt(stringResource(label), Type.meta, LocalColors.current.mutedForeground, Modifier.semantics { heading() })
         content()
     }
 }
@@ -258,16 +247,16 @@ private fun assigneeLabel(a: AssigneePick): String {
 @Composable
 fun FilterEditorSheet(host: FilterEditorHost) {
     val open by host.open.collectAsState()
-    EnsydoSheet(visible = open != null, onDismiss = host::close) {
-        val o = open ?: return@EnsydoSheet
-        val vm = viewModel(o.owner) { FilterEditorViewModel(host.screens, o.id) }
-        val model by vm.state.collectAsState()
-        val gone by vm.gone.collectAsState()
+    EnsydoSheet(visible = open != null, onDismiss = host::close, look = SheetLook.Tiles) {
+        val o = open
+        val vm = o?.let { viewModel(it.owner) { FilterEditorViewModel(host.screens, it.id) } }
+        val model = vm?.run { state.collectAsState().value }
         // A filter that's gone (deleted elsewhere) has no editor.
+        val gone = vm?.run { gone.collectAsState().value } == true
         LaunchedEffect(gone) { if (gone) host.close() }
-        // (Until the core answers, a frame.)
-        val m = model ?: return@EnsydoSheet
-        key(o) { FilterEditor(m, onChange = vm::change, onSave = { name -> vm.save(name, then = { host.closed(o) }) }) }
+        // (Until the core answers, a frame: nothing. On its way down, what it showed.)
+        val (at, does, m) = rememberHeld(model != null, if (o != null && model != null) Triple(o, vm, model) else null) ?: return@EnsydoSheet
+        key(at) { FilterEditor(m, onChange = does::change, onSave = { name -> does.save(name, then = { host.closed(at) }) }) }
     }
 }
 

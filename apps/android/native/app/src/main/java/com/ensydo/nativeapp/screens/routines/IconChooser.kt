@@ -1,13 +1,11 @@
 package com.ensydo.nativeapp.screens.routines
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.ui.ColorPick
 import com.ensydo.nativeapp.ui.ColorSwatches
 import com.ensydo.nativeapp.ui.IconChooser
 import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.SheetGroup
 
 /*
  * The routine's icon and colour (`HabitEditor.svelte`'s `chooser` on a phone): the colours
@@ -20,7 +18,7 @@ import com.ensydo.nativeapp.ui.LocalColors
 @Composable
 fun IconAndColor(model: RoutineEditorModel, change: (EditorChange) -> Unit) {
     val ink = LocalColors.current.routineInk(model.draft.color)
-    Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    SheetGroup {
         ColorSwatches(model.colors) { pick ->
             change(
                 when (pick) {
@@ -31,6 +29,8 @@ fun IconAndColor(model: RoutineEditorModel, change: (EditorChange) -> Unit) {
                 },
             )
         }
+    }
+    SheetGroup {
         IconChooser(model.draft.icon, ink.icon) { icon ->
             change(
                 when {

@@ -47,12 +47,12 @@ wait 800
 tap routine-editor-shape-days
 wait 900
 shot routine-days
-tap routine-editor-back
+tap page-back
 wait 800
 tap routine-editor-amount
 wait 900
 shot routine-units
-tap routine-editor-back
+tap page-back
 wait 800
 tap routine-editor-icon
 wait 1000

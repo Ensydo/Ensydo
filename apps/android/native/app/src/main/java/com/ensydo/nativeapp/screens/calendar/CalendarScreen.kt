@@ -3,7 +3,6 @@ package com.ensydo.nativeapp.screens.calendar
 import android.content.res.Resources
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.hideFromAccessibility
 import com.ensydo.nativeapp.ui.HeaderAction
 import com.ensydo.nativeapp.ui.PagerFocus
@@ -41,8 +40,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -64,7 +61,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.saveable.rememberSaveable
 import com.ensydo.nativeapp.ui.CalendarSpot
@@ -127,7 +123,12 @@ import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.barGrown
 import com.ensydo.nativeapp.ui.dateFormat
+import com.ensydo.nativeapp.ui.HeldSheet
 import com.ensydo.nativeapp.ui.lucide.CalendarDays
+import com.ensydo.nativeapp.ui.SheetGroup
+import com.ensydo.nativeapp.ui.SheetGroups
+import com.ensydo.nativeapp.ui.SheetHead
+import com.ensydo.nativeapp.ui.SheetLook
 import java.time.DayOfWeek
 import java.time.YearMonth
 import java.util.Locale
@@ -439,26 +440,20 @@ internal fun EventSheet(
     onMakeTask: ((key: String, untitled: String) -> Unit)? = null,
     onDismiss: () -> Unit,
 ) {
-    val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val untitled = stringResource(R.string.untitled)
-    EnsydoSheet(visible = key != null, onDismiss = onDismiss) {
-        val state = key?.let { eventOf(it) }
-        if (state is ScreenState.Missing) LaunchedEffect(key) { onDismiss() }
-        // An invitation's text can be longer than the screen.
-        Column(Modifier.verticalScroll(rememberScrollState())) {
-            if (state is ScreenState.Ready) {
-                EventDetails(
-                    state.model,
-                    Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
-                    onMakeTask = onMakeTask?.let { make ->
-                        {
-                            make(state.model.key, untitled)
-                            onDismiss()
-                        }
-                    },
-                )
-            }
-            Spacer(Modifier.height(nav + 12.dp))
+    HeldSheet(key, onDismiss) { at ->
+        val state = eventOf(at)
+        if (state is ScreenState.Missing) LaunchedEffect(at) { onDismiss() }
+        if (state is ScreenState.Ready) {
+            EventDetails(
+                state.model,
+                onMakeTask = onMakeTask?.let { make ->
+                    {
+                        make(state.model.key, untitled)
+                        onDismiss()
+                    }
+                },
+            )
         }
     }
 }
@@ -623,14 +618,17 @@ private fun CalendarPages(
         }
     }
     // Go to a date: the stock M3 date grid in the app's sheet; a month's page or a run from that day.
-    EnsydoSheet(visible = picking, onDismiss = { picking = false }) {
-        Txt(stringResource(R.string.calendar_jump), Type.sheetTitle, c.foreground, Modifier.padding(horizontal = 20.dp, vertical = 8.dp).semantics { heading() })
-        com.ensydo.nativeapp.ui.dates.Calendar(today, false, "calendar-jump") { date ->
-            picking = false
-            onAnchor(date)
-            scope.launch { pager.scrollToPage(CENTRE) }
+    EnsydoSheet(visible = picking, onDismiss = { picking = false }, look = SheetLook.Tiles) {
+        SheetHead(stringResource(R.string.calendar_jump))
+        SheetGroups {
+            SheetGroup(inside = PaddingValues(vertical = 8.dp)) {
+                com.ensydo.nativeapp.ui.dates.Calendar(today, false, "calendar-jump") { date ->
+                    picking = false
+                    onAnchor(date)
+                    scope.launch { pager.scrollToPage(CENTRE) }
+                }
+            }
         }
-        Spacer(Modifier.height(nav + 12.dp))
     }
 }
 

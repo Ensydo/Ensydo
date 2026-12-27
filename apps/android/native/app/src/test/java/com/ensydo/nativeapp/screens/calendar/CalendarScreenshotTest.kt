@@ -78,10 +78,7 @@ class CalendarScreenshotTest {
     /** The event sheet's content on the sheet's colour (a sheet is a window of its own). */
     private fun captureEvent(name: String) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
-            val c = com.ensydo.nativeapp.ui.LocalColors.current
-            androidx.compose.foundation.layout.Box(
-                androidx.compose.ui.Modifier.background(c.popover).padding(horizontal = 20.dp, vertical = 16.dp),
-            ) { EventDetails(lunch, onMakeTask = {}) }
+            com.ensydo.nativeapp.ui.SheetSurface { EventDetails(lunch, onMakeTask = {}) }
         }
     }
 

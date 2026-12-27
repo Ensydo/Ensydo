@@ -6,15 +6,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,11 +30,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
@@ -46,12 +39,10 @@ import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.EnsydoColors
 import com.ensydo.nativeapp.ui.OutlinedButton
 import com.ensydo.nativeapp.ui.OutlinedIconButton
-import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PrimaryButton
-import com.ensydo.nativeapp.ui.SecondaryButton
 import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
@@ -62,7 +53,13 @@ import com.ensydo.nativeapp.ui.dateFormat
 import com.ensydo.nativeapp.ui.lucide.Minus
 import com.ensydo.nativeapp.ui.lucide.Plus
 import com.ensydo.nativeapp.ui.lucide.User
+import com.ensydo.nativeapp.ui.PickGroup
+import com.ensydo.nativeapp.ui.PickRow
+import com.ensydo.nativeapp.ui.SheetGroup
+import com.ensydo.nativeapp.ui.SheetGroups
+import com.ensydo.nativeapp.ui.SheetHead
 import com.ensydo.nativeapp.ui.tap
+import com.ensydo.nativeapp.ui.TextAction
 import java.text.DecimalFormatSymbols
 import java.time.LocalDate
 import java.time.format.TextStyle as JTextStyle
@@ -78,27 +75,20 @@ import java.time.format.TextStyle as JTextStyle
  */
 // @feature:habits.check-in
 @Composable
-fun RoutineDaySheet(sheet: DaySheet, state: ScreenState<RoutineDayModel>, onTap: (Tap) -> Unit, onClose: () -> Unit) {
+internal fun ColumnScope.RoutineDaySheet(sheet: DaySheet, state: ScreenState<RoutineDayModel>, onTap: (Tap) -> Unit, onClose: () -> Unit) {
     val d = (state as? ScreenState.Ready)?.model
     val c = LocalColors.current
-    Column(
-        Modifier
-            .fillMaxWidth()
-            .padding(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 16.dp)
-            .navigationBarsPadding()
-            .testTag("routine-ask"),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        if (d == null) {
-            Spacer(Modifier.heightIn(min = 160.dp))
-            return@Column
-        }
-        Txt(title(sheet, d), Type.sheetTitle, c.foreground, Modifier.semantics { heading() }.testTag("routine-ask-title"), maxLines = atLarge())
+    if (d == null) {
+        Spacer(Modifier.heightIn(min = 160.dp).testTag("routine-ask"))
+        return
+    }
+    Column(Modifier.weight(1f, fill = false).testTag("routine-ask")) {
+        SheetHead(title(sheet, d), tag = "routine-ask-title", lines = Int.MAX_VALUE)
         when (sheet) {
             DaySheet.Slip -> Slip(d, c, { onTap(Taps.slip()); onClose() }, onClose)
-            DaySheet.Who -> Who(d, c) { member -> onTap(Taps.who(member)); onClose() }
-            DaySheet.Change -> Change(d, c) { member -> onTap(Taps.credit(member)); onClose() }
-            DaySheet.Add -> Amount(d, onTap)
+            DaySheet.Who -> SheetGroups { Who(d, c) { member -> onTap(Taps.who(member)); onClose() } }
+            DaySheet.Change -> SheetGroups { Change(d, c) { member -> onTap(Taps.credit(member)); onClose() } }
+            DaySheet.Add -> SheetGroups { SheetGroup { Amount(d, onTap) } }
         }
     }
 }
@@ -140,18 +130,19 @@ internal fun dayLabel(r: Resources, day: LocalDate, days: Long, thisYear: Boolea
 /** Log a slip: what it does to the run, then Cancel and Log a slip (the phone stacks them, Log a slip on top). */
 // @feature:habits.slips
 @Composable
-private fun Slip(d: RoutineDayModel, c: EnsydoColors, onLog: () -> Unit, onCancel: () -> Unit) {
+private fun ColumnScope.Slip(d: RoutineDayModel, c: EnsydoColors, onLog: () -> Unit, onCancel: () -> Unit) {
     val ends = d.slipEnds
     val note = if (ends != null) {
         pluralStringResource(R.plurals.routine_card_slip_ends, ends.toInt(), num(ends))
     } else {
         stringResource(R.string.routine_card_slip_undo)
     }
-    Txt(note, Type.body, c.mutedForeground, Modifier.testTag("routine-slip-note"), maxLines = atLarge(Int.MAX_VALUE))
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        PrimaryButton(stringResource(R.string.routine_card_slip_log), "routine-slip-log", modifier = Modifier.fillMaxWidth(), onClick = onLog)
-        SecondaryButton(stringResource(R.string.action_cancel), "routine-slip-cancel", modifier = Modifier.fillMaxWidth(), onClick = onCancel)
-    }
+    Txt(note, Type.body, c.mutedForeground, Modifier.padding(start = 20.dp, end = 20.dp, bottom = 12.dp).testTag("routine-slip-note"), maxLines = Int.MAX_VALUE)
+    PrimaryButton(stringResource(R.string.routine_card_slip_log), "routine-slip-log", onClick = onLog)
+    TextAction(
+        stringResource(R.string.action_cancel), "routine-slip-cancel", Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp),
+        style = Type.rowMedium, color = c.foreground, onClick = onCancel,
+    )
 }
 
 /** On someone else's turn: them (ticked off for them; whose turn is next) or the user (it stays theirs). */
@@ -167,62 +158,19 @@ private fun Who(d: RoutineDayModel, c: EnsydoColors, onPick: (String?) -> Unit) 
         else -> stringResource(R.string.routine_card_who_them_next, name, nameOf(next))
     }
     val me = d.people.firstOrNull { it.you }
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Choice(turn.avatar, name, them, c, Modifier.testTag("routine-who-them")) { onPick(turn.id) }
-        Choice(me?.avatar, stringResource(R.string.routine_card_who_me), stringResource(R.string.routine_card_who_me_desc, name), c, Modifier.testTag("routine-who-me")) {
-            onPick(null)
-        }
-    }
-}
-
-/** A choice of "Who did it?": a face, a name and what it does, in a bordered row. */
-@Composable
-private fun Choice(avatar: PersonAvatar?, label: String, desc: String, c: EnsydoColors, modifier: Modifier, onClick: () -> Unit) {
-    val shape = RoundedCornerShape(EnsydoTokens.radius.surface)
-    Row(
-        modifier
-            .fillMaxWidth()
-            .clip(shape)
-            .background(c.fillQuiet)
-            .tap(onClick = onClick)
-            .padding(12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Face(avatar, c)
-        Column(Modifier.weight(1f)) {
-            Txt(label, Type.rowMedium, c.foreground, maxLines = atLarge())
-            Txt(desc, Type.xs, c.mutedForeground, maxLines = 3)
-        }
-    }
+    PickGroup(
+        listOf(
+            PickRow("routine-who-them", name, note = them, icon = { Face(turn.avatar, c, 24.dp) }) { onPick(turn.id) },
+            PickRow("routine-who-me", stringResource(R.string.routine_card_who_me), note = stringResource(R.string.routine_card_who_me_desc, name), icon = { Face(me?.avatar, c, 24.dp) }) { onPick(null) },
+        ),
+    )
 }
 
 /** "Who did it?" after "Done by you": the list's people, the one the check-in is credited to ticked. */
 // @feature:habits.chores
 @Composable
 private fun Change(d: RoutineDayModel, c: EnsydoColors, onPick: (String) -> Unit) {
-    val shape = RoundedCornerShape(EnsydoTokens.radius.surface)
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        for (p in d.people) {
-            val on = d.credited == p.id
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .clip(shape)
-                    .background(if (on) c.selection else c.fillQuiet)
-                    .tap(role = Role.RadioButton) { onPick(p.id) }
-                    .semantics { selected = on }
-                    .padding(horizontal = 12.dp)
-                    .testTag("routine-credit"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Face(p.avatar, c)
-                Txt(nameOf(p), Type.body, c.foreground, Modifier.weight(1f), maxLines = atLarge())
-            }
-        }
-    }
+    PickGroup(d.people.map { p -> PickRow("routine-credit", nameOf(p), checked = d.credited == p.id, icon = { Face(p.avatar, c, 24.dp) }) { onPick(p.id) } })
 }
 
 /** A person's circle (`MemberAvatar`, 28 dp here): their picture, else their letters on their colour, else the person glyph. */

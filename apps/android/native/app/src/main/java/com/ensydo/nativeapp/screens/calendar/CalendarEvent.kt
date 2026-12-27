@@ -9,16 +9,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,7 +31,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
@@ -50,7 +46,6 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.notes.linkStyle
 import com.ensydo.nativeapp.screens.routines.dayLabel
 import com.ensydo.nativeapp.ui.Ico
-import com.ensydo.nativeapp.ui.FilledTonalButton
 import com.ensydo.nativeapp.ui.Button
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
@@ -64,7 +59,13 @@ import com.ensydo.nativeapp.ui.lucide.MapPin
 import com.ensydo.nativeapp.ui.lucide.Paperclip
 import com.ensydo.nativeapp.ui.lucide.SquareCheck
 import com.ensydo.nativeapp.ui.lucide.Users
-import com.ensydo.nativeapp.ui.lucide.Video
+import com.ensydo.nativeapp.ui.PickGroup
+import com.ensydo.nativeapp.ui.PickRow
+import com.ensydo.nativeapp.ui.PrimaryButton
+import com.ensydo.nativeapp.ui.rowIcon
+import com.ensydo.nativeapp.ui.SheetGroup
+import com.ensydo.nativeapp.ui.SheetGroups
+import com.ensydo.nativeapp.ui.SheetHead
 
 /** "09:00–09:30", "All day", "until Tuesday" (the web's `eventTime`), from what the core worked out. */
 @Composable
@@ -148,7 +149,7 @@ private fun addToCalendar(context: Context, a: AddToCalendar, untitled: String) 
  */
 // @feature:calendar.events
 @Composable
-internal fun EventDetails(e: CalendarEventModel, modifier: Modifier = Modifier, onMakeTask: (() -> Unit)? = null) {
+internal fun ColumnScope.EventDetails(e: CalendarEventModel, onMakeTask: (() -> Unit)? = null) {
     val c = LocalColors.current
     val uri = LocalUriHandler.current
     val context = LocalContext.current
@@ -157,46 +158,36 @@ internal fun EventDetails(e: CalendarEventModel, modifier: Modifier = Modifier, 
     // No app for the link (no browser): nothing happens, as a link in a task's notes
     // (AndroidUriHandler throws IllegalArgumentException then).
     val open = { href: String -> runCatching { uri.openUri(href) } }
-    Column(modifier.fillMaxWidth().testTag("event-details"), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(verticalAlignment = Alignment.Top) {
-            val dot = eventLook(c, e.color, false).fill
-            Column(Modifier.padding(top = 6.dp, end = 10.dp)) {
-                Box(Modifier.size(10.dp).background(dot, RoundedCornerShape(2.dp)))
+    SheetHead(e.title.ifEmpty { untitled }, icon = { Box(Modifier.size(10.dp).background(eventLook(c, e.color, false).fill, RoundedCornerShape(2.dp))) }, lines = 4)
+    SheetGroups(Modifier.testTag("event-details")) {
+        Column(Modifier.padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Txt("${dayLabel(e.date, e.days, e.thisYear)} · ${timeText(e.time)}", Type.body, c.mutedForeground, maxLines = atLarge())
+            val facts = buildList {
+                add(e.calendar)
+                add(stringResource(R.string.calendar_event_read_only))
+                if (e.tentative) add(stringResource(R.string.calendar_event_tentative))
+                e.answer?.let { add(stringResource(R.string.calendar_event_you, answerText(it))) }
             }
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Txt(e.title.ifEmpty { untitled }, Type.sheetTitle, c.foreground, Modifier.semantics { heading() }, maxLines = 4)
-                Txt("${dayLabel(e.date, e.days, e.thisYear)} · ${timeText(e.time)}", Type.body, c.mutedForeground, maxLines = atLarge())
-                val facts = buildList {
-                    add(e.calendar)
-                    add(stringResource(R.string.calendar_event_read_only))
-                    if (e.tentative) add(stringResource(R.string.calendar_event_tentative))
-                    e.answer?.let { add(stringResource(R.string.calendar_event_you, answerText(it))) }
-                }
-                Txt(facts.joinToString(" · "), Type.xs, c.mutedForeground, Modifier.testTag("event-facts"), maxLines = 3)
-            }
-        }
-        e.joinUrl?.let { join ->
-            Button({ open(join) }, Modifier.fillMaxWidth().testTag("event-join")) {
-                Ico(LucidePaths.Video, LocalContentColor.current, 16.dp, modifier = Modifier.padding(end = 8.dp))
-                Text(e.joinService?.let { stringResource(R.string.calendar_event_join_service, it) } ?: stringResource(R.string.calendar_event_join))
-            }
+            Txt(facts.joinToString(" · "), Type.meta, c.mutedForeground, Modifier.testTag("event-facts"), maxLines = 3)
         }
         if (e.location != null || e.locationUrl != null) {
-            IconLine(LucidePaths.MapPin, Modifier.testTag("event-location")) {
-                val place = e.location ?: e.locationUrl.orEmpty()
-                val text = e.locationUrl?.let { href -> buildAnnotatedString { link(place, href, link) } } ?: AnnotatedString(place)
-                BasicText(text, style = Type.body.copy(color = c.foreground), maxLines = 4, overflow = TextOverflow.Ellipsis)
+            SheetGroup {
+                IconLine(LucidePaths.MapPin, Modifier.testTag("event-location")) {
+                    val place = e.location ?: e.locationUrl.orEmpty()
+                    val text = e.locationUrl?.let { href -> buildAnnotatedString { link(place, href, link) } } ?: AnnotatedString(place)
+                    BasicText(text, style = Type.body.copy(color = c.foreground), maxLines = 4, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
-        if (e.organizer != null || e.guests.isNotEmpty()) Guests(e, link)
+        if (e.organizer != null || e.guests.isNotEmpty()) SheetGroup { Guests(e, link) }
         if (e.description.isNotEmpty()) {
             val text = buildAnnotatedString {
                 for (part in e.description) if (part.href != null) link(part.text, part.href, link) else append(part.text)
             }
-            BasicText(text, Modifier.testTag("event-description"), style = Type.body.copy(color = c.foreground))
+            SheetGroup { BasicText(text, Modifier.testTag("event-description"), style = Type.body.copy(color = c.foreground)) }
         }
         if (e.attachments.isNotEmpty()) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            SheetGroup {
                 for (a in e.attachments) {
                     IconLine(LucidePaths.Paperclip, Modifier.testTag("event-attachment")) {
                         BasicText(
@@ -209,21 +200,17 @@ internal fun EventDetails(e: CalendarEventModel, modifier: Modifier = Modifier, 
                 }
             }
         }
-        // What can be done with it: filled buttons, no outlines.
-        HorizontalDivider(color = c.border)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (onMakeTask != null) Action(LucidePaths.SquareCheck, stringResource(R.string.calendar_event_make_task), "event-make-task", onMakeTask)
-            Action(LucidePaths.CalendarPlus, stringResource(R.string.calendar_event_add_to_calendar), "event-add-to-calendar") { addToCalendar(context, e.add, untitled) }
-            e.url?.let { href -> Action(LucidePaths.ExternalLink, stringResource(R.string.calendar_event_open_link), "event-link") { open(href) } }
-        }
+        // What can be done with it.
+        PickGroup(
+            listOfNotNull(
+                onMakeTask?.let { PickRow("event-make-task", stringResource(R.string.calendar_event_make_task), icon = rowIcon(LucidePaths.SquareCheck), onClick = it) },
+                PickRow("event-add-to-calendar", stringResource(R.string.calendar_event_add_to_calendar), icon = rowIcon(LucidePaths.CalendarPlus)) { addToCalendar(context, e.add, untitled) },
+                e.url?.let { href -> PickRow("event-link", stringResource(R.string.calendar_event_open_link), icon = rowIcon(LucidePaths.ExternalLink)) { open(href) } },
+            ),
+        )
     }
-}
-
-@Composable
-private fun Action(icon: List<String>, label: String, tag: String, onClick: () -> Unit) {
-    FilledTonalButton(onClick, Modifier.testTag(tag)) {
-        Ico(icon, LocalContentColor.current, 16.dp, modifier = Modifier.padding(end = 8.dp))
-        Text(label)
+    e.joinUrl?.let { join ->
+        PrimaryButton(e.joinService?.let { stringResource(R.string.calendar_event_join_service, it) } ?: stringResource(R.string.calendar_event_join), "event-join") { open(join) }
     }
 }
 

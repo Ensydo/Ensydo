@@ -49,7 +49,6 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.navigationBars
 import com.ensydo.nativeapp.ui.EnsydoSheet
 import androidx.compose.ui.Alignment
-import com.ensydo.nativeapp.ui.rememberHeld
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.ui.semantics.selected
@@ -87,17 +86,19 @@ import com.ensydo.nativeapp.screens.list.EndsOnly
 import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.SubtitleTap
-import com.ensydo.nativeapp.ui.SheetForm
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.barGrown
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.devOn
+import com.ensydo.nativeapp.ui.HeldSheet
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
 import com.ensydo.nativeapp.ui.lucide.Flame
 import com.ensydo.nativeapp.ui.lucide.Rows3
 import com.ensydo.nativeapp.ui.lucide.Repeat
+import com.ensydo.nativeapp.ui.SheetHead
+import com.ensydo.nativeapp.ui.SheetLook
 import com.ensydo.nativeapp.ui.tap
 import java.time.DayOfWeek
 import java.time.format.TextStyle as JTextStyle
@@ -218,15 +219,11 @@ internal fun RoutinesViewTabs(shown: RoutinesView, onPick: (RoutinesView) -> Uni
 // @feature:habits.categories
 @Composable
 private fun RoutineFileSheet(id: String?, layer: RoutineLayerViewModel, onDismiss: () -> Unit) {
-    val shown = rememberHeld(id != null, id)
-    EnsydoSheet(visible = id != null, onDismiss = onDismiss) {
-        SheetForm {
-            val at = shown ?: return@SheetForm
-            val m = (rememberRoutine(at, layer::details) as? ScreenState.Ready)?.model ?: return@SheetForm
-            RoutineFile(m.fileIn, m.category, m.shared) { cat ->
-                onDismiss()
-                layer.file(at, cat)
-            }
+    HeldSheet(id, onDismiss) { at ->
+        val m = (rememberRoutine(at, layer::details) as? ScreenState.Ready)?.model ?: return@HeldSheet
+        RoutineFile(m.fileIn, m.category, m.shared) { cat ->
+            onDismiss()
+            layer.file(at, cat)
         }
     }
 }
@@ -283,11 +280,10 @@ private fun RoutineLayersSheet(
     onTodayOnly: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
-    EnsydoSheet(visible = visible, onDismiss = onDismiss) {
-        Column(Modifier.verticalScroll(rememberScrollState()).testTag("habits-layers-sheet")) {
-            if (model != null) RoutineLayers(model, { vm.act(it) }, onTodayOnly, onToggle = vm::toggle, onSolo = vm::solo, folded = folded, onFold = vm::fold)
-            Spacer(Modifier.height(nav + 12.dp))
+    EnsydoSheet(visible = visible, onDismiss = onDismiss, look = SheetLook.Tiles) {
+        SheetHead(stringResource(R.string.habits_shown_title))
+        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(bottom = 12.dp).testTag("habits-layers-sheet")) {
+            if (model != null) RoutineLayers(model, { vm.act(it) }, onTodayOnly, onToggle = vm::toggle, onSolo = vm::solo, folded = folded, onFold = vm::fold, sheet = true)
         }
     }
 }
