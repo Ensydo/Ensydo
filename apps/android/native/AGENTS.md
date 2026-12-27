@@ -64,8 +64,10 @@ every screen is a core screen (`ScreenKey`: Today, List, Task, Search, …), sho
 - `nav/`: `Route` is every screen (its `coreKey` is the core's screen key), `Nav` the back stack
   (in `AppViewModel`, so a rotation keeps it; `RouteCode` keeps it in the saved state over the end
   of the process: a new route needs its word there). Back returns to the view before, as on the web:
-  a place of the bar starts a new stack (`Nav.pick`, `start`), so back leaves the app from there;
-  any other goes on top (`go`), a view already on the stack moving up, at most `MAX_VIEWS` of them.
+  every view opened goes on top (`go`), a place of the bar too (`pick`), a view already on the stack
+  moving up, at most `MAX_VIEWS` of them; on the last one back asks first (`ui/LeaveGuard.kt`).
+  A view with more to show when its place in the bar is tapped again says so with `rememberPlaceAgain`
+  (`ui/TapAgain.kt`), given on as `LocalTapAgain`; any other page (`Page`) scrolls to its top.
   What the bar and Browse light is `stack.shown()`, the topmost view of its own. `WithRouteOwners` scopes `viewModel { … }` to the route's place on the stack:
   leaving it clears the view model, and with it the screen's watch.
 - `screens/`: one package per screen: its model, view model, composable. `ScreenViewModel` is

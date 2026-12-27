@@ -8,6 +8,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -244,6 +245,8 @@ fun BoxScope.UndoHost(
     covered: () -> Boolean = { false },
     onMakeTask: (UndoToast) -> Unit = {},
     ui: Chrome? = null,
+    /** Shown over the toast, or in its place while there is none. */
+    above: @Composable () -> Unit = {},
 ) {
     val host = remember { SnackbarHostState() }
     val text = toast?.let { undoText(it) }
@@ -281,7 +284,7 @@ fun BoxScope.UndoHost(
             else -> undo(t)
         }
     }
-    MessageHost(host, ui, { touched.value = it }) { data ->
+    MessageHost(host, ui, { touched.value = it }, above) { data ->
         // (Its own: the toast is gone while it still fades.)
         val t = remember(data) { toast }
         val apart = t?.within?.apart == true
@@ -318,28 +321,34 @@ fun BoxScope.UndoHost(
  * + (which never moves for one and stays tappable), or as wide as the page where there's none
  * ([Chrome.plusHere]); a longer one grows upwards. Swiped sideways it goes, as when its time runs
  * out. The time waits while a finger has it ([onHold]). The jump buttons step aside for it
- * ([Chrome.messageUp]). [pill] draws a message (a [MessagePill]).
+ * ([Chrome.messageUp]). [pill] draws a message (a [MessagePill]). [above] stands over it, or in its
+ * place while there is none.
  *
  * In place of the stock `SnackbarHost`, which grows its content in, also with Animations off.
  */
 // @feature:tasks.undo
 @Composable
-internal fun BoxScope.MessageHost(host: SnackbarHostState, ui: Chrome?, onHold: (Boolean) -> Unit, pill: @Composable (SnackbarData) -> Unit) {
+internal fun BoxScope.MessageHost(host: SnackbarHostState, ui: Chrome?, onHold: (Boolean) -> Unit, above: @Composable () -> Unit = {}, pill: @Composable (SnackbarData) -> Unit) {
     val shape = LocalBarShape.current
     val edge = Bar.edge(shape)
-    MessageHost(
-        host,
+    Column(
         Modifier
             .align(Alignment.BottomStart)
             .padding(start = edge, end = if (ui?.plusHere != false) edge + Bar.plus + BESIDE_PLUS else edge, bottom = Bar.bottom() + Bar.plusRise(shape)),
-        onHold,
-        pill,
-    )
-    if (ui != null && host.currentSnackbarData != null) {
-        DisposableEffect(ui) {
-            ui.messages++
-            onDispose { ui.messages-- }
-        }
+    ) {
+        Box(Modifier.padding(bottom = if (host.currentSnackbarData != null) BETWEEN else 0.dp)) { above() }
+        MessageHost(host, Modifier, onHold, pill)
+    }
+    MessageUp(host, ui)
+}
+
+/** Tells the page while [host] shows a message in the +'s row. */
+@Composable
+internal fun MessageUp(host: SnackbarHostState, ui: Chrome?) {
+    if (ui == null || host.currentSnackbarData == null) return
+    DisposableEffect(ui) {
+        ui.messages++
+        onDispose { ui.messages-- }
     }
 }
 
@@ -452,6 +461,9 @@ internal fun PillButton(label: String, modifier: Modifier = Modifier, onClick: (
 
 /** Between a message and the +. */
 private val BESIDE_PLUS = 12.dp
+
+/** Between two messages, one above the other. */
+private val BETWEEN = 8.dp
 
 /** How far a message rises into its place. */
 private val MESSAGE_RISE = 14.dp

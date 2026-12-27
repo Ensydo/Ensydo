@@ -142,7 +142,7 @@ class UpcomingPlaceComposeTest : NotesComposeTest() {
         assertEquals(0, count("tasks"))
     }
 
-    private fun tapAgain() = rule.runOnUiThread { ui.upcomingAgain!!() }
+    private fun tapAgain() = rule.runOnUiThread { ui.placeAgain!!.tap() }
 
     // @feature:views.upcoming
     // @feature:calendar.views

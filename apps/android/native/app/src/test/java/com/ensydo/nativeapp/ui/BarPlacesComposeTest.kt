@@ -168,23 +168,20 @@ class BarPlacesComposeTest : NotesComposeTest() {
     // @feature:views.phone-bar
     // @feature:views.url-links
     @Test
-    fun aPlaceOfTheBarStartsTheStackAndAnyOtherViewGoesOnTop() {
-        val bar = listOf(BarChoice("inbox", ChoiceKind.Inbox), BarChoice("today", ChoiceKind.View), BarChoice("garden", ChoiceKind.List))
+    fun everyViewPickedGoesOnTopAndGoingToAndFroPilesNothingUp() {
         val nav = Nav(Route.Today)
-        nav.pick(Route.List("shed"), bar, "in")
-        nav.pick(Route.Calendar, bar, "in")
-        nav.pick(Route.Upcoming, bar, "in")
-        assertEquals(listOf(Route.Today, Route.List("shed"), Route.Calendar, Route.Upcoming), nav.stack.value)
-        nav.pick(Route.List("garden"), bar, "in")
-        assertEquals(listOf<Route>(Route.List("garden")), nav.stack.value)
-        nav.pick(Route.Area("a1"), bar, "in")
+        nav.pick(Route.List("shed"), "in")
+        nav.pick(Route.Upcoming, "in")
+        assertEquals(listOf(Route.Today, Route.List("shed"), Route.Upcoming), nav.stack.value)
         // The Inbox's list is the Inbox.
-        nav.pick(Route.List("in"), bar, "in")
-        assertEquals(listOf<Route>(Route.Inbox), nav.stack.value)
-        // Not in this bar: on top as any other.
-        nav.start(Route.Today)
-        nav.pick(Route.Inbox, bar.drop(1), "in")
-        assertEquals(listOf(Route.Today, Route.Inbox), nav.stack.value)
+        nav.pick(Route.List("in"), "in")
+        repeat(20) {
+            nav.pick(Route.Today, "in")
+            nav.pick(Route.Inbox, "in")
+        }
+        assertEquals(listOf(Route.List("shed"), Route.Upcoming, Route.Today, Route.Inbox), nav.stack.value)
+        nav.back()
+        assertEquals(Route.Today, nav.current)
     }
 
     // TalkBack says which place is shown, not only the lit capsule.

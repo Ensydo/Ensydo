@@ -1,0 +1,5 @@
+# Back goes through the bar's places and asks before it closes the app
+
+- **In the native Android app a place of the bottom bar is a step like any other:** Inbox, then Today, then Routines, and Back goes to Today and to the Inbox. A view opened again moves up instead of being there twice, so going to and fro between two piles nothing up, and at most six are kept.
+- **On the last view the first Back closes nothing:** it says "Go back again to close Ensydo". For half a second after it Back does nothing, then it's the system's own, with its preview, for as long as the note shows.
+- **Why:** the owner's words (7TLYPFDU): the bar's places should act as navigation, and closing the app by the back gesture should be pretty hard. Quick swipes through the views before then end on the last view instead of outside the app. Asking in a dialog, or taking Back away for good, would have broken what Android promises (Back at the root leaves); this way a second, meant one still does, and Home always works.

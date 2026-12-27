@@ -37,6 +37,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -155,7 +156,7 @@ fun BoardColumns(
     }
     val width = columnWidth(columnWidth)
     // The column in view (the one nearest the start once snapped): the +'s new task goes to its end.
-    val inView by remember(state, shown) {
+    val viewed by remember(state, shown) {
         derivedStateOf {
             // The column nearest the board's middle (where columns snap).
             val info = state.layoutInfo
@@ -164,12 +165,20 @@ fun BoardColumns(
             val nearest = info.visibleItemsInfo
                 .filter { shown.getOrNull(it.index) is Shown.Tasks }
                 .minByOrNull { abs(it.offset + it.size / 2 - middle) }
-            (nearest?.let { shown.getOrNull(it.index) } as? Shown.Tasks)?.column?.section
+            (nearest?.let { shown.getOrNull(it.index) } as? Shown.Tasks)?.column
         }
     }
+    val inView = viewed?.section
     LaunchedEffect(ui, inView) { ui.boardSection = inView }
     DisposableEffect(ui) { onDispose { ui.boardSection = null } }
     val drag = remember { BoardDrag() }
+    // (Read at the tap.)
+    val inSight by rememberUpdatedState { viewed?.let { drag.lists[it.key] } }
+    DisposableEffect(ui, drag) {
+        val column = { inSight() }
+        ui.boardList = column
+        onDispose { if (ui.boardList === column) ui.boardList = null }
+    }
     drag.onScrolls = { ui.listDragging = it }
     val cards = board.options.view.cards == true
     val pad = with(LocalDensity.current) { if (cards) CARDS_PAD.toPx() else 0f }
