@@ -471,8 +471,8 @@
    ]
   },
   {
-   "uniqueId": "cargo:icu_collections@2.3.0",
-   "artifactVersion": "2.3.0",
+   "uniqueId": "cargo:icu_collections@2.4.0",
+   "artifactVersion": "2.4.0",
    "name": "icu_collections",
    "developers": [
     {
@@ -499,8 +499,8 @@
    ]
   },
   {
-   "uniqueId": "cargo:icu_normalizer@2.3.0",
-   "artifactVersion": "2.3.0",
+   "uniqueId": "cargo:icu_normalizer@2.4.0",
+   "artifactVersion": "2.4.0",
    "name": "icu_normalizer",
    "developers": [
     {
@@ -513,8 +513,8 @@
    ]
   },
   {
-   "uniqueId": "cargo:icu_normalizer_data@2.3.0",
-   "artifactVersion": "2.3.0",
+   "uniqueId": "cargo:icu_normalizer_data@2.4.0",
+   "artifactVersion": "2.4.0",
    "name": "icu_normalizer_data",
    "developers": [
     {
@@ -527,8 +527,8 @@
    ]
   },
   {
-   "uniqueId": "cargo:icu_properties@2.3.0",
-   "artifactVersion": "2.3.0",
+   "uniqueId": "cargo:icu_properties@2.4.0",
+   "artifactVersion": "2.4.0",
    "name": "icu_properties",
    "developers": [
     {
@@ -541,8 +541,8 @@
    ]
   },
   {
-   "uniqueId": "cargo:icu_properties_data@2.3.0",
-   "artifactVersion": "2.3.0",
+   "uniqueId": "cargo:icu_properties_data@2.4.0",
+   "artifactVersion": "2.4.0",
    "name": "icu_properties_data",
    "developers": [
     {
