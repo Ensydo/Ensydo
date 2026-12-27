@@ -42,4 +42,5 @@
     <string name="duplicate_files_left">The copy has no files: they can only be copied while online.</string>
     <string name="undo_show_in">Show in %1$s</string>
     <string name="undo_make_task">Make it a task</string>
+    <string name="leave_again">Go back again to close Ensydo</string>
 </resources>

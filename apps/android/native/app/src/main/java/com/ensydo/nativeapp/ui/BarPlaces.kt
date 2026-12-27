@@ -85,16 +85,9 @@ fun recentPlace(view: Route, inboxId: String?): String? = when (view) {
     else -> null
 }
 
-/**
- * Opens a view picked in the bar, Browse or search: one of the bar's [places] starts a new stack, so
- * back leaves the app from there; any other goes on top, and back returns to the view before.
- */
+/** Opens a view picked in the bar, Browse or search: on top, so back returns to the view before. */
 // @feature:views.phone-bar
-fun Nav.pick(to: Route, places: List<BarChoice>, inboxId: String?) {
-    val route = if (to is Route.List) listRoute(to.id, inboxId) else to
-    val shown = shownPlace(route, inboxId)
-    if (places.any { it.isPlace(shown) }) start(route) else go(route)
-}
+fun Nav.pick(to: Route, inboxId: String?) = go(if (to is Route.List) listRoute(to.id, inboxId) else to)
 
 /**
  * The places as the bar draws them: Today's shows Upcoming while [cycled] (Today's place tapped
