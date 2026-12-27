@@ -102,6 +102,7 @@ import com.ensydo.nativeapp.screens.board.BoardJumpMenu
 import com.ensydo.nativeapp.screens.bar.BarChoice
 import com.ensydo.nativeapp.screens.bar.ChoiceKind
 import com.ensydo.nativeapp.screens.board.jumpSpot
+import com.ensydo.nativeapp.screens.board.underHeader
 import com.ensydo.nativeapp.screens.board.BoardModel
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.Ease
@@ -645,6 +646,8 @@ fun ListContent(
                 // @feature:views.jump-menu
                 jump = jump,
                 stuck = stuck,
+                // A board's columns keep the room under them themselves (6zRmgfRH).
+                bottom = 0.dp.takeIf { model?.board == true },
             ) {
                 if (model != null) {
                     // Always an item (an empty one without a description), so the rows' indices stay put.
@@ -674,11 +677,7 @@ fun ListContent(
                                 // @feature:board.habits-column
                                 routineTaps = routineTaps,
                                 state = boardState,
-                                modifier = Modifier.fillParentMaxHeight().layout { m, k ->
-                                    val h = (k.maxHeight - insetPx).coerceAtLeast(0)
-                                    val p = m.measure(k.copy(minHeight = h, maxHeight = h))
-                                    layout(p.width, h) { p.place(0, 0) }
-                                },
+                                modifier = underHeader(insetPx),
                             )
                         }
                     } else {
@@ -957,9 +956,9 @@ class DropGap(
 
 /** The places ([DropGap.places]) while the row of item [key] (`<part>/<task>`) is lifted over [slot]. */
 internal fun liftPlaces(model: ListModel, folded: Set<String>, key: String, slot: DropSlot, headed: Boolean): Map<Any, GroupPlace> =
-    liftPlaces(model.parts, key, slot, headed) { isFolded(model, it, folded) }
+    liftPlaces(model.parts, key, slot, headed, shut = { isFolded(model, it, folded) })
 
-internal fun liftPlaces(parts: List<ListPart>, key: String, slot: DropSlot, headed: Boolean, shut: (ListPart) -> Boolean = { false }): Map<Any, GroupPlace> {
+internal fun liftPlaces(parts: List<ListPart>, key: String, slot: DropSlot, headed: Boolean, shut: (ListPart) -> Boolean = { false }, lead: (ListPart) -> Int = { 0 }): Map<Any, GroupPlace> {
     val from = key.substringBefore('/')
     val id = key.substringAfter('/')
     val out = HashMap<Any, GroupPlace>()
@@ -974,7 +973,12 @@ internal fun liftPlaces(parts: List<ListPart>, key: String, slot: DropSlot, head
             slot.before == null -> 0
             else -> part.rows.indexOfTask(slot.before).coerceIn(0, size)
         }
-        for ((i, place) in dragPlaces(size, removed, at, headed && part.head != null)) out[if (i < 0) "head:" + part.key else part.key + "/" + part.rows[i].task.id] = place
+        // What stands in the group above its rows (Upcoming's day's events, 6zRmgfRH) keeps its place: the gap opens under it.
+        val n = lead(part)
+        for ((i, place) in dragPlaces(size + n, removed?.plus(n), at?.plus(n), headed && part.head != null)) {
+            if (i in 0 until n) continue
+            out[if (i < 0) "head:" + part.key else part.key + "/" + part.rows[i - n].task.id] = place
+        }
     }
     return out
 }
