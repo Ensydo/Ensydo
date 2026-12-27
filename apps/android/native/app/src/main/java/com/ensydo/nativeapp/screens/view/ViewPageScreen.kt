@@ -91,6 +91,7 @@ import com.ensydo.nativeapp.ui.Grounded
 import com.ensydo.nativeapp.ui.GroupHead
 import com.ensydo.nativeapp.ui.GroupedPage
 import com.ensydo.nativeapp.ui.PageGroups
+import com.ensydo.nativeapp.ui.above
 import com.ensydo.nativeapp.ui.RowRoom
 import com.ensydo.nativeapp.ui.groupGlide
 import com.ensydo.nativeapp.ui.groupPlace
@@ -382,7 +383,7 @@ private fun LazyListScope.view(
     for (part in model.parts) {
         val h = part.head
         if (h != null) {
-            item(key = "gap:" + part.key, contentType = "gap") { Spacer(groupGlide().height(groups?.look?.between ?: SECTION_GAP)) }
+            item(key = "gap:" + part.key, contentType = "gap") { Spacer(groupGlide().height(groups.above(first = part === model.parts.first() && !model.empty))) }
             item(key = "head:" + part.key, contentType = "head") {
                 Box(groupGlide().sticks(part.key)) { ViewHead(part, h, groups, headTap(model, part)) }
             }
@@ -433,9 +434,6 @@ private const val NOTE_LINES = 3
 
 /** A one-line task row's height (ui/ListScreen.kt `TaskRow`), a placeholder's. */
 private val ROW_HEIGHT = 44.dp
-
-/** The room above a heading (the web's mt-8 on touch). */
-private val SECTION_GAP = 32.dp
 
 /**
  * The items above the first part: the page's header, the Completed chip ([chip]), a saved

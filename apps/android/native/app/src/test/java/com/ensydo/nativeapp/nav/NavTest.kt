@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.nav
 
+import com.ensydo.nativeapp.ui.fullScreen
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -186,5 +187,13 @@ class NavTest {
         // Its screen went first (a rotation), or it got to the end.
         assertEquals(stack(Route.Today), leaving(Route.Today, garden).apply { left(); left() }.stack.value)
         assertEquals(stack(Route.Today), leaving(Route.Today, garden).apply { back(); left() }.stack.value)
+    }
+
+    /** The bar stays under every page of Settings, Calendars and Groups too (VlLMJCWB); a task's card covers it. */
+    // @feature:settings.sections-nav
+    @Test
+    fun settingsPagesKeepTheBar() {
+        for (r in listOf(Route.Settings, Route.SettingsPage("appearance"), Route.Calendars, Route.Groups, Route.Group("g1"), Route.Licenses)) assertFalse("$r", r.fullScreen)
+        assertTrue(Route.Card("t1").fullScreen)
     }
 }

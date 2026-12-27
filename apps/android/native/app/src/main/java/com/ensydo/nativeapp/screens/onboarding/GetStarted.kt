@@ -540,3 +540,11 @@ fun startMenuRow(vm: GetStartedViewModel?, onOpen: () -> Unit): PickRow? {
         onOpen()
     }
 }
+
+/** Whether [GetStartedSlot] shows its card: a heading after it keeps its room. */
+@Composable
+internal fun getStartedShows(vm: GetStartedViewModel?): Boolean {
+    if (vm == null || Guide.running) return false
+    val model by vm.model.collectAsStateWithLifecycle()
+    return model?.shown == true
+}

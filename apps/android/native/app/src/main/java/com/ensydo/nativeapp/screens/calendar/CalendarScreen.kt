@@ -72,7 +72,7 @@ import com.ensydo.nativeapp.ui.EnsydoSheet
 import com.ensydo.nativeapp.ui.lucide.CalendarRange
 import com.ensydo.nativeapp.ui.lucide.EllipsisVertical
 import com.ensydo.nativeapp.ui.lucide.Hourglass
-import com.ensydo.nativeapp.ui.lucide.Repeat
+import com.ensydo.nativeapp.ui.lucide.RefreshCw
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -920,7 +920,7 @@ private fun DayNumber(day: MonthDay, modifier: Modifier) {
 
 /**
  * How a chip or bar is drawn: the web's `eventTint`, `taskTint`, a deadline's and a repeat's;
- * [icon] before the title (a deadline's hourglass, a repeat's arrows, as the web's untimed chips),
+ * [icon] before the title (a deadline's hourglass, a repeat's arrows, as in lists and When),
  * and [said], what TalkBack says for it (the web's `deadline` and `calendar_repeats`).
  */
 internal data class Look(
@@ -950,7 +950,7 @@ internal fun lookOf(c: EnsydoColors, item: MonthItem): Look = when (item.kind) {
     ItemKind.Event -> eventLook(c, item.color, item.free)
     ItemKind.Task -> taskLook(c, item.color)
     ItemKind.Deadline -> Look(Color.Transparent, if (item.due) c.today else c.mutedForeground, Type.chipMedium, icon = LucidePaths.Hourglass, said = R.string.deadline)
-    ItemKind.Ghost -> Look(Color.Transparent, c.mutedForeground, Type.chip.copy(lineHeight = 13.sp), dashed = c.border, icon = LucidePaths.Repeat, said = R.string.calendar_repeats)
+    ItemKind.Ghost -> Look(Color.Transparent, c.mutedForeground, Type.chip.copy(lineHeight = 13.sp), dashed = c.border, icon = LucidePaths.RefreshCw, said = R.string.calendar_repeats)
 }
 
 @Composable

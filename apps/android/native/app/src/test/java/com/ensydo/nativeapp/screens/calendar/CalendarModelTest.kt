@@ -2,6 +2,9 @@ package com.ensydo.nativeapp.screens.calendar
 
 import org.json.JSONException
 import org.json.JSONObject
+import com.ensydo.nativeapp.ui.EnsydoColors
+import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.lucide.RefreshCw
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -63,5 +66,13 @@ class CalendarModelTest {
         assertNull(ski.taskId)
         assertTrue(ski.cutStart && !ski.cutEnd)
         assertTrue(model.weeks[3].bars.single().cutEnd)
+    }
+
+    /** A repeat has the sign it has in lists and in When, not the routines' (VlLMJCWB). */
+    // @feature:calendar.repeats
+    @Test
+    fun aRepeatHasTheListsSign() {
+        val ghost = MonthItem("g", ItemKind.Ghost, "t", title = "Yoga", color = null, free = false, done = false, due = false)
+        assertEquals(LucidePaths.RefreshCw, lookOf(EnsydoColors(dark = false), ghost).icon)
     }
 }
