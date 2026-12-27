@@ -61,6 +61,8 @@ fn view() -> ViewData {
             ),
             item("d", "l2", &json!({})),
             item("n", "l2", &json!({ "kind": "note" })),
+            item("high", "l1", &json!({ "priority": 3 })),
+            item("high2", "l2", &json!({ "priority": 3 })),
             item(
                 "gone",
                 "l1",
@@ -113,6 +115,7 @@ fn one_list_all_pinned() {
             list_id: Some("l1".into()),
             open: 2,
             pinned: true,
+            priority: Some(0),
             to_note: true,
             to_task: false,
             picker: Picker::default(),
@@ -129,6 +132,7 @@ fn several_lists_some_done_not_all_pinned() {
             list_id: None,
             open: 2,
             pinned: false,
+            priority: Some(0),
             to_note: true,
             to_task: false,
             picker: Picker::default(),
@@ -145,6 +149,7 @@ fn deleted_and_unknown_tasks_drop_out() {
             list_id: Some("l1".into()),
             open: 0,
             pinned: false,
+            priority: Some(0),
             to_note: false,
             to_task: false,
             picker: Picker::default(),
@@ -161,10 +166,18 @@ fn its_json_is_what_the_shell_reads() {
             v
         }),
         Some(
-            json!({ "ids": ["a", "d"], "listId": null, "open": 2, "pinned": false,
+            json!({ "ids": ["a", "d"], "listId": null, "open": 2, "pinned": false, "priority": 0,
                     "toNote": true, "toTask": false })
         )
     );
+}
+
+#[test]
+fn a_priority_only_when_every_one_has_it() {
+    assert_eq!(of(&["high", "high2"]).priority, Some(3));
+    assert_eq!(of(&["high", "high2", "a"]).priority, None);
+    assert_eq!(of(&["a", "d"]).priority, Some(0));
+    assert_eq!(of(&["high", "gone"]).priority, Some(3));
 }
 
 #[test]
