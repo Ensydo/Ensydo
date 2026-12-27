@@ -281,6 +281,9 @@ class CardGeo(private val scope: CoroutineScope) {
     var alpha by mutableFloatStateOf(1f)
     /** How much of its row's light the card has taken on, on its ride home: it lands as lit as the row then is, which only fades (7TLYPFDU). */
     var glow by mutableFloatStateOf(0f)
+
+    /** What the row stands on, once the card is on its way there. */
+    var landsOn by mutableStateOf<Color?>(null)
     /** [CardOrigin.Spot]'s: how far the + has turned into its row (it does before the card grows out of it), and how far the card goes to the + instead of that row. */
     var dropped by mutableFloatStateOf(1f)
     var turned by mutableFloatStateOf(0f)
@@ -595,6 +598,8 @@ fun TaskCardOverlay(
     /** Its section's name, small under the list's; null: in none. */
     sectionName: String? = null,
     rowRect: (String) -> Rect?,
+    /** The colour the row stands on, which the card takes on as it lands. */
+    rowGround: (String) -> Color? = { null },
     /** After how many lines its row cuts the title (0: never). */
     rowLines: (String) -> Int = { 2 },
     onSave: (title: String) -> Unit,
@@ -853,7 +858,10 @@ fun TaskCardOverlay(
             geo.pose = rest.at(t)
             if (rest.way == CardWay.Row) {
                 home()?.let { geo.back = it }
-                if (lit) geo.glow = rowGlow(t)
+                if (lit) {
+                    geo.landsOn = task?.let { rowGround(it.id) }
+                    geo.glow = rowGlow(t)
+                }
             }
         }
     }
@@ -999,7 +1007,10 @@ fun TaskCardOverlay(
                         // A row that moves on (the list sorted again after the edit) is followed.
                         rowRect(rideTo)?.let { geo.back = it }
                         geo.body = body0 * (1f - ((k - 0.15f) / 0.4f).coerceIn(0f, 1f))
-                        if (lit) geo.glow = rowGlow(k)
+                        if (lit) {
+                            geo.landsOn = rowGround(rideTo)
+                            geo.glow = rowGlow(k)
+                        }
                     }
                     onDone(rideTo.takeIf { lit })
                 }
@@ -1312,7 +1323,8 @@ fun TaskCardOverlay(
                                 cornerRadius = CornerRadius(r + 0.5f),
                             )
                         }
-                        val ground = if (place == null || place.lit.isUnspecified) c.taskCard else lerp(c.taskCard, place.lit, plusFace(geo.ride) * (1f - geo.turned))
+                        val own = if (place == null || place.lit.isUnspecified) c.taskCard else lerp(c.taskCard, place.lit, plusFace(geo.ride) * (1f - geo.turned))
+                        val ground = geo.landsOn?.let { lerp(own, it, geo.glow) } ?: own
                         val plus = if (place == null) 0f else spotPlus(geo)
                         if (plus > 0f) drawShadowLayers(c.shadowPlus, Offset.Zero, size, r, alpha = plus)
                         drawRoundRect(ground.copy(alpha = geo.alpha), cornerRadius = CornerRadius(r))

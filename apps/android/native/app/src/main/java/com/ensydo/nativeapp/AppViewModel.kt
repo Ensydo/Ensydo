@@ -6231,7 +6231,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         val at = now()
         driver?.send { event("lists", "trashFilter").put("now", at).put("id", id) }
         state.inboxId?.let { open(it) }
-        nav.start(Route.Inbox)
+        nav.leave(Route.Filter(id))
+        nav.go(Route.Inbox)
     }
 
     /**
@@ -6322,14 +6323,17 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
         val at = now()
         driver?.send { event("lists", "trash").put("now", at).put("id", id).put("withLists", withLists) }
         state.inboxId?.let { open(it) }
-        nav.start(Route.Inbox)
+        nav.leave(Route.List(id))
+        nav.leave(Route.Area(id))
+        nav.go(Route.Inbox)
     }
 
     /** The user left a shared list or area (its Share sheet's Leave): a sync takes it away, the Inbox shows, as on the web. */
     fun leftList() {
         sync()
         state.inboxId?.let { open(it) }
-        nav.start(Route.Inbox)
+        // (Back to what was left before the sync took it: it isn't there and goes, as any that's deleted elsewhere.)
+        nav.go(Route.Inbox)
     }
 
     /** A bin's restore button: out of the Archive, or back from the Trash with its tasks. */
@@ -6449,7 +6453,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
     fun endTour(id: String) {
         if (unlockedAs == null) return
         val at = now()
-        state.inboxId?.let { open(it); nav.go(Route.List(it)) }
+        state.inboxId?.let { open(it); nav.go(Route.Inbox) }
         driver?.send { event("lists", "endTour").put("now", at).put("id", id) }
     }
 
