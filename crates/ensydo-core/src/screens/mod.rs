@@ -1567,7 +1567,9 @@ impl Screens {
                     ),
                 )))
             }
+            // (6zRmgfRH) The view type picked on any of the user's devices over this one's.
             ScreenKey::List { id, look } => {
+                let look = &*look.synced(v, id);
                 list::build_with(&rows, v, cx, id, look).map_or(Screen::Missing, |mut l| {
                     l.move_targets = browse::move_targets(v, &self.spaces, id);
                     // An area's page: its lists after its own tasks.
@@ -1580,12 +1582,16 @@ impl Screens {
                     Screen::List(Box::new(l))
                 })
             }
-            ScreenKey::Board { id, look } => board::build_with(&rows, v, cx, id, look)
-                .map_or(Screen::Missing, |b| Screen::Board(Box::new(b))),
-            ScreenKey::Area { id, look } => area::build_with(&rows, v, &self.spaces, id, look)
-                .map_or(Screen::Missing, |a| Screen::Area(Box::new(a))),
+            ScreenKey::Board { id, look } => {
+                board::build_with(&rows, v, cx, id, &look.synced(v, id))
+                    .map_or(Screen::Missing, |b| Screen::Board(Box::new(b)))
+            }
+            ScreenKey::Area { id, look } => {
+                area::build_with(&rows, v, &self.spaces, id, &look.synced(v, id))
+                    .map_or(Screen::Missing, |a| Screen::Area(Box::new(a)))
+            }
             ScreenKey::AreaBoard { id, look } => {
-                area::build_board_with(&rows, v, cx, &self.spaces, id, look)
+                area::build_board_with(&rows, v, cx, &self.spaces, id, &look.synced(v, id))
                     .map_or(Screen::Missing, |a| Screen::AreaBoard(Box::new(a)))
             }
             ScreenKey::CalendarPlan => {

@@ -150,6 +150,7 @@ export const MERGE_STRATEGIES: Record<FieldPayload['type'], Record<string, Strat
   read: { item: 'lww', at: 'lww' },
   follow: { item: 'lww', on: 'lww' },
   notify: { list: 'lww', level: 'lww' },
+  listLayout: { list: 'lww', layout: 'lww' },
   seen: { space: 'lww', seq: 'max' },
   looked: { space: 'lww', seq: 'max' },
   reminderSeen: { item: 'lww', at: 'max' },

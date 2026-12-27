@@ -413,6 +413,8 @@ export declare function readRecordId(key: IdKeySource, itemId: string): Promise<
 export declare function followRecordId(key: IdKeySource, itemId: string): Promise<string>;
 /** The record of how much of a list's activity the user is notified of, one per list. */
 export declare function notifyRecordId(key: IdKeySource, listId: string): Promise<string>;
+/** The record of the view type the user picked for a list (synced between their devices), one per list. */
+export declare function listLayoutRecordId(key: IdKeySource, listId: string): Promise<string>;
 /**
  * The record of up to where the user has seen a space's activity, one per space and sync epoch
  * (its seqs belong to one; zDck8KMp). Without an epoch: a server that doesn't say one.

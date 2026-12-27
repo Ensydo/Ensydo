@@ -1,11 +1,11 @@
 //! Port of the TS core's `repo/marks.ts`: per-user records in the personal space: read and
-//! seen marks, devices, reminders seen, follows and notify levels. Tests: `sync/engine.test.ts`
+//! seen marks, devices, reminders seen, follows, notify levels and view types. Tests: `sync/engine.test.ts`
 //! on the shim.
 
 use serde_json::{Value, json};
 
 use super::write::fresh;
-use super::{Result, fields_of, type_of};
+use super::{Result, fail, fields_of, type_of};
 use crate::js::{cmp_utf16, num_value, to_number};
 use crate::keys::record_ids;
 use crate::merge::{Obj, set_fields};
@@ -14,6 +14,7 @@ use crate::sync::shell::Shell;
 use crate::sync::storage::StorageAdapter;
 use crate::sync::transport::Transport;
 use ensydo_types::payload::PAYLOAD_SCHEMA;
+use ensydo_types::payload::ViewType;
 
 /// A record of the personal space, under the master key.
 fn personal_ref<St: StorageAdapter, T: Transport, Sh: Shell>(
@@ -253,6 +254,90 @@ pub async fn set_notify_level<St: StorageAdapter, T: Transport, Sh: Shell>(
     write_mark(engine, id, "notify", &values, &changes, |_| false).await
 }
 
+/// `setListLayout`: the view type (list, board, notebook) this user picked for a list, synced
+/// between their own devices (`listLayout`, personal: each member of a shared list keeps their
+/// own). Written only when a person picks; the newest pick wins.
+///
+/// # Errors
+/// The engine's.
+pub async fn set_list_layout<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    list_id: &str,
+    layout: ViewType,
+) -> Result<()> {
+    let id = record_ids::list_layout(engine.id_key().await?.as_slice(), list_id)?;
+    let layout = json!(layout);
+    let values = obj(&[("list", json!(list_id)), ("layout", layout.clone())]);
+    let changes = [("layout".to_owned(), Some(layout))];
+    write_mark(engine, id, "listLayout", &values, &changes, |_| false).await
+}
+
+/// A view type as the apps send it (`"list"`, `"board"` or `"notebook"`); anything else (null,
+/// a missing value, another word) is refused, so no record ever holds one.
+///
+/// # Errors
+/// `Not a view type: …` for anything else.
+pub fn view_type(value: &Value) -> Result<ViewType> {
+    serde_json::from_value(value.clone()).map_err(|_| fail(format!("Not a view type: {value}")))
+}
+
+/// The stamp of a view type carried over from before it synced (`moveListLayouts`): older than
+/// any pick, so a real pick wins whenever it arrives, and this device's own, so two devices'
+/// carried-over choices settle on one (by device ID) like any two edits.
+#[must_use]
+pub fn moved_layout_stamp(device: &str) -> String {
+    crate::hlc::format_hlc(&crate::hlc::HlcParts {
+        wall: 0,
+        counter: 0,
+        device: device.to_owned(),
+    })
+}
+
+/// `moveListLayouts`: the view types this device picked before they synced (the app's own
+/// saved choice, `(list, layout)`), written once after its first pull: each only for a list
+/// that's here and has no `listLayout` record yet, not even one this app can't read (a newer
+/// app's, held pending), checked again inside the write, so a pick that came in stays, stamped [`moved_layout_stamp`], so a pick made anywhere wins over it. Returns the
+/// lists it wrote.
+///
+/// # Errors
+/// The engine's.
+pub async fn move_list_layouts<St: StorageAdapter, T: Transport, Sh: Shell>(
+    engine: &SyncEngine<St, T, Sh>,
+    layouts: &[(String, ViewType)],
+) -> Result<Vec<String>> {
+    let id_key = engine.id_key().await?;
+    let t = moved_layout_stamp(&engine.device());
+    let mut wrote = Vec::new();
+    for (list_id, layout) in layouts {
+        // A list this account doesn't have (the choice was kept for another one on this device)
+        // gets none.
+        let here = engine
+            .storage
+            .get(list_id)
+            .await?
+            .is_some_and(|r| r.payload.as_ref().is_some_and(|p| type_of(p) == "list"));
+        let id = record_ids::list_layout(id_key.as_slice(), list_id)?;
+        if !here || engine.personal_record(&id).await?.is_some() {
+            continue;
+        }
+        let values = obj(&[("list", json!(list_id)), ("layout", json!(layout))]);
+        let mut created = false;
+        engine
+            .write(&personal_ref(engine, id), |cur| {
+                created = cur.is_none();
+                Ok(match cur {
+                    Some(c) => c.clone(),
+                    None => new_payload("listLayout", &values, &t),
+                })
+            })
+            .await?;
+        if created {
+            wrote.push(list_id.clone());
+        }
+    }
+    Ok(wrote)
+}
+
 fn obj(entries: &[(&str, Value)]) -> Obj {
     entries
         .iter()
@@ -264,7 +349,24 @@ fn obj(entries: &[(&str, Value)]) -> Obj {
 mod tests {
     use serde_json::json;
 
-    use super::{js_round, num_ge, slice_utf16, str_ge};
+    use ensydo_types::payload::ViewType;
+
+    use super::{js_round, num_ge, slice_utf16, str_ge, view_type};
+
+    #[test]
+    fn takes_only_view_types() {
+        assert_eq!(view_type(&json!("board")).ok(), Some(ViewType::Board));
+        assert_eq!(view_type(&json!("notebook")).ok(), Some(ViewType::Notebook));
+        for other in [
+            json!(null),
+            json!("grid"),
+            json!("Board"),
+            json!(1),
+            json!({}),
+        ] {
+            assert!(view_type(&other).is_err(), "{other}");
+        }
+    }
 
     #[test]
     fn rounds_as_math_round() {

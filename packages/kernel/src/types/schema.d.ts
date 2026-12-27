@@ -65,6 +65,9 @@ import {
   NOTIFY_LEVELS,
   NotifyFieldsSchema,
   NotifyPayloadSchema,
+  VIEW_TYPES,
+  ListLayoutFieldsSchema,
+  ListLayoutPayloadSchema,
   OwnerFieldsSchema,
   OwnerPayloadSchema,
   PayloadSchema,
@@ -154,6 +157,9 @@ export {
   NOTIFY_LEVELS,
   NotifyFieldsSchema,
   NotifyPayloadSchema,
+  VIEW_TYPES,
+  ListLayoutFieldsSchema,
+  ListLayoutPayloadSchema,
   OwnerFieldsSchema,
   OwnerPayloadSchema,
   PayloadSchema,
@@ -192,6 +198,8 @@ export type RepeatEnd = v.InferOutput<typeof RepeatEndSchema>;
 export type RepeatRule = Repeat & RepeatEnd;
 export type SwipeAction = v.InferOutput<typeof SwipeActionSchema>;
 export type NotifyLevel = (typeof NOTIFY_LEVELS)[number];
+/** A list's view type, as its `listLayout` record says it (6zRmgfRH) */
+export type ViewType = (typeof VIEW_TYPES)[number];
 export type HabitGoal = v.InferOutput<typeof HabitGoalSchema>;
 export type HabitOftenFields = v.InferOutput<typeof HabitOftenSchema>;
 export type HabitAmount = v.InferOutput<typeof HabitAmountSchema>;
@@ -227,6 +235,7 @@ export type CommentPayload = v.InferOutput<typeof CommentPayloadSchema>;
 export type ReadPayload = v.InferOutput<typeof ReadPayloadSchema>;
 export type FollowPayload = v.InferOutput<typeof FollowPayloadSchema>;
 export type NotifyPayload = v.InferOutput<typeof NotifyPayloadSchema>;
+export type ListLayoutPayload = v.InferOutput<typeof ListLayoutPayloadSchema>;
 export type SeenPayload = v.InferOutput<typeof SeenPayloadSchema>;
 export type LookedPayload = v.InferOutput<typeof LookedPayloadSchema>;
 export type ReminderSeenPayload = v.InferOutput<typeof ReminderSeenPayloadSchema>;
@@ -277,6 +286,7 @@ export type FieldPayload =
   | ReadPayload
   | FollowPayload
   | NotifyPayload
+  | ListLayoutPayload
   | SeenPayload
   | LookedPayload
   | ReminderSeenPayload

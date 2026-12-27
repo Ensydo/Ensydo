@@ -464,7 +464,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     && p.get("spaceId")
                         .and_then(Value::as_str)
                         .is_some_and(|s| joined.contains_key(s)))
-                || (matches!(kind, "owner" | "placement" | "notify")
+                || (matches!(kind, "owner" | "placement" | "notify" | "listLayout")
                     && field_str(p, "list").is_some_and(|l| joined.contains_key(l)))
         };
         let mut spaces: IndexMap<String, String> = IndexMap::new();
@@ -1123,7 +1123,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// `renameRecord`: a record of a backup restored into the same account where some lists come
     /// back as copies (`restoreBackup`): values naming a copied list name its copy; the list's
     /// record takes the copy's ID, and personal records whose ID is derived from a list
-    /// (placements, notify marks) get the copy's.
+    /// (placements, notify marks, view types) get the copy's.
     pub(crate) async fn rename_record(
         &self,
         r: &BackupRecord,
@@ -1137,16 +1137,16 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         }
         let was = type_of(payload);
         let now = type_of(&p);
-        if matches!(was, "placement" | "notify")
-            && matches!(now, "placement" | "notify")
+        if matches!(was, "placement" | "notify" | "listLayout")
+            && matches!(now, "placement" | "notify" | "listLayout")
             && field_str(payload, "list").is_some_and(|l| renamed.contains_key(l))
         {
             let list = field_str(&p, "list").unwrap_or("").to_owned();
             let id_key = self.id_key().await?;
-            let id = if now == "placement" {
-                record_ids::placement(id_key.as_slice(), &list)?
-            } else {
-                record_ids::notify(id_key.as_slice(), &list)?
+            let id = match now {
+                "placement" => record_ids::placement(id_key.as_slice(), &list)?,
+                "listLayout" => record_ids::list_layout(id_key.as_slice(), &list)?,
+                _ => record_ids::notify(id_key.as_slice(), &list)?,
             };
             return Ok((id, p));
         }
@@ -1204,7 +1204,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 Ok(Some((id, p)))
             }
             // Who owns another user's list is about the old server's users.
-            "owner" | "placement" | "notify" => {
+            "owner" | "placement" | "notify" | "listLayout" => {
                 if kind == "owner" && str_field("user").as_deref() != Some(me) {
                     return Ok(None);
                 }
@@ -1215,6 +1215,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                 let id = match kind.as_str() {
                     "placement" => record_ids::placement(id_key.as_slice(), &list)?,
                     "owner" => record_ids::owner(id_key.as_slice(), &list)?,
+                    "listLayout" => record_ids::list_layout(id_key.as_slice(), &list)?,
                     _ => record_ids::notify(id_key.as_slice(), &list)?,
                 };
                 Ok(Some((id, p)))

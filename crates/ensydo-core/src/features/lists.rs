@@ -29,6 +29,7 @@
 //! (a list that left the area stays out, as on the web).
 
 use std::cell::{Cell, RefCell};
+use std::collections::BTreeMap;
 use std::rc::Rc;
 
 use ensydo_kernel::js::{cmp_text, truthy};
@@ -39,12 +40,12 @@ use ensydo_kernel::repo::filters::create_filter;
 use ensydo_kernel::repo::lists::{
     create_list, create_section, delete_list, delete_section, update_list, update_section,
 };
-use ensydo_kernel::repo::marks::set_notify_level;
+use ensydo_kernel::repo::marks::{move_list_layouts, set_list_layout, set_notify_level};
 use ensydo_kernel::repo::templates::{create_list_from, duplicate_list, update_template};
 use ensydo_kernel::repo::write::update_fields;
 use ensydo_kernel::sync::storage::StorageAdapter as _;
 use ensydo_kernel::view::{Record, inbox_id_of};
-use ensydo_types::payload::NotifyLevel;
+use ensydo_types::payload::{NotifyLevel, ViewType};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -385,6 +386,28 @@ pub enum Event {
         /// The level.
         level: NotifyLevel,
     },
+    /// A list's view type picked (the View options' List, Board or Notebook; the kernel's
+    /// `setListLayout`, 6zRmgfRH): this user's own choice, kept in their personal records and so
+    /// on all their devices; a member of a shared list keeps their own. Only the view type: the
+    /// grouping, sorting and other options stay on the device.
+    SetListLayout {
+        /// The time (ms).
+        now: i64,
+        /// The list.
+        id: String,
+        /// The view type.
+        layout: ViewType,
+    },
+    /// The view types this device picked before they synced (its own saved choice, list →
+    /// type), carried over once after its first pull (the kernel's `moveListLayouts`): each only
+    /// where no pick of that list is there, and older than any pick, so one made anywhere wins.
+    /// A device that never picked sends none.
+    MoveListLayouts {
+        /// The time (ms).
+        now: i64,
+        /// The lists and their view types.
+        layouts: BTreeMap<String, ViewType>,
+    },
     /// A section's Delete (`removeSection`): to the trash; its tasks stay in the list.
     DeleteSection {
         /// The time (ms).
@@ -596,6 +619,8 @@ impl Event {
             | Self::MoveArea { now, .. }
             | Self::MoveToArea { now, .. }
             | Self::Notify { now, .. }
+            | Self::SetListLayout { now, .. }
+            | Self::MoveListLayouts { now, .. }
             | Self::Undo { now, .. } => *now,
         }
     }
@@ -701,6 +726,7 @@ pub fn update(
     let made_area = matches!(event, Event::CreateArea { .. });
     let made_inbox = matches!(event, Event::EnsureInbox { .. });
     let made_filter = matches!(event, Event::SaveFilter { .. });
+    let moved_view_types = matches!(event, Event::MoveListLayouts { .. });
     // A new filter goes after the others.
     let last_filter = (screens.view().filters.last())
         .and_then(|f| f.get("order"))
@@ -800,6 +826,7 @@ pub fn update(
                 exported,
                 export: export_kind,
                 unshare,
+                moved_view_types,
                 ids: wrote,
                 undo,
                 undid,
@@ -1235,6 +1262,18 @@ async fn run(
             *made.list = Some(copy.clone());
             // (its sections and tasks too: the screens read them again)
             wrote.extend(space_ids(engine, &copy).await?);
+            // (and the view type the original's pick gave it, 6zRmgfRH)
+            let key = engine.id_key().await.map_err(err)?;
+            let layout =
+                record_ids::list_layout(key.as_slice(), &copy).map_err(|e| e.to_string())?;
+            if engine
+                .personal_record(&layout)
+                .await
+                .map_err(err)?
+                .is_some()
+            {
+                wrote.push(layout);
+            }
             let n = |k: &str| summary.get(k).and_then(Value::as_u64).unwrap_or(0);
             let left = [
                 ("done", Left::Done),
@@ -1424,6 +1463,20 @@ async fn run(
             set_notify_level(engine, &id, &level).await.map_err(err)?;
             let key = engine.id_key().await.map_err(err)?;
             wrote.push(record_ids::notify(key.as_slice(), &id).map_err(|e| e.to_string())?);
+        }
+        Event::SetListLayout { id, layout, .. } => {
+            set_list_layout(engine, &id, layout).await.map_err(err)?;
+            let key = engine.id_key().await.map_err(err)?;
+            wrote.push(record_ids::list_layout(key.as_slice(), &id).map_err(|e| e.to_string())?);
+        }
+        Event::MoveListLayouts { layouts, .. } => {
+            let layouts = layouts.into_iter().collect::<Vec<_>>();
+            let moved = move_list_layouts(engine, &layouts).await.map_err(err)?;
+            let key = engine.id_key().await.map_err(err)?;
+            for id in moved {
+                wrote
+                    .push(record_ids::list_layout(key.as_slice(), &id).map_err(|e| e.to_string())?);
+            }
         }
         // Handled by `update`.
         Event::Undo { .. } => {}

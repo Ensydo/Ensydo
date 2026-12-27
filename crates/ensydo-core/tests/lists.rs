@@ -24,7 +24,7 @@ use ensydo_core::{Answer, Core, Effect, Event, Request, Secrets, ServerOp, Stora
 use ensydo_kernel::encoding::to_base64;
 use ensydo_kernel::keys::{derive_id_key, record_ids};
 use ensydo_kernel::sync::storage::LocalRecord;
-use ensydo_types::payload::NotifyLevel;
+use ensydo_types::payload::{NotifyLevel, ViewType};
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
 
@@ -3591,4 +3591,276 @@ fn ending_a_list_that_isnt_a_tour_fails_and_trashes_nothing() {
     });
     assert!(done(&notes).2.is_some());
     assert!(w.fields("l1")["deletedAt"].is_null());
+}
+
+/// List `id`'s screen key with this device's `look`.
+fn looked(id: &str, look: Value) -> ScreenKey {
+    ScreenKey::List {
+        id: id.into(),
+        look: serde_json::from_value(look).unwrap(),
+    }
+}
+
+/// A `listLayout` record of the user's (`u1`) for list `list`, stamped `t`.
+fn list_layout(list: &str, layout: &str, t: &str) -> LocalRecord {
+    let id_key = derive_id_key(&MASTER).unwrap();
+    LocalRecord {
+        id: record_ids::list_layout(id_key.as_slice(), list).unwrap(),
+        space_id: "u1".into(),
+        key_id: "master".into(),
+        payload: json!({
+            "type": "listLayout", "schema": 4, "t": t,
+            "fields": { "list": list, "layout": layout },
+        })
+        .as_object()
+        .cloned(),
+        seq: 1,
+        dirty: false,
+        rev: 1,
+        synced: None,
+        pending: None,
+    }
+}
+
+/// What a screen shows a list as: its layout, whether it's a notebook, its grouping.
+fn shown_as(w: &World, key: &ScreenKey) -> (Value, bool, Value) {
+    let s = w.screen(key);
+    (
+        s["layout"].clone(),
+        s.get("notebook") == Some(&json!(true)),
+        s["options"]["group"].clone(),
+    )
+}
+
+// A list's view type syncs between the user's own devices (6zRmgfRH): SetListLayout writes it in
+// their personal records (under the master key, never in the list's space), and the list shows
+// with it; other lists stay as they were.
+// @feature:views.layout-sync
+#[test]
+fn a_view_type_picked_is_kept_in_the_users_own_records_and_the_list_shows_with_it() {
+    let mut w = world(&[list("l1", &json!({})), list("l2", &json!({}))]);
+    for id in ["l1", "l2"] {
+        w.event(Event::Screens(ScreensEvent::Show { key: list_key(id) }));
+    }
+    w.settle();
+    assert_eq!(w.screen(&list_key("l1"))["layout"], "list");
+
+    let (_, ids, error) = done(&w.lists(ListsEvent::SetListLayout {
+        now: NOON,
+        id: "l1".into(),
+        layout: ViewType::Board,
+    }));
+    assert_eq!((ids.len(), error), (1, None));
+    let id_key = derive_id_key(&MASTER).unwrap();
+    assert_eq!(
+        ids[0],
+        record_ids::list_layout(id_key.as_slice(), "l1").unwrap()
+    );
+    let r = &w.records[&ids[0]];
+    assert_eq!((&*r.space_id, &*r.key_id), ("u1", "master"));
+    let p = r.payload.as_ref().unwrap();
+    assert_eq!(
+        (&p["type"], &p["fields"]),
+        (
+            &json!("listLayout"),
+            &json!({ "list": "l1", "layout": "board" })
+        )
+    );
+    // A pick's own stamp: now, not the carried-over one's.
+    assert!(!p["t"].as_str().unwrap().starts_with("000000000"));
+    assert_eq!(w.screen(&list_key("l1"))["layout"], "board");
+    assert_eq!(w.screen(&list_key("l2"))["layout"], "list");
+
+    // A notebook: only the view type is the record's; it shows as a notebook does.
+    let (_, ids, _) = done(&w.lists(ListsEvent::SetListLayout {
+        now: NOON + 1,
+        id: "l1".into(),
+        layout: ViewType::Notebook,
+    }));
+    assert_eq!(
+        w.fields(&ids[0]),
+        json!({ "list": "l1", "layout": "notebook" })
+    );
+    assert_eq!(
+        shown_as(&w, &list_key("l1")),
+        (json!("list"), true, json!("none"))
+    );
+}
+
+// The read order (6zRmgfRH): the view type picked on any of the user's devices, else this
+// device's own choice from before, else the list record's layout. Only the view type: this
+// device's other View options stay its own.
+// @feature:views.layout-sync
+#[test]
+fn the_picked_view_type_comes_before_the_devices_own_and_the_lists() {
+    let mut w = world(&[
+        list("l1", &json!({ "layout": "board" })),
+        list("l2", &json!({ "layout": "board" })),
+        list("l3", &json!({})),
+        list_layout("l1", "list", "00mf0a8b4000dev2"),
+        list_layout("l3", "board", "00mf0a8b4000dev2"),
+    ]);
+    let notebook = looked("l1", json!({ "notebook": true, "layout": "list" }));
+    let own = looked("l2", json!({ "layout": "list" }));
+    let by_priority = looked(
+        "l3",
+        json!({ "view": { "group": "priority", "sort": "manual", "dir": "asc" } }),
+    );
+    for key in [&notebook, &own, &by_priority, &list_key("l2")] {
+        w.event(Event::Screens(ScreensEvent::Show { key: key.clone() }));
+    }
+    w.settle();
+    // The record says list: not the device's notebook, nor the list's board.
+    assert_eq!(
+        shown_as(&w, &notebook),
+        (json!("list"), false, json!("section"))
+    );
+    // No record: the device's own, else the list's.
+    assert_eq!(shown_as(&w, &own).0, json!("list"));
+    assert_eq!(shown_as(&w, &list_key("l2")).0, json!("board"));
+    // A board by the record, grouped as this device chose.
+    assert_eq!(
+        shown_as(&w, &by_priority),
+        (json!("board"), false, json!("priority"))
+    );
+}
+
+// A device that chose view types before they synced carries them over once, after its first
+// pull (6zRmgfRH): only lists without a pick, stamped older than any pick (wall time 0, this
+// device's own suffix), so a pick made anywhere, even earlier but synced later, wins over it.
+// @feature:views.layout-sync
+#[test]
+fn view_types_from_before_are_carried_over_once_and_never_over_a_pick() {
+    let picked = list_layout("l1", "board", "00mf0a8b4000dev2");
+    let mut w = world(&[
+        list("l1", &json!({})),
+        list("l2", &json!({})),
+        picked.clone(),
+    ]);
+    let notes = w.lists(ListsEvent::MoveListLayouts {
+        now: NOON,
+        layouts: BTreeMap::from([
+            ("l1".to_owned(), ViewType::Notebook),
+            ("l2".to_owned(), ViewType::Board),
+            // A list this account doesn't have: kept on the device for another one.
+            ("gone".to_owned(), ViewType::Board),
+        ]),
+    });
+    // Its end says it's the move's, so the app notes it done only then.
+    let end = notes.first().unwrap();
+    assert!(matches!(
+        end,
+        SyncOp::Done {
+            call: Call::Lists {
+                moved_view_types: true,
+                ..
+            },
+            error: None,
+        }
+    ));
+    assert_eq!(
+        serde_json::to_value(end).unwrap()["call"]["movedViewTypes"],
+        true
+    );
+    let (_, ids, error) = done(&notes);
+    let id_key = derive_id_key(&MASTER).unwrap();
+    let l2 = record_ids::list_layout(id_key.as_slice(), "l2").unwrap();
+    assert_eq!((ids, error), (vec![l2.clone()], None));
+    let gone = record_ids::list_layout(id_key.as_slice(), "gone").unwrap();
+    assert!(!w.records.contains_key(&gone));
+    // The pick stays as it was.
+    assert_eq!(w.records[&picked.id].payload, picked.payload);
+    let p = w.records[&l2].payload.as_ref().unwrap();
+    assert_eq!(p["fields"], json!({ "list": "l2", "layout": "board" }));
+    let t = p["t"].as_str().unwrap();
+    assert!(t.starts_with("000000000000"), "{t}");
+    assert!(t.len() > 12);
+    assert!(*t < *"00mf0a8b4000dev2");
+    // Once there, again writes nothing.
+    let (_, ids, _) = done(&w.lists(ListsEvent::MoveListLayouts {
+        now: NOON + 1,
+        layouts: BTreeMap::from([("l2".to_owned(), ViewType::List)]),
+    }));
+    assert!(ids.is_empty());
+    assert_eq!(w.fields(&l2)["layout"], "board");
+}
+
+// A duplicate shows on every device with the view type the user picked for the original
+// (6zRmgfRH): the pick goes to the copy, under its own ID; without one, nothing is picked.
+// @feature:views.layout-sync
+#[test]
+fn a_duplicate_takes_the_view_type_picked_for_the_original() {
+    let mut w = world(&[
+        list("l1", &json!({ "order": "a1" })),
+        list("l2", &json!({ "order": "a2" })),
+        list_layout("l1", "notebook", "00mf0a8b4000dev2"),
+    ]);
+    let id_key = derive_id_key(&MASTER).unwrap();
+    let (made, ids, error) = done(&w.lists(ListsEvent::Duplicate {
+        now: NOON,
+        id: "l1".into(),
+        name: "Notes (copy)".into(),
+    }));
+    assert_eq!(error, None);
+    let copy = made.unwrap();
+    let picked = record_ids::list_layout(id_key.as_slice(), &copy).unwrap();
+    assert!(ids.contains(&picked), "{ids:?}");
+    assert_eq!(
+        w.fields(&picked),
+        json!({ "list": copy, "layout": "notebook" })
+    );
+    let (made, _, _) = done(&w.lists(ListsEvent::Duplicate {
+        now: NOON,
+        id: "l2".into(),
+        name: "Plain (copy)".into(),
+    }));
+    let plain = record_ids::list_layout(id_key.as_slice(), &made.unwrap()).unwrap();
+    assert!(!w.records.contains_key(&plain));
+}
+
+#[test]
+fn the_view_type_events_read_as_json() {
+    let e: ListsEvent = serde_json::from_value(
+        json!({ "event": "setListLayout", "now": 1, "id": "l1", "layout": "notebook" }),
+    )
+    .unwrap();
+    assert_eq!(
+        e,
+        ListsEvent::SetListLayout {
+            now: 1,
+            id: "l1".into(),
+            layout: ViewType::Notebook
+        }
+    );
+    let e: ListsEvent = serde_json::from_value(
+        json!({ "event": "moveListLayouts", "now": 1, "layouts": { "l1": "board" } }),
+    )
+    .unwrap();
+    assert_eq!(
+        e,
+        ListsEvent::MoveListLayouts {
+            now: 1,
+            layouts: BTreeMap::from([("l1".to_owned(), ViewType::Board)]),
+        }
+    );
+    assert!(
+        serde_json::from_value::<ListsEvent>(
+            json!({ "event": "setListLayout", "now": 1, "id": "l1", "layout": "grid" })
+        )
+        .is_err()
+    );
+    for layout in [json!(null), json!("Board")] {
+        assert!(
+            serde_json::from_value::<ListsEvent>(
+                json!({ "event": "setListLayout", "now": 1, "id": "l1", "layout": layout })
+            )
+            .is_err()
+        );
+    }
+    assert!(
+        serde_json::from_value::<ListsEvent>(
+            json!({ "event": "setListLayout", "now": 1, "id": "l1" })
+        )
+        .is_err()
+    );
 }

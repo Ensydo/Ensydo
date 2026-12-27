@@ -197,6 +197,8 @@ pub struct ViewData {
     pub follows: IndexMap<String, Value>,
     /// `notifyLevels`.
     pub notify_levels: IndexMap<String, Value>,
+    /// `listLayouts`: the view type picked for a list, synced between one person's devices.
+    pub list_layouts: IndexMap<String, Value>,
     /// `seen`.
     pub seen: IndexMap<String, Value>,
     /// `looked`.
@@ -881,6 +883,7 @@ impl ViewBuilder {
             .collect();
         out.follows = self.keyed(Keyed::Follow);
         out.notify_levels = self.keyed(Keyed::Notify);
+        out.list_layouts = self.keyed(Keyed::ListLayout);
         out.devices = self.keyed(Keyed::Device);
         out.seen = self.keyed(Keyed::Seen);
         out.looked = self.keyed(Keyed::Looked);

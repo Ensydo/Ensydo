@@ -1,4 +1,4 @@
-import { type NotifyLevel } from '../schema';
+import { type NotifyLevel, type ViewType } from '../schema';
 import type { SyncEngine } from '../sync/engine';
 /** Notes that the user has read a task's comments up to `at` (now by default). */
 export declare function markRead(engine: SyncEngine, itemId: string, at?: string): Promise<void>;
@@ -35,3 +35,22 @@ export declare function setNotifyLevel(
   listId: string,
   level: NotifyLevel,
 ): Promise<void>;
+/**
+ * The view type (list, board, notebook) this user picked for a list, synced between their own
+ * devices only (each member of a shared list keeps their own). Written only when a person picks.
+ */
+export declare function setListLayout(
+  engine: SyncEngine,
+  listId: string,
+  layout: ViewType,
+): Promise<void>;
+/**
+ * Carries the view types this device picked before they synced (list ID → layout) into
+ * `listLayout` records, once, after its first pull: only where no record of the list is there
+ * (checked inside the write), stamped older than any pick, so a pick made anywhere wins. Resolves
+ * to the lists it wrote.
+ */
+export declare function moveListLayouts(
+  engine: SyncEngine,
+  layouts: Readonly<Record<string, ViewType>>,
+): Promise<string[]>;

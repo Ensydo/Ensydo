@@ -11,6 +11,7 @@ import type {
   HabitGoal,
   HabitMode,
   ListView,
+  ViewType,
   NotifyLevel,
   RepeatRule,
 } from './schema';
@@ -297,6 +298,11 @@ export interface View {
   follows: ReadonlyMap<string, boolean>;
   /** Lists whose notification level this user set, by list ID */
   notifyLevels: ReadonlyMap<string, NotifyLevel>;
+  /**
+   * Lists whose view type (list, board, notebook) this user picked on one of their devices, by
+   * list ID (`listLayout` records, synced between their own devices only)
+   */
+  listLayouts: ReadonlyMap<string, ViewType>;
   /** Up to which server seq the user has seen each space's activity (seen records), by space ID */
   seen: ReadonlyMap<string, number>;
   /** Up to which server seq the user has looked at each space's news in For you (looked records) */

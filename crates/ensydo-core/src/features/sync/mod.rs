@@ -167,6 +167,10 @@ pub enum Call {
         /// the shell says so and offers the list's Share sheet to remove them there.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         unshare: Option<String>,
+        /// It was a [`crate::features::lists::Event::MoveListLayouts`], on its every end: the
+        /// shell notes the move done only when it ended without an error.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        moved_view_types: bool,
         /// The records it wrote, also when it failed after some; a purge's (`history`) also what it named.
         ids: Vec<String>,
         /// An Archive's or Delete's toast and the number its Undo sends back.

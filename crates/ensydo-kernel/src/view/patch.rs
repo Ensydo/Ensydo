@@ -117,6 +117,8 @@ pub struct ViewDelta {
     pub follows: bool,
     /// `notify_levels`.
     pub notify_levels: bool,
+    /// `list_layouts`.
+    pub list_layouts: bool,
     /// `seen`.
     pub seen: bool,
     /// `looked`.
@@ -153,6 +155,7 @@ impl ViewDelta {
             profile_spaces,
             follows,
             notify_levels,
+            list_layouts,
             seen,
             looked,
             reminders_seen,
@@ -169,6 +172,7 @@ impl ViewDelta {
             profile_spaces,
             follows,
             notify_levels,
+            list_layouts,
             seen,
             looked,
             reminders_seen,
@@ -780,6 +784,7 @@ impl ViewBuilder {
             let (map, flag) = match kind {
                 Keyed::Follow => (&mut view.follows, &mut delta.follows),
                 Keyed::Notify => (&mut view.notify_levels, &mut delta.notify_levels),
+                Keyed::ListLayout => (&mut view.list_layouts, &mut delta.list_layouts),
                 Keyed::Seen => (&mut view.seen, &mut delta.seen),
                 Keyed::Looked => (&mut view.looked, &mut delta.looked),
                 Keyed::ReminderSeen => (&mut view.reminders_seen, &mut delta.reminders_seen),

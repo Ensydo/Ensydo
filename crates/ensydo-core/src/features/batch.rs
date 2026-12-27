@@ -565,6 +565,10 @@ pub enum Toast {
         /// All were in that list already: the toast names the section instead.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         within: Option<MovedWithin>,
+        /// The list is a notebook as its screen reads it (the view type the user picked on any
+        /// device over this one's, 6zRmgfRH): what went there is notes now (1Gbh2nbZ).
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        notebook: bool,
     },
     /// A drop that took its neighbour's date: `drop_day` (`day` said as `dueLabel`), none:
     /// `drop_no_date`.
@@ -925,6 +929,27 @@ pub fn update(
                 members: None,
             };
         }
+    }
+    // (6zRmgfRH) A list is a notebook as its screen reads it: the view type picked on any of the
+    // user's devices over this device's own.
+    match &mut event {
+        Event::Move {
+            list_id, notebook, ..
+        } => {
+            *notebook = crate::screens::list::is_notebook(
+                screens.view(),
+                &(if *notebook {
+                    vec![list_id.clone()]
+                } else {
+                    Vec::new()
+                }),
+                list_id,
+            );
+        }
+        Event::Kind { notebooks, .. } => {
+            *notebooks = crate::screens::list::notebooks_of(screens.view(), notebooks);
+        }
+        _ => {}
     }
     // The list a Move goes to, as its toast names it.
     let target = match &event {
@@ -1476,6 +1501,7 @@ async fn dropped_apart(
                 name: target.section,
                 apart: target.apart,
             }),
+            notebook: false,
             to: list_id.to_owned(),
         },
     )))
@@ -2438,6 +2464,7 @@ async fn run(
                     name: target.section,
                     apart: target.apart,
                 }),
+                notebook: notebook && !trees.is_empty(),
                 to: list_id,
             };
             match (sections.is_empty(), trees.is_empty()) {

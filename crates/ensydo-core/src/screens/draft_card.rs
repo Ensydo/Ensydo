@@ -288,13 +288,15 @@ fn from_title(view: &ViewData, cx: &Cx, t: Title) -> (Obj, Option<String>, bool)
     if blank {
         input.text = "-".into();
     }
-    let Ok(plan) = plan(view, cx, &input, &t.from, &t.notebooks, None) else {
+    // (6zRmgfRH) Notebooks as their screens read them: the view type picked on any device first.
+    let notebooks = super::list::notebooks_of(view, &t.notebooks);
+    let Ok(plan) = plan(view, cx, &input, &t.from, &notebooks, None) else {
         return (Obj::new(), None, started);
     };
     // (In a group of a view, its list before anything is typed.)
     let grouped = matches!(t.from, AddedFrom::Group { .. });
     let goes = (!blank || grouped).then(|| plan.list_id.clone());
-    let note = started || goes.as_ref().is_some_and(|g| t.notebooks.contains(g));
+    let note = started || goes.as_ref().is_some_and(|g| notebooks.contains(g));
     let mut base: Obj = plan
         .values
         .into_iter()

@@ -24,6 +24,7 @@ pub fn is_personal_only(kind: &str) -> bool {
             | "reminderSeen"
             | "device"
             | "notify"
+            | "listLayout"
             | "habitPrefs"
             | "habitCategory"
             | "calendar"

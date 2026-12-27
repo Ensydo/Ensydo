@@ -10,15 +10,18 @@ use serde_json::{Value, json};
 use super::calendars::create_personal;
 use super::items::{copied_fields, create_item};
 use super::lists::{create_list, create_section, update_list};
+use super::marks::set_list_layout;
 use super::write::update_fields;
 use super::{Result, fail, fields_of, str_field, truthy, type_of};
 use crate::dates::{days_from_civil, iso_date};
+use crate::keys::record_ids;
 use crate::merge::Obj;
 use crate::sync::engine::SyncEngine;
 use crate::sync::shell::Shell;
 use crate::sync::storage::{LocalRecord, StorageAdapter};
 use crate::sync::transport::Transport;
 use crate::task_tree::{TreeTask, shown_parent};
+use ensydo_types::payload::ViewType;
 
 /// `createTemplate`: adds a list template, in the personal space. Returns its ID.
 ///
@@ -412,6 +415,20 @@ pub async fn duplicate_list<St: StorageAdapter, T: Transport, Sh: Shell>(
     let mut with_icon = values.clone();
     with_icon.insert("icon".into(), icon);
     let id = create_list_from(engine, &with_icon, &content, today).await?;
+    // (6zRmgfRH) The view type the user picked for the original goes to the copy: it shows so on
+    // all their devices, not only on the one that made it.
+    let picked = engine
+        .personal_record(&record_ids::list_layout(
+            engine.id_key().await?.as_slice(),
+            list_id,
+        )?)
+        .await?
+        .and_then(|r| r.payload)
+        .and_then(|p| fields_of(&p).get("layout").cloned())
+        .and_then(|l| serde_json::from_value::<ViewType>(l).ok());
+    if let Some(layout) = picked {
+        set_list_layout(engine, &id, layout).await?;
+    }
     Ok((id, summary))
 }
 

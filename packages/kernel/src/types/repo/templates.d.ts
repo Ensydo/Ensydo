@@ -46,8 +46,9 @@ export interface DuplicateSummary {
   assigned: number;
 }
 /**
- * Duplicates a list: a new one with its look, sections and open tasks, right after it. Returns
- * the copy's ID and what was copied and left behind (done tasks, comments, files, assignees).
+ * Duplicates a list: a new one with its look, the view type picked for it, sections and open
+ * tasks, right after it. Returns the copy's ID and what was copied and left behind (done tasks,
+ * comments, files, assignees).
  */
 export declare function duplicateList(
   engine: SyncEngine,

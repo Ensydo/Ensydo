@@ -213,6 +213,14 @@ export const peopleFixtures: Fixture[] = [
     fields: { later: 1, list: id(1), level: 'mine' },
   }),
   payload('notify-default', { ...base('notify', 52), fields: { list: id(1), level: 'default' } }),
+  payload('listLayout-full', {
+    ...base('listLayout', 57),
+    fields: { later: 1, list: id(1), layout: 'notebook' },
+  }),
+  payload('listLayout-board', {
+    ...base('listLayout', 58),
+    fields: { list: id(1), layout: 'board' },
+  }),
   payload('seen-full', {
     ...base('seen', 53),
     fields: { later: 1, space: id(1), seq: 1234 },
