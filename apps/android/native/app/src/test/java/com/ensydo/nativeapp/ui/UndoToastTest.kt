@@ -1,17 +1,31 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import com.ensydo.nativeapp.core.UndoToast
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import org.json.JSONObject
@@ -20,6 +34,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.annotation.Config
 
 /** The core's `Undoable` (features/batch.rs) read, worded as the web's toasts, and its Undo sent back. */
 class UndoToastTest : NotesComposeTest() {
@@ -83,7 +98,7 @@ class UndoToastTest : NotesComposeTest() {
         val t = UndoToast.parse(JSONObject("""{"undo":7,"toast":{"kind":"sectionDeleted"}}"""), "lists")!!
         val undone = mutableListOf<UndoToast>()
         rule.setContent {
-            EnsydoTheme { Box(Modifier.fillMaxSize()) { UndoHost(t, 0.dp, onUndo = { undone += it }, onGone = {}) } }
+            EnsydoTheme { Box(Modifier.fillMaxSize()) { UndoHost(t, onUndo = { undone += it }, onGone = {}) } }
         }
         rule.onNodeWithText("Section deleted; its tasks stay in the list").assertExists()
         rule.onNodeWithTag("undo-toast-undo").performClick()
@@ -93,11 +108,11 @@ class UndoToastTest : NotesComposeTest() {
 
     // @feature:tasks.unnest
     @Test
-    fun aSubtaskMadeATaskNamesItsParent() {
+    fun aSubtaskMadeATaskSaysSo() {
         val t = parse("""{"kind":"unnested","count":1,"under":"Plan the trip"}""")
-        assertEquals(UndoToast(7, "unnested", 1, under = "Plan the trip"), t)
+        assertEquals(UndoToast(7, "unnested", 1), t)
         words(t)
-        rule.onNodeWithText("No longer a subtask of \"Plan the trip\"").assertExists()
+        rule.onNodeWithText("No longer a subtask").assertExists()
     }
 
     // @feature:onboarding.guide
@@ -220,7 +235,7 @@ class UndoToastTest : NotesComposeTest() {
         val gone = mutableListOf<Long>()
         val t = parse("""{"kind":"somethingNew","count":1}""")
         rule.setContent {
-            EnsydoTheme { Box(Modifier.fillMaxSize()) { UndoHost(t, 0.dp, onUndo = {}, onGone = { gone += it.undo }) } }
+            EnsydoTheme { Box(Modifier.fillMaxSize()) { UndoHost(t, onUndo = {}, onGone = { gone += it.undo }) } }
         }
         rule.waitForIdle()
         rule.onNodeWithTag("undo-toast-undo").assertDoesNotExist()
@@ -247,7 +262,7 @@ class UndoToastTest : NotesComposeTest() {
         val undone = mutableListOf<Long>()
         val t = parse("""{"kind":"trashed","count":1}""")
         rule.setContent {
-            EnsydoTheme { Box(Modifier.fillMaxSize()) { UndoHost(t, 0.dp, onUndo = { undone += it.undo }, onGone = {}) } }
+            EnsydoTheme { Box(Modifier.fillMaxSize()) { UndoHost(t, onUndo = { undone += it.undo }, onGone = {}) } }
         }
         rule.onNodeWithText("Task moved to the trash").assertExists()
         rule.onNodeWithTag("undo-toast-undo").performClick()
@@ -264,7 +279,7 @@ class UndoToastTest : NotesComposeTest() {
         val t = parse("""{"kind":"taskMade","task":"t1"}""")
         assertEquals("t1", t.task)
         rule.setContent {
-            EnsydoTheme { Box(Modifier.fillMaxSize()) { UndoHost(t, 0.dp, onUndo = { undone += it.undo }, onGone = {}, onShow = { shown += it.task }) } }
+            EnsydoTheme { Box(Modifier.fillMaxSize()) { UndoHost(t, onUndo = { undone += it.undo }, onGone = {}, onShow = { shown += it.task }) } }
         }
         rule.onNodeWithText("Task added to the Inbox").assertExists()
         rule.onNodeWithTag("undo-toast-undo").assertExists()
@@ -278,7 +293,7 @@ class UndoToastTest : NotesComposeTest() {
     @Test
     fun otherToastsHaveNoShow() {
         val t = parse("""{"kind":"trashed","count":1}""")
-        rule.setContent { EnsydoTheme { Box(Modifier.fillMaxSize()) { UndoHost(t, 0.dp, onUndo = {}, onGone = {}) } } }
+        rule.setContent { EnsydoTheme { Box(Modifier.fillMaxSize()) { UndoHost(t, onUndo = {}, onGone = {}) } } }
         rule.onNodeWithTag("undo-toast-undo").assertExists()
         rule.onNodeWithTag("undo-toast-show").assertDoesNotExist()
     }
@@ -293,7 +308,7 @@ class UndoToastTest : NotesComposeTest() {
         assertEquals(UndoToast(7, "moved", 1, list = "Work", to = "l2", task = "t9"), t)
         var at by mutableStateOf("l1")
         rule.setContent {
-            EnsydoTheme { Box(Modifier.fillMaxSize()) { UndoHost(t, 0.dp, onUndo = {}, onGone = {}, onShow = { at = it.to }, elsewhere = { it.to != at }) } }
+            EnsydoTheme { Box(Modifier.fillMaxSize()) { UndoHost(t, onUndo = {}, onGone = {}, onShow = { at = it.to }, elsewhere = { it.to != at }) } }
         }
         rule.onNodeWithText("Moved to Work").assertExists()
         rule.onNodeWithContentDescription("Show in Work").performClick()
@@ -319,7 +334,7 @@ class UndoToastTest : NotesComposeTest() {
         val made = mutableListOf<String>()
         val t = parse("""{"kind":"moved","count":1,"list":"Work","inbox":false,"to":"l1","task":"s1","within":{"name":null,"apart":true}}""")
         rule.setContent {
-            EnsydoTheme { Box(Modifier.fillMaxSize()) { UndoHost(t, 0.dp, onUndo = {}, onGone = {}, onMakeTask = { made += it.task }) } }
+            EnsydoTheme { Box(Modifier.fillMaxSize()) { UndoHost(t, onUndo = {}, onGone = {}, onMakeTask = { made += it.task }) } }
         }
         rule.onNodeWithText("Moved to No section").assertExists()
         rule.onNodeWithTag("undo-toast-undo").assertExists()
@@ -337,7 +352,7 @@ class UndoToastTest : NotesComposeTest() {
         var covered by mutableStateOf(true)
         val t = parse(moved)
         rule.setContent {
-            EnsydoTheme { Box(Modifier.fillMaxSize()) { UndoHost(t, 0.dp, onUndo = {}, onGone = { gone += it.undo }, covered = { covered }) } }
+            EnsydoTheme { Box(Modifier.fillMaxSize()) { UndoHost(t, onUndo = {}, onGone = { gone += it.undo }, covered = { covered }) } }
         }
         rule.mainClock.advanceTimeBy(3 * UNDO_MS)
         assertEquals(emptyList<Long>(), gone)
@@ -345,6 +360,119 @@ class UndoToastTest : NotesComposeTest() {
         rule.mainClock.advanceTimeBy(UNDO_MS - 500)
         assertEquals("still offered", emptyList<Long>(), gone)
         rule.mainClock.advanceTimeBy(1500)
+        assertEquals(listOf(7L), gone)
+    }
+
+    private val trashed = """{"kind":"trashed","count":1}"""
+
+    /** The host as the app has it, over [content]. */
+    private fun host(t: UndoToast?, ui: Chrome, gone: (UndoToast) -> Unit = {}, undone: (UndoToast) -> Unit = {}, content: @Composable BoxScope.() -> Unit = {}) = rule.setContent {
+        EnsydoTheme {
+            Box(Modifier.fillMaxSize().testTag("page")) {
+                content()
+                UndoHost(t, onUndo = undone, onGone = gone, ui = ui)
+            }
+        }
+    }
+
+    // It covered the +, and shouldn't just stand above it: in its row, before it (xCgmsmQJ).
+    // @feature:tasks.undo
+    @Test
+    @Config(qualifiers = "w412dp-h800dp")
+    fun itStandsBesideThePlusWhichStaysTappable() {
+        var added = 0
+        host(parse(trashed), Chrome()) {
+            val shape = LocalBarShape.current
+            Box(
+                Modifier.align(Alignment.BottomEnd).padding(end = Bar.edge(shape), bottom = Bar.bottom() + Bar.plusRise(shape))
+                    .size(Bar.plus).testTag("plus").clickable { added++ },
+            )
+        }
+        val page = rule.onNodeWithTag("page").getUnclippedBoundsInRoot()
+        val plus = rule.onNodeWithTag("plus").getUnclippedBoundsInRoot()
+        val pill = rule.onNodeWithTag("undo-toast").getUnclippedBoundsInRoot()
+        assertEquals("the page's margin", (page.right - plus.right).value, pill.left.value, 0.6f)
+        assertEquals("just before the +", 12f, (plus.left - pill.right).value, 0.6f)
+        assertEquals("level with it", plus.bottom.value, pill.bottom.value, 0.6f)
+        assertEquals("as tall", plus.top.value, pill.top.value, 0.6f)
+        rule.onNodeWithTag("plus").performClick()
+        assertEquals(1, added)
+        rule.onNodeWithTag("undo-toast").assertExists()
+    }
+
+    // @feature:tasks.undo
+    @Test
+    @Config(qualifiers = "w412dp-h800dp")
+    fun withoutAPlusItsAsWideAsThePage() {
+        val ui = Chrome().apply { plusHere = false }
+        host(parse(trashed), ui)
+        val page = rule.onNodeWithTag("page").getUnclippedBoundsInRoot()
+        val pill = rule.onNodeWithTag("undo-toast").getUnclippedBoundsInRoot()
+        assertEquals(pill.left.value, (page.right - pill.right).value, 0.6f)
+    }
+
+    // @feature:tasks.undo
+    @Test
+    @Config(qualifiers = "w412dp-h800dp")
+    fun twoButtonsGoBelowTheTextWhereTheyDontFit() {
+        host(parse(moved.replace("Work", "Garden and balcony")), Chrome())
+        val text = rule.onNodeWithText("Moved to Garden and balcony").getUnclippedBoundsInRoot()
+        val show = rule.onNodeWithTag("undo-toast-show").getUnclippedBoundsInRoot()
+        val undo = rule.onNodeWithTag("undo-toast-undo").getUnclippedBoundsInRoot()
+        assertTrue("below", show.top >= text.bottom && undo.top == show.top)
+        assertTrue("side by side", show.right <= undo.left)
+    }
+
+    // @feature:tasks.undo
+    @Test
+    @Config(qualifiers = "w800dp-h800dp")
+    fun twoButtonsStandBesideAShortTextWithRoom() {
+        host(parse(moved), Chrome())
+        val text = rule.onNodeWithText("Moved to Work").getUnclippedBoundsInRoot()
+        val show = rule.onNodeWithTag("undo-toast-show").getUnclippedBoundsInRoot()
+        assertTrue(show.left >= text.right && show.top < text.bottom)
+    }
+
+    // @feature:tasks.undo
+    @Test
+    @Config(qualifiers = "w412dp-h800dp")
+    fun swipedSidewaysItsGoneWithItsUndo() {
+        val gone = mutableListOf<Long>()
+        val undone = mutableListOf<Long>()
+        val ui = Chrome()
+        host(parse(trashed), ui, { gone += it.undo }, { undone += it.undo })
+        rule.onNodeWithTag("undo-toast").assertExists()
+        assertTrue("the jump button steps aside", ui.messageUp)
+        // Not far: it comes back.
+        rule.onNodeWithTag("undo-toast").performTouchInput {
+            down(center)
+            repeat(4) { moveBy(Offset(12f, 0f), 100) }
+            advanceEventTime(500)
+            up()
+        }
+        rule.waitForIdle()
+        assertEquals(emptyList<Long>(), gone)
+        rule.onNodeWithTag("undo-toast").performTouchInput {
+            down(center)
+            repeat(6) { moveBy(Offset(-width / 8f, 0f)) }
+            up()
+        }
+        rule.waitForIdle()
+        assertEquals(listOf(7L), gone)
+        assertEquals(emptyList<Long>(), undone)
+        rule.onNodeWithTag("undo-toast").assertDoesNotExist()
+        assertFalse(ui.messageUp)
+    }
+
+    // TalkBack: said as it comes, and its text has Dismiss.
+    // @feature:tasks.undo
+    @Test
+    fun aScreenReaderSaysItAndCanDismissIt() {
+        val gone = mutableListOf<Long>()
+        host(parse(trashed), Chrome(), { gone += it.undo })
+        rule.onNode(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)).assertExists()
+        rule.onNodeWithText("Task moved to the trash").performSemanticsAction(SemanticsActions.Dismiss)
+        rule.waitForIdle()
         assertEquals(listOf(7L), gone)
     }
 }

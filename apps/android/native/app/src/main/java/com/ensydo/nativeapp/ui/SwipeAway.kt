@@ -47,8 +47,8 @@ import kotlin.math.max
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
-/** Which way a swiped card goes off besides sideways: up for one at the top, down at the bottom. */
-enum class SwipeOff(val sign: Float) { Up(-1f), Down(1f) }
+/** Which way a swiped card goes off besides sideways: up for one at the top, down at the bottom, or only sideways. */
+enum class SwipeOff(val sign: Float) { Up(-1f), Down(1f), No(0f) }
 
 /**
  * Where a card being swiped away is drawn ([swipeAway]): its offset from home, and whether it was

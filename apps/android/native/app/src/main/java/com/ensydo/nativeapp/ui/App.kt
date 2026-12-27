@@ -582,6 +582,10 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         BackHandler(enabled = picked != null) { selection.clear() }
 
         val bulk = picked
+        val plus = FirstSyncView.of(route, state) == null && !ui.barOverPlus && !inSettings(shown)
+        // (Under a sheet or Search it's still there: those cover the messages too.)
+        val plusHere = plus && ready && !route.fullScreen && bulk == null && !ui.cardStands
+        SideEffect { ui.plusHere = plusHere }
         // The When picker for the selected tasks (the bulk bar's Date), on top while they stay selected.
         var bulkDates by remember { mutableStateOf(false) }
         // The bulk bar's tag sheet and member picker.
@@ -691,7 +695,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     // A strip's place (a place slid right, Search slid left) opens as a place does.
                     peek = if (trial) emptyList() else bar.peek,
                     fixed = trial,
-                    plus = FirstSyncView.of(route, state) == null && !ui.barOverPlus && !inSettings(shown),
+                    plus = plus,
                     syncDot = syncFailed(state.session?.local == true, state.syncStatus, state.syncError),
                     recent = bar.recent,
                     onStrip = { choice -> if (!(choice.value == "today" && shown == Route.Today)) openSlot(choice, cycle = choice.value != "upcoming") },
@@ -1238,7 +1242,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
             if (task != null) vm.nav.go(Route.Card(task)) else if (list != null) openList(list)
         }
         if (ready) UndoHost(
-            undoToast, barBottom + Bar.height(shape) + 8.dp, onUndo = vm::undo, onGone = vm::undoGone, covered = { sheetsUp.intValue > 0 },
+            undoToast, onUndo = vm::undo, onGone = vm::undoGone, covered = { sheetsUp.intValue > 0 },
             // A move is shown where it went, unless that list is the page on screen; its section always is.
             // (Not over a new task's card, whose text it would add or lose.)
             elsewhere = { ui.card.let { card -> card == null || card.task != null } && (it.kind == "taskMade" || it.within != null || listRoute(it.to, state.inboxId) != route) },
@@ -1259,6 +1263,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 }
             },
             onMakeTask = { BatchEvents.unnest(vm.screens, listOf(it.task)) },
+            ui = ui,
         )
         // The guide's bubble (guide/GuideHost.kt): at what its step asks for.
         // @feature:onboarding.guide

@@ -3,12 +3,10 @@ package com.ensydo.nativeapp.screens.routines
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarVisuals
 import androidx.compose.material3.Text
@@ -27,7 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
@@ -36,24 +33,26 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoSheet
+import com.ensydo.nativeapp.ui.MessageHost
+import com.ensydo.nativeapp.ui.MessagePill
 import com.ensydo.nativeapp.ui.NOTE_MS
+import com.ensydo.nativeapp.ui.PillButton
 import com.ensydo.nativeapp.ui.SheetForm
 import com.ensydo.nativeapp.ui.SheetHead
 import com.ensydo.nativeapp.ui.SheetPages
-import com.ensydo.nativeapp.ui.ToastButton
 import com.ensydo.nativeapp.ui.UNDO_MS
+import com.ensydo.nativeapp.ui.passed
 import com.ensydo.nativeapp.ui.inSight
-import com.ensydo.nativeapp.ui.barGrown
 import com.ensydo.nativeapp.ui.rememberHeld
 import com.ensydo.nativeapp.ui.sheetLook
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.launch
 
 /**
  * What a page with routines on it draws over itself (`HabitLayer.svelte`): a routine's details in
  * a sheet while [open] names one (its ⋯ menu, Move and Share over it), the day sheets a check-in
  * asks with (Add, "Log a slip?", "Who did it?", Change) and the page's one toast for how a write
  * ended, with its Undo. The Routines page's, a list's (its routines above its tasks) and Today's:
- * the same everywhere. Drawn in the page's box: the toast sits [bottom] above its bottom while no
+ * the same everywhere. Drawn in the page's box: the toast sits beside the + while no
  * sheet is open, else in the details' sheet.
  */
 // @feature:habits.page @feature:habits.in-list @feature:habits.today-strip
@@ -64,7 +63,6 @@ fun BoxScope.RoutineLayer(
     open: String?,
     onOpen: (String?) -> Unit,
     local: Boolean = false,
-    bottom: Dp = 88.dp + barGrown(),
     /** Outside the Routines page: its ⋯ has All routines, which goes there. */
     all: Boolean = false,
 ) {
@@ -73,7 +71,9 @@ fun BoxScope.RoutineLayer(
     // The page's one toast (a check-in's, a write's or Share's), shown in its one host.
     var toast by remember { mutableStateOf<RoutineToast?>(null) }
     val toasts = remember { SnackbarHostState() }
-    ShowRoutineToast(toast, toasts) { toast = null }
+    val touched = remember { mutableStateOf(false) }
+    LaunchedEffect(toast) { touched.value = false }
+    ShowRoutineToast(toast, toasts, held = { touched.value }) { toast = null }
     var menu by remember(open) { mutableStateOf(false) }
     var moving by remember(open) { mutableStateOf(false) }
     // @feature:habits.watch
@@ -119,10 +119,10 @@ fun BoxScope.RoutineLayer(
         }
     }
     // The toast shows over what's on top: a sheet is a window of its own, which would cover it.
-    val toastHere: @Composable BoxScope.(bottom: Dp) -> Unit = { bottom ->
+    val toastHere: @Composable BoxScope.(page: Chrome?) -> Unit = { page ->
         RoutineToastHost(
             toasts,
-            bottom,
+            page,
             onUndo = { t ->
                 when (t) {
                     is CheckinEnd.Toast -> vm.checkin(t.id, t.date, Taps.undo(t.undo))
@@ -133,9 +133,10 @@ fun BoxScope.RoutineLayer(
                 toast = null
             },
             onChange = { t -> ask = DayAsk(t.id, t.date, DaySheet.Change); toast = null },
+            onHold = { touched.value = it },
         )
     }
-    if (open == null) toastHere(bottom)
+    if (open == null) toastHere(ui)
     val look = sheetLook()
     // On its way down (a look's) it still shows the routine it had, on the page it was on.
     val shown = rememberHeld(open != null, open)
@@ -334,13 +335,13 @@ fun BoxScope.RoutineLayer(
                         }
                     }
                 }
-                toastHere(16.dp)
+                toastHere(null)
             }
             return@EnsydoSheet
         }
         Box {
             details()
-            toastHere(16.dp)
+            toastHere(null)
         }
         EnsydoSheet(visible = menu && m != null, onDismiss = { menu = false }) { SheetForm { if (m != null) menuPage(m) } }
         EnsydoSheet(visible = moving, onDismiss = { moving = false }) { movePage() }
@@ -378,10 +379,10 @@ private class RoutineToastVisuals(val toast: RoutineToast) : SnackbarVisuals {
 
 /**
  * Shows [toast] in the page's one [host] for its time (one with an Undo [UNDO_MS], Share's a note's
- * [NOTE_MS]), then [onGone]; a new toast takes the last one's place, none takes it away.
+ * [NOTE_MS], not counting while it's [held]) or until it's swiped away, then [onGone]; a new toast takes the last one's place, none takes it away.
  */
 @Composable
-internal fun ShowRoutineToast(toast: RoutineToast?, host: SnackbarHostState, onGone: () -> Unit) {
+internal fun ShowRoutineToast(toast: RoutineToast?, host: SnackbarHostState, held: () -> Boolean = { false }, onGone: () -> Unit) {
     val gone by rememberUpdatedState(onGone)
     val access = LocalAccessibilityManager.current
     LaunchedEffect(toast) {
@@ -391,14 +392,19 @@ internal fun ShowRoutineToast(toast: RoutineToast?, host: SnackbarHostState, onG
         val usual = if (note) NOTE_MS else UNDO_MS
         // As long as the system's "time to take action" asks for.
         val ms = access?.calculateRecommendedTimeoutMillis(usual, containsIcons = false, containsText = true, containsControls = !note) ?: usual
-        withTimeoutOrNull(ms) { host.showSnackbar(RoutineToastVisuals(t)) }
+        val timer = launch {
+            passed(ms, held)
+            host.currentSnackbarData?.dismiss()
+        }
+        host.showSnackbar(RoutineToastVisuals(t))
+        timer.cancel()
         gone()
     }
 }
 
 /**
- * The page's toasts (stock M3 `SnackbarHost`, one for the page, drawn over what's on top), [bottom]
- * above the box's bottom (the bar's or the sheet's): "Done by you" (Undo, Change), "Slip logged"
+ * The page's toasts (one [MessageHost] for the page, drawn over what's on top), beside the [page]'s +
+ * or, without a page, at a sheet's bottom: "Done by you" (Undo, Change), "Slip logged"
  * (Undo), the ⋯ menu's ""Read" archived" and ""Read" deleted" (Undo), a category's "Category deleted; its routines stay" (Undo), a Move's ""Read" moved to
  * Home" or ""Read" is only yours again", a write the core refused ("Your last change wasn't
  * saved.", the web's `feedback.warn`), and Share's (who was invited, someone who couldn't be, where it moved).
@@ -407,39 +413,28 @@ internal fun ShowRoutineToast(toast: RoutineToast?, host: SnackbarHostState, onG
 @Composable
 internal fun BoxScope.RoutineToastHost(
     host: SnackbarHostState,
-    bottom: Dp,
+    page: Chrome?,
     onUndo: (CheckinEnd) -> Unit,
+    onHold: (Boolean) -> Unit = {},
     onChange: (CheckinEnd.Toast) -> Unit,
 ) {
-    SnackbarHost(
-        host,
-        Modifier
-            .align(Alignment.BottomCenter)
-            .inSight()
-            .navigationBarsPadding()
-            .padding(start = 16.dp, end = 16.dp, bottom = bottom),
-    ) { data ->
+    val pill: @Composable (SnackbarData) -> Unit = { data ->
         when (val t = (data.visuals as? RoutineToastVisuals)?.toast) {
-            is RoutineToast.Shared -> Snackbar(Modifier.testTag("routine-share-toast")) { Text(shareToastText(t.toast)) }
+            is RoutineToast.Shared -> MessagePill(shareToastText(t.toast), data::dismiss, Modifier.testTag("routine-share-toast"))
             is RoutineToast.Checkin -> {
                 val end = t.end
-                Snackbar(
-                    Modifier.testTag("routine-toast"),
-                    action = {
-                        Row {
-                            if (end is CheckinEnd.Toast && !end.slip) ToastButton({ onChange(end) }) { Text(stringResource(R.string.routine_card_change)) }
-                            if (end !is CheckinEnd.Failed && end !is CheckinEnd.NotYet && end !is CheckinEnd.LeaveFailed && end !is CheckinEnd.Moved && end !is CheckinEnd.CategoryAdded && end !is CheckinEnd.Left) {
-                                ToastButton({ onUndo(end) }, Modifier.testTag("routine-toast-undo")) { Text(stringResource(R.string.action_undo)) }
-                            }
-                        }
-                    },
-                ) {
-                    Text(toastText(end))
+                MessagePill(toastText(end), data::dismiss, Modifier.testTag("routine-toast")) {
+                    if (end is CheckinEnd.Toast && !end.slip) PillButton(stringResource(R.string.routine_card_change)) { onChange(end) }
+                    if (end !is CheckinEnd.Failed && end !is CheckinEnd.NotYet && end !is CheckinEnd.LeaveFailed && end !is CheckinEnd.Moved && end !is CheckinEnd.CategoryAdded && end !is CheckinEnd.Left) {
+                        PillButton(stringResource(R.string.action_undo), Modifier.testTag("routine-toast-undo")) { onUndo(end) }
+                    }
                 }
             }
             null -> {}
         }
     }
+    if (page != null) MessageHost(host, page, onHold, pill)
+    else MessageHost(host, Modifier.align(Alignment.BottomCenter).inSight().navigationBarsPadding().padding(16.dp), onHold, pill)
 }
 
 /** What a toast says. */
