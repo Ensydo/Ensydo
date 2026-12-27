@@ -62,6 +62,7 @@ import com.ensydo.nativeapp.ui.ListGlyph
 import com.ensydo.nativeapp.ui.ListMark
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.screens.list.EndsOnly
 import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.PersonAvatar
@@ -118,7 +119,8 @@ fun ActivityScreen(vm: ActivityViewModel, ui: Chrome, actions: ActivityActions) 
 fun ActivityContent(state: ScreenState<ActivityModel>, query: String, ui: Chrome, listState: LazyListState, actions: ActivityActions) {
     val c = LocalColors.current
     val head = PageHead(stringResource(R.string.history_tab), LucidePaths.Activity, c.mutedForeground)
-    Page(head, ui, listState, Modifier.testTag(Route.Activity.tag), more = false) {
+    // @feature:views.jump-menu
+    Page(head, ui, listState, Modifier.testTag(Route.Activity.tag), more = false, jump = EndsOnly) {
         val model = (state as? ScreenState.Ready)?.model ?: return@Page
         if (model.any) {
             item(key = "filters", contentType = "filters") { Filters(model, query, actions) }

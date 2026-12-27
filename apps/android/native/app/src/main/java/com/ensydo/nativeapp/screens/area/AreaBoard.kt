@@ -20,7 +20,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PageSize
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import com.ensydo.nativeapp.screens.board.ColumnsJump
+import com.ensydo.nativeapp.screens.list.JumpEntry
+import com.ensydo.nativeapp.ui.LocalMotion
+import com.ensydo.nativeapp.ui.turnTo
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -92,6 +101,8 @@ fun AreaBoard(
     columnWidth: Int? = null,
     /** What the area's routines' rows do (a list's: check in, open, Join; no + while [RoutineTaps.add] is null). */
     routineTaps: RoutineTaps = RoutineTaps(),
+    /** A phone's pages, given: an [AreaJump] beside the board turns them. */
+    pager: PagerState = rememberAreaPager(board),
 ) {
     val cards = board.options.view.cards == true
     val lines = board.options.lines
@@ -102,7 +113,6 @@ fun AreaBoard(
     val routines = board.routines.isNotEmpty()
     val first = if (routines) 1 else 0
     if (isPhone()) {
-        val pager = rememberPagerState { first + board.columns.size }
         HorizontalPager(
             pager,
             modifier.fillMaxWidth().testTag("board"),
@@ -135,6 +145,39 @@ fun AreaBoard(
             }
         }
     }
+}
+
+/** The pages of [board] on a phone: the routines while it has any, then a list each. */
+@Composable
+internal fun rememberAreaPager(board: AreaBoardModel): PagerState = rememberPagerState { pagesBefore(board) + board.columns.size }
+
+private fun pagesBefore(board: AreaBoardModel) = if (board.routines.isEmpty()) 0 else 1
+
+/** An area's board's jump menu, on a phone: its lists with their counts, then the first and the last page. */
+// @feature:views.jump-menu
+@Composable
+internal fun AreaJump(board: AreaBoardModel, pager: PagerState, ui: Chrome, modifier: Modifier = Modifier) {
+    val motion = LocalMotion.current
+    val scope = rememberCoroutineScope()
+    val now by rememberUpdatedState(board)
+    fun turn(page: Int) {
+        if (page in 0 until pager.pageCount) scope.launch { pager.turnTo(page, motion) }
+    }
+    val untitled = stringResource(R.string.untitled)
+    ColumnsJump(
+        pager,
+        ui,
+        { board.columns.map { JumpEntry("jump-column-${it.id}", it.name.ifEmpty { untitled }, it.open) } },
+        { (pager.currentPage - pagesBefore(now)).takeIf { it in now.columns.indices } },
+        // (By its list on the board as it is when picked.)
+        { i ->
+            val to = now.columns.indexOfFirst { it.id == board.columns.getOrNull(i)?.id }
+            if (to >= 0) turn(pagesBefore(now) + to)
+        },
+        { turn(0) },
+        { turn(pager.pageCount - 1) },
+        modifier,
+    )
 }
 
 /** The routines column's key among the lists' (no list's id: those are record ids). */
