@@ -30,6 +30,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.round
 
 /** How small a layer gets under the finger, as Android's own back previews (and the web app's peek). */
 internal const val PEEK_SCALE = 0.9f
@@ -262,11 +263,15 @@ fun Modifier.peekPage(peek: BackPeek): Modifier {
 
 /** A page as a style has it, while the gesture is [on]: its own [fill] behind it, moved [way] (1 or -1) by its pose. */
 internal fun Modifier.posed(fill: Color, on: () -> Boolean, way: () -> Float, pose: () -> BackPose?) = graphicsLayer {
+    // (A layer of its own, where the page rests: a see-through one cuts off what's drawn beyond it, [edgeOn].)
+    alpha = (if (on()) pose() else null)?.alpha?.coerceIn(0f, 1f) ?: 1f
+}.graphicsLayer {
     val p = (if (on()) pose() else null) ?: return@graphicsLayer
-    translationX = way() * (p.x * size.width + p.shift.toPx())
+    val x = way() * (p.x * size.width + p.shift.toPx())
+    // (On whole pixels: between two, what's under a header's ground shows through at the page's edge.)
+    translationX = if (p.scale == 1f) round(x) else x
     scaleX = p.scale
     scaleY = p.scale
-    alpha = p.alpha.coerceIn(0f, 1f)
     if (p.round > 0f) {
         clip = true
         shape = RoundedCornerShape(EnsydoTokens.radius.card * p.round)
