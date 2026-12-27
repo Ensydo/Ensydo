@@ -39,6 +39,7 @@ import com.ensydo.nativeapp.screens.list.headingIcon
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.runtime.derivedStateOf
 import com.ensydo.nativeapp.ui.IslandSection
+import com.ensydo.nativeapp.screens.list.PageJump
 import com.ensydo.nativeapp.screens.list.SectionJumpMenu
 import com.ensydo.nativeapp.screens.list.JumpSection
 import com.ensydo.nativeapp.screens.list.headIsland
@@ -385,6 +386,12 @@ fun TodayContent(
     val stuck = rememberStuckHead(ui, listState, sections)
     val rowDrag = todayDrag(listState, ready, onDrop, { dragging }, { dragging = it }, stuck)
     val look = headerLook()
+    // @feature:views.jump-menu
+    val jump = remember(model, layout, linePx, gapPx) {
+        model?.let { m ->
+            PageJump(layout?.order.orEmpty().size, linePx - gapPx, { currentKey }, { k -> heads[k] }) { todayJumpSections(m, layout?.order.orEmpty()) }
+        }
+    }
     GroupedPage(groups) { Page(
         head,
         ui,
@@ -396,11 +403,8 @@ fun TodayContent(
         underHead = pageFilter.underHead(),
         section = model?.let { m -> currentKey?.let { todayIsland(m, it) } },
         onSection = { sectionsOpen = true },
-        sectionMenu = model?.let { m ->
-            {
-                SectionJumpMenu({ todayJumpSections(m, layout?.order.orEmpty()) }, { k -> heads[k] }, listState, linePx - gapPx, currentKey, sectionsOpen) { sectionsOpen = false }
-            }
-        },
+        sectionMenu = jump?.let { j -> { SectionJumpMenu(j, listState, sectionsOpen) { sectionsOpen = false } } },
+        jump = jump,
         stuck = stuck,
         overlay = {
             // Where a lifted row would drop: a line under the group's heading.

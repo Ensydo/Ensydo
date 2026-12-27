@@ -3331,7 +3331,7 @@
   "tip_quick_add": "Schneller: Schreib es in den Titel, etwa „Anna anrufen morgen 17 Uhr #telefon !hoch ~Arbeit“. Datum, Tags, Priorität und Liste werden daraus gelesen.",
   "tip_pick_several": "Mehrere auf einmal ändern: Strg-Klick (⌘ am Mac) auf die Aufgaben, oder Umschalt-Klick für alle dazwischen.",
   "tip_add_key": "Drück T für eine neue Aufgabe, N für eine neue Notiz. Mit dem Zeiger über einer Aufgabe oder einer offenen Aufgabe kommt sie direkt darunter. ? zeigt alle Tastenkürzel.",
-  "tip_go_sections": "Tipp auf den kleinen Knopf über +: Dort stehen die Abschnitte dieser Liste, so springst du direkt zu einem.",
+  "tip_go_sections": "Tipp auf den kleinen runden Knopf neben +: Dort stehen die Abschnitte dieser Seite, so springst du direkt zu einem.",
   "tip_nest_drag": "Schneller: Zieh eine Liste in der Seitenleiste auf den Namen eines Bereichs, dann landet sie dort.",
   "tip_all": "Alle Tipps",
   "settings_tips": "Tipps beim Arbeiten",

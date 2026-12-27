@@ -91,6 +91,7 @@ import com.ensydo.nativeapp.screens.list.PartHead
 import com.ensydo.nativeapp.screens.list.PartHeadingRow
 import com.ensydo.nativeapp.screens.list.PartRow
 import com.ensydo.nativeapp.screens.list.JumpSection
+import com.ensydo.nativeapp.screens.list.PageJump
 import com.ensydo.nativeapp.screens.list.SectionJumpMenu
 import com.ensydo.nativeapp.screens.list.headIsland
 import com.ensydo.nativeapp.screens.list.indexOfTask
@@ -555,6 +556,25 @@ fun UpcomingContent(
             if (bar != null) FilterBar(bar, chips)
         }
     })
+    // @feature:views.jump-menu
+    val jump = remember(model, starts, linePx) {
+        model?.let { m ->
+            // The Schedule over the groups is one to go to as well, as Today's.
+            val schedule = if (m.events.count > 0) 1 + (if (m.chips.any) 1 else 0) else null
+            fun here() = currentKey ?: schedule?.let { at ->
+                SCHEDULE_GROUP.takeIf { sectionAt(listState.layoutInfo.visibleItemsInfo, linePx) { i, _ -> if (i >= at) SCHEDULE_GROUP else null } != null }
+            }
+            PageJump(
+                m.parts.count { it.head != null } + if (schedule != null) 1 else 0,
+                linePx,
+                ::here,
+                { k -> if (k == SCHEDULE_GROUP) schedule else starts.firstOrNull { it.second == k }?.first },
+            ) {
+                val groupsOf = m.parts.mapNotNull { p -> p.head?.let { JumpSection(p.key, headingText(it), p.open) } }
+                if (schedule == null) groupsOf else listOf(JumpSection(SCHEDULE_GROUP, stringResource(R.string.schedule), m.events.count)) + groupsOf
+            }
+        }
+    }
     CompositionLocalProvider(LocalRowDrag provides rowDrag) { GroupedPage(groups) {
         Page(
             head,
@@ -577,11 +597,8 @@ fun UpcomingContent(
             stuck = stuck,
             section = currentPart?.takeIf { !pinned }?.let { p -> p.head?.let { headIsland(p.key, it) } },
             onSection = { sectionsOpen = true },
-            sectionMenu = {
-                model?.let { m ->
-                    SectionJumpMenu({ m.parts.mapNotNull { p -> p.head?.let { JumpSection(p.key, headingText(it), p.open) } } }, { k -> starts.firstOrNull { it.second == k }?.first }, listState, linePx, currentKey, sectionsOpen) { sectionsOpen = false }
-                }
-            },
+            sectionMenu = jump?.let { j -> { SectionJumpMenu(j, listState, sectionsOpen) { sectionsOpen = false } } },
+            jump = jump,
         ) {
             if (model != null) {
                 // The Completed chip (the web's filter bar above the Schedule), while it has anything to say.

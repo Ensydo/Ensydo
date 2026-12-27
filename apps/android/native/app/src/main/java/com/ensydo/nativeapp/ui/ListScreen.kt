@@ -26,6 +26,10 @@ import com.ensydo.nativeapp.ui.lucide.CircleQuestionMark
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
 import com.ensydo.nativeapp.ui.lucide.Link2
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.screens.board.isPhone
+import com.ensydo.nativeapp.screens.board.jumpSpot
+import com.ensydo.nativeapp.screens.list.JumpMenu
+import com.ensydo.nativeapp.screens.list.PageJump
 import com.ensydo.nativeapp.guide.Guide
 import com.ensydo.nativeapp.guide.guideAnchor
 import androidx.compose.ui.res.stringResource
@@ -242,6 +246,8 @@ fun Page(
     more: Boolean = true,
     /** The section titles that stay under a header that does ([rememberStuckHead]); null: they scroll away. */
     stuck: StuckHead? = null,
+    /** The round button left of the bar's + (`views.jump-menu`), on phones, and where it goes; null: none. */
+    jump: PageJump? = null,
     content: LazyListScope.() -> Unit,
 ) {
     val motion = LocalMotion.current
@@ -474,6 +480,10 @@ fun Page(
                 }
             }
         }
+
+        // The jump menu, 12 dp left of the bar's +, bottoms level (the web's; phones only, as there).
+        // @feature:views.jump-menu
+        if (jump != null && isPhone()) JumpMenu(jump, listState, ui, Modifier.align(Alignment.BottomEnd).then(jumpSpot()))
 
         // The header pill: 52 dp, 12 dp from the sides, 6 dp under the status bar, radius 26.
         if (pillShown) {

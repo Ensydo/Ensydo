@@ -52,6 +52,7 @@ import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.screens.list.EndsOnly
 import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.PressBox
@@ -113,7 +114,8 @@ fun UpdatesScreen(vm: UpdatesViewModel, ui: Chrome, active: Boolean, actions: Up
 fun UpdatesContent(state: ScreenState<UpdatesModel>, ui: Chrome, listState: LazyListState, actions: UpdatesActions) {
     val c = LocalColors.current
     val head = PageHead(stringResource(R.string.tool_updates), LucidePaths.Bell, c.mutedForeground)
-    Page(head, ui, listState, Modifier.testTag(Route.Updates.tag), more = false) {
+    // @feature:views.jump-menu
+    Page(head, ui, listState, Modifier.testTag(Route.Updates.tag), more = false, jump = EndsOnly) {
         item(key = "tabs", contentType = "tabs") { UpdatesTabs(UpdatesTab.ForYou, actions.onTab) }
         val model = (state as? ScreenState.Ready)?.model ?: return@Page
         when {

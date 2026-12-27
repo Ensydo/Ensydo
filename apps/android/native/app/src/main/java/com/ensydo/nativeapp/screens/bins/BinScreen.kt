@@ -42,6 +42,7 @@ import com.ensydo.nativeapp.ui.ListIcons
 import com.ensydo.nativeapp.ui.ListMark
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.screens.list.EndsOnly
 import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.PressBox
@@ -103,7 +104,8 @@ fun BinContent(
     } else {
         PageHead(stringResource(R.string.view_archive), LucidePaths.Archive, c.mutedForeground, subtitle = stringResource(R.string.view_history_subtitle))
     }
-    Page(head, ui, listState, Modifier.testTag(route.tag), more = false) {
+    // @feature:views.jump-menu
+    Page(head, ui, listState, Modifier.testTag(route.tag), more = false, jump = EndsOnly) {
         val model = (state as? ScreenState.Ready)?.model ?: return@Page
         // With everything on its way the Trash is empty already.
         val empty = model.lists.all { it.id in purging } && model.tasks.all { it.id in purging }

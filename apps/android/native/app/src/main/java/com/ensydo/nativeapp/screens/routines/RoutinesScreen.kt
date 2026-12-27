@@ -85,6 +85,7 @@ import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.screens.list.EndsOnly
 import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.SheetForm
@@ -356,6 +357,8 @@ fun RoutinesContent(
             onView = onView, viewMenu = viewMenu, onLayers = onLayers, onLegend = onLegend,
             filters = if (look == null || onLayers == null && onLegend == null) null else ({ PageChips(onLayers, onLegend) }),
             more = false,
+            // @feature:views.jump-menu
+            jump = EndsOnly,
         ) {
             if (!none && look == null) item(key = "subtitle", contentType = "subtitle") {
                 Txt(

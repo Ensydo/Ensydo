@@ -97,6 +97,8 @@ import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.PageLoading
 import com.ensydo.nativeapp.screens.board.BoardColumns
 import com.ensydo.nativeapp.screens.board.BoardJumpMenu
+import com.ensydo.nativeapp.screens.bar.BarChoice
+import com.ensydo.nativeapp.screens.bar.ChoiceKind
 import com.ensydo.nativeapp.screens.board.jumpSpot
 import com.ensydo.nativeapp.screens.board.BoardModel
 import com.ensydo.nativeapp.ui.Chrome
@@ -604,6 +606,19 @@ fun ListContent(
     }
 
     val look = headerLook()
+    // Every heading the pill can name (Pinned, a grouped list's groups, sections, Completed), and
+    // for Browse slid left the sections alone.
+    val jump = remember(model, folded, linePx) {
+        model?.takeIf { !it.board }?.let { m ->
+            PageJump(
+                m.parts.count { it.head != null },
+                linePx,
+                { currentKey },
+                { k -> headingIndex(m, folded, k) },
+                jumpSections(m).map { BarChoice(it.key, ChoiceKind.Section, it.name) },
+            ) { m.parts.mapNotNull { p -> p.head?.let { JumpSection(p.key, headingText(it), p.open) } } }
+        }
+    }
     // A board's row of columns, kept here for its jump menu (BoardJumpMenu).
     val boardState = rememberLazyListState()
     Box(Modifier.fillMaxSize()) {
@@ -618,12 +633,9 @@ fun ListContent(
                 filters = model?.takeIf { look != null && it.chips.any }?.let { m -> { FilterBar(m.chips, ChipTaps(filter, onCycleDone, onReset, onFilter, onTags)) } },
                 section = currentPart?.let { p -> p.head?.let { headIsland(p.key, it, if (it is PartHead.Section) sectionTone(model?.color) else null) } },
                 onSection = { sectionsOpen = true },
-                sectionMenu = model?.takeIf { !it.board }?.let { m ->
-                    {
-                        // Every heading the pill can name (Pinned, a grouped list's groups, sections, Completed).
-                        SectionJumpMenu({ m.parts.mapNotNull { p -> p.head?.let { JumpSection(p.key, headingText(it), p.open) } } }, { k -> headingIndex(m, folded, k) }, listState, linePx, currentKey, sectionsOpen) { sectionsOpen = false }
-                    }
-                },
+                sectionMenu = jump?.let { j -> { SectionJumpMenu(j, listState, sectionsOpen) { sectionsOpen = false } } },
+                // @feature:views.jump-menu
+                jump = jump,
                 stuck = stuck,
             ) {
                 if (model != null) {
@@ -672,14 +684,10 @@ fun ListContent(
             }
         } }
 
-        // The jump menu, 12 dp left of the bar's +, bottoms level (the web's): the list's sections, to the top, to the bottom.
+        // A board's jump menu goes by its columns, not the page's list. (Phones only, as the web's.)
         // @feature:views.jump-menu
-        // (Phones only, as the web's; on a board, its columns: BoardJumpMenu.)
         val boardShown = (board as? ScreenState.Ready)?.model?.takeIf { model?.board == true && it.columns.isNotEmpty() }
-        if (model != null && isPhone() && (!model.board || boardShown != null)) {
-            val at = Modifier.align(Alignment.BottomEnd).then(jumpSpot())
-            if (boardShown != null) BoardJumpMenu(boardShown, boardState, at, ui) else JumpMenu(model, folded, listState, inset = linePx, ui = ui, modifier = at)
-        }
+        if (boardShown != null && isPhone()) BoardJumpMenu(boardShown, boardState, Modifier.align(Alignment.BottomEnd).then(jumpSpot()), ui)
 
         // View options: the web's phone card, from the header's View button.
         val options = model?.options
