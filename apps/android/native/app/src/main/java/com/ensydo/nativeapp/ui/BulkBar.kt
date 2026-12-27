@@ -7,7 +7,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -167,7 +166,7 @@ fun BulkBar(
                         modifier = Modifier.testTag("bulk-assign"),
                     )
                 }
-                HorizontalDivider()
+                MenuLine()
                 Text(
                     stringResource(R.string.batch_priority),
                     Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -186,7 +185,7 @@ fun BulkBar(
                         modifier = Modifier.testTag("bulk-priority-$p"),
                     )
                 }
-                if (selection.toNote || selection.toTask) HorizontalDivider()
+                if (selection.toNote || selection.toTask) MenuLine()
                 if (selection.toNote) {
                     DropdownMenuItem(
                         text = { Text(stringResource(R.string.batch_to_note)) },

@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.calendar
 
+import com.ensydo.nativeapp.ui.MenuLine
 import com.ensydo.nativeapp.ui.atLarge
 import android.content.res.Resources
 import androidx.compose.ui.platform.LocalContext
@@ -49,7 +50,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -753,7 +753,7 @@ private fun viewMenuButton(
                     modifier = Modifier.testTag("calendar-view-${r.tag}").semantics { selected = r == range },
                 )
             }
-            if (onPick != null) HorizontalDivider(color = c.border)
+            if (onPick != null) MenuLine()
             // @feature:calendar.plan-mode
             if (plan != null) {
                 DropdownMenuItem(

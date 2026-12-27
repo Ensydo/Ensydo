@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
@@ -136,7 +135,7 @@ fun SheetMenu(look: SheetLook, groups: List<List<SheetAction>>, modifier: Modifi
         rest.forEach { g ->
             // The one line the web's menu has: before what deletes.
             if (!look.joined && g !== rest.first() && g.any { it.destructive }) {
-                HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), color = c.border)
+                MenuLine()
             }
             Column(verticalArrangement = Arrangement.spacedBy(if (look.joined) GAP else 0.dp)) {
                 g.forEachIndexed { i, a -> ActionRow(a, look, if (look.joined) joinedShape(i, g.size) else RoundedCornerShape(EnsydoTokens.radius.control)) }

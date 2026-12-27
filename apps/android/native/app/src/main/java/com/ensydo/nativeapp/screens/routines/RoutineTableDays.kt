@@ -45,13 +45,12 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.segmentColors
-import com.ensydo.nativeapp.ui.segmentTrack
+import com.ensydo.nativeapp.ui.Segments
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import com.ensydo.nativeapp.ui.Type
 
 /** Room for a routine's name, then a day's column (28 dp and its gap): `tableDays`' 11 rem and 2 rem. */
@@ -258,7 +257,7 @@ internal fun RoutinesDaysChoice(on: RoutinesDays, onPick: (RoutinesDays) -> Unit
     // A least width of its own (the menu asks its items' sizes first), then as wide as the menu's widest row.
     Column(Modifier.widthIn(min = if (LocalDensity.current.fontScale > 1f) 280.dp else 232.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
         Txt(stringResource(R.string.view_days), Type.label, c.mutedForeground, Modifier.padding(bottom = 6.dp))
-        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().segmentTrack().testTag("routines-view-days")) {
+        Segments(Modifier.testTag("routines-view-days")) {
             for (d in RoutinesDays.entries) {
                 SegmentedButton(
                     selected = d == on,

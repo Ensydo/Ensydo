@@ -1,5 +1,9 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.animation.core.calculateTargetValue
+import androidx.compose.animation.core.animateDecay
+import androidx.compose.animation.core.DecayAnimationSpec
+import androidx.compose.animation.core.AnimationState
 import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Easing
@@ -47,6 +51,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
@@ -338,6 +343,58 @@ class BarCardState(private val scope: CoroutineScope) {
         onClosed()
     }
 
+    /**
+     * A finger flicked Browse up ([v] in px/s, + down): thrown further than its tall height it goes
+     * there as fast as the lists would scroll, and gives back the speed it has left, for them to go
+     * on with (MGk4MvrT). Else it settles as with [release], and there's nothing left.
+     */
+    suspend fun throwUp(v: Float, decay: DecayAnimationSpec<Float>): Float {
+        if (shown != BarCard.Browse || closing || v >= 0f) return v
+        val room = (1f - e) * (browseH + padPx) + (tallPx - browseH)
+        if (room < 0.5f) return v
+        if (-decay.calculateTargetValue(0f, v) <= room) {
+            release(v / 1000f)
+            return 0f
+        }
+        job?.cancel()
+        held = null
+        var left = 0f
+        // (At a list's own pace: without motion a list still scrolls on after a flick, so this does too.)
+        val thrown = scope.launch(OwnPace) {
+            var at = 0f
+            AnimationState(0f, v).animateDecay(decay) {
+                raise(value - at)
+                at = value
+                if (tallPx - browseH < 0.5f && e >= 1f) {
+                    browseH = tallPx
+                    left = velocity
+                    cancelAnimation()
+                }
+            }
+        }
+        job = thrown
+        // (A finger that takes hold of it on its way ends it, with nothing left.)
+        thrown.join()
+        return left
+    }
+
+    /** Up by [dy] (px, below 0): opened all the way first, then Browse to its tall height; returns what's left of it. */
+    private fun raise(dy: Float): Float {
+        var left = dy
+        val full = heightNow + padPx
+        if (e < 1f && full > 0f) {
+            val use = max(left, -(1f - e) * full)
+            e = if (use > left) 1f else e - use / full
+            left -= use
+        }
+        if (shown == BarCard.Browse && left < 0f && browseH < tallPx) {
+            val use = max(left, -(tallPx - browseH))
+            browseH = if (use > left) tallPx else browseH - use
+            left -= use
+        }
+        return left
+    }
+
     /** A finger's move (px, + down) on the card; returns what the card used. */
     fun dragBy(dy: Float): Float {
         if (shown == null || closing) return 0f
@@ -345,17 +402,7 @@ class BarCardState(private val scope: CoroutineScope) {
         val browse = shown == BarCard.Browse
         var left = dy
         if (left < 0f) {
-            val full = heightNow + padPx
-            if (e < 1f && full > 0f) {
-                val use = max(left, -(1f - e) * full)
-                e -= use / full
-                left -= use
-            }
-            if (browse && left < 0f && browseH < tallPx) {
-                val use = max(left, -(tallPx - browseH))
-                browseH -= use
-                left -= use
-            }
+            left = raise(left)
         } else if (left > 0f) {
             if (browse && browseH > halfPx) {
                 val use = min(left, browseH - halfPx)
@@ -1402,3 +1449,8 @@ private fun Modifier.drawBehindRect(g: Float, bounds: Rect, plusCenter: Offset, 
         drawShadowLayers(c.shadowFloat, rect.topLeft, rect.size, radius, alpha = g)
         drawRoundRect(c.popover, rect.topLeft, rect.size, CornerRadius(radius))
     }
+
+/** A throw's pace whatever the animations' setting, as Compose's own flings have it. */
+private object OwnPace : MotionDurationScale {
+    override val scaleFactor: Float get() = 1f
+}

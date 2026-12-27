@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.ui
 
+import com.ensydo.nativeapp.screens.tags.TagRemoveRow
 import com.ensydo.nativeapp.screens.list.PageFilterMenuRow
 import com.ensydo.nativeapp.screens.share.ShareListRow
 import com.ensydo.nativeapp.screens.tags.TagMenuRows
@@ -50,117 +51,131 @@ import kotlinx.coroutines.launch
 internal fun HeaderMenuLayer(ui: Chrome, state: UiState, vm: AppViewModel) {
     val c = LocalColors.current
     HeaderCard(open = ui.headerMenu == HeaderMenu.More, onDismiss = { ui.headerMenu = null }) {
-        // Filter tasks (the web's ⋯ `menu-filter`, F): first, as there.
-        // @feature:views.page-filter
-        PageFilterMenuRow(ui) { ui.headerMenu = null }
-        if (ui.viewInMore) MenuRow(LucidePaths.Settings2, stringResource(R.string.view_options), tag = "menu-view-options") { ui.headerMenu = HeaderMenu.View }
         // The list's own entries in the web's groups (`ListMenuItems.svelte`): Edit and the
         // description; Share, Copy link, Notifications; Move to area, Copy & export; Archive and
         // Delete (the owner's). Copy link and Copy & export for the Inbox too.
         // @feature:lists.menu
         val shown = ui.listShown?.takeIf { state.spaceId == it.id }
         val list = shown?.takeIf { !it.inbox }
-        if (list != null) {
-            MenuRow(LucidePaths.Pencil, stringResource(R.string.list_edit), tag = "list-menu-edit") {
-                ui.headerMenu = null
-                ui.sheet = SheetKind.EditList
-            }
-        }
-        // A saved filter's own entries, as its ⋯ on the web: Edit first, Delete below.
+        // A saved filter's own entries, as its ⋯ on the web: Edit first, Delete last.
         // @feature:views.saved-filters
         val filter = ui.filterShown
-        if (filter != null) {
-            MenuRow(LucidePaths.Pencil, stringResource(R.string.filter_edit), tag = "filter-menu-edit") {
-                ui.headerMenu = null
-                ui.openFilterEditor(filter)
-            }
-        }
-        // A tag's own entries, as its ⋯ on the web: its colour, Rename, Remove from all tasks.
+        // A tag's own entries, as its ⋯ on the web: its colour, Rename, Remove from all tasks last.
         // @feature:tags.view
-        TagMenuRows(ui.tagPage, onClose = { ui.headerMenu = null }, onRemove = vm::removeShownTag)
-        ui.listDescribed?.let { described ->
-            MenuRow(
-                LucidePaths.NotebookText,
-                stringResource(if (described) R.string.list_notes_edit else R.string.list_notes_add),
-                tag = "list-notes",
-            ) {
-                ui.headerMenu = null
-                ui.describe = System.nanoTime()
-            }
-        }
-        // Share… (the web's list ⋯): inviting people to it; in a local profile, why that needs sync.
-        // @feature:share.invite-by-email @feature:onboarding.local-mode
-        if (list != null && state.session != null) {
-            val untitled = stringResource(R.string.untitled)
-            ShareListRow {
-                ui.headerMenu = null
-                if (state.localProfile) ui.syncNeeded = list.name.ifEmpty { untitled } else ui.sheet = SheetKind.ShareList
-            }
-        }
-        // Copy link, any list's, the Inbox's too (the web's list ⋯).
-        // @feature:views.url-links
-        if (shown != null) CopyLinkRow { ui.headerMenu = null; vm.copyLink(shown.id) }
-        // A shared list's Notifications: how much of what others do in it is told.
-        // @feature:lists.notifications
-        val notify = list?.notify
-        if (list != null && notify != null) {
-            ListNotifyRow(notify) { level ->
-                ui.headerMenu = null
-                vm.setNotifyLevel(list.id, level)
-            }
-        }
-        // Move to area (the web's list ⋯ submenu), archived lists too: the core's choices, each
-        // saying what it asks first (sharing it with a shared area, or whether it stays shared).
-        // @feature:areas.move-list
-        if (list != null && list.moveTargets.isNotEmpty()) {
-            var moving by remember { mutableStateOf(false) }
-            Box {
-                MenuRow(LucidePaths.FolderInput, stringResource(R.string.area_move_to), tag = "list-menu-area") { moving = true }
-                MoveToAreaMenu(moving, list.moveTargets, onDismiss = { moving = false }) { t ->
-                    moving = false
-                    ui.headerMenu = null
-                    vm.moveToArea(AreaMove(list.id, t.id, ask = t.ask, listName = list.name, areaName = t.name))
+        val tag = ui.tagPage
+        MenuGroups(
+            {
+                // Filter tasks (the web's ⋯ `menu-filter`, F): first, as there.
+                // @feature:views.page-filter
+                PageFilterMenuRow(ui) { ui.headerMenu = null }
+                if (ui.viewInMore) MenuRow(LucidePaths.Settings2, stringResource(R.string.view_options), tag = "menu-view-options") { ui.headerMenu = HeaderMenu.View }
+            },
+            {
+                if (list != null) {
+                    MenuRow(LucidePaths.Pencil, stringResource(R.string.list_edit), tag = "list-menu-edit") {
+                        ui.headerMenu = null
+                        ui.sheet = SheetKind.EditList
+                    }
                 }
-            }
-        }
-        // Copy & export: a copy right below it, the Inbox's too (not of an archived list, as on
-        // the web), Save as template and Export as JSON or CSV, any list's.
-        // @feature:lists.duplicate @feature:lists.export @feature:settings.templates
-        if (shown != null) {
-            val original = when {
-                shown.inbox -> stringResource(R.string.list_inbox)
-                else -> shown.name.ifEmpty { stringResource(R.string.untitled) }
-            }
-            val copyName = stringResource(R.string.list_copy_name, original)
-            ListCopiesRow(
-                onDuplicate = if (shown.archived) null else ({ ui.headerMenu = null; vm.duplicateList(shown.id, copyName) }),
-                onSaveTemplate = { ui.headerMenu = null; vm.saveTemplate(shown.id, original) },
-            ) { kind ->
-                ui.headerMenu = null
-                vm.exportList(shown.id, kind)
-            }
-        }
-        // Archive and Delete: the owner's (a list shared with the user is left from its Share sheet).
-        if (list != null && !list.member) {
-            MenuRow(
-                LucidePaths.Archive,
-                stringResource(if (list.archived) R.string.unarchive_list else R.string.archive_list),
-                tag = "list-menu-archive",
-            ) {
-                ui.headerMenu = null
-                vm.archiveList(list.id, !list.archived)
-            }
-            MenuRow(LucidePaths.Trash2, stringResource(R.string.action_delete), tag = "list-menu-delete", ink = c.destructive) {
-                ui.headerMenu = null
-                vm.trashList(list.id)
-            }
-        }
-        if (filter != null) {
-            MenuRow(LucidePaths.Trash2, stringResource(R.string.action_delete), tag = "filter-menu-delete", ink = c.destructive) {
-                ui.headerMenu = null
-                vm.trashFilter(filter)
-            }
-        }
+                if (filter != null) {
+                    MenuRow(LucidePaths.Pencil, stringResource(R.string.filter_edit), tag = "filter-menu-edit") {
+                        ui.headerMenu = null
+                        ui.openFilterEditor(filter)
+                    }
+                }
+                TagMenuRows(tag) { ui.headerMenu = null }
+                ui.listDescribed?.let { described ->
+                    MenuRow(
+                        LucidePaths.NotebookText,
+                        stringResource(if (described) R.string.list_notes_edit else R.string.list_notes_add),
+                        tag = "list-notes",
+                    ) {
+                        ui.headerMenu = null
+                        ui.describe = System.nanoTime()
+                    }
+                }
+            },
+            {
+                // Share… (the web's list ⋯): inviting people to it; in a local profile, why that needs sync.
+                // @feature:share.invite-by-email @feature:onboarding.local-mode
+                if (list != null && state.session != null) {
+                    val untitled = stringResource(R.string.untitled)
+                    ShareListRow {
+                        ui.headerMenu = null
+                        if (state.localProfile) ui.syncNeeded = list.name.ifEmpty { untitled } else ui.sheet = SheetKind.ShareList
+                    }
+                }
+                // Copy link, any list's, the Inbox's too (the web's list ⋯).
+                // @feature:views.url-links
+                if (shown != null) CopyLinkRow { ui.headerMenu = null; vm.copyLink(shown.id) }
+                // A shared list's Notifications: how much of what others do in it is told.
+                // @feature:lists.notifications
+                val notify = list?.notify
+                if (list != null && notify != null) {
+                    ListNotifyRow(notify) { level ->
+                        ui.headerMenu = null
+                        vm.setNotifyLevel(list.id, level)
+                    }
+                }
+            },
+            {
+                // Move to area (the web's list ⋯ submenu), archived lists too: the core's choices, each
+                // saying what it asks first (sharing it with a shared area, or whether it stays shared).
+                // @feature:areas.move-list
+                if (list != null && list.moveTargets.isNotEmpty()) {
+                    var moving by remember { mutableStateOf(false) }
+                    Box {
+                        MenuRow(LucidePaths.FolderInput, stringResource(R.string.area_move_to), tag = "list-menu-area") { moving = true }
+                        MoveToAreaMenu(moving, list.moveTargets, onDismiss = { moving = false }) { t ->
+                            moving = false
+                            ui.headerMenu = null
+                            vm.moveToArea(AreaMove(list.id, t.id, ask = t.ask, listName = list.name, areaName = t.name))
+                        }
+                    }
+                }
+                // Copy & export: a copy right below it, the Inbox's too (not of an archived list, as on
+                // the web), Save as template and Export as JSON or CSV, any list's.
+                // @feature:lists.duplicate @feature:lists.export @feature:settings.templates
+                if (shown != null) {
+                    val original = when {
+                        shown.inbox -> stringResource(R.string.list_inbox)
+                        else -> shown.name.ifEmpty { stringResource(R.string.untitled) }
+                    }
+                    val copyName = stringResource(R.string.list_copy_name, original)
+                    ListCopiesRow(
+                        onDuplicate = if (shown.archived) null else ({ ui.headerMenu = null; vm.duplicateList(shown.id, copyName) }),
+                        onSaveTemplate = { ui.headerMenu = null; vm.saveTemplate(shown.id, original) },
+                    ) { kind ->
+                        ui.headerMenu = null
+                        vm.exportList(shown.id, kind)
+                    }
+                }
+            },
+            {
+                // Archive and Delete: the owner's (a list shared with the user is left from its Share sheet).
+                if (list != null && !list.member) {
+                    MenuRow(
+                        LucidePaths.Archive,
+                        stringResource(if (list.archived) R.string.unarchive_list else R.string.archive_list),
+                        tag = "list-menu-archive",
+                    ) {
+                        ui.headerMenu = null
+                        vm.archiveList(list.id, !list.archived)
+                    }
+                    MenuRow(LucidePaths.Trash2, stringResource(R.string.action_delete), tag = "list-menu-delete", ink = c.destructive) {
+                        ui.headerMenu = null
+                        vm.trashList(list.id)
+                    }
+                }
+                if (filter != null) {
+                    MenuRow(LucidePaths.Trash2, stringResource(R.string.action_delete), tag = "filter-menu-delete", ink = c.destructive) {
+                        ui.headerMenu = null
+                        vm.trashFilter(filter)
+                    }
+                }
+                TagRemoveRow(tag, onClose = { ui.headerMenu = null }, onRemove = vm::removeShownTag)
+            },
+        )
     }
 }
 

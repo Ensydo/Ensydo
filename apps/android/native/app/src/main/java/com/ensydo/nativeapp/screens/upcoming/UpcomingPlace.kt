@@ -1,5 +1,10 @@
 package com.ensydo.nativeapp.screens.upcoming
 
+import com.ensydo.nativeapp.ui.HeaderTones
+import com.ensydo.nativeapp.ui.EnsydoColors
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.Immutable
 import com.ensydo.nativeapp.ui.FocusRing
 import com.ensydo.nativeapp.ui.readOn
 import com.ensydo.nativeapp.ui.Ok
@@ -201,14 +206,13 @@ private val VIEWS = listOf(CalendarRange.ThreeDays, CalendarRange.Week, Calendar
 internal fun ViewSwitch(shown: CalendarRange?, onPick: (CalendarRange?) -> Unit) {
     val c = LocalColors.current
     val t = LocalFilterGround.current
-    val track = if (t == null) c.muted else remember(t) { Ok.mix(t.ink, t.surface, TRACK_INK) }
-    val quiet = if (t == null) c.mutedForeground else remember(t) { t.quiet.readOn(track, t.ink) }
+    val tones = remember(t, c) { switchTones(t, c) }
     val views = listOf(null) + VIEWS
     val names = views.map { stringResource(it?.label ?: R.string.layout_list) }
     BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = if (t == null) 0.dp else 6.dp, bottom = 8.dp)) {
         val (style) = fitWords(names, Type.bodyMedium, (maxWidth - TRACK_PAD * 2) / views.size)
         Row(
-            Modifier.fillMaxWidth().background(track, CircleShape).padding(TRACK_PAD).selectableGroup().testTag("upcoming-parts"),
+            Modifier.fillMaxWidth().background(tones.track, CircleShape).padding(TRACK_PAD).selectableGroup().testTag("upcoming-parts"),
         ) {
             views.forEachIndexed { i, view ->
                 val on = view == shown
@@ -216,21 +220,46 @@ internal fun ViewSwitch(shown: CalendarRange?, onPick: (CalendarRange?) -> Unit)
                     Modifier
                         .weight(1f)
                         .heightIn(min = 34.dp)
-                        .then(if (on) Modifier.background(t?.button ?: c.segmentOn, CircleShape) else Modifier)
+                        .then(if (on) Modifier.background(tones.chosen, CircleShape) else Modifier)
                         // (To the finger it's 48 dp high: Compose widens a smaller target.)
                         .selectable(selected = on, interactionSource = null, indication = FocusRing, role = Role.Tab) { onPick(view) }
                         .testTag("upcoming-part-" + (view?.tag ?: "list")),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Txt(names[i], style, if (!on) quiet else t?.ink ?: c.foreground)
+                    Txt(names[i], style, if (on) tones.ink else tones.quiet)
                 }
             }
         }
     }
 }
 
-/** How much of a header's ink its track there has. */
-private const val TRACK_INK = 0.08f
+/** The [ViewSwitch]'s colours: its [track], the [chosen] part on it, and the words on that and beside it. */
+@Immutable
+internal class SwitchTones(val track: Color, val chosen: Color, val ink: Color, val quiet: Color)
+
+/**
+ * The switch's colours on the header [t] (null: on the page). The chosen part has the header's
+ * [button][HeaderTones.button] where that's lighter than the track and shows on it; else, as in the
+ * dark theme, whose page is darker than its track, more of the ink (MGk4MvrT).
+ */
+internal fun switchTones(t: HeaderTones?, c: EnsydoColors): SwitchTones {
+    if (t == null) return SwitchTones(c.muted, c.segmentOn, c.foreground, c.mutedForeground)
+    val track = Ok.mix(t.ink, t.surface, if (c.dark) TRACK_INK_DARK else TRACK_INK)
+    val light = (t.button.luminance() + GLARE) / (track.luminance() + GLARE)
+    val chosen = if (light >= CHOSEN_SHOWS) t.button else Ok.mix(t.ink, t.surface, CHOSEN_INK)
+    return SwitchTones(track, chosen, t.ink.readOn(chosen, c.foreground), t.quiet.readOn(track, t.ink))
+}
+
+/** How much of a header's ink its track there has, and the chosen part where the button's colour doesn't show. */
+private const val TRACK_INK = 0.15f
+private const val TRACK_INK_DARK = 0.09f
+private const val CHOSEN_INK = 0.24f
+
+/** The least contrast of the chosen part with the track. */
+internal const val CHOSEN_SHOWS = 1.4f
+
+/** What WCAG's contrast adds to both luminances. */
+private const val GLARE = 0.05f
 
 /** Round the switch's parts. */
 private val TRACK_PAD = 4.dp

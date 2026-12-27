@@ -1,10 +1,9 @@
 package com.ensydo.nativeapp.screens.routines
 
+import com.ensydo.nativeapp.ui.MenuLine
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
@@ -16,7 +15,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.screens.list.HeadingIconButton
@@ -162,7 +160,7 @@ internal fun CategoryMenuButton(id: String, expanded: Boolean, up: Boolean, down
             MenuItemRow(LucidePaths.Pencil, stringResource(R.string.rename_section), c.foreground, "category-rename") { onPick(CategoryPick.Rename) }
             if (up) MenuItemRow(LucidePaths.ArrowUp, stringResource(R.string.section_move_up), c.foreground, "category-move-up") { onPick(CategoryPick.Move(up = true)) }
             if (down) MenuItemRow(LucidePaths.ArrowDown, stringResource(R.string.section_move_down), c.foreground, "category-move-down") { onPick(CategoryPick.Move(up = false)) }
-            HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), color = c.border)
+            MenuLine()
             MenuItemRow(LucidePaths.Trash2, stringResource(R.string.habit_delete_category), c.destructive, "category-delete") { onPick(CategoryPick.Delete) }
         }
     }
