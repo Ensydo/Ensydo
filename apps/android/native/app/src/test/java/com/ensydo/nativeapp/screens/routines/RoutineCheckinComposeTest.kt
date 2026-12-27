@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -57,6 +58,14 @@ class RoutineCheckinComposeTest : NotesComposeTest() {
         val marks = rule.onAllNodesWithTag("routine-day").fetchSemanticsNodes().size
         rule.onAllNodesWithTag("routine-day")[marks - 2].performClick()
         assertEquals(listOf(r.recent[r.recent.size - 2].date), days)
+    }
+
+    // @feature:habits.skip
+    @Test
+    fun a_skipped_day_of_the_table_shows_the_skip_icon() {
+        val r = withSkips.groups[1].routines[0]
+        rule.setContent { EnsydoTheme { RoutineRow(r, com.ensydo.nativeapp.ui.LocalColors.current, onDay = {}) {} } }
+        rule.onAllNodesWithTag("day-skipped", useUnmergedTree = true).assertCountEquals(1)
     }
 
     // @feature:habits.check-in @feature:habits.skip

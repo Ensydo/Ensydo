@@ -16,6 +16,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
@@ -30,6 +31,7 @@ import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.lucide.Ban
 import com.ensydo.nativeapp.ui.lucide.BrushCleaning
 import com.ensydo.nativeapp.ui.lucide.Check
+import com.ensydo.nativeapp.ui.lucide.SkipForward
 import com.ensydo.nativeapp.ui.lucide.Sprout
 import com.ensydo.nativeapp.ui.lucide.Target
 import com.ensydo.nativeapp.ui.lucideSet
@@ -135,6 +137,9 @@ fun DayMark(
                 content()
             } else if (day.state == "done" && kind != "avoid" && size >= 20.dp) {
                 Ico(LucidePaths.Check, ink.on, 14.dp, stroke = 3f)
+            } else if (day.state == "skipped" && size >= 20.dp) {
+                // A skipped day says so (the web's `SkipMark`; the month's corner mark), not only by its faint fill (6zRmgfRH).
+                Ico(LucidePaths.SkipForward, c.subtleForeground, 16.dp, stroke = 2.25f, modifier = Modifier.testTag("day-skipped"))
             }
         }
     }
