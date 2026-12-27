@@ -1,0 +1,42 @@
+# A day picked on the When sheet is saved whichever way the sheet is closed: its handle (Close), Back
+# and a tap outside. tasks-picked.json has the three as the account's other device sees them: tomorrow.
+tap "row:Seeded"
+wait 1200
+tap when-open
+wait 1200
+tap pick-tomorrow
+wait 900
+shot close
+tap "Close"
+wait 1200
+shot closed-by-handle
+back
+wait 1200
+tap "~Water the plants"
+wait 1200
+tap when-chip
+wait 1200
+tap pick-tomorrow
+wait 900
+back
+wait 1200
+shot closed-by-back
+back
+wait 1200
+tap "row:Call the dentist"
+wait 1200
+tap when-chip
+wait 1200
+tap pick-tomorrow
+wait 900
+# (The dates' own page leaves no room above it; the time's is short.)
+reach tile-time
+tap tile-time
+wait 1200
+shot outside
+tap 50%,12%
+wait 1200
+shot closed-by-outside
+back
+wait 6000
+tasks picked
