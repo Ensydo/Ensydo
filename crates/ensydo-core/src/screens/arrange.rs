@@ -261,13 +261,13 @@ impl ViewConfig {
     /// counts as picked (6zRmgfRH). Turned the other way round, it was chosen, all of it.
     #[must_use]
     pub fn over(self, default: Self, old: Option<(Grouping, Sorting)>) -> Self {
-        let picked = self
-            .picked
-            .unwrap_or(if old == Some((self.group, self.sort)) && self.dir == Dir::Asc {
+        let picked = self.picked.unwrap_or(
+            if old == Some((self.group, self.sort)) && self.dir == Dir::Asc {
                 Picked(0)
             } else {
                 Picked::ALL
-            });
+            },
+        );
         Self {
             group: if picked.has(Picked::GROUP) {
                 self.group
