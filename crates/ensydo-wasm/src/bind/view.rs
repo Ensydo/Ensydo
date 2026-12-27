@@ -914,10 +914,11 @@ impl ViewBuilder {
         }
 
         let value = |v: &Value| json_out(v);
-        let maps: [(&'static str, bool, &IndexMap<String, Value>); 7] = [
+        let maps: [(&'static str, bool, &IndexMap<String, Value>); 8] = [
             ("profileSpaces", delta.profile_spaces, &data.profile_spaces),
             ("follows", delta.follows, &data.follows),
             ("notifyLevels", delta.notify_levels, &data.notify_levels),
+            ("listLayouts", delta.list_layouts, &data.list_layouts),
             ("seen", delta.seen, &data.seen),
             ("looked", delta.looked, &data.looked),
             ("remindersSeen", delta.reminders_seen, &data.reminders_seen),
@@ -1008,6 +1009,7 @@ impl ViewBuilder {
             ("links", links),
             ("follows", part("follows")),
             ("notifyLevels", part("notifyLevels")),
+            ("listLayouts", part("listLayouts")),
             ("seen", part("seen")),
             ("looked", part("looked")),
             ("remindersSeen", part("remindersSeen")),

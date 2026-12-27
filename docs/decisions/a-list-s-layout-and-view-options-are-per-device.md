@@ -1,5 +1,7 @@
 # A list's layout and view options are per device
 
+> **Superseded in part** by [A list's view type follows the user to their other devices](a-list-s-view-type-follows-the-user.md): the view type (list, board, notebook) syncs across one person's devices; the view options stay per device.
+
 - **Layout (list or board) and every view option of a list (grouping, sorting and its direction,
   lists inside as rows or sections, a board's Completed column, what cards show, title lines, the
   description line) are this device's choice**, kept in `localStorage` (`ensydo:list-looks`, by

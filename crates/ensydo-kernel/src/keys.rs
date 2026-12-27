@@ -1217,6 +1217,13 @@ pub mod record_ids {
     pub fn notify(id_key: &[u8], list_id: &str) -> Result<String, KeyError> {
         keyed_id(id_key, "ensydo notify record", list_id)
     }
+    /// `listLayoutRecordId`: the view type this user picked for a list (6zRmgfRH).
+    ///
+    /// # Errors
+    /// As [`agent`].
+    pub fn list_layout(id_key: &[u8], list_id: &str) -> Result<String, KeyError> {
+        keyed_id(id_key, "ensydo list layout record", list_id)
+    }
     /// `seenRecordId` (an empty epoch counts as none, as TS's falsy check).
     ///
     /// # Errors

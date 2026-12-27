@@ -108,6 +108,8 @@ pub enum Payload {
     Follow(Box<StampedPayload<FollowFields>>),
     /// `NotifyPayloadSchema`
     Notify(Box<StampedPayload<NotifyFields>>),
+    /// `ListLayoutPayloadSchema`
+    ListLayout(Box<StampedPayload<ListLayoutFields>>),
     /// `SeenPayloadSchema`
     Seen(Box<StampedPayload<SeenFields>>),
     /// `LookedPayloadSchema`
@@ -149,7 +151,7 @@ pub enum PayloadError {
 }
 
 /// The record types this version knows, as `type` says them.
-pub const PAYLOAD_TYPES: [&str; 31] = [
+pub const PAYLOAD_TYPES: [&str; 32] = [
     "key",
     "list",
     "item",
@@ -168,6 +170,7 @@ pub const PAYLOAD_TYPES: [&str; 31] = [
     "read",
     "follow",
     "notify",
+    "listLayout",
     "seen",
     "looked",
     "reminderSeen",

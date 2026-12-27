@@ -230,6 +230,7 @@ pub(super) fn record(rng: &mut Rng) -> Record {
             let kind = *rng.pick(&[
                 "follow",
                 "notify",
+                "listLayout",
                 "seen",
                 "looked",
                 "reminderSeen",
@@ -238,6 +239,7 @@ pub(super) fn record(rng: &mut Rng) -> Record {
             let (k, v) = match kind {
                 "follow" => ("item", json!(rng.one_in(2))),
                 "notify" => ("list", json!(rng.pick(&["all", "none"]))),
+                "listLayout" => ("list", json!(rng.pick(&["board", "notebook"]))),
                 "seen" | "looked" => ("space", json!(rng.pick(&[-3, 0, 4, 4, 9]))),
                 "reminderSeen" => ("at", json!(rng.pick(&[-1, 5, 5, 7]))),
                 _ => ("device", json!("ua")),
@@ -251,6 +253,7 @@ pub(super) fn record(rng: &mut Rng) -> Record {
                     match kind {
                         "follow" => "on",
                         "notify" => "level",
+                        "listLayout" => "layout",
                         "device" => "ua",
                         _ => "seq",
                     },
@@ -286,6 +289,7 @@ fn orders(v: &ViewData) -> Vec<Vec<String>> {
         keys(&v.profile_spaces),
         keys(&v.follows),
         keys(&v.notify_levels),
+        keys(&v.list_layouts),
         keys(&v.seen),
         keys(&v.looked),
         keys(&v.reminders_seen),
@@ -317,6 +321,7 @@ pub(super) fn same(a: &ViewData, b: &ViewData, at: &str) {
         profile_spaces,
         follows,
         notify_levels,
+        list_layouts,
         seen,
         looked,
         reminders_seen,
@@ -423,6 +428,7 @@ fn changes(a: &ViewData, b: &ViewData) -> super::ViewDelta {
     d.profile_spaces = keys(&a.profile_spaces, &b.profile_spaces);
     d.follows = keys(&a.follows, &b.follows);
     d.notify_levels = keys(&a.notify_levels, &b.notify_levels);
+    d.list_layouts = keys(&a.list_layouts, &b.list_layouts);
     d.seen = keys(&a.seen, &b.seen);
     d.looked = keys(&a.looked, &b.looked);
     d.reminders_seen = keys(&a.reminders_seen, &b.reminders_seen);
@@ -506,6 +512,7 @@ fn the_patched_view_is_the_view_built_at_once() {
                     d.profile_spaces,
                     d.follows,
                     d.notify_levels,
+                    d.list_layouts,
                     d.seen,
                     d.looked,
                     d.reminders_seen,

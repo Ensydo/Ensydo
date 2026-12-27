@@ -11,6 +11,7 @@ import {
   generateKey,
   generateRecoveryKey,
   keyRecordId,
+  listLayoutRecordId,
   ownerRecordId,
   readRecordId,
   settingsRecordId,
@@ -25,6 +26,7 @@ import {
   createList,
   createSection,
   markRead,
+  setListLayout,
   updateItem,
   updateList,
   updateSettings,
@@ -216,6 +218,25 @@ describe('backup', () => {
     // Again (to retry its attachments, say): the same spaces, nothing new.
     const again = await b.restoreBackup(head.records, head.manifest);
     expect(again).toMatchObject({ restored: 0, spaces: res.spaces });
+  });
+
+  it("brings a list's view type along, under the new list's ID (6zRmgfRH)", async () => {
+    const mk = await generateKey();
+    const recoveryKey = await generateRecoveryKey();
+    const a = await engine(alice, mk);
+    const list = await createList(a, { name: 'Trip', order: 'a0' });
+    await setListLayout(a, list, 'board');
+    const { head } = await read((await backupOf(a, recoveryKey, mk, [])).bytes);
+    const b = await engine(fresh, mk);
+    const res = await b.restoreBackup(head.records, head.manifest);
+    const now = res.spaces[list]!;
+    const rec = (await b.storage.get(await listLayoutRecordId(b, now)))!;
+    expect(rec).toMatchObject({ spaceId: fresh, keyId: 'master' });
+    expect(rec.payload?.type === 'listLayout' && rec.payload.fields).toMatchObject({
+      list: now,
+      layout: 'board',
+    });
+    expect(await b.storage.get(await listLayoutRecordId(b, list))).toBeUndefined();
   });
 
   it("brings others' lists back as the new account's own, with a key of their own", async () => {
@@ -447,6 +468,34 @@ describe('backup', () => {
       const without = await b.restoreBackup(local.head.records, local.head.manifest);
       expect(without.restored).toBe(0);
       expect(await b.storage.get(local.open)).toBeUndefined();
+    });
+
+    it("a list's view type comes along under the new list's ID, and the account's own stays (6zRmgfRH)", async () => {
+      const mk = await generateKey();
+      const a = await engine(alice, mk);
+      const trip = await createList(a, { name: 'Trip', order: 'a0' });
+      await setListLayout(a, trip, 'notebook');
+      // The backup's Inbox joins the account's: its view type stays the account's (none picked).
+      const localInbox = await createList(a, { name: 'Inbox', order: 'a1', inbox: true });
+      await setListLayout(a, localInbox, 'board');
+      const { head } = await read((await backupOf(a, await generateRecoveryKey(), mk, [])).bytes);
+      const server = new FakeServer(500, account);
+      const { b, work, inbox } = await accountDevice(server, await generateKey());
+      await setListLayout(b, work, 'board');
+      const res = await b.restoreBackup(head.records, head.manifest, { masterKey: mk, join: true });
+      const now = res.spaces[trip]!;
+      const rec = (await b.storage.get(await listLayoutRecordId(b, now)))!;
+      expect(rec).toMatchObject({ spaceId: account, keyId: 'master' });
+      expect(rec.payload?.type === 'listLayout' && rec.payload.fields).toMatchObject({
+        list: now,
+        layout: 'notebook',
+      });
+      const own = (await b.storage.get(await listLayoutRecordId(b, work)))?.payload;
+      expect(own?.type === 'listLayout' && own.fields.layout).toBe('board');
+      expect(res.spaces[localInbox]).toBe(inbox);
+      expect(await b.storage.get(await listLayoutRecordId(b, inbox!))).toBeUndefined();
+      const layouts = (await b.storage.all()).filter((r) => r.payload?.type === 'listLayout');
+      expect(layouts).toHaveLength(2);
     });
   });
 

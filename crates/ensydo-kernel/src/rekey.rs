@@ -118,6 +118,7 @@ fn is_personal_derived(kind: &str) -> bool {
             | "placement"
             | "owner"
             | "notify"
+            | "listLayout"
             | "read"
             | "follow"
             | "reminderSeen"
@@ -210,6 +211,7 @@ pub async fn canonical_id<L: ListIdKeys>(
         "placement" => s("list").map(|v| record_ids::placement(k, v)),
         "owner" => s("list").map(|v| record_ids::owner(k, v)),
         "notify" => s("list").map(|v| record_ids::notify(k, v)),
+        "listLayout" => s("list").map(|v| record_ids::list_layout(k, v)),
         "read" => s("item").map(|v| record_ids::read(k, v)),
         "follow" => s("item").map(|v| record_ids::follow(k, v)),
         "reminderSeen" => s("item").map(|v| record_ids::reminder_seen(k, v)),

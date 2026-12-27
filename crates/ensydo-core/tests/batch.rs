@@ -1259,12 +1259,48 @@ fn moved_into_a_notebook_tasks_and_their_subtasks_become_notes() {
     if let BatchEvent::Move { notebook, .. } = &mut e {
         *notebook = true;
     }
-    done_well(&w.batch(e));
+    // Its toast says so: the card that follows the task shows a note.
+    let u = undoable(&w.batch(e));
+    assert!(matches!(u.toast, Toast::Moved { notebook: true, .. }));
     let moved = in_list(&w, "l2");
     assert_eq!(moved.len(), 3);
     for f in &moved {
         assert_eq!(f["kind"], json!("note"), "{f}");
     }
+}
+
+// A list that's a notebook by the view type the user picked on another device (6zRmgfRH) is one
+// here too, whatever this device's own looks say: what moves there is notes, and the toast says
+// so (the card that follows the task shows a note).
+// @feature:views.layout-sync
+#[test]
+fn moved_into_a_list_picked_as_a_notebook_elsewhere_tasks_become_notes() {
+    let id_key = derive_id_key(&MASTER).unwrap();
+    let picked = LocalRecord {
+        id: record_ids::list_layout(id_key.as_slice(), "l2").unwrap(),
+        space_id: "u1".into(),
+        key_id: "master".into(),
+        payload: json!({ "type": "listLayout", "schema": 4, "t": "00000000100aadev2",
+                         "fields": { "list": "l2", "layout": "notebook" } })
+        .as_object()
+        .cloned(),
+        seq: 1,
+        dirty: false,
+        rev: 1,
+        synced: None,
+        pending: None,
+    };
+    let mut w = world(
+        &[list("l1"), list("l2"), item("a", "l1", &json!({})), picked],
+        &json!("unset"),
+    );
+    w.settle();
+    // This device's looks don't make l2 a notebook (`notebook: false`).
+    let u = undoable(&w.batch(move_to("l2", None, &["a"])));
+    assert!(matches!(u.toast, Toast::Moved { notebook: true, .. }));
+    let moved = in_list(&w, "l2");
+    assert_eq!(moved.len(), 1);
+    assert_eq!(moved[0]["kind"], json!("note"));
 }
 
 #[test]
@@ -2074,6 +2110,7 @@ fn undo_of_a_move_within_the_list_puts_back_the_sections() {
                 name: Some("s1".into()),
                 apart: false,
             }),
+            notebook: false,
         }
     );
     assert_eq!(field(&w, "a1", "section"), json!("s1"));
@@ -2143,6 +2180,7 @@ fn undo_of_a_move_to_another_list_moves_the_tree_back_as_it_was() {
         to,
         task: Some(copy),
         within: None,
+        notebook: true,
     } = &u.toast
     else {
         panic!("{:?}", u.toast)
@@ -2216,6 +2254,7 @@ fn the_undo_event_and_its_toast_as_json() {
                 name: None,
                 apart: true,
             }),
+            notebook: false,
         },
     };
     assert_eq!(

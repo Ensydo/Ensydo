@@ -915,6 +915,28 @@ export const NotifyPayloadSchema = v.object({
 });
 
 /**
+ * How a list is shown (its view type): its own picklist, apart from the list record's `layout`
+ * (list, board), so `notebook` is there from the start without older apps rejecting the list.
+ */
+export const VIEW_TYPES = ['list', 'board', 'notebook'] as const;
+
+/**
+ * The view type the user picked for a list, on all their own devices (6zRmgfRH). Personal
+ * space, one per list (listLayoutRecordId); a member of a shared list keeps their own.
+ */
+export const ListLayoutFieldsSchema = v.object({
+  list: v.string(),
+  layout: v.picklist(VIEW_TYPES),
+});
+
+export const ListLayoutPayloadSchema = v.object({
+  type: v.literal('listLayout'),
+  schema: v.literal(PAYLOAD_SCHEMA),
+  ...STAMPS,
+  fields: ListLayoutFieldsSchema,
+});
+
+/**
  * A habit's goal: `count` check-ins a day (on `days` only, 0 = Sunday, when given) or a week
  * (Monday to Sunday, on any days). Once a day is { per: 'day', count: 1 }.
  */
@@ -1471,6 +1493,7 @@ export const PayloadSchema = v.variant('type', [
   ReadPayloadSchema,
   FollowPayloadSchema,
   NotifyPayloadSchema,
+  ListLayoutPayloadSchema,
   SeenPayloadSchema,
   LookedPayloadSchema,
   ReminderSeenPayloadSchema,
@@ -1568,6 +1591,7 @@ export const FIELD_DEFAULTS = {
   read: {},
   follow: {},
   notify: {},
+  listLayout: {},
   seen: {},
   looked: {},
   reminderSeen: {},
