@@ -297,6 +297,10 @@ pub enum Event {
         now: i64,
         /// The bundle.
         bundle: Sensitive,
+        /// What an Add cut short gave back ([`Outcome::LocalAdded`]'s `moved`): kept with the
+        /// profile, so adding it to that account again makes no list twice.
+        #[serde(default)]
+        moved: Option<String>,
     },
     /// A bundle's records into the open engine ([`Outcome::LocalAdded`]): an account's (Add, or
     /// Start syncing's new account), or the profile's own again.
@@ -1983,7 +1987,9 @@ async fn run(ctx: &mut Ctx, event: Event) -> Result<Outcome, Failure> {
         #[cfg(feature = "screens")]
         Event::LeaveLocal { bundle, .. } => local_move::leave(ctx, &bundle).await,
         #[cfg(feature = "screens")]
-        Event::RestoreLocal { bundle, .. } => local_move::restore(ctx, &bundle).await,
+        Event::RestoreLocal { bundle, moved, .. } => {
+            local_move::restore(ctx, &bundle, moved.as_deref()).await
+        }
         #[cfg(feature = "screens")]
         Event::AddLocal {
             bundle,

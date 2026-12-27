@@ -60,6 +60,8 @@ struct Device {
     stuck: bool,
     /// The server takes a push and says its records were deleted for good, while set.
     purges: bool,
+    /// What the server says of its lists besides that they're the user's alone.
+    shared: Value,
     open: Vec<Request>,
     /// Requests of a call left running ([`Device::start`]): not answered until [`Device::finish`].
     held: Vec<Request>,
@@ -92,6 +94,7 @@ impl Device {
             drops: None,
             stuck: false,
             purges: false,
+            shared: Value::Null,
             open: Vec::new(),
             held: Vec::new(),
             outcomes: Vec::new(),
@@ -362,10 +365,12 @@ impl Device {
                                 .map(|r| (&r.id, "list")),
                         )
                         .map(|(id, kind)| {
-                            serde_json::from_value(
-                                json!({"id": id, "kind": kind, "role": "owner", "members": 1}),
-                            )
-                            .unwrap()
+                            let mut info =
+                                obj(json!({"id": id, "kind": kind, "role": "owner", "members": 1}));
+                            if kind == "list" {
+                                info.extend(obj(self.shared.clone()));
+                            }
+                            serde_json::from_value(Value::Object(info)).unwrap()
                         })
                         .collect(),
                     records: vec![],
@@ -1013,14 +1018,20 @@ fn an_add_after_the_store_was_cleared_keeps_the_lists_ids() {
         added(first.account(json!({"event": "addLocal", "bundle": bundle.expose()})));
     let moved = moved.unwrap();
     assert!(!lists(&first).is_empty());
-    // The same account, its store cleared: with what was kept, the same ids.
-    let mut again = Device::open(ACCOUNT, 0x22, 3);
-    again.sync();
+    // The same account, its store cleared and pulled again: with what was kept, the same ids.
+    let login = |seed: u8| {
+        let mut d = Device::open(ACCOUNT, 0x22, seed);
+        d.server = first.server.clone();
+        d.seq = first.seq;
+        d.records = first.records.clone();
+        d.sync();
+        d
+    };
+    let mut again = login(3);
     added(again.account(json!({"event": "addLocal", "bundle": bundle.expose(), "moved": moved})));
     assert_eq!(lists(&again), lists(&first));
     // Without it, new ones (what the kept ids prevent).
-    let mut fresh = Device::open(ACCOUNT, 0x22, 4);
-    fresh.sync();
+    let mut fresh = login(4);
     added(fresh.account(json!({"event": "addLocal", "bundle": bundle.expose()})));
     assert_ne!(lists(&fresh), lists(&first));
     // Another account's kept ids are no use here: left out.
@@ -1071,6 +1082,85 @@ fn a_second_add_into_a_used_account_has_every_task_once() {
     assert_eq!((synced, skipped), (true, 0));
     assert_eq!(with.titles(), ["Call mum", "Water"]);
     assert_eq!(with.records.len(), first.records.len());
+}
+
+/// The same with the profile come back in between (Keep using this device only) and packed again:
+/// what the first Add gave back stays with the profile, so its lists still come once. A list
+/// trashed in the account since doesn't take the tasks with it: it's made again (NTAfPqfC).
+// @feature:sync.local-tasks-choice
+#[test]
+fn the_profile_keeps_what_an_add_cut_short_gave_back() {
+    let mut p = local();
+    p.event(json!({"feature": "lists", "event": "ensureInbox"}));
+    p.event(json!({"feature": "lists", "event": "create", "name": "Garden"}));
+    let garden = p.list("Garden");
+    p.write(LOCAL, "t1", json!({"title": "Water", "order": "a0"}));
+    p.event(json!({"feature": "batch", "event": "move", "ids": ["t1"], "listId": garden}));
+    let Outcome::LocalPacked { bundle, .. } = p.account(json!({"event": "packLocal"})) else {
+        panic!("not packed")
+    };
+    let mut first = Device::open(ACCOUNT, 0x22, 2);
+    first.event(json!({"feature": "lists", "event": "ensureInbox"}));
+    first.sync();
+    let (.., moved) =
+        added(first.account(json!({"event": "addLocal", "bundle": bundle.expose(), "join": true})));
+    // Back to the profile, and packed again.
+    let mut back = Device::empty(4, None);
+    back.account(json!({"event": "restoreLocal", "bundle": bundle.expose(), "moved": moved}));
+    back.user = LOCAL.into();
+    back.open_engine();
+    added(back.account(json!({"event": "addLocal", "bundle": bundle.expose()})));
+    let Outcome::LocalPacked { bundle, .. } = back.account(json!({"event": "packLocal"})) else {
+        panic!("not packed")
+    };
+    let add = json!({"event": "addLocal", "bundle": bundle.expose(), "join": true});
+    let names = |d: &Device| {
+        let garden = |r: &&LocalRecord| {
+            let p = r.payload.as_ref().unwrap();
+            p["type"] == "list" && p["fields"]["name"] == "Garden"
+        };
+        d.records.values().filter(garden).count()
+    };
+    let login = |from: &Device, shared: Value| {
+        let mut d = Device::open(ACCOUNT, 0x22, 3);
+        d.shared = shared;
+        d.server = from.server.clone();
+        d.seq = from.seq;
+        d.records = from.records.clone();
+        d.sync();
+        d
+    };
+    let mut again = login(&first, Value::Null);
+    let (synced, skipped, _) = added(again.account(add.clone()));
+    assert_eq!((synced, skipped, names(&again)), (true, 0, 1));
+    assert_eq!(again.titles(), ["Water"]);
+
+    // Others can see the list since: what comes now goes into a new one, that one stays as it is.
+    let theirs = first.list("Garden");
+    for shared in [
+        json!({"members": 2}),
+        json!({"role": "editor", "members": 2}),
+        json!({"link": true}),
+    ] {
+        let mut d = login(&first, shared.clone());
+        let inside = |d: &Device| -> Vec<LocalRecord> {
+            let own = |r: &&LocalRecord| r.space_id == theirs;
+            d.records.values().filter(own).cloned().collect()
+        };
+        let before = inside(&d);
+        let (_, skipped, _) = added(d.account(add.clone()));
+        assert_eq!((skipped, names(&d)), (0, 2), "{shared}");
+        assert_eq!(inside(&d), before, "{shared}");
+        assert_eq!(d.titles(), ["Water", "Water"]);
+    }
+
+    first.event(json!({"feature": "lists", "event": "trash", "id": first.list("Garden")}));
+    first.sync();
+    let mut trashed = login(&first, Value::Null);
+    let before = trashed.titles().len();
+    let (_, skipped, _) = added(trashed.account(add));
+    assert_eq!((skipped, names(&trashed)), (0, 2));
+    assert_eq!(trashed.titles().len(), before + 1);
 }
 
 /// An Add that wrote everything but couldn't push it all: `checkLocal` says when the server has it,

@@ -419,11 +419,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
         let pulled = self.storage.get_meta(meta::SPACES).await?.is_some();
         // The backup's spaces and where they go here: for another account the same new ones each
         // time, so restoring it again (to retry its attachments) merges instead of copying.
-        let mut moves: Moves = match self.storage.get_meta(meta::MOVES).await? {
-            // `JSON.parse(meta ?? '{}')`: only a missing one is empty (an empty string throws).
-            Some(saved) => serde_json::from_str(&saved)?,
-            None => IndexMap::new(),
-        };
+        let mut moves = self.moves().await?;
         let mut moved: IndexMap<String, String> = moves.entry(from.to_owned()).or_default().clone();
         // Joining: the backup's Inbox and Personal area that go into this account's (by their
         // IDs), with the key ID their records take there; decided once (joinedMark), so a
@@ -811,6 +807,86 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             spaces,
             items,
         })
+    }
+
+    /// The IDs a restore of `from`'s backup gave its lists and records here
+    /// ([`meta::MOVES`]), to keep with what's restored: logging out forgets them with the store.
+    ///
+    /// # Errors
+    /// When storage fails.
+    pub async fn moved_ids(&self, from: &str) -> Result<Option<IndexMap<String, String>>> {
+        Ok(self.moves().await?.shift_remove(from))
+    }
+
+    async fn moves(&self) -> Result<Moves> {
+        Ok(match self.storage.get_meta(meta::MOVES).await? {
+            // `JSON.parse(meta ?? '{}')`: only a missing one is empty (an empty string throws).
+            Some(saved) => serde_json::from_str(&saved)?,
+            None => IndexMap::new(),
+        })
+    }
+
+    /// What [`Self::moved_ids`] gave in an earlier store of this account, for the next restore of
+    /// `from`'s backup: it merges into the same lists instead of making them again. A store that
+    /// knows its own keeps them. Only what's still here and this user's alone counts: a list
+    /// deleted since (in the trash too) would swallow what comes, and one shared, given a link or
+    /// handed over would show it to others unasked. Such a list is made again.
+    ///
+    /// # Errors
+    /// When storage fails.
+    pub async fn remember_moved(
+        &self,
+        from: &str,
+        mut moved: IndexMap<String, String>,
+    ) -> Result<()> {
+        let mut moves = self.moves().await?;
+        if moves.contains_key(from) {
+            return Ok(());
+        }
+        let mine: IndexSet<String> = self
+            .spaces()
+            .await?
+            .into_iter()
+            .filter(|s| {
+                s.kind == SpaceKind::List
+                    && s.role == SpaceRole::Owner
+                    && s.members <= 1
+                    && s.link.is_none()
+            })
+            .map(|s| s.id)
+            .collect();
+        let to: Vec<String> = moved.values().cloned().collect();
+        let found: Vec<LocalRecord> = self
+            .storage
+            .get_many(&to)
+            .await?
+            .into_iter()
+            .flatten()
+            .collect();
+        let lists: IndexSet<&str> = found
+            .iter()
+            .filter(|r| r.id == r.space_id && mine.contains(&r.id))
+            .filter(|r| {
+                let fields = r.payload.as_ref().and_then(fields_of);
+                !truthy(fields.and_then(|f| f.get("deletedAt")))
+            })
+            .map(|r| r.id.as_str())
+            .collect();
+        // A list's records only with the list: made again, it takes them under new IDs.
+        let here: IndexSet<&str> = found
+            .iter()
+            .filter(|r| lists.contains(r.space_id.as_str()))
+            .map(|r| r.id.as_str())
+            .collect();
+        moved.retain(|_, id| here.contains(id.as_str()));
+        if moved.is_empty() {
+            return Ok(());
+        }
+        moves.insert(from.to_owned(), moved);
+        self.storage
+            .set_meta(meta::MOVES, &serde_json::to_string(&moves)?)
+            .await?;
+        Ok(())
     }
 
     /// The records that restores of `from`'s backups brought here ([`RestoreOptions::keep`]), as

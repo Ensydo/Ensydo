@@ -436,7 +436,7 @@ class LocalMove(
                 return@launch
             }
             pending = back
-            if (!host.reopen() || !host.run { at -> event("restoreLocal", at).put("bundle", back.bundle) }) {
+            if (!host.reopen() || !host.run { at -> event("restoreLocal", at).put("bundle", back.bundle).putOpt("moved", back.moved) }) {
                 step = null
                 host.notBack(kept = false, broken = false, bound = false)
             }

@@ -1,12 +1,12 @@
 import Dexie, { type EntityTable } from 'dexie';
-import type { BackupManifest, Me, RecoverySlot } from '@ensydo/kernel';
+import type { BackupManifest, Me, RecoverySlot, SyncEngine } from '@ensydo/kernel';
 import {
   LOCAL_KEYS_META,
   openLocalMasterKey,
   type LocalKeys,
   type LockedLocalKeys,
 } from './local-keys';
-import { dbName, EnsydoDb } from './storage';
+import { DexieStorage, dbName, EnsydoDb } from './storage';
 
 /**
  * Local mode's "Start syncing" (docs/decisions.md, step 4): the local profile's data
@@ -158,4 +158,46 @@ export async function forgetMove(done: boolean) {
   localStorage.removeItem(MOVE_KEY);
   await Dexie.delete('pending-move').catch(() => {});
   if (done && move) await EnsydoDb.delete(dbName(move.me.id)).catch(() => {});
+}
+
+/** In a local profile's own database: core's `meta::MOVED_INTO`, sealed like its other values. */
+const MOVED_INTO = 'movedInto';
+type MovedInto = Record<string, Record<string, string>>;
+
+async function withProfile<T>(profileId: string, fn: (s: DexieStorage) => Promise<T>) {
+  const name = dbName(profileId);
+  if (!(await Dexie.exists(name).catch(() => false))) return null;
+  const db = new EnsydoDb(name);
+  try {
+    return await fn(new DexieStorage(db));
+  } finally {
+    db.close();
+  }
+}
+
+const movedInto = async (s: DexieStorage) =>
+  JSON.parse((await s.getMeta(MOVED_INTO)) ?? '{}') as MovedInto;
+
+/**
+ * Before the account `userId` is logged out of: the IDs an Add cut short gave the local profile's
+ * lists there are kept with the profile, as they go with the account's data. Added again later,
+ * the lists would be there twice (NTAfPqfC).
+ */
+export async function keepMovedIds(engine: SyncEngine, userId: string) {
+  const move = pendingMove();
+  if (move?.adding !== userId) return;
+  const ids = await engine.movedIds(move.me.id);
+  if (!ids) return;
+  await withProfile(move.me.id, async (s) =>
+    s.setMeta(MOVED_INTO, JSON.stringify({ ...(await movedInto(s)), [userId]: ids })),
+  );
+}
+
+/** Before an Add of the profile into the account `userId`: what keepMovedIds kept. */
+export async function knowMovedIds(engine: SyncEngine, userId: string, profileId: string) {
+  // One that can't be read (the profile's local key lost with the vault) doesn't stop the Add: the
+  // lists come again, nothing worse. A store that can't be written does, as it would right after.
+  const kept = await withProfile(profileId, movedInto).catch(() => null);
+  const ids = kept?.[userId];
+  if (ids) await engine.rememberMoved(profileId, ids);
 }

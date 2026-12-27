@@ -404,3 +404,40 @@ test('sync flow: an Add cut short goes on by itself at the next start, without a
   await addedElsewhere(browser, user);
   await ctx.close();
 });
+
+// @feature:sync.local-tasks-choice
+test('sync flow: added again after an Add cut short and a log-out, every list is there once (NTAfPqfC)', async ({
+  browser,
+}) => {
+  test.setTimeout(150_000);
+  const user = `e2e-local-twice-${Date.now()}`;
+  await accountWithTasks(browser, user);
+  const ctx = await browser.newContext({ acceptDownloads: true });
+  const a = await ctx.newPage();
+  const localId = await localTasks(a);
+  await startSyncingInto(a, user);
+  await asked(a);
+  const me = (await (await a.request.get('/api/me')).json()) as { id: string };
+  await expect.poll(() => deviceBound(a, me.id), { timeout: 15_000 }).toBe(true);
+  // The records get to the server, the attachment's upload hangs: the Add isn't over.
+  let uploads = 0;
+  await a.route('**/api/spaces/*/files/*', () => void uploads++);
+  await a.getByTestId('local-tasks-add').click();
+  await expect.poll(() => uploads, { timeout: 30_000 }).toBeGreaterThan(0);
+  // Closed there: the next start goes on with it behind the app, and the user logs out meanwhile.
+  await a.reload();
+  await expect(a.getByTestId('list').filter({ hasText: 'Garden' })).toBeVisible();
+  await account(a, 'Log out');
+  // Back to the tasks on this device only, then into the same account again.
+  await a.getByTestId('move-cancel').click();
+  await expect(a.getByTestId('list').filter({ hasText: 'Garden' })).toBeVisible();
+  await a.unrouteAll();
+  await startSyncingInto(a, user);
+  await asked(a);
+  await a.getByTestId('local-tasks-add').click();
+  await expect(a.getByTestId('undo-dock')).toContainText('Added to your account');
+  await allIn(a);
+  await expect.poll(() => databases(a), { timeout: 30_000 }).not.toContain(`ensydo-${localId}`);
+  await addedElsewhere(browser, user);
+  await ctx.close();
+});
