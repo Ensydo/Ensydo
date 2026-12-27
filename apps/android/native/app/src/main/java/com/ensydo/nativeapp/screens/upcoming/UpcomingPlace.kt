@@ -197,29 +197,37 @@ private val VIEWS = listOf(CalendarRange.ThreeDays, CalendarRange.Week, Calendar
 // @feature:calendar.views
 @Composable
 internal fun ViewSwitch(shown: CalendarRange?, onPick: (CalendarRange?) -> Unit) {
+    val views = listOf(null) + VIEWS
+    ViewTabs(views.map { stringResource(it?.label ?: R.string.layout_list) }, views.indexOf(shown), "upcoming-parts", views.map { "upcoming-part-" + (it?.tag ?: "list") }) { onPick(views[it]) }
+}
+
+/**
+ * A place's views under its header ([names], the [chosen] one lighter on the quiet track): Upcoming's
+ * [ViewSwitch], Routines' (6zRmgfRH). [tag] is the track's test tag, [tags] its parts'.
+ */
+@Composable
+internal fun ViewTabs(names: List<String>, chosen: Int, tag: String, tags: List<String>, onPick: (Int) -> Unit) {
     val c = LocalColors.current
     val t = LocalFilterGround.current
     val tones = remember(t, c) { switchTones(t, c) }
-    val views = listOf(null) + VIEWS
-    val names = views.map { stringResource(it?.label ?: R.string.layout_list) }
     BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = if (t == null) 0.dp else 6.dp, bottom = 8.dp)) {
-        val (style) = fitWords(names, Type.bodyMedium, (maxWidth - TRACK_PAD * 2) / views.size)
+        val (style) = fitWords(names, Type.bodyMedium, (maxWidth - TRACK_PAD * 2) / names.size)
         Row(
-            Modifier.fillMaxWidth().background(tones.track, CircleShape).padding(TRACK_PAD).selectableGroup().testTag("upcoming-parts"),
+            Modifier.fillMaxWidth().background(tones.track, CircleShape).padding(TRACK_PAD).selectableGroup().testTag(tag),
         ) {
-            views.forEachIndexed { i, view ->
-                val on = view == shown
+            names.forEachIndexed { i, name ->
+                val on = i == chosen
                 Box(
                     Modifier
                         .weight(1f)
                         .heightIn(min = 34.dp)
                         .then(if (on) Modifier.background(tones.chosen, CircleShape) else Modifier)
                         // (To the finger it's 48 dp high: Compose widens a smaller target.)
-                        .selectable(selected = on, interactionSource = null, indication = FocusRing, role = Role.Tab) { onPick(view) }
-                        .testTag("upcoming-part-" + (view?.tag ?: "list")),
+                        .selectable(selected = on, interactionSource = null, indication = FocusRing, role = Role.Tab) { onPick(i) }
+                        .testTag(tags[i]),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Txt(names[i], style, if (on) tones.ink else tones.quiet)
+                    Txt(name, style, if (on) tones.ink else tones.quiet)
                 }
             }
         }

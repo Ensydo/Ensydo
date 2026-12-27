@@ -41,7 +41,7 @@ class RoutinesScreenshotTest {
         EnsydoTheme {
             Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                 // With the category headings' ⋯ and Add category, as the app has them.
-                RoutinesContent(ScreenState.Ready(model), remember { Chrome() }, rememberLazyListState(), onView = {}, onLayers = {}, categories = remember { CategoryMenus {} }) {}
+                RoutinesContent(ScreenState.Ready(model), remember { Chrome() }, rememberLazyListState(), onView = {}, views = { RoutinesViewTabs(model.view) {} }, onLayers = {}, categories = remember { CategoryMenus {} }) {}
             }
         }
     }
@@ -50,7 +50,7 @@ class RoutinesScreenshotTest {
     private fun view(name: String, view: RoutinesView) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
             Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
-                RoutinesContent(ScreenState.Ready(sampleRoutines(view)), remember { Chrome() }, rememberLazyListState(), onView = {}) {}
+                RoutinesContent(ScreenState.Ready(sampleRoutines(view)), remember { Chrome() }, rememberLazyListState(), onView = {}, views = { RoutinesViewTabs(view) {} }) {}
             }
         }
     }
