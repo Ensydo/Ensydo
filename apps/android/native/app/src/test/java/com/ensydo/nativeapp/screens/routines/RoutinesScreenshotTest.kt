@@ -37,11 +37,11 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class RoutinesScreenshotTest {
-    private fun page(name: String) = captureRoboImage("screenshots/$name.png") {
+    private fun page(name: String, model: RoutinesModel = sampleRoutines) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
             Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                 // With the category headings' ⋯ and Add category, as the app has them.
-                RoutinesContent(ScreenState.Ready(sampleRoutines), remember { Chrome() }, rememberLazyListState(), onView = {}, onLayers = {}, categories = remember { CategoryMenus {} }) {}
+                RoutinesContent(ScreenState.Ready(model), remember { Chrome() }, rememberLazyListState(), onView = {}, onLayers = {}, categories = remember { CategoryMenus {} }) {}
             }
         }
     }
@@ -100,6 +100,27 @@ class RoutinesScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun dark() = page("routines-dark")
+
+    /** The table with Read's 12th and Morning run's 14th skipped: the skip icon in their marks, each row washed in its colour (6zRmgfRH). */
+    // @feature:habits.skip
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun skippedLight() = page("routines-skipped-light", withSkips)
+
+    // @feature:habits.skip
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun skippedDark() = page("routines-skipped-dark", withSkips)
+
+    // @feature:habits.skip
+    @Test
+    @Config(qualifiers = "de-w412dp-h915dp-xxhdpi")
+    fun skippedGermanLight() = page("routines-skipped-de-light", withSkips)
+
+    // @feature:habits.skip
+    @Test
+    @Config(qualifiers = "de-w412dp-h915dp-night-xxhdpi")
+    fun skippedGermanDark() = page("routines-skipped-de-dark", withSkips)
 
     /** The details' people (Together, then Each of us), from the core's sample, on the sheet's colour. */
     private fun people(name: String) = captureRoboImage("screenshots/$name.png") {
@@ -311,3 +332,13 @@ class RoutinesScreenshotTest {
     @Config(qualifiers = "w412dp-h915dp-xxhdpi", fontScale = 1.5f)
     fun largeText() = page("routines-large")
 }
+
+/** [sampleRoutines] with a skipped day for Read (the 12th) and Morning run (the 14th). */
+internal val withSkips: RoutinesModel = sampleRoutines.copy(
+    groups = sampleRoutines.groups.map { g ->
+        g.copy(routines = g.routines.map { r ->
+            val skip = when (r.id) { "r" -> "2026-12-12"; "m" -> "2026-12-14"; else -> null }
+            r.copy(recent = r.recent.map { d -> if (d.date == skip) d.copy(state = "skipped") else d })
+        })
+    },
+)
