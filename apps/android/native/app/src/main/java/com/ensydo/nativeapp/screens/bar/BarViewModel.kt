@@ -45,6 +45,10 @@ class BarViewModel(private val screens: ScreenSource, private val store: BarSlot
     /** Browse's favourite places as this device stores them; null until read. */
     private val favourites = MutableStateFlow<List<String>?>(null)
 
+    /** The stored favourites that show nothing now (the last model left them out). */
+    @Volatile
+    private var hidden: Set<String> = emptySet()
+
     /** The place shown, as the bar's places name it (null: none of them). */
     private val current = MutableStateFlow<String?>(null)
 
@@ -59,9 +63,9 @@ class BarViewModel(private val screens: ScreenSource, private val store: BarSlot
         }
         viewModelScope.launch(Dispatchers.IO) { favourites.compareAndSet(null, store.loadFavourites()) }
         viewModelScope.launch(Dispatchers.Default) {
-            combine(_slots.filterNotNull(), recent.filterNotNull(), current, favourites.filterNotNull()) { s, r, c, f -> s to BarModel.key(s, r, c, f) }
-                .distinctUntilChanged { a, b -> a.second == b.second }
-                .collectLatest { (keyed, key) ->
+            combine(_slots.filterNotNull(), recent.filterNotNull(), current, favourites.filterNotNull()) { s, r, c, f -> Triple(s, f, BarModel.key(s, r, c, f)) }
+                .distinctUntilChanged { a, b -> a.third == b.third }
+                .collectLatest { (keyed, favoured, key) ->
                 val changes = Channel<Unit>(Channel.CONFLATED)
                 val watch = screens.watch(key) { changes.trySend(Unit) }
                 try {
@@ -75,6 +79,7 @@ class BarViewModel(private val screens: ScreenSource, private val store: BarSlot
                         // A new key keeps the last model until its own comes: the bar never blanks.
                         if (model != null) {
                             _state.value = model
+                            hidden = favoured.toSet() - model.favourites.mapTo(HashSet()) { it.value }
                             // Resolved for the newest stored places (no pick since): those are the base now.
                             if (_slots.value == keyed) last = model.places.map { it.value }
                         }
@@ -103,7 +108,7 @@ class BarViewModel(private val screens: ScreenSource, private val store: BarSlot
     /** Browse's favourite [was] becomes [value] ([BarModel.withFavourite]: null adds, or takes out). */
     // @feature:views.browse-favourites
     fun favourite(was: String?, value: String?) {
-        val next = favourites.updateAndGet { it?.let { f -> BarModel.withFavourite(f, was, value) } } ?: return
+        val next = favourites.updateAndGet { it?.let { f -> BarModel.withFavourite(f, was, value, hidden) } } ?: return
         viewModelScope.launch(saving) { store.saveFavourites(next) }
     }
 

@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.ui
 
 import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.gestures.ScrollableDefaults
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.rememberSplineBasedDecay
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -30,21 +31,25 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.testTag
 import com.ensydo.nativeapp.guide.Guide
 import com.ensydo.nativeapp.guide.guideAnchor
@@ -61,17 +66,18 @@ import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.core.BrowseTiles
 import com.ensydo.nativeapp.core.ListProgress
 import com.ensydo.nativeapp.nav.Route
-import com.ensydo.nativeapp.screens.bar.BarChoice
 import com.ensydo.nativeapp.screens.settings.LocalSynced
 import com.ensydo.nativeapp.ui.lucide.Bell
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
 import com.ensydo.nativeapp.ui.lucide.Search
 import com.ensydo.nativeapp.ui.lucide.Settings
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.roundToInt
 
 /**
  * Browse, a bottom sheet from the screen's bottom edge (the bar's Browse opens it): opens at half
- * height, a swipe up takes it tall, then the lists scroll; a swipe down shrinks it back and closes
+ * height ([browseHalf]), a swipe up takes it tall, then the lists scroll; a swipe down shrinks it back and closes
  * it. The desktop sidebar's order, its parts set apart by space alone (no lines, no tints): the
  * account's name ▾ and the Reminders bell, search; Routines and the calendar; the Inbox, Today and
  * Upcoming; the lists (areas as small headings) with their icon and colour (ListMark) and open
@@ -123,10 +129,16 @@ fun BrowseCard(
     val c = LocalColors.current
     val scroll = rememberLazyListState()
     val drag = rememberDraggableState { d -> cards.dragBy(d) }
-    // A favourite held and "Change" picked: the places to pick from stand in for the lists.
-    var picking by remember { mutableStateOf<BarChoice?>(null) }
+    // The favourites' Add, or one held and "Change" picked: the places to pick from stand in for the lists.
+    var picked by remember { mutableStateOf<FavouritePage?>(null) }
+    val page = picked.takeIf { favourites != null }
     val pickScroll = rememberScrollState()
-    val lists: ScrollableState = if (picking != null && favourites != null) pickScroll else scroll
+    val starScroll = rememberLazyListState()
+    val lists: ScrollableState = when (page) {
+        null -> scroll
+        FavouritePage.Stars -> starScroll
+        is FavouritePage.Change -> pickScroll
+    }
     val decay = rememberSplineBasedDecay<Float>()
     val fling = ScrollableDefaults.flingBehavior()
     // The card moves first (growing to tall, or shrinking when the list is at its top), then the
@@ -209,25 +221,64 @@ fun BrowseCard(
             Spacer(Modifier.height(if (LocalBarShape.current.five) 8.dp else 14.dp))
             if (LocalBarShape.current.five) rows.tilesRow() else for (row in browseHeadRows) rows.row()
         }
-        LaunchedEffect(picking) { pickScroll.scrollTo(0) }
-        val was = picking.takeIf { favourites != null }
-        if (was != null) BackHandler { picking = null }
+        LaunchedEffect(page) {
+            pickScroll.scrollTo(0)
+            starScroll.scrollToItem(0)
+        }
+        if (page != null) BackHandler { picked = null }
+        // A page comes in from the right, the lists back from the left.
+        val motion = LocalMotion.current
+        val first = remember { booleanArrayOf(true) }
+        val turn = remember(page) { Animatable(if (first[0]) 1f else 0f) }
+        LaunchedEffect(turn) {
+            first[0] = false
+            turn.animateTo(1f, motion.tween(EnsydoTokens.duration.close, easing = Ease.Out))
+        }
+        val from = if (page != null) 24.dp else (-24).dp
         val bar = WindowInsets.navigationBars.only(WindowInsetsSides.Bottom).asPaddingValues().calculateBottomPadding()
         val around = PaddingValues(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 8.dp + bar)
-        val box = Modifier.weight(1f).fillMaxWidth().nestedScroll(connection).edgeScroll(ui.picks, if (was != null) pickScroll else scroll)
-        if (was != null && favourites != null) {
-            Column(box.verticalScroll(pickScroll).padding(around)) {
-                FavouritePicker(favourites, ui, was) { picking = null }
+        val box = Modifier.fillMaxWidth().nestedScroll(connection).edgeScroll(ui.picks, lists).graphicsLayer {
+            alpha = turn.value
+            translationX = from.toPx() * (1f - turn.value)
+        }
+        if (page != null && favourites != null) {
+            Box(Modifier.weight(1f)) {
+                val full = remember { SnackbarHostState() }
+                val says = rememberCoroutineScope()
+                LaunchedEffect(favourites.full) { if (!favourites.full) full.currentSnackbarData?.dismiss() }
+                when (page) {
+                    is FavouritePage.Change -> Column(box.verticalScroll(pickScroll).padding(around)) {
+                        FavouritePicker(favourites, ui, page.was) { picked = null }
+                    }
+                    FavouritePage.Stars -> {
+                        val most = stringResource(R.string.favourites_most)
+                        val patience = LocalAccessibilityManager.current
+                        val toggle = rememberStarToggle(favourites) {
+                            // (Tapped again it's said again, not queued.)
+                            full.currentSnackbarData?.dismiss()
+                            val ms = patience?.calculateRecommendedTimeoutMillis(FULL_SHOWS, containsIcons = false, containsText = true, containsControls = false) ?: FULL_SHOWS
+                            says.launch { withTimeoutOrNull(ms) { full.showSnackbar(most) } }
+                        }
+                        val places = remember(favourites.choices) { favourites.choices.filter { it.favourite && it.choice != null } }
+                        LazyColumn(box.testTag("favourite-places"), starScroll, around) { favouriteStars(favourites, places, toggle) { picked = null } }
+                    }
+                }
+                MessageHost(full, Modifier.align(Alignment.BottomCenter).padding(start = 16.dp, end = 16.dp, bottom = 16.dp + bar), {}) {
+                    MessagePill(it.visuals.message, it::dismiss, Modifier.testTag("favourites-most"))
+                }
             }
         } else {
             // Lazy: with 100 lists, their rows all at once made the sheet's first frame twice as long (OvkL21nz).
-            LazyColumn(box.testTag("browse-rows"), scroll, around) {
-                if (favourites != null) item("favourites") { FavouritesRow(favourites) { picking = it } }
+            LazyColumn(Modifier.weight(1f).then(box).testTag("browse-rows"), scroll, around) {
+                if (favourites != null) item("favourites") { FavouritesRow(favourites, { picked = FavouritePage.Stars }) { picked = FavouritePage.Change(it) } }
                 browseRows(rows)
             }
         }
     }
 }
+
+/** How long the stars say that five is the most (ms). */
+private const val FULL_SHOWS = 4000L
 
 /** The account's picture and name ▾ (its sheet), then the bell (the Reminders tool) and the cog (Settings) at the end. */
 @Composable

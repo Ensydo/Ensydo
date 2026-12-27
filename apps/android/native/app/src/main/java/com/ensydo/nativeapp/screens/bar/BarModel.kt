@@ -109,12 +109,13 @@ data class BarModel(
         /**
          * The stored favourites with [value] where [was] is (null: at the end); the two swap when
          * [value] is one already. A null [value] takes [was] out. By value, so one that shows
-         * nothing now (its list is archived) keeps its place.
+         * nothing now (its list is archived: [hidden]) keeps its place and isn't one of the
+         * [FAVOURITES] that fit: with those, one more changes nothing.
          */
-        fun withFavourite(stored: List<String>, was: String?, value: String?): List<String> = when {
+        fun withFavourite(stored: List<String>, was: String?, value: String?, hidden: Set<String> = emptySet()): List<String> = when {
             was == value -> stored
             value == null -> stored - was!!
-            was == null -> if (value in stored) stored else stored + value
+            was == null -> if (value in stored || (stored - hidden).size >= FAVOURITES) stored else stored + value
             else -> stored.map { if (it == was) value else if (it == value) was else it }
         }
 
