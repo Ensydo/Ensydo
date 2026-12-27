@@ -56,6 +56,7 @@ VERBS = {
     "starts": [(NAME, [r"[1-9]|1[0-9]"])],
     "seed": [(r"[1-9][0-9]{0,4}", [r"[1-9][0-9]{0,2}"]), ("heavy",)],
     "memory": [(NAME,)],
+    "slow": [(r"[1-9][0-9]?",)],
     "theme": [(THEME,)],
     "font": [(FONT,)],
     "language": [(LANGUAGE,)],

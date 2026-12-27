@@ -399,6 +399,7 @@ step() {
     seed) if [ "$1" = heavy ]; then heavy; else bulk "$1" "${2:-40}"; fi ;;
     memory) memory | sed "s/^/$1: /" | tee -a "$OUT/memory.txt" ;;
     theme) set_theme "$1" ;;
+    slow) device settings put global animator_duration_scale "$1" ;;
     font) set_font "$1" ;;
     language) set_language "$1" ;;
     screen) set_screen "$1" ;;

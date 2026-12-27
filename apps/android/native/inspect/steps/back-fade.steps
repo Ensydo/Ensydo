@@ -1,0 +1,71 @@
+# Back's "Slide" (Settings > Developer, "Back gesture"), between pages and inside a sheet: taken back from the left and
+# at its maximum from the right, let go from either edge, then the Back button.
+app compile
+wait 8000
+tap nav-browse
+wait 800
+tap account-open
+wait 900
+tap open-settings
+wait 1200
+swipe 50%,80% 50%,20%
+wait 700
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-about
+wait 1200
+tap about-version 5
+wait 900
+tap nav-slot-0
+wait 1200
+tap nav-browse
+wait 800
+tap account-open
+wait 900
+tap open-settings
+wait 1200
+swipe 50%,80% 50%,20%
+wait 700
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-developer
+wait 1200
+reach dev-back-pages-Slide
+tap dev-back-pages-Slide
+wait 600
+shot slide-developer
+reach dev-back-sheet-pages-Slide
+tap dev-back-sheet-pages-Slide
+wait 600
+tap nav-slot-0
+wait 1200
+tap nav-browse
+wait 800
+swipe 50%,70% 50%,15%
+wait 800
+tap "~Website relaunch"
+wait 1500
+slow 10
+wait 500
+record start fade-release
+back-start left 30
+wait 300
+back-end release
+wait 7000
+record stop
+slow 1
+tap nav-browse
+wait 800
+swipe 50%,70% 50%,15%
+wait 800
+tap "~Website relaunch"
+wait 1500
+slow 10
+wait 500
+record start fade-cancel
+back-start right 30
+wait 300
+back-end cancel
+wait 6000
+record stop
+slow 1
