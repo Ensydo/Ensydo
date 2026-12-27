@@ -70,6 +70,9 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
@@ -92,6 +95,7 @@ import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.ResolvedTextDirection
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
@@ -286,7 +290,7 @@ fun NotesEditorContent(
     val copyCells by rememberUpdatedState(onCopyCells)
     val pasteCells by rememberUpdatedState(onPasteCells)
     val host = remember {
-        LineHost(seq = { now.value.seq }, isCurrent = { current() }, onCopyCells = { copyCells(it) }, onPasteCells = { pasteCells(it) }, onLeaveCells = { leaveCells() }, walking = { walking }, onWalk = { walking = true })
+        LineHost(seq = { now.value.seq }, isCurrent = { current() }, onCopyCells = { copyCells(it) }, onPasteCells = { pasteCells(it) }, onLeaveCells = { leaveCells() }, walking = { walking }, onWalk = { walking = true }, rows = { now.value.rows })
     }
     // Every field hears of every answer, the ones in lines that stayed the same too ([NoteField]).
     LaunchedEffect(model.seq) {
@@ -529,9 +533,31 @@ internal class LineHost(
     val walking: () -> Boolean,
     /** Tab went on from a line it changes nothing in: from here it only passes through. */
     val onWalk: () -> Unit,
+    /** The note's lines, as last answered. */
+    val rows: () -> List<NoteRow>,
 ) {
     /** The fields on screen by their row's path: each hears its row, and the caret when it is there, in every new answer. */
     val fields = HashMap<List<Int>, (NoteRow, NoteCaret?) -> Unit>()
+
+    /** The same fields: each takes the focus with its caret where it's told. */
+    val landings = HashMap<List<Int>, (Landing) -> Unit>()
+
+    /** The next line after [path]'s (or the one before it) with a field: a diagram shown as its picture has none and is passed over. */
+    private fun beside(path: List<Int>, forward: Boolean): ((Landing) -> Unit)? {
+        val rows = rows()
+        val from = rows.indexOfFirst { it.path == path }
+        if (from < 0) return null
+        val on = if (forward) from + 1..rows.lastIndex else from - 1 downTo 0
+        return on.firstNotNullOfOrNull { landings[rows[it].path] }
+    }
+
+    fun hasNext(path: List<Int>): Boolean = beside(path, true) != null
+
+    /** The caret goes from [path]'s line into the one beside it; false: there is none, and it stays. */
+    fun cross(path: List<Int>, forward: Boolean, to: Landing = if (forward) Landing.Start else Landing.End): Boolean {
+        beside(path, forward)?.invoke(to) ?: return false
+        return true
+    }
 }
 
 /** One row: quote bars ([barsAbove]: the row above's), its indent, its marker and its text. */
@@ -770,6 +796,40 @@ private fun NoteField(
         ChipTransformation(fieldLinks, links, c, value.selection.takeIf { focused }, node)
     }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    // Where the field stands on the screen, for the caret's place over or under it.
+    val spot = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val land by rememberUpdatedState { to: Landing ->
+        val end = value.text.length
+        val at = when (to) {
+            Landing.Start -> 1
+            Landing.End -> end
+            is Landing.At -> {
+                val left = spot[0]?.takeIf { it.isAttached }?.positionInWindow()?.x
+                val l = layout
+                if (left == null || l == null) {
+                    if (to.fromAbove) 1 else end
+                } else {
+                    val line = if (to.fromAbove) 0 else l.lineCount - 1
+                    val drawn = l.getOffsetForPosition(Offset(to.x - left, (l.getLineTop(line) + l.getLineBottom(line)) / 2))
+                    chips.filter(value.annotatedString).offsetMapping.transformedToOriginal(drawn)
+                }
+            }
+        }
+        value = value.copy(selection = clampSelection(TextRange(at), value.text), composition = null)
+        focusRequester.requestFocus()
+    }
+    DisposableEffect(host, row.path) {
+        val hear: (Landing) -> Unit = { land(it) }
+        host.landings[row.path] = hear
+        onDispose { host.landings.remove(row.path, hear) }
+    }
+    // The keyboard app's slide past an end of the line: in a table the core knows where it goes, as for an arrow.
+    fun slide(forward: Boolean): Boolean {
+        val dir = if (forward) CellDir.Right else CellDir.Left
+        if (dir !in cellEdges) return host.cross(row.path, forward)
+        onEdit(EditOp.Arrow(dir, if (forward) row.text.length else 0), basis)
+        return true
+    }
     val finder = rememberUpdatedState<(Offset) -> NoteLink?> { p -> linkAt(layout, p, fieldLinks, chips::originalChar) }
     // The link tapped: its menu shows under it (NoteLinkMenu).
     var tapped by remember { mutableStateOf<LinkTap?>(null) }
@@ -811,155 +871,168 @@ private fun NoteField(
             // Transparent on purpose: no tint at all over the picture's text, only the picture's own selected look.
             LocalTextSelectionColors provides if (node != null) TextSelectionColors(textSelection.handleColor, Color.Transparent) else textSelection,
         ) {
-            BasicTextField(
-                value = value,
-                visualTransformation = chips,
-                onTextLayout = { layout = it },
-                onValueChange = { new ->
-                    val old = value
-                    arrowed = false
-                    if (new.text == old.text) {
-                        // The user moved the caret: a range of cells (or a picture) the core selected goes
-                        // (also one it hasn't drawn yet: the core's thread knows whether there is one).
-                        if (new.selection != old.selection) host.onLeaveCells()
-                        value = new.copy(selection = clampSelection(new.selection, new.text))
-                        return@BasicTextField
-                    }
-                    val ops = TextDiff.edits(old.text, new.text, composing = new.composition != null, oldStart = old.selection.min, newCaret = new.selection.max)
-                    // Enter or a paste over a picture selected as a node: the core's key on it (the field's
-                    // own deletion of the selection first would drop the node selection).
-                    if (node != null && ops.size == 2 && ops[0] == EditOp.Replace(node - 1, node, "")) {
-                        onEdit(ops[1], basis)
-                        return@BasicTextField
-                    }
-                    val only = ops.singleOrNull()
-                    // A paste from the keyboard app's clipboard (or the field's own) is text committed at once:
-                    // more than one character, or the field's own paste. Only for such a candidate is the
-                    // clipboard looked at (not for a key, an emoji or a composed word: a one-character paste
-                    // stays typing in the head cell), and read once.
-                    val committed = new.composition == null && old.composition == null
-                    val candidate = ((only as? EditOp.Replace)?.text?.takeIf { graphemes(it) > 1 }
-                        ?: ops.filterIsInstance<EditOp.Paste>().singleOrNull()?.text)
-                        ?.takeIf { committed }
-                    // (Outside cells only when the clipboard has HTML: reading it is shown to the user.)
-                    val clip = candidate?.takeIf { inCells || hasClipHtml(context) }
-                        ?.let { clipItem(context) }
-                        ?.takeIf { it.text == candidate }
-                    // On a range of cells, when it is the clipboard's, it fills them as Ctrl+V does.
-                    if (inCells && only is EditOp.Replace && clip != null) {
-                        onEdit(EditOp.Paste(only.text, (old.selection.end - 1).coerceIn(0, row.text.length), clip.html), basis)
-                        return@BasicTextField
-                    }
-                    // A paste of the clipboard's text that has HTML beside it (a spreadsheet's cells, cells
-                    // copied here or on the web) is a paste with that HTML: the core makes a table of it,
-                    // or pastes the text. (A one-line paste of it too, which would be typing otherwise.)
-                    val html = clip?.html
-                    if (candidate != null && html != null) {
-                        val withHtml = if (only is EditOp.Replace) {
-                            listOfNotNull(
-                                EditOp.Replace(only.from, only.to, "").takeIf { only.to > only.from },
-                                EditOp.Paste(candidate, only.from, html),
+            LineOfText({ value }, more = { CellDir.Right in cellEdges || host.hasNext(row.path) }, cross = ::slide) {
+                BasicTextField(
+                    value = value,
+                    visualTransformation = chips,
+                    onTextLayout = { layout = it },
+                    onValueChange = { new ->
+                        val old = value
+                        arrowed = false
+                        if (new.text == old.text) {
+                            // The user moved the caret: a range of cells (or a picture) the core selected goes
+                            // (also one it hasn't drawn yet: the core's thread knows whether there is one).
+                            if (new.selection != old.selection) host.onLeaveCells()
+                            value = new.copy(selection = clampSelection(new.selection, new.text))
+                            return@BasicTextField
+                        }
+                        val ops = TextDiff.edits(old.text, new.text, composing = new.composition != null, oldStart = old.selection.min, newCaret = new.selection.max)
+                        // Enter or a paste over a picture selected as a node: the core's key on it (the field's
+                        // own deletion of the selection first would drop the node selection).
+                        if (node != null && ops.size == 2 && ops[0] == EditOp.Replace(node - 1, node, "")) {
+                            onEdit(ops[1], basis)
+                            return@BasicTextField
+                        }
+                        val only = ops.singleOrNull()
+                        // A paste from the keyboard app's clipboard (or the field's own) is text committed at once:
+                        // more than one character, or the field's own paste. Only for such a candidate is the
+                        // clipboard looked at (not for a key, an emoji or a composed word: a one-character paste
+                        // stays typing in the head cell), and read once.
+                        val committed = new.composition == null && old.composition == null
+                        val candidate = ((only as? EditOp.Replace)?.text?.takeIf { graphemes(it) > 1 }
+                            ?: ops.filterIsInstance<EditOp.Paste>().singleOrNull()?.text)
+                            ?.takeIf { committed }
+                        // (Outside cells only when the clipboard has HTML: reading it is shown to the user.)
+                        val clip = candidate?.takeIf { inCells || hasClipHtml(context) }
+                            ?.let { clipItem(context) }
+                            ?.takeIf { it.text == candidate }
+                        // On a range of cells, when it is the clipboard's, it fills them as Ctrl+V does.
+                        if (inCells && only is EditOp.Replace && clip != null) {
+                            onEdit(EditOp.Paste(only.text, (old.selection.end - 1).coerceIn(0, row.text.length), clip.html), basis)
+                            return@BasicTextField
+                        }
+                        // A paste of the clipboard's text that has HTML beside it (a spreadsheet's cells, cells
+                        // copied here or on the web) is a paste with that HTML: the core makes a table of it,
+                        // or pastes the text. (A one-line paste of it too, which would be typing otherwise.)
+                        val html = clip?.html
+                        if (candidate != null && html != null) {
+                            val withHtml = if (only is EditOp.Replace) {
+                                listOfNotNull(
+                                    EditOp.Replace(only.from, only.to, "").takeIf { only.to > only.from },
+                                    EditOp.Paste(candidate, only.from, html),
+                                )
+                            } else {
+                                ops.map { if (it is EditOp.Paste) it.copy(html = html) else it }
+                            }
+                            withHtml.forEach { onEdit(it, basis) }
+                            return@BasicTextField
+                        }
+                        if (only is EditOp.Replace) {
+                            // Typing shows at once; the sentinel stays in front.
+                            val text = if (new.text.startsWith(SENTINEL)) new.text else SENTINEL + new.text
+                            val lift = text.length - new.text.length
+                            val next = shiftSpans(spans, only)
+                            spans = next
+                            val nextLinks = shiftLinks(noteLinks, only)
+                            noteLinks = nextLinks
+                            value = TextFieldValue(
+                                styled(text, shift(next), c, ink, inField(nextLinks), links),
+                                TextRange((new.selection.start + lift).coerceAtLeast(1), (new.selection.end + lift).coerceAtLeast(1)),
+                                new.composition?.let { TextRange(it.start + lift, it.end + lift) },
                             )
-                        } else {
-                            ops.map { if (it is EditOp.Paste) it.copy(html = html) else it }
                         }
-                        withHtml.forEach { onEdit(it, basis) }
-                        return@BasicTextField
-                    }
-                    if (only is EditOp.Replace) {
-                        // Typing shows at once; the sentinel stays in front.
-                        val text = if (new.text.startsWith(SENTINEL)) new.text else SENTINEL + new.text
-                        val lift = text.length - new.text.length
-                        val next = shiftSpans(spans, only)
-                        spans = next
-                        val nextLinks = shiftLinks(noteLinks, only)
-                        noteLinks = nextLinks
-                        value = TextFieldValue(
-                            styled(text, shift(next), c, ink, inField(nextLinks), links),
-                            TextRange((new.selection.start + lift).coerceAtLeast(1), (new.selection.end + lift).coerceAtLeast(1)),
-                            new.composition?.let { TextRange(it.start + lift, it.end + lift) },
-                        )
-                    }
-                    // Anything else (Enter, Backspace, a paste) waits for the core's rows: the field keeps what it had.
-                    ops.forEach { onEdit(it, basis) }
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .filterTextContextMenuComponents { !(cellsNow && it.key == TextContextMenuKeys.PasteKey) }
-                    .appendTextContextMenuComponents {
-                        if (cellsNow && hasClipText(context)) {
-                            item(PasteOverCells, context.getString(android.R.string.paste)) { close(); pasteOverCells() }
-                        }
-                    }
-                    .then(if (code) Modifier.codeBox(c) else Modifier)
-                    .linkTaps(finder, ::tapLink)
-                    .focusRequester(focusRequester)
-                    .onFocusChanged { onFocus(it.isFocused) }
-                    .testTag("notes-row-$index")
-                    .semantics {
-                        if (hint != null) contentDescription = hint
-                        if (row.kind == RowKind.Heading) heading()
-                        val open = fieldLinks.filter { it.url != null || it.task != null }
-                        if (open.isNotEmpty()) {
-                            customActions = open.map { link ->
-                                val name = link.task?.let { links.tasks[it] }?.title?.ifEmpty { links.untitled } ?: link.picture?.ifEmpty { null } ?: words(link)
-                                CustomAccessibilityAction(linkName.getString(R.string.link_named, name)) { openLink(link); true }
+                        // Anything else (Enter, Backspace, a paste) waits for the core's rows: the field keeps what it had.
+                        ops.forEach { onEdit(it, basis) }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .filterTextContextMenuComponents { !(cellsNow && it.key == TextContextMenuKeys.PasteKey) }
+                        .appendTextContextMenuComponents {
+                            if (cellsNow && hasClipText(context)) {
+                                item(PasteOverCells, context.getString(android.R.string.paste)) { close(); pasteOverCells() }
                             }
                         }
-                    }
-                    .onPreviewKeyEvent { e ->
-                        if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                        if (e.key == Key.Tab && host.walking()) {
-                            focus.moveFocus(if (e.isShiftPressed) FocusDirection.Previous else FocusDirection.Next)
-                            return@onPreviewKeyEvent true
+                        .then(if (code) Modifier.codeBox(c) else Modifier)
+                        .linkTaps(finder, ::tapLink)
+                        .onPlaced { spot[0] = it }
+                        .focusRequester(focusRequester)
+                        .onFocusChanged { onFocus(it.isFocused) }
+                        .testTag("notes-row-$index")
+                        .semantics {
+                            if (hint != null) contentDescription = hint
+                            if (row.kind == RowKind.Heading) heading()
+                            val open = fieldLinks.filter { it.url != null || it.task != null }
+                            if (open.isNotEmpty()) {
+                                customActions = open.map { link ->
+                                    val name = link.task?.let { links.tasks[it] }?.title?.ifEmpty { links.untitled } ?: link.picture?.ifEmpty { null } ?: words(link)
+                                    CustomAccessibilityAction(linkName.getString(R.string.link_named, name)) { openLink(link); true }
+                                }
+                            }
                         }
-                        val at = (value.selection.start - 1).coerceAtLeast(0)
-                        if (row.cell != null) {
-                            val head = (value.selection.end - 1).coerceIn(0, row.text.length)
-                            when (val k = cellKey(e, inCells, cellEdges, head, row.text.length, value.selection.collapsed) {
-                                // The layout is of what the field shows: the chips' text, not the row's.
-                                val shown = chips.filter(value.annotatedString).offsetMapping.originalToTransformed(head + 1)
-                                layout?.let { l -> l.getLineForOffset(shown).let { (it == 0) to (it == l.lineCount - 1) } }
-                            }) {
+                        .onPreviewKeyEvent { e ->
+                            if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                            if (e.key == Key.Tab && host.walking()) {
+                                focus.moveFocus(if (e.isShiftPressed) FocusDirection.Previous else FocusDirection.Next)
+                                return@onPreviewKeyEvent true
+                            }
+                            val at = (value.selection.start - 1).coerceAtLeast(0)
+                            if (row.cell != null) {
+                                val head = (value.selection.end - 1).coerceIn(0, row.text.length)
+                                when (val k = cellKey(e, inCells, cellEdges, head, row.text.length, value.selection.collapsed) {
+                                    // The layout is of what the field shows: the chips' text, not the row's.
+                                    val shown = chips.filter(value.annotatedString).offsetMapping.originalToTransformed(head + 1)
+                                    layout?.let { l -> l.getLineForOffset(shown).let { (it == 0) to (it == l.lineCount - 1) } }
+                                }) {
+                                    null -> {}
+                                    CellKey.Copy -> { host.onCopyCells(false); return@onPreviewKeyEvent true }
+                                    CellKey.Cut -> { host.onCopyCells(true); return@onPreviewKeyEvent true }
+                                    // The clipboard's text fills every cell of the range, as the web pastes it.
+                                    CellKey.Paste -> { host.onPasteCells { text, html -> onEdit(EditOp.Paste(text, head, html), basis) }; return@onPreviewKeyEvent true }
+                                    is CellKey.Edit -> { onEdit(k.op, basis); return@onPreviewKeyEvent true }
+                                }
+                            }
+                            // A picture next to the caret, or selected as a node: the core's (copied as its words).
+                            val sel = TextRange((value.selection.start - 1).coerceAtLeast(0), (value.selection.end - 1).coerceAtLeast(0))
+                            when (val k = pictureKey(e, node != null, row.text, sel)) {
                                 null -> {}
                                 CellKey.Copy -> { host.onCopyCells(false); return@onPreviewKeyEvent true }
                                 CellKey.Cut -> { host.onCopyCells(true); return@onPreviewKeyEvent true }
-                                // The clipboard's text fills every cell of the range, as the web pastes it.
-                                CellKey.Paste -> { host.onPasteCells { text, html -> onEdit(EditOp.Paste(text, head, html), basis) }; return@onPreviewKeyEvent true }
-                                is CellKey.Edit -> { onEdit(k.op, basis); return@onPreviewKeyEvent true }
+                                CellKey.Paste -> {}
+                                is CellKey.Edit -> { arrowed = true; onEdit(k.op, basis); return@onPreviewKeyEvent true }
+                            }
+                            // Past an end of the line: into the one beside it. (The layout is of what the field shows.)
+                            val drawn = { chips.filter(value.annotatedString).offsetMapping.originalToTransformed(value.selection.end) }
+                            val rtl = layout?.let { it.getParagraphDirection(drawn().coerceAtMost(it.layoutInput.text.length)) == ResolvedTextDirection.Rtl } == true
+                            crossingKey(e, sel, value.text.length - 1, rtl) {
+                                layout?.let { l -> l.getLineForOffset(drawn()).let { (it == 0) to (it == l.lineCount - 1) } }
+                            }?.let { go ->
+                                val x = if (go.vertical) layout?.getCursorRect(drawn())?.left?.plus(spot[0]?.takeIf { it.isAttached }?.positionInWindow()?.x ?: 0f) else null
+                                val went = if (x != null) host.cross(row.path, go.forward, Landing.At(x, fromAbove = go.forward)) else host.cross(row.path, go.forward)
+                                if (went) return@onPreviewKeyEvent true
+                            }
+                            val mark = markKey(e)
+                            when {
+                                // On the selected text, else for what is typed next.
+                                mark != null -> { onEdit(EditOp.ToggleMark(mark, sel.end, sel.start.takeIf { !sel.collapsed }), basis); true }
+                                e.key == Key.Enter && e.isShiftPressed -> { onEdit(EditOp.ShiftEnter(at), basis); true }
+                                // On a link: what a tap on it does.
+                                e.key == Key.Enter && e.isCtrlPressed && linkAtCaret() != null -> { linkAtCaret()?.let(::openLink); true }
+                                // Where a Tab changes nothing it goes on to the next control, so a keyboard gets out of the notes.
+                                e.key == Key.Tab && row.cell == null && !code && (if (e.isShiftPressed) row.depth == 0 else firstItem || row.depth == 0 && !afterList) -> {
+                                    host.onWalk()
+                                    focus.moveFocus(if (e.isShiftPressed) FocusDirection.Previous else FocusDirection.Next)
+                                    true
+                                }
+                                e.key == Key.Tab && e.isShiftPressed -> { onEdit(EditOp.ShiftTab(at), basis); true }
+                                e.key == Key.Tab -> { onEdit(EditOp.Tab(at), basis); true }
+                                else -> false
                             }
                         }
-                        // A picture next to the caret, or selected as a node: the core's (copied as its words).
-                        val sel = TextRange((value.selection.start - 1).coerceAtLeast(0), (value.selection.end - 1).coerceAtLeast(0))
-                        when (val k = pictureKey(e, node != null, row.text, sel)) {
-                            null -> {}
-                            CellKey.Copy -> { host.onCopyCells(false); return@onPreviewKeyEvent true }
-                            CellKey.Cut -> { host.onCopyCells(true); return@onPreviewKeyEvent true }
-                            CellKey.Paste -> {}
-                            is CellKey.Edit -> { arrowed = true; onEdit(k.op, basis); return@onPreviewKeyEvent true }
-                        }
-                        val mark = markKey(e)
-                        when {
-                            // On the selected text, else for what is typed next.
-                            mark != null -> { onEdit(EditOp.ToggleMark(mark, sel.end, sel.start.takeIf { !sel.collapsed }), basis); true }
-                            e.key == Key.Enter && e.isShiftPressed -> { onEdit(EditOp.ShiftEnter(at), basis); true }
-                            // On a link: what a tap on it does.
-                            e.key == Key.Enter && e.isCtrlPressed && linkAtCaret() != null -> { linkAtCaret()?.let(::openLink); true }
-                            // Where a Tab changes nothing it goes on to the next control, so a keyboard gets out of the notes.
-                            e.key == Key.Tab && row.cell == null && !code && (if (e.isShiftPressed) row.depth == 0 else firstItem || row.depth == 0 && !afterList) -> {
-                                host.onWalk()
-                                focus.moveFocus(if (e.isShiftPressed) FocusDirection.Previous else FocusDirection.Next)
-                                true
-                            }
-                            e.key == Key.Tab && e.isShiftPressed -> { onEdit(EditOp.ShiftTab(at), basis); true }
-                            e.key == Key.Tab -> { onEdit(EditOp.Tab(at), basis); true }
-                            else -> false
-                        }
-                    }
-                    .caretInSight(value, chips) { layout },
-                textStyle = style,
-                cursorBrush = SolidColor(c.foreground),
-            )
+                        .caretInSight(value, chips) { layout },
+                    textStyle = style,
+                    cursorBrush = SolidColor(c.foreground),
+                )
+            }
         }
         tapped?.let { tap ->
             NoteLinkMenu(
