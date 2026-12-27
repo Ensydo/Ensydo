@@ -8,6 +8,9 @@ import androidx.test.core.app.ApplicationProvider
 import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.KeptDrafts
 import com.ensydo.nativeapp.Phase
+import com.ensydo.nativeapp.capture.KeptShares
+import com.ensydo.nativeapp.capture.QuickAdds
+import com.ensydo.nativeapp.movein.OldCopy
 import com.ensydo.nativeapp.reminders.PendingActions
 import com.ensydo.nativeapp.reminders.ReminderActions
 import com.ensydo.nativeapp.screens.RealCore
@@ -69,7 +72,7 @@ class AsideTest {
     }
 
     private fun clean() {
-        for (f in listOf(File(app.noBackupFilesDir, "device"), aside, held, own)) f.deleteRecursively()
+        for (f in listOf(File(app.noBackupFilesDir, "device"), File(app.noBackupFilesDir, KeptShares.DIR), aside, held, own)) f.deleteRecursively()
         app.noBackupFilesDir.listFiles()!!.filter { it.name.startsWith(AppViewModel.DB) }.forEach { it.delete() }
         keystore(7)
     }
@@ -504,6 +507,64 @@ class AsideTest {
 
     private val other = Session("https://a.example", "bob@example.org", "u2", "token-b")
 
+    private val shares = KeptShares { File(app.noBackupFilesDir, KeptShares.DIR) }
+
+    /** Shared for [user] (null: nobody with an account) in an earlier run of the app, and not saved yet. */
+    private fun shared(id: String, user: String?) {
+        shares.begin(id)
+        val file = KeptShares.Incoming("scan.pdf", null) { "pdf of $id".byteInputStream() }
+        assertNotNull(shares.keep(id, user, "Shared $id", "", 1, listOf(file), first = { false }))
+        shares.loggedOut()
+    }
+
+    private fun sharesHere() = shares.load().map { it.id }.sorted()
+
+    /** A's shares and quick adds wait while B logs in and out; what was B's goes, and how often a core died on it. */
+    // @feature:app.lost-key @feature:capture.share-target
+    @Test
+    fun whatWaitsForWhoWasSetAsideStaysWhenAnotherLogsOut() {
+        val died = app.getSharedPreferences("ensydo-quick-adds-died", 0)
+        store(account, "Another's")
+        shared("a", "u1")
+        assertEquals(QuickAdds.Kept.Kept, QuickAdds.add(app, "Of A", "", "", 1, id = "quick-a"))
+        QuickAdds.died(app, listOf("quick-a"))
+        assertTrue(Aside.setAside(app))
+        assertEquals("an account's names it, and stays where it is", listOf("a"), sharesHere())
+        store(other, "Theirs", OTHER)
+        val vm = vm()
+        until("open") { vm.states.value.phase != Phase.Starting }
+        assertEquals("u2", vm.states.value.session?.userId)
+        shared("b", "u2")
+        shared("nobody", null)
+        assertEquals(QuickAdds.Kept.Kept, QuickAdds.add(app, "Of B", "", "", 1, id = "quick-b"))
+        QuickAdds.died(app, listOf("quick-b"))
+        vm.forgetHere(gone = OldCopy.What.Data)
+        until("B's are gone") { sharesHere() == listOf("a") && !died.contains("quick-b") }
+        settled()
+        assertEquals(listOf("a"), sharesHere())
+        assertEquals(setOf("quick-a"), died.all.keys)
+        assertEquals(setOf("quick-a"), app.getSharedPreferences("ensydo-quick-adds", 0).all.keys)
+        QuickAdds.clear(app, all = true)
+        assertTrue(died.all.isEmpty())
+    }
+
+    /** What was shared to a profile without an account names nobody: it goes aside with the profile, and comes back with it. */
+    // @feature:app.lost-key @feature:capture.share-target
+    @Test
+    fun aProfilesSharesGoAsideWithIt() {
+        store(profile, "Only here", slot = null)
+        shared("p", null)
+        shared("a", "u1")
+        // One that came in now, for whoever is signing in, isn't the profile's.
+        shares.begin("now")
+        assertNotNull(shares.keep("now", null, "Now", "", 2, emptyList(), first = { false }))
+        assertTrue(Aside.setAside(app))
+        assertEquals(listOf("a", "now"), sharesHere())
+        assertEquals(Aside.Came.Back, Aside.open(app, 1, "").first)
+        assertEquals(listOf("a", "now", "p"), sharesHere())
+        assertEquals("pdf of p", shares.load().single { it.id == "p" }.files.single().file.readText())
+    }
+
     /** B logs in over A's tasks and out again; then A logs in: all of it is there, the unsent work too. */
     // @feature:app.lost-key
     @Test
@@ -606,6 +667,8 @@ class AsideTest {
                 listOf(File(app.filesDir, "taken"), File(app.noBackupFilesDir, KeptDrafts.FILE)).forEach { it.deleteRecursively() }
                 store(s, "Mine")
                 val tap = extras()
+                shared("one", null)
+                shared("two", null)
                 var n = 0
                 val counts: (String) -> Unit = { if (n++ == stop) throw Stop() }
                 Aside.step = counts
@@ -626,6 +689,7 @@ class AsideTest {
                 }
                 assertEquals("stopped at $stop", "Mine", title())
                 extrasAre(true, tap)
+                assertEquals("stopped at $stop", listOf("one", "two"), sharesHere())
                 assertEquals(s.userId, DeviceKeys(app).session()!!.userId)
                 assertEquals(emptyList<Aside.Lost>(), Aside.list(app))
                 if (!cut) break
@@ -641,6 +705,7 @@ class AsideTest {
     @Test
     fun deleteEverythingTakesWhatWasSetAsideAndALogOutDoesnt() {
         store(account, "Another's")
+        shared("a", "u1")
         assertTrue(Aside.setAside(app))
         store(profile, "Mine")
         val vm = vm()
@@ -652,6 +717,7 @@ class AsideTest {
         until("deleted") { vm.states.value.phase == Phase.SignedOut && !vm.states.value.signingIn }
         until("nothing is left") { aside.list().orEmpty().isEmpty() }
         assertFalse(db.exists())
+        until("what was shared for them too") { sharesHere().isEmpty() }
         until("not listed") { vm.lost.state.value.stores.isEmpty() }
     }
 

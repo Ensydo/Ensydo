@@ -6,6 +6,7 @@ import androidx.annotation.VisibleForTesting
 import androidx.compose.runtime.Immutable
 import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.KeptDrafts
+import com.ensydo.nativeapp.capture.KeptShares
 import com.ensydo.nativeapp.reminders.PendingActions
 import com.ensydo.nativeapp.reminders.ReminderActions
 import com.ensydo.shared.Vault
@@ -239,6 +240,8 @@ object Aside {
                 if (o.optBoolean("signOut")) delete(live(c, SESSION))
                 val kept = File(to, KEPT).exists()
                 if (kept) tapsAside(c, to)
+                // (An account's name it, and wait where they are: [users].)
+                if (kept && !o.optBoolean("signOut")) sharesAside(c, to)
                 val more = if (kept) listOf(TAKEN, KeptDrafts.FILE) else emptyList()
                 for (name in listOf(SESSION, WAY_BACK, KEY) + JOURNALS + folders + more + AppViewModel.DB) put(live(c, name), File(to, name))
             }
@@ -263,7 +266,7 @@ object Aside {
     private fun bringIn(c: Context, from: File) {
         // (A new task typed here since stays: there's room for one.)
         val draft = if (live(c, KeptDrafts.FILE).exists()) emptyList() else listOf(KeptDrafts.FILE)
-        for (name in listOf(WAY_BACK, KEY) + JOURNALS + FOLDERS + TAKEN + draft + AppViewModel.DB + SESSION) put(File(from, name), live(c, name))
+        for (name in listOf(WAY_BACK, KEY) + JOURNALS + FOLDERS + TAKEN + KeptShares.DIR + draft + AppViewModel.DB + SESSION) put(File(from, name), live(c, name))
         val taps = File(from, TAPS)
         if (taps.exists()) {
             for (e in PendingActions.decode(Vault.readSealed(taps))) PendingActions.adopt(c, e.qid, e.event)
@@ -280,6 +283,14 @@ object Aside {
         val file = File(to, TAPS)
         if (taps.isNotEmpty() && !file.exists()) DeviceKeys(c).writeSealed(file, PendingActions.encode(taps))
         PendingActions.clear(c)
+    }
+
+    /** What was shared to the profile and not saved yet goes with it: it names nobody, so the next one to sign in would get it. */
+    private fun sharesAside(c: Context, to: File) {
+        val all = live(c, KeptShares.DIR)
+        val there = File(to, KeptShares.DIR)
+        KeptShares { all }.nobodys { put(it, File(there, it.name)) }
+        for (d in listOf(there, all)) if (d.isDirectory) MoveGate.syncDir(d)
     }
 
     private fun syncAll(c: Context, to: File) = listOf(to, File(c.noBackupFilesDir, "device"), c.noBackupFilesDir, c.filesDir).filter { it.isDirectory }.forEach(MoveGate::syncDir)

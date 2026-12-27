@@ -106,7 +106,7 @@ class ShareTarget(
             found.filter { it.id !in taken }.forEach { k ->
                 taken += k.id
                 unsaved.update { it + 1 }
-                scope.launch { save(k.id, SharedIn(k.title, k.text, emptyList(), k.at), outs, { k.user }) { k } }.invokeOnCompletion { unsaved.update { it - 1 } }
+                scope.launch { save(k.id, SharedIn(k.title, k.text, emptyList(), k.at), outs, { k.user }, { withContext(Dispatchers.IO) { kept.has(k.id) } }) { k } }.invokeOnCompletion { unsaved.update { it - 1 } }
             }
         }
     }
@@ -119,8 +119,13 @@ class ShareTarget(
         }
     }
 
-    private suspend fun save(id: String, s: SharedIn, outs: Int, whose: suspend () -> String?, keeping: suspend () -> KeptShares.Kept?) = turns.withLock {
+    private suspend fun save(id: String, s: SharedIn, outs: Int, whose: suspend () -> String?, here: suspend () -> Boolean = { true }, keeping: suspend () -> KeptShares.Kept?) = turns.withLock {
         ready()
+        // Set aside meanwhile with the profile it was shared to: it comes back with that.
+        if (!here()) {
+            taken -= id
+            return@withLock
+        }
         val user = whose()
         val k = keeping()
         // From before a log-out: gone.
