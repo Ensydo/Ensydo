@@ -340,7 +340,7 @@ struct SessionTests {
     #expect(places.map(\.name) == ["Home", "Moving to the new flat", "Work", "Groceries"])
     #expect(places.first?.icon == .lucide("house"))
     let today = try await screen(s, .today, as: Today.self) { $0.done.count == 1 }
-    let titles = today.groups.flatMap { g in g.rows.map { "\(g.list?.name ?? "-"): \($0.title)" } }
+    let titles = today.groups.flatMap { g in g.rows.map { "\($0.listName): \($0.title)" } }
     #expect(
       titles.sorted() == [
         "Home: Pay the electricity bill", "Home: Water the plants", "Inbox: Book a table for four",
@@ -535,7 +535,9 @@ struct SessionTests {
     let titles = { page.shown.model?.groups.map { $0.rows.map(\.title) } ?? [] }
     var run = Task { await page.run() }
     await until { titles().first?.count == 2 }
-    #expect(page.shown.model?.groups.first?.list != nil)
+    // Until chosen: by date, the most important first.
+    #expect(titles() == [["Apples", "Pears"]])
+    #expect(page.shown.model?.groups.first?.key.kind == "day")
     #expect(page.shown.model?.options.doneMode == "off")
     #expect(!page.isList && !page.look.isChosen)
     run.cancel()
@@ -558,7 +560,8 @@ struct SessionTests {
     page.reset()
     run = Task { await page.run() }
     await until { titles().count == 1 && page.shown.model?.options.overdueLast == false }
-    #expect(page.shown.model?.options.group == "list")
+    #expect(page.shown.model?.options.group == "due")
+    #expect(page.shown.model?.options.sort == "priority")
     run.cancel()
 
     let later = Listing(upcoming: s.hub, kept: kept)
