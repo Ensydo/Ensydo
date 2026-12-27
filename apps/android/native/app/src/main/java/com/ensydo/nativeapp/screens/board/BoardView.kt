@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -47,6 +48,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalConfiguration
@@ -356,6 +358,25 @@ private class ColumnSnap(
         return next?.let(::away) ?: stock.calculateSnapOffset(velocity)
     }
 }
+
+/**
+ * A board's item in its page: the page's height less [insetPx] (the header's room, what stays over
+ * it once it scrolled up), the board at its top. (A height under the item's own, `fillParentMaxHeight`'s,
+ * was centred in it: room above and below the columns, 6zRmgfRH.)
+ */
+@Composable
+internal fun LazyItemScope.underHeader(insetPx: Int): Modifier = Modifier
+    .layout { m, k ->
+        val p = m.measure(k)
+        val h = (p.height - insetPx).coerceAtLeast(0)
+        layout(p.width, h) { p.place(0, 0) }
+    }
+    .fillParentMaxHeight()
+    .layout { m, k ->
+        val h = (k.maxHeight - insetPx).coerceAtLeast(0)
+        val p = m.measure(k.copy(minHeight = h, maxHeight = h))
+        layout(p.width, k.maxHeight) { p.place(0, 0) }
+    }
 
 /** A phone's width (the web's `shell.phone`), not a tablet's. */
 @Composable
