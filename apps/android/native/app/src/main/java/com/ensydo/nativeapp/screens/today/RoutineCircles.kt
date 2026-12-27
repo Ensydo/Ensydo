@@ -40,7 +40,6 @@ import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.testTag
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.offset
@@ -90,14 +89,10 @@ private val RING = 4.dp
 private val FACE = 16.dp
 private val MARK = 20.dp
 
-/** A name's tap area, and how much of it, empty, lies under what comes after the circles: a finger's room, not a gap to see. */
-private val NAME = 48.dp
-private val TUCKED = 14.dp
-
 /** How long a circle says how far it is ("2/4") in its name's place after a tap. */
 private const val SAID_MS = 2_000L
 
-/** From this text size on, names take two lines and the circles stand further apart. */
+/** From this text size on, the circles stand further apart. */
 private const val LARGE_TEXT = 1.3f
 
 /**
@@ -121,7 +116,7 @@ internal fun RoutineCircles(
 ) {
     val c = LocalColors.current
     val large = LocalDensity.current.fontScale >= LARGE_TEXT
-    Column(modifier.fillMaxWidth().then(if (routines.isEmpty()) Modifier.padding(bottom = 4.dp) else if (tuck) Modifier.tucked() else Modifier).testTag("routine-circles")) {
+    Column(modifier.fillMaxWidth().then(if (routines.isEmpty()) Modifier.padding(bottom = 4.dp) else Modifier).testTag("routine-circles")) {
         Row(
             Modifier
                 .padding(horizontal = 8.dp)
@@ -146,12 +141,21 @@ internal fun RoutineCircles(
         val order = steadyOrder(routines)
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val grow = if (large) 1.2f else 1f
-            val pitch = circlePitch(maxWidth, order.size + if (taps.add != null) 1 else 0, PITCH * grow, WIDE_PITCH * grow)
-            LazyRow(contentPadding = PaddingValues(horizontal = INSET), horizontalArrangement = Arrangement.spacedBy(GAP), modifier = Modifier.testTag("routine-row")) {
+            val untitled = stringResource(R.string.untitled)
+            val said = order.map { it.name.ifEmpty { untitled } }
+            // (Further apart when a long word needs it: "Zähneputzen" stays whole.)
+            val least = (rememberWidestWord(said, WIDE_PITCH * grow - GAP) + GAP).coerceAtLeast(PITCH * grow)
+            val width = circlePitch(maxWidth, order.size + if (taps.add != null) 1 else 0, least, WIDE_PITCH * grow) - GAP
+            val names = rememberNameRoom(said, width)
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = INSET),
+                horizontalArrangement = Arrangement.spacedBy(GAP),
+                modifier = (if (tuck) Modifier.tucked(names.spare) else Modifier).testTag("routine-row"),
+            ) {
                 items(order, key = { it.id }, contentType = { "routine" }) { r ->
-                    RoutineCircle(r, taps, faces[r.listId].orEmpty(), Modifier.width(pitch - GAP), large)
+                    RoutineCircle(r, taps, faces[r.listId].orEmpty(), width, names.height)
                 }
-                taps.add?.let { add -> item(key = "new", contentType = "new") { NewCircle(add, Modifier.width(pitch - GAP), large) } }
+                taps.add?.let { add -> item(key = "new", contentType = "new") { NewCircle(add, width, names.height) } }
             }
         }
     }
@@ -186,7 +190,7 @@ internal fun steady(before: List<String>, now: List<ListRoutine>): List<ListRout
 /** One routine: a ring filling in its colour round its icon; done, a filled circle with a tick. Its name under it. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun RoutineCircle(r: ListRoutine, taps: RoutineTaps, people: Map<String, CardAssignee>, modifier: Modifier, large: Boolean) {
+private fun RoutineCircle(r: ListRoutine, taps: RoutineTaps, people: Map<String, CardAssignee>, width: Dp, nameHeight: Dp) {
     val c = LocalColors.current
     val ink = c.routineInk(r.color)
     val avoid = r.kind == "avoid"
@@ -212,7 +216,7 @@ private fun RoutineCircle(r: ListRoutine, taps: RoutineTaps, people: Map<String,
         says = false
     }
     val track = c.sidebarAccent
-    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) { Box {
+    Column(Modifier.width(width), horizontalAlignment = Alignment.CenterHorizontally) { Box {
         Box(
             Modifier
                 .size(CIRCLE)
@@ -256,17 +260,17 @@ private fun RoutineCircle(r: ListRoutine, taps: RoutineTaps, people: Map<String,
             }
         } }
         // (TalkBack has the circle with "Open details" as its second action.)
-        CircleName(if (says) far.orEmpty() else name, large, Modifier.clearAndSetSemantics { testTag = "routine-circle-name" }.tap { taps.open(r.id) }, opens = true)
+        CircleName(if (says) far.orEmpty() else name, width, nameHeight, Modifier.clearAndSetSemantics { testTag = "routine-circle-name" }.tap { taps.open(r.id) }, opens = true)
     }
 }
 
 /** The last circle: a new routine of the user's own. */
 @Composable
-private fun NewCircle(onAdd: () -> Unit, modifier: Modifier, large: Boolean) {
+private fun NewCircle(onAdd: () -> Unit, width: Dp, nameHeight: Dp) {
     val c = LocalColors.current
     val label = stringResource(R.string.habit_new)
     Column(
-        modifier.tap(onClick = onAdd).clearAndSetSemantics {
+        Modifier.width(width).tap(onClick = onAdd).clearAndSetSemantics {
             contentDescription = label
             role = Role.Button
             onClick { onAdd(); true }
@@ -277,7 +281,7 @@ private fun NewCircle(onAdd: () -> Unit, modifier: Modifier, large: Boolean) {
         Box(Modifier.size(CIRCLE).background(c.muted, CircleShape), contentAlignment = Alignment.Center) {
             Ico(LucidePaths.Plus, c.mutedForeground, MARK)
         }
-        CircleName(stringResource(R.string.routine_circle_new), large, quiet = true)
+        CircleName(stringResource(R.string.routine_circle_new), width, nameHeight, quiet = true)
     }
 }
 
@@ -286,7 +290,7 @@ private fun NewCircle(onAdd: () -> Unit, modifier: Modifier, large: Boolean) {
 private fun NoneDueRow(add: (() -> Unit)?, none: NoneDue, onClose: () -> Unit) {
     val c = LocalColors.current
     Row(Modifier.fillMaxWidth().padding(start = INSET, end = 4.dp)) {
-        if (add != null) NewCircle(add, Modifier.width(PITCH - GAP), large = false)
+        if (add != null) NewCircle(add, PITCH - GAP, NAME)
         Box(Modifier.weight(1f).heightIn(min = CIRCLE).padding(start = 8.dp, end = 4.dp), contentAlignment = Alignment.CenterStart) {
             Txt(stringResource(if (none == NoneDue.Hint) R.string.routine_hint else R.string.routines_none_due), Type.body, c.mutedForeground, Modifier.testTag("routine-none"), maxLines = 6)
         }
@@ -299,22 +303,8 @@ private fun NoneDueRow(add: (() -> Unit)?, none: NoneDue, onClose: () -> Unit) {
     }
 }
 
-/** What's under a circle: its name, and when that [opens] the details, the chevron that says so. */
-@Composable
-private fun CircleName(name: String, large: Boolean, modifier: Modifier = Modifier, quiet: Boolean = false, opens: Boolean = false) {
-    val c = LocalColors.current
-    // (Padded inside its tap, so the finger has all of it.)
-    Row(
-        modifier.fillMaxWidth().heightIn(min = NAME).padding(top = 4.dp),
-        horizontalArrangement = Arrangement.Center,
-    ) {
-        Txt(name, Type.xs, if (quiet) c.mutedForeground else c.foreground, Modifier.weight(1f, fill = false), maxLines = if (large) 2 else 1, align = TextAlign.Center)
-        if (opens) Ico(LucidePaths.ChevronRight, c.mutedForeground, 12.dp, modifier = Modifier.padding(top = 2.dp))
-    }
-}
-
-/** Reports itself [TUCKED] shorter, so what follows comes up over the names' empty lower part. */
-private fun Modifier.tucked() = layout { m, k ->
+/** Reports itself [spare] shorter, so what follows comes up over the names' empty lower part: a finger's room, not a gap to see. */
+private fun Modifier.tucked(spare: Dp) = layout { m, k ->
     val p = m.measure(k)
-    layout(p.width, (p.height - TUCKED.roundToPx()).coerceAtLeast(0)) { p.place(0, 0) }
+    layout(p.width, (p.height - spare.roundToPx()).coerceAtLeast(0)) { p.place(0, 0) }
 }

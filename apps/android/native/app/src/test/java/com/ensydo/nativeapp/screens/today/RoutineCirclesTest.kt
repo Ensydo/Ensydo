@@ -171,4 +171,37 @@ class RoutineCirclesTest : NotesComposeTest() {
         assertEquals(without + 1, none[first])
         assertEquals(without, none["routines"])
     }
+
+    /** A name that needs it takes a second line, and only a longer one is cut; the circles stay level (B5TGSvA3). */
+    // @feature:habits.today-strip
+    @Test
+    fun aLongNameTakesASecondLine() {
+        val shaped = mutableListOf<ShapedName>()
+        rule.setContent {
+            EnsydoTheme {
+                val shaper = rememberNameShaper()
+                for (n in listOf("Read", "Water the plants", "Water all the plants on the balcony and in the garden")) shaped += shaper.shape(n, true, 70.dp)
+            }
+        }
+        rule.waitForIdle()
+        val (short, two, cut) = shaped
+        assertEquals(listOf(1, 2, 2), listOf(short.lines, two.lines, cut.lines))
+        assertTrue(two.text.text.startsWith("Water the plants"))
+        assertTrue(cut.text.text, cut.text.text.startsWith("Water all") && "…" in cut.text.text)
+    }
+
+    // @feature:habits.today-strip
+    @Test
+    fun theStripGrowsOnlyForANameThatNeedsIt() {
+        val named = { n: String -> model.copy(routines = model.routines.mapIndexed { i, r -> r.copy(name = if (i == 1) n else "Read") }) }
+        model = named("Read")
+        show()
+        val height = { rule.onNodeWithTag("routine-circles").fetchSemanticsNode().boundsInRoot.height }
+        val one = height()
+        model = named("Water all the plants on the balcony")
+        assertTrue(height() > one)
+        assertEquals(1, rule.onAllNodesWithTag("routine-circle").fetchSemanticsNodes().map { it.boundsInRoot.top }.toSet().size)
+        model = named("Read")
+        assertEquals(one, height())
+    }
 }
