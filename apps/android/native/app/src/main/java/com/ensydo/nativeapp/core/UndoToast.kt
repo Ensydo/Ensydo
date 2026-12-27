@@ -73,6 +73,8 @@ data class UndoToast(
     val to: String = "",
     /** A move within its list (`moved`): the toast names the section instead. */
     val within: Within? = null,
+    /** A move into a list that's a notebook as its screen reads it, the view type the user picked on any device first (`moved`, 6zRmgfRH): what went there is notes now. */
+    val notebook: Boolean = false,
     /** What Empty trash deletes for good once it goes (`trashEmptied`): tasks and the user's lists. */
     val tasks: List<String> = emptyList(),
     val lists: List<String> = emptyList(),
@@ -120,6 +122,7 @@ data class UndoToast(
                 filter = t.optString("filter"),
                 task = t.optString("task"),
                 to = t.optString("to"),
+                notebook = t.optBoolean("notebook"),
                 within = t.optJSONObject("within")?.let { Within(if (it.isNull("name")) null else it.getString("name"), it.optBoolean("apart")) },
                 left = t.optJSONArray("left")?.let { a -> List(a.length()) { a.optString(it) } }.orEmpty(),
             )

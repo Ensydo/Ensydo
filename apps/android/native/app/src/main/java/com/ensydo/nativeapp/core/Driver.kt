@@ -127,6 +127,10 @@ sealed interface SyncNote {
     @Immutable
     data class UnshareFailed(val list: String, val error: String) : SyncNote
 
+    /** The carry-over of this device's view types from before ended (the core's `movedViewTypes`, 6zRmgfRH): [ok] without an error. */
+    @Immutable
+    data class ViewTypesMoved(val ok: Boolean) : SyncNote
+
     /** Another call (`open`, `reminder`, …) ended without an error; an Undo's names its number ([undid]), a batch its records ([ids]). */
     @Immutable
     data class Ended(val call: String, val undid: Long? = null, val ids: List<String> = emptyList()) : SyncNote
@@ -1065,6 +1069,8 @@ internal fun syncNote(op: JSONObject): SyncNote = when (op.optString("op")) {
             // A Stop sharing that failed: the list moved, its people stay.
             error != null && call == "lists" && op.getJSONObject("call").optString("unshare").isNotEmpty() ->
                 SyncNote.UnshareFailed(op.getJSONObject("call").getString("unshare"), error)
+            // The view types' carry-over, on its every end: noted done only when it went through.
+            call == "lists" && op.getJSONObject("call").optBoolean("movedViewTypes") -> SyncNote.ViewTypesMoved(error == null)
             error != null && call == "import" -> op.getJSONObject("call").let { c -> SyncNote.Imported(c.optInt("lists"), c.optInt("tasks"), error) }
             error != null -> SyncNote.Failed(call, error, undid, batchIds(op))
             call == "import" -> op.getJSONObject("call").let { c -> SyncNote.Imported(c.optInt("lists"), c.optInt("tasks")) }

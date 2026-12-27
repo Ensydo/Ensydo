@@ -185,7 +185,7 @@ data class ListModel(
     /** It has a live read-only link (the core's `link`, the last pull's word): the mark by its title. */
     // @feature:share.view-link
     val link: Boolean = false,
-    /** A notebook on this device (the core's `notebook`, from the look): + makes a note at once, its notes show their first lines. */
+    /** A notebook (the core's `notebook`: the view type picked on any of the user's devices, else this device's look): + makes a note at once, its notes show their first lines. */
     // @feature:notes.notebook
     val notebook: Boolean = false,
 ) {

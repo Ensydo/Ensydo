@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.screens.list
 
 import android.content.Context
+import com.ensydo.nativeapp.core.SyncNote
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -57,6 +58,21 @@ interface ListStore {
     /** The tasks whose subtasks are folded on this device, for every list (the web's `ensydo:folded-subtasks`). */
     // @feature:tasks.subtask-fold
     fun foldedSubtasks(): List<String> = emptyList()
+
+    /** The view types chosen on this device before they synced, by list ([ListLook.viewType]): carried over once (6zRmgfRH). */
+    // @feature:views.layout-sync
+    fun viewTypes(): Map<String, String> = emptyMap()
+
+    /**
+     * Whether [viewTypes] were carried over already: once per device, like the looks they come
+     * from, by the first account that syncs here (they don't say whose they were: another
+     * account on this device carries none over, its lists only show them here).
+     */
+    // @feature:views.layout-sync
+    fun viewTypesMoved(): Boolean = true
+
+    /** Notes [viewTypesMoved]: only once the core wrote them ([viewTypesMoveEnded]). */
+    fun noteViewTypesMoved() {}
     /** Folds task [id]'s subtasks (or unfolds them) in those saved now, and tells [foldedSubtaskChanges]. */
     fun setSubtasksFolded(id: String, folded: Boolean) {}
 
@@ -127,6 +143,18 @@ class PrefsListStore(context: Context) : ListStore {
 
     override fun foldedSubtasks(): List<String> = subtaskFolds(prefs.getString(FOLDED_SUBTASKS, null))
 
+    override fun viewTypes(): Map<String, String> = prefs.all.mapNotNull { (k, v) ->
+        if (!k.startsWith(LOOK) || v !is String) return@mapNotNull null
+        val type = runCatching { ListLook.fromJson(JSONObject(v)).viewType }.getOrNull() ?: return@mapNotNull null
+        k.removePrefix(LOOK) to type
+    }.toMap()
+
+    override fun viewTypesMoved(): Boolean = prefs.getBoolean(VIEW_TYPES_MOVED, false)
+
+    override fun noteViewTypesMoved() {
+        prefs.edit().putBoolean(VIEW_TYPES_MOVED, true).apply()
+    }
+
     override fun setSubtasksFolded(id: String, folded: Boolean) {
         // (Each list page's store is its own: one lock for the app keeps two taps' changes, and
         // tells them in the order they were saved.)
@@ -156,6 +184,7 @@ class PrefsListStore(context: Context) : ListStore {
         private const val LOOK = "look:"
         /** The web's `ensydo:folded-subtasks`, as it keeps it: a JSON array of task ids. */
         private const val FOLDED_SUBTASKS = "folded-subtasks"
+        private const val VIEW_TYPES_MOVED = "view-types-moved"
         /** The latest only: a list that's slow to hear of them goes straight to the last. */
         private val FOLDED_SUBTASK_CHANGES = MutableSharedFlow<List<String>>(replay = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
         private const val DEFAULT_COLUMN_W = "default-column-w"
@@ -170,4 +199,14 @@ class PrefsListStore(context: Context) : ListStore {
         private val DEFAULT_COLUMN_WIDTHS = MutableSharedFlow<Int>(replay = 1)
         private val FOLD_TAPS = MutableSharedFlow<FoldTap>(extraBufferCapacity = 16)
     }
+}
+
+/**
+ * A sync note for the view types' carry-over (6zRmgfRH): noted done only when the core says it
+ * wrote them ([SyncNote.ViewTypesMoved] without an error). One that failed or was refused (held,
+ * the core gone) is sent again after the next sync: the core writes each only where none is.
+ */
+// @feature:views.layout-sync
+fun ListStore.viewTypesMoveEnded(note: SyncNote) {
+    if (note is SyncNote.ViewTypesMoved && note.ok) noteViewTypesMoved()
 }

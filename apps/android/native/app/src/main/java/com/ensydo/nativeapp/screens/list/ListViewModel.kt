@@ -193,10 +193,16 @@ class ListViewModel(
         }
     }
 
-    /** View options' List, Board or Notebook (its preset: `notebooks.ts` `presetLook`), for this list on this device. */
+    /**
+     * View options' List, Board or Notebook (its preset: `notebooks.ts` `presetLook`), for this list
+     * on this device, and on the user's other devices (6zRmgfRH: the core's `setListLayout` keeps
+     * it in their own records; grouping, sorting and the rest stay this device's).
+     */
+    // @feature:views.layout-sync
     fun setLayout(layout: String) {
         val look = _look.value ?: return
         setLook(look.withPreset(layout))
+        lists("setListLayout") { put("id", listId).put("layout", layout) }
     }
 
     /** Reads the model of [look]'s key into [state]; true when it had one. */
@@ -292,10 +298,11 @@ class ListViewModel(
         setLook(look.reset())
     }
 
-    /** A View options choice: the full config. */
+    /** A View options choice: the full config, on top of the view type the list shows with (picked on another device, perhaps). */
     fun setView(view: ViewConfig) {
         val look = _look.value ?: return
-        setLook(look.copy(view = view))
+        val shown = (_state.value as? ScreenState.Ready)?.model?.let { look.shownAs(it.board, it.notebook) } ?: look
+        setLook(shown.copy(view = view))
     }
 
     /** A section heading's ⋯ Rename: the core's `lists` `renameSection` (it trims). */

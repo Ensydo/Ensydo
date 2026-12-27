@@ -451,4 +451,44 @@ class ListViewModelTest {
         wait { if (windows(screens).size >= 2) true else null }
         assertEquals(0 to 60, windows(screens).last())
     }
+
+    // @feature:views.layout-sync
+    @Test
+    fun aPickedViewTypeGoesToTheCoreForTheUsersOtherDevices() {
+        val screens = Fake()
+        val store = Mem()
+        val vm = ListViewModel(screens, "l", store, Dispatchers.Default)
+        runBlocking { withTimeout(5_000) { vm.state.first { it is ScreenState.Ready } } }
+        vm.setLayout("notebook")
+        val sent = wait { screens.sent.firstOrNull { it.optString("event") == "setListLayout" } }
+        assertEquals("lists", sent.getString("feature"))
+        assertEquals("l", sent.getString("id"))
+        assertEquals("notebook", sent.getString("layout"))
+        // And this device's look, as before.
+        wait { if (store.look.notebook == true) true else null }
+        // View options' other choices stay this device's: nothing more for the core.
+        vm.setView(ViewConfig("due", "due", "asc"))
+        wait { if (store.look.view == ViewConfig("due", "due", "asc")) true else null }
+        assertEquals(1, screens.sent.count { it.optString("event") == "setListLayout" })
+    }
+
+    /** The core shows the list as a notebook: the view type picked on another device. */
+    private class SyncedNotebook : Fake() {
+        override fun read(key: String): String? = super.read(key)!!.replace("\"parts\":[]", "\"parts\":[],\"notebook\":true")
+    }
+
+    // @feature:views.layout-sync
+    @Test
+    fun aViewChangeGoesOnTopOfTheViewTypeTheListShowsWith() {
+        val screens = SyncedNotebook()
+        val store = Mem(ListLook(layout = "list"))
+        val vm = ListViewModel(screens, "l", store, Dispatchers.Default)
+        runBlocking { withTimeout(5_000) { vm.state.first { it is ScreenState.Ready && it.model.notebook } } }
+        val newest = ViewConfig("none", "created", "asc")
+        vm.setView(newest)
+        // Kept as a notebook sorted so, so the core's notebook doesn't hide the change.
+        val look = wait { store.look.takeIf { it.view == newest } }
+        assertEquals(true, look.notebook)
+        assertEquals("list", look.layout)
+    }
 }
