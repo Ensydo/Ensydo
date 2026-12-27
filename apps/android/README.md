@@ -43,7 +43,7 @@ A library module (`:shared`) that both the Capacitor app (`:app`) and the native
 
 Both have the application ID `com.ensydo.app`. Gradle tasks are per flavor: `assemblePlayRelease`, `assembleFossDebug`, `testPlayDebugUnitTest`, ...
 
-**FCM setup** (once, by the Firebase project's owner): create a Firebase project, add an Android app `com.ensydo.app`, put its `google-services.json` (not a secret) in `android/app/src/play/` and commit it, and give the server the project's service account key (Project settings → Service accounts → Generate new private key) as `FCM_SERVICE_ACCOUNT`. Without `google-services.json` the Play build has no FCM and uses UnifiedPush; without the server key the server tells the app it has no FCM (`GET /api/push/wake`). Only servers with that key can wake the Play build through FCM (no relay for self-hosted servers yet: Backlog).
+**FCM setup** (once, by the Firebase project's owner): create a Firebase project, add an Android app `com.ensydo.app`, put its `google-services.json` (not a secret) in `android/app/src/play/` and commit it, and give the server the project's service account key (Project settings → Service accounts → Generate new private key) as `FCM_SERVICE_ACCOUNT`. The native app (`native/`) reads the same file: its Play build fails without it, and a release checks that the finished APK and AAB carry its values (`scripts/check-firebase.ts`). Without the server key the server tells the app it has no FCM (`GET /api/push/wake`). Only servers with that key can wake the Play build through FCM (no relay for self-hosted servers yet: Backlog).
 
 ## Releases and Obtainium
 

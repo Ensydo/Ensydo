@@ -709,6 +709,10 @@ describe('the release workflow (P0eiKjae)', () => {
     expect(job('android')).not.toMatch(/(?<!:wear:)(?:assemble|bundle)\w*Release/);
     // The bundle's features are checked before anything can reach Play (JbH78Bzq).
     expect(job('android-native')).toMatch(/check-features\.ts native-files\/\*-play\.aab/);
+    // So are Firebase's values, in both files: without them no change wakes the app (YubVtrVn).
+    expect(job('android-native')).toMatch(
+      /check-firebase\.ts native-files\/\*-play\.apk native-files\/\*-play\.aab/,
+    );
     // Before the keys: the phone's APK is com.ensydo.app with the Rust core in it.
     const sign = job('android-sign');
     const check = sign.indexOf('- name: It is the native app');
