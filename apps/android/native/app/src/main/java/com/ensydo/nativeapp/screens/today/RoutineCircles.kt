@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.today
 
+import com.ensydo.nativeapp.screens.list.HEAD_HEIGHT
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -113,23 +114,22 @@ internal fun RoutineCircles(
 ) {
     val c = LocalColors.current
     val large = LocalDensity.current.fontScale >= LARGE_TEXT
-    Column(modifier.fillMaxWidth().padding(bottom = 4.dp).testTag("routine-circles")) {
+    Column(modifier.fillMaxWidth().testTag("routine-circles")) {
         Row(
             Modifier
                 .padding(horizontal = 8.dp)
                 .clip(RoundedCornerShape(EnsydoTokens.radius.row))
                 .tap(onClick = onAll)
-                .heightIn(min = 48.dp)
-                .padding(start = 8.dp, end = 8.dp, bottom = 6.dp)
+                // (As high as the page's other headings, so the room above it is theirs.)
+                .heightIn(min = HEAD_HEIGHT)
+                .padding(horizontal = 8.dp)
                 .semantics { heading() }
                 .testTag("routines-all"),
-            verticalAlignment = Alignment.Bottom,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Txt(stringResource(R.string.list_habits), Type.listSection, c.foreground)
-                Spacer(Modifier.width(4.dp))
-                Ico(LucidePaths.ChevronRight, c.mutedForeground, 18.dp)
-            }
+            Txt(stringResource(R.string.list_habits), Type.listSection, c.foreground)
+            Spacer(Modifier.width(4.dp))
+            Ico(LucidePaths.ChevronRight, c.mutedForeground, 18.dp)
         }
         if (routines.isEmpty()) {
             NoneDueRow(taps.add, none, onClose)
@@ -294,6 +294,6 @@ private fun NoneDueRow(add: (() -> Unit)?, none: NoneDue, onClose: () -> Unit) {
 @Composable
 private fun CircleName(name: String, large: Boolean, modifier: Modifier = Modifier, quiet: Boolean = false) {
     val c = LocalColors.current
-    // (Padded inside its tap: the name's target is the row's to the next section.)
-    Txt(name, Type.xs, if (quiet) c.mutedForeground else c.foreground, modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, top = 6.dp, bottom = 12.dp), maxLines = if (large) 2 else 1, align = TextAlign.Center)
+    // (Padded inside its tap; below it as a task's row is, so the next section is as far as after one.)
+    Txt(name, Type.xs, if (quiet) c.mutedForeground else c.foreground, modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, top = 6.dp, bottom = 8.dp), maxLines = if (large) 2 else 1, align = TextAlign.Center)
 }

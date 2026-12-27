@@ -13,7 +13,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -145,7 +144,7 @@ fun ListEditBody(
             )
         }
         if (creating && !area) {
-            SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).segmentTrack()) {
+            Segments(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 val labels = listOf(R.string.layout_list, R.string.layout_board, R.string.layout_notebook)
                 LIST_KINDS.zip(labels).forEach { (k, label) ->
                     SegmentedButton(

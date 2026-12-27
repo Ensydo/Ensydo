@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.view
 
+import com.ensydo.nativeapp.ui.aboutInHeader
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
 import com.ensydo.nativeapp.ui.GroupPlace
@@ -318,6 +319,10 @@ fun ViewPageContent(
     }
     val stuck = rememberStuckHead(ui, listState, sections)
     val look = headerLook()
+    // A saved filter's description, as a list's (ListDescription): under its title in a header that has it, else an item.
+    // @feature:notes.list-description
+    val notes: (@Composable (Boolean) -> Unit)? = model?.takeIf { it.filter }?.let { m -> { head -> ListNotes(m.id.orEmpty(), m.description, ui.describe, onDescribe, notesCore, m.linked, head, onOpenTask) } }
+    val abouts = aboutInHeader(look)
     GroupedPage(groups) { Page(
         head,
         ui,
@@ -325,6 +330,7 @@ fun ViewPageContent(
         Modifier.testTag(tag),
         flat = look,
         filters = model?.takeIf { look != null && chip }?.let { m -> { if (chips != null) FilterBar(m.chips, chips) } },
+        about = notes?.takeIf { abouts }?.let { n -> { n(true) } },
         onView = onView,
         underHead = pageFilter.underHead(),
         stuck = stuck,
@@ -342,12 +348,9 @@ fun ViewPageContent(
             if (chip && chips != null) {
                 item(key = "filter-bar", contentType = "filter-bar") { if (look == null) FilterBar(model.chips, chips) }
             }
-            // A saved filter's description, as a list's (ListDescription): always an item, so the rows' indices stay put.
-            // @feature:notes.list-description
+            // (Always an item, so the rows' indices stay put.)
             if (model.filter) {
-                item(key = "description", contentType = "description") {
-                    ListNotes(model.id.orEmpty(), model.description, ui.describe, onDescribe, notesCore, model.linked, onOpenTask)
-                }
+                item(key = "description", contentType = "description") { if (!abouts) notes?.invoke(false) }
             }
             view(model, empty, ui, onOpenTask, onCheck, groups, headTap, unfolded)
         } else if (state is ScreenState.Loading) {

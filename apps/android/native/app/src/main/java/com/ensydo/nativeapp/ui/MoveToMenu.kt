@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -61,7 +60,7 @@ fun MoveToMenu(expanded: Boolean, lists: BrowseModel, current: String?, onDismis
         }
         current?.let(lists::place)?.takeIf { it.sections.isNotEmpty() }?.let { own ->
             for (s in own.sections) SectionItem(s, own.id, onPick)
-            HorizontalDivider(color = c.border)
+            MenuLine()
         }
         for (p in places) {
             DropdownMenuItem(

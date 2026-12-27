@@ -15,7 +15,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MenuDefaults
@@ -44,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.screens.bar.BarChoice
 import com.ensydo.nativeapp.screens.bar.ChoiceKind
+import com.ensydo.nativeapp.ui.MenuLine
 import com.ensydo.nativeapp.ui.BarSections
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.Ease
@@ -221,7 +221,7 @@ private fun JumpItems(sections: List<JumpSection>, here: String?, listState: Laz
             contentPadding = MenuDefaults.DropdownMenuItemContentPadding,
         )
     }
-    if (sections.isNotEmpty()) HorizontalDivider()
+    if (sections.isNotEmpty()) MenuLine()
     // Side by side, filling the width, icons only (the web's `jump-arrows`).
     Row(Modifier.fillMaxWidth().padding(4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Arrow(LucidePaths.ArrowUpToLine, stringResource(R.string.scroll_to_top), "jump-top", listState.canScrollBackward) { onIndex(0) }

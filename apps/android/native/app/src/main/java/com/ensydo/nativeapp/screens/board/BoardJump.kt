@@ -12,7 +12,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -40,6 +39,7 @@ import com.ensydo.nativeapp.screens.list.REVEAL_MS
 import com.ensydo.nativeapp.screens.list.headingText
 import com.ensydo.nativeapp.screens.bar.BarChoice
 import com.ensydo.nativeapp.screens.bar.ChoiceKind
+import com.ensydo.nativeapp.ui.MenuLine
 import com.ensydo.nativeapp.ui.Bar
 import com.ensydo.nativeapp.ui.BarSections
 import com.ensydo.nativeapp.ui.Chrome
@@ -198,7 +198,7 @@ fun BoardJumpMenu(board: BoardModel, state: LazyListState, modifier: Modifier = 
                     contentPadding = MenuDefaults.DropdownMenuItemContentPadding,
                 )
             }
-            if (board.columns.isNotEmpty()) HorizontalDivider()
+            if (board.columns.isNotEmpty()) MenuLine()
             Row(Modifier.fillMaxWidth().padding(4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Arrow(LucidePaths.ArrowLeftToLine, stringResource(R.string.jump_first_column), "jump-first", state.canScrollBackward) { go(0, center = false) }
                 Arrow(LucidePaths.ArrowRightToLine, stringResource(R.string.jump_last_column), "jump-last", state.canScrollForward) {

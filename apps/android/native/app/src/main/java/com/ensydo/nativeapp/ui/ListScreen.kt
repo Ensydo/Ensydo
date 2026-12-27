@@ -235,6 +235,8 @@ fun Page(
     underHead: (@Composable () -> Unit)? = null,
     /** The page's filter chips, in the header while the list is at its top; only with a [flat] header (without one they're an item of the page's). */
     filters: (@Composable () -> Unit)? = null,
+    /** The page's description, under the title and its subtitle; only where [aboutInHeader] (else it's an item of the page's). */
+    about: (@Composable () -> Unit)? = null,
     /**
      * ⋮ ([HeaderMenuLayer]): false on a page with nothing for it (Settings, Activity, the Bin…),
      * as Sync now is the account sheet's (sN06fpU9).
@@ -310,6 +312,11 @@ fun Page(
     val bar = filters.takeIf { first == null }
     val buttons = if (flat == null) emptyList() else pageButtons(onView, viewMenu, if (more) ({ ui.headerMenu = HeaderMenu.More }) else null)
     val sunkHeader: @Composable (HeaderTones) -> Unit = { t -> SunkHeader(flat.orEmpty(), head, t, buttons, bar.takeIf { flat == SUNK_AWAY }) }
+
+    // What the page is, under a title that stays: that header's ground makes room for it.
+    val abouts = aboutInHeader(flat)
+    val aboutPlace = remember(listState) { AboutPlace(listState) }
+    val line = status + ABOVE + headSize().band(density)
 
     // The pill's section row: the pill grows from 52 to 90 dp round it while a section is under
     // the pill (read in layout and drawing only), the row fading in after it. The last section
@@ -398,6 +405,10 @@ fun Page(
                             // Drawn over the rows (below).
                             morph != null -> Spacer(Modifier.morphRoom(morph))
                             // The one that stays too; what the page is and the filters go away under it.
+                            abouts -> SunkAbout(tones, aboutPlace, line, bar) {
+                                SunkSubtitle(head, tones, Modifier.padding(start = headSize().under, end = 16.dp))
+                                if (first == null) about?.invoke()
+                            }
                             flat == SUNK_STAYS -> if (bar == null && head.subtitle == null) {
                                 Spacer(Modifier.height(stayingHeight()))
                             } else {
@@ -448,8 +459,19 @@ fun Page(
             val through = throughLook(tones)
             // (Their ground starts where the header's ends, or begins to fade.)
             if (stuck != null && first == null) StuckTitles(stuck, above = if (through?.faded == true) BELOW + SUNK_CORNER - TUCK - TIGHT else SUNK_CORNER - TUCK - TIGHT)
-            Box(Modifier.semantics { isTraversalGroup = true; traversalIndex = -1f }.pointerInput(Unit) { detectTapGestures { } }) {
-                if (through == null) sunkHeader(tones) else {
+            Box(Modifier.semantics { isTraversalGroup = true; traversalIndex = -1f }) {
+                // (As far as its ground goes: what the page is lies right under the title, and can be tapped.)
+                Spacer(
+                    Modifier.pointerInput(Unit) { detectTapGestures { } }.layout { m, k ->
+                        val h = line.roundToPx() + if (abouts) aboutPlace.taken(BELOW.roundToPx()) else (BELOW + SUNK_CORNER - TUCK).roundToPx()
+                        val p = m.measure(k.copy(minWidth = k.maxWidth, minHeight = h, maxHeight = h))
+                        layout(p.width, h) { p.place(0, 0) }
+                    },
+                )
+                if (through == null) {
+                    val below = with(density) { BELOW.roundToPx() }
+                    SunkHeader(flat, head, tones, buttons, ground = Modifier.sunkGround(tones) { if (abouts) (below - aboutPlace.taken(below)).toFloat() else 0f })
+                } else {
                     SunkHeader(flat, head, tones, buttons, ground = Modifier.sunkThrough(tones, through, rememberPane(behind, through.glass.blur, c.background)))
                 }
             }

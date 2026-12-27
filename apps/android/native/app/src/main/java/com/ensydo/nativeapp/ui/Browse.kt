@@ -1,5 +1,8 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.foundation.gestures.ScrollableDefaults
+import androidx.compose.animation.rememberSplineBasedDecay
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.Orientation
@@ -120,9 +123,16 @@ fun BrowseCard(
     val c = LocalColors.current
     val scroll = rememberLazyListState()
     val drag = rememberDraggableState { d -> cards.dragBy(d) }
+    // A favourite held and "Change" picked: the places to pick from stand in for the lists.
+    var picking by remember { mutableStateOf<BarChoice?>(null) }
+    val pickScroll = rememberScrollState()
+    val lists: ScrollableState = if (picking != null && favourites != null) pickScroll else scroll
+    val decay = rememberSplineBasedDecay<Float>()
+    val fling = ScrollableDefaults.flingBehavior()
     // The card moves first (growing to tall, or shrinking when the list is at its top), then the
-    // list scrolls; a fling after a card move settles the card instead of flinging the list.
-    val connection = remember(cards) {
+    // list scrolls. A flick up goes on into the list with the speed it has left (MGk4MvrT); one
+    // down settles the card.
+    val connection = remember(cards, decay, lists) {
         object : NestedScrollConnection {
             var moved = false
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
@@ -142,6 +152,9 @@ fun BrowseCard(
             override suspend fun onPreFling(available: Velocity): Velocity {
                 if (!moved) return Velocity.Zero
                 moved = false
+                // (Tall, with the lists scrolled: they go on, either way.)
+                if (available.y > 0f && cards.tall && lists.canScrollBackward) return Velocity.Zero
+                if (available.y < 0f) return available.copy(y = available.y - cards.throwUp(available.y, decay))
                 cards.release(available.y / 1000f)
                 return available
             }
@@ -167,7 +180,11 @@ fun BrowseCard(
         Column(
             Modifier
                 .fillMaxWidth()
-                .draggable(drag, Orientation.Vertical, onDragStopped = { v -> cards.release(v / 1000f) })
+                .draggable(drag, Orientation.Vertical, onDragStopped = { v ->
+                    if (v >= 0f) return@draggable cards.release(v / 1000f)
+                    val left = cards.throwUp(v, decay)
+                    if (left < 0f) lists.scroll { with(fling) { performFling(-left) } }
+                })
                 .padding(start = 10.dp, end = 10.dp, bottom = 6.dp)
                 .testTag("browse-head"),
         ) {
@@ -192,9 +209,6 @@ fun BrowseCard(
             Spacer(Modifier.height(14.dp))
             if (LocalBarShape.current.five) rows.tilesRow() else for (row in browseHeadRows) rows.row()
         }
-        // A favourite held and "Change" picked: the places to pick from stand in for the lists.
-        var picking by remember { mutableStateOf<BarChoice?>(null) }
-        val pickScroll = rememberScrollState()
         LaunchedEffect(picking) { pickScroll.scrollTo(0) }
         val was = picking.takeIf { favourites != null }
         if (was != null) BackHandler { picking = null }

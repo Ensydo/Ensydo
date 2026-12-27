@@ -35,7 +35,7 @@ shot placed
 actions placed
 # TalkBack goes through the screen: the bar's five, the header with its view menu, the day's head, its chips, the hours.
 talkback on
-talkback to 88%,9%
+talkback find 88%,9%
 shot at-header
 talkback to 55%,15%
 shot at-head

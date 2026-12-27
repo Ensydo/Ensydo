@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.routines
 
+import com.ensydo.nativeapp.ui.MenuLine
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -8,7 +9,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -124,7 +124,7 @@ fun RoutineMenu(
             c.foreground,
             "routine-menu-archive",
         ) { onPick(RoutineSet.Archived(!archived)) }
-        HorizontalDivider(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), color = c.border)
+        MenuLine()
         if (canLeave) Item(LucidePaths.LogOut, stringResource(R.string.routine_leave), c.destructive, "routine-menu-leave", onLeave)
         Item(LucidePaths.Trash2, stringResource(R.string.habit_delete), c.destructive, "routine-menu-delete") {
             onPick(RoutineSet.Deleted(true))

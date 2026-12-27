@@ -86,6 +86,7 @@ internal fun ListCopiesRow(onDuplicate: (() -> Unit)?, onSaveTemplate: (() -> Un
             val pick = { run: () -> Unit -> open = false; run() }
             if (onDuplicate != null) CopiesItem(LucidePaths.Copy, R.string.duplicate, "list-duplicate") { pick(onDuplicate) }
             if (onSaveTemplate != null) CopiesItem(LucidePaths.LayoutTemplate, R.string.save_as_template, "list-save-template") { pick(onSaveTemplate) }
+            if (onDuplicate != null || onSaveTemplate != null) MenuLine()
             CopiesItem(LucidePaths.FileDown, R.string.export_json_as, "list-export-json") { pick { onExport("json") } }
             CopiesItem(LucidePaths.FileDown, R.string.export_csv_as, "list-export-csv") { pick { onExport("csv") } }
         }
