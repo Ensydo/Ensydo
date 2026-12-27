@@ -76,7 +76,9 @@ async fn world() -> Option<World> {
     .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
     .collect();
     let config = load_config(&env, &|_| Err(std::io::ErrorKind::NotFound.into())).unwrap();
-    let mut state = AppState::new(config, pool.clone(), "test".into(), 7).unwrap();
+    // The app's own pool, as small as it goes: a request that asks for a second one hangs.
+    let app_pool = db::connect(&format!("{url}?max=1")).unwrap();
+    let mut state = AppState::new(config, app_pool, "test".into(), 7).unwrap();
     let (sender, outbox) = MailSender::capture().unwrap();
     state.mail = Some(sender);
     let state = Arc::new(state);

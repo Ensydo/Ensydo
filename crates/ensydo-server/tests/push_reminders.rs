@@ -107,7 +107,9 @@ fn world(url: &str) -> World {
     .collect();
     let config = load_config(&env, &|_| Err(std::io::ErrorKind::NotFound.into())).unwrap();
     let pool = db::connect(url).unwrap();
-    let state = Arc::new(AppState::new(config, pool.clone(), "test".into(), 7).unwrap());
+    // The app's own pool, as small as it goes: a request that asks for a second one hangs.
+    let app_pool = db::connect(&format!("{url}?max=1")).unwrap();
+    let state = Arc::new(AppState::new(config, app_pool, "test".into(), 7).unwrap());
     let (sender, outbox) = MailSender::capture().unwrap();
     let emails = Arc::new(ReminderEmails::new(
         pool.clone(),

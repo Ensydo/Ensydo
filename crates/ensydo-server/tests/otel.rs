@@ -252,7 +252,7 @@ async fn spans_logs_and_metrics_reach_the_collector() {
     );
     tracing::subscriber::set_global_default(subscriber).unwrap();
 
-    let pool = db::connect(&url).unwrap();
+    let pool = db::connect(&format!("{url}?max=1")).unwrap();
     let state = Arc::new(AppState::new(config, pool, "9.9.9".into(), 1).unwrap());
     let world = World {
         app: routes::api(Arc::clone(&state)).unwrap().into_router(),

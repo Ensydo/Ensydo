@@ -2,14 +2,14 @@
 //! and everything that's only theirs go; what they wrote in lists of others stays (comments,
 //! tasks, files), and the members see the author as "Deleted user".
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ensydo_types::keys::KdfParams;
 use tokio_postgres::GenericClient;
 use uuid::Uuid;
 
 use crate::auth::{create_personal_space, stored_kdf};
-use crate::billing_providers::{Providers, cancel_for_deletion};
+use crate::billing_providers::{StillBilling, still_billing, stop_billing};
 use crate::error::ApiError;
 use crate::http::AppState;
 use crate::storage::Store;
@@ -111,34 +111,90 @@ pub async fn delete_account(
     choices: &[ListChoice],
     options: &DeleteOptions,
 ) -> Result<Result<Deleted, DeleteError>, ApiError> {
-    let mut db = state.pool.get().await?;
     let store = state.files.as_deref().map(|files| &files.store);
-    delete_account_with(&mut db, &state.providers, store, user_id, choices, options).await
+    let mut stopped = BTreeSet::new();
+    // A subscription that still bills rolls the deletion back; it's stopped with no connection
+    // or lock held (its provider may take its time), then the deletion runs again. One more may
+    // have started meanwhile, but not every time.
+    for _ in 0..STOP_ROUNDS {
+        let mut db = state.pool.get().await?;
+        let tried = delete_once(&mut db, user_id, choices, options, &stopped).await?;
+        drop(db);
+        match tried {
+            Ok((deleted, stored)) => {
+                delete_stored(store, &stored).await;
+                return Ok(Ok(deleted));
+            }
+            Err(Halt::Refused(refused)) => return Ok(Err(refused)),
+            Err(Halt::Billing(subs)) => {
+                if !stop_billing(&state.providers, &subs).await {
+                    break;
+                }
+                stopped.extend(subs);
+            }
+        }
+    }
+    Ok(Err(DeleteError::BillingUnreachable))
 }
 
-/// [`delete_account`] without a running server: on this connection, stopping subscriptions at
-/// these `providers` (none: one that still bills refuses the deletion) and deleting the stored
-/// files from `store` (the admin CLI's `deleteAccount(sql, loadFilesConfig(env), id)`).
+/// How often [`delete_account`] stops subscriptions and tries again before it gives up.
+const STOP_ROUNDS: usize = 3;
+
+/// [`delete_account`] without a running server: on this connection, deleting the stored files
+/// from `store` (the admin CLI's `deleteAccount(sql, loadFilesConfig(env), id)`). It has no
+/// billing providers: a subscription that still bills refuses the deletion.
 ///
 /// # Errors
 /// As [`delete_account`].
 pub async fn delete_account_with(
     db: &mut deadpool_postgres::Client,
-    providers: &Providers,
     store: Option<&Store>,
     user_id: Uuid,
     choices: &[ListChoice],
     options: &DeleteOptions,
 ) -> Result<Result<Deleted, DeleteError>, ApiError> {
+    match delete_once(db, user_id, choices, options, &BTreeSet::new()).await? {
+        Ok((deleted, stored)) => {
+            delete_stored(store, &stored).await;
+            Ok(Ok(deleted))
+        }
+        Err(Halt::Refused(refused)) => Ok(Err(refused)),
+        Err(Halt::Billing(_)) => Ok(Err(DeleteError::BillingUnreachable)),
+    }
+}
+
+/// Why a try at a deletion changed nothing.
+enum Halt {
+    /// For good.
+    Refused(DeleteError),
+    /// These still bill: they stop at their providers first.
+    Billing(Vec<StillBilling>),
+}
+
+impl From<DeleteError> for Halt {
+    fn from(refused: DeleteError) -> Self {
+        Self::Refused(refused)
+    }
+}
+
+/// One try, in one transaction; `stopped` are the subscriptions stopped at their providers
+/// already.
+async fn delete_once(
+    db: &mut deadpool_postgres::Client,
+    user_id: Uuid,
+    choices: &[ListChoice],
+    options: &DeleteOptions,
+    stopped: &BTreeSet<StillBilling>,
+) -> Result<Result<(Deleted, StoredFiles), Halt>, ApiError> {
     let tx = db.transaction().await?;
-    let (deleted, stored) = match delete_in(&*tx, providers, user_id, choices, options).await? {
-        Ok(done) => done,
-        // Dropping the transaction rolls back what the loop changed before.
-        Err(refused) => return Ok(Err(refused)),
-    };
-    tx.commit().await?;
-    delete_stored(store, &stored).await;
-    Ok(Ok(deleted))
+    let done = delete_in(&*tx, user_id, choices, options, stopped).await?;
+    if done.is_ok() {
+        tx.commit().await?;
+    } else {
+        // Back to before what the loop changed, and the lock is free, before anyone goes on.
+        tx.rollback().await?;
+    }
+    Ok(done)
 }
 
 /// The stored files of the spaces emptied, `(space, id)`: they go after the commit.
@@ -150,11 +206,11 @@ type StoredFiles = Vec<(Uuid, Uuid)>;
 )]
 async fn delete_in(
     tx: &impl GenericClient,
-    providers: &Providers,
     user_id: Uuid,
     choices: &[ListChoice],
     options: &DeleteOptions,
-) -> Result<Result<(Deleted, StoredFiles), DeleteError>, ApiError> {
+    stopped: &BTreeSet<StillBilling>,
+) -> Result<Result<(Deleted, StoredFiles), Halt>, ApiError> {
     // Admin changes and deletions one at a time, so two can't each leave the other as last admin.
     tx.execute(
         "select pg_advisory_xact_lock(hashtext('ensydo admin roles'))",
@@ -169,12 +225,12 @@ async fn delete_in(
         )
         .await?
     else {
-        return Ok(Err(DeleteError::NotFound));
+        return Ok(Err(DeleteError::NotFound.into()));
     };
     if let Some(restart) = &options.restart
         && user.get::<_, Option<String>>("password_hash") != restart.old_hash
     {
-        return Ok(Err(DeleteError::LoginChanged));
+        return Ok(Err(DeleteError::LoginChanged.into()));
     }
     if user.get::<_, bool>("admin") && options.restart.is_none() {
         let row = tx
@@ -186,7 +242,7 @@ async fn delete_in(
             )
             .await?;
         if row.get::<_, i32>("people") > 0 && row.get::<_, i32>("admins") == 0 {
-            return Ok(Err(DeleteError::LastAdmin));
+            return Ok(Err(DeleteError::LastAdmin.into()));
         }
     }
     let mut gone = vec![user_id];
@@ -247,7 +303,7 @@ async fn delete_in(
                 && !heirs.is_empty()
                 && !chosen.contains_key(&space)
             {
-                return Ok(Err(DeleteError::SharedLists));
+                return Ok(Err(DeleteError::SharedLists.into()));
             }
             let heir = match chosen.get(&space) {
                 Some(None) => None,
@@ -342,8 +398,12 @@ async fn delete_in(
 
     // Nothing refused it: a subscription that still bills stops at its provider, or it keeps
     // charging. Starting over keeps the billing account and so its subscription.
-    if options.restart.is_none() && !cancel_for_deletion(tx, providers, user_id).await? {
-        return Ok(Err(DeleteError::BillingUnreachable));
+    if options.restart.is_none() {
+        let mut live = still_billing(tx, user_id).await?;
+        live.retain(|sub| !stopped.contains(sub));
+        if !live.is_empty() {
+            return Ok(Err(Halt::Billing(live)));
+        }
     }
     // The rest goes with the users rows (memberships, shares, sessions, keys, devices, ...).
     tx.execute("delete from users where owner_id = $1", &[&user_id])
