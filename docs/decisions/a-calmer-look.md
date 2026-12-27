@@ -1,5 +1,7 @@
 # A calmer look
 
+> **Superseded in part** by [Today starts by date, the most important first](today-starts-by-date-most-important-first.md): Today now starts by date, sorted by priority.
+
 A clean, quiet look, while keeping every power feature (side panel, board, view options).
 
 - **No lines between tasks; colour only where it means something.** Smart views have an icon colour each, lists keep their own icon and colour, tags are grey pills with a dot in the tag's colour, section headings take the list's colour (the accent without one) above a hairline. A done checkbox is filled in the accent colour; priority still colours an open one.
