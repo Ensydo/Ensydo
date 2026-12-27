@@ -103,7 +103,7 @@ data class SheetAction(
 
 /** A page's head: its [title], and on a page under another one ([onBack]) the arrow back; [end] stands at its end. A question's takes the [lines] it needs. */
 @Composable
-fun SheetHead(title: String, onBack: (() -> Unit)? = null, tag: String? = null, icon: (@Composable () -> Unit)? = null, end: (@Composable () -> Unit)? = null, lines: Int = 1) {
+fun SheetHead(title: String, onBack: (() -> Unit)? = null, tag: String? = null, icon: (@Composable () -> Unit)? = null, end: (@Composable () -> Unit)? = null, lines: Int = atLarge()) {
     val c = LocalColors.current
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = if (onBack != null) 8.dp else 20.dp, end = 20.dp, bottom = 8.dp),

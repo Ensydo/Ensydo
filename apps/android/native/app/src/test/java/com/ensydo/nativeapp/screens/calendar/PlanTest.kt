@@ -227,7 +227,6 @@ class PlanScreenshotTest {
         PlanDays(planSchedule(), CalendarRange.Schedule, PlanState(on = true))
     }
 
-    // The header's buttons on a narrow phone: search, Today, Plan and the ⋮ under a host's switch, and without one.
     /** To schedule, in its sheet. */
     // @feature:calendar.plan-mode
     @Test
@@ -236,6 +235,7 @@ class PlanScreenshotTest {
         EnsydoTheme { SheetSurface { PlanSheetBody(PlanUi(PlanState(on = true), { _, _, _ -> }) {}, ScreenState.Ready(toSchedule())) } }
     }
 
+    // The header's buttons on a narrow phone: search, Today, Plan and the ⋮ under a host's switch, and without one.
     // @feature:calendar.plan-mode
     @Test
     @Config(qualifiers = "w360dp-h800dp-xxhdpi")
