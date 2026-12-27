@@ -1478,7 +1478,8 @@ fun TaskCardOverlay(
             val contentTop = if (m > 0f) lerpF(top, st + 10f * px, m) else top
             // Growing to full screen the content (and its band) goes out to the screen's sides; its
             // insides keep the card's width and place (CardContent pads them, `sides`).
-            val contentX = edge * (1f - m)
+            val contentW = (w - 2 * edge * (1f - m)).roundToInt()
+            val contentX = half(cons.maxWidth - cw) - half(contentW - cw)
             val cardRect = Rect(edge, top, w - edge, top + restH)
             val fullRect = Rect(0f, 0f, w, fullBottom)
             // The content ends where the card's box ends at every step of the growth, so the band
@@ -1486,7 +1487,7 @@ fun TaskCardOverlay(
             // body above it takes the rest. Lerping the content's height on its own left the band
             // floating mid-card while the title's top moves faster than the box's.
             val content = measured ?: ms[1].measure(
-                Constraints.fixed((w - 2 * contentX).roundToInt(), contentHeight(cardRect, fullRect, contentTop, m).roundToInt().coerceAtLeast(1)),
+                Constraints.fixed(contentW, contentHeight(cardRect, fullRect, contentTop, m).roundToInt().coerceAtLeast(1)),
             )
             val origin: Rect? = if (intoRow && req.origin is CardOrigin.Plus) geo.back else when (val o = req.origin) {
                 is CardOrigin.Row -> geo.back ?: o.rect
@@ -1534,7 +1535,7 @@ fun TaskCardOverlay(
                 surface.placeWithLayer(box.left.roundToInt(), (box.top + ty).roundToInt()) {
                     alpha = if (req.origin == CardOrigin.None) ride else 1f
                 }
-                content.placeWithLayer(contentX.roundToInt(), (contentTop + ty).roundToInt()) {
+                content.placeWithLayer(contentX, (contentTop + ty).roundToInt()) {
                     val rideDx = if (place != null && origin != null) (origin.left - SPOT_X * px) * geo.rowed else 0f
                     translationX = rideDx
                     translationY = rideDy
@@ -2083,11 +2084,17 @@ private fun ParentLine(title: String, onOpen: () -> Unit, modifier: Modifier) {
     }
 }
 
-/** Growing to full screen, pads both sides so what's inside keeps the card's width ([CardGeo.innerW]) and stays put. */
+/** The left one of two sides that share [px]. */
+private fun half(px: Int): Int = (px + 1) / 2
+
+/**
+ * Growing to full screen, pads both sides so what's inside keeps the card's width ([CardGeo.innerW]) and stays put.
+ * To the pixel: one more (half of an odd rest, as 12 dp are 31.5 px on many phones) and a line that just fits wraps differently (7TLYPFDU).
+ */
 private fun Modifier.sides(geo: CardGeo) = layout { measurable, cons ->
-    val pad = if (cons.hasBoundedWidth) ((cons.maxWidth - geo.innerW) / 2).coerceAtLeast(0) else 0
-    val p = measurable.measure(cons.offset(horizontal = -2 * pad))
-    layout(p.width + 2 * pad, p.height) { p.place(pad, 0) }
+    val pads = if (cons.hasBoundedWidth) (cons.maxWidth - geo.innerW).coerceAtLeast(0) else 0
+    val p = measurable.measure(cons.offset(horizontal = -pads))
+    layout(p.width + pads, p.height) { p.place(half(pads), 0) }
 }
 
 /** Takes no room and isn't placed until [shown] (read at layout: a change just before it holds in the same frame). */
