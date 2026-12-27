@@ -45,8 +45,10 @@ import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.atLarge
+import com.ensydo.nativeapp.ui.freshFlash
 import com.ensydo.nativeapp.ui.lucide.FilePen
 import com.ensydo.nativeapp.ui.momentText
+import com.ensydo.nativeapp.ui.rowLight
 import kotlinx.coroutines.delay
 
 /** History's Drafts, from its view model: the screen's state in, Restore and Let go out. */
@@ -169,13 +171,11 @@ private fun DraftRow(d: DraftRowModel, ui: Chrome, onRestore: (() -> Unit)?, onL
     val c = LocalColors.current
     val motion = LocalMotion.current
     // Lit up when its note's Show brought it here, as a revealed task's row.
-    val flash = remember { Animatable(0f) }
     val flashed by remember(ui, d.id) { derivedStateOf { ui.flash?.takeIf { it.first == d.id } } }
-    LaunchedEffect(flashed) {
-        if (flashed == null) {
-            flash.snapTo(0f)
-        } else {
-            flash.snapTo(1f)
+    val flash = remember(flashed) { Animatable(if (ui.freshFlash(flashed)) 1f else 0f) }
+    LaunchedEffect(flash) {
+        flashed?.let {
+            ui.flashSeen = it.second
             // Without motion it's lit and then not, for as long.
             if (motion.reduced) {
                 delay(EnsydoTokens.duration.flash.toLong())
@@ -192,7 +192,7 @@ private fun DraftRow(d: DraftRowModel, ui: Chrome, onRestore: (() -> Unit)?, onL
     Column(
         Modifier
             .fillMaxWidth()
-            .drawBehind { if (flash.value > 0f) drawRect(c.state.copy(alpha = (if (c.dark) 0.18f else 0.12f) * flash.value)) }
+            .drawBehind { if (flash.value > 0f) drawRect(c.rowLight(flash.value)) }
             .padding(horizontal = 16.dp, vertical = 10.dp)
             .testTag("draft-${d.id}"),
         verticalArrangement = Arrangement.spacedBy(2.dp),

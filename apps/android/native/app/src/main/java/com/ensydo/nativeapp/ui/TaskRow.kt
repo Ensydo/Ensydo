@@ -147,7 +147,6 @@ fun TaskRow(
     val wash = remember { Animatable(0f) }
     val pop = remember { Animatable(1f) }
     val tick = remember { Animatable(if (task.done) 1f else 0f) }
-    val flash = remember { Animatable(0f) }
     var checking by remember { mutableStateOf(false) }
     // Ticked off, as it was then: the core's next word on it says how it is.
     var sent by remember { mutableStateOf<Task?>(null) }
@@ -214,11 +213,11 @@ fun TaskRow(
         }
     }
     val flashed by remember(ui, task.id) { derivedStateOf { ui.flash?.takeIf { it.first == task.id } } }
-    LaunchedEffect(flashed) {
-        if (flashed == null) {
-            flash.snapTo(0f)
-        } else {
-            flash.snapTo(1f)
+    // Lit in the very frame the card is gone, which landed that lit: it only fades (7TLYPFDU).
+    val flash = remember(flashed) { Animatable(if (ui.freshFlash(flashed)) 1f else 0f) }
+    LaunchedEffect(flash) {
+        flashed?.let {
+            ui.flashSeen = it.second
             flash.animateTo(0f, motion.tween(EnsydoTokens.duration.flash, easing = Ease.CssEaseOut))
         }
     }
@@ -260,7 +259,7 @@ fun TaskRow(
                         center = Offset(16.dp.toPx(), size.height / 2f),
                     )
                 }
-                if (flash.value > 0f) drawRect(if (flashed?.second == ui.flashLit) c.plusLit.let { it.copy(alpha = it.alpha * flash.value) } else c.state.copy(alpha = (if (c.dark) 0.18f else 0.12f) * flash.value))
+                if (flash.value > 0f) drawRect(if (flashed?.second == ui.flashLit) c.plusLit.let { it.copy(alpha = it.alpha * flash.value) } else c.rowLight(flash.value))
             }
             .tap(onClick = onOpen)
             .semantics {
