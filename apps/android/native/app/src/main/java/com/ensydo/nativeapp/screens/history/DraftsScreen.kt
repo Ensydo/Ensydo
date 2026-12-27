@@ -40,6 +40,7 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LocalMotion
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.OutlinedButton
+import com.ensydo.nativeapp.screens.list.EndsOnly
 import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.Txt
@@ -79,7 +80,8 @@ fun DraftsContent(
         subtitle = stringResource(R.string.view_history_subtitle),
     )
     RevealDraft(ui, model, listState)
-    Page(head, ui, listState, Modifier.testTag(Route.Drafts.tag), more = false) {
+    // @feature:views.jump-menu
+    Page(head, ui, listState, Modifier.testTag(Route.Drafts.tag), more = false, jump = EndsOnly) {
         if (model == null) return@Page
         if (model.drafts.isEmpty()) {
             item(key = "empty") { EmptyState(stringResource(R.string.drafts_empty)) }

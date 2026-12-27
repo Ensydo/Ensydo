@@ -2,11 +2,7 @@ package com.ensydo.nativeapp.screens.list
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -15,14 +11,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -34,7 +28,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -43,7 +42,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.screens.bar.BarChoice
-import com.ensydo.nativeapp.screens.bar.ChoiceKind
 import com.ensydo.nativeapp.ui.BarSections
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.Ease
@@ -59,6 +57,7 @@ import com.ensydo.nativeapp.ui.islandLook
 import com.ensydo.nativeapp.ui.lucide.ArrowDownToLine
 import com.ensydo.nativeapp.ui.lucide.ArrowUpToLine
 import com.ensydo.nativeapp.ui.lucide.ChevronsUpDown
+import com.ensydo.nativeapp.ui.rememberHaptics
 import com.ensydo.nativeapp.ui.tap
 import com.ensydo.nativeapp.ui.steppedBack
 import com.ensydo.nativeapp.ui.tokens.Radii
@@ -90,71 +89,107 @@ internal fun headingIndex(model: ListModel, folded: Set<String>, key: String): I
 }
 
 /**
+ * What a page's jump menu goes by, from the button and from the pill's section row alike: its
+ * [sections] (asked as a menu opens; [count] is how many), the list item a section's heading is
+ * ([indexOf]), how much of the list's top the header covers ([inset]) and the section you're in
+ * ([current]). [bar] is what Browse slid left offers; null: nothing of this page's.
+ */
+@Stable
+class PageJump(
+    val count: Int = 0,
+    val inset: Int = 0,
+    val current: () -> String? = { null },
+    val indexOf: (String) -> Int? = { null },
+    val bar: List<BarChoice>? = null,
+    val sections: @Composable () -> List<JumpSection> = { emptyList() },
+)
+
+/** The jump menu of a page without sections: to the top and to the bottom. */
+val EndsOnly = PageJump()
+
+/**
  * The jump menu (feature `views.jump-menu`, the web's `JumpMenu.svelte`): one small round button,
- * there while the list is scrolled or more of it lies below. A tap opens a stock Material 3 menu:
- * the list's sections with their open counts (a tap scrolls to one), then to the top and to the
- * bottom (greyed when there's nowhere to go). [inset] is how much of the list's top the header covers.
+ * there while the page is scrolled or more of it lies below. A tap opens the [JumpPanel]: the
+ * page's sections with their open counts (a tap scrolls to one, or hold the button, slide and let
+ * go), then to the top and to the bottom.
  */
 // @feature:views.jump-menu
 @Composable
-fun JumpMenu(model: ListModel, folded: Set<String>, listState: LazyListState, inset: Int, ui: Chrome, modifier: Modifier = Modifier) {
+fun JumpMenu(jump: PageJump, listState: LazyListState, ui: Chrome, modifier: Modifier = Modifier) {
     val shows by remember(listState) { derivedStateOf { listState.canScrollBackward || listState.canScrollForward } }
-    var open by remember { mutableStateOf(false) }
+    val hold = remember { JumpHold() }
     val motion = LocalMotion.current
     // Fades and grows in and out as the web's does (at once with Animations off).
-    val seen = animateFloatAsState(if ((shows && !ui.messageUp) || open) 1f else 0f, motion.tween(EnsydoTokens.duration.move, easing = Ease.Out), label = "jump")
+    val seen = animateFloatAsState(if ((shows && !ui.messageUp) || hold.open) 1f else 0f, motion.tween(EnsydoTokens.duration.move, easing = Ease.Out), label = "jump")
     val scope = rememberCoroutineScope()
-    val sections = remember(model) { jumpSections(model) }
-    WatchLongScroll(listState, sections.size)
+    WatchLongScroll(listState, jump.count)
     fun go(index: Int, offset: Int = 0) {
-        open = false
+        hold.close()
         scope.launch {
             if (motion.reduced) listState.scrollToItem(index, offset) else listState.animateScrollToItem(index, offset)
         }
     }
+    val now by rememberUpdatedState(jump)
+    fun goTo(key: String) {
+        now.indexOf(key)?.let { go(it, -now.inset) } ?: hold.close()
+    }
     // Browse slid left (views.phone-bar): the same sections, scrolled to as from here (whether or
     // not the button shows: a list that fits has its sections too).
-    val insetNow by rememberUpdatedState(inset)
-    val goNow by rememberUpdatedState<(Int, Int) -> Unit> { i, o -> go(i, o) }
-    DisposableEffect(ui, model, folded) {
-        val mine = BarSections(sections.map { BarChoice(it.key, ChoiceKind.Section, it.name) }) { key ->
-            headingIndex(model, folded, key)?.let { goNow(it, -insetNow) }
-        }
-        ui.barSections = mine
-        onDispose { if (ui.barSections === mine) ui.barSections = null }
+    DisposableEffect(ui, jump.bar) {
+        val mine = jump.bar?.let { BarSections(it, ::goTo) }
+        if (mine != null) ui.barSections = mine
+        onDispose { if (mine != null && ui.barSections === mine) ui.barSections = null }
     }
     // Read as on or off only: the fade is drawn, not composed.
     val there by remember { derivedStateOf { seen.value > 0f } }
     if (!there) return
-    val label = stringResource(R.string.jump_menu)
-    // The section at the top when it opens: marked (the web's `here`).
-    val here = if (open) {
-        val top = listState.firstVisibleItemIndex
-        sections.lastOrNull { s -> headingIndex(model, folded, s.key)?.let { it <= top } == true }?.key
-    } else {
-        null
-    }
-    Box(modifier.tipAnchor(Tips.JUMP)) {
+    var at by remember { mutableStateOf(Rect.Zero) }
+    Box(modifier.onGloballyPositioned { at = it.boundsInWindow() }.tipAnchor(Tips.JUMP)) {
         val back = steppedBack(ui)
-        JumpButton({ seen.value }, label, LucidePaths.ChevronsUpDown, { back.value }) { open = !open }
-        DropdownMenu(
-            expanded = open,
-            onDismissRequest = { open = false },
-            shape = RoundedCornerShape(Radii.radiusXl),
-            modifier = Modifier.testTag("jump-menu"),
-        ) {
-            JumpItems(sections, here, listState, { s ->
+        JumpButton({ seen.value }, stringResource(R.string.jump_menu), LucidePaths.ChevronsUpDown, { back.value }, hold)
+        // The keys of the rows on screen, for what a tap on one goes to.
+        val keys = remember { mutableListOf<String>() }
+        JumpPanel(
+            hold,
+            { at },
+            {
+                val sections = jump.sections()
+                keys.clear()
+                keys.addAll(sections.map { it.key })
+                jumpEntries(sections)
+            },
+            { now.current()?.let { k -> keys.indexOf(k).takeIf { it >= 0 } } },
+            { i ->
                 Tips.learned("go-sections")
-                headingIndex(model, folded, s.key)?.let { go(it, -inset) } ?: run { open = false }
-            }, { go(it) })
-        }
+                keys.getOrNull(i)?.let(::goTo)
+            },
+            toTop(listState) { go(0) },
+            toBottom(listState) { go(it) },
+        )
     }
 }
 
-/** The jump menu's round button, faded and grown in by [seen] (0 to 1, read as it's drawn), stepped back by [back] ([steppedBack]), named [label] for screen readers. */
 @Composable
-internal fun JumpButton(seen: () -> Float, label: String, icon: List<String>, back: () -> Float = { 1f }, onTap: () -> Unit) {
+private fun jumpEntries(sections: List<JumpSection>): List<JumpEntry> {
+    val untitled = stringResource(R.string.untitled)
+    val completed = stringResource(R.string.view_completed)
+    return sections.map { s -> JumpEntry("jump-section-${s.key}", s.name?.ifEmpty { untitled } ?: completed, s.count) }
+}
+
+@Composable
+private fun toTop(list: LazyListState, go: () -> Unit) =
+    JumpEnd(LucidePaths.ArrowUpToLine, stringResource(R.string.scroll_to_top), "jump-top", { list.canScrollBackward }, go)
+
+@Composable
+private fun toBottom(list: LazyListState, go: (Int) -> Unit) =
+    JumpEnd(LucidePaths.ArrowDownToLine, stringResource(R.string.scroll_to_bottom), "jump-bottom", { list.canScrollForward }) { go(maxOf(0, list.layoutInfo.totalItemsCount - 1)) }
+
+/** The jump menu's round button ([hold]: a tap opens its panel, a finger held on it slides through it), faded and grown in by [seen] (0 to 1, read as it's drawn), stepped back by [back] ([steppedBack]), named [label] for screen readers. */
+@Composable
+internal fun JumpButton(seen: () -> Float, label: String, icon: List<String>, back: () -> Float = { 1f }, hold: JumpHold) {
     val c = LocalColors.current
+    val haptics = rememberHaptics()
+    val place = remember { arrayOfNulls<LayoutCoordinates>(1) }
     val look = islandLook()
     Box(
         Modifier
@@ -171,7 +206,10 @@ internal fun JumpButton(seen: () -> Float, label: String, icon: List<String>, ba
             .background(look.color, CircleShape)
             .testTag("jump-menu-button")
             .semantics { contentDescription = label }
-            .tap(onClick = onTap),
+            // (A keyboard's or TalkBack's click; a finger is the hold's.)
+            .tap(onClick = hold::toggle)
+            .onGloballyPositioned { place[0] = it }
+            .pointerInput(hold) { holdToJump(hold, haptics) { place[0] } },
         contentAlignment = Alignment.Center,
     ) {
         Ico(icon, c.mutedForeground, 18.dp)
@@ -179,12 +217,12 @@ internal fun JumpButton(seen: () -> Float, label: String, icon: List<String>, ba
 }
 
 /**
- * The jump menu dropped from the pill's section row (C3b, 3KkysFsI): the page's [sections] (a tap
- * scrolls to [indexOf] its heading, [inset] under the top), [current] marked, then to the top and
- * to the bottom, while [open]. ([sections] are worked out only then: a closed menu costs nothing.)
+ * The jump menu dropped from the pill's section row (C3b, 3KkysFsI), while [open]: the page's
+ * sections (a tap scrolls to one), the one you're in marked, then to the top and to the bottom.
  */
 @Composable
-fun SectionJumpMenu(sections: @Composable () -> List<JumpSection>, indexOf: (String) -> Int?, listState: LazyListState, inset: Int, current: String?, open: Boolean, onClose: () -> Unit) {
+fun SectionJumpMenu(jump: PageJump, listState: LazyListState, open: Boolean, onClose: () -> Unit) {
+    val c = LocalColors.current
     val motion = LocalMotion.current
     val scope = rememberCoroutineScope()
     fun go(index: Int, offset: Int = 0) {
@@ -197,52 +235,23 @@ fun SectionJumpMenu(sections: @Composable () -> List<JumpSection>, indexOf: (Str
         shape = RoundedCornerShape(Radii.radiusXl),
         modifier = Modifier.testTag("island-section-menu"),
     ) {
-        JumpItems(sections(), current, listState, { s -> indexOf(s.key)?.let { go(it, -inset) } ?: onClose() }, { go(it) })
-    }
-}
-
-/** The jump menu's rows: the sections ([here] marked), then to the top and to the bottom. */
-@Composable
-private fun JumpItems(sections: List<JumpSection>, here: String?, listState: LazyListState, onSection: (JumpSection) -> Unit, onIndex: (Int) -> Unit) {
-    val c = LocalColors.current
-    val untitled = stringResource(R.string.untitled)
-    val completed = stringResource(R.string.view_completed)
-    for (s in sections) {
-        DropdownMenuItem(
-            text = { Txt(s.name?.ifEmpty { untitled } ?: completed, if (s.key == here) Type.rowSemibold else Type.row, c.foreground) },
-            trailingIcon = { Txt(s.count.toString(), Type.count, c.mutedForeground) },
-            onClick = { onSection(s) },
-            // Closer together than a menu's 48, as the web's entries; 44, the touch size.
-            modifier = Modifier
-                .height(44.dp)
-                .testTag("jump-section-${s.key}")
-                .semantics { selected = s.key == here }
-                .then(if (s.key == here) Modifier.background(c.capsule) else Modifier),
-            contentPadding = MenuDefaults.DropdownMenuItemContentPadding,
-        )
-    }
-    if (sections.isNotEmpty()) HorizontalDivider()
-    // Side by side, filling the width, icons only (the web's `jump-arrows`).
-    Row(Modifier.fillMaxWidth().padding(4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Arrow(LucidePaths.ArrowUpToLine, stringResource(R.string.scroll_to_top), "jump-top", listState.canScrollBackward) { onIndex(0) }
-        Arrow(LucidePaths.ArrowDownToLine, stringResource(R.string.scroll_to_bottom), "jump-bottom", listState.canScrollForward) {
-            onIndex(maxOf(0, listState.layoutInfo.totalItemsCount - 1))
+        val sections = jump.sections()
+        val here = jump.current()
+        jumpEntries(sections).forEachIndexed { i, e ->
+            val on = sections[i].key == here
+            DropdownMenuItem(
+                text = { Txt(e.name, if (on) Type.rowSemibold else Type.row, c.foreground) },
+                trailingIcon = { Txt(e.count.toString(), Type.count, c.mutedForeground) },
+                onClick = { jump.indexOf(sections[i].key)?.let { go(it, -jump.inset) } ?: onClose() },
+                // Closer together than a menu's 48, as the web's entries; 44, the touch size.
+                modifier = Modifier
+                    .height(44.dp)
+                    .testTag(e.tag)
+                    .semantics { selected = on }
+                    .then(if (on) Modifier.background(c.capsule) else Modifier),
+                contentPadding = MenuDefaults.DropdownMenuItemContentPadding,
+            )
         }
-    }
-}
-
-/** To the top or the bottom, its icon only (named for screen readers): greyed with nowhere to go. */
-@Composable
-internal fun RowScope.Arrow(icon: List<String>, label: String, tag: String, enabled: Boolean, onClick: () -> Unit) {
-    IconButton(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier
-            .weight(1f)
-            .height(44.dp)
-            .semantics { contentDescription = label }
-            .testTag(tag),
-    ) {
-        Ico(icon, LocalContentColor.current, 16.dp)
+        JumpEnds(toTop(listState) { go(0) }, toBottom(listState) { go(it) }, modifier = Modifier.padding(8.dp))
     }
 }

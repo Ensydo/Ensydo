@@ -3331,7 +3331,7 @@
   "tip_quick_add": "Faster: type it into the title, like “Call Anna tomorrow 5pm #phone !high ~Work”. The date, tags, priority and list are read from it.",
   "tip_pick_several": "Change several at once: Ctrl-click (⌘ on a Mac) the tasks, or Shift-click for all in between.",
   "tip_add_key": "Press T for a new task, N for a new note. With the pointer over a task, or a task open, it goes right below it. ? shows all shortcuts.",
-  "tip_go_sections": "Tap the small button above +: this list's sections are in it, so you can jump straight to one.",
+  "tip_go_sections": "Tap the small round button next to +: this page's sections are in it, so you can jump straight to one.",
   "tip_nest_drag": "Faster: drag a list onto an area’s name in the sidebar, and it moves there.",
   "tip_all": "All tips",
   "settings_tips": "Tips while you work",

@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -13,8 +15,13 @@ import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.screens.routines.RoutineTaps
 import com.ensydo.nativeapp.screens.routines.sampleListRoutines
+import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.PageHead
+import com.ensydo.nativeapp.ui.lucide.List as ListIcon
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -141,5 +148,34 @@ class AreaBoardComposeTest : NotesComposeTest() {
         }
         rule.onNodeWithTag("habits-column").assertDoesNotExist()
         rule.onNodeWithTag("area-column-site").assertIsDisplayed()
+    }
+
+    // The board's round button, as a list's board's: its lists, the first and the last page.
+    // @feature:views.jump-menu
+    @Test
+    fun theJumpMenuTurnsToAListAndToTheEnds() {
+        val last = sampleAreaBoard.columns.last().id
+        rule.setContent {
+            EnsydoTheme {
+                AreaBoardPage(
+                    PageHead("Work", LucidePaths.ListIcon, LocalColors.current.foreground),
+                    ScreenState.Ready(sampleAreaBoard.copy(routines = sampleListRoutines)),
+                    ui, androidx.compose.foundation.lazy.rememberLazyListState(), {}, {}, { _, _ -> },
+                )
+            }
+        }
+        rule.waitForIdle()
+        rule.onNodeWithTag("jump-menu-button").performClick()
+        rule.onNodeWithTag("jump-first").assertIsNotEnabled()
+        rule.onNodeWithTag("jump-column-$last").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("area-column-$last").assertIsDisplayed()
+        rule.onNodeWithTag("jump-menu-button").performClick()
+        rule.onNodeWithTag("jump-column-$last").assertIsSelected()
+        rule.onNodeWithTag("jump-last").assertIsNotEnabled()
+        rule.onNodeWithTag("jump-first").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("jump-menu-button").performClick()
+        rule.onNodeWithTag("jump-first").assertIsNotEnabled()
     }
 }
