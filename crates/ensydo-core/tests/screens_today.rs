@@ -54,8 +54,15 @@ fn day(date: &str) -> Value {
     json!({ "date": date, "time": null })
 }
 
+/// Today by list, by date: what most of these tests look at (the web's default; the native one
+/// until chosen is by date, the most important first, 6zRmgfRH).
+fn by_list() -> ListLook {
+    serde_json::from_value(json!({ "view": { "group": "list", "sort": "due", "dir": "asc" } }))
+        .unwrap()
+}
+
 fn today_of(records: Vec<Record>) -> Today {
-    today_looking(records, &ListLook::default())
+    today_looking(records, &by_list())
 }
 
 fn today_looking(records: Vec<Record>, look: &ListLook) -> Today {
@@ -130,6 +137,36 @@ fn deadline_today_is_the_day_and_a_missed_one_is_overdue() {
     let t = today_of(r);
     assert_eq!(titles(&t.groups[0].rows), ["due"]);
     assert_eq!(titles(&t.overdue), ["missed"]);
+}
+
+/// Until chosen on this device, Today is by date, the most important first, whatever the list
+/// (6zRmgfRH).
+// @feature:views.today-default
+#[test]
+fn until_chosen_today_is_by_date_the_most_important_first() {
+    let mut r = base();
+    r.push(task(
+        "low",
+        "inbox",
+        &json!({ "start": day(TODAY), "priority": 1 }),
+    ));
+    r.push(task(
+        "high",
+        "work",
+        &json!({ "start": day(TODAY), "priority": 3 }),
+    ));
+    r.push(task(
+        "mid",
+        "inbox",
+        &json!({ "start": day(TODAY), "priority": 2 }),
+    ));
+    let t = today_looking(r, &ListLook::default());
+    assert_eq!(
+        (t.options.group, t.options.sort),
+        (Grouping::Due, Sorting::Priority)
+    );
+    let all: Vec<&str> = t.groups.iter().flat_map(|g| titles(&g.rows)).collect();
+    assert_eq!(all, ["high", "mid", "low"]);
 }
 
 #[test]

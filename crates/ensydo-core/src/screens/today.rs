@@ -347,10 +347,11 @@ pub(super) fn concerns(cx: &Cx, t: &Obj) -> bool {
     (open && in_today(t, &cx.today)) || (!open && done_today(t, &cx.today, &|iso| day_of(cx, iso)))
 }
 
-/// `defaultConfig('today')`: in the lists the tasks come from, each by date.
+/// Today's View options until chosen on this device: by date (Overdue, the day, This Evening),
+/// the most important first (6zRmgfRH; the web's `defaultConfig('today')` is by list, by date).
 pub const TODAY_CONFIG: ViewConfig = ViewConfig {
-    group: Grouping::List,
-    sort: Sorting::Due,
+    group: Grouping::Due,
+    sort: Sorting::Priority,
     dir: Dir::Asc,
     done: None,
     lines: None,
@@ -358,6 +359,14 @@ pub const TODAY_CONFIG: ViewConfig = ViewConfig {
     cards: None,
     card: None,
     overdue: None,
+};
+
+/// Today's board until chosen: a column for each list the tasks come from, each by date (a board
+/// by date would be one column).
+pub const TODAY_BOARD_CONFIG: ViewConfig = ViewConfig {
+    group: Grouping::List,
+    sort: Sorting::Due,
+    ..TODAY_CONFIG
 };
 
 /// How a look shows completed tasks (`doneMode`): off unless chosen, then in a section unless
