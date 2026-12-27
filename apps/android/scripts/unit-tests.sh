@@ -29,13 +29,14 @@ tasks=(testPlayDebugUnitTest testFossDebugUnitTest :shared:testDebugUnitTest)
 # dependency changed without scripts/verification-metadata.sh fails here, not in the release.
 # --continue: the other flavor (and the watch) still runs when one has a red test. A cold cache
 # downloads a few hundred jars, and Maven Central answers bursts with 429: once more
-# after a pause then.
+# after a pause then. Robolectric fetches its Android jars itself, so its failed download shows only as
+# a test class failing in MavenArtifactFetcher.
 log=$(mktemp)
 for try in 1 2; do
   rm -rf android/{app,wear,shared}/build/test-results
   (cd android && ./gradlew --no-daemon --init-script ../maven-central-mirror.gradle --console=plain --continue --dependency-verification=strict "${tasks[@]}") 2>&1 | tee "$log"
   rc=${PIPESTATUS[0]}
-  [ "$rc" != 0 ] && [ "$try" = 1 ] && grep -qE 'Could not (GET|HEAD|download|resolve) ' "$log" || break
+  [ "$rc" != 0 ] && [ "$try" = 1 ] && grep -qE 'Could not (GET|HEAD|download|resolve) |at MavenArtifactFetcher\.java' "$log" || break
   echo "a download failed: Gradle again in 60 s"
   sleep 60
 done
