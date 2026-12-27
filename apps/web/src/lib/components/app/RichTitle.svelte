@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { oneLine } from '#lib/one-line.js';
   import { untrack } from 'svelte';
   import type { HTMLAttributes } from 'svelte/elements';
   import { m } from '#lib/i18n.js';
@@ -137,7 +138,7 @@
   }}
   onpaste={(e) => {
     e.preventDefault();
-    const text = e.clipboardData?.getData('text/plain').replace(/\s*\n\s*/g, ' ');
+    const text = oneLine(e.clipboardData?.getData('text/plain') ?? '');
     if (text) document.execCommand('insertText', false, text);
   }}
   ondrop={(e) => {
@@ -146,7 +147,7 @@
     e.preventDefault();
     const at = document.caretPositionFromPoint?.(e.clientX, e.clientY);
     if (at) getSelection()?.collapse(at.offsetNode, at.offset);
-    document.execCommand('insertText', false, text.replace(/\s*\n\s*/g, ' '));
+    document.execCommand('insertText', false, oneLine(text));
   }}
   onpointerdown={(e) => {
     if ((e.target as Element).closest('a')) e.stopPropagation();

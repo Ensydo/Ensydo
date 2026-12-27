@@ -1,12 +1,10 @@
+import { oneLine } from '#lib/one-line.js';
 import { holdUnsaved } from '#lib/unsaved.js';
 import { mergeText } from '@ensydo/kernel';
 import { untrack } from 'svelte';
 import type { DetailProps } from './props.js';
 
 const SAVE_DELAY_MS = 300;
-
-/** A title's line breaks as spaces */
-export const oneLine = (t: string) => t.replace(/\s*\n\s*/g, ' ');
 
 /**
  * A task's title and description as typed in its details (TaskDetail): saved after a pause in

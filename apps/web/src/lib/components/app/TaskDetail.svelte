@@ -32,7 +32,8 @@
   import TaskDetailSheets from './TaskDetailSheets.svelte';
   import { detailProps, type TaskDetailProps } from '#lib/task-detail/props.js';
   import { detailState } from '#lib/task-detail/state.svelte.js';
-  import { createEditBuffer, oneLine } from '#lib/task-detail/edit-buffer.svelte.js';
+  import { oneLine } from '#lib/one-line.js';
+  import { createEditBuffer } from '#lib/task-detail/edit-buffer.svelte.js';
   import { detailTitle } from '#lib/task-detail/title.svelte.js';
   import { checklistMode } from '#lib/task-detail/checklist.svelte.js';
   import { taskKeyAction } from '#lib/task-menu-model.js';

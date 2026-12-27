@@ -1,3 +1,4 @@
+import { oneLine } from './one-line';
 import { plainTitle } from './links';
 
 /** Shared content from the Android share sheet (Web Share Target), turned into a task. */
@@ -60,10 +61,7 @@ const isLink = (text: string) => /^https?:\/\/\S+$/.test(text);
  * Markdown link early, so they become parentheses and spaces.
  */
 export function linkedTitle(label: string, link: string): string {
-  const clean = label
-    .replace(/\[/g, '(')
-    .replace(/\]/g, ')')
-    .replace(/\s*\n\s*/g, ' ');
+  const clean = oneLine(label.replace(/\[/g, '(').replace(/\]/g, ')'));
   return `[${clean}](${link})`;
 }
 
