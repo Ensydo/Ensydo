@@ -13,6 +13,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotSelected
@@ -316,6 +317,16 @@ class SwipeRowComposeTest : NotesComposeTest() {
         rule.onAllNodes(hasTestTag("pick-t1")).assertCountEquals(0)
     }
 
+    /** One box on a row while selecting, where the check box was: two looked alike (8bD84R6A). */
+    // @feature:tasks.selection
+    @Test
+    fun the_pick_box_takes_the_checkboxs_place() {
+        show(RowSelection(setOf("other"), toggle = { picked += it }))
+        rule.onAllNodes(hasTestTag("check-t1")).assertCountEquals(0)
+        val row = rule.onNodeWithTag("task-t1").getBoundsInRoot()
+        assertTrue(rule.onNodeWithTag("pick-t1").getBoundsInRoot().right < row.left + 60.dp)
+    }
+
     // @feature:tasks.selection
     @Test
     fun while_selecting_the_pick_box_picks_the_task_and_does_not_open_it() {
@@ -340,6 +351,16 @@ class SwipeRowComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("pick-t1").performTouchInput { longClick(center) }
         rule.waitForIdle()
         assertTrue(picked.none { it.startsWith("hold:") })
+    }
+
+    /** Its end too, where the pick box once was (8bD84R6A). */
+    // @feature:tasks.selection
+    @Test
+    fun while_selecting_a_long_press_at_the_rows_end_is_a_hold() {
+        show(RowSelection(setOf("other"), toggle = { picked += it }, hold = { picked += "hold:$it" }))
+        rule.onNodeWithTag("task-t1").performTouchInput { longClick(Offset(right - 20f, centerY)) }
+        rule.waitForIdle()
+        assertEquals(listOf("hold:t1"), picked)
     }
 
     // @feature:tasks.swipe-actions

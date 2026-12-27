@@ -57,7 +57,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -545,18 +544,8 @@ fun BarLayer(
                 val r = morphRect(cards, w, edge, pillTop, pillBottom, px)
                 val radius = lerpF(pillH / 2f, 26f * px, m)
                 if (look.veil) drawVeil(ui.ground.value ?: c.background, h, pillTop + pillH / 2f, pillTop - VEIL.toPx(), 1f - m)
-                path.rewind()
-                path.addRoundRect(RoundRect(r, CornerRadius(radius)))
-                drawIslandShadow(look, path, r, radius)
                 // (Solid as it grows into a card: that has rows of its own to read.)
-                drawGlass(pane, path, r, lerp(look.color, c.popover, m), look.clear * (1f - m))
-                if (look.edge) drawRoundRect(
-                    color = if (c.dark) c.islandEdge else c.ppLine,
-                    topLeft = Offset(r.left + 0.5f, r.top + 0.5f),
-                    size = androidx.compose.ui.geometry.Size(r.width - 1f, r.height - 1f),
-                    cornerRadius = CornerRadius(radius - 0.5f),
-                    style = Stroke(1f),
-                )
+                drawIsland(look, c, pane, path, r, radius, lerp(look.color, c.popover, m), look.clear * (1f - m))
             }
 
             // The card's content, clipped by the shape and riding its top edge.

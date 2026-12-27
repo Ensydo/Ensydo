@@ -48,7 +48,7 @@ class SelectionScreenshotTest {
         EnsydoTheme {
             val ui = remember { Chrome() }
             Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
-                CompositionLocalProvider(LocalRowSelection provides RowSelection(selection.picked) {}) {
+                CompositionLocalProvider(LocalRowSelection provides RowSelection(selection.picked, toggle = {})) {
                     ListContent(
                         ScreenState.Ready(sampleList),
                         setOf("s2"),

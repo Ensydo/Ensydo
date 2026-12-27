@@ -643,6 +643,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 onAssign = if (bulkList != null && people?.takeIf { it.list == bulkList }?.canAssign == true) ({ bulkAssign = true }) else null,
                 modifier = Modifier.align(Alignment.BottomCenter).onGloballyPositioned { ui.listDrop.bulkTop = it.boundsInRoot().top },
                 moreAsked = bulkMore,
+                behind = pages,
             )
             TagSheet(
                 screens = vm.screens,

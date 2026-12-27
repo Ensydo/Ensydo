@@ -16,7 +16,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** The selection's bar with every button, on the narrowest phone we draw for: the count fits and the bar has an edge. */
+/** The selection's bar with every button, on the narrowest phone we draw for: the count fits. */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class BulkBarScreenshotTest {
@@ -38,4 +38,13 @@ class BulkBarScreenshotTest {
     @Test
     @Config(qualifiers = "w360dp-h200dp-night-xxhdpi")
     fun dark() = capture("bulk-bar-dark")
+
+    @Test
+    @Config(qualifiers = "de-w411dp-h200dp-xxhdpi")
+    fun german() = capture("bulk-bar-de")
+
+    /** Large text on the narrowest phone: the number alone, the buttons as large as ever (8bD84R6A). */
+    @Test
+    @Config(qualifiers = "de-w320dp-h200dp-xxhdpi", fontScale = 2f)
+    fun largeText() = capture("bulk-bar-large-text")
 }

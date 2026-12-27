@@ -1,0 +1,44 @@
+# The bar while tasks are selected and its round marks, and a tag's colour as a dot (8bD84R6A).
+shot pill
+hold "row:Call the dentist" 700
+wait 900
+shot selected
+tap bulk-more
+wait 900
+shot more
+back
+wait 700
+tap bulk-move
+wait 900
+shot move
+back
+wait 700
+tap bulk-tags
+wait 1200
+shot bar-tags
+back
+wait 900
+font 2.0
+wait 2500
+shot selected-large
+font 1.0
+wait 2500
+tap bulk-clear
+wait 900
+shot cleared
+reach "row:Renew passport"
+tap "row:Renew passport"
+wait 1500
+shot card-tags
+tap detail-tags
+wait 1200
+shot tag-sheet
+back
+wait 900
+back
+wait 900
+tap page-search
+wait 1200
+type "travel"
+wait 1500
+shot search-tag
