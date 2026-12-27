@@ -1067,11 +1067,6 @@
       "count": 1
     }
   },
-  "apps/web/src/lib/components/app/ScheduleBlock.svelte": {
-    "ensydo-style/arbitrary-values": {
-      "count": 1
-    }
-  },
   "apps/web/src/lib/components/app/SearchDialog.svelte": {
     "ensydo-style/arbitrary-values": {
       "count": 3

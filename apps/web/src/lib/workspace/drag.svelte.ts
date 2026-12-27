@@ -7,7 +7,14 @@ import type { DragDropProvider } from '@dnd-kit/svelte';
 import type { ComponentProps } from 'svelte';
 import { orderBetween, type ItemValues } from '@ensydo/kernel';
 import { flushSync, tick, untrack } from 'svelte';
-import { PINNED, groupSlots, sortTasks, withEmptyGroups, type TaskGroup } from '#lib/arrange.js';
+import {
+  PINNED,
+  groupSlots,
+  sortTasks,
+  withEmptyGroups,
+  withEventDays,
+  type TaskGroup,
+} from '#lib/arrange.js';
 import { lightPlugins } from '#lib/dnd.js';
 import { tick as buzz } from '#lib/haptics.js';
 import { dayLabel } from '#lib/dates.js';
@@ -163,6 +170,21 @@ export class Drag {
             },
       );
   });
+
+  /**
+   * Upcoming grouped by date (in a list layout): the week's events, by day, to go under their days
+   * (6zRmgfRH); else none (the Schedule shows them after the groups, Today's above).
+   */
+  readonly #eventDays = $derived.by(() => {
+    const { nav, model, calendars } = this.#ws;
+    const byDay =
+      !nav.list && !nav.board && nav.current === 'upcoming' && model.config.group === 'due';
+    return byDay ? calendars.schedule(nav.today, 7) : [];
+  });
+  /** What a view of tasks from several lists shows: `shownTaskGroups`, with Upcoming's events */
+  readonly shownSmartGroups = $derived(
+    withEventDays(this.shownTaskGroups, this.#eventDays, this.#ws.nav.today),
+  );
 
   /** Several selected tasks are dragged together (the others are out of the list meanwhile). */
   readonly many = $derived(this.dragging && !!this.dragSource && this.#withOthers(this.dragSource));

@@ -2,6 +2,7 @@
   import Moon from '@lucide/svelte/icons/moon';
   import { EVENING, OVERDUE, PINNED, headed, type TaskGroup } from '#lib/arrange.js';
   import { groupLook } from '#lib/group-look.js';
+  import { foldBlock } from '#lib/motion.svelte.js';
   import { m } from '#lib/i18n.js';
   import { getWorkspace } from '#lib/workspace/workspace.svelte.js';
   import AddRow from './AddRow.svelte';
@@ -10,6 +11,11 @@
   import RescheduleButton from './RescheduleButton.svelte';
   import SectionHeader from './SectionHeader.svelte';
   import TaskRows from './TaskRows.svelte';
+  import ScheduleDayRows from './ScheduleDayRows.svelte';
+  import type { ScheduleDay } from '#lib/workspace/calendars.svelte.js';
+
+  /** A group as shown: Upcoming's days by date carry their calendar events (6zRmgfRH) */
+  type Shown = TaskGroup & { empty?: boolean; ghost?: boolean; events?: ScheduleDay };
 
   let {
     groups,
@@ -19,7 +25,7 @@
     pinnedDrop = false,
     addRows = false,
   }: {
-    groups: (TaskGroup & { empty?: boolean; ghost?: boolean })[];
+    groups: Shown[];
     showList: boolean;
     showSection?: boolean;
     nested?: boolean;
@@ -42,11 +48,7 @@
 <!-- Every grouping looks like sections: a bold heading that folds its tasks away. With add rows,
      the group is a part of the view (layout.css [data-add-part]): the pointer over it shows its
      Add a task. -->
-{#snippet group(
-  g: TaskGroup & { empty?: boolean; ghost?: boolean },
-  folded: boolean,
-  foldKey: string,
-)}
+{#snippet group(g: Shown, folded: boolean, foldKey: string)}
   <!-- (Kept through a drag, the group emptied or filled by it: its rows aren't mounted again.) -->
   {#if addRows && addBar.takesAdd(g)}
     <div class="flow-root" data-add-part data-testid="group-part" data-group-key={g.key}>
@@ -70,11 +72,7 @@
   {/if}
 {/snippet}
 
-{#snippet body(
-  g: TaskGroup & { empty?: boolean; ghost?: boolean },
-  folded: boolean,
-  foldKey: string,
-)}
+{#snippet body(g: Shown, folded: boolean, foldKey: string)}
   {@const groupList =
     config.group === 'list' ? data.view.lists.find((l) => l.id === g.key) : undefined}
   {#if headed(g)}
@@ -102,6 +100,11 @@
   {/if}
   <!-- Folded, it shows only the task dragged into it, so the drag goes on. -->
   {#if !folded || (drag.dragSource && g.tasks.some((t) => t.id === drag.dragSource))}
+    <!-- The day's events, under its heading and above its tasks (Upcoming by date) -->
+    {#if g.events && !folded}
+      <!-- Folds away with the tasks, as the Schedule did (foldBlock) -->
+      <div in:foldBlock out:foldBlock><ScheduleDayRows day={g.events} /></div>
+    {/if}
     <!-- A new task written at the group's top (Upcoming's +: the first day in view) -->
     {#if !folded && addBar.newCard && !addBar.newCard.floating && !addBar.newCard.beside && addBar.newCard.group?.key === g.key}
       <NewTaskCard />

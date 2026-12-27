@@ -16,6 +16,7 @@ import {
   storeChoices,
   storedChoices,
   viewConfig,
+  withEventDays,
 } from './arrange';
 import type { List, Task } from './tasks';
 
@@ -492,5 +493,50 @@ describe('the views’ defaults and what this device keeps of their options (JYU
     // The old default picked again sticks.
     const again = storeChoices('today', undefined, { group: 'list', sort: 'due' });
     expect(viewConfig('today', again)).toEqual({ group: 'list', sort: 'due', dir: 'asc' });
+  });
+});
+
+describe('withEventDays (Upcoming by date, 6zRmgfRH)', () => {
+  const day = (n: number) => `2026-10-${13 + n}`;
+  const events = (d: string) => ({ day: d });
+  // @feature:calendars.events-under-day
+  it('puts each day’s events with its group, and gives a day of events only its own, in order', () => {
+    const ts = [
+      task('pinned', { pinnedAt: '1', start: { date: day(1), time: null } }),
+      task('late', { deadline: { date: '2026-10-01', time: null } }),
+      task('tomorrow', { start: { date: day(1), time: null } }),
+      task('in 4', { start: { date: day(4), time: null } }),
+      task('later', { start: { date: '2026-12-01', time: null } }),
+      task('none'),
+    ];
+    const groups = arrange(ts, defaultConfig('upcoming'), { lists, today });
+    const days = [events(day(0)), events(day(1)), events(day(2)), events(day(6))];
+    const shown = withEventDays(groups, days, today);
+    expect(shown.map((g) => [g.key, g.label, titles(g.tasks), 'events' in g])).toEqual([
+      ['pinned', 'Pinned', ['pinned'], false],
+      [OVERDUE, 'Overdue', ['late'], false],
+      [day(0), 'Today', [], true],
+      [day(1), 'Tomorrow', ['tomorrow'], true],
+      [day(2), expect.any(String), [], true],
+      [day(4), expect.any(String), ['in 4'], false],
+      [day(6), expect.any(String), [], true],
+      ['later', 'Later', ['later'], false],
+      ['none', 'No date', ['none'], false],
+    ]);
+    // No events: the groups as they were.
+    expect(withEventDays(groups, [], today)).toBe(groups);
+  });
+
+  it('keeps a day of events a full group while a drag shows the empty days to drop on', () => {
+    // As a drag starts: today is only a slot (no tasks), so it would show as a thin ghost.
+    const dragging = [
+      { key: day(0), label: 'Today', tasks: [], empty: true, ghost: true },
+      { key: day(3), label: 'Friday', tasks: [], empty: true, ghost: true },
+    ];
+    const shown = withEventDays(dragging, [events(day(0))], today);
+    expect(shown.map((g) => [g.key, 'ghost' in g && g.ghost, 'empty' in g && g.empty])).toEqual([
+      [day(0), false, false],
+      [day(3), true, true],
+    ]);
   });
 });
