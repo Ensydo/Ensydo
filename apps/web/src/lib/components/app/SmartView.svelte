@@ -56,10 +56,15 @@
 
   /** Today with its Overdue group at the top (above the habits, pinned tasks even above it) */
   const overdueFirst = $derived(current === 'today' && config.overdue === 'top');
-  const split = $derived(drag.shownTaskGroups.findIndex((g) => g.key === OVERDUE) + 1);
+  const split = $derived(drag.shownSmartGroups.findIndex((g) => g.key === OVERDUE) + 1);
   // (Without an Overdue group split is 0: the habits first, as ever.)
-  const aboveHabits = $derived(drag.shownTaskGroups.slice(0, split));
-  const belowHabits = $derived(drag.shownTaskGroups.slice(split));
+  const aboveHabits = $derived(drag.shownSmartGroups.slice(0, split));
+  const belowHabits = $derived(drag.shownSmartGroups.slice(split));
+  /**
+   * Upcoming's week of events: grouped by date under each day's heading (drag.shownSmartGroups),
+   * grouped otherwise in the Schedule after the groups, which come first (6zRmgfRH, JYUtw1eS)
+   */
+  const scheduleAfter = $derived(current === 'upcoming' && config.group !== 'due');
   /** Desktop: Add a task ends the view, no group having one of its own (UHUnulWx) */
   const endAdd = $derived(!shell.phone && taskCount > 0 && !addBar.groupAdds);
 </script>
@@ -81,9 +86,7 @@
        the tasks (WgBVGppR). -->
   {#if getStarted.shown && current === 'today'}<GetStartedRow class="md:px-2" />{/if}
   <TagFilterBar inline />
-  {#if current === 'today' || current === 'upcoming'}
-    <ScheduleBlock days={current === 'today' ? 1 : 7} />
-  {/if}
+  {#if current === 'today'}<ScheduleBlock days={1} />{/if}
   <!-- Today's Overdue group may go above the habits (View: Overdue, Top). -->
   {#if current === 'today' && !overdueFirst}<ListHabits />{/if}
   <!-- T (desktop) or + with no task in view (phones): the new task is written in a card right
@@ -110,7 +113,7 @@
       />
     {:else}
       <TaskGroups
-        groups={drag.shownTaskGroups}
+        groups={drag.shownSmartGroups}
         showList={config.group !== 'list'}
         showSection
         addRows={!shell.phone}
@@ -126,6 +129,7 @@
     {#if here}<NewTaskCard />{/if}
     <AddRow fallback adding={here} onopen={addBar.openAtEnd} />
   {/if}
+  {#if scheduleAfter}<ScheduleBlock days={7} />{/if}
   {#if !taskCount}<SmartEmpty {playDone} />{/if}
   <!-- Its completed tasks in a section at the end, as the filter bar's Completed says (inline,
        they're among the others; model.smartShown). Anytime's are all of them: older ones too. -->

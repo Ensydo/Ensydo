@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { eventReminders, REMINDER_HORIZON_DAYS, utf8 } from '@ensydo/kernel';
 import { parseCalendar } from '@ensydo/kernel/calendar';
 import { calendarLink } from '@ensydo/kernel/calendar-fetch';
-import type { Calendar } from '#lib/tasks.js';
+import type { Calendar, List, Task } from '#lib/tasks.js';
 
 // The same stand-ins as calendars.svelte.test.ts: the real ones reach SvelteKit's runtime.
 vi.mock('#lib/app.svelte.js', () => ({ app: { db: null, local: false } }));
@@ -17,6 +17,7 @@ vi.mock('#lib/api.js', () => ({ NetworkError: class extends Error {}, fetchCalen
 const { Calendars, refreshAfter, retryAfter } = await import('./workspace/calendars.svelte.js');
 const { coversDay, normalizeCalendarUrl, shortCalendarUrl } = await import('./calendars.js');
 const { addDays, localDate } = await import('./dates.js');
+const { arrange, defaultConfig, withEventDays } = await import('./arrange.js');
 type Workspace = import('./workspace/workspace.svelte.js').Workspace;
 
 /**
@@ -300,6 +301,64 @@ function reminders(today: string, now: number) {
   );
 }
 
+/**
+ * Upcoming by date (6zRmgfRH, JYUtw1eS): a week of events around 2026-12-15 in Berlin (lunch, a
+ * party into tomorrow, a fair over two days, one on the week's last day and one after it) and two
+ * tasks, as the core's tests/screens_calendars.rs `week_file` and `week_with_tasks` have them;
+ * then the tasks moved as its `upcoming_by_date_puts_each_day_s_events_under_its_day` moves them.
+ */
+const WEEK = ics(
+  ['UID:l', 'SUMMARY:Lunch', 'DTSTART:20261215T110000Z', 'DTEND:20261215T120000Z'],
+  ['UID:p', 'SUMMARY:Party', 'DTSTART:20261215T200000Z', 'DTEND:20261216T010000Z'],
+  allDay('f', 'Fair', '20261217', '20261219'),
+  ['UID:s', 'SUMMARY:Last', 'DTSTART:20261221T090000Z', 'DTEND:20261221T100000Z'],
+  ['UID:x', 'SUMMARY:Far', 'DTSTART:20261222T090000Z', 'DTEND:20261222T100000Z'],
+);
+const WEEK_TASKS = [
+  [
+    { id: 't1', title: 'Call the dentist', date: '2026-12-16' },
+    { id: 't2', title: 'Water the plants', date: '2026-12-19' },
+  ],
+  [
+    { id: 't1', title: 'Call the dentist', date: '2026-12-20' },
+    { id: 't2', title: 'Water the plants', date: '2026-12-17' },
+  ],
+];
+
+/** Upcoming's groups by date with the week's events under their days (`drag.shownSmartGroups`) */
+function upcomingByDay(today: string, tasks: { id: string; title: string; date: string }[]) {
+  const home: Cal = { id: 'home', body: WEEK, color: 'green' };
+  const cals = new Calendars({
+    data: { view: { calendars: [calendar(home, 0)] } },
+    nav: { today },
+  } as unknown as Workspace);
+  const from = new Date(`${addDays(today, -30)}T00:00`).getTime();
+  const to = new Date(`${addDays(today, 400)}T00:00`).getTime();
+  cals.occurrences = new Map([['home', parseCalendar(WEEK, { from, to }).occurrences]]);
+  const list = { id: 'l', name: 'L' } as List;
+  const shown = tasks.map(
+    (t) =>
+      ({
+        ...t,
+        listId: 'l',
+        order: t.id,
+        start: { date: t.date, time: null },
+        deadline: null,
+        completedAt: null,
+        pinnedAt: null,
+        priority: 0,
+        tags: [],
+        comments: [],
+      }) as unknown as Task,
+  );
+  const groups = arrange(shown, defaultConfig('upcoming'), { lists: [list], today });
+  return withEventDays(groups, cals.schedule(today, 7), today).map((g) => ({
+    date: /^\d{4}-/.test(g.key) ? g.key : null,
+    events: 'events' in g ? [...g.events.chips, ...g.events.rows].map((e) => e.title) : [],
+    tasks: g.tasks.map((t) => t.id),
+  }));
+}
+
 const LINKS = [
   'https://cal.example/home.ics',
   'webcal://cal.example/home.ics',
@@ -321,6 +380,7 @@ describe('the Rust core against calendars.svelte.ts', () => {
   it('calendars.fixture.json holds when calendars are due, their links, Today and Upcoming', () => {
     const was = env.TZ;
     const cases = [];
+    let byDay;
     try {
       for (const c of CASES) {
         env.TZ = c.zone;
@@ -332,6 +392,15 @@ describe('the Rust core against calendars.svelte.ts', () => {
           upcoming: schedule(c.day, now, 7),
         });
       }
+      env.TZ = 'Europe/Berlin';
+      const day = '2026-12-15';
+      byDay = {
+        zone: 'Europe/Berlin',
+        day,
+        now: new Date(`${day}T12:00`).getTime(),
+        calendar: { ...calendar({ id: 'home', body: WEEK, color: 'green' }, 0), body: WEEK },
+        states: WEEK_TASKS.map((tasks) => ({ tasks, groups: upcomingByDay(day, tasks) })),
+      };
     } finally {
       if (was === undefined) delete env.TZ;
       else env.TZ = was;
@@ -364,6 +433,7 @@ describe('the Rust core against calendars.svelte.ts', () => {
         }),
         calendars: CALENDARS.map((c, i) => ({ ...calendar(c, i), body: c.body })),
         cases,
+        upcomingByDay: byDay,
       }),
     );
     if (update) writeFileSync(file, utf8(`${JSON.stringify(now, null, 2)}\n`));

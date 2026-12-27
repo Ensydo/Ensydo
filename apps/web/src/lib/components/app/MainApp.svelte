@@ -137,7 +137,7 @@
   const smartJumpGroups = $derived(
     shell.phone
       ? [
-          ...ws.drag.shownTaskGroups.flatMap((g) =>
+          ...ws.drag.shownSmartGroups.flatMap((g) =>
             headed(g) ? [{ id: g.key, name: g.label, count: g.tasks.length }] : [],
           ),
           ...(model.doneMode === 'section' && model.viewDone?.length
