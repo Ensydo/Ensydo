@@ -395,45 +395,62 @@ async fn settle_refund(
     Ok(())
 }
 
-/// Before an account is deleted: its provider subscriptions that still bill stop, or it keeps
-/// paying for nothing. False: one of them couldn't be stopped (its provider isn't set up here
-/// or didn't answer); nothing should be deleted then: `cancelForDeletion`.
+/// A subscription that still bills at its provider (or a duplicate still to refund there): it
+/// stops before its account is deleted, or the person keeps paying for nothing.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct StillBilling {
+    provider: String,
+    external_id: String,
+    refund_due: bool,
+}
+
+/// What still bills for this person.
 ///
 /// # Errors
 /// The database failing.
-pub async fn cancel_for_deletion(
+pub async fn still_billing(
     db: &impl GenericClient,
-    providers: &Providers,
     person: uuid::Uuid,
-) -> Result<bool, ApiError> {
+) -> Result<Vec<StillBilling>, ApiError> {
     // Also a duplicate still to refund: it's live at its provider until then.
-    let live = db
-        .query(
-            "select s.provider, s.external_id, s.refund_due from subscriptions s
+    db.query(
+        "select s.provider, s.external_id, s.refund_due from subscriptions s
              join billing_accounts a on a.id = s.account_id
              where a.person_id = $1 and (s.status = any($2) or s.refund_due)
                and s.provider <> 'sandbox'",
-            &[&person, &LIVE.as_slice()],
-        )
-        .await?;
-    for row in live {
-        let name: String = row.try_get("provider")?;
-        let external: String = row.try_get("external_id")?;
-        let refund_due: bool = row.try_get("refund_due")?;
-        let Some(provider) = providers.get(&name) else {
-            return Ok(false);
+        &[&person, &LIVE.as_slice()],
+    )
+    .await?
+    .iter()
+    .map(|row| {
+        Ok(StillBilling {
+            provider: row.try_get("provider")?,
+            external_id: row.try_get("external_id")?,
+            refund_due: row.try_get("refund_due")?,
+        })
+    })
+    .collect()
+}
+
+/// Stops these at their providers. False: one of them couldn't be stopped (its provider isn't
+/// set up here or didn't answer); nothing should be deleted then. The provider may take its
+/// time: never called with a database connection held.
+pub async fn stop_billing(providers: &Providers, subs: &[StillBilling]) -> bool {
+    for sub in subs {
+        let Some(provider) = providers.get(&sub.provider) else {
+            return false;
         };
-        let done = if refund_due {
-            provider.refund(&external).await
+        let done = if sub.refund_due {
+            provider.refund(&sub.external_id).await
         } else {
-            provider.cancel(&external).await
+            provider.cancel(&sub.external_id).await
         };
         if let Err(err) = done {
-            tracing::error!("billing: cancelling at {name} failed: {err}");
-            return Ok(false);
+            tracing::error!("billing: cancelling at {} failed: {err}", sub.provider);
+            return false;
         }
     }
-    Ok(true)
+    true
 }
 
 /// Each subscription is fetched again once this long after its last report (`RECHECK_AFTER`).

@@ -723,6 +723,8 @@ struct CreemMock {
     refunded: bool,
     /// Cancels answer 500.
     cancels_fail: bool,
+    /// Cancels answer only once this is notified.
+    cancels_wait: Option<Arc<tokio::sync::Notify>>,
 }
 
 type Mock = Arc<std::sync::Mutex<CreemMock>>;
@@ -762,6 +764,10 @@ async fn creem_mock(mock: Mock) -> String {
                  Path(id): Path<String>,
                  axum::Json(b): axum::Json<Value>| async move {
                     log(&m, format!("cancel {id}"), b.clone());
+                    let wait = m.lock().unwrap().cancels_wait.clone();
+                    if let Some(wait) = wait {
+                        wait.notified().await;
+                    }
                     if m.lock().unwrap().cancels_fail {
                         return (StatusCode::INTERNAL_SERVER_ERROR, axum::Json(json!({})));
                     }
@@ -1061,7 +1067,9 @@ with_db!(
 with_db!(
     creem_refunds_a_second_plan_and_rechecks_daily,
     async |url: String| {
-        use ensydo_server::billing_providers::{cancel_for_deletion, recheck_subscriptions};
+        use ensydo_server::billing_providers::{
+            recheck_subscriptions, still_billing, stop_billing,
+        };
         let mock = Mock::default();
         let w = creem_world(&url, mock.clone()).await;
         let (_, bea_id) = w.sign_up("bea@example.com").await;
@@ -1142,14 +1150,16 @@ with_db!(
             .insert("sub_c".into(), creem_sub("sub_c", cy, "prod_y", "active"));
         w.creem(&event("e3", "sub_c"), Some(CREEM_SECRET)).await;
         let db = w.pool.get().await.unwrap();
-        assert!(cancel_for_deletion(&**db, providers, cy_id).await.unwrap());
+        let live = still_billing(&**db, cy_id).await.unwrap();
+        assert_eq!(live.len(), 1);
+        assert!(stop_billing(providers, &live).await);
         assert_eq!(
             mock.lock().unwrap().subs["sub_c"]["status"],
             "scheduled_cancel"
         );
         // Without Creem set up here, nothing can stop it: no deletion.
         let none = Providers::default();
-        assert!(!cancel_for_deletion(&**db, &none, cy_id).await.unwrap());
+        assert!(!stop_billing(&none, &live).await);
     }
 );
 
@@ -1305,9 +1315,25 @@ with_db!(
         );
         assert_eq!(w.me(&ann).await["plan"]["syncs"], true);
 
-        // Stopped at the period's end at Creem, then the account goes.
-        mock.lock().unwrap().cancels_fail = false;
-        let a = w.post("/api/me/delete", delete, &ann).await;
+        // Stopped at the period's end at Creem, then the account goes. The server's one
+        // connection isn't held while Creem takes its time: others are served.
+        let (bob, _) = w.sign_up("bob@example.com").await;
+        let release = Arc::new(tokio::sync::Notify::new());
+        let asked = {
+            let mut m = mock.lock().unwrap();
+            m.cancels_fail = false;
+            m.cancels_wait = Some(release.clone());
+            m.calls.len()
+        };
+        let (a, meanwhile) = tokio::join!(w.post("/api/me/delete", delete, &ann), async {
+            while mock.lock().unwrap().calls.len() == asked {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            let bob = tokio::time::timeout(Duration::from_secs(5), w.me(&bob)).await;
+            release.notify_one();
+            bob
+        });
+        assert!(meanwhile.is_ok(), "nobody was served while Creem answered");
         assert!(a.status.is_success(), "{} {}", a.status, a.body);
         let cancels: Vec<_> = mock
             .lock()
