@@ -1,16 +1,10 @@
 package com.ensydo.nativeapp.ui
 
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.foundation.text.modifiers.TextAutoSizeLayoutScope
-import androidx.compose.foundation.text.BasicText
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.animation.core.LinearEasing
@@ -23,14 +17,11 @@ import com.ensydo.nativeapp.screens.invitations.LocalInvitations
 import com.ensydo.nativeapp.screens.share.JoiningBanners
 import com.ensydo.nativeapp.screens.share.LocalShareRequests
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
-import com.ensydo.nativeapp.ui.lucide.Link2
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.screens.board.isPhone
 import com.ensydo.nativeapp.screens.board.jumpSpot
 import com.ensydo.nativeapp.screens.list.JumpMenu
 import com.ensydo.nativeapp.screens.list.PageJump
-import com.ensydo.nativeapp.guide.Guide
-import com.ensydo.nativeapp.guide.guideAnchor
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.Role
@@ -57,7 +48,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -85,7 +75,6 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.lerp as lerpOffset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -100,24 +89,17 @@ import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.semantics.text
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
-import androidx.compose.ui.util.lerp
 import com.ensydo.nativeapp.Phase
 import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.ui.lucide.CalendarCheck
 import com.ensydo.nativeapp.ui.lucide.CalendarRange
-import com.ensydo.nativeapp.ui.lucide.EllipsisVertical
 import com.ensydo.nativeapp.ui.lucide.Inbox
 import com.ensydo.nativeapp.ui.lucide.List
 import com.ensydo.nativeapp.ui.lucide.Repeat
-import com.ensydo.nativeapp.ui.lucide.Search
-import com.ensydo.nativeapp.ui.lucide.Settings2
-import com.ensydo.nativeapp.ui.tokens.TextSizes
 import com.ensydo.nativeapp.backup.LocalRestoreSyncOffer
 import com.ensydo.nativeapp.backup.RestoreSyncOffer
 
@@ -135,8 +117,6 @@ data class PageHead(
     val linkMark: Color? = null,
     /** An area's page: its icon is on a square of its colour, as in the list tree. */
     val area: AreaTone? = null,
-    /** Its title in a header of ListHeader.kt's, where all of it must fit; null: the header's own. */
-    val titleStyle: TextStyle? = null,
 )
 
 /** A tap on a page's subtitle; [label]: what it opens, for TalkBack. */
@@ -258,8 +238,6 @@ fun Page(
     val motion = LocalMotion.current
     val c = LocalColors.current
     val density = LocalDensity.current
-    val onSearch = LocalPageSearch.current
-    val searchLabel = stringResource(R.string.view_search)
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
     val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
 
@@ -321,7 +299,8 @@ fun Page(
     // A new device's first sync: it stands in for the rows, and there's nothing to filter.
     val first = LocalFirstSync.current
     val bar = filters.takeIf { first == null }
-    val buttons = if (flat == null) emptyList() else pageButtons(onView, viewMenu, if (more) ({ ui.headerMenu = HeaderMenu.More }) else null)
+    val onMore = { ui.headerMenu = HeaderMenu.More }.takeIf { more }
+    val buttons = pageButtons(onView, viewMenu, onMore, live = !pill)
     val sunkHeader: @Composable (HeaderTones) -> Unit = { t -> SunkHeader(flat.orEmpty(), head, t, buttons, bar.takeIf { flat == SUNK_AWAY }) }
 
     // What the page is, under a title that stays: that header's ground makes room for it.
@@ -356,16 +335,10 @@ fun Page(
                 .padding(start = 16.dp, end = 4.dp, top = 12.dp + status),
         ) {
             Row(Modifier.height(44.dp), verticalAlignment = Alignment.CenterVertically) {
-                PageTitle(
-                    head,
-                    Modifier.weight(1f).then(titlePlace),
-                    titleName,
-                )
+                HeadTitle(head, Type.title, c.foreground, Modifier.weight(1f).then(titlePlace), titleName)
                 // The pill has its own: without this these showed over the status bar until they had scrolled out.
                 Row(Modifier.graphicsLayer { alpha = 1f - pillT }) {
-                    if (onSearch != null) HeaderButton(LucidePaths.Search, searchLabel, "page-search", onClick = onSearch)
-                    if (onView != null) HeaderButton(LucidePaths.Settings2, stringResource(R.string.view_options), "view-options", if (pill) null else viewMenu, Guide.VIEW.takeIf { !pill }, onView)
-                    if (more) HeaderButton(LucidePaths.EllipsisVertical, stringResource(R.string.more), "more") { ui.headerMenu = HeaderMenu.More }
+                    for (b in buttons) HeaderAction(b, c.foreground)
                 }
             }
             if (head.subtitle != null) {
@@ -374,7 +347,7 @@ fun Page(
                     Type.xs,
                     c.mutedForeground,
                     Modifier
-                        .padding(start = 32.dp, end = 12.dp)
+                        .padding(start = MARK + MARK_GAP, end = 12.dp)
                         .offset(y = (-6).dp)
                         .graphicsLayer { alpha = 1f - pillT },
                     lines = 1,
@@ -415,14 +388,14 @@ fun Page(
                             morph != null -> Spacer(Modifier.morphRoom(morph))
                             // The one that stays too; what the page is and the filters go away under it.
                             abouts -> SunkAbout(tones, aboutPlace, line, bar) {
-                                SunkSubtitle(head, tones, Modifier.padding(start = headSize().under, end = 16.dp))
+                                SunkSubtitle(head, tones, Modifier.padding(start = HEAD_UNDER, end = 16.dp))
                                 if (first == null) about?.invoke()
                             }
                             flat == SUNK_STAYS -> if (bar == null && head.subtitle == null) {
                                 Spacer(Modifier.height(stayingHeight()))
                             } else {
                                 SunkUnder(tones, stayingHeight() - (SUNK_CORNER - TUCK), if (bar == null) BELOW else BELOW_FILTERS) {
-                                    SunkSubtitle(head, tones, Modifier.padding(start = headSize().under, end = 16.dp, top = 2.dp))
+                                    SunkSubtitle(head, tones, Modifier.padding(start = HEAD_UNDER, end = 16.dp, top = 2.dp))
                                     if (bar != null) HeaderFilters(tones, bar)
                                 }
                             }
@@ -555,21 +528,18 @@ fun Page(
                     if (titleSize.width == 0) {
                         // Opened already scrolled: the header was never laid out, so there's no
                         // title to move in; the pill draws its own, at its size.
-                        PageTitle(
+                        HeadTitle(
                             head,
-                            Modifier.weight(1f).graphicsLayer {
-                                transformOrigin = TransformOrigin(0f, 0.5f)
-                                scaleX = PILL_TITLE_SCALE
-                                scaleY = PILL_TITLE_SCALE
-                            }.testTag("pill-title"),
+                            Type.title,
+                            c.foreground,
+                            Modifier.weight(1f).testTag("pill-title"),
                             Modifier.clearAndSetSemantics { text = AnnotatedString(head.title) },
+                            remember { IntoIsland(0.dp) { 1f } },
                         )
                     } else {
                         Spacer(Modifier.weight(1f))
                     }
-                    if (onSearch != null) HeaderButton(LucidePaths.Search, searchLabel, "pill-page-search", onClick = onSearch)
-                    if (onView != null) HeaderButton(LucidePaths.Settings2, stringResource(R.string.view_options), "pill-view-options", if (pill) viewMenu else null, Guide.VIEW.takeIf { pill }, onView)
-                    if (more) HeaderButton(LucidePaths.EllipsisVertical, stringResource(R.string.more), "pill-more") { ui.headerMenu = HeaderMenu.More }
+                    for (b in pageButtons(onView, viewMenu, onMore, pill = true, live = pill)) HeaderAction(b, c.foreground)
                 }
             }
         }
@@ -580,12 +550,8 @@ fun Page(
             val place = Modifier
                 .width(with(density) { titleSize.width.toDp() })
                 .graphicsLayer {
-                    transformOrigin = TransformOrigin(0f, 0f)
                     alpha = back.value
-                    val s = lerp(1f, PILL_TITLE_SCALE, pillT)
-                    scaleX = s
-                    scaleY = s
-                    val inPill = Offset(32.dp.toPx(), status.toPx() + 6.dp.toPx() + (52.dp.toPx() - titleSize.height * PILL_TITLE_SCALE) / 2f + 1.dp.toPx())
+                    val inPill = Offset(32.dp.toPx(), status.toPx() + 6.dp.toPx() + (52.dp.toPx() - titleSize.height) / 2f + 1.dp.toPx())
                     // From where it was when the pill turned (at flipT) to the pill, or back to
                     // the header's place (followed live: the list is at its top then).
                     val at = if (pill) {
@@ -600,7 +566,7 @@ fun Page(
                 }
                 .testTag("pill-title")
             val said = Modifier.clearAndSetSemantics { if (pill) text = AnnotatedString(head.title) }
-            PageTitle(head, place, said)
+            HeadTitle(head, Type.title, c.foreground, place, said, remember { IntoIsland(PILL_NARROWER) { pillT } })
             DisposableEffect(Unit) { onDispose { move.shown = false } }
         }
     }
@@ -693,6 +659,9 @@ private fun IslandSectionRow(section: IslandSection, said: IslandSection?, fade:
     }
 }
 
+/** How much less room the title has in the pill than in the plain header: 16 dp less at both sides, and none of the header's 4 at its end. */
+private val PILL_NARROWER = 28.dp
+
 /** Where the page's title is while it moves between the header and the pill (not state: read when the pill turns). */
 private class TitleMove {
     var page: LayoutCoordinates? = null
@@ -712,65 +681,11 @@ private class TitleMove {
     }
 }
 
-/** The title in the pill: a size smaller than the page's (text-xl of text-2xl). */
-private val PILL_TITLE_SCALE = TextSizes.textXl.value / TextSizes.text2xl.value
-
-/** A page's title: its icon in its colour and its name, in the header and (moved) in the pill. */
-@Composable
-private fun PageTitle(head: PageHead, modifier: Modifier = Modifier, nameModifier: Modifier = Modifier) {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(24.dp), contentAlignment = Alignment.CenterStart) {
-            GlyphMark(head.emoji?.let { ListGlyph.Emoji(it) } ?: ListGlyph.Lucide(head.icon), head.color, 24.dp)
-        }
-        Spacer(Modifier.width(8.dp))
-        val ink = LocalColors.current.foreground
-        val scale = LocalDensity.current.fontScale
-        if (scale <= 1f) {
-            Txt(head.title, Type.title, ink, nameModifier.weight(1f, fill = false))
-        } else {
-            // The header is one line: a long name in smaller letters rather than cut, down to the usual size.
-            BasicText(
-                head.title,
-                nameModifier.weight(1f, fill = false),
-                style = Type.title.copy(color = ink),
-                overflow = TextOverflow.Ellipsis,
-                maxLines = 1,
-                autoSize = FullOrFitted(Type.title.fontSize / scale, Type.title.fontSize),
-            )
-        }
-        // @feature:share.view-link
-        if (head.linkMark != null) {
-            Spacer(Modifier.width(4.dp))
-            Ico(LucidePaths.Link2, head.linkMark, 16.dp, modifier = Modifier.testTag("list-link-mark"), description = stringResource(R.string.sharelink_mark))
-        }
-    }
-}
-
 /** [Page]'s header for a page whose list isn't ours (the licenses): the title (no ⋮: nothing for it), scrolling away with the list; `<tag>` the name. */
 @Composable
 internal fun PageHeadRow(head: PageHead, tag: String) {
     Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 8.dp).height(44.dp), verticalAlignment = Alignment.CenterVertically) {
-        PageTitle(head, Modifier.weight(1f), Modifier.testTag(tag))
-    }
-}
-
-/** A header button; [menu], when it has one, drops from it (the header's or the pill's, whichever shows). [anchor]: the guide's name for it. */
-@Composable
-private fun HeaderButton(icon: List<String>, label: String, tag: String, menu: (@Composable () -> Unit)? = null, anchor: String? = null, onClick: () -> Unit) {
-    val c = LocalColors.current
-    Box {
-        PressBox(
-            onClick = onClick,
-            modifier = Modifier
-                .size(44.dp)
-                .guideAnchor(anchor)
-                .testTag(tag)
-                .semantics { contentDescription = label },
-            shape = CircleShape,
-        ) {
-            Ico(icon, c.foreground, 20.dp)
-        }
-        menu?.invoke()
+        HeadTitle(head, Type.title, LocalColors.current.foreground, Modifier.weight(1f), Modifier.testTag(tag))
     }
 }
 
@@ -827,16 +742,5 @@ fun EmptyState(heading: String, text: String) {
 fun NotYet() {
     Box(Modifier.fillMaxWidth().padding(top = 80.dp, start = 24.dp, end = 24.dp), contentAlignment = Alignment.Center) {
         Txt(stringResource(R.string.native_not_yet), Type.body, LocalColors.current.mutedForeground, Modifier.testTag("not-yet"), maxLines = 2, align = androidx.compose.ui.text.style.TextAlign.Center)
-    }
-}
-
-/** A line's letters at [full] size where they fit, else as large as fits, down to [least]. (Steps alone end just below [full].) */
-private data class FullOrFitted(val least: TextUnit, val full: TextUnit) : TextAutoSize {
-    private val steps = TextAutoSize.StepBased(minFontSize = least, maxFontSize = full, stepSize = 0.5.sp)
-
-    override fun TextAutoSizeLayoutScope.getFontSize(constraints: Constraints, text: AnnotatedString): TextUnit {
-        // (By its width alone: the header's height is less than a line's spacing.)
-        val cut = performLayout(constraints, text, full).isLineEllipsized(0)
-        return if (cut) with(steps) { getFontSize(constraints, text) } else full
     }
 }

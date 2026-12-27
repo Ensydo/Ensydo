@@ -1,5 +1,7 @@
 package com.ensydo.nativeapp.screens.upcoming
 
+import com.ensydo.nativeapp.ui.HEAD_TAKEN
+import com.ensydo.nativeapp.ui.LEAST_TITLE
 import com.ensydo.nativeapp.screens.list.LocalPickDoneKind
 import com.ensydo.nativeapp.screens.list.CompletedHeading
 import com.ensydo.nativeapp.screens.list.over
@@ -132,7 +134,6 @@ import com.ensydo.nativeapp.ui.headerLook
 import com.ensydo.nativeapp.ui.BackToTop
 import com.ensydo.nativeapp.ui.TapAgain
 import com.ensydo.nativeapp.ui.sunk
-import com.ensydo.nativeapp.ui.headSize
 import com.ensydo.nativeapp.ui.pageInset
 import com.ensydo.nativeapp.ui.pageLine
 import com.ensydo.nativeapp.ui.rememberPageGroups
@@ -625,22 +626,21 @@ fun UpcomingContent(
     } }
 }
 
-/** Whether [title] is wider than what search, View options and ⋮ leave of the header. */
+/** Whether search, View options and ⋮ leave too little of the header for [title], as small as a title gets. */
 @Composable
 private fun titleTight(title: String): Boolean {
     val density = LocalDensity.current
     val width = LocalConfiguration.current.screenWidthDp.dp
     val measurer = rememberTextMeasurer()
     val sunk = sunk(headerLook())
-    val size = headSize()
-    return remember(title, width, density, sunk, size) {
-        val room = with(density) { (width - if (sunk) size.taken else HEADER_TAKEN).toPx() }
-        measurer.measure(title, if (sunk) size.style else Type.title, softWrap = false, maxLines = 1).size.width > room
+    return remember(title, width, density, sunk) {
+        val room = with(density) { (width - if (sunk) HEAD_TAKEN else HEADER_TAKEN).toPx() }
+        measurer.measure(title, Type.title.copy(fontSize = LEAST_TITLE), softWrap = false, maxLines = 1).size.width > room
     }
 }
 
-/** What Upcoming's header holds beside its title: its insets and icon (52), three buttons (132). */
-private val HEADER_TAKEN = 184.dp
+/** What Upcoming's header holds beside its title: its insets and icon (60), three buttons (132). */
+private val HEADER_TAKEN = 192.dp
 
 /** The part of [model] task [id]'s row is in, null when it isn't read. */
 private fun partOf(model: UpcomingModel, id: String): String? =

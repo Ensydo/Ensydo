@@ -328,21 +328,31 @@ class WeekStripComposeTest : NotesComposeTest() {
 
     // @feature:views.upcoming
     @Test
-    @Config(qualifiers = "de-w360dp-h740dp-xhdpi", fontScale = 2f)
+    @Config(qualifiers = "de-w320dp-h740dp-xhdpi", fontScale = 2f)
     fun with_large_text_the_title_stays_whole_and_view_options_move_into_more() {
         page()
         rule.onNodeWithTag("view-options").assertDoesNotExist()
         assertTrue(ui.viewInMore)
     }
 
-    /** The darker header's title is larger and its buttons wider. */
+    /** The darker header's buttons are wider. */
     // @feature:views.upcoming
     @Test
-    @Config(qualifiers = "de-w360dp-h740dp-xhdpi", fontScale = 2f)
+    @Config(qualifiers = "de-w320dp-h740dp-xhdpi", fontScale = 2f)
     fun under_the_darker_header_they_move_too() {
         page(looks = setOf("list-header=D"))
         rule.onNodeWithTag("view-options").assertDoesNotExist()
         assertTrue(ui.viewInMore)
+    }
+
+    /** The title gets smaller first (8bD84R6A). */
+    // @feature:views.upcoming
+    @Test
+    @Config(qualifiers = "de-w411dp-h914dp-xhdpi", fontScale = 2f)
+    fun with_large_text_a_smaller_title_leaves_room_for_view_options() {
+        page()
+        rule.onNodeWithTag("view-options").assertIsDisplayed()
+        assertTrue(!ui.viewInMore)
     }
 
     // @feature:views.upcoming

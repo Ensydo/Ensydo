@@ -228,7 +228,7 @@ internal fun HeadMark(head: PageHead, size: Dp, on: HeaderTones? = null) {
 @Composable
 private fun Title(head: PageHead, t: HeaderTones, name: Modifier, modifier: Modifier, align: TextAlign = TextAlign.Unspecified) {
     Column(modifier, horizontalAlignment = if (align == TextAlign.Center) Alignment.CenterHorizontally else Alignment.Start) {
-        Txt(head.title, head.titleStyle ?: TITLE, t.ink, name.testTag("list-title").semantics { heading() }, maxLines = 2, align = align)
+        Txt(head.title, TITLE, t.ink, name.testTag("list-title").semantics { heading() }, maxLines = 2, align = align)
         Subtitle(head, Type.body, t.quiet, Modifier.padding(top = 2.dp), align = align)
     }
 }
@@ -285,18 +285,24 @@ internal fun headButton(icon: List<String>, label: String, tag: String, menu: (@
 
 /** Search, when every page has it ([LocalPageSearch]). */
 @Composable
-internal fun searchButton(): HeadButton? {
+internal fun searchButton(tag: String = "page-search"): HeadButton? {
     val onSearch = LocalPageSearch.current ?: return null
-    return headButton(LucidePaths.Search, stringResource(R.string.view_search), "page-search", onClick = onSearch)
+    return headButton(LucidePaths.Search, stringResource(R.string.view_search), tag, onClick = onSearch)
 }
 
-/** A page's buttons: search, View (when the page has it) and ⋮ (when it has entries: [onMore]). */
+/**
+ * A page's buttons: search, View (when the page has it) and ⋮ (when it has entries: [onMore]). [pill]:
+ * those in the pill; of the header's and the pill's only the [live] ones, which show, have View's menu.
+ */
 @Composable
-internal fun pageButtons(onView: (() -> Unit)?, viewMenu: (@Composable () -> Unit)?, onMore: (() -> Unit)?): List<HeadButton> = listOfNotNull(
-    searchButton(),
-    onView?.let { headButton(LucidePaths.Settings2, stringResource(R.string.view_options), "view-options", viewMenu, Guide.VIEW, it) },
-    onMore?.let { headButton(LucidePaths.EllipsisVertical, stringResource(R.string.more), "more", onClick = it) },
-)
+internal fun pageButtons(onView: (() -> Unit)?, viewMenu: (@Composable () -> Unit)?, onMore: (() -> Unit)?, pill: Boolean = false, live: Boolean = true): List<HeadButton> {
+    val tag = if (pill) "pill-" else ""
+    return listOfNotNull(
+        searchButton("${tag}page-search"),
+        onView?.let { headButton(LucidePaths.Settings2, stringResource(R.string.view_options), "${tag}view-options", viewMenu.takeIf { live }, Guide.VIEW.takeIf { live }, it) },
+        onMore?.let { headButton(LucidePaths.EllipsisVertical, stringResource(R.string.more), "${tag}more", onClick = it) },
+    )
+}
 
 /** [alpha] of the [shadow] round a pill of [size] at [at], not under it: a see-through one would show it. */
 internal fun DrawScope.drawLift(shadow: List<ShadowLayer>, at: Offset, size: Size, alpha: Float) {
@@ -316,27 +322,28 @@ internal fun Buttons(t: HeaderTones, buttons: List<HeadButton>, joined: Boolean 
         buttons.forEachIndexed { i, b ->
             val start = if (joined && i > 0) inner else CircleShape.topStart
             val end = if (joined && i < buttons.lastIndex) inner else CircleShape.topEnd
-            Box {
-                HeaderAction(b, t, CircleShape.copy(topStart = start, bottomStart = start, topEnd = end, bottomEnd = end), ground)
-                b.menu?.invoke()
-            }
+            HeaderAction(b, t.ink, t.action, CircleShape.copy(topStart = start, bottomStart = start, topEnd = end, bottomEnd = end), ground)
         }
     }
 }
 
+/** The button of every page header: 44 dp with a 20 dp icon, its menu at it. Without a [fill] it's only its icon (the plain header, the pill). [ground]: how much of its fill shows, read while drawing. */
 @Composable
-private fun HeaderAction(button: HeadButton, t: HeaderTones, shape: Shape, ground: (() -> Float)?) {
-    FilledTonalIconButton(
-        onClick = button.onClick,
-        shape = shape,
-        colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = if (ground == null) t.action else Color.Transparent, contentColor = t.ink),
-        modifier = Modifier.size(44.dp)
-            .then(if (ground == null) Modifier else Modifier.drawWithCache {
-                val outline = shape.createOutline(size, layoutDirection, this)
-                onDrawBehind { drawOutline(outline, t.action, alpha = ground()) }
-            })
-            .guideAnchor(button.anchor).testTag(button.tag).semantics { contentDescription = button.label },
-    ) {
-        button.icon(t.ink)
+internal fun HeaderAction(button: HeadButton, ink: Color, fill: Color = Color.Transparent, shape: Shape = CircleShape, ground: (() -> Float)? = null) {
+    Box {
+        FilledTonalIconButton(
+            onClick = button.onClick,
+            shape = shape,
+            colors = IconButtonDefaults.filledTonalIconButtonColors(containerColor = if (ground == null) fill else Color.Transparent, contentColor = ink),
+            modifier = Modifier.size(BAR)
+                .then(if (ground == null) Modifier else Modifier.drawWithCache {
+                    val outline = shape.createOutline(size, layoutDirection, this)
+                    onDrawBehind { drawOutline(outline, fill, alpha = ground()) }
+                })
+                .guideAnchor(button.anchor).testTag(button.tag).semantics { contentDescription = button.label },
+        ) {
+            button.icon(ink)
+        }
+        button.menu?.invoke()
     }
 }

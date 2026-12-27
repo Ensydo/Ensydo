@@ -300,16 +300,16 @@ class LargeTextTest : NotesComposeTest() {
 
     @Test
     @Config(qualifiers = "de-w411dp-h914dp-xxhdpi", fontScale = 2f)
-    fun `a long page title shrinks to its line, and a short one doesn't`() = assertTitlesFit()
+    fun `a long page title shrinks to its line, and a short one doesn't`() = assertTitlesFit("Datenschutz")
 
     @Test
     @Config(qualifiers = "de-w411dp-h914dp-xxhdpi", fontScale = 1.3f)
     fun `a short page title keeps its size at a large size`() = assertTitlesFit()
 
-    private fun assertTitlesFit() {
+    private fun assertTitlesFit(long: String = "Datenschutz & Sicherheit") {
         show {
             Column {
-                PageHeadRow(PageHead("Datenschutz & Sicherheit", LucidePaths.List, Color.Black), "long")
+                PageHeadRow(PageHead(long, LucidePaths.List, Color.Black), "long")
                 PageHeadRow(PageHead("Tags", LucidePaths.List, Color.Black), "short")
                 Txt("Tags", Type.title, Color.Black, Modifier.testTag("full"))
             }

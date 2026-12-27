@@ -1,6 +1,6 @@
 package com.ensydo.nativeapp.screens.list
 
-import com.ensydo.nativeapp.ui.headSize
+import com.ensydo.nativeapp.ui.HEAD_UNDER
 import com.ensydo.nativeapp.ui.aboutInHeader
 import com.ensydo.nativeapp.ui.SUNK_STAYS
 import com.ensydo.nativeapp.ui.STUCK
@@ -778,7 +778,7 @@ internal fun ListNotes(
             core = core,
             links = links,
             autofocus = opened,
-            modifier = Modifier.padding(start = if (inHeader) headSize().under else 16.dp, end = 16.dp, bottom = if (inHeader) 0.dp else 8.dp).testTag("list-notes"),
+            modifier = Modifier.padding(start = if (inHeader) HEAD_UNDER else 16.dp, end = 16.dp, bottom = if (inHeader) 0.dp else 8.dp).testTag("list-notes"),
         )
     }
 }

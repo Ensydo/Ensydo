@@ -5,13 +5,10 @@ import androidx.compose.foundation.gestures.scrollable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -21,8 +18,8 @@ import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
@@ -30,27 +27,20 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.text
 import androidx.compose.ui.semantics.traversalIndex
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
-import com.ensydo.nativeapp.R
-import com.ensydo.nativeapp.ui.lucide.Link2
 import kotlin.math.roundToInt
 
 /*
@@ -80,6 +70,9 @@ private val START = 16.dp
 /** The mark's place in the island: as deep in the round end as the old pill's icon. */
 private val ISLAND_START = 18.dp
 private val ISLAND_END = 4.dp
+
+/** How much less room the title has in the island than in the header. */
+private val ISLAND_NARROWER = SIDE + ISLAND_START + ISLAND_END - START
 
 /** Room under the grown island for its shadow. */
 private val UNDER_ISLAND = 40.dp
@@ -182,7 +175,7 @@ internal fun MorphHeader(
     val look = islandLook()
     val pane = rememberPane(behind, look.glass.blur, c.background)
     val bars = WindowInsets.statusBars
-    val g = { morph.shape(reduced) }
+    val g = remember(morph, reduced) { { morph.shape(reduced) } }
     val sizes = headSize()
     val band = with(density) { sizes.band(this).roundToPx() }
     // ([scrolls] not on the buttons and the section: a list still gliding would take their taps.)
@@ -209,7 +202,7 @@ internal fun MorphHeader(
                     layout(p.width, minOf(p.height, height.value.roundToPx())) { p.place(0, 0) }
                 }.clipToBounds().read(5),
             ) { section?.invoke() }
-            MorphTitle(head, t, sizes, with(density) { band.toDp() }, g, name, Modifier.read(1))
+            HeadTitle(head, sizes.style, t.ink, Modifier.read(1), name.testTag("list-title").semantics { heading() }, remember(g) { IntoIsland(ISLAND_NARROWER, g) })
             Box(Modifier.read(2)) { Buttons(t, buttons, joined = true) { 1f - g() } }
         },
         Modifier
@@ -242,12 +235,10 @@ internal fun MorphHeader(
         val status = bars.getTop(this)
         val top = status + ABOVE.roundToPx()
         val start = START.roundToPx()
-        val under = start + (sizes.mark + MARK_GAP).roundToPx()
+        val under = HEAD_UNDER.roundToPx()
         val b = buttons.measure(Constraints())
         val bx = w - SIDE.roundToPx() - b.width
-        // (Beside the buttons in the island too, where a small title is larger than in the header.)
-        val island = (bx - ISLAND_END.roundToPx() - 8.dp.roundToPx() - (SIDE + ISLAND_START).roundToPx()) / sizes.pill
-        val n = title.measure(Constraints(maxWidth = minOf(bx - 8.dp.roundToPx() - start, island.toInt()).coerceAtLeast(0)))
+        val n = title.measure(Constraints(maxWidth = (bx - 8.dp.roundToPx() - start).coerceAtLeast(0), minHeight = band))
         val s = subtitle.measure(Constraints(maxWidth = (w - under - START.roundToPx()).coerceAtLeast(0)))
         val f = chips.measure(Constraints(maxWidth = w))
         val sy = top + n.height + if (s.height > 0) 2.dp.roundToPx() else 0
@@ -278,12 +269,8 @@ internal fun MorphHeader(
             // (Not while the filters are there: it lies over them.)
             if (!morph.whole) i.place(SIDE.roundToPx(), islandY)
             n.placeWithLayer(start, top) {
-                val scale = lerp(1f, sizes.pill, g())
-                transformOrigin = TransformOrigin(0f, 0f)
-                scaleX = scale
-                scaleY = scale
                 translationX = lerp(0f, (SIDE + ISLAND_START).toPx() - start, g())
-                translationY = lerp(0f, islandMid - band * sizes.pill / 2f - top, g())
+                translationY = lerp(0f, islandMid - n.height / 2f - top, g())
             }
             b.placeWithLayer(bx, top + (band - b.height) / 2) {
                 translationX = -ISLAND_END.toPx() * g()
@@ -294,40 +281,3 @@ internal fun MorphHeader(
 }
 
 private operator fun <T> List<T>.component6(): T = get(5)
-
-/** Icon, name and link mark, everything on the name's first line, [band] high; a name on two lines goes over into one, whose words start in the same place. */
-@Composable
-private fun MorphTitle(head: PageHead, t: HeaderTones, size: HeadSize, band: Dp, g: () -> Float, name: Modifier, modifier: Modifier) {
-    Row(modifier) {
-        Box(Modifier.height(band), contentAlignment = Alignment.Center) { HeadMark(head, size.mark) }
-        Spacer(Modifier.width(MARK_GAP))
-        Layout(
-            {
-                Txt(head.title, head.titleStyle ?: size.style, t.ink, maxLines = 2)
-                Txt(head.title, head.titleStyle ?: size.style, t.ink)
-            },
-            Modifier.weight(1f, fill = false).then(name).testTag("list-title").clearAndSetSemantics { text = AnnotatedString(head.title); heading() },
-        ) { (two, one), k ->
-            val all = two.measure(k)
-            val short = one.measure(k)
-            val more = (all.height - short.height).coerceAtLeast(0)
-            val line = band.roundToPx()
-            val y = (line - short.height) / 2
-            layout(maxOf(all.width, short.width), line + more) {
-                if (more == 0) {
-                    short.place(0, y)
-                } else {
-                    all.placeWithLayer(0, y) { alpha = (1f - g() / GONE).coerceAtLeast(0f) }
-                    short.placeWithLayer(0, y) { alpha = (g() / GONE).coerceAtMost(1f) }
-                }
-            }
-        }
-        // @feature:share.view-link
-        if (head.linkMark != null) {
-            Spacer(Modifier.width(6.dp))
-            Box(Modifier.height(band), contentAlignment = Alignment.Center) {
-                Ico(LucidePaths.Link2, head.linkMark, 20.dp, modifier = Modifier.testTag("list-link-mark"), description = stringResource(R.string.sharelink_mark))
-            }
-        }
-    }
-}

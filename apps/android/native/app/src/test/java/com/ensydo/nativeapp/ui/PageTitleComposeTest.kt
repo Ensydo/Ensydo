@@ -65,7 +65,7 @@ class PageTitleComposeTest : NotesComposeTest() {
         val more = rule.onNodeWithTag("pill-more").getBoundsInRoot()
         val title = rule.onNodeWithTag("pill-title", useUnmergedTree = true).getBoundsInRoot()
         assertTrue("the title sits in the pill's row: $title vs $more", title.top >= more.top - 12.dp && title.bottom <= more.bottom + 12.dp)
-        assertTrue("the title starts before ⋮", title.right <= more.left)
+        assertTrue("the title ends before ⋮", rule.onAllNodesWithText("Agents").fetchSemanticsNodes().single().boundsInRoot.right <= rule.onNodeWithTag("pill-more").fetchSemanticsNode().boundsInRoot.left)
 
         rule.runOnIdle { runBlocking { list.scrollToItem(0) } }
         rule.waitForIdle()

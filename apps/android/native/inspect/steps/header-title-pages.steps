@@ -1,0 +1,27 @@
+# header-title.steps' pages.
+tap nav-browse
+wait 1200
+reach "~Website relaunch"
+tap "~Website relaunch"
+wait 4000
+shot {}-relaunch
+tap nav-browse
+wait 1200
+reach "~Moving"
+tap "~Moving"
+wait 1500
+shot {}-moving
+tap nav-slot-1
+wait 1500
+shot {}-first
+tap nav-slot-2
+wait 1500
+shot {}-second
+tap upcoming-part-week
+wait 1500
+shot {}-week
+tap upcoming-part-list
+wait 900
+tap nav-slot-3
+wait 1500
+shot {}-third
