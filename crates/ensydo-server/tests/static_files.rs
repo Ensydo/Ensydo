@@ -57,7 +57,7 @@ async fn app_with(dir: &Path, extra: &[(&str, &str)]) -> Router {
         env.insert((*k).to_owned(), (*v).to_owned());
     }
     let config = load_config(&env, &|_| Err(std::io::ErrorKind::NotFound.into())).unwrap();
-    let pool = db::connect(&config.database_url).unwrap();
+    let pool = db::connect(&format!("{}?max=1", config.database_url)).unwrap();
     let https = config.app_url.scheme() == "https";
     let files = StaticFiles::new(
         config.static_dir.as_deref().unwrap(),

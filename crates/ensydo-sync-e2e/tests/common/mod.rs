@@ -388,7 +388,8 @@ impl Server {
         let config = load_config(&env, &|_| Err(std::io::ErrorKind::NotFound.into())).unwrap();
         let (state, app) = {
             let _guard = self.rt.enter();
-            let pool = db::connect(&self.db_url).unwrap();
+            // As small as it goes: a request that asks for a second connection hangs.
+            let pool = db::connect(&format!("{}?max=1", self.db_url)).unwrap();
             let mut state = AppState::new(config, pool, "test".into(), 7).unwrap();
             let sender = match self.mails {
                 Some(_) => MailSender::smtp(state.config.mail.as_ref().unwrap()).unwrap(),

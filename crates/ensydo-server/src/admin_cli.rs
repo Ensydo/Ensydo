@@ -48,7 +48,6 @@ use crate::accounts::{DeleteError, DeleteOptions, delete_account_with};
 use crate::admin::{ChangeError, create_invitation, join_link, update_account};
 use crate::auth::{create_password_user, find_password_user};
 use crate::billing::{days_from_civil, remove_free_plan, set_free_plan};
-use crate::billing_providers::Providers;
 use crate::config::{self, Env};
 use crate::data_key::DataKey;
 use crate::data_key_change::verify;
@@ -455,18 +454,9 @@ async fn delete_user(
         Some(cfg) => Some(Store::of(&cfg)?),
         None => None,
     };
-    // No billing provider here: a subscription that still bills refuses the deletion.
-    let providers = Providers::default();
-    let deleted = delete_account_with(
-        client,
-        &providers,
-        store.as_ref(),
-        id,
-        &[],
-        &DeleteOptions::default(),
-    )
-    .await
-    .map_err(msg)?;
+    let deleted = delete_account_with(client, store.as_ref(), id, &[], &DeleteOptions::default())
+        .await
+        .map_err(msg)?;
     let deleted = match deleted {
         Ok(deleted) => deleted,
         Err(DeleteError::LastAdmin) => {
