@@ -206,7 +206,7 @@ fun BrowseCard(
                 onSettings = onOpenSettings,
             )
             BrowseSearch(onOpenSearch)
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(if (LocalBarShape.current.five) 8.dp else 14.dp))
             if (LocalBarShape.current.five) rows.tilesRow() else for (row in browseHeadRows) rows.row()
         }
         LaunchedEffect(picking) { pickScroll.scrollTo(0) }

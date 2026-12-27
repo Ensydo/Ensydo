@@ -6,10 +6,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.UiState
 import com.ensydo.nativeapp.core.BrowseTiles
 import com.ensydo.nativeapp.core.NextEvent
@@ -47,8 +51,8 @@ class BrowseTilesTest : NotesComposeTest() {
     fun theTilesOpenTheirPagesAndSayWhatsInThem() {
         tiles = BrowseTiles(routines = 4, due = 3, done = 1, calendars = true, next = NextEvent("Lunch", 12 * 60))
         show()
-        rule.onNodeWithText("1 of 3 done today", substring = true).assertIsDisplayed()
-        rule.onNodeWithText("Next: Lunch, ", substring = true).assertIsDisplayed()
+        rule.onNodeWithText("1 of 3 today").assertIsDisplayed()
+        rule.onNodeWithTag("browse-calendar").assertTextContains("Lunch").assertTextContains(", 12:00", substring = true)
         rule.onNodeWithTag("browse-routines").performClick()
         rule.onNodeWithTag("browse-calendar").performClick()
         assertEquals(listOf("Routines", "calendar"), opened)
@@ -62,6 +66,34 @@ class BrowseTilesTest : NotesComposeTest() {
             tiles = t
             rule.onNodeWithText(line, substring = true).assertIsDisplayed()
         }
+    }
+
+    /** Icon beside the text (XZb9lxV5): flat, and both as tall when one line is missing. */
+    @Test
+    fun theTilesAreFlat() {
+        tiles = BrowseTiles(4, 3, 1)
+        show()
+        for (tag in listOf("browse-routines", "browse-calendar")) rule.onNodeWithTag(tag).assertHeightIsEqualTo(54.dp)
+        // Without a calendar its name stands alone, in the middle.
+        rule.onNodeWithTag("browse-calendar-line", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    /** A long title gives way to its time. */
+    @Test
+    fun aLongEventKeepsItsTime() {
+        tiles = BrowseTiles(4, 3, 1, calendars = true, next = NextEvent("Quarterly planning with everybody from the north office", 12 * 60))
+        show()
+        val time = rule.onNodeWithText(", 12:00", substring = true, useUnmergedTree = true).assertIsDisplayed().getBoundsInRoot()
+        val tile = rule.onNodeWithTag("browse-calendar").getBoundsInRoot()
+        assertTrue("$time in $tile", time.right <= tile.right && time.right - time.left > 40.dp)
+    }
+
+    /** Narrow or with large text they stand one above the other. */
+    @Test
+    @Config(qualifiers = "w360dp-h740dp-xxhdpi", fontScale = 1.3f)
+    fun withLargeTextTheyStack() {
+        show()
+        assertTrue(rule.onNodeWithTag("browse-routines").getBoundsInRoot().bottom <= rule.onNodeWithTag("browse-calendar").getBoundsInRoot().top)
     }
 
     @Test
@@ -78,6 +110,19 @@ class BrowseTilesTest : NotesComposeTest() {
         assertEquals(BrowseTiles(2, 2, 1, true, NextEvent("Lunch", 720), 5L), BrowseTiles.parse(JSONObject(full)))
         val none = """{"screen":"tiles","routines":0,"due":0,"done":0,"calendars":false,"next":null,"nextChangeAt":null}"""
         assertNull(BrowseTiles.parse(JSONObject(none)).next)
+    }
+
+    /** Browse opens at the switch's share of the screen; large text and small screens keep room for its head. */
+    // @feature:views.browse-pull
+    @Test
+    fun browseOpensAtHalfTheScreen() {
+        assertEquals(1200f, browseHalf(h = 2400f, status = 60f, px = 2f, fontScale = 1f, share = 50), 0.5f)
+        assertEquals(960f, browseHalf(h = 2400f, status = 60f, px = 2f, fontScale = 1f, share = 40), 0.5f)
+        assertEquals(1280f, browseHalf(h = 2400f, status = 60f, px = 2f, fontScale = 2f, share = 50), 0.5f)
+        // Turned: never over the status bar.
+        assertEquals(620f, browseHalf(h = 720f, status = 68f, px = 2f, fontScale = 1f, share = 50), 0.5f)
+        // The old navigation's stays.
+        assertEquals(1440f, browseHalf(h = 2400f, status = 60f, px = 2f, fontScale = 1f, share = null), 0.5f)
     }
 
     /** Routines lights its place also when opened from Today, the calendar Upcoming's. */

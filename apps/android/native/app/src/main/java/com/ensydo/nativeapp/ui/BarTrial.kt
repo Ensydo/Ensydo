@@ -8,6 +8,8 @@ import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.bar.BarChoice
 import com.ensydo.nativeapp.screens.bar.ChoiceKind
 import kotlin.math.ceil
+import kotlin.math.max
+import kotlin.math.min
 
 /**
  * The bottom bar trial ([DevSwitches.BarTrial]): Inbox, Today, Upcoming, Routines and
@@ -47,3 +49,10 @@ fun lowestBar(five: Boolean, labels: Boolean): Dp {
     if (!labels) return Bar.LOWEST
     return ceil(Bar.lowest(five, barNameHeight()).value).dp
 }
+
+/**
+ * How high Browse opens, from the screen's bottom (px): [share] percent of the screen's height
+ * [h], but room for its head and a row or two, more with large text; null: the old navigation's.
+ */
+internal fun browseHalf(h: Float, status: Float, px: Float, fontScale: Float, share: Int?): Float =
+    min(h - status - 16f * px, if (share == null) max(h * 0.6f, 440f * px) else max(h * share / 100f, 320f * fontScale * px))
