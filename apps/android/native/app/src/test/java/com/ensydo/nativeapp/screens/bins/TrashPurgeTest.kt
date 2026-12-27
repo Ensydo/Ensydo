@@ -70,7 +70,10 @@ class TrashPurgeTest {
                 )
             }
         }
-        compose.onNodeWithTag("trash-note").assertIsDisplayed()
+        // What the page is says how long, once (VlLMJCWB); each row what's left of it.
+        compose.onNodeWithText("Kept for 30 days, then deleted for good").assertIsDisplayed()
+        compose.onNodeWithText("12 tasks · 30 days left").assertIsDisplayed()
+        compose.onNodeWithText("In a list · Last day").assertIsDisplayed()
         compose.onNodeWithTag("purge-l3").performClick()
         compose.onNodeWithTag("leave-l4").performClick()
         compose.onNodeWithTag("purge-t1").performClick()
@@ -111,9 +114,8 @@ class TrashPurgeTest {
         compose.onNodeWithTag("bin-list-l4").assertIsDisplayed()
         compose.onNodeWithTag("bin-task-t2").assertIsDisplayed()
         compose.onNodeWithTag("empty-trash").assertDoesNotExist()
-        // Everything on its way: empty already, not a note over a blank page.
+        // Everything on its way: empty already, not a blank page.
         purging = (sampleTrash.lists.map { it.id } + sampleTrash.tasks.map { it.id }).toSet()
-        compose.onNodeWithTag("trash-note").assertDoesNotExist()
         compose.onNodeWithText("The trash is empty").assertIsDisplayed()
     }
 }

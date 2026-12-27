@@ -137,7 +137,7 @@ internal fun SubtaskAddField(add: SubtaskAdd, subtasks: Int) {
         return text
     }
     // As far in as the rows' titles: the + in the boxes' place (SubtaskRow's 26), 36 high as the checklist's add field.
-    Row(Modifier.bringIntoViewRequester(sight).fillMaxWidth().heightIn(min = 36.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.bringIntoViewRequester(sight).fillMaxWidth().tipAnchor(Tips.SUBTASK).heightIn(min = 36.dp).padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(width = 26.dp, height = 36.dp), contentAlignment = Alignment.CenterStart) {
             Ico(LucidePaths.Plus, c.primaryText, 16.dp)
         }
@@ -161,7 +161,6 @@ internal fun SubtaskAddField(add: SubtaskAdd, subtasks: Int) {
                 }
                 .onEnterKey { addTyped() }
                 .tabLeaves()
-                .tipAnchor(Tips.SUBTASK)
                 .testTag("subtask-add")
                 .semantics { contentDescription = label },
             decorationBox = { inner ->

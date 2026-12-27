@@ -15,7 +15,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -46,7 +45,7 @@ import com.ensydo.nativeapp.screens.list.EndsOnly
 import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.PressBox
-import com.ensydo.nativeapp.ui.TextButton
+import com.ensydo.nativeapp.ui.QuietAction
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.Archive
@@ -99,10 +98,12 @@ fun BinContent(
 ) {
     val c = LocalColors.current
     val trash = route == Route.Trash
+    // (Its line is there while the page loads, so the rows don't come lower.)
+    val kept = (state as? ScreenState.Ready)?.model.let { if (it == null) "" else it.keepDays?.let { n -> pluralStringResource(R.plurals.view_trash_subtitle, n, n) } }
     val head = if (trash) {
-        PageHead(stringResource(R.string.view_trash), LucidePaths.Trash2, c.mutedForeground, subtitle = stringResource(R.string.view_history_subtitle))
+        PageHead(stringResource(R.string.view_trash), LucidePaths.Trash2, c.mutedForeground, subtitle = kept)
     } else {
-        PageHead(stringResource(R.string.view_archive), LucidePaths.Archive, c.mutedForeground, subtitle = stringResource(R.string.view_history_subtitle))
+        PageHead(stringResource(R.string.view_archive), LucidePaths.Archive, c.mutedForeground, subtitle = stringResource(R.string.view_archive_subtitle))
     }
     // @feature:views.jump-menu
     Page(head, ui, listState, Modifier.testTag(route.tag), more = false, jump = EndsOnly) {
@@ -118,18 +119,6 @@ fun BinContent(
                 }
             }
         }
-        // @feature:history.trash
-        if (trash && model.keepDays != null && !empty) {
-            item(key = "note", contentType = "note") {
-                Txt(
-                    pluralStringResource(R.plurals.trash_note, model.keepDays, model.keepDays),
-                    Type.body,
-                    c.mutedForeground,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp).testTag("trash-note"),
-                    maxLines = 3,
-                )
-            }
-        }
         // The header's Empty trash of the web: what the user may delete for good, not what others own.
         // @feature:history.trash
         if (trash) {
@@ -137,8 +126,8 @@ fun BinContent(
             val lists = model.emptyLists - purging
             if (tasks.isNotEmpty() || lists.isNotEmpty()) {
                 item(key = "empty-trash", contentType = "empty-trash") {
-                    Box(Modifier.fillMaxWidth().padding(horizontal = 4.dp), contentAlignment = Alignment.CenterEnd) {
-                        TextButton(onClick = { onEmpty(tasks, lists) }, modifier = Modifier.testTag("empty-trash")) { Text(stringResource(R.string.empty_trash)) }
+                    Box(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp)) {
+                        QuietAction(stringResource(R.string.empty_trash), "empty-trash") { onEmpty(tasks, lists) }
                     }
                 }
             }
@@ -160,7 +149,7 @@ fun BinContent(
     }
 }
 
-/** What's left of something in the trash: "Deleted for good in 30 days". */
+/** What's left of something in the trash: "30 days left". */
 @Composable
 private fun leftLine(days: Int): String = if (days <= 1) {
     stringResource(R.string.trash_purge_day)
@@ -205,7 +194,7 @@ private fun BinRow(list: BinList, trash: Boolean, onOpen: (() -> Unit)?, onResto
     val tasks = pluralStringResource(R.plurals.task_count, list.tasks, list.tasks)
     val line = when {
         !trash -> if (list.tasks > 0) tasks else null
-        else -> stringResource(R.string.trash_list_with, tasks) + " · " + leftLine(list.daysLeft ?: 0)
+        else -> tasks + " · " + leftLine(list.daysLeft ?: 0)
     }
     val label = stringResource(if (trash) R.string.restore_list else R.string.unarchive_list)
     val body: @Composable () -> Unit = {

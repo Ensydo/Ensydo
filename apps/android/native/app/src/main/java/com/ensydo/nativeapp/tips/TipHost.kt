@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -73,6 +74,9 @@ private const val NEVER_CAME_MS = 2000L
 /** A bubble whose button left goes after this: a card scrolling as the keyboard comes hides it for a moment. */
 private const val GONE_MS = 500L
 
+/** An explaining bubble is given at least this height. */
+private val LOW = 96.dp
+
 /** Sees every touch on the app ([Tips.touched], [Guide.touched]), before what's under it, taking none. */
 fun Modifier.tipTouches(): Modifier = pointerInput(Unit) {
     awaitPointerEventScope {
@@ -93,7 +97,7 @@ fun Modifier.tipTouches(): Modifier = pointerInput(Unit) {
  * its button in sight), it points at the button with Got it (seen) and All tips ([onAll]:
  * Settings › Help). A touch anywhere else puts it away, snoozed. A Help card's Try it shows its
  * bubble once Settings has closed ([inSettings], [onLeave]). What a checklist or a subtask is shows
- * at its field, over the card, unless something is over that ([covered]).
+ * under its row, over the card, unless something is over that ([covered]).
  */
 // @feature:onboarding.tips
 @Composable
@@ -165,7 +169,12 @@ private fun TipBubble(shown: TipShown, window: Rect, onAll: () -> Unit) {
     val margin = with(density) { 12.dp.toPx() }
     val gap = with(density) { 10.dp.toPx() }
     val half = with(density) { 6.dp.toPx() }
-    val placed = measured?.let { s -> place(target, s.width, s.height, window, margin, gap) }
+    // One that explains stands under the row being typed in and as wide, so the task it's about stays in sight (VlLMJCWB).
+    val row = target?.takeIf { Tips.explains(shown) }
+    val placed = measured?.let { s -> place(target, s.width, s.height, window, margin, gap, belowFirst = row != null) }
+    val whole = (window.height - 2 * margin).coerceAtLeast(0f)
+    // It scrolls in the room beside its row; where that's a mere slit (landscape, the keyboard open), over the row.
+    val tallest = if (row == null) whole else (maxOf(row.top - window.top, window.bottom - row.bottom) - gap - margin).coerceAtLeast(with(density) { LOW.toPx() }).coerceAtMost(whole)
     // The point at the button, half under the bubble.
     if (placed?.arrow != null) {
         val y = if (placed.below) placed.top - half else placed.top + measured!!.height - half
@@ -180,8 +189,8 @@ private fun TipBubble(shown: TipShown, window: Rect, onAll: () -> Unit) {
     Column(
         Modifier
             .offset { placed?.let { IntOffset(it.left.roundToInt(), it.top.roundToInt()) } ?: IntOffset(0, -100_000) }
-            .widthIn(max = 288.dp)
-            .heightIn(max = with(density) { (window.height - 2 * margin).coerceAtLeast(0f).toDp() })
+            .then(if (row == null) Modifier.widthIn(max = 288.dp) else Modifier.width(with(density) { row.width.coerceAtMost(window.width - 2 * margin).toDp() }))
+            .heightIn(max = with(density) { tallest.toDp() })
             .onGloballyPositioned {
                 measured = it.size.toSize()
                 Tips.bubble = it.boundsInRoot()
@@ -195,7 +204,7 @@ private fun TipBubble(shown: TipShown, window: Rect, onAll: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Ico(LucidePaths.Lightbulb, c.warning, 16.dp, modifier = Modifier.padding(top = 2.dp))
+            if (row == null) Ico(LucidePaths.Lightbulb, c.warning, 16.dp, modifier = Modifier.padding(top = 2.dp))
             Txt(tipText(shown), Type.row, c.background, Modifier.testTag("tip-text"), maxLines = Int.MAX_VALUE)
         }
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.End)) {
@@ -216,17 +225,23 @@ private fun TipBubble(shown: TipShown, window: Rect, onAll: () -> Unit) {
     }
 }
 
-/** Where the bubble goes: above its button when there's room, else below; none: low in the middle. */
+/** Where the bubble goes, and its point ([arrow] from its left; null: none). */
 internal data class Placed(val left: Float, val top: Float, val arrow: Float?, val below: Boolean)
 
-internal fun place(anchor: Rect?, w: Float, h: Float, window: Rect, margin: Float, gap: Float): Placed {
+/**
+ * The bubble above its button when there's room, else below; none: low in the middle.
+ * [belowFirst]: below when there's room, else above; room on neither: the side with more.
+ */
+internal fun place(anchor: Rect?, w: Float, h: Float, window: Rect, margin: Float, gap: Float, belowFirst: Boolean = false): Placed {
     val maxLeft = (window.right - w - margin).coerceAtLeast(window.left + margin)
     if (anchor == null) return Placed(((window.left + window.right - w) / 2f).coerceIn(window.left + margin, maxLeft), window.top + window.height * 0.7f - h / 2f, null, false)
     val left = (anchor.center.x - w / 2f).coerceIn(window.left + margin, maxLeft)
     val above = anchor.top - gap - h
-    val below = above < window.top + margin
+    val fitsAbove = above >= window.top + margin
+    val fitsBelow = anchor.bottom + gap + h <= window.bottom - margin
+    val below = if (!belowFirst) !fitsAbove else fitsBelow || !fitsAbove && window.bottom - anchor.bottom >= anchor.top - window.top
     // (Never past the window: its buttons are at its end.)
-    val top = if (below) (anchor.bottom + gap).coerceAtMost((window.bottom - margin - h).coerceAtLeast(window.top + margin)) else above
+    val top = if (below) (anchor.bottom + gap).coerceAtMost((window.bottom - margin - h).coerceAtLeast(window.top + margin)) else above.coerceAtLeast(window.top + margin)
     return Placed(left, top, (anchor.center.x - left).coerceIn(12f, w - 12f), below)
 }
 

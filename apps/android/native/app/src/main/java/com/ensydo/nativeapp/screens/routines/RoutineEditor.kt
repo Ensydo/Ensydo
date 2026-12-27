@@ -565,7 +565,7 @@ private fun Back(title: String, onBack: () -> Unit) {
     }
 }
 
-/** How often: the presets (a check on the picked one), Custom…, and Custom's panel. */
+/** How often: the presets (a check on the picked one), Custom, and Custom's panel. */
 @Composable
 private fun Often(model: RoutineEditorModel, change: (EditorChange) -> Unit) {
     val c = LocalColors.current

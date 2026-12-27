@@ -36,7 +36,7 @@ object Tips {
         "go-sections" to JUMP,
     )
 
-    /** What a checklist and a subtask are (the core's `EXPLAIN`), at the field of the first one started. */
+    /** What a checklist and a subtask are (the core's `EXPLAIN`), at the row of the first one started. */
     private val explains = mapOf(EXPLAIN_CHECKLIST to CHECKLIST, EXPLAIN_SUBTASK to SUBTASK)
 
     /** The tips due, in the core's order (`Call::Tips`). */
@@ -148,7 +148,10 @@ object Tips {
     }
 
     /** Whether the bubble shows at an open card's field, not on a calm page. */
-    internal val explaining: Boolean get() = current?.id in explains
+    internal val explaining: Boolean get() = explains(current)
+
+    /** Whether [tip] says what a checklist or a subtask is. */
+    internal fun explains(tip: TipShown?): Boolean = tip?.id in explains
 
     /** The app is in front again: a day may have passed, so the core says again whether a bubble may show. */
     internal fun back() {

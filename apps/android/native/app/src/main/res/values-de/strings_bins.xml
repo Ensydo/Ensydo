@@ -11,11 +11,10 @@
     <string name="restore_task">Aufgabe wiederherstellen</string>
     <string name="trash_in_list">In %1$s</string>
     <string name="trash_a_list">einer Liste</string>
-    <string name="trash_list_with">Liste mit %1$s</string>
-    <string name="trash_purge_day">Wird innerhalb eines Tages endgültig gelöscht</string>
+    <string name="trash_purge_day">letzter Tag</string>
     <plurals name="trash_purge_days">
-        <item quantity="one">Wird in %d Tag endgültig gelöscht</item>
-        <item quantity="other">Wird in %d Tagen endgültig gelöscht</item>
+        <item quantity="one">noch %d Tag</item>
+        <item quantity="other">noch %d Tage</item>
     </plurals>
     <plurals name="task_count">
         <item quantity="one">%d Aufgabe</item>

@@ -276,7 +276,9 @@ class TipsComposeTest : NotesComposeTest() {
         await { count("tip") == 1 }
         val tip = rule.onNodeWithTag("tip").fetchSemanticsNode().boundsInRoot
         val field = rule.onNodeWithTag("field").fetchSemanticsNode().boundsInRoot
-        assertTrue("beside its field, not over it: $tip $field", tip.bottom <= field.top || tip.top >= field.bottom)
+        // Under its row and as wide, so the task it's about stays in sight (VlLMJCWB).
+        assertEquals("10 under its row", with(rule.density) { 10.dp.toPx() }, tip.top - field.bottom, 1f)
+        assertEquals("as wide as its row", listOf(field.left, field.right), listOf(tip.left, tip.right))
         rule.onAllNodes(hasTestTag("tip-ok") and inSight)[0].performClick()
         await { count("tip") == 0 }
         assertEquals("learned:explain-subtask", events().last())
@@ -411,4 +413,17 @@ class TipsComposeTest : NotesComposeTest() {
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun tipScreenshotDark() = bubble("tip-add-drag-dark")
+
+    /** What explains goes under its row, above only without room there, and with room on neither side where there's more; a button's tip goes above first. */
+    // @feature:onboarding.tips
+    @Test
+    fun anExplanationTriesBelowFirst() {
+        val window = Rect(0f, 0f, 400f, 400f)
+        fun at(top: Float, h: Float, belowFirst: Boolean) = place(Rect(20f, top, 380f, top + 40f), 360f, h, window, 12f, 10f, belowFirst)
+        assertEquals(Placed(20f, 210f, 180f, true), at(160f, 100f, belowFirst = true))
+        assertEquals(Placed(20f, 50f, 180f, false), at(160f, 100f, belowFirst = false))
+        assertEquals("no room below", Placed(20f, 190f, 180f, false), at(300f, 100f, belowFirst = true))
+        assertTrue("on neither side: more below", at(100f, 300f, belowFirst = true).below)
+        assertFalse("on neither side: more above", at(250f, 300f, belowFirst = true).below)
+    }
 }
