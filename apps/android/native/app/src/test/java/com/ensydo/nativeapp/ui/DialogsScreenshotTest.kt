@@ -14,8 +14,10 @@ import com.ensydo.nativeapp.reminders.NotifyExplainDialog
 import com.ensydo.nativeapp.screens.share.InviteAsk
 import com.ensydo.nativeapp.screens.share.InviteAskDialog
 import com.ensydo.nativeapp.testing.composeRule
-import com.ensydo.nativeapp.ui.account.LogOutOthersDialog
+import com.ensydo.nativeapp.ui.account.LogOutOthersSheet
+import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
 import com.github.takahirom.roborazzi.captureRoboImage
+import com.github.takahirom.roborazzi.captureScreenRoboImage
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.ExternalResource
@@ -27,6 +29,7 @@ import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
 /** The small dialogs that ask before something happens: the invite's two, log out elsewhere, reminders. */
+@OptIn(ExperimentalRoborazziApi::class)
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class DialogsScreenshotTest {
@@ -66,7 +69,11 @@ class DialogsScreenshotTest {
 
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
-    fun logOutOthers() = dialog("log-out-others-dark") { LogOutOthersDialog(3, {}, {}) }
+    fun logOutOthers() {
+        compose.setContent { EnsydoTheme { SettingsFrame { LogOutOthersSheet(3, {}, {}) } } }
+        compose.waitForIdle()
+        captureScreenRoboImage("screenshots/dialog-log-out-others-dark.png")
+    }
 
     @Test
     @Config(qualifiers = "de-w412dp-h915dp-xxhdpi")

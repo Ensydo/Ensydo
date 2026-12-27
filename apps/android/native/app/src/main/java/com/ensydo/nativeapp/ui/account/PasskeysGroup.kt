@@ -3,35 +3,26 @@ package com.ensydo.nativeapp.ui.account
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.ui.ActionItem
+import com.ensydo.nativeapp.ui.ConfirmSheet
+import com.ensydo.nativeapp.ui.SecondaryButton
 import com.ensydo.nativeapp.ui.EnsydoSheet
-import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.LocalColors
-import com.ensydo.nativeapp.ui.QuietAction
 import com.ensydo.nativeapp.ui.SheetForm
-import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.announced
@@ -68,7 +59,7 @@ fun PasskeyFlows.actions(email: String) = PasskeysActions(
 /**
  * Settings › Account › Passkeys (the web's PasskeyList on its Passkeys page): each passkey with
  * where it lives, whether it unlocks too ("Unlock with it too" when not), when it was added and
- * last used, and Remove (confirmed in a dialog); then "Add a passkey", which opens the system's
+ * last used, and Remove (confirmed in a sheet); then "Add a passkey", which opens the system's
  * passkey sheet (Credential Manager). A change the server wants a fresh sign-in for asks "Confirm
  * it's you" first (the password, or a passkey).
  */
@@ -93,11 +84,10 @@ fun PasskeysGroup(state: PasskeysState, on: PasskeysActions, modifier: Modifier 
                 // No rules between them: each row's own room sets them apart.
                 else -> rows.forEach { row -> PasskeyItem(row, enabled = !busy, on) }
             }
-            QuietAction(
+            ActionItem(
                 stringResource(if (state.busy == PasskeyAction.Add) R.string.passkeys_adding else R.string.passkeys_add),
                 "passkeys-add",
                 enabled = !busy,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
                 onClick = on.add,
             )
         }
@@ -122,7 +112,7 @@ fun PasskeysGroup(state: PasskeysState, on: PasskeysActions, modifier: Modifier 
             state.error?.let { Txt(passkeyMessage(it), Type.meta, c.destructive, Modifier.padding(horizontal = 24.dp, vertical = 6.dp).announced().testTag("passkeys-error"), maxLines = 3) }
         }
     }
-    state.removing?.let { RemoveDialog(it, on) }
+    state.removing?.let { RemoveSheet(it, on) }
     EnsydoSheet(visible = state.reauth, onDismiss = on.closeReauth) {
         SheetForm {
             ReauthBody(
@@ -159,57 +149,31 @@ private fun PasskeyItem(row: PasskeyRow, enabled: Boolean, on: PasskeysActions) 
             c.mutedForeground,
             maxLines = atLarge(4, 2),
         )
-        FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (!row.unlocks) {
-                QuietAction(stringResource(R.string.passkeys_enable_unlock), "passkey-enable-unlock", enabled = enabled) { on.enableUnlock(row) }
-            }
-            QuietAction(stringResource(R.string.passkeys_remove), "passkey-remove", enabled = enabled, destructive = true) { on.askRemove(row) }
-        }
     }
+    if (!row.unlocks) {
+        ActionItem(stringResource(R.string.passkeys_enable_unlock), "passkey-enable-unlock", enabled = enabled) { on.enableUnlock(row) }
+    }
+    ActionItem(stringResource(R.string.passkeys_remove), "passkey-remove", enabled = enabled, destructive = true) { on.askRemove(row) }
 }
 
 /** "Confirm it's you" with a passkey (the web's ReauthDialog's "Use a passkey"). */
 // @feature:account.reauth
 @Composable
 internal fun ColumnScope.ReauthPasskeyButton(busy: Boolean, onClick: () -> Unit) {
-    QuietAction(
-        stringResource(R.string.reauth_passkey),
-        "reauth-passkey",
-        enabled = !busy,
-        modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 4.dp),
-        onClick = onClick,
-    )
+    SecondaryButton(stringResource(R.string.reauth_passkey), "reauth-passkey", enabled = !busy, lines = 2, onClick = onClick)
 }
 
-/** "Remove this passkey?": the web's confirmation, in a Material dialog. */
-@OptIn(ExperimentalComposeUiApi::class)
+/** "Remove this passkey?", asked in a sheet. */
 @Composable
-private fun RemoveDialog(row: PasskeyRow, on: PasskeysActions) {
-    val c = LocalColors.current
-    AlertDialog(
-        onDismissRequest = on.cancelRemove,
-        // A window of its own: the root's testTagsAsResourceId doesn't reach it.
-        modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag("passkey-remove-dialog"),
-        shape = RoundedCornerShape(EnsydoTokens.radius.card),
-        containerColor = c.popover,
-        titleContentColor = c.foreground,
-        textContentColor = c.mutedForeground,
-        title = { Text(stringResource(R.string.passkeys_remove_title)) },
-        text = {
-            Text(row.provider?.let { stringResource(R.string.passkeys_remove_desc, it) } ?: stringResource(R.string.passkeys_remove_desc_generic))
-        },
-        dismissButton = {
-            TextButton(onClick = on.cancelRemove, modifier = Modifier.testTag("passkey-remove-cancel")) {
-                Text(stringResource(R.string.action_cancel), color = c.foreground)
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = on.remove, modifier = Modifier.testTag("passkey-remove-yes")) {
-                Text(stringResource(R.string.passkeys_remove), color = c.destructive)
-            }
-        },
-    )
-}
+private fun RemoveSheet(row: PasskeyRow, on: PasskeysActions) = ConfirmSheet(
+    "passkey-remove",
+    title = stringResource(R.string.passkeys_remove_title),
+    text = row.provider?.let { stringResource(R.string.passkeys_remove_desc, it) } ?: stringResource(R.string.passkeys_remove_desc_generic),
+    action = stringResource(R.string.passkeys_remove),
+    onConfirm = on.remove,
+    onCancel = on.cancelRemove,
+    yes = "passkey-remove-yes",
+)
 
 /** A passkey flow's failure code in the web's words (PasskeyList's `failed`, ReauthDialog's). */
 @Composable

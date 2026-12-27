@@ -22,9 +22,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.ui.rowTap
+import com.ensydo.nativeapp.ui.rowHeight
 import com.ensydo.nativeapp.ui.TitleAndValue
 import com.ensydo.nativeapp.ui.atLarge
-import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
@@ -92,8 +93,8 @@ internal fun LazyListScope.detailActions(synced: SettingsModel?, onSwitch: (id: 
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .heightIn(min = ControlsTouch.control)
-                    .tap { open = !open }
+                    .heightIn(min = rowHeight(false))
+                    .rowTap { open = !open }
                     .semantics { stateDescription = state }
                     .testTag("detail-actions-toggle")
                     .padding(horizontal = 16.dp, vertical = 6.dp),
@@ -121,7 +122,7 @@ private fun DetailActionRow(icon: List<String>, label: String, on: Boolean, id: 
     Row(
         Modifier
             .fillMaxWidth()
-            .heightIn(min = ControlsTouch.control)
+            .heightIn(min = rowHeight(false))
             .toggleable(on, role = Role.Switch, onValueChange = onToggle)
             .testTag("detail-action-$id")
             .padding(horizontal = 16.dp, vertical = 6.dp),

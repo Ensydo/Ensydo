@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.test.core.app.ApplicationProvider
 import androidx.compose.ui.test.assertTextContains
@@ -46,7 +47,8 @@ class UnlockOtherComposeTest : NotesComposeTest() {
     fun theRowOffersScanAndPaste() {
         rule.setContent { EnsydoTheme { UnlockOtherGroup(camera = true, take = { LinkTake.NotALink }) } }
         rule.onNode(hasText("Unlock another device") and inSight).assertExists()
-        rule.onNode(hasTestTag("unlock-other-row-action") and inSight).assertTextContains("Scan")
+        val scan = rule.onNode(hasTestTag("unlock-other-row-action") and inSight).fetchSemanticsNode()
+        assertEquals("Scan", scan.config[SemanticsActions.OnClick].label)
         rule.onNode(hasTestTag("unlock-other-paste") and inSight).assertTextContains("Paste link")
     }
 

@@ -6,13 +6,13 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,8 +34,12 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.ui.ActionItem
+import com.ensydo.nativeapp.ui.GROUP_BUTTON
+import com.ensydo.nativeapp.ui.PrimaryButton
+import com.ensydo.nativeapp.ui.rowTap
+import com.ensydo.nativeapp.ui.rowHeight
 import com.ensydo.nativeapp.ui.ColorChoice
-import com.ensydo.nativeapp.ui.ColorPick
 import com.ensydo.nativeapp.ui.ColorPicker
 import com.ensydo.nativeapp.ui.ColorSwatches
 import com.ensydo.nativeapp.ui.CoreColorPicker
@@ -44,7 +48,6 @@ import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
-import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.atLarge
@@ -126,7 +129,7 @@ private fun TagSettingRow(
     val state = stringResource(if (expanded) R.string.detail_actions_expanded else R.string.detail_actions_collapsed)
     Column(Modifier.fillMaxWidth().testTag("settings-tag-row")) {
         Row(
-            Modifier.fillMaxWidth().tap(onClick = onToggle).semantics { stateDescription = state }.padding(horizontal = 16.dp, vertical = 12.dp),
+            Modifier.fillMaxWidth().heightIn(min = rowHeight(false)).rowTap(onClick = onToggle).semantics { stateDescription = state }.padding(horizontal = 16.dp, vertical = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -196,16 +199,14 @@ private fun TagEditor(t: TagSetting, onClose: () -> Unit, actions: TagSettingsAc
             }
         }
         Txt(stringResource(R.string.settings_tags_rename_note), Type.meta, c.mutedForeground, maxLines = 4)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            TextButton({
-                onClose()
-                actions.onRemove(t.tag)
-            }, Modifier.testTag("settings-tag-remove")) { Text(stringResource(R.string.delete_tag), color = c.destructive) }
-            // The core cleans the name and ignores a rename that changes nothing.
-            TextButton({
-                onClose()
-                actions.onRename(t.tag, name)
-            }, Modifier.testTag("settings-tag-save"), enabled = name.isNotBlank()) { Text(stringResource(R.string.action_save)) }
-        }
+    }
+    // The core cleans the name and ignores a rename that changes nothing.
+    PrimaryButton(stringResource(R.string.action_save), "settings-tag-save", enabled = name.isNotBlank(), modifier = GROUP_BUTTON) {
+        onClose()
+        actions.onRename(t.tag, name)
+    }
+    ActionItem(stringResource(R.string.delete_tag), "settings-tag-remove", destructive = true) {
+        onClose()
+        actions.onRemove(t.tag)
     }
 }

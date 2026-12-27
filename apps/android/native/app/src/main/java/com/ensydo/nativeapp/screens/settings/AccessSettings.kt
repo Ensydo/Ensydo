@@ -9,23 +9,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
-import com.ensydo.nativeapp.ui.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
@@ -36,7 +31,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.draw.clip
@@ -45,12 +39,14 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.ui.ActionItem
+import com.ensydo.nativeapp.ui.WordRow
+import com.ensydo.nativeapp.ui.ConfirmSheet
 import com.ensydo.nativeapp.ui.EnsydoSheet
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Group
@@ -64,7 +60,6 @@ import com.ensydo.nativeapp.ui.SheetForm
 import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
-import com.ensydo.nativeapp.ui.WordsAndEnd
 import com.ensydo.nativeapp.ui.account.deviceLabel
 import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.atLarge
@@ -165,7 +160,7 @@ fun AccessSettingsSection(state: AccessState, actions: AccessActions, modifier: 
         }
     }, onCancel = { ask = null })
     confirm?.let { what ->
-        ConfirmDialog(what, onConfirm = {
+        ConfirmAccess(what, onConfirm = {
             confirm = null
             when (what) {
                 is Confirm.Revoke -> if (what.agent == null) actions.revokeApiKey(what.id) else actions.revokeAgentKey(what.agent, what.id)
@@ -240,20 +235,18 @@ private fun AgentsGroup(state: AccessState, actions: AccessActions, onAsk: (Name
                             }
                         }
                     }
-                    FlowRow(Modifier.padding(start = 48.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        QuietAction(stringResource(R.string.agents_connect), "agent-connect", enabled = !state.busy) { actions.connect(a.id) }
-                        QuietAction(stringResource(R.string.agents_keys), "agent-keys", enabled = !state.busy) { actions.toggleKeys(a.id) }
-                        QuietAction(stringResource(R.string.agents_rename), "agent-rename", enabled = !state.busy) { onAsk(NameAsk.Rename(a.id, a.name)) }
-                        if (a.sessions.size > 1) {
-                            QuietAction(stringResource(R.string.agents_sign_out_all), "agent-sign-out-all", enabled = !state.busy) { actions.signOut(a.id, null) }
-                        }
-                        QuietAction(stringResource(R.string.agents_remove), "agent-remove", enabled = !state.busy, destructive = true) {
-                            onRemove(Confirm.Remove(a.id, name))
-                        }
-                    }
+                }
+                ActionItem(stringResource(R.string.agents_connect), "agent-connect", enabled = !state.busy) { actions.connect(a.id) }
+                ActionItem(stringResource(R.string.agents_keys), "agent-keys", enabled = !state.busy) { actions.toggleKeys(a.id) }
+                ActionItem(stringResource(R.string.agents_rename), "agent-rename", enabled = !state.busy) { onAsk(NameAsk.Rename(a.id, a.name)) }
+                if (a.sessions.size > 1) {
+                    ActionItem(stringResource(R.string.agents_sign_out_all), "agent-sign-out-all", enabled = !state.busy) { actions.signOut(a.id, null) }
+                }
+                ActionItem(stringResource(R.string.agents_remove), "agent-remove", enabled = !state.busy, destructive = true) {
+                    onRemove(Confirm.Remove(a.id, name))
                 }
             }
-            ActionRow(stringResource(R.string.agents_add), "agent-add", enabled = !state.busy) { onAsk(NameAsk.Agent) }
+            ActionItem(stringResource(R.string.agents_add), "agent-add", enabled = !state.busy) { onAsk(NameAsk.Agent) }
         }
     }
 }
@@ -267,10 +260,8 @@ private fun PairingGroup(pairing: Pairing, onCancel: () -> Unit) {
             Txt(stringResource(R.string.agents_code_intro), Type.row, c.foreground, maxLines = Int.MAX_VALUE)
             Secret(pairing.command, "agent-command")
             Txt(stringResource(R.string.agents_code_hint), Type.xs, c.mutedForeground, maxLines = 5)
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) {
-                QuietAction(stringResource(R.string.action_cancel), "agent-code-cancel", onClick = onCancel)
-            }
         }
+        ActionItem(stringResource(R.string.action_cancel), "agent-code-cancel", onClick = onCancel)
     }
 }
 
@@ -298,31 +289,28 @@ internal fun KeysGroup(part: AccessPart, state: AccessState, agentName: String?,
             }
             val unnamed = stringResource(if (agentName == null) R.string.api_keys_unnamed else R.string.agent_keys_unnamed)
             keys.forEach { k ->
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("api-key").padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                WordRow(
+                    stringResource(R.string.api_keys_revoke),
+                    "api-key-revoke",
+                    Modifier.testTag("api-key"),
+                    enabled = !state.busy,
+                    destructive = true,
+                    leading = { Badge(LucidePaths.KeyRound) },
+                    onClick = { onRevoke(k.copy(name = k.name ?: unnamed)) },
                 ) {
-                    Badge(LucidePaths.KeyRound)
-                    WordsAndEnd(12.dp, words = {
-                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Txt(k.name ?: unnamed, Type.rowMedium, c.foreground, maxLines = atLarge())
-                            val used = if (k.usedEver) {
-                                stringResource(R.string.api_keys_used, timeAgo(k.created), timeAgo(k.used))
-                            } else {
-                                stringResource(R.string.api_keys_never_used, timeAgo(k.created))
-                            }
-                            Txt(used, Type.xs, c.mutedForeground, maxLines = atLarge(4, 2))
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Txt(k.name ?: unnamed, Type.rowMedium, c.foreground, maxLines = atLarge())
+                        val used = if (k.usedEver) {
+                            stringResource(R.string.api_keys_used, timeAgo(k.created), timeAgo(k.used))
+                        } else {
+                            stringResource(R.string.api_keys_never_used, timeAgo(k.created))
                         }
-                    }) {
-                        QuietAction(stringResource(R.string.api_keys_revoke), "api-key-revoke", enabled = !state.busy, destructive = true) {
-                            onRevoke(k.copy(name = k.name ?: unnamed))
-                        }
+                        Txt(used, Type.xs, c.mutedForeground, maxLines = atLarge(4, 2))
                     }
                 }
             }
             val add = if (agentName == null) R.string.api_keys_add else R.string.agent_keys_add
-            ActionRow(stringResource(add), "$prefix-add", enabled = !state.busy, onClick = onAdd)
+            ActionItem(stringResource(add), "$prefix-add", enabled = !state.busy, onClick = onAdd)
         }
     }
 }
@@ -413,36 +401,14 @@ private fun NameSheet(ask: NameAsk?, busy: Boolean, onDone: (NameAsk, String) ->
     }
 }
 
-/** "Revoke Backup?" / "Remove Claude?": the web's AlertDialog, in a Material dialog. */
-@OptIn(ExperimentalComposeUiApi::class)
+/** "Revoke Backup?" / "Remove Claude?": asked in a sheet. */
 @Composable
-private fun ConfirmDialog(what: Confirm, onConfirm: () -> Unit, onCancel: () -> Unit) {
-    val c = LocalColors.current
+private fun ConfirmAccess(what: Confirm, onConfirm: () -> Unit, onCancel: () -> Unit) {
     val (title, desc, action) = when (what) {
         is Confirm.Revoke -> Triple(stringResource(R.string.api_keys_revoke_title, what.name), stringResource(R.string.api_keys_revoke_desc), stringResource(R.string.api_keys_revoke))
         is Confirm.Remove -> Triple(stringResource(R.string.agents_remove_title, what.name), stringResource(R.string.agents_remove_desc), stringResource(R.string.agents_remove))
     }
-    AlertDialog(
-        onDismissRequest = onCancel,
-        // A window of its own: the root's testTagsAsResourceId doesn't reach it.
-        modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag("access-confirm"),
-        shape = RoundedCornerShape(EnsydoTokens.radius.card),
-        containerColor = c.popover,
-        titleContentColor = c.foreground,
-        textContentColor = c.mutedForeground,
-        title = { Text(title) },
-        text = { Text(desc) },
-        dismissButton = {
-            TextButton(onClick = onCancel, modifier = Modifier.testTag("access-confirm-cancel")) {
-                Text(stringResource(R.string.action_cancel), color = c.foreground)
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onConfirm, modifier = Modifier.testTag("access-confirm-yes")) {
-                Text(action, color = c.destructive)
-            }
-        },
-    )
+    ConfirmSheet("access-confirm", title, desc, action, onConfirm, onCancel, yes = "access-confirm-yes")
 }
 
 /**
@@ -492,18 +458,6 @@ private fun Badge(paths: List<String>) {
     Box(Modifier.size(36.dp).clip(RoundedCornerShape(Radii.radiusLg)).background(c.muted), contentAlignment = Alignment.Center) {
         Ico(paths, c.mutedForeground, 18.dp)
     }
-}
-
-/** A group's last row that adds (SettingsAction.svelte). */
-@Composable
-private fun ActionRow(text: String, tag: String, enabled: Boolean, onClick: () -> Unit) {
-    val c = LocalColors.current
-    Txt(
-        text,
-        Type.row,
-        if (enabled) c.primary else c.mutedForeground,
-        Modifier.fillMaxWidth().tap(enabled = enabled, onClick = onClick).padding(horizontal = 16.dp, vertical = 14.dp).testTag(tag),
-    )
 }
 
 @Composable

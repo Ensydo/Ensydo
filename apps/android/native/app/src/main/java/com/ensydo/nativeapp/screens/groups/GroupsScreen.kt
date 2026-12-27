@@ -1,5 +1,9 @@
 package com.ensydo.nativeapp.screens.groups
 
+import com.ensydo.nativeapp.ui.ConfirmSheet
+import com.ensydo.nativeapp.ui.rowHeight
+import com.ensydo.nativeapp.ui.rowTap
+import com.ensydo.nativeapp.ui.SettingsFrame
 import com.ensydo.nativeapp.ui.FieldAndButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -19,10 +23,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -41,7 +43,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
@@ -50,7 +51,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.input.ImeAction
@@ -68,9 +68,6 @@ import com.ensydo.nativeapp.screens.share.SharePending
 import com.ensydo.nativeapp.ui.Checkbox
 import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.atLarge
-import com.ensydo.nativeapp.ui.tokens.ControlsTouch
-import com.ensydo.nativeapp.ui.EnsydoTokens
-import com.ensydo.nativeapp.ui.GreyPage
 import com.ensydo.nativeapp.ui.LocalMotion
 import com.ensydo.nativeapp.ui.scrollTo
 import com.ensydo.nativeapp.ui.Group
@@ -123,7 +120,7 @@ fun GroupsContent(state: ScreenState<GroupsModel>, ui: GroupsUi, actions: Groups
     val model = (state as? ScreenState.Ready)?.model
     val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val list = rememberErrorList(ui.failures)
-    GreyPage { Column(Modifier.fillMaxSize().testTag(Route.Groups.tag)) {
+    SettingsFrame { Column(Modifier.fillMaxSize().testTag(Route.Groups.tag)) {
         Bar(stringResource(R.string.settings_groups), "groups-back", onBack)
         if (model == null) return@Column
         LazyColumn(Modifier.fillMaxSize().testTag("groups-list"), state = list, contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp + nav)) {
@@ -196,7 +193,7 @@ private fun ErrorLine(error: GroupsError, owner: String = "") {
 @Composable
 private fun GroupLine(g: GroupItem, onOpen: () -> Unit) {
     val c = LocalColors.current
-    PressBox(onClick = onOpen, modifier = Modifier.fillMaxWidth().heightIn(min = ControlsTouch.control).testTag("group-row"), shape = RectangleShape, contentAlignment = Alignment.CenterStart) {
+    PressBox(onClick = onOpen, modifier = Modifier.fillMaxWidth().heightIn(min = rowHeight(true)).testTag("group-row"), shape = RectangleShape, contentAlignment = Alignment.CenterStart) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy((-8).dp)) {
                 for (f in g.faces) {
@@ -305,7 +302,7 @@ fun GroupContent(state: ScreenState<GroupsModel>, id: String, ui: GroupsUi, acti
     var ask by remember { mutableStateOf<GroupAsk?>(null) }
     val groupName = group?.name ?: stringResource(R.string.groups_unnamed)
     val list = rememberErrorList(ui.failures)
-    GreyPage { Column(Modifier.fillMaxSize().testTag(Route.Group(id).tag)) {
+    SettingsFrame { Column(Modifier.fillMaxSize().testTag(Route.Group(id).tag)) {
         Bar(groupName, "group-back", onBack)
         if (group == null) return@Column
         LazyColumn(Modifier.fillMaxSize().testTag("group-page"), state = list, contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp + nav), verticalArrangement = Arrangement.spacedBy(20.dp)) {
@@ -386,7 +383,7 @@ fun GroupContent(state: ScreenState<GroupsModel>, id: String, ui: GroupsUi, acti
 @Composable
 private fun EndAction(text: String, icon: List<String>, tag: String, enabled: Boolean, onClick: () -> Unit) {
     val c = LocalColors.current
-    PressBox(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = ControlsTouch.control).testTag(tag), shape = RectangleShape, contentAlignment = Alignment.CenterStart) {
+    PressBox(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = rowHeight(false)).testTag(tag), shape = RectangleShape, contentAlignment = Alignment.CenterStart) {
         Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Ico(icon, c.destructive, 18.dp)
             Txt(text, Type.rowMedium, c.destructive)
@@ -562,7 +559,7 @@ private fun MemberBox(press: Boolean, enabled: Boolean, holdLabel: String, onOpe
 private fun Suggestion(s: Contact, enabled: Boolean, onPick: () -> Unit) {
     val c = LocalColors.current
     Row(
-        Modifier.fillMaxWidth().tap(enabled = enabled, onClick = onPick).padding(horizontal = 16.dp, vertical = 8.dp).testTag("group-suggestion"),
+        Modifier.fillMaxWidth().heightIn(min = rowHeight(false)).rowTap(enabled = enabled, onClick = onPick).padding(horizontal = 16.dp, vertical = 8.dp).testTag("group-suggestion"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
@@ -571,11 +568,9 @@ private fun Suggestion(s: Contact, enabled: Boolean, onPick: () -> Unit) {
     }
 }
 
-/** Make owner, Remove, End group: the web's AlertDialog, in a stock Material dialog. */
-@OptIn(ExperimentalComposeUiApi::class)
+/** Make owner, Remove, End group: the web's AlertDialog, in Settings' own sheet. */
 @Composable
 private fun AskDialog(ask: GroupAsk, group: String, onYes: () -> Unit, onNo: () -> Unit) {
-    val c = LocalColors.current
     val (title, desc, action) = when (ask) {
         is GroupAsk.Owner -> nameOf(ask.who).let { who ->
             Triple(stringResource(R.string.groups_make_owner_title, who, group), stringResource(R.string.groups_make_owner_desc, who), stringResource(R.string.share_make_owner_confirm))
@@ -585,72 +580,41 @@ private fun AskDialog(ask: GroupAsk, group: String, onYes: () -> Unit, onNo: () 
         }
         GroupAsk.End -> Triple(stringResource(R.string.groups_end_title, group), stringResource(R.string.groups_end_desc), stringResource(R.string.groups_end))
     }
-    AlertDialog(
-        onDismissRequest = onNo,
-        // A window of its own: the root's testTagsAsResourceId doesn't reach it.
-        modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag("group-confirm-dialog"),
-        shape = RoundedCornerShape(EnsydoTokens.radius.card),
-        containerColor = c.popover,
-        titleContentColor = c.foreground,
-        textContentColor = c.mutedForeground,
-        title = { Text(title) },
-        text = { Text(desc) },
-        dismissButton = {
-            TextButton(onClick = onNo, modifier = Modifier.testTag("group-confirm-cancel")) {
-                Text(stringResource(R.string.action_cancel), color = c.foreground)
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onYes, modifier = Modifier.testTag("group-confirm")) {
-                Text(action, color = if (ask is GroupAsk.Owner) c.foreground else c.destructive)
-            }
-        },
-    )
+    ConfirmSheet("group-confirm", title, desc, action, onConfirm = onYes, onCancel = onNo, yes = "group-confirm", destructive = ask !is GroupAsk.Owner)
 }
 
 /**
  * Leave group…: what the user loses, and the lists of theirs shared with the group ([owned]),
  * with "Hand them to {owner}" (off at first). [onLeave] with the lists that go along.
  */
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun LeaveDialog(group: String, ownerName: String, owned: kotlin.collections.List<OwnedList>, onLeave: (kotlin.collections.List<String>) -> Unit, onCancel: () -> Unit) {
-    val c = LocalColors.current
     var handOver by rememberSaveable { mutableStateOf(false) }
-    AlertDialog(
-        onDismissRequest = onCancel,
-        modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag("group-leave-dialog"),
-        shape = RoundedCornerShape(EnsydoTokens.radius.card),
-        containerColor = c.popover,
-        titleContentColor = c.foreground,
-        textContentColor = c.mutedForeground,
-        title = { Text(stringResource(R.string.groups_leave_title, group)) },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(stringResource(R.string.groups_leave_desc, group))
-                if (owned.isNotEmpty()) {
-                    Txt(stringResource(R.string.groups_leave_owned), Type.row, c.mutedForeground, maxLines = Int.MAX_VALUE)
-                    for (l in owned) Txt(l.name.ifEmpty { stringResource(R.string.untitled) }, Type.row, c.foreground, Modifier.padding(start = 4.dp), maxLines = atLarge())
-                    Row(
-                        Modifier.fillMaxWidth().tap(role = Role.Checkbox) { handOver = !handOver }.semantics { toggleableState = ToggleableState(handOver) }.testTag("group-hand-over"),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Checkbox(checked = handOver, onCheckedChange = null)
-                        Spacer(Modifier.width(8.dp))
-                        Txt(stringResource(R.string.groups_hand_over, ownerName.ifEmpty { stringResource(R.string.untitled) }), Type.row, c.foreground, maxLines = 3)
-                    }
-                }
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onCancel, modifier = Modifier.testTag("group-leave-cancel")) {
-                Text(stringResource(R.string.action_cancel), color = c.foreground)
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { onLeave(if (handOver) owned.map { it.id } else emptyList()) }, modifier = Modifier.testTag("group-leave-confirm")) {
-                Text(stringResource(R.string.groups_leave_confirm), color = c.destructive)
-            }
-        },
-    )
+    ConfirmSheet(
+        "group-leave",
+        stringResource(R.string.groups_leave_title, group),
+        stringResource(R.string.groups_leave_desc, group),
+        stringResource(R.string.groups_leave_confirm),
+        onConfirm = { onLeave(if (handOver) owned.map { it.id } else emptyList()) },
+        onCancel = onCancel,
+    ) {
+        if (owned.isEmpty()) return@ConfirmSheet
+        val c = LocalColors.current
+        Txt(stringResource(R.string.groups_leave_owned), Type.body, c.mutedForeground, Modifier.padding(horizontal = 20.dp), maxLines = Int.MAX_VALUE)
+        for (l in owned) Txt(l.name.ifEmpty { stringResource(R.string.untitled) }, Type.row, c.foreground, Modifier.padding(start = 20.dp, end = 20.dp, top = 6.dp), maxLines = atLarge())
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = rowHeight(false))
+                .rowTap(role = Role.Checkbox) { handOver = !handOver }
+                .semantics { toggleableState = ToggleableState(handOver) }
+                .testTag("group-hand-over")
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Checkbox(checked = handOver, onCheckedChange = null)
+            Spacer(Modifier.width(12.dp))
+            Txt(stringResource(R.string.groups_hand_over, ownerName.ifEmpty { stringResource(R.string.untitled) }), Type.row, c.foreground, maxLines = Int.MAX_VALUE)
+        }
+    }
 }

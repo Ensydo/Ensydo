@@ -1,6 +1,5 @@
 package com.ensydo.nativeapp.screens.settings
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.runtime.Composable
@@ -10,10 +9,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.reminders.HealthFix
+import com.ensydo.nativeapp.ui.ActionItem
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.LanguageChoice
 import com.ensydo.nativeapp.ui.LocalColors
-import com.ensydo.nativeapp.ui.QuietAction
 import com.ensydo.nativeapp.ui.RowWords
 import com.ensydo.nativeapp.ui.SwitchRow
 import com.ensydo.nativeapp.ui.Txt
@@ -55,9 +54,7 @@ internal fun LazyListScope.notifications(
                 SwitchRow(stringResource(R.string.settings_notifications_here), device.allowed, "settings-notifications-here") { onDevice() }
                 if (device.allowed) {
                     // @feature:settings.notifications
-                    Box(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
-                        QuietAction(stringResource(R.string.settings_notifications_test), "settings-notifications-test", onClick = onTest)
-                    }
+                    ActionItem(stringResource(R.string.settings_notifications_test), "settings-notifications-test", onClick = onTest)
                 }
             }
             device.quickAdd?.let { on ->

@@ -1,46 +1,34 @@
 package com.ensydo.nativeapp.ui.account
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
-import com.ensydo.nativeapp.ui.EnsydoTokens
+import com.ensydo.nativeapp.ui.ActionItem
+import com.ensydo.nativeapp.ui.WordRow
+import com.ensydo.nativeapp.ui.ConfirmSheet
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
-import com.ensydo.nativeapp.ui.QuietAction
-import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.NameAndMarks
-import com.ensydo.nativeapp.ui.TitleAndValue
 import com.ensydo.nativeapp.ui.Txt
-import com.ensydo.nativeapp.ui.LogoutAlert
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.atLarge
@@ -53,7 +41,7 @@ import com.ensydo.nativeapp.ui.tokens.Radii
 /**
  * Settings › Account's signed-in devices (the web's "Signed in" list, DeviceList.svelte): each
  * device as the core listed it, this one first and marked, with Log out (asked first); then "Log out all other
- * devices", confirmed in a dialog, when there are others.
+ * devices", confirmed in a sheet, when there are others.
  */
 // @feature:account.logout-others
 @Composable
@@ -79,12 +67,7 @@ internal fun DevicesGroup(
                     DeviceItem(row, enabled = !state.devicesBusy, onLogOut = { if (row.current) onLogOut(row) else confirmOne = row.id })
                 }
                 if (devices.others > 0) {
-                    QuietAction(
-                        stringResource(R.string.devices_logout_others),
-                        "devices-logout-others",
-                        enabled = !state.devicesBusy,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                    ) { confirmAll = true }
+                    ActionItem(stringResource(R.string.devices_logout_others), "devices-logout-others", enabled = !state.devicesBusy) { confirmAll = true }
                 }
             }
         }
@@ -100,11 +83,12 @@ internal fun DevicesGroup(
     }
     // This phone's own is asked by the app, as the account sheet's Log out (LogoutAskDialog).
     devices?.rows?.find { it.id == confirmOne }?.let { row ->
-        LogoutAlert(
-            tag = "device-logout",
+        ConfirmSheet(
+            "device-logout",
             title = stringResource(R.string.devices_logout_one_title, deviceLabel(row.name)),
             text = stringResource(R.string.devices_logout_one_text),
-            onLogout = {
+            action = stringResource(R.string.action_logout),
+            onConfirm = {
                 confirmOne = null
                 onLogOut(row)
             },
@@ -113,7 +97,7 @@ internal fun DevicesGroup(
     }
     val others = devices?.others ?: 0
     if (confirmAll && others > 0) {
-        LogOutOthersDialog(
+        LogOutOthersSheet(
             others,
             onConfirm = {
                 confirmAll = false
@@ -129,45 +113,39 @@ internal fun DevicesGroup(
 private fun DeviceItem(row: DeviceRow, enabled: Boolean, onLogOut: () -> Unit) {
     val c = LocalColors.current
     val name = deviceLabel(row.name)
-    val logOut = stringResource(R.string.action_logout)
-    Row(
-        Modifier.fillMaxWidth().heightIn(min = 52.dp).testTag("device").padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    WordRow(
+        stringResource(R.string.action_logout),
+        "device-logout",
+        Modifier.testTag("device"),
+        enabled = enabled,
+        leading = {
+            Box(
+                Modifier.size(36.dp).clip(RoundedCornerShape(Radii.radiusLg)).background(c.muted),
+                contentAlignment = Alignment.Center,
+            ) {
+                Ico(if (row.mobile) LucidePaths.Smartphone else LucidePaths.Monitor, c.mutedForeground, 18.dp)
+            }
+        },
+        onClick = onLogOut,
     ) {
-        Box(
-            Modifier.size(36.dp).clip(RoundedCornerShape(Radii.radiusLg)).background(c.muted),
-            contentAlignment = Alignment.Center,
-        ) {
-            Ico(if (row.mobile) LucidePaths.Smartphone else LucidePaths.Monitor, c.mutedForeground, 18.dp)
-        }
-        // (Log out goes under it where they don't fit side by side.)
-        TitleAndValue(
-            Modifier.weight(1f),
-            gap = 12.dp,
-            title = {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    NameAndMarks(8.dp, name = { Txt(name, Type.row, c.foreground, it, maxLines = atLarge()) }) {
-                        if (row.current) {
-                            val pill = RoundedCornerShape(50)
-                            Txt(
-                                stringResource(R.string.devices_this_badge),
-                                Type.micro.copy(fontWeight = FontWeights.fontMedium),
-                                c.mutedForeground,
-                                Modifier.background(c.fillQuiet, pill).padding(horizontal = 8.dp, vertical = 2.dp).testTag("device-this"),
-                            )
-                        }
-                    }
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            NameAndMarks(8.dp, name = { Txt(name, Type.row, c.foreground, it, maxLines = atLarge()) }) {
+                if (row.current) {
+                    val pill = RoundedCornerShape(50)
                     Txt(
-                        stringResource(R.string.devices_times, timeAgo(row.active), timeAgo(row.created)),
-                        Type.xs,
+                        stringResource(R.string.devices_this_badge),
+                        Type.micro.copy(fontWeight = FontWeights.fontMedium),
                         c.mutedForeground,
-                        maxLines = atLarge(4, 2),
+                        Modifier.background(c.fillQuiet, pill).padding(horizontal = 8.dp, vertical = 2.dp).testTag("device-this"),
                     )
                 }
-            },
-        ) {
-            QuietAction(logOut, "device-logout", enabled = enabled, modifier = Modifier.semantics { contentDescription = "$logOut, $name" }, onClick = onLogOut)
+            }
+            Txt(
+                stringResource(R.string.devices_times, timeAgo(row.active), timeAgo(row.created)),
+                Type.xs,
+                c.mutedForeground,
+                maxLines = atLarge(4, 2),
+            )
         }
     }
 }
@@ -185,28 +163,14 @@ internal fun deviceLabel(name: DeviceName): String {
     }
 }
 
-/** "Log out the 2 other devices?": the web's confirmation, in a Material dialog. */
-@OptIn(ExperimentalComposeUiApi::class)
+/** "Log out the 2 other devices?", asked in a sheet. */
 @Composable
-internal fun LogOutOthersDialog(count: Int, onConfirm: () -> Unit, onCancel: () -> Unit) {
-    val c = LocalColors.current
-    AlertDialog(
-        onDismissRequest = onCancel,
-        // A window of its own: the root's testTagsAsResourceId doesn't reach it.
-        modifier = Modifier.semantics { testTagsAsResourceId = true }.testTag("devices-logout-others-dialog"),
-        shape = RoundedCornerShape(EnsydoTokens.radius.card),
-        containerColor = c.popover,
-        textContentColor = c.foreground,
-        text = { Text(pluralStringResource(R.plurals.devices_logout_others_confirm, count, count)) },
-        dismissButton = {
-            TextButton(onClick = onCancel, modifier = Modifier.testTag("devices-logout-others-cancel")) {
-                Text(stringResource(R.string.action_cancel), color = c.foreground)
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onConfirm, modifier = Modifier.testTag("devices-logout-others-yes")) {
-                Text(stringResource(R.string.devices_logout_others), color = c.destructive)
-            }
-        },
-    )
-}
+internal fun LogOutOthersSheet(count: Int, onConfirm: () -> Unit, onCancel: () -> Unit) = ConfirmSheet(
+    "devices-logout-others",
+    title = stringResource(R.string.devices_logout_others),
+    text = pluralStringResource(R.plurals.devices_logout_others_confirm, count, count),
+    action = stringResource(R.string.action_logout),
+    onConfirm = onConfirm,
+    onCancel = onCancel,
+    yes = "devices-logout-others-yes",
+)

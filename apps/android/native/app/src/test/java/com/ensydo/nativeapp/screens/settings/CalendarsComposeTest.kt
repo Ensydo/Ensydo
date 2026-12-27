@@ -145,7 +145,7 @@ class CalendarsComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("calendar-name", useUnmergedTree = true).performImeAction()
         await { screens.sent.any { it.optJSONObject("changes")?.has("name") == true } }
         assertEquals("Home and family", screens.sent.last().getJSONObject("changes").getString("name"))
-        tap("calendar-remove")
+        rule.onNodeWithTag("calendar-remove", useUnmergedTree = true).performScrollTo().performClick()
         await { removed.isNotEmpty() }
         assertEquals(listOf("home"), removed)
     }

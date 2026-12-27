@@ -49,14 +49,14 @@ import com.ensydo.nativeapp.ui.lucide.X
 import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 
 @Composable
-internal fun SheetTitle(text: String) {
+internal fun SheetTitle(text: String, maxLines: Int = 3) {
     Txt(
         text,
         Type.sheetTitle,
         LocalColors.current.foreground,
         Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 8.dp).semantics { heading() },
         align = TextAlign.Center,
-        maxLines = 3,
+        maxLines = maxLines,
     )
 }
 
@@ -203,6 +203,10 @@ internal fun SearchField(query: String, onQuery: (String) -> Unit, placeholder: 
     )
 }
 
+/** A main button's corners: round on Settings' pages and their sheets, as Android's are ([LocalRipples]). */
+@Composable
+private fun buttonShape(): Shape = RoundedCornerShape(if (LocalRipples.current) 24.dp else EnsydoTokens.radius.item)
+
 /** A sheet's button, across the sheet with its margins. */
 private val SHEET_BUTTON = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth()
 
@@ -217,7 +221,7 @@ internal fun PrimaryButton(
     enabled: Boolean = true,
     destructive: Boolean = false,
     modifier: Modifier = SHEET_BUTTON,
-    shape: Shape = RoundedCornerShape(EnsydoTokens.radius.item),
+    shape: Shape = buttonShape(),
     style: TextStyle = Type.rowSemibold,
     onClick: () -> Unit,
 ) {
@@ -233,6 +237,7 @@ internal fun PrimaryButton(
         shape = shape,
         fill = fill,
         pressed = Ok.mix(Color.Black, fill, 0.12f),
+        ripples = c.onPrimary,
     ) {
         Txt(text, style, c.onPrimary, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), maxLines = 2, align = wrappedAlign())
     }
@@ -247,10 +252,11 @@ internal fun SecondaryButton(
     modifier: Modifier = SHEET_BUTTON,
     /** Up to this many lines for long words (a big font, German), centred; else one, cut. */
     lines: Int = 1,
+    destructive: Boolean = false,
     onClick: () -> Unit,
 ) {
     val c = LocalColors.current
-    val shape = RoundedCornerShape(EnsydoTokens.radius.item)
+    val shape = buttonShape()
     PressBox(
         onClick = onClick,
         enabled = enabled,
@@ -261,7 +267,7 @@ internal fun SecondaryButton(
         shape = shape,
         fill = c.fillQuiet,
     ) {
-        Txt(text, Type.rowSemibold, c.foreground, Modifier.padding(horizontal = 16.dp, vertical = if (lines > 1) 8.dp else 0.dp), maxLines = lines, align = TextAlign.Center)
+        Txt(text, Type.rowSemibold, if (destructive) c.destructive else c.foreground, Modifier.padding(horizontal = 16.dp, vertical = if (lines > 1) 8.dp else 0.dp), maxLines = lines, align = TextAlign.Center)
     }
 }
 

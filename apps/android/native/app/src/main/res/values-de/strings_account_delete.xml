@@ -11,7 +11,6 @@
     <string name="delete_account_confirm">Mein Konto löschen</string>
     <string name="delete_account_last_admin">Du bist der einzige Admin dieses Servers: Mach zuerst jemand anderen zum Admin (Admin › Personen).</string>
     <string name="delete_account_lists_changed">Wer in deinen geteilten Listen ist, hat sich inzwischen geändert: Prüf sie oben und versuch es noch einmal.</string>
-    <string name="local_delete_go">Löschen…</string>
     <string name="server_failed">Das hat nicht geklappt. Bist du offline?</string>
     <string name="settings_fingerprint">Dein Sicherheitscode</string>
     <string name="settings_fingerprint_desc">Wer Listen mit dir teilt, kann ihn vergleichen, um sicherzugehen, dass du es wirklich bist.</string>

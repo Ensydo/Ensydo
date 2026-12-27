@@ -15,9 +15,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.ui.ActionItem
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.LocalColors
-import com.ensydo.nativeapp.ui.QuietAction
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import kotlin.math.abs
@@ -62,8 +62,8 @@ private fun HelpTipCard(card: HelpCard, title: String?) {
         Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Txt(stringResource(card.title), Type.rowMedium, c.foreground, maxLines = 2)
             Txt(cardText(card), Type.meta, c.mutedForeground, maxLines = Int.MAX_VALUE)
-            QuietAction(stringResource(R.string.help_try), "help-try-${card.id}", modifier = Modifier.padding(top = 6.dp)) { Tips.point(card) }
         }
+        ActionItem(stringResource(R.string.help_try), "help-try-${card.id}") { Tips.point(card) }
     }
 }
 

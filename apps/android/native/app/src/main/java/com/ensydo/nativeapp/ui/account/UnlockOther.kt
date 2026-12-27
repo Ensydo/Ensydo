@@ -26,6 +26,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.account.QrPhoto
+import com.ensydo.nativeapp.ui.ActionItem
 import com.ensydo.nativeapp.ui.EnsydoSheet
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.LocalColors
@@ -33,11 +34,9 @@ import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.SheetForm
 import com.ensydo.nativeapp.ui.SheetTitle
-import com.ensydo.nativeapp.ui.TextAction
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.announced
-import com.ensydo.nativeapp.ui.tokens.FontWeights
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -142,15 +141,8 @@ private fun UnlockOtherRow(camera: Boolean, note: TakeNote?, photoTaken: Boolean
             if (photoTaken) {
                 Txt(stringResource(R.string.link_photo_copy), Type.meta, c.mutedForeground, Modifier.testTag("unlock-other-photo-note"), maxLines = 4)
             }
-            TextAction(
-                stringResource(R.string.link_paste),
-                "unlock-other-paste",
-                style = Type.meta.copy(fontWeight = FontWeights.fontMedium),
-                color = c.foreground,
-                inset = 0.dp,
-                onClick = onPaste,
-            )
         }
+        ActionItem(stringResource(R.string.link_paste), "unlock-other-paste", onClick = onPaste)
     }
 }
 
