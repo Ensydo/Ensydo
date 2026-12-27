@@ -38,9 +38,17 @@ class MainActivity : ComponentActivity() {
 
     override fun reportFullyDrawn() {
         super.reportFullyDrawn()
-        // A frame after the report, which Macrobenchmark's TTFD looks for (a start whose list
-        // was composed in its first frame draws none of its own otherwise).
-        window.decorView.postInvalidate()
+        // Frames after the report, which Macrobenchmark's TTFD looks for (a start whose list was
+        // composed in its first frame draws none of its own otherwise). Several: the trace can end
+        // before the render thread is done with a single one.
+        val root = window.decorView
+        var left = 30
+        root.postOnAnimation(object : Runnable {
+            override fun run() {
+                root.invalidate()
+                if (--left > 0) root.postOnAnimation(this)
+            }
+        })
         Start.mark("drawn")
         Start.report()
     }
