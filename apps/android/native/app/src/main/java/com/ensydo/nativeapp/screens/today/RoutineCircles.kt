@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.today
 
+import com.ensydo.nativeapp.screens.list.HEAD_HEIGHT
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -116,23 +117,22 @@ internal fun RoutineCircles(
 ) {
     val c = LocalColors.current
     val large = LocalDensity.current.fontScale >= LARGE_TEXT
-    Column(modifier.fillMaxWidth().then(if (routines.isEmpty()) Modifier.padding(bottom = 4.dp) else Modifier).testTag("routine-circles")) {
+    Column(modifier.fillMaxWidth().testTag("routine-circles")) {
         Row(
             Modifier
                 .padding(horizontal = 8.dp)
                 .clip(RoundedCornerShape(EnsydoTokens.radius.row))
                 .tap(onClick = onAll)
-                .heightIn(min = 48.dp)
-                .padding(start = 8.dp, end = 8.dp, bottom = 4.dp)
+                // (As high as the page's other headings, so the room above it is theirs.)
+                .heightIn(min = HEAD_HEIGHT)
+                .padding(horizontal = 8.dp)
                 .semantics { heading() }
                 .testTag("routines-all"),
-            verticalAlignment = Alignment.Bottom,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Txt(stringResource(R.string.list_habits), Type.listSection, c.foreground)
-                Spacer(Modifier.width(4.dp))
-                Ico(LucidePaths.ChevronRight, c.mutedForeground, 18.dp)
-            }
+            Txt(stringResource(R.string.list_habits), Type.listSection, c.foreground)
+            Spacer(Modifier.width(4.dp))
+            Ico(LucidePaths.ChevronRight, c.mutedForeground, 18.dp)
         }
         if (routines.isEmpty()) {
             NoneDueRow(taps.add, none, onClose)

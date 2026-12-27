@@ -1,5 +1,7 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.swipeWithVelocity
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performSemanticsAction
@@ -21,6 +23,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import com.ensydo.nativeapp.UiState
+import kotlinx.coroutines.CoroutineScope
+import androidx.compose.ui.MotionDurationScale
 import com.ensydo.nativeapp.core.ListProgress
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import org.json.JSONObject
@@ -35,10 +39,10 @@ class BrowseSheetComposeTest : NotesComposeTest() {
     private val opened = mutableListOf<String>()
     private lateinit var sheet: BarCardState
 
-    private fun app(progress: ListProgress? = null, state: UiState = BrowseSheetScreenshotTest.SAMPLE, notesView: Boolean = true) = rule.setContent {
+    private fun app(progress: ListProgress? = null, state: UiState = BrowseSheetScreenshotTest.SAMPLE, notesView: Boolean = true, still: Boolean = false) = rule.setContent {
         EnsydoTheme(Appearance(notesView = notesView)) {
             val scope = rememberCoroutineScope()
-            val cards = remember { BarCardState(scope).apply { browseH = 3000f }.also { sheet = it } }
+            val cards = remember { BarCardState(if (still) CoroutineScope(scope.coroutineContext + Still) else scope).apply { browseH = 3000f }.also { sheet = it } }
             BrowseCard(
                 state,
                 remember { Chrome() },
@@ -190,5 +194,67 @@ class BrowseSheetComposeTest : NotesComposeTest() {
         // The lazy rows have no such row to scroll to, however far down.
         assertTrue(runCatching { rule.onNodeWithTag("browse-rows").performScrollToNode(hasTestTag("place:notes")) }.isFailure)
         rule.onAllNodesWithTag("place:notes").assertCountEquals(0)
+    }
+
+    /** Animations off. */
+    private object Still : MotionDurationScale {
+        override val scaleFactor = 0f
+    }
+
+    private fun manyLists(still: Boolean = false) {
+        val browse = BrowseSheetScreenshotTest.SAMPLE.browse!!
+        val many = (0 until 200).map { browse.areas.first().lists.first().copy(id = "many$it", name = "List $it") }
+        app(state = BrowseSheetScreenshotTest.SAMPLE.copy(browse = browse.copy(areas = listOf(browse.areas.first().copy(lists = many)))), still = still)
+        rule.runOnIdle {
+            sheet.halfPx = 1500f
+            sheet.tallPx = 2300f
+            sheet.open(BarCard.Browse)
+        }
+        rule.waitForIdle()
+    }
+
+    private fun scrolled(): Float = rule.onNodeWithTag("browse-rows").fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange].value()
+
+    // The owner: "sliding up the browse sheet should carry momentum into scroll" (MGk4MvrT).
+    // @feature:views.browse-pull
+    @Test
+    fun aFastFlickUpGoesOnIntoTheLists() {
+        manyLists()
+        rule.onNodeWithTag("browse-rows").performTouchInput { swipeWithVelocity(center, center - Offset(0f, 300f), 7000f, 80) }
+        rule.waitForIdle()
+        assertTrue(sheet.tall)
+        assertTrue("scrolled ${scrolled()}", scrolled() > 0f)
+    }
+
+    // With animations off a list still scrolls on after a flick, so this does too.
+    // @feature:views.browse-pull
+    @Test
+    fun aFastFlickGoesOnWithAnimationsOffToo() {
+        manyLists(still = true)
+        rule.onNodeWithTag("browse-rows").performTouchInput { swipeWithVelocity(center, center - Offset(0f, 300f), 7000f, 80) }
+        rule.waitForIdle()
+        assertTrue(sheet.tall)
+        assertTrue("scrolled ${scrolled()}", scrolled() > 0f)
+    }
+
+    // @feature:views.browse-pull
+    @Test
+    fun aFastFlickOfItsHeadDoesTheSame() {
+        manyLists()
+        rule.onNodeWithTag("browse-head").performTouchInput { swipeWithVelocity(center, center - Offset(0f, 300f), 7000f, 80) }
+        rule.waitForIdle()
+        assertTrue(sheet.tall)
+        assertTrue("scrolled ${scrolled()}", scrolled() > 0f)
+    }
+
+    // A slow one only takes it to its tall height, as before.
+    // @feature:views.browse-pull
+    @Test
+    fun aSlowPullUpOnlyStandsItTall() {
+        manyLists()
+        rule.onNodeWithTag("browse-rows").performTouchInput { swipeWithVelocity(center, center - Offset(0f, 600f), 300f, 1500) }
+        rule.waitForIdle()
+        assertTrue(sheet.tall)
+        assertEquals(0f, scrolled(), 0f)
     }
 }

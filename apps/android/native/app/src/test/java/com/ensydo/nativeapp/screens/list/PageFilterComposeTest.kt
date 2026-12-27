@@ -3,11 +3,13 @@ package com.ensydo.nativeapp.screens.list
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -22,7 +24,9 @@ import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.lucide.List
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlinx.coroutines.runBlocking
 
 /** The page filter on a list's page: ⋮'s Filter tasks opens the field, what's typed goes to the look, Back or emptying it ends it. */
 class PageFilterComposeTest : NotesComposeTest() {
@@ -31,7 +35,9 @@ class PageFilterComposeTest : NotesComposeTest() {
     private var back: OnBackPressedDispatcher? = null
     private var shown by mutableStateOf(true)
 
-    private fun show() = rule.setContent {
+    private lateinit var list: LazyListState
+
+    private fun show(model: ListModel = sampleList) = rule.setContent {
         EnsydoTheme {
             back = LocalOnBackPressedDispatcherOwner.current?.onBackPressedDispatcher
             Column {
@@ -40,12 +46,12 @@ class PageFilterComposeTest : NotesComposeTest() {
                 if (shown) {
                     val filter = rememberPageFilter(ui, query, { query = it })
                     ListContent(
-                        ScreenState.Ready(sampleList),
+                        ScreenState.Ready(model),
                         emptySet(),
                         ui,
                         PageHead("Work", LucidePaths.List, Color.Black),
                         "route-list",
-                        rememberLazyListState(),
+                        rememberLazyListState().also { list = it },
                         {}, { _, _ -> }, {}, {}, {}, {}, {},
                         pageFilter = filter,
                     )
@@ -68,6 +74,31 @@ class PageFilterComposeTest : NotesComposeTest() {
         rule.runOnIdle { back!!.onBackPressed() }
         await { count("filter-input") == 0 }
         assertEquals("", query)
+    }
+
+    // The header stays with its ⋮ while the page scrolls: the field comes into sight from anywhere.
+    // @feature:views.page-filter
+    @Test
+    fun openedFromFurtherDownThePageGoesUpToTheField() {
+        show()
+        rule.runOnIdle { runBlocking { list.scrollToItem(6) } }
+        rule.waitForIdle()
+        assertTrue(list.firstVisibleItemIndex > 0)
+        rule.onNodeWithTag("menu-filter").performClick()
+        await { count("filter-input") > 0 }
+        rule.onNodeWithTag("filter-input").assertIsFocused().assertIsDisplayed()
+    }
+
+    // @feature:views.page-filter
+    @Test
+    fun aLongDescriptionDoesntKeepTheFieldOutOfSight() {
+        show(sampleList.copy(description = List(60) { "Line $it" }.joinToString("\n")))
+        await { count("notes-row-0") > 0 }
+        rule.waitForIdle()
+        rule.onNodeWithTag("menu-filter").performClick()
+        await { count("filter-input") > 0 }
+        rule.waitForIdle()
+        rule.onNodeWithTag("filter-input").assertIsFocused().assertIsDisplayed()
     }
 
     // @feature:views.page-filter

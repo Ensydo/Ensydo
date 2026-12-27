@@ -1,5 +1,7 @@
 package com.ensydo.nativeapp.screens.list
 
+import com.ensydo.nativeapp.ui.headSize
+import com.ensydo.nativeapp.ui.aboutInHeader
 import com.ensydo.nativeapp.ui.SUNK_STAYS
 import com.ensydo.nativeapp.ui.STUCK
 import com.ensydo.nativeapp.ui.sticks
@@ -619,6 +621,10 @@ fun ListContent(
             ) { m.parts.mapNotNull { p -> p.head?.let { JumpSection(p.key, headingText(it), p.open) } } }
         }
     }
+    PageFilterInSight(pageFilter, listState)
+    // The list's description: under its title in a header that has it, else the page's first item.
+    val notes: (@Composable (Boolean) -> Unit)? = model?.let { m -> { head -> ListNotes(m.id, m.description, ui.describe, onDescribe, notesCore, m.linked, head, onOpenTask) } }
+    val abouts = aboutInHeader(look)
     // A board's row of columns, kept here for its jump menu (BoardJumpMenu).
     val boardState = rememberLazyListState()
     Box(Modifier.fillMaxSize()) {
@@ -631,6 +637,8 @@ fun ListContent(
                 onView = if (model != null) ({ ui.headerMenu = HeaderMenu.View }) else null,
                 flat = look,
                 filters = model?.takeIf { look != null && it.chips.any }?.let { m -> { FilterBar(m.chips, ChipTaps(filter, onCycleDone, onReset, onFilter, onTags)) } },
+                about = notes?.takeIf { abouts }?.let { n -> { n(true) } },
+                underHead = if (abouts) pageFilter.underHead() else null,
                 section = currentPart?.let { p -> p.head?.let { headIsland(p.key, it, if (it is PartHead.Section) sectionTone(model?.color) else null) } },
                 onSection = { sectionsOpen = true },
                 sectionMenu = jump?.let { j -> { SectionJumpMenu(j, listState, sectionsOpen) { sectionsOpen = false } } },
@@ -641,7 +649,7 @@ fun ListContent(
                 if (model != null) {
                     // Always an item (an empty one without a description), so the rows' indices stay put.
                     item(key = "description", contentType = "description") {
-                        androidx.compose.foundation.layout.Column { if (model.inbox) com.ensydo.nativeapp.screens.onboarding.GetStartedSlot(ui.start, ui.below); if (model.tour) com.ensydo.nativeapp.screens.onboarding.TourBanner { ui.endTour(model.id) }; PageFilterAbove(pageFilter) { ListNotes(model.id, model.description, ui.describe, onDescribe, notesCore, model.linked, onOpenTask) } }
+                        androidx.compose.foundation.layout.Column { if (model.inbox) com.ensydo.nativeapp.screens.onboarding.GetStartedSlot(ui.start, ui.below); if (model.tour) com.ensydo.nativeapp.screens.onboarding.TourBanner { ui.endTour(model.id) }; if (!abouts) PageFilterAbove(pageFilter) { notes?.invoke(false) } }
                     }
                     item(key = "filters", contentType = "filters") {
                         // (A header of its own has them: an empty item then, for the same reason.)
@@ -747,6 +755,8 @@ internal fun ListNotes(
     core: NotesCore,
     /** The tasks it links to: their chips' titles; one tapped opens with [onOpenTask]. */
     linked: Map<String, LinkedTask> = emptyMap(),
+    /** Under the title in its header, where the subtitle of a page with one is: it starts where the title does. */
+    inHeader: Boolean = false,
     onOpenTask: (TaskRow) -> Unit = {},
 ) {
     // The nonce when the page came: only a later pick opens it.
@@ -770,7 +780,7 @@ internal fun ListNotes(
             core = core,
             links = links,
             autofocus = opened,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp).testTag("list-notes"),
+            modifier = Modifier.padding(start = if (inHeader) headSize().under else 16.dp, end = 16.dp, bottom = if (inHeader) 0.dp else 8.dp).testTag("list-notes"),
         )
     }
 }

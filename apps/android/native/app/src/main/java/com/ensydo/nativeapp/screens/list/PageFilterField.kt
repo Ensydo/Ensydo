@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -145,6 +146,14 @@ fun rememberPageFilter(ui: Chrome, look: StateFlow<ListLook?>, onQuery: (String)
 /** The page filter's field while it's open, for a [com.ensydo.nativeapp.ui.Page]'s `underHead`; null while it's closed. */
 // @feature:views.page-filter
 fun PageFilter?.underHead(): (@Composable () -> Unit)? = this?.takeIf { it.open }?.let { f -> { PageFilterField(f) } }
+
+/** Opened with the page scrolled down (its ⋮ stays in sight): the page goes to its top, where the field is. */
+// @feature:views.page-filter
+@Composable
+fun PageFilterInSight(filter: PageFilter?, list: LazyListState) {
+    val asked = filter?.focus == true
+    LaunchedEffect(asked) { if (asked && list.firstVisibleItemIndex > 0) list.scrollToItem(0) }
+}
 
 /** ⋮'s Filter tasks (the web's `menu-filter`), while a page on screen offers it ([Chrome.pageFilter]); [onPicked] closes ⋮. */
 // @feature:views.page-filter

@@ -53,6 +53,7 @@ import com.ensydo.nativeapp.screens.list.ListOptions
 import com.ensydo.nativeapp.screens.list.headingText
 import com.ensydo.nativeapp.screens.list.PageFilter
 import com.ensydo.nativeapp.screens.list.rememberPageFilter
+import com.ensydo.nativeapp.screens.list.PageFilterInSight
 import com.ensydo.nativeapp.screens.list.underHead
 import com.ensydo.nativeapp.screens.smart.SmartViewCard
 import com.ensydo.nativeapp.ui.HeaderMenu
@@ -392,6 +393,7 @@ fun TodayContent(
             PageJump(layout?.order.orEmpty().size, linePx - gapPx, { currentKey }, { k -> heads[k] }) { todayJumpSections(m, layout?.order.orEmpty()) }
         }
     }
+    PageFilterInSight(pageFilter, listState)
     GroupedPage(groups) { Page(
         head,
         ui,
@@ -597,8 +599,9 @@ private fun LazyListScope.today(
     for (group in model.groups.subList(split, model.groups.size)) group(group, model.options.lines, ui, onOpenTask, onCheck, groups, model.options.group != "list", dragOf?.invoke(group.key), reschedule, headTap(model, group), model.foldKey(group) in unfolded)
 }
 
-/** The room above the routines' heading: the Schedule's group comes before it. */
-private fun aboveRoutines(model: TodayModel, groups: PageGroups?): Dp = groups?.look?.between?.takeIf { model.events.count > 0 } ?: 0.dp
+/** The room above the routines' heading: a group's, when the Schedule or one of the tasks' comes before it. */
+private fun aboveRoutines(model: TodayModel, groups: PageGroups?): Dp =
+    if (model.events.count > 0 || model.aboveRoutines > 0) groups?.look?.between ?: SECTION_GAP else 0.dp
 
 /** A group of Today: its heading (none for grouping none) and its rows, cut to [lines] title lines (View options). */
 private fun LazyListScope.group(

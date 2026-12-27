@@ -1,5 +1,13 @@
 package com.ensydo.nativeapp.screens.list
 
+import com.ensydo.nativeapp.ui.LocalDev
+import com.ensydo.nativeapp.ui.DevState
+import androidx.compose.runtime.CompositionLocalProvider
+import org.junit.Assert.assertTrue
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.graphics.Color
 import androidx.compose.runtime.getValue
@@ -124,5 +132,40 @@ class ListNotesTest : NotesComposeTest() {
         rule.waitForIdle()
         describe = 1L
         await { count("notes-row-0") > 0 && text("notes-row-0") == "md1" }
+    }
+
+    // The owner's header (MGk4MvrT): the description is right under the title, starts where it does, takes a tap there, and leaves no room in the list.
+    // @feature:notes.list-description
+    @Test
+    fun inTheHeaderThatStaysItIsUnderTheTitleAndTakesNoRoomInTheList() {
+        val at = { tag: String -> rule.onNodeWithTag(tag).getUnclippedBoundsInRoot() }
+        var description by mutableStateOf("Plan for the week")
+        rule.setContent {
+            CompositionLocalProvider(LocalDev provides DevState()) {
+                EnsydoTheme {
+                    ListContent(
+                        ScreenState.Ready(sampleList.copy(description = description)), emptySet(), ui, PageHead("Work", LucidePaths.List, Color.Black), "route-list",
+                        rememberLazyListState(), {}, { _, _ -> }, {}, {}, {}, {}, {}, onDescribe = { written += it }, notesCore = FakeNotesCore(),
+                    )
+                }
+            }
+        }
+        await { count("notes-row-0") > 0 }
+        val title = at("list-title")
+        val notes = at("list-notes")
+        assertTrue("${notes.top - title.bottom} below the title", (notes.top - title.bottom) in (-2).dp..10.dp)
+        assertEquals(title.left.value, at("notes-row-0").left.value, 1f)
+        val first = sampleList.parts.first { it.rows.isNotEmpty() }.rows.first().task.id
+        val with = at("task-$first").top
+        // The header over it lets a tap through.
+        rule.onNodeWithTag("notes-row-0").performTouchInput { click() }
+        rule.waitForIdle()
+        rule.onNodeWithTag("notes-row-0").assertIsFocused()
+        description = ""
+        rule.waitForIdle()
+        await { count("list-notes") == 0 }
+        val without = at("task-$first").top
+        // No more than its own height (less: without it the filters keep the room there is under a title).
+        assertTrue("${with - without} for ${notes.bottom - notes.top}", (with - without).value in 0f..(notes.bottom - notes.top).value + 1f)
     }
 }

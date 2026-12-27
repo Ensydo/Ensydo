@@ -375,6 +375,8 @@ private val toolRows: BrowseRows = {
                 Ico(LucidePaths.ArrowUpDown, c.mutedForeground, 18.dp)
             }
         }
+        // Set apart from New, which belongs to the lists above (MGk4MvrT).
+        Spacer(Modifier.height(14.dp))
         // The Archive and the Trash, as the web's tools and nav menu have them.
         // @feature:lists.archive
         // @feature:lists.delete

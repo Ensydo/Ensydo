@@ -27,8 +27,11 @@ class TagPageComposeTest : NotesComposeTest() {
     @Test
     fun theMenuHasTheTagsRowsOnlyOnATagsPage() {
         val page = TagPage()
-        rule.setContent { EnsydoTheme { Column { TagMenuRows(page, { closed++ }) { removed += it } } } }
-        assertEquals(0, count("tag-rename-item"))
+        rule.setContent { EnsydoTheme { Column {
+            TagMenuRows(page) { closed++ }
+            TagRemoveRow(page, { closed++ }) { removed += it }
+        } } }
+        assertEquals(0, count("tag-rename-item") + count("tag-remove-item"))
         page.tag = "work"
         rule.waitForIdle()
         rule.onNodeWithTag("tag-colour").performClick()
