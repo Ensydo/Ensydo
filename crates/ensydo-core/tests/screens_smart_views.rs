@@ -216,14 +216,8 @@ fn without_a_look_they_start_as_the_web() {
     let none = ListLook::default();
     let t = today::build(&v, &cx, &|_| None, &none);
     assert_eq!(t.options.done_mode, DoneMode::Off);
-    // Today's own default on the native app is by date, most important first (6zRmgfRH); by
-    // list, by date it lays out as the web's.
-    let by_list: ListLook = serde_json::from_value(
-        serde_json::json!({ "view": { "group": "list", "sort": "due", "dir": "asc", "picked": 7 } }),
-    )
-    .unwrap();
-    let t = today::build(&v, &cx, &|_| None, &by_list);
-    assert_eq!(t.options.group, Grouping::List);
+    // Today's default is by date, most important first, on the web too (6zRmgfRH, JYUtw1eS).
+    assert_eq!(t.options.group, Grouping::Due);
     assert_eq!(laid_today(&t), start("today"));
     let u = upcoming::build(&v, &cx, &none);
     assert_eq!(u.options.group, Grouping::Due);

@@ -93,6 +93,13 @@ test(
       await setUp(a, user(`h${scale ?? 1}`), (s) =>
         s.tasks(s.inbox, [{ title: 'Call back', start: { date: localDay(0), time: null } }]),
       );
+      // Today grouped by list (its default is by date: JYUtw1eS)
+      await a.evaluate(() =>
+        localStorage.setItem(
+          'ensydo:view-config',
+          JSON.stringify({ today: { group: 'list', v: 2 } }),
+        ),
+      );
       await a.goto('/today');
       // Today's groups by list: the Inbox's icon before its name, › at the end
       // (the desktop's fold arrow is there too, hidden)
