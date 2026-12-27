@@ -245,7 +245,7 @@ internal fun ColumnScope.PlanSheetBody(plan: PlanUi, model: ScreenState<Calendar
     val c = LocalColors.current
     Column(Modifier.weight(1f, fill = false).testTag("calendar-plan-sheet")) {
         val slot = rememberHeld(plan.state.sheet, plan.state.slot)
-        SheetHead(if (slot != null) "${clock(slot.start)} · ${relativeDay(slot.day, today)}" else stringResource(R.string.calendar_to_schedule), lines = atLarge())
+        SheetHead(if (slot != null) "${clock(slot.start)} · ${relativeDay(slot.day, today)}" else stringResource(R.string.calendar_to_schedule))
         Txt(
             stringResource(if (slot != null) R.string.calendar_place_slot else R.string.calendar_place_any),
             Type.body,
