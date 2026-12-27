@@ -69,6 +69,7 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.findRootCoordinates
@@ -80,6 +81,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
@@ -191,9 +193,9 @@ fun EnsydoSheet(
     }
     SheetWindow({ if (open) onDismiss() }, dismissible, secure, look, state, peek, keepUp = { open }) {
         CompositionLocalProvider(LocalSheetRides provides { state.isAnimationRunning }) {
-            // On its way down a tap does nothing more.
+            // On its way down a tap does nothing more, nor a key or TalkBack.
             Column(
-                Modifier.pointerInput(Unit) {
+                Modifier.then(if (visible) Modifier else Modifier.clearAndSetSemantics { }).onPreviewKeyEvent { !open }.pointerInput(Unit) {
                     awaitPointerEventScope { while (true) awaitPointerEvent(PointerEventPass.Initial).let { e -> if (!open) e.changes.forEach { it.consume() } } }
                 },
                 content = content,
