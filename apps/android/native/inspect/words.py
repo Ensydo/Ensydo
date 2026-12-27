@@ -36,6 +36,7 @@ VERBS = {
     "hold": [(WHERE, [MS])],
     "finger": [("down", WHERE), ("move", WHERE, [MS]), ("up",)],
     "swipe": [(WHERE, WHERE, [MS])],
+    "flick": [(WHERE, WHERE, [MS])],
     "pinch": [(WHERE, PERCENT, PERCENT, [MS])],
     "actions": [(NAME,)],
     "act": [(LABEL,)],

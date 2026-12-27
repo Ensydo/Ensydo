@@ -351,6 +351,7 @@ class BarCardState(private val scope: CoroutineScope) {
     suspend fun throwUp(v: Float, decay: DecayAnimationSpec<Float>): Float {
         if (shown != BarCard.Browse || closing || v >= 0f) return v
         val room = (1f - e) * (browseH + padPx) + (tallPx - browseH)
+        android.util.Log.w("EnsydoFlick", "v=$v room=$room goes=${-decay.calculateTargetValue(0f, v)} e=$e h=$browseH half=$halfPx tall=$tallPx")
         if (room < 0.5f) return v
         if (-decay.calculateTargetValue(0f, v) <= room) {
             release(v / 1000f)
@@ -375,6 +376,7 @@ class BarCardState(private val scope: CoroutineScope) {
         job = thrown
         // (A finger that takes hold of it on its way ends it, with nothing left.)
         thrown.join()
+        android.util.Log.w("EnsydoFlick", "left=$left h=$browseH e=$e")
         return left
     }
 

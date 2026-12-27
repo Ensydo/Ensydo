@@ -363,6 +363,9 @@ step() {
       local from
       locate "$1" && from="$px $py" && x=$px y=$py && locate "$2" &&
         device input swipe "${from% *}" "${from#* }" "$px" "$py" "${3:-250}" && x=$px y=$py ;;
+    flick) # a flick on the touch screen itself
+      local at
+      locate "$1" && at="$px,$py" && x=$px y=$py && locate "$2" && fingers "${3:-250}" "$at:$px,$py" && x=$px y=$py ;;
     pinch) pinch "$1" "$2" "$3" "${4:-600}" ;;
     actions) access list | tee "$OUT/actions-$1.txt" ;;
     act) access run "$1" ;;

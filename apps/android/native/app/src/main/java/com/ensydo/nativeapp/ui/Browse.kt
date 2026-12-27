@@ -149,7 +149,13 @@ fun BrowseCard(
                 return Offset(0f, used)
             }
 
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                android.util.Log.w("EnsydoFlick", "postFling used=${consumed.y} left=${available.y}")
+                return Velocity.Zero
+            }
+
             override suspend fun onPreFling(available: Velocity): Velocity {
+                android.util.Log.w("EnsydoFlick", "preFling y=${available.y} moved=$moved on=${lists.canScrollForward}")
                 if (!moved) return Velocity.Zero
                 moved = false
                 // (Tall, with the lists scrolled: they go on, either way.)
