@@ -11,11 +11,10 @@
     <string name="restore_task">Restore task</string>
     <string name="trash_in_list">In %1$s</string>
     <string name="trash_a_list">a list</string>
-    <string name="trash_list_with">List with %1$s</string>
-    <string name="trash_purge_day">Deleted for good within a day</string>
+    <string name="trash_purge_day">Last day</string>
     <plurals name="trash_purge_days">
-        <item quantity="one">Deleted for good in %d day</item>
-        <item quantity="other">Deleted for good in %d days</item>
+        <item quantity="one">%d day left</item>
+        <item quantity="other">%d days left</item>
     </plurals>
     <plurals name="task_count">
         <item quantity="one">%d task</item>

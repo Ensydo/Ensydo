@@ -192,7 +192,7 @@
     <string name="routine_limit">Höchstens</string>
     <string name="routine_how_much">Wie viel</string>
     <string name="amount_once">Einmal</string>
-    <string name="repeat_custom">Eigene…</string>
+    <string name="repeat_custom">Eigene</string>
     <string name="often_shape_times">Anzahl</string>
     <string name="often_shape_every">Alle</string>
     <string name="often_shape_days">An Tagen</string>

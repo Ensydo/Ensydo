@@ -108,8 +108,7 @@ fun undoText(t: UndoToast): String? {
         }
         "commentDeleted" -> stringResource(R.string.toast_comment_deleted)
         // @feature:history.trash
-        "taskPurged" -> stringResource(R.string.toast_task_purged)
-        "listPurged" -> stringResource(R.string.toast_list_purged)
+        "taskPurged", "listPurged" -> stringResource(R.string.toast_purged)
         "trashEmptied" -> stringResource(R.string.toast_trash_emptied)
         "listLeft" -> stringResource(R.string.share_left)
         "checklistDeleted" -> stringResource(R.string.toast_checklist_deleted)

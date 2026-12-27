@@ -18,7 +18,7 @@
     <string name="page_once_note">Der nächste kommt trotzdem</string>
     <string name="page_no_start_time">Keine Startzeit</string>
     <string name="page_no_time">Keine Uhrzeit</string>
-    <string name="page_other_time">Andere Uhrzeit</string>
+    <string name="page_other_time">Eigene</string>
     <string name="page_no_duration">Keine Dauer</string>
     <string name="page_no_deadline">Keine Frist</string>
     <string name="page_no_reminders">Keine Erinnerungen</string>

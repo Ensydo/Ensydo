@@ -138,7 +138,7 @@ class Chrome {
     var endTour: (String) -> Unit = {}
     var takeTour: () -> Unit = {}
 
-    /** Help's The guide: the first steps again. */
+    /** Help's First steps, again. */
     var restartGuide: () -> Unit = {}
 
     /** Get started atop the Inbox and Today (one for the app); null in previews. */

@@ -63,7 +63,7 @@ class SettingsPageArgs(
     val feedback: (@Composable () -> Unit)? = null,
     /** Help's Take the tour. */
     val onTour: () -> Unit = {},
-    /** Help's The guide. */
+    /** Help's First steps. */
     val onGuide: () -> Unit = {},
     /** Settings › Privacy: Titles for links on this phone (null until read), and switching it. */
     val linkTitles: Boolean? = null,

@@ -7,7 +7,6 @@ import com.ensydo.nativeapp.ui.SectionHeads
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
@@ -80,7 +79,7 @@ fun CompletedContent(
         stringResource(if (model?.wontdo == true) R.string.wontdo_name else R.string.view_completed),
         LucidePaths.CircleCheck,
         c.mutedForeground,
-        subtitle = stringResource(R.string.view_history_subtitle),
+        subtitle = stringResource(if (model?.wontdo == true) R.string.view_wontdo_subtitle else R.string.view_completed_subtitle),
     )
     // Near the end while the core has more: a page more, once per model.
     val more by rememberUpdatedState(onMore)

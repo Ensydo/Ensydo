@@ -2,5 +2,13 @@
 <!-- What a page is, under its title (views.ts viewSubtitles). -->
 <resources>
     <string name="view_upcoming_subtitle">Was ansteht, Tag für Tag</string>
-    <string name="view_history_subtitle">Was du erledigt, weggelegt oder gelöscht hast</string>
+    <!-- History's pages, each its own (VlLMJCWB). -->
+    <plurals name="view_trash_subtitle">
+        <item quantity="one">Bleibt %d Tag, dann endgültig gelöscht</item>
+        <item quantity="other">Bleibt %d Tage, dann endgültig gelöscht</item>
+    </plurals>
+    <string name="view_archive_subtitle">Listen, die du weggelegt hast</string>
+    <string name="view_completed_subtitle">Was du erledigt hast</string>
+    <string name="view_wontdo_subtitle">Was du nicht machst</string>
+    <string name="view_drafts_subtitle">Angefangene neue Aufgaben</string>
 </resources>
