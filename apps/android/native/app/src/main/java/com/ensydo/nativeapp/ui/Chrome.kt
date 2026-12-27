@@ -181,6 +181,9 @@ class Chrome {
     /** A row to flash (task id, nonce): the card just closed into it. */
     var flash by mutableStateOf<Pair<String, Long>?>(null)
 
+    /** The flash (its nonce) a row has shown already: one composed anew (scrolled back to, come back to) doesn't play it again. */
+    var flashSeen = 0L
+
     /** The flash (its nonce) that starts as strong as a new task's place was lit. */
     var flashLit = 0L
 
@@ -225,3 +228,9 @@ internal fun TellCardTask(ui: Chrome, tell: (String?) -> Unit) {
     val id = ui.card?.task?.id
     LaunchedEffect(id) { tell(id) }
 }
+
+/** Whether [flash] is still to be shown by the row it's for. */
+fun Chrome.freshFlash(flash: Pair<String, Long>?): Boolean = flash != null && flash.second != flashSeen
+
+/** What lights a row up, [much] (0 to 1) of it (the web's `bg-state/12 dark:bg-state/18`). */
+fun EnsydoColors.rowLight(much: Float): Color = state.copy(alpha = (if (dark) 0.18f else 0.12f) * much)
