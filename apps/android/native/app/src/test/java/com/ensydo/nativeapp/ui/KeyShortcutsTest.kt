@@ -111,11 +111,14 @@ class KeyShortcutsTest {
         }
     }
 
+    private val leave = LeaveGuard()
+
     private fun show(backOpen: Boolean = false, layout: Boolean = false, onCalendar: Boolean = false, cmds: CommandsModel? = null) = compose.setContent {
         CompositionLocalProvider(LocalKeyRouter provides router) {
             EnsydoTheme {
                 var text by remember { mutableStateOf("") }
                 BasicTextField(text, { text = it }, Modifier.testTag("field"))
+                LeaveBack(leave, enabled = true, byEsc = { ui.escaping })
                 BackHandler(enabled = backOpen) { closed++ }
                 if (layout) LayoutKeys(ui) { layouts += it }
                 if (onCalendar) CalendarKeysOn(ui.keys, calendar)
@@ -176,6 +179,8 @@ class KeyShortcutsTest {
         // Taken (so it isn't the system's Back, which would leave the app), and nothing happens.
         assertTrue(press(KeyEvent.KEYCODE_ESCAPE))
         assertFalse(compose.activity.isFinishing)
+        // Nor does it ask to be pressed again to close the app, which it never does.
+        assertFalse(leave.asked)
     }
 
     // @feature:keys.global

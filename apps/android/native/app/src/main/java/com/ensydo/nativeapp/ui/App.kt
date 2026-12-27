@@ -556,7 +556,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         // What the bar and Browse's sheet show when they're glass.
         val pages = rememberGlassSource((devOn(DevSwitches.GlassIslands) || devOn(DevSwitches.GlassSheets)) && blurs())
         Box(Modifier.fillMaxSize().glassSource(pages)) {
-            LeaveBack(leave, enabled = ready && stack.size == 1)
+            LeaveBack(leave, enabled = ready && stack.size == 1, byEsc = { ui.escaping })
             PageStack(stack, ui, onBack = { vm.nav.back() }) { r, pageUi, below ->
                 CompositionLocalProvider(
                     LocalRowSelection provides rowSelection, LocalListDrop provides ui.listDrop, LocalRowWrites provides rowWrites, LocalPageSearch provides pageSearch, LocalPullSearch provides pullSearch, LocalPlusHost provides pageUi,
@@ -908,6 +908,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     listColor = state.browse?.place(goesTo)?.color,
                     inInbox = goesTo.let { it == null || it == state.inboxId || it == state.session?.userId },
                     rowRect = { id -> ui.rowBounds[id] },
+                    rowGround = { id -> ui.rowGrounds[id] },
                     rowLines = { id -> ui.rowLines[id] ?: 2 },
                     onSave = { title -> vm.addTask(title, req.section, req.at, pinned = req.pinned, inbox = req.inbox) },
                     quickMarks = { text, kept ->
