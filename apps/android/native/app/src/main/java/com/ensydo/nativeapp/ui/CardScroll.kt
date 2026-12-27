@@ -161,16 +161,17 @@ internal class CardIntoView(private val scroll: CardScroll, private val density:
  * and it's read beside the composition, so a key composes nothing for it.)
  */
 @Composable
-internal fun Modifier.caretInSight(value: TextFieldValue, shown: VisualTransformation, layout: () -> TextLayoutResult?): Modifier {
+internal fun Modifier.caretInSight(value: TextFieldValue, shown: VisualTransformation, held: () -> Boolean = { false }, layout: () -> TextLayoutResult?): Modifier {
     val sight = remember { BringIntoViewRequester() }
     var focused by remember { mutableStateOf(false) }
     val now by rememberUpdatedState(value)
     val transformation by rememberUpdatedState(shown)
     val laidOut by rememberUpdatedState(layout)
+    val here by rememberUpdatedState(held)
     fun caret(selecting: Boolean = false): Rect? {
         val at = now
         val text = laidOut()
-        if (!focused || !(selecting || at.selection.collapsed) || text == null) return null
+        if (!(focused || here()) || !(selecting || at.selection.collapsed) || text == null) return null
         val offset = transformation.filter(at.annotatedString).offsetMapping.originalToTransformed(at.selection.end)
         return text.getCursorRect(offset.coerceIn(0, text.layoutInput.text.length))
     }
