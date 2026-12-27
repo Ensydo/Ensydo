@@ -2,6 +2,9 @@ package com.ensydo.nativeapp.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
 import kotlin.math.max
 import kotlin.math.min
 
@@ -21,8 +24,10 @@ data class BackPose(
     val alpha: Float = 1f,
     /** How round its corners are: 0 to 1, a card's. */
     val round: Float = 0f,
+    /** Sideways on top of [x], the same on every screen. */
+    val shift: Dp = 0.dp,
 ) {
-    fun to(end: BackPose, t: Float) = if (t <= 0f) this else BackPose(lerpF(x, end.x, t), lerpF(y, end.y, t), lerpF(scale, end.scale, t), lerpF(alpha, end.alpha, t), lerpF(round, end.round, t))
+    fun to(end: BackPose, t: Float) = if (t <= 0f) this else BackPose(lerpF(x, end.x, t), lerpF(y, end.y, t), lerpF(scale, end.scale, t), lerpF(alpha, end.alpha, t), lerpF(round, end.round, t), lerp(shift, end.shift, t))
 
     companion object {
         val Rest = BackPose()
@@ -64,7 +69,11 @@ internal object BackPages {
         else -> 100 to 0
     }
 
-    fun top(s: BackStyle, v: Float, gone: Float): BackPose = if (s.slides) BackSlide.top(s, v, gone) else held(s, v).let { it.to(end(s, it), gone) }
+    fun top(s: BackStyle, v: Float, gone: Float): BackPose = when {
+        s.slides -> BackSlide.top(s, v, gone)
+        s.shifts -> BackShift.top(v)
+        else -> held(s, v).let { it.to(end(s, it), gone) }
+    }
 
     private fun held(s: BackStyle, v: Float): BackPose {
         val alpha = 1f - s.fade * v
@@ -86,6 +95,7 @@ internal object BackPages {
 
     fun under(s: BackStyle, v: Float, gone: Float): BackPose {
         if (s.slides) return BackSlide.under(s, v)
+        if (s.shifts) return BackShift.under(v)
         val side = if (s.sameSide) 1f else -1f
         val left = 1f - v
         return when (s.pick) {
@@ -190,9 +200,11 @@ private fun style(dev: DevState, choice: DevSwitch, far: DevSwitch, fade: DevSwi
 }
 
 /** The style picked for pages; null: none, as it is without. */
-internal fun DevState.backPages(): BackStyle? =
-    if (pick(DevSwitches.BackPages) == BackSlide.PICK) SlideTuning.Pages.style(this)
-    else style(this, DevSwitches.BackPages, DevSwitches.BackPageFar, DevSwitches.BackPageFade, DevSwitches.BackPageReach, sameSide = pick(DevSwitches.BackPageSide) == "Same")
+internal fun DevState.backPages(): BackStyle? = when (pick(DevSwitches.BackPages)) {
+    BackSlide.PICK -> SlideTuning.Pages.style(this)
+    BackShift.PICK -> BackShift.style
+    else -> style(this, DevSwitches.BackPages, DevSwitches.BackPageFar, DevSwitches.BackPageFade, DevSwitches.BackPageReach, sameSide = pick(DevSwitches.BackPageSide) == "Same")
+}
 
 /** The one for sheets. */
 internal fun DevState.backSheets(): BackStyle? = style(this, DevSwitches.BackSheets, DevSwitches.BackSheetFar, DevSwitches.BackSheetFade, DevSwitches.BackSheetReach)

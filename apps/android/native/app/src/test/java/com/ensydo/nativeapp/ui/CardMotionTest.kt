@@ -38,7 +38,7 @@ class CardMotionTest : NotesComposeTest() {
     private lateinit var activity: ComponentActivity
     private lateinit var root: View
 
-    private fun show(origin: CardOrigin = CardOrigin.Row(row), motion: Motion = Motion(), task: TaskRow = this.task, rowLines: Int = 2, follows: Boolean = true, dev: DevState = DevState().with(DevSwitches.PredictiveBack, follows), full: Float = 0f) {
+    private fun show(origin: CardOrigin = CardOrigin.Row(row), motion: Motion = Motion(), task: TaskRow = this.task, rowLines: Int = 2, follows: Boolean = true, dev: DevState = DevState().withoutBackStyles().with(DevSwitches.PredictiveBack, follows), full: Float = 0f) {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             root = LocalView.current
@@ -262,10 +262,10 @@ class CardMotionTest : NotesComposeTest() {
     /** With predictive back on (a developer switch). */
     @Composable
     private fun Following(content: @Composable () -> Unit) =
-        CompositionLocalProvider(LocalDev provides DevState().with(DevSwitches.PredictiveBack, true)) { EnsydoTheme(content = content) }
+        CompositionLocalProvider(LocalDev provides DevState().withoutBackStyles().with(DevSwitches.PredictiveBack, true)) { EnsydoTheme(content = content) }
 
     /** Swiped up and settled at full screen. */
-    private fun showFull(dev: DevState = DevState().with(DevSwitches.PredictiveBack, true)) {
+    private fun showFull(dev: DevState = DevState().withoutBackStyles().with(DevSwitches.PredictiveBack, true)) {
         show(dev = dev)
         step(900)
         rule.onNodeWithTag("card-band").performTouchInput {
