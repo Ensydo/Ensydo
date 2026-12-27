@@ -165,8 +165,11 @@ class WeekStripComposeTest : NotesComposeTest() {
         tap("2026-12-17")
         assertNull(calendar)
         day("2026-12-17").assertIsSelected()
-        val offset = state.layoutInfo.visibleItemsInfo.first { it.key == "schedule:2026-12-17" }.offset
-        assertTrue("under the strip: $offset", offset in 0..with(rule.density) { 24.dp.roundToPx() })
+        // The Schedule ends the page (6zRmgfRH): its day comes into sight, as far up as the list's end lets it.
+        val info = state.layoutInfo
+        val at = info.visibleItemsInfo.first { it.key == "schedule:2026-12-17" }
+        assertTrue("in sight: ${at.offset}", at.offset >= 0 && at.offset + at.size <= info.viewportEndOffset)
+        assertTrue("moved", state.firstVisibleItemIndex > 0 && !state.canScrollForward || at.offset in 0..with(rule.density) { 24.dp.roundToPx() })
     }
 
     // @feature:views.upcoming

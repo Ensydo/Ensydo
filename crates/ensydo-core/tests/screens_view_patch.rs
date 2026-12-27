@@ -102,6 +102,7 @@ fn keys() -> Vec<ScreenKey> {
             cards: None,
             card: None,
             overdue: None,
+            picked: None,
         }),
         ..ListLook::default()
     };

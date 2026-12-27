@@ -291,6 +291,20 @@ class OldSettingsTest {
     }
 
     @Test
+    fun theWebsOwnChoicesOfAViewComeAlongAsChosen() {
+        // The web keeps only what a person changed (v 2, 6zRmgfRH): those count as picked, the rest follow the view's default.
+        keep(local("view-config" to """{"today":{"group":"list","v":2},"upcoming":{"sort":"priority","dir":"desc","v":2}}"""))
+        val smart = PrefsSmartLookStore(app)
+        val today = smart.look(SmartView.Today).view!!
+        assertEquals("list", today.group)
+        assertEquals(ViewConfig.GROUP, today.picked)
+        val upcoming = smart.look(SmartView.Upcoming).view!!
+        assertEquals("priority", upcoming.sort)
+        assertEquals("desc", upcoming.dir)
+        assertEquals(ViewConfig.SORT or ViewConfig.DIR, upcoming.picked)
+    }
+
+    @Test
     fun whatDoesntReadIsLeftOut() {
         val broken = listOf(
             "theme", "density", "list-looks", "list-defaults", "board-column-w", "collapsed-sections", "view-config", "view-done",

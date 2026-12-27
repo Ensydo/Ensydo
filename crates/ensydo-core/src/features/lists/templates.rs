@@ -78,7 +78,12 @@ pub(super) async fn save(engine: &Engine, id: &str, s: Saved) -> Result<String, 
     };
     content.insert("layout".into(), layout);
     if let Some(view) = s.view {
-        let view = serde_json::to_value(view).map_err(|e| e.to_string())?;
+        // (Which options this device picked is its own, not the template's.)
+        let view = serde_json::to_value(ViewConfig {
+            picked: None,
+            ..view
+        })
+        .map_err(|e| e.to_string())?;
         content.insert("view".into(), view);
     }
     let mut values = Obj::new();

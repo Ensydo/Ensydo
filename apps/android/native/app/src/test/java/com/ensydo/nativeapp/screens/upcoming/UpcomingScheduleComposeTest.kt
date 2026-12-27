@@ -20,7 +20,7 @@ import java.util.concurrent.CopyOnWriteArraySet
 
 /**
  * Upcoming's events over the core's model: by date each day's under its day, otherwise the week's
- * days in a Schedule above the tasks; a tap opens an event's details.
+ * days in a Schedule after the tasks; a tap opens an event's details.
  */
 class UpcomingScheduleComposeTest : NotesComposeTest() {
     /** The core: Upcoming with a calendar's week and two tasks ([sample], the core's), and an event's details. */
@@ -68,11 +68,11 @@ class UpcomingScheduleComposeTest : NotesComposeTest() {
         assertTrue(Route.Calendar.eventKeyOf("home/l") in screens.watching)
     }
 
-    /** Grouped otherwise (by list), the week's days are in a Schedule of their own above the groups. */
+    /** Grouped otherwise (by list), the week's days are in a Schedule of their own after the groups (6zRmgfRH). */
     // @feature:calendars.events-in-today
     @Config(qualifiers = "w412dp-h915dp")
     @Test
-    fun by_list_the_weeks_days_show_above_the_tasks_and_a_tap_opens_an_events_details() {
+    fun by_list_the_weeks_days_show_after_the_tasks_and_a_tap_opens_an_events_details() {
         val screens = Fake("/upcoming-events-by-list.json")
         val vm = UpcomingViewModel(screens)
         rule.setContent { EnsydoTheme { UpcomingScreen(vm, Chrome(), {}, { _, _ -> }) } }
@@ -81,8 +81,11 @@ class UpcomingScheduleComposeTest : NotesComposeTest() {
         for (date in listOf("2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-21")) {
             assertTrue(date, rule.onAllNodes(hasTestTag("schedule-day-$date")).fetchSemanticsNodes().isNotEmpty())
         }
-        // No day's heading has them.
+        // No day's heading has them, and they come after the tasks.
         assertEquals(0, count("section-day:2026-12-17"))
+        val task = rule.onNodeWithText("Call the dentist").fetchSemanticsNode().boundsInRoot
+        val schedule = rule.onNode(hasTestTag("section-schedule") and inSight).fetchSemanticsNode().boundsInRoot
+        assertTrue(task.bottom <= schedule.top)
         // The party shows on both its days.
         assertTrue(count("event-2026-12-15/home/p") == 1 && count("event-2026-12-16/home/p") == 1)
         rule.onNodeWithTag("event-2026-12-15/home/l").performClick()

@@ -58,7 +58,8 @@ class TodayWindowTest {
         RealCore(records).use { core ->
             core.start()
             // By list (the native default is by date, 6zRmgfRH): the list's section among the others.
-            val key = """{"screen":"today","look":{"view":{"group":"list","sort":"due","dir":"asc"}}}"""
+            // (Chosen: unmarked, by list and by date would be the old default, not a choice.)
+            val key = """{"screen":"today","look":{"view":{"group":"list","sort":"due","dir":"asc","picked":7}}}"""
             core.run(RealCore.screens("window").put("key", JSONObject(key)).put("from", 0).put("to", 20))
             core.run(RealCore.screens("show").put("key", JSONObject(key)))
             val model = TodayModel.parse(JSONObject(core.screen(key)))

@@ -312,9 +312,15 @@ fun UpcomingContent(
     // The section under the pill names itself there (C3b, 3KkysFsI): only its key is read here.
     val linePx = with(density) { line.roundToPx() }
     val scheduleOpened = rememberUnfolded(scheduleFolded)
-    val starts = remember(model, scheduleFolded) { model?.let { headStarts(it, scheduleFolded) }.orEmpty() }
-    val currentKey by remember(starts, linePx) {
-        derivedStateOf { sectionAt(listState.layoutInfo.visibleItemsInfo, linePx) { index, _ -> starts.lastOrNull { it.first <= index }?.second } }
+    val starts = remember(model) { model?.let { headStarts(it) }.orEmpty() }
+    // The Schedule after the groups (not by date): from its heading on, its section, no group's.
+    val scheduleFrom = remember(model) { model?.takeIf { it.events.count > 0 && !it.events.byDay }?.let { scheduleAt(it) } }
+    val currentKey by remember(starts, scheduleFrom, linePx) {
+        derivedStateOf {
+            sectionAt(listState.layoutInfo.visibleItemsInfo, linePx) { index, _ ->
+                if (scheduleFrom != null && index >= scheduleFrom) SCHEDULE_GROUP else starts.lastOrNull { it.first <= index }?.second
+            }
+        }
     }
     val currentPart = currentKey?.let { k -> model?.parts?.firstOrNull { it.key == k } }
     var sectionsOpen by remember { mutableStateOf(false) }
@@ -329,7 +335,7 @@ fun UpcomingContent(
         snapshotFlow {
             val m = shown?.takeIf { it.windowed }
             val visible = listState.layoutInfo.visibleItemsInfo
-            if (m == null || visible.isEmpty()) null else coreRange(m, visible.first().index, visible.last().index, folded)
+            if (m == null || visible.isEmpty()) null else coreRange(m, visible.first().index, visible.last().index)
         }.collect { range -> if (range != null) onWindow(range.first, range.last + 1) }
     }
 
@@ -452,7 +458,7 @@ fun UpcomingContent(
     val nothing = emptyDay?.let { UpcomingModel.dayKey(it) }
     val sections = remember(model, starts, scheduleFolded, groups, gap, nothing) {
         model?.let { m ->
-            val first = 1 + if (m.chips.any) 1 else 0
+            val first = scheduleAt(m)
             val schedule = first until first + scheduleItems(m.events, scheduleFolded)
             SectionHeads(
                 sectionOf = { index, _ -> if (index in schedule) SCHEDULE_GROUP else starts.lastOrNull { it.first <= index }?.second },
@@ -560,13 +566,11 @@ fun UpcomingContent(
         }
     })
     // @feature:views.jump-menu
-    val jump = remember(model, starts, linePx) {
+    val jump = remember(model, starts, scheduleFrom, linePx) {
         model?.let { m ->
-            // The Schedule over the groups is one to go to as well, as Today's.
-            val schedule = if (m.events.count > 0) 1 + (if (m.chips.any) 1 else 0) else null
-            fun here() = currentKey ?: schedule?.let { at ->
-                SCHEDULE_GROUP.takeIf { sectionAt(listState.layoutInfo.visibleItemsInfo, linePx) { i, _ -> if (i >= at) SCHEDULE_GROUP else null } != null }
-            }
+            // The Schedule after the groups (not by date: its days are groups then) is one to go to as well.
+            val schedule = scheduleFrom
+            fun here() = currentKey
             PageJump(
                 m.parts.count { it.head != null } + if (schedule != null) 1 else 0,
                 linePx,
@@ -574,7 +578,7 @@ fun UpcomingContent(
                 { k -> if (k == SCHEDULE_GROUP) schedule else starts.firstOrNull { it.second == k }?.first },
             ) {
                 val groupsOf = m.parts.mapNotNull { p -> p.head?.let { JumpSection(p.key, headingText(it), p.open) } }
-                if (schedule == null) groupsOf else listOf(JumpSection(SCHEDULE_GROUP, stringResource(R.string.schedule), m.events.count)) + groupsOf
+                if (schedule == null) groupsOf else groupsOf + JumpSection(SCHEDULE_GROUP, stringResource(R.string.schedule), m.events.count)
             }
         }
     }
@@ -609,8 +613,9 @@ fun UpcomingContent(
                 if (model.chips.any) {
                     item(key = "filter-bar", contentType = "filter-bar") { if (look == null) FilterBar(model.chips, chips) }
                 }
-                schedule(model.events, now, onOpenEvent, groups, scheduleFolded, scheduleOpened, onFoldSchedule)
                 upcoming(model, ui, onOpenTask, onCheck, groups, gap, nothing, headTap, unfolded, now, onOpenEvent)
+                // Grouped otherwise than by date, the week's events follow the groups (6zRmgfRH).
+                schedule(model.events, now, onOpenEvent, groups, scheduleFolded, scheduleOpened, onFoldSchedule)
             } else if (state is ScreenState.Loading) {
                 // No frame from the core yet: a spinner, as a list's (SGDiVQ6Z).
                 // @feature:lists.loading
@@ -801,12 +806,18 @@ private val PINNED_LINE = 8.dp
 /** The room above a heading (the web's mt-8 on touch). */
 private val SECTION_GAP = 32.dp
 
-/** The items above the first part: the page's header, the filter chips, the Schedule's, and the empty state when there is one. */
-private fun itemsAbove(model: UpcomingModel, folded: Boolean) = 1 + (if (model.chips.any) 1 else 0) + scheduleItems(model.events, folded) + if (model.empty) 1 else 0
+/** The items above the first part: the page's header, the filter chips and the empty state when there is one. */
+private fun itemsAbove(model: UpcomingModel) = 1 + (if (model.chips.any) 1 else 0) + if (model.empty) 1 else 0
 
-/** Calls [on] with each part and the list index of its heading (or first row), as [upcoming] lays the items out. */
-private inline fun walk(model: UpcomingModel, folded: Boolean, on: (ListPart, Int) -> Unit) {
-    var i = itemsAbove(model, folded)
+/** The list index of the Schedule's heading ([schedule]), after every part. */
+internal fun scheduleAt(model: UpcomingModel): Int = walk(model) { _, _ -> }
+
+/**
+ * Calls [on] with each part and the list index of its heading (or first row), as [upcoming] lays the items out;
+ * the index after the last.
+ */
+private inline fun walk(model: UpcomingModel, on: (ListPart, Int) -> Unit): Int {
+    var i = itemsAbove(model)
     for (part in model.parts) {
         if (part.head != null) i++ // the gap
         on(part, i)
@@ -814,12 +825,13 @@ private inline fun walk(model: UpcomingModel, folded: Boolean, on: (ListPart, In
         if (model.eventsOf(part) != null) i++ // the day's events
         i += part.rows.size
     }
+    return i
 }
 
 /** Each heading's list item index and its part's key, in order: where each section starts. */
-internal fun headStarts(model: UpcomingModel, scheduleFolded: Boolean = false): List<Pair<Int, String>> {
+internal fun headStarts(model: UpcomingModel): List<Pair<Int, String>> {
     val out = ArrayList<Pair<Int, String>>()
-    walk(model, scheduleFolded) { part, i -> if (part.head != null) out.add(i to part.key) }
+    walk(model) { part, i -> if (part.head != null) out.add(i to part.key) }
     return out
 }
 
@@ -827,10 +839,10 @@ internal fun headStarts(model: UpcomingModel, scheduleFolded: Boolean = false): 
  * The core's items (`ListPart.at` on) the rows among list items [first] to [last] are, as
  * [upcoming] lays them out; null when none is a row.
  */
-internal fun coreRange(model: UpcomingModel, first: Int, last: Int, scheduleFolded: Boolean = false): IntRange? {
+internal fun coreRange(model: UpcomingModel, first: Int, last: Int): IntRange? {
     var lo = Int.MAX_VALUE
     var hi = -1
-    walk(model, scheduleFolded) { part, i ->
+    walk(model) { part, i ->
         val rowsAt = (if (part.head != null) i + 1 else i) + if (model.eventsOf(part) != null) 1 else 0
         val a = maxOf(first, rowsAt)
         val b = minOf(last, rowsAt + part.rows.size - 1)
@@ -858,12 +870,12 @@ internal fun hasPlace(model: UpcomingModel, date: String, scheduleFolded: Boolea
  * its day in the Schedule (unless folded), else the top for today and Later for a day beyond the week.
  */
 internal fun placeOf(model: UpcomingModel, date: String, scheduleFolded: Boolean = false): Int? {
-    val starts = headStarts(model, scheduleFolded)
+    val starts = headStarts(model)
     starts.firstOrNull { it.second == UpcomingModel.dayKey(date) }?.let { return it.first }
     // By day the events are in their day's group: no Schedule of their own (6zRmgfRH).
     val event = if (scheduleFolded || model.events.byDay) -1 else model.events.days.indexOfFirst { it.date == date }
     return when {
-        event >= 0 -> itemsAbove(model, false) - (if (model.empty) 1 else 0) - model.events.days.size + event
+        event >= 0 -> scheduleAt(model) + scheduleItems(model.events, false) - model.events.days.size + event
         date == model.today -> 0
         else -> starts.firstOrNull { it.second == UpcomingModel.LATER }?.first
     }
@@ -885,7 +897,7 @@ internal fun dayOf(key: String, today: String): String? {
     return when {
         part.startsWith("schedule:") -> part.removePrefix("schedule:")
         part.startsWith("day:") -> part.removePrefix("day:").substringBefore('/')
-        part.startsWith(UpcomingModel.LATER) || part.startsWith(UpcomingModel.NO_DATE) || part.startsWith(UpcomingModel.DONE) -> null
+        part == "schedule" || part.startsWith(UpcomingModel.LATER) || part.startsWith(UpcomingModel.NO_DATE) || part.startsWith(UpcomingModel.DONE) -> null
         else -> today
     }
 }

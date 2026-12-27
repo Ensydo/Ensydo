@@ -57,7 +57,7 @@ fn day(date: &str) -> Value {
 /// Today by list, by date: what most of these tests look at (the web's default; the native one
 /// until chosen is by date, the most important first, 6zRmgfRH).
 fn by_list() -> ListLook {
-    serde_json::from_value(json!({ "view": { "group": "list", "sort": "due", "dir": "asc" } }))
+    serde_json::from_value(json!({ "view": { "group": "list", "sort": "due", "dir": "asc", "picked": 7 } }))
         .unwrap()
 }
 
@@ -431,6 +431,7 @@ fn grouped_otherwise_a_drag_shows_only_the_evening_before_an_overdue_at_the_bott
             cards: None,
             card: None,
             overdue: Some(OverduePlace::Bottom),
+            picked: None,
         }),
         ..ListLook::default()
     };
