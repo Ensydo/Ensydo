@@ -649,6 +649,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     visible = bulkAssign,
                     onDismiss = { bulkAssign = false },
                     onAssign = selection::assign,
+                    many = true,
                 )
             }
             WhenSheet(
@@ -839,7 +840,11 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 val cardList = req.task?.let { it.listId ?: state.spaceId }
                     ?: if (!req.inbox && (route == Route.Inbox || route is Route.List)) state.spaceId else state.inboxId
                 var gone by remember { mutableStateOf(false) }
-                val card = rememberCard(vm, req.task?.id) { gone = true }
+                // @feature:tasks.move
+                // Moved to another list it's another task there: the card goes on with that one.
+                val follow = remember { CardFollow(vm, ui, req.nonce) }
+                val card = follow.held(rememberCard(vm, req.task?.id) { if (follow.moving) follow.lost = true else gone = true })
+                if (follow.lost && !follow.moving) LaunchedEffect(Unit) { gone = true }
                 // @feature:attachments.text-search
                 req.task?.let { task ->
                     LaunchedEffect(task.id, card?.attachments, card?.comments?.comments) {
@@ -875,7 +880,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 // core's batch `tag` and `assign` with its id; Assign only where the list allows it.
                 var cardTags by remember(req.task?.id) { mutableStateOf(false) }
                 var cardAssign by remember(req.task?.id) { mutableStateOf(false) }
-                var cardMenuShown by remember(req.task?.id) { mutableStateOf(false) }
+                var cardMenuShown by remember { mutableStateOf(false) }
                 // (Where it really goes: a group's list or a `~list` in its title, over the page's.)
                 val goesTo = picks?.goes ?: cardList
                 val cardPeopleKey = remember(goesTo) { goesTo?.let(AssigneesModel::key) }
@@ -959,22 +964,11 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                     onUncheck = { id -> vm.setDone(id, false) },
                     dates = card?.dates ?: picks?.card?.dates,
                     onWhen = { whenPage = it },
-                    // An existing task's place opens Move to (a new one goes where quick add puts it).
-                    placeMenu = req.task?.let { task ->
-                        state.browse?.let { lists ->
-                            { expanded, dismiss, moved ->
-                                MoveToMenu(expanded, lists, cardList, dismiss) { listId, section ->
-                                    // In its own list only the section changes (or goes): the card stays.
-                                    if (listId == cardList) {
-                                        vm.moveTask(task.id, listId, section)
-                                        dismiss()
-                                    } else {
-                                        moved { vm.moveTask(task.id, listId, section) }
-                                    }
-                                }
-                            }
-                        }
-                    },
+                    pages = taskPages(
+                        vm, req.task, picks, card, if (req.task == null) goesTo else cardList, state.browse,
+                        assigns = cardPeople?.takeIf { it.list == goesTo }?.canAssign == true,
+                        onMove = { listId, section -> scope.launch { follow.move(listId, section) } },
+                    ),
                     onPin = { task, _ -> vm.togglePin(task.id) },
                     onDelete = { task -> vm.trash(task.id) },
                     onPriority = { task, p -> BatchEvents.priority(vm.screens, listOf(task.id), p) },

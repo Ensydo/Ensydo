@@ -81,6 +81,15 @@ pub enum RepeatEdit {
         /// The unit.
         unit: Unit,
     },
+    /// One of the plain rules a phone's Repeat menu lists: every 1 of the unit (or every weekday),
+    /// never ending; nothing of the rule before it is kept.
+    Plain {
+        /// The unit.
+        unit: Unit,
+        /// Every day: only Monday to Friday.
+        #[serde(default)]
+        workdays: bool,
+    },
     /// Every day, or every weekday (`withDaily`).
     Daily {
         /// Monday to Friday.
@@ -177,6 +186,8 @@ pub enum Edit {
     },
     /// Someday: no start, nor what needs one (`setSomeday`).
     Someday,
+    /// "No date" (a phone's When menu): no start, nor what needs one; the deadline stays.
+    NoStart,
     /// Clear: every date taken away (`clear`).
     Clear,
     /// A change on the repeat page.
@@ -442,6 +453,9 @@ pub fn changes(task: &Obj, edit: &Edit, today: &str) -> Option<Obj> {
         }),
         Edit::Deadline { date: None } => json!({ "deadline": null, "deadlineReminders": [] }),
         Edit::Someday => json!({ "start": null, "reminders": [], "repeat": null, "someday": true }),
+        Edit::NoStart => {
+            json!({ "start": null, "reminders": [], "repeat": null, "someday": false })
+        }
         Edit::Clear => json!({
             "start": null,
             "reminders": [],
@@ -700,6 +714,11 @@ fn repeat_edit(
     };
     match change {
         RepeatEdit::Unit { unit } => Some(with_unit(rule, *unit)),
+        RepeatEdit::Plain {
+            unit: Unit::Day,
+            workdays,
+        } => Some(Some(with_daily(None, *workdays))),
+        RepeatEdit::Plain { unit, .. } => Some(with_unit(None, *unit)),
         RepeatEdit::Daily { workdays } => Some(Some(with_daily(rule, *workdays))),
         RepeatEdit::Day { day } => Some(Some(toggle_day(rule?, *day, start))),
         RepeatEdit::Last { on } => Some(Some(with_last(rule?, *on))),
@@ -765,6 +784,49 @@ mod tests {
 
     fn task(v: Value) -> Obj {
         obj(v)
+    }
+
+    #[test]
+    fn no_date_takes_the_start_and_what_needs_it_and_leaves_the_deadline() {
+        let e: Edit = serde_json::from_value(json!({ "edit": "noStart" })).unwrap();
+        let t = task(json!({
+            "start": { "date": "2026-10-30", "time": "15:00" },
+            "deadline": { "date": "2026-11-20", "time": null },
+            "reminders": [0],
+            "deadlineReminders": [540],
+            "repeat": { "freq": "daily", "interval": 1 },
+        }));
+        assert_eq!(
+            changes(&t, &e, "2026-10-29"),
+            Some(obj(
+                json!({ "start": null, "reminders": [], "repeat": null, "someday": false })
+            ))
+        );
+    }
+
+    #[test]
+    fn a_plain_repeat_keeps_nothing_of_the_one_before() {
+        let t = task(json!({
+            "start": { "date": "2026-10-30", "time": null },
+            "repeat": { "freq": "monthly", "interval": 3, "until": "2027-01-01", "from": "done", "paused": true },
+        }));
+        let picked = |change: Value| {
+            let e: Edit =
+                serde_json::from_value(json!({ "edit": "repeat", "change": change })).unwrap();
+            changes(&t, &e, "2026-10-29").unwrap()["repeat"].clone()
+        };
+        assert_eq!(
+            picked(json!({ "edit": "plain", "unit": "week" })),
+            json!({ "freq": "weekly", "interval": 1 })
+        );
+        assert_eq!(
+            picked(json!({ "edit": "plain", "unit": "day", "workdays": true })),
+            json!({ "freq": "weekly", "interval": 1, "days": WORKDAYS })
+        );
+        assert_eq!(
+            picked(json!({ "edit": "plain", "unit": "none" })),
+            Value::Null
+        );
     }
 
     #[test]

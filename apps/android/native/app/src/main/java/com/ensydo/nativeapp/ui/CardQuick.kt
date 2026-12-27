@@ -146,14 +146,16 @@ fun cardMoreDetail(
     /** The task's dates; null: none to set here. */
     dates: WhenModel?,
     onWhen: (WhenPage) -> Unit,
+    /** The dates' pages, for the ⋯ that shows them in its own sheet ([CardPages.dates]). */
+    pages: ((WhenPage) -> SheetPageBody)?,
     checklist: CardChecklist,
     onChecklist: (on: Boolean) -> Unit,
     /** Attaching; null: not here. */
     attach: CardAttachOpen?,
 ): List<CardMenuEntry> = buildList {
-    if (dates != null && "due" !in shown) add(CardMenuEntry("when", stringResource(R.string.`when`), LucidePaths.CalendarDays) { onWhen(WhenPage.Main) })
+    if (dates != null && "due" !in shown) add(CardMenuEntry("when", stringResource(R.string.`when`), LucidePaths.CalendarDays, page = pages?.invoke(WhenPage.Main)) { onWhen(WhenPage.Main) })
     // @feature:tasks.deadline
-    if (dates != null && "deadline" !in shown) add(CardMenuEntry("deadline", stringResource(R.string.deadline), LucidePaths.Hourglass) { onWhen(WhenPage.Deadline) })
+    if (dates != null && "deadline" !in shown) add(CardMenuEntry("deadline", stringResource(R.string.deadline), LucidePaths.Hourglass, page = pages?.invoke(WhenPage.Deadline)) { onWhen(WhenPage.Deadline) })
     if (checklist.allowed && "checklist" !in shown) {
         add(CardMenuEntry("checklist", stringResource(if (checklist.on) R.string.checklist_off else R.string.checklist_on), LucidePaths.ListChecks) { onChecklist(!checklist.on) })
     }

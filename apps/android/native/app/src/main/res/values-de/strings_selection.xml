@@ -17,7 +17,6 @@
     <string name="drop_priority">Priorität: %1$s</string>
     <string name="add_tag">Tag hinzufügen</string>
     <string name="assign">Zuweisen</string>
-    <string name="unassign">Zuweisung entfernen</string>
     <string name="assignee_you">%1$s (du)</string>
     <string name="agents_unnamed">Agent</string>
 </resources>

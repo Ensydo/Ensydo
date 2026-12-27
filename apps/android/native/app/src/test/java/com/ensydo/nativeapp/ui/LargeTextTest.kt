@@ -131,14 +131,6 @@ class LargeTextTest : NotesComposeTest() {
         }
     }
 
-    /** ✓ is on the screen at its full size. */
-    private fun assertDone(tag: String) {
-        val b = bounds(tag)
-        assertEquals(44f, b.height / density, 0.5f)
-        assertEquals(96f, b.width / density, 0.5f)
-        assertTrue(b.bottom <= bounds("screen").bottom)
-    }
-
     private fun showWhen(page: WhenPage) = show { Column { WhenContent(WhenModel.parse(JSONObject(sampleCard)), page, {}, {}, read = { null }, other = { _, _, _ -> null }) } }
 
     /** The last of View options can be scrolled above the bar's +, which lies over the card. */
@@ -162,11 +154,10 @@ class LargeTextTest : NotesComposeTest() {
 
     // @feature:tasks.due-date
     @Test
-    fun `the date sheet keeps its tick, and its tiles are whole`() {
+    fun `the date sheet's tiles and rows are whole`() {
         showWhen(WhenPage.Main)
-        assertDone("when-done")
         for (day in listOf("today", "evening", "tomorrow", "next-week")) assertWhole("pick-$day")
-        for (tile in listOf("time", "deadline", "repeat", "reminder")) {
+        for (tile in listOf("time", "duration", "deadline", "repeat", "reminder")) {
             rule.onNodeWithTag("tile-$tile").performScrollTo().assertIsDisplayed()
             assertWhole("tile-$tile")
         }
@@ -175,18 +166,16 @@ class LargeTextTest : NotesComposeTest() {
     // @feature:tasks.due-date
     @Test
     @Config(qualifiers = SMALL_GERMAN, fontScale = 1.3f)
-    fun `the date sheet keeps its tick in German, and its tiles are whole`() {
+    fun `the date sheet's rows are whole in German`() {
         showWhen(WhenPage.Main)
-        assertDone("when-done")
-        for (tile in listOf("time", "deadline", "repeat", "reminder")) assertWhole("tile-$tile")
+        for (tile in listOf("time", "duration", "deadline", "repeat", "reminder")) assertWhole("tile-$tile")
     }
 
     // @feature:tasks.deadline
     @Test
     @Config(qualifiers = SMALL_GERMAN, fontScale = 2f)
-    fun `the deadline's page keeps its tick beside a long Remove`() {
+    fun `the deadline's quick days are whole in German`() {
         showWhen(WhenPage.Deadline)
-        assertDone("page-done")
         for (day in listOf("today", "tomorrow", "friday", "nextWeek")) assertWhole("deadline-$day")
     }
 
@@ -194,7 +183,6 @@ class LargeTextTest : NotesComposeTest() {
     @Test
     fun `the suggested times are whole`() {
         showWhen(WhenPage.DeadlineTime)
-        assertDone("page-done")
         for (time in listOf("09:00", "12:00", "15:00", "18:00", "20:00")) assertWhole("time-$time")
     }
 

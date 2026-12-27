@@ -226,6 +226,21 @@ class BrowseSheetComposeTest : NotesComposeTest() {
         assertTrue("scrolled ${scrolled()}", scrolled() > 0f)
     }
 
+    // An everyday flick, whose finger alone nearly takes it there (or all the way).
+    // @feature:views.browse-pull
+    @Test
+    fun aFlickThatEndsNearTheTopGoesOnToo() {
+        for (way in listOf(650f, 780f, 830f, 900f)) {
+            if (way == 650f) manyLists() else rule.runOnIdle { sheet.browseH = 1500f }
+            rule.waitForIdle()
+            val from = scrolled()
+            rule.onNodeWithTag("browse-rows").performTouchInput { swipe(center, center - Offset(0f, way), 220) }
+            rule.waitForIdle()
+            assertTrue("$way", sheet.tall)
+            assertTrue("$way: scrolled from $from to ${scrolled()}", scrolled() > from)
+        }
+    }
+
     // With animations off a list still scrolls on after a flick, so this does too.
     // @feature:views.browse-pull
     @Test

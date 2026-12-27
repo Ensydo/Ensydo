@@ -41,7 +41,7 @@ class MakeRoutineTest : NotesComposeTest() {
     @Test
     fun it_opens_the_editor_with_the_title_and_repeat_and_leaves_the_task() {
         show(routineCard)
-        rule.onNodeWithTag("page-done").assertIsDisplayed()
+        rule.onNodeWithTag("repeat-page").assertIsDisplayed()
         rule.onNodeWithTag("make-routine").assertIsDisplayed().performClick()
         val repeat = WhenModel.parse(JSONObject(routineCard)).repeat
         assertEquals(listOf(1, listOf(1, 3)), listOf(repeat?.interval, repeat?.days))
@@ -60,7 +60,7 @@ class MakeRoutineTest : NotesComposeTest() {
     fun a_rhythm_no_routine_can_have_doesnt_offer_it() {
         // Every 2 weeks on Monday and Wednesday.
         show(repeatCard)
-        rule.onNodeWithTag("page-done").assertIsDisplayed()
+        rule.onNodeWithTag("repeat-page").assertIsDisplayed()
         rule.onNodeWithTag("make-routine").assertDoesNotExist()
     }
 
@@ -68,7 +68,7 @@ class MakeRoutineTest : NotesComposeTest() {
     @Test
     fun without_the_switch_its_not_there() {
         show(routineCard, on = false)
-        rule.onNodeWithTag("page-done").assertIsDisplayed()
+        rule.onNodeWithTag("repeat-page").assertIsDisplayed()
         rule.onNodeWithTag("make-routine").assertDoesNotExist()
     }
 

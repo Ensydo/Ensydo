@@ -21,7 +21,7 @@ import com.ensydo.nativeapp.notes.inSight
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** The card's place opens Move to (the web's `detail-place`): a list picked moves the task and closes the card. */
+/** The card's place opens Move to (the web's `detail-place`): a list picked moves the task, and the card stays with it. */
 class TaskCardMoveTest : NotesComposeTest() {
     private val task = TaskRow("t1", "Write the report", done = false, listId = "inbox")
     private val lists = BrowseModel(
@@ -54,16 +54,22 @@ class TaskCardMoveTest : NotesComposeTest() {
                 inInbox = true,
                 rowRect = { null },
                 onSave = {},
-                onRename = { _, title -> renamed += title },
+                onRename = { _, title ->
+                    renamed += title
+                    if (moved.isNotEmpty()) error("moved before its title was saved")
+                },
                 notesCore = FakeNotesCore(),
                 onDone = { closed++ },
                 onCheckOff = {},
                 onUncheck = {},
-                placeMenu = { expanded, dismiss, done ->
-                    MoveToMenu(expanded, lists, task.listId, dismiss) { id, section ->
-                        done { moved += Triple(task.id, id, section) }
-                    }
-                },
+                pages = CardPages(
+                    move = { save ->
+                        movePage(lists, task.listId, null, pinned = false) { id, section ->
+                            save()
+                            moved += Triple(task.id, id, section)
+                        }
+                    },
+                ),
             ) }
         }
     }
@@ -73,13 +79,13 @@ class TaskCardMoveTest : NotesComposeTest() {
     @Test
     fun theMKeyOpensMoveTo() {
         show()
-        rule.onNodeWithTag("move-menu").assertDoesNotExist()
+        rule.onNodeWithTag("move-page").assertDoesNotExist()
         moveKey.tryEmit(Unit)
         rule.waitForIdle()
-        rule.onNodeWithTag("move-menu").assertExists()
+        rule.onNodeWithTag("move-page").assertExists()
     }
 
-    // ⋯ has Move after Pin, as the web's Task group: it opens the place's Move to.
+    // ⋯ has Move after Pin, as the web's Task group: its page of the menu, which is back after the pick.
     // @feature:tasks.context-menu
     @Test
     fun theMoreMenusMoveOpensMoveTo() {
@@ -87,24 +93,28 @@ class TaskCardMoveTest : NotesComposeTest() {
         rule.onAllNodes(hasTestTag("detail-more") and inSight, useUnmergedTree = true)[0].performClick()
         rule.onAllNodes(hasTestTag("menu-move") and inSight, useUnmergedTree = true)[0].performClick()
         rule.waitForIdle()
-        rule.onNodeWithTag("move-menu").assertExists()
+        rule.onNodeWithTag("move-page").assertExists()
         rule.onAllNodes(hasTestTag("move-to-work") and inSight, useUnmergedTree = true)[0].performClick()
         rule.mainClock.advanceTimeBy(2_000)
         rule.waitForIdle()
         assertEquals(listOf(Triple("t1", "work", null)), moved)
+        rule.onNodeWithTag("move-page").assertDoesNotExist()
+        rule.onNodeWithTag("more-menu").assertExists()
     }
 
     // @feature:tasks.move
     @Test
-    fun aListPickedFromThePlaceMovesTheTaskAndClosesTheCard() {
+    fun aListPickedFromThePlaceMovesTheTaskAndTheCardStays() {
         show()
         rule.onNodeWithTag("card-place").performClick()
-        rule.onNodeWithTag("move-menu").assertExists()
+        rule.onNodeWithTag("move-page").assertExists()
         rule.onNodeWithTag("move-to-work").performClick()
         rule.mainClock.advanceTimeBy(2_000)
         rule.waitForIdle()
         assertEquals(listOf(Triple("t1", "work", null)), moved)
-        assertEquals(1, closed)
+        assertEquals(0, closed)
+        rule.onNodeWithTag("move-page").assertDoesNotExist()
+        rule.onNodeWithTag("card-title").assertExists()
     }
 
     // @feature:tasks.move
@@ -120,24 +130,27 @@ class TaskCardMoveTest : NotesComposeTest() {
         assertEquals(listOf(Triple("t1", "garden", "s2")), moved)
     }
 
-    // Its own list picked takes it out of its section (the core skips it when it has none).
+    // Its own list's "No section" takes it out of its section (the core skips it when it has none).
     @Test
     fun itsOwnListPickedSendsNoSection() {
         show()
         rule.onNodeWithTag("card-place").performClick()
         rule.onNodeWithTag("move-to-inbox").performClick()
+        rule.waitForIdle()
+        rule.onAllNodes(hasTestTag("move-to-inbox") and inSight)[0].performClick()
         rule.mainClock.advanceTimeBy(2_000)
         rule.waitForIdle()
         assertEquals(listOf(Triple("t1", "inbox", null)), moved)
     }
 
     @Test
-    fun itsOwnListsSectionsComeFirstAndTheSecondStepGoesBack() {
+    fun aListsSectionsAreAPageAndItsArrowGoesBackToTheLists() {
         show()
         rule.onNodeWithTag("card-place").performClick()
-        rule.onNodeWithTag("move-section-s0").assertExists()
+        rule.onNodeWithTag("page-back").assertDoesNotExist()
         rule.onNodeWithTag("move-to-garden").performClick()
-        rule.onNodeWithTag("move-back").performClick()
+        rule.onNodeWithTag("move-section-s1").assertExists()
+        rule.onNodeWithTag("page-back").performClick()
         rule.onNodeWithTag("move-to-work").assertExists()
         rule.onNodeWithTag("move-section-s1").assertDoesNotExist()
     }
@@ -150,7 +163,6 @@ class TaskCardMoveTest : NotesComposeTest() {
         rule.onNodeWithTag("card-place").performClick()
         rule.onNodeWithTag("move-to-work").performClick()
         assertEquals(listOf("Write the final report"), renamed)
-        assertEquals(emptyList<Triple<String, String, String?>>(), moved)
         rule.mainClock.advanceTimeBy(2_000)
         rule.waitForIdle()
         assertEquals(listOf(Triple("t1", "work", null)), moved)

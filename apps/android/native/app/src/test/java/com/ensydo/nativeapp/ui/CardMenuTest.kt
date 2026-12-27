@@ -183,7 +183,7 @@ open class CardMenuTest {
         compose.onNodeWithTag("detail-more").performClick()
         compose.onNodeWithTag("menu-priority", useUnmergedTree = true).performClick()
         compose.waitForIdle()
-        compose.onNodeWithTag("priority-menu", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("priority-page", useUnmergedTree = true).assertExists()
         compose.onNodeWithTag("menu-priority-3", useUnmergedTree = true).performClick()
         compose.waitForIdle()
         assertEquals(listOf("priority:t1:3"), calls)
@@ -303,13 +303,13 @@ open class CardMenuLookATest : CardMenuTest() {
     fun aPickRidesTheSheetDownAsItWas() {
         show(startMore = true, actions = true)
         compose.mainClock.autoAdvance = false
-        compose.onNodeWithTag("menu-pin", useUnmergedTree = true).performClick()
+        compose.onNodeWithTag("menu-move", useUnmergedTree = true).performClick()
         compose.mainClock.advanceTimeBy(48)
         assertTrue("still there: ${tags()}", tags().containsAll(listOf("more-menu", "menu-pin", "menu-delete")))
         compose.onNodeWithTag("menu-to-note", useUnmergedTree = true).performClick()
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
-        assertEquals(listOf("pin:t1:true"), calls)
+        assertEquals(listOf("move"), calls)
         assertEquals(emptyList<String>(), tags())
     }
 
@@ -329,10 +329,10 @@ open class CardMenuLookATest : CardMenuTest() {
         val from = top("more-menu")
         compose.onNodeWithTag("menu-priority", useUnmergedTree = true).performClick()
         frames(6)
-        val halfway = top("priority-menu")
+        val halfway = top("priority-page")
         compose.mainClock.autoAdvance = true
         compose.waitForIdle()
-        val to = top("priority-menu")
+        val to = top("priority-page")
         assertTrue("moved with it: $from, $halfway, $to", kotlin.math.abs(halfway - to) < kotlin.math.abs(from - to) * 0.6f)
     }
 

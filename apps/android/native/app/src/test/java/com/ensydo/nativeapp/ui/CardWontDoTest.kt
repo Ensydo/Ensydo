@@ -95,6 +95,7 @@ class CardWontDoTest {
     fun wontDoClosesTheCardThenClosesTheTask() {
         show()
         pick("detail-more")
+        pick("menu-more")
         pick("menu-wontdo")
         assertEquals(listOf("closed:null", "wontdo:t1:false"), calls)
     }
@@ -103,6 +104,7 @@ class CardWontDoTest {
     fun notOfferedWhenTheCoreSaysNo() {
         show(wontDo = false)
         pick("detail-more")
+        compose.onNodeWithTag("menu-more", useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithTag("menu-wontdo", useUnmergedTree = true).assertDoesNotExist()
     }
 
@@ -111,13 +113,13 @@ class CardWontDoTest {
     fun aRepeatingOneAsksJustThisOneOrTheSeries() {
         show(asks = true)
         pick("detail-more")
+        pick("menu-more")
         pick("menu-wontdo")
-        // It asks, saying how it repeats; the card stays.
-        compose.onNodeWithTag("wontdo-dialog").assertExists()
-        compose.onNodeWithText("It repeats: ", substring = true).assertExists()
-        compose.onNodeWithText("It repeats: .", substring = true).assertDoesNotExist()
+        // It asks, a page under More; the card stays.
+        compose.onNodeWithTag("wontdo-page").assertExists()
+        compose.onNodeWithText("The next one still comes").assertExists()
         assertEquals(emptyList<String>(), calls)
-        pick("wontdo-series")
+        pick("menu-wontdo-series")
         assertEquals(listOf("closed:null", "wontdo:t1:true"), calls)
     }
 
@@ -125,8 +127,9 @@ class CardWontDoTest {
     fun justThisOneGivesUpThisOccurrence() {
         show(asks = true)
         pick("detail-more")
+        pick("menu-more")
         pick("menu-wontdo")
-        pick("wontdo-once")
+        pick("menu-wontdo-once")
         assertEquals(listOf("closed:null", "wontdo:t1:false"), calls)
     }
 
@@ -140,11 +143,14 @@ class CardWontDoTest {
     }
 
     @Test
-    fun cancelAsksNothing() {
+    fun theArrowGivesNothingUpAndGoesBackToMore() {
         show(asks = true)
         pick("detail-more")
+        pick("menu-more")
         pick("menu-wontdo")
-        pick("wontdo-cancel")
+        pick("page-back")
+        compose.onNodeWithTag("more-menu", useUnmergedTree = true).assertExists()
+        compose.onNodeWithTag("menu-wontdo", useUnmergedTree = true).assertExists()
         assertEquals(emptyList<String>(), calls)
         compose.onNodeWithTag("card-title").assertExists()
     }
@@ -164,6 +170,7 @@ class CardWontDoTest {
     fun screenshot() {
         show(asks = true)
         pick("detail-more")
+        pick("menu-more")
         pick("menu-wontdo")
         captureScreenRoboImage("screenshots/task-card-wontdo-light.png")
     }

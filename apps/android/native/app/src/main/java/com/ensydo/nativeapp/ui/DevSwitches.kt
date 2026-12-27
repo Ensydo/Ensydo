@@ -90,7 +90,8 @@ object DevSwitches {
         "Bottom sheets",
         "A: rows in groups. B: quiet, as on the web. C: tiles on top. D and E: C, with everything in the task's ⋯ at once and the usual days and priorities one tap each (D in the desktop menu's order, E the quick rows first, F as D with the rest behind More). In the task card's ⋯ and date, and a routine's ⋯.",
         "asbqt29T",
-        listOf("A", "B", "C", "D", "E", "F"),
+        options = listOf("A", "B", "C", "D", "E", "F"),
+        usualPick = "F",
     )
 
     /** The list pages' header: large and flat (ui/ListHeader.kt); D to F are the owner's, in its three ways to scroll (ui/SunkHeader.kt). */

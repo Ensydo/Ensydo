@@ -46,7 +46,7 @@ class ReminderOtherScreenshotTest : NotesComposeTest() {
                 }
             }
         }
-        rule.onNodeWithTag(if (deadline) "reminder-custom-deadline" else "reminder-custom-start").performClick()
+        rule.onNodeWithTag("reminder-custom").performClick()
         rule.waitForIdle()
         rule.onRoot().captureRoboImage("screenshots/$name.png")
     }
