@@ -51,6 +51,11 @@ class CalendarViewModel(
     /** The time grid's hour in dp as pinched on this device (the web's `ensydo:calendar-phone-zoom`): read with [range]. */
     val zoom: StateFlow<Float> = zooms.map { it ?: HOUR.value }.stateIn(viewModelScope, SharingStarted.Eagerly, zooms.value ?: HOUR.value)
 
+    /** Whether the switch between views is put away in Month: read with [range]. */
+    @Volatile
+    var viewsHidden: Boolean = store.viewsHidden(read = false)
+        private set
+
     // Whether the app is on screen: the clock's ticks wait while it isn't.
     private val shown = MutableStateFlow(true)
 
@@ -58,6 +63,7 @@ class CalendarViewModel(
         if (_range.value == null || zooms.value == null) {
             viewModelScope.launch(Dispatchers.IO) {
                 store.zoom()?.let { zooms.compareAndSet(null, it) }
+                viewsHidden = store.viewsHidden()
                 _range.compareAndSet(null, store.range() ?: CalendarRange.Month)
             }
         }
@@ -68,6 +74,13 @@ class CalendarViewModel(
     fun keepZoom(hour: Float) {
         zooms.value = hour
         viewModelScope.launch(Dispatchers.IO) { store.saveZoom(hour) }
+    }
+
+    /** The switch between views was put away in Month, or came back: kept for the next time. */
+    // @feature:calendar.views
+    fun keepViewsHidden(hidden: Boolean) {
+        viewsHidden = hidden
+        viewModelScope.launch(Dispatchers.IO) { store.saveViewsHidden(hidden) }
     }
 
     /** The app went off screen ([on] false) or came back: no tick while it's away, and one at once when it's back if one came due. */
@@ -293,6 +306,11 @@ interface CalendarRangeStore {
 
     fun saveZoom(hour: Float) = Unit
 
+    /** Whether Month shows without the switch between views; with [read] false what's known without reading storage, else never on the main thread. */
+    fun viewsHidden(read: Boolean = true): Boolean = false
+
+    fun saveViewsHidden(hidden: Boolean) = Unit
+
     /** Keeps nothing (a test, a preview). */
     object None : CalendarRangeStore {
         override fun range(): CalendarRange? = null
@@ -323,10 +341,18 @@ interface CalendarRangeStore {
                 shownZoom.value = hour
                 prefs.edit().putFloat(ZOOM, hour).apply()
             }
+
+            override fun viewsHidden(read: Boolean) = if (read) prefs.getBoolean(VIEWS_HIDDEN, false).also { lastHidden = it } else lastHidden
+
+            override fun saveViewsHidden(hidden: Boolean) {
+                lastHidden = hidden
+                prefs.edit().putBoolean(VIEWS_HIDDEN, hidden).apply()
+            }
         }
 
         private const val KEY = "range"
         private const val ZOOM = "zoom"
+        private const val VIEWS_HIDDEN = "month-views-hidden"
 
         /** The hours' zoom in this process, which every calendar screen shows. */
         private val shownZoom = MutableStateFlow<Float?>(null)
@@ -334,5 +360,9 @@ interface CalendarRangeStore {
         /** The calendar's view in this process (a new calendar screen's view model starts with it). */
         @Volatile
         private var last: CalendarRange? = null
+
+        /** [viewsHidden] in this process, read with the view. */
+        @Volatile
+        private var lastHidden = false
     }
 }

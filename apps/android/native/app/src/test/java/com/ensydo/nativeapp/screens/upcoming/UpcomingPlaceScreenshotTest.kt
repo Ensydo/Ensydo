@@ -14,6 +14,7 @@ import com.ensydo.nativeapp.screens.calendar.CalendarContent
 import com.ensydo.nativeapp.screens.calendar.CalendarModel
 import com.ensydo.nativeapp.screens.calendar.CalendarRange
 import com.ensydo.nativeapp.screens.calendar.ViewSwitcher
+import com.ensydo.nativeapp.screens.calendar.ViewsFold
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.LocalColors
@@ -32,13 +33,13 @@ import org.robolectric.annotation.GraphicsMode
 class UpcomingPlaceScreenshotTest {
     private val month = CalendarModel.parse(JSONObject(javaClass.getResource("/calendar-month.json")!!.readText()))
 
-    private fun capture(name: String) = captureRoboImage("screenshots/$name.png") {
+    private fun capture(name: String, hidden: Boolean = false) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme { CompositionLocalProvider(LocalPageSearch provides {}) {
             Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                 CalendarContent(
                     rememberPagerState(initialPage = STRIP_CENTRE) { STRIP_PAGES },
                     monthOf = { if (it == null) ScreenState.Ready(month) else ScreenState.Loading },
-                    switcher = ViewSwitcher(listOf(CalendarRange.Month)) { shown, _ -> ViewSwitch(shown) {} },
+                    switcher = ViewSwitcher(listOf(CalendarRange.Month), ViewsFold({ hidden }, {})) { shown, _ -> ViewSwitch(shown) {} },
                 )
             }
         } }
@@ -111,4 +112,10 @@ class UpcomingPlaceScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
     fun dark() = capture("upcoming-calendar-dark")
+
+    /** The switch put away: the month is taller by its row. */
+    // @feature:calendar.views
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun hiddenLight() = capture("upcoming-calendar-hidden-light", hidden = true)
 }

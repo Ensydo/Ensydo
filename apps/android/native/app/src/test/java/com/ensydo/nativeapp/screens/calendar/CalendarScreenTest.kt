@@ -134,10 +134,10 @@ class CalendarScreenTest : NotesComposeTest() {
         // Not read yet: drawn loading, neither on nor off.
         assertTrue(shown("calendar-show-completed-loading"))
         rule.onNodeWithTag("calendar-show-completed").performClick()
-        // Show declined tapped too before they're read: both go out.
-        rule.onNodeWithTag("calendar-view").performClick()
+        // Show declined tapped too before they're read, in the card that stayed: both go out, though it's closed by then.
         rule.onNodeWithTag("calendar-show-declined").performClick()
-        rule.waitForIdle()
+        rule.runOnUiThread { back.onBackPressed() }
+        await { !shown("calendar-show-declined") }
         assertTrue(core.sent.none { it.optString("event") == "layers" })
         // Read now: each tap goes out as the layers say (the sample shows done tasks: hide them;
         // it hides declined events: show them).

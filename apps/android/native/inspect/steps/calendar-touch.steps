@@ -10,7 +10,7 @@ wait 1500
 shot month
 tap calendar-view
 wait 700
-tap "Day"
+tap calendar-view-day
 wait 1500
 shot day
 record start pinch
@@ -66,7 +66,7 @@ wait 1000
 shot after
 tap calendar-view
 wait 700
-tap "3 days"
+tap calendar-view-3day
 wait 1500
 shot three-days
 pinch calendar-days 40 55 600

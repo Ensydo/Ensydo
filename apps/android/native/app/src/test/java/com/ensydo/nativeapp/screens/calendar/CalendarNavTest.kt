@@ -66,10 +66,10 @@ class CalendarNavTest {
     private val days = mutableListOf<String>()
     private val shown = mutableListOf<LayerChanges>()
 
-    private fun show(switcher: ViewSwitcher? = null, onPager: (PagerState) -> Unit = {}) = compose.setContent {
+    private fun show(switcher: ViewSwitcher? = null, onPager: @Composable (PagerState) -> Unit = {}) = compose.setContent {
         EnsydoTheme {
             CalendarContent(
-                rememberPagerState(initialPage = CALENDAR_CENTRE) { CALENDAR_PAGES }.also(onPager),
+                rememberPagerState(initialPage = CALENDAR_CENTRE) { CALENDAR_PAGES }.also { onPager(it) },
                 monthOf = { ScreenState.Ready(month) },
                 range = range,
                 anchor = anchor.takeIf { it != "unset" },
@@ -249,12 +249,34 @@ class CalendarNavTest {
         // The sample hides declined events and shows done tasks.
         compose.onNodeWithTag("calendar-view").performClick()
         compose.onNodeWithTag("calendar-show-completed").performClick()
-        compose.onNodeWithTag("calendar-view").performClick()
+        // The card stays for the next one.
         compose.onNodeWithTag("calendar-show-declined").performClick()
         compose.waitForIdle()
         assertEquals(
             listOf(LayerChanges(emptyList(), listOf("completed")), LayerChanges(listOf("declined"), emptyList())),
             shown,
         )
+    }
+
+    // @feature:calendar.layers
+    @Test
+    fun whatTheCalendarShowsOpensInTheMenusCard() {
+        lateinit var back: androidx.activity.OnBackPressedDispatcher
+        show(onPager = { back = androidx.activity.compose.LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher })
+        compose.onNodeWithTag("calendar-view").performClick()
+        compose.onNodeWithTag("calendar-layers").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("calendar-menu").assertExists()
+        compose.onNodeWithTag("calendar-layers-back").assertExists()
+        compose.onNodeWithTag("calendar-show-completed").assertDoesNotExist()
+        // Back goes to the menu's rows, and again closes it.
+        compose.runOnUiThread { back.onBackPressed() }
+        compose.waitForIdle()
+        compose.onNodeWithTag("calendar-layers-back").assertDoesNotExist()
+        compose.onNodeWithTag("calendar-show-completed").assertExists()
+        compose.runOnUiThread { back.onBackPressed() }
+        compose.waitForIdle()
+        compose.onNodeWithTag("calendar-show-completed").assertDoesNotExist()
+        assertTrue(shown.isEmpty())
     }
 }

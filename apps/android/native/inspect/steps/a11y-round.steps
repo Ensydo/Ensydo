@@ -25,7 +25,7 @@ tap browse-calendar
 wait 1500
 tap calendar-view
 wait 700
-tap "Day"
+tap calendar-view-day
 wait 1500
 include a11y-tab hours
 # From the header down into the day.
@@ -36,7 +36,7 @@ wait 900
 shot hours-down
 tap calendar-view
 wait 700
-tap "Month"
+tap calendar-view-month
 wait 1500
 include a11y-tab month
 key DPAD_DOWN

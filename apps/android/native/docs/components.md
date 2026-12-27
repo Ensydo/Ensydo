@@ -10,7 +10,7 @@ Use the stock component and style it, don't rebuild it:
 
 - the collapsing title bar
 - `SwipeToDismissBox` (its mechanics; the actions drawn behind are ours)
-- `DropdownMenu`, with our Lucide icons (`LucidePaths`, one file per icon in `ui/lucide/`) in `leadingIcon`
+- `DropdownMenu` (a header's ⋮ is our own card, below), with our Lucide icons (`LucidePaths`, one file per icon in `ui/lucide/`) in `leadingIcon`
 - sheets (`ModalBottomSheet`) and the controls in them. In the making (Settings › Developer, Bottom sheets): a menu's rows are `SheetMenu`, a page's head `SheetHead` (ui/SheetMenu.kt), and what a sheet opens is a page of it, `SheetPages`, not a second sheet
 - `FilterChip`
 - the + FAB
@@ -41,6 +41,12 @@ Built from the tokens (`LocalColors.current`, `Type`, `EnsydoTokens`):
 - section headers
 - the header that stays, a darker ground with the title and its buttons (`ui/SunkHeader.kt`, F; its
   buttons are stock `FilledTonalIconButton`s, `ui/ListHeader.kt`)
+- a place's views under its header (`ui/ViewTabs.kt`; Upcoming's, Routines'): words on the header, the chosen
+  one on a pill that slides to the next. What's chosen on a header, a view or a filter chip, has the
+  same ground, `HeaderTones.chosen`, which shows on any header
+- the switch between views put away in Month (`screens/calendar/ViewsFold.kt`), by the week strip's `Grip`
+- a header's ⋮: `HeaderCard` with `MenuGroups` of `MenuRow`s (`ui/HeaderMenu.kt`), a list's and the calendar's
+  (`screens/calendar/CalendarMenu.kt`); a switch in it stays open, what a row opens is a page of the card
 - on trial, behind switches in Settings › Developer (`ui/DevSwitches.kt`): the other headers, and lists
   as groups of rounded rows (`ui/ListGroups.kt`: a page's `PageGroups`, `Grounded` round each row)
 - the settings' groups and rows (`ui/SettingsGroup.kt`): the whole row is the button and ripples

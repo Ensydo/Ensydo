@@ -42,8 +42,12 @@
     <string name="calendar_event_add_to_calendar">Add to calendar</string>
     <!-- What the calendar shows (the web's CalendarLayers, phone sheet) -->
     <string name="calendar_layers">Show in calendar</string>
-    <string name="calendar_show_completed">Show completed</string>
-    <string name="calendar_show_declined">Show declined</string>
+    <!-- Android only: switches in the calendar's menu, done tasks and declined events. -->
+    <string name="calendar_completed">Completed</string>
+    <string name="calendar_declined">Declined</string>
+    <!-- Android only: the handle that puts the switch between views away in Month, for TalkBack. -->
+    <string name="calendar_show_views">Show the views</string>
+    <string name="calendar_hide_views">Hide the views</string>
     <string name="calendar_lists">Lists</string>
     <string name="calendar_habits">Routines</string>
     <string name="calendar_calendars">Calendars</string>

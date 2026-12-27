@@ -1,7 +1,5 @@
 package com.ensydo.nativeapp.ui
 
-import com.ensydo.nativeapp.screens.upcoming.CHOSEN_SHOWS
-import com.ensydo.nativeapp.screens.upcoming.switchTones
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
@@ -176,18 +174,28 @@ class LookContrastTest {
         assertEquals("$theme: the usual glass", 0.5f, clearOn(c.popover, c.foreground, 0.5f, 20.dp), 0.001f)
     }
 
-    /** Upcoming's switcher on the header as the owner set it (MGk4MvrT), and at other strengths: its track and the chosen part show, its words read. */
+    /**
+     * The view switcher's pill and a chosen filter's ground on the header, from white to as dark as it goes
+     * and with the buttons set to none too (XZb9lxV5): it shows by its colour or its shadow, its words read.
+     */
     @Test
-    fun `the view switcher shows on the header`() = each { theme, c, name, tone ->
-        for (darker in if (c.dark) listOf(0, 10, 20, 30, 50) else listOf(0, 5, 10, 20)) for (tint in listOf(0, 20)) {
-            val surface = sunkSurface(tone, c, darker, tint)
-            val t = HeaderTones(surface = surface, ink = c.foreground, quiet = c.mutedForeground.readOn(surface, c.foreground), button = c.background, action = c.background, straight = false)
+    fun `what's chosen shows on the header`() = each { theme, c, name, tone ->
+        for (darker in listOf(0, 5, 10, 20, 30, 50)) for (tint in listOf(0, 20)) for (strength in listOf(0, 50, 100)) {
+            val t = sunkTones(tone, c, darker, tint, strength, straight = false)
             val s = switchTones(t, c)
-            val at = "$darker $tint $theme"
-            see("$at track", name, s.track, surface, 1.1f)
-            see("$at chosen", name, s.chosen, s.track, CHOSEN_SHOWS)
-            see("$at chosen's words", name, s.ink, s.chosen, 4.5f)
-            see("$at the others' words", name, s.quiet, s.track, 4.5f)
+            val at = "$darker $tint $strength $theme"
+            assertEquals("$at $name", 1f, s.pill.alpha)
+            if (!c.dark) assertEquals("$at $name", Color.White, s.pill)
+            if (s.lift < 0.5f) see("$at pill", name, s.pill, t.surface, 1.07f)
+            see("$at pill's word", name, s.ink, s.pill, 4.5f)
+            see("$at the others' words", name, s.quiet, t.surface, 4.5f)
         }
+    }
+
+    @Test
+    fun `the switcher shows on the page`() = each { theme, c, name, _ ->
+        val s = switchTones(null, c)
+        see("$theme pill's word", name, s.ink, s.pill, 4.5f)
+        see("$theme the others' words", name, s.quiet, c.background, 4.5f)
     }
 }

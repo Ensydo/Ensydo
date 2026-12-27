@@ -40,8 +40,12 @@
     <string name="calendar_event_add_to_calendar">Zum Kalender hinzufügen</string>
     <!-- What the calendar shows (the web's CalendarLayers, phone sheet) -->
     <string name="calendar_layers">Im Kalender zeigen</string>
-    <string name="calendar_show_completed">Erledigte anzeigen</string>
-    <string name="calendar_show_declined">Abgelehnte anzeigen</string>
+    <!-- Android only: switches in the calendar's menu, done tasks and declined events. -->
+    <string name="calendar_completed">Erledigte</string>
+    <string name="calendar_declined">Abgelehnte</string>
+    <!-- Android only: the handle that puts the switch between views away in Month, for TalkBack. -->
+    <string name="calendar_show_views">Ansichten zeigen</string>
+    <string name="calendar_hide_views">Ansichten ausblenden</string>
     <string name="calendar_lists">Listen</string>
     <string name="calendar_habits">Routinen</string>
     <string name="calendar_calendars">Kalender</string>

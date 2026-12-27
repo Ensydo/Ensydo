@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.screens.upcoming
 
+import androidx.compose.animation.core.Easing
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.MutatorMutex
 import androidx.compose.runtime.Stable
@@ -12,10 +13,10 @@ import com.ensydo.nativeapp.ui.Ease
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Motion
 
-/** How far the week strip is pulled open to its month: with the finger, then to the nearer end. */
+/** How far something is pulled open, as the week strip to its month: with the finger, then to the nearer end in [ms]. */
 @Stable
-internal class StripPull(open: Boolean = false) {
-    /** 0 the week, 1 the whole month. */
+internal class StripPull(open: Boolean = false, private val ms: Int = EnsydoTokens.duration.move, private val easing: Easing = Ease.Out) {
+    /** 0 shut (the week), 1 open (the whole month). */
     var at by mutableFloatStateOf(if (open) 1f else 0f)
         private set
 
@@ -48,7 +49,7 @@ internal class StripPull(open: Boolean = false) {
 
     suspend fun go(open: Boolean, motion: Motion) = moves.mutate {
         this.open = open
-        animate(at, if (open) 1f else 0f, animationSpec = motion.tween(EnsydoTokens.duration.move, easing = Ease.Out)) { value, _ -> at = value }
+        animate(at, if (open) 1f else 0f, animationSpec = motion.tween(ms, easing = easing)) { value, _ -> at = value }
     }
 
     companion object {
