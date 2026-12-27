@@ -22,7 +22,7 @@ import type { CachedCalendar } from '#lib/storage.js';
 import type { Calendar } from '#lib/tasks.js';
 import type { Workspace } from './workspace.svelte.js';
 import { sealed } from '../sealed-store';
-import { eventDay, startMs, withCalendar } from '../calendars';
+import { coversDay, eventDay, startMs, withCalendar } from '../calendars';
 
 /** A failed fetch as one code: the host's status goes with `upstream` ("upstream:404"). */
 const errorCode = (res: { error: string; upstreamStatus: number | null }) =>
@@ -112,6 +112,13 @@ export interface CalendarEvent extends CalendarOccurrence {
   calendar: Calendar;
 }
 
+/** A day of the Schedule: its events, those over the whole day (`chips`) apart from the timed */
+export interface ScheduleDay {
+  day: string;
+  chips: CalendarEvent[];
+  rows: CalendarEvent[];
+}
+
 export interface CalendarState {
   /** When it was last fetched or checked (ms), or null if never */
   fetchedAt: number | null;
@@ -185,6 +192,22 @@ export class Calendars {
       }
     }
     return out.sort((a, b) => startMs(a) - startMs(b) || a.title.localeCompare(b.title));
+  }
+
+  /**
+   * What Today and Upcoming show of the calendars (`inToday`) over `days` days from `from`, by
+   * day, the days without events left out.
+   */
+  schedule(from: string, days: number): ScheduleDay[] {
+    const out: ScheduleDay[] = [];
+    for (let i = 0; i < days; i++) {
+      const day = addDays(from, i);
+      const events = this.between(day, addDays(day, 1), (c) => c.inToday);
+      const chips = events.filter((e) => coversDay(e, day));
+      const rows = events.filter((e) => !coversDay(e, day));
+      if (chips.length || rows.length) out.push({ day, chips, rows });
+    }
+    return out;
   }
 
   /** Opens an event found by search as the calendar does: its sheet on phones, its popover in the

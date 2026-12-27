@@ -5557,5 +5557,120 @@
         }
       ]
     }
-  ]
+  ],
+  "upcomingByDay": {
+    "zone": "Europe/Berlin",
+    "day": "2026-12-15",
+    "now": 1797332400000,
+    "calendar": {
+      "id": "home",
+      "name": "home",
+      "color": "green",
+      "source": {
+        "kind": "ics",
+        "url": "https://cal.example/home.ics"
+      },
+      "hidden": false,
+      "inToday": true,
+      "notify": "off",
+      "notifyAllDay": true,
+      "viaServer": true,
+      "order": "a0",
+      "body": "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//test//EN\r\nBEGIN:VEVENT\r\nUID:l\r\nSUMMARY:Lunch\r\nDTSTART:20261215T110000Z\r\nDTEND:20261215T120000Z\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:p\r\nSUMMARY:Party\r\nDTSTART:20261215T200000Z\r\nDTEND:20261216T010000Z\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:f\r\nSUMMARY:Fair\r\nDTSTART;VALUE=DATE:20261217\r\nDTEND;VALUE=DATE:20261219\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:s\r\nSUMMARY:Last\r\nDTSTART:20261221T090000Z\r\nDTEND:20261221T100000Z\r\nEND:VEVENT\r\nBEGIN:VEVENT\r\nUID:x\r\nSUMMARY:Far\r\nDTSTART:20261222T090000Z\r\nDTEND:20261222T100000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+    },
+    "states": [
+      {
+        "tasks": [
+          {
+            "id": "t1",
+            "title": "Call the dentist",
+            "date": "2026-12-16"
+          },
+          {
+            "id": "t2",
+            "title": "Water the plants",
+            "date": "2026-12-19"
+          }
+        ],
+        "groups": [
+          {
+            "date": "2026-12-15",
+            "events": ["Lunch", "Party"],
+            "tasks": []
+          },
+          {
+            "date": "2026-12-16",
+            "events": ["Party"],
+            "tasks": ["t1"]
+          },
+          {
+            "date": "2026-12-17",
+            "events": ["Fair"],
+            "tasks": []
+          },
+          {
+            "date": "2026-12-18",
+            "events": ["Fair"],
+            "tasks": []
+          },
+          {
+            "date": "2026-12-19",
+            "events": [],
+            "tasks": ["t2"]
+          },
+          {
+            "date": "2026-12-21",
+            "events": ["Last"],
+            "tasks": []
+          }
+        ]
+      },
+      {
+        "tasks": [
+          {
+            "id": "t1",
+            "title": "Call the dentist",
+            "date": "2026-12-20"
+          },
+          {
+            "id": "t2",
+            "title": "Water the plants",
+            "date": "2026-12-17"
+          }
+        ],
+        "groups": [
+          {
+            "date": "2026-12-15",
+            "events": ["Lunch", "Party"],
+            "tasks": []
+          },
+          {
+            "date": "2026-12-16",
+            "events": ["Party"],
+            "tasks": []
+          },
+          {
+            "date": "2026-12-17",
+            "events": ["Fair"],
+            "tasks": ["t2"]
+          },
+          {
+            "date": "2026-12-18",
+            "events": ["Fair"],
+            "tasks": []
+          },
+          {
+            "date": "2026-12-20",
+            "events": [],
+            "tasks": ["t1"]
+          },
+          {
+            "date": "2026-12-21",
+            "events": ["Last"],
+            "tasks": []
+          }
+        ]
+      }
+    ]
+  }
 }

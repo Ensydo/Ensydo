@@ -202,3 +202,112 @@ fn today_and_upcoming_show_the_events_the_web_shows() {
         assert_eq!(got, want, "{name}: event reminders");
     }
 }
+
+/// A record of `kind` in space `space` (a list, a task).
+fn item(id: &str, space: &str, kind: &str, fields: &Value) -> LocalRecord {
+    LocalRecord {
+        id: id.into(),
+        space_id: space.into(),
+        key_id: "k1".into(),
+        payload: json!({ "type": kind, "schema": 4, "t": "0000000070000dev1", "fields": fields })
+            .as_object()
+            .cloned(),
+        seq: 1,
+        dirty: false,
+        rev: 1,
+        synced: None,
+        pending: None,
+    }
+}
+
+/// Upcoming by date as the web shows it (`withEventDays`): each day's events under that day's
+/// group, above its tasks, a day with events and no tasks a group of its own, in date order
+/// (6zRmgfRH, JYUtw1eS).
+// @feature:calendars.events-under-day
+#[test]
+fn upcoming_by_date_puts_each_day_s_events_under_it_as_on_the_web() {
+    let f = fixture();
+    let c = &f["upcomingByDay"];
+    let calendar = &c["calendar"];
+    let now = c["now"].as_i64().unwrap();
+    for (n, state) in c["states"].as_array().unwrap().iter().enumerate() {
+        let mut core = Core::new();
+        let out = started(
+            &mut core,
+            Event::Screens(screens::Event::Start {
+                now,
+                zone: c["zone"].as_str().unwrap().into(),
+                me: Some("u1".into()),
+                inbox_name: "Inbox".into(),
+                language: Language {
+                    language: "en".into(),
+                    day_first: true,
+                },
+                week_starts_on: None,
+                server: None,
+                email: None,
+            }),
+        );
+        let (id, StorageOp::All) = storage_ask(&out) else {
+            panic!("{out:?}")
+        };
+        core.update(Event::Screens(screens::Event::Show {
+            key: ScreenKey::upcoming(),
+        }));
+        let mut records = vec![
+            record(calendar),
+            item("l", "l", "list", &json!({ "name": "L", "order": "a" })),
+        ];
+        for t in state["tasks"].as_array().unwrap() {
+            records.push(item(
+                t["id"].as_str().unwrap(),
+                "l",
+                "item",
+                &json!({ "kind": "task", "title": t["title"], "order": t["id"],
+                        "start": { "date": t["date"], "time": null } }),
+            ));
+        }
+        let out = core.resolve(id, Answer::Records { records }).unwrap();
+        let (id, StorageOp::Calendars) = storage_ask(&out) else {
+            panic!("{out:?}")
+        };
+        let kept = vec![CachedCalendar {
+            id: calendar["id"].as_str().unwrap().into(),
+            url: calendar["source"]["url"].as_str().unwrap().into(),
+            body: calendar["body"].as_str().unwrap().as_bytes().to_vec(),
+            fetched_at: now,
+            ..CachedCalendar::default()
+        }];
+        core.resolve(id, Answer::Calendars { calendars: kept })
+            .unwrap();
+        let Some(Screen::Upcoming(u)) = core.screen(&ScreenKey::upcoming()) else {
+            panic!("{n}")
+        };
+        assert!(u.events.by_day, "{n}");
+        let groups = serde_json::to_value(&u.groups).unwrap();
+        let got: Vec<Value> = groups
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|g| {
+                let date = g["date"].as_str();
+                let events: Vec<&str> = u
+                    .events
+                    .days
+                    .iter()
+                    .filter(|d| Some(d.date.as_str()) == date)
+                    .flat_map(|d| d.chips.iter().chain(&d.rows))
+                    .map(|e| e.title.as_str())
+                    .collect();
+                let tasks: Vec<&Value> = g["rows"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|r| &r["id"])
+                    .collect();
+                json!({ "date": date, "events": events, "tasks": tasks })
+            })
+            .collect();
+        assert_eq!(Value::Array(got), state["groups"], "{n}");
+    }
+}
