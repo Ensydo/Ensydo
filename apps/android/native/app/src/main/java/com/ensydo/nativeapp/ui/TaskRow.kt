@@ -24,6 +24,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -218,17 +219,23 @@ fun TaskRow(
     LaunchedEffect(flash) {
         flashed?.let {
             ui.flashSeen = it.second
+            // Without motion it's lit and then not, for as long.
+            if (motion.reduced) {
+                delay(EnsydoTokens.duration.flash.toLong())
+                flash.snapTo(0f)
+            }
             flash.animateTo(0f, motion.tween(EnsydoTokens.duration.flash, easing = Ease.CssEaseOut))
         }
     }
 
     // Rows that leave the screen leave no bounds behind (the card's ride starts from the row on screen).
-    DisposableEffect(ui, task.id) { onDispose { ui.rowBounds.remove(task.id); ui.rowLines.remove(task.id); ui.plusBounds.remove(task.id); ui.plusGroups.remove(task.id); ui.subBounds.remove(task.id) } }
+    DisposableEffect(ui, task.id) { onDispose { ui.rowBounds.remove(task.id); ui.rowGrounds.remove(task.id); ui.rowLines.remove(task.id); ui.plusBounds.remove(task.id); ui.plusGroups.remove(task.id); ui.subBounds.remove(task.id) } }
     val shift = LocalRowShift.current
     // In a group (P8CiNqqg) the row is the whole width of its item, a subtask's too: what it draws
     // over itself takes the item's corners, and only its content is indented.
     val ground = LocalRowGround.current
     val under = ground?.tint?.fill ?: c.background
+    SideEffect { ui.rowGrounds[task.id] = under }
     val air = with(LocalDensity.current) { GROUP_AIR.toPx() }
     val bounds = Modifier.onGloballyPositioned {
         val r = it.boundsInRoot().translate(-shift(), 0f)

@@ -174,6 +174,12 @@ class Chrome {
     /** The flash (its nonce) a row has shown already: one composed anew (scrolled back to, come back to) doesn't play it again. */
     var flashSeen = 0L
 
+    /** Back is being sent for a keyboard's Esc ([LeaveBack]). */
+    var escaping = false
+
+    /** The colour a row stands on (the page's, a group's), by its task: the card lands in it. */
+    val rowGrounds = HashMap<String, Color>()
+
     /** The flash (its nonce) that starts as strong as a new task's place was lit. */
     var flashLit = 0L
 

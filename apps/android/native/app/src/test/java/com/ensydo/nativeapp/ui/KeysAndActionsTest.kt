@@ -199,7 +199,7 @@ class KeysAndActionsTest : NotesComposeTest() {
         rule.onNodeWithTag("notes-row-0").assertIsNotFocused()
         // The second goes under the first, once the caret was moved there.
         focus("notes-row-1")
-        press("notes-row-1", Key.DirectionLeft)
+        press("notes-row-1", Key.DirectionRight)
         press("notes-row-1", Key.Tab)
         assertTrue(sent.toString(), sent.single() is EditOp.Tab)
     }
@@ -260,7 +260,7 @@ class KeysAndActionsTest : NotesComposeTest() {
         rule.onNodeWithTag("notes-row-1").assertIsFocused()
         assertEquals(listOf<EditOp>(EditOp.ToggleCheck), sent)
         // Once a key did something there, Tab writes again.
-        press("notes-row-1", Key.DirectionLeft)
+        press("notes-row-1", Key.DirectionRight)
         press("notes-row-1", Key.Tab)
         assertTrue(sent.toString(), sent.last() is EditOp.Tab)
     }

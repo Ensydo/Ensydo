@@ -32,11 +32,11 @@ class CardLandsLitTest : NotesComposeTest() {
     private var there by mutableStateOf(true)
     private lateinit var decor: View
 
-    private fun show(task: TaskRow) {
+    private fun show(task: TaskRow, dark: Boolean = false) {
         rule.mainClock.autoAdvance = false
         ui.cardTaskId = task.id
         rule.setContent {
-            EnsydoTheme {
+            EnsydoTheme(Appearance(theme = if (dark) ThemeChoice.DARK else ThemeChoice.LIGHT)) {
                 decor = (LocalView.current.context as ComponentActivity).window.decorView
                 Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                     if (there) TaskRow(task, ui, onOpen = {}, onCheck = { _, _ -> }, modifier = Modifier.offset(y = 120.dp))
@@ -45,6 +45,7 @@ class CardLandsLitTest : NotesComposeTest() {
                         listName = "Inbox",
                         inInbox = true,
                         rowRect = { ui.rowBounds[it] },
+                        rowGround = { ui.rowGrounds[it] },
                         onSave = {},
                         onRename = { _, _ -> },
                         notesCore = FakeNotesCore(),
@@ -106,6 +107,18 @@ class CardLandsLitTest : NotesComposeTest() {
         step()
         step()
         assertEquals(plain, light())
+    }
+
+    // The card is lighter than the page in the dark: it lands in the page's colour all the same.
+    // @feature:tasks.card-swipe
+    @Test
+    fun theDarkCardLandsInItsRowsColour() {
+        show(TaskRow("t1", "Water", done = false, listId = "inbox"), dark = true)
+        val (riding, after) = close()
+        assertTrue("lit as it lands: $riding then $after", riding.last() > after.last() + 20)
+        assertEquals("no jump as the card goes: $riding then $after", riding.last().toFloat(), after.first().toFloat(), 3f)
+        // (A see-through light's colour is rounded: a step of one either way.)
+        after.zipWithNext().forEach { (a, b) -> assertTrue("only fades: $after", b <= a + 1) }
     }
 
     // @feature:tasks.card-swipe
