@@ -26,7 +26,9 @@ use super::list_patch::Patched;
 use super::row::{Row, Rows, days_between};
 use super::state::Touched;
 use super::today::DateSort;
-use super::upcoming::{DayGroup, GroupKind, Upcoming, bucket, drop_of, empty_groups, order};
+use super::upcoming::{
+    DayGroup, GroupKind, Upcoming, bucket, drop_of, empty_groups, keeps_empty, order,
+};
 use super::views::ViewPicks;
 
 /// Patches `model` (laid out before the change) with the tasks a change touched, each as it was
@@ -120,7 +122,13 @@ fn apply(
     for g in &mut model.groups {
         g.rows.retain(|r| !ids.contains(r.id.as_str()));
     }
-    model.groups.retain(|g| !g.rows.is_empty());
+    let kept: Vec<bool> = model
+        .groups
+        .iter()
+        .map(|g| !g.rows.is_empty() || keeps_empty(model, g))
+        .collect();
+    let mut keep = kept.into_iter();
+    model.groups.retain(|_| keep.next().unwrap_or(true));
     model.done.retain(|r| !ids.contains(r.id.as_str()));
     // As they are now, they go where the layout puts them.
     let sort = DateSort::new(view, today);

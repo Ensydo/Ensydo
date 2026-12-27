@@ -4,7 +4,9 @@ import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.notes.LinkedTask
 import com.ensydo.nativeapp.screens.TitleLink
 import com.ensydo.nativeapp.screens.calendar.EventTime
+import com.ensydo.nativeapp.screens.list.DropSlot
 import com.ensydo.nativeapp.screens.list.LaidOut
+import com.ensydo.nativeapp.screens.list.liftPlaces
 import com.ensydo.nativeapp.screens.list.PartHead
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -100,7 +102,39 @@ class UpcomingModelTest {
         assertEquals(6, e.count)
         // The next tick: lunch's end (13:00 in Berlin).
         assertEquals(1_797_336_000_000L, e.nextChangeAt)
-        assertTrue(model.empty)
+        // By date, each day's events are under its day: the days with events and the tasks' have groups (6zRmgfRH).
+        assertTrue(e.byDay)
+        val days = listOf("2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-21")
+        assertEquals(days.map { UpcomingModel.dayKey(it) }, model.parts.map { it.key })
+        assertEquals(listOf(0, 1, 0, 0, 1, 0), model.parts.map { it.rows.size })
+        assertEquals("2026-12-17", model.eventsOf(model.parts[2])?.date)
+        assertNull(model.eventsOf(model.parts[4]))
+        assertFalse(model.empty)
+        // By list, the week stays above the groups.
+        val byList = UpcomingModel.parse(JSONObject(javaClass.getResource("/upcoming-events-by-list.json")!!.readText()))
+        assertFalse(byList.events.byDay)
+        assertTrue(byList.parts.none { byList.eventsOf(it) != null })
+    }
+
+    /** By date, a day's events stand between its heading and its tasks: a drag opens its gap under them, and the week strip and its place know them (6zRmgfRH). */
+    // @feature:calendars.events-under-day
+    @Test
+    fun aDragOpensUnderADaysEvents() {
+        val model = UpcomingModel.parse(JSONObject(javaClass.getResource("/upcoming-events.json")!!.readText()))
+        val day = model.parts[1]
+        val lead = { p: com.ensydo.nativeapp.screens.list.ListPart -> model.eventsOf(p)?.let { it.events.chips.size + it.events.rows.size } ?: 0 }
+        assertEquals(1, lead(day))
+        // A row lifted over the day from another: the gap opens under the day's event, so its heading stays shut over it and its row opens.
+        val from = model.parts[4]
+        val places = liftPlaces(model.parts, from.key + "/" + from.rows[0].task.id, DropSlot(day.key, null, 0), headed = true, lead = lead)
+        assertEquals(com.ensydo.nativeapp.ui.Edge.Inner, places["head:" + day.key]?.bottom)
+        assertEquals(com.ensydo.nativeapp.ui.Edge.Open, places[day.key + "/" + day.rows[0].task.id]?.top)
+        // A drop on a day opens under its events, not between its heading and them.
+        val items = listOf(LaidOut("head:" + day.key, 0, 40), LaidOut("events:" + day.key, 40, 120), LaidOut("head:" + model.parts[2].key, 140, 180))
+        val drag = model.dragging()
+        assertEquals(listOf(120), daySlots(drag, "elsewhere", items).filter { it.part == day.key }.map { it.y })
+        assertEquals("2026-12-16", dayOf("events:" + day.key, model.today))
+        assertEquals(headStarts(model, false).first { it.second == day.key }.first, placeOf(model, "2026-12-16"))
     }
 
     /** Read by windows, the week's events come in the head; the page's items under them move down. */

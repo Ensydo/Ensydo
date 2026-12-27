@@ -1630,7 +1630,7 @@ impl Screens {
                 let picks = self.picks(&Picker::Upcoming, v, cx);
                 let picks: Vec<&views::ViewPicks> = picks.iter().map(AsRef::as_ref).collect();
                 let mut u = upcoming::build_from(&rows, v, cx, &picks, look);
-                u.events = calendars::upcoming(&self.calendars, v, cx);
+                upcoming::set_events(&mut u, calendars::upcoming(&self.calendars, v, cx));
                 Screen::Upcoming(Box::new(u))
             }
             ScreenKey::Browse => {

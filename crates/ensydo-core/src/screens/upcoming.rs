@@ -120,6 +120,59 @@ pub(super) fn drop_of(kind: GroupKind, date: Option<&str>) -> Option<DropDay> {
     }
 }
 
+/// Sets `u`'s week of `events`. Grouped by date, each day's events go under that day's group
+/// (a day with events and no tasks gets a group of its own, which goes again with them), so they
+/// read in date order with the tasks (6zRmgfRH); grouped otherwise they stay a Schedule of their
+/// own above the groups.
+pub(super) fn set_events(u: &mut Upcoming, mut events: super::calendars::UpcomingEvents) {
+    if u.options.group != Grouping::Due {
+        u.events = events;
+        return;
+    }
+    events.by_day = true;
+    let dates = |e: &super::calendars::UpcomingEvents| -> Vec<String> {
+        e.days.iter().map(|d| d.date.clone()).collect()
+    };
+    if u.events.by_day && dates(&u.events) == dates(&events) {
+        // The same days (an event ended): the groups stay as they are.
+        u.events = events;
+        return;
+    }
+    u.groups.retain(|g| !g.rows.is_empty());
+    for d in &events.days {
+        let key = order(GroupKind::Day, Some(&d.date));
+        let have = |g: &DayGroup| order(g.kind, g.date.as_deref());
+        let at = u
+            .groups
+            .partition_point(|g| cmp_utf16(&have(g), &key).is_lt());
+        if u.groups.get(at).is_some_and(|g| have(g) == key) {
+            continue;
+        }
+        u.groups.insert(
+            at,
+            DayGroup {
+                kind: GroupKind::Day,
+                date: Some(d.date.clone()),
+                days: Some(d.days),
+                rows: Vec::new(),
+                drop: drop_of(GroupKind::Day, Some(&d.date)),
+            },
+        );
+    }
+    u.empty = empty_groups(&u.groups, !u.pinned.is_empty(), &u.today);
+    u.events = events;
+}
+
+/// Whether group `g` of `u` stays without tasks: a day of its events.
+pub(super) fn keeps_empty(u: &Upcoming, g: &DayGroup) -> bool {
+    u.events.by_day
+        && g.kind == GroupKind::Day
+        && u.events
+            .days
+            .iter()
+            .any(|d| g.date.as_deref() == Some(d.date.as_str()))
+}
+
 /// [`Upcoming::empty`] for `groups` (in their order) on `today`, below the Pinned group when
 /// `pinned`: `withEmptyGroups` of `groupSlots` (today and the 6 days after it, Later, No date).
 pub(super) fn empty_groups(groups: &[DayGroup], pinned: bool, today: &str) -> Vec<EmptyGroup> {
