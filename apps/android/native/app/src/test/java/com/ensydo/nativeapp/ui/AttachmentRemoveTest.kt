@@ -1,5 +1,10 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.click
+import com.ensydo.nativeapp.testing.assertTapRoom
 import androidx.compose.material3.Text
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -124,5 +129,18 @@ class AttachmentRemoveTest : NotesComposeTest() {
         val toast = actions.removed(done("remove", "removed"))!!
         rule.setContent { EnsydoTheme { Text(undoText(toast).orEmpty()) } }
         rule.onNodeWithText("Attachment removed").assertExists()
+    }
+
+    /** Files under each other: every ✕ has a finger's room and takes only its own file (NpTdkIHp). */
+    @Test
+    fun everyRowsRemoveHasAFingersRoom() {
+        val files = listOf(photo, CardAttachment("a2", "Lease.pdf", "pdf", "page", "PDF", "kb", "312"), CardAttachment("a3", "Notes.zip", "file", "file", "ZIP", "kb", "12"))
+        val removed = mutableListOf<CardAttachment>()
+        rule.setContent { EnsydoTheme(Appearance(animations = AnimationsChoice.Off)) { CardAttachments(files, emptyList(), onOpen = {}, onRemove = { removed += it }) } }
+        val all = rule.onAllNodesWithTag("attachment-remove")
+        assertTapRoom(all.fetchSemanticsNodes())
+        all[0].performTouchInput { click(Offset(width / 2f, height - 2f)) }
+        all[1].performTouchInput { click(Offset(width / 2f, 2f)) }
+        assertEquals(files.take(2), removed)
     }
 }
