@@ -144,7 +144,7 @@ export const pathPattern = (p: string) => new RegExp(`^${escape(p)}${p.endsWith(
  * install with its checksums), the JavaScript workspace's root files, the Dockerfile whose last
  * stage runs the server, the drawing editor's page (the web's Excalidraw, built into the app's
  * assets), the watch app's code that its unit tests run against the phone's (app/build.gradle's
- * WatchCode), the workflow and its action.
+ * WatchCode), Firebase's values and the check that the APK has them, the workflow and its action.
  */
 export const NATIVE_FIXED = [
   'crates/Cargo.toml',
@@ -164,6 +164,8 @@ export const NATIVE_FIXED = [
   'apps/android/android/wear/src/main/java/com/ensydo/wear/Phone.kt',
   'apps/android/android/wear/src/main/java/com/ensydo/wear/PhoneView.kt',
   'apps/android/android/wear/src/main/java/com/ensydo/wear/Repo.kt',
+  'apps/android/android/app/src/play/google-services.json',
+  'apps/android/scripts/check-firebase.ts',
   '.github/workflows/native-app.yml',
   '.github/actions/native-server/',
 ];
