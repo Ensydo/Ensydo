@@ -664,8 +664,10 @@ fn today_records() -> Vec<LocalRecord> {
 
 /// Today by list, by date (the web's default; the native one is by date, 6zRmgfRH).
 fn today_by_list() -> screens::list::ListLook {
-    serde_json::from_value(json!({ "view": { "group": "list", "sort": "due", "dir": "asc", "picked": 7 } }))
-        .unwrap()
+    serde_json::from_value(
+        json!({ "view": { "group": "list", "sort": "due", "dir": "asc", "picked": 7 } }),
+    )
+    .unwrap()
 }
 
 /// Today reads by windows (zQK6zDIE): its pinned, overdue, lists', evening and completed tasks
