@@ -226,8 +226,10 @@ class SelectionViewModelTest {
 
     @Test
     fun theModelParsesTheCoresJson() {
-        val m = SelectionModel.parse(JSONObject("""{"screen":"selection","ids":["b","a"],"listId":null,"open":1,"pinned":true,"toNote":true,"toTask":false}"""))
-        assertEquals(SelectionModel(listOf("b", "a"), null, 1, true, toNote = true, toTask = false), m)
+        val m = SelectionModel.parse(JSONObject("""{"screen":"selection","ids":["b","a"],"listId":null,"open":1,"pinned":true,"priority":3,"toNote":true,"toTask":false}"""))
+        assertEquals(SelectionModel(listOf("b", "a"), null, 1, true, priority = 3, toNote = true, toTask = false), m)
+        // Theirs differ.
+        assertNull(SelectionModel.parse(JSONObject("""{"ids":["b","a"],"listId":null,"open":1,"pinned":true,"priority":null}""")).priority)
         assertEquals(setOf("a", "b"), m.picked)
         assertNull(m.dates)
         val dated = SelectionModel.parse(

@@ -595,6 +595,9 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         // The bulk bar's tag sheet and member picker.
         var bulkTags by remember { mutableStateOf(false) }
         var bulkAssign by remember { mutableStateOf(false) }
+        // Its Move and priority sheets, the task menu's.
+        var bulkMove by remember { mutableStateOf(false) }
+        var bulkPriority by remember { mutableStateOf(false) }
         // Their one list's people while they're selected: Assign is offered when it's shared.
         val bulkList = bulk?.listId?.takeIf { ready && !route.fullScreen }
         // The sheets close with the selection, so none opens by itself with the next one.
@@ -604,6 +607,8 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 bulkDates = false
                 bulkTags = false
                 bulkAssign = false
+                bulkMove = false
+                bulkPriority = false
             }
         }
         // The lists' pies in Browse, only while Settings › Sidebar shows them: they count every task.
@@ -617,17 +622,22 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         TellKeptDrafts(keptDrafts.value, vm::draftKept)
         val membersKey = remember(bulkList) { bulkList?.let(AssigneesModel::key) }
         val people by rememberCoreScreen(vm.screens, membersKey, "members", AssigneesModel::parse)
+        // Outside the bar's part: a move ends the selection, and the sheet still rides down.
+        state.browse?.let { lists ->
+            val moving = bulkMove && bulk != null
+            val page = movePage(lists, bulk?.listId, null, pinned = false, many = true) { to, _ -> selection.move(to) }
+            PageSheet(moving, { bulkMove = false }, body = rememberHeld(moving, page))
+        }
         if (ready && !route.fullScreen && bulk != null) {
             BulkBar(
                 selection = bulk,
-                lists = state.browse,
                 onClear = selection::clear,
                 onDate = { bulkDates = true },
                 onDone = selection::complete,
-                onMove = selection::move,
+                onMove = if (state.browse != null) ({ bulkMove = true }) else null,
                 onDelete = selection::trash,
                 onPin = selection::pin,
-                onPriority = selection::priority,
+                onPriority = { bulkPriority = true },
                 onConvert = selection::convert,
                 onTags = { bulkTags = true },
                 onAssign = if (bulkList != null && people?.takeIf { it.list == bulkList }?.canAssign == true) ({ bulkAssign = true }) else null,
@@ -658,6 +668,11 @@ private fun Screens(vm: AppViewModel, state: UiState) {
                 first = WhenPage.Main,
                 onEdit = selection::editWhen,
                 onDismiss = { bulkDates = false },
+            )
+            PageSheet(
+                bulkPriority,
+                { bulkPriority = false },
+                body = priorityPage(priorityEntries(bulk.priority, selection::priority)),
             )
         } else if (ready && !route.fullScreen) {
             val barTarget = when {

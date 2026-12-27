@@ -2,12 +2,19 @@ package com.ensydo.nativeapp.ui
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import com.ensydo.nativeapp.core.BrowseArea
+import com.ensydo.nativeapp.core.BrowseModel
+import com.ensydo.nativeapp.core.BrowsePlace
+import com.ensydo.nativeapp.core.BrowseSection
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.screens.selection.SelectionModel
 import com.ensydo.nativeapp.ui.dates.WhenModel
@@ -18,10 +25,11 @@ import org.junit.Test
 /** The bulk bar's More menu: Pin (Unpin when every one is pinned) and a priority. */
 class BulkBarComposeTest : NotesComposeTest() {
     private val pins = mutableListOf<Unit>()
-    private val priorities = mutableListOf<Int>()
     private val turned = mutableListOf<Boolean>()
 
     private var dated = 0
+    private var moved = 0
+    private var prioritised = 0
     private var tagged = 0
     private var assigning = 0
 
@@ -30,14 +38,13 @@ class BulkBarComposeTest : NotesComposeTest() {
             EnsydoTheme {
                 BulkBar(
                     SelectionModel(listOf("a", "b"), "work", open = 2, pinned = pinned, toNote = toNote, toTask = toTask, dates = dates),
-                    null,
                     onClear = {},
                     onDate = { dated++ },
                     onDone = {},
-                    onMove = {},
+                    onMove = { moved++ },
                     onDelete = {},
                     onPin = { pins.add(Unit) },
-                    onPriority = { priorities.add(it) },
+                    onPriority = { prioritised++ },
                     onConvert = { turned.add(it) },
                     onTags = { tagged++ },
                     onAssign = if (shared) ({ assigning++ }) else null,
@@ -126,10 +133,50 @@ class BulkBarComposeTest : NotesComposeTest() {
     fun more_sets_a_priority() {
         show(pinned = false)
         rule.onNodeWithTag("bulk-more").performClick()
-        rule.onNodeWithTag("bulk-priority-3").performClick()
-        rule.onNodeWithTag("bulk-more").performClick()
-        rule.onNodeWithTag("bulk-priority-0").performClick()
-        assertEquals(listOf(3, 0), priorities)
+        rule.onNodeWithTag("bulk-priority").assert(hasText("Priority")).performClick()
+        assertEquals(1, prioritised)
+    }
+
+    // @feature:tasks.batch-actions
+    @Test
+    fun move_opens_its_sheet() {
+        show(pinned = false)
+        rule.onNodeWithTag("bulk-move").performClick()
+        assertEquals(1, moved)
+    }
+
+    private fun page(body: SheetPageBody) = rule.setContent { EnsydoTheme { SheetSurface { body(SheetNav(null, { done++ }, {})) } } }
+
+    private var done = 0
+
+    /** What they have in common is ticked: nothing when they differ. */
+    // @feature:tasks.batch-actions
+    @Test
+    fun the_priority_they_all_have_is_ticked() {
+        var current by mutableStateOf<Int?>(3)
+        val set = mutableListOf<Int>()
+        rule.setContent { EnsydoTheme { SheetSurface { priorityPage(priorityEntries(current) { set.add(it) })(SheetNav(null, { done++ }, {})) } } }
+        rule.onNodeWithTag("menu-priority-3").assertIsSelected()
+        current = null
+        rule.waitForIdle()
+        assertEquals(0, rule.onAllNodes(isSelected()).fetchSemanticsNodes().size)
+        rule.onNodeWithTag("menu-priority-0").performClick()
+        assertEquals(listOf(0), set)
+        assertEquals(1, done)
+    }
+
+    /** Several go to a list in one tap: no sections to pick, and their own list takes them out of theirs. */
+    // @feature:tasks.batch-actions
+    @Test
+    fun several_move_to_a_list_in_one_tap() {
+        val to = mutableListOf<String>()
+        val work = BrowsePlace("work", "Work", 0, 0, sections = listOf(BrowseSection("s", "Plans")))
+        val lists = BrowseModel(BrowsePlace("inbox", "Inbox", 0, 0), listOf(BrowseArea(null, null, false, listOf(work))), false)
+        page(movePage(lists, "work", null, pinned = false, many = true) { list, _ -> to.add(list) })
+        rule.onNodeWithTag("move-to-work").assertIsSelected().performClick()
+        rule.onNodeWithTag("move-to-inbox").performClick()
+        assertEquals(listOf("work", "inbox"), to)
+        assertEquals(2, done)
     }
 
     // @feature:tasks.batch-actions

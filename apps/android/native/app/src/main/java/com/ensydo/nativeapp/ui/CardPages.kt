@@ -1,7 +1,6 @@
 package com.ensydo.nativeapp.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -151,6 +150,15 @@ fun assigneePage(screens: ScreenSource, list: String, current: String?, onAssign
     }
 }
 
+/** The priorities to choose from, high to none, [current] ticked (null: none of them): [priorityPage]'s entries. */
+@Composable
+internal fun priorityEntries(current: Int?, onPick: (Int) -> Unit): List<CardMenuEntry> {
+    val c = LocalColors.current
+    return listOf(3, 2, 1, 0).map { p ->
+        CardMenuEntry("priority-$p", priorityName(p), LucidePaths.Flag, tint = c.priority(p), checked = p == current, stays = true) { onPick(p) }
+    }
+}
+
 /** The [priorities] (the card's entries, high to none), the last one, none, on its own. A pick is done. */
 // @feature:tasks.priority
 fun priorityPage(priorities: List<CardMenuEntry>): SheetPageBody = { nav ->
@@ -188,9 +196,11 @@ private enum class MovePage { Lists, Sections }
  * its own ([list]) ticked. One with sections opens them as a page. [onPick] gets the list picked
  * and the section, null for none; that's done then, however deep it was. A [pinned] task is in no
  * section, not even in "No section": that's where it would go.
+ *
+ * Several selected tasks ([many]) go to a list as they are, in one tap: its sections aren't offered.
  */
 // @feature:tasks.move
-fun movePage(lists: BrowseModel, list: String?, section: String?, pinned: Boolean, onPick: (list: String, section: String?) -> Unit): SheetPageBody = { nav ->
+fun movePage(lists: BrowseModel, list: String?, section: String?, pinned: Boolean, many: Boolean = false, onPick: (list: String, section: String?) -> Unit): SheetPageBody = { nav ->
     var stack by rememberSaveable { mutableStateOf(listOf(MovePage.Lists)) }
     // The list whose sections are open; it stays while they slide out.
     var opened by rememberSaveable { mutableStateOf<String?>(null) }
@@ -217,18 +227,19 @@ fun movePage(lists: BrowseModel, list: String?, section: String?, pinned: Boolea
                 (listOfNotNull(lists.inbox) + lists.areas.flatMap { it.lists }).map { p ->
                     val here = p.id == list
                     val inbox = p.id == lists.inbox?.id
+                    val sections = if (many) emptyList() else p.sections
                     PickRow(
                         "move-to-" + p.id,
                         p.name,
-                        note = if (here) stringResource(R.string.page_now_here) else p.sections.size.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.page_sections, it, it) },
+                        note = if (here) stringResource(R.string.page_now_here) else sections.size.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.page_sections, it, it) },
                         checked = here,
-                        opens = p.sections.isNotEmpty(),
+                        opens = sections.isNotEmpty(),
                         icon = { ListMark(inbox = inbox, color = p.color, glyph = p.icon, size = 20.dp, mono = LocalColors.current.foreground.takeIf { inbox }) },
                     ) {
-                        if (p.sections.isNotEmpty()) {
+                        if (sections.isNotEmpty()) {
                             opened = p.id
                             stack = listOf(MovePage.Lists, MovePage.Sections)
-                        } else if (here) {
+                        } else if (here && !many) {
                             nav.done()
                         } else {
                             pick(p.id, null)

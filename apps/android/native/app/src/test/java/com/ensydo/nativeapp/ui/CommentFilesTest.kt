@@ -21,6 +21,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasTestTag
@@ -44,7 +45,6 @@ import com.ensydo.nativeapp.core.FilesNote
 import com.ensydo.nativeapp.core.TakenFiles
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.notes.NotesCore
-import com.ensydo.nativeapp.notes.awaitNotes
 import com.ensydo.nativeapp.screens.CardModel
 import com.github.takahirom.roborazzi.captureScreenRoboImage
 import java.io.File
@@ -370,14 +370,19 @@ class CommentFilesTest : NotesComposeTest() {
         rule.onNode(hasTestTag("comment-file") and hasAnyDescendant(hasText("Map.png"))).assertExists()
         // The paperclip offers what the card's does, in its order: Take a photo, Photos, Files, Scan a document.
         rule.onNodeWithTag("comment-attach").performClick()
-        val entries = rule.onAllNodes(hasAnyAncestor(hasTestTag("attach-menu"))).fetchSemanticsNodes()
-            .mapNotNull { it.config.getOrNull(SemanticsProperties.TestTag) }.filter { it.startsWith("attach-") }
-        assertEquals(listOf("attach-camera", "attach-photos", "attach-files", "attach-scan"), entries)
-        rule.onNodeWithTag("attach-camera").performClick()
+        await { count("menu-attach-files") == 1 }
+        val entries = rule.onAllNodes(hasClickAction()).fetchSemanticsNodes()
+            .mapNotNull { it.config.getOrNull(SemanticsProperties.TestTag) }.filter { it.startsWith("menu-attach-") }
+        assertEquals(listOf("menu-attach-camera", "menu-attach-photos", "menu-attach-files", "menu-attach-scan"), entries)
+        rule.onNodeWithTag("menu-attach-camera").performClick()
+        await { count("menu-attach-files") == 0 }
         rule.onNodeWithTag("comment-attach").performClick()
-        rule.onNodeWithTag("attach-scan").performClick()
+        await { count("menu-attach-scan") == 1 }
+        rule.onNodeWithTag("menu-attach-scan").performClick()
+        await { count("menu-attach-files") == 0 }
         rule.onNodeWithTag("comment-attach").performClick()
-        rule.onNodeWithTag("attach-files").performClick()
+        await { count("menu-attach-files") == 1 }
+        rule.onNodeWithTag("menu-attach-files").performClick()
         assertEquals(listOf("photo", "scan", "files"), taken)
         rule.onAllNodes(hasTestTag("comment-file-remove"))[0].performClick()
         // Files alone are something to send.
