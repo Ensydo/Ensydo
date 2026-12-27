@@ -130,7 +130,7 @@ fun BoardJumpMenu(board: BoardModel, state: LazyListState, modifier: Modifier = 
     var open by remember { mutableStateOf(false) }
     val c = LocalColors.current
     val motion = LocalMotion.current
-    val seen = animateFloatAsState(if (shows || open) 1f else 0f, motion.tween(EnsydoTokens.duration.move, easing = Ease.Out), label = "board-jump")
+    val seen = animateFloatAsState(if ((shows && chrome?.messageUp != true) || open) 1f else 0f, motion.tween(EnsydoTokens.duration.move, easing = Ease.Out), label = "board-jump")
     val scope = rememberCoroutineScope()
     // The board as it is now: a tap that lands after it changed goes by it, not the menu's.
     val now by rememberUpdatedState(board)

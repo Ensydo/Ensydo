@@ -70,7 +70,7 @@ class DraftsKeptComposeTest : NotesComposeTest() {
         val undone = mutableListOf<Long>()
         var toast by mutableStateOf(draftKeptToast(c))
         rule.setContent {
-            EnsydoTheme { Box(Modifier.fillMaxSize()) { UndoHost(toast, 0.dp, onUndo = { undone += it.undo }, onGone = {}, onShow = { shown += it.task }) } }
+            EnsydoTheme { Box(Modifier.fillMaxSize()) { UndoHost(toast, onUndo = { undone += it.undo }, onGone = {}, onShow = { shown += it.task }) } }
         }
         rule.onNodeWithText("Your changes to \"Report\" were kept: it was moved to a list you can't edit").assertExists()
         rule.onNodeWithTag("undo-toast-undo").assertDoesNotExist()

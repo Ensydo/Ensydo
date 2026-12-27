@@ -86,7 +86,7 @@ class ListDragComposeTest : NotesComposeTest() {
                     )
                     if (cover && ui.listDrop.browsing) Box(Modifier.fillMaxSize().background(Color.Magenta))
                     DragCopyLayer(ui.listDrop)
-                    UndoHost(toast, 0.dp, { undone += it }, {})
+                    UndoHost(toast, { undone += it }, {})
                 }
             }
         } }
@@ -556,8 +556,8 @@ class ListDragComposeTest : NotesComposeTest() {
         rule.waitForIdle()
         assertEquals(listOf("a2" to DropSlot("sec:s1", "a4", drops.single().second.y)), drops)
         // The core answers with its toast; Undo puts it back.
-        rule.runOnIdle { toast = UndoToast(7, "unnested", 1, under = "Book the venue") }
-        rule.onNodeWithText("No longer a subtask of \"Book the venue\"").assertExists()
+        rule.runOnIdle { toast = UndoToast(7, "unnested", 1) }
+        rule.onNodeWithText("No longer a subtask").assertExists()
         rule.onNodeWithTag("undo-toast-undo").performClick()
         rule.waitForIdle()
         assertEquals(listOf(7L), undone.map { it.undo })

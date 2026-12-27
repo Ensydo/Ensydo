@@ -322,12 +322,13 @@ internal fun TextButton(
 
 /** A snackbar's action: on the inverse surface, so in the other theme's `primary-text`. */
 @Composable
-internal fun ToastButton(onClick: () -> Unit, modifier: Modifier = Modifier, content: @Composable RowScope.() -> Unit) =
+internal fun ToastButton(onClick: () -> Unit, modifier: Modifier = Modifier, contentPadding: PaddingValues = ButtonDefaults.TextButtonContentPadding, content: @Composable RowScope.() -> Unit) =
     M3TextButton(
         onClick,
         modifier,
         shape = buttonShape,
         colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.inversePrimary),
+        contentPadding = contentPadding,
         content = content,
     )
 

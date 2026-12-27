@@ -1,16 +1,23 @@
 package com.ensydo.nativeapp.ui
 
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.ime
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Snackbar
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
@@ -25,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalAccessibilityManager
@@ -34,8 +42,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.dismiss
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.UndoToast
@@ -92,7 +101,7 @@ fun undoText(t: UndoToast): String? {
         // @feature:tasks.reschedule
         "rescheduled" -> pluralStringResource(R.plurals.toast_rescheduled, t.count, t.count, t.day?.let { currentRowWords().due(it) }.orEmpty())
         "unnested" -> if (one) {
-            stringResource(R.string.toast_unnested, t.under.ifEmpty { stringResource(R.string.untitled) })
+            stringResource(R.string.toast_unnested)
         } else {
             pluralStringResource(R.plurals.toast_batch_unnested, t.count, t.count)
         }
@@ -216,9 +225,8 @@ private fun placeName(t: UndoToast): String = when {
 
 /**
  * The toast of the last bulk action, with its Undo, for the web's undo time ([UNDO_MS], longer when
- * the accessibility settings ask for it): stock Material 3 (`SnackbarHost`, styled by
- * [EnsydoMaterial]), [bottom] above the box's bottom. A new toast takes the place of the one
- * before; [onGone] when it times out. Its time waits while it can't be seen ([covered]: a sheet
+ * the accessibility settings ask for it), beside the + ([MessageHost]). A new toast takes the place of
+ * the one before; [onGone] when it times out or is swiped away. Its time waits while it can't be seen ([covered]: a sheet
  * over it, or the keyboard) and while a finger is on it, as the web's. A task moved somewhere
  * else than the page on screen ([elsewhere]) has Show too, which opens it there ([onShow], the
  * web's `follow`), as has one an event made; a subtask that's in another section than its parent
@@ -229,13 +237,13 @@ private fun placeName(t: UndoToast): String = when {
 @Composable
 fun BoxScope.UndoHost(
     toast: UndoToast?,
-    bottom: Dp,
     onUndo: (UndoToast) -> Unit,
     onGone: (UndoToast) -> Unit,
     onShow: (UndoToast) -> Unit = {},
     elsewhere: (UndoToast) -> Boolean = { true },
     covered: () -> Boolean = { false },
     onMakeTask: (UndoToast) -> Unit = {},
+    ui: Chrome? = null,
 ) {
     val host = remember { SnackbarHostState() }
     val text = toast?.let { undoText(it) }
@@ -273,25 +281,7 @@ fun BoxScope.UndoHost(
             else -> undo(t)
         }
     }
-    SnackbarHost(
-        host,
-        Modifier
-            .align(Alignment.BottomCenter)
-            .navigationBarsPadding()
-            .padding(start = 16.dp, end = 16.dp, bottom = bottom)
-            .pointerInput(Unit) {
-                awaitEachGesture {
-                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    touched.value = true
-                    try {
-                        do { val e = awaitPointerEvent(PointerEventPass.Final) } while (e.changes.any { it.pressed })
-                    } finally {
-                        touched.value = false
-                    }
-                }
-            }
-            .testTag("undo-toast"),
-    ) { data ->
+    MessageHost(host, ui, { touched.value = it }) { data ->
         // (Its own: the toast is gone while it still fades.)
         val t = remember(data) { toast }
         val apart = t?.within?.apart == true
@@ -299,38 +289,175 @@ fun BoxScope.UndoHost(
         DisposableEffect(Unit) { onDispose { Guide.toast = null } }
         // @feature:calendar.events
         val shows = t != null && !apart && t.task.isNotEmpty() && (t.kind == "taskMade" || t.to.isNotEmpty()) && elsewhere(t)
-        Snackbar(
-            modifier = if (Guide.running) Modifier.onGloballyPositioned { Guide.toast = it.boundsInRoot() } else Modifier,
-            // Two buttons beside the words leave them no room when one is this long.
-            actionOnNewLine = apart,
-            action = data.visuals.actionLabel?.let { label ->
-                {
-                    Row {
-                        if (shows) {
-                            val into = stringResource(R.string.undo_show_in, placeName(t))
-                            ToastButton(
-                                {
-                                    onShow(t)
-                                    // (A move's Undo stays offered there.)
-                                    if (t.kind == "taskMade") data.dismiss()
-                                },
-                                Modifier.testTag("undo-toast-show").then(if (t.kind == "moved") Modifier.semantics { contentDescription = into } else Modifier),
-                            ) { Text(stringResource(R.string.calendar_event_task_show)) }
-                        }
-                        if (apart) {
-                            // Its own toast takes this one's place.
-                            ToastButton({ onMakeTask(t) }, Modifier.testTag("undo-toast-make-task")) { Text(stringResource(R.string.undo_make_task)) }
-                        }
-                        ToastButton(data::performAction, Modifier.testTag(if (t?.call == DRAFT_KEPT_CALL || t?.kind == GUIDE_DONE_AWAY) "undo-toast-show" else "undo-toast-undo")) { Text(label) }
-                    }
+        MessagePill(
+            data.visuals.message,
+            data::dismiss,
+            Modifier.testTag("undo-toast").then(if (Guide.running) Modifier.onGloballyPositioned { Guide.toast = it.boundsInRoot() } else Modifier),
+        ) {
+            val label = data.visuals.actionLabel ?: return@MessagePill
+            if (shows) {
+                val into = stringResource(R.string.undo_show_in, placeName(t))
+                PillButton(
+                    stringResource(R.string.calendar_event_task_show),
+                    Modifier.testTag("undo-toast-show").then(if (t.kind == "moved") Modifier.semantics { contentDescription = into } else Modifier),
+                ) {
+                    onShow(t)
+                    // (A move's Undo stays offered there.)
+                    if (t.kind == "taskMade") data.dismiss()
                 }
-            },
-        ) { Text(data.visuals.message) }
+            }
+            // Its own toast takes this one's place.
+            if (apart) PillButton(stringResource(R.string.undo_make_task), Modifier.testTag("undo-toast-make-task")) { onMakeTask(t) }
+            PillButton(label, Modifier.testTag(if (t?.call == DRAFT_KEPT_CALL || t?.kind == GUIDE_DONE_AWAY) "undo-toast-show" else "undo-toast-undo"), data::performAction)
+        }
     }
 }
 
+/**
+ * Where a page's messages show, [host]'s: in the +'s row, from the page's margin to just before the
+ * + (which never moves for one and stays tappable), or as wide as the page where there's none
+ * ([Chrome.plusHere]); a longer one grows upwards. Swiped sideways it goes, as when its time runs
+ * out. The time waits while a finger has it ([onHold]). The jump buttons step aside for it
+ * ([Chrome.messageUp]). [pill] draws a message (a [MessagePill]).
+ *
+ * In place of the stock `SnackbarHost`, which grows its content in, also with Animations off.
+ */
+// @feature:tasks.undo
+@Composable
+internal fun BoxScope.MessageHost(host: SnackbarHostState, ui: Chrome?, onHold: (Boolean) -> Unit, pill: @Composable (SnackbarData) -> Unit) {
+    val shape = LocalBarShape.current
+    val edge = Bar.edge(shape)
+    MessageHost(
+        host,
+        Modifier
+            .align(Alignment.BottomStart)
+            .padding(start = edge, end = if (ui?.plusHere != false) edge + Bar.plus + BESIDE_PLUS else edge, bottom = Bar.bottom() + Bar.plusRise(shape)),
+        onHold,
+        pill,
+    )
+    if (ui != null && host.currentSnackbarData != null) {
+        DisposableEffect(ui) {
+            ui.messages++
+            onDispose { ui.messages-- }
+        }
+    }
+}
+
+/** The same at a [place] of its own (a sheet's bottom). */
+@Composable
+internal fun MessageHost(host: SnackbarHostState, place: Modifier, onHold: (Boolean) -> Unit, pill: @Composable (SnackbarData) -> Unit) {
+    val motion = LocalMotion.current
+    val rise = with(LocalDensity.current) { MESSAGE_RISE.roundToPx() }
+    AnimatedContent(
+        host.currentSnackbarData,
+        place,
+        transitionSpec = {
+            val comes = fadeIn(motion.tween(EnsydoTokens.duration.sink)) + slideInVertically(motion.tween(EnsydoTokens.duration.close, easing = Ease.SpringBack)) { rise }
+            comes togetherWith fadeOut(motion.tween(EnsydoTokens.duration.quick)) using null
+        },
+        contentAlignment = Alignment.BottomStart,
+        label = "message",
+    ) { data ->
+        if (data == null) return@AnimatedContent
+        Box(
+            Modifier
+                .fillMaxWidth()
+                .announced()
+                .swipeAway(
+                    rememberSwipeAway(),
+                    SwipeOff.No,
+                    // (One on its way out holds nothing: it may be gone before the finger lifts.)
+                    onHold = { if (!it || host.currentSnackbarData === data) onHold(it) },
+                    onDismiss = data::dismiss,
+                    holdOnTouch = true,
+                )
+                // On its way out a tap does nothing more.
+                .pointerInput(data) {
+                    awaitPointerEventScope {
+                        while (true) awaitPointerEvent(PointerEventPass.Initial).let { e -> if (host.currentSnackbarData !== data) e.changes.forEach { it.consume() } }
+                    }
+                },
+        ) { pill(data) }
+    }
+}
+
+/**
+ * A message: [text], then its [buttons] ([PillButton]s) beside it where they fit, else below at the
+ * end. Two go below a text that would have to wrap beside them. TalkBack's Dismiss is on the text.
+ */
+@Composable
+internal fun MessagePill(text: String, onDismiss: () -> Unit, modifier: Modifier = Modifier, buttons: @Composable () -> Unit = {}) {
+    val colors = MaterialTheme.colorScheme
+    Layout(
+        content = {
+            Text(
+                text,
+                Modifier.padding(vertical = 7.dp).semantics {
+                    dismiss {
+                        onDismiss()
+                        true
+                    }
+                },
+                color = colors.inverseOnSurface,
+                style = Type.row,
+            )
+            buttons()
+        },
+        modifier = modifier
+            .fillMaxWidth()
+            .background(colors.inverseSurface, RoundedCornerShape(Bar.plus / 2))
+            .padding(start = 22.dp, top = 6.dp, end = 8.dp, bottom = 6.dp),
+    ) { parts, constraints ->
+        val width = constraints.maxWidth
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val words = parts.first()
+        val taps = parts.drop(1).map { it.measure(loose) }
+        val row = taps.sumOf { it.width }
+        val gap = 4.dp.roundToPx()
+        // A text without a button keeps as far from the end as from the start.
+        val alone = width - 14.dp.roundToPx()
+        val free = if (taps.isEmpty()) alone else width - row - gap
+        val beside = taps.isEmpty() || words.maxIntrinsicWidth(Constraints.Infinity) <= free ||
+            // One button's text may wrap beside it, while its longest word fits and it has room for a few.
+            taps.size == 1 && free >= width * 2 / 5 && words.minIntrinsicWidth(Constraints.Infinity) <= free
+        val said = words.measure(loose.copy(maxWidth = if (beside) free else alone))
+        val tall = taps.maxOfOrNull { it.height } ?: 0
+        // Buttons too wide for one row go one below the other.
+        val stacked = !beside && row > width
+        val height = when {
+            beside -> maxOf(said.height, tall)
+            else -> said.height + if (stacked) taps.sumOf { it.height } else tall
+        }.coerceAtLeast((Bar.plus - 12.dp).roundToPx())
+        layout(width, height) {
+            said.placeRelative(0, if (beside) (height - said.height) / 2 else 0)
+            var x = width - row
+            var y = said.height
+            for (b in taps) {
+                when {
+                    beside -> b.placeRelative(x, (height - b.height) / 2)
+                    stacked -> b.placeRelative(width - b.width, y)
+                    else -> b.placeRelative(x, y)
+                }
+                x += b.width
+                if (stacked) y += b.height
+            }
+        }
+    }
+}
+
+/** A [MessagePill]'s button: words in the action's colour, as tall as a finger needs. */
+@Composable
+internal fun PillButton(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) =
+    ToastButton(onClick, modifier.heightIn(min = 48.dp), PaddingValues(horizontal = 14.dp)) { Text(label, style = Type.rowSemibold) }
+
+/** Between a message and the +. */
+private val BESIDE_PLUS = 12.dp
+
+/** How far a message rises into its place. */
+private val MESSAGE_RISE = 14.dp
+
 /** Returns once [ms] have gone by, not counting the time while [held]. */
-private suspend fun passed(ms: Long, held: () -> Boolean) {
+internal suspend fun passed(ms: Long, held: () -> Boolean) {
     var left = ms
     while (left > 0) {
         val step = minOf(left, 100L)
