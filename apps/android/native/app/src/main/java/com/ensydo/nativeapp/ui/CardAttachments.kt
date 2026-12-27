@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -342,41 +340,15 @@ fun CardAttachButton(
                 contentAlignment = Alignment.Center,
             ) { Ico(LucidePaths.Paperclip, c.mutedForeground, icon) }
         }
-        DropdownMenu(
-            expanded = open,
-            onDismissRequest = { open = false },
-            shape = RoundedCornerShape(Radii.radiusXl),
-            modifier = Modifier.testTag("attach-menu"),
-        ) {
+        EnsydoMenu(open, { open = false }, Modifier.testTag("attach-menu")) {
             // @feature:attachments.camera-scan
-            if (sources.camera) {
-                AttachEntry(R.string.attach_camera, LucidePaths.Camera, "attach-camera") {
-                    open = false
-                    taking.takePhoto()
-                }
-            }
-            AttachEntry(R.string.attach_photos, LucidePaths.Images, "attach-photos") {
-                open = false
-                taking.choosePhotos()
-            }
-            AttachEntry(R.string.attach_files, LucidePaths.FolderOpen, "attach-files") {
-                open = false
-                taking.chooseFiles()
-            }
+            if (sources.camera) EnsydoMenuItem(stringResource(R.string.attach_camera), "attach-camera", icon = LucidePaths.Camera) { taking.takePhoto() }
+            EnsydoMenuItem(stringResource(R.string.attach_photos), "attach-photos", icon = LucidePaths.Images) { taking.choosePhotos() }
+            EnsydoMenuItem(stringResource(R.string.attach_files), "attach-files", icon = LucidePaths.FolderOpen) { taking.chooseFiles() }
             // @feature:attachments.camera-scan
-            if (sources.scan) {
-                AttachEntry(R.string.attach_scan, LucidePaths.ScanText, "attach-scan") {
-                    open = false
-                    taking.scan()
-                }
-            }
+            if (sources.scan) EnsydoMenuItem(stringResource(R.string.attach_scan), "attach-scan", icon = LucidePaths.ScanText) { taking.scan() }
             // @feature:attachments.drawing
-            taking.draw?.let { draw ->
-                AttachEntry(R.string.attach_drawing, LucidePaths.Signature, "attach-drawing") {
-                    open = false
-                    draw()
-                }
-            }
+            taking.draw?.let { draw -> EnsydoMenuItem(stringResource(R.string.attach_drawing), "attach-drawing", icon = LucidePaths.Signature) { draw() } }
         }
     }
 }
@@ -389,16 +361,6 @@ fun attachEntries(taking: AttachTaking, sources: AttachSources): List<CardMenuEn
     add(CardMenuEntry("attach-photos", stringResource(R.string.attach_photos), LucidePaths.Images) { taking.choosePhotos() })
     add(CardMenuEntry("attach-files", stringResource(R.string.attach_files), LucidePaths.FolderOpen) { taking.chooseFiles() })
     if (sources.scan) add(CardMenuEntry("attach-scan", stringResource(R.string.attach_scan), LucidePaths.ScanText) { taking.scan() })
-}
-
-@Composable
-private fun AttachEntry(text: Int, icon: List<String>, tag: String, onClick: () -> Unit) {
-    DropdownMenuItem(
-        text = { Text(stringResource(text), maxLines = atLarge(2)) },
-        leadingIcon = { Ico(icon, LocalColors.current.mutedForeground, 18.dp) },
-        onClick = onClick,
-        modifier = Modifier.testTag(tag),
-    )
 }
 
 /**

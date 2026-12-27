@@ -25,10 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.SegmentedButton
 import com.ensydo.nativeapp.ui.Switch
 import androidx.compose.runtime.Composable
@@ -68,7 +65,6 @@ import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalMotion
 import com.ensydo.nativeapp.ui.LucidePaths
-import com.ensydo.nativeapp.ui.PickedCheck
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
@@ -82,11 +78,12 @@ import com.ensydo.nativeapp.ui.lucide.LayoutList
 import com.ensydo.nativeapp.ui.lucide.Table
 import com.ensydo.nativeapp.ui.lucide.TextAlignStart
 import com.ensydo.nativeapp.ui.atLarge
-import com.ensydo.nativeapp.ui.menuItemColors
+import com.ensydo.nativeapp.ui.EnsydoMenu
+import com.ensydo.nativeapp.ui.EnsydoMenuItem
+import com.ensydo.nativeapp.ui.MenuHeading
 import com.ensydo.nativeapp.ui.segmentColors
 import com.ensydo.nativeapp.ui.Segments
 import com.ensydo.nativeapp.ui.tap
-import com.ensydo.nativeapp.ui.tokens.Radii
 import kotlin.math.abs
 
 /*
@@ -139,47 +136,30 @@ internal fun RoutinesViewMenu(
     onPick: (RoutinesView) -> Unit,
 ) {
     val c = com.ensydo.nativeapp.ui.LocalColors.current
-    DropdownMenu(
-        expanded = expanded,
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(Radii.radiusXl),
-        modifier = Modifier.testTag("routines-views"),
-    ) {
-        Txt(stringResource(R.string.habits_view), Type.label, c.mutedForeground, Modifier.padding(horizontal = 12.dp, vertical = 6.dp))
+    EnsydoMenu(expanded, onDismiss, Modifier.testTag("routines-views")) {
+        MenuHeading(stringResource(R.string.habits_view))
         for (v in RoutinesView.entries) {
-            val on = v == shown
-            DropdownMenuItem(
-                text = { Txt(viewLabel(v), Type.row, c.foreground) },
-                onClick = { onPick(v) },
-                modifier = Modifier.testTag("routines-view-" + v.core).semantics { selected = on },
-                leadingIcon = { Ico(viewIcon(v), c.mutedForeground, 18.dp) },
-                trailingIcon = if (on) ({ PickedCheck() }) else null,
-                colors = menuItemColors(),
-                contentPadding = MenuDefaults.DropdownMenuItemContentPadding,
-            )
+            EnsydoMenuItem(viewLabel(v), "routines-view-" + v.core, icon = viewIcon(v), picked = v == shown) { onPick(v) }
         }
         if (by != null) RoutinesGroupChoice(by, onBy)
         if (shown == RoutinesView.Table && days != null) RoutinesDaysChoice(days, onDays)
         if (by != null) {
-            DropdownMenuItem(
-                text = { Txt(stringResource(R.string.view_description), Type.row, c.foreground) },
-                onClick = { onDescriptions(!descriptions) },
-                modifier = Modifier.semantics { role = Role.Switch; toggleableState = ToggleableState(descriptions) }.testTag("routines-view-description"),
-                leadingIcon = { Ico(LucidePaths.TextAlignStart, c.mutedForeground, 18.dp) },
-                trailingIcon = { Switch(checked = descriptions, onCheckedChange = null) },
-                colors = menuItemColors(),
-                contentPadding = MenuDefaults.DropdownMenuItemContentPadding,
-            )
+            EnsydoMenuItem(
+                stringResource(R.string.view_description),
+                "routines-view-description",
+                Modifier.semantics { role = Role.Switch; toggleableState = ToggleableState(descriptions) },
+                icon = LucidePaths.TextAlignStart,
+                stays = true,
+                end = { Switch(checked = descriptions, onCheckedChange = null) },
+            ) { onDescriptions(!descriptions) }
         }
         if (onLegend != null) {
-            DropdownMenuItem(
-                text = { Txt(stringResource(R.string.routines_legend), Type.row, c.foreground) },
-                onClick = { onDismiss(); onLegend() },
-                modifier = Modifier.testTag("routines-legend-open"),
-                leadingIcon = { Ico(LucidePaths.CircleQuestionMark, c.mutedForeground, 18.dp) },
-                trailingIcon = { Ico(LucidePaths.ChevronRight, c.mutedForeground, 18.dp) },
-                colors = menuItemColors(),
-                contentPadding = MenuDefaults.DropdownMenuItemContentPadding,
+            EnsydoMenuItem(
+                stringResource(R.string.routines_legend),
+                "routines-legend-open",
+                icon = LucidePaths.CircleQuestionMark,
+                end = { Ico(LucidePaths.ChevronRight, c.mutedForeground, 18.dp) },
+                onClick = onLegend,
             )
         }
     }

@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -45,6 +43,8 @@ import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
+import com.ensydo.nativeapp.ui.EnsydoMenu
+import com.ensydo.nativeapp.ui.EnsydoMenuItem
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.ListMark
@@ -246,22 +246,10 @@ private fun LayerRowItem(r: RoutineLayerRow, showAll: LayerAct?, taps: RowTaps, 
                 }
             }
         }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = c.popover) {
-            val items = buildList<Triple<String, () -> Unit, String>> {
-                add(Triple(stringResource(if (r.shown) R.string.show_row_hide else R.string.show_row_show), { taps.toggle(r) }, "routine-layer-toggle"))
-                r.only?.let { add(Triple(stringResource(R.string.show_row_only), { taps.act(it) }, "routine-layer-only")) }
-                showAll?.let { add(Triple(stringResource(R.string.calendar_show_all), { taps.act(it) }, "routine-layer-show-all")) }
-            }
-            for ((label, tap, tag) in items) {
-                DropdownMenuItem(
-                    text = { Txt(label, Type.row, c.foreground) },
-                    onClick = {
-                        menu = false
-                        tap()
-                    },
-                    modifier = Modifier.testTag(tag),
-                )
-            }
+        EnsydoMenu(menu, { menu = false }) {
+            EnsydoMenuItem(stringResource(if (r.shown) R.string.show_row_hide else R.string.show_row_show), "routine-layer-toggle") { taps.toggle(r) }
+            r.only?.let { EnsydoMenuItem(stringResource(R.string.show_row_only), "routine-layer-only") { taps.act(it) } }
+            showAll?.let { EnsydoMenuItem(stringResource(R.string.calendar_show_all), "routine-layer-show-all") { taps.act(it) } }
         }
     }
 }

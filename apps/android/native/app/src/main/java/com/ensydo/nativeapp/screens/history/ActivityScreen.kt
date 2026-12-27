@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -18,9 +17,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -33,8 +29,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.CardAssignee
@@ -57,7 +51,6 @@ import com.ensydo.nativeapp.screens.updates.feedCards
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EmptyState
 import com.ensydo.nativeapp.ui.EnsydoTheme
-import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.ListGlyph
 import com.ensydo.nativeapp.ui.ListMark
 import com.ensydo.nativeapp.ui.LocalColors
@@ -71,15 +64,15 @@ import com.ensydo.nativeapp.ui.SearchField
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.atLarge
+import com.ensydo.nativeapp.ui.EnsydoMenu
+import com.ensydo.nativeapp.ui.EnsydoMenuItem
 import com.ensydo.nativeapp.ui.filterChipBorder
 import com.ensydo.nativeapp.ui.lucide.Activity
-import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.List
 import com.ensydo.nativeapp.ui.lucide.MapPin
 import com.ensydo.nativeapp.ui.lucide.Sofa
 import com.ensydo.nativeapp.ui.lucide.UserRound
 import com.ensydo.nativeapp.ui.lucide.X
-import com.ensydo.nativeapp.ui.menuItemColors
 import com.ensydo.nativeapp.ui.tokens.Radii
 
 /** What Activity's taps do: the feed's ([FeedActions]) and the filters'. */
@@ -241,7 +234,7 @@ private fun ChipMenu(label: String, icon: List<String>, choices: List<Choice>, t
             menu = true,
             icon = { ChipIcon(icon, first != null) },
         )
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = RoundedCornerShape(Radii.radiusXl), modifier = Modifier.testTag("$tag-menu")) {
+        EnsydoMenu(open, { open = false }, Modifier.testTag("$tag-menu")) {
             MenuChoice(stringResource(R.string.filter_all), first == null, "$tag-all", onAll)
             for (choice in choices) {
                 MenuChoice(choice.label, choice.chosen, "$tag-${choice.id}", { onPick(choice.id) }, choice.depth, choice.icon)
@@ -253,18 +246,15 @@ private fun ChipMenu(label: String, icon: List<String>, choices: List<Choice>, t
 @Composable
 private fun MenuChoice(label: String, on: Boolean, tag: String, onClick: () -> Unit, depth: Int = 0, icon: (@Composable () -> Unit)? = null) {
     val c = LocalColors.current
-    DropdownMenuItem(
-        text = {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (depth > 0) Spacer(Modifier.size((16 * depth).dp))
-                Text(label, maxLines = atLarge(2))
-            }
-        },
-        leadingIcon = icon?.let { { Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) { it() } } },
-        trailingIcon = { if (on) Ico(LucidePaths.Check, c.foreground, 18.dp) else Spacer(Modifier.size(18.dp)) },
+    EnsydoMenuItem(
+        label,
+        tag,
+        picked = on,
+        stays = true,
+        // One inside another stands further in, its mark too.
+        lead = icon?.let { { Box(Modifier.padding(start = (16 * depth).dp).size(18.dp), contentAlignment = Alignment.Center) { it() } } },
+        lines = atLarge(2),
         onClick = onClick,
-        colors = menuItemColors(),
-        modifier = Modifier.semantics { if (on) selected = true }.testTag(tag),
     )
 }
 

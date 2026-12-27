@@ -35,8 +35,6 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -356,28 +354,10 @@ private fun CommentRow(comment: CardComment, new: Boolean, actions: CommentActio
                         .testTag("comment-menu-${comment.id}"),
                     contentAlignment = Alignment.Center,
                 ) { Ico(LucidePaths.Ellipsis, c.mutedForeground, 16.dp) }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = RoundedCornerShape(Radii.radiusXl)) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.comment_edit), maxLines = atLarge(2)) },
-                        leadingIcon = { Ico(LucidePaths.Pencil, c.mutedForeground, 18.dp) },
-                        onClick = {
-                            menu = false
-                            editing = comment.body
-                        },
-                        colors = menuItemColors(),
-                        modifier = Modifier.testTag("comment-edit-${comment.id}"),
-                    )
-                    val destructive = menuItemColors(destructive = true)
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.comment_delete), maxLines = atLarge(2)) },
-                        leadingIcon = { Ico(LucidePaths.Trash2, destructive.leadingIconColor, 18.dp) },
-                        onClick = {
-                            menu = false
-                            actions.onDelete(comment.id)
-                        },
-                        colors = destructive,
-                        modifier = Modifier.testTag("comment-delete-${comment.id}"),
-                    )
+                EnsydoMenu(menu, { menu = false }) {
+                    EnsydoMenuItem(stringResource(R.string.comment_edit), "comment-edit-${comment.id}", icon = LucidePaths.Pencil) { editing = comment.body }
+                    MenuLine()
+                    EnsydoMenuItem(stringResource(R.string.comment_delete), "comment-delete-${comment.id}", icon = LucidePaths.Trash2, destructive = true) { actions.onDelete(comment.id) }
                 }
             }
         }

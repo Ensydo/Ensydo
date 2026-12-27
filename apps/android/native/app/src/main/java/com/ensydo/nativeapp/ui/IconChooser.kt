@@ -21,7 +21,6 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -290,7 +289,7 @@ private fun SkinTone(tone: Int, onPick: (Int) -> Unit) {
         IconButton(onClick = { open = true }, modifier = Modifier.testTag("emoji-skin").semantics { contentDescription = label }) {
             Txt(WAVE[tone], TextStyle(fontSize = TextSizes.textXl), Color.Unspecified)
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = c.popover) {
+        EnsydoMenu(open, { open = false }) {
             Row(Modifier.padding(horizontal = 4.dp)) {
                 WAVE.forEachIndexed { t, hand ->
                     val name = stringResource(R.string.skin_tone_n, t + 1)

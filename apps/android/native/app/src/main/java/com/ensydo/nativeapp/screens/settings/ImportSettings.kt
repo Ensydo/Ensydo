@@ -18,10 +18,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -37,7 +34,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontFamily
@@ -62,16 +58,16 @@ import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
-import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
 import com.ensydo.nativeapp.ui.lucide.ChevronLeft
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
-import com.ensydo.nativeapp.ui.menuItemColors
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.tokens.Radii
 import com.ensydo.nativeapp.ui.timeLabel
 import com.ensydo.nativeapp.screens.settings.ImportViewModel.Companion.PASTED
 import com.ensydo.nativeapp.screens.settings.ImportViewModel.Companion.TODOIST
+import com.ensydo.nativeapp.ui.EnsydoMenu
+import com.ensydo.nativeapp.ui.EnsydoMenuItem
 
 /** Settings › Import's page ([ImportSettings]), with [SettingsPageArgs.imports]. */
 internal val importPage: SettingsPage = { a ->
@@ -296,23 +292,9 @@ private fun TargetRow(lists: List<ImportTarget>, into: ImportTarget?, untitled: 
                 Ico(LucidePaths.ChevronDown, c.mutedForeground, 14.dp)
             }
         }
-        DropdownMenu(
-            expanded = open,
-            onDismissRequest = { open = false },
-            shape = RoundedCornerShape(Radii.radiusXl),
-            modifier = Modifier.heightIn(max = 320.dp).testTag("import-pasted-target-menu"),
-        ) {
+        EnsydoMenu(open, { open = false }, Modifier.heightIn(max = 320.dp).testTag("import-pasted-target-menu")) {
             (listOf<ImportTarget?>(null) + lists).forEach { l ->
-                DropdownMenuItem(
-                    text = { Text(l?.name?.ifEmpty { untitled } ?: newList, maxLines = 1) },
-                    trailingIcon = { if (l?.id == into?.id) Ico(LucidePaths.Check, c.foreground, 16.dp) },
-                    onClick = {
-                        open = false
-                        onPick(l?.id)
-                    },
-                    colors = menuItemColors(),
-                    modifier = Modifier.semantics { selected = l?.id == into?.id }.testTag("import-pasted-target-${l?.id ?: "new"}"),
-                )
+                EnsydoMenuItem(l?.name?.ifEmpty { untitled } ?: newList, "import-pasted-target-${l?.id ?: "new"}", picked = l?.id == into?.id, lines = 1) { onPick(l?.id) }
             }
         }
     }

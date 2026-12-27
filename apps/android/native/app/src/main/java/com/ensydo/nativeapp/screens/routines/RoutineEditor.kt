@@ -38,7 +38,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
@@ -85,6 +84,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.ScreenSource
+import com.ensydo.nativeapp.ui.EnsydoMenu
+import com.ensydo.nativeapp.ui.EnsydoMenuItem
 import com.ensydo.nativeapp.ui.EnsydoSheet
 import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.SheetField
@@ -732,18 +733,8 @@ private fun Select(label: String, options: List<String>, on: String, tag: String
     var open by remember { mutableStateOf(false) }
     Box {
         PageRow(null, label, says(on), tag) { open = true }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, containerColor = c.popover) {
-            options.forEach { o ->
-                DropdownMenuItem(
-                    text = { Txt(says(o), Type.row, c.foreground) },
-                    onClick = {
-                        open = false
-                        if (o != on) onPick(o)
-                    },
-                    modifier = Modifier.testTag("$tag-$o").semantics { selected = o == on },
-                    trailingIcon = { if (o == on) PickedCheck() },
-                )
-            }
+        EnsydoMenu(open, { open = false }) {
+            options.forEach { o -> EnsydoMenuItem(says(o), "$tag-$o", picked = o == on) { if (o != on) onPick(o) } }
         }
     }
 }
