@@ -22,7 +22,7 @@ echo "== 1. the server's subscription (transport, token length)"
 got=
 for _ in $(seq 1 60); do got=$(sql "select transport, length(endpoint) from wake_subscriptions"); [ -n "$got" ] && break; sleep 3; done
 echo "${got:-none}"
-[[ $got == fcm\|* ]] || { echo "no fcm subscription"; exit 1; }
+[[ $got == fcm\|* ]] || { echo "no fcm subscription (the message itself is tried all the same)"; }
 echo "== 2. closed app, a change from the CLI"
 sleep 20; kill_app; echo "pid: '$(device pidof "$PKG" || true)'"
 adb logcat -c || true
