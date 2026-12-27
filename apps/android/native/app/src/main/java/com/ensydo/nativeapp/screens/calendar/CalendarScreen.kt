@@ -5,14 +5,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.hideFromAccessibility
+import com.ensydo.nativeapp.ui.HeaderAction
 import com.ensydo.nativeapp.ui.PagerFocus
 import com.ensydo.nativeapp.ui.focusTurns
 import com.ensydo.nativeapp.ui.onlyInSight
 import com.ensydo.nativeapp.ui.searchButton
 import com.ensydo.nativeapp.ui.rememberHeadScroll
 import com.ensydo.nativeapp.ui.headerLook
-import com.ensydo.nativeapp.ui.fitWords
-import com.ensydo.nativeapp.ui.headSize
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.LocalMotion
 import com.ensydo.nativeapp.ui.turnTo
@@ -63,7 +62,6 @@ import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.IconButton
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -72,7 +70,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import com.ensydo.nativeapp.ui.CalendarSpot
 import com.ensydo.nativeapp.ui.EnsydoSheet
 import com.ensydo.nativeapp.ui.lucide.CalendarRange
-import com.ensydo.nativeapp.ui.lucide.Search
 import com.ensydo.nativeapp.ui.lucide.EllipsisVertical
 import com.ensydo.nativeapp.ui.lucide.Hourglass
 import com.ensydo.nativeapp.ui.lucide.Repeat
@@ -125,7 +122,6 @@ import com.ensydo.nativeapp.ui.EnsydoColors
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
-import com.ensydo.nativeapp.ui.LocalPageSearch
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
@@ -575,16 +571,13 @@ private fun CalendarPages(
             shownRange[0] = range
         }
         val title = if (first == null) "" else if (month) monthName(first.take(7)) else daysName(first, range.count)
-        val size = headSize()
-        val room = LocalConfiguration.current.screenWidthDp.dp - size.taken
-        val (style) = fitWords(listOf(title), size.style, room, beside = 0.dp)
-        val head = PageHead(title, LucidePaths.CalendarRange, c.red500, titleStyle = style)
+        val head = PageHead(title, LucidePaths.CalendarRange, c.red500)
         HeadPage(
             look,
             head,
             listOfNotNull(
                 searchButton(),
-                today?.let { day -> HeadButton(stringResource(R.string.calendar_go_today), "calendar-today", goToday) { TodayIcon(day.takeLast(2).trimStart('0'), it) } },
+                todayButton(today, goToday),
                 viewMenuButton(switcher == null, onMenu),
             ),
             scroll,
@@ -618,26 +611,12 @@ private fun CalendarPages(
                         .clickable(onClickLabel = jump) { picking = true }
                         .testTag("calendar-title"),
                 )
-                LocalPageSearch.current?.let { onSearch ->
-                    val label = stringResource(R.string.view_search)
-                    IconButton(onClick = onSearch, modifier = Modifier.testTag("page-search").semantics { contentDescription = label }) {
-                        Ico(LucidePaths.Search, c.foreground, 20.dp)
-                    }
-                }
-                if (switcher == null) ViewMenu(true, onMenu)
-                if (today != null) {
-                    val label = stringResource(R.string.calendar_go_today)
-                    // A stock Material 3 icon button (ui/Material.kt styles it from the web's tokens).
-                    IconButton(
-                        onClick = goToday,
-                        modifier = Modifier.testTag("calendar-today").semantics { contentDescription = label },
-                    ) {
-                        TodayIcon(today.takeLast(2).trimStart('0'), c.foreground)
-                    }
-                }
+                searchButton()?.let { HeaderAction(it, c.foreground) }
+                if (switcher == null) HeaderAction(viewMenuButton(true, onMenu), c.foreground)
+                todayButton(today, goToday)?.let { HeaderAction(it, c.foreground) }
                 // @feature:calendar.plan-mode
                 LocalPlan.current?.let { PlanButton(it) }
-                if (switcher != null) ViewMenu(false, onMenu)
+                if (switcher != null) HeaderAction(viewMenuButton(false, onMenu), c.foreground)
             }
             if (switcher != null) SwitcherRow(switcher, range, pick)
             pages(Modifier.weight(1f).fillMaxWidth())
@@ -655,19 +634,12 @@ private fun CalendarPages(
     }
 }
 
-/** What opens the calendar's menu ([CalendarMenu]): with its [views] in it a calendar's, else (a host's switch has them) the header's ⋮. */
+/** Goes to today, whose day its icon says; none before that's known. */
 @Composable
-private fun ViewMenu(views: Boolean, onOpen: () -> Unit) {
-    val button = viewMenuButton(views, onOpen)
-    IconButton(
-        onClick = button.onClick,
-        modifier = Modifier.testTag(button.tag).semantics { contentDescription = button.label },
-    ) {
-        button.icon(LocalColors.current.foreground)
-    }
-}
+private fun todayButton(today: String?, onToday: () -> Unit): HeadButton? =
+    today?.let { day -> HeadButton(stringResource(R.string.calendar_go_today), "calendar-today", onToday) { TodayIcon(day.takeLast(2).trimStart('0'), it) } }
 
-/** [ViewMenu]'s button, for a header that draws its buttons itself. */
+/** What opens the calendar's menu ([CalendarMenu]): with its [views] in it a calendar's, else (a host's switch has them) the header's ⋮. */
 @Composable
 private fun viewMenuButton(views: Boolean, onOpen: () -> Unit) = HeadButton(stringResource(if (views) R.string.calendar_view_menu else R.string.more), "calendar-view", onOpen) { ink ->
     Ico(if (views) LucidePaths.CalendarRange else LucidePaths.EllipsisVertical, ink, 20.dp)

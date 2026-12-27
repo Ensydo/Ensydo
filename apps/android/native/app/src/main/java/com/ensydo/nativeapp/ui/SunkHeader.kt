@@ -30,14 +30,11 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.ensydo.nativeapp.R
-import com.ensydo.nativeapp.ui.lucide.Link2
 import com.ensydo.nativeapp.ui.tokens.TextSizes
 import kotlin.math.ln
 import kotlin.math.pow
@@ -69,9 +66,6 @@ internal fun pills(look: String?) = look == null || look == SUNK_PILL
 /** The page's rounded top corners in the header. */
 internal val SUNK_CORNER = EnsydoTokens.radius.island
 
-/** The icon, beside a title of the usual size ([HeadSize.mark]). */
-internal val MARK = 30.dp
-internal val MARK_GAP = 10.dp
 internal val BAR = 44.dp
 internal val ABOVE = 8.dp
 internal val BELOW = 14.dp
@@ -79,30 +73,26 @@ internal val BELOW = 14.dp
 /** Under the filters, which have room of their own round them. */
 internal val BELOW_FILTERS = 2.dp
 
-/** What the header holds beside its icon and title: its insets and gaps (46), three joined buttons (136). */
-private val TAKEN = 182.dp
+/** What the header holds beside its title: its insets and gaps (46), its icon, three joined buttons (136). */
+internal val HEAD_TAKEN = 182.dp + MARK
+
+/** Where the title starts, for what's under it. */
+internal val HEAD_UNDER = 16.dp + MARK + MARK_GAP
 
 /** How far the page's content starts above the end of its round corners. */
 internal val TUCK = 12.dp
 
-/** The title in the header at [sp] (DevSwitches.HeaderTitle), and what goes with it. */
+/** The largest title in the header, [sp] (DevSwitches.HeaderTitle), and how high its line is. A longer name gets smaller letters ([HeadTitle]). */
 @Immutable
 internal class HeadSize(sp: Int) {
     private val of = sp / TextSizes.text3xl.value
     val style = TITLE.copy(fontSize = TITLE.fontSize * of, lineHeight = TITLE.lineHeight * of)
-    val mark = MARK * of
 
-    /** The island's title and icon, of these: they're as large there whatever this is. */
-    val pill = TextSizes.textXl.value / sp
+    /** Its line, of its letters' size (large text doesn't enlarge both alike). */
+    private val line = TITLE.lineHeight.value / TITLE.fontSize.value
 
-    /** What of the header isn't the title's. */
-    val taken = TAKEN + mark
-
-    /** Where the title starts, for what's under it. */
-    val under = 16.dp + mark + MARK_GAP
-
-    /** The line with the title and the buttons. */
-    fun band(density: Density): Dp = with(density) { maxOf(BAR, style.lineHeight.toDp()) }
+    /** The line with the title and the buttons, as high for a name with smaller letters. */
+    fun band(density: Density): Dp = with(density) { maxOf(BAR, style.fontSize.toDp() * line) }
 }
 
 /** The page's; the other looks' titles have the usual one. */
@@ -336,13 +326,13 @@ internal fun SunkHeader(
             .then(ground)
             .padding(top = status + ABOVE, bottom = (if (filters == null) BELOW else BELOW_FILTERS) + SUNK_CORNER - TUCK),
     ) {
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp).heightIn(min = BAR), verticalAlignment = Alignment.CenterVertically) {
-            SunkTitle(head, t, name, Modifier.weight(1f), lines = if (look == SUNK_STAYS) 1 else 2)
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp).heightIn(min = headSize().band(LocalDensity.current)), verticalAlignment = Alignment.CenterVertically) {
+            HeadTitle(head, headSize().style, t.ink, Modifier.weight(1f), name.testTag("list-title").semantics { heading() })
             Spacer(Modifier.width(8.dp))
             Buttons(t, buttons, joined = true)
         }
         // (One that stays is one line: its page has it, SunkSubtitle.)
-        if (look != SUNK_STAYS) SunkSubtitle(head, t, Modifier.padding(start = headSize().under, end = 16.dp, top = 2.dp))
+        if (look != SUNK_STAYS) SunkSubtitle(head, t, Modifier.padding(start = HEAD_UNDER, end = 16.dp, top = 2.dp))
         if (filters != null) HeaderFilters(t, filters)
     }
 }
@@ -350,20 +340,4 @@ internal fun SunkHeader(
 @Composable
 internal fun SunkSubtitle(head: PageHead, t: HeaderTones, modifier: Modifier) {
     Subtitle(head, Type.body, t.quiet, modifier)
-}
-
-/** The icon and the name. */
-@Composable
-private fun SunkTitle(head: PageHead, t: HeaderTones, name: Modifier, modifier: Modifier, lines: Int) {
-    val size = headSize()
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        HeadMark(head, size.mark)
-        Spacer(Modifier.width(MARK_GAP))
-        Txt(head.title, head.titleStyle ?: size.style, t.ink, Modifier.weight(1f, fill = false).then(name).testTag("list-title").semantics { heading() }, maxLines = lines)
-        // @feature:share.view-link
-        if (head.linkMark != null) {
-            Spacer(Modifier.width(6.dp))
-            Ico(LucidePaths.Link2, head.linkMark, 20.dp, modifier = Modifier.testTag("list-link-mark"), description = stringResource(R.string.sharelink_mark))
-        }
-    }
 }

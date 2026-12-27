@@ -1,0 +1,60 @@
+# Every header's title row (8bD84R6A): a name gets smaller before it's cut, and the icon and buttons are
+# as large on every page. Then with large text, in the island (dev-list-header D) and the plain header.
+other list add "Moving to the new flat" --area Home
+wait 5000
+include header-title-pages usual
+font 2.0
+wait 2500
+include header-title-pages large
+font 1.0
+wait 2500
+tap nav-browse
+wait 900
+tap account-open
+wait 900
+tap open-settings
+wait 1200
+swipe 50%,80% 50%,20%
+wait 700
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-about
+wait 1200
+tap about-version 5
+wait 900
+back
+wait 900
+swipe 50%,80% 50%,20%
+wait 700
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-developer
+wait 1200
+reach dev-list-header-D
+swipe 50%,75% 50%,55%
+wait 700
+tap dev-list-header-D
+wait 900
+tap nav-browse
+wait 900
+tap "~Website relaunch"
+wait 4000
+shot island-top
+finger down 50%,75%
+finger move +0%,-6% 800
+wait 400
+shot island-halfway
+finger move +0%,-10% 800
+wait 400
+shot island
+finger up
+wait 900
+tap nav-browse
+wait 900
+tap "~Moving"
+wait 1500
+finger down 50%,75%
+finger move +0%,-20% 800
+wait 400
+shot island-long
+finger up
