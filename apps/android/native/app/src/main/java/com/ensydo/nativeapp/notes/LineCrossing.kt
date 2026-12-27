@@ -216,6 +216,7 @@ internal class LineConnection(
     }
 
     override fun setSelection(start: Int, end: Int): Boolean {
+        android.util.Log.i("LineConn", "setSelection $start $end at ${(away ?: home).value.selection} of ${(away ?: home).value.text.length} away=${away != null}")
         val line = away ?: home
         val at = line.value.selection
         val length = line.value.text.length
@@ -238,16 +239,16 @@ internal class LineConnection(
     }
 
     override fun commitText(text: CharSequence?, newCursorPosition: Int): Boolean =
-        away?.let { write(it, CommitTextCommand(text.toString(), newCursorPosition)) } ?: super.commitText(text, newCursorPosition)
+        android.util.Log.i("LineConn", "commitText away=${away != null}").let { away?.let { write(it, CommitTextCommand(text.toString(), newCursorPosition)) } ?: super.commitText(text, newCursorPosition) }
 
     override fun setComposingText(text: CharSequence?, newCursorPosition: Int): Boolean =
-        away?.let { write(it, SetComposingTextCommand(text.toString(), newCursorPosition)) } ?: super.setComposingText(text, newCursorPosition)
+        android.util.Log.i("LineConn", "setComposingText away=${away != null}").let { away?.let { write(it, SetComposingTextCommand(text.toString(), newCursorPosition)) } ?: super.setComposingText(text, newCursorPosition) }
 
     override fun setComposingRegion(start: Int, end: Int): Boolean =
-        away?.let { write(it, SetComposingRegionCommand(start, end)) } ?: super.setComposingRegion(start, end)
+        android.util.Log.i("LineConn", "setComposingRegion away=${away != null}").let { away?.let { write(it, SetComposingRegionCommand(start, end)) } ?: super.setComposingRegion(start, end) }
 
     override fun finishComposingText(): Boolean =
-        away?.let { write(it, FinishComposingTextCommand()) } ?: super.finishComposingText()
+        android.util.Log.i("LineConn", "finishComposingText away=${away != null}").let { away?.let { write(it, FinishComposingTextCommand()) } ?: super.finishComposingText() }
 
     override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean =
         away?.let { write(it, DeleteSurroundingTextCommand(beforeLength, afterLength)) } ?: super.deleteSurroundingText(beforeLength, afterLength)
@@ -257,6 +258,7 @@ internal class LineConnection(
 
     // Some keyboard apps send Backspace and Enter as keys: as typed. Any other key is for the line once it has the focus.
     override fun sendKeyEvent(event: SentKey?): Boolean {
+        android.util.Log.i("LineConn", "sendKeyEvent away=${away != null}")
         val line = away ?: return super.sendKeyEvent(event)
         val typed = when (event?.keyCode?.takeIf { event.hasNoModifiers() }) {
             SentKey.KEYCODE_DEL -> BackspaceCommand()
@@ -293,6 +295,7 @@ internal class LineConnection(
     }
 
     override fun getExtractedText(request: ExtractedTextRequest?, flags: Int): ExtractedText? {
+        android.util.Log.i("LineConn", "getExtractedText away=${away != null}")
         val line = away ?: home
         val all = if (away == null) {
             super.getExtractedText(request, flags) ?: return null
