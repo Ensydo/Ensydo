@@ -25,7 +25,8 @@ import com.ensydo.nativeapp.ui.lucide.Inbox
 enum class Place { Inbox, Today, Upcoming, Routines }
 
 /** A card from the page header: ⋮ ([More]), a list's View options ([View]). */
-enum class HeaderMenu { More, View }
+/** What pops from the header: a page's ⋮, its View options; the calendar's ⋮ and the page in it with what it shows. */
+enum class HeaderMenu { More, View, Calendar, CalendarLayers }
 
 enum class SheetKind { SignIn, NewList, EditList, NewArea, EditArea, Account, Arrange, ShareList }
 

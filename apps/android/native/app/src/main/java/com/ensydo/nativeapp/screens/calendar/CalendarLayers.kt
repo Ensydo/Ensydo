@@ -1,6 +1,5 @@
 package com.ensydo.nativeapp.screens.calendar
 
-import com.ensydo.nativeapp.ui.WordsAndActions
 import com.ensydo.nativeapp.ui.atLarge
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -19,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -29,6 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -52,6 +53,7 @@ import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.lucide.ArrowLeft
 import com.ensydo.nativeapp.ui.lucide.Eye
 import com.ensydo.nativeapp.ui.lucide.EyeOff
 import com.ensydo.nativeapp.ui.lucide.Hourglass
@@ -83,32 +85,35 @@ private fun rowName(r: LayerRow): String {
 }
 
 /**
- * What the calendar shows (the web's `CalendarLayers`, its phone sheet): lists with deadlines,
- * routines and calendars (each with a heading and its eye where the core gives one), each row a
- * switch (a tap) with "Show only this" and the group's Show all / Hide all on a long press, and on
- * top how many are hidden with Show all, and Hide all. What a tap changes is the core's: [onChange]
- * sends it back as given.
+ * What the calendar shows (the web's `CalendarLayers`), the second page of the calendar's menu:
+ * lists with deadlines, routines and calendars (each with a heading and its eye where the core gives
+ * one), each row a switch (a tap) with "Show only this" and the group's Show all / Hide all on a
+ * long press, and on top the way back ([onBack]) and Show all, or Hide all while nothing's hidden.
+ * What a tap changes is the core's: [onChange] sends it back as given. Without a [model] it's still
+ * being read, or that [failed].
  */
 // @feature:calendar.layers
 @Composable
-internal fun CalendarLayers(model: CalendarLayersModel, onChange: (LayerChanges) -> Unit, modifier: Modifier = Modifier) {
+internal fun CalendarLayers(model: CalendarLayersModel?, onChange: (LayerChanges) -> Unit, modifier: Modifier = Modifier, onBack: () -> Unit = {}, failed: Boolean = false) {
     val c = LocalColors.current
     Column(modifier.fillMaxWidth().testTag("calendar-layers-sheet")) {
-        Txt(stringResource(R.string.calendar_layers), Type.sheetTitle, c.foreground, Modifier.padding(horizontal = 20.dp, vertical = 8.dp).semantics { heading() })
-        // How many are hidden with Show all, and Hide all (the web's ShowStatus, as Routines has it).
-        WordsAndActions(
-            if (model.hidden > 0) stringResource(R.string.show_row_hidden, model.hidden) else "",
-            Modifier.fillMaxWidth().padding(start = 20.dp, end = 8.dp).testTag("calendar-layers-hidden"),
-        ) {
-            // Stock Material 3 text buttons (ui/Material.kt styles them from the web's tokens).
-            if (model.hidden > 0) {
-                TextButton({ onChange(model.showEverything) }, Modifier.testTag("calendar-layers-show-all")) {
-                    Text(stringResource(R.string.show_status_show_all))
-                }
+        val all = model != null && model.hidden > 0
+        val back = stringResource(R.string.action_back)
+        Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+            // (Its arrow over the rows' marks.)
+            IconButton(onBack, Modifier.testTag("calendar-layers-back").semantics { contentDescription = back }) { Ico(LucidePaths.ArrowLeft, c.foreground, 20.dp) }
+            Txt(stringResource(R.string.show_row_show), Type.rowMedium, c.foreground, Modifier.weight(1f).semantics { heading() })
+            // A stock Material 3 text button (ui/Material.kt styles it from the web's tokens).
+            if (model != null) TextButton({ onChange(if (all) model.showEverything else model.hideEverything) }, Modifier.testTag(if (all) "calendar-layers-show-all" else "calendar-layers-hide-all")) {
+                Text(stringResource(if (all) R.string.show_status_show_all else R.string.show_status_hide_all))
             }
-            TextButton({ onChange(model.hideEverything) }, Modifier.testTag("calendar-layers-hide-all")) {
-                Text(stringResource(R.string.show_status_hide_all), color = c.mutedForeground)
+        }
+        if (model == null) {
+            Box(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(horizontal = 10.dp), contentAlignment = Alignment.CenterStart) {
+                if (failed) Txt(stringResource(R.string.crash_happened), Type.row, c.mutedForeground, maxLines = Int.MAX_VALUE)
+                else CircularProgressIndicator(Modifier.size(16.dp).testTag("calendar-layers-loading"), color = c.mutedForeground, strokeWidth = 2.dp)
             }
+            return@Column
         }
         for ((i, g) in model.groups.withIndex()) {
             if (i > 0) Spacer(Modifier.height(8.dp))
@@ -123,7 +128,7 @@ internal fun CalendarLayers(model: CalendarLayersModel, onChange: (LayerChanges)
 @Composable
 private fun FeedsLines(feeds: CalendarFeeds) {
     val c = LocalColors.current
-    Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         val updated = if (feeds.refreshing) stringResource(R.string.calendars_loading) else stringResource(R.string.calendars_updated, timeAgo(feeds.updatedAgo))
         Txt(updated, Type.meta, c.mutedForeground, Modifier.testTag("calendar-updated"), maxLines = Int.MAX_VALUE)
         if (feeds.failed.isNotEmpty()) {
@@ -144,7 +149,7 @@ private fun GroupHead(g: LayerGroup, onChange: (LayerChanges) -> Unit) {
     val c = LocalColors.current
     val title = groupTitle(g.id)
     val label = stringResource(if (g.allHidden) R.string.calendar_show_all_in else R.string.calendar_hide_all_in, title)
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 20.dp, end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp).padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
         Txt(title, Type.label, c.mutedForeground, Modifier.weight(1f).semantics { heading() })
         val eye = g.eye
         if (eye != null) {
@@ -160,7 +165,7 @@ private fun GroupHead(g: LayerGroup, onChange: (LayerChanges) -> Unit) {
 }
 
 /**
- * A row: its mark, its name and, while hidden, a crossed-out eye (the mark grey, the name quiet).
+ * A row: its mark, its name and its eye, crossed out while hidden (the mark grey, the name quiet).
  * A tap shows or hides it (an area's heading: all its lists); a long press offers "Show only this"
  * and its group's Show all and Hide all.
  */
@@ -175,6 +180,7 @@ private fun LayerRowItem(r: LayerRow, g: LayerGroup, onChange: (LayerChanges) ->
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = 44.dp)
+                .clip(RoundedCornerShape(EnsydoTokens.radius.control))
                 .combinedClickable(
                     interactionSource = null,
                     indication = FocusRing,
@@ -184,7 +190,7 @@ private fun LayerRowItem(r: LayerRow, g: LayerGroup, onChange: (LayerChanges) ->
                     onClick = { onChange(r.toggle) },
                 )
                 .semantics { toggleableState = ToggleableState(r.shown) }
-                .padding(start = if (r.nested) 32.dp else 20.dp, end = 20.dp)
+                .padding(start = if (r.nested) 22.dp else 10.dp, end = 15.dp)
                 .testTag("calendar-layer-${r.key}"),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -196,7 +202,7 @@ private fun LayerRowItem(r: LayerRow, g: LayerGroup, onChange: (LayerChanges) ->
             }
             val ink = if (r.shown) c.foreground else c.mutedForeground
             Txt(rowName(r), if (r.mark is LayerMark.Area) Type.rowMedium else Type.row, ink, Modifier.weight(1f).padding(vertical = 2.dp), maxLines = atLarge())
-            if (!r.shown) Ico(LucidePaths.EyeOff, c.mutedForeground, 18.dp)
+            Ico(if (r.shown) LucidePaths.Eye else LucidePaths.EyeOff, ink, 18.dp)
         }
         if (only != null) {
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = c.popover) {

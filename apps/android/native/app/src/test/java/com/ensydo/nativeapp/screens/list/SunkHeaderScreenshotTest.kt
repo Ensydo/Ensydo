@@ -290,6 +290,30 @@ class SunkHeaderScreenshotTest : NotesComposeTest() {
     @Config(qualifiers = PHONE)
     fun viewStays() = shots("view-stays", "F") { Anytime(it) }
 
+    /** A white header, its buttons set to none: what's chosen on it, a view, still has its ground (XZb9lxV5). */
+    // @feature:calendar.views
+    @Test
+    @Config(qualifiers = PHONE)
+    fun switchWhiteHeader() = shots("switch-white-header", "F", dev = ONE + "list-header-button-light=0") {
+        UpcomingContent(ScreenState.Ready(StripFixture.upcoming), remember { Chrome() }, it, {}, { _, _ -> }, onView = {}, switcher = { ViewSwitch(null) {} }, strip = remember { StripFixture.source() })
+    }
+
+    /** As there, chosen filters. */
+    // @feature:tags.filter
+    @Test
+    @Config(qualifiers = PHONE)
+    fun chipsWhiteHeader() = shots("chips-white-header", "F", dev = ONE + "list-header-button-light=0") { Filtered(it) }
+
+    @Test
+    @Config(qualifiers = NIGHT)
+    fun chipsDark() = shots("chips-dark", "F") { Filtered(it) }
+
+    @Composable
+    private fun Filtered(state: LazyListState) = ListContent(
+        ScreenState.Ready(sampleFilteredList), emptySet(), remember { Chrome() }, PageHead("Work", LucidePaths.List, LocalColors.current.violet500), "route-list", state,
+        {}, { _, _ -> }, {}, {}, {}, {}, {},
+    )
+
     /** Upcoming with the new bar: the switch, the week and the filters are in its header, at the top only. */
     @Test
     @Config(qualifiers = PHONE)

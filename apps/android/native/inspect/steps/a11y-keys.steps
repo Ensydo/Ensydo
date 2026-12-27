@@ -74,7 +74,7 @@ tap browse-calendar
 wait 1500
 tap calendar-view
 wait 700
-tap "Day"
+tap calendar-view-day
 wait 1500
 shot day
 actions day

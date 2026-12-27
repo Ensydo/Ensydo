@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.screens.calendar
 
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.screens.ScreenState
@@ -113,6 +114,44 @@ class CalendarScreenshotTest {
             ) { CalendarLayers(layers, {}) }
         }
     }
+
+    /** The ⋮'s card on the calendar: its rows, or on their page what the calendar shows. */
+    private fun captureMenu(name: String, page: MenuPage, switched: Boolean = true) {
+        kotlinx.coroutines.runBlocking {
+            com.ensydo.nativeapp.ui.Icons.lucide(androidx.test.core.app.ApplicationProvider.getApplicationContext())
+        }
+        captureRoboImage("screenshots/$name.png") {
+            EnsydoTheme {
+                val still = com.ensydo.nativeapp.ui.Motion(reduced = true)
+                androidx.compose.runtime.CompositionLocalProvider(com.ensydo.nativeapp.ui.LocalMotion provides still) {
+                    androidx.compose.foundation.layout.Box(
+                        androidx.compose.ui.Modifier.fillMaxSize().background(com.ensydo.nativeapp.ui.LocalColors.current.background),
+                    ) { CalendarMenu(page, {}, CalendarRange.Week, if (switched) null else ({}), null, { ScreenState.Ready(layers) }, {}) }
+                }
+            }
+        }
+    }
+
+    // @feature:calendar.views
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun menuLight() = captureMenu("calendar-menu-light", MenuPage.Main)
+
+    // @feature:calendar.views
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun menuDark() = captureMenu("calendar-menu-dark", MenuPage.Main)
+
+    /** The calendar on its own: its views are in the card. */
+    // @feature:calendar.views
+    @Test
+    @Config(qualifiers = "de-w360dp-h740dp-xxhdpi", fontScale = 1.5f)
+    fun menuViewsLargeText() = captureMenu("calendar-menu-views-large", MenuPage.Main, switched = false)
+
+    // @feature:calendar.layers
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun menuLayersDark() = captureMenu("calendar-menu-layers-dark", MenuPage.Layers)
 
     // @feature:calendar.layers
     @Test

@@ -1,0 +1,126 @@
+# The views under the header (XZb9lxV5): the pill's glide, the switch put away in Month and brought
+# back by a drag, a tap and TalkBack, the ⋮ card, Routines, and all of it on a white header.
+tap nav-slot-2
+wait 1500
+shot upcoming
+record start pill
+tap upcoming-part-month
+wait 1200
+tap upcoming-part-list
+wait 1200
+tap upcoming-part-week
+tap upcoming-part-month
+wait 1500
+record stop
+shot month
+record start fold
+finger down calendar-views-handle
+finger move +0%,-3% 700
+wait 400
+finger move +0%,-6% 700
+finger up
+wait 1200
+tap calendar-views-handle
+wait 1200
+finger down calendar-views-handle
+finger move +0%,-8% 200
+finger up
+wait 1200
+record stop
+shot month-hidden
+# Upcoming tapped again: the other views have the switch, Month goes without it again.
+record start cycle
+tap nav-slot-2
+wait 1500
+tap nav-slot-2
+wait 1500
+tap nav-slot-2
+wait 1500
+tap nav-slot-2
+wait 2000
+record stop
+shot month-hidden-again
+# Pulled down again.
+finger down calendar-views-handle
+finger move +0%,+8% 400
+finger up
+wait 1200
+shot month-back
+# Without a drag, as TalkBack does it.
+talkback on
+talkback find calendar-views-handle
+talkback activate
+wait 1200
+shot month-by-talkback
+talkback find calendar-views-handle
+talkback activate
+wait 1200
+talkback off
+wait 900
+# The menu's card, and what the calendar shows inside it.
+tap calendar-view
+wait 1200
+shot menu
+tap calendar-show-completed
+wait 900
+shot menu-switched
+tap calendar-show-completed
+wait 900
+record start layers
+tap calendar-layers
+wait 1200
+record stop
+shot layers
+back
+wait 900
+shot menu-back
+back
+wait 900
+shot menu-closed
+tap nav-slot-3
+wait 1800
+shot routines
+# The lightest header there is: the pill and a chosen chip keep a ground of their own.
+tap nav-browse
+wait 900
+tap account-open
+wait 900
+tap open-settings
+wait 1200
+swipe 50%,80% 50%,20%
+wait 700
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-about
+wait 1200
+tap about-version 5
+wait 900
+back
+wait 900
+swipe 50%,80% 50%,20%
+wait 700
+swipe 50%,80% 50%,20%
+wait 700
+tap settings-section-developer
+wait 1200
+swipe 50%,80% 50%,20%
+wait 700
+swipe 50%,80% 50%,20%
+wait 700
+swipe 50%,80% 50%,20%
+wait 700
+reach dev-list-header-dark-light
+finger down "dev-list-header-dark-light@13%,50%"
+finger move -11%,+0% 500
+finger up
+wait 700
+shot how-dark
+back
+wait 700
+back
+wait 700
+back
+wait 900
+tap nav-slot-2
+wait 1500
+shot white-header

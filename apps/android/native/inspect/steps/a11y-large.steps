@@ -26,19 +26,21 @@ shot month
 tap calendar-view
 wait 900
 shot calendar-views
-tap "Im Kalender zeigen"
+tap calendar-layers
 wait 1200
 shot calendar-layers
 back
 wait 900
+back
+wait 900
 tap calendar-view
 wait 900
-tap "Tag"
+tap calendar-view-day
 wait 1500
 shot day
 tap calendar-view
 wait 900
-tap "Planen"
+tap calendar-plan
 wait 1500
 shot plan
 back

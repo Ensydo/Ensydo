@@ -1,6 +1,5 @@
 # What the calendar offers TalkBack: its actions as the app gives them, run by their label, then
 # TalkBack itself, by its gestures.
-# (The view menu is a window of its own, its tags not in the tree: by its words, in English.)
 other add "Write the report" --start "today 10:10"
 tap nav-browse
 wait 800
@@ -8,7 +7,7 @@ tap browse-calendar
 wait 1500
 tap calendar-view
 wait 700
-tap "Day"
+tap calendar-view-day
 wait 1500
 shot day
 actions day
@@ -22,7 +21,7 @@ wait 800
 shot zoomed-out
 tap calendar-view
 wait 700
-tap "Plan"
+tap calendar-plan
 wait 1200
 shot plan
 actions plan

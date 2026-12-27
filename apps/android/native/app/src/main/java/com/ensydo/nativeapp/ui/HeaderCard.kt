@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.ui
 
 import androidx.compose.animation.core.Animatable
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,6 +49,7 @@ fun HeaderCard(
     modifier: Modifier = Modifier,
     width: Dp = 252.dp,
     aboveBar: Boolean = false,
+    scroll: ScrollState = rememberScrollState(),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val c = LocalColors.current
@@ -91,7 +93,7 @@ fun HeaderCard(
                 .padding(SHADOW_ROOM)
                 .drawShadowBehind(c, 18.dp)
                 .background(c.popover, RoundedCornerShape(EnsydoTokens.radius.card))
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
                 .padding(6.dp),
             content = content,
         )

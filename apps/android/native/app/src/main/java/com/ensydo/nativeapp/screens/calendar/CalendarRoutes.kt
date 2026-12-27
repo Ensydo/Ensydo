@@ -30,6 +30,7 @@ fun RouteScope.calendarRoutes() {
                 keys = ui.keys,
                 onPlanBar = { ui.barOverPlus = it },
                 again = rememberPlaceAgain(ui),
+                menu = rememberMenuPlace(ui),
             )
         }
     }
