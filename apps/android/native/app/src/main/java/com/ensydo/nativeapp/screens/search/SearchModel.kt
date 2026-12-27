@@ -79,11 +79,15 @@ enum class FilterKind(val prefix: String) {
 @Immutable
 data class FilterOption(val kind: FilterKind, val token: String, val name: String, val you: Boolean = false, val mark: HitMark? = null, val face: CardAssignee? = null)
 
+/** A filter the last words typed, [words], could mean (the core's `Suggestion`): picked, it takes their place. */
+@Immutable
+data class Suggestion(val option: FilterOption, val words: List<String>)
+
 /**
  * What search shows for [query] (crates/ensydo-core `screens/search.rs` `SearchResults`): with
  * nothing typed ([recent]), the tasks opened last here, then the recently changed, and the first tags; typed, the found
  * tasks, lists, tags and calendar events. [filters] are the query's filters; while one is being typed at its end
- * ([typing]), [options] are what can follow it. In the core's order; nothing here sorts or filters.
+ * ([typing]), [options] are what can follow it; else [suggested] are the filters the words could mean. In the core's order; nothing here sorts or filters.
  */
 @Immutable
 data class SearchModel(
@@ -97,20 +101,29 @@ data class SearchModel(
     val filters: List<FilterOption> = emptyList(),
     val typing: FilterKind? = null,
     val options: List<FilterOption> = emptyList(),
+    val suggested: List<Suggestion> = emptyList(),
     /** The shown calendars' events the words find (feature search.events). */
     val events: List<EventHit> = emptyList(),
     /** The tasks related by meaning that the words didn't find, best first, shown after [tasks] (feature search.by-meaning; no words marked, no reason given). */
     val related: List<Hit> = emptyList(),
 ) {
-    /** Typed, and nothing found. */
-    val none get() = !recent && tasks.isEmpty() && lists.isEmpty() && tags.isEmpty() && events.isEmpty() && related.isEmpty()
+    /** Typed, and nothing found (tags aren't: they're offered as filters). */
+    val none get() = !recent && tasks.isEmpty() && lists.isEmpty() && events.isEmpty() && related.isEmpty()
 
     /** A filter other than a tag is being typed: what can follow it shows instead of results. */
     val picking get() = typing != null && typing != FilterKind.Tag
 
+    /** The kind whose every filter [options] are: only its prefix is there. */
+    val browsed get() = typing?.takeIf { query.endsWith(it.prefix, ignoreCase = true) }
+
+    /** Whether those were asked for apart from what's [typed] ([SearchViewModel.browse]). */
+    fun browsedBesides(typed: String): Boolean = browsed?.let { !typed.endsWith(it.prefix, ignoreCase = true) } ?: false
+
     companion object {
         /** Pictures decoded: call it off the main thread. */
         fun parse(json: JSONObject): SearchModel = parse(json, RowRefs.of(json).people)
+
+        private fun lastWords(json: JSONObject, count: Int) = json.getString("query").split(Regex("\\s+")).filter { it.isNotEmpty() }.takeLast(count)
 
         private fun parse(json: JSONObject, people: Map<String, CardAssignee>) = SearchModel(
             query = json.getString("query"),
@@ -125,6 +138,7 @@ data class SearchModel(
             filters = json.optJSONArray("filters")?.objects()?.map { option(it, people) }.orEmpty(),
             typing = json.optStringOrNull("typing")?.let(::kind),
             options = json.optJSONArray("options")?.objects()?.map { option(it, people) }.orEmpty(),
+            suggested = json.optJSONArray("suggested")?.objects()?.map { Suggestion(option(it, people), lastWords(json, it.getInt("replaces"))) }.orEmpty(),
             events = json.optJSONArray("events")?.objects()?.map(EventHit::parse).orEmpty(),
             related = json.optJSONArray("related")?.objects()?.map { Hit(TaskRow.parse(it.getJSONObject("row")), emptyList(), null, 0) }.orEmpty(),
         )

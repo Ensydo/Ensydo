@@ -176,7 +176,10 @@ wait 1200
 type "trav"
 wait 1200
 shot search-tag
-tap "travel"
+# The suggested filter, then its page.
+tap search-suggested-filter
+wait 1200
+tap search-open-tag
 wait 1500
 shot tag-page
 tap nav-browse

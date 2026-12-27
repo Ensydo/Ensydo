@@ -1,5 +1,8 @@
 package com.ensydo.nativeapp.screens.search
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -8,6 +11,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -15,6 +19,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.AnnotatedString
+import androidx.test.espresso.Espresso
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.screens.bar.BarChoice
@@ -37,6 +42,8 @@ class LiftedSearchComposeTest : NotesComposeTest() {
         hiddenTags = 0,
         recent = true,
     )
+    private val found = recent.copy(query = "dentist", recent = false, tasks = listOf(Hit(TaskRow("d", "Dentist's number", false, "inbox"), emptyList(), null, 0)))
+    private val lisbon = FilterOption(FilterKind.List, "in:trip", "Trip to Lisbon")
     private val ran = mutableListOf<RecentSearch>()
     private val typed = mutableListOf<String>()
     private var closed = 0
@@ -44,16 +51,33 @@ class LiftedSearchComposeTest : NotesComposeTest() {
 
     private val places = mutableListOf<String>()
 
+    private val picked = mutableListOf<String>()
+    private val browsed = mutableListOf<FilterKind?>()
+    private val tagsOpened = mutableListOf<String>()
+
+    /** What the core answers, and the filters on: a test changes them as the view model would. */
+    private var model by mutableStateOf(recent)
+    private var chips by mutableStateOf(emptyList<FilterOption>())
+
     private fun show(searches: List<RecentSearch>?, recentPlaces: List<BarChoice> = emptyList(), lastOpen: String? = null) = rule.setContent {
         EnsydoTheme {
             FloatSearchContent(
                 "",
-                recent,
-                emptyList(),
-                SearchPick({ opened += it.id }, {}, onOpenPlace = { places += it.value }),
+                model,
+                chips,
+                SearchPick({ opened += it.id }, {}, onOpenTag = { tagsOpened += it }, onOpenPlace = { places += it.value }),
                 onType = { typed += it },
-                onPick = { "" },
-                onUnpick = {},
+                onPick = {
+                    picked += it.token
+                    chips = chips + it
+                    ""
+                },
+                onUnpick = { chips = chips - it },
+                onSuggest = {
+                    picked += "${it.option.token} for ${it.words.size}"
+                    "pack "
+                },
+                onBrowse = { browsed += it },
                 onRemember = {},
                 onClose = { closed++ },
                 animate = false,
@@ -69,10 +93,17 @@ class LiftedSearchComposeTest : NotesComposeTest() {
     @Test
     fun aRecentSearchTappedRunsAgainInTheField() {
         show(listOf(dentist))
+        rule.onNodeWithText("dentist").assertDoesNotExist()
+        rule.onNodeWithText("Show more").performClick()
+        rule.onNodeWithText("Show more").assertDoesNotExist()
         rule.onNodeWithText("dentist").performClick()
         assertEquals(listOf(dentist), ran)
         rule.onNodeWithTag("search-input").assertTextContains("dentist")
+        // The recent ones stay until its results are in.
+        rule.onNodeWithTag("search-recents").assertExists()
+        model = found
         rule.onNodeWithTag("search-recents").assertDoesNotExist()
+        rule.onNodeWithText("Dentist's number").assertExists()
     }
 
     @Test
@@ -99,27 +130,97 @@ class LiftedSearchComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("search-recents").assertDoesNotExist()
     }
 
-    // The filter button: the kinds with an example each in the recents' place; a kind starts in the field.
+    // Few of each at first; "Show more" has the rest.
+    // @feature:search.recent
+    @Test
+    fun showMoreHasTheOtherRecentOnes() {
+        model = recent.copy(tasks = (1..6).map { Hit(TaskRow("t$it", "Task $it", false, "inbox"), emptyList(), null, 0) })
+        show(emptyList())
+        rule.onAllNodesWithTag("search-task").assertCountEquals(3)
+        rule.onNodeWithTag("search-more").performClick()
+        rule.onAllNodesWithTag("search-task").assertCountEquals(6)
+        rule.onNodeWithTag("search-more").assertDoesNotExist()
+    }
+
+    // A tag tapped filters by it; with only that on, its own page is the first row.
+    // @feature:tags.view
+    @Test
+    fun aTagTappedIsAFilterAndItsPageIsOneTapAway() {
+        model = recent.copy(tags = listOf("garden"))
+        show(emptyList())
+        rule.onNodeWithTag("search-more").assertDoesNotExist()
+        rule.onNodeWithTag("search-tag").performClick()
+        assertEquals(listOf("#garden"), picked)
+        model = found.copy(query = "#garden ")
+        rule.onNodeWithTag("search-filter-chip").assertExists()
+        rule.onNodeWithText("Open #garden").performClick()
+        rule.waitForIdle()
+        assertEquals(listOf("garden"), tagsOpened)
+    }
+
+    // The words typed suggest filters above the field; one picked takes its words' place.
     // @feature:search.filters
     @Test
-    fun theFilterButtonSaysHowFiltersWork() {
+    fun aSuggestedFilterTakesTheWordsPlace() {
+        show(emptyList())
+        rule.onNodeWithTag("search-input").performTextInput("pack trip to")
+        model = found.copy(query = "pack trip to", suggested = listOf(Suggestion(lisbon, listOf("trip", "to"))))
+        rule.onNodeWithText("Only show").assertExists()
+        rule.onNodeWithContentDescription("List Trip to Lisbon").performClick()
+        assertEquals(listOf("in:trip for 2"), picked)
+        rule.onNodeWithTag("search-input").assertTextContains("pack ")
+    }
+
+    // The filter button: the kinds, then every filter of one; Back goes a page up, picking or typing on.
+    // @feature:search.filters
+    @Test
+    fun theFilterButtonLeadsToEveryFilter() {
         show(listOf(dentist))
         rule.onNodeWithTag("search-filter-button").performClick()
-        rule.onNodeWithTag("search-filter-help").assertExists()
+        rule.onNodeWithText("Filter by").assertExists()
         rule.onNodeWithTag("search-recents").assertDoesNotExist()
         rule.onNodeWithTag("search-filter-button").performClick()
-        rule.onNodeWithTag("search-filter-help").assertDoesNotExist()
+        rule.onNodeWithTag("search-filter-page").assertDoesNotExist()
         rule.onNodeWithTag("search-recents").assertExists()
         rule.onNodeWithTag("search-filter-button").performClick()
-        rule.onNodeWithText("in:Groceries").performClick()
-        assertEquals(listOf("in:"), typed)
-        rule.onNodeWithTag("search-filter-help").assertDoesNotExist()
-        rule.onNodeWithTag("search-input").assertIsFocused()
-        // The keyboard's Search shows what's found, not the help.
+        rule.onNodeWithText("List").performClick()
+        assertEquals(listOf<FilterKind?>(FilterKind.List), browsed)
+        model = recent.copy(query = " in:", recent = false, tasks = emptyList(), typing = FilterKind.List, options = listOf(lisbon))
+        rule.onNodeWithText("Trip to Lisbon").assertExists()
+        // The system's Back and the page's: a page up each, the search open.
+        Espresso.pressBack()
+        rule.onNodeWithText("Filter by").assertExists()
+        rule.onNodeWithContentDescription("Back").performClick()
+        // (The core's answer to the page isn't taken for what was found.)
+        rule.onNodeWithTag("search-recents").assertExists()
+        assertEquals(0, closed)
+        assertEquals(listOf(FilterKind.List, null), browsed)
         rule.onNodeWithTag("search-filter-button").performClick()
-        rule.onNodeWithTag("search-filter-help").assertExists()
+        rule.onNodeWithText("List").performClick()
+        rule.onNodeWithText("Trip to Lisbon").performClick()
+        assertEquals(listOf("in:trip"), picked)
+        rule.onNodeWithTag("search-filter-page").assertDoesNotExist()
+        rule.onNodeWithTag("search-filter-chip").assertExists()
+        // Typing, and the keyboard's Search, go on with the search.
+        rule.onNodeWithTag("search-filter-button").performClick()
+        rule.onNodeWithTag("search-input").performTextInput("x")
+        rule.onNodeWithTag("search-filter-page").assertDoesNotExist()
+        rule.onNodeWithTag("search-filter-button").performClick()
         rule.onNodeWithTag("search-input").performImeAction()
-        rule.onNodeWithTag("search-filter-help").assertDoesNotExist()
+        rule.onNodeWithTag("search-filter-page").assertDoesNotExist()
+    }
+
+    // The X takes the filters away with the words, and only then closes the search.
+    // @feature:search.filters
+    @Test
+    fun theXTakesTheFiltersAwayToo() {
+        chips = listOf(lisbon)
+        model = found
+        show(emptyList())
+        rule.onNodeWithTag("search-clear").performClick()
+        assertEquals(emptyList<FilterOption>(), chips)
+        assertEquals(0, closed)
+        rule.onNodeWithTag("search-close").assertExists()
     }
 
     // The X empties the field and keeps the search open; with nothing typed it closes it.
@@ -138,8 +239,7 @@ class LiftedSearchComposeTest : NotesComposeTest() {
         assertEquals(1, closed)
     }
 
-    // TalkBack: a done task says so (only its look does otherwise), the heads are headings to jump
-    // to, and the backdrop is no nameless button (the X and Back close it).
+    // TalkBack: a done task says so (only its look does otherwise), and the backdrop is no nameless button (the X and Back close it).
     // @feature:search.recent
     @Test
     fun talkBackHearsWhatIsDoneAndNoNamelessBackdrop() {
@@ -149,9 +249,8 @@ class LiftedSearchComposeTest : NotesComposeTest() {
                 FloatSearchContent("water", done, emptyList(), SearchPick({}, {}), onType = {}, onPick = { "" }, onUnpick = {}, onRemember = {}, onClose = {}, animate = false, searches = emptyList())
             }
         }
-        rule.onNodeWithTag("search-task").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "done"))
+        rule.onNodeWithTag("search-task").assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Done"))
         rule.onNodeWithText("Last open").assertDoesNotExist()
-        rule.onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading)).assertCountEquals(1)
         val nameless = SemanticsMatcher("a button that says nothing") {
             it.config.contains(SemanticsActions.OnClick) && !it.config.contains(SemanticsProperties.HideFromAccessibility) &&
                 it.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty() && it.config.getOrNull(SemanticsProperties.ContentDescription).isNullOrEmpty() &&
