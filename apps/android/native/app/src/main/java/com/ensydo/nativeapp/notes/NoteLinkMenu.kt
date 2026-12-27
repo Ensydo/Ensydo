@@ -10,10 +10,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,23 +29,21 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.Button
+import com.ensydo.nativeapp.ui.EnsydoMenu
+import com.ensydo.nativeapp.ui.EnsydoMenuItem
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.SheetField
 import com.ensydo.nativeapp.ui.TextButton
-import com.ensydo.nativeapp.ui.Type
-import com.ensydo.nativeapp.ui.lucide
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.Copy
 import com.ensydo.nativeapp.ui.lucide.ExternalLink
 import com.ensydo.nativeapp.ui.lucide.Pencil
 import com.ensydo.nativeapp.ui.lucide.Unlink
-import com.ensydo.nativeapp.ui.tokens.Radii
 import com.ensydo.nativeapp.ui.tokens.Spacing
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -83,55 +78,26 @@ internal fun NoteLinkMenu(
     }
     val href = tap.link.href
     Box(Modifier.offset { tap.at }.size(0.dp)) {
-        DropdownMenu(
-            expanded = true,
-            onDismissRequest = onDismiss,
-            shape = RoundedCornerShape(Radii.radiusXl),
-            modifier = Modifier.testTag("link-menu"),
-        ) {
+        EnsydoMenu(true, onDismiss, Modifier.testTag("link-menu")) {
             if (editing && onSave != null) {
                 EditForm(tap.text, href, onCancel = { editing = false }, onSave = { t, h -> onDismiss(); onSave(t, h) })
-                return@DropdownMenu
+                return@EnsydoMenu
             }
-            DropdownMenuItem(
-                text = {
-                    Column {
-                        Text(stringResource(R.string.link_open))
-                        Text(href, style = Type.xs.copy(color = c.mutedForeground), maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                },
-                leadingIcon = { Icon(lucide(LucidePaths.ExternalLink), null) },
-                onClick = { onDismiss(); onOpen() },
-                modifier = Modifier.testTag("link-menu-open"),
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(if (copied) R.string.link_copied else R.string.link_copy)) },
-                leadingIcon = {
-                    if (copied) Icon(lucide(LucidePaths.Check), null, tint = c.primaryText) else Icon(lucide(LucidePaths.Copy), null)
-                },
-                onClick = {
-                    // The menu stays, saying so for a moment (the web's).
-                    scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(href, href))) }
-                    copied = true
-                },
-                modifier = Modifier.testTag("link-menu-copy"),
-            )
+            EnsydoMenuItem(stringResource(R.string.link_open), "link-menu-open", icon = LucidePaths.ExternalLink, note = href, onClick = onOpen)
+            EnsydoMenuItem(
+                stringResource(if (copied) R.string.link_copied else R.string.link_copy),
+                "link-menu-copy",
+                icon = if (copied) LucidePaths.Check else LucidePaths.Copy,
+                // The menu stays, saying so for a moment (the web's).
+                stays = true,
+            ) {
+                scope.launch { clipboard.setClipEntry(ClipEntry(ClipData.newPlainText(href, href))) }
+                copied = true
+            }
             if (onSave != null) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.link_edit)) },
-                    leadingIcon = { Icon(lucide(LucidePaths.Pencil), null) },
-                    onClick = { editing = true },
-                    modifier = Modifier.testTag("link-menu-edit"),
-                )
+                EnsydoMenuItem(stringResource(R.string.link_edit), "link-menu-edit", icon = LucidePaths.Pencil, stays = true) { editing = true }
             }
-            if (onRemove != null) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.link_remove)) },
-                    leadingIcon = { Icon(lucide(LucidePaths.Unlink), null) },
-                    onClick = { onDismiss(); onRemove() },
-                    modifier = Modifier.testTag("link-menu-remove"),
-                )
-            }
+            if (onRemove != null) EnsydoMenuItem(stringResource(R.string.link_remove), "link-menu-remove", icon = LucidePaths.Unlink, onClick = onRemove)
         }
     }
 }

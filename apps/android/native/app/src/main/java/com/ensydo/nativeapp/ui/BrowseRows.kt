@@ -4,10 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -334,34 +331,21 @@ private val toolRows: BrowseRows = {
                     false,
                     tag = "browse-new",
                 ) { newOpen = true }
-                DropdownMenu(newOpen, { newOpen = false }) {
+                EnsydoMenu(newOpen, { newOpen = false }) {
                     // The web's order: Area, List, Filter (zmhqYSSn).
-                    for ((label, icon, sheet) in listOf(
-                        Triple(R.string.new_menu_area, LucidePaths.Layers, SheetKind.NewArea),
-                        Triple(R.string.new_menu_list, LucidePaths.List, SheetKind.NewList),
-                    )) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(label)) },
-                            leadingIcon = { Ico(icon, c.mutedForeground, 18.dp) },
-                            onClick = {
-                                newOpen = false
-                                ui.barCard = null
-                                ui.sheet = sheet
-                            },
-                            modifier = Modifier.testTag(if (sheet == SheetKind.NewList) "new-list" else "new-area"),
-                        )
+                    EnsydoMenuItem(stringResource(R.string.new_menu_area), "new-area", icon = LucidePaths.Layers) {
+                        ui.barCard = null
+                        ui.sheet = SheetKind.NewArea
+                    }
+                    EnsydoMenuItem(stringResource(R.string.new_menu_list), "new-list", icon = LucidePaths.List) {
+                        ui.barCard = null
+                        ui.sheet = SheetKind.NewList
                     }
                     // @feature:views.saved-filters
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.new_menu_filter)) },
-                        leadingIcon = { Ico(LucidePaths.ListFilter, c.mutedForeground, 18.dp) },
-                        onClick = {
-                            newOpen = false
-                            ui.barCard = null
-                            ui.openFilterEditor(null)
-                        },
-                        modifier = Modifier.testTag("new-filter"),
-                    )
+                    EnsydoMenuItem(stringResource(R.string.new_menu_filter), "new-filter", icon = LucidePaths.ListFilter) {
+                        ui.barCard = null
+                        ui.openFilterEditor(null)
+                    }
                 }
             }
             val arrange = stringResource(R.string.places_arrange)

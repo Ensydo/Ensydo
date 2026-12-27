@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -38,7 +36,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
@@ -62,13 +59,13 @@ import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.currentRowWords
+import com.ensydo.nativeapp.ui.EnsydoMenu
+import com.ensydo.nativeapp.ui.EnsydoMenuItem
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
 import com.ensydo.nativeapp.ui.lucide.Copy
 import com.ensydo.nativeapp.ui.lucide.Eye
 import com.ensydo.nativeapp.ui.lucide.Link2
-import com.ensydo.nativeapp.ui.menuItemColors
-import com.ensydo.nativeapp.ui.tokens.Radii
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -282,18 +279,8 @@ private fun <T> Pick(tag: String, label: String, options: List<T>, current: T, w
 
 @Composable
 private fun <T> Menu(shown: Boolean, onDismiss: () -> Unit, tag: String, options: List<T>, words: @Composable (T) -> String, picked: ((T) -> Boolean)?, onPick: (T) -> Unit) {
-    DropdownMenu(expanded = shown, onDismissRequest = onDismiss, shape = RoundedCornerShape(Radii.radiusXl), modifier = Modifier.semantics { testTagsAsResourceId = true }) {
-        options.forEach { option ->
-            DropdownMenuItem(
-                text = { Text(words(option)) },
-                onClick = {
-                    onDismiss()
-                    onPick(option)
-                },
-                colors = menuItemColors(),
-                modifier = Modifier.testTag("$tag-$option").semantics { picked?.let { selected = it(option) } },
-            )
-        }
+    EnsydoMenu(shown, onDismiss) {
+        options.forEach { option -> EnsydoMenuItem(words(option), "$tag-$option", picked = picked?.invoke(option)) { onPick(option) } }
     }
 }
 

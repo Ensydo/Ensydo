@@ -25,23 +25,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
-import com.ensydo.nativeapp.ui.Ico
+import com.ensydo.nativeapp.ui.EnsydoMenu
+import com.ensydo.nativeapp.ui.EnsydoMenuItem
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Txt
@@ -54,9 +50,9 @@ import com.ensydo.nativeapp.ui.lucide.ArrowUp
 import com.ensydo.nativeapp.ui.lucide.Pencil
 import com.ensydo.nativeapp.ui.lucide.Plus
 import com.ensydo.nativeapp.ui.lucide.Trash2
+import com.ensydo.nativeapp.ui.MenuLine
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
-import com.ensydo.nativeapp.ui.tokens.Radii
 
 /** What a section heading's ⋯ does; null on a page without it (a preview). */
 class SectionActions(
@@ -164,12 +160,7 @@ fun SectionMenu(name: String, count: Int, first: Boolean, last: Boolean, sideway
 // @feature:sections.manage
 @Composable
 fun SectionDropdown(expanded: Boolean, count: Int, first: Boolean, last: Boolean, sideways: Boolean, adds: Boolean, onDismiss: () -> Unit, onPick: (SectionPick) -> Unit) {
-    DropdownMenu(
-        expanded = expanded,
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(Radii.radiusXl),
-        modifier = Modifier.testTag("section-menu-dropdown"),
-    ) {
+    EnsydoMenu(expanded, onDismiss, Modifier.testTag("section-menu-dropdown")) {
         SectionMenuItems(count, first, last, sideways, adds, onPick)
     }
 }
@@ -183,50 +174,32 @@ fun SectionDropdown(expanded: Boolean, count: Int, first: Boolean, last: Boolean
 private fun SectionMenuItems(count: Int, first: Boolean, last: Boolean, sideways: Boolean, adds: Boolean, onPick: (SectionPick) -> Unit) {
     val c = LocalColors.current
     // How many open tasks it has: the count the heading no longer shows (3KkysFsI), first, as information.
-    DropdownMenuItem(
-        text = { Txt(pluralStringResource(R.plurals.task_count, count, count), Type.row, c.mutedForeground) },
-        onClick = {},
-        enabled = false,
-        modifier = Modifier.testTag("section-count"),
-        leadingIcon = { Ico(LucidePaths.ListChecks, c.mutedForeground, 18.dp) },
-        contentPadding = MenuDefaults.DropdownMenuItemContentPadding,
-    )
-    MenuItemRow(LucidePaths.Pencil, stringResource(R.string.rename_section), c.foreground, "section-rename") { onPick(SectionPick.Rename) }
+    EnsydoMenuItem(pluralStringResource(R.plurals.task_count, count, count), "section-count", icon = LucidePaths.ListChecks, enabled = false) {}
+    EnsydoMenuItem(stringResource(R.string.rename_section), "section-rename", icon = LucidePaths.Pencil) { onPick(SectionPick.Rename) }
     if (!first) {
         // A board's column moves left and right (the web's `section_move_left`).
         if (sideways) {
-            MenuItemRow(LucidePaths.ArrowLeft, stringResource(R.string.section_move_left), c.foreground, "section-move-left") { onPick(SectionPick.Move(up = true)) }
+            EnsydoMenuItem(stringResource(R.string.section_move_left), "section-move-left", icon = LucidePaths.ArrowLeft) { onPick(SectionPick.Move(up = true)) }
         } else {
-            MenuItemRow(LucidePaths.ArrowUp, stringResource(R.string.section_move_up), c.foreground, "section-move-up") { onPick(SectionPick.Move(up = true)) }
+            EnsydoMenuItem(stringResource(R.string.section_move_up), "section-move-up", icon = LucidePaths.ArrowUp) { onPick(SectionPick.Move(up = true)) }
         }
     }
     if (!last) {
         if (sideways) {
-            MenuItemRow(LucidePaths.ArrowRight, stringResource(R.string.section_move_right), c.foreground, "section-move-right") { onPick(SectionPick.Move(up = false)) }
+            EnsydoMenuItem(stringResource(R.string.section_move_right), "section-move-right", icon = LucidePaths.ArrowRight) { onPick(SectionPick.Move(up = false)) }
         } else {
-            MenuItemRow(LucidePaths.ArrowDown, stringResource(R.string.section_move_down), c.foreground, "section-move-down") { onPick(SectionPick.Move(up = false)) }
+            EnsydoMenuItem(stringResource(R.string.section_move_down), "section-move-down", icon = LucidePaths.ArrowDown) { onPick(SectionPick.Move(up = false)) }
         }
     }
     // (a list that can get a section: the core's `canAddSection`)
     if (sideways && adds) {
         // (named as the web's `addSection` names it, then typed over in its heading)
         val name = stringResource(R.string.add_section)
-        MenuItemRow(LucidePaths.Plus, stringResource(R.string.section_add_left), c.foreground, "section-add-left") { onPick(SectionPick.Add(before = true, name)) }
-        MenuItemRow(LucidePaths.Plus, stringResource(R.string.section_add_right), c.foreground, "section-add-right") { onPick(SectionPick.Add(before = false, name)) }
+        EnsydoMenuItem(stringResource(R.string.section_add_left), "section-add-left", icon = LucidePaths.Plus) { onPick(SectionPick.Add(before = true, name)) }
+        EnsydoMenuItem(stringResource(R.string.section_add_right), "section-add-right", icon = LucidePaths.Plus) { onPick(SectionPick.Add(before = false, name)) }
     }
-    MenuItemRow(LucidePaths.Trash2, stringResource(R.string.delete_section), c.destructive, "section-delete") { onPick(SectionPick.Delete) }
-}
-
-/** A row of a heading's menu: stock M3, our icon (a section's, a routine category's). */
-@Composable
-internal fun MenuItemRow(icon: List<String>, label: String, ink: Color, tag: String, onClick: () -> Unit) {
-    DropdownMenuItem(
-        text = { Txt(label, Type.row, ink, maxLines = 2) },
-        onClick = onClick,
-        modifier = Modifier.testTag(tag),
-        leadingIcon = { Ico(icon, ink, 18.dp) },
-        contentPadding = MenuDefaults.DropdownMenuItemContentPadding,
-    )
+    MenuLine()
+    EnsydoMenuItem(stringResource(R.string.delete_section), "section-delete", icon = LucidePaths.Trash2, destructive = true) { onPick(SectionPick.Delete) }
 }
 
 /**

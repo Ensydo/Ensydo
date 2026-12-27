@@ -8,10 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberUpdatedState
@@ -53,8 +50,9 @@ import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.atLarge
-import com.ensydo.nativeapp.ui.menuItemColors
-import com.ensydo.nativeapp.ui.tokens.Radii
+import com.ensydo.nativeapp.ui.EnsydoMenu
+import com.ensydo.nativeapp.ui.EnsydoMenuItem
+import com.ensydo.nativeapp.ui.MenuLine
 
 /**
  * Your safety code (the web's ProfilePage, `settings_fingerprint`): the code the core worked out
@@ -224,27 +222,12 @@ private fun HandoverPick(row: HandoverRow, enabled: Boolean, onPick: (to: String
         }
         Box {
             QuietAction(label, "delete-account-pick", enabled = enabled) { open = true }
-            DropdownMenu(expanded = open, onDismissRequest = { open = false }, shape = RoundedCornerShape(Radii.radiusXl), containerColor = c.popover) {
+            EnsydoMenu(open, { open = false }) {
                 row.heirs.forEach { h ->
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.delete_account_hand_to, h.name), maxLines = 1) },
-                        onClick = {
-                            open = false
-                            onPick(h.id)
-                        },
-                        colors = menuItemColors(),
-                        modifier = Modifier.testTag("delete-account-to-${h.id}"),
-                    )
+                    EnsydoMenuItem(stringResource(R.string.delete_account_hand_to, h.name), "delete-account-to-${h.id}") { onPick(h.id) }
                 }
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.delete_account_delete_list), maxLines = 1) },
-                    onClick = {
-                        open = false
-                        onPick(null)
-                    },
-                    colors = menuItemColors(destructive = true),
-                    modifier = Modifier.testTag("delete-account-to-none"),
-                )
+                if (row.heirs.isNotEmpty()) MenuLine()
+                EnsydoMenuItem(stringResource(R.string.delete_account_delete_list), "delete-account-to-none", destructive = true) { onPick(null) }
             }
         }
     }

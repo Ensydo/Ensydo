@@ -5,11 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -25,20 +21,17 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.screens.routines.RoutineIcon
+import com.ensydo.nativeapp.ui.EnsydoMenu
+import com.ensydo.nativeapp.ui.EnsydoMenuItem
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
-import com.ensydo.nativeapp.ui.Txt
-import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.lucide.Check
-import com.ensydo.nativeapp.ui.menuItemColors
 import com.ensydo.nativeapp.ui.tap
-import com.ensydo.nativeapp.ui.tokens.Radii
 
 /** Whether a day's state counts in its ring (not `none`, `off` or `skipped`). */
 private fun counts(state: String) = state != "none" && state != "off" && state != "skipped"
@@ -96,27 +89,16 @@ fun RoutineRing(ring: DayRing, routines: List<RingRoutine>, date: String, today:
                 }
             }
         }
-        DropdownMenu(
-            expanded = open,
-            onDismissRequest = { open = false },
-            shape = RoundedCornerShape(Radii.radiusXl),
-            modifier = Modifier.widthIn(min = 220.dp).testTag("calendar-habits-menu"),
-        ) {
+        EnsydoMenu(open, { open = false }, Modifier.testTag("calendar-habits-menu")) {
             for ((state, r) in shown) {
-                val done = state == "done"
-                DropdownMenuItem(
-                    leadingIcon = { RoutineIcon(r.icon, c.tint(r.color), 16.dp) },
-                    text = { Txt(r.name.ifEmpty { stringResource(R.string.untitled) }, Type.row, c.foreground, maxLines = 1) },
-                    trailingIcon = { StateMark(state, r.color) },
-                    onClick = {
-                        open = false
-                        onTap(r.id, date, r.chore && today)
-                    },
-                    colors = menuItemColors(),
-                    modifier = Modifier
-                        .semantics { selected = done }
-                        .testTag("calendar-habit"),
-                )
+                EnsydoMenuItem(
+                    r.name.ifEmpty { stringResource(R.string.untitled) },
+                    "calendar-habit",
+                    picked = state == "done",
+                    lead = { RoutineIcon(r.icon, c.tint(r.color), 18.dp) },
+                    end = { StateMark(state, r.color) },
+                    lines = 1,
+                ) { onTap(r.id, date, r.chore && today) }
             }
         }
     }

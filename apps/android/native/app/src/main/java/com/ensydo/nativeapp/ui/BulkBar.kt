@@ -3,10 +3,7 @@ package com.ensydo.nativeapp.ui
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.BottomAppBar
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -32,7 +29,6 @@ import com.ensydo.nativeapp.core.BrowseModel
 import com.ensydo.nativeapp.core.BrowsePlace
 import com.ensydo.nativeapp.screens.selection.SelectionModel
 import com.ensydo.nativeapp.ui.lucide.CalendarDays
-import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.CircleCheck
 import com.ensydo.nativeapp.ui.lucide.Ellipsis
 import com.ensydo.nativeapp.ui.lucide.Flag
@@ -45,7 +41,6 @@ import com.ensydo.nativeapp.ui.lucide.Tag
 import com.ensydo.nativeapp.ui.lucide.Trash2
 import com.ensydo.nativeapp.ui.lucide.UserRound
 import com.ensydo.nativeapp.ui.lucide.X
-import com.ensydo.nativeapp.ui.tokens.Radii
 
 /**
  * The bar at the bottom while tasks are selected (wACw0oRv; the web's `BatchBar` on a phone): a
@@ -114,24 +109,16 @@ fun BulkBar(
         if (lists != null) {
             Box {
                 BarButton(stringResource(R.string.batch_move), "bulk-move", { moving = true }) { Ico(LucidePaths.FolderInput, c.mutedForeground) }
-                DropdownMenu(
-                    expanded = moving,
-                    onDismissRequest = { moving = false },
-                    shape = RoundedCornerShape(Radii.radiusXl),
-                    modifier = Modifier.testTag("bulk-move-menu"),
-                ) {
+                EnsydoMenu(moving, { moving = false }, Modifier.testTag("bulk-move-menu")) {
                     val places = listOfNotNull(lists.inbox) + lists.areas.flatMap { it.lists }
                     for (p in places) {
-                        DropdownMenuItem(
-                            text = { Text(p.name, maxLines = 1) },
-                            leadingIcon = { ListMark(inbox = p.id == lists.inbox?.id, color = p.color, glyph = p.icon, size = 18.dp) },
-                            trailingIcon = if (p.id == selection.listId) ({ Ico(LucidePaths.Check, c.foreground, 18.dp) }) else null,
-                            onClick = {
-                                moving = false
-                                onMove(p.id)
-                            },
-                            modifier = Modifier.testTag("bulk-move-" + p.id),
-                        )
+                        EnsydoMenuItem(
+                            p.name,
+                            "bulk-move-" + p.id,
+                            picked = p.id == selection.listId,
+                            lead = { ListMark(inbox = p.id == lists.inbox?.id, color = p.color, glyph = p.icon, size = 18.dp) },
+                            lines = 1,
+                        ) { onMove(p.id) }
                     }
                 }
             }
@@ -140,74 +127,27 @@ fun BulkBar(
         BarButton(stringResource(R.string.action_delete), "bulk-delete", onDelete) { Ico(LucidePaths.Trash2, c.destructive) }
         Box {
             BarButton(stringResource(R.string.batch_more), "bulk-more", { more = true }) { Ico(LucidePaths.Ellipsis, c.mutedForeground) }
-            DropdownMenu(
-                expanded = more,
-                onDismissRequest = { more = false },
-                shape = RoundedCornerShape(Radii.radiusXl),
-                modifier = Modifier.testTag("bulk-more-menu"),
-            ) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(if (selection.pinned) R.string.batch_unpin else R.string.batch_pin)) },
-                    leadingIcon = { Ico(if (selection.pinned) LucidePaths.PinOff else LucidePaths.Pin, c.mutedForeground, 18.dp) },
-                    onClick = {
-                        more = false
-                        onPin()
-                    },
-                    modifier = Modifier.testTag("bulk-pin"),
+            EnsydoMenu(more, { more = false }, Modifier.testTag("bulk-more-menu")) {
+                EnsydoMenuItem(
+                    stringResource(if (selection.pinned) R.string.batch_unpin else R.string.batch_pin),
+                    "bulk-pin",
+                    icon = if (selection.pinned) LucidePaths.PinOff else LucidePaths.Pin,
+                    onClick = onPin,
                 )
-                if (onAssign != null) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.assign)) },
-                        leadingIcon = { Ico(LucidePaths.UserRound, c.mutedForeground, 18.dp) },
-                        onClick = {
-                            more = false
-                            onAssign()
-                        },
-                        modifier = Modifier.testTag("bulk-assign"),
-                    )
-                }
+                if (onAssign != null) EnsydoMenuItem(stringResource(R.string.assign), "bulk-assign", icon = LucidePaths.UserRound, onClick = onAssign)
                 MenuLine()
-                Text(
-                    stringResource(R.string.batch_priority),
-                    Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                    color = c.mutedForeground,
-                    style = MaterialTheme.typography.labelMedium,
-                )
+                MenuHeading(stringResource(R.string.batch_priority))
                 for (p in listOf(3, 2, 1, 0)) {
                     val tone = c.priority(p)
-                    DropdownMenuItem(
-                        text = { Text(priorityName(p)) },
-                        leadingIcon = { Ico(LucidePaths.Flag, tone ?: c.mutedForeground, 18.dp, fillAlpha = if (tone != null) 1f else 0f) },
-                        onClick = {
-                            more = false
-                            onPriority(p)
-                        },
-                        modifier = Modifier.testTag("bulk-priority-$p"),
-                    )
+                    EnsydoMenuItem(
+                        priorityName(p),
+                        "bulk-priority-$p",
+                        lead = { Ico(LucidePaths.Flag, tone ?: c.mutedForeground, 18.dp, fillAlpha = if (tone != null) 1f else 0f) },
+                    ) { onPriority(p) }
                 }
                 if (selection.toNote || selection.toTask) MenuLine()
-                if (selection.toNote) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.batch_to_note)) },
-                        leadingIcon = { Ico(LucidePaths.StickyNote, c.mutedForeground, 18.dp) },
-                        onClick = {
-                            more = false
-                            onConvert(true)
-                        },
-                        modifier = Modifier.testTag("bulk-to-note"),
-                    )
-                }
-                if (selection.toTask) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.batch_to_task)) },
-                        leadingIcon = { Ico(LucidePaths.SquareCheck, c.mutedForeground, 18.dp) },
-                        onClick = {
-                            more = false
-                            onConvert(false)
-                        },
-                        modifier = Modifier.testTag("bulk-to-task"),
-                    )
-                }
+                if (selection.toNote) EnsydoMenuItem(stringResource(R.string.batch_to_note), "bulk-to-note", icon = LucidePaths.StickyNote) { onConvert(true) }
+                if (selection.toTask) EnsydoMenuItem(stringResource(R.string.batch_to_task), "bulk-to-task", icon = LucidePaths.SquareCheck) { onConvert(false) }
             }
         }
     }

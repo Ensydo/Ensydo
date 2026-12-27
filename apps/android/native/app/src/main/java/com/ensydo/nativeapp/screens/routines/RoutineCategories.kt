@@ -2,8 +2,6 @@ package com.ensydo.nativeapp.screens.routines
 
 import com.ensydo.nativeapp.ui.MenuLine
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
@@ -18,7 +16,8 @@ import androidx.compose.ui.text.input.TextFieldValue
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.screens.list.HeadingIconButton
-import com.ensydo.nativeapp.screens.list.MenuItemRow
+import com.ensydo.nativeapp.ui.EnsydoMenu
+import com.ensydo.nativeapp.ui.EnsydoMenuItem
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.lucide.ArrowDown
@@ -26,7 +25,6 @@ import com.ensydo.nativeapp.ui.lucide.ArrowUp
 import com.ensydo.nativeapp.ui.lucide.Ellipsis
 import com.ensydo.nativeapp.ui.lucide.Pencil
 import com.ensydo.nativeapp.ui.lucide.Trash2
-import com.ensydo.nativeapp.ui.tokens.Radii
 import org.json.JSONObject
 
 /*
@@ -151,17 +149,12 @@ internal fun CategoryMenuButton(id: String, expanded: Boolean, up: Boolean, down
     val c = LocalColors.current
     Box {
         HeadingIconButton(LucidePaths.Ellipsis, stringResource(R.string.habit_category_menu), "category-menu-$id", onClick = onOpen)
-        DropdownMenu(
-            expanded = expanded,
-            onDismissRequest = onDismiss,
-            shape = RoundedCornerShape(Radii.radiusXl),
-            modifier = Modifier.testTag("category-menu"),
-        ) {
-            MenuItemRow(LucidePaths.Pencil, stringResource(R.string.rename_section), c.foreground, "category-rename") { onPick(CategoryPick.Rename) }
-            if (up) MenuItemRow(LucidePaths.ArrowUp, stringResource(R.string.section_move_up), c.foreground, "category-move-up") { onPick(CategoryPick.Move(up = true)) }
-            if (down) MenuItemRow(LucidePaths.ArrowDown, stringResource(R.string.section_move_down), c.foreground, "category-move-down") { onPick(CategoryPick.Move(up = false)) }
+        EnsydoMenu(expanded, onDismiss, Modifier.testTag("category-menu")) {
+            EnsydoMenuItem(stringResource(R.string.rename_section), "category-rename", icon = LucidePaths.Pencil) { onPick(CategoryPick.Rename) }
+            if (up) EnsydoMenuItem(stringResource(R.string.section_move_up), "category-move-up", icon = LucidePaths.ArrowUp) { onPick(CategoryPick.Move(up = true)) }
+            if (down) EnsydoMenuItem(stringResource(R.string.section_move_down), "category-move-down", icon = LucidePaths.ArrowDown) { onPick(CategoryPick.Move(up = false)) }
             MenuLine()
-            MenuItemRow(LucidePaths.Trash2, stringResource(R.string.habit_delete_category), c.destructive, "category-delete") { onPick(CategoryPick.Delete) }
+            EnsydoMenuItem(stringResource(R.string.habit_delete_category), "category-delete", icon = LucidePaths.Trash2, destructive = true) { onPick(CategoryPick.Delete) }
         }
     }
 }

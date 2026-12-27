@@ -10,9 +10,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
@@ -28,12 +25,13 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.regionWeekStart
+import com.ensydo.nativeapp.ui.EnsydoMenu
+import com.ensydo.nativeapp.ui.EnsydoMenuItem
 import com.ensydo.nativeapp.ui.rowTap
 import com.ensydo.nativeapp.ui.Group
 import com.ensydo.nativeapp.ui.Ico
@@ -43,9 +41,7 @@ import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Switch
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
-import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
-import com.ensydo.nativeapp.ui.menuItemColors
 import com.ensydo.nativeapp.ui.tap
 import com.ensydo.nativeapp.ui.timeLabel
 import com.ensydo.nativeapp.ui.tokens.Radii
@@ -203,23 +199,9 @@ private fun TimeMenu(time: String, times: List<String>, label: String, tag: Stri
             Txt(said, Type.row, c.foreground, maxLines = 1)
             Ico(LucidePaths.ChevronDown, c.mutedForeground, 14.dp)
         }
-        DropdownMenu(
-            expanded = open,
-            onDismissRequest = { open = false },
-            shape = RoundedCornerShape(Radii.radiusXl),
-            modifier = Modifier.heightIn(max = 320.dp).testTag("$tag-menu"),
-        ) {
+        EnsydoMenu(open, { open = false }, Modifier.heightIn(max = 320.dp).testTag("$tag-menu")) {
             for (t in times) {
-                DropdownMenuItem(
-                    text = { Text(timeLabel(if (t == "24:00") "00:00" else t), maxLines = 1) },
-                    trailingIcon = { if (t == time) Ico(LucidePaths.Check, c.foreground, 16.dp) },
-                    onClick = {
-                        open = false
-                        if (t != time) onPick(t)
-                    },
-                    colors = menuItemColors(),
-                    modifier = Modifier.semantics { selected = t == time }.testTag("$tag-$t"),
-                )
+                EnsydoMenuItem(timeLabel(if (t == "24:00") "00:00" else t), "$tag-$t", picked = t == time, lines = 1) { if (t != time) onPick(t) }
             }
         }
     }

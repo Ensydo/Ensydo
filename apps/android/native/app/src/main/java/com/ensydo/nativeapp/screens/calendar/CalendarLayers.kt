@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Text
@@ -47,6 +45,8 @@ import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.FocusRing
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.AreaMark
+import com.ensydo.nativeapp.ui.EnsydoMenu
+import com.ensydo.nativeapp.ui.EnsydoMenuItem
 import com.ensydo.nativeapp.ui.ListMark
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
@@ -205,21 +205,14 @@ private fun LayerRowItem(r: LayerRow, g: LayerGroup, onChange: (LayerChanges) ->
             Ico(if (r.shown) LucidePaths.Eye else LucidePaths.EyeOff, ink, 18.dp)
         }
         if (only != null) {
-            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, containerColor = c.popover) {
+            EnsydoMenu(menu, { menu = false }) {
                 val title = groupTitle(g.id)
                 for ((label, changes, tag) in listOf(
                     Triple(stringResource(R.string.show_row_only), only, "calendar-layer-only"),
                     Triple(stringResource(R.string.calendar_show_all_in, title), g.showAll, "calendar-layer-show-all"),
                     Triple(stringResource(R.string.calendar_hide_all_in, title), g.hideAll, "calendar-layer-hide-all"),
                 )) {
-                    DropdownMenuItem(
-                        text = { Txt(label, Type.row, c.foreground) },
-                        onClick = {
-                            menu = false
-                            onChange(changes)
-                        },
-                        modifier = Modifier.testTag(tag),
-                    )
+                    EnsydoMenuItem(label, tag) { onChange(changes) }
                 }
             }
         }

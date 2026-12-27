@@ -8,9 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,8 +25,6 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.BrowseArea
 import com.ensydo.nativeapp.core.BrowseTemplate
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
-import com.ensydo.nativeapp.ui.lucide.Check
-import com.ensydo.nativeapp.ui.tokens.Radii
 
 /**
  * New list's Template (the web's ListEditor `list-template` select): Empty list or one of the
@@ -93,33 +88,10 @@ private fun MarkPick(label: String, none: String?, items: List<PickItem>, picked
                     Ico(LucidePaths.ChevronDown, c.mutedForeground, 16.dp)
                 }
             }
-            DropdownMenu(
-                expanded = open,
-                onDismissRequest = { open = false },
-                shape = RoundedCornerShape(Radii.radiusXl),
-                containerColor = c.popover,
-                modifier = Modifier.testTag("$tag-menu"),
-            ) {
-                val colors = menuItemColors()
-                val check: @Composable (Boolean) -> (@Composable () -> Unit)? = { on -> if (on) ({ Ico(LucidePaths.Check, c.foreground, 16.dp) }) else null }
-                if (none != null) {
-                    DropdownMenuItem(
-                        text = { Text(none, maxLines = 1) },
-                        trailingIcon = check(picked == null),
-                        onClick = { open = false; onPick(null) },
-                        colors = colors,
-                        modifier = Modifier.testTag("$tag-none"),
-                    )
-                }
+            EnsydoMenu(open, { open = false }, Modifier.testTag("$tag-menu")) {
+                if (none != null) EnsydoMenuItem(none, "$tag-none", picked = picked == null, lines = 1) { onPick(null) }
                 for (t in items) {
-                    DropdownMenuItem(
-                        text = { Text(t.name.ifEmpty { untitled }, maxLines = 1) },
-                        leadingIcon = { t.mark(16.dp) },
-                        trailingIcon = check(picked == t.id),
-                        onClick = { open = false; onPick(t.id) },
-                        colors = colors,
-                        modifier = Modifier.testTag("$tag-${t.id}"),
-                    )
+                    EnsydoMenuItem(t.name.ifEmpty { untitled }, "$tag-${t.id}", picked = picked == t.id, lead = { t.mark(18.dp) }, lines = 1) { onPick(t.id) }
                 }
             }
         }

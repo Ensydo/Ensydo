@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MenuDefaults
@@ -41,14 +40,12 @@ import com.ensydo.nativeapp.screens.list.MoveTarget
 import com.ensydo.nativeapp.ui.lucide.Archive
 import com.ensydo.nativeapp.ui.lucide.ArrowDown
 import com.ensydo.nativeapp.ui.lucide.ArrowUp
-import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
 import com.ensydo.nativeapp.ui.lucide.Ellipsis
 import com.ensydo.nativeapp.ui.lucide.Layers
 import com.ensydo.nativeapp.ui.lucide.Pencil
 import com.ensydo.nativeapp.ui.lucide.Trash2
 import com.ensydo.nativeapp.ui.lucide.UserPlus
-import com.ensydo.nativeapp.ui.tokens.Radii
 
 /** What an area's ⋯ sends (the core's `lists` events, off the main thread). */
 class AreaActions(
@@ -251,19 +248,11 @@ fun AreaListsDialog(ask: AreaAsk, onAnswer: (withLists: Boolean) -> Unit, onCanc
 @Composable
 fun MoveToAreaMenu(expanded: Boolean, targets: List<MoveTarget>, onDismiss: () -> Unit, onPick: (MoveTarget) -> Unit) {
     val c = LocalColors.current
-    DropdownMenu(
-        expanded = expanded,
-        onDismissRequest = onDismiss,
-        shape = RoundedCornerShape(Radii.radiusXl),
-        modifier = Modifier.testTag("area-move-menu"),
-    ) {
+    EnsydoMenu(expanded, onDismiss, Modifier.testTag("area-move-menu")) {
         for (a in targets) {
-            DropdownMenuItem(
-                text = { Text(a.name.ifEmpty { stringResource(R.string.untitled) }, maxLines = 1) },
-                leadingIcon = { Ico(if (a.here) LucidePaths.Check else LucidePaths.Layers, if (a.here) c.foreground else c.mutedForeground, 18.dp) },
-                onClick = { if (a.here) onDismiss() else onPick(a) },
-                modifier = Modifier.testTag("area-move-to-${a.id}"),
-            )
+            EnsydoMenuItem(a.name.ifEmpty { stringResource(R.string.untitled) }, "area-move-to-${a.id}", icon = LucidePaths.Layers, picked = a.here, lines = 1) {
+                if (!a.here) onPick(a)
+            }
         }
     }
 }

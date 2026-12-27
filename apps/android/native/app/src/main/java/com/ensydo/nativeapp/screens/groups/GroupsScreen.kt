@@ -24,10 +24,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
@@ -68,6 +65,8 @@ import com.ensydo.nativeapp.screens.share.SharePending
 import com.ensydo.nativeapp.ui.Checkbox
 import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.atLarge
+import com.ensydo.nativeapp.ui.EnsydoMenu
+import com.ensydo.nativeapp.ui.EnsydoMenuItem
 import com.ensydo.nativeapp.ui.LocalMotion
 import com.ensydo.nativeapp.ui.scrollTo
 import com.ensydo.nativeapp.ui.Group
@@ -93,9 +92,8 @@ import com.ensydo.nativeapp.ui.lucide.LogOut
 import com.ensydo.nativeapp.ui.lucide.Mail
 import com.ensydo.nativeapp.ui.lucide.Trash2
 import com.ensydo.nativeapp.ui.lucide.User
-import com.ensydo.nativeapp.ui.menuItemColors
+import com.ensydo.nativeapp.ui.MenuLine
 import com.ensydo.nativeapp.ui.tap
-import com.ensydo.nativeapp.ui.tokens.Radii
 
 /** A group's name is at most this long (the kernel's `MAX_GROUP_NAME`). */
 private const val MAX_NAME = 100
@@ -444,25 +442,10 @@ private fun PersonLine(p: GroupPerson, busy: Boolean, onWithdraw: () -> Unit, on
                                 Spacer(Modifier.width(2.dp))
                                 Ico(LucidePaths.ChevronDown, c.mutedForeground, 14.dp)
                             }
-                            DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, shape = RoundedCornerShape(Radii.radiusXl), modifier = Modifier.testTag("group-menu")) {
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.share_make_owner)) },
-                                    onClick = {
-                                        menu = false
-                                        onAsk(GroupAsk.Owner(p))
-                                    },
-                                    colors = menuItemColors(),
-                                    modifier = Modifier.testTag("group-make-owner"),
-                                )
-                                DropdownMenuItem(
-                                    text = { Text(stringResource(R.string.share_remove, name)) },
-                                    onClick = {
-                                        menu = false
-                                        onAsk(GroupAsk.Remove(p))
-                                    },
-                                    colors = menuItemColors(destructive = true),
-                                    modifier = Modifier.testTag("group-remove"),
-                                )
+                            EnsydoMenu(menu, { menu = false }, Modifier.testTag("group-menu")) {
+                                EnsydoMenuItem(stringResource(R.string.share_make_owner), "group-make-owner") { onAsk(GroupAsk.Owner(p)) }
+                                MenuLine()
+                                EnsydoMenuItem(stringResource(R.string.share_remove, name), "group-remove", destructive = true, lines = 3) { onAsk(GroupAsk.Remove(p)) }
                             }
                         }
                         else -> Txt(role, Type.xs, c.mutedForeground, Modifier.padding(horizontal = 8.dp))
