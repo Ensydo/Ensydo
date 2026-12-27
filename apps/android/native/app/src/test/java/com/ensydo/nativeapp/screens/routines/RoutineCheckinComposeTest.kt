@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasStateDescription
-import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -129,7 +128,7 @@ class RoutineCheckinComposeTest : NotesComposeTest() {
             EnsydoTheme {
                 Column {
                     // The menu first: the details are taller than the window.
-                    RoutineMenu("Read", archived, watching = false, onEdit = {}, onMove = {}) { picked += it }
+                    RoutineMenu(archived, watching = false, onEdit = {}, onMove = {}) { picked += it }
                     val d = sampleDetails.copy(routine = sampleDetails.routine.copy(watching = watching))
                     RoutineDetails(ScreenState.Ready(d), onMenu = { opened++ })
                 }

@@ -1,9 +1,5 @@
 package com.ensydo.nativeapp.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -27,7 +23,7 @@ class ListEditScreenshotTest : NotesComposeTest() {
         }
         rule.setContent {
             EnsydoTheme {
-                Column(Modifier.fillMaxWidth().background(LocalColors.current.popover)) {
+                SheetSurface {
                     ListEditBody("Garden", "teal", "lucide:house", FakeColorPicker) { _, _, _, _, _, _, _ -> }
                 }
             }

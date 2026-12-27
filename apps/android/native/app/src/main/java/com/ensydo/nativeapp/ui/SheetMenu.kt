@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -12,8 +13,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.Alignment
@@ -56,9 +59,10 @@ enum class SheetLook {
     val joined get() = this != Quiet
 }
 
-/** The look picked in Settings › Developer (D, E and F are C with another task menu, [menuOrder]); null: off, as before. */
+/** The look picked in Settings › Developer (D, E and F are C with another task menu, [menuOrder]); off: C. */
 @Composable
-fun sheetLook(): SheetLook? = devPick(DevSwitches.Sheets)?.let { p -> SheetLook.entries.getOrElse(DevSwitches.Sheets.options.indexOf(p)) { SheetLook.Tiles } }
+fun sheetLook(): SheetLook =
+    devPick(DevSwitches.Sheets)?.let { p -> SheetLook.entries.getOrNull(DevSwitches.Sheets.options.indexOf(p)) } ?: SheetLook.Tiles
 
 /** A sheet's corners in [look]: the joined groups' sheet is rounder, as its groups are. */
 fun sheetRadius(look: SheetLook?): Dp = if (look?.joined == true) Radii.radius4xl else EnsydoTokens.radius.sheet
@@ -97,9 +101,9 @@ data class SheetAction(
     val onClick: () -> Unit,
 )
 
-/** A page's head: its [title], and on a page under another one ([onBack]) the arrow back; [end] stands at its end. */
+/** A page's head: its [title], and on a page under another one ([onBack]) the arrow back; [end] stands at its end. A question's takes the [lines] it needs. */
 @Composable
-fun SheetHead(title: String, onBack: (() -> Unit)? = null, tag: String? = null, icon: (@Composable () -> Unit)? = null, end: (@Composable () -> Unit)? = null) {
+fun SheetHead(title: String, onBack: (() -> Unit)? = null, tag: String? = null, icon: (@Composable () -> Unit)? = null, end: (@Composable () -> Unit)? = null, lines: Int = 1) {
     val c = LocalColors.current
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = if (onBack != null) 8.dp else 20.dp, end = 20.dp, bottom = 8.dp),
@@ -113,7 +117,7 @@ fun SheetHead(title: String, onBack: (() -> Unit)? = null, tag: String? = null, 
             }
         }
         icon?.invoke()
-        Txt(title, Type.section, c.foreground, Modifier.weight(1f).semantics { heading() }.then(if (tag != null) Modifier.testTag(tag) else Modifier), maxLines = 1)
+        Txt(title, Type.section, c.foreground, Modifier.weight(1f).semantics { heading() }.then(if (tag != null) Modifier.testTag(tag) else Modifier), maxLines = lines)
         end?.invoke()
     }
 }
@@ -142,6 +146,14 @@ fun SheetMenu(look: SheetLook, groups: List<List<SheetAction>>, modifier: Modifi
                 g.forEachIndexed { i, a -> ActionRow(a, look, if (look.joined) joinedShape(i, g.size) else RoundedCornerShape(EnsydoTokens.radius.control)) }
             }
         }
+    }
+}
+
+/** [SheetMenu] under a sheet's head: it scrolls where it doesn't fit. */
+@Composable
+internal fun ColumnScope.MenuGroups(groups: List<List<SheetAction>>, tag: String) {
+    Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()).padding(bottom = 16.dp).testTag(tag)) {
+        SheetMenu(SheetLook.Tiles, groups)
     }
 }
 

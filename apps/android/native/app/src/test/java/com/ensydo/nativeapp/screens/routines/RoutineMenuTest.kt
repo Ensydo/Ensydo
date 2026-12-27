@@ -58,7 +58,7 @@ class RoutineMenuTest : NotesComposeTest() {
     fun moveToAListComesAfterEditAndOpensItsSheet() {
         var moved = 0
         var watching by mutableStateOf(false)
-        rule.setContent { EnsydoTheme { RoutineMenu("Read", archived = false, watching = watching, onEdit = {}, onMove = { moved++ }) {} } }
+        rule.setContent { EnsydoTheme { RoutineMenu(archived = false, watching = watching, onEdit = {}, onMove = { moved++ }) {} } }
         // The web's order: Edit, Move to a list…, Archive, a line, Delete.
         val tops = listOf("routine-menu-edit", "routine-menu-move", "routine-menu-archive", "routine-menu-delete")
             .map { rule.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot.top }
@@ -84,7 +84,7 @@ class RoutineMenuTest : NotesComposeTest() {
         var filed = 0
         rule.setContent {
             EnsydoTheme {
-                RoutineMenu("Read", archived = false, watching = watching, onEdit = {}, onMove = {}, canLeave = canLeave, onLeave = { left++ }, onFile = { filed++ }) {}
+                RoutineMenu(archived = false, watching = watching, onEdit = {}, onMove = {}, canLeave = canLeave, onLeave = { left++ }, onFile = { filed++ }) {}
             }
         }
         rule.onNodeWithTag("routine-menu-category").performClick()

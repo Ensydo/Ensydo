@@ -25,6 +25,8 @@ import org.junit.Test
 import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.R
 import androidx.compose.ui.res.stringResource
+import com.ensydo.nativeapp.ui.SheetHead
+import com.ensydo.nativeapp.ui.SheetSurface
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -242,9 +244,9 @@ class RoutinesScreenshotTest {
         EnsydoTheme {
             val c = LocalColors.current
             Box(Modifier.fillMaxSize().background(c.background).background(c.sheetScrim), contentAlignment = Alignment.BottomCenter) {
-                val r = EnsydoTokens.radius.sheet
-                Column(Modifier.fillMaxWidth().background(c.popover, RoundedCornerShape(topStart = r, topEnd = r)).padding(top = 20.dp)) {
-                    RoutineMenu(sampleDetails.routine.name, archived = false, watching = false, onEdit = {}, onMove = {}) {}
+                SheetSurface {
+                    SheetHead(sampleDetails.routine.name)
+                    RoutineMenu(archived = false, watching = false, onEdit = {}, onMove = {}) {}
                 }
             }
         }
@@ -264,8 +266,8 @@ class RoutinesScreenshotTest {
         EnsydoTheme {
             val c = LocalColors.current
             Box(Modifier.fillMaxSize().background(c.background).background(c.sheetScrim), contentAlignment = Alignment.BottomCenter) {
-                val r = EnsydoTokens.radius.sheet
-                Column(Modifier.fillMaxWidth().background(c.popover, RoundedCornerShape(topStart = r, topEnd = r)).padding(top = 20.dp)) {
+                SheetSurface {
+                    SheetHead(stringResource(R.string.habit_move))
                     RoutineMove(RoutineMoveModel.parse(sheet), {}) {}
                 }
             }

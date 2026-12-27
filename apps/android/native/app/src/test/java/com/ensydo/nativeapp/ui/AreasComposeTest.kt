@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,7 +44,7 @@ class AreasComposeTest : NotesComposeTest() {
         menus.open = area.id
         rule.setContent {
             EnsydoTheme {
-                if (menus.open != null) AreaMenu(area) { menus.pick(area, it) }
+                if (menus.open != null) Column { AreaMenu(area) { menus.pick(area, it) } }
                 menus.ask?.let { AreaListsDialog(it, { w -> menus.answer(w) }, { menus.answer(null) }) }
             }
         }

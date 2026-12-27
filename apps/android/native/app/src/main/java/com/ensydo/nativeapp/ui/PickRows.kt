@@ -1,15 +1,20 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -26,6 +31,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
@@ -61,12 +67,16 @@ class PickRow(
     val label: String,
     /** A quieter line under the label. */
     val note: String? = null,
+    /** The note's test tag. */
+    val noteTag: String? = null,
     /** What's set, after the label. */
     val value: String? = null,
     /** The one now chosen: a check. */
     val checked: Boolean = false,
     /** For a row that switches something on and off, what TalkBack says it is; null: one of several, said as selected when [checked]. */
     val state: ToggleableState? = null,
+    /** Something new waits there: a dot after it. */
+    val dot: Boolean = false,
     /** It opens a page: an arrow after it. */
     val opens: Boolean = false,
     /** False: greyed out, in its place. */
@@ -75,6 +85,9 @@ class PickRow(
     val icon: (@Composable () -> Unit)? = null,
     val onClick: () -> Unit,
 )
+
+/** A row's [icon], muted. */
+internal fun rowIcon(icon: List<String>): @Composable () -> Unit = { Ico(icon, LocalColors.current.mutedForeground, 22.dp) }
 
 /** [rows] that belong together, joined into one rounded group. */
 @Composable
@@ -98,46 +111,68 @@ fun PickRowView(r: PickRow, shape: Shape) {
     val value: @Composable (Modifier) -> Unit = { m ->
         if (!r.value.isNullOrEmpty()) Txt(r.value, Type.body, c.mutedForeground, m.testTag(r.tag + "-value"), maxLines = lines, align = if (narrow) TextAlign.Unspecified else TextAlign.End)
     }
-    PressBox(
-        onClick = r.onClick,
-        enabled = r.enabled,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag(r.tag)
-            .semantics {
-                if (r.state != null) toggleableState = r.state else if (r.checked) selected = true
-                if (!r.enabled) disabled()
-            },
-        shape = shape,
-        fill = c.item,
-        contentAlignment = Alignment.CenterStart,
+    ItemRow(
+        shape,
+        Modifier.testTag(r.tag).semantics {
+            if (r.state != null) toggleableState = r.state else if (r.checked) selected = true
+            if (!r.enabled) disabled()
+        },
+        r.enabled,
+        r.onClick,
     ) {
+        r.icon?.let { Box(Modifier.width(22.dp), contentAlignment = Alignment.Center) { it() } }
+        Column(Modifier.weight(1f)) {
+            Txt(r.label, Type.rowTitle, c.foreground, maxLines = lines)
+            if (narrow) value(Modifier)
+            if (!r.note.isNullOrEmpty()) Txt(r.note, Type.rowMeta, c.mutedForeground, if (r.noteTag != null) Modifier.testTag(r.noteTag) else Modifier, maxLines = lines)
+        }
+        // (A long one gives way to the label, not the other way round. It fills its half: at the row's end, whatever its length.)
+        if (!narrow && !r.value.isNullOrEmpty()) value(Modifier.weight(1f))
+        if (r.dot) Box(Modifier.size(8.dp).background(c.primary, CircleShape).testTag(r.tag + "-dot"))
+        if (r.checked) Ico(LucidePaths.Check, c.primaryText, 20.dp)
+        if (r.opens) Ico(LucidePaths.ChevronRight, c.mutedForeground, 18.dp)
+    }
+}
+
+/** A row's surface in a sheet ([joinedShape] for its place in its group), [content] on it; no [onClick]: its parts are what's tapped. */
+@Composable
+internal fun ItemRow(shape: Shape, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: (() -> Unit)?, content: @Composable RowScope.() -> Unit) {
+    val c = LocalColors.current
+    val row: @Composable () -> Unit = {
         Row(
-            Modifier.fillMaxWidth().alpha(if (r.enabled) 1f else 0.38f).heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 6.dp),
+            Modifier.fillMaxWidth().alpha(if (enabled) 1f else 0.38f).heightIn(min = 52.dp).padding(horizontal = 16.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            r.icon?.let { Box(Modifier.width(22.dp), contentAlignment = Alignment.Center) { it() } }
-            Column(Modifier.weight(1f)) {
-                Txt(r.label, Type.rowTitle, c.foreground, maxLines = lines)
-                if (narrow) value(Modifier)
-                if (!r.note.isNullOrEmpty()) Txt(r.note, Type.rowMeta, c.mutedForeground, maxLines = lines)
-            }
-            // (A long one gives way to the label, not the other way round. It fills its half: at the row's end, whatever its length.)
-            if (!narrow && !r.value.isNullOrEmpty()) value(Modifier.weight(1f))
-            if (r.checked) Ico(LucidePaths.Check, c.primaryText, 20.dp)
-            if (r.opens) Ico(LucidePaths.ChevronRight, c.mutedForeground, 18.dp)
-        }
+            content = content,
+        )
     }
+    if (onClick == null) Box(modifier.fillMaxWidth().background(c.item, shape)) { row() }
+    else PressBox(onClick = onClick, enabled = enabled, modifier = modifier.fillMaxWidth(), shape = shape, fill = c.item, contentAlignment = Alignment.CenterStart) { row() }
+}
+
+/** What a sheet holds under its head: its groups, which scroll where they don't fit; what stands under them (the main button) stays. */
+@Composable
+internal fun ColumnScope.SheetGroups(modifier: Modifier = Modifier, bottom: Dp = 16.dp, content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = bottom).then(modifier),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        content = content,
+    )
+}
+
+/** One of a sheet's groups that isn't rows (fields, a switch, a choice): its surface and the room inside. */
+@Composable
+internal fun SheetGroup(modifier: Modifier = Modifier, inside: PaddingValues = PaddingValues(horizontal = 14.dp, vertical = 10.dp), content: @Composable ColumnScope.() -> Unit) {
+    Column(
+        modifier.fillMaxWidth().background(LocalColors.current.item, joinedShape(0, 1)).padding(inside),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        content = content,
+    )
 }
 
 /** A page: its head ([title], with the arrow where there's a menu above) and [content], which scrolls where it doesn't fit. */
 @Composable
 fun ColumnScope.PickPage(title: String, tag: String, nav: SheetNav, content: @Composable ColumnScope.() -> Unit) {
     SheetHead(title, onBack = nav.back, tag = tag)
-    Column(
-        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        content = content,
-    )
+    SheetGroups(content = content)
 }

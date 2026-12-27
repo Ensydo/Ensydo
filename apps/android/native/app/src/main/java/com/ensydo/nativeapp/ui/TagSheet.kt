@@ -4,43 +4,26 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.toggleableState
-import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.core.ScreenSource
-import com.ensydo.nativeapp.screens.rememberCoreScreen
-import com.ensydo.nativeapp.screens.tags.TagPick
-import com.ensydo.nativeapp.screens.tags.TagSheetModel
-import com.ensydo.nativeapp.ui.lucide.Check
-import com.ensydo.nativeapp.ui.lucide.Plus
 import com.ensydo.nativeapp.ui.lucide.Tag
 import com.ensydo.nativeapp.ui.tokens.Radii
 
@@ -100,38 +83,5 @@ internal fun TagField(value: String, onChange: (String) -> Unit, onDone: () -> U
                 },
             )
         }
-    }
-}
-
-/** A row of a sheet's menu (`SheetMenuItem`): an icon, the text, a trail, a tick when [checked]. */
-@Composable
-internal fun SheetRow(
-    text: String,
-    tag: String,
-    trail: String? = null,
-    checked: Boolean = false,
-    enabled: Boolean = true,
-    /** For a row that switches something on and off, what TalkBack says it is; null: a row to pick, said as selected when [checked]. */
-    state: ToggleableState? = null,
-    onClick: () -> Unit,
-    icon: @Composable () -> Unit,
-) {
-    val c = LocalColors.current
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .tap(enabled = enabled, onClick = onClick)
-            .semantics { if (state != null) toggleableState = state else if (checked) selected = true }
-            .graphicsLayer { alpha = if (enabled) 1f else 0.5f }
-            .padding(horizontal = 20.dp)
-            .testTag(tag),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        icon()
-        Txt(text, Type.row, c.foreground, Modifier.weight(1f))
-        if (trail != null) Txt(trail, Type.rowMeta, c.mutedForeground)
-        if (checked) Ico(LucidePaths.Check, c.foreground, 18.dp)
     }
 }

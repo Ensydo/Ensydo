@@ -1,10 +1,6 @@
 package com.ensydo.nativeapp.ui
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.Modifier
 import com.ensydo.nativeapp.core.SyncLimit
 import com.github.takahirom.roborazzi.captureRoboImage
 import com.ensydo.nativeapp.movein.onlyInOldCopy
@@ -25,7 +21,7 @@ class AccountSheetScreenshotTest {
         EnsydoTheme {
             // Animations off: the syncing arrows hold still for the picture.
             CompositionLocalProvider(LocalMotion provides Motion(reduced = true)) {
-                Box(Modifier.fillMaxWidth().background(LocalColors.current.popover)) { AccountSheetBody(view, actions) }
+                SheetSurface { AccountSheetBody(view, actions) }
             }
         }
     }

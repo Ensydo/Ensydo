@@ -117,7 +117,7 @@ class RoutineShareComposeTest : NotesComposeTest() {
         rule.setContent {
             EnsydoTheme {
                 Column {
-                    RoutineShareTabs(inGarden.name, inGarden.opens, { ways += it }, people = { Text("people") }) { Text("lists") }
+                    RoutineShareTabs(inGarden.opens, { ways += it }, people = { Text("people") }) { Text("lists") }
                 }
             }
         }
@@ -136,13 +136,12 @@ class RoutineShareComposeTest : NotesComposeTest() {
         rule.setContent {
             EnsydoTheme {
                 Column {
-                    RoutineShareTabs("Read", ShareWay.List, {}, people = {}) {
-                        RoutineMove(move, onPick = {}, title = false) { moves += it }
+                    RoutineShareTabs(ShareWay.List, {}, people = {}) {
+                        RoutineMove(move, onPick = {}) { moves += it }
                     }
                 }
             }
         }
-        rule.onNodeWithText("Share “Read”").assertExists()
         rule.onNodeWithText("Move to a list…").assertDoesNotExist()
         rule.onNodeWithTag("routine-move-save").performClick()
         assertEquals(listOf(move.pick), moves)

@@ -58,6 +58,8 @@ import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
 import com.ensydo.nativeapp.ui.lucide.ChevronUp
 import com.ensydo.nativeapp.ui.lucide.Rocket
+import com.ensydo.nativeapp.ui.PickRow
+import com.ensydo.nativeapp.ui.rowIcon
 import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 import com.ensydo.nativeapp.ui.tokens.Radii
 import com.ensydo.nativeapp.ui.wrappedAlign
@@ -530,15 +532,10 @@ private fun StartRing(done: Int, total: Int) {
  */
 // @feature:onboarding.get-started
 @Composable
-fun StartMenuRow(vm: GetStartedViewModel?, onOpen: () -> Unit) {
-    val m = vm?.model?.collectAsStateWithLifecycle()?.value ?: return
-    if (!m.begun || m.open == 0) return
-    com.ensydo.nativeapp.ui.MenuRow(
-        LucidePaths.Rocket,
-        stringResource(R.string.start_title),
-        tag = "menu-start",
-        sub = stringResource(R.string.start_progress, m.done, m.total),
-    ) {
+fun startMenuRow(vm: GetStartedViewModel?, onOpen: () -> Unit): PickRow? {
+    val m = vm?.model?.collectAsStateWithLifecycle()?.value ?: return null
+    if (!m.begun || m.open == 0) return null
+    return PickRow("menu-start", stringResource(R.string.start_title), note = stringResource(R.string.start_progress, m.done, m.total), icon = rowIcon(LucidePaths.Rocket)) {
         vm.unhide()
         onOpen()
     }

@@ -1,6 +1,5 @@
 package com.ensydo.nativeapp.screens.routines
 
-import com.ensydo.nativeapp.ui.MenuLine
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -14,7 +13,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
@@ -59,7 +57,6 @@ import com.ensydo.nativeapp.ui.sheetLook
 // @feature:habits.archive-delete @feature:habits.move @feature:habits.watch @feature:habits.description
 @Composable
 fun RoutineMenu(
-    name: String,
     archived: Boolean,
     watching: Boolean,
     onEdit: () -> Unit,
@@ -73,63 +70,29 @@ fun RoutineMenu(
 ) {
     val c = LocalColors.current
     val look = sheetLook()
-    if (look != null) {
-        // A page of the details' sheet, under its own head ([RoutineLayer]).
-        if (watching) {
-            val file = SheetAction("routine-menu-category", stringResource(R.string.habit_category), LucidePaths.Rows3, opens = true, onClick = onFile)
-            val unwatch = SheetAction("routine-menu-unwatch", stringResource(R.string.routine_unwatch), LucidePaths.EyeOff, destructive = true, onClick = onLeave)
-            SheetMenu(look, listOf(listOf(file), listOf(unwatch)), Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp).testTag("routine-menu"))
-            return
-        }
-        val away = SheetAction(
-            "routine-menu-archive",
-            stringResource(if (archived) R.string.habit_unarchive else R.string.habit_archive),
-            if (archived) LucidePaths.ArchiveRestore else LucidePaths.Archive,
-            ink = c.warning,
-            quick = true,
-        ) { onPick(RoutineSet.Archived(!archived)) }
-        val change = listOfNotNull(
-            SheetAction("routine-menu-edit", stringResource(R.string.habit_edit), LucidePaths.Pencil, ink = c.info, quick = true, onClick = onEdit),
-            onDescribe?.let { SheetAction("routine-menu-describe", stringResource(R.string.habit_description_add), LucidePaths.TextAlignStart, onClick = it) },
-            onAll?.let { SheetAction("routine-menu-all", stringResource(R.string.habit_all), LucidePaths.Repeat, onClick = it) },
-            SheetAction("routine-menu-move", stringResource(R.string.habit_move), LucidePaths.FolderInput, ink = c.primaryText, opens = true, quick = true, onClick = onMove),
-        )
-        val leave = if (canLeave) listOf(SheetAction("routine-menu-leave", stringResource(R.string.routine_leave), LucidePaths.LogOut, destructive = true, onClick = onLeave)) else emptyList()
-        val delete = SheetAction("routine-menu-delete", stringResource(R.string.habit_delete), LucidePaths.Trash2, destructive = true) { onPick(RoutineSet.Deleted(true)) }
-        SheetMenu(look, listOf(change + away, leave + delete), Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp).testTag("routine-menu"))
+    // A page of the details' sheet, under its own head ([RoutineLayer]).
+    if (watching) {
+        val file = SheetAction("routine-menu-category", stringResource(R.string.habit_category), LucidePaths.Rows3, opens = true, onClick = onFile)
+        val unwatch = SheetAction("routine-menu-unwatch", stringResource(R.string.routine_unwatch), LucidePaths.EyeOff, destructive = true, onClick = onLeave)
+        SheetMenu(look, listOf(listOf(file), listOf(unwatch)), Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp).testTag("routine-menu"))
         return
     }
-    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 8.dp, end = 8.dp, bottom = 8.dp).testTag("routine-menu")) {
-        Txt(
-            name.ifEmpty { stringResource(R.string.untitled) },
-            Type.sheetTitle,
-            c.foreground,
-            // Over the icons, as the web's sheet title.
-            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 8.dp).semantics { heading() },
-            maxLines = atLarge(),
-        )
-        // A routine the user only watches can't be edited, moved, archived or deleted (`HabitDetail.svelte`).
-        if (watching) {
-            Item(LucidePaths.Rows3, stringResource(R.string.habit_category), c.foreground, "routine-menu-category", onFile)
-            Item(LucidePaths.EyeOff, stringResource(R.string.routine_unwatch), c.destructive, "routine-menu-unwatch", onLeave)
-            return@Column
-        }
-        Item(LucidePaths.Pencil, stringResource(R.string.habit_edit), c.foreground, "routine-menu-edit", onEdit)
-        onDescribe?.let { Item(LucidePaths.TextAlignStart, stringResource(R.string.habit_description_add), c.foreground, "routine-menu-describe", it) }
-        onAll?.let { Item(LucidePaths.Repeat, stringResource(R.string.habit_all), c.foreground, "routine-menu-all", it) }
-        Item(LucidePaths.FolderInput, stringResource(R.string.habit_move), c.foreground, "routine-menu-move", onMove)
-        Item(
-            if (archived) LucidePaths.ArchiveRestore else LucidePaths.Archive,
-            stringResource(if (archived) R.string.habit_unarchive else R.string.habit_archive),
-            c.foreground,
-            "routine-menu-archive",
-        ) { onPick(RoutineSet.Archived(!archived)) }
-        MenuLine()
-        if (canLeave) Item(LucidePaths.LogOut, stringResource(R.string.routine_leave), c.destructive, "routine-menu-leave", onLeave)
-        Item(LucidePaths.Trash2, stringResource(R.string.habit_delete), c.destructive, "routine-menu-delete") {
-            onPick(RoutineSet.Deleted(true))
-        }
-    }
+    val away = SheetAction(
+        "routine-menu-archive",
+        stringResource(if (archived) R.string.habit_unarchive else R.string.habit_archive),
+        if (archived) LucidePaths.ArchiveRestore else LucidePaths.Archive,
+        ink = c.warning,
+        quick = true,
+    ) { onPick(RoutineSet.Archived(!archived)) }
+    val change = listOfNotNull(
+        SheetAction("routine-menu-edit", stringResource(R.string.habit_edit), LucidePaths.Pencil, ink = c.info, quick = true, onClick = onEdit),
+        onDescribe?.let { SheetAction("routine-menu-describe", stringResource(R.string.habit_description_add), LucidePaths.TextAlignStart, onClick = it) },
+        onAll?.let { SheetAction("routine-menu-all", stringResource(R.string.habit_all), LucidePaths.Repeat, onClick = it) },
+        SheetAction("routine-menu-move", stringResource(R.string.habit_move), LucidePaths.FolderInput, ink = c.primaryText, opens = true, quick = true, onClick = onMove),
+    )
+    val leave = if (canLeave) listOf(SheetAction("routine-menu-leave", stringResource(R.string.routine_leave), LucidePaths.LogOut, destructive = true, onClick = onLeave)) else emptyList()
+    val delete = SheetAction("routine-menu-delete", stringResource(R.string.habit_delete), LucidePaths.Trash2, destructive = true) { onPick(RoutineSet.Deleted(true)) }
+    SheetMenu(look, listOf(change + away, leave + delete), Modifier.verticalScroll(rememberScrollState()).navigationBarsPadding().padding(bottom = 16.dp).testTag("routine-menu"))
 }
 
 /**
@@ -163,18 +126,6 @@ fun RoutineFile(choices: List<CategoryChoice>, current: String?, shared: Boolean
             )
         }
     }
-}
-
-/** A row of the menu: stock M3, our icon. */
-@Composable
-private fun Item(icon: List<String>, label: String, ink: Color, tag: String, onClick: () -> Unit) {
-    DropdownMenuItem(
-        text = { Txt(label, Type.row, ink, maxLines = atLarge()) },
-        onClick = onClick,
-        modifier = Modifier.testTag(tag),
-        leadingIcon = { Ico(icon, ink, 18.dp) },
-        contentPadding = MenuDefaults.DropdownMenuItemContentPadding,
-    )
 }
 
 /**

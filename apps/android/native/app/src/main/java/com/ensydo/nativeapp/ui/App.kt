@@ -88,7 +88,7 @@ import com.ensydo.nativeapp.screens.onboarding.StartActions
 import com.ensydo.nativeapp.screens.onboarding.StartWay
 import com.ensydo.nativeapp.screens.onboarding.GetStartedViewModel
 import com.ensydo.nativeapp.screens.onboarding.StartHost
-import com.ensydo.nativeapp.screens.onboarding.StartMenuRow
+import com.ensydo.nativeapp.screens.onboarding.startMenuRow
 import com.ensydo.nativeapp.screens.onboarding.StartScreen
 import com.ensydo.nativeapp.screens.onboarding.StartTick
 import com.ensydo.nativeapp.screens.arrange.ArrangeSheet
@@ -1152,8 +1152,9 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         SearchEventSheet(search)
 
         // New list (from Browse) and Edit list (the list's ⋮).
-        val editing = ui.listShown.takeIf { ui.sheet == SheetKind.EditList }
-        EnsydoSheet(visible = ui.sheet == SheetKind.NewList || editing != null, onDismiss = { ui.sheet = null }) {
+        val listSheet = ui.sheet == SheetKind.NewList || (ui.sheet == SheetKind.EditList && ui.listShown != null)
+        val editing = rememberHeld(listSheet, ui.listShown.takeIf { ui.sheet == SheetKind.EditList })
+        EnsydoSheet(visible = listSheet, onDismiss = { ui.sheet = null }, look = SheetLook.Tiles) {
             val place = editing?.let { state.browse?.place(it.id) }
             ListEditBody(
                 name = editing?.name,
@@ -1178,8 +1179,9 @@ private fun Screens(vm: AppViewModel, state: UiState) {
 
         // New area (from Browse) and Edit area (an area's ⋯), the list's sheet in an area's words.
         // @feature:areas.manage
-        val areaEditing = ui.areaEditing.takeIf { ui.sheet == SheetKind.EditArea }
-        EnsydoSheet(visible = ui.sheet == SheetKind.NewArea || areaEditing != null, onDismiss = { ui.sheet = null }) {
+        val areaSheet = ui.sheet == SheetKind.NewArea || (ui.sheet == SheetKind.EditArea && ui.areaEditing != null)
+        val areaEditing = rememberHeld(areaSheet, ui.areaEditing.takeIf { ui.sheet == SheetKind.EditArea })
+        EnsydoSheet(visible = areaSheet, onDismiss = { ui.sheet = null }, look = SheetLook.Tiles) {
             val personal = stringResource(R.string.area_default)
             ListEditBody(
                 name = areaEditing?.let { it.name.orEmpty() },
@@ -1206,16 +1208,14 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         // @feature:areas.manage
         val areaOpen = areaMenus.open?.let { id -> state.browse?.areas?.firstOrNull { it.id == id } }
         LaunchedEffect(areaMenus.open != null && areaOpen == null) { if (areaOpen == null) areaMenus.open = null }
-        EnsydoSheet(visible = areaOpen != null, onDismiss = { areaMenus.open = null }) {
-            SheetForm {
-                val untitled = stringResource(R.string.untitled)
-                // A local profile's Share… says sharing needs sync (the web's), an account's opens the sheet.
-                if (areaOpen != null) AreaMenu(areaOpen, canShare = state.session != null) {
-                    if (it == AreaPick.Share && state.localProfile) {
-                        areaMenus.open = null
-                        ui.syncNeeded = areaOpen.name?.ifEmpty { null } ?: untitled
-                    } else areaMenus.pick(areaOpen, it)
-                }
+        HeldSheet(areaOpen, onDismiss = { areaMenus.open = null }) { area ->
+            val untitled = stringResource(R.string.untitled)
+            // A local profile's Share… says sharing needs sync (the web's), an account's opens the sheet.
+            AreaMenu(area, canShare = state.session != null) {
+                if (it == AreaPick.Share && state.localProfile) {
+                    areaMenus.open = null
+                    ui.syncNeeded = area.name?.ifEmpty { null } ?: untitled
+                } else areaMenus.pick(area, it)
             }
         }
         // @feature:areas.archive-delete
@@ -1401,52 +1401,50 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         // The account menu (Browse's head opens it).
         // @feature:account.menu
         val session = state.session
-        EnsydoSheet(visible = ui.sheet == SheetKind.Account && session != null && ready, onDismiss = { ui.sheet = null }) {
-            if (session != null) {
-                val context = LocalContext.current
-                // The theme is this device's, as Settings › Appearance keeps it: one store for both.
-                val appearance = remember(context) { AppearanceStore.of(context) }
-                val theme = appearance.state.collectAsState().value?.theme ?: ThemeChoice.SYSTEM
-                val waiting = state.localWaiting?.tasks
-                val waitingFiles = state.localFilesWaiting
-                val unreadable = state.keptMove?.takeIf { !session.local }?.broken
-                val synced = lastSynced(state.lastSynced)
-                val view = remember(session, state.syncStatus, state.syncError, state.syncLimit, theme, waiting, waitingFiles, unreadable, state.feedbackThreads.unread, state.browse?.me, state.update, synced) {
-                    AccountView.of(session.email, session.server, state.syncStatus, state.syncError, theme, state.syncLimit)
-                        .copy(local = session.local, waiting = waiting, waitingFiles = waitingFiles, unreadable = unreadable, reply = state.feedbackThreads.unread, avatar = state.browse?.me, update = state.update != null, synced = synced)
-                }
-                val actions = remember(vm, context) {
-                    AccountActions(
-                        onTheme = { t -> appearance.update { it.copy(theme = t) } },
-                        onSync = vm::sync,
-                        onSettings = {
-                            ui.sheet = null
-                            vm.nav.go(Route.Settings)
-                        },
-                        onHelp = { openInBrowser(context, SITE_GUIDE) },
-                        onSite = { openInBrowser(context, SITE) },
-                        onLogout = {
-                            ui.sheet = null
-                            vm.askLogout()
-                        },
-                        onUpdate = { vm.updateNow(context) },
-                        onStartSync = {
-                            ui.sheet = null
-                            vm.startSyncing()
-                        },
-                        onFeedback = {
-                            ui.sheet = null
-                            onFeedback()
-                        },
-                        onReplies = {
-                            ui.sheet = null
-                            vm.nav.go(Route.Settings)
-                            vm.nav.go(Route.SettingsPage("yourfeedback"))
-                        },
-                    )
-                }
-                AccountSheetBody(view, actions) { StartMenuRow(ui.start) { ui.sheet = null; openPlace(Place.Inbox) } }
+        HeldSheet(state.session.takeIf { ui.sheet == SheetKind.Account && ready }, onDismiss = { ui.sheet = null }) { session ->
+            val context = LocalContext.current
+            // The theme is this device's, as Settings › Appearance keeps it: one store for both.
+            val appearance = remember(context) { AppearanceStore.of(context) }
+            val theme = appearance.state.collectAsState().value?.theme ?: ThemeChoice.SYSTEM
+            val waiting = state.localWaiting?.tasks
+            val waitingFiles = state.localFilesWaiting
+            val unreadable = state.keptMove?.takeIf { !session.local }?.broken
+            val synced = lastSynced(state.lastSynced)
+            val view = remember(session, state.syncStatus, state.syncError, state.syncLimit, theme, waiting, waitingFiles, unreadable, state.feedbackThreads.unread, state.browse?.me, state.update, synced) {
+                AccountView.of(session.email, session.server, state.syncStatus, state.syncError, theme, state.syncLimit)
+                    .copy(local = session.local, waiting = waiting, waitingFiles = waitingFiles, unreadable = unreadable, reply = state.feedbackThreads.unread, avatar = state.browse?.me, update = state.update != null, synced = synced)
             }
+            val actions = remember(vm, context) {
+                AccountActions(
+                    onTheme = { t -> appearance.update { it.copy(theme = t) } },
+                    onSync = vm::sync,
+                    onSettings = {
+                        ui.sheet = null
+                        vm.nav.go(Route.Settings)
+                    },
+                    onHelp = { openInBrowser(context, SITE_GUIDE) },
+                    onSite = { openInBrowser(context, SITE) },
+                    onLogout = {
+                        ui.sheet = null
+                        vm.askLogout()
+                    },
+                    onUpdate = { vm.updateNow(context) },
+                    onStartSync = {
+                        ui.sheet = null
+                        vm.startSyncing()
+                    },
+                    onFeedback = {
+                        ui.sheet = null
+                        onFeedback()
+                    },
+                    onReplies = {
+                        ui.sheet = null
+                        vm.nav.go(Route.Settings)
+                        vm.nav.go(Route.SettingsPage("yourfeedback"))
+                    },
+                )
+            }
+            AccountSheetBody(view, actions, startMenuRow(ui.start) { ui.sheet = null; openPlace(Place.Inbox) })
         }
         // @feature:feedback.send
         if (session != null && ready) {

@@ -1,21 +1,18 @@
 package com.ensydo.nativeapp.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -154,44 +151,25 @@ fun AreaHeading(name: String, id: String, current: Boolean = false, onOpen: () -
  */
 // @feature:areas.manage
 @Composable
-fun AreaMenu(area: BrowseArea, canShare: Boolean = false, onPick: (AreaPick) -> Unit) {
-    val c = LocalColors.current
+fun ColumnScope.AreaMenu(area: BrowseArea, canShare: Boolean = false, onPick: (AreaPick) -> Unit) {
     val movable = area.movable
-    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 8.dp, end = 8.dp, bottom = 8.dp).testTag("area-menu-sheet")) {
-        Txt(
-            area.name.orEmpty().ifEmpty { stringResource(R.string.untitled) },
-            Type.sheetTitle,
-            c.foreground,
-            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 8.dp),
-        )
-        Item(LucidePaths.Pencil, stringResource(R.string.area_edit), c.foreground, "area-edit") { onPick(AreaPick.Edit) }
+    SheetHead(area.name.orEmpty().ifEmpty { stringResource(R.string.untitled) })
+    val change = listOfNotNull(
+        SheetAction("area-edit", stringResource(R.string.area_edit), LucidePaths.Pencil) { onPick(AreaPick.Edit) },
         // Share…: inviting to an area shares its lists (a local profile's says that needs sync).
         // @feature:share.area
-        if (canShare) Item(LucidePaths.UserPlus, stringResource(R.string.share_list), c.foreground, "area-share") { onPick(AreaPick.Share) }
-        if (movable != null && !movable.first) {
-            Item(LucidePaths.ArrowUp, stringResource(R.string.section_move_up), c.foreground, "area-move-up") { onPick(AreaPick.Move(up = true)) }
-        }
-        if (movable != null && !movable.last) {
-            Item(LucidePaths.ArrowDown, stringResource(R.string.section_move_down), c.foreground, "area-move-down") { onPick(AreaPick.Move(up = false)) }
-        }
-        // @feature:areas.archive-delete
-        if (area.mine) {
-            Item(LucidePaths.Archive, stringResource(R.string.archive_list), c.foreground, "area-archive") { onPick(AreaPick.Archive) }
-            Item(LucidePaths.Trash2, stringResource(R.string.action_delete), c.destructive, "area-delete") { onPick(AreaPick.Delete) }
-        }
-    }
-}
-
-/** A row of the menu: stock M3, our icon. */
-@Composable
-private fun Item(icon: List<String>, label: String, ink: Color, tag: String, onClick: () -> Unit) {
-    DropdownMenuItem(
-        text = { Txt(label, Type.row, ink) },
-        onClick = onClick,
-        modifier = Modifier.testTag(tag),
-        leadingIcon = { Ico(icon, ink, 18.dp) },
-        contentPadding = MenuDefaults.DropdownMenuItemContentPadding,
+        if (canShare) SheetAction("area-share", stringResource(R.string.share_list), LucidePaths.UserPlus) { onPick(AreaPick.Share) } else null,
     )
+    val move = listOfNotNull(
+        if (movable != null && !movable.first) SheetAction("area-move-up", stringResource(R.string.section_move_up), LucidePaths.ArrowUp) { onPick(AreaPick.Move(up = true)) } else null,
+        if (movable != null && !movable.last) SheetAction("area-move-down", stringResource(R.string.section_move_down), LucidePaths.ArrowDown) { onPick(AreaPick.Move(up = false)) } else null,
+    )
+    // @feature:areas.archive-delete
+    val leave = if (!area.mine) emptyList() else listOf(
+        SheetAction("area-archive", stringResource(R.string.archive_list), LucidePaths.Archive) { onPick(AreaPick.Archive) },
+        SheetAction("area-delete", stringResource(R.string.action_delete), LucidePaths.Trash2, destructive = true) { onPick(AreaPick.Delete) },
+    )
+    MenuGroups(listOf(change, move, leave), "area-menu-sheet")
 }
 
 /**
