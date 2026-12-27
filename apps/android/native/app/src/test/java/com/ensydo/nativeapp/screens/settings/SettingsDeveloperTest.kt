@@ -105,6 +105,9 @@ class SettingsDeveloperTest : NotesComposeTest() {
         assertEquals("F", new.pick(header))
         assertTrue(new.isOn(DevSwitches.BarTrial))
         assertNull("no groups", new.pick(DevSwitches.ListGroups))
+        // The task menu (wM1LjWFu): the desktop's order with the rest behind More.
+        assertEquals("F", new.pick(DevSwitches.Sheets))
+        assertEquals("C", DevState(on = setOf("sheets=C")).pick(DevSwitches.Sheets))
         assertEquals(5 to 20, DevSwitches.HeaderDarkDay.usual to DevSwitches.HeaderDarkNight.usual)
         // Picked before it was the usual one, on another header, or off: kept.
         assertEquals("F", DevState(on = setOf("list-header=F")).pick(header))

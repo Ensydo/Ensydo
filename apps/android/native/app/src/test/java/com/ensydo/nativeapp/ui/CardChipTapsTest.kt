@@ -94,7 +94,7 @@ class CardChipTapsTest {
                 TaskCardOverlay(
                     req = CardRequest(TaskRow("t1", "Send the invoice", done = false, listId = "l1"), CardOrigin.None),
                     listName = "Home", inInbox = false, sectionName = "Garden", rowRect = { null }, onSave = {}, onRename = { _, _ -> },
-                    onDone = {}, onCheckOff = { calls += "check" }, onUncheck = {}, placeMenu = { _, _, _ -> },
+                    onDone = {}, onCheckOff = { calls += "check" }, onUncheck = {}, pages = CardPages(move = { {} }),
                 )
             }
         }
@@ -104,9 +104,9 @@ class CardChipTapsTest {
         compose.onNodeWithTag("card-check").assertIsOff().assertContentDescriptionEquals("Mark as done")
     }
 
-    private fun card(facts: CardFacts, assign: Boolean) {
+    private fun card(facts: CardFacts, assign: Boolean, look: String? = "F") {
         compose.setContent {
-            EnsydoTheme {
+            Looked(look) {
                 TaskCardOverlay(
                     req = CardRequest(TaskRow("t1", "Send the invoice", done = false, listId = "l1"), CardOrigin.None),
                     listName = "Home",
@@ -145,10 +145,20 @@ class CardChipTapsTest {
 
     @Test
     fun theMenuLeavesThemToTheChipsAndAssignToWhoMay() {
-        card(facts, assign = true)
+        card(facts, assign = true, look = null)
         pick("detail-more")
         compose.onNodeWithTag("menu-assign", useUnmergedTree = true).assertDoesNotExist()
         compose.onNodeWithTag("menu-tags", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun theDesktopOrderAlwaysHasThem() {
+        card(facts, assign = true)
+        pick("detail-more")
+        pick("menu-assign")
+        pick("detail-more")
+        pick("menu-tags")
+        assertEquals(listOf("assign", "tags"), calls)
     }
 
     @Test

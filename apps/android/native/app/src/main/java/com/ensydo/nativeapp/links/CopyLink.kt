@@ -23,7 +23,7 @@ fun putOnClipboard(context: Context, url: String) {
 /** The task card's ⋯ → Copy link (the web's TaskMenu `copy_link`): the task's link, in whatever list it is then. */
 // @feature:views.url-links
 @Composable
-fun copyLinkEntry(onCopy: () -> Unit) = CardMenuEntry("copy-link", stringResource(R.string.copy_link), LucidePaths.Link2) { onCopy() }
+fun copyLinkEntry(onCopy: () -> Unit) = CardMenuEntry("copy-link", stringResource(R.string.copy_link), LucidePaths.Link2, stays = true) { onCopy() }
 
 /** The list's ⋯ → Copy link (the web's ListMenuItems): the list's link. */
 // @feature:views.url-links

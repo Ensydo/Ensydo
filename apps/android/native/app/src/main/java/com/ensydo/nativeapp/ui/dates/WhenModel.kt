@@ -57,8 +57,8 @@ data class WhenModel(
     /** Today, `YYYY-MM-DD` (the core's Today tile's day); null without one. */
     val today: String? get() = quick.firstOrNull { it.kind == "today" }?.date
 
-    /** Anything set that Clear takes away. */
-    val any: Boolean get() = start != null || deadline != null || someday || repeats
+    /** The quick days as they're marked: none without a start (the core's is only what a time would go with). */
+    val quickDays: List<QuickDay> get() = if (start != null) quick else quick.map { it.copy(on = false) }
 
     companion object {
         /** The core's task card. Call it off the main thread. */
@@ -320,7 +320,10 @@ data class RepeatFacts(
     val nextLine: String,
     /** A routine can have this rhythm (the core says so): "Make it a routine" is offered. */
     val routine: Boolean = false,
-)
+) {
+    /** Nothing but a unit: every day, workday, week, month or year, from the start, for good. */
+    val plain: Boolean get() = interval == 1 && end == "never" && !fromDone && !paused && !last && ownDays.isEmpty()
+}
 
 /**
  * A change on the repeat page (the core's `RepeatEdit`, `RepeatPanel.svelte`), to the rule as
@@ -332,6 +335,11 @@ sealed interface RepeatChange {
     /** A unit picked (`none` takes the repeat away). */
     data class Unit(val unit: String) : RepeatChange {
         override fun into(o: JSONObject) { o.put("edit", "unit").put("unit", unit) }
+    }
+
+    /** Every [unit] (or, with [workdays], every weekday) and nothing more: what the rule had besides goes. `none` takes it away. */
+    data class Plain(val unit: String, val workdays: Boolean) : RepeatChange {
+        override fun into(o: JSONObject) { o.put("edit", "plain").put("unit", unit).put("workdays", workdays) }
     }
 
     /** Every day, or every weekday. */
@@ -414,11 +422,6 @@ sealed interface WhenEdit {
         override fun into(o: JSONObject) { o.put("edit", "lengthTyped").put("text", text) }
     }
 
-    /** The Start time tile's ×: all day, and no length. */
-    data object ClearTime : WhenEdit {
-        override fun into(o: JSONObject) { o.put("edit", "clearTime") }
-    }
-
     /** The deadline's day, or none. */
     data class Deadline(val date: String?) : WhenEdit {
         override fun into(o: JSONObject) { o.put("edit", "deadline").put("date", date ?: JSONObject.NULL) }
@@ -446,8 +449,8 @@ sealed interface WhenEdit {
         override fun into(o: JSONObject) { o.put("edit", "typed").put("text", text) }
     }
 
-    /** Every date taken away (Clear). */
-    data object Clear : WhenEdit {
-        override fun into(o: JSONObject) { o.put("edit", "clear") }
+    /** No date: the start goes, and the repeat and reminders that need one. The deadline stays. */
+    data object NoStart : WhenEdit {
+        override fun into(o: JSONObject) { o.put("edit", "noStart") }
     }
 }

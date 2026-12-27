@@ -47,6 +47,8 @@ wait 900
 shot time-timed
 tap page-back
 wait 1000
+tap page-back
+wait 1000
 reach tile-repeat
 tap tile-repeat
 wait 1200

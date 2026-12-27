@@ -1,8 +1,6 @@
 package com.ensydo.nativeapp.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
@@ -15,6 +13,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -30,6 +33,7 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -39,6 +43,7 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.WhenChip
 import com.ensydo.nativeapp.ui.dates.QuickDay
 import com.ensydo.nativeapp.ui.lucide.CalendarDays
+import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.ChevronRight
 import com.ensydo.nativeapp.ui.lucide.Ellipsis
 import com.ensydo.nativeapp.ui.lucide.Flag
@@ -49,6 +54,7 @@ import com.ensydo.nativeapp.ui.lucide.Signature
 import com.ensydo.nativeapp.ui.lucide.Sun
 import com.ensydo.nativeapp.ui.lucide.Sunrise
 import com.ensydo.nativeapp.ui.lucide.User
+import kotlinx.coroutines.delay
 
 // The task card's ⋯ with everything in it at once, as the web's menu on a desktop (TaskMenuBody):
 // the usual days and the priorities one tap each. Three orders to pick from (DevSwitches.Sheets,
@@ -75,11 +81,14 @@ fun menuOrder(): MenuOrder? = when (devPick(DevSwitches.Sheets)) {
     else -> null
 }
 
-/** What the rows of Set show and do in one tap, beside the menu's entries. */
+/** What the rows of Set show and do in one tap, beside the menu's entries, whose pages they open. */
 @Immutable
 class MenuSet(
-    /** The When row: opens the picker; null: no dates (a note). */
-    val onWhen: (() -> Unit)? = null,
+    /** There's a When row: not for a note. */
+    val dated: Boolean = false,
+    /** The When row's page; null: [onWhen] opens it. */
+    val whenPage: SheetPageBody? = null,
+    val onWhen: () -> Unit = {},
     val whenChip: WhenChip? = null,
     /** "late", "now" or null, as the When chip's. */
     val tone: String? = null,
@@ -89,8 +98,10 @@ class MenuSet(
     /** The priorities, high to none; empty: can't be set. */
     val priorities: List<CardMenuEntry> = emptyList(),
     val assignee: CardAssignee? = null,
-    /** The Assignee row: opens the member picker; null where the list doesn't let the user assign. */
-    val onAssignee: (() -> Unit)? = null,
+    /** There's an Assignee row: not where the list doesn't let the user assign. */
+    val assigns: Boolean = false,
+    /** Opens the choice of people where the entry has no page. */
+    val onAssign: () -> Unit = {},
 )
 
 private val ADD = listOf("subtask", "checklist", "tags", "comment", "attach", "drawing")
@@ -121,7 +132,7 @@ internal fun draftMenuAdd(checklist: Boolean, onChecklist: () -> Unit, attachFro
     CardMenuEntry("drawing", stringResource(R.string.tile_drawing), LucidePaths.Signature, enabled = onDraw != null) { onDraw?.invoke() },
 )
 
-/** The menu's body in [order]. [onPick] gets a tapped entry (one with a `sub` opens its page). */
+/** The menu's body in [order]. [onPick] gets a tapped entry, which may open a page. */
 @Composable
 internal fun CardMenuAll(order: MenuOrder, entries: List<CardMenuEntry>, set: MenuSet, onPick: (CardMenuEntry) -> Unit, modifier: Modifier = Modifier) {
     val byId = entries.associateBy { it.id }
@@ -155,7 +166,7 @@ internal fun CardMenuAll(order: MenuOrder, entries: List<CardMenuEntry>, set: Me
 }
 
 /** Below this many dp (times the text's growth) a row has no room for its choices beside it. */
-private const val NARROW = 330
+internal const val NARROW = 330
 
 @Composable
 private fun Group(name: Int, content: @Composable () -> Unit) {
@@ -186,10 +197,28 @@ private fun EntryTile(e: CardMenuEntry, shape: Shape, stacked: Boolean, onPick: 
     val c = LocalColors.current
     val text = if (e.destructive) c.destructive else c.foreground
     val icon = if (e.destructive) c.destructive else if (stacked) c.foreground else c.mutedForeground
+    // The link's own word that it's copied: the note at the bottom is behind the sheet.
+    var copied by remember { mutableIntStateOf(0) }
+    LaunchedEffect(copied) {
+        if (copied == 0) return@LaunchedEffect
+        delay(COPIED_MS)
+        copied = 0
+    }
+    val note = if (copied > 0) stringResource(R.string.action_copied) else e.note
     PressBox(
-        onClick = { onPick(e) },
+        onClick = {
+            if (e.id == "copy-link") copied++
+            onPick(e)
+        },
         enabled = e.enabled,
-        modifier = modifier.testTag("menu-" + e.id).semantics { if (!e.enabled) disabled() },
+        modifier = modifier.testTag("menu-" + e.id).semantics {
+            if (!e.enabled) disabled()
+            // What's set stands in the name's place: both are said.
+            if (note != null) {
+                contentDescription = e.label
+                stateDescription = note
+            }
+        },
         shape = shape,
         fill = c.item,
         contentAlignment = if (stacked) Alignment.Center else Alignment.CenterStart,
@@ -202,8 +231,8 @@ private fun EntryTile(e: CardMenuEntry, shape: Shape, stacked: Boolean, onPick: 
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterVertically),
             ) {
-                Ico(e.icon, icon, 22.dp)
-                Txt(shortName(e), Type.rowMeta, text, align = TextAlign.Center)
+                Ico(if (copied > 0) LucidePaths.Check else e.icon, icon, 22.dp)
+                Txt(note ?: shortName(e), Type.rowMeta, text, align = TextAlign.Center)
             }
         } else {
             Row(
@@ -211,13 +240,16 @@ private fun EntryTile(e: CardMenuEntry, shape: Shape, stacked: Boolean, onPick: 
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(if (tight) 10.dp else 14.dp),
             ) {
-                Ico(e.icon, icon, if (tight) 20.dp else 22.dp)
-                Txt(shortName(e), if (tight) Type.body else Type.rowTitle, text, Modifier.weight(1f), maxLines = 2)
-                if (e.sub.isNotEmpty() && !tight) Ico(LucidePaths.ChevronRight, c.mutedForeground, 18.dp)
+                Ico(if (copied > 0) LucidePaths.Check else e.icon, icon, if (tight) 20.dp else 22.dp)
+                Txt(note.takeIf { tight } ?: shortName(e), if (tight) Type.body else Type.rowTitle, text, Modifier.weight(1f), maxLines = 2)
+                if ((e.page != null || e.sub.isNotEmpty()) && !tight) Ico(LucidePaths.ChevronRight, c.mutedForeground, 18.dp)
             }
         }
     }
 }
+
+/** How long the link's tile says it's copied. */
+private const val COPIED_MS = 1_600L
 
 /** An entry's name on a tile: the web's short ones. */
 @Composable
@@ -234,7 +266,7 @@ private fun SetRows(set: MenuSet, narrow: Boolean, onPick: (CardMenuEntry) -> Un
     val c = LocalColors.current
     val words = currentRowWords()
     val rows = buildList<@Composable (row: Int, rows: Int) -> Unit> {
-        set.onWhen?.let { open ->
+        if (set.dated) {
             val days = set.days.filter { it.kind in DAYS }
             val value = set.whenChip?.let { w -> w.start?.let { words.span(it, w.ends, w.lastDay) } ?: w.deadline?.let { words.deadline(it, w.left) } }
             val ink = when (set.tone) {
@@ -242,8 +274,8 @@ private fun SetRows(set: MenuSet, narrow: Boolean, onPick: (CardMenuEntry) -> Un
                 "now" -> c.info
                 else -> c.mutedForeground
             }
-            val row = CardMenuEntry("when", stringResource(R.string.`when`), LucidePaths.CalendarDays, onClick = open)
-            val label: @Composable RowScope.(Shape) -> Unit = { s -> Label(row, s, onPick, value, if (value != null) ink else null) }
+            val row = CardMenuEntry("when", stringResource(R.string.`when`), LucidePaths.CalendarDays, onClick = set.onWhen)
+            val label: @Composable RowScope.(Shape) -> Unit = { s -> Label(row, s, onPick, value ?: stringResource(R.string.value_none), if (value != null) ink else null) }
             val picks: @Composable RowScope.(Int, Int, Int, Int) -> Unit = { r, n, from, cols ->
                 days.forEachIndexed { i, d ->
                     val (name, icon) = when (d.kind) {
@@ -251,7 +283,7 @@ private fun SetRows(set: MenuSet, narrow: Boolean, onPick: (CardMenuEntry) -> Un
                         "evening" -> stringResource(R.string.quick_evening) to LucidePaths.Moon
                         else -> stringResource(R.string.day_tomorrow) to LucidePaths.Sunrise
                     }
-                    val e = CardMenuEntry("day-" + d.kind, name, icon, checked = d.on) { set.onDay(d) }
+                    val e = CardMenuEntry("day-" + d.kind, name, icon, checked = d.on, stays = true) { set.onDay(d) }
                     Choice(e, joinedShape(r, n, from + i, cols), narrow, onPick)
                 }
             }
@@ -270,14 +302,14 @@ private fun SetRows(set: MenuSet, narrow: Boolean, onPick: (CardMenuEntry) -> Un
                     // Narrow: only the flags, which say it all (the web's).
                     val from = if (narrow) 0 else 1
                     val cols = from + set.priorities.size
-                    if (!narrow) Label(row, joinedShape(r, n, 0, cols), null, set.priorities.firstOrNull { it.checked && it.tint != null }?.label)
+                    if (!narrow) Label(row, joinedShape(r, n, 0, cols), onPick, set.priorities.firstOrNull { it.checked }?.label)
                     set.priorities.forEachIndexed { i, p -> Choice(p, joinedShape(r, n, from + i, cols), narrow, onPick, flag = true) }
                 }
             }
         }
-        set.onAssignee?.let { open ->
-            val row = CardMenuEntry("assign", stringResource(R.string.assignee_label), LucidePaths.User, onClick = open)
-            add { r, n -> Line { Label(row, joinedShape(r, n), onPick, set.assignee?.name, null, set.assignee, opens = true) } }
+        if (set.assigns) {
+            val row = CardMenuEntry("assign", stringResource(R.string.assignee_label), LucidePaths.User, onClick = set.onAssign)
+            add { r, n -> Line { Label(row, joinedShape(r, n), onPick, set.assignee?.name ?: stringResource(R.string.page_nobody), null, set.assignee, opens = true) } }
         }
     }
     Column(verticalArrangement = Arrangement.spacedBy(GAP)) { rows.forEachIndexed { i, r -> r(i, rows.size) } }
@@ -289,20 +321,19 @@ private val DAYS = setOf("today", "evening", "tomorrow")
 private fun Line(content: @Composable RowScope.() -> Unit) =
     Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(GAP), content = content)
 
-/** A Set row's name, with what's set after it. Without [onPick] it only names the choices beside it. */
+/** A Set row's name, with what's set under it: a tap opens its page. */
 @Composable
 private fun RowScope.Label(
     e: CardMenuEntry,
     shape: Shape,
-    onPick: ((CardMenuEntry) -> Unit)?,
+    onPick: (CardMenuEntry) -> Unit,
     value: String? = null,
     valueInk: Color? = null,
     face: CardAssignee? = null,
     opens: Boolean = false,
 ) {
     val c = LocalColors.current
-    val m = Modifier.weight(1f).fillMaxHeight()
-    val content: @Composable () -> Unit = {
+    PressBox({ onPick(e) }, Modifier.weight(1f).fillMaxHeight().testTag("menu-" + e.id), shape, fill = c.item, contentAlignment = Alignment.CenterStart) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = ROW).padding(start = 16.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -315,11 +346,6 @@ private fun RowScope.Label(
             }
             if (opens) Ico(LucidePaths.ChevronRight, c.mutedForeground, 18.dp)
         }
-    }
-    if (onPick != null) {
-        PressBox({ onPick(e) }, m.testTag("menu-" + e.id), shape, fill = c.item, contentAlignment = Alignment.CenterStart) { content() }
-    } else {
-        Box(m.background(c.item, shape).testTag("menu-" + e.id), contentAlignment = Alignment.CenterStart) { content() }
     }
 }
 

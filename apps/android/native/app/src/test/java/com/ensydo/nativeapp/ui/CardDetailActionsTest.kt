@@ -63,9 +63,9 @@ class CardDetailActionsTest {
     private val task = TaskRow("t2", "Plain", done = false, listId = "inbox")
     private val calls = mutableListOf<String>()
 
-    private fun show(shown: List<String>, done: Boolean = false, kind: String = "task", checklist: CardChecklist = CardChecklist()) {
+    private fun show(shown: List<String>, done: Boolean = false, kind: String = "task", checklist: CardChecklist = CardChecklist(), look: String? = "F") {
         compose.setContent {
-            EnsydoTheme {
+            Looked(look) {
                 CompositionLocalProvider(
                     LocalSynced provides SettingsModel(detailShown = shown),
                     // As App.kt provides it.
@@ -187,7 +187,7 @@ class CardDetailActionsTest {
     // @feature:tasks.detail-actions
     @Test
     fun withoutWhenInTheBandMoreOffersTheDates() {
-        show(listOf("checklist"))
+        show(listOf("checklist"), look = null)
         tag("when-open").assertDoesNotExist()
         tag("detail-more").performClick()
         compose.waitForIdle()
@@ -203,11 +203,23 @@ class CardDetailActionsTest {
     // @feature:tasks.detail-actions
     @Test
     fun whatTheBandShowsIsntRepeatedInMore() {
-        show(listOf("due", "checklist"))
+        show(listOf("due", "checklist"), look = null)
         tag("detail-more").performClick()
         compose.waitForIdle()
         tag("menu-when").assertDoesNotExist()
         tag("menu-deadline").assertExists()
+    }
+
+    // @feature:tasks.detail-actions
+    @Test
+    fun theDesktopOrderAlwaysHasWhenWithTheDeadlineInIt() {
+        show(listOf("due", "checklist"))
+        tag("detail-more").performClick()
+        compose.waitForIdle()
+        tag("menu-deadline").assertDoesNotExist()
+        tag("menu-when").performClick()
+        compose.waitForIdle()
+        assertEquals(listOf("when:${WhenPage.Main}"), calls)
     }
 
     // Five buttons with ✓ at most beside Add and start another (cZDmecA5): none shrinks, the rest are in ⋯.
@@ -252,7 +264,7 @@ class CardDetailActionsTest {
     @Test
     fun aNewTasksMoreOffersWhatItsBandDoesnt() {
         compose.setContent {
-            EnsydoTheme {
+            Looked(null) {
                 CompositionLocalProvider(LocalSynced provides SettingsModel(detailShown = listOf("due"))) {
                     TaskCardOverlay(
                         req = CardRequest(null, CardOrigin.None),

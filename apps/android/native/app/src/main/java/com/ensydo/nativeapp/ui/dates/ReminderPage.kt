@@ -1,9 +1,6 @@
 package com.ensydo.nativeapp.ui.dates
 
-import com.ensydo.nativeapp.ui.ChoiceChip
-import com.ensydo.nativeapp.ui.lucide.Bell
 import com.ensydo.nativeapp.ui.lucide.Plus
-import com.ensydo.nativeapp.ui.lucide.X
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -11,183 +8,70 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.role
 import com.ensydo.nativeapp.DateFact
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
-import com.ensydo.nativeapp.reminders.NotificationsOffNote
-import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
-import com.ensydo.nativeapp.ui.Ok
-import com.ensydo.nativeapp.ui.PressBox
+import com.ensydo.nativeapp.ui.PickGroup
+import com.ensydo.nativeapp.ui.PickPage
+import com.ensydo.nativeapp.ui.PickRow
 import com.ensydo.nativeapp.ui.RowWords
+import com.ensydo.nativeapp.ui.SheetNav
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.currentRowWords
 import com.ensydo.nativeapp.ui.is24Hour
 
-/**
- * The When picker's Reminders page (`ReminderPanel.svelte`, the phone's `large`), for the start's
- * reminders or the deadline's ([deadline], in red): which date they're before, what's set (each as
- * the moment it fires and how long before, with an ×), then the common ones under a label that
- * says the rest; a set chip is pressed and a tap takes it away again. Each tap is one
- * [WhenEdit.Reminder]; the core keeps to at most ten. "Other…" opens a wheel for any other one,
- * which the core works out ([other]).
- */
-// @feature:reminders.set
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun ReminderPage(m: WhenModel, deadline: Boolean, onEdit: (WhenEdit) -> Unit, other: OtherSource?, back: () -> Unit) {
-    val c = LocalColors.current
-    val words = currentRowWords()
-    val locale = locale()
-    val r = if (deadline) m.deadlineReminders else m.reminders
-    val due = r.due
-    val red = deadline
-    PageHead(stringResource(R.string.reminders), deadline = deadline, onBack = back)
-    Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (due != null) {
-            val day = longDate(due, locale)
-            val whenText = if (due.time != null) "$day, ${words.time(due.time)}" else stringResource(R.string.reminders_all_day, day)
-            Txt(
-                stringResource(if (red) R.string.reminders_for_deadline else R.string.reminders_for, whenText),
-                Type.body,
-                c.mutedForeground,
-                Modifier.padding(horizontal = 2.dp).testTag(if (red) "reminders-deadline" else "reminders-start"),
-            )
-        }
-        // What's set: rows apart by a gap of the sheet's colour, no lines.
-        Column(
-            Modifier.fillMaxWidth().clip(RoundedCornerShape(EnsydoTokens.radius.surface)).testTag("reminders-set"),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            if (r.set.isEmpty()) {
-                Txt(stringResource(R.string.reminders_none_yet), Type.body, c.mutedForeground, Modifier.fillMaxWidth().background(c.fillQuiet).padding(12.dp))
-            }
-            r.set.forEach { s ->
-                val remove = stringResource(R.string.reminder_remove)
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 52.dp).background(c.fillQuiet).padding(start = 12.dp, end = 6.dp, top = 6.dp, bottom = 6.dp).testTag("reminder-set"),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Ico(LucidePaths.Bell, if (red) c.destructive else c.mutedForeground, 16.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        val fires = s.fires?.let { f -> longDate(f, locale) + (f.time?.let { ", " + words.time(it) } ?: "") } ?: ""
-                        Txt(fires, Type.row, if (red) c.destructive else c.foreground, Modifier.testTag("reminder-when"), maxLines = 2)
-                        Txt(reminderLabel(s.word, words), Type.meta, c.mutedForeground, maxLines = 2)
-                    }
-                    PressBox(
-                        onClick = { onEdit(WhenEdit.Reminder(deadline, s.minutes, on = false)) },
-                        modifier = Modifier.size(36.dp).testTag("reminder-remove").semantics { contentDescription = remove },
-                        shape = CircleShape,
-                    ) { Ico(LucidePaths.X, c.mutedForeground, 16.dp) }
-                }
-            }
-        }
-        // Set, but they can't show here: "Notifications are off on this device. Turn on".
-        if (r.set.isNotEmpty()) NotificationsOffNote(Modifier.padding(horizontal = 2.dp))
-        if (r.chips.isNotEmpty()) {
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                // The chips say only what differs; the label above them says the rest.
-                val label = when {
-                    r.tonight -> stringResource(R.string.action_add)
-                    due?.time != null -> stringResource(R.string.reminders_add_before)
-                    else -> stringResource(R.string.reminders_add_days, words.time("09:00"))
-                }
-                Txt(label, Type.meta, c.mutedForeground, Modifier.padding(start = 2.dp, top = 4.dp))
-                FlowRow(Modifier.testTag("reminder-chips"), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    r.chips.forEach { chip ->
-                        ChoiceChip(chipLabel(chip.word, words), chip.on, "reminder-chip-${chip.minutes}", red = red, enabled = chip.on || !r.full) {
-                            onEdit(WhenEdit.Reminder(deadline, chip.minutes, on = !chip.on))
-                        }
-                    }
-                }
-            }
-        }
-        if (other != null && due != null) OtherPart(due, r, deadline, other, onEdit)
-    }
-}
-
-/** Works out the "Other…" wheel (the core's `reminder_other`) for a date, a wheel and what's set. */
+/** Works out the "Add custom…" wheel (the core's `reminder_other`) for a date, a wheel and what's set. */
 typealias OtherSource = suspend (DateFact, OtherWheel, List<Long>) -> OtherReminder?
 
 /**
- * "Other…" (`ReminderPanel.svelte`'s wheel): a row of its own that opens a wheel. All day: which
- * day before, and the time on it; at a time: how many of which unit before. Under it, when that
- * fires and Add. The core says the columns, the offset, when it fires and whether it may be added.
+ * Any other reminder (`ReminderPanel.svelte`'s wheel). All day: which day before, and the time on
+ * it; at a time: how many of which unit before. The row under it says when that fires and adds it,
+ * which is done. The core says the columns, the offset, when it fires and whether it may be added.
  */
 // @feature:reminders.set
 @Composable
-private fun OtherPart(due: DateFact, r: Reminders, deadline: Boolean, other: OtherSource, onEdit: (WhenEdit) -> Unit) {
+internal fun ColumnScope.OtherReminderPage(r: Reminders, nav: SheetNav, deadline: Boolean, other: OtherSource, onEdit: (WhenEdit) -> Unit) {
     val c = LocalColors.current
     val words = currentRowWords()
     val locale = locale()
-    val name = if (deadline) "deadline" else "start"
-    var open by rememberSaveable(deadline) { mutableStateOf(false) }
-    // Kept while it's closed, and worked out before it opens, so it opens on the wheel it was left at.
+    val due = r.due
     var wheel by rememberSaveable(deadline, saver = OtherWheelSaver) { mutableStateOf(OtherWheel()) }
     var o by remember(deadline) { mutableStateOf<OtherReminder?>(null) }
     var answeredFor by remember(deadline) { mutableStateOf<OtherWheel?>(null) }
     val set = remember(r.set) { r.set.map { it.minutes } }
     LaunchedEffect(due, wheel, set) {
         val asked = wheel
-        val answer = other(due, asked, set)
+        val answer = due?.let { other(it, asked, set) }
         o = answer
         answeredFor = asked
         // The core keeps the amount to what the unit allows (`wheel.amount = min(...)` on the web).
         if (answer != null && answer.amount != asked.amount) wheel = asked.copy(amount = answer.amount)
     }
-    PressBox(
-        onClick = { open = !open },
-        modifier = Modifier.heightIn(min = 40.dp).testTag("reminder-custom-$name").semantics { role = Role.Button },
-        shape = RoundedCornerShape(EnsydoTokens.radius.control),
-        fill = if (open) c.fillQuiet else Color.Transparent,
-    ) {
-        Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            Ico(LucidePaths.Plus, c.primaryText, 16.dp)
-            Spacer(Modifier.width(6.dp))
-            Txt(stringResource(R.string.reminder_other), Type.bodyMedium, c.primaryText)
-        }
-    }
-    if (!open) return
-    val now = o ?: return
-    // Add waits for the wheels to rest and the core to answer for where they stand.
+    // The row waits for the wheels to rest and the core to answer for where they stand.
     var moving by remember { mutableStateOf(setOf<String>()) }
     fun turning(tag: String): (Boolean) -> Unit = { on -> moving = if (on) moving + tag else moving - tag }
-    val pending = answeredFor != wheel
     val hours24 = is24Hour()
-    Column(Modifier.testTag("reminder-other"), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.fillMaxWidth().height(ROW * (2 * AROUND + 1)), contentAlignment = Alignment.Center) {
+    PickPage(stringResource(R.string.reminder), "other-reminder-page", nav) {
+        val now = o
+        Box(Modifier.fillMaxWidth().height(ROW * (2 * AROUND + 1)).testTag("reminder-other"), contentAlignment = Alignment.Center) {
+            // (Still being worked out, a moment: its place stays.)
+            if (now == null) return@Box
             WheelBand()
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                 if (now.timed) {
@@ -219,35 +103,21 @@ private fun OtherPart(due: DateFact, r: Reminders, deadline: Boolean, other: Oth
                 }
             }
         }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            val fires = now.fires?.let { f -> longDate(f, locale) + (f.time?.let { ", " + words.time(it) } ?: "") } ?: ""
-            Txt(fires, Type.rowSemibold, if (deadline) c.destructive else c.foreground, Modifier.weight(1f).padding(start = 2.dp).testTag("reminder-other-when"), maxLines = 2)
-            AddButton(enabled = now.canAdd && !pending && moving.isEmpty(), deadline = deadline) {
-                onEdit(WhenEdit.Reminder(deadline, now.minutes, on = true))
-                open = false
-            }
-        }
-    }
-}
-
-/** Add, in the picked colour: the state's, or the deadline's red. Faded while it can't be pressed. */
-@Composable
-private fun AddButton(enabled: Boolean, deadline: Boolean, onClick: () -> Unit) {
-    val c = LocalColors.current
-    val fill = if (deadline) c.destructive else c.state
-    PressBox(
-        onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier
-            .width(140.dp)
-            .height(48.dp)
-            .testTag("reminder-other-add")
-            .graphicsLayer { alpha = if (enabled) 1f else 0.5f },
-        shape = RoundedCornerShape(EnsydoTokens.radius.item),
-        fill = fill,
-        pressed = Ok.mix(Color.Black, fill, 0.12f),
-    ) {
-        Txt(stringResource(R.string.action_add), Type.rowSemibold, if (deadline) c.onDestructive else c.stateForeground)
+        val fires = now?.fires?.let { f -> longDate(f, locale) + (f.time?.let { ", " + words.time(it) } ?: "") }
+        PickGroup(
+            listOf(
+                PickRow(
+                    "reminder-other-add",
+                    stringResource(R.string.action_add),
+                    note = fires,
+                    enabled = now != null && now.canAdd && answeredFor == wheel && moving.isEmpty(),
+                    icon = { Ico(LucidePaths.Plus, c.mutedForeground, 20.dp) },
+                ) {
+                    if (now != null) onEdit(WhenEdit.Reminder(deadline, now.minutes, on = true))
+                    nav.done()
+                },
+            ),
+        )
     }
 }
 
@@ -294,20 +164,6 @@ internal fun reminderLabel(w: ReminderWord, words: RowWords): String {
         "sameDay", "at" -> stringResource(R.string.reminder_on_day, time)
         "daysBefore" -> stringResource(R.string.reminder_before_at, amount, time)
         else -> stringResource(R.string.reminder_after_at, amount, time)
-    }
-}
-
-/** A chip, said short under the label ("On time", "15 min", "2 h", "1 day", "1 week", "18:00"; `reminderChipLabel`). */
-@Composable
-private fun chipLabel(w: ReminderWord, words: RowWords): String = when (w.kind) {
-    "onTime" -> stringResource(R.string.reminder_chip_on_time)
-    "sameDay" -> stringResource(R.string.reminder_chip_same_day)
-    "at" -> words.time(w.time ?: "00:00")
-    else -> when (w.unit) {
-        "minute" -> stringResource(R.string.duration_min, w.amount)
-        "hour" -> stringResource(R.string.duration_h, w.amount)
-        "week" -> pluralStringResource(R.plurals.unit_week, w.amount, w.amount)
-        else -> pluralStringResource(R.plurals.duration_days, w.amount, w.amount)
     }
 }
 

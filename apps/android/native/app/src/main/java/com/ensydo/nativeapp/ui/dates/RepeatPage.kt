@@ -70,7 +70,7 @@ private val UNITS = listOf(
 )
 
 /**
- * The When picker's repeat page (`RepeatPanel.svelte`, the phone's `large`): the rule in words
+ * A repeat of one's own (`RepeatPanel.svelte`, the phone's `large`): the rule in words
  * with its next dates, a unit (Never · Day · Week · Month · Year), that unit's details and every
  * how many; below, how it counts, when it ends and the pause. Every change is one
  * [RepeatChange] to the rule as stored; the core works out the rule and the page shows what it
@@ -78,7 +78,7 @@ private val UNITS = listOf(
  */
 // @feature:tasks.repeat
 @Composable
-internal fun RepeatPage(m: WhenModel, onEdit: (WhenEdit) -> Unit, back: () -> Unit) {
+internal fun RepeatPage(m: WhenModel, onEdit: (WhenEdit) -> Unit) {
     val c = LocalColors.current
     val r = m.repeat
     val start = m.pickerStart?.date
@@ -87,8 +87,7 @@ internal fun RepeatPage(m: WhenModel, onEdit: (WhenEdit) -> Unit, back: () -> Un
     var picked by rememberSaveable { mutableStateOf<String?>(null) }
     val unit = if (picked == "week" && r?.freq == "weekly") "week" else r?.unit ?: "none"
 
-    PageHead(stringResource(R.string.repeat_label), deadline = false, onBack = back)
-    Column(Modifier.padding(start = 16.dp, end = 16.dp, top = 0.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Column(
             Modifier
                 .fillMaxWidth()

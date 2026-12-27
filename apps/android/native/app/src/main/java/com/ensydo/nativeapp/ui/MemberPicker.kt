@@ -29,7 +29,7 @@ import com.ensydo.nativeapp.ui.tokens.TextSizes
 /**
  * The member picker (wACw0oRv; the web's Assign menu): the members of list [list] (the core's
  * members screen, its `assignees`), each with their avatar, the one [current] ticked, then
- * Unassign. A pick sends [onAssign] (null: unassign) and closes it. Used by the bulk bar for the
+ * Unassigned ([assigneePage]). A pick sends [onAssign] (null: unassign) and closes it. Used by the bulk bar for the
  * selection and by a task's card for its task.
  */
 // @feature:tasks.assign
@@ -41,29 +41,10 @@ fun MemberPicker(
     onDismiss: () -> Unit,
     onAssign: (String?) -> Unit,
     current: String? = null,
+    /** The selection's: no one is ticked. */
+    many: Boolean = false,
 ) {
-    EnsydoSheet(visible = visible, onDismiss = onDismiss) {
-        SheetForm {
-            val model by rememberCoreScreen(screens, AssigneesModel.key(list), "members", AssigneesModel::parse)
-            val c = LocalColors.current
-            val untitled = stringResource(R.string.untitled)
-            val agent = stringResource(R.string.agents_unnamed)
-            SheetTitle(stringResource(R.string.assign))
-            for ((p, isAgent) in model?.people.orEmpty()) {
-                val name = p.name.ifEmpty { if (isAgent) agent else untitled }
-                SheetRow(if (p.you) stringResource(R.string.assignee_you, name) else name, "assign-" + p.id, checked = p.id == current, onClick = {
-                    onDismiss()
-                    onAssign(p.id)
-                }) { PersonAvatar(p, 22.dp) }
-            }
-            HorizontalDivider(color = c.border)
-            SheetRow(stringResource(R.string.unassign), "unassign", onClick = {
-                onDismiss()
-                onAssign(null)
-            }) { Ico(LucidePaths.UserRoundX, c.mutedForeground, 18.dp) }
-            Spacer(Modifier.size(8.dp))
-        }
-    }
+    PageSheet(visible, onDismiss, body = assigneePage(screens, list, current, onAssign, many))
 }
 
 /** `MemberAvatar.svelte`: the picture, else the letters (in [letters], larger on a large circle) on their colour, else the person glyph. */

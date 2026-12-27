@@ -55,7 +55,7 @@ class DraftPicksTest {
         val core = Core()
         val job = Job()
         val picks = DraftPicks(core, "l1", AddFrom { JSONObject().put("from", "today") }, CoroutineScope(job), now = { 42L })
-        picks.editWhen(WhenEdit.Clear)
+        picks.editWhen(WhenEdit.NoStart)
         picks.tag("home", true)
         picks.assign("u2")
         picks.priority(2)
@@ -68,7 +68,7 @@ class DraftPicksTest {
         assertEquals(42L, last.getLong("now"))
         assertEquals(JSONObject().put("pick", "priority").put("priority", 2).toString(), last.getJSONObject("edit").toString())
         assertEquals("u2", core.inputs[3].getJSONObject("edit").getString("assignee"))
-        assertEquals("clear", core.inputs[1].getJSONObject("edit").getString("edit"))
+        assertEquals("noStart", core.inputs[1].getJSONObject("edit").getString("edit"))
         assertEquals("wtap", JSONObject(picks.picks).getString("taps"))
         assertEquals("today", last.getJSONObject("title").getJSONObject("from").getString("from"))
     }

@@ -4,7 +4,10 @@ tap "row:Call the dentist"
 wait 1000
 tap when-chip
 wait 1000
+reach tile-repeat
 tap tile-repeat
+wait 800
+tap repeat-custom
 wait 800
 tap repeat-unit-week
 wait 900
@@ -13,12 +16,15 @@ tap repeat-day-3
 tap repeat-day-5
 wait 900
 shot repeat-days
-tap page-done
+tap page-back
 wait 800
+tap page-back
+wait 800
+reach tile-reminder
 tap tile-reminder
 wait 900
 shot reminders
-tap page-done
+tap page-back
 wait 700
 back
 wait 700

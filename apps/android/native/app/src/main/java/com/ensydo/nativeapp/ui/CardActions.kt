@@ -16,7 +16,6 @@ import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.screens.CardModel
 import com.ensydo.nativeapp.screens.history.ActivityModel
-import com.ensydo.nativeapp.screens.history.TaskActivitySheet
 import com.ensydo.nativeapp.screens.history.taskActivityKey
 import com.ensydo.nativeapp.screens.rememberCoreScreen
 import com.ensydo.nativeapp.ui.lucide.Bell
@@ -77,9 +76,10 @@ fun cardActionEntries(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     // @feature:tasks.activity
-    // Its sheet goes with its entry (the card's ⋯ sheet has closed when it opens).
+    // A page of the card's ⋯, or a sheet of its own from the band's button.
     var activity by remember(task?.id) { mutableStateOf(false) }
-    if (task != null && calls.screens != null) TaskActivitySheet(calls.screens, task.id, activity) { activity = false }
+    val activityPage = remember(calls, task?.id) { calls.screens?.let { s -> task?.let { activityPage(s, it.id) } } }
+    if (activityPage != null) PageSheet(activity, { activity = false }, half = true, body = activityPage)
     val counted = calls.screens?.let { s ->
         rememberCoreScreen(s, task?.id?.takeIf { counting }?.let { taskActivityKey(it, 0) }, "activity", ActivityModel::parse).value?.total
     }
@@ -107,10 +107,10 @@ fun cardActionEntries(
         // @feature:tasks.follow
         if (canFollow) {
             val on = card.following
-            add(CardMenuEntry("follow", follow, if (on) LucidePaths.BellOff else LucidePaths.Bell) { calls.follow(task.id, !on) })
+            add(CardMenuEntry("follow", follow, if (on) LucidePaths.BellOff else LucidePaths.Bell, stays = true) { calls.follow(task.id, !on) })
         }
         // (Unlike the web it stays at 0: the count comes a frame after ⋯ opens, and a row leaving
         // the open sheet would move the ones under the finger.)
-        if (calls.screens != null) add(CardMenuEntry("activity", history, LucidePaths.History) { activity = true })
+        if (activityPage != null) add(CardMenuEntry("activity", history, LucidePaths.History, page = activityPage) { activity = true })
     }
 }

@@ -25,7 +25,7 @@ import org.robolectric.annotation.GraphicsMode
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class TaskActivityScreenshotTest {
     private fun capture(name: String, model: ActivityModel) = captureRoboImage("screenshots/$name.png") {
-        EnsydoTheme { Column(Modifier.fillMaxWidth().background(LocalColors.current.popover)) { TaskActivityContent(model) {} } }
+        EnsydoTheme { Column(Modifier.fillMaxWidth().background(LocalColors.current.popover)) { TaskActivityList(model) {} } }
     }
 
     // @feature:tasks.activity

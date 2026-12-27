@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The sub-menus of a task's ⋯ (CardPages.kt, ui/dates/WhenPages.kt), each a page of the same sheet. -->
+<resources>
+    <string name="page_pinned">Angeheftet</string>
+    <string name="page_nobody">Niemand</string>
+    <string name="page_unassigned">Nicht zugewiesen</string>
+    <string name="page_find_tag">Tag suchen oder hinzufügen</string>
+    <string name="page_add_tag">„%1$s“ hinzufügen</string>
+    <plurals name="page_tags">
+        <item quantity="one">%1$d Tag</item>
+        <item quantity="other">%1$d Tags</item>
+    </plurals>
+    <string name="page_now_here">Jetzt hier</string>
+    <plurals name="page_sections">
+        <item quantity="one">%1$d Abschnitt</item>
+        <item quantity="other">%1$d Abschnitte</item>
+    </plurals>
+    <string name="page_once_note">Der nächste kommt trotzdem</string>
+    <string name="page_no_start_time">Keine Startzeit</string>
+    <string name="page_no_time">Keine Uhrzeit</string>
+    <string name="page_other_time">Andere Uhrzeit</string>
+    <string name="page_no_duration">Keine Dauer</string>
+    <string name="page_no_deadline">Keine Frist</string>
+    <string name="page_no_reminders">Keine Erinnerungen</string>
+    <string name="page_reminders_set">%1$d gesetzt</string>
+</resources>

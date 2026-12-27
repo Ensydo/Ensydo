@@ -81,6 +81,8 @@ data class CardModel(
     val following: Boolean = false,
     /** Its list is shared with the user to look at only. */
     val viewOnly: Boolean = false,
+    /** Its section's ID; null: in none, or pinned. */
+    val sectionId: String? = null,
 ) {
     /** Task [id] as this card knows it (the one it's under, or one it links to), so that it opens as a card too; null: neither. */
     fun known(id: String): TaskRow? =
@@ -109,6 +111,7 @@ data class CardModel(
             json.optJSONObject("section")?.optString("name"),
             json.optBoolean("following"),
             json.optBoolean("viewOnly"),
+            json.optJSONObject("section")?.optString("id"),
         )
     }
 }

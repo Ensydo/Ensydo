@@ -42,13 +42,14 @@ import com.ensydo.nativeapp.screens.tags.TagSheetModel
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.Plus
 import com.ensydo.nativeapp.ui.lucide.Tag
+import com.ensydo.nativeapp.ui.tokens.Radii
 
 /**
  * The tag sheet (wACw0oRv; the web's `TagSheet.svelte`, NN9A03kT) for tasks [ids]: one for a
- * task's card, the selection's for the bulk bar. A field for a new tag, then every tag in its
- * colour, the ones on ticked and `2/5` after those some have; a tap switches one on or off and
- * the sheet stays open. What the rows are, their order and what a tap does are the core's
- * (`{"screen":"tagPicker"}`); the sheet draws them and sends [onPick].
+ * task's card, the selection's for the bulk bar. A field for a new tag, then every tag, the ones on
+ * ticked and `2/5` after those some have; a tap switches one on or off and the sheet stays open.
+ * What the rows are, their order and what a tap does are the core's (`{"screen":"tagPicker"}`);
+ * the page ([tagsPage]) draws them and sends [onPick].
  */
 // @feature:tasks.batch-actions
 @Composable
@@ -63,68 +64,24 @@ fun TagSheet(
     /** A new task's card's (no [ids]): the tags picked on it so far. */
     draft: List<String>? = null,
 ) {
-    EnsydoSheet(visible = visible, onDismiss = onDismiss) {
-        var query by remember { mutableStateOf("") }
-        // The tags on when it opened, from the core's first model: they stay on top.
-        var first by remember { mutableStateOf<List<String>?>(null) }
-        val key = remember(ids, query, first, many, draft) { TagSheetModel.key(ids, query, first, many, draft) }
-        val model by rememberCoreScreen(screens, key, "tagPicker", TagSheetModel::parse)
-        val m = model
-        LaunchedEffect(m) { if (m != null && first == null) first = m.first }
-        val pick = { tag: String, add: Boolean ->
-            onPick(tag, add)
-            query = ""
-        }
-        SheetTitle(stringResource(R.string.tags))
-        TagField(query, { query = it }) {
-            // Done on the keyboard makes the tag typed (as the web's form), once the core has read what's typed.
-            val m2 = model ?: return@TagField
-            if (query.isNotBlank() && m2.canCreate) pick(m2.typed, true)
-        }
-        LazyColumn(Modifier.fillMaxWidth().heightIn(max = 420.dp).testTag("tag-sheet")) {
-            if (m != null && m.canCreate) {
-                item(key = "+") {
-                    SheetRow(m.typed, "tag-new", onClick = { pick(m.typed, true) }) {
-                        Ico(LucidePaths.Plus, LocalColors.current.mutedForeground, 18.dp)
-                    }
-                }
-            }
-            items(m?.rows.orEmpty(), key = { it.tag }) { row -> TagRow(row) { add -> pick(row.tag, add) } }
-        }
-        Spacer(Modifier.size(8.dp))
-    }
-}
-
-@Composable
-private fun TagRow(row: TagPick, onPick: (Boolean) -> Unit) {
-    val c = LocalColors.current
-    val add = row.add
-    SheetRow(
-        row.tag,
-        "tag-option",
-        trail = row.trail,
-        checked = row.on,
-        // (On some of the selected tasks: neither on nor off.)
-        state = if (row.on) ToggleableState.On else if (row.trail != null) ToggleableState.Indeterminate else ToggleableState.Off,
-        enabled = add != null,
-        onClick = { if (add != null) onPick(add) },
-    ) { Ico(LucidePaths.Tag, c.tint(row.color), 18.dp) }
+    PageSheet(visible, onDismiss, body = tagsPage(screens, ids, onPick, many, draft))
 }
 
 /** The field for a new tag (`add_tag`): a tag typed and Done picks it. */
 @Composable
-private fun TagField(value: String, onChange: (String) -> Unit, onDone: () -> Unit) {
+internal fun TagField(value: String, onChange: (String) -> Unit, onDone: () -> Unit) {
     val c = LocalColors.current
     Row(
         Modifier
-            .padding(horizontal = 16.dp, vertical = 4.dp)
+            .padding(horizontal = 12.dp)
             .fillMaxWidth()
-            .background(c.fillQuiet, RoundedCornerShape(EnsydoTokens.radius.control))
-            .padding(horizontal = 12.dp, vertical = 11.dp),
+            .background(c.item, RoundedCornerShape(Radii.radiusPage))
+            .heightIn(min = 52.dp)
+            .padding(horizontal = 16.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Ico(LucidePaths.Tag, c.mutedForeground, 18.dp)
+        Ico(LucidePaths.Tag, c.mutedForeground, 20.dp)
         Box(Modifier.weight(1f)) {
             BasicTextField(
                 value = value,
@@ -137,7 +94,7 @@ private fun TagField(value: String, onChange: (String) -> Unit, onDone: () -> Un
                 modifier = Modifier.fillMaxWidth().testTag("tag-field"),
                 decorationBox = { field ->
                     Box {
-                        if (value.isEmpty()) Txt(stringResource(R.string.add_tag), Type.input, c.mutedForeground)
+                        if (value.isEmpty()) Txt(stringResource(R.string.page_find_tag), Type.input, c.mutedForeground)
                         field()
                     }
                 },

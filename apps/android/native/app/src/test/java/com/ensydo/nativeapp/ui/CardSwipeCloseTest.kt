@@ -32,7 +32,7 @@ class CardSwipeCloseTest : NotesComposeTest() {
                 onDone = { done += it },
                 onCheckOff = {},
                 onUncheck = {},
-                placeMenu = { _, _, _ -> },
+                pages = CardPages(move = { {} }),
             )
         }
     }

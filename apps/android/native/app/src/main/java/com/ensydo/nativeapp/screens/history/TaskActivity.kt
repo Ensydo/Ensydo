@@ -41,23 +41,12 @@ internal fun taskActivityKey(task: String, limit: Int): String {
 /**
  * A task's history (the web's TaskActivity.svelte, from its ⋯ menu): what happened to it, by
  * whom and when, newest first under each day, without its comments (the card shows those). The
- * core's screen is watched only while the sheet shows.
+ * inside of its page ([com.ensydo.nativeapp.ui.activityPage]), from a fixed model; null: not there yet.
  */
 // @feature:tasks.activity
 @Composable
-fun TaskActivitySheet(screens: ScreenSource, task: String, visible: Boolean, onDismiss: () -> Unit) {
-    EnsydoSheet(visible = visible, onDismiss = onDismiss, half = true) {
-        var limit by remember(task) { mutableIntStateOf(0) }
-        val model by rememberCoreScreen(screens, taskActivityKey(task, limit), "activity", ActivityModel::parse)
-        TaskActivityContent(model) { limit = maxOf(limit, ActivityViewModel.STEP) + ActivityViewModel.STEP }
-    }
-}
-
-/** The sheet's inside, from a fixed model (previews, the screenshot test); null: not there yet. */
-@Composable
-fun TaskActivityContent(model: ActivityModel?, onMore: () -> Unit) {
+fun TaskActivityList(model: ActivityModel?, onMore: () -> Unit) {
     val c = LocalColors.current
-    SheetTitle(stringResource(R.string.history_tab))
     LazyColumn(Modifier.fillMaxWidth().testTag("task-activity")) {
         val cards = model?.cards.orEmpty()
         cards.forEachIndexed { i, card ->

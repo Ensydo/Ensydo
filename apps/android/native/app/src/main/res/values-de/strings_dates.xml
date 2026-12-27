@@ -4,7 +4,6 @@
     <string name="when">Wann</string>
     <string name="start_time">Startzeit</string>
     <string name="time">Uhrzeit</string>
-    <string name="all_day">Ganztägig</string>
     <string name="deadline">Frist</string>
     <string name="deadline_time">Uhrzeit der Frist</string>
     <string name="deadline_must">Muss erledigt sein bis</string>
@@ -13,8 +12,6 @@
     <string name="week_monday">Montag</string>
     <string name="action_clear">Entfernen</string>
     <string name="action_done">Fertig</string>
-    <string name="remove_deadline">Frist entfernen</string>
-    <string name="clear_named">%1$s entfernen</string>
     <string name="action_back">Zurück</string>
     <string name="remove_dates">Datum entfernen</string>
     <!-- Native only -->
