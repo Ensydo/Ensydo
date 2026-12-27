@@ -245,8 +245,8 @@ data class TodayModel(
     val chips: ChipBar get() = ChipBar(filters, doneCount, options.doneMode)
 
     companion object {
-        /** Today's options before the core sent any (its defaults: by list, by date). */
-        private val DEFAULT_OPTIONS = ListOptions("list", "due", "asc", DoneMode.Off, emptyList(), emptyList())
+        /** Today's options before the core sent any (its defaults: by date, by priority). */
+        private val DEFAULT_OPTIONS = ListOptions("due", "priority", "asc", DoneMode.Off, emptyList(), emptyList())
 
         fun parse(json: JSONObject): TodayModel {
             val linked = RowRefs.of(json)

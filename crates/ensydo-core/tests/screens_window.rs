@@ -662,6 +662,12 @@ fn today_records() -> Vec<LocalRecord> {
     out
 }
 
+/// Today by list, by date (the web's default; the native one is by date, 6zRmgfRH).
+fn today_by_list() -> screens::list::ListLook {
+    serde_json::from_value(json!({ "view": { "group": "list", "sort": "due", "dir": "asc" } }))
+        .unwrap()
+}
+
 /// Today reads by windows (zQK6zDIE): its pinned, overdue, lists', evening and completed tasks
 /// (with the Completed chip on Section) under their headings, its routines and events in the
 /// head.
@@ -670,7 +676,7 @@ fn today_reads_by_windows_its_parts_among_its_rows() {
     let key = ScreenKey::Today {
         look: screens::list::ListLook {
             show_done: Some(true),
-            ..Default::default()
+            ..today_by_list()
         },
     };
     let mut core = shown_of(std::slice::from_ref(&key), Some((0, 100)), today_records());
@@ -726,7 +732,9 @@ fn today_reads_by_windows_its_parts_among_its_rows() {
 /// the evening.
 #[test]
 fn today_by_its_view_options_reads_by_windows() {
-    let plain = ScreenKey::today();
+    let plain = ScreenKey::Today {
+        look: today_by_list(),
+    };
     let by_priority = ScreenKey::Today {
         look: serde_json::from_value(json!({
             "view": { "group": "priority", "sort": "title", "dir": "desc", "overdue": "bottom" }

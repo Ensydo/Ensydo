@@ -20,11 +20,32 @@ import org.robolectric.RobolectricTestRunner
  */
 @RunWith(RobolectricTestRunner::class)
 class TodayWindowTest {
-    private fun task(n: Int, start: String, evening: Boolean = false): JSONObject {
+    private fun task(n: Int, start: String, evening: Boolean = false, priority: Int? = null): JSONObject {
         val f = JSONObject().put("kind", "task").put("title", "Task $n").put("order", "b%03d".format(n))
             .put("start", JSONObject().put("date", start).put("time", JSONObject.NULL))
         if (evening) f.put("evening", true)
+        priority?.let { f.put("priority", it) }
         return RealCore.record("t$n", f)
+    }
+
+    /** Until chosen on this device, Today is by date, the most important first (6zRmgfRH). */
+    // @feature:views.today-default
+    @Test
+    fun untilChosenTodayIsByDateTheMostImportantFirst() {
+        assumeTrue("the Rust core is on the JVM only with -PrustLib", RealCore.available)
+        val records = linkedMapOf<String, JSONObject>("l" to RealCore.record("l", JSONObject().put("name", "Home").put("order", "a0"), type = "list"))
+        records["t0"] = task(0, "2026-12-15", priority = 1)
+        records["t1"] = task(1, "2026-12-15", priority = 3)
+        records["t2"] = task(2, "2026-12-15")
+        records["t3"] = task(3, "2026-12-15", priority = 2)
+        RealCore(records).use { core ->
+            core.start()
+            val key = Route.Today.coreKey
+            core.run(RealCore.screens("show").put("key", JSONObject(key)))
+            val model = TodayModel.parse(JSONObject(core.screen(key)))
+            assertEquals("due" to "priority", model.options.group to model.options.sort)
+            assertEquals(listOf("Task 1", "Task 3", "Task 0", "Task 2"), model.groups.flatMap { g -> g.rows.map { it.title } })
+        }
     }
 
     @Test
@@ -36,7 +57,8 @@ class TodayWindowTest {
         for (n in 203 until 205) records["t$n"] = task(n, "2026-12-15", evening = true)
         RealCore(records).use { core ->
             core.start()
-            val key = Route.Today.coreKey
+            // By list (the native default is by date, 6zRmgfRH): the list's section among the others.
+            val key = """{"screen":"today","look":{"view":{"group":"list","sort":"due","dir":"asc"}}}"""
             core.run(RealCore.screens("window").put("key", JSONObject(key)).put("from", 0).put("to", 20))
             core.run(RealCore.screens("show").put("key", JSONObject(key)))
             val model = TodayModel.parse(JSONObject(core.screen(key)))
