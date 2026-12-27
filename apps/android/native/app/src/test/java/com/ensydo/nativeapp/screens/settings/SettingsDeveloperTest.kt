@@ -347,6 +347,7 @@ class SettingsDeveloperTest : NotesComposeTest() {
             }
         }
         rule.onNodeWithTag("dev-group-back-gesture").assertExists()
+        // (Slide is the usual one, with sliders of its own.)
         rule.onNodeWithTag("dev-back-pages-far").assertDoesNotExist()
         rule.onNodeWithTag("dev-back-pages-A").performClick()
         rule.onNodeWithTag("dev-back-pages-far-value").assertTextEquals("50 % (usual)")
@@ -366,10 +367,11 @@ class SettingsDeveloperTest : NotesComposeTest() {
                 LazyColumn { developer(dev, store::update, listOf(DevSwitches.BackPages, DevSwitches.BackPageFar, DevSwitches.backPagesSlide.first())) }
             }
         }
+        rule.onNodeWithTag("dev-back-pages-Off").performClick()
         rule.onNodeWithTag("dev-back-pages-preset-solid-slide").assertDoesNotExist()
         rule.onNodeWithTag("dev-back-pages-Slide").performClick()
         rule.onNodeWithTag("dev-back-pages-far-value").assertDoesNotExist()
-        rule.onNodeWithTag("dev-back-pages-slide-far-value").assertTextEquals("40 % (usual)")
+        rule.onNodeWithTag("dev-back-pages-slide-far-value").assertTextEquals("15 % (usual)")
         rule.onNodeWithTag("dev-back-pages-preset-solid-slide").performClick()
         rule.waitForIdle()
         assertEquals(listOf(100, 30, 0, 100, 0), SlideTuning.Pages.now(store.state.value!!))

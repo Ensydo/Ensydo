@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -96,21 +97,40 @@ class BackSlideTest {
             }
         }
         val pages = DevState().with(DevSwitches.BackPages, BackSlide.PICK).backPages()!!
-        assertEquals(listOf(0.4f, 0.3f, 1f, 0.6f, 0f), listOf(pages.far, pages.under, pages.fade, pages.reach, pages.dark))
+        assertEquals(listOf(0.15f, 0.15f, 1f, 0.5f, 0f), listOf(pages.far, pages.under, pages.fade, pages.reach, pages.dark))
         val sheet = DevState().with(DevSwitches.BackSheetPages, BackSlide.PICK).backSheetPages()!!
         assertEquals(listOf(1f, 0.25f, 0f, 0.6f, 0f), listOf(sheet.far, sheet.under, sheet.fade, sheet.reach, sheet.dark))
+    }
+
+    /** Signal's: both the same 48 dp to the right, one fading out as the other fades in, and there it stops. */
+    @Test
+    fun signalMovesBothTheSameWayAndStops() {
+        val s = DevState().with(DevSwitches.BackPages, BackShift.PICK).backPages()!!
+        assertEquals(BackPose.Rest, BackPages.top(s, 0f, 0f))
+        assertEquals(BackPose(shift = 48.dp, alpha = 0f), BackPages.top(s, 1f, 0f))
+        assertEquals(BackPose(shift = (-48).dp, alpha = 0f), BackPages.under(s, 0f, 0f))
+        assertEquals(1f, BackPages.under(s, 1f, 0f).alpha, 0f)
+        for (i in 0..100) {
+            val (top, under) = BackPages.top(s, i / 100f, 0f) to BackPages.under(s, i / 100f, 0f)
+            assertEquals("side by side", 48f, (top.shift - under.shift).value, 0.001f)
+            assertEquals("one for the other", 1f, top.alpha + under.alpha, 0.001f)
+        }
+        assertEquals("its curve", 0.78f, BackPages.under(s, 0.5f, 0f).alpha, 0.01f)
     }
 
     /** Another style's sliders aren't Slide's, nor the other way round. */
     @Test
     fun onlyItsOwnSlidersAreListed() {
         val slide = DevState().with(DevSwitches.BackPages, BackSlide.PICK).withValue(DevSwitches.BackPageFar, 90)
-        assertEquals(0.4f, slide.backPages()!!.far, 0f)
+        assertEquals(0.15f, slide.backPages()!!.far, 0f)
         assertFalse(DevSwitches.BackPageFar.listed!!(slide))
         assertTrue(DevSwitches.backPagesSlide.all { it.listed!!(slide) } && DevSwitches.backSheetPagesSlide.none { it.listed!!(slide) })
         val a = DevState().with(DevSwitches.BackPages, "A")
         assertTrue(DevSwitches.BackPageFar.listed!!(a) && DevSwitches.backPagesSlide.none { it.listed!!(a) })
-        assertTrue(DevSwitches.backPagesSlide.none { it.listed!!(DevState()) })
+        assertTrue(DevSwitches.backPagesSlide.none { it.listed!!(DevState().withoutBackStyles()) })
+        // Signal has none at all.
+        val signal = DevState().with(DevSwitches.BackPages, BackShift.PICK)
+        assertTrue((DevSwitches.backPagesSlide + DevSwitches.BackPageFar + DevSwitches.BackPageFade + DevSwitches.BackPageReach + DevSwitches.BackPageSide).none { it.listed!!(signal) })
         assertTrue(abs(a.backPages()!!.far - 0.5f) < 0.001f)
     }
 }

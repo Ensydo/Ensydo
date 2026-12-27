@@ -32,6 +32,8 @@ fun PageStack(stack: List<Route>, ui: Chrome, onBack: () -> Unit, page: @Composa
     val leaving by remember(peek) { derivedStateOf { peek.gone > 0f } }
     val under = if (peek.out) stack.getOrNull(stack.size - 2) else null
     val c = LocalColors.current
+    // Neither page is solid: the page's own ground is behind both.
+    if (under != null && peek.style?.shifts == true) Box(Modifier.fillMaxSize().background(c.background))
     // Two cards going by: something to stand out from.
     if (under != null && peek.style?.pick == "F") Box(Modifier.fillMaxSize().background(c.background).background(c.sheetScrim))
     WithRouteOwners(stack, listOfNotNull(under, route)) { r ->
@@ -49,8 +51,8 @@ fun PageStack(stack: List<Route>, ui: Chrome, onBack: () -> Unit, page: @Composa
             }
         }
     }
-    // (Slide uncovers the page below as it goes, and a tap there would open something over the one that's leaving.)
-    if (leaving && peek.style?.slides == true) NoTaps()
+    // (Slide and Signal uncover the page below as they go, and a tap there would open something over the one that's leaving.)
+    if (leaving && peek.style?.rightward == true) NoTaps()
     val still = LocalMotion.current.reduced
     PeekBack(peek, enabled = stack.size > 1) { if (still) onBack() else peek.leave(EnsydoTokens.duration.move, onBack) }
 }

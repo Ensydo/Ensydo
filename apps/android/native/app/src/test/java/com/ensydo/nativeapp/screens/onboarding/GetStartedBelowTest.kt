@@ -20,6 +20,7 @@ import com.ensydo.nativeapp.ui.DevSwitches
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.LocalDev
 import com.ensydo.nativeapp.ui.PageStack
+import com.ensydo.nativeapp.ui.withoutBackStyles
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.json.JSONObject
@@ -88,7 +89,7 @@ class GetStartedBelowTest : NotesComposeTest() {
         rule.setContent {
             activity = LocalView.current.context as ComponentActivity
             EnsydoTheme {
-                CompositionLocalProvider(LocalDev provides DevState().with(DevSwitches.PredictiveBack, true)) {
+                CompositionLocalProvider(LocalDev provides DevState().withoutBackStyles().with(DevSwitches.PredictiveBack, true)) {
                     val stack by nav.stack.collectAsState()
                     PageStack(stack, ui, onBack = { nav.back() }) { route, pageUi, _ ->
                         if (route == Route.Today) {
