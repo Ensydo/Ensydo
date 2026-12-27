@@ -116,7 +116,7 @@ pub(super) enum Picked<'a> {
 /// The view's default View options (`defaultConfig(view)`).
 fn default_config(of: &SmartOf) -> ViewConfig {
     match of {
-        SmartOf::Today => today::TODAY_CONFIG,
+        SmartOf::Today => today::TODAY_BOARD_CONFIG,
         SmartOf::Upcoming => upcoming::UPCOMING_CONFIG,
         SmartOf::View { view } => view.default_config(),
     }
