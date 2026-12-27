@@ -11,7 +11,9 @@ import org.json.JSONObject
  * out of the JSON while unset, so the core's fallbacks apply. [done] (a board's Completed column)
  * is kept as the core wrote it and written back untouched: the phone has no board yet, but a
  * choice made here mustn't drop one made on the web. [overdue] is Today's Overdue place (`top`,
- * `bottom`; unset: under the routines), left out while unset.
+ * `bottom`; unset: under the routines), left out while unset. [picked]: which of [group], [sort]
+ * and [dir] were picked on this device (the core's `Picked` bits), so the others follow the view's
+ * default; the core says it, a change of one adds its bit ([pick]).
  */
 @Immutable
 data class ViewConfig(
@@ -25,6 +27,7 @@ data class ViewConfig(
     val card: List<String>? = null,
     val done: String? = null,
     val overdue: String? = null,
+    val picked: Int? = null,
 ) {
     fun toJson(): JSONObject = JSONObject().put("group", group).put("sort", sort).put("dir", dir).also { o ->
         lines?.let { o.put("lines", it) }
@@ -33,7 +36,11 @@ data class ViewConfig(
         card?.let { o.put("card", JSONArray(it)) }
         done?.let { o.put("done", it) }
         overdue?.let { o.put("overdue", it) }
+        picked?.let { o.put("picked", it) }
     }
+
+    /** With [bit] ([GROUP], [SORT], [DIR]) said to be picked. */
+    fun pick(bit: Int): ViewConfig = copy(picked = (picked ?: 0) or bit)
 
     /** Whether a board's tasks show [part] of their details. */
     fun shows(part: String): Boolean = card == null || part in card
@@ -44,6 +51,11 @@ data class ViewConfig(
     companion object {
         /** The details a board's tasks show, each on or off (the core's `CardParts`). */
         val CARD_PARTS = listOf("date", "tags", "people", "counts")
+
+        /** [picked]'s bits. */
+        const val GROUP = 1
+        const val SORT = 2
+        const val DIR = 4
 
         private val GROUPS = setOf("none", "section", "due", "priority", "tag", "list", "changed")
         private val SORTS = setOf("manual", "due", "priority", "title", "changed")
@@ -71,6 +83,7 @@ data class ViewConfig(
                 card = (o.opt("card") as? JSONArray)?.let { a -> CARD_PARTS.filter { p -> (0 until a.length()).any { a.opt(it) == p } } },
                 done = o.opt("done") as? String,
                 overdue = (o.opt("overdue") as? String)?.takeIf { it in OVERDUE },
+                picked = (o.opt("picked") as? Int)?.takeIf { it in 0..7 },
             )
         }
     }

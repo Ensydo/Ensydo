@@ -58,7 +58,8 @@ class UpcomingDaysTest {
         assertEquals("2026-12-17", dayOf("schedule:2026-12-17", today))
         assertEquals("2026-12-18", dayOf("gap:day:2026-12-18", today))
         assertEquals("2026-12-18", dayOf("day:2026-12-18/abc", today))
-        assertEquals(today, dayOf("head:schedule", today))
+        // The Schedule ends the view, after the groups (6zRmgfRH): no day of its own.
+        assertNull(dayOf("head:schedule", today))
         assertEquals(today, dayOf("head:overdue", today))
         assertNull(dayOf("later/abc", today))
         assertNull(dayOf("head:noDate", today))

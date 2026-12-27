@@ -9,7 +9,7 @@
     reason = "tests: a panic fails the test"
 )]
 
-use ensydo_core::screens::arrange::{GroupKey, Grouping, ViewConfig};
+use ensydo_core::screens::arrange::{GroupKey, Grouping, Picked, ViewConfig};
 use ensydo_core::screens::board::{BoardColumn, ColumnKey};
 use ensydo_core::screens::list::{COLUMN_WIDTH, DoneMode, ListLook, MAX_COLUMN_WIDTH};
 use ensydo_core::screens::smart_board::{self, SMART_BOARD_GROUPINGS, SmartBoard, SmartOf};
@@ -119,7 +119,11 @@ fn today_upcoming_and_a_tag_lay_out_as_the_webs_board_in_every_view_option() {
     assert_eq!(cases.len(), 3 * (2 + 4 * 5 * 2 * 2));
     for c in cases {
         let kind = c["view"].as_str().unwrap();
-        let config: ViewConfig = serde_json::from_value(c["config"].clone()).unwrap();
+        // Each case is a view option someone chose (the web lays it out as chosen).
+        let config = ViewConfig {
+            picked: Some(Picked::ALL),
+            ..serde_json::from_value(c["config"].clone()).unwrap()
+        };
         let show_done = c["showDone"].as_bool().unwrap();
         let look = ListLook {
             view: Some(config),

@@ -237,13 +237,28 @@ internal class OldSettings(context: Context, private val local: JSONObject) {
             /** A look as the web wrote it, without what only a desktop has. */
             private fun look(o: JSONObject): ListLook = ListLook.fromJson(o).copy(defaultView = null, defaultColumnWidth = null)
 
+            /**
+             * A view's options as the web stores them: before `v: 2` all of them, from it on only what
+             * was picked (6zRmgfRH). Those become the core's `picked` bits; what wasn't picked gets a
+             * stand-in the core replaces with the view's default.
+             */
+            private fun webConfig(o: JSONObject?): ViewConfig? {
+                if (o == null || o.optInt("v") != 2) return ViewConfig.fromJson(o)
+                val c = JSONObject(o.toString())
+                var picked = 0
+                for ((key, bit, stand) in listOf(Triple("group", ViewConfig.GROUP, "none"), Triple("sort", ViewConfig.SORT, "manual"), Triple("dir", ViewConfig.DIR, "asc"))) {
+                    if (c.optString(key).isNotEmpty()) picked = picked or bit else c.put(key, stand)
+                }
+                return ViewConfig.fromJson(c.put("picked", picked))
+            }
+
             private fun smartLooks() {
                 val looks = obj("list-looks")
                 val configs = obj("view-config")
                 val done = obj("view-done")
                 for (view in SmartView.entries) {
                     val own = looks?.optJSONObject("view:${view.id}")
-                    val config = ViewConfig.fromJson(configs?.optJSONObject(view.id))
+                    val config = webConfig(configs?.optJSONObject(view.id))
                     var chosen = done?.optJSONObject(view.id)
                     // Anytime's Completed starts as the old device-wide switch had it.
                     if (chosen == null && view == SmartView.Anytime) flag("show-done")?.let { chosen = JSONObject().put("showDone", it) }

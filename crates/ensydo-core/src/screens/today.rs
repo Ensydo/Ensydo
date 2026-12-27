@@ -359,7 +359,12 @@ pub const TODAY_CONFIG: ViewConfig = ViewConfig {
     cards: None,
     card: None,
     overdue: None,
+    picked: None,
 };
+
+/// Today's default before 6zRmgfRH (by list, by date): stored without [`ViewConfig::picked`], it
+/// wasn't chosen ([`ViewConfig::over`]).
+pub const TODAY_OLD: (Grouping, Sorting) = (Grouping::List, Sorting::Due);
 
 /// Today's board until chosen: a column for each list the tasks come from, each by date (a board
 /// by date would be one column).
@@ -466,7 +471,9 @@ pub(super) fn build_from(
     super::list_filter::narrow(view, cx, look.filter.as_ref(), &mut shown, &mut finished);
     // `todayDone`: newest first.
     finished.sort_by(|a, b| newest_done(a, b));
-    let config = look.view.unwrap_or(TODAY_CONFIG);
+    let config = look
+        .view
+        .map_or(TODAY_CONFIG, |v| v.over(TODAY_CONFIG, Some(TODAY_OLD)));
     if done_mode == DoneMode::Inline {
         shown.extend(finished.iter().copied());
     }

@@ -187,7 +187,10 @@ pub(super) fn build_from(
     let done_count = count_of(&done);
     super::list_filter::narrow(view, cx, look.filter.as_ref(), &mut shown, &mut done);
     done.sort_by(|a, b| newest_done(a, b));
-    let stored = look.view.unwrap_or_else(|| default_config(of));
+    let old = matches!(of, SmartOf::Today).then_some(today::TODAY_OLD);
+    let stored = look
+        .view
+        .map_or_else(|| default_config(of), |v| v.over(default_config(of), old));
     let group = if SMART_BOARD_GROUPINGS.contains(&stored.group) {
         stored.group
     } else {
