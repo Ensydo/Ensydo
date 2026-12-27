@@ -321,7 +321,6 @@ fun SwipeRow(
     val scope = rememberCoroutineScope()
     val latest = rememberUpdatedState(actions)
     val hold = rememberUpdatedState(LocalRowSelection.current.hold)
-    val selecting = rememberUpdatedState(LocalRowSelection.current.picked.isNotEmpty())
     val drag = rememberUpdatedState(LocalRowDrag.current)
     val listDrop = LocalListDrop.current
     val listDropNow = rememberUpdatedState(listDrop)
@@ -396,17 +395,14 @@ fun SwipeRow(
                 val checkZone = (inset + CHECK_ZONE + if (item != null) GROUP_MARGIN + GROUP_PAD - 8.dp else 0.dp).toPx()
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-                    // Touch only; not on the checkbox; not while a card is open (the finger is for the card).
+                    // Touch only; not on the checkbox, or the pick mark in its place while selecting; not while a card is open (the finger is for the card).
                     if (down.type != PointerType.Touch || ui.card != null || down.position.x < checkZone) return@awaitEachGesture
                     val tracker = SwipeTracker(SwipeTracker.trigger(size.width.toFloat(), maxTrigger), slop) { latest.value.on(it) != null }
                     var followed = false
                     var acted: SwipeSide? = null
                     // A long press: still (within the slop), not swiping, until the timeout.
                     val holdAt = down.uptimeMillis + viewConfiguration.longPressTimeoutMillis
-                    // Not on the pick box at the row's end while selecting (its tap picks; the web's
-                    // long press on it is no hold on the row).
-                    val onPickBox = selecting.value && down.position.x > size.width - PICK_ZONE.toPx()
-                    var still = (hold.value != null || drag.value?.can?.invoke(task.id) == true) && !onPickBox
+                    var still = hold.value != null || drag.value?.can?.invoke(task.id) == true
                     var held = false
                     var last = down.uptimeMillis
                     // How far the finger went on screen: its moves summed up, not its place in the row, which
@@ -610,9 +606,6 @@ val LocalRowShift = staticCompositionLocalOf<() -> Float> { { 0f } }
 
 /** The row's left edge to the checkbox's right: 8 dp (the page's) + 8 dp + the 30 dp box (TaskRow, ListScreen.kt). */
 private val CHECK_ZONE = 46.dp
-
-/** The pick box's zone at a row's end while selecting: the row's 8 + 8 dp end padding and its 30 dp box. */
-private val PICK_ZONE = 46.dp
 
 /** A right-click: [onClick] on its press, and the press and its release consumed, so a row under it neither opens nor is held. */
 private suspend fun PointerInputScope.rightClick(onClick: () -> Unit) = awaitEachGesture {
