@@ -18,6 +18,7 @@ apps/android/native/app/src/test/resources/filter-editor.json
 # Today's and Upcoming's samples with events as the core gives them (`tests/screens_calendars.rs` writes them), byte for byte
 apps/android/native/app/src/test/resources/today-events.json
 apps/android/native/app/src/test/resources/upcoming-events.json
+apps/android/native/app/src/test/resources/upcoming-events-by-list.json
 # The icon picker's Lucide and emoji data as `pnpm icons:android` writes them (icons.test.ts checks they're fresh)
 apps/android/native/app/src/main/assets/lucide.json
 apps/android/native/app/src/main/assets/emoji.json

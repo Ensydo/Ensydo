@@ -15,17 +15,19 @@ struct UpcomingView: View {
         icon: .calendarRange, color: Tone.red,
         tools: model.shown.model.map { _ in AnyView(ViewButton(page: model).pageTools()) })
       if let up = model.shown.model {
+        // A day with only events comes as a group without rows; iOS draws no events yet.
+        let groups = up.groups.filter { !$0.rows.isEmpty }
         TagFilter(offers: up.filters, filter: $model.filter, open: $filtering)
-        if up.pinned.isEmpty, up.groups.isEmpty, up.parts.isEmpty, up.filters.chosen != nil {
+        if up.pinned.isEmpty, groups.isEmpty, up.parts.isEmpty, up.filters.chosen != nil {
           EmptyPage(title: "No tasks match this filter.")
-        } else if up.pinned.isEmpty, up.groups.isEmpty, up.parts.isEmpty {
+        } else if up.pinned.isEmpty, groups.isEmpty, up.parts.isEmpty {
           EmptyPage(title: "Nothing coming up", text: "Tasks with a date show up here.")
         }
         if !up.pinned.isEmpty {
           PinnedHeading()
           rows(up.pinned, up)
         }
-        ForEach(up.groups) { g in
+        ForEach(groups) { g in
           heading(g)
           rows(g.rows, up)
         }

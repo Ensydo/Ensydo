@@ -815,9 +815,14 @@ fn todays_and_upcomings_boards_carry_their_events() {
         other => panic!("{other:?}"),
     };
     assert_eq!(of_board(&core, SmartOf::Today), (Some(events(&core)), None));
+    // (The list's are under its days; the board's above its columns.)
+    let week_of = |core: &Core| UpcomingEvents {
+        by_day: false,
+        ..upcoming_events(core)
+    };
     assert_eq!(
         of_board(&core, SmartOf::Upcoming),
-        (None, Some(upcoming_events(&core)))
+        (None, Some(week_of(&core)))
     );
     // Lunch ends: both boards are told, their past row struck through.
     let out = core.update(ev(screens::Event::Tick { now: NOON + HOUR }));
@@ -827,7 +832,7 @@ fn todays_and_upcomings_boards_carry_their_events() {
     let (day, _) = of_board(&core, SmartOf::Today);
     assert!(day.unwrap().rows[0].past);
     let (_, week) = of_board(&core, SmartOf::Upcoming);
-    assert_eq!(week, Some(upcoming_events(&core)));
+    assert_eq!(week, Some(week_of(&core)));
 }
 
 /// A record of `kind` in space `space`.
@@ -879,8 +884,9 @@ fn an_event_ending_moves_only_the_events() {
         other => panic!("{other:?}"),
     };
     let before = groups(&core);
+    // Its task's day and the other days with events (6zRmgfRH).
     assert!(
-        matches!(core.screen(&ScreenKey::upcoming()), Some(Screen::Upcoming(u)) if u.groups.len() == 1)
+        matches!(core.screen(&ScreenKey::upcoming()), Some(Screen::Upcoming(u)) if u.groups.len() == 5)
     );
     let out = core.update(ev(screens::Event::Tick { now: NOON + HOUR }));
     let mut changed = told(&out);
@@ -890,6 +896,124 @@ fn an_event_ending_moves_only_the_events() {
     assert!(events(&core).rows[0].past);
     // The same groups, where they were: not built again.
     assert_eq!(groups(&core), before);
+}
+
+/// Task `id` of list `l` starting on `date`.
+fn task_on(id: &str, date: &str) -> LocalRecord {
+    let title = if id == "t1" {
+        "Call the dentist"
+    } else {
+        "Water the plants"
+    };
+    record(
+        id,
+        "l",
+        "item",
+        json!({ "kind": "task", "title": title, "order": id,
+                "start": { "date": date, "time": null } }),
+    )
+}
+
+/// The core at noon with [`week_file`]'s events and two tasks, tomorrow's (t1) and the 19th's (t2).
+fn week_with_tasks() -> Core {
+    let list = record("l", "l", "list", json!({ "name": "L", "order": "a" }));
+    let (mut core, out) = loaded(
+        NOON,
+        vec![
+            home(),
+            list,
+            task_on("t1", "2026-12-16"),
+            task_on("t2", "2026-12-19"),
+        ],
+    );
+    let [(id, StorageOp::Calendars)] = storage(&out)[..] else {
+        panic!("{out:?}")
+    };
+    core.resolve(
+        id,
+        Answer::Calendars {
+            calendars: vec![kept("home", HOME_URL, &week_file(), NOON)],
+        },
+    )
+    .unwrap();
+    core
+}
+
+/// Each Upcoming group's dates and how many tasks it has.
+fn day_groups(core: &Core, key: &ScreenKey) -> Vec<(Option<String>, usize)> {
+    match core.screen(key) {
+        Some(Screen::Upcoming(u)) => u
+            .groups
+            .iter()
+            .map(|g| (g.date.clone(), g.rows.len()))
+            .collect(),
+        other => panic!("{other:?}"),
+    }
+}
+
+/// By date (Upcoming's default), each day's events are under that day, in date order with the
+/// tasks: a day with events and no tasks gets a group of its own (6zRmgfRH). Grouped otherwise,
+/// the week stays a Schedule of its own above the groups.
+// @feature:calendars.events-under-day
+#[test]
+fn upcoming_by_date_puts_each_day_s_events_under_its_day() {
+    let mut core = week_with_tasks();
+    let key = ScreenKey::upcoming();
+    core.update(ev(screens::Event::Show { key: key.clone() }));
+    let day = |d: &str, n: usize| (Some(d.to_owned()), n);
+    assert_eq!(
+        day_groups(&core, &key),
+        vec![
+            day("2026-12-15", 0),
+            day("2026-12-16", 1),
+            day("2026-12-17", 0),
+            day("2026-12-18", 0),
+            day("2026-12-19", 1),
+            day("2026-12-21", 0),
+        ]
+    );
+    let e = upcoming_events(&core);
+    assert!(e.by_day);
+    assert_eq!(e.days.len(), 5);
+    // A drag offers only the days without either.
+    let Some(Screen::Upcoming(u)) = core.screen(&key) else {
+        panic!()
+    };
+    let empty: Vec<_> = u.empty.iter().filter_map(|g| g.date.clone()).collect();
+    assert_eq!(empty, vec!["2026-12-20".to_owned()]);
+
+    // A task leaving a day with events leaves the day's group; one leaving a day without, its.
+    changed(&mut core, task_on("t1", "2026-12-20"), 2);
+    changed(&mut core, task_on("t2", "2026-12-17"), 2);
+    assert_eq!(
+        day_groups(&core, &key),
+        vec![
+            day("2026-12-15", 0),
+            day("2026-12-16", 0),
+            day("2026-12-17", 1),
+            day("2026-12-18", 0),
+            day("2026-12-20", 1),
+            day("2026-12-21", 0),
+        ]
+    );
+
+    // By list, the tasks are by list and the week above them.
+    let by_list = ScreenKey::Upcoming {
+        look: serde_json::from_value(
+            json!({ "view": { "group": "list", "sort": "due", "dir": "asc" } }),
+        )
+        .unwrap(),
+    };
+    core.update(ev(screens::Event::Show {
+        key: by_list.clone(),
+    }));
+    let Some(Screen::Upcoming(u)) = core.screen(&by_list) else {
+        panic!()
+    };
+    assert!(u.groups.is_empty());
+    assert_eq!(u.parts.len(), 1);
+    assert!(!u.events.by_day);
+    assert_eq!(u.events.days.len(), 5);
 }
 
 /// Read by windows, Upcoming's head carries the week's events.
@@ -915,32 +1039,42 @@ fn upcoming_s_events_are_in_its_windowed_head() {
 }
 
 /// What the native app's Upcoming tests draw (apps/android/native/app/src/test/resources/
-/// upcoming-events.json, written anew with `UPDATE_FIXTURES=1`): the core's Upcoming at noon
-/// with [`week_file`]'s events.
+/// upcoming-events.json and upcoming-events-by-list.json, written anew with `UPDATE_FIXTURES=1`):
+/// the core's Upcoming at noon with [`week_file`]'s events and two tasks ([`week_with_tasks`]).
 #[test]
 #[expect(
     clippy::disallowed_methods,
     reason = "the test reads and writes its fixture file"
 )]
 fn the_native_apps_upcoming_sample_is_the_cores() {
-    let (mut core, _) = with_cache(NOON, vec![kept("home", HOME_URL, &week_file(), NOON)]);
-    core.update(ev(screens::Event::Show {
-        key: ScreenKey::upcoming(),
-    }));
-    let screen = core.screen(&ScreenKey::upcoming()).unwrap();
-    let json = serde_json::to_string_pretty(screen).unwrap() + "\n";
-    let path = format!(
-        "{}/../../apps/android/native/app/src/test/resources/upcoming-events.json",
-        env!("CARGO_MANIFEST_DIR")
-    );
-    if std::env::var_os("UPDATE_FIXTURES").is_some() {
-        std::fs::write(&path, &json).unwrap();
+    // With two tasks, by date (each day's events under it) and by list (the week above the groups).
+    let by_list = ScreenKey::Upcoming {
+        look: serde_json::from_value(
+            json!({ "view": { "group": "list", "sort": "due", "dir": "asc" } }),
+        )
+        .unwrap(),
+    };
+    for (key, file) in [
+        (ScreenKey::upcoming(), "upcoming-events.json"),
+        (by_list, "upcoming-events-by-list.json"),
+    ] {
+        let mut core = week_with_tasks();
+        core.update(ev(screens::Event::Show { key: key.clone() }));
+        let screen = core.screen(&key).unwrap();
+        let json = serde_json::to_string_pretty(screen).unwrap() + "\n";
+        let path = format!(
+            "{}/../../apps/android/native/app/src/test/resources/{file}",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        if std::env::var_os("UPDATE_FIXTURES").is_some() {
+            std::fs::write(&path, &json).unwrap();
+        }
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap_or_default(),
+            json,
+            "the native app's sample {file} is out of date: UPDATE_FIXTURES=1 cargo test"
+        );
     }
-    assert_eq!(
-        std::fs::read_to_string(&path).unwrap_or_default(),
-        json,
-        "the native app's sample upcoming-events.json is out of date: UPDATE_FIXTURES=1 cargo test"
-    );
 }
 
 /// What the native app's Settings › Calendars tests draw (apps/android/native/app/src/test/

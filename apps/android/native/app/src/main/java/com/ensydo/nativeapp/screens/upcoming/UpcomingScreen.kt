@@ -78,6 +78,7 @@ import com.ensydo.nativeapp.screens.list.PageFilter
 import com.ensydo.nativeapp.screens.list.rememberPageFilter
 import com.ensydo.nativeapp.screens.list.PageFilterInSight
 import com.ensydo.nativeapp.screens.list.underHead
+import com.ensydo.nativeapp.screens.calendar.DayInGroup
 import com.ensydo.nativeapp.screens.calendar.EventSheet
 import com.ensydo.nativeapp.screens.calendar.ScheduleDayView
 import com.ensydo.nativeapp.screens.calendar.heldEvent
@@ -424,7 +425,7 @@ fun UpcomingContent(
                 val key = lifted?.first as? String
                 val m = shown
                 val h = headed
-                if (h == null || s == null || key == null || m == null || settled.value) emptyMap() else liftPlaces(m.parts, key, s, h)
+                if (h == null || s == null || key == null || m == null || settled.value) emptyMap() else liftPlaces(m.parts, key, s, h, lead = { p -> m.eventsOf(p)?.let { it.events.chips.size + it.events.rows.size } ?: 0 })
             },
             placed = ::parked,
         )
@@ -465,7 +466,7 @@ fun UpcomingContent(
                 if (k == SCHEDULE_GROUP) {
                     ScheduleHead(scheduleFolded, foldSchedule?.let { { foldSchedule?.invoke() } })
                 } else {
-                    m.parts.firstOrNull { it.key == k }?.let { part -> part.head?.let { DayHead(part, it, groups, nothing, headTap(m, part), STUCK, places) } }
+                    m.parts.firstOrNull { it.key == k }?.let { part -> part.head?.let { DayHead(part, it, groups, nothing, headTap(m, part), STUCK, places, m.eventsOf(part) != null) } }
                 }
             }
         }
@@ -609,7 +610,7 @@ fun UpcomingContent(
                     item(key = "filter-bar", contentType = "filter-bar") { if (look == null) FilterBar(model.chips, chips) }
                 }
                 schedule(model.events, now, onOpenEvent, groups, scheduleFolded, scheduleOpened, onFoldSchedule)
-                upcoming(model, ui, onOpenTask, onCheck, groups, gap, nothing, headTap, unfolded)
+                upcoming(model, ui, onOpenTask, onCheck, groups, gap, nothing, headTap, unfolded, now, onOpenEvent)
             } else if (state is ScreenState.Loading) {
                 // No frame from the core yet: a spinner, as a list's (SGDiVQ6Z).
                 // @feature:lists.loading
@@ -645,9 +646,13 @@ private fun partOf(model: UpcomingModel, id: String): String? =
  * every other day, Later and No date (Upcoming is sorted by date, so a drop goes to the group, not
  * a place in it).
  */
-internal fun daySlots(model: UpcomingModel, from: String, items: List<LaidOut>): List<DropSlot> = items.mapNotNull { item ->
-    val key = (item.key as? String)?.removePrefix("head:")?.takeIf { it != item.key } ?: return@mapNotNull null
-    if (key == from || key !in model.drops) null else DropSlot(key, null, item.bottom)
+internal fun daySlots(model: UpcomingModel, from: String, items: List<LaidOut>): List<DropSlot> {
+    // A day's events stand under its heading (6zRmgfRH): the drop opens under them.
+    val under = items.mapNotNull { item -> (item.key as? String)?.removePrefix("events:")?.takeIf { it != item.key }?.let { it to item.bottom } }.toMap()
+    return items.mapNotNull { item ->
+        val key = (item.key as? String)?.removePrefix("head:")?.takeIf { it != item.key } ?: return@mapNotNull null
+        if (key == from || key !in model.drops) null else DropSlot(key, null, under[key] ?: item.bottom)
+    }
 }
 
 /**
@@ -656,7 +661,7 @@ internal fun daySlots(model: UpcomingModel, from: String, items: List<LaidOut>):
  */
 // @feature:calendars.events-in-today
 private fun LazyListScope.schedule(events: UpcomingEvents, now: Long?, onOpen: (String) -> Unit, groups: PageGroups?, folded: Boolean, unfolded: Boolean, onFold: (() -> Unit)?) {
-    if (events.count == 0) return
+    if (events.count == 0 || events.byDay) return
     item(key = "head:schedule", contentType = "head") {
         Column(groupGlide()) {
             Spacer(Modifier.height(groups?.look?.between ?: SECTION_GAP))
@@ -687,7 +692,7 @@ private fun ScheduleHead(folded: Boolean, onFold: (() -> Unit)?) = HeadingRow(
 )
 
 /** The items [schedule] adds: its heading and a day each (folded: none), or none. */
-private fun scheduleItems(events: UpcomingEvents, folded: Boolean) = if (events.count == 0) 0 else 1 + if (folded) 0 else events.days.size
+private fun scheduleItems(events: UpcomingEvents, folded: Boolean) = if (events.count == 0 || events.byDay) 0 else 1 + if (folded) 0 else events.days.size
 
 /** The room between the Schedule's days (the web's gap-2). */
 private val DAY_GAP = 8.dp
@@ -705,21 +710,37 @@ private fun LazyListScope.upcoming(
     headTap: (UpcomingModel, ListPart) -> (() -> Unit)?,
     /** The groups just unfolded ([rememberUnfolded]). */
     unfolded: Set<String>,
+    /** The time now (ms) for today's events (tests); null: the clock's. */
+    now: Long?,
+    onOpenEvent: (String) -> Unit,
 ) {
     if (model.empty) item(key = "empty") { EmptyState(stringResource(R.string.empty_all)) }
     val headed = groups?.look?.headed == true
     for (part in model.parts) {
         val h = part.head
+        val day = model.eventsOf(part)
+        val events = day?.let { it.events.chips.size + it.events.rows.size } ?: 0
+        val size = events + part.rows.size
         if (h != null) {
             item(key = "gap:" + part.key, contentType = "gap") { Spacer(groupGlide(gap.landing.value).dropShift("gap:" + part.key, gap).height(groups?.look?.between ?: SECTION_GAP)) }
             item(key = "head:" + part.key, contentType = "head") {
-                Box(groupGlide(gap.landing.value).dropShift("head:" + part.key, gap).sticks(part.key)) { DayHead(part, h, groups, nothing, headTap(model, part), "head:" + part.key, gap.places) }
+                Box(groupGlide(gap.landing.value).dropShift("head:" + part.key, gap).sticks(part.key)) { DayHead(part, h, groups, nothing, headTap(model, part), "head:" + part.key, gap.places, day != null) }
+            }
+        }
+        // By date, the day's events under its heading, above its tasks (6zRmgfRH), in its group.
+        if (day != null) {
+            item(key = "events:" + part.key, contentType = "schedule-day") {
+                // Only today's day reads the clock: a minute's tick redraws it alone.
+                val clock = if (day.days == 0L) now ?: minuteClock() else null
+                Box(groupGlide(gap.landing.value).dropShift("events:" + part.key, gap)) {
+                    ScheduleDayView(day.date, day.days, day.events.chips, day.events.rows, clock, onOpenEvent, groups, DayInGroup(part.key, size, headed && h != null))
+                }
             }
         }
         val opened = model.foldKey(part) in unfolded
         itemsIndexed(part.rows, key = { _, it -> part.key + "/" + it.task.id }, contentType = { _, it -> if (it.placeholder) "placeholder" else "task" }) { i, row ->
             val key = part.key + "/" + row.task.id
-            val place = groupPlace(i, part.rows.size, headed && h != null)
+            val place = groupPlace(events + i, size, headed && h != null)
             if (row.placeholder) {
                 Grounded(groups, part.key, place, key, gap.places) { RowRoom(ROW_HEIGHT, Modifier.dropShift(key, gap)) }
                 return@itemsIndexed
@@ -755,12 +776,12 @@ private fun LazyListScope.upcoming(
 
 /** The heading of [part], and that [nothing] is planned: in the heading's item, so the rows' indices stay as the core's. [onTap] folds it (Completed's: its chip off). [key], [places]: as [GroupHead]'s. */
 @Composable
-private fun DayHead(part: ListPart, head: PartHead, groups: PageGroups?, nothing: String?, onTap: (() -> Unit)?, key: Any, places: State<Map<Any, GroupPlace>>) =
-    GroupHead(groups, part.key, alone = part.rows.isEmpty(), key = key, moved = places) {
+private fun DayHead(part: ListPart, head: PartHead, groups: PageGroups?, nothing: String?, onTap: (() -> Unit)?, key: Any, places: State<Map<Any, GroupPlace>>, events: Boolean = false) =
+    GroupHead(groups, part.key, alone = part.rows.isEmpty() && !events, key = key, moved = places) {
         Column {
             val tag = Modifier.testTag("section-" + part.key)
             if (head == PartHead.Completed) CompletedHeading(part.completed, onTap, tag, chips = key != STUCK) else PartHeadingRow(head, folded = part.folded, onTap = onTap, modifier = tag)
-            if (part.key == nothing && part.rows.isEmpty() && !part.folded) {
+            if (part.key == nothing && part.rows.isEmpty() && !part.folded && !events) {
                 Txt(
                     stringResource(R.string.upcoming_nothing),
                     Type.body,
@@ -790,6 +811,7 @@ private inline fun walk(model: UpcomingModel, folded: Boolean, on: (ListPart, In
         if (part.head != null) i++ // the gap
         on(part, i)
         if (part.head != null) i++
+        if (model.eventsOf(part) != null) i++ // the day's events
         i += part.rows.size
     }
 }
@@ -809,7 +831,7 @@ internal fun coreRange(model: UpcomingModel, first: Int, last: Int, scheduleFold
     var lo = Int.MAX_VALUE
     var hi = -1
     walk(model, scheduleFolded) { part, i ->
-        val rowsAt = if (part.head != null) i + 1 else i
+        val rowsAt = (if (part.head != null) i + 1 else i) + if (model.eventsOf(part) != null) 1 else 0
         val a = maxOf(first, rowsAt)
         val b = minOf(last, rowsAt + part.rows.size - 1)
         if (a <= b && part.at >= 0) {
@@ -838,7 +860,8 @@ internal fun hasPlace(model: UpcomingModel, date: String, scheduleFolded: Boolea
 internal fun placeOf(model: UpcomingModel, date: String, scheduleFolded: Boolean = false): Int? {
     val starts = headStarts(model, scheduleFolded)
     starts.firstOrNull { it.second == UpcomingModel.dayKey(date) }?.let { return it.first }
-    val event = if (scheduleFolded) -1 else model.events.days.indexOfFirst { it.date == date }
+    // By day the events are in their day's group: no Schedule of their own (6zRmgfRH).
+    val event = if (scheduleFolded || model.events.byDay) -1 else model.events.days.indexOfFirst { it.date == date }
     return when {
         event >= 0 -> itemsAbove(model, false) - (if (model.empty) 1 else 0) - model.events.days.size + event
         date == model.today -> 0
@@ -858,7 +881,7 @@ internal fun dayAt(items: List<LazyListItemInfo>, line: Int, today: String): Str
 
 /** The day of the list item with [key] ([schedule]'s and [upcoming]'s keys), as [dayAt]. */
 internal fun dayOf(key: String, today: String): String? {
-    val part = key.removePrefix("gap:").removePrefix("head:")
+    val part = key.removePrefix("gap:").removePrefix("head:").removePrefix("events:")
     return when {
         part.startsWith("schedule:") -> part.removePrefix("schedule:")
         part.startsWith("day:") -> part.removePrefix("day:").substringBefore('/')
