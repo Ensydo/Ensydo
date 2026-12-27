@@ -76,6 +76,7 @@ import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.screens.list.EndsOnly
 import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.SubtitleTap
@@ -348,6 +349,8 @@ fun RoutinesContent(
             head.takeIf { !none } ?: head.copy(subtitle = null), ui, listState, Modifier.testTag(Route.Routines.tag),
             onView = onView, viewMenu = viewMenu,
             more = false,
+            // @feature:views.jump-menu
+            jump = EndsOnly,
         ) {
             when (state) {
                 ScreenState.Loading, ScreenState.Missing -> Unit

@@ -6,7 +6,7 @@
     <string name="tip_bar_slide">Schneller: Drück einen Knopf der Leiste, gleite hoch zum Ziel und lass los.</string>
     <string name="tip_swipe">Wisch eine Aufgabe in einer Liste nach rechts: %1$s. Nach links: %2$s.</string>
     <string name="tip_quick_add">Schneller: Schreib es in den Titel, etwa „Anna anrufen morgen 17 Uhr #telefon !hoch ~Arbeit“. Datum, Tags, Priorität und Liste werden daraus gelesen.</string>
-    <string name="tip_go_sections">Tipp auf den kleinen Knopf über +: Dort stehen die Abschnitte dieser Liste, so springst du direkt zu einem.</string>
+    <string name="tip_go_sections">Tipp auf den kleinen runden Knopf neben +: Dort stehen die Abschnitte dieser Seite, so springst du direkt zu einem.</string>
     <string name="tip_all">Alle Tipps</string>
     <string name="help_tips">Tipps</string>
     <string name="help_try">Ausprobieren</string>

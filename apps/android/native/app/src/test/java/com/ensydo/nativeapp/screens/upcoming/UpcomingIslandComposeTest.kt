@@ -8,6 +8,8 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.assertIsSelected
+import com.ensydo.nativeapp.screens.calendar.SCHEDULE_GROUP
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.list.PartHead
@@ -95,5 +97,24 @@ class UpcomingIslandComposeTest : NotesComposeTest() {
         rule.waitForIdle()
         assertEquals(true, said()?.contains("Pinned"))
         assertEquals(true, laterSaid != null)
+    }
+
+    // The round button's menu goes to the Schedule too, and marks it while you're in it.
+    // @feature:views.jump-menu
+    @Test
+    fun the_buttons_menu_goes_to_the_schedule_and_to_the_groups() {
+        page()
+        rule.waitForIdle()
+        val later = headStarts(model).last()
+        rule.onNodeWithTag("jump-menu-button").performClick()
+        rule.onNodeWithTag("jump-section-${later.second}").performClick()
+        rule.waitForIdle()
+        assertEquals(true, said()?.contains("Pinned") == false)
+        rule.onNodeWithTag("jump-menu-button").performClick()
+        rule.onNodeWithTag("jump-section-$SCHEDULE_GROUP").performClick()
+        rule.waitForIdle()
+        assertEquals(null, said())
+        rule.onNodeWithTag("jump-menu-button").performClick()
+        rule.onNodeWithTag("jump-section-$SCHEDULE_GROUP").assertIsSelected()
     }
 }

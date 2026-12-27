@@ -63,6 +63,7 @@ import com.ensydo.nativeapp.screens.list.sectionAt
 import com.ensydo.nativeapp.screens.list.headIsland
 import com.ensydo.nativeapp.screens.list.headingText
 import com.ensydo.nativeapp.screens.list.JumpSection
+import com.ensydo.nativeapp.screens.list.PageJump
 import com.ensydo.nativeapp.screens.list.SectionJumpMenu
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -318,6 +319,10 @@ fun ViewPageContent(
     }
     val stuck = rememberStuckHead(ui, listState, sections)
     val look = headerLook()
+    // @feature:views.jump-menu
+    val jump = remember(model, chip, linePx) {
+        model?.let { m -> PageJump(m.parts.count { it.head != null }, linePx, { currentKey }, { k -> headingIndexOf(m, k, chip) }) { jumpSections(m) } }
+    }
     GroupedPage(groups) { Page(
         head,
         ui,
@@ -330,11 +335,8 @@ fun ViewPageContent(
         stuck = stuck,
         section = currentPart?.let { p -> p.head?.let { headIsland(p.key, it) } },
         onSection = { sectionsOpen = true },
-        sectionMenu = model?.let { m ->
-            {
-                SectionJumpMenu({ jumpSections(m) }, { k -> headingIndexOf(m, k, chip) }, listState, linePx, currentKey, sectionsOpen) { sectionsOpen = false }
-            }
-        },
+        sectionMenu = jump?.let { j -> { SectionJumpMenu(j, listState, sectionsOpen) { sectionsOpen = false } } },
+        jump = jump,
     ) {
         if (model != null) {
             // The filter chips (the web's filter bar), while they have anything to say.

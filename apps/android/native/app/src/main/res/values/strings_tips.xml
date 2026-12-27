@@ -6,7 +6,7 @@
     <string name="tip_bar_slide">Faster: press a button on the bar, slide up to what you want and let go.</string>
     <string name="tip_swipe">Swipe a task in a list to the right: %1$s. To the left: %2$s.</string>
     <string name="tip_quick_add">Faster: type it into the title, like “Call Anna tomorrow 5pm #phone !high ~Work”. The date, tags, priority and list are read from it.</string>
-    <string name="tip_go_sections">Tap the small button above +: this list\'s sections are in it, so you can jump straight to one.</string>
+    <string name="tip_go_sections">Tap the small round button next to +: this page\'s sections are in it, so you can jump straight to one.</string>
     <string name="tip_all">All tips</string>
     <string name="help_tips">Tips</string>
     <string name="help_try">Try it</string>

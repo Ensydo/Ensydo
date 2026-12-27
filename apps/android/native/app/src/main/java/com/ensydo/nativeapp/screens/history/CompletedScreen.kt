@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
@@ -39,6 +40,10 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
+import com.ensydo.nativeapp.ui.pageLine
+import com.ensydo.nativeapp.screens.list.JumpSection
+import com.ensydo.nativeapp.screens.list.PageJump
+import com.ensydo.nativeapp.screens.list.sectionAt
 import com.ensydo.nativeapp.ui.SwipeRow
 import com.ensydo.nativeapp.ui.TaskRow as TaskRowView
 import com.ensydo.nativeapp.ui.Txt
@@ -99,7 +104,20 @@ fun CompletedContent(
             ) { k, _ -> days[k]?.let { d -> DayHead(d) { fold(d.day) } } }
         }
     }
-    Page(head, ui, listState, Modifier.testTag(Route.Completed.tag), more = false, stuck = rememberStuckHead(ui, listState, sections)) {
+    // @feature:views.jump-menu
+    val linePx = with(LocalDensity.current) { pageLine().roundToPx() }
+    val jump = remember(model, linePx) {
+        model?.let { m ->
+            val starts = dayStarts(m)
+            PageJump(
+                m.days.size,
+                linePx,
+                { sectionAt(listState.layoutInfo.visibleItemsInfo, linePx) { index, _ -> starts.lastOrNull { it.first <= index }?.second } },
+                { k -> starts.firstOrNull { it.second == k }?.first },
+            ) { m.days.map { JumpSection(it.day, dayLabel(it.day, it.days, it.thisYear), it.count) } }
+        }
+    }
+    Page(head, ui, listState, Modifier.testTag(Route.Completed.tag), more = false, stuck = rememberStuckHead(ui, listState, sections), jump = jump) {
         if (model == null) return@Page
         if (model.hasWontdo || model.wontdo) {
             item(key = "tabs", contentType = "tabs") {
