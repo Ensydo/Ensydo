@@ -4,7 +4,6 @@
     <string name="when">When</string>
     <string name="start_time">Start time</string>
     <string name="time">Time</string>
-    <string name="all_day">All day</string>
     <string name="deadline">Deadline</string>
     <string name="deadline_time">Deadline time</string>
     <string name="deadline_must">Must be done by</string>
@@ -13,8 +12,6 @@
     <string name="week_monday">Monday</string>
     <string name="action_clear">Clear</string>
     <string name="action_done">Done</string>
-    <string name="remove_deadline">Remove deadline</string>
-    <string name="clear_named">Remove %1$s</string>
     <string name="action_back">Back</string>
     <string name="remove_dates">Clear dates</string>
     <!-- Native only -->

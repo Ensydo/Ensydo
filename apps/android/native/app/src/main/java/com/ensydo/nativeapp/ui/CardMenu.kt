@@ -11,6 +11,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -49,12 +50,19 @@ data class CardMenuEntry(
     val sub: List<CardMenuEntry> = emptyList(),
     /** False: shown greyed out, in its place (only in a [MenuOrder]). */
     val enabled: Boolean = true,
+    /** What's set: in its name's place on a tile, under it in a list ("2 tags", "Pinned"). */
+    val note: String? = null,
+    /** Its own page of the same sheet in a [SheetLook] (CardPages.kt); else [onClick] opens it as a sheet. */
+    val page: SheetPageBody? = null,
+    /** The menu stays open and shows what it changed (wM1LjWFu); else a tap closes it, as the work goes on in the task. */
+    val stays: Boolean = false,
     val onClick: () -> Unit,
 )
 
 /**
  * The ⋯ sheet (the web's phone sheet for the task's menu): the stock sheet ([EnsydoSheet]) with
- * stock menu items and our Lucide icons, under the group's heading. A tap closes the sheet.
+ * stock menu items and our Lucide icons, under the group's heading. [onPick] gets a tapped entry
+ * that opens no page, and closes the sheet unless it [CardMenuEntry.stays].
  */
 @Composable
 fun CardMoreSheet(
@@ -75,7 +83,7 @@ fun CardMoreSheet(
         val held = rememberHeld(visible, entries)
         val heldSet = rememberHeld(visible, set)
         EnsydoSheet(visible = visible, onDismiss = onDismiss, look = look) {
-            CardMenuPages(look, held, onPick, title?.ifEmpty { null } ?: stringResource(heading), headingTag, heldSet)
+            CardMenuPages(look, held, onPick, title?.ifEmpty { null } ?: stringResource(heading), headingTag, heldSet, onDismiss)
         }
         return
     }
@@ -105,44 +113,87 @@ fun CardMoreSheet(
     }
 }
 
-private enum class CardMenuPage { Menu, Sub }
+/** [Sub] is one level under the menu, [Deep] two (what More opens). */
+private enum class CardMenuPage { Menu, Sub, Deep }
 
-/** The menu in a [SheetLook]: its entries in groups, and what one of them picks from as a page over it. */
+/**
+ * The menu in a [SheetLook]: its entries in groups, and what each of them opens as a page over it.
+ * One rule for all of them (docs/decisions/a-task-sub-menu-is-a-page-of-its-menu.md): the arrow and
+ * the back gesture go one level up, so does a pick that leaves nothing more to pick, and
+ * [onDismiss] (swiped down, or the work goes on elsewhere) closes it all.
+ */
 @Composable
-internal fun CardMenuPages(look: SheetLook, all: List<CardMenuEntry>, onPick: (CardMenuEntry) -> Unit, title: String, headingTag: String, set: MenuSet? = null) {
+internal fun CardMenuPages(
+    look: SheetLook,
+    all: List<CardMenuEntry>,
+    onPick: (CardMenuEntry) -> Unit,
+    title: String,
+    headingTag: String,
+    set: MenuSet? = null,
+    onDismiss: () -> Unit = {},
+) {
     val order = menuOrder().takeIf { set != null }
     val entries = if (order == null) all else ordered(order, all, stringResource(R.string.more))
-    // The entry whose page is open; it stays while that slides out.
+    // The entries whose pages are open; they stay while those slide out.
     var shown by rememberSaveable { mutableStateOf<String?>(null) }
+    var deep by rememberSaveable { mutableStateOf<String?>(null) }
     var stack by rememberSaveable { mutableStateOf(listOf(CardMenuPage.Menu)) }
-    SheetPages(stack, onBack = { stack = listOf(CardMenuPage.Menu) }) { page ->
-        val c = LocalColors.current
-        val sub = entries.firstOrNull { it.id == shown }
-        if (page == CardMenuPage.Menu) {
-            SheetHead(title, tag = headingTag)
-        } else {
-            SheetHead(sub?.label.orEmpty(), onBack = { stack = listOf(CardMenuPage.Menu) }, tag = sub?.let { it.id + "-menu" })
+    fun entry(id: String?) = entries.firstOrNull { it.id == id } ?: entries.firstNotNullOfOrNull { e -> e.sub.firstOrNull { it.id == id } }
+    fun pageOf(id: String?) = if (id == "when" && set?.whenPage != null) set.whenPage else entry(id)?.page
+    // One level up from [from]: nothing more when it's on its way out already (a second tap).
+    fun up(from: CardMenuPage) {
+        if (stack.last() == from) stack = stack.dropLast(1)
+    }
+    fun open(e: CardMenuEntry) {
+        if (pageOf(e.id) == null && e.sub.isEmpty()) {
+            onPick(e)
+        } else if (stack.size == 1) {
+            shown = e.id
+            stack = listOf(CardMenuPage.Menu, CardMenuPage.Sub)
+        } else if (stack.size == 2) {
+            deep = e.id
+            stack = listOf(CardMenuPage.Menu, CardMenuPage.Sub, CardMenuPage.Deep)
         }
-        if (page == CardMenuPage.Menu && set != null && order != null) {
-            CardMenuAll(
-                order,
-                entries,
-                set,
-                onPick = { e ->
-                    if (e.sub.isEmpty()) {
-                        onPick(e)
-                    } else {
-                        shown = e.id
-                        stack = listOf(CardMenuPage.Menu, CardMenuPage.Sub)
-                    }
-                },
-                Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp),
-            )
+    }
+    SheetPages(stack, onBack = { if (stack.size > 1) stack = stack.dropLast(1) }) { page ->
+        val c = LocalColors.current
+        val scrolls = Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)
+        if (page != CardMenuPage.Menu) {
+            val id = if (page == CardMenuPage.Sub) shown else deep
+            val nav = SheetNav({ up(page) }, { up(page) }, onDismiss)
+            val body = pageOf(id)
+            val from = entry(id)
+            if (body != null) {
+                body(nav)
+            } else if (from != null && from.sub.isNotEmpty()) {
+                PickPage(from.label, from.id + "-menu", nav) {
+                    PickGroup(
+                        from.sub.map { e ->
+                            PickRow(
+                                "menu-" + e.id,
+                                e.label,
+                                note = e.note,
+                                checked = e.checked,
+                                opens = e.page != null || e.sub.isNotEmpty(),
+                                enabled = e.enabled,
+                                icon = { Ico(e.icon, c.mutedForeground, 20.dp) },
+                            ) { open(e) }
+                        },
+                    )
+                }
+            } else {
+                // What it opened isn't there any more (the task changed elsewhere).
+                LaunchedEffect(Unit) { up(page) }
+            }
             return@SheetPages
         }
-        val listed = if (page == CardMenuPage.Menu) entries else sub?.sub.orEmpty()
+        SheetHead(title, tag = headingTag)
+        if (set != null && order != null) {
+            CardMenuAll(order, entries, set, onPick = ::open, scrolls)
+            return@SheetPages
+        }
         val rows = List(MENU_GROUPS) { g ->
-            listed.filter { menuGroup(it.id) == g }.map { e ->
+            entries.filter { menuGroup(it.id) == g }.map { e ->
                 SheetAction(
                     "menu-" + e.id,
                     e.label,
@@ -151,19 +202,12 @@ internal fun CardMenuPages(look: SheetLook, all: List<CardMenuEntry>, onPick: (C
                     filled = e.tint != null,
                     checked = e.checked,
                     destructive = e.destructive,
-                    opens = e.sub.isNotEmpty(),
+                    opens = e.page != null || e.sub.isNotEmpty(),
                     quick = e.id in QUICK,
-                ) {
-                    if (e.sub.isEmpty()) {
-                        onPick(e)
-                    } else {
-                        shown = e.id
-                        stack = listOf(CardMenuPage.Menu, CardMenuPage.Sub)
-                    }
-                }
+                ) { open(e) }
             }
         }
-        SheetMenu(look, rows, Modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp))
+        SheetMenu(look, rows, scrolls)
     }
 }
 

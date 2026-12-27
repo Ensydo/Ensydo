@@ -29,18 +29,6 @@ class WhenScreenshotTest {
         }
     }
 
-    @Test
-    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
-    fun looks() = listOf("A", "B").forEach { capture("when-$it-light", WhenPage.Main, look = it) }
-
-    @Test
-    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
-    fun looksDark() = listOf("A", "B").forEach { capture("when-$it-dark", WhenPage.Main, look = it) }
-
-    @Test
-    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
-    fun lookDeadline() = capture("when-A-deadline-light", WhenPage.Deadline, look = "A")
-
     /** At font size 1.5 the set tiles grow with their two lines instead of cutting them. */
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi", fontScale = 1.5f)
@@ -64,15 +52,15 @@ class WhenScreenshotTest {
 
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
-    fun repeat() = capture("when-repeat-light", WhenPage.Repeat, repeatCard)
+    fun repeat() = capture("when-repeat-light", WhenPage.CustomRepeat, repeatCard)
 
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
-    fun repeatDark() = capture("when-repeat-dark", WhenPage.Repeat, repeatCard)
+    fun repeatDark() = capture("when-repeat-dark", WhenPage.CustomRepeat, repeatCard)
 
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
-    fun repeatTile() = capture("when-repeat-tile-light", WhenPage.Main, repeatCard)
+    fun repeatTile() = capture("when-repeats-light", WhenPage.Repeat, repeatCard)
 
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
@@ -92,11 +80,11 @@ class WhenScreenshotTest {
 
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
-    fun duration() = capture("when-duration-light", WhenPage.Time, lastingCard)
+    fun duration() = capture("when-duration-light", WhenPage.Duration, lastingCard)
 
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
-    fun durationDays() = capture("when-duration-days-dark", WhenPage.Time, daysCard)
+    fun durationDays() = capture("when-duration-days-dark", WhenPage.Duration, daysCard)
 
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
@@ -104,5 +92,5 @@ class WhenScreenshotTest {
 
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi", fontScale = 1.5f)
-    fun durationLargeText() = capture("when-duration-large-text-light", WhenPage.Time, daysCard)
+    fun durationLargeText() = capture("when-duration-large-text-light", WhenPage.Duration, daysCard)
 }

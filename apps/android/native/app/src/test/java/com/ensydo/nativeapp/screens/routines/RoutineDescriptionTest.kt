@@ -17,6 +17,7 @@ import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.notes.await
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.Looked
 import com.ensydo.nativeapp.ui.SheetField
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -30,7 +31,7 @@ class RoutineDescriptionTest : NotesComposeTest() {
         var describe by mutableStateOf<(() -> Unit)?>(null)
         var all by mutableStateOf<(() -> Unit)?>(null)
         var picked = ""
-        rule.setContent { EnsydoTheme { RoutineMenu("Read", archived = false, watching = false, onEdit = {}, onMove = {}, onDescribe = describe, onAll = all) {} } }
+        rule.setContent { Looked(null) { RoutineMenu("Read", archived = false, watching = false, onEdit = {}, onMove = {}, onDescribe = describe, onAll = all) {} } }
         rule.onNodeWithTag("routine-menu-describe").assertDoesNotExist()
         rule.onNodeWithTag("routine-menu-all").assertDoesNotExist()
         describe = { picked += "d" }

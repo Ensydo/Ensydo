@@ -86,7 +86,7 @@ class TaskCardScreenshotTest {
                         listName = if (section == null) "Inbox" else "Household",
                         inInbox = section == null,
                         sectionName = section,
-                        placeMenu = if (section == null) null else { _, _, _ -> },
+                        pages = CardPages(move = if (section == null) null else ({ {} })),
                         rowRect = { null },
                         onSave = {},
                         onRename = { _, _ -> },

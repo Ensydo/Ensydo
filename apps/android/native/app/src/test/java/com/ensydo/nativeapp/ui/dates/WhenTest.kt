@@ -3,21 +3,22 @@ package com.ensydo.nativeapp.ui.dates
 import androidx.compose.foundation.layout.Column
 import com.ensydo.nativeapp.testing.composeRule
 import com.ensydo.nativeapp.ui.Looked
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.ExperimentalTestApi
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.SemanticsProperties
-import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -152,10 +153,11 @@ open class WhenTest {
     val chain: RuleChain = RuleChain.outerRule(activity).around(compose)
 
     private val sent = mutableListOf<WhenEdit>()
+    private var closed = 0
 
     private fun show(card: String, first: WhenPage = WhenPage.Main, other: OtherSource? = null) {
         val model = WhenModel.parse(JSONObject(card))
-        compose.setContent { Looked(look) { Column { WhenContent(model, first, { sent += it }, {}, other = other) } } }
+        compose.setContent { Looked(look) { Column { WhenContent(model, first, { sent += it }, { closed++ }, other = other) } } }
     }
 
     /** The core's answer for [reminderCard]'s start (tomorrow 10:00) at 30 minutes before (`reminder_other`), as JSON. */
@@ -178,13 +180,17 @@ open class WhenTest {
     fun otherAddsTheReminderTheCoreWorksOut() {
         val asked = mutableListOf<OtherWheel>()
         show(reminderCard, other = { _, w, _ -> asked += w; OtherReminder.parse(otherAnswer) })
-        compose.onNodeWithTag("tile-reminder").performClick()
-        compose.onNodeWithTag("reminder-custom-start").performClick()
+        compose.onNodeWithTag("tile-reminder").performScrollTo().performClick()
+        compose.onNodeWithTag("reminder-custom").performScrollTo().performClick()
         compose.waitForIdle()
         compose.onNodeWithTag("reminder-other").assertIsDisplayed()
         assertEquals(OtherWheel(), asked.first())
         compose.onNodeWithTag("reminder-other-add").performClick()
         assertEquals(WhenEdit.Reminder(false, -30, true), sent.last())
+        // Added: back with the reminders.
+        compose.waitForIdle()
+        compose.onNodeWithTag("reminder-other").assertDoesNotExist()
+        compose.onNodeWithTag("reminders-page").assertIsDisplayed()
     }
 
     // @feature:reminders.set
@@ -197,8 +203,8 @@ open class WhenTest {
             if (asked.size > 1) later.await()
             OtherReminder.parse(otherAnswer)
         })
-        compose.onNodeWithTag("tile-reminder").performClick()
-        compose.onNodeWithTag("reminder-custom-start").performClick()
+        compose.onNodeWithTag("tile-reminder").performScrollTo().performClick()
+        compose.onNodeWithTag("reminder-custom").performScrollTo().performClick()
         compose.waitForIdle()
         // The core said 30 where the wheel stood at 15: the wheel moves there and asks again.
         assertEquals(OtherWheel(amount = 30), asked.last())
@@ -220,13 +226,11 @@ open class WhenTest {
         assertEquals(listOf("today", "evening", "tomorrow", "nextWeek"), m.quick.map { it.kind })
         assertEquals(QuickDay("friday", "2015-12-25", false, "dayMonth"), m.deadlineQuick[2])
         assertEquals(true, m.repeats)
-        assertEquals(true, m.any)
 
         val empty = WhenModel.parse(JSONObject(emptyCard))
         assertEquals(null, empty.start)
         assertEquals(true, empty.draft)
         assertEquals(null, empty.countdown)
-        assertEquals(false, empty.any)
     }
 
     @Test
@@ -240,8 +244,8 @@ open class WhenTest {
         assertEquals("""{"edit":"length","minutes":45}""", json(WhenEdit.Length(45)))
         assertEquals("""{"edit":"length","minutes":null}""", json(WhenEdit.Length(null)))
         assertEquals("""{"edit":"lengthTyped","text":"1h 15m"}""", json(WhenEdit.LengthTyped("1h 15m")))
-        assertEquals("""{"edit":"clearTime"}""", json(WhenEdit.ClearTime))
-        assertEquals("""{"edit":"clear"}""", json(WhenEdit.Clear))
+        assertEquals("""{"edit":"noStart"}""", json(WhenEdit.NoStart))
+        assertEquals("""{"edit":"repeat","change":{"edit":"plain","unit":"day","workdays":true}}""", json(WhenEdit.Repeat(RepeatChange.Plain("day", true))))
         assertEquals("""{"edit":"repeat","change":{"edit":"step","by":-1}}""", json(WhenEdit.Repeat(RepeatChange.Step(-1))))
         assertEquals("""{"edit":"repeat","change":{"edit":"unit","unit":"none"}}""", json(WhenEdit.Repeat(RepeatChange.Unit("none"))))
         assertEquals("""{"edit":"repeat","change":{"edit":"fromDone","on":true}}""", json(WhenEdit.Repeat(RepeatChange.FromDone(true))))
@@ -275,42 +279,46 @@ open class WhenTest {
     @Test
     fun theRemindersPageSetsAndTakesAway() {
         show(reminderCard)
-        compose.onNodeWithTag("tile-reminder").performClick()
-        compose.onNodeWithTag("reminders-start").assertIsDisplayed()
-        assertEquals(2, compose.onAllNodesWithTagCount("reminder-set"))
-        // A chip that's off sets it; one that's on takes it away; the × too.
-        compose.onNodeWithTag("reminder-chip--60").performClick()
-        compose.onNodeWithTag("reminder-chip-0").performClick()
-        compose.onAllNodes(androidx.compose.ui.test.hasTestTag("reminder-remove"))[0].performClick()
+        compose.onNodeWithTag("tile-reminder").performScrollTo().performClick()
+        compose.onNodeWithTag("reminders-page").assertIsDisplayed()
+        compose.onNodeWithTag("reminder--15").assertIsOn()
+        compose.onNodeWithTag("reminder--60").assertIsOff()
+        // One that's off is set, one that's on taken away, and the page stays for more.
+        compose.onNodeWithTag("reminder--60").performClick()
+        compose.onNodeWithTag("reminder-0").performClick()
+        // The last row takes them all away.
+        compose.onNodeWithTag("no-reminders").performScrollTo().performClick()
         assertEquals(
-            listOf(WhenEdit.Reminder(false, -60, true), WhenEdit.Reminder(false, 0, false), WhenEdit.Reminder(false, -15, false)),
+            listOf(WhenEdit.Reminder(false, -60, true), WhenEdit.Reminder(false, 0, false), WhenEdit.ClearReminders(false)),
             sent,
         )
-        // Back on Wann, the tile's × takes them all away.
-        compose.onNodeWithTag("page-done").performClick()
-        compose.onNodeWithTag("reminder-clear").performClick()
-        assertEquals(WhenEdit.ClearReminders(false), sent.last())
+        compose.onNodeWithTag("reminders-page").assertIsDisplayed()
+        compose.onNodeWithTag("page-back").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("when-page").assertIsDisplayed()
+        assertEquals(0, closed)
     }
 
     // @feature:reminders.set
     @Test
     fun theDeadlineHasItsOwnReminders() {
         show(reminderCard, WhenPage.Deadline)
-        compose.onNodeWithTag("tile-deadline-reminder").performClick()
-        compose.onNodeWithTag("reminders-deadline").assertIsDisplayed()
-        compose.onNodeWithTag("reminder-chip-540").performClick()
+        compose.onNodeWithTag("tile-deadline-reminder").performScrollTo().performClick()
+        compose.onNodeWithTag("deadline-reminders-page").assertIsDisplayed()
+        compose.onNodeWithTag("reminder-540").performClick()
         assertEquals(WhenEdit.Reminder(true, 540, true), sent.last())
-        // Done goes back to the deadline's page.
-        compose.onNodeWithTag("page-done").performClick()
-        compose.onNodeWithTag("deadline-words").assertIsDisplayed()
+        // The arrow goes back to the deadline's page.
+        compose.onNodeWithTag("page-back").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("deadline-page").assertIsDisplayed()
     }
 
     // @feature:reminders.set
     @Test
     fun withoutAStartTheReminderTileIsOff() {
         show(sampleCard.replace(""""picker":{"start":{"date":"2015-12-17","time":null}""", """"picker":{"start":null"""))
-        compose.onNodeWithTag("tile-reminder").performClick()
-        compose.onNodeWithTag("pick-today").assertIsDisplayed()
+        compose.onNodeWithTag("tile-reminder").performScrollTo().performClick()
+        compose.onNodeWithTag("reminders-page").assertDoesNotExist()
     }
 
     @Test
@@ -333,7 +341,9 @@ open class WhenTest {
     @Test
     fun theRepeatPageSendsEachChange() {
         show(repeatCard)
-        compose.onNodeWithTag("tile-repeat").performClick()
+        compose.onNodeWithTag("tile-repeat").performScrollTo().performClick()
+        compose.onNodeWithTag("repeat-custom").assertIsSelected().performClick()
+        compose.waitForIdle()
         compose.onNodeWithTag("repeat-summary").assertIsDisplayed()
         compose.onNodeWithTag("repeat-day-5").performClick()
         compose.onNodeWithTag("repeat-less").performClick()
@@ -344,17 +354,20 @@ open class WhenTest {
             listOf(RepeatChange.Day(5), RepeatChange.Step(-1), RepeatChange.Unit("month")).map(WhenEdit::Repeat),
             sent,
         )
-        // Back to the main page, where the tile clears it.
-        compose.onNodeWithTag("page-done").performClick()
-        compose.onNodeWithTag("repeat-clear").performClick()
-        assertEquals(WhenEdit.Repeat(RepeatChange.Unit("none")), sent.last())
+        // Back among the repeats, whose last row takes it away; that's done, so When is back.
+        compose.onNodeWithTag("page-back").performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("repeat-none").performScrollTo().performClick()
+        assertEquals(WhenEdit.Repeat(RepeatChange.Plain("none", false)), sent.last())
+        compose.waitForIdle()
+        compose.onNodeWithTag("when-page").assertIsDisplayed()
     }
 
     // @feature:tasks.repeat-after-completion
     // @feature:tasks.repeat-end-pause
     @Test
     fun theRepeatPageCountsEndsAndPauses() {
-        show(repeatCard, WhenPage.Repeat)
+        show(repeatCard, WhenPage.CustomRepeat)
         compose.onNodeWithTag("repeat-mode").performClick()
         compose.onNodeWithTag("repeat-paused").performClick()
         compose.onNodeWithTag("repeat-ends").performClick()
@@ -370,8 +383,8 @@ open class WhenTest {
 
     // @feature:tasks.repeat
     @Test
-    fun withoutARepeatThePageOffersTheUnits() {
-        show(emptyCard, WhenPage.Repeat)
+    fun withoutARepeatCustomOffersTheUnits() {
+        show(emptyCard, WhenPage.CustomRepeat)
         assertEquals(0, compose.onAllNodesWithTagCount("repeat-interval"))
         compose.onNodeWithTag("repeat-unit-day").performClick()
         assertEquals(WhenEdit.Repeat(RepeatChange.Unit("day")), sent.last())
@@ -385,8 +398,10 @@ open class WhenTest {
         compose.onNodeWithTag("pick-tomorrow").performClick()
         compose.onNodeWithTag("pick-evening").performClick()
         assertEquals(listOf(WhenEdit.Quick("2015-12-18", false), WhenEdit.Quick("2015-12-17", true)), sent)
-        // Nothing set yet: nothing to clear.
-        assertEquals(0, compose.onAllNodesWithTagCount("when-clear"))
+        // The page stays: there's the time to add. No date is what it has.
+        compose.onNodeWithTag("when-page").assertIsDisplayed()
+        compose.onNodeWithTag("no-date").assertIsSelected()
+        assertEquals(0, closed)
     }
 
     /** A swipe sideways over the days for the next month, back for the one before; its arrows are TalkBack's way too. */
@@ -411,27 +426,69 @@ open class WhenTest {
     // @feature:tasks.due-date
     // @feature:tasks.clear-dates
     @Test
-    fun clearTakesEveryDateAndTheTimePageSetsATime() {
+    fun noDateTakesTheStartAndTheTimePageSetsATime() {
         show(sampleCard)
-        compose.onNodeWithTag("when-clear").performClick()
-        assertEquals(WhenEdit.Clear, sent.last())
-        compose.onNodeWithTag("tile-time").performClick()
-        compose.onNodeWithTag("timed").performClick()
-        assertEquals(WhenEdit.Time(false, "09:00"), sent.last())
+        compose.onNodeWithTag("no-date").performScrollTo().performClick()
+        assertEquals(WhenEdit.NoStart, sent.last())
+        compose.onNodeWithTag("when-page").assertIsDisplayed()
+        compose.onNodeWithTag("tile-time").performScrollTo().performClick()
+        compose.onNodeWithTag("time-15:00").performClick()
+        assertEquals(WhenEdit.Time(false, "15:00"), sent.last())
+        // Picked: back on When.
+        compose.waitForIdle()
+        compose.onNodeWithTag("when-page").assertIsDisplayed()
+        compose.onNodeWithTag("tile-time").performScrollTo().performClick()
+        // There's none to take away: only back.
+        val before = sent.size
+        compose.onNodeWithTag("all-day").assertIsSelected().performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("when-page").assertIsDisplayed()
+        assertEquals(before, sent.size)
+    }
+
+    // @feature:tasks.clear-dates
+    @Test
+    fun aTimeSetIsTakenAway() {
+        show(reminderCard, WhenPage.Time)
+        compose.onNodeWithTag("all-day").performClick()
+        assertEquals(WhenEdit.Time(false, null), sent.single())
+        assertEquals(1, closed)
+    }
+
+    /** An undated task was dated today by a tap on a "none" already ticked. */
+    // @feature:tasks.repeat
+    @Test
+    fun aTickedNoneOnlyGoesBack() {
+        show(emptyCard, WhenPage.Repeat)
+        compose.onNodeWithTag("repeat-none").performScrollTo().assertIsSelected().performClick()
+        assertEquals(emptyList<WhenEdit>(), sent)
+        assertEquals(1, closed)
+    }
+
+    /** The core marks the draft's day; without a start none is set. */
+    // @feature:tasks.due-date
+    @Test
+    fun withoutAStartNoQuickDayIsMarked() {
+        assertEquals(emptyList<QuickDay>(), WhenModel.parse(JSONObject(emptyCard)).quickDays.filter { it.on })
+        assertEquals(listOf("today"), WhenModel.parse(JSONObject(sampleCard)).quickDays.filter { it.on }.map { it.kind })
     }
 
     // @feature:tasks.deadline
     @Test
     fun theDeadlinePageSetsAndRemovesTheDeadline() {
         show(sampleCard)
-        compose.onNodeWithTag("tile-deadline").performClick()
-        compose.onNodeWithTag("deadline-words").assertIsDisplayed()
+        compose.onNodeWithTag("tile-deadline").performScrollTo().performClick()
+        compose.onNodeWithTag("deadline-page").assertIsDisplayed()
         compose.onNodeWithTag("deadline-friday").performClick()
         assertEquals(WhenEdit.Deadline("2015-12-25"), sent.last())
-        compose.onNodeWithTag("remove-deadline").performClick()
+        // Picked: back on When.
+        compose.waitForIdle()
+        compose.onNodeWithTag("when-page").assertIsDisplayed()
+        compose.onNodeWithTag("tile-deadline").performScrollTo().performClick()
+        compose.onNodeWithTag("remove-deadline").performScrollTo().performClick()
         assertEquals(WhenEdit.Deadline(null), sent.last())
-        // Removing it goes back to Wann.
-        compose.onNodeWithTag("pick-today").assertIsDisplayed()
+        compose.waitForIdle()
+        compose.onNodeWithTag("when-page").assertIsDisplayed()
     }
 
     // @feature:tasks.due-date
@@ -447,43 +504,70 @@ open class WhenTest {
     private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.onAllNodesWithTagCount(tag: String) =
         onAllNodes(androidx.compose.ui.test.hasTestTag(tag)).fetchSemanticsNodes().size
 
+    /** What's picked and its arrow stand at the row's end, a short word like a long one. */
+    // @feature:tasks.due-date
+    @Test
+    fun aRowsValueStandsAtItsEnd() {
+        show(lastingCard)
+        for (tile in listOf("tile-time", "tile-duration", "tile-deadline", "tile-repeat", "tile-reminder")) {
+            compose.onNodeWithTag(tile).performScrollTo()
+            val row = compose.onNodeWithTag(tile).getUnclippedBoundsInRoot()
+            val value = compose.onNodeWithTag("$tile-value", useUnmergedTree = true).getUnclippedBoundsInRoot()
+            // (The arrow, the space before it and the row's own padding: 18 + 14 + 16.)
+            assertEquals(tile, 48f, (row.right - value.right).value, 1f)
+        }
+    }
+
     // @feature:tasks.duration
     @Test
-    fun theTimePageSetsHowLongItTakes() {
-        show(lastingCard, WhenPage.Time)
-        compose.onNodeWithTag("time-span").performScrollTo().assertTextEquals("10:00 AM – 11:15 AM")
-        // The one it has isn't among those offered: Custom says it.
-        compose.onNodeWithTag("duration-custom").assertTextEquals("1 h 15 min").assertIsSelected()
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
-        compose.onNodeWithTag("duration-60").assertTextEquals("1 h").assertIsNotSelected().performClick()
-        compose.onNodeWithTag("duration-none").performClick()
+    fun theDurationPageSetsHowLongItTakes() {
+        show(lastingCard)
+        compose.onNodeWithTag("tile-duration-value", useUnmergedTree = true).assertTextEquals("1 h 15 min")
+        compose.onNodeWithTag("tile-duration").performScrollTo().performClick()
+        // The one it has isn't among those offered: Custom says it, and what it comes to.
+        compose.onNodeWithTag("duration-custom").assertIsSelected().assertTextContains("1 h 15 min").assertTextContains("10:00 AM – 11:15 AM")
+        compose.onNodeWithTag("duration-60").assertTextEquals("1 h").assert(!isSelected()).performClick()
+        compose.waitForIdle()
+        compose.onNodeWithTag("when-page").assertIsDisplayed()
+        compose.onNodeWithTag("tile-duration").performScrollTo().performClick()
+        compose.onNodeWithTag("duration-none").performScrollTo().performClick()
         assertEquals(listOf(WhenEdit.Length(60), WhenEdit.Length(null)), sent)
     }
 
     // @feature:tasks.duration
     @Test
-    fun aLengthIsTypedIntoTheCustomTile() {
-        show(lastingCard, WhenPage.Time)
-        compose.onNodeWithTag("duration-custom").performScrollTo().performClick()
-        compose.onNodeWithTag("duration-typed").assertIsFocused().performTextInput("1:40")
+    fun aLengthIsTypedIntoTheCustomRow() {
+        show(lastingCard)
+        fun type(text: String) {
+            compose.onNodeWithTag("tile-duration").performScrollTo().performClick()
+            compose.onNodeWithTag("duration-custom").performScrollTo().performClick()
+            compose.onNodeWithTag("duration-typed").assertIsFocused()
+            if (text.isNotEmpty()) compose.onNodeWithTag("duration-typed").performTextInput(text)
+        }
+        type("1:40")
         compose.onNodeWithTag("duration-typed").performImeAction()
-        compose.onNodeWithTag("duration-custom").assertExists()
+        compose.waitForIdle()
         assertEquals(listOf<WhenEdit>(WhenEdit.LengthTyped("1:40")), sent)
-        // Left empty: nothing changes. Left with the page's Done: what's typed counts.
-        compose.onNodeWithTag("duration-custom").performClick()
+        compose.onNodeWithTag("when-page").assertIsDisplayed()
+        // Left empty: nothing changes, and the page stays.
+        type("")
         compose.onNodeWithTag("duration-typed").performImeAction()
+        compose.waitForIdle()
         assertEquals(1, sent.size)
-        compose.onNodeWithTag("duration-custom").performClick()
-        compose.onNodeWithTag("duration-typed").performTextInput("2h")
-        compose.onNodeWithTag("page-done").performClick()
+        compose.onNodeWithTag("page-back").performClick()
+        compose.waitForIdle()
+        // Left with the arrow: what's typed counts.
+        type("2h")
+        compose.onNodeWithTag("page-back").performClick()
         compose.waitForIdle()
         assertEquals(listOf<WhenEdit>(WhenEdit.LengthTyped("1:40"), WhenEdit.LengthTyped("2h")), sent)
+        assertEquals(0, closed)
     }
 
     // @feature:tasks.duration
     @Test
     fun aLengthTappedReplacesOneHalfTyped() {
-        show(lastingCard, WhenPage.Time)
+        show(lastingCard, WhenPage.Duration)
         compose.onNodeWithTag("duration-custom").performScrollTo().performClick()
         compose.onNodeWithTag("duration-typed").performTextInput("90")
         compose.onNodeWithTag("duration-60").performClick()
@@ -495,13 +579,38 @@ open class WhenTest {
     @Test
     fun withoutATimeItTakesDays() {
         show(daysCard)
-        compose.onNodeWithTag("time-value", useUnmergedTree = true).assertTextEquals("3 days")
-        compose.onNodeWithTag("time-clear").performClick()
-        assertEquals(listOf<WhenEdit>(WhenEdit.ClearTime), sent)
-        compose.onNodeWithTag("tile-time").performClick()
-        compose.onNodeWithTag("duration-4320").performScrollTo().assertIsSelected()
-        compose.onNodeWithTag("time-span").assertTextEquals("Thu, Dec 17 – Sat, Dec 19")
+        compose.onNodeWithTag("tile-duration-value", useUnmergedTree = true).assertTextEquals("3 days")
+        compose.onNodeWithTag("tile-duration").performScrollTo().performClick()
+        compose.onNodeWithTag("duration-4320").assertIsSelected().assertTextContains("Thu, Dec 17 – Sat, Dec 19")
         assertEquals(0, compose.onAllNodesWithTag("duration-60").fetchSemanticsNodes().size)
+    }
+
+    /** Opened from a chip there's no menu above: no arrow, and a pick that ends the page closes the sheet. */
+    // @feature:tasks.deadline
+    @Test
+    fun aPageOpenedByItselfHasNoArrowAndAPickClosesIt() {
+        show(sampleCard, WhenPage.Deadline)
+        compose.onNodeWithTag("page-back").assertDoesNotExist()
+        compose.onNodeWithTag("deadline-friday").performClick()
+        assertEquals(1, closed)
+    }
+
+    /** Every row of When opens its page, and its arrow leads back. */
+    // @feature:tasks.due-date
+    @Test
+    fun everyPageOfWhenGoesBackToIt() {
+        show(lastingCard)
+        val pages = listOf("tile-time" to "time-page", "tile-duration" to "duration-page", "tile-deadline" to "deadline-page", "tile-repeat" to "repeat-page", "tile-reminder" to "reminders-page")
+        for ((row, page) in pages) {
+            compose.onNodeWithTag(row).performScrollTo().performClick()
+            compose.waitForIdle()
+            compose.onNodeWithTag(page).assertIsDisplayed()
+            compose.onNodeWithTag("page-back").performClick()
+            compose.waitForIdle()
+            compose.onNodeWithTag("when-page").assertIsDisplayed()
+        }
+        assertEquals(emptyList<WhenEdit>(), sent)
+        assertEquals(0, closed)
     }
 }
 

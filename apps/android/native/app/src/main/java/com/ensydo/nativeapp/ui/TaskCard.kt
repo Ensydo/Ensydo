@@ -82,6 +82,7 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -676,13 +677,8 @@ fun TaskCardOverlay(
     dates: WhenModel? = null,
     /** A tap on a date button: the picker opens on this page. */
     onWhen: (WhenPage) -> Unit = {},
-    /**
-     * The band's place (its list's tile and name) opens this menu when given, as the web's
-     * `detail-place` opens Move to: drawn [expanded] under the place, [dismiss] closes it, [moved]
-     * closes it and the card, then runs its `send` (the move): after the card's own writes (a
-     * changed title, the notes), so they reach the task before it moves under a new id.
-     */
-    placeMenu: (@Composable (expanded: Boolean, dismiss: () -> Unit, moved: (send: () -> Unit) -> Unit) -> Unit)? = null,
+    /** What ⋯'s sub-menus show, as pages of its sheet; the band's place opens [CardPages.move] too (the web's `detail-place`). */
+    pages: CardPages = CardPages(),
     /** A quick day set from ⋯ itself ([MenuSet]); null: only from the When picker. */
     onQuickDay: ((QuickDay) -> Unit)? = null,
     /** What ⋯ → Attach picks from ([attachEntries]); empty: it can't be used. */
@@ -1058,6 +1054,7 @@ fun TaskCardOverlay(
     // A menu key on the open task (CardKeys.kt): its entry, as if picked in the ⋯ menu.
     val keyed = rememberCardKey(true)
     var wontDoAsking by remember { mutableStateOf(false) }
+    var moveOpen by remember { mutableStateOf(false) }
     var priorityOpen by remember { mutableStateOf(false) }
     // @feature:tasks.subtasks
     val subtaskAdd = rememberSubtaskAdd(task, LocalAddSubtask.current)
@@ -1066,24 +1063,45 @@ fun TaskCardOverlay(
     val canPriority = if (task == null) onDraftPriority != null else onPriority != null
     // @feature:tasks.priority
     val priorities = if (!canPriority || !(priorityOpen || moreOpen)) emptyList() else listOf(3, 2, 1, 0).map { p ->
-        CardMenuEntry("priority-$p", priorityName(p), LucidePaths.Flag, tint = c.priority(p), checked = p == facts.priority) {
+        CardMenuEntry("priority-$p", priorityName(p), LucidePaths.Flag, tint = c.priority(p), checked = p == facts.priority, stays = true) {
             if (task != null) onPriority?.invoke(task, p) else onDraftPriority?.invoke(p)
         }
     }
+    // Its sub-menus (CardPages.kt): the same page in ⋯'s sheet or, from a chip or a key, in one of its own.
+    val pageOfPriority = priorityPage(priorities)
+    // @feature:tasks.move
+    // (What's typed is saved first: in another list it goes on as another task.)
+    val pageOfMove = pages.move?.invoke { commit() }
+    val tagCount = facts.tags.size
+    val tagNote = if (tagCount > 0) pluralStringResource(R.plurals.page_tags, tagCount, tagCount) else null
     // A new task's ⋯ offers what can be picked by hand before it's added: who, tags, priority
     // (always, so ⋯ doesn't come and go under the thumb as chips appear; the chips open them too).
     val attachOpen = remember { CardAttachOpen() }
     val shown = bandActions(chains = onAddAgain != null)
     attachOpen.shown = "attach" in shown
     val draftMenu = if (task != null) emptyList() else buildList {
-        if (onAssignee != null) add(CardMenuEntry("assign", stringResource(R.string.assign), LucidePaths.User) { onAssignee() })
-        if (onTags != null) add(CardMenuEntry("tags", stringResource(R.string.add_tag), LucidePaths.Tag) { onTags() })
-        if (canPriority) add(CardMenuEntry("priority", stringResource(R.string.batch_priority), LucidePaths.Flag, sub = priorities) { priorityOpen = true })
+        if (onAssignee != null) add(CardMenuEntry("assign", stringResource(R.string.assign), LucidePaths.User, page = pages.assignee) { onAssignee() })
+        if (onTags != null) add(CardMenuEntry("tags", stringResource(R.string.add_tag), LucidePaths.Tag, note = tagNote, page = pages.tags) { onTags() })
+        if (canPriority) add(CardMenuEntry("priority", stringResource(R.string.batch_priority), LucidePaths.Flag, sub = priorities, page = pageOfPriority) { priorityOpen = true })
         // And the band's own that weren't chosen for it, as an open task's (a file can't be attached otherwise).
         if (keyed.value == null && order != null) addAll(draftMenuAdd(checklist = !req.note, { asked.checklist++ }, attachFrom, onDraw))
         if (keyed.value == null && order == null) addAll(
-            cardMoreDetail(shown, dates, onWhen, draftChecklist(draftMode, draftOpen, draftDone), { asked.checklist++ }, attachOpen.takeIf { attachButton != null }),
+            cardMoreDetail(shown, dates, onWhen, pages.dates, draftChecklist(draftMode, draftOpen, draftDone), { asked.checklist++ }, attachOpen.takeIf { attachButton != null }),
         )
+    }
+    // @feature:tasks.repeat-wont-do
+    // One that repeats asks which: this one (the next still comes) or the whole series.
+    val wontDoPage = if (task == null || !facts.wontDoAsks) null else choicesPage(
+        stringResource(R.string.wontdo_action),
+        "wontdo-page",
+        listOf(
+            CardMenuEntry("wontdo-once", stringResource(R.string.wontdo_repeat_once), LucidePaths.CircleSlash, note = stringResource(R.string.page_once_note)) { onWontDo(task, false) },
+            CardMenuEntry("wontdo-series", stringResource(R.string.wontdo_repeat_series), LucidePaths.CircleSlash) { onWontDo(task, true) },
+        ),
+    ) { e ->
+        moreOpen = false
+        wontDoAsking = false
+        close { e.onClick() }
     }
     val fullMenu = if (task == null) draftMenu else buildList {
         // (A note has no Done, as on the web.)
@@ -1093,13 +1111,13 @@ fun TaskCardOverlay(
             },
         )
         val pinned = facts.pinned
-        add(CardMenuEntry("pin", stringResource(if (pinned) R.string.unpin_task else R.string.pin_task), if (pinned) LucidePaths.PinOff else LucidePaths.Pin) { onPin(task, !pinned) })
+        add(CardMenuEntry("pin", stringResource(if (pinned) R.string.unpin_task else R.string.pin_task), if (pinned) LucidePaths.PinOff else LucidePaths.Pin, note = if (pinned) stringResource(R.string.page_pinned) else null, stays = true) { onPin(task, !pinned) })
         // @feature:tasks.move
-        // Move, after Pin as in the web's Task group: opens the place's Move to.
-        if (placeMenu != null) add(CardMenuEntry("move", stringResource(R.string.tile_move), LucidePaths.FolderInput) { asked.move++ })
+        // Move, after Pin as in the web's Task group.
+        if (pageOfMove != null) add(CardMenuEntry("move", stringResource(R.string.tile_move), LucidePaths.FolderInput, page = pageOfMove) { moveOpen = true })
         // With nobody assigned or no tags there's no chip to tap: ⋯ offers them instead.
-        if ((facts.assignee == null || order != null) && onAssignee != null) add(CardMenuEntry("assign", stringResource(R.string.assign), LucidePaths.User) { onAssignee() })
-        if ((facts.tags.isEmpty() || order != null || keyed.value != null) && onTags != null) add(CardMenuEntry("tags", stringResource(R.string.add_tag), LucidePaths.Tag) { onTags() })
+        if ((facts.assignee == null || order != null) && onAssignee != null) add(CardMenuEntry("assign", stringResource(R.string.assign), LucidePaths.User, page = pages.assignee) { onAssignee() })
+        if ((facts.tags.isEmpty() || order != null || keyed.value != null) && onTags != null) add(CardMenuEntry("tags", stringResource(R.string.add_tag), LucidePaths.Tag, note = tagNote, page = pages.tags) { onTags() })
         if (order != null || keyed.value != null) {
             // (A note's subtask is in its place, greyed out.)
             add(subtaskAdd?.let { subtaskMenuEntry(it) } ?: CardMenuEntry("subtask", stringResource(R.string.tile_subtask), LucidePaths.ListTree, enabled = false) {})
@@ -1109,7 +1127,7 @@ fun TaskCardOverlay(
             // @feature:attachments.drawing
             add(CardMenuEntry("drawing", stringResource(R.string.tile_drawing), LucidePaths.Signature, enabled = onDraw != null) { onDraw?.invoke() })
         }
-        if ((facts.priority == 0 || order != null) && onPriority != null) add(CardMenuEntry("priority", stringResource(R.string.batch_priority), LucidePaths.Flag, sub = priorities) { priorityOpen = true })
+        if ((facts.priority == 0 || order != null) && onPriority != null) add(CardMenuEntry("priority", stringResource(R.string.batch_priority), LucidePaths.Flag, sub = priorities, page = pageOfPriority) { priorityOpen = true })
         if (onConvert != null && !task.done) {
             val note = task.kind == "note"
             add(
@@ -1125,10 +1143,10 @@ fun TaskCardOverlay(
         if (order == null && keyed.value == null && subtaskAdd != null) add(subtaskMenuEntry(subtaskAdd))
         addAll(moreEntries)
         // (The developer menu's ⋯ and the one picked by key have their own dates, checklist and attach.)
-        if (order == null && keyed.value == null) addAll(cardMoreDetail(shown, dates, onWhen, checklist, { onChecklist(task, ChecklistTap.Mode(it)) }, attachOpen.takeIf { attachButton != null }))
+        if (order == null && keyed.value == null) addAll(cardMoreDetail(shown, dates, onWhen, pages.dates, checklist, { onChecklist(task, ChecklistTap.Mode(it)) }, attachOpen.takeIf { attachButton != null }))
         if (facts.wontDo) {
             val asks = facts.wontDoAsks
-            add(CardMenuEntry("wontdo", stringResource(R.string.wontdo_action), LucidePaths.CircleSlash, closesCard = !asks) {
+            add(CardMenuEntry("wontdo", stringResource(R.string.wontdo_action), LucidePaths.CircleSlash, closesCard = !asks, page = wontDoPage.takeIf { asks }) {
                 if (asks) wontDoAsking = true else onWontDo(task, false)
             })
         }
@@ -1218,43 +1236,33 @@ fun TaskCardOverlay(
         entries = menu,
         title = titles.stored ?: remember(moreOpen) { Snapshot.withoutReadObservation { title.trim() } },
         set = if (order == null) null else MenuSet(
-            onWhen = dates?.let { { onWhen(WhenPage.Main) } },
+            dated = dates != null,
+            whenPage = if (dates != null) pages.dates?.invoke(WhenPage.Main) else null,
+            onWhen = { onWhen(WhenPage.Main) },
             whenChip = facts.whenChip,
             tone = facts.tone,
-            days = if (onQuickDay != null) dates?.quick.orEmpty() else emptyList(),
+            days = if (onQuickDay != null) dates?.quickDays.orEmpty() else emptyList(),
             onDay = { onQuickDay?.invoke(it) },
             priorities = priorities,
             assignee = facts.assignee,
-            onAssignee = onAssignee,
+            assigns = onAssignee != null,
+            onAssign = { onAssignee?.invoke() },
         ),
         onPick = { e ->
-            moreOpen = false
+            if (!e.stays) moreOpen = false
             if (e.closesCard) close(leaving = e.destructive) { e.onClick() } else e.onClick()
         },
         onDismiss = { moreOpen = false },
     )
-    // @feature:tasks.priority
-    CardMoreSheet(
-        visible = priorityOpen && geo.phase != CardPhase.Closing,
-        entries = priorities,
-        onPick = { e ->
-            priorityOpen = false
-            e.onClick()
-        },
-        onDismiss = { priorityOpen = false },
-        heading = R.string.batch_priority,
-        headingTag = "priority-menu",
-    )
-    WontDoSheet(
-        visible = wontDoAsking && task != null && geo.phase != CardPhase.Closing,
-        title = titles.stored.orEmpty(),
-        repeat = dates?.repeat?.let { repeatLabel(it) }.orEmpty(),
-        onPick = { series ->
-            wontDoAsking = false
-            if (task != null) close { onWontDo(task, series) }
-        },
-        onDismiss = { wontDoAsking = false },
-    )
+    // The same pages as sheets of their own: from a chip, the band or a key.
+    val up = geo.phase != CardPhase.Closing
+    PageSheet(priorityOpen && up, { priorityOpen = false }, body = rememberHeld(priorityOpen, pageOfPriority))
+    rememberHeld(wontDoAsking, wontDoPage)?.let { PageSheet(wontDoAsking && up, { wontDoAsking = false }, body = it) }
+    rememberHeld(moveOpen, pageOfMove)?.let { PageSheet(moveOpen && up, { moveOpen = false }, body = it) }
+    if (pageOfMove != null) {
+        val moveKey = LocalMoveKey.current
+        LaunchedEffect(moveKey) { moveKey.collect { moveOpen = true } }
+    }
 
     val connection = remember(geo) {
         object : NestedScrollConnection {
@@ -1401,8 +1409,7 @@ fun TaskCardOverlay(
                     onAssignee = onAssignee,
                     onPriorityChip = if (!canPriority) null else ({ priorityOpen = true }),
                     keep = keep,
-                    placeMenu = placeMenu,
-                    onMoved = { send -> close(then = send) },
+                    onPlace = if (pageOfMove == null) null else ({ moveOpen = true }),
                     onMore = if (task == null && draftMenu.isEmpty()) null else ({ moreOpen = true }),
                     subtasks = if (isNew) emptyList() else subtasks,
                     subtaskProgress = subtaskProgress,
@@ -1645,8 +1652,8 @@ private fun CardContent(
     onPriorityChip: (() -> Unit)?,
     /** A new task's quick add marks. */
     keep: QuickKeep?,
-    placeMenu: (@Composable (expanded: Boolean, dismiss: () -> Unit, moved: (send: () -> Unit) -> Unit) -> Unit)? = null,
-    onMoved: (send: () -> Unit) -> Unit = {},
+    /** The band's place: Move to; null: it only says where the task is. */
+    onPlace: (() -> Unit)?,
     /** ⋯: the task's menu (null on a new task's card). */
     onMore: (() -> Unit)?,
     subtasks: List<Task>,
@@ -1920,20 +1927,14 @@ private fun CardContent(
         ) {
             // (✓ and what's beside it are measured first: only the place's name gives way.)
             Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                // The place: with a menu, a tap opens it (Move to, the web's `detail-place`).
-                var placing by remember { mutableStateOf(false) }
-                LaunchedEffect(asked.move) { if (asked.move > 0) placing = true }
-                if (placeMenu != null) {
-                    val moveKey = LocalMoveKey.current
-                    LaunchedEffect(moveKey) { moveKey.collect { placing = true } }
-                }
+                // The place: a tap opens Move to (the web's `detail-place`).
                 Box(Modifier.weight(1f)) {
                     // @feature:tasks.move
                     Row(
-                        if (placeMenu != null) {
+                        if (onPlace != null) {
                             Modifier
                                 .clip(RoundedCornerShape(EnsydoTokens.radius.tile))
-                                .clickable(onClickLabel = stringResource(R.string.move_to)) { placing = true }
+                                .clickable(onClickLabel = stringResource(R.string.move_to)) { onPlace() }
                                 .testTag("card-place")
                         } else {
                             Modifier
@@ -1949,16 +1950,12 @@ private fun CardContent(
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Txt(listName, Type.row, c.foreground, Modifier.weight(1f, fill = false))
                                 // It opens Move to (a new task's place doesn't).
-                                if (placeMenu != null) Ico(LucidePaths.ChevronDown, c.foreground.copy(alpha = 0.6f), 14.dp, modifier = Modifier.testTag("card-place-more"))
+                                if (onPlace != null) Ico(LucidePaths.ChevronDown, c.foreground.copy(alpha = 0.6f), 14.dp, modifier = Modifier.testTag("card-place-more"))
                             }
                             if (sectionName != null) {
                                 Txt(sectionName.ifBlank { stringResource(R.string.untitled) }, Type.micro, c.mutedForeground, Modifier.testTag("card-section"))
                             }
                         }
-                    }
-                    placeMenu?.invoke(placing, { placing = false }) { send ->
-                        placing = false
-                        onMoved(send)
                     }
                 }
                 // @feature:tasks.detail-actions
@@ -2056,7 +2053,6 @@ private fun AgainButton(enabled: Boolean, onClick: () -> Unit) {
 private class CardAsked(val subtaskAdd: SubtaskAdd? = null, val taskId: String = "") {
     var checklist by mutableIntStateOf(0)
     var comment by mutableIntStateOf(0)
-    var move by mutableIntStateOf(0)
 }
 
 /** How lit the card is [k] (0 to 1) of the way back to its row (FloatTaskCard's `glowIn`: from 30 % on). */

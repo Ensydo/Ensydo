@@ -17,7 +17,6 @@
     <string name="drop_priority">Priority: %1$s</string>
     <string name="add_tag">Add tag</string>
     <string name="assign">Assign</string>
-    <string name="unassign">Unassign</string>
     <string name="assignee_you">%1$s (you)</string>
     <string name="agents_unnamed">Agent</string>
 </resources>

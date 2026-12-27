@@ -88,6 +88,7 @@ class CardSkipTest {
     fun skipMovesItOnAndTheCardStays() {
         show(skip = true)
         pick("detail-more")
+        pick("menu-more")
         pick("menu-skip")
         assertEquals(listOf("skip:t1"), calls)
         compose.onNodeWithTag("card-title").assertExists()
@@ -97,6 +98,7 @@ class CardSkipTest {
     fun notOfferedWhenTheCoreSaysNo() {
         show(skip = false)
         pick("detail-more")
+        pick("menu-more")
         compose.onNodeWithTag("menu-wontdo", useUnmergedTree = true).assertExists()
         compose.onNodeWithTag("menu-skip", useUnmergedTree = true).assertDoesNotExist()
     }

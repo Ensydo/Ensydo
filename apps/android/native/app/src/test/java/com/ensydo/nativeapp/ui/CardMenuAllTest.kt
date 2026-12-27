@@ -27,6 +27,7 @@ import com.ensydo.nativeapp.WhenChip
 import com.ensydo.nativeapp.notes.FakeNotesCore
 import com.ensydo.nativeapp.testing.composeRule
 import com.ensydo.nativeapp.ui.dates.WhenModel
+import com.ensydo.nativeapp.ui.dates.whenPages
 import com.ensydo.nativeapp.ui.lucide.Bell
 import com.ensydo.nativeapp.ui.lucide.CalendarPlus
 import com.ensydo.nativeapp.ui.lucide.Check
@@ -64,7 +65,7 @@ import org.robolectric.annotation.GraphicsMode
 open class CardMenuAllDTest {
     protected open val look = "D"
 
-    private val compose = composeRule()
+    protected val compose = composeRule()
 
     // Robolectric needs the activity the compose rule starts known to the package manager.
     private val activity = object : ExternalResource() {
@@ -82,7 +83,7 @@ open class CardMenuAllDTest {
     protected val calls = mutableListOf<String>()
     private val dates = WhenModel.parse(
         JSONObject(
-            """{"row":{},"picker":{"quick":[{"kind":"today","date":"2026-12-23","on":false},{"kind":"evening","date":"2026-12-23","on":false},""" +
+            """{"row":{"start":{"date":"2026-12-24","days":1,"word":"tomorrow"}},"picker":{"quick":[{"kind":"today","date":"2026-12-23","on":false},{"kind":"evening","date":"2026-12-23","on":false},""" +
                 """{"kind":"tomorrow","date":"2026-12-24","on":true},{"kind":"nextWeek","date":"2026-12-28","on":false}]}}""",
         ),
     )
@@ -140,11 +141,11 @@ open class CardMenuAllDTest {
         attachFrom = attach,
         checklist = CardChecklist(allowed = true),
         onChecklist = { _, tap -> calls += "checklist:${(tap as ChecklistTap.Mode).on}" },
-        placeMenu = if (task == null) null else { expanded, _, _ -> if (expanded) Box(Modifier.background(LocalColors.current.background).fillMaxSize()) { Txt("Lists", Type.body, LocalColors.current.foreground) } },
+        pages = pages(task != null),
         moreEntries = if (task == null) emptyList() else listOf(
-            CardMenuEntry("copy-link", "Copy link", LucidePaths.Link2) { calls += "link" },
+            CardMenuEntry("copy-link", "Copy link", LucidePaths.Link2, stays = true) { calls += "link" },
             CardMenuEntry("add-to-calendar", "Add to calendar", LucidePaths.CalendarPlus) { calls += "calendar" },
-            CardMenuEntry("follow", "Follow", LucidePaths.Bell) { calls += "follow" },
+            CardMenuEntry("follow", "Follow", LucidePaths.Bell, stays = true) { calls += "follow" },
         ),
         comments = if (task == null) null else { m -> Box(m) },
         startMore = true,
@@ -152,7 +153,29 @@ open class CardMenuAllDTest {
         notesCore = FakeNotesCore(),
     )
 
-    private fun node(id: String) = compose.onNodeWithTag("menu-$id", useUnmergedTree = true)
+    /** The sub-menus as the app gives them (TaskPages.kt), with what's picked noted. */
+    private fun pages(saved: Boolean): CardPages {
+        fun page(tag: String, pick: String, one: Boolean): SheetPageBody = { nav ->
+            PickPage(tag, tag, nav) {
+                PickGroup(listOf(PickRow(pick, pick) { calls += pick; if (one) nav.done() }))
+            }
+        }
+        return CardPages(
+            tags = page("tags-page", "tag-option", one = false),
+            assignee = page("assign-page", "assign-u2", one = true),
+            dates = { first -> whenPages(dates, first, { calls += "edit" }) },
+            move = if (!saved) null else ({ _ -> page("move-page", "move-to-garden", one = true) }),
+        )
+    }
+
+    private fun page(tag: String) = compose.onNodeWithTag(tag, useUnmergedTree = true)
+
+    private fun systemBack() {
+        androidx.test.espresso.Espresso.pressBack()
+        compose.waitForIdle()
+    }
+
+    protected fun node(id: String) = compose.onNodeWithTag("menu-$id", useUnmergedTree = true)
 
     protected fun tap(id: String) {
         node(id).performScrollTo().performClick()
@@ -180,25 +203,73 @@ open class CardMenuAllDTest {
 
     // @feature:tasks.priority
     @Test
-    fun aPriorityIsOneTapAndTheCardStays() {
+    fun aPriorityIsOneTapAndTheMenuStays() {
         show()
         node("priority-2").assertIsSelected()
         tap("priority-3")
         assertEquals(listOf("priority:3"), calls)
-        compose.onNodeWithTag("card-title").assertExists()
-        node("priority-3").assertDoesNotExist()
+        node("priority-3").assertExists()
     }
 
     @Test
-    fun aDayIsOneTapAndItsRowOpensThePicker() {
+    fun aDayIsOneTapAndItsRowOpensThePickerAsAPage() {
         show()
         node("day-tomorrow").assertIsSelected()
         tap("day-evening")
         assertEquals(listOf("day:evening"), calls)
-        compose.onNodeWithTag("detail-more").performClick()
-        compose.waitForIdle()
         tap("when")
-        assertEquals(listOf("day:evening", "when"), calls)
+        page("when-page").assertExists()
+        assertTrue("done" !in tags())
+        page("page-back").performClick()
+        compose.waitForIdle()
+        node("done").assertExists()
+    }
+
+    /** One rule for every sub-menu (wM1LjWFu): it's a page of the menu, and its arrow and the back gesture lead back to it. */
+    // @feature:tasks.context-menu
+    @Test
+    fun theArrowAndTheBackGestureLeadBackToTheMenu() {
+        show()
+        for ((id, tag) in listOf("when" to "when-page", "priority" to "priority-page", "assign" to "assign-page", "tags" to "tags-page", "move" to "move-page", "attach" to "attach-menu")) {
+            for (back in listOf({ page("page-back").performClick(); compose.waitForIdle() }, ::systemBack)) {
+                tap(id)
+                page(tag).assertExists()
+                back()
+                page(tag).assertDoesNotExist()
+                node("delete").assertExists()
+            }
+        }
+        assertEquals(emptyList<String>(), calls)
+    }
+
+    /** A pick that leaves nothing more to pick goes back to the menu by itself; tags stay for the next one. */
+    // @feature:tasks.context-menu
+    @Test
+    fun aSinglePickGoesBackToTheMenuAndTagsStay() {
+        show()
+        for ((id, tag, pick) in listOf(Triple("priority", "priority-page", "menu-priority-1"), Triple("assign", "assign-page", "assign-u2"), Triple("move", "move-page", "move-to-garden"))) {
+            tap(id)
+            page(pick).performClick()
+            compose.waitForIdle()
+            page(tag).assertDoesNotExist()
+            node("delete").assertExists()
+        }
+        tap("tags")
+        page("tag-option").performClick()
+        compose.waitForIdle()
+        page("tags-page").assertExists()
+        assertEquals(listOf("priority:1", "assign-u2", "move-to-garden", "tag-option"), calls)
+    }
+
+    /** Pin and Copy link leave nothing to go on with elsewhere: the menu stays, as it does for a day. */
+    // @feature:tasks.pin
+    @Test
+    fun pinAndCopyLinkLeaveTheMenuOpen() {
+        show()
+        tap("pin")
+        tap("copy-link")
+        assertEquals(listOf("pin:true", "link"), calls)
+        node("delete").assertExists()
     }
 
     @Test
@@ -208,17 +279,15 @@ open class CardMenuAllDTest {
         assertTrue("attach-files" in tags() && "done" !in tags())
         tap("attach-files")
         assertEquals(listOf("attach:files"), calls)
+        assertEquals("closed: it goes on in the task", emptyList<String>(), tags())
     }
 
     @Test
-    fun checklistTurnsTheCardsOnAndMoveOpensItsLists() {
+    fun checklistTurnsTheCardsOnAndClosesTheMenu() {
         show()
         tap("checklist")
         assertEquals(listOf("checklist:true"), calls)
-        compose.onNodeWithTag("detail-more").performClick()
-        compose.waitForIdle()
-        tap("move")
-        compose.onNode(androidx.compose.ui.test.hasText("Lists"), useUnmergedTree = true).assertExists()
+        assertEquals(emptyList<String>(), tags())
     }
 
     @Test
@@ -243,14 +312,22 @@ open class CardMenuAllDTest {
     @Test
     fun aNewTasksPicksGoToItsDraft() {
         show(null)
-        for (id in listOf("day-evening", "priority-3", "tags", "assign", "drawing", "when")) {
+        tap("day-evening")
+        tap("priority-3")
+        for ((id, tag, pick) in listOf(Triple("tags", "tags-page", "tag-option"), Triple("assign", "assign-page", "assign-u2"), Triple("when", "when-page", "no-date"))) {
             tap(id)
-            compose.onNodeWithTag("detail-more").performClick()
+            page(pick).performScrollTo().performClick()
             compose.waitForIdle()
+            if (id != "assign") systemBack()
+            page(tag).assertDoesNotExist()
         }
+        tap("drawing")
+        assertEquals(listOf("day:evening", "draft:3", "tag-option", "assign-u2", "edit", "drawing"), calls)
+        compose.onNodeWithTag("detail-more").performClick()
+        compose.waitForIdle()
         tap("attach")
         tap("attach-files")
-        assertEquals(listOf("day:evening", "draft:3", "tags", "assignee", "drawing", "when", "attach:files"), calls)
+        assertEquals("attach:files", calls.last())
         compose.onNodeWithTag("detail-more").assertExists()
     }
 
@@ -340,12 +417,12 @@ open class CardMenuAllDTest {
                         title = task.title,
                         headingTag = "more-menu",
                         set = MenuSet(
-                            onWhen = {},
+                            whenPage = {},
                             whenChip = facts.whenChip,
                             days = dates.quick,
                             priorities = listOf(3, 2, 1, 0).map { n -> CardMenuEntry("priority-$n", listOf("None", "Low", "Medium", "High")[n], p.Flag, tint = c.priority(n), checked = n == 2) {} },
                             assignee = facts.assignee,
-                            onAssignee = {},
+                            assigns = true,
                         ),
                     )
                 }
@@ -377,5 +454,10 @@ class CardMenuAllFTest : CardMenuAllDTest() {
         assertEquals(rest.toSet(), tags().toSet())
         tap("follow")
         assertEquals(listOf("follow"), calls)
+        // It stays, and its arrow leads back to the menu.
+        node("follow").assertExists()
+        compose.onNodeWithTag("page-back").performClick()
+        compose.waitForIdle()
+        node("more").assertExists()
     }
 }

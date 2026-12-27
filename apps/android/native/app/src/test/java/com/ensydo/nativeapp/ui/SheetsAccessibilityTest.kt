@@ -63,6 +63,7 @@ import com.ensydo.nativeapp.ui.dates.emptyCard
 import com.ensydo.nativeapp.ui.dates.reminderCard
 import com.ensydo.nativeapp.ui.dates.repeatCard
 import com.ensydo.nativeapp.ui.dates.sampleCard
+import com.ensydo.nativeapp.ui.dates.whenPages
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.json.JSONArray
@@ -121,7 +122,7 @@ class SheetsAccessibilityTest : NotesComposeTest() {
         assertNamed()
         assertEquals(listOf("Tags"), headings())
         assertEquals(listOf(ToggleableState.On, ToggleableState.Indeterminate, ToggleableState.Off), rows("tag-option").map { it.at(SemanticsProperties.ToggleableState) })
-        assertEquals(listOf("Add tag"), words(rule.onNodeWithTag("tag-field").fetchSemanticsNode()))
+        assertEquals(listOf("Find or add a tag"), words(rule.onNodeWithTag("tag-field").fetchSemanticsNode()))
     }
 
     // @feature:tags.filter
@@ -242,25 +243,6 @@ class SheetsAccessibilityTest : NotesComposeTest() {
     private val pager = PagerState { 5 }
     private lateinit var scope: CoroutineScope
 
-    /** The tile around a tile's × takes taps itself: the × is 48 dp on its own, beside its 32 dp circle too. */
-    // @feature:tasks.due-date
-    @Test
-    fun `a tap beside a tile's clear button still clears it`() {
-        val edits = ArrayList<WhenEdit>()
-        show { WhenContent(WhenModel.parse(JSONObject(sampleCard)), WhenPage.Main, { edits += it }, {}, read = { null }) }
-        val clears = all().filter { it.at(SemanticsProperties.TestTag)?.endsWith("-clear") == true && it.at(SemanticsProperties.TestTag) != "when-clear" }
-        assertTrue(clears.isNotEmpty())
-        for (n in clears) {
-            val tag = n.at(SemanticsProperties.TestTag)!!
-            val size = with(rule.density) { n.size.width.toDp() to n.size.height.toDp() }
-            assertTrue("$tag is $size", size.first >= 47.5.dp && size.second >= 47.5.dp)
-        }
-        val before = edits.size
-        rule.onNodeWithTag(clears.first().at(SemanticsProperties.TestTag)!!).performTouchInput { click(Offset(2f, centerY)) }
-        rule.waitForIdle()
-        assertEquals(before + 1, edits.size)
-    }
-
     /** The label is read with the field; what's typed isn't replaced by it. */
     // @feature:lists.edit
     @Test
@@ -280,23 +262,23 @@ class SheetsAccessibilityTest : NotesComposeTest() {
         val noStart = JSONObject(emptyCard).apply { getJSONObject("picker").put("start", JSONObject.NULL) }
         show { WhenContent(WhenModel.parse(noStart), WhenPage.Main, {}, {}, read = { null }) }
         assertNamed()
-        for (tile in listOf("time", "repeat", "reminder")) {
+        for (tile in listOf("time", "duration", "repeat", "reminder")) {
             assertTrue(tile, rule.onNodeWithTag("tile-$tile").fetchSemanticsNode().at(SemanticsProperties.Disabled) != null)
         }
         assertEquals(null, rule.onNodeWithTag("tile-deadline").fetchSemanticsNode().at(SemanticsProperties.Disabled))
         rule.onNodeWithTag("tile-deadline").performClick()
         rule.waitForIdle()
         assertNamed()
-        assertEquals("Back: Deadline", headings().first())
-        // (Said once: the button's name has the title.)
-        assertEquals(emptyList<String>(), words(rule.onNodeWithTag("page-back").fetchSemanticsNode()))
+        assertEquals("Deadline", headings().first())
+        assertEquals(listOf("Back: Deadline"), rule.onNodeWithTag("page-back").fetchSemanticsNode().at(SemanticsProperties.ContentDescription))
     }
 
     @Test
     fun `every page of When has names`() {
         var page by mutableStateOf(WhenPage.Main)
         val cards = mapOf(WhenPage.Repeat to repeatCard, WhenPage.Reminders to reminderCard, WhenPage.DeadlineReminders to reminderCard)
-        show { key(page) { WhenContent(WhenModel.parse(JSONObject(cards[page] ?: sampleCard)), page, {}, {}, other = { _, _, _ -> null }) } }
+        // (With the arrow, as under the page each opens from: a wheel has no other button.)
+        show { key(page) { Column { whenPages(WhenModel.parse(JSONObject(cards[page] ?: sampleCard)), page, {}, other = { _, _, _ -> null })(SheetNav({}, {}, {})) } } }
         for (p in WhenPage.entries) {
             rule.runOnIdle { page = p }
             rule.waitForIdle()
@@ -322,11 +304,11 @@ class SheetsAccessibilityTest : NotesComposeTest() {
                 assertTrue("${words(n)} is cut", (0 until l.lineCount).none(l::isLineEllipsized))
             }
         }
-        assertWhole("deadline-words")
+        assertWhole("tile-deadline-time")
         rule.runOnIdle { page = WhenPage.Reminders }
-        assertWhole("reminder-when")
-        rule.onNodeWithTag("reminder-custom-start").performClick()
-        assertWhole("reminder-other-when")
+        assertWhole("reminder--15")
+        rule.onNodeWithTag("reminder-custom").performScrollTo().performClick()
+        assertWhole("reminder-other-add")
     }
 
     // @feature:backup.restore
