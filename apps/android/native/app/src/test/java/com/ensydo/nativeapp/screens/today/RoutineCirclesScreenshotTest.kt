@@ -94,4 +94,17 @@ class RoutineCirclesScreenshotTest {
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi", fontScale = 1.5f)
     fun largeText() = capture("today-circles-large", three)
+
+    /** Long German names: whole on two lines, the chevron after the last word; only longer ones are cut. */
+    private val german = seven.copy(
+        routines = seven.routines.zip(listOf("Blumen gießen", "Lesen", "Zähneputzen", "Keine Süßigkeiten", "Spanisch Vokabeln wiederholen und üben", "Wasser trinken", "Rückenübungen")) { r, n -> r.copy(name = n) },
+    )
+
+    @Test
+    @Config(qualifiers = "de-w412dp-h915dp-xxhdpi")
+    fun longGermanNames() = capture("today-circles-german-light", german)
+
+    @Test
+    @Config(qualifiers = "de-w360dp-h800dp-night-xxhdpi", fontScale = 1.5f)
+    fun longGermanNamesLargeText() = capture("today-circles-german-large-dark", german)
 }
