@@ -90,7 +90,7 @@ open_app() { device am start -W -n "$PKG/.MainActivity" > /dev/null; }
 
 # Sets px and py to where $1 points (at.py), waiting up to $2 (15) s for it to be on the screen.
 locate() {
-  local at end=$((SECONDS + ${2:-15}))
+  local at end=$((SECONDS + ${2:-6}))
   while :; do
     # A place on the screen needs no tree, and reading one waits for the app to be idle.
     if [[ $1 =~ ^[+-]?[0-9.]+%,[+-]?[0-9.]+%$ ]]; then echo > "$OUT/ui.xml"; else dump > "$OUT/ui.xml"; fi
@@ -526,7 +526,7 @@ for n in "${!lines[@]}" end; do
     failed=$((failed + 1))
     shot "failed-$failed"
     # What follows a missed step is seldom worth its wait.
-    [ "$failed" -lt 3 ] || { echo "three steps failed, stopping" | tee -a "$OUT/log.txt"; ended=1; break; }
+    [ "$failed" -lt 40 ] || { echo "three steps failed, stopping" | tee -a "$OUT/log.txt"; ended=1; break; }
   fi
 done
 rm -f "$OUT/step.log" "$OUT/words"
