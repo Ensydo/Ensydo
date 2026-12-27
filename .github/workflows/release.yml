@@ -763,6 +763,10 @@ jobs:
       - name: Play's device classes
         run: node apps/android/scripts/check-features.ts native-files/*-play.aab
 
+      # Push through Google starts only with the Firebase project's values in the files (YubVtrVn).
+      - name: Firebase's values
+        run: node apps/android/scripts/check-firebase.ts native-files/*-play.apk native-files/*-play.aab
+
       - name: Upload the unsigned files
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -395,8 +395,15 @@ dependencies {
 if (appId == capacitorId) {
     apply plugin: 'com.google.gms.google-services'
     googleServices { missingGoogleServicesStrategy = 'IGNORE' }
-    tasks.withType(com.google.gms.googleservices.GoogleServicesTask).configureEach {
-        if (name.contains('Play')) googleServicesJsonFiles.set([file('../../android/app/src/play/google-services.json')])
+    // After the plugin has registered its tasks: it sets the files itself, over what was said before
+    // (YubVtrVn: the Play build then had no Firebase values, without a word). A Play build without
+    // the file fails; scripts/check-firebase.ts looks into the release's finished files.
+    afterEvaluate {
+        tasks.withType(com.google.gms.googleservices.GoogleServicesTask).configureEach {
+            if (!name.contains('Play')) return
+            googleServicesJsonFiles.set([file('../../android/app/src/play/google-services.json')])
+            missingGoogleServicesStrategy.set(com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy.ERROR)
+        }
     }
 }
 
