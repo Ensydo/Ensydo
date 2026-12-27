@@ -3,7 +3,6 @@ package com.ensydo.nativeapp.screens.list
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.remember
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -28,6 +27,8 @@ import org.junit.Test
 class JumpMenuComposeTest : NotesComposeTest() {
     private lateinit var state: LazyListState
 
+    private val ui = Chrome()
+
     private fun page(notice: SyncNoticeView? = null) = rule.setContent {
         EnsydoTheme {
             state = rememberLazyListState()
@@ -35,7 +36,7 @@ class JumpMenuComposeTest : NotesComposeTest() {
                 ListContent(
                     ScreenState.Ready(sampleList),
                     emptySet(),
-                    remember { Chrome() },
+                    ui,
                     PageHead("Work", LucidePaths.List, LocalColors.current.foreground),
                     "route-list",
                     state,
@@ -103,5 +104,20 @@ class JumpMenuComposeTest : NotesComposeTest() {
         assertEquals("on one line", up.top.value, down.top.value, 0.5f)
         assertTrue("the way up first", up.right <= down.left)
         assertTrue("together as wide as the entries", up.left <= section.left + 8f.dp && down.right >= section.right - 8f.dp)
+    }
+
+    // The undo message has its place meanwhile (xCgmsmQJ).
+    // @feature:views.jump-menu
+    @Test
+    fun the_button_steps_aside_for_a_message() {
+        page()
+        rule.waitForIdle()
+        rule.onNodeWithTag("jump-menu-button").assertExists()
+        rule.runOnIdle { ui.messages++ }
+        rule.waitForIdle()
+        rule.onNodeWithTag("jump-menu-button").assertDoesNotExist()
+        rule.runOnIdle { ui.messages-- }
+        rule.waitForIdle()
+        rule.onNodeWithTag("jump-menu-button").assertExists()
     }
 }

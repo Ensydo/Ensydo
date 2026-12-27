@@ -61,7 +61,7 @@ class ExportRowsTest : NotesComposeTest() {
     @Test
     fun aFailedExportIsANoteWithoutUndo() {
         val t = UndoToast(undo = 0, kind = "exportFailed", count = 0, call = "lists", note = true)
-        rule.setContent { EnsydoTheme { Box(Modifier.fillMaxSize()) { UndoHost(t, 8.dp, onUndo = {}, onGone = {}) } } }
+        rule.setContent { EnsydoTheme { Box(Modifier.fillMaxSize()) { UndoHost(t, onUndo = {}, onGone = {}) } } }
         rule.onNodeWithText("Couldn't export your data.").assertExists()
         assertEquals(0, count("undo-toast-undo"))
     }

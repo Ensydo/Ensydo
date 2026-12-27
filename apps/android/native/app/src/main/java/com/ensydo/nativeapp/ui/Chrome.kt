@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.ui
 
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import com.ensydo.nativeapp.AddEnds
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -44,6 +45,15 @@ class Chrome {
     /** The bar place whose picker shows ([BarCard.Places]). */
     var slotPicking by mutableStateOf(0)
     var holdMenu by mutableStateOf(false)
+
+    /** The + is on the page: a message stands beside it, else as wide as the page ([MessageHost]). */
+    var plusHere by mutableStateOf(true)
+
+    /** How many messages (the undo toast, a routine's) show in the +'s row. */
+    var messages by mutableIntStateOf(0)
+
+    /** One does: the jump buttons, whose place it takes, step aside. */
+    val messageUp: Boolean get() = messages > 0
 
     /** A page's own bar stands where the + is (the calendar's Plan): no + meanwhile. */
     var barOverPlus by mutableStateOf(false)
