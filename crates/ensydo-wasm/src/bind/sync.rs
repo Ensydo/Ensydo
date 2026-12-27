@@ -1725,6 +1725,34 @@ impl SyncEngineJs {
         })
     }
 
+    /// `movedIds(from)`: the ids a restore of `from`'s backup gave here, or null.
+    #[wasm_bindgen(js_name = "movedIds")]
+    pub fn moved_ids(&self, from: String) -> js_sys::Promise {
+        run(&self.inner, |e| async move {
+            match e.moved_ids(&from).await.map_err(|x| fail(&e, x))? {
+                Some(ids) => to_js(&ids),
+                None => Ok(JsValue::NULL),
+            }
+        })
+    }
+
+    /// `rememberMoved(from, ids)`: `movedIds` of an earlier store of this account.
+    #[wasm_bindgen(js_name = "rememberMoved")]
+    pub fn remember_moved(&self, from: String, ids: &JsValue) -> js_sys::Promise {
+        let ids = match json_in(ids)
+            .and_then(|v| serde_json::from_value(v).map_err(|e| plain(format!("moved ids: {e}"))))
+        {
+            Ok(ids) => ids,
+            Err(e) => return settled(Err(e)),
+        };
+        run(&self.inner, |e| async move {
+            e.remember_moved(&from, ids)
+                .await
+                .map_err(|x| fail(&e, x))?;
+            Ok(JsValue::UNDEFINED)
+        })
+    }
+
     /// `pulledAll()`
     #[wasm_bindgen(js_name = "pulledAll")]
     pub fn pulled_all(&self) -> js_sys::Promise {

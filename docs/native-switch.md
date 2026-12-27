@@ -143,8 +143,9 @@ signed in it opens again as itself. There's room for one: a second profile, one 
 and one's unsent drafts stay in the old data and are counted in `left`. It never holds up the account: when it
 fails twice, or its tries were cut off four times (`left-tries`), it stays too.
 
-**Known limit:** when an Add into an account was cut short and that account then logged out, adding the
-same tasks to it again makes their lists, and the tasks in them, twice. Nothing is missing
+**Known limit:** when an Add into an account was cut short in an old app without the fix and that account
+then logged out (or logged out from the unlock screen), adding the same tasks to it again makes their
+lists, and the tasks in them, twice. Nothing is missing
 ([NTAfPqfC](https://app.ensydo.com/t/NTAfPqfC)).
 
 **Open before the switch:** after going back to the Capacitor app and updating again, `done` is still

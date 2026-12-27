@@ -27,6 +27,7 @@ import { keptEdits } from '../kept-edits';
 import { localStarted } from '../local-card';
 import {
   forgetMove,
+  knowMovedIds,
   keepMove,
   moveAdding,
   moveBackup,
@@ -295,6 +296,7 @@ export class LocalMode {
     this.finishingMove = true;
     let done: Restored;
     try {
+      await knowMovedIds(engine, me.id, move.me.id);
       done = await restoreFrom(file, this.app.engine, this.app.db, () => this.syncOrThrow(), {
         masterKey,
         join: !intoNew,

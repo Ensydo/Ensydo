@@ -2665,7 +2665,11 @@ fn a_profile_back_from_its_bundle_keeps_its_files_on_the_device() {
     };
 
     let mut back = World::closed();
-    let restore = AccountEvent::RestoreLocal { now: T0, bundle };
+    let restore = AccountEvent::RestoreLocal {
+        now: T0,
+        bundle,
+        moved: None,
+    };
     assert!(matches!(
         account(&mut back, restore),
         Ended::LocalRestored { .. }
