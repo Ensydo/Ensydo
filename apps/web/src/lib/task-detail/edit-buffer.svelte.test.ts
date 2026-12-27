@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Task } from '#lib/tasks.js';
-import { createEditBuffer, oneLine } from './edit-buffer.svelte';
+import { oneLine } from '../one-line';
+import { createEditBuffer } from './edit-buffer.svelte';
 
 // Unit tests run Svelte's server build, where effects don't run: these cover the saving itself.
 // Its effects (another task shown, a change from elsewhere) are edit-buffer.svelte.client.test.ts's

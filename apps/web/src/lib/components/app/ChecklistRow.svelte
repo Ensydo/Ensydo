@@ -12,7 +12,7 @@
   import { swipeable } from '#lib/swipe.js';
   import { touchOnly } from '#lib/pointer.js';
   import type { ChecklistItem } from '#lib/checklist.js';
-  import { oneLine } from '#lib/task-detail/edit-buffer.svelte.js';
+  import { oneLine } from '#lib/one-line.js';
 
   let {
     item,
