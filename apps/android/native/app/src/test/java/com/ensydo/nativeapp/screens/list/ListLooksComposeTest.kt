@@ -27,6 +27,7 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -35,6 +36,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.notes.PhoneTouch
+import com.ensydo.nativeapp.notes.inSight
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.settings.LocalSynced
 import com.ensydo.nativeapp.screens.settings.RowSwipe
@@ -99,7 +101,7 @@ class ListLooksComposeTest : NotesComposeTest() {
         rule.waitForIdle()
     }
 
-    private fun top(tag: String): Dp = rule.onNodeWithTag(tag).getUnclippedBoundsInRoot().top
+    private fun top(tag: String): Dp = rule.onNode(hasTestTag(tag) and inSight).getUnclippedBoundsInRoot().top
 
     /** The screen's colour at [x], [y]. */
     private fun at(x: Dp, y: Dp): Color = with(rule.density) {

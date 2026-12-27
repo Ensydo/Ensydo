@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
@@ -35,6 +36,7 @@ import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.notes.FakeNotesCore
 import com.ensydo.nativeapp.notes.NotesCore
 import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.notes.inSight
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.list.ListContent
 import com.ensydo.nativeapp.screens.list.ListPart
@@ -162,7 +164,7 @@ class PlusPlaceTest : NotesComposeTest() {
     }
 
     private fun there(tag: String) = rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()
-    private fun bounds(tag: String): Rect = rule.onNodeWithTag(tag).fetchSemanticsNode().run { Rect(positionInRoot, androidx.compose.ui.geometry.Size(size.width.toFloat(), size.height.toFloat())) }
+    private fun bounds(tag: String): Rect = rule.onNode(hasTestTag(tag) and inSight).fetchSemanticsNode().run { Rect(positionInRoot, androidx.compose.ui.geometry.Size(size.width.toFloat(), size.height.toFloat())) }
 
     /** + dragged to right below the task [id] and let go. */
     private fun dropBelow(id: String) = dropAt(Offset(120f, bounds("task-$id").bottom))

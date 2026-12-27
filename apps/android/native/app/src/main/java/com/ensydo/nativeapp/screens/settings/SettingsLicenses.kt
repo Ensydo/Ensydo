@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -14,9 +13,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.nav.Route
+import com.ensydo.nativeapp.screens.board.bottomRoom
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PageHead
@@ -72,12 +71,11 @@ internal fun mergedLibraries(java: String, bundled: () -> String): Libs = runCat
 fun LicensesContent(libs: Libs?, onBack: () -> Unit) {
     val c = LocalColors.current
     val status = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     // @feature:settings.licenses
     LibrariesContainer(
         libraries = libs,
         modifier = Modifier.fillMaxSize().testTag(Route.Licenses.tag),
-        contentPadding = PaddingValues(top = status, bottom = 24.dp + nav),
+        contentPadding = PaddingValues(top = status, bottom = bottomRoom()),
         colors = LibraryDefaults.libraryColors(
             libraryBackgroundColor = c.background,
             libraryContentColor = c.foreground,

@@ -12,12 +12,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -58,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.screens.board.bottomRoom
 import com.ensydo.nativeapp.screens.share.Contact
 import com.ensydo.nativeapp.screens.share.InviteAskDialog
 import com.ensydo.nativeapp.screens.share.NoMail
@@ -116,12 +114,11 @@ fun GroupsScreen(vm: GroupsViewModel, onBack: () -> Unit, onOpen: (String) -> Un
 @Composable
 fun GroupsContent(state: ScreenState<GroupsModel>, ui: GroupsUi, actions: GroupsActions, onBack: () -> Unit, onOpen: (String) -> Unit) {
     val model = (state as? ScreenState.Ready)?.model
-    val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val list = rememberErrorList(ui.failures)
     SettingsFrame { Column(Modifier.fillMaxSize().testTag(Route.Groups.tag)) {
         Bar(stringResource(R.string.settings_groups), "groups-back", onBack)
         if (model == null) return@Column
-        LazyColumn(Modifier.fillMaxSize().testTag("groups-list"), state = list, contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp + nav)) {
+        LazyColumn(Modifier.fillMaxSize().testTag("groups-list"), state = list, contentPadding = PaddingValues(top = 4.dp, bottom = bottomRoom())) {
             if (model.offline || model.failed || ui.error != null) {
                 item(key = "error", contentType = "error") { ErrorLine(ui.error ?: GroupsError.Offline) }
             }
@@ -295,7 +292,6 @@ fun GroupScreen(vm: GroupsViewModel, id: String, server: String?, onBack: () -> 
 fun GroupContent(state: ScreenState<GroupsModel>, id: String, ui: GroupsUi, actions: GroupsActions, server: String?, onBack: () -> Unit) {
     val model = (state as? ScreenState.Ready)?.model
     val group = model?.groups?.find { it.id == id }
-    val nav = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     val c = LocalColors.current
     var ask by remember { mutableStateOf<GroupAsk?>(null) }
     val groupName = group?.name ?: stringResource(R.string.groups_unnamed)
@@ -303,7 +299,7 @@ fun GroupContent(state: ScreenState<GroupsModel>, id: String, ui: GroupsUi, acti
     SettingsFrame { Column(Modifier.fillMaxSize().testTag(Route.Group(id).tag)) {
         Bar(groupName, "group-back", onBack)
         if (group == null) return@Column
-        LazyColumn(Modifier.fillMaxSize().testTag("group-page"), state = list, contentPadding = PaddingValues(top = 4.dp, bottom = 24.dp + nav), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        LazyColumn(Modifier.fillMaxSize().testTag("group-page"), state = list, contentPadding = PaddingValues(top = 4.dp, bottom = bottomRoom()), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             if (model.offline || ui.error != null) {
                 item(key = "error", contentType = "error") { ErrorLine(ui.error ?: GroupsError.Offline, group.ownerName) }
             }
