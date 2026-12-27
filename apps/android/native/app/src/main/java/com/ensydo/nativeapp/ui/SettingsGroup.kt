@@ -103,6 +103,7 @@ internal fun GreyPage(on: Boolean = true, content: @Composable BoxScope.() -> Un
         told.value = under.background
         onDispose { if (told.value == under.background) told.value = null }
     }
+    if (on) LocalPageGrounds.current?.Tells(under.background)
     CompositionLocalProvider(LocalColors provides under) {
         Box(if (on) Modifier.fillMaxSize().background(under.background) else Modifier.fillMaxSize(), content = content)
     }
