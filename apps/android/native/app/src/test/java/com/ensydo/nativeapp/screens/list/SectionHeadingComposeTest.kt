@@ -90,7 +90,7 @@ class SectionHeadingComposeTest : NotesComposeTest() {
     // @feature:sections.manage
     @Test
     fun theSectionsMenuSaysHowManyOpenTasksItHas() {
-        rule.setContent { EnsydoTheme { SectionMenu("Later", count = 3, first = false, last = false) {} } }
+        rule.setContent { EnsydoTheme { Column { SectionMenu("Later", count = 3, first = false, last = false) {} } } }
         rule.onNodeWithTag("section-count").assertIsDisplayed()
         rule.onNodeWithText("3 tasks").assertIsDisplayed()
     }

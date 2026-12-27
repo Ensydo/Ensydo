@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.screens.list
 
 import androidx.compose.foundation.layout.Box
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -21,10 +22,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -34,7 +31,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.ui.EnsydoMenu
 import com.ensydo.nativeapp.ui.EnsydoMenuItem
@@ -50,7 +46,10 @@ import com.ensydo.nativeapp.ui.lucide.ArrowUp
 import com.ensydo.nativeapp.ui.lucide.Pencil
 import com.ensydo.nativeapp.ui.lucide.Plus
 import com.ensydo.nativeapp.ui.lucide.Trash2
+import com.ensydo.nativeapp.ui.MenuGroups
 import com.ensydo.nativeapp.ui.MenuLine
+import com.ensydo.nativeapp.ui.SheetAction
+import com.ensydo.nativeapp.ui.SheetHead
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 
@@ -136,70 +135,59 @@ sealed interface SectionPick {
 
 /**
  * A section's ⋯ on a phone (`SectionHeader.svelte` `menuItems` in a `MenuSheet`, here the app's
- * stock sheet): its name, then [SectionMenuItems]. Picking one closes the sheet ([onPick]).
+ * stock sheet): its name, how many open tasks it has, then [sectionActions]. Picking one closes the sheet ([onPick]).
  */
 // @feature:sections.manage
 @Composable
-fun SectionMenu(name: String, count: Int, first: Boolean, last: Boolean, sideways: Boolean = false, adds: Boolean = false, onPick: (SectionPick) -> Unit) {
-    val c = LocalColors.current
-    Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 8.dp, end = 8.dp, bottom = 8.dp).testTag("section-menu-sheet")) {
-        Txt(
-            name.ifEmpty { stringResource(R.string.untitled) },
-            Type.sheetTitle,
-            c.foreground,
-            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 2.dp, bottom = 8.dp),
-        )
-        SectionMenuItems(count, first, last, sideways, adds, onPick)
-    }
+fun ColumnScope.SectionMenu(name: String, count: Int, first: Boolean, last: Boolean, sideways: Boolean = false, adds: Boolean = false, onPick: (SectionPick) -> Unit) {
+    SheetHead(
+        name.ifEmpty { stringResource(R.string.untitled) },
+        // How many open tasks it has: the count the heading no longer shows (3KkysFsI), as information.
+        end = { Txt(pluralStringResource(R.plurals.task_count, count, count), Type.body, LocalColors.current.mutedForeground, Modifier.testTag("section-count")) },
+    )
+    MenuGroups(sectionActions(first, last, sideways, adds, onPick), "section-menu-sheet")
 }
 
 /**
  * A section's ⋯ on a tablet (`SectionHeader.svelte`'s dropdown, off a phone): a stock Material 3
- * menu under the ⋯ it was opened from (put it in the ⋯'s box), with [SectionMenuItems].
+ * menu under the ⋯ it was opened from (put it in the ⋯'s box), with [sectionActions].
  */
 // @feature:sections.manage
 @Composable
 fun SectionDropdown(expanded: Boolean, count: Int, first: Boolean, last: Boolean, sideways: Boolean, adds: Boolean, onDismiss: () -> Unit, onPick: (SectionPick) -> Unit) {
     EnsydoMenu(expanded, onDismiss, Modifier.testTag("section-menu-dropdown")) {
-        SectionMenuItems(count, first, last, sideways, adds, onPick)
+        EnsydoMenuItem(pluralStringResource(R.plurals.task_count, count, count), "section-count", icon = LucidePaths.ListChecks, enabled = false) {}
+        for (a in sectionActions(first, last, sideways, adds, onPick).flatten()) {
+            if (a.destructive) MenuLine()
+            EnsydoMenuItem(a.label, a.tag, icon = a.icon, destructive = a.destructive, onClick = a.onClick)
+        }
     }
 }
 
 /**
- * A section's ⋯ choices (`SectionHeader.svelte` `menuItems`): how many open tasks it has, Rename, Move up (not the first),
- * Move down (not the last), or left and right for a board's column ([sideways]), then for a board's
- * column Add section left and right (`onaddbeside`), and Delete section.
+ * A section's ⋯ choices (`SectionHeader.svelte` `menuItems`), in groups: Rename; Move up (not the first),
+ * Move down (not the last), or left and right for a board's column ([sideways]); for a board's
+ * column Add section left and right (`onaddbeside`); and Delete section.
  */
 @Composable
-private fun SectionMenuItems(count: Int, first: Boolean, last: Boolean, sideways: Boolean, adds: Boolean, onPick: (SectionPick) -> Unit) {
-    val c = LocalColors.current
-    // How many open tasks it has: the count the heading no longer shows (3KkysFsI), first, as information.
-    EnsydoMenuItem(pluralStringResource(R.plurals.task_count, count, count), "section-count", icon = LucidePaths.ListChecks, enabled = false) {}
-    EnsydoMenuItem(stringResource(R.string.rename_section), "section-rename", icon = LucidePaths.Pencil) { onPick(SectionPick.Rename) }
-    if (!first) {
-        // A board's column moves left and right (the web's `section_move_left`).
-        if (sideways) {
-            EnsydoMenuItem(stringResource(R.string.section_move_left), "section-move-left", icon = LucidePaths.ArrowLeft) { onPick(SectionPick.Move(up = true)) }
-        } else {
-            EnsydoMenuItem(stringResource(R.string.section_move_up), "section-move-up", icon = LucidePaths.ArrowUp) { onPick(SectionPick.Move(up = true)) }
-        }
-    }
-    if (!last) {
-        if (sideways) {
-            EnsydoMenuItem(stringResource(R.string.section_move_right), "section-move-right", icon = LucidePaths.ArrowRight) { onPick(SectionPick.Move(up = false)) }
-        } else {
-            EnsydoMenuItem(stringResource(R.string.section_move_down), "section-move-down", icon = LucidePaths.ArrowDown) { onPick(SectionPick.Move(up = false)) }
-        }
-    }
-    // (a list that can get a section: the core's `canAddSection`)
-    if (sideways && adds) {
-        // (named as the web's `addSection` names it, then typed over in its heading)
-        val name = stringResource(R.string.add_section)
-        EnsydoMenuItem(stringResource(R.string.section_add_left), "section-add-left", icon = LucidePaths.Plus) { onPick(SectionPick.Add(before = true, name)) }
-        EnsydoMenuItem(stringResource(R.string.section_add_right), "section-add-right", icon = LucidePaths.Plus) { onPick(SectionPick.Add(before = false, name)) }
-    }
-    MenuLine()
-    EnsydoMenuItem(stringResource(R.string.delete_section), "section-delete", icon = LucidePaths.Trash2, destructive = true) { onPick(SectionPick.Delete) }
+private fun sectionActions(first: Boolean, last: Boolean, sideways: Boolean, adds: Boolean, onPick: (SectionPick) -> Unit): List<List<SheetAction>> {
+    // A board's column moves left and right (the web's `section_move_left`).
+    val up = if (sideways) SheetAction("section-move-left", stringResource(R.string.section_move_left), LucidePaths.ArrowLeft) { onPick(SectionPick.Move(up = true)) }
+    else SheetAction("section-move-up", stringResource(R.string.section_move_up), LucidePaths.ArrowUp) { onPick(SectionPick.Move(up = true)) }
+    val down = if (sideways) SheetAction("section-move-right", stringResource(R.string.section_move_right), LucidePaths.ArrowRight) { onPick(SectionPick.Move(up = false)) }
+    else SheetAction("section-move-down", stringResource(R.string.section_move_down), LucidePaths.ArrowDown) { onPick(SectionPick.Move(up = false)) }
+    // (named as the web's `addSection` names it, then typed over in its heading)
+    val name = stringResource(R.string.add_section)
+    return listOf(
+        listOf(SheetAction("section-rename", stringResource(R.string.rename_section), LucidePaths.Pencil) { onPick(SectionPick.Rename) }),
+        listOfNotNull(up.takeIf { !first }, down.takeIf { !last }),
+        // (a list that can get a section: the core's `canAddSection`)
+        if (!sideways || !adds) emptyList() else listOf(
+            SheetAction("section-add-left", stringResource(R.string.section_add_left), LucidePaths.Plus) { onPick(SectionPick.Add(before = true, name)) },
+            SheetAction("section-add-right", stringResource(R.string.section_add_right), LucidePaths.Plus) { onPick(SectionPick.Add(before = false, name)) },
+        ),
+        listOf(SheetAction("section-delete", stringResource(R.string.delete_section), LucidePaths.Trash2, destructive = true) { onPick(SectionPick.Delete) }),
+    )
 }
 
 /**

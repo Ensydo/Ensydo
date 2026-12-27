@@ -9,7 +9,6 @@ import androidx.compose.material3.SnackbarData
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarVisuals
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
@@ -144,7 +143,7 @@ fun BoxScope.RoutineLayer(
         visible = open != null,
         onDismiss = {
             // Share's picks go with its page.
-            if (look != null && sharing) vm.closeShare()
+            if (sharing) vm.closeShare()
             onOpen(null)
         },
         look = look,
@@ -187,7 +186,6 @@ fun BoxScope.RoutineLayer(
         // @feature:habits.archive-delete
         val menuPage: @Composable (RoutineDetailsModel) -> Unit = { m ->
             RoutineMenu(
-                m.routine.name,
                 m.archived,
                 m.routine.watching,
                 onEdit = {
@@ -196,7 +194,6 @@ fun BoxScope.RoutineLayer(
                 },
                 onMove = {
                     // As a page over the menu, back leads to it.
-                    if (look == null) menu = false
                     moving = true
                 },
                 canLeave = m.canLeave,
@@ -225,7 +222,7 @@ fun BoxScope.RoutineLayer(
                 },
             ) { set ->
                 // Archiving and deleting take the sheet away as it is; it opens on the details again.
-                if (look == null || set == RoutineSet.Archived(false)) menu = false
+                if (set == RoutineSet.Archived(false)) menu = false
                 // Archiving and deleting close the details (`habits.svelte.ts` `archive`, `remove`); Restore leaves them open.
                 if (set != RoutineSet.Archived(false)) onOpen(null)
                 vm.set(id, set)
@@ -252,7 +249,7 @@ fun BoxScope.RoutineLayer(
             // The sheet's picks, sent to the core with its key: it says what they do.
             var pick by remember(id) { mutableStateOf<MovePick?>(null) }
             val sheet = rememberMove(id, pick, vm) ?: return@move
-            RoutineMove(sheet, onPick = { pick = it }, title = look == null) { p ->
+            RoutineMove(sheet, onPick = { pick = it }) { p ->
                 menu = false
                 moving = false
                 vm.move(id, p.list, p.mode)
@@ -273,10 +270,8 @@ fun BoxScope.RoutineLayer(
                 if (shown.current && picks.picks != null && picks.picks != sheet.picks) vm.editShare { it.copy(picks = it.picks.copy(picks = sheet.picks)) }
             }
             RoutineShareTabs(
-                sheet.name,
                 draft.way ?: sheet.opens,
                 onWay = { w -> vm.editShare { it.copy(way = w) } },
-                title = look == null,
                 people = {
                     RoutineShare(
                         sheet,
@@ -293,59 +288,49 @@ fun BoxScope.RoutineLayer(
                 },
             ) {
                 rememberMove(id, draft.place, vm)?.let { m ->
-                    RoutineMove(m, onPick = { p -> vm.editShare { it.copy(place = p) } }, title = false) { p ->
+                    RoutineMove(m, onPick = { p -> vm.editShare { it.copy(place = p) } }) { p ->
                         closeShare()
                         vm.move(id, p.list, p.mode)
                     }
                 }
             }
         }
-        if (look != null) {
-            val pages = listOfNotNull(
-                RoutinePage.Details,
-                RoutinePage.Menu.takeIf { menu && m != null },
-                RoutinePage.Move.takeIf { moving },
-                RoutinePage.Share.takeIf { sharing },
-            )
-            val stack = rememberHeld(open != null, pages)
-            val back = {
-                when (stack.last()) {
-                    RoutinePage.Share -> closeShare()
-                    RoutinePage.Move -> moving = false
-                    RoutinePage.Menu -> menu = false
-                    RoutinePage.Details -> {}
-                }
+        val pages = listOfNotNull(
+            RoutinePage.Details,
+            RoutinePage.Menu.takeIf { menu && m != null },
+            RoutinePage.Move.takeIf { moving },
+            RoutinePage.Share.takeIf { sharing },
+        )
+        val stack = rememberHeld(open != null, pages)
+        val back = {
+            when (stack.last()) {
+                RoutinePage.Share -> closeShare()
+                RoutinePage.Move -> moving = false
+                RoutinePage.Menu -> menu = false
+                RoutinePage.Details -> {}
             }
-            val name = m?.routine?.name?.ifEmpty { null } ?: stringResource(R.string.untitled)
-            Box {
-                SheetPages(stack, back) { page ->
-                    when (page) {
-                        RoutinePage.Details -> details()
-                        RoutinePage.Menu -> {
-                            SheetHead(name, back)
-                            if (m != null) menuPage(m)
-                        }
-                        RoutinePage.Move -> {
-                            SheetHead(stringResource(R.string.habit_move), back)
-                            movePage()
-                        }
-                        RoutinePage.Share -> {
-                            SheetHead(stringResource(R.string.habit_share_title, name), back)
-                            sharePage()
-                        }
+        }
+        val name = m?.routine?.name?.ifEmpty { null } ?: stringResource(R.string.untitled)
+        Box {
+            SheetPages(stack, back) { page ->
+                when (page) {
+                    RoutinePage.Details -> details()
+                    RoutinePage.Menu -> {
+                        SheetHead(name, back)
+                        if (m != null) menuPage(m)
+                    }
+                    RoutinePage.Move -> {
+                        SheetHead(stringResource(R.string.habit_move), back)
+                        movePage()
+                    }
+                    RoutinePage.Share -> {
+                        SheetHead(stringResource(R.string.habit_share_title, name), back)
+                        sharePage()
                     }
                 }
-                toastHere(null)
             }
-            return@EnsydoSheet
-        }
-        Box {
-            details()
             toastHere(null)
         }
-        EnsydoSheet(visible = menu && m != null, onDismiss = { menu = false }) { SheetForm { if (m != null) menuPage(m) } }
-        EnsydoSheet(visible = moving, onDismiss = { moving = false }) { movePage() }
-        EnsydoSheet(visible = sharing, onDismiss = closeShare) { sharePage() }
     }
     asks.firstOrNull()?.let { a ->
         ShareAskDialog(a, onYes = { vm.answer(a, yes = true) }, onNo = { vm.answer(a, yes = false) })

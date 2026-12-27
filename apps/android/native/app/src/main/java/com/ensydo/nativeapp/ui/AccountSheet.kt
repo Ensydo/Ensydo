@@ -6,14 +6,12 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -185,12 +183,16 @@ class AccountActions(
  */
 // @feature:account.menu
 @Composable
-fun AccountSheetBody(view: AccountView, actions: AccountActions, start: @Composable () -> Unit = {}) {
+fun AccountSheetBody(view: AccountView, actions: AccountActions, start: PickRow? = null) {
     val c = LocalColors.current
     // Scrolls where the sheet doesn't fit: a phone on its side, a split screen, large text.
-    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp).padding(bottom = 12.dp).testTag("account-sheet")) {
+    Column(
+        Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 12.dp, end = 12.dp, bottom = 16.dp).testTag("account-sheet"),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
         // The account: its letter, email and server.
-        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        val account: @Composable (rows: Int) -> Unit = { rows ->
+            ItemRow(joinedShape(0, rows), onClick = null) {
             val avatar = view.avatar?.takeUnless { view.local }
             if (avatar != null) {
                 Box(Modifier.testTag("account-avatar")) { PersonAvatar(avatar, 40.dp, Type.rowSemibold) }
@@ -200,7 +202,6 @@ fun AccountSheetBody(view: AccountView, actions: AccountActions, start: @Composa
                     else Txt(view.email.take(1).uppercase().ifEmpty { "?" }, Type.rowSemibold, c.onPrimary)
                 }
             }
-            Spacer(Modifier.width(12.dp))
             Column(Modifier.weight(1f)) {
                 if (view.local) {
                     // @feature:onboarding.local-mode
@@ -213,6 +214,7 @@ fun AccountSheetBody(view: AccountView, actions: AccountActions, start: @Composa
                     Txt(view.email, Type.rowSemibold, c.foreground, Modifier.testTag("account-email"), maxLines = atLarge())
                     if (view.server.isNotEmpty()) Txt(view.server, Type.xs, c.mutedForeground, maxLines = atLarge())
                 }
+            }
             }
         }
         // Where its sync stands, and Sync now (the web's card). A limit says which, and that the
@@ -227,18 +229,17 @@ fun AccountSheetBody(view: AccountView, actions: AccountActions, start: @Composa
         // @feature:sync.limits
         val bad = view.sync == SyncShown.Offline || view.sync == SyncShown.Error || view.limit != null
         val syncNow = stringResource(R.string.sync_now)
+        Column(verticalArrangement = Arrangement.spacedBy(PICK_GAP)) {
         if (view.local) {
+            account(if (actions.onStartSync != null) 2 else 1)
             // Nothing syncs: no sync line, but the way to start.
             // @feature:sync.start
-            actions.onStartSync?.let { MenuRow(LucidePaths.RefreshCw, stringResource(R.string.sync_start), tag = "start-syncing", onClick = it) }
+            actions.onStartSync?.let { PickRowView(PickRow("start-syncing", stringResource(R.string.sync_start), icon = rowIcon(LucidePaths.RefreshCw), onClick = it), joinedShape(1, 2)) }
         } else if (!bad) {
             // All well: one quiet line with Sync now as an icon, inert while a sync runs.
-            Row(
-                Modifier.fillMaxWidth().padding(start = 10.dp, end = 2.dp).testTag("account-sync"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                SyncIcon(view.sync, 14.dp)
+            account(2)
+            ItemRow(joinedShape(1, 2), Modifier.testTag("account-sync"), onClick = null) {
+                Box(Modifier.width(40.dp), contentAlignment = Alignment.Center) { SyncIcon(view.sync, 18.dp) }
                 val synced = view.synced
                 // Said as the state changes (syncing, synced), not each minute as the age moves on.
                 var quiet by remember(view.sync) { mutableStateOf(false) }
@@ -265,15 +266,16 @@ fun AccountSheetBody(view: AccountView, actions: AccountActions, start: @Composa
                 ) {
                     // Android takes a disabled button out of the taps; the web keeps it focusable (eFQ3y4eN) and dims it, as here.
                     val ink = if (view.sync == SyncShown.Syncing) c.mutedForeground.copy(alpha = 0.5f) else c.mutedForeground
-                    Ico(LucidePaths.RefreshCw, ink, size = 14.dp)
+                    Ico(LucidePaths.RefreshCw, ink, size = 18.dp)
                 }
             }
         } else {
             // Offline or failed: a red card that says why, with Sync now to try again.
+            account(2)
             Row(
-                Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                    .background(c.destructiveSoft, RoundedCornerShape(Radii.radiusControl))
-                    .padding(12.dp)
+                Modifier.fillMaxWidth()
+                    .background(c.destructiveSoft, joinedShape(1, 2))
+                    .padding(horizontal = 16.dp, vertical = 12.dp)
                     .testTag("account-sync"),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -312,55 +314,32 @@ fun AccountSheetBody(view: AccountView, actions: AccountActions, start: @Composa
                 }
             }
         }
+        }
         // @feature:platform.update
         if (view.update) UpdateRow(actions.onUpdate)
         // A profile's tasks that wait for the network to go into the account: said here, quietly,
         // never over the app (the question's Not now, or a quiet Add that was offline).
         // @feature:sync.local-tasks-choice
-        view.waiting?.let { n ->
-            Row(
-                Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 4.dp).testTag("account-local-waiting"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Ico(LucidePaths.Smartphone, c.mutedForeground, size = 14.dp)
-                Txt(
-                    if (n > 0) pluralStringResource(R.plurals.local_waiting, n.toInt(), n.toInt()) else stringResource(R.string.local_waiting_lists),
-                    Type.xs,
-                    c.mutedForeground,
-                    Modifier.weight(1f),
-                    maxLines = Int.MAX_VALUE,
-                )
-            }
-        }
-        // @feature:sync.start
-        if (view.waitingFiles > 0) {
-            Row(
-                Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 4.dp).testTag("account-local-files"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Ico(LucidePaths.Smartphone, c.mutedForeground, size = 14.dp)
-                Txt(stringResource(R.string.local_files_left, view.waitingFiles), Type.xs, c.mutedForeground, Modifier.weight(1f), maxLines = Int.MAX_VALUE)
-            }
-        }
-        // Kept tasks of a Start syncing that can't be read: said here too, quietly (on the start
-        // screen once signed out, with their Delete).
-        // @feature:sync.start
-        view.unreadable?.let { broken ->
-            Row(
-                Modifier.fillMaxWidth().padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 4.dp).testTag("account-local-unreadable"),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Ico(LucidePaths.Smartphone, c.mutedForeground, size = 14.dp)
-                Txt(
-                    stringResource(if (broken) R.string.start_move_broken_account else R.string.start_move_unreadable_account),
-                    Type.xs,
-                    c.mutedForeground,
-                    Modifier.weight(1f),
-                    maxLines = Int.MAX_VALUE,
-                )
+        val notes = listOfNotNull(
+            view.waiting?.let { n ->
+                "account-local-waiting" to if (n > 0) pluralStringResource(R.plurals.local_waiting, n.toInt(), n.toInt()) else stringResource(R.string.local_waiting_lists)
+            },
+            // @feature:sync.start
+            view.waitingFiles.takeIf { it > 0 }?.let { "account-local-files" to stringResource(R.string.local_files_left, it) },
+            // Kept tasks of a Start syncing that can't be read: said here too, quietly (on the start
+            // screen once signed out, with their Delete).
+            view.unreadable?.let { broken ->
+                "account-local-unreadable" to stringResource(if (broken) R.string.start_move_broken_account else R.string.start_move_unreadable_account)
+            },
+        )
+        if (notes.isNotEmpty()) {
+            Column(verticalArrangement = Arrangement.spacedBy(PICK_GAP)) {
+                notes.forEachIndexed { i, (tag, text) ->
+                    ItemRow(joinedShape(i, notes.size), Modifier.testTag(tag), onClick = null) {
+                        Ico(LucidePaths.Smartphone, c.mutedForeground, size = 22.dp)
+                        Txt(text, Type.rowMeta, c.mutedForeground, Modifier.weight(1f), maxLines = Int.MAX_VALUE)
+                    }
+                }
             }
         }
         // The theme: beside its name, or below it where large letters need the whole width.
@@ -375,40 +354,53 @@ fun AccountSheetBody(view: AccountView, actions: AccountActions, start: @Composa
                 )
             }, onPick = actions.onTheme)
         }
-        if (LocalDensity.current.fontScale >= LARGE_FONT) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Ico(LucidePaths.SunMoon, c.mutedForeground, 18.dp)
-                    Txt(stringResource(R.string.settings_theme), Type.row, c.foreground)
-                }
-                pick()
-            }
-        } else {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
+        SheetGroup(inside = PaddingValues(horizontal = 16.dp, vertical = 8.dp)) {
+            val name: @Composable () -> Unit = {
                 // The web's AccountCard: the sun-moon, muted in the sheet.
-                Ico(LucidePaths.SunMoon, c.mutedForeground, 18.dp)
-                Txt(stringResource(R.string.settings_theme), Type.row, c.foreground)
-                Box(Modifier.weight(1f)) { pick() }
+                Ico(LucidePaths.SunMoon, c.mutedForeground, 22.dp)
+                Txt(stringResource(R.string.settings_theme), Type.rowTitle, c.foreground)
+            }
+            if (LocalDensity.current.fontScale >= LARGE_FONT) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) { name() }
+                pick()
+            } else {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    name()
+                    Box(Modifier.weight(1f)) { pick() }
+                }
             }
         }
-        GroupGap()
-        // @feature:onboarding.get-started
-        start()
-        MenuRow(LucidePaths.Settings, stringResource(R.string.settings_title), tag = "open-settings", sub = if (view.reply) stringResource(R.string.feedback_new_reply) else null, subTag = "settings-reply", onClick = actions.onSettings)
-        GroupGap()
-        // @feature:feedback.send
-        // @feature:feedback.thread
-        if (view.reply) MenuRow(LucidePaths.MessageSquareText, stringResource(R.string.feedback_yours), tag = "menu-feedback", dot = true, onClick = actions.onReplies)
-        else MenuRow(LucidePaths.MessageSquareText, stringResource(R.string.feedback_send), tag = "menu-feedback", onClick = actions.onFeedback)
-        MenuRow(LucidePaths.CircleQuestionMark, stringResource(R.string.menu_help), tag = "menu-help", onClick = actions.onHelp)
-        MenuRow(LucidePaths.Globe, stringResource(R.string.app_menu_site), tag = "app-menu-site", onClick = actions.onSite)
+        PickGroup(
+            listOfNotNull(
+                // @feature:onboarding.get-started
+                start,
+                PickRow(
+                    "open-settings",
+                    stringResource(R.string.settings_title),
+                    note = if (view.reply) stringResource(R.string.feedback_new_reply) else null,
+                    noteTag = "settings-reply",
+                    icon = rowIcon(LucidePaths.Settings),
+                    onClick = actions.onSettings,
+                ),
+            ),
+        )
+        PickGroup(
+            listOf(
+                // @feature:feedback.send
+                // @feature:feedback.thread
+                PickRow(
+                    "menu-feedback",
+                    stringResource(if (view.reply) R.string.feedback_yours else R.string.feedback_send),
+                    dot = view.reply,
+                    icon = rowIcon(LucidePaths.MessageSquareText),
+                    onClick = if (view.reply) actions.onReplies else actions.onFeedback,
+                ),
+                PickRow("menu-help", stringResource(R.string.menu_help), icon = rowIcon(LucidePaths.CircleQuestionMark), onClick = actions.onHelp),
+                PickRow("app-menu-site", stringResource(R.string.app_menu_site), icon = rowIcon(LucidePaths.Globe), onClick = actions.onSite),
+            ),
+        )
         // @feature:account.logout
-        if (!view.local) GroupGap()
-        if (!view.local) MenuRow(LucidePaths.LogOut, stringResource(R.string.action_logout), tag = "logout", onClick = actions.onLogout)
+        if (!view.local) PickGroup(listOf(PickRow("logout", stringResource(R.string.action_logout), icon = rowIcon(LucidePaths.LogOut), onClick = actions.onLogout)))
     }
 }
 
@@ -416,19 +408,19 @@ fun AccountSheetBody(view: AccountView, actions: AccountActions, start: @Composa
 @Composable
 private fun UpdateRow(onUpdate: () -> Unit) {
     val c = LocalColors.current
-    val shape = RoundedCornerShape(Radii.radiusControl)
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 4.dp).background(c.primary.copy(alpha = 0.1f), shape)
-            .padding(start = 10.dp, end = 8.dp, top = 8.dp, bottom = 8.dp).testTag("update-row"),
+        Modifier.fillMaxWidth().background(c.primary.copy(alpha = 0.1f), joinedShape(0, 1))
+            .padding(start = 16.dp, end = 12.dp, top = 8.dp, bottom = 8.dp).testTag("update-row"),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        horizontalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-        Ico(LucidePaths.Sparkles, c.primaryText, size = 16.dp)
+        Ico(LucidePaths.Sparkles, c.primaryText, size = 22.dp)
         Txt(stringResource(R.string.update_ready), Type.meta.copy(fontWeight = FontWeights.fontSemibold), c.primaryText, Modifier.weight(1f))
         PressBox(
             onClick = onUpdate,
-            modifier = Modifier.heightIn(min = ControlsTouch.controlXs).border(1.dp, c.primary.copy(alpha = 0.4f), shape).testTag("update-run"),
-            shape = shape,
+            modifier = Modifier.heightIn(min = ControlsTouch.controlXs).testTag("update-run"),
+            shape = RoundedCornerShape(Radii.radiusControl),
+            fill = c.item,
         ) {
             Txt(stringResource(R.string.update_app_short), Type.xs.copy(fontWeight = FontWeights.fontMedium), c.primaryText, Modifier.padding(horizontal = 10.dp))
         }
@@ -461,12 +453,6 @@ internal fun SyncIcon(sync: SyncShown, size: Dp, modifier: Modifier = Modifier) 
 
 /** One turn of the syncing arrows: the web's `animate-spin` (Tailwind's 1 s linear turn), which has no motion token either. */
 private const val SPIN_MS = 1000
-
-/** Space between the sheet's groups: no lines (docs/design.md). */
-@Composable
-private fun GroupGap() {
-    Spacer(Modifier.height(10.dp))
-}
 
 /** "Log out?", asked before anything happens: what goes from this phone, and what's nowhere else. */
 // @feature:account.logout
@@ -528,11 +514,11 @@ internal val noAccountActions = AccountActions({}, {}, {}, {}, {}, {})
 @Preview(widthDp = 412)
 @Composable
 private fun AccountSheetPreview() {
-    EnsydoTheme { Box(Modifier.background(LocalColors.current.popover)) { AccountSheetBody(previewAccount, noAccountActions) } }
+    EnsydoTheme { SheetSurface { AccountSheetBody(previewAccount, noAccountActions) } }
 }
 
 @Preview(widthDp = 412, uiMode = android.content.res.Configuration.UI_MODE_NIGHT_YES)
 @Composable
 private fun AccountSheetDarkPreview() {
-    EnsydoTheme { Box(Modifier.background(LocalColors.current.popover)) { AccountSheetBody(previewAccount.copy(sync = SyncShown.Offline), noAccountActions) } }
+    EnsydoTheme { SheetSurface { AccountSheetBody(previewAccount.copy(sync = SyncShown.Offline), noAccountActions) } }
 }

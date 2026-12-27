@@ -48,29 +48,17 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.window.SecureFlagPolicy
-
-import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -83,19 +71,13 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.util.VelocityTracker
 import androidx.compose.ui.layout.findRootCoordinates
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.unit.max
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
-import kotlin.math.min
-import kotlin.math.sqrt
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -171,6 +153,8 @@ fun EnsydoSheet(
      * half the screen opens whole.
      */
     half: Boolean = false,
+    /** With a [look]: it has ridden down and is gone (what opened it can forget it now). */
+    onGone: () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
     if (look == null) {
@@ -180,6 +164,7 @@ fun EnsydoSheet(
     var gone by remember { mutableStateOf(!visible) }
     if (!visible && gone) return
     val open by rememberUpdatedState(visible)
+    val leaves by rememberUpdatedState(onGone)
     val peek = rememberBackPeek(LocalDev.current.backSheets())
     val state = rememberModalBottomSheetState(skipPartiallyExpanded = !half, confirmValueChange = { dismissible || !open || it != SheetValue.Hidden })
     LaunchedEffect(visible) {
@@ -192,6 +177,7 @@ fun EnsydoSheet(
         // The back gesture has taken it away already.
         if (peek.gone >= 1f) {
             gone = true
+            leaves()
             return@LaunchedEffect
         }
         try {
@@ -201,6 +187,7 @@ fun EnsydoSheet(
             ensureActive()
         }
         gone = true
+        leaves()
     }
     SheetWindow({ if (open) onDismiss() }, dismissible, secure, look, state, peek, keepUp = { open }) {
         CompositionLocalProvider(LocalSheetRides provides { state.isAnimationRunning }) {
@@ -214,6 +201,9 @@ fun EnsydoSheet(
         }
     }
 }
+
+/** The look of the sheet around: its title and buttons follow it. Null: not in a sheet, or one that hasn't moved to the new look. */
+internal val LocalSheetLook = staticCompositionLocalOf<SheetLook?> { null }
 
 /** Whether the sheet around is riding up or down now: then its place can't follow a height that changes frame by frame. */
 internal val LocalSheetRides = staticCompositionLocalOf { { false } }
@@ -235,6 +225,13 @@ internal fun <T> rememberHeld(live: Boolean, value: T): T {
     if (live) held[0] = value
     @Suppress("UNCHECKED_CAST")
     return held[0] as T
+}
+
+/** The sheet about [value]: up while there is one, and it still shows the last one on its way down. */
+@Composable
+fun <T : Any> HeldSheet(value: T?, onDismiss: () -> Unit, half: Boolean = false, content: @Composable ColumnScope.(T) -> Unit) {
+    val held = rememberHeld(value != null, value)
+    EnsydoSheet(visible = value != null, onDismiss = onDismiss, look = SheetLook.Tiles, half = half) { if (held != null) content(held) }
 }
 
 /** How many frames a sheet closed by hand has to be taken away in, before it counts as left hidden. */
@@ -320,8 +317,18 @@ private fun SheetWindow(onDismiss: () -> Unit, dismissible: Boolean, secure: Boo
         Column(Modifier.clearOfSides().imePadding().semantics { testTagsAsResourceId = true }) {
             if (tried) SheetBack(peek, state, dismissible, onDismiss)
             if (!dismissible) handle(Modifier)
-            CompositionLocalProvider(LocalColors provides remember(c, glass) { c.on(glass) }) { content() }
+            CompositionLocalProvider(LocalColors provides remember(c, glass) { c.on(glass) }, LocalSheetLook provides look) { content() }
         }
+    }
+}
+
+/** A sheet's surface without its window, for previews and pictures: [content] as on a sheet in the one look. */
+@Composable
+internal fun SheetSurface(content: @Composable ColumnScope.() -> Unit) {
+    val c = LocalColors.current.greySheet
+    val r = sheetRadius(SheetLook.Tiles)
+    Column(Modifier.fillMaxWidth().background(c.popover, RoundedCornerShape(topStart = r, topEnd = r)).padding(top = 20.dp)) {
+        CompositionLocalProvider(LocalColors provides c, LocalSheetLook provides SheetLook.Tiles) { content() }
     }
 }
 
