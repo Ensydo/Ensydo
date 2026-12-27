@@ -575,8 +575,8 @@
     {
       "view": "today",
       "config": {
-        "group": "list",
-        "sort": "due",
+        "group": "due",
+        "sort": "priority",
         "dir": "asc"
       },
       "mode": "off",
@@ -588,15 +588,11 @@
           },
           {
             "key": "overdue",
-            "ids": ["g", "e", "h", "f"]
+            "ids": ["g", "h", "e", "f"]
           },
           {
-            "key": "l",
-            "ids": ["a", "v", "sub", "c"]
-          },
-          {
-            "key": "m",
-            "ids": ["d", "b"]
+            "key": "2026-12-15",
+            "ids": ["c", "a", "d", "v", "sub", "b"]
           },
           {
             "key": "evening",
@@ -609,8 +605,8 @@
     {
       "view": "today",
       "config": {
-        "group": "list",
-        "sort": "due",
+        "group": "due",
+        "sort": "priority",
         "dir": "asc"
       },
       "mode": "inline",
@@ -622,15 +618,11 @@
           },
           {
             "key": "overdue",
-            "ids": ["g", "e", "h", "f"]
+            "ids": ["g", "h", "e", "f"]
           },
           {
-            "key": "l",
-            "ids": ["a", "w", "v", "sub", "c"]
-          },
-          {
-            "key": "m",
-            "ids": ["d", "b"]
+            "key": "2026-12-15",
+            "ids": ["c", "a", "w", "d", "v", "sub", "b"]
           },
           {
             "key": "evening",
@@ -643,8 +635,8 @@
     {
       "view": "today",
       "config": {
-        "group": "list",
-        "sort": "due",
+        "group": "due",
+        "sort": "priority",
         "dir": "asc"
       },
       "mode": "section",
@@ -656,15 +648,11 @@
           },
           {
             "key": "overdue",
-            "ids": ["g", "e", "h", "f"]
+            "ids": ["g", "h", "e", "f"]
           },
           {
-            "key": "l",
-            "ids": ["a", "v", "sub", "c"]
-          },
-          {
-            "key": "m",
-            "ids": ["d", "b"]
+            "key": "2026-12-15",
+            "ids": ["c", "a", "d", "v", "sub", "b"]
           },
           {
             "key": "evening",

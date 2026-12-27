@@ -42,12 +42,71 @@ export function defaultConfig(view: string): ViewConfig {
     return { group: 'list', sort: 'manual', dir: 'asc' };
   if (view === 'assigned') return { group: 'list', sort: 'due', dir: 'asc' };
   if (view === 'upcoming') return { group: 'due', sort: 'due', dir: 'asc' };
-  // Today in the lists it comes from, each by date.
-  if (view === 'today') return { group: 'list', sort: 'due', dir: 'asc' };
+  // Today by date (Overdue, the day, This Evening), the most important first (6zRmgfRH, JYUtw1eS)
+  if (view === 'today') return { group: 'due', sort: 'priority', dir: 'asc' };
   // The Notes view (1Gbh2nbZ): the last changed first, in This week and Earlier
   if (view === 'notes') return { group: 'changed', sort: 'changed', dir: 'asc' };
   return { group: 'none', sort: 'due', dir: 'asc' };
 }
+
+/**
+ * What a smart view's board starts with: as its list layout, but Today's is a column per list,
+ * each by date (by date it would be one column).
+ */
+export const defaultBoardConfig = (view: string): ViewConfig =>
+  view === 'today' ? { group: 'list', sort: 'due', dir: 'asc' } : defaultConfig(view);
+
+/**
+ * A view's View options as this device keeps them (`ensydo:view-config`, by kind): only what
+ * someone chose, over the view's default when read, marked `v: 2`. Before the mark the whole
+ * config was kept, the default included (`storedChoices`).
+ */
+export type StoredViewConfig = Partial<ViewConfig> & { v?: 2 };
+
+/** The defaults of before `v: 2` that have changed since: kept unmarked, they weren't chosen */
+const OLD_DEFAULTS: Record<string, Pick<ViewConfig, 'group' | 'sort'>> = {
+  today: { group: 'list', sort: 'due' },
+};
+
+/**
+ * What someone chose of a view's options, from what's stored: an unmarked config whose grouping
+ * and sorting are the view's old default (in its natural direction) had them only as the default (stored whole), so those
+ * (and the direction) count as not chosen and the new default shows; anything else is a choice.
+ */
+export function storedChoices(view: string, stored: StoredViewConfig | undefined) {
+  if (!stored) return {};
+  const { v, ...choices } = stored;
+  const old = OLD_DEFAULTS[view];
+  // (Turned the other way round, it was chosen, all of it.)
+  if (
+    v !== 2 &&
+    old &&
+    choices.group === old.group &&
+    choices.sort === old.sort &&
+    choices.dir !== 'desc'
+  ) {
+    const { group: _g, sort: _s, dir: _d, ...rest } = choices;
+    return rest;
+  }
+  return choices;
+}
+
+/** A view's options: what's chosen on this device over its default (its board's on a board) */
+export const viewConfig = (
+  view: string,
+  stored: StoredViewConfig | undefined,
+  board = false,
+): ViewConfig => ({
+  ...(board ? defaultBoardConfig(view) : defaultConfig(view)),
+  ...storedChoices(view, stored),
+});
+
+/** What's stored once `changes` are chosen: the choices so far and those, marked */
+export const storeChoices = (
+  view: string,
+  stored: StoredViewConfig | undefined,
+  changes: Partial<ViewConfig>,
+): StoredViewConfig => ({ ...storedChoices(view, stored), ...changes, v: 2 });
 
 /** A board's columns: its sections, or the groups of a date, priority or tag (2kqUSXxc). */
 export const BOARD_GROUPINGS: Grouping[] = ['section', 'due', 'priority', 'tag'];

@@ -12,7 +12,10 @@ import {
   defaultConfig,
   lastActivity,
   sortingLabel,
+  storeChoices,
+  viewConfig,
   type HeldActivity,
+  type StoredViewConfig,
   type TaskGroup,
   type ViewConfig,
 } from '#lib/arrange.js';
@@ -74,7 +77,11 @@ export class ViewModel {
   readonly #ws!: Workspace;
 
   /** Grouping and sorting of the views that aren't lists (a list's are in `nav.looks`), per device. */
-  readonly viewConfigs = new PersistedState<Record<string, ViewConfig>>('ensydo:view-config', {});
+  /** The views' options chosen on this device, by kind (`StoredViewConfig`: only what was chosen) */
+  readonly viewConfigs = new PersistedState<Record<string, StoredViewConfig>>(
+    'ensydo:view-config',
+    {},
+  );
 
   /**
    * Completed tasks shown in Anytime's Completed until oA7g6iFw (and before bxotNFbE in every
@@ -336,7 +343,8 @@ export class ViewModel {
   );
   readonly config = $derived.by<ViewConfig>(() => {
     if (this.#nav.list) return this.#nav.look?.view ?? listDefault();
-    const config = this.viewConfigs.current[this.configKind] ?? defaultConfig(this.configKind);
+    const kind = this.configKind;
+    const config = viewConfig(kind, this.viewConfigs.current[kind], this.#nav.board);
     // A smart view's board is columns: ungrouped, a column per list (Sk7dTdLv).
     return this.#nav.board && config.group === 'none' ? { ...config, group: 'list' } : config;
   });
@@ -706,9 +714,11 @@ export class ViewModel {
     else {
       // (From what's stored: a board's "a column per list" for an ungrouped view stays the
       // board's, its list layout still ungrouped; Sk7dTdLv.)
+      // Only what's chosen is kept (over the default when read), so a default that changes later
+      // reaches those who never chose (JYUtw1eS).
       const kind = this.configKind;
-      const stored = this.viewConfigs.current[kind] ?? defaultConfig(kind);
-      this.viewConfigs.current = { ...this.viewConfigs.current, [kind]: { ...stored, ...changes } };
+      const stored = storeChoices(kind, this.viewConfigs.current[kind], changes);
+      this.viewConfigs.current = { ...this.viewConfigs.current, [kind]: stored };
     }
   };
 }
