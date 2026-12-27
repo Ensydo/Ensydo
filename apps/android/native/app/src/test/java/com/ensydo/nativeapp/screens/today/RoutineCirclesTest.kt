@@ -5,7 +5,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -53,6 +57,30 @@ class RoutineCirclesTest : NotesComposeTest() {
         rule.onNodeWithTag("routines-all").performClick()
         rule.onNodeWithTag("routine-circle-new").performClick()
         assertEquals(listOf("check r1", "open r1", "open r1", "all", "new"), did)
+    }
+
+    /** The small circle and the name with its chevron are each a finger's size, the name's down to its last line (B5TGSvA3). */
+    // @feature:habits.today-strip
+    @Test
+    fun theCircleAndItsNameAreEachAFingersSize() {
+        show()
+        rule.onAllNodesWithTag("routine-circle").onFirst().assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+        val name = rule.onAllNodesWithTag("routine-circle-name").onFirst()
+        name.assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp)
+        name.performTouchInput { click(Offset(centerX, 2f)) }
+        name.performTouchInput { click(Offset(centerX, height - 2f)) }
+        assertEquals(listOf("open r1", "open r1"), did)
+    }
+
+    /** Without a heading below, the first task's row leaves the names their whole area (B5TGSvA3). */
+    // @feature:habits.today-strip
+    @Test
+    fun aTaskRightBelowTheNamesTakesNoneOfTheirTaps() {
+        val rows = model.groups.first { it.rows.isNotEmpty() }.rows
+        model = model.copy(groups = listOf(TodayGroup("all", TodaySection.Group, null, rows)))
+        show()
+        rule.onAllNodesWithTag("routine-circle-name").onFirst().performTouchInput { click(Offset(centerX, height - 2f)) }
+        assertEquals(listOf("open r1"), did)
     }
 
     /** Its name is a tap area of the circle's own for a finger, not a second button without a name (eTJgNVCf). */
@@ -130,7 +158,7 @@ class RoutineCirclesTest : NotesComposeTest() {
         assertEquals(90.dp, circlePitch(412.dp, 2, 78.dp, 90.dp))
         val five = circlePitch(412.dp, 5, 78.dp, 90.dp)
         assertTrue("$five", five > 78.dp && five < 90.dp)
-        assertEquals("up to the row's inset", (412 - 8).toFloat(), 8 + five.value * 5 - 6, 0.01f)
+        assertEquals("up to the row's inset", (412 - 8).toFloat(), 8 + five.value * 5 - 2, 0.01f)
     }
 
     /** The circles are one item: the headings after them are found where they are. */

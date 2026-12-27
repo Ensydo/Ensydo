@@ -585,7 +585,7 @@ private fun LazyListScope.today(
         }
     } else if (model.routines.isNotEmpty() || circles.none != NoneDue.Hidden) {
         item(key = "$ROUTINES:head", contentType = "routine-circles") {
-            RoutineCircles(model.routines, routineTaps, circles.onAll, groupGlide().padding(top = above), faces, circles.none, circles.onClose)
+            RoutineCircles(model.routines, routineTaps, circles.onAll, groupGlide().padding(top = above), faces, circles.none, circles.onClose, tuck = model.groups.getOrNull(split)?.headed != false)
         }
     }
     // @feature:onboarding.empty-states
