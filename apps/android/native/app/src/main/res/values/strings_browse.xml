@@ -6,8 +6,7 @@
     <string name="list_progress">%1$d%% done</string>
     <!-- Browse's Routines and Calendar tiles (the new navigation) -->
     <string name="tile_routines_first">Start your first</string>
-    <string name="tile_routines_done">%1$d of %2$d done today</string>
+    <string name="tile_routines_done">%1$d of %2$d today</string>
     <string name="tile_routines_all_done">All done today</string>
-    <string name="tile_calendar_next">Next: %1$s, %2$s</string>
     <string name="tile_calendar_none_left">Nothing more today</string>
 </resources>
