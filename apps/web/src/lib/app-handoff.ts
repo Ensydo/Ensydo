@@ -63,11 +63,23 @@ export function keptHandoff(): HandoffRequest | null {
 export const forgetHandoff = () => sessionStorage.removeItem(PENDING);
 
 /**
+ * A phone's or tablet's browser, by how it's used: touched with a finger, or a Mac with a
+ * touchscreen. (The server goes by its name.)
+ */
+function phoneLike(): boolean {
+  const { userAgent, maxTouchPoints } = navigator;
+  if (!maxTouchPoints || /Windows/.test(userAgent)) return false;
+  return /Macintosh/.test(userAgent) || matchMedia('(pointer: coarse)').matches;
+}
+
+/**
  * The user said yes: a session and a device link for the app, the master key sealed to the app's
  * key. Returns where to go to hand both to the app (its login redirect), or null when the server
- * refused. The key is best effort: if it can't be sealed, the app signs in and asks to unlock.
+ * refused, or the desktop app is said to ask on a phone (docs/decisions/sign-in-security.md). The
+ * key is best effort: if it can't be sealed, the app signs in and asks to unlock.
  */
 export async function handOff(masterKey: Uint8Array, req: HandoffRequest): Promise<string | null> {
+  if (req.to === 'desktop' && phoneLike()) return null;
   const res = await fetch('/api/auth/app-handoff', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
