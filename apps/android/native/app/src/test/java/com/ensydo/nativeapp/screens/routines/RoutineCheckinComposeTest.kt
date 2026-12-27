@@ -70,7 +70,7 @@ class RoutineCheckinComposeTest : NotesComposeTest() {
     // @feature:habits.check-in @feature:habits.skip
     @Test
     fun the_add_sheet_moves_sets_and_skips_the_day() {
-        rule.setContent { EnsydoTheme { RoutineDaySheet(DaySheet.Add, ScreenState.Ready(sampleDay), { tapped("", it) }, {}) } }
+        rule.setContent { EnsydoTheme { Column { RoutineDaySheet(DaySheet.Add, ScreenState.Ready(sampleDay), { tapped("", it) }, {}) } } }
         rule.onAllNodesWithTag("routine-add-step")[1].performClick()
         rule.onNodeWithTag("routine-add-all").performClick()
         assertEquals(listOf("""{"tap":"by","by":10}""", """{"tap":"all"}"""), taps.map { it.second })
@@ -80,7 +80,7 @@ class RoutineCheckinComposeTest : NotesComposeTest() {
     @Test
     fun who_did_it_ticks_it_off_for_them_or_the_user() {
         var closed = 0
-        rule.setContent { EnsydoTheme { RoutineDaySheet(DaySheet.Who, ScreenState.Ready(sampleWho), { tapped("", it) }) { closed++ } } }
+        rule.setContent { EnsydoTheme { Column { RoutineDaySheet(DaySheet.Who, ScreenState.Ready(sampleWho), { tapped("", it) }) { closed++ } } } }
         rule.onNodeWithTag("routine-who-them").performClick()
         rule.onNodeWithTag("routine-who-me").performClick()
         assertEquals(listOf("""{"tap":"who","member":"sam"}""", """{"tap":"who","member":null}"""), taps.map { it.second })
@@ -91,7 +91,7 @@ class RoutineCheckinComposeTest : NotesComposeTest() {
     @Test
     fun log_a_slip_sends_the_slip() {
         rule.setContent {
-            EnsydoTheme { RoutineDaySheet(DaySheet.Slip, ScreenState.Ready(sampleDay.copy(kind = "avoid", slipEnds = 9.0)), { tapped("", it) }, {}) }
+            EnsydoTheme { Column { RoutineDaySheet(DaySheet.Slip, ScreenState.Ready(sampleDay.copy(kind = "avoid", slipEnds = 9.0)), { tapped("", it) }, {}) } }
         }
         rule.onNodeWithTag("routine-slip-log").performClick()
         assertEquals(listOf("""{"tap":"slip"}"""), taps.map { it.second })
@@ -205,7 +205,7 @@ class RoutineCheckinComposeTest : NotesComposeTest() {
     fun a_slip_not_logged_after_all_closes_the_sheet() {
         var closed = 0
         rule.setContent {
-            EnsydoTheme { RoutineDaySheet(DaySheet.Slip, ScreenState.Ready(sampleDay.copy(kind = "avoid", slipEnds = 9.0)), { tapped("", it) }) { closed++ } }
+            EnsydoTheme { Column { RoutineDaySheet(DaySheet.Slip, ScreenState.Ready(sampleDay.copy(kind = "avoid", slipEnds = 9.0)), { tapped("", it) }) { closed++ } } }
         }
         rule.onNodeWithTag("routine-slip-cancel").performClick()
         assertEquals(1, closed)

@@ -1,7 +1,6 @@
 package com.ensydo.nativeapp.screens.tags
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -28,20 +27,21 @@ import com.ensydo.nativeapp.ui.ColorChoice
 import com.ensydo.nativeapp.ui.ColorPicker
 import com.ensydo.nativeapp.ui.ColorSwatches
 import com.ensydo.nativeapp.ui.CoreColorPicker
-import com.ensydo.nativeapp.ui.EnsydoSheet
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.MenuRow
 import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.SheetField
-import com.ensydo.nativeapp.ui.SheetForm
-import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.announced
+import com.ensydo.nativeapp.ui.HeldSheet
 import com.ensydo.nativeapp.ui.lucide.Palette
 import com.ensydo.nativeapp.ui.lucide.Pencil
 import com.ensydo.nativeapp.ui.lucide.X
+import com.ensydo.nativeapp.ui.SheetGroup
+import com.ensydo.nativeapp.ui.SheetGroups
+import com.ensydo.nativeapp.ui.SheetHead
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -133,28 +133,20 @@ fun TagSheets(
     colors: ColorPicker = CoreColorPicker,
 ) {
     val tag = page.tag
-    EnsydoSheet(visible = tag != null && page.ask == TagAsk.Colour, onDismiss = { page.ask = null }) {
-        SheetForm {
-            if (tag != null) TagColourBody(tag, page.colour, colors, onColor)
-        }
-    }
-    EnsydoSheet(visible = tag != null && page.ask == TagAsk.Rename, onDismiss = { page.ask = null }) {
-        SheetForm {
-            if (tag != null) {
-                // The tags in use, as Settings → Tags lists them: which one a name merges with.
-                val tags = rememberCoreScreen(screens, Route.Settings.coreKey, "settings", ::parseTagSettings).value
-                TagRenameBody(tag, tags.orEmpty().map { it.tag }) { name ->
-                    page.ask = null
-                    onRename(tag, name)
-                }
-            }
+    HeldSheet(tag.takeIf { page.ask == TagAsk.Colour }, onDismiss = { page.ask = null }) { TagColourBody(it, page.colour, colors, onColor) }
+    HeldSheet(tag.takeIf { page.ask == TagAsk.Rename }, onDismiss = { page.ask = null }) { of ->
+        // The tags in use, as Settings → Tags lists them: which one a name merges with.
+        val tags = rememberCoreScreen(screens, Route.Settings.coreKey, "settings", ::parseTagSettings).value
+        TagRenameBody(of, tags.orEmpty().map { it.tag }) { name ->
+            page.ask = null
+            onRename(of, name)
         }
     }
 }
 
 /** The tag's colour: the core's swatches for the colour picked (none: its automatic one), each pick saved at once. */
 @Composable
-internal fun TagColourBody(tag: String, colour: TagColour?, colors: ColorPicker, onColor: (tag: String, color: String?) -> Unit) {
+internal fun ColumnScope.TagColourBody(tag: String, colour: TagColour?, colors: ColorPicker, onColor: (tag: String, color: String?) -> Unit) {
     val stored = colour?.stored
     var choice by remember(tag) { mutableStateOf<ColorChoice?>(null) }
     // Picks asked for and not yet answered: while there are any the stored colour is older than
@@ -167,12 +159,12 @@ internal fun TagColourBody(tag: String, colour: TagColour?, colors: ColorPicker,
         val next = colors.pick(stored, null)
         if (pending == 0) choice = next
     }
-    Column(Modifier.testTag("tag-colour-sheet")) {
-        // (The web's `tag_colour`, its phone sheet's title.)
-        SheetTitle(stringResource(R.string.colour))
-        Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
-            choice?.panel?.let { panel ->
-                ColorSwatches(panel) { pick ->
+    // (The web's `tag_colour`, its phone sheet's title.)
+    SheetHead(stringResource(R.string.colour))
+    SheetGroups(Modifier.testTag("tag-colour-sheet")) {
+        choice?.panel?.let { panel ->
+            SheetGroup {
+                ColorSwatches(panel, label = false) { pick ->
                     pending++
                     scope.launch {
                         try {
@@ -204,30 +196,32 @@ internal object CoreTagMerges : TagMerges {
 
 /** Rename tag: its name to change; Save sends it as typed (the core cleans it, and ignores one that changes nothing). */
 @Composable
-internal fun TagRenameBody(tag: String, tags: List<String> = emptyList(), merges: TagMerges = CoreTagMerges, onSave: (String) -> Unit) {
+internal fun ColumnScope.TagRenameBody(tag: String, tags: List<String> = emptyList(), merges: TagMerges = CoreTagMerges, onSave: (String) -> Unit) {
     var name by rememberSaveable(tag) { mutableStateOf(tag) }
     val merging by produceState<String?>(null, tag, name, tags) { value = if (tags.isEmpty()) null else merges.with(tag, name, tags) }
-    Column(Modifier.testTag("tag-rename")) {
-        SheetTitle(stringResource(R.string.tag_rename_title))
-        // (The web's maxlength.)
-        SheetField(
-            stringResource(R.string.tag_name),
-            name,
-            { name = it.take(64) },
-            tag = "tag-rename-input",
-            ime = ImeAction.Done,
-            modifier = Modifier.padding(horizontal = 16.dp),
-            onDone = { if (name.isNotBlank()) onSave(name) },
-        )
-        // A name another tag has: which one (the web's `merging`), in the note's place.
-        val into = merging
-        Txt(
-            if (into != null) stringResource(R.string.tag_rename_merge, into) else stringResource(R.string.settings_tags_rename_note),
-            Type.meta,
-            LocalColors.current.mutedForeground,
-            Modifier.padding(horizontal = 20.dp, vertical = 8.dp).announced().testTag(if (into != null) "tag-rename-merge" else "tag-rename-note"),
-            maxLines = 4,
-        )
-        PrimaryButton(stringResource(R.string.action_save), "tag-rename-save", enabled = name.isNotBlank()) { onSave(name) }
+    SheetHead(stringResource(R.string.tag_rename_title))
+    SheetGroups(Modifier.testTag("tag-rename")) {
+        SheetGroup {
+            // (The web's maxlength.)
+            SheetField(
+                stringResource(R.string.tag_name),
+                name,
+                { name = it.take(64) },
+                tag = "tag-rename-input",
+                ime = ImeAction.Done,
+                inset = 0.dp,
+                onDone = { if (name.isNotBlank()) onSave(name) },
+            )
+            // A name another tag has: which one (the web's `merging`), in the note's place.
+            val into = merging
+            Txt(
+                if (into != null) stringResource(R.string.tag_rename_merge, into) else stringResource(R.string.settings_tags_rename_note),
+                Type.meta,
+                LocalColors.current.mutedForeground,
+                Modifier.announced().testTag(if (into != null) "tag-rename-merge" else "tag-rename-note"),
+                maxLines = 4,
+            )
+        }
     }
+    PrimaryButton(stringResource(R.string.action_save), "tag-rename-save", enabled = name.isNotBlank()) { onSave(name) }
 }

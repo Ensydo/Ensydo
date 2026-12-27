@@ -1,21 +1,17 @@
 package com.ensydo.nativeapp.screens.arrange
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.ui.Modifier
 import com.ensydo.nativeapp.core.BrowseArea
 import com.ensydo.nativeapp.core.BrowseModel
 import com.ensydo.nativeapp.core.BrowsePlace
 import com.ensydo.nativeapp.core.Movable
 import com.ensydo.nativeapp.ui.EnsydoTheme
-import com.ensydo.nativeapp.ui.LocalColors
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Test
 import com.ensydo.nativeapp.ui.ListGlyph
 import com.ensydo.nativeapp.ui.lucide.Star
 import com.ensydo.nativeapp.ui.lucide.List
 import com.ensydo.nativeapp.ui.LucidePaths
+import com.ensydo.nativeapp.ui.SheetSurface
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -46,7 +42,7 @@ class ArrangeScreenshotTest {
 
     private fun capture(name: String) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
-            Box(Modifier.fillMaxSize().background(LocalColors.current.popover)) { ArrangeBody(browse, {}, {}) }
+            SheetSurface { ArrangeBody(browse, {}, {}) }
         }
     }
 

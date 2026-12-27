@@ -30,13 +30,14 @@ import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.screens.ScreenState
+import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoSheet
+import com.ensydo.nativeapp.ui.HeldSheet
 import com.ensydo.nativeapp.ui.MessageHost
 import com.ensydo.nativeapp.ui.MessagePill
 import com.ensydo.nativeapp.ui.NOTE_MS
 import com.ensydo.nativeapp.ui.PillButton
-import com.ensydo.nativeapp.ui.SheetForm
 import com.ensydo.nativeapp.ui.SheetHead
 import com.ensydo.nativeapp.ui.SheetPages
 import com.ensydo.nativeapp.ui.UNDO_MS
@@ -229,13 +230,10 @@ fun BoxScope.RoutineLayer(
             }
         }
         // @feature:habits.watch
-        EnsydoSheet(visible = filing && m != null, onDismiss = { filing = false }) {
-            SheetForm {
-                if (m == null) return@SheetForm
-                RoutineFile(m.fileIn, m.category, m.shared) { cat ->
-                    filing = false
-                    vm.file(id, cat)
-                }
+        HeldSheet(m.takeIf { filing }, onDismiss = { filing = false }) { m ->
+            RoutineFile(m.fileIn, m.category, m.shared) { cat ->
+                filing = false
+                vm.file(id, cat)
             }
         }
         if (leaving && m != null) {
@@ -316,7 +314,7 @@ fun BoxScope.RoutineLayer(
                 when (page) {
                     RoutinePage.Details -> details()
                     RoutinePage.Menu -> {
-                        SheetHead(name, back)
+                        SheetHead(name, back, lines = atLarge())
                         if (m != null) menuPage(m)
                     }
                     RoutinePage.Move -> {
@@ -324,7 +322,7 @@ fun BoxScope.RoutineLayer(
                         movePage()
                     }
                     RoutinePage.Share -> {
-                        SheetHead(stringResource(R.string.habit_share_title, name), back)
+                        SheetHead(stringResource(R.string.habit_share_title, name), back, lines = atLarge())
                         sharePage()
                     }
                 }
@@ -335,11 +333,8 @@ fun BoxScope.RoutineLayer(
     asks.firstOrNull()?.let { a ->
         ShareAskDialog(a, onYes = { vm.answer(a, yes = true) }, onNo = { vm.answer(a, yes = false) })
     }
-    EnsydoSheet(visible = ask != null, onDismiss = { ask = null }) {
-        SheetForm {
-            val a = ask ?: return@SheetForm
-            RoutineDaySheet(a.sheet, rememberDay(a, vm), onTap = { vm.checkin(a.id, a.date, it) }, onClose = { ask = null })
-        }
+    HeldSheet(ask, onDismiss = { ask = null }) { a ->
+        RoutineDaySheet(a.sheet, rememberDay(a, vm), onTap = { vm.checkin(a.id, a.date, it) }, onClose = { ask = null })
     }
 }
 
