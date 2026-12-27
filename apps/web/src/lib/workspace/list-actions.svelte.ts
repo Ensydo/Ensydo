@@ -53,7 +53,7 @@ import { tips } from '#lib/tips.svelte.js';
 import { getLocale } from '#lib/i18n.js';
 import { localDate } from '#lib/dates.js';
 import { lookOf } from './list-looks.js';
-import { presetLook } from './notebooks.js';
+import { presetLook, presetOf } from './notebooks.js';
 import { tagKey, type List, type SavedFilter, type Section } from '#lib/tasks.js';
 import { deferred, undoable } from '#lib/undo.js';
 import type { Workspace } from './workspace.svelte.js';
@@ -258,6 +258,8 @@ export class ListActions {
     const id = await asked;
     if (id && !ahead && preset === 'notebook')
       this.#ws.nav.chooseLook(id, presetLook('notebook', undefined));
+    // Made a notebook: one on the user's other devices too (6zRmgfRH).
+    if (id && preset === 'notebook') this.#ws.nav.pickViewType(id, 'notebook');
     // Not when another view was picked while it was written: that click wins (ZBXezSXv).
     if (id && !ahead && this.#ws.nav.shown === shown) this.#ws.nav.show(id);
   };
@@ -296,8 +298,12 @@ export class ListActions {
     if (!made) return;
     const { id, summary } = made;
     // The copy looks here as the original does (its record has the original's record's look).
-    const own = this.#ws.nav.looks.current[l.id];
+    const own = this.#ws.nav.shownLooks[l.id];
     if (own) this.#ws.nav.chooseLook(id, own);
+    // And on the user's other devices (6zRmgfRH): a view type other than the one its record
+    // starts with (picked, or a notebook) is picked for the copy too.
+    const type = presetOf(this.#ws.nav.shownLooks, l);
+    if (type !== l.layout) this.#ws.nav.pickViewType(id, type);
     this.#ws.nav.show(id);
     const left = [
       summary.done && m.list_left_done(),
@@ -324,7 +330,7 @@ export class ListActions {
   };
 
   #look(l: List) {
-    const { layout, view } = lookOf(this.#ws.nav.looks.current, l);
+    const { layout, view } = lookOf(this.#ws.nav.shownLooks, l);
     return { layout, ...(view ? { view } : {}) };
   }
 

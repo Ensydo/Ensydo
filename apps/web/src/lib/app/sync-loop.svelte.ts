@@ -82,6 +82,7 @@ import type { LocalMode } from './local-mode.svelte';
 import type { Profiles } from './profiles.svelte';
 import { habitRecords, misplacedSubtasks } from './housekeeping-records';
 import { keepMe, knownMe, localRecords, ownOf } from './records';
+import { moveViewTypes } from './view-types';
 import type { Sharing } from './sharing.svelte';
 import type { SyncTriggers } from './sync-triggers.svelte';
 import type { SyncedSettings } from './synced-settings.svelte';
@@ -537,6 +538,13 @@ export class SyncLoop {
       name: 'routine lists',
       run: async ({ engine }) => {
         if (await markRoutineLists(engine)) this.app.changed();
+      },
+    },
+    // View types chosen on this device before they synced (6zRmgfRH): into the user's records once.
+    {
+      name: 'view types',
+      run: async ({ engine }) => {
+        if (await moveViewTypes(engine)) this.app.changed();
       },
     },
     // Areas: lists nested in lists (from before areas) into areas, and the user's "Personal".

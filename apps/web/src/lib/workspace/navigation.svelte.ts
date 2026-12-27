@@ -2,7 +2,7 @@ import { untrack } from 'svelte';
 import { goto, onNavigate } from '$app/navigation';
 import { resolve } from '$app/paths';
 import { navigating, page } from '$app/state';
-import { trashTree } from '@ensydo/kernel';
+import { setListLayout, trashTree } from '@ensydo/kernel';
 import { PersistedState } from 'runed';
 import { feedback, type Destination } from '#lib/feedback.svelte.js';
 import { app } from '#lib/app.svelte.js';
@@ -21,7 +21,7 @@ import { afterFirstFrame } from '#lib/calm.js';
 import { m } from '#lib/i18n.js';
 import { ui } from '#lib/ui.svelte.js';
 import { lookOf, withLook, type ListLook, type ListLooks } from './list-looks.js';
-import { isNotebook, presetLook, presetOf, type Preset } from './notebooks.js';
+import { isNotebook, presetLook, presetOf, syncedLooks, type Preset } from './notebooks.js';
 import {
   isHistoryTab,
   isTab,
@@ -92,6 +92,11 @@ export class Navigation {
    * on a list doesn't turn the desktop's board into one, nor one member's choice another's.
    */
   readonly looks = new PersistedState<ListLooks>('ensydo:list-looks', {});
+  /**
+   * The looks as shown: a list's view type (list, board or notebook) is the user's, the same on
+   * all their devices once picked (6zRmgfRH, `view.listLayouts`); the rest stays this device's.
+   */
+  readonly shownLooks = $derived(syncedLooks(this.looks.current, this.#view.listLayouts));
 
   /** The tag shown, for a "tag:<name>" view; it stays while it has no tasks left. */
   readonly tag = $derived(this.chosen.startsWith('tag:') ? this.chosen.slice(4) : null);
@@ -111,7 +116,7 @@ export class Navigation {
   );
   readonly list = $derived(this.shownLists.find((l) => l.id === this.current) ?? null);
   /** The shown list's layout and view options on this device */
-  readonly look = $derived(this.list ? lookOf(this.looks.current, this.list) : null);
+  readonly look = $derived(this.list ? lookOf(this.shownLooks, this.list) : null);
   /** The smart view shown that can be a board (Today, a tag's, a saved filter's, ...), by kind */
   readonly smartKind = $derived(
     this.list
@@ -136,22 +141,32 @@ export class Navigation {
    * only notes are made in it, the open one beside them.
    */
   readonly notebook = $derived(
-    !!this.list && this.list.kind !== 'area' && isNotebook(this.looks.current, this.list.id),
+    !!this.list && this.list.kind !== 'area' && isNotebook(this.shownLooks, this.list.id),
   );
   /** Whether the list `id` is a notebook on this device */
-  isNotebook = (id: string | null | undefined) => isNotebook(this.looks.current, id);
+  isNotebook = (id: string | null | undefined) => isNotebook(this.shownLooks, id);
   /** The notebook layout (notes column, open note beside it): a notebook and the Notes view */
   readonly bookLayout = $derived(this.notebook || this.current === 'notes');
   /** New items are notes here, tasks can't be made: a notebook and the Notes view */
   readonly notesOnly = $derived(this.notebook || this.current === 'notes');
   /** A list's preset on this device (List, Board or Notebook), null elsewhere */
   readonly preset = $derived<Preset | null>(
-    this.list && this.list.kind !== 'area' ? presetOf(this.looks.current, this.list) : null,
+    this.list && this.list.kind !== 'area' ? presetOf(this.shownLooks, this.list) : null,
   );
   /** Picks the shown list's preset (View options): its layout and that layout's defaults */
   choosePreset = (preset: Preset) => {
     const id = this.list?.id;
-    if (id) this.chooseLook(id, presetLook(preset, this.looks.current[id]));
+    if (!id) return;
+    this.chooseLook(id, presetLook(preset, this.shownLooks[id]));
+    this.pickViewType(id, preset);
+  };
+  /**
+   * Keeps the view type picked for the list `id` in the user's own records, so their other devices
+   * show it too (6zRmgfRH): only when a person picks, after the tap's first frame.
+   */
+  pickViewType = (id: string, type: Preset) => {
+    const data = this.#ws.data;
+    afterFirstFrame(() => void data.edit(() => setListLayout(data.engine(), id, type)));
   };
   /** A board has no details pane: a card opens its details in a small card next to it. */
   readonly board = $derived(
@@ -787,12 +802,18 @@ export class Navigation {
   );
   /** Shows the shown list or smart view as a list or a board, on this device (View options) */
   chooseLayout = (layout: 'list' | 'board') => {
-    if (this.lookKey) this.chooseLook(this.lookKey, { layout });
+    if (!this.lookKey) return;
+    this.chooseLook(this.lookKey, { layout });
+    // A list's is the user's (smart views' stay this device's).
+    if (this.list) this.pickViewType(this.list.id, layout);
   };
 
-  /** Chooses a list's layout or view options on this device (the list record stays as it is). */
+  /**
+   * Chooses a list's layout or view options on this device (the list record stays as it is), on
+   * top of the look as shown (its synced view type in it: a change here isn't hidden by it).
+   */
   chooseLook = (id: string, changes: ListLook) => {
-    this.looks.current = withLook(this.looks.current, id, changes);
+    this.looks.current = withLook(this.looks.current, id, { ...this.shownLooks[id], ...changes });
   };
 
   /**
