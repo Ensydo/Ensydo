@@ -95,11 +95,13 @@ class UpcomingIslandComposeTest : NotesComposeTest() {
         scrollTo(later + 3)
         assertEquals(false, said()?.contains("Pinned") ?: true)
         val laterSaid = said()
-        // The row's menu: back to Pinned, its heading under the pill.
+        // The row's menu: back to Pinned, which starts the page (VlLMJCWB): the page's top, its heading in sight, the pill's row folded.
         rule.onNodeWithTag("island-section", useUnmergedTree = true).performClick()
         rule.onNodeWithTag("jump-section-${model.parts[0].key}", useUnmergedTree = true).performClick()
         rule.waitForIdle()
-        assertEquals(true, said()?.contains("Pinned"))
+        assertEquals("at the page's top", false, state.canScrollBackward)
+        assertEquals("its heading in sight", true, state.layoutInfo.visibleItemsInfo.any { it.index == pinned })
+        assertEquals(null, said())
         assertEquals(true, laterSaid != null)
     }
 

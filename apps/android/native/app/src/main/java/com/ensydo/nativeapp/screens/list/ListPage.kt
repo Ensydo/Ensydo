@@ -9,6 +9,8 @@ import com.ensydo.nativeapp.ui.rememberStuckHead
 import com.ensydo.nativeapp.ui.SectionHeads
 import android.content.res.Configuration
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.background
@@ -146,6 +148,8 @@ import com.ensydo.nativeapp.ui.GroupedPage
 import com.ensydo.nativeapp.ui.LocalGroupLook
 import com.ensydo.nativeapp.ui.LocalRowGround
 import com.ensydo.nativeapp.ui.PageGroups
+import com.ensydo.nativeapp.ui.SECTION_GAP
+import com.ensydo.nativeapp.ui.above
 import com.ensydo.nativeapp.ui.RowRoom
 import com.ensydo.nativeapp.ui.dragPlaces
 import com.ensydo.nativeapp.ui.groundFill
@@ -471,7 +475,6 @@ fun ListContent(
             SectionHeads(
                 sectionOf = { index, _ -> if (index in routines) ROUTINES_GROUP else starts.lastOrNull { it.first <= index }?.second },
                 indexOf = { k -> if (k == ROUTINES_GROUP) routines.first.takeIf { !routines.isEmpty() } else starts.firstOrNull { it.second == k }?.first },
-                above = { k -> if (k == ROUTINES_GROUP) groups?.look?.between ?: SECTION_GAP else 0.dp },
                 shift = gap::shown,
                 folded = { k -> if (k == ROUTINES_GROUP) routinesFoldKey(m) in folded else parts[k]?.let { isFolded(m, it, folded) } == true },
                 cap = { groups?.cap(it) },
@@ -487,6 +490,7 @@ fun ListContent(
             }
         }
     }
+    val getStarted = com.ensydo.nativeapp.screens.onboarding.getStartedShows(ui.start)
     val stuck = rememberStuckHead(ui, listState, heads)
     val stuckNow by rememberUpdatedState(stuck)
     // (The model still on screen is the one from before the drop: Completed is offered until the new one is here.)
@@ -682,7 +686,7 @@ fun ListContent(
                             )
                         }
                     } else {
-                        list(model, folded, unfolded, ui, onOpenTask, onCheck, onToggleFold, onSetDone, menus, routineTaps, faces, gap, groups, overDone, offer)
+                        list(model, folded, unfolded, ui, onOpenTask, onCheck, onToggleFold, onSetDone, menus, routineTaps, faces, gap, groups, overDone, offer, topped = model.tour || model.inbox && getStarted)
                     }
                 } else if (state is ScreenState.Loading) {
                     // No frame from the core yet: a spinner, not an empty list (SMWFkjgF).
@@ -802,10 +806,12 @@ private fun LazyListScope.list(
     overDone: State<Boolean> = mutableStateOf(false),
     /** An open task is dragged: Completed takes it, also before there is one. */
     offer: DoneOffer? = null,
+    /** A card (Get started, the tour's banner) stands above it all. */
+    topped: Boolean = false,
 ) {
     // @feature:habits.in-list
     val routinesKey = routinesFoldKey(model)
-    routineBlock("routines", model.routines, routinesKey in folded, routineTaps, faces, groups, ROUTINES_GROUP, above = groups?.look?.between ?: SECTION_GAP, unfolded = routinesKey in unfolded) {
+    routineBlock("routines", model.routines, routinesKey in folded, routineTaps, faces, groups, ROUTINES_GROUP, unfolded = routinesKey in unfolded) {
         RoutinesHeading(model, folded, onToggleFold, routineTaps.add)
     }
     // The first tasks have no heading: room, so they don't read as routines (as after Pinned).
@@ -819,14 +825,16 @@ private fun LazyListScope.list(
         }
     }
     var bare = false
+    var first = !topped && model.routines.isEmpty() && !isEmpty(model)
     for (part in model.parts) {
         val isFolded = isFolded(model, part, folded)
-        val above = groups?.look?.let { if (bare) it.afterBare else it.between } ?: SECTION_GAP
+        val above = groups.above(first, bare)
         bare = part.head != null && (isFolded || part.rows.isEmpty())
-        if (gapBefore(part)) item(key = "gap:" + part.key, contentType = "gap") { Spacer(groupGlide(gap.landing.value).dropShift("gap:" + part.key, gap).height(above)) }
+        if (gapBefore(part)) item(key = "gap:" + part.key, contentType = "gap") { Spacer(groupGlide(gap.still).dropShift("gap:" + part.key, gap).height(landed(above, gap))) }
+        if (part.head != null || part.rows.isNotEmpty()) first = false
         if (part.head != null) {
             item(key = "head:" + part.key, contentType = "head") {
-                Box(groupGlide(gap.landing.value).dropShift("head:" + part.key, gap).plusTarget(ui, plusSpotOf(part.head, isFolded)).sticks(part.key)) {
+                Box(groupGlide(gap.still).dropShift("head:" + part.key, gap).plusTarget(ui, plusSpotOf(part.head, isFolded)).sticks(part.key)) {
                     GroupHead(groups, part.key, alone = isFolded || part.rows.isEmpty(), key = "head:" + part.key, moved = gap.places) {
                         PartHeading(model, part, folded, onToggleFold, onSetDone, menus, Modifier.testTag("section-" + part.key).litOver(part.key, overDone))
                     }
@@ -849,7 +857,7 @@ private fun LazyListScope.list(
                 modifier = Modifier
                     .animateItem(
                         fadeInSpec = rowArrives(ui, row.task.id, foldKey(model, part) in unfolded),
-                        placementSpec = rowGlides(gap.landing.value),
+                        placementSpec = rowGlides(gap.still),
                         fadeOutSpec = rowLeaves(groups, gap.landing.value),
                     )
                     .dropShift(key, gap)
@@ -875,7 +883,7 @@ private fun LazyListScope.list(
                 )
             } } }
         }
-        if (gapAfter(part)) item(key = "after:" + part.key, contentType = "gap") { Spacer(groupGlide(gap.landing.value).dropShift("after:" + part.key, gap).plusTarget(ui, PlusSpot.Pinned.takeIf { !isFolded }, above = true).fillMaxWidth().height(PINNED_GAP)) }
+        if (gapAfter(part)) item(key = "after:" + part.key, contentType = "gap") { Spacer(groupGlide(gap.still).dropShift("after:" + part.key, gap).plusTarget(ui, PlusSpot.Pinned.takeIf { !isFolded }, above = true).fillMaxWidth().height(PINNED_GAP)) }
     }
     if (offer?.present == true && offersDone(model)) {
         item(key = "gap:$DONE", contentType = "gap") { Spacer(Modifier.offerRoom(offer).height(SECTION_GAP)) }
@@ -948,6 +956,12 @@ class DropGap(
 ) {
     /** The items' ways to their shifts, by key ([dropShift]). */
     internal val gliding = HashMap<Any, () -> Float>()
+
+    /** How many headings' rooms glide to another height ([landed]). */
+    internal var rooms by mutableIntStateOf(0)
+
+    /** Placement doesn't animate: the shifts showed the move, or a heading's room carries what's below it. */
+    internal val still: Boolean get() = landing.value || rooms > 0
 
     /** How far the item of [key] is drawn from its place now, px. */
     internal fun shown(key: Any): Int = gliding[key]?.invoke()?.toInt() ?: shifts.value[key] ?: 0
@@ -1025,11 +1039,22 @@ internal fun Modifier.dropShift(key: Any, gap: DropGap): Modifier {
     return then(placed).graphicsLayer { translationY = shown() }
 }
 
+/** [room], which a drop may change (the first section's, once tasks stand above it or no more): it glides there, as nothing else moves what's below then. */
+@Composable
+private fun landed(room: Dp, gap: DropGap): Dp {
+    val shown by animateDpAsState(room, if (gap.landing.value) LocalMotion.current.tween(EnsydoTokens.duration.move, easing = Ease.Out) else snap(), label = "headRoom")
+    val glides = shown != room
+    DisposableEffect(glides, gap) {
+        if (glides) gap.rooms++
+        onDispose { if (glides) gap.rooms-- }
+    }
+    return shown
+}
+
 /** A one-line task row's height (ui/ListScreen.kt `TaskRow`: 7 + 30 + 7 dp), a placeholder's. */
 private val ROW_HEIGHT = 44.dp
 
-/** The room above a heading, which sets it apart without a line (the web's mt-8 on touch), and below the Pinned block and the routines (mb-4). */
-internal val SECTION_GAP = 32.dp
+/** The room below the Pinned block and the routines (the web's mb-4). */
 private val PINNED_GAP = 16.dp
 
 /** The routines' block's fold key (`ListHabits.svelte` `habits:<list>`). */

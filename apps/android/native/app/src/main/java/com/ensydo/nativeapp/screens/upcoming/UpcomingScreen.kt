@@ -71,6 +71,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.TaskRow
@@ -126,6 +127,7 @@ import com.ensydo.nativeapp.ui.Grounded
 import com.ensydo.nativeapp.ui.GroupHead
 import com.ensydo.nativeapp.ui.GroupedPage
 import com.ensydo.nativeapp.ui.PageGroups
+import com.ensydo.nativeapp.ui.above
 import com.ensydo.nativeapp.ui.RowRoom
 import com.ensydo.nativeapp.ui.groupGlide
 import com.ensydo.nativeapp.ui.rememberUnfolded
@@ -464,7 +466,7 @@ fun UpcomingContent(
             SectionHeads(
                 sectionOf = { index, _ -> if (index in schedule) SCHEDULE_GROUP else starts.lastOrNull { it.first <= index }?.second },
                 indexOf = { k -> if (k == SCHEDULE_GROUP) first.takeIf { !schedule.isEmpty() } else starts.firstOrNull { it.second == k }?.first },
-                above = { k -> if (k == SCHEDULE_GROUP) groups?.look?.between ?: SECTION_GAP else 0.dp },
+                above = { k -> if (k == SCHEDULE_GROUP) aboveSchedule(m, groups) else 0.dp },
                 shift = gap::shown,
                 folded = { k -> if (k == SCHEDULE_GROUP) scheduleFolded else m.parts.any { it.key == k && it.folded } },
                 // (The Schedule's days are groups of their own.)
@@ -616,7 +618,7 @@ fun UpcomingContent(
                 }
                 upcoming(model, ui, onOpenTask, onCheck, groups, gap, nothing, headTap, unfolded, now, onOpenEvent)
                 // Grouped otherwise than by date, the week's events follow the groups (6zRmgfRH).
-                schedule(model.events, now, onOpenEvent, groups, scheduleFolded, scheduleOpened, onFoldSchedule)
+                schedule(model.events, now, onOpenEvent, groups, scheduleFolded, scheduleOpened, onFoldSchedule, aboveSchedule(model, groups))
             } else if (state is ScreenState.Loading) {
                 // No frame from the core yet: a spinner, as a list's (SGDiVQ6Z).
                 // @feature:lists.loading
@@ -665,11 +667,11 @@ internal fun daySlots(model: UpcomingModel, from: String, items: List<LaidOut>):
  * then each day with events under its own heading, as one item each.
  */
 // @feature:calendars.events-in-today
-private fun LazyListScope.schedule(events: UpcomingEvents, now: Long?, onOpen: (String) -> Unit, groups: PageGroups?, folded: Boolean, unfolded: Boolean, onFold: (() -> Unit)?) {
+private fun LazyListScope.schedule(events: UpcomingEvents, now: Long?, onOpen: (String) -> Unit, groups: PageGroups?, folded: Boolean, unfolded: Boolean, onFold: (() -> Unit)?, above: Dp) {
     if (events.count == 0 || events.byDay) return
     item(key = "head:schedule", contentType = "head") {
         Column(groupGlide()) {
-            Spacer(Modifier.height(groups?.look?.between ?: SECTION_GAP))
+            Spacer(Modifier.height(above))
             Box(Modifier.sticks(SCHEDULE_GROUP)) { ScheduleHead(folded, onFold) }
         }
     }
@@ -684,6 +686,9 @@ private fun LazyListScope.schedule(events: UpcomingEvents, now: Long?, onOpen: (
         }
     }
 }
+
+/** The room above the Schedule's heading: none when no group or empty state comes before it. */
+private fun aboveSchedule(model: UpcomingModel, groups: PageGroups?): Dp = groups.above(first = model.parts.isEmpty() && !model.empty)
 
 /** The Schedule's heading. (In groups each day is one, so it stands on the page over them.) */
 @Composable
@@ -727,7 +732,7 @@ private fun LazyListScope.upcoming(
         val events = day?.let { it.events.chips.size + it.events.rows.size } ?: 0
         val size = events + part.rows.size
         if (h != null) {
-            item(key = "gap:" + part.key, contentType = "gap") { Spacer(groupGlide(gap.landing.value).dropShift("gap:" + part.key, gap).height(groups?.look?.between ?: SECTION_GAP)) }
+            item(key = "gap:" + part.key, contentType = "gap") { Spacer(groupGlide(gap.landing.value).dropShift("gap:" + part.key, gap).height(groups.above(first = part === model.parts.first() && !model.empty))) }
             item(key = "head:" + part.key, contentType = "head") {
                 Box(groupGlide(gap.landing.value).dropShift("head:" + part.key, gap).sticks(part.key)) { DayHead(part, h, groups, nothing, headTap(model, part), "head:" + part.key, gap.places, day != null) }
             }
@@ -802,9 +807,6 @@ private val ROW_HEIGHT = 44.dp
 
 /** Where a group starts under a header that stays put: a heading scrolled to is this far below it. */
 private val PINNED_LINE = 8.dp
-
-/** The room above a heading (the web's mt-8 on touch). */
-private val SECTION_GAP = 32.dp
 
 /** The items above the first part: the page's header, the filter chips and the empty state when there is one. */
 private fun itemsAbove(model: UpcomingModel) = 1 + (if (model.chips.any) 1 else 0) + if (model.empty) 1 else 0

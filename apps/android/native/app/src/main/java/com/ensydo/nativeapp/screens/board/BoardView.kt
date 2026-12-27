@@ -391,7 +391,7 @@ const val COLUMN_WIDTH = 320
 const val MIN_COLUMN_WIDTH = 200
 const val MAX_COLUMN_WIDTH = 640
 
-/** The bottom's room under a column's cards: the bottom bar floats over it. */
+/** The bottom's room under a column's cards, or a page that lays itself out: the bottom bar floats over it. */
 @Composable
 internal fun bottomRoom(): Dp = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 96.dp + barGrown()
 

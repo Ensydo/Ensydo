@@ -97,7 +97,7 @@ class ListDragComposeTest : NotesComposeTest() {
     fun aRowHeldAndMovedDownDropsIntoASectionBelow() {
         show()
         rule.waitForIdle()
-        val headingWas = rule.onNodeWithTag("section-sec:s1").getUnclippedBoundsInRoot().top
+        val headingWas = rule.onNode(hasTestTag("section-sec:s1") and inSight).getUnclippedBoundsInRoot().top
         rule.onNodeWithTag("task-n1").performTouchInput {
             down(Offset(300f, 20f))
             advanceEventTime(viewConfiguration.longPressTimeoutMillis + 50)
@@ -108,7 +108,7 @@ class ListDragComposeTest : NotesComposeTest() {
         // The rows make room where it would drop (dZMelzwY): the heading it passed moves up into
         // its place; no line.
         rule.onNodeWithTag("drop-line").assertDoesNotExist()
-        assertTrue("the heading moved up behind it", rule.onNodeWithTag("section-sec:s1").getUnclippedBoundsInRoot().top < headingWas - 20.dp)
+        assertTrue("the heading moved up behind it", rule.onNode(hasTestTag("section-sec:s1") and inSight).getUnclippedBoundsInRoot().top < headingWas - 20.dp)
         rule.onNodeWithTag("task-n1").performTouchInput { up() }
         rule.waitForIdle()
         assertEquals(1, drops.size)

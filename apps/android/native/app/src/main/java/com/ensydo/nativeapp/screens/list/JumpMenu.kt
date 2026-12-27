@@ -96,6 +96,8 @@ class PageJump(
     val current: () -> String? = { null },
     val indexOf: (String) -> Int? = { null },
     val bar: List<BarChoice>? = null,
+    /** The room above a section's title in its item, px: it goes under the header too. */
+    val room: (String) -> Int = { 0 },
     val sections: @Composable () -> List<JumpSection> = { emptyList() },
 )
 
@@ -126,7 +128,7 @@ fun JumpMenu(jump: PageJump, listState: LazyListState, ui: Chrome, modifier: Mod
     }
     val now by rememberUpdatedState(jump)
     fun goTo(key: String) {
-        now.indexOf(key)?.let { go(it, -now.inset) } ?: hold.close()
+        now.indexOf(key)?.let { go(it, now.room(key) - now.inset) } ?: hold.close()
     }
     // Browse slid left (views.phone-bar): the same sections, scrolled to as from here (whether or
     // not the button shows: a list that fits has its sections too).
@@ -237,7 +239,7 @@ fun SectionJumpMenu(jump: PageJump, listState: LazyListState, open: Boolean, onC
                 strong = on,
                 end = { Txt(e.count.toString(), Type.count, c.mutedForeground) },
                 lines = 1,
-            ) { jump.indexOf(sections[i].key)?.let { go(it, -jump.inset) } }
+            ) { jump.indexOf(sections[i].key)?.let { go(it, jump.room(sections[i].key) - jump.inset) } }
         }
         JumpEnds(toTop(listState) { go(0) }, toBottom(listState) { go(it) }, modifier = Modifier.padding(8.dp))
     }

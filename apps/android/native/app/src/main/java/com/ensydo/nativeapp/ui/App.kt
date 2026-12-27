@@ -1644,8 +1644,8 @@ private fun Destination(
     }.Screen()
 }
 
-/** A screen with its own bar (the task card, Settings' pages): the nav pill and the bulk bar stay away. */
-private val Route.fullScreen: Boolean get() = this is Route.Card || this == Route.Calendars || this == Route.Groups || this is Route.Group
+/** A screen with its own bar (the task card): the nav pill and the bulk bar stay away. */
+internal val Route.fullScreen: Boolean get() = this is Route.Card
 
 /** Settings and its pages: no + there (the web's Settings is a sheet over the page, which covers it). */
 private fun inSettings(route: Route) = route == Route.Settings || route is Route.SettingsPage || route == Route.Calendars || route == Route.Licenses ||

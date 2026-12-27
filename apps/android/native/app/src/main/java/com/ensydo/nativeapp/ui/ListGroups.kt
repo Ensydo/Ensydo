@@ -195,6 +195,20 @@ class PageGroups(val look: GroupLook, private val tints: Map<String, GroupTint>)
     fun cap(key: String): Color? = if (look.headed && look.gap == 0.dp) tints[key]?.cap else null
 }
 
+/** The room above a heading, which sets it apart without a line (the web's mt-8 on touch). */
+internal val SECTION_GAP = 32.dp
+
+/**
+ * The room above a heading on a page with these groups (null: the plain list). None above the page's
+ * [first] (VlLMJCWB): it parts one group from the last, and the page's edge has its own 16 dp.
+ * [bare]: after a section that is its heading alone ([GroupLook.afterBare]).
+ */
+internal fun PageGroups?.above(first: Boolean = false, bare: Boolean = false): Dp = when {
+    first -> 0.dp
+    this == null -> SECTION_GAP
+    else -> if (bare) look.afterBare else look.between
+}
+
 /**
  * The groups of a page whose groups' colours are [tones] (by key; null: [base], the page's own),
  * or null with the switch off.

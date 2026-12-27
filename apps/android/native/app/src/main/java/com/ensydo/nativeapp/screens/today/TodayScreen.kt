@@ -43,10 +43,8 @@ import com.ensydo.nativeapp.screens.list.PageJump
 import com.ensydo.nativeapp.screens.list.SectionJumpMenu
 import com.ensydo.nativeapp.screens.list.JumpSection
 import com.ensydo.nativeapp.screens.list.headIsland
-import com.ensydo.nativeapp.screens.list.sectionAt
 import com.ensydo.nativeapp.screens.list.PartHead
 import com.ensydo.nativeapp.screens.list.PartHeadingRow
-import com.ensydo.nativeapp.screens.list.SECTION_GAP
 import com.ensydo.nativeapp.screens.list.sectionTone
 import com.ensydo.nativeapp.screens.list.DoneMode
 import com.ensydo.nativeapp.screens.list.ListOptions
@@ -76,6 +74,7 @@ import com.ensydo.nativeapp.screens.routines.Taps
 import com.ensydo.nativeapp.screens.routines.routineBlock
 import com.ensydo.nativeapp.screens.routines.sampleTodayRoutines
 import com.ensydo.nativeapp.ui.tap
+import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
@@ -92,6 +91,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.screens.onboarding.GetStartedSlot
+import com.ensydo.nativeapp.screens.onboarding.getStartedShows
 import com.ensydo.nativeapp.screens.onboarding.TodayEmpty
 import com.ensydo.nativeapp.RowArea
 import com.ensydo.nativeapp.RowMark
@@ -126,6 +126,7 @@ import com.ensydo.nativeapp.ui.Grounded
 import com.ensydo.nativeapp.ui.GroupHead
 import com.ensydo.nativeapp.ui.GroupedPage
 import com.ensydo.nativeapp.ui.PageGroups
+import com.ensydo.nativeapp.ui.above
 import com.ensydo.nativeapp.ui.RowRoom
 import com.ensydo.nativeapp.ui.groupGlide
 import com.ensydo.nativeapp.ui.rememberUnfolded
@@ -334,8 +335,7 @@ fun TodayContent(
     // The day as groups (P8CiNqqg): each one's colour, from the model once.
     val tones = remember(model, c) { model?.let { m -> m.groups.associate { it.key to c.groupTone(it) } + (SCHEDULE to null) + (ROUTINES to null) }.orEmpty() }
     val groups = rememberPageGroups(tones, c.pageTone(head))
-    // (Today's heading item holds the gap above it: its section starts a gap further down.)
-    val gapPx = with(density) { (groups?.look?.between ?: SECTION_GAP).roundToPx() }
+    val topped = getStartedShows(ui.start)
     // (The circles are one item, as the folded block's heading; so is what stands in their place.)
     val scheduleOpened = rememberUnfolded(scheduleFolded)
     val routinesOpened = rememberUnfolded(routinesFolded)
@@ -344,8 +344,12 @@ fun TodayContent(
     val empty = circles != null && noneDue != NoneDue.Hidden
     val layout = remember(model, oneItem, now, empty, scheduleFolded) { model?.let { todayLayout(it, oneItem, now, empty, scheduleFolded) } }
     val heads = layout?.heads.orEmpty()
-    val currentKey by remember(model, linePx, gapPx) {
-        derivedStateOf { model?.let { m -> sectionAt(listState.layoutInfo.visibleItemsInfo, linePx - gapPx) { _, key -> todaySectionOf(m, key) } } }
+    // (Today's heading item holds the room above it: its section starts that much further down.)
+    val roomOf = remember(model, groups, empty, topped, density) {
+        { k: String -> model?.let { m -> with(density) { roomAbove(m, k, groups, empty, topped).roundToPx() } } ?: 0 }
+    }
+    val currentKey by remember(model, linePx, roomOf) {
+        derivedStateOf { model?.let { m -> todaySectionAt(listState.layoutInfo.visibleItemsInfo, linePx, roomOf) { todaySectionOf(m, it) } } }
     }
     var sectionsOpen by remember { mutableStateOf(false) }
     // Which of the core's items the rows on screen are, for the view model to read around them.
@@ -366,13 +370,13 @@ fun TodayContent(
     val fold by rememberUpdatedState(onToggleFold)
     // What tapping a group's heading does: folds it, or for Completed turns its chip off.
     val headTap = remember { { m: TodayModel, g: TodayGroup -> if (g.section == TodaySection.Done) doneOff else fold?.let { f -> m.foldKey(g)?.let { k -> { f(k) } } } } }
-    val sections = remember(model, heads, groups, scheduleFolded, routinesFolded, circles == null) {
+    val sections = remember(model, heads, groups, scheduleFolded, routinesFolded, circles == null, empty, topped) {
         model?.let { m ->
             SectionHeads(
                 sectionOf = { _, key -> todaySectionOf(m, key) },
                 // (The circles have no title.)
                 indexOf = { k -> heads[k].takeIf { k != ROUTINES || circles == null } },
-                above = { k -> if (k == SCHEDULE) 0.dp else if (k == ROUTINES) aboveRoutines(m, groups) else groups?.look?.between ?: SECTION_GAP },
+                above = { k -> roomAbove(m, k, groups, empty, topped) },
                 folded = { k -> k == SCHEDULE && scheduleFolded || k == ROUTINES && routinesFolded || m.groups.any { it.key == k && it.folded } },
                 cap = { groups?.cap(it) },
             ) { k, places ->
@@ -388,9 +392,9 @@ fun TodayContent(
     val rowDrag = todayDrag(listState, ready, onDrop, { dragging }, { dragging = it }, stuck)
     val look = headerLook()
     // @feature:views.jump-menu
-    val jump = remember(model, layout, linePx, gapPx) {
+    val jump = remember(model, layout, linePx, roomOf) {
         model?.let { m ->
-            PageJump(layout?.order.orEmpty().size, linePx - gapPx, { currentKey }, { k -> heads[k] }) { todayJumpSections(m, layout?.order.orEmpty()) }
+            PageJump(layout?.order.orEmpty().size, linePx, { currentKey }, { k -> heads[k] }, room = roomOf) { todayJumpSections(m, layout?.order.orEmpty()) }
         }
     }
     PageFilterInSight(pageFilter, listState)
@@ -426,7 +430,7 @@ fun TodayContent(
                     item(key = "filter-bar", contentType = "filter-bar") { if (look == null) FilterBar(model.chips, chips) }
                 }
                 schedule(model.events, now, onOpenEvent, groups, scheduleFolded, scheduleOpened, onFoldSchedule)
-                today(model, ui, onOpenTask, onCheck, routineTaps, faces, routinesFolded, routinesOpened, onFoldRoutines, groups, circles, rowDrag?.let { it::forGroup }, reschedule, headTap, unfolded)
+                today(model, ui, onOpenTask, onCheck, routineTaps, faces, routinesFolded, routinesOpened, onFoldRoutines, groups, circles, rowDrag?.let { it::forGroup }, reschedule, headTap, unfolded, topped)
             }
         }
     } }
@@ -579,29 +583,51 @@ private fun LazyListScope.today(
     headTap: (TodayModel, TodayGroup) -> (() -> Unit)? = { _, _ -> null },
     /** The groups just unfolded ([rememberUnfolded]). */
     unfolded: Set<String> = emptySet(),
+    /** Get started stands above it all. */
+    topped: Boolean = false,
 ) {
+    val noneDue = circles != null && circles.none != NoneDue.Hidden
     // With Overdue on top, the groups up to it go above the routines (the web's `overdueFirst`).
     val split = model.aboveRoutines
-    for (group in model.groups.subList(0, split)) group(group, model.options.lines, ui, onOpenTask, onCheck, groups, model.options.group != "list", dragOf?.invoke(group.key), reschedule, headTap(model, group), model.foldKey(group) in unfolded)
+    for (group in model.groups.subList(0, split)) group(group, model.options.lines, ui, onOpenTask, onCheck, groups, model.options.group != "list", dragOf?.invoke(group.key), reschedule, headTap(model, group), model.foldKey(group) in unfolded, roomAbove(model, group.key, groups, noneDue, topped))
     // @feature:habits.today-strip
-    val above = aboveRoutines(model, groups)
+    val above = roomAbove(model, ROUTINES, groups, noneDue, topped)
     if (circles == null) {
         routineBlock(ROUTINES, model.routines, routinesFolded, routineTaps, faces, groups, above = above, unfolded = routinesOpened) {
             RoutinesHead(routinesFolded, onFoldRoutines, routineTaps.add)
         }
-    } else if (model.routines.isNotEmpty() || circles.none != NoneDue.Hidden) {
+    } else if (model.routines.isNotEmpty() || noneDue) {
         item(key = "$ROUTINES:head", contentType = "routine-circles") {
             RoutineCircles(model.routines, routineTaps, circles.onAll, groupGlide().padding(top = above), faces, circles.none, circles.onClose, tuck = model.groups.getOrNull(split)?.headed != false)
         }
     }
     // @feature:onboarding.empty-states
     if (model.empty) item(key = "empty") { TodayEmpty(model.allDone, ui.newTask) }
-    for (group in model.groups.subList(split, model.groups.size)) group(group, model.options.lines, ui, onOpenTask, onCheck, groups, model.options.group != "list", dragOf?.invoke(group.key), reschedule, headTap(model, group), model.foldKey(group) in unfolded)
+    for (group in model.groups.subList(split, model.groups.size)) group(group, model.options.lines, ui, onOpenTask, onCheck, groups, model.options.group != "list", dragOf?.invoke(group.key), reschedule, headTap(model, group), model.foldKey(group) in unfolded, roomAbove(model, group.key, groups, noneDue, topped))
 }
 
-/** The room above the routines' heading: a group's, when the Schedule or one of the tasks' comes before it. */
-private fun aboveRoutines(model: TodayModel, groups: PageGroups?): Dp =
-    if (model.events.count > 0 || model.aboveRoutines > 0) groups?.look?.between ?: SECTION_GAP else 0.dp
+/** The room above the title of section [key] in its item: none for the page's first, nor for the Schedule; [topped]: Get started stands above it. */
+private fun roomAbove(model: TodayModel, key: String, groups: PageGroups?, noneDue: Boolean, topped: Boolean): Dp = when (key) {
+    SCHEDULE -> 0.dp
+    ROUTINES -> groups.above(first = !topped && model.events.count == 0 && model.aboveRoutines == 0)
+    else -> groups.above(first = !topped && startsWith(model, key, noneDue))
+}
+
+/** The section at [line], as `sectionAt`: one starts at its title, below the [room] above it in its item. */
+internal fun todaySectionAt(visible: List<LazyListItemInfo>, line: Int, room: (String) -> Int, sectionOf: (Any) -> String?): String? {
+    var at: LazyListItemInfo? = null
+    for (v in visible) {
+        val key = v.key as? String
+        val above = if (key == "$ROUTINES:head" || key?.startsWith("head:") == true) sectionOf(key)?.let(room) ?: 0 else 0
+        if (v.offset + above > line) break
+        at = v
+    }
+    return at?.let { sectionOf(it.key) }
+}
+
+/** Whether the group of [key] is the page's first: nothing (the Schedule, the routines or what says [noneDue], an empty state) stands before it. */
+private fun startsWith(model: TodayModel, key: String, noneDue: Boolean): Boolean =
+    model.events.count == 0 && (model.aboveRoutines > 0 || model.routines.isEmpty() && !noneDue) && !model.empty && model.groups.firstOrNull()?.key == key
 
 /** A group of Today: its heading (none for grouping none) and its rows, cut to [lines] title lines (View options). */
 private fun LazyListScope.group(
@@ -620,8 +646,10 @@ private fun LazyListScope.group(
     onTap: (() -> Unit)? = null,
     /** Just unfolded: its rows come in. */
     unfolded: Boolean = false,
+    /** The room above its heading. */
+    above: Dp,
 ) {
-    if (group.headed) item(key = "head:" + group.key, contentType = "head") { Box(groupGlide()) { SectionHead(group, groups, reschedule, onTap) } }
+    if (group.headed) item(key = "head:" + group.key, contentType = "head") { Box(groupGlide()) { SectionHead(group, groups, above, reschedule, onTap) } }
     itemsIndexed(group.rows, key = { _, it -> group.key + "/" + it.id }, contentType = { _, it -> if (TodayRows.isPlaceholder(it)) "placeholder" else "task" }) { i, t ->
         val place = groupPlace(i, group.rows.size, group.headed && groups?.look?.headed == true)
         // A row outside the window read so far: its room, until its window comes.
@@ -658,12 +686,12 @@ private fun LazyListScope.group(
 /**
  * A heading of Today: the same as a list's sections' ([HeadingRow], the web's `SectionHeader` in
  * TaskGroups): Pinned, Overdue and Completed as a list's groups, a list's in its icon and colour,
- * This evening with its moon. A gap above it, as above a list's sections.
+ * This evening with its moon. The room [above] it, as above a list's sections.
  */
 @Composable
-private fun SectionHead(group: TodayGroup, groups: PageGroups?, reschedule: (() -> Unit)? = null, onTap: (() -> Unit)? = null) {
+private fun SectionHead(group: TodayGroup, groups: PageGroups?, above: Dp, reschedule: (() -> Unit)? = null, onTap: (() -> Unit)? = null) {
     Column {
-        Spacer(Modifier.height(groups?.look?.between ?: SECTION_GAP))
+        Spacer(Modifier.height(above))
         Box(Modifier.sticks(group.key)) { SectionTitle(group, groups, reschedule, onTap) }
     }
 }
