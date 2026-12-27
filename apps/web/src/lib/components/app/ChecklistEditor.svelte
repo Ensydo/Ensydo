@@ -18,7 +18,7 @@
   import { reorder } from '#lib/tasks.js';
   import ChecklistRow from './ChecklistRow.svelte';
   import { fieldsClearOfFade } from '#lib/scroll-within.js';
-  import { oneLine } from '#lib/task-detail/edit-buffer.svelte.js';
+  import { oneLine } from '#lib/one-line.js';
 
   let {
     taskId,
