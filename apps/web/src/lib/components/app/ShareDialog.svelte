@@ -723,7 +723,7 @@
         name={list.name || m.untitled()}
         {owner}
         others={members.filter((p) => p.id !== me).map(nameOf)}
-        layout={lookOf(nav.looks.current, list).layout}
+        layout={lookOf(nav.shownLooks, list).layout}
         {phone}
       />
     {/if}
