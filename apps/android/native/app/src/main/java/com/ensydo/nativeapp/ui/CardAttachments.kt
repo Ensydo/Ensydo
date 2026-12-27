@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -123,38 +124,38 @@ fun CardAttachments(
             if (pages.isNotEmpty()) Box(Modifier.padding(bottom = 4.dp)) { PageStrip(item, pages, opening, onOpen, onRemove) }
             sounds.forEach { a -> key(a.id) { AudioRow(item, a, onRemove = onRemove) } }
         }
-        rows.forEach { a -> AttachmentRow(a, a.id in opening, onOpen, onRemove) }
+        if (rows.isNotEmpty()) Column { rows.forEach { a -> AttachmentRow(a, a.id in opening, onOpen, onRemove) } }
         comingFiles.forEach { u -> UploadRow(u) }
         kept.forEach { k -> KeptRow(k, onRetry, onSave, onDiscard) }
         errors.forEach { e -> Txt(e, Type.body, c.destructive, Modifier.padding(start = 4.dp).announced().testTag("attach-error"), maxLines = 3) }
     }
 }
 
-/** A file's row: its badge (a spinner while it [opening]), its name ([onOpen]), its size, its ✕ ([onRemove]). A comment's files too. */
+/**
+ * A file's row: its badge (a spinner while it [opening]), its name ([onOpen]), its size, its ✕
+ * ([onRemove]). A comment's files too. 48 tall, one right under the other: each ✕ has a finger's room (NpTdkIHp).
+ */
 @Composable
 internal fun AttachmentRow(a: CardAttachment, opening: Boolean, onOpen: ((CardAttachment) -> Unit)?, onRemove: ((CardAttachment) -> Unit)?) {
     val c = LocalColors.current
     val open = stringResource(if (opening) R.string.attachment_opening else R.string.attachment_open, a.name)
     Row(
-        Modifier.fillMaxWidth().padding(start = 4.dp, top = 2.dp, bottom = 2.dp).testTag("attachment"),
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 4.dp).testTag("attachment"),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // @feature:attachments.viewer
         if (opening) Spinner(Modifier.testTag("attachment-opening")) else Badge(a)
+        Spacer(Modifier.width(12.dp))
         Txt(
             a.name,
             Type.body,
             c.foreground,
             if (onOpen != null) Modifier.weight(1f).semantics { contentDescription = open }.tap { onOpen(a) }.testTag("attachment-open") else Modifier.weight(1f),
         )
-        sizeText(a)?.let { Txt(it, Type.xs, c.mutedForeground) }
+        sizeText(a)?.let { Txt(it, Type.xs, c.mutedForeground, Modifier.padding(start = 12.dp)) }
         if (onRemove != null) {
             val remove = stringResource(R.string.attachment_remove_named, a.name)
-            Box(
-                Modifier.size(32.dp).semantics { contentDescription = remove }.tap { onRemove(a) }.testTag("attachment-remove"),
-                contentAlignment = Alignment.Center,
-            ) { Ico(LucidePaths.X, c.mutedForeground, size = 16.dp) }
+            SmallButton(remove, { onRemove(a) }, Modifier.testTag("attachment-remove"), end = 0.dp) { Ico(LucidePaths.X, c.mutedForeground, size = 16.dp) }
         }
     }
 }
@@ -208,9 +209,9 @@ private fun UploadRow(u: Upload) {
             Txt(stringResource(R.string.attachment_uploading, u.name), Type.body, c.mutedForeground, Modifier.weight(1f))
             // As the language writes a share ("42%", "42 %"): the web's formatProgress.
             Txt(NumberFormat.getPercentInstance().format(fraction.toDouble()), Type.xs, c.mutedForeground)
-            Spacer(Modifier.width(32.dp))
+            Spacer(Modifier.width(36.dp))
         }
-        Box(Modifier.padding(start = 48.dp, end = 44.dp).fillMaxWidth().height(4.dp).background(c.border, RoundedCornerShape(Radii.radiusSm))) {
+        Box(Modifier.padding(start = 48.dp, end = 48.dp).fillMaxWidth().height(4.dp).background(c.border, RoundedCornerShape(Radii.radiusSm))) {
             Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().background(c.primary, RoundedCornerShape(Radii.radiusSm)))
         }
     }

@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.sizeIn
+import androidx.compose.foundation.layout.wrapContentSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
@@ -216,18 +218,24 @@ private fun AgentsGroup(state: AccessState, actions: AccessActions, onAsk: (Name
                         Badge(LucidePaths.Bot)
                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Txt(name, Type.rowMedium, c.foreground, Modifier.testTag("agent-name"), maxLines = atLarge())
-                            if (a.sessions.isEmpty()) Txt(stringResource(R.string.agents_not_connected), Type.xs, c.mutedForeground)
-                            a.sessions.forEach { s ->
-                                val where = deviceLabel(s.name)
-                                val signOut = stringResource(R.string.agents_sign_out)
-                                Row(Modifier.testTag("agent-connection"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Txt(stringResource(R.string.agents_active, where, timeAgo(s.active)), Type.xs, c.mutedForeground, Modifier.weight(1f))
-                                    Txt(
-                                        signOut,
-                                        Type.xs.copy(fontWeight = FontWeights.fontMedium),
-                                        if (state.busy) c.mutedForeground else c.foreground,
-                                        Modifier.tap(enabled = !state.busy) { actions.signOut(a.id, s.id) }.semantics { contentDescription = "$signOut, $where" }.padding(vertical = 4.dp).testTag("agent-connection-sign-out"),
-                                    )
+                            if (a.sessions.isEmpty()) {
+                                Txt(stringResource(R.string.agents_not_connected), Type.xs, c.mutedForeground)
+                            } else {
+                                // Each 48 tall, one right under the other: a finger's room for its Sign out (NpTdkIHp).
+                                Column {
+                                    a.sessions.forEach { s ->
+                                        val where = deviceLabel(s.name)
+                                        val signOut = stringResource(R.string.agents_sign_out)
+                                        Row(Modifier.testTag("agent-connection"), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            Txt(stringResource(R.string.agents_active, where, timeAgo(s.active)), Type.xs, c.mutedForeground, Modifier.weight(1f))
+                                            Txt(
+                                                signOut,
+                                                Type.xs.copy(fontWeight = FontWeights.fontMedium),
+                                                if (state.busy) c.mutedForeground else c.foreground,
+                                                Modifier.tap(enabled = !state.busy) { actions.signOut(a.id, s.id) }.semantics { contentDescription = "$signOut, $where" }.sizeIn(minWidth = 48.dp, minHeight = 48.dp).wrapContentSize(Alignment.CenterEnd).testTag("agent-connection-sign-out"),
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }

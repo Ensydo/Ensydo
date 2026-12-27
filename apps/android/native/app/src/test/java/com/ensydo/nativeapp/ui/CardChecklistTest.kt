@@ -1,5 +1,11 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.test.click
+import com.ensydo.nativeapp.testing.assertTapRoom
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.state.ToggleableState
@@ -88,10 +94,11 @@ class CardChecklistTest {
 
     private var shown by mutableStateOf(on)
 
-    private fun show(checklist: CardChecklist = on, answer: Boolean = false) {
+    private fun show(checklist: CardChecklist = on, answer: Boolean = false, text: Float = 1f) {
         compose.setContent {
             shown = checklist
-            EnsydoTheme {
+            val normal = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(normal.density, normal.fontScale * text)) { EnsydoTheme {
                 Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                     TaskCardOverlay(
                         req = CardRequest(task, CardOrigin.None),
@@ -113,7 +120,7 @@ class CardChecklistTest {
                         },
                     )
                 }
-            }
+            } }
         }
         // The core reads the notes beside the main thread, and what's under them comes with them: a line can't be touched before.
         compose.waitUntil(10_000) { compose.onAllNodesWithTag("notes-editor").fetchSemanticsNodes().isNotEmpty() }
@@ -462,5 +469,32 @@ class CardChecklistTest {
         show()
         compose.awaitNotes()
         captureScreenRoboImage("screenshots/task-card-checklist-dark.png")
+    }
+
+    /** Every box and grip has a finger's room, none of it another line's; the box's reaches over the card's edge (NpTdkIHp). */
+    // @feature:tasks.checklist
+    @Test
+    fun aBoxAndAGripHaveAFingersRoom() {
+        show()
+        lineRoom()
+        // Its corners: the first line's lowest, left of the drawn box, and the second's highest.
+        compose.onNodeWithTag("checklist-check-c1").performTouchInput { click(Offset(2f, height - 2f)) }
+        compose.onNodeWithTag("checklist-check-c2").performTouchInput { click(Offset(2f, 2f)) }
+        compose.waitForIdle()
+        assertEquals(listOf("t1:Tick(line=c1, done=true)", "t1:Tick(line=c2, done=true)"), heard)
+    }
+
+    @Test
+    fun aBoxAndAGripHaveAFingersRoomWithSmallText() {
+        show(text = 0.85f)
+        lineRoom()
+    }
+
+    /** The boxes and grips take a finger. (A box reaches the card's edge, 43 dp from the text.) */
+    private fun lineRoom() {
+        compose.waitForIdle()
+        fun nodes(vararg tags: String) = tags.map { compose.onNodeWithTag(it).fetchSemanticsNode() }
+        assertTapRoom(nodes("checklist-check-c1", "checklist-check-c2", "checklist-check-c3"), wide = 43f)
+        assertTapRoom(nodes("checklist-grip-c1", "checklist-grip-c2"))
     }
 }

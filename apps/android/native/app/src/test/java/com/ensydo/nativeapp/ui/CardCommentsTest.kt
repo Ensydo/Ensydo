@@ -1,5 +1,10 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
+import com.ensydo.nativeapp.testing.room
+import com.ensydo.nativeapp.testing.assertTapRoom
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.hasTestTag
@@ -393,5 +398,42 @@ class CardCommentsTest {
         // The notes and the comment field: the core opens each on its own thread.
         compose.awaitNotes(2)
         captureScreenRoboImage("screenshots/task-card-comments-dark.png")
+    }
+
+    /** Copy link and ⋯ have a finger's room each, not over the other's or the words beside them (NpTdkIHp). */
+    // @feature:comments.links
+    // @feature:comments.reply-edit-delete
+    @Test
+    fun aCommentsIconsHaveAFingersRoom() {
+        show()
+        compose.awaitNotes(2)
+        assertTapRoom(listOf("comment-link-c1", "comment-link-c2", "comment-menu-c2").map { compose.onNodeWithTag(it).fetchSemanticsNode() })
+        for (id in listOf("c1", "c2")) {
+            val words = compose.onNodeWithTag("comment-body-$id").fetchSemanticsNode().room()
+            assertTrue(words.right <= compose.onNodeWithTag("comment-link-$id").fetchSemanticsNode().room().left + 1)
+        }
+        // At their edges towards each other.
+        compose.onNodeWithTag("comment-link-c2").performTouchInput { click(Offset(width - 2f, height / 2f)) }
+        compose.waitForIdle()
+        assertEquals("link:c2", heard.last())
+        compose.onNodeWithTag("comment-menu-c2").performTouchInput { click(Offset(2f, height / 2f)) }
+        compose.onNodeWithTag("comment-delete-c2").assertExists()
+    }
+
+    // @feature:comments.reply-edit-delete
+    @Test
+    fun saveIsntUnderTheNextCommentsIcons() {
+        val all = json.getJSONArray("comments")
+        all.put(org.json.JSONObject(all.getJSONObject(1).toString()).put("id", "c3").put("code", "c3"))
+        show()
+        compose.awaitNotes(2)
+        compose.onNodeWithTag("comment-menu-c2").performClick()
+        compose.onNodeWithTag("comment-edit-c2").performClick()
+        compose.waitForIdle()
+        val save = compose.onNodeWithTag("comment-save-c2").fetchSemanticsNode().room()
+        for (icon in listOf("link", "menu")) {
+            val next = compose.onNodeWithTag("comment-$icon-c3").fetchSemanticsNode().room()
+            assertTrue("$save and $next", save.bottom <= next.top + 1)
+        }
     }
 }
