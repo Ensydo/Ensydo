@@ -111,7 +111,7 @@ public struct Today: Hashable, Sendable, Decodable, Viewed {
       public let inbox: Bool
     }
     public let key: ListScreen.Key
-    /// Grouped by list, as Today is until chosen otherwise: which.
+    /// Grouped by list: which.
     public let list: List?
     public let rows: [TaskRow]
     public var id: ListScreen.Key { key }
