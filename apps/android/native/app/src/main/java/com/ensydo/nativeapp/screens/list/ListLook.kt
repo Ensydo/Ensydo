@@ -154,6 +154,25 @@ data class ListLook(
         DoneMode.Section -> copy(showDone = true, doneSection = true)
     }
 
+    /** The view type chosen for the list on this device (List, Board or Notebook), null: none chosen. */
+    // @feature:views.layout-sync
+    val viewType: String?
+        get() = if (notebook == true) "notebook" else layout
+
+    /**
+     * This look with the view type the core shows the list with ([board], [notebook]: the user's,
+     * picked on any of their devices, 6zRmgfRH), so View options chosen on top of it aren't hidden by
+     * it. Unchanged where it's this look's own already.
+     */
+    // @feature:views.layout-sync
+    fun shownAs(board: Boolean, notebook: Boolean): ListLook = when {
+        notebook -> if (this.notebook == true) this else withPreset("notebook")
+        this.notebook == true -> withPreset(if (board) "board" else "list")
+        board -> if (layout == "board") this else withPreset("board")
+        layout == "board" -> withPreset("list")
+        else -> this
+    }
+
     /** Resets the filters (the Reset pill): the chips' choices gone, completed tasks hidden again (what's typed stays). */
     fun reset(): ListLook = copy(showDone = false, filter = filter?.withoutChips())
 
