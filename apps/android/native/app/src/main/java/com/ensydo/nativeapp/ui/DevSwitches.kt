@@ -123,9 +123,9 @@ object DevSwitches {
     val HeaderButtonDay = DevSwitch(
         "list-header-button-light",
         "List header: button background, light theme",
-        "D, E and F. 100: white. Lower: closer to the header's own colour. 0: none, only the icons. On a white or nearly white header it's darker instead, and only there above 100 changes anything.",
+        "D, E and F. 100: white. Lower: closer to the usual header's colour. 0: none, only the icons. How dark the header is doesn't make them darker; on a lighter one they get a soft shadow.",
         "o3HRW6TE",
-        range = 0..200,
+        range = 0..100,
         usual = 100,
         unit = " %",
         listed = { sunk(it.pick(ListHeader)) },
@@ -133,7 +133,7 @@ object DevSwitches {
     val HeaderButtonNight = DevSwitch(
         "list-header-button-dark",
         "List header: button background, dark theme",
-        "The same in the dark theme, always lighter unless the icons wouldn't read.",
+        "The same in the dark theme, where 100 is a little lighter than the usual header. On a strongly coloured one the soft shadow does it.",
         "o3HRW6TE",
         range = 0..200,
         usual = 100,

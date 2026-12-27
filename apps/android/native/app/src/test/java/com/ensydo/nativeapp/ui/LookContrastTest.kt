@@ -11,6 +11,7 @@ import com.ensydo.nativeapp.ui.tokens.LightPages
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import kotlin.math.ln
 
 /**
  * The list looks (P8CiNqqg) read in every colour a list can have, light and dark: small text at
@@ -84,36 +85,54 @@ class LookContrastTest {
         }
     }
 
-    /** On the usual header the buttons are pure white in the light theme (MGk4MvrT), the grey page's too. */
+    /** The buttons are pure white in the light theme (MGk4MvrT) however light or dark the header is (XZb9lxV5), the grey page's too. */
     @Test
     fun `the header's buttons are white in the light theme`() = each { theme, c, _, tone ->
-        if (!c.dark) for (page in listOf(c, c.greyPage)) assertEquals(theme, Color.White, sunkButton(tone, page, DevSwitches.HeaderDarkDay.usual, 0, 100))
-    }
-
-    /** In the dark theme, on a header at 30 %, they are the page's own colour (a black page's header is black too: there they show). */
-    @Test
-    fun `the header's buttons are the page's colour in the dark theme`() = each { theme, c, _, tone ->
-        if (c.dark) for (page in listOf(c, c.greyPage)) {
-            if (page.background.luminance() > 0.002f) assertEquals(theme, page.background, sunkButton(tone, page, 30, 0, 100))
-        }
+        if (!c.dark) for (page in listOf(c, c.greyPage)) for (darker in 0..40) assertEquals("$darker $theme", Color.White, sunkButton(tone, page, darker, 0, 100))
     }
 
     /**
-     * However dark or coloured the header is (the owner: at 0 % dark too), the buttons show on it at
-     * every strength above 0, more with each, never on the other side of it; their icons read.
+     * How dark the header is changes only the header (XZb9lxV5): the buttons keep their ground, at every
+     * strength, and are never darker than the header; where it doesn't set them off, their shadow does.
      */
+    @Test
+    fun `the header's buttons keep their ground however dark it is`() = each { theme, c, name, tone ->
+        val usual = (if (c.dark) DevSwitches.HeaderDarkNight else DevSwitches.HeaderDarkDay).usual
+        for (page in listOf(c, c.greyPage)) for (tint in listOf(0, 30)) for (strength in listOf(1, 50, 100, 200)) {
+            val own = sunkButton(tone, page, usual, tint, strength)
+            var lift = 1f
+            for (darker in 0..(if (c.dark) 90 else 40)) {
+                val at = "$name $darker $tint $strength $theme"
+                val header = sunkSurface(tone, page, darker, tint)
+                val button = sunkButton(tone, page, darker, tint, strength)
+                assertEquals(at, if (header.luminance() > own.luminance()) header else own, button)
+                val now = sunkLift(tone, page, darker, tint, strength)
+                assertTrue("$at: less shadow on a darker one", now <= lift)
+                lift = now
+                if (darker >= usual && tint == 0) assertEquals("$at: as it was", 0f, now)
+                if (button == header) assertTrue("$at: a shadow", now >= 0.4f)
+                if (button == header && strength >= 100) assertEquals("$at: whole", 1f, now)
+            }
+        }
+    }
+
+    /** However dark or coloured the header is, the buttons show at every strength above 0, by their ground or their shadow, stronger with each; their icons read. */
     @Test
     fun `the header's buttons show on every header`() = each { theme, c, name, tone ->
         for (page in listOf(c, c.greyPage)) for (darker in 0..(if (c.dark) 90 else 40) step 5) for (tint in listOf(0, 8, 30, 60)) {
             val header = sunkSurface(tone, page, darker, tint)
             val at = "$darker $tint $theme"
             assertEquals(at, 0f, sunkButton(tone, page, darker, tint, 0).alpha)
+            assertEquals(at, 0f, sunkLift(tone, page, darker, tint, 0))
             val steps = listOf(1, 25, 50, 75, 100, 150, 200).map { sunkButton(tone, page, darker, tint, it) }
-            see("$at faintest button", name, steps.first(), header, 1.025f)
-            see("$at usual button", name, steps[4], header, 1.08f)
+            if (sunkLift(tone, page, darker, tint, 1) < 0.2f) see("$at faintest button", name, steps.first(), header, 1.025f)
+            if (sunkLift(tone, page, darker, tint, 100) < 0.5f) see("$at usual button", name, steps[4], header, 1.07f)
             steps.forEach { see("$at button's icon", name, page.foreground, it, 4.4f) }
-            val lighter = steps.last().luminance() > header.luminance()
-            steps.zipWithNext { a, b -> assertTrue("$at $name: stronger", if (lighter) b.luminance() >= a.luminance() else b.luminance() <= a.luminance()) }
+            steps.zipWithNext { a, b -> assertTrue("$at $name: stronger", b.luminance() >= a.luminance()) }
+            // Ground and shadow together: weaker buttons never stand out more.
+            listOf(1, 25, 50, 75, 100).map { ln(contrast(sunkButton(tone, page, darker, tint, it), header)) / ln(1.2f) + sunkLift(tone, page, darker, tint, it) }
+                .zipWithNext { a, b -> assertTrue("$at $name: stands out more ($a, $b)", b >= a - 0.1f) }
+            if (tint == 0 && header == Color.White) listOf(1, 25, 50, 75, 100).map { sunkLift(tone, page, darker, tint, it) }.zipWithNext { a, b -> assertTrue("$at $name: more shadow", b > a) }
         }
     }
 

@@ -26,6 +26,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
@@ -89,11 +95,11 @@ fun pageInset(look: String? = headerLook()): Dp {
 
 /**
  * A header's colours: its surface, its text, what's chosen on it and its buttons ([button]; those beside
- * the title may have an [action] of their own). [solid]: the surface is the list's own colour, so its icon
+ * the title may have an [action] of their own, and [lift] of the islands' shadow, 0 to 1). [solid]: the surface is the list's own colour, so its icon
  * can't be. [straight]: its lower edge has none of the page's round corners.
  */
 @Immutable
-internal class HeaderTones(val surface: Color, val ink: Color, val quiet: Color, val button: Color, val action: Color = button, val solid: Boolean = false, val straight: Boolean = false)
+internal class HeaderTones(val surface: Color, val ink: Color, val quiet: Color, val button: Color, val action: Color = button, val lift: Float = 0f, val solid: Boolean = false, val straight: Boolean = false)
 
 /** The header [filters][HeaderFilters] are on, whose colours they take; null: they're on the page. */
 internal val LocalFilterGround = staticCompositionLocalOf<HeaderTones?> { null }
@@ -287,11 +293,17 @@ internal fun pageButtons(onView: (() -> Unit)?, viewMenu: (@Composable () -> Uni
     onMore?.let { headButton(LucidePaths.EllipsisVertical, stringResource(R.string.more), "more", onClick = it) },
 )
 
-/** A header's [buttons], as Material's tonal ones: circles, or [joined] into one group. [ground]: how much of their own fill shows, read while drawing. */
+/** A header's [buttons], as Material's tonal ones: circles, or [joined] into one group. [ground]: how much of their own fill, and its shadow, shows, read while drawing. */
 @Composable
 internal fun Buttons(t: HeaderTones, buttons: List<HeadButton>, joined: Boolean = false, ground: (() -> Float)? = null) {
     val inner = CornerSize(EnsydoTokens.radius.segment)
-    Row(horizontalArrangement = Arrangement.spacedBy(if (joined) 2.dp else 8.dp)) {
+    val shadow = LocalColors.current.shadowIsland
+    // One shadow round the group, not between its buttons: there it would be a line.
+    val lifted = if (!joined || t.lift <= 0f) Modifier else Modifier.drawWithCache {
+        val group = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(size.height / 2f))) }
+        onDrawBehind { clipPath(group, ClipOp.Difference) { drawShadowLayers(shadow, Offset.Zero, size, size.height / 2f, alpha = t.lift * (ground?.invoke() ?: 1f)) } }
+    }
+    Row(lifted, horizontalArrangement = Arrangement.spacedBy(if (joined) 2.dp else 8.dp)) {
         buttons.forEachIndexed { i, b ->
             val start = if (joined && i > 0) inner else CircleShape.topStart
             val end = if (joined && i < buttons.lastIndex) inner else CircleShape.topEnd

@@ -16,6 +16,8 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -53,7 +55,9 @@ import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.lucide.List
 import com.ensydo.nativeapp.ui.lucide.Search
+import com.ensydo.nativeapp.ui.drawShadowLayers
 import com.ensydo.nativeapp.ui.sunkButton
+import com.ensydo.nativeapp.ui.sunkLift
 import com.ensydo.nativeapp.ui.sunkSurface
 import kotlin.math.roundToInt
 
@@ -212,7 +216,8 @@ private fun HeaderSample(dev: DevState, dark: Boolean) {
         Ico(LucidePaths.List, c.info, 20.dp)
         Spacer(Modifier.width(8.dp))
         Txt("Groceries", Type.rowSemibold, c.foreground, Modifier.weight(1f))
-        Box(Modifier.background(sunkButton(c.info, c, of(darker), of(DevSwitches.HeaderTint), of(button)), CircleShape).padding(8.dp)) { Ico(LucidePaths.Search, c.foreground, 16.dp) }
+        val lift = sunkLift(c.info, c, of(darker), of(DevSwitches.HeaderTint), of(button))
+        Box(Modifier.drawBehind { drawShadowLayers(c.shadowIsland, Offset.Zero, size, size.height / 2f, alpha = lift) }.background(sunkButton(c.info, c, of(darker), of(DevSwitches.HeaderTint), of(button)), CircleShape).padding(8.dp)) { Ico(LucidePaths.Search, c.foreground, 16.dp) }
     }
 }
 
