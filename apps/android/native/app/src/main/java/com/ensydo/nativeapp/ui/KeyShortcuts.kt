@@ -170,7 +170,12 @@ internal fun KeyShortcuts(ui: Chrome, app: KeyApp, commands: CommandsModel? = nu
             KeyAct.Close -> if (ui.card?.let { it.task == null } == true && !ui.searchLifted) {
                 app.cardMenu(CARD_DROP)
             } else if (back?.hasEnabledCallbacks() == true) {
-                back.onBackPressed()
+                ui.escaping = true
+                try {
+                    back.onBackPressed()
+                } finally {
+                    ui.escaping = false
+                }
             }
             KeyAct.Help -> overview = true
             KeyAct.Move -> app.move()

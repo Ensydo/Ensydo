@@ -10,9 +10,7 @@ import android.view.inputmethod.InputConnectionWrapper
 import android.view.inputmethod.SurroundingText
 import androidx.annotation.RequiresApi
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -62,26 +60,42 @@ internal fun crossingKey(e: KeyEvent, selection: TextRange, length: Int, rtl: Bo
     }
 }
 
+/** A line's field, as the caret coming from or going to another line needs it. */
+internal interface LineEnds {
+    val value: TextFieldValue
+
+    /** Whether the text goes on after it. */
+    val more: Boolean
+
+    /** Takes the focus with the caret at [to]. */
+    fun land(to: Landing)
+
+    /** The keyboard app asked for a place past its end ([forward]) or before its start: whether the caret went. */
+    fun slide(forward: Boolean): Boolean
+}
+
 /**
- * The field in [content] as a line of a longer text to the keyboard app: sliding on its space bar
- * moves the caret by asking for a place in the text ([InputConnection.setSelection]), and asks for
- * none past the text it's shown. So it's shown the line's break while a line follows ([more]), and a
- * place past an end the caret already stands at is [cross]'s: whether the caret went.
+ * The lines in [content] as one text to the keyboard app: sliding on its space bar moves the caret
+ * by asking for a place in the text ([InputConnection.setSelection]), and asks for none past the text
+ * it's shown. So it's shown the line's break while a line follows, and a place past an end the caret
+ * already stands at goes on into the line beside it. [line]: the one with the focus.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-internal fun LineOfText(value: () -> TextFieldValue, more: () -> Boolean, cross: (forward: Boolean) -> Boolean, content: @Composable () -> Unit) {
-    val shown by rememberUpdatedState(value)
-    val follows by rememberUpdatedState(more)
-    val go by rememberUpdatedState(cross)
+internal fun LinesAsText(line: () -> LineEnds?, content: @Composable () -> Unit) {
     InterceptPlatformTextInput(
         interceptor = remember {
             { request, next ->
                 next.startInputMethod(
                     PlatformTextInputMethodRequest { info ->
                         val field = request.createInputConnection(info)
-                        tellBreak(info, shown(), follows())
-                        LineConnection(field, { shown() }, { follows() }, { go(it) })
+                        val on = line()
+                        if (on == null) {
+                            field
+                        } else {
+                            tellBreak(info, on.value, on.more)
+                            LineConnection(field, on)
+                        }
                     },
                 )
             }
@@ -95,23 +109,21 @@ private fun tellBreak(info: EditorInfo, value: TextFieldValue, more: Boolean) {
     if (more) EditorInfoCompat.setInitialSurroundingText(info, value.text + "\n")
 }
 
-/** [LineOfText]'s connection. The field's text starts with the [SENTINEL]: the line starts at 1. */
+/** [LinesAsText]'s connection. The field's text starts with the [SENTINEL]: the line starts at 1. */
 internal class LineConnection(
     field: InputConnection,
-    private val value: () -> TextFieldValue,
-    private val more: () -> Boolean,
-    private val cross: (Boolean) -> Boolean,
+    private val line: LineEnds,
 ) : InputConnectionWrapper(field, true) {
     override fun setSelection(start: Int, end: Int): Boolean {
-        val at = value().selection
-        val length = value().text.length
+        val at = line.value.selection
+        val length = line.value.text.length
         if (start == end && at.collapsed) {
             // From further away it stops at the end first (a keyboard's Home and End ask for these too).
             val forward = if (start > length && at.end == length) true else if (start < 1 && at.end <= 1) false else null
             if (forward != null) {
                 // The word being typed is done, as it is for any other place the caret goes to.
                 super.finishComposingText()
-                if (cross(forward)) return true
+                if (line.slide(forward)) return true
             }
         }
         return super.setSelection(start.coerceIn(0, length), end.coerceIn(0, length))
@@ -119,12 +131,12 @@ internal class LineConnection(
 
     override fun getTextAfterCursor(n: Int, flags: Int): CharSequence? {
         val after = super.getTextAfterCursor(n, flags) ?: return null
-        return if (after.length < n && more()) TextUtils.concat(after, "\n") else after
+        return if (after.length < n && line.more) TextUtils.concat(after, "\n") else after
     }
 
     override fun getExtractedText(request: ExtractedTextRequest?, flags: Int): ExtractedText? {
         val all = super.getExtractedText(request, flags) ?: return null
-        if (all.text != null && more()) all.text = TextUtils.concat(all.text, "\n")
+        if (all.text != null && line.more) all.text = TextUtils.concat(all.text, "\n")
         return all
     }
 
@@ -132,7 +144,7 @@ internal class LineConnection(
     override fun getSurroundingText(before: Int, after: Int, flags: Int): SurroundingText? {
         val around = super.getSurroundingText(before, after, flags) ?: return null
         val behind = around.text.length - maxOf(around.selectionStart, around.selectionEnd)
-        if (behind >= after || !more()) return around
+        if (behind >= after || !line.more) return around
         return SurroundingText(TextUtils.concat(around.text, "\n"), around.selectionStart, around.selectionEnd, around.offset)
     }
 }

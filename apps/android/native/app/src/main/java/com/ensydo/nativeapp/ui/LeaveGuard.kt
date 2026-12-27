@@ -36,12 +36,12 @@ class LeaveGuard {
 /** How long back does nothing after the one that asked. */
 const val SETTLE_MS = 500L
 
-/** Takes back while it's [enabled] (nothing left to go back to). Composed before what is over the page, whose back goes first. */
+/** Takes back while it's [enabled] (nothing left to go back to). Composed before what is over the page, whose back goes first. [byEsc]: it's a keyboard's Esc, which closes what's open and never the app. */
 // @feature:views.url-links
 @Composable
-fun LeaveBack(guard: LeaveGuard, enabled: Boolean) {
+fun LeaveBack(guard: LeaveGuard, enabled: Boolean, byEsc: () -> Boolean = { false }) {
     val patience = LocalAccessibilityManager.current
-    BackHandler(enabled && !guard.open) { guard.asked = true }
+    BackHandler(enabled && !guard.open) { if (!byEsc()) guard.asked = true }
     LaunchedEffect(enabled, guard.asked) {
         guard.open = false
         if (!enabled) guard.asked = false

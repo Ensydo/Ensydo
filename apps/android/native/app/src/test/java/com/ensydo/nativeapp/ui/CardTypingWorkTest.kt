@@ -227,6 +227,8 @@ class CardTypingWorkTest : NotesComposeTest() {
 
         /** The line typed in, twice: the letter, then the core's answer to it. */
         val NOTE = arrayOf(
+            // (Its lines' column, inside [LinesAsText]: with it, not again.)
+            "notes.NotesEditorContent.<anonymous>" to 1.0,
             "notes.NotesEditor" to 1.0, "notes.NotesEditorContent" to 1.0, "notes.SaveNotes" to 1.0,
             "notes.NoteLine" to 1.0, "notes.Marker" to 1.0, "notes.quoteBars" to 1.0,
             "notes.NoteField" to 2.0, "notes.NoteField.<anonymous>.<anonymous>" to 2.0, "ui.caretInSight" to 2.0, "ui.lineOf" to 1.0,
