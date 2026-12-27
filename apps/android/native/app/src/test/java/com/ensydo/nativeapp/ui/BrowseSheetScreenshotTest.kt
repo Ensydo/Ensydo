@@ -3,6 +3,7 @@ package com.ensydo.nativeapp.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -18,6 +19,7 @@ import com.ensydo.nativeapp.core.BrowsePlace
 import com.ensydo.nativeapp.core.BrowseSmart
 import com.ensydo.nativeapp.core.BrowseTiles
 import com.ensydo.nativeapp.screens.bar.BarChoice
+import com.ensydo.nativeapp.screens.bar.BarRow
 import com.ensydo.nativeapp.screens.bar.ChoiceKind
 import com.ensydo.nativeapp.core.ListProgress
 import com.ensydo.nativeapp.core.NextEvent
@@ -38,35 +40,7 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class BrowseSheetScreenshotTest {
-    private fun capture(name: String, state: UiState = SAMPLE, progress: ListProgress? = null, tiles: BrowseTiles? = null, favourites: BrowseFavourites? = null) = captureRoboImage("screenshots/$name.png") {
-        EnsydoTheme { CompositionLocalProvider(LocalBarShape provides if (tiles != null) BarShape.Five else BarShape.Own) {
-            Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
-                val scope = rememberCoroutineScope()
-                val half = with(LocalDensity.current) { 560.dp.toPx() }
-                val ui = remember { Chrome() }
-                val cards = remember {
-                    BarCardState(scope).apply {
-                        shown = BarCard.Browse
-                        e = 1f
-                        browseH = half
-                    }
-                }
-                BarLayer(
-                    ui = ui,
-                    cards = cards,
-                    current = 4,
-                    barAlpha = 1f,
-                    barSink = 0f,
-                    onPlace = { _, _ -> },
-                    onSearchAgain = {},
-                    onNewTask = {},
-                    onHoldPick = {},
-                    browse = { BrowseCard(state, ui, cards, Place.Today, onOpenInbox = {}, onOpenList = {}, progress = progress, tiles = tiles, favourites = favourites) },
-                    search = {},
-                )
-            }
-        } }
-    }
+    private fun capture(name: String, state: UiState = SAMPLE, progress: ListProgress? = null, tiles: BrowseTiles? = null, favourites: BrowseFavourites? = null) = captureRoboImage("screenshots/$name.png") { BrowseSheetSample(state, progress, tiles, favourites) }
 
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
@@ -148,27 +122,38 @@ class BrowseSheetScreenshotTest {
     // @feature:views.browse-favourites
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
-    fun favouritesLight() = capture("browse-favourites-light", tiles = TILES, favourites = BrowseFavourites(FAVOURITES.take(4)))
+    fun favouritesLight() = capture("browse-favourites-light", tiles = TILES, favourites = BrowseFavourites(FAVOURITES.take(4), PLACES))
 
     // @feature:views.browse-favourites
     @Test
     @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
-    fun favouritesDark() = capture("browse-favourites-dark", tiles = TILES, favourites = BrowseFavourites(FAVOURITES))
+    fun favouritesDark() = capture("browse-favourites-dark", tiles = TILES, favourites = BrowseFavourites(FAVOURITES, PLACES))
 
     // @feature:views.browse-favourites
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi", fontScale = 1.5f)
-    fun favouritesLarge() = capture("browse-favourites-large", tiles = TILES, favourites = BrowseFavourites(FAVOURITES))
+    fun favouritesLarge() = capture("browse-favourites-large", tiles = TILES, favourites = BrowseFavourites(FAVOURITES, PLACES))
+
+    /** No favourite yet, and the stars: some picked, light; all five, dark. */
+    // @feature:views.browse-favourites
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun favouritesNoneLight() = capture("browse-favourites-none-light", tiles = TILES, favourites = BrowseFavourites(emptyList(), PLACES))
+
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-night-xxhdpi")
+    fun favouritesNoneDark() = capture("browse-favourites-none-dark", tiles = TILES, favourites = BrowseFavourites(emptyList(), PLACES))
 
     companion object {
-        private val FAVOURITES = listOf(
+        val FAVOURITES = listOf(
             BarChoice("groceries", ChoiceKind.List, "Groceries", ListGlyph.Lucide(LucidePaths.List), "green"),
             BarChoice("work", ChoiceKind.List, "Work projects", ListGlyph.Lucide(LucidePaths.Target), "purple"),
             BarChoice("house", ChoiceKind.Area, "House", ListGlyph.Lucide(LucidePaths.Sofa)),
             BarChoice("someday", ChoiceKind.View),
             BarChoice("garden", ChoiceKind.List, "Garden", ListGlyph.Lucide(LucidePaths.Sprout), "teal"),
         )
-        private val TILES = BrowseTiles(4, 3, 1, calendars = true, next = NextEvent("Lunch", 12 * 60))
+        val PLACES = (FAVOURITES + BarChoice("reading", ChoiceKind.List, "Reading", ListGlyph.Lucide(LucidePaths.BookOpen), "pink")).map { BarRow(it, null, "lists", 0, true) }
+        val TILES = BrowseTiles(4, 3, 1, calendars = true, next = NextEvent("Lunch", 12 * 60))
         private val PROGRESS = ListProgress(mapOf("groceries" to 0, "home" to 30, "work" to 65, "reading" to 100, "garden" to 8))
 
         /** A signed-in account with the Inbox, Today's and Upcoming's numbers and a few lists. */
@@ -195,4 +180,36 @@ class BrowseSheetScreenshotTest {
             ),
         )
     }
+}
+
+/** Browse at half height over the bar, as it opens. */
+@Composable
+internal fun BrowseSheetSample(state: UiState, progress: ListProgress?, tiles: BrowseTiles?, favourites: BrowseFavourites?) {
+    EnsydoTheme { CompositionLocalProvider(LocalBarShape provides if (tiles != null) BarShape.Five else BarShape.Own) {
+        Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
+            val scope = rememberCoroutineScope()
+            val half = with(LocalDensity.current) { if (tiles != null) browseHalf(915.dp.toPx(), 24.dp.toPx(), density, fontScale, 50) else 560.dp.toPx() }
+            val ui = remember { Chrome() }
+            val cards = remember {
+                BarCardState(scope).apply {
+                    shown = BarCard.Browse
+                    e = 1f
+                    browseH = half
+                }
+            }
+            BarLayer(
+                ui = ui,
+                cards = cards,
+                current = 4,
+                barAlpha = 1f,
+                barSink = 0f,
+                onPlace = { _, _ -> },
+                onSearchAgain = {},
+                onNewTask = {},
+                onHoldPick = {},
+                browse = { BrowseCard(state, ui, cards, Place.Today, onOpenInbox = {}, onOpenList = {}, progress = progress, tiles = tiles, favourites = favourites) },
+                search = {},
+            )
+        }
+    } }
 }

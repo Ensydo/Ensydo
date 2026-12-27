@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.nav.Nav
@@ -167,25 +168,31 @@ fun PlacePicker(model: BarModel, ui: Chrome, now: BarChoice?, onPick: (String) -
     }
 }
 
-/** Places to pick from, in the core's groups (a gap between them): areas that aren't places as headings, lists a step in under their area. */
+/** Places to pick from as Browse's rows ([PlaceRows]); [now] is lit. */
 @Composable
-internal fun PlaceRows(rows: List<BarRow>, ui: Chrome, now: BarChoice?, onPick: (String) -> Unit) {
+internal fun PlaceRows(rows: List<BarRow>, ui: Chrome, now: BarChoice?, onPick: (String) -> Unit) = PlaceRows(rows) { choice, indent ->
+    BrowseRow(
+        ui,
+        "slot-pick:${choice.value}",
+        placeLabel(choice),
+        { mono -> PlaceMark(choice, mono) },
+        0,
+        current = now != null && now.isPlace(choice.value),
+        indent = indent,
+        tag = "slot-pick:${choice.value}",
+    ) { onPick(choice.value) }
+}
+
+/** Places, each drawn by [place], in the core's groups (a gap between them): areas that aren't places as headings, lists a step in under their area. */
+@Composable
+internal fun PlaceRows(rows: List<BarRow>, place: @Composable (BarChoice, indent: Dp) -> Unit) {
     val c = LocalColors.current
     rows.forEachIndexed { n, row ->
-        if (n > 0 && row.group != rows[n - 1].group) Spacer(Modifier.height(12.dp))
+        if (row.apart(rows.getOrNull(n - 1))) Spacer(Modifier.height(PART))
         val choice = row.choice
         val heading = row.heading
         if (choice != null) {
-            BrowseRow(
-                ui,
-                "slot-pick:${choice.value}",
-                placeLabel(choice),
-                { mono -> PlaceMark(choice, mono) },
-                0,
-                current = now != null && now.isPlace(choice.value),
-                indent = if (row.depth > 0) 16.dp else 0.dp,
-                tag = "slot-pick:${choice.value}",
-            ) { onPick(choice.value) }
+            place(choice, row.indent)
         } else if (heading != null) {
             val name = heading.name?.ifEmpty { stringResource(R.string.untitled) }
                 ?: stringResource(if (heading.shared) R.string.area_shared_with_you else R.string.area_default)
@@ -193,3 +200,12 @@ internal fun PlaceRows(rows: List<BarRow>, ui: Chrome, now: BarChoice?, onPick: 
         }
     }
 }
+
+/** Between two groups of places. */
+internal val PART = 12.dp
+
+/** Whether it starts another group than the row [before] it. */
+internal fun BarRow.apart(before: BarRow?): Boolean = before != null && group != before.group
+
+/** How far it steps in: a list under its area. */
+internal val BarRow.indent: Dp get() = if (depth > 0) 16.dp else 0.dp

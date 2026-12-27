@@ -265,6 +265,8 @@ class EnsydoColors(val dark: Boolean, private val page: String? = null, private 
     val routineNeutralOn = t.habitNeutralOn
 
     val amber500 = Ok.lch(0.769f, 0.188f, 70.08f)
+    /** A favourite's star (native-only, composed): dark enough for the light sheet. */
+    val star = if (dark) Ok.lch(0.814f, 0.16f, 73.8f) else Ok.lch(0.707f, 0.156f, 67f)
     val red500 = Ok.lch(0.637f, 0.237f, 25.331f)
     val blue500 = Ok.lch(0.623f, 0.214f, 259.815f)
 

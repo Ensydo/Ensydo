@@ -1,11 +1,25 @@
 # Browse's favourite places (views.browse-favourites): a list and an area
-# held and added, a favourite opened, changed for another place and taken out.
+# held and added, a favourite changed for another place and opened; before
+# that Add, which opens every place with its star.
 tap nav-browse
 wait 1200
-swipe 50%,70% 50%,15%
-wait 800
 shot none-yet
 record start favourites
+tap favourites-add
+wait 900
+shot stars
+swipe 50%,75% 50%,15%
+wait 900
+tap "~Website relaunch"
+wait 700
+shot starred
+tap "~Website relaunch"
+wait 700
+back
+wait 900
+shot lists-again
+swipe 50%,70% 50%,15%
+wait 900
 finger down "~Website relaunch"
 wait 900
 finger up
