@@ -67,6 +67,7 @@ struct Parts<'a> {
     comments: Vec<CommentOf>,
     follows: Vec<(&'a str, &'a Value)>,
     notifies: Vec<(&'a str, &'a Value)>,
+    list_layouts: Vec<(&'a str, &'a Value)>,
     seens: Vec<(&'a str, &'a Value)>,
     lookeds: Vec<(&'a str, &'a Value)>,
     reminder_seens: Vec<(&'a str, &'a Value)>,
@@ -196,6 +197,7 @@ impl<'a> Parts<'a> {
             }
             Some("follow") => push_keyed(&mut self.follows, f, "item", "on"),
             Some("notify") => push_keyed(&mut self.notifies, f, "list", "level"),
+            Some("listLayout") => push_keyed(&mut self.list_layouts, f, "list", "layout"),
             Some("seen") => push_keyed(&mut self.seens, f, "space", "seq"),
             Some("looked") => push_keyed(&mut self.lookeds, f, "space", "seq"),
             Some("reminderSeen") => push_keyed(&mut self.reminder_seens, f, "item", "at"),
@@ -375,6 +377,7 @@ pub(super) fn build(records: &[&Record], options: &ViewOptions<'_>) -> ViewData 
     };
     out.follows = last(&parts.follows);
     out.notify_levels = last(&parts.notifies);
+    out.list_layouts = last(&parts.list_layouts);
     out.devices = last(&parts.devices);
     // Of several records for one space or task, the furthest.
     let furthest = |pairs: &[(&str, &Value)]| {

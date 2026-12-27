@@ -103,3 +103,50 @@ pub fn set_notify_level(
         Ok(JsValue::UNDEFINED)
     }))
 }
+
+/// `setListLayout(engine, listId, layout)`
+#[wasm_bindgen(js_name = "repo_marks__setListLayout")]
+pub fn set_list_layout(
+    engine: &SyncEngineJs,
+    list_id: String,
+    layout: &JsValue,
+) -> Result<js_sys::Promise, JsValue> {
+    // Nothing but a view type is written: undefined or null is refused, not stored as null.
+    let layout = opt_json(layout)?.unwrap_or(Value::Null);
+    Ok(run(engine, |e| async move {
+        let layout = marks::view_type(&layout).map_err(on(&e))?;
+        marks::set_list_layout(&e, &list_id, layout)
+            .await
+            .map_err(on(&e))?;
+        Ok(JsValue::UNDEFINED)
+    }))
+}
+
+/// `moveListLayouts(engine, layouts)`: `layouts` is `{ [listId]: layout }`; resolves to the
+/// lists it wrote.
+#[wasm_bindgen(js_name = "repo_marks__moveListLayouts")]
+pub fn move_list_layouts(
+    engine: &SyncEngineJs,
+    layouts: &JsValue,
+) -> Result<js_sys::Promise, JsValue> {
+    let layouts: Vec<(String, Value)> = match opt_json(layouts)? {
+        Some(Value::Object(m)) => m.into_iter().collect(),
+        _ => Vec::new(),
+    };
+    Ok(run(engine, |e| async move {
+        // Nothing but view types are written: any other value refuses the whole call.
+        let layouts = layouts
+            .into_iter()
+            .map(|(id, l)| marks::view_type(&l).map(|l| (id, l)))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(on(&e))?;
+        let wrote = marks::move_list_layouts(&e, &layouts)
+            .await
+            .map_err(on(&e))?;
+        Ok(wrote
+            .iter()
+            .map(|id| JsValue::from_str(id))
+            .collect::<js_sys::Array>()
+            .into())
+    }))
+}

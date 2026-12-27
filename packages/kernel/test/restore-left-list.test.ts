@@ -2,7 +2,15 @@
 // list comes back as a new list of the user's own, with all its tasks and a key of its own, and
 // the device's pushes keep going through (before, every push was refused for good).
 import { describe, expect, it } from 'vitest';
-import { generateKey, keyRecordId, ownerRecordId, placementRecordId } from '@ensydo/kernel';
+import {
+  generateKey,
+  keyRecordId,
+  listLayoutRecordId,
+  ownerRecordId,
+  placementRecordId,
+  project,
+  setListLayout,
+} from '@ensydo/kernel';
 import { listOwner } from '@ensydo/kernel';
 import { createComment, createItem, createList } from '@ensydo/kernel';
 import { setPlacement } from '@ensydo/kernel';
@@ -122,6 +130,28 @@ describe('restoring a list the user left', () => {
     expect(owner?.type === 'owner' && owner.fields.user).toBe(a.personalSpace);
     expect(await syncs(a)).toEqual([]);
     expect(server.records.get(`${copy}/${task}`)).toBeDefined();
+  });
+
+  it('the view type picked for it comes along to the copy (6zRmgfRH)', async () => {
+    const { server, a } = await setup();
+    const shared = await createList(a, { name: 'Shared', order: 'a0' });
+    await setListLayout(a, shared, 'notebook');
+    await a.sync();
+    const backup = await backupOf(a);
+    server.roles.set(shared, 'gone');
+    await a.sync();
+
+    const res = await a.restoreBackup(backup.records, backup.manifest);
+    const copy = res.spaces[shared]!;
+    expect(copy).not.toBe(shared);
+    const rec = (await a.storage.get(await listLayoutRecordId(a, copy)))!;
+    expect(rec).toMatchObject({ spaceId: a.personalSpace, keyId: 'master' });
+    expect(rec.payload?.type === 'listLayout' && rec.payload.fields).toMatchObject({
+      list: copy,
+      layout: 'notebook',
+    });
+    expect(project(await a.storage.all()).listLayouts.get(copy)).toBe('notebook');
+    expect(await syncs(a)).toEqual([]);
   });
 
   it('keeps the IDs of lists still in, and of lists made here since the last pull', async () => {

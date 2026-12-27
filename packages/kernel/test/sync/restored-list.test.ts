@@ -16,9 +16,11 @@ import {
   readAttachment,
   restoreFiles,
   habitOf,
+  listLayoutRecordId,
   moveItem,
   setCheckin,
   setFollow,
+  setListLayout,
   setListOwner,
   setNotifyLevel,
   setPlacement,
@@ -429,6 +431,23 @@ describe('a list restored offline that the server deleted meanwhile', () => {
       );
       expect(about).toContainEqual(expect.objectContaining({ parent: area }));
       expect(about).toContainEqual(expect.objectContaining({ level: 'mine' }));
+    }
+  });
+
+  it("has the newer of two devices' view types, under the new list's own ID (6zRmgfRH)", async () => {
+    const { server, devices, list } = await setup(2);
+    const [a, b] = devices as [SyncEngine, SyncEngine];
+    for (const e of [a, b]) await updateList(e, list, { deletedAt: null });
+    await setListLayout(a, list, 'board');
+    await new Promise((r) => setTimeout(r, 5));
+    await setListLayout(b, list, 'notebook');
+    serverPurges(server, list);
+    await settle(server, [a, b]);
+    for (const e of [a, b]) {
+      const { id } = (await trips(e))[0]!;
+      expect(id).not.toBe(list);
+      const p = (await e.storage.get(await listLayoutRecordId(e, id)))?.payload;
+      expect(p?.type === 'listLayout' && p.fields).toMatchObject({ list: id, layout: 'notebook' });
     }
   });
 

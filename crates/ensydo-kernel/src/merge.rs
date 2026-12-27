@@ -256,6 +256,7 @@ pub const MERGE_STRATEGIES: &[(&str, &[(&str, Strategy)])] = &[
     ("read", &[("item", L), ("at", L)]),
     ("follow", &[("item", L), ("on", L)]),
     ("notify", &[("list", L), ("level", L)]),
+    ("listLayout", &[("list", L), ("layout", L)]),
     ("seen", &[("space", L), ("seq", M)]),
     ("looked", &[("space", L), ("seq", M)]),
     ("reminderSeen", &[("item", L), ("at", M)]),

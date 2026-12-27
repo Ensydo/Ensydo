@@ -5,6 +5,7 @@ use ensydo_kernel::js::cmp_utf16;
 use ensydo_kernel::js::truthy;
 use ensydo_kernel::tasks::{self, Obj, list_progress, list_rows};
 use ensydo_kernel::view::ViewData;
+use ensydo_types::payload::ViewType;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -139,7 +140,121 @@ impl Layout {
     }
 }
 
+/// A notebook's View options (`notebooks.ts` `NOTEBOOK_VIEW`): no grouping, the last changed
+/// first.
+pub const NOTEBOOK_VIEW: ViewConfig = ViewConfig {
+    group: Grouping::None,
+    sort: Sorting::Changed,
+    dir: Dir::Asc,
+    done: None,
+    lines: None,
+    notes: None,
+    cards: None,
+    card: None,
+    overdue: None,
+    picked: None,
+};
+
+/// The view type this user picked for list `id` on any of their devices (the view's
+/// `list_layouts`, from `listLayout` records, 6zRmgfRH); `None` without one (or one this version
+/// doesn't know).
+#[must_use]
+pub fn synced_view_type(view: &ViewData, id: &str) -> Option<ViewType> {
+    view.list_layouts
+        .get(id)
+        .and_then(|v| serde_json::from_value(v.clone()).ok())
+}
+
+/// Whether list `id` is a notebook (`notebooks.ts` `isNotebook`), read as its screen is: the view
+/// type picked on any of the user's devices, else this device's own (`notebooks`, the lists its
+/// looks make notebooks).
+#[must_use]
+pub fn is_notebook(view: &ViewData, notebooks: &[String], id: &str) -> bool {
+    synced_view_type(view, id).map_or_else(
+        || notebooks.iter().any(|n| n == id),
+        |t| t == ViewType::Notebook,
+    )
+}
+
+/// The lists that are notebooks as their screens read them (6zRmgfRH): those the view type
+/// picked on any of the user's devices makes notebooks, and of the rest the shell's own
+/// (`notebooks`, its looks').
+#[must_use]
+pub fn notebooks_of(view: &ViewData, notebooks: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = notebooks
+        .iter()
+        .filter(|id| synced_view_type(view, id).is_none())
+        .cloned()
+        .collect();
+    out.extend(
+        view.list_layouts
+            .iter()
+            .filter(|(_, v)| v.as_str() == Some("notebook"))
+            .map(|(id, _)| id.clone()),
+    );
+    out
+}
+
 impl ListLook {
+    /// The view type this look shows a list with (`presetOf`): a notebook, else its layout, else
+    /// the list record's (`record_layout`).
+    #[must_use]
+    pub fn view_type(&self, record_layout: Option<&Value>) -> ViewType {
+        if self.notebook == Some(true) {
+            return ViewType::Notebook;
+        }
+        match self
+            .layout
+            .unwrap_or_else(|| Layout::of_record(record_layout))
+        {
+            Layout::List => ViewType::List,
+            Layout::Board => ViewType::Board,
+        }
+    }
+
+    /// The look with view type `t` picked (`notebooks.ts` `presetLook`): a notebook is a list
+    /// sorted by last change; leaving it gives the list its own View options back.
+    #[must_use]
+    pub fn with_view_type(&self, t: ViewType) -> Self {
+        let mut look = self.clone();
+        match t {
+            ViewType::Notebook => {
+                look.layout = Some(Layout::List);
+                look.notebook = Some(true);
+                look.view = Some(NOTEBOOK_VIEW);
+            }
+            ViewType::List | ViewType::Board => {
+                if look.notebook == Some(true) {
+                    look.view = None;
+                }
+                look.layout = Some(if t == ViewType::Board {
+                    Layout::Board
+                } else {
+                    Layout::List
+                });
+                look.notebook = None;
+            }
+        }
+        look
+    }
+
+    /// The look list `id` shows with (6zRmgfRH): the view type picked on any of the user's
+    /// devices (`listLayout`) over this device's own, over the list record's. Only where they
+    /// differ is it this look with that type picked ([`Self::with_view_type`]); the device's
+    /// other View options stay its own.
+    #[must_use]
+    pub fn synced(&self, view: &ViewData, id: &str) -> std::borrow::Cow<'_, Self> {
+        let Some(t) = synced_view_type(view, id) else {
+            return std::borrow::Cow::Borrowed(self);
+        };
+        let record = view.all_lists.get(id).and_then(|l| l.fields.get("layout"));
+        if self.view_type(record) == t {
+            std::borrow::Cow::Borrowed(self)
+        } else {
+            std::borrow::Cow::Owned(self.with_view_type(t))
+        }
+    }
+
     /// Nothing chosen.
     #[must_use]
     pub fn is_empty(&self) -> bool {

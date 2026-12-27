@@ -532,6 +532,8 @@ personal_ids! {
         |key| record_ids::follow(key, &item_id);
     "keys__notifyRecordId" notify_record_id(list_id: String) =>
         |key| record_ids::notify(key, &list_id);
+    "keys__listLayoutRecordId" list_layout_record_id(list_id: String) =>
+        |key| record_ids::list_layout(key, &list_id);
     "keys__seenRecordId" seen_record_id(space_id: String, epoch: Option<String>) =>
         |key| record_ids::seen(key, &space_id, epoch.as_deref());
     "keys__lookedRecordId" looked_record_id(space_id: String, epoch: Option<String>) =>

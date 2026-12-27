@@ -162,7 +162,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
     /// another device put there. Not who was in it: it comes back unshared. Nor a task that's in
     /// another list by now (moved out on another device). The user's own records that name the
     /// old list or what's in it name the new one: where it's placed, its notification level,
-    /// saved filters, settings, marks on its tasks, reminders of its habits, and the lists in it
+    /// its view type, saved filters, settings, marks on its tasks, reminders of its habits, and the lists in it
     /// if it's an area.
     async fn copy_to_new_list(&self, list: &LocalRecord, new: &str) -> Result<()> {
         let old = list.space_id.as_str();
@@ -216,6 +216,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
                     kind,
                     "placement"
                         | "notify"
+                        | "listLayout"
                         | "filter"
                         | "settings"
                         | "follow"
@@ -237,6 +238,7 @@ impl<St: StorageAdapter, T: Transport, Sh: Shell> SyncEngine<St, T, Sh> {
             let to = match kind {
                 "placement" => about("list").map(|x| record_ids::placement(k, x)),
                 "notify" => about("list").map(|x| record_ids::notify(k, x)),
+                "listLayout" => about("list").map(|x| record_ids::list_layout(k, x)),
                 "follow" => about("item").map(|x| record_ids::follow(k, x)),
                 "read" => about("item").map(|x| record_ids::read(k, x)),
                 "reminderSeen" => about("item").map(|x| record_ids::reminder_seen(k, x)),

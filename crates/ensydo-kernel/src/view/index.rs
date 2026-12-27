@@ -24,6 +24,8 @@ pub(super) enum Keyed {
     Follow,
     /// `notify`: list → level
     Notify,
+    /// `listLayout`: list → layout
+    ListLayout,
     /// `seen`: space → seq
     Seen,
     /// `looked`: space → seq
@@ -40,6 +42,7 @@ impl Keyed {
         match self {
             Self::Follow => ("item", "on"),
             Self::Notify => ("list", "level"),
+            Self::ListLayout => ("list", "layout"),
             Self::Seen | Self::Looked => ("space", "seq"),
             Self::ReminderSeen => ("item", "at"),
             Self::Device => ("device", "ua"),
@@ -137,6 +140,7 @@ pub(super) fn part_of(r: &Record) -> Part {
         Some("comment") if !deleted => by("item", Part::Comment),
         Some("follow") => keyed(Keyed::Follow),
         Some("notify") => keyed(Keyed::Notify),
+        Some("listLayout") => keyed(Keyed::ListLayout),
         Some("seen") => keyed(Keyed::Seen),
         Some("looked") => keyed(Keyed::Looked),
         Some("reminderSeen") => keyed(Keyed::ReminderSeen),

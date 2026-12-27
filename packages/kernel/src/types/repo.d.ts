@@ -99,6 +99,8 @@ export {
   markReminderSeen,
   setFollow,
   setNotifyLevel,
+  setListLayout,
+  moveListLayouts,
 } from './repo/marks';
 export {
   type SettingsValues,

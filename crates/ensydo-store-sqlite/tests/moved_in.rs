@@ -155,6 +155,42 @@ fn moves_rows_the_web_app_sealed_and_plain_ones_and_they_read_the_same() {
     assert!(store.dirty().unwrap().iter().any(|r| r.id == "old"));
 }
 
+/// A list's view type (`listLayout`, 6zRmgfRH) comes along as it is, read or (from an app that
+/// didn't know it yet) kept pending, never counted as unreadable.
+#[test]
+fn a_view_type_record_comes_along_read_or_pending() {
+    let dir = Dir::new("view-type");
+    let read = json!({
+        "id": "lay1", "spaceId": "u1", "keyId": "master", "seq": 4, "dirty": false, "rev": 1, "d": 1,
+        "payload": { "type": "listLayout", "schema": 4, "t": "0mjiohngg0000aa", "ts": {},
+                     "fields": { "list": "L", "layout": "notebook" } },
+        "synced": null, "pending": null,
+    });
+    let pending = json!({
+        "id": "lay2", "spaceId": "u1", "keyId": "master", "seq": 0, "dirty": false, "rev": 0, "d": 1,
+        "payload": null, "synced": null,
+        "pending": { "space_id": "u1", "id": "lay2", "key_id": "master", "seq": 5,
+                     "ciphertext": { "$b": to_base64(&[4, 5, 6]) } },
+    });
+    let rows = [read, pending];
+    let good = Counts {
+        good: 2,
+        unreadable: 0,
+    };
+    let into = MoveIn::open(&dir.file(), key(), &seed(), "u1").unwrap();
+    assert_eq!(into.records(&page(&rows)), Ok(good));
+    assert_eq!(into.check_records(&page(&rows)), Ok(good));
+    into.meta(&page(&[schema()])).unwrap();
+    assert_eq!(into.finish(), Ok(2));
+    let store = SqliteStore::open(&dir.file(), key(), &seed()).unwrap();
+    let got = store.get("lay1").unwrap().unwrap().payload.unwrap();
+    assert_eq!(got["type"], "listLayout");
+    assert_eq!(got["fields"]["layout"], "notebook");
+    let kept = store.get("lay2").unwrap().unwrap();
+    assert!(kept.payload.is_none());
+    assert_eq!(kept.pending.unwrap().ciphertext, vec![4, 5, 6]);
+}
+
 #[test]
 fn the_file_alone_is_whole_after_finish() {
     let dir = Dir::new("journal");

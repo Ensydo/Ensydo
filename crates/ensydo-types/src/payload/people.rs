@@ -511,6 +511,33 @@ pub enum NotifyLevel {
     Off,
 }
 
+/// `VIEW_TYPES`: how a list is shown (its view type), as the `listLayout` record says it.
+/// Its own picklist, apart from the list record's `layout` (`list`, `board`), so `notebook` is
+/// there from the start without making older apps reject a list.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ViewType {
+    /// Rows.
+    List,
+    /// A column per section or group.
+    Board,
+    /// Only notes, the open one beside them.
+    Notebook,
+}
+
+/// `ListLayoutFieldsSchema`: the view type this user picked for a list, on all their own
+/// devices (personal space, one per list: `listLayoutRecordId`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ListLayoutFields {
+    /// The list.
+    pub list: String,
+    /// The view type.
+    pub layout: ViewType,
+    /// Fields from newer clients.
+    #[serde(flatten)]
+    pub extra: Extra,
+}
+
 /// `NotifyFieldsSchema`: a list's notification level.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct NotifyFields {

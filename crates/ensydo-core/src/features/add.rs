@@ -1195,6 +1195,8 @@ pub fn update(
             if unnamed.is_some() {
                 "-".clone_into(&mut input.text);
             }
+            // (6zRmgfRH) The view type picked on any of the user's devices over this one's.
+            let notebooks = crate::screens::list::notebooks_of(screens.view(), &notebooks);
             let mut planned = plan(
                 screens.view(),
                 &cx,
