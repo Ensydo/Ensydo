@@ -10,6 +10,7 @@ use ensydo_kernel::view::ViewData;
 use ensydo_kernel::zone::Zone;
 use serde::{Deserialize, Serialize};
 use serde_json::{Number, Value};
+use std::collections::BTreeMap;
 
 use super::Cx;
 use super::attachment;
@@ -91,6 +92,12 @@ pub struct Comment {
 }
 
 impl TaskCard {
+    /// Gives its tags their colours, from the settings record's `fields`.
+    pub(super) fn color_tags(&mut self, fields: Option<&Obj>) {
+        self.tag_colors =
+            super::settings::tag_colors(fields, self.row.tags.iter().map(String::as_str));
+    }
+
     /// Names the user as their `own` profile has them, where the card shows them: assigned to it,
     /// or with a comment of theirs (`MemberAvatar.svelte`, `app.profileOf(me)`).
     pub(super) fn name_me(&mut self, own: Option<&super::invitations::OwnProfile>, cx: &Cx) {
@@ -393,6 +400,9 @@ pub struct TaskCard {
     pub next_change_at: Option<i64>,
     /// The When picker's facts (`DueEditor.svelte`, `RepeatPanel.svelte`).
     pub picker: Picker,
+    /// Its tags' colours, by tag ([`super::settings::tag_colors`]): the card's dots.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub tag_colors: BTreeMap<String, String>,
 }
 
 /// A day the When picker offers as a tile.
@@ -1224,6 +1234,8 @@ fn card_with(view: &ViewData, cx: &Cx, id: &str, t: &Obj, index: &mut LinkIndex)
                 .is_some(),
         assignee,
         picker: picker(t, cx),
+        // (The screens' to add: the settings record isn't in the view.)
+        tag_colors: BTreeMap::new(),
         when: when(t, &cx.today),
         following: cx
             .me

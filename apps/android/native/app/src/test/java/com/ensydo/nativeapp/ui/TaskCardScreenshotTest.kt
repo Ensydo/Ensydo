@@ -72,6 +72,7 @@ class TaskCardScreenshotTest {
     private val trip = TaskRow("t3", "Plan the trip", done = false, listId = "inbox")
     private val tripFacts = CardFacts(
         tags = listOf("work", "travel"),
+        tagColors = mapOf("work" to "purple", "travel" to "orange"),
         comments = 1,
         unread = true,
         assignee = com.ensydo.nativeapp.CardAssignee("u2", "Sam Lee", you = false, color = "teal", letters = "SL"),

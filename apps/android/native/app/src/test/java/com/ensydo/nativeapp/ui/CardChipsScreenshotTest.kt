@@ -30,7 +30,8 @@ class CardChipsScreenshotTest {
         CardFacts(
             whenChip = WhenChip(start = tomorrow, ends = "17:30", deadline = DateFact("2026-12-18", "09:00", 3, "weekday"), left = 3, repeat = true, bell = true),
             priority = 2,
-            tags = listOf("home", "errands"),
+            tags = listOf("home", "errands", "a tag with a name far too long to fit on the line it's on"),
+            tagColors = mapOf("home" to "teal", "errands" to "orange", "a tag with a name far too long to fit on the line it's on" to "hue:280:soft"),
             comments = 3,
             unread = true,
         ),

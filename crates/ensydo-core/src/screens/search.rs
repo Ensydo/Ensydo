@@ -20,7 +20,7 @@
 //! people would tell it are asked for, [`unnamed_lists`], 0mn7OSZk). Words typed without a prefix
 //! suggest the filters they could mean ([`suggested`]).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use ensydo_kernel::js::{cmp_utf16, truthy};
 use ensydo_kernel::matching::{
@@ -211,6 +211,34 @@ pub struct SearchResults {
     /// `tasks`, under "Related" ([`related_tasks`]).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub related: Vec<RelatedTask>,
+    /// The colours of the tags it names, by tag ([`super::settings::tag_colors`]): the tags
+    /// found, the filters on and offered, and those a task was found by.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub tag_colors: BTreeMap<String, String>,
+}
+
+impl SearchResults {
+    /// Gives the tags it names their colours, from the settings record's `fields`.
+    pub(super) fn color_tags(&mut self, fields: Option<&Obj>) {
+        let filters = self
+            .filters
+            .iter()
+            .chain(&self.options)
+            .chain(self.suggested.iter().map(|s| &s.option))
+            .filter(|o| o.kind == FilterKind::Tag)
+            .map(|o| o.name.as_str());
+        let hits = self
+            .tasks
+            .iter()
+            .filter(|t| {
+                t.context
+                    .as_ref()
+                    .is_some_and(|c| matches!(c.source, HitSource::Tag))
+            })
+            .flat_map(|t| t.row.tags.iter().map(String::as_str));
+        let tags = self.tags.iter().map(String::as_str);
+        self.tag_colors = super::settings::tag_colors(fields, tags.chain(filters).chain(hits));
+    }
 }
 
 /// A related task as the shell passes it in the search's key: the binding's `MeaningHit` without
@@ -1277,6 +1305,7 @@ pub(super) fn build_from(
             suggested,
             events: Vec::new(),
             related: Vec::new(),
+            tag_colors: BTreeMap::new(),
         };
     }
 
@@ -1327,6 +1356,7 @@ pub(super) fn build_from(
         suggested,
         events,
         related,
+        tag_colors: BTreeMap::new(),
     }
 }
 

@@ -687,6 +687,18 @@ pub fn tag_color(fields: Option<&Obj>, tag: &str) -> TagColor {
     }
 }
 
+/// The colours of `tags` ([`tag_color`]), each under the tag as it's written: what a screen draws
+/// their dots with.
+#[must_use]
+pub fn tag_colors<'a>(
+    fields: Option<&Obj>,
+    tags: impl IntoIterator<Item = &'a str>,
+) -> BTreeMap<String, String> {
+    tags.into_iter()
+        .map(|t| (t.to_owned(), tag_color(fields, t).color))
+        .collect()
+}
+
 /// Every tag in use (`allTags`), by name, each with its colour: the one picked in the settings
 /// record's `fields`, or its automatic one.
 #[must_use]

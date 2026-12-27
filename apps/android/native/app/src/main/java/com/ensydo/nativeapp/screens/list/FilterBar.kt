@@ -1,6 +1,5 @@
 package com.ensydo.nativeapp.screens.list
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -51,6 +50,8 @@ import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.screens.routines.Face
 import com.ensydo.nativeapp.screens.routines.PersonAvatar
 import com.ensydo.nativeapp.ui.Ico
+import com.ensydo.nativeapp.ui.Dot
+import com.ensydo.nativeapp.ui.DotSize
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LocalFilterGround
 import com.ensydo.nativeapp.ui.LucidePaths
@@ -207,7 +208,7 @@ internal fun FilterBar(
             val rows = f.tags.size + 1
             AllRow(f.tagsChip == null, joinedShape(0, rows)) { onFilter { it.copy(tags = emptyMap()) } }
             f.tags.forEachIndexed { i, t ->
-                ChoiceRow(t.tag, t.count, t.pick, "tag-filter-row", joinedShape(i + 1, rows), if (t.pick == FilterPick.Out) stringResource(R.string.filter_not, t.tag) else null, { Dot(t.color) }) {
+                ChoiceRow(t.tag, t.count, t.pick, "tag-filter-row", joinedShape(i + 1, rows), if (t.pick == FilterPick.Out) stringResource(R.string.filter_not, t.tag) else null, { Dot(t.color, size = DotSize.Row) }) {
                     onFilter { it.withTag(t.tag, FilterPick.cycle(it.tags[t.tag])) }
                 }
             }
@@ -307,13 +308,6 @@ private fun chipInk(on: Boolean): Color {
     val c = LocalColors.current
     val t = LocalFilterGround.current
     return if (on) t?.ink ?: c.foreground else t?.quiet ?: c.mutedForeground
-}
-
-/** A tag's colour dot. */
-@Composable
-private fun Dot(color: String) {
-    val c = LocalColors.current
-    Canvas(Modifier.size(8.dp)) { drawCircle(c.tint(color)) }
 }
 
 /** A person's avatar, or the dashed circle for nobody. */
