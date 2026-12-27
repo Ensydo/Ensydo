@@ -235,6 +235,7 @@ import com.ensydo.nativeapp.core.StartMarks
 import com.ensydo.nativeapp.screens.list.deviceLook
 import com.ensydo.nativeapp.screens.list.listKey
 import com.ensydo.nativeapp.screens.list.listWindow
+import com.ensydo.nativeapp.screens.list.viewTypesMoveEnded
 import com.ensydo.nativeapp.screens.list.withPreset
 import com.ensydo.nativeapp.watch.WatchLink
 import com.ensydo.nativeapp.watch.WatchModel
@@ -4379,6 +4380,11 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                         }
                     }
                     is SyncNote.Warn -> Log.w(TAG, "sync: ${note.message}")
+                    // @feature:views.layout-sync
+                    is SyncNote.ViewTypesMoved -> {
+                        if (!note.ok) Log.w(TAG, "carrying over the view types failed")
+                        viewModelScope.launch(Dispatchers.IO) { listStore.viewTypesMoveEnded(note) }
+                    }
                     // @feature:areas.share-confirm
                     is SyncNote.UnshareFailed -> {
                         Log.w(TAG, "stop sharing failed: ${note.error}")
@@ -4434,6 +4440,7 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                         backupOnce()
                         usageSynced()
                         planSynced()
+                        moveViewTypes()
                         syncedOnce.value = true
                         askRecoveryCheck()
                     }
@@ -4495,6 +4502,8 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                         if (notebookNext) {
                             notebookNext = false
                             withContext(Dispatchers.IO) { listStore.saveLook(note.made, listStore.look(note.made).withPreset("notebook")) }
+                            // And on the user's other devices (views.layout-sync).
+                            setListLayout(note.made, "notebook")
                         }
                         open(note.made)
                         nav.go(Route.List(note.made))
@@ -6284,6 +6293,38 @@ class AppViewModel(app: Application, saved: SavedStateHandle) : AndroidViewModel
                 // The switch "Show the list colour on its tasks": the core makes the tint of it.
                 if (marked != null) put("marked", marked)
             }
+        }
+    }
+
+    /** A list's view type (`list`, `board` or `notebook`) picked here, for the user's other devices too (the core's `setListLayout`, 6zRmgfRH). */
+    // @feature:views.layout-sync
+    private fun setListLayout(id: String, layout: String) {
+        if (unlockedAs == null) return
+        val at = now()
+        driver?.send { event("lists", "setListLayout").put("now", at).put("id", id).put("layout", layout) }
+    }
+
+    /**
+     * The view types this device chose before they synced (List, Board or Notebook in View
+     * options, kept with [listStore]'s looks): into the user's own records once per device, after
+     * a sync. The core writes each only for a list of theirs that has none yet, under an old
+     * stamp, so a pick made on any device wins over it (`moveListLayouts`, 6zRmgfRH); it's noted
+     * done only when the core's answer says it went through ([viewTypesMoveEnded]). A device that
+     * never chose one sends nothing.
+     */
+    // @feature:views.layout-sync
+    private fun moveViewTypes() {
+        val user = unlockedAs?.userId ?: return
+        if (localMove.busy) return
+        viewModelScope.launch {
+            val types = withContext(Dispatchers.IO) { if (listStore.viewTypesMoved()) null else listStore.viewTypes() } ?: return@launch
+            if (unlockedAs?.userId != user) return@launch
+            if (types.isEmpty()) {
+                withContext(Dispatchers.IO) { listStore.noteViewTypesMoved() }
+                return@launch
+            }
+            val at = now()
+            driver?.send { event("lists", "moveListLayouts").put("now", at).put("layouts", JSONObject(types)) }
         }
     }
 

@@ -8,11 +8,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.screens.CardModel
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -51,12 +49,15 @@ internal class CardFollow(private val vm: AppViewModel, private val ui: Chrome, 
         }
         moving = true
         val before = vm.undoToast.value?.undo ?: 0
-        val note = withContext(Dispatchers.IO) { list in vm.notebooks() }
         vm.moveTask(task.id, list, section)
-        // The core's word on the move (its Undo) names the task it made.
-        val id = withTimeoutOrNull(WAIT_MS) {
-            vm.undoToast.first { it != null && it.kind == "moved" && it.to == list && it.undo > before && it.task.isNotEmpty() }?.task
+        // The core's word on the move (its Undo) names the task it made, and whether the list is
+        // a notebook as its screen reads it (the view type the user picked on any device first,
+        // 6zRmgfRH), which made it a note.
+        val toast = withTimeoutOrNull(WAIT_MS) {
+            vm.undoToast.first { it != null && it.kind == "moved" && it.to == list && it.undo > before && it.task.isNotEmpty() }
         }
+        val id = toast?.task
+        val note = toast?.notebook == true
         val now = open()
         if (id != null && now != null) {
             // @feature:comments.draft
