@@ -19,8 +19,30 @@ class Nav(start: List<Route> = listOf(Route.Inbox)) {
 
     val current: Route get() = _stack.value.last()
 
+    /** Back was pressed, and the top page is still on its way out ([leaving]). */
+    private var leaving = false
+
+    /** The top page begins to leave; [back] follows once it's gone. What opens before that opens without it. */
+    fun leaving() {
+        leaving = true
+    }
+
+    /** Its way out ended early (something else is on screen): it's gone now, unless that took it along. */
+    fun left() {
+        if (leaving) back()
+    }
+
+    /** The stack without a page on its way out. */
+    private fun settled(s: List<Route>): List<Route> = if (leaving && s.size > 1) s.dropLast(1) else s
+
+    private fun change(to: (List<Route>) -> List<Route>) {
+        _stack.update { to(settled(it)) }
+        leaving = false
+    }
+
     /** Opens [route] in place of the stack. */
     fun start(route: Route) {
+        leaving = false
         _stack.value = listOf(route)
     }
 
@@ -29,11 +51,13 @@ class Nav(start: List<Route> = listOf(Route.Inbox)) {
      * so two views opened in turn don't pile up; past [MAX_VIEWS] the oldest one goes.
      */
     fun go(route: Route) {
-        _stack.update { s -> if (s.last() == route) s else capped(without(s, route) + route) }
+        change { s -> if (s.last() == route) s else capped(without(s, route) + route) }
     }
 
     /** [route] in place of the top one: another tab of the same tool, so back doesn't go through the tabs. */
     fun swap(route: Route) {
+        // (It takes the place of a page on its way out too.)
+        leaving = false
         _stack.update { s -> if (s.last() == route) s else capped(without(s.dropLast(1), route) + route) }
     }
 
@@ -43,7 +67,7 @@ class Nav(start: List<Route> = listOf(Route.Inbox)) {
      */
     fun open(routes: List<Route>, fresh: Boolean) {
         if (routes.isEmpty()) return
-        _stack.update { s ->
+        change { s ->
             when {
                 fresh -> routes
                 s.takeLast(routes.size) == routes -> s
@@ -54,7 +78,7 @@ class Nav(start: List<Route> = listOf(Route.Inbox)) {
 
     /** Back to [route] where it's on the stack, what's over it gone; else opens it on top. [gone] (a copy taken back) leaves the stack. */
     fun returnTo(route: Route, gone: Route? = null) {
-        _stack.update { all ->
+        change { all ->
             val s = if (gone == null) all else without(all, gone)
             val at = s.lastIndexOf(route)
             if (at >= 0) s.take(at + 1) else capped(s + route)
@@ -63,11 +87,12 @@ class Nav(start: List<Route> = listOf(Route.Inbox)) {
 
     /** [route] is gone (deleted elsewhere): the view before it shows, or the Inbox when there's none. */
     fun leave(route: Route) {
-        _stack.update { s -> without(s, route).ifEmpty { listOf(Route.Inbox) } }
+        change { s -> without(s, route).ifEmpty { listOf(Route.Inbox) } }
     }
 
     /** Pops the top; false when there's nothing under it ([com.ensydo.nativeapp.ui.LeaveGuard]'s turn). */
     fun back(): Boolean {
+        leaving = false
         if (_stack.value.size <= 1) return false
         _stack.update { it.dropLast(1) }
         return true
