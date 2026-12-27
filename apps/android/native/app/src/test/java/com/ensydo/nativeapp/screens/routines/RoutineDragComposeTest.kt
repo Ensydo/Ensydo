@@ -357,10 +357,32 @@ class RoutinesPanelComposeTest : NotesComposeTest() {
         }
     }
 
-    private fun show(core: Core) = rule.setContent {
+    private fun show(core: Core, ui: Chrome = Chrome()) = rule.setContent {
         EnsydoTheme {
-            RoutinesScreen(remember { RoutinesViewModel(core) }, remember { RoutineLayerViewModel(core) }, remember { Chrome() })
+            RoutinesScreen(remember { RoutinesViewModel(core) }, remember { RoutineLayerViewModel(core) }, ui)
         }
+    }
+
+    // @feature:habits.page
+    // The views under the header, as Upcoming's, and the bar's Routines tapped again goes to the next (6zRmgfRH).
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun theBarsRoutinesTappedAgainShowsTheNextViewAndTheSwitchPicksOne() {
+        val core = Core()
+        val ui = Chrome()
+        show(core, ui)
+        await { count("habits-views") > 0 }
+        rule.onNodeWithTag("habits-view-table").assertIsSelected()
+        rule.runOnUiThread { ui.placeAgain!!.tap() }
+        rule.waitForIdle()
+        rule.onNodeWithTag("habits-view-compact").assertIsSelected()
+        rule.runOnUiThread { ui.placeAgain!!.tap() }
+        rule.waitForIdle()
+        // Round again from the last: the first.
+        rule.onNodeWithTag("habits-view-week").assertIsSelected()
+        rule.onNodeWithTag("habits-view-year").performClick()
+        rule.onNodeWithTag("habits-view-year").assertIsSelected()
+        await { synchronized(core.keys) { core.keys.any { "year" in it } } }
     }
 
     // @feature:habits.sidebar
