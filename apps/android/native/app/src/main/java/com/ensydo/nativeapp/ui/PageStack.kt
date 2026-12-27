@@ -5,10 +5,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
@@ -23,9 +25,12 @@ import com.ensydo.nativeapp.nav.WithRouteOwners
  * over the page below it, dimmed until the top one is gone; that one then stays as it is, so
  * nothing jumps. While it's below, what it tells the app (its rows' places, its list for ⋮) goes
  * to a [Chrome] of its own instead of [ui].
+ *
+ * [onBack] comes once the page is gone; [onLeaving] as it begins to go, and [onLeft] when the page
+ * is no longer on screen, whether it got to the end of its way or not.
  */
 @Composable
-fun PageStack(stack: List<Route>, ui: Chrome, onBack: () -> Unit, page: @Composable (route: Route, ui: Chrome, below: Boolean) -> Unit) {
+fun PageStack(stack: List<Route>, ui: Chrome, onBack: () -> Unit, onLeaving: () -> Unit = {}, onLeft: () -> Unit = {}, page: @Composable (route: Route, ui: Chrome, below: Boolean) -> Unit) {
     val route = stack.last()
     // One per place on the stack: the next one is at rest.
     val peek = key(route, stack.size) { rememberBackPeek(LocalDev.current.backPages(), BackPages::top) }
@@ -54,7 +59,15 @@ fun PageStack(stack: List<Route>, ui: Chrome, onBack: () -> Unit, page: @Composa
     // (Slide and Signal uncover the page below as they go, and a tap there would open something over the one that's leaving.)
     if (leaving && peek.style?.rightward == true) NoTaps()
     val still = LocalMotion.current.reduced
-    PeekBack(peek, enabled = stack.size > 1) { if (still) onBack() else peek.leave(EnsydoTokens.duration.move, onBack) }
+    PeekBack(peek, enabled = stack.size > 1) { 
+        if (still) onBack() else {
+            onLeaving()
+            peek.leave(EnsydoTokens.duration.move, onBack)
+        }
+    }
+    // Something else opened, or the screen was made anew, before it was gone.
+    val left by rememberUpdatedState(onLeft)
+    DisposableEffect(peek) { onDispose { left() } }
 }
 
 @Composable

@@ -557,7 +557,7 @@ private fun Screens(vm: AppViewModel, state: UiState) {
         val pages = rememberGlassSource((devOn(DevSwitches.GlassIslands) || devOn(DevSwitches.GlassSheets)) && blurs())
         Box(Modifier.fillMaxSize().glassSource(pages)) {
             LeaveBack(leave, enabled = ready && stack.size == 1, byEsc = { ui.escaping })
-            PageStack(stack, ui, onBack = { vm.nav.back() }) { r, pageUi, below ->
+            PageStack(stack, ui, onBack = { vm.nav.back() }, onLeaving = vm.nav::leaving, onLeft = vm.nav::left) { r, pageUi, below ->
                 CompositionLocalProvider(
                     LocalRowSelection provides rowSelection, LocalListDrop provides ui.listDrop, LocalRowWrites provides rowWrites, LocalPageSearch provides pageSearch, LocalPullSearch provides pullSearch, LocalPlusHost provides pageUi,
                     LocalNoteLinks provides noteLinks,
