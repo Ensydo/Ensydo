@@ -259,8 +259,8 @@ internal fun switchColors(): SwitchColors {
     )
 }
 
-/** Every button's corners: soft, like the fields and the web's buttons, never M3's pill (Q6BXypaW). */
-private val buttonShape = RoundedCornerShape(EnsydoTokens.radius.item)
+/** Every button's corners: soft, like the fields and the web's buttons, never M3's pill (Q6BXypaW). [PrimaryButton]'s and [SecondaryButton]'s too. */
+internal val buttonShape = RoundedCornerShape(EnsydoTokens.radius.item)
 
 /** The stock filled button with [buttonShape]. Use this one, never M3's own. */
 @Composable

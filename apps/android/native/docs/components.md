@@ -39,6 +39,8 @@ Built from the tokens (`LocalColors.current`, `Type`, `EnsydoTokens`):
 - the search card
 - quick add
 - section headers
+- a page's or sheet's main button: `PrimaryButton`, and beside or under it `SecondaryButton` (`ui/SheetParts.kt`):
+  one look everywhere, `buttonShape` and 48 dp; only the `modifier` differs
 - the header that stays, a darker ground with the title and its buttons (`ui/SunkHeader.kt`, F)
 - a page header's title row: `HeadTitle` (`ui/HeadTitle.kt`), its icon, name and link mark, for every header,
   the island and the pill. Icon and gaps never change; a long name gets smaller letters, down to 18 sp, before

@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -90,8 +89,6 @@ import com.ensydo.nativeapp.ui.announced
 import com.ensydo.nativeapp.ui.atLarge
 import com.ensydo.nativeapp.ui.lucide.ShieldCheck
 import com.ensydo.nativeapp.ui.tap
-import com.ensydo.nativeapp.ui.tokens.FontWeights
-import com.ensydo.nativeapp.ui.tokens.Radii
 import com.ensydo.nativeapp.ui.tokens.TextSizes
 import java.util.concurrent.atomic.AtomicBoolean
 import org.json.JSONObject
@@ -223,7 +220,7 @@ fun StartScreen(busy: Boolean, error: String?, actions: StartActions, local: Boo
                 val button = Modifier.fillMaxWidth()
                 // @feature:onboarding.local-mode
                 if (local) {
-                    PrimaryButton(stringResource(if (kept) R.string.start_continue else R.string.start_get_started), "start-go", !busy, modifier = button, shape = BUTTON, style = BUTTON_TEXT, onClick = actions.onStart)
+                    PrimaryButton(stringResource(if (kept) R.string.start_continue else R.string.start_get_started), "start-go", !busy, modifier = button, onClick = actions.onStart)
                     // What Get started gives, in one line with a shield: free, all features, private here.
                     Row(
                         Modifier.padding(top = 8.dp).testTag("start-fine"),
@@ -238,11 +235,11 @@ fun StartScreen(busy: Boolean, error: String?, actions: StartActions, local: Boo
                     // Sync my devices where it's for sale, else Log in (or sign up). Not decided
                     // yet: its place kept, empty and untouchable.
                     when (ways) {
-                        StartWays.SyncAndLogIn -> PrimaryButton(stringResource(R.string.start_sync_link), "start-create", !busy, modifier = button, shape = BUTTON, style = BUTTON_TEXT, onClick = actions.onSync)
-                        StartWays.LogInOrSignUp -> PrimaryButton(stringResource(R.string.start_have_account), "start-login", !busy, modifier = button, shape = BUTTON, style = BUTTON_TEXT, onClick = actions.onLogin)
-                        StartWays.LogIn -> PrimaryButton(stringResource(R.string.action_login), "start-login", !busy, modifier = button, shape = BUTTON, style = BUTTON_TEXT, onClick = actions.onLogin)
+                        StartWays.SyncAndLogIn -> PrimaryButton(stringResource(R.string.start_sync_link), "start-create", !busy, modifier = button, onClick = actions.onSync)
+                        StartWays.LogInOrSignUp -> PrimaryButton(stringResource(R.string.start_have_account), "start-login", !busy, modifier = button, onClick = actions.onLogin)
+                        StartWays.LogIn -> PrimaryButton(stringResource(R.string.action_login), "start-login", !busy, modifier = button, onClick = actions.onLogin)
                         null -> Box(Modifier.alpha(0f).clearAndSetSemantics {}) {
-                            PrimaryButton(stringResource(R.string.action_login), "start-pending", false, modifier = button, shape = BUTTON, style = BUTTON_TEXT, onClick = {})
+                            PrimaryButton(stringResource(R.string.action_login), "start-pending", false, modifier = button, onClick = {})
                         }
                     }
                 }
@@ -339,10 +336,6 @@ private val HERO_LINE = Type.body.copy(
     letterSpacing = (-0.01).em,
     lineBreak = LineBreak.Heading,
 )
-
-/** AuthButton: `rounded-md`, its words `text-base` (touch), semibold. */
-private val BUTTON = RoundedCornerShape(Radii.radiusMd)
-private val BUTTON_TEXT = Type.rowSemibold.copy(fontSize = TextSizes.textBase, lineHeight = 24.sp)
 
 /** QuietLink in the foreground and medium: as tall as a control (44 dp), only as wide as its words. */
 @Composable
