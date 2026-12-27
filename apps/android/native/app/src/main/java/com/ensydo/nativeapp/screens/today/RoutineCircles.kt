@@ -29,6 +29,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -78,15 +79,20 @@ import com.ensydo.nativeapp.ui.lucide.Plus
 import com.ensydo.nativeapp.ui.tap
 
 /** A circle, the least room one takes in the row with the gap after it, the row's inset, and the ring's line. */
-private val CIRCLE = 58.dp
-private val PITCH = 78.dp
+private val CIRCLE = 48.dp
+private val PITCH = 64.dp
 
 /** The most room a circle gets when they all fit: long names show more. */
-private val WIDE_PITCH = 100.dp
-private val GAP = 6.dp
+private val WIDE_PITCH = 84.dp
+private val GAP = 2.dp
 private val INSET = 8.dp
 private val RING = 4.dp
-private val FACE = 18.dp
+private val FACE = 16.dp
+private val MARK = 20.dp
+
+/** A name's tap area, and how much of it, empty, lies under what comes after the circles: a finger's room, not a gap to see. */
+private val NAME = 48.dp
+private val TUCKED = 14.dp
 
 /** How long a circle says how far it is ("2/4") in its name's place after a tap. */
 private const val SAID_MS = 2_000L
@@ -97,7 +103,7 @@ private const val LARGE_TEXT = 1.3f
 /**
  * The routines due today as circles above Today's tasks, in the new navigation
  * ([DevSwitches.BarTrial]; j8hF0ROI): "Routines ›" opens them all ([onAll]), a circle's tap does
- * what a row's check does, its name or holding it opens its details, and the last one makes a new
+ * what a row's check does, its name with the chevron or holding it opens its details (B5TGSvA3), and the last one makes a new
  * routine. With none due, [none] says why, and [onClose] is the hint's ×.
  */
 // @feature:habits.today-strip
@@ -110,17 +116,19 @@ internal fun RoutineCircles(
     faces: RoutineFaces = emptyMap(),
     none: NoneDue = NoneDue.Hidden,
     onClose: () -> Unit = {},
+    /** What follows starts with empty room (a heading does), so it may come up over the names' own. */
+    tuck: Boolean = true,
 ) {
     val c = LocalColors.current
     val large = LocalDensity.current.fontScale >= LARGE_TEXT
-    Column(modifier.fillMaxWidth().padding(bottom = 4.dp).testTag("routine-circles")) {
+    Column(modifier.fillMaxWidth().then(if (routines.isEmpty()) Modifier.padding(bottom = 4.dp) else if (tuck) Modifier.tucked() else Modifier).testTag("routine-circles")) {
         Row(
             Modifier
                 .padding(horizontal = 8.dp)
                 .clip(RoundedCornerShape(EnsydoTokens.radius.row))
                 .tap(onClick = onAll)
                 .heightIn(min = 48.dp)
-                .padding(start = 8.dp, end = 8.dp, bottom = 6.dp)
+                .padding(start = 8.dp, end = 8.dp, bottom = 4.dp)
                 .semantics { heading() }
                 .testTag("routines-all"),
             verticalAlignment = Alignment.Bottom,
@@ -237,7 +245,7 @@ private fun RoutineCircle(r: ListRoutine, taps: RoutineTaps, people: Map<String,
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            if (done) Ico(LucidePaths.Check, ink.on, 24.dp, stroke = 2.5f) else RoutineIcon(r.icon, ink.icon, 24.dp)
+            if (done) Ico(LucidePaths.Check, ink.on, MARK, stroke = 2.5f) else RoutineIcon(r.icon, ink.icon, MARK)
         }
         // Who checked in today (Together), over the circle's lower right edge.
         if (r.checkedBy.isNotEmpty()) {
@@ -248,7 +256,7 @@ private fun RoutineCircle(r: ListRoutine, taps: RoutineTaps, people: Map<String,
             }
         } }
         // (TalkBack has the circle with "Open details" as its second action.)
-        CircleName(if (says) far.orEmpty() else name, large, Modifier.clearAndSetSemantics { testTag = "routine-circle-name" }.tap { taps.open(r.id) })
+        CircleName(if (says) far.orEmpty() else name, large, Modifier.clearAndSetSemantics { testTag = "routine-circle-name" }.tap { taps.open(r.id) }, opens = true)
     }
 }
 
@@ -267,7 +275,7 @@ private fun NewCircle(onAdd: () -> Unit, modifier: Modifier, large: Boolean) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Box(Modifier.size(CIRCLE).background(c.muted, CircleShape), contentAlignment = Alignment.Center) {
-            Ico(LucidePaths.Plus, c.mutedForeground, 24.dp)
+            Ico(LucidePaths.Plus, c.mutedForeground, MARK)
         }
         CircleName(stringResource(R.string.routine_circle_new), large, quiet = true)
     }
@@ -291,9 +299,22 @@ private fun NoneDueRow(add: (() -> Unit)?, none: NoneDue, onClose: () -> Unit) {
     }
 }
 
+/** What's under a circle: its name, and when that [opens] the details, the chevron that says so. */
 @Composable
-private fun CircleName(name: String, large: Boolean, modifier: Modifier = Modifier, quiet: Boolean = false) {
+private fun CircleName(name: String, large: Boolean, modifier: Modifier = Modifier, quiet: Boolean = false, opens: Boolean = false) {
     val c = LocalColors.current
-    // (Padded inside its tap: the name's target is the row's to the next section.)
-    Txt(name, Type.xs, if (quiet) c.mutedForeground else c.foreground, modifier.fillMaxWidth().padding(start = 2.dp, end = 2.dp, top = 6.dp, bottom = 12.dp), maxLines = if (large) 2 else 1, align = TextAlign.Center)
+    // (Padded inside its tap, so the finger has all of it.)
+    Row(
+        modifier.fillMaxWidth().heightIn(min = NAME).padding(top = 4.dp),
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        Txt(name, Type.xs, if (quiet) c.mutedForeground else c.foreground, Modifier.weight(1f, fill = false), maxLines = if (large) 2 else 1, align = TextAlign.Center)
+        if (opens) Ico(LucidePaths.ChevronRight, c.mutedForeground, 12.dp, modifier = Modifier.padding(top = 2.dp))
+    }
+}
+
+/** Reports itself [TUCKED] shorter, so what follows comes up over the names' empty lower part. */
+private fun Modifier.tucked() = layout { m, k ->
+    val p = m.measure(k)
+    layout(p.width, (p.height - TUCKED.roundToPx()).coerceAtLeast(0)) { p.place(0, 0) }
 }
