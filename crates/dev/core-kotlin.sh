@@ -14,4 +14,12 @@ kotlin=$crates/ensydo-core-uniffi/kotlin
 rm -rf "$kotlin/build/generated/uniffi"
 uniffi-bindgen generate --no-format --library "$lib" --language kotlin \
   --out-dir "$kotlin/build/generated/uniffi"
-"$crates/../apps/android/android/gradlew" -p "$kotlin" --no-daemon test -PrustLib="$(dirname "$lib")"
+gradlew=$crates/../apps/android/android/gradlew
+# On a machine without Gradle the wrapper downloads it first, and gives up after 10 s without an
+# answer: up to twice more after a pause. Only the download; the test itself runs once.
+for pause in 15 45; do
+  "$gradlew" --version && break
+  echo "Gradle did not start: again in $pause s"
+  sleep "$pause"
+done
+"$gradlew" -p "$kotlin" --no-daemon test -PrustLib="$(dirname "$lib")"
