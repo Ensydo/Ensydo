@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import com.ensydo.nativeapp.AddEnds
@@ -91,8 +92,8 @@ class Chrome {
     var cardTaskId by mutableStateOf<String?>(null)
     var headerMenu by mutableStateOf<HeaderMenu?>(null)
 
-    /** The bar's Upcoming tapped while its page shows ([TapAgain]); null: nothing more happens (no views to go through). */
-    var upcomingAgain: (() -> Unit)? = null
+    /** The bar's place tapped while its page shows ([rememberPlaceAgain]); null: nothing more happens. */
+    var placeAgain: TapAgain? = null
 
     /** The header has no room for its View button: ⋮ has View options then. */
     var viewInMore by mutableStateOf(false)
@@ -104,6 +105,8 @@ class Chrome {
     var areaEditing by mutableStateOf<BrowseArea?>(null)
     /** A board's column in view, its section (`""`: none): the +'s new task goes at its end (the web's phone board). Null: no such column. */
     var boardSection: String? = null
+    /** The list of the column in view; null: no board. */
+    var boardList: (() -> LazyListState?)? = null
     /** A routine whose details the Routines page opens as it shows (a reminder's row was tapped); it clears it. */
     var openRoutine by mutableStateOf<String?>(null)
     /** The rows (the Routines page's switches) its details' All routines shows again as the page opens; it clears them. */

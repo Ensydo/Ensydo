@@ -24,14 +24,13 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -56,7 +55,8 @@ import com.ensydo.nativeapp.screens.smart.ColumnDrop
 import com.ensydo.nativeapp.ui.CalendarSpot
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.LocalColors
-import com.ensydo.nativeapp.ui.TapAgain
+import com.ensydo.nativeapp.ui.LocalTapAgain
+import com.ensydo.nativeapp.ui.rememberPlaceAgain
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.fitWords
@@ -99,22 +99,15 @@ fun UpcomingPlace(
     }
     // The view the bar's tap went to, for a screen reader (the switch says a tap on itself).
     var said by remember { mutableStateOf<Int?>(null) }
-    val scope = rememberCoroutineScope()
-    val next by rememberUpdatedState {
+    val again = rememberPlaceAgain(ui) {
         val shown = when (parts.part.value) {
-            null -> return@rememberUpdatedState
+            null -> return@rememberPlaceAgain
             UpcomingPart.Tasks -> null
             UpcomingPart.Calendar -> calendar.range.value.takeIf { it in VIEWS } ?: VIEWS.first()
         }
         val view = VIEWS.getOrNull(VIEWS.indexOf(shown) + 1)
         if (view == null) choose(UpcomingPart.Tasks) else open(view)
         said = view?.label ?: R.string.layout_list
-    }
-    val again = remember(scope) { TapAgain(scope) { next() } }
-    DisposableEffect(ui, again) {
-        val tap = again::tap
-        ui.upcomingAgain = tap
-        onDispose { if (ui.upcomingAgain === tap) ui.upcomingAgain = null }
     }
     val strip = remember(calendar, parts) {
         StripSource(
@@ -127,7 +120,7 @@ fun UpcomingPlace(
         )
     }
     // Not read yet (a moment): neither, rather than the wrong one.
-    when (parts.part.collectAsState().value) {
+    CompositionLocalProvider(LocalTapAgain provides again) { when (parts.part.collectAsState().value) {
         null -> Box(Modifier.fillMaxSize().testTag(Route.Upcoming.tag))
         UpcomingPart.Tasks -> UpcomingScreen(vm, ui, onOpenTask, onCheck, onDropDay, listState, switcher = { ViewSwitch(null) { if (it != null) open(it) } }, strip = strip, onDropColumn = onDropColumn, again = again)
         UpcomingPart.Calendar -> Box(Modifier.fillMaxSize().testTag(Route.Upcoming.tag)) {
@@ -153,7 +146,7 @@ fun UpcomingPlace(
                 parts.show(UpcomingPart.Tasks)
             }
         }
-    }
+    } }
     // (Over the page: one it covers isn't read out.)
     ViewSaid(said) { said = null }
 }

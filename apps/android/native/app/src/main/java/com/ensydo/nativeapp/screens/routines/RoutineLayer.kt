@@ -433,7 +433,7 @@ internal fun BoxScope.RoutineToastHost(
             null -> {}
         }
     }
-    if (page != null) MessageHost(host, page, onHold, pill)
+    if (page != null) MessageHost(host, page, onHold, pill = pill)
     else MessageHost(host, Modifier.align(Alignment.BottomCenter).inSight().navigationBarsPadding().padding(16.dp), onHold, pill)
 }
 

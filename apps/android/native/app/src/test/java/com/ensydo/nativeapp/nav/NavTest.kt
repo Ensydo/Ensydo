@@ -15,7 +15,7 @@ class NavTest {
 
     // @feature:views.phone-bar
     @Test
-    fun aPlaceOfTheBarStartsANewStackSoBackLeavesTheApp() {
+    fun aStartHasNothingToGoBackTo() {
         val nav = Nav()
         nav.go(garden)
         nav.go(Route.Card("t1"))
