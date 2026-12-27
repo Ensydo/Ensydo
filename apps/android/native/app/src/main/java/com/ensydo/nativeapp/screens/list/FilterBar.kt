@@ -20,6 +20,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -32,6 +33,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -58,6 +62,7 @@ import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PressBox
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.drawLift
 import com.ensydo.nativeapp.ui.filterChipBorder
 import com.ensydo.nativeapp.ui.filterChipColors
 import com.ensydo.nativeapp.ui.lucide.ArrowDownToLine
@@ -261,6 +266,9 @@ internal fun Chip(
     icon: (@Composable () -> Unit)?,
 ) {
     val ink = chipInk(on)
+    val c = LocalColors.current
+    // On a header the chosen one stands out as the switch's pill does (its shadow is the chip's own size, not its touch room's).
+    val lift = if (on) LocalFilterGround.current?.chosenLift ?: 0f else 0f
     FilterChip(
         selected = on,
         onClick = onClick,
@@ -277,7 +285,12 @@ internal fun Chip(
         border = filterChipBorder(on),
         // (A chip is a checkbox to TalkBack, also one that opens a sheet.)
         modifier = Modifier.heightIn(min = 32.dp).then(if (menu) Modifier.semantics { role = Role.DropdownList } else Modifier)
-            .then(if (does != null) Modifier.semantics { onClick(does, null) } else Modifier).testTag(tag),
+            .then(if (does != null) Modifier.semantics { onClick(does, null) } else Modifier).testTag(tag)
+            .drawBehind {
+                // (As tall as its words need at large text.)
+                val high = maxOf(FilterChipDefaults.Height.toPx(), Type.body.lineHeight.toPx())
+                drawLift(c.shadowIsland, Offset(0f, (size.height - high) / 2f), Size(size.width, high), lift)
+            },
     )
 }
 

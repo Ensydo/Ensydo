@@ -30,10 +30,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.ClipOp
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -94,12 +98,13 @@ fun pageInset(look: String? = headerLook()): Dp {
 }
 
 /**
- * A header's colours: its surface, its text, what's chosen on it and its buttons ([button]; those beside
- * the title may have an [action] of their own, and [lift] of the islands' shadow, 0 to 1). [solid]: the surface is the list's own colour, so its icon
+ * A header's colours: its surface, its text and its buttons ([button]; those beside
+ * the title may have an [action] of their own, and [lift] of the islands' shadow, 0 to 1). What's
+ * [chosen] on it, a view or a filter, is as they are, and shows where they have no ground too. [solid]: the surface is the list's own colour, so its icon
  * can't be. [straight]: its lower edge has none of the page's round corners.
  */
 @Immutable
-internal class HeaderTones(val surface: Color, val ink: Color, val quiet: Color, val button: Color, val action: Color = button, val lift: Float = 0f, val solid: Boolean = false, val straight: Boolean = false)
+internal class HeaderTones(val surface: Color, val ink: Color, val quiet: Color, val button: Color, val action: Color = button, val lift: Float = 0f, val chosen: Color = action, val chosenLift: Float = lift, val solid: Boolean = false, val straight: Boolean = false)
 
 /** The header [filters][HeaderFilters] are on, whose colours they take; null: they're on the page. */
 internal val LocalFilterGround = staticCompositionLocalOf<HeaderTones?> { null }
@@ -293,16 +298,20 @@ internal fun pageButtons(onView: (() -> Unit)?, viewMenu: (@Composable () -> Uni
     onMore?.let { headButton(LucidePaths.EllipsisVertical, stringResource(R.string.more), "more", onClick = it) },
 )
 
+/** [alpha] of the [shadow] round a pill of [size] at [at], not under it: a see-through one would show it. */
+internal fun DrawScope.drawLift(shadow: List<ShadowLayer>, at: Offset, size: Size, alpha: Float) {
+    if (alpha <= 0f) return
+    val pill = Path().apply { addRoundRect(RoundRect(Rect(at, size), CornerRadius(size.height / 2f))) }
+    clipPath(pill, ClipOp.Difference) { drawShadowLayers(shadow, at, size, size.height / 2f, alpha = alpha) }
+}
+
 /** A header's [buttons], as Material's tonal ones: circles, or [joined] into one group. [ground]: how much of their own fill, and its shadow, shows, read while drawing. */
 @Composable
 internal fun Buttons(t: HeaderTones, buttons: List<HeadButton>, joined: Boolean = false, ground: (() -> Float)? = null) {
     val inner = CornerSize(EnsydoTokens.radius.segment)
     val shadow = LocalColors.current.shadowIsland
     // One shadow round the group, not between its buttons: there it would be a line.
-    val lifted = if (!joined || t.lift <= 0f) Modifier else Modifier.drawWithCache {
-        val group = Path().apply { addRoundRect(RoundRect(0f, 0f, size.width, size.height, CornerRadius(size.height / 2f))) }
-        onDrawBehind { clipPath(group, ClipOp.Difference) { drawShadowLayers(shadow, Offset.Zero, size, size.height / 2f, alpha = t.lift * (ground?.invoke() ?: 1f)) } }
-    }
+    val lifted = if (!joined || t.lift <= 0f) Modifier else Modifier.drawBehind { drawLift(shadow, Offset.Zero, size, t.lift * (ground?.invoke() ?: 1f)) }
     Row(lifted, horizontalArrangement = Arrangement.spacedBy(if (joined) 2.dp else 8.dp)) {
         buttons.forEachIndexed { i, b ->
             val start = if (joined && i > 0) inner else CircleShape.topStart

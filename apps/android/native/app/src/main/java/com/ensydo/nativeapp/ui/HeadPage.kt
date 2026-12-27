@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.animation.core.AnimationSpec
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.gestures.Orientation
@@ -25,10 +26,12 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.semantics.isTraversalGroup
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.traversalIndex
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
 import kotlin.math.roundToInt
@@ -105,6 +108,7 @@ internal fun HeadPage(
     // A finger on the header scrolls it as one below does, and no tap goes through it.
     val drags = Modifier.scrollable(scroll.drag, Orientation.Vertical, enabled = !fits)
     val over = Modifier.semantics { isTraversalGroup = true; traversalIndex = -1f }.pointerInput(Unit) { detectTapGestures { } }.then(drags)
+    val still by remember(scroll) { derivedStateOf { scroll.at == 0f } }
     Layout(
         {
             Box(Modifier.nestedScroll(scroll.connection)) { body() }
@@ -117,7 +121,10 @@ internal fun HeadPage(
                     filters != null -> SunkUnder(tones, staying - (SUNK_CORNER - TUCK), BELOW_FILTERS) { HeaderFilters(tones, filters) }
                 }
             }
-            Box(over) { if (tones != null && look == SUNK_STAYS) SunkHeader(look, head, tones, buttons, name = name) }
+            // (What's under its line belongs to the filters there, which take the touches on it until they scroll under it.)
+            Box(if (filters != null) Modifier.grows { if (still) UNDER_LINE else 0.dp }.then(over).grows { if (still) -UNDER_LINE else 0.dp } else over) {
+                if (tones != null && look == SUNK_STAYS) SunkHeader(look, head, tones, buttons, name = name)
+            }
         },
         // Compose drops a move that leaves the finger where it was in every node it's sent to: the
         // body goes along with it, so each such one would be lost. Here is one that stays.
@@ -145,4 +152,13 @@ internal fun HeadPage(
             s.place(0, 0)
         }
     }
+}
+
+/** How far a header that stays goes on under its line of title and buttons. */
+private val UNDER_LINE = BELOW + SUNK_CORNER - TUCK
+
+/** Said to be [by] higher than it is; what's drawn stays. */
+private fun Modifier.grows(by: () -> Dp) = layout { m, k ->
+    val p = m.measure(k)
+    layout(p.width, if (p.height == 0) 0 else (p.height + by().roundToPx()).coerceAtLeast(0)) { p.place(0, 0) }
 }

@@ -90,4 +90,35 @@ class CalendarViewModelTest : NotesComposeTest() {
         await { store.zoom() == 77f }
         assertTrue(store.zooms?.value == 77f)
     }
+
+    // @feature:calendar.views
+    @Test
+    fun thePutAwaySwitchIsKeptForTheNextTime() {
+        val store = CalendarRangeStore.prefs(ApplicationProvider.getApplicationContext())
+        lateinit var one: CalendarViewModel
+        rule.runOnUiThread { one = CalendarViewModel(Fake(), store) }
+        await { one.range.value != null }
+        assertEquals(false, one.viewsHidden)
+        rule.runOnUiThread { one.keepViewsHidden(true) }
+        await { store.viewsHidden() }
+        lateinit var two: CalendarViewModel
+        rule.runOnUiThread { two = CalendarViewModel(Fake(), store) }
+        await { two.viewsHidden }
+        store.saveViewsHidden(false)
+    }
+
+    // @feature:calendar.views
+    @Test
+    fun aNewStartReadsThePutAwaySwitchBeforeTheView() {
+        // What's kept is known only once it's read, as after the app started.
+        val store = object : CalendarRangeStore {
+            override fun range() = CalendarRange.Month
+            override fun save(range: CalendarRange) = Unit
+            override fun viewsHidden(read: Boolean) = read
+        }
+        lateinit var vm: CalendarViewModel
+        rule.runOnUiThread { vm = CalendarViewModel(Fake(), store) }
+        await { vm.range.value != null }
+        assertEquals(true, vm.viewsHidden)
+    }
 }

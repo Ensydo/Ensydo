@@ -12,7 +12,7 @@ tap browse-calendar
 wait 1500
 tap calendar-view
 wait 700
-tap "Day"
+tap calendar-view-day
 wait 1500
 tap nav-slot-0
 wait 1500

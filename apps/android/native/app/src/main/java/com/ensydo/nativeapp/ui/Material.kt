@@ -181,8 +181,8 @@ internal fun filterChipColors(): SelectableChipColors {
         containerColor = Color.Transparent,
         labelColor = c.mutedForeground,
         iconColor = c.mutedForeground,
-        // (On a header, its buttons' fill.)
-        selectedContainerColor = on?.button ?: c.accent,
+        // (On a header as its view switch's pill.)
+        selectedContainerColor = on?.chosen ?: c.accent,
         selectedLabelColor = c.foreground,
         selectedLeadingIconColor = c.foreground,
         selectedTrailingIconColor = c.foreground,

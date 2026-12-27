@@ -126,19 +126,23 @@ internal fun rememberSunkTones(head: PageHead): HeaderTones {
     val tint = devValue(DevSwitches.HeaderTint)
     val strength = devValue(if (c.dark) DevSwitches.HeaderButtonNight else DevSwitches.HeaderButtonDay)
     val straight = headerLook() == SUNK_STAYS && devPick(DevSwitches.HeaderThrough) == THROUGH_STRAIGHT
-    return remember(head.color, c, darker, tint, strength, straight) {
-        val surface = sunkSurface(head.color, c, darker, tint)
-        HeaderTones(
-            surface = surface,
-            ink = c.foreground,
-            quiet = c.mutedForeground.readOn(surface, c.foreground),
-            // The page's own colour, as the page below.
-            button = c.background,
-            action = sunkButton(head.color, c, darker, tint, strength),
-            lift = sunkLift(head.color, c, darker, tint, strength),
-            straight = straight,
-        )
-    }
+    return remember(head.color, c, darker, tint, strength, straight) { sunkTones(head.color, c, darker, tint, strength, straight) }
+}
+
+internal fun sunkTones(color: Color, c: EnsydoColors, darker: Int, tint: Int, strength: Int, straight: Boolean): HeaderTones {
+    val surface = sunkSurface(color, c, darker, tint)
+    return HeaderTones(
+        surface = surface,
+        ink = c.foreground,
+        quiet = c.mutedForeground.readOn(surface, c.foreground),
+        // The page's own colour, as the page below.
+        button = c.background,
+        action = sunkButton(color, c, darker, tint, strength),
+        lift = sunkLift(color, c, darker, tint, strength),
+        chosen = sunkButton(color, c, darker, tint, maxOf(strength, SHOWN)),
+        chosenLift = sunkLift(color, c, darker, tint, maxOf(strength, SHOWN)),
+        straight = straight,
+    )
 }
 
 /**
@@ -187,6 +191,9 @@ internal fun sunkLift(color: Color, c: EnsydoColors, darker: Int, tint: Int, str
     val missing = (1f - ln(shows) / ln(should)).takeIf { it > 0.08f }?.coerceAtMost(1f) ?: 0f
     return missing * part(strength)
 }
+
+/** How strong at least the ground of what's chosen on a header is: it has to show, also where the buttons are set faint or to none. */
+private const val SHOWN = 100
 
 /** How dark, in %, the header is on which the page's own colour stands out as a button should, in the dark theme. */
 private const val WANTED_NIGHT = 30

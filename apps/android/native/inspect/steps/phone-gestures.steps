@@ -152,7 +152,7 @@ wait 1200
 shot calendar-back
 tap calendar-view
 wait 900
-tap "Day"
+tap calendar-view-day
 wait 1500
 shot day
 swipe 80%,50% 20%,50% 250

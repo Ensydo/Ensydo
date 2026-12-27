@@ -202,26 +202,32 @@ internal fun ExportSaver(ask: ExportAsk?, onAsked: (ExportAsk) -> Unit, onPicked
 
 @Composable
 internal fun MenuRow(
-    icon: List<String>,
+    /** Null: none, for a choice in words. */
+    icon: List<String>?,
     label: String,
     tag: String,
+    modifier: Modifier = Modifier,
     sub: String? = null,
     subTag: String? = null,
     ink: Color? = null,
     /** Something new waits there. */
     dot: Boolean = false,
+    /** At its end: a check, a chevron. */
+    end: (@Composable () -> Unit)? = null,
     onClick: () -> Unit,
 ) {
     val c = LocalColors.current
     PressBox(
         onClick = onClick,
-        modifier = Modifier.fillMaxWidth().heightIn(min = if (sub != null) 56.dp else 44.dp).testTag(tag),
+        modifier = modifier.fillMaxWidth().heightIn(min = if (sub != null) 56.dp else 44.dp).testTag(tag),
         shape = RoundedCornerShape(EnsydoTokens.radius.control),
         contentAlignment = Alignment.CenterStart,
     ) {
         Row(Modifier.padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-            Ico(icon, ink ?: c.foreground, 18.dp)
-            Spacer(Modifier.width(12.dp))
+            if (icon != null) {
+                Ico(icon, ink ?: c.foreground, 18.dp)
+                Spacer(Modifier.width(12.dp))
+            }
             Column(Modifier.weight(1f)) {
                 // German at large text takes a second line.
                 Txt(label, Type.row, ink ?: c.foreground, maxLines = 2)
@@ -230,6 +236,7 @@ internal fun MenuRow(
                 }
             }
             if (dot) Box(Modifier.size(8.dp).background(c.primary, CircleShape).testTag("$tag-dot"))
+            end?.invoke()
         }
     }
 }

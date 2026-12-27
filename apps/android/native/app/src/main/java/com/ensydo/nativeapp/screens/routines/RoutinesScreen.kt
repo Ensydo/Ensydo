@@ -32,7 +32,7 @@ import com.ensydo.nativeapp.ui.LocalTapAgain
 import com.ensydo.nativeapp.ui.PagePin
 import com.ensydo.nativeapp.ui.headerLook
 import com.ensydo.nativeapp.ui.rememberPlaceAgain
-import com.ensydo.nativeapp.screens.upcoming.ViewTabs
+import com.ensydo.nativeapp.ui.ViewTabs
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
