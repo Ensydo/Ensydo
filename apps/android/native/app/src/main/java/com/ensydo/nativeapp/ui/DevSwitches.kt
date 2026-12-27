@@ -153,11 +153,11 @@ object DevSwitches {
         listed = { sunk(it.pick(ListHeader)) },
     )
 
-    /** The title's size in D to F, in sp ([HeadSize]); its icon and the header's height go with it. */
+    /** The largest title in D to F, in sp ([HeadSize]); the header's height goes with it. */
     val HeaderTitle = DevSwitch(
         "list-header-title",
-        "List header: title size",
-        "D, E and F, on every page. The icon scales with it. In D's island the title is as large as ever.",
+        "List header: largest title size",
+        "D, E and F, on every page. A longer title gets smaller letters, down to 18, before it is cut. Icon and buttons keep their size.",
         "o3HRW6TE",
         range = 18..40,
         usual = 30,

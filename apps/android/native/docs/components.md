@@ -39,8 +39,12 @@ Built from the tokens (`LocalColors.current`, `Type`, `EnsydoTokens`):
 - the search card
 - quick add
 - section headers
-- the header that stays, a darker ground with the title and its buttons (`ui/SunkHeader.kt`, F; its
-  buttons are stock `FilledTonalIconButton`s, `ui/ListHeader.kt`)
+- the header that stays, a darker ground with the title and its buttons (`ui/SunkHeader.kt`, F)
+- a page header's title row: `HeadTitle` (`ui/HeadTitle.kt`), its icon, name and link mark, for every header,
+  the island and the pill. Icon and gaps never change; a long name gets smaller letters, down to 18 sp, before
+  it's cut. The largest size is a switch in Settings › Developer
+- a page header's button: `HeaderAction` (`ui/ListHeader.kt`), 44 dp with a 20 dp icon, on a stock
+  `FilledTonalIconButton`; several in a group: `Buttons`
 - a place's views under its header (`ui/ViewTabs.kt`; Upcoming's, Routines'): words on the header, the chosen
   one on a pill that slides to the next. What's chosen on a header, a view or a filter chip, has the
   same ground, `HeaderTones.chosen`, which shows on any header
