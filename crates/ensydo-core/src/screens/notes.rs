@@ -35,6 +35,7 @@ pub const NOTES_CONFIG: ViewConfig = ViewConfig {
     cards: None,
     card: None,
     overdue: None,
+    picked: None,
 };
 
 /// `groupings('notes')`: dates are a task's.
@@ -114,7 +115,9 @@ pub fn build(view: &ViewData, cx: &Cx, look: &ListLook) -> NotesScreen {
     let chips = Chips::of_view(&notes, &[]);
     let filters = view_filters(view, cx, look.filter.as_ref(), &chips, None);
     narrow(view, cx, look.filter.as_ref(), &mut notes, &mut Vec::new());
-    let config = look.view.unwrap_or(NOTES_CONFIG);
+    let config = look
+        .view
+        .map_or(NOTES_CONFIG, |v| v.over(NOTES_CONFIG, None));
     let mut next_change_at = None;
     let groups: Vec<(GroupKey, Vec<&Obj>)> = if config.group == Grouping::Changed {
         // `arrangeNotes`: Pinned, then This week and Earlier, each sorted as the view says.

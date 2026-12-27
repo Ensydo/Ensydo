@@ -6,7 +6,7 @@
 #![expect(clippy::unwrap_used, reason = "tests: a panic fails the test")]
 
 use ensydo_core::screens::ScreenKey;
-use ensydo_core::screens::arrange::{GroupKey, Grouping, OverduePlace, ViewConfig};
+use ensydo_core::screens::arrange::{GroupKey, Grouping, OverduePlace, Picked, ViewConfig};
 use ensydo_core::screens::list::{DoneMode, ListLook};
 use ensydo_core::screens::row::Row;
 use ensydo_core::screens::today::{self, Today};
@@ -162,7 +162,11 @@ fn today_upcoming_and_assigned_arrange_as_the_web_in_every_view_option() {
     assert_eq!(cases.len(), 359);
     for c in cases {
         let kind = c["view"].as_str().unwrap();
-        let config: ViewConfig = serde_json::from_value(c["config"].clone()).unwrap();
+        // Each case is a view option someone chose (the web lays it out as chosen).
+        let config = ViewConfig {
+            picked: Some(Picked::ALL),
+            ..serde_json::from_value(c["config"].clone()).unwrap()
+        };
         let mode = c["mode"].as_str().unwrap();
         let look = look(config, mode);
         let want = match mode {
@@ -215,7 +219,7 @@ fn without_a_look_they_start_as_the_web() {
     // Today's own default on the native app is by date, most important first (6zRmgfRH); by
     // list, by date it lays out as the web's.
     let by_list: ListLook = serde_json::from_value(
-        serde_json::json!({ "view": { "group": "list", "sort": "due", "dir": "asc" } }),
+        serde_json::json!({ "view": { "group": "list", "sort": "due", "dir": "asc", "picked": 7 } }),
     )
     .unwrap();
     let t = today::build(&v, &cx, &|_| None, &by_list);

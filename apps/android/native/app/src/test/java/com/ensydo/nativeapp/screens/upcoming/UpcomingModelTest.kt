@@ -110,7 +110,7 @@ class UpcomingModelTest {
         assertEquals("2026-12-17", model.eventsOf(model.parts[2])?.date)
         assertNull(model.eventsOf(model.parts[4]))
         assertFalse(model.empty)
-        // By list, the week stays above the groups.
+        // By list, the week stays in a Schedule of its own, after the groups.
         val byList = UpcomingModel.parse(JSONObject(javaClass.getResource("/upcoming-events-by-list.json")!!.readText()))
         assertFalse(byList.events.byDay)
         assertTrue(byList.parts.none { byList.eventsOf(it) != null })
@@ -134,7 +134,7 @@ class UpcomingModelTest {
         val drag = model.dragging()
         assertEquals(listOf(120), daySlots(drag, "elsewhere", items).filter { it.part == day.key }.map { it.y })
         assertEquals("2026-12-16", dayOf("events:" + day.key, model.today))
-        assertEquals(headStarts(model, false).first { it.second == day.key }.first, placeOf(model, "2026-12-16"))
+        assertEquals(headStarts(model).first { it.second == day.key }.first, placeOf(model, "2026-12-16"))
     }
 
     /** Read by windows, the week's events come in the head; the page's items under them move down. */
@@ -154,9 +154,13 @@ class UpcomingModelTest {
         assertEquals(listOf(0L, 2L), model.events.days.map { it.days })
         assertEquals(20L, model.events.nextChangeAt)
         assertEquals(2, model.events.count)
-        // 0 header, 1 Schedule's heading, 2-3 its days, 4 gap, 5 pinned heading, 6-7 its rows.
-        assertEquals(listOf(5), headStarts(model).map { it.first })
+        // 0 header, 1 gap, 2 pinned heading, 3-4 its rows, then the Schedule after the groups (6zRmgfRH):
+        // 5 its heading, 6-7 its days.
+        assertEquals(listOf(2), headStarts(model).map { it.first })
         assertEquals(1..2, coreRange(model, 0, 7))
+        assertEquals(5, scheduleAt(model))
+        assertEquals(7, placeOf(model, "2026-12-18"))
+        assertNull(dayOf("head:schedule", model.today))
     }
 
     // @feature:calendars.events-in-today

@@ -75,6 +75,7 @@ impl ViewKind {
                 cards: None,
                 card: None,
                 overdue: None,
+                picked: None,
             },
             Self::Assigned => ViewConfig {
                 group: Grouping::List,
@@ -86,6 +87,7 @@ impl ViewKind {
                 cards: None,
                 card: None,
                 overdue: None,
+                picked: None,
             },
             Self::Filter { .. } | Self::Tag { .. } => ViewConfig {
                 group: Grouping::None,
@@ -97,6 +99,7 @@ impl ViewKind {
                 cards: None,
                 card: None,
                 overdue: None,
+                picked: None,
             },
         }
     }
@@ -451,7 +454,10 @@ pub(super) fn build_from(
     let mut shown: Vec<&Obj> = picks.iter().flat_map(|p| tasks_of(&p.shown)).collect();
     let mut done: Vec<&Obj> = picks.iter().flat_map(|p| tasks_of(&p.done)).collect();
     done.sort_by(|a, b| newest_done(a, b));
-    let config = look.view.unwrap_or_else(|| kind.default_config());
+    let config = look.view.map_or_else(
+        || kind.default_config(),
+        |v| v.over(kind.default_config(), None),
+    );
     let show_done = look.show_done.unwrap_or(false);
     let done_mode = match (show_done, look.done_section.unwrap_or(true)) {
         (false, _) => DoneMode::Off,

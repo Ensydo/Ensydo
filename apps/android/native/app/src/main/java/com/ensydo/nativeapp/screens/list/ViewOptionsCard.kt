@@ -138,10 +138,10 @@ internal fun ViewOptionsCard(
                         { sortLabel(it) },
                         ::sortIcon,
                         room,
-                    ) { onView(o.view.copy(sort = it)) }
+                    ) { onView(o.view.copy(sort = it).pick(ViewConfig.SORT)) }
                 }
                 val order: @Composable () -> Unit = {
-                    if (o.dirApplies) OrderButton(o) { onView(o.view.copy(dir = if (o.dir == "asc") "desc" else "asc")) }
+                    if (o.dirApplies) OrderButton(o) { onView(o.view.copy(dir = if (o.dir == "asc") "desc" else "asc").pick(ViewConfig.DIR)) }
                 }
                 // Large text: the direction goes under the sorting, which would be cut to a few letters beside it.
                 if (LocalDensity.current.fontScale >= LARGE_FONT) {
@@ -165,7 +165,7 @@ internal fun ViewOptionsCard(
                         "view-group",
                         { groupLabel(it) },
                         ::groupIcon,
-                    ) { onView(o.view.copy(group = it)) }
+                    ) { onView(o.view.copy(group = it).pick(ViewConfig.GROUP)) }
                 }
             }
             if (overdue) {

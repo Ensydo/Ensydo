@@ -1,5 +1,10 @@
 package com.ensydo.nativeapp.screens.upcoming
 
+import org.junit.Assert.assertTrue
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import com.ensydo.nativeapp.notes.inSight
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.CompositionLocalProvider
@@ -8,7 +13,6 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.test.assertIsSelected
 import com.ensydo.nativeapp.screens.calendar.SCHEDULE_GROUP
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.screens.ScreenState
@@ -99,7 +103,8 @@ class UpcomingIslandComposeTest : NotesComposeTest() {
         assertEquals(true, laterSaid != null)
     }
 
-    // The round button's menu goes to the Schedule too, and marks it while you're in it.
+    // The round button's menu goes to the Schedule too: after the groups (6zRmgfRH), at the page's end,
+    // so its heading comes into sight (the list's end keeps it from the top, as a last section's).
     // @feature:views.jump-menu
     @Test
     fun the_buttons_menu_goes_to_the_schedule_and_to_the_groups() {
@@ -111,10 +116,14 @@ class UpcomingIslandComposeTest : NotesComposeTest() {
         rule.waitForIdle()
         assertEquals(true, said()?.contains("Pinned") == false)
         rule.onNodeWithTag("jump-menu-button").performClick()
+        // The menu's last section, as on the page.
+        val order = rule.onAllNodes(SemanticsMatcher("a jump menu section") { n ->
+            n.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("jump-section-") == true
+        }).fetchSemanticsNodes().sortedBy { it.boundsInRoot.top }.map { it.config[SemanticsProperties.TestTag] }
+        assertEquals("jump-section-$SCHEDULE_GROUP", order.last())
+        assertTrue("$order", order.size == headStarts(model).size + 1)
         rule.onNodeWithTag("jump-section-$SCHEDULE_GROUP").performClick()
         rule.waitForIdle()
-        assertEquals(null, said())
-        rule.onNodeWithTag("jump-menu-button").performClick()
-        rule.onNodeWithTag("jump-section-$SCHEDULE_GROUP").assertIsSelected()
+        rule.onNode(hasTestTag("section-schedule") and inSight).assertExists()
     }
 }

@@ -74,7 +74,8 @@ pub struct Upcoming {
     /// what the Completed chip counts; in their own section with [`DoneMode::Section`], among
     /// the others with [`DoneMode::Inline`].
     pub done: Vec<Row>,
-    /// The external calendars' events of the week, above the tasks (those with `inToday`).
+    /// The external calendars' events of the week (those with `inToday`): under their days grouped
+    /// by date, else a Schedule after the groups ([`set_events`]).
     #[serde(default)]
     pub events: super::calendars::UpcomingEvents,
     /// The groups a drag shows besides `groups`: every day of the week from today, Later and
@@ -123,7 +124,7 @@ pub(super) fn drop_of(kind: GroupKind, date: Option<&str>) -> Option<DropDay> {
 /// Sets `u`'s week of `events`. Grouped by date, each day's events go under that day's group
 /// (a day with events and no tasks gets a group of its own, which goes again with them), so they
 /// read in date order with the tasks (6zRmgfRH); grouped otherwise they stay a Schedule of their
-/// own above the groups.
+/// own after the groups (Overdue still first).
 pub(super) fn set_events(u: &mut Upcoming, mut events: super::calendars::UpcomingEvents) {
     if u.options.group != Grouping::Due {
         u.events = events;
@@ -286,6 +287,7 @@ pub const UPCOMING_CONFIG: ViewConfig = ViewConfig {
     cards: None,
     card: None,
     overdue: None,
+    picked: None,
 };
 
 /// Upcoming's model: `upcomingTasks` (every shown list's open tasks that are in Upcoming, as
@@ -321,7 +323,9 @@ pub(super) fn build_from(
     let done_count = count_of(&finished);
     super::list_filter::narrow(view, cx, look.filter.as_ref(), &mut open, &mut finished);
     finished.sort_by(|a, b| newest_done(a, b));
-    let config = look.view.unwrap_or(UPCOMING_CONFIG);
+    let config = look
+        .view
+        .map_or(UPCOMING_CONFIG, |v| v.over(UPCOMING_CONFIG, None));
     if done_mode == DoneMode::Inline {
         open.extend(finished.iter().copied());
     }

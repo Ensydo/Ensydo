@@ -210,6 +210,37 @@ pub struct ViewConfig {
         deserialize_with = "lenient"
     )]
     pub overdue: Option<OverduePlace>,
+    /// Which of [`Self::group`], [`Self::sort`] and [`Self::dir`] someone picked on this device
+    /// (6zRmgfRH): stored with them from this version on, so the others follow the view's
+    /// default and a default picked again sticks. Unset: stored before ([`Self::over`]).
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "lenient"
+    )]
+    pub picked: Option<Picked>,
+}
+
+/// [`ViewConfig::picked`]: a bit for each of the grouping, the sorting and the direction.
+#[derive(
+    Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
+)]
+#[serde(transparent)]
+pub struct Picked(pub u8);
+
+impl Picked {
+    /// The grouping.
+    pub const GROUP: u8 = 1;
+    /// The sorting.
+    pub const SORT: u8 = 2;
+    /// The direction.
+    pub const DIR: u8 = 4;
+    /// All three.
+    pub const ALL: Self = Self(Self::GROUP | Self::SORT | Self::DIR);
+
+    fn has(self, bit: u8) -> bool {
+        self.0 & bit != 0
+    }
 }
 
 /// A value of a shape this version doesn't know reads as unset.
@@ -222,6 +253,42 @@ where
 }
 
 impl ViewConfig {
+    /// This device's stored View options for a view whose default is `default`: what was picked
+    /// of the grouping, sorting and direction, the default's for the rest, with what was picked
+    /// said in [`Self::picked`] (a change adds to it). Stored before there was `picked`: all
+    /// three were picked, unless the grouping and sorting are the view's `old` default in its
+    /// natural direction: a change of any other option stored those along, so none of the three
+    /// counts as picked (6zRmgfRH). Turned the other way round, it was chosen, all of it.
+    #[must_use]
+    pub fn over(self, default: Self, old: Option<(Grouping, Sorting)>) -> Self {
+        let picked = self
+            .picked
+            .unwrap_or(if old == Some((self.group, self.sort)) && self.dir == Dir::Asc {
+                Picked(0)
+            } else {
+                Picked::ALL
+            });
+        Self {
+            group: if picked.has(Picked::GROUP) {
+                self.group
+            } else {
+                default.group
+            },
+            sort: if picked.has(Picked::SORT) {
+                self.sort
+            } else {
+                default.sort
+            },
+            dir: if picked.has(Picked::DIR) {
+                self.dir
+            } else {
+                default.dir
+            },
+            picked: Some(picked),
+            ..self
+        }
+    }
+
     /// `defaultConfig('list')`: by section, in the dragged order.
     pub const LIST: Self = Self {
         group: Grouping::Section,
@@ -233,6 +300,7 @@ impl ViewConfig {
         cards: None,
         card: None,
         overdue: None,
+        picked: None,
     };
 
     /// A record's `view` field, `None` when it isn't one (absent, or from a newer app).
@@ -255,6 +323,8 @@ impl ViewConfig {
             cards: pick(o, "cards"),
             card: pick(o, "card"),
             overdue: pick(o, "overdue"),
+            // A device's own: a record doesn't keep it.
+            picked: None,
         })
     }
 }
@@ -814,8 +884,109 @@ mod tests {
                     counts: false,
                 }),
                 overdue: None,
+                picked: None,
             })
         );
+    }
+
+    fn stored(group: Grouping, sort: Sorting, picked: Option<Picked>) -> ViewConfig {
+        ViewConfig {
+            group,
+            sort,
+            dir: Dir::Desc,
+            lines: Some(2),
+            picked,
+            ..ViewConfig::LIST
+        }
+    }
+
+    const NEW: ViewConfig = ViewConfig {
+        group: Grouping::Due,
+        sort: Sorting::Priority,
+        ..ViewConfig::LIST
+    };
+    const OLD: Option<(Grouping, Sorting)> = Some((Grouping::List, Sorting::Due));
+
+    /// 6zRmgfRH: options stored before `picked` whose grouping and sorting are the view's old
+    /// default were stored along with another change: the view's new default shows, the rest stays.
+    #[test]
+    fn a_stored_old_default_counts_as_not_picked() {
+        let old = ViewConfig {
+            dir: Dir::Asc,
+            ..stored(Grouping::List, Sorting::Due, None)
+        };
+        let v = old.over(NEW, OLD);
+        assert_eq!(
+            (v.group, v.sort, v.dir, v.lines, v.picked),
+            (
+                Grouping::Due,
+                Sorting::Priority,
+                Dir::Asc,
+                Some(2),
+                Some(Picked(0))
+            )
+        );
+    }
+
+    /// Any other value stored before `picked` was someone's choice and stays.
+    #[test]
+    fn other_values_stored_before_stay() {
+        for (g, s) in [
+            (Grouping::List, Sorting::Title),
+            (Grouping::Priority, Sorting::Due),
+        ] {
+            let v = stored(g, s, None).over(NEW, OLD);
+            assert_eq!(
+                (v.group, v.sort, v.dir, v.picked),
+                (g, s, Dir::Desc, Some(Picked::ALL))
+            );
+        }
+        // The old default turned the other way round was chosen, all of it.
+        let v = stored(Grouping::List, Sorting::Due, None).over(NEW, OLD);
+        assert_eq!(
+            (v.group, v.sort, v.dir, v.picked),
+            (Grouping::List, Sorting::Due, Dir::Desc, Some(Picked::ALL))
+        );
+        // A view without an old default keeps whatever was stored.
+        let v = stored(Grouping::List, Sorting::Due, None).over(NEW, None);
+        assert_eq!((v.group, v.sort), (Grouping::List, Sorting::Due));
+    }
+
+    /// From now on only what was picked counts: the old default picked again sticks, and what
+    /// wasn't picked follows the view's default.
+    #[test]
+    fn what_was_picked_wins_and_the_rest_follows_the_default() {
+        let again = stored(Grouping::List, Sorting::Due, Some(Picked::ALL)).over(NEW, OLD);
+        assert_eq!((again.group, again.sort), (Grouping::List, Sorting::Due));
+        let group =
+            stored(Grouping::List, Sorting::Due, Some(Picked(Picked::GROUP))).over(NEW, OLD);
+        assert_eq!(
+            (group.group, group.sort, group.dir, group.picked),
+            (
+                Grouping::List,
+                Sorting::Priority,
+                Dir::Asc,
+                Some(Picked(Picked::GROUP))
+            )
+        );
+    }
+
+    /// `picked` reads and writes as a plain number, an unknown shape reads as unset.
+    #[test]
+    fn picked_is_stored_as_a_number() {
+        let v = stored(Grouping::List, Sorting::Due, Some(Picked(3)));
+        let json = serde_json::to_value(v).ok();
+        assert_eq!(
+            json.as_ref().and_then(|j| j.get("picked")),
+            Some(&serde_json::json!(3))
+        );
+        let back: Option<ViewConfig> = json.and_then(|j| serde_json::from_value(j).ok());
+        assert_eq!(back.and_then(|b| b.picked), Some(Picked(3)));
+        let odd: Option<ViewConfig> = serde_json::from_value(serde_json::json!({
+            "group": "list", "sort": "due", "dir": "asc", "picked": "yes"
+        }))
+        .ok();
+        assert_eq!(odd.map(|o| o.picked), Some(None));
     }
 
     #[test]
