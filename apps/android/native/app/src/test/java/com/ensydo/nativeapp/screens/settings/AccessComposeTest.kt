@@ -1,5 +1,10 @@
 package com.ensydo.nativeapp.screens.settings
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.click
+import com.ensydo.nativeapp.testing.assertTapRoom
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.test.hasTestTag
@@ -25,7 +30,7 @@ import java.util.concurrent.CopyOnWriteArrayList
  */
 class AccessComposeTest : NotesComposeTest() {
     /** The core: answers each event at once, as its flows would. */
-    private class Fake : ScreenSource {
+    private class Fake(sessions: List<String>) : ScreenSource {
         val sent = CopyOnWriteArrayList<JSONObject>()
         val done = MutableSharedFlow<String>(replay = 64)
         var signedIn = false
@@ -57,15 +62,17 @@ class AccessComposeTest : NotesComposeTest() {
             done.tryEmit(JSONObject().put("op", "done").put("call", c).put("result", result).toString())
         }
 
+        private fun session(id: String) = JSONObject().put("id", id).put("name", JSONObject().put("kind", "cli")).put("active", JSONObject.NULL)
+
         private val agent = JSONObject()
             .put("id", "a1")
             .put("name", "Build bot")
-            .put("sessions", JSONArray().put(JSONObject().put("id", "s1").put("name", JSONObject().put("kind", "cli")).put("active", JSONObject.NULL)))
+            .put("sessions", JSONArray(sessions.map(::session)))
             .put("pairingExpiresAt", JSONObject.NULL)
     }
 
-    private fun open(): Fake {
-        val screens = Fake()
+    private fun open(vararg sessions: String = arrayOf("s1")): Fake {
+        val screens = Fake(sessions.toList())
         val vm = AccessViewModel(screens, "https://ensydo.example", "a@example.com")
         rule.setContent {
             EnsydoTheme {
@@ -128,5 +135,18 @@ class AccessComposeTest : NotesComposeTest() {
         val e = screens.sent.last { it.getString("event") == "addAgentKey" }
         assertEquals("a1", e.getString("agent"))
         assertEquals("a@example.com", e.getString("email"))
+    }
+
+    /** Each connection's Sign out has a finger's room and ends only its own (NpTdkIHp). */
+    // @feature:settings.agents
+    @Test
+    fun every_connections_sign_out_has_a_fingers_room() {
+        val screens = open("s1", "s2")
+        val all = rule.onAllNodes(hasContentDescription("Sign out, ", substring = true))
+        assertEquals(2, all.fetchSemanticsNodes().size)
+        assertTapRoom(all.fetchSemanticsNodes())
+        all[1].performTouchInput { click(Offset(width - 2f, 2f)) }
+        await { screens.sent.any { it.getString("event") == "signOutAgent" } }
+        assertEquals("s2", screens.sent.last { it.getString("event") == "signOutAgent" }.getString("session"))
     }
 }

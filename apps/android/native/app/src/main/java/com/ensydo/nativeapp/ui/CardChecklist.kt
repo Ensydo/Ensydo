@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
@@ -72,6 +73,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.ensydo.nativeapp.CardChecklist
@@ -86,6 +88,23 @@ import com.ensydo.nativeapp.ui.lucide.Plus
 import com.ensydo.nativeapp.ui.lucide.Trash2
 import com.ensydo.nativeapp.ui.tokens.FontWeights
 import com.ensydo.nativeapp.ui.tokens.Radii
+
+/** A line's height: a finger's room for its box and its grip (NpTdkIHp). */
+private val LINE = 48.dp
+
+/** What a line's box takes before its text. */
+private val BOX = 29.dp
+
+/** How far a box's tap area goes on before the line: to the card's edge, which cuts off what's past it. */
+private val BOX_REACH = 14.dp
+
+/** The height beside a line's first row of text: [LINE], more with larger text, never less. */
+@Composable
+private fun lineRoom(): Dp = LINE + lineGrowth(Type.row).coerceAtLeast(0.dp)
+
+/** What's over and under a line's text, so its first row is at [lineRoom]'s middle at any text size. */
+@Composable
+private fun linePad(): Dp = (lineRoom() - lineOf(Type.row)) / 2
 
 /** What a tap on the checklist asks of the core's `checklist` feature. */
 sealed interface ChecklistTap {
@@ -186,8 +205,8 @@ fun CardChecklistSection(
         )
         OpenLines(open, onTap)
         // Add an item: a + and a field that wraps like a line.
-        Row(Modifier.fillMaxWidth().heightIn(min = 36.dp), verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(width = 29.dp, height = 36.dp), contentAlignment = Alignment.CenterStart) {
+        Row(Modifier.fillMaxWidth().heightIn(min = LINE), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(width = BOX, height = lineRoom()), contentAlignment = Alignment.CenterStart) {
                 Ico(LucidePaths.Plus, c.primaryText, 19.dp)
             }
             val add = stringResource(R.string.checklist_add)
@@ -200,7 +219,7 @@ fun CardChecklistSection(
                 keyboardActions = KeyboardActions(onNext = { addTyped() }),
                 modifier = Modifier
                     .weight(1f)
-                    .padding(vertical = 9.dp)
+                    .padding(vertical = linePad())
                     .focusRequester(addFocus)
                     .onFocusChanged { if (!it.isFocused) addTyped() }
                     .tipAnchor(Tips.CHECKLIST)
@@ -221,13 +240,13 @@ fun CardChecklistSection(
             val folded = stringResource(if (doneOpen) R.string.detail_actions_expanded else R.string.detail_actions_collapsed)
             Row(
                 Modifier
-                    .heightIn(min = 36.dp)
+                    .heightIn(min = LINE)
                     .tap { doneOpen = !doneOpen }
                     .semantics { stateDescription = folded }
                     .testTag("checklist-done"),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(Modifier.size(width = 29.dp, height = 19.dp), contentAlignment = Alignment.CenterStart) {
+                Box(Modifier.size(width = BOX, height = 19.dp), contentAlignment = Alignment.CenterStart) {
                     Ico(LucidePaths.ChevronRight, c.subtleForeground, 14.dp, modifier = Modifier.rotate(if (doneOpen) 90f else 0f))
                 }
                 Txt(stringResource(R.string.checklist_completed, checklist.progress?.done ?: 0), Type.meta.copy(fontWeight = FontWeights.fontMedium), c.subtleForeground)
@@ -341,8 +360,12 @@ private fun Grip(
     val end by rememberUpdatedState(onEnd)
     val cancel by rememberUpdatedState(onCancel)
     Box(
-        modifier
-            .size(width = 36.dp, height = 36.dp + lineGrowth(Type.row))
+        Modifier
+            .size(width = 36.dp, height = lineRoom())
+            // As wide as a finger, towards the card's edge: the text keeps its room.
+            .wrapContentWidth(Alignment.Start, unbounded = true)
+            .size(width = 48.dp, height = lineRoom())
+            .then(modifier)
             // A keyboard moves it a place with the arrows.
             .onKeyEvent { e ->
                 val up = when (e.key) {
@@ -371,9 +394,9 @@ private fun Grip(
                 contentDescription = "$label, $name"
                 customActions = steps
             },
-        contentAlignment = Alignment.Center,
+        contentAlignment = Alignment.CenterStart,
     ) {
-        Ico(LucidePaths.GripVertical, c.subtleForeground, 18.dp)
+        Ico(LucidePaths.GripVertical, c.subtleForeground, 18.dp, modifier = Modifier.padding(start = 9.dp))
     }
 }
 
@@ -448,10 +471,13 @@ private fun Line(
             Modifier.fillMaxWidth().background(c.taskCard),
             horizontalArrangement = Arrangement.Start,
         ) {
-            // The box's tap fills the line's height and reaches the text (the web's gap-2.5).
+            // The box's tap fills the line's height and reaches the text (the web's gap-2.5), and
+            // the other way to the card's edge, the box where it was (NpTdkIHp).
             Box(
                 Modifier
-                    .size(width = 29.dp, height = 36.dp + lineGrowth(Type.row))
+                    .size(width = BOX, height = lineRoom())
+                    .wrapContentWidth(Alignment.End, unbounded = true)
+                    .size(width = BOX + BOX_REACH, height = lineRoom())
                     .toggleable(line.done, interactionSource = null, indication = FocusRing, role = Role.Checkbox) {
                         // A line being typed in keeps its text first (the blur's Edit), then ticks.
                         if (focused) focus.clearFocus()
@@ -465,7 +491,7 @@ private fun Line(
                     },
                 contentAlignment = Alignment.CenterStart,
             ) {
-                TaskBox(filled = line.done, priority = 0, size = 19.dp)
+                TaskBox(filled = line.done, priority = 0, size = 19.dp, modifier = Modifier.padding(start = BOX_REACH))
             }
             BasicTextField(
                 value = typed,
@@ -478,7 +504,7 @@ private fun Line(
                 keyboardActions = KeyboardActions(onDone = { focus.clearFocus() }),
                 modifier = Modifier
                     .weight(1f)
-                    .padding(vertical = 9.dp)
+                    .padding(vertical = linePad())
                     .onFocusChanged {
                         if (focused && !it.isFocused) keep(line, typed, onTap)
                         focused = it.isFocused

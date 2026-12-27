@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.first
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -303,7 +304,8 @@ private fun CommentRow(comment: CardComment, new: Boolean, actions: CommentActio
                 if (comment.files.isNotEmpty()) CommentFilesList(comment, actions.files, opening)
             } else {
                 NotesEditor(markdown = edit, onChange = { editing = it }, core = notesCore, links = LocalNoteLinks.current, autofocus = true, modifier = Modifier.testTag("comment-editor-${comment.id}"))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                // (4 under them: the next comment's icons reach that far over it, NpTdkIHp.)
+                Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), horizontalArrangement = Arrangement.End) {
                     TextButton({ editing = null }, Modifier.testTag("comment-cancel-${comment.id}")) { Text(stringResource(R.string.action_cancel), color = c.foreground) }
                     TextButton(
                         {
@@ -329,6 +331,7 @@ private fun CommentRow(comment: CardComment, new: Boolean, actions: CommentActio
                 Modifier
                     .offset(y = (-6).dp)
                     .size(MENU.dp)
+                    .requiredSize(48.dp)
                     .tap {
                         actions.onCopyLink(comment.code)
                         copied++
@@ -342,10 +345,12 @@ private fun CommentRow(comment: CardComment, new: Boolean, actions: CommentActio
         if (comment.own && editing == null) {
             val label = stringResource(R.string.comment_menu)
             // Up over the header line, so it doesn't make the user's own header taller.
-            Box(Modifier.offset(y = (-6).dp)) {
+            // (20 from Copy link with the row's 10: each has a finger's 48 around its icon, over the space beside it, NpTdkIHp.)
+            Box(Modifier.padding(start = 10.dp).offset(y = (-6).dp)) {
                 Box(
                     Modifier
                         .size(MENU.dp)
+                        .requiredSize(48.dp)
                         .tap { menu = true }
                         .semantics { contentDescription = label }
                         .testTag("comment-menu-${comment.id}"),
@@ -561,7 +566,8 @@ private fun CommentFilesList(comment: CardComment, files: CommentFileActions?, o
             if (pages.isNotEmpty()) Box(Modifier.padding(bottom = 4.dp)) { PageStrip(comment.id, pages, opening, open, onRemove = null, small = true) }
             sounds.forEach { a -> key(a.id) { AudioRow(comment.id, a, small = true) } }
         }
-        comment.files.filter { it !in tiles && it !in pages && it !in sounds }.forEach { a -> AttachmentRow(a, a.id in opening, open, onRemove = null) }
+        val rows = comment.files.filter { it !in tiles && it !in pages && it !in sounds }
+        if (rows.isNotEmpty()) Column { rows.forEach { a -> AttachmentRow(a, a.id in opening, open, onRemove = null) } }
         errors.forEach { e -> Txt(e, Type.body, c.destructive, Modifier.padding(start = 4.dp).announced().testTag("attach-error"), maxLines = 3) }
     }
 }
@@ -584,7 +590,7 @@ fun commentFileActions(vm: AppViewModel, task: String, launchers: AttachLauncher
 /** The author's avatar (the web's size-7). */
 private const val AVATAR = 28
 
-/** The menu's and the send button's tap (size-7). */
+/** What the link's, the menu's and the send button take (size-7). */
 private const val MENU = 28
 
 /** How long a comment a link opened stays lit (the web's LIT_MS). */
