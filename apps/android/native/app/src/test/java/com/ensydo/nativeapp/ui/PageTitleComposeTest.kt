@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalView
@@ -41,11 +42,12 @@ class PageTitleComposeTest : NotesComposeTest() {
 
     private fun page(more: Boolean = true) = rule.setContent {
         view = LocalView.current
-        EnsydoTheme {
+        // The pill is the old header's (Off in Settings › Developer).
+        CompositionLocalProvider(LocalDev provides DevState().with(DevSwitches.ListHeader, false)) { EnsydoTheme {
             Page(modifier = Modifier.background(LocalColors.current.background), head = PageHead("Agents", LucidePaths.List, LocalColors.current.foreground), ui = ui, listState = list, more = more) {
                 items(40) { Spacer(Modifier.height(44.dp)) }
             }
-        }
+        } }
     }
 
     @Test

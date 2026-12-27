@@ -57,10 +57,8 @@ wait 2500
 shot after-restart
 back
 wait 1500
-tap nav-search
+tap page-search
 wait 1200
-tap search-field
-wait 900
 type "torch"
 wait 1500
 shot search-checklist

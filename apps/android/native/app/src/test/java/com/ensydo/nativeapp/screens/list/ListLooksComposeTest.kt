@@ -513,7 +513,7 @@ class ListLooksComposeTest : NotesComposeTest() {
     @Test
     @Config(qualifiers = "w412dp-h400dp-mdpi")
     fun theHeadersButtonsGoOnceThePillHasItsOwn() {
-        show()
+        show("list-header=off")
         statusBar(48)
         // ⋮'s dots, dark on the page: anywhere in its button above the pill (54 dp down).
         fun dots(): Boolean {

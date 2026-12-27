@@ -36,7 +36,9 @@ wait 900
 tap "Tag"
 wait 1500
 shot day
-tap calendar-plan
+tap calendar-view
+wait 900
+tap "Planen"
 wait 1500
 shot plan
 back

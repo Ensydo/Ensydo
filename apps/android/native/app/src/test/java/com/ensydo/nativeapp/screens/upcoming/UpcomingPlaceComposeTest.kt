@@ -83,7 +83,7 @@ class UpcomingPlaceComposeTest : NotesComposeTest() {
 
         for (view in listOf("month", "3day", "week")) {
             rule.onNodeWithTag("upcoming-part-$view").performClick()
-            await { count("calendar-title") == 1 }
+            await { count("calendar-view") == 1 }
             // Still Upcoming, with the same switch in the same place.
             assertEquals(1, count(Route.Upcoming.tag))
             assertEquals(0, count("tasks"))
@@ -93,7 +93,7 @@ class UpcomingPlaceComposeTest : NotesComposeTest() {
 
         rule.onNodeWithTag("upcoming-part-list").performClick()
         await { count("tasks") == 1 }
-        assertEquals(0, count("calendar-title"))
+        assertEquals(0, count("calendar-view"))
     }
 
     // @feature:calendar.views
@@ -138,7 +138,7 @@ class UpcomingPlaceComposeTest : NotesComposeTest() {
         left.choose(UpcomingPart.Calendar)
         await { prefs.getString(UpcomingPartStore.KEY, null) == "calendar" }
         place(store())
-        await { count("calendar-title") == 1 }
+        await { count("calendar-view") == 1 }
         assertEquals(0, count("tasks"))
     }
 
@@ -182,15 +182,15 @@ class UpcomingPlaceComposeTest : NotesComposeTest() {
         rule.onNodeWithTag("upcoming-part-month").performClick()
         await { count("calendar-month-day") > 0 }
         rule.waitForIdle()
-        val title = words("calendar-title")
+        val title = words("list-title")
         // The month after.
         rule.onRoot().performTouchInput { swipeLeft(startX = right * 0.9f, endX = right * 0.1f) }
         rule.waitForIdle()
-        assertNotEquals(title, words("calendar-title"))
+        assertNotEquals(title, words("list-title"))
         tapAgain()
         rule.waitForIdle()
         rule.onNodeWithTag("upcoming-part-month").assertIsSelected()
-        assertEquals(title, words("calendar-title"))
+        assertEquals(title, words("list-title"))
 
         // A day opened in it.
         val day = rule.onAllNodesWithTag("calendar-month-day").fetchSemanticsNodes().filter { it.boundsInRoot.width > 0f }[14]

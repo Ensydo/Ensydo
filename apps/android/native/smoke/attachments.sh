@@ -294,9 +294,8 @@ attach_words() {
   attach_report "memory, the words being read: $(mem_line words)"
   shot 11c-papers
   close_card
-  # The bar's card, then its field, which opens the search to type in.
-  tap nav-search
-  tap search-field
+  # The header's search, which opens to type in.
+  tap page-search
   # "ue" finds "ü" (adb types no umlauts). A result names the file its words are in.
   for pair in schluesseldienst:receipt.png landlord:scan.pdf; do
     word=${pair%%:*}
@@ -365,8 +364,7 @@ attach_breaks() {
   open_card "Read last"
   sleep 3
   close_card
-  tap nav-search
-  tap search-field
+  tap page-search
   fill search-input schluesseldienst
   see next.png 60 || { echo "no words read after the crash" >&2; return 1; }
   see last.png 240 || { echo "no words read after the hang" >&2; return 1; }

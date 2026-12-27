@@ -1,29 +1,5 @@
-# Browse's favourite places (views.browse-favourites), with the new navigation: a list and an area
+# Browse's favourite places (views.browse-favourites): a list and an area
 # held and added, a favourite opened, changed for another place and taken out.
-tap nav-browse
-wait 800
-tap account-open
-wait 900
-tap open-settings
-wait 1200
-swipe 50%,80% 50%,20%
-wait 700
-swipe 50%,80% 50%,20%
-wait 700
-tap settings-section-about
-wait 1200
-tap about-version 5
-wait 900
-back
-wait 900
-swipe 50%,80% 50%,20%
-wait 700
-swipe 50%,80% 50%,20%
-wait 700
-tap settings-section-developer
-wait 1200
-tap dev-bar-trial
-wait 800
 tap nav-browse
 wait 1200
 swipe 50%,70% 50%,15%

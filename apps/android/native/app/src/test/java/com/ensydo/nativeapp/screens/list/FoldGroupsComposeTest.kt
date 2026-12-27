@@ -13,6 +13,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.notes.inSight
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.routines.GroupHead
 import com.ensydo.nativeapp.screens.routines.RoutinesContent
@@ -151,11 +152,11 @@ class FoldGroupsComposeTest : NotesComposeTest() {
         rule.setContent {
             EnsydoTheme { TodayContent(ScreenState.Ready(sampleToday), remember { Chrome() }, rememberLazyListState(), {}, { _, _ -> }, folded = folds, onToggleFold = toggle) }
         }
-        rule.onNodeWithTag("section-overdue").assert(collapses).performClick()
+        rule.onNode(hasTestTag("section-overdue") and inSight).assert(collapses).performClick()
         await { shown("Send the invoice") == 0 }
         assertEquals(setOf("today:list:overdue"), folds)
         assertEquals(1, shown("Call the dentist"))
-        rule.onNodeWithTag("section-overdue").assert(expands).performClick()
+        rule.onNode(hasTestTag("section-overdue") and inSight).assert(expands).performClick()
         await { shown("Send the invoice") == 1 }
         assertEquals(emptySet<String>(), folds)
     }
@@ -189,12 +190,12 @@ class FoldGroupsComposeTest : NotesComposeTest() {
                 )
             }
         }
-        rule.onNodeWithTag("section-priority:3").assert(collapses).performClick()
+        rule.onNode(hasTestTag("section-priority:3") and inSight).assert(collapses).performClick()
         await { shown("Send the invoice") == 0 }
         assertEquals(setOf("tag:priority:p3"), folds)
         // Completed doesn't fold.
         assertEquals(1, shown("Book the meeting room"))
-        rule.onNodeWithTag("section-priority:3").assert(expands).performClick()
+        rule.onNode(hasTestTag("section-priority:3") and inSight).assert(expands).performClick()
         await { shown("Send the invoice") == 1 }
     }
 

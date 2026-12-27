@@ -24,6 +24,8 @@ import kotlinx.coroutines.launch
  * [listed]: when Settings lists it, if not always. [group]: the heading it's listed under, after
  * the ones without. [defaultOn]: an on/off switch that's on until it's turned off here (kept as
  * `<name>=off`): a feature that's on for everyone, with a way to turn it off for now.
+ * [usualPick]: the same for a choice: this option is what everyone has until another, or Off, is
+ * picked here.
  */
 @Immutable
 data class DevSwitch(
@@ -38,6 +40,7 @@ data class DevSwitch(
     val listed: ((DevState) -> Boolean)? = null,
     val group: String? = null,
     val defaultOn: Boolean = false,
+    val usualPick: String? = null,
 )
 
 /**
@@ -60,6 +63,7 @@ object DevSwitches {
         "Inbox, Today, Upcoming, Routines and Browse in the bar, search in every page's header. " +
             "Routines as circles in Today, the week and the calendar in Upcoming, both as tiles in Browse too",
         "6mdGTUh4",
+        defaultOn = true,
     )
 
     /** The bar without its places' names ([BarShape.labels]). */
@@ -98,11 +102,12 @@ object DevSwitches {
             "Before them, scrolling away: A: a tint to the screen's edges, the title on its own line. B: one solid card in the list's colour. C: a centred card, icon over title.",
         "P8CiNqqg",
         options = listOf("A", "B", "C", "D", "E", "F"),
+        usualPick = "F",
     )
 
     /** How dark the header of D to F is, in % towards black, in either theme, and how much of the list's colour is in it ([sunkSurface]). */
-    val HeaderDarkDay = DevSwitch("list-header-dark-light", "List header: how dark, light theme", "How much darker than the page D, E and F are.", "o3HRW6TE", range = 0..40, usual = 7, unit = " %", listed = { sunk(it.pick(ListHeader)) })
-    val HeaderDarkNight = DevSwitch("list-header-dark-dark", "List header: how dark, dark theme", "The same in the dark theme.", "o3HRW6TE", range = 0..90, usual = 30, unit = " %", listed = { sunk(it.pick(ListHeader)) })
+    val HeaderDarkDay = DevSwitch("list-header-dark-light", "List header: how dark, light theme", "How much darker than the page D, E and F are.", "o3HRW6TE", range = 0..40, usual = 5, unit = " %", listed = { sunk(it.pick(ListHeader)) })
+    val HeaderDarkNight = DevSwitch("list-header-dark-dark", "List header: how dark, dark theme", "The same in the dark theme.", "o3HRW6TE", range = 0..90, usual = 20, unit = " %", listed = { sunk(it.pick(ListHeader)) })
     val HeaderTint = DevSwitch(
         "list-header-tint",
         "List header: the list's colour",
@@ -117,7 +122,7 @@ object DevSwitches {
     val HeaderButtonDay = DevSwitch(
         "list-header-button-light",
         "List header: button background, light theme",
-        "D, E and F. How far it stands out from the header, however dark or coloured that is. 0: none, only the icons. Lighter than the header; on a white or nearly white one darker. Where it's white already, above 100 changes nothing.",
+        "D, E and F. 100: white. Lower: closer to the header's own colour. 0: none, only the icons. On a white or nearly white header it's darker instead, and only there above 100 changes anything.",
         "o3HRW6TE",
         range = 0..200,
         usual = 100,
@@ -363,20 +368,27 @@ data class DevState(val shown: Boolean = false, val on: Set<String> = emptySet()
         else -> pick(switch) != null
     }
 
-    /** The option picked for [switch], one it still has; null: off. */
+    /** The option picked for [switch], one it still has, else its [usual one][DevSwitch.usualPick]; null: off. */
     fun pick(switch: DevSwitch): String? = switch.options.firstOrNull { "${switch.name}=$it" in on }
+        ?: switch.usualPick.takeIf { "${switch.name}=$OFF" !in on }
 
-    /** [switch] on or off; one with options: its first. */
-    fun with(switch: DevSwitch, isOn: Boolean) = copy(
-        on = without(switch) + when {
-            switch.defaultOn -> if (isOn) emptySet() else setOf("${switch.name}=$OFF")
-            isOn -> setOf(switch.options.firstOrNull()?.let { "${switch.name}=$it" } ?: switch.name)
-            else -> emptySet()
-        },
+    /** [switch] on or off; one with options: its usual one, else its first. */
+    fun with(switch: DevSwitch, isOn: Boolean): DevState = when {
+        switch.options.isNotEmpty() -> with(switch, if (isOn) switch.usualPick ?: switch.options.first() else null)
+        switch.defaultOn -> copy(on = without(switch) + if (isOn) emptySet() else setOf("${switch.name}=$OFF"))
+        else -> copy(on = without(switch) + if (isOn) setOf(switch.name) else emptySet())
+    }
+
+    /** [option] picked for [switch], null: off. The usual one isn't kept: it's what there is without a pick. */
+    fun with(switch: DevSwitch, option: String?) = copy(
+        on = without(switch) + setOfNotNull(
+            when (option) {
+                switch.usualPick -> null
+                null -> "${switch.name}=$OFF"
+                else -> "${switch.name}=$option"
+            },
+        ),
     )
-
-    /** [option] picked for [switch], null: off. */
-    fun with(switch: DevSwitch, option: String?) = copy(on = without(switch) + setOfNotNull(option?.let { "${switch.name}=$it" }))
 
     /** The number set for [switch], within its range; null: off. */
     fun value(switch: DevSwitch): Int? {
@@ -387,11 +399,13 @@ data class DevState(val shown: Boolean = false, val on: Set<String> = emptySet()
     /** Whether Settings lists [switch] now ([DevSwitch.listed]). */
     fun lists(switch: DevSwitch) = switch.listed?.invoke(this) ?: true
 
-    /** What's set of [switches]. */
-    fun of(switches: List<DevSwitch>): Set<String> = switches.map { it.name }.toSet().let { names -> on.filter { it.substringBefore('=') in names }.toSet() }
+    /** What's set of [switches] to something other than usual. */
+    fun of(switches: List<DevSwitch>): Set<String> = stored(switches) - switches.mapNotNull { s -> s.usualPick?.let { "${s.name}=$it" } }.toSet()
 
     /** Of [switches] exactly [set]; the others stay as they are. */
-    fun with(switches: List<DevSwitch>, set: Set<String>) = copy(on = on - of(switches) + set)
+    fun with(switches: List<DevSwitch>, set: Set<String>) = copy(on = on - stored(switches) + set)
+
+    private fun stored(switches: List<DevSwitch>): Set<String> = switches.map { it.name }.toSet().let { names -> on.filter { it.substringBefore('=') in names }.toSet() }
 
     /** [value] set for [switch], null: off. */
     fun withValue(switch: DevSwitch, value: Int?) = with(switch, value?.toString())
@@ -399,7 +413,7 @@ data class DevState(val shown: Boolean = false, val on: Set<String> = emptySet()
     private fun without(switch: DevSwitch) = on.filterNot { it == switch.name || it.startsWith("${switch.name}=") }.toSet()
 
     private companion object {
-        /** A [DevSwitch.defaultOn] switch turned off. */
+        /** A switch turned off that's on, or a choice that has a pick, without being set. */
         const val OFF = "off"
     }
 }
@@ -414,17 +428,17 @@ class LookPreset(val key: String, val name: String, val desc: String, val on: Se
             LookPreset(
                 "one", "One surface",
                 "Header F and groups D on one background: only the title stays, rows fade out under it. Islands in a tone of their own.",
-                still + setOf("list-header=F", "list-header-dark-light=0", "list-header-dark-dark=0", "list-header-through=C", "islands=D"),
+                still + setOf("list-header-dark-light=0", "list-header-dark-dark=0", "list-header-through=C", "islands=D"),
             ),
             LookPreset(
                 "glass", "Glass",
                 "One surface with glass: header F, islands and sheets blur what's behind them.",
-                still + setOf("list-header=F", "list-header-dark-light=0", "list-header-dark-dark=0", "list-header-through=B", "islands=B", "glass-islands", "glass-sheets"),
+                still + setOf("list-header-dark-light=0", "list-header-dark-dark=0", "list-header-through=B", "islands=B", "glass-islands", "glass-sheets"),
             ),
             LookPreset(
                 "mist", "Soft glass",
                 "Header F blurs and fades out, without an edge. Solid islands with a soft shadow.",
-                still + setOf("list-header=F", "list-header-dark-light=0", "list-header-dark-dark=0", "list-header-through=D", "islands=B"),
+                still + setOf("list-header-dark-light=0", "list-header-dark-dark=0", "list-header-through=D", "islands=B"),
             ),
             LookPreset(
                 "island", "Calm island",
@@ -434,20 +448,20 @@ class LookPreset(val key: String, val name: String, val desc: String, val on: Se
             LookPreset(
                 "tint", "A touch of colour",
                 "Header F and the items with a little of the list's colour.",
-                still + setOf("list-header=F", "list-header-tint=8", "group-item-light-tint=5", "group-item-dark-tint=8", "islands=D"),
+                still + setOf("list-header-tint=8", "group-item-light-tint=5", "group-item-dark-tint=8", "islands=D"),
             ),
         )
     }
 }
 
-/** The switches as the screens see them; all off in previews and tests that don't provide any. */
+/** The switches as the screens see them; all as usual in previews and tests that don't provide any. */
 val LocalDev = compositionLocalOf { DevState() }
 
 /** Whether [switch] is on, on this device. */
 @Composable
 fun devOn(switch: DevSwitch): Boolean = LocalDev.current.isOn(switch)
 
-/** The option picked for [switch] on this device (one of its [DevSwitch.options]); null: off, today's look. */
+/** The option picked for [switch] on this device (one of its [DevSwitch.options]); null: off. */
 @Composable
 fun devPick(switch: DevSwitch): String? = LocalDev.current.pick(switch)
 

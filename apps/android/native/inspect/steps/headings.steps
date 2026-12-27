@@ -57,7 +57,9 @@ tap nav-browse
 wait 900
 tap browse-calendar
 wait 1500
-tap calendar-plan
+tap calendar-view
+wait 900
+tap "Plan"
 wait 1500
 shot plan
 theme dark
@@ -68,10 +70,8 @@ wait 2500
 tap calendar-plan-done
 wait 1200
 shot plan-done
-tap nav-search
+tap page-search
 wait 1200
-tap search-field
-wait 900
 type "is:open web"
 wait 1500
 shot search-filters

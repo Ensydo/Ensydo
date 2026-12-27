@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.screens.upcoming
 
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -12,7 +13,10 @@ import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.list.PartHead
 import com.ensydo.nativeapp.screens.list.dayHint
 import com.ensydo.nativeapp.ui.Chrome
+import com.ensydo.nativeapp.ui.DevState
+import com.ensydo.nativeapp.ui.DevSwitches
 import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.LocalDev
 import com.ensydo.nativeapp.ui.PILL_GROWN
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
@@ -38,10 +42,11 @@ class UpcomingIslandComposeTest : NotesComposeTest() {
     )
 
     private fun page() = rule.setContent {
-        EnsydoTheme {
+        // The pill is the old header's (Off in Settings › Developer).
+        CompositionLocalProvider(LocalDev provides DevState().with(DevSwitches.ListHeader, false)) { EnsydoTheme {
             state = rememberLazyListState()
             UpcomingContent(ScreenState.Ready(model), remember { Chrome() }, state, {}, { _, _ -> }, now = 0L)
-        }
+        } }
     }
 
     /** Tomorrow's heading has its weekday, a later day's names it already (KffMuG5y). */

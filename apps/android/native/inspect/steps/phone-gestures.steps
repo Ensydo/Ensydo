@@ -1,25 +1,6 @@
-# The phone's gestures (B7IuJ8sg): the bar's places held and slid, Today tapped again, Browse
+# The phone's gestures (B7IuJ8sg): the bar's places slid, Today tapped, Browse
 # pulled, the open card pulled, a checklist line swiped away, a board's columns, the calendar's pages.
-# 1. A place held, and slid to a choice.
-finger down nav-slot-1
-wait 900
-shot place-held
-finger move +0%,-14% 700
-wait 300
-shot place-slid
-finger move +0%,+14% 500
-finger up
-wait 800
-shot place-after
-# Held open, the place you're on tapped only closes the card.
-finger down nav-slot-1
-wait 900
-finger up
-wait 600
-tap nav-slot-0
-wait 900
-shot place-closed
-# 2. A place, Search and Browse slid sideways.
+# 1. A place and Browse slid sideways.
 finger down nav-slot-1
 finger move +18%,+0% 600
 wait 300
@@ -28,14 +9,11 @@ finger move -18%,+0% 500
 finger up
 wait 800
 shot strips-after
-# 3. Today tapped again.
+# 2. Today tapped.
 tap nav-slot-1
 wait 1200
 shot today
-tap nav-slot-1
-wait 1200
-shot today-again
-# 4. Browse pulled up, then down to close.
+# 3. Browse pulled up, then down to close.
 record start browse-pull
 tap nav-browse
 wait 900
@@ -62,10 +40,10 @@ shot strip-sections
 finger up
 wait 1200
 shot section-gone-to
-finger down nav-search
+finger down nav-slot-3
 finger move -18%,+0% 600
 wait 300
-shot strip-search
+shot strip-routines
 finger move +18%,+0% 500
 finger up
 wait 800
@@ -193,10 +171,8 @@ shot day-short-pull
 # A page on top of a place (a tag's, from Search): the place tapped under an open card goes back to it.
 tap nav-slot-0
 wait 1000
-tap nav-search
+tap page-search
 wait 1200
-tap search-field
-wait 900
 type "trav"
 wait 1200
 shot search-tag
@@ -205,12 +181,6 @@ wait 1500
 shot tag-page
 tap nav-browse
 wait 900
-back
-wait 900
-finger down nav-slot-1
-wait 900
-finger up
-wait 700
 tap nav-slot-0
 wait 1200
 shot tag-to-inbox
@@ -243,11 +213,3 @@ wait 800
 shot checklist-edge-cancelled
 back
 wait 1000
-# A held place let go on a choice opens that from now on.
-finger down nav-slot-1
-wait 900
-finger move +0%,-14% 700
-wait 300
-finger up
-wait 1500
-shot place-picked

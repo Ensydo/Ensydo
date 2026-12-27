@@ -109,7 +109,7 @@ class CalendarNavTest {
     fun aDateIsGoneToAndTodayComesBack() {
         range = CalendarRange.Day
         show()
-        compose.onNodeWithTag("calendar-title").performClick()
+        compose.onNodeWithTag("list-title").performClick()
         compose.onNodeWithTag("calendar-jump").assertExists()
         // December 2026 is shown (today's month): the 23rd.
         compose.onNodeWithTag("calendar-jump-day-2026-12-23").performClick()

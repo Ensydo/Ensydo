@@ -3,9 +3,12 @@ package com.ensydo.nativeapp.screens.history
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.ensydo.nativeapp.notes.inSight
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.testing.composeRule
 import com.ensydo.nativeapp.ui.Chrome
@@ -91,9 +94,9 @@ class HistoryComposeTest {
             }
         }
         compose.onNodeWithText("Pay the electricity bill").assertIsDisplayed().performClick()
-        compose.onNodeWithText("Today").assertIsDisplayed()
-        compose.onNodeWithText("Yesterday").assertIsDisplayed()
-        compose.onNodeWithTag("completed-day-2026-12-15").performClick()
+        compose.onNode(hasText("Today") and inSight).assertIsDisplayed()
+        compose.onNode(hasText("Yesterday") and inSight).assertIsDisplayed()
+        compose.onNode(hasTestTag("completed-day-2026-12-15") and inSight).performClick()
         compose.onNodeWithTag("completed-tab-wontdo").performClick()
         assertEquals(listOf("t1"), opened)
         assertEquals(listOf("fold:2026-12-15", "wontdo:true"), taps)

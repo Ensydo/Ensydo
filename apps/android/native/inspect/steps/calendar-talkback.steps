@@ -20,7 +20,9 @@ wait 800
 act "Zoom out"
 wait 800
 shot zoomed-out
-tap calendar-plan
+tap calendar-view
+wait 700
+tap "Plan"
 wait 1200
 shot plan
 actions plan
@@ -31,10 +33,10 @@ tap tray-task
 wait 1500
 shot placed
 actions placed
-# TalkBack goes through the screen: the bar's five, the header with Plan, the day's head, its chips, the hours.
+# TalkBack goes through the screen: the bar's five, the header with its view menu, the day's head, its chips, the hours.
 talkback on
 talkback to 88%,9%
-shot at-plan
+shot at-header
 talkback to 55%,15%
 shot at-head
 # From an hour, its menu has the zoom under Actions.
