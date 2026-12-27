@@ -111,6 +111,12 @@ class SearchModelTest {
         val list = JSONObject("""{"kind":"list","token":"in:l1","name":"","you":false,"mark":{"icon":{"kind":"lucide","name":"inbox"},"color":null,"inbox":true}}""")
         val offered = SearchModel.parse(JSONObject(json).put("options", org.json.JSONArray().put(list))).options.single()
         assertEquals(HitMark(ListGlyph.Lucide(LucidePaths.Inbox), null, inbox = true), offered.mark)
+        // The tags' colours, on their filters and on what a task was found by.
+        val hit = JSONObject("""{"row":{"id":"a","listId":"l","title":"Pack","done":false,"priority":0,"tags":["Trip"]},"title":[],"more":0,"context":{"source":{"kind":"tag"},"text":"#Trip","ranges":[]}}""")
+        val colored = SearchModel.parse(JSONObject(json).put("tagColors", JSONObject("""{"travel":"orange","Trip":"hue:200"}""")).put("tasks", org.json.JSONArray().put(hit)))
+        assertEquals("orange", colored.filters.first().color)
+        assertEquals(Source.Tag("hue:200"), colored.tasks.single().context?.source)
+        assertEquals("hue:200", colored.tagColors["Trip"])
         // A tag being typed still shows what it finds.
         assertFalse(m.copy(typing = FilterKind.Tag).picking)
         // Nothing being typed.

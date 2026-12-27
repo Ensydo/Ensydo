@@ -209,3 +209,69 @@ fn a_tags_colour_is_found_in_any_spelling() {
     assert_eq!(none.color, auto_tag_color("work"));
     assert!(!none.picked);
 }
+
+/// The colours a screen draws its tags' dots with: the task card's and the search's (8bD84R6A).
+fn colours_of(core: &Core, key: &ScreenKey) -> Vec<(String, String)> {
+    let colours = match core.screen(key) {
+        Some(Screen::Task(t)) => &t.tag_colors,
+        Some(Screen::Search(s)) => &s.tag_colors,
+        other => panic!("{other:?}"),
+    };
+    colours
+        .iter()
+        .map(|(tag, c)| (tag.clone(), c.clone()))
+        .collect()
+}
+
+// @feature:tags.add
+#[test]
+fn the_card_and_the_search_colour_their_tags_and_follow_a_pick() {
+    let card = ScreenKey::Task { id: "a".into() };
+    let search = |query: &str| ScreenKey::Search {
+        query: query.into(),
+        opened: Vec::new(),
+        related: Vec::new(),
+    };
+    // Nothing typed (the tags in use), a word in a tag, a filter offered, one on.
+    let mut keys = vec![card];
+    keys.extend(["", "wor", "#wo", "#Work "].map(search));
+    let mut core = loaded(&keys);
+    let auto = vec![("Work".to_owned(), auto_tag_color("work").to_owned())];
+    for key in &keys {
+        assert_eq!(colours_of(&core, key), auto, "{key:?}");
+    }
+    let out = core.update(Event::Screens(screens::Event::Changed {
+        ids: vec!["set".into()],
+    }));
+    let [(id, _)] = asked(&out)[..] else {
+        panic!("{out:?}")
+    };
+    let out = core
+        .resolve(
+            id,
+            Answer::Many {
+                records: vec![Some(settings(json!({ "work": "pink" }), 2))],
+            },
+        )
+        .unwrap();
+    let changed = told(&out);
+    let pink = vec![("Work".to_owned(), "pink".to_owned())];
+    for key in &keys {
+        assert!(changed.contains(key), "{key:?} in {changed:?}");
+        assert_eq!(colours_of(&core, key), pink, "{key:?}");
+    }
+}
+
+// @feature:tasks.add-card-picks
+#[test]
+fn a_new_tasks_card_colours_its_tags() {
+    let core = loaded(&[]);
+    let input = serde_json::from_value(json!({
+        "picks": { "tags": ["Home", "trip"] }, "title": null, "list": "l1", "now": NOON,
+        "edit": null, "files": [],
+    }))
+    .unwrap();
+    let card = core.draft_card(input).card;
+    assert_eq!(&card.tag_colors["Home"], "green");
+    assert_eq!(&card.tag_colors["trip"], auto_tag_color("trip"));
+}

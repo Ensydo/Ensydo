@@ -1,7 +1,5 @@
 <script lang="ts">
   import { untrack } from 'svelte';
-  import { app } from '#lib/app.svelte.js';
-  import { colorText } from '#lib/lists.js';
   import { m } from '#lib/i18n.js';
   import TagIcon from '@lucide/svelte/icons/tag';
   import Plus from '@lucide/svelte/icons/plus';
@@ -10,6 +8,7 @@
   import { appliedTags, tagPicks } from '#lib/tag-picks.js';
   import SheetMenu from './SheetMenu.svelte';
   import SheetMenuItem from './SheetMenuItem.svelte';
+  import TagDot from './TagDot.svelte';
 
   /**
    * A task's tags on phones, in a sheet: a field for a new one, then every tag in its colour,
@@ -103,7 +102,7 @@
       testid="tag-option"
       trail={count > 0 && count < sets.length ? `${count}/${sets.length}` : undefined}
     >
-      {#snippet icon()}<TagIcon class={colorText(app.tagColor(tag))} />{/snippet}
+      {#snippet icon()}<TagDot {tag} row />{/snippet}
       {tag}
     </SheetMenuItem>
   {/each}

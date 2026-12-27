@@ -61,6 +61,8 @@ data class CardFacts(
     /** 0 to 3. */
     val priority: Int = 0,
     val tags: List<String> = emptyList(),
+    /** Their colours as stored, by tag (the core's `tagColors`); only the first one's until the core's card arrives. */
+    val tagColors: Map<String, String> = emptyMap(),
     val comments: Int = 0,
     /** Some comments are new: the chip is tinted. */
     val unread: Boolean = false,
@@ -83,6 +85,7 @@ data class CardFacts(
             pinned = row.pinned,
             priority = row.priority,
             tags = row.tags,
+            tagColors = row.tagColor?.let { mapOf(row.tags.first() to it) }.orEmpty(),
             comments = row.comments,
             unread = row.unread > 0,
         )
@@ -98,6 +101,7 @@ data class CardFacts(
                 pinned = row.pinned,
                 priority = row.priority,
                 tags = row.tags,
+                tagColors = card.tagColors(),
                 comments = row.comments,
                 unread = row.unread > 0,
                 assignee = card.optJSONObject("assignee")?.let(CardAssignee::parse),
@@ -110,6 +114,10 @@ data class CardFacts(
         }
     }
 }
+
+/** The core's `tagColors`: tags' colours as stored, by tag. */
+internal fun JSONObject.tagColors(): Map<String, String> =
+    optJSONObject("tagColors")?.let { m -> m.keys().asSequence().associateWith(m::getString) }.orEmpty()
 
 /** The task a subtask is under: what its own card opens with. */
 @Immutable

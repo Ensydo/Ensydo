@@ -46,6 +46,7 @@
   import TaskDetailMore from './TaskDetailMore.svelte';
   import TaskDetailFacts from './TaskDetailFacts.svelte';
   import DraftVoice from './DraftVoice.svelte';
+  import TagDot from './TagDot.svelte';
   import { lookForVoice, voice } from '#lib/voice.svelte.js';
   import type { DetailProps } from '#lib/task-detail/props.js';
   import type { DetailState } from '#lib/task-detail/state.svelte.js';
@@ -795,19 +796,20 @@
           true,
         )}
       {/if}
-      {#if p.task.tags.length}
-        {#snippet tagList()}
-          <TagIcon class="text-muted-foreground shrink-0" />
-          <span class="truncate">{p.task.tags.join(' ')}</span>
+      <!-- One chip each, with its colour (8bD84R6A). -->
+      {#each p.task.tags as tag (tag)}
+        {#snippet oneTag()}
+          <TagDot {tag} />
+          <span class="truncate">{tag}</span>
         {/snippet}
         {@render phoneChip(
-          `${m.tags()}: ${p.task.tags.join(', ')}`,
+          `${m.tags()}: ${tag}`,
           'detail-tags',
           () => (d.phoneSheet = 'tags'),
-          tagList,
+          oneTag,
           true,
         )}
-      {/if}
+      {/each}
     {:else}
       {#if d.assigneeMember && !d.note}
         {#snippet assigneePicker()}

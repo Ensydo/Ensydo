@@ -621,7 +621,7 @@ private fun RowDetails(items: List<Detail>) {
                     Txt(item.name.ifEmpty { stringResource(R.string.untitled) }, meta, quiet, Modifier.weight(1f, fill = false))
                 }
                 is Detail.Tags -> Row(Modifier.testTag("row-tags"), verticalAlignment = Alignment.CenterVertically) {
-                    Canvas(Modifier.size(6.dp)) { drawCircle(item.color?.let(c::tint) ?: quiet) }
+                    Dot(item.color, size = DotSize.Detail, ink = if (item.color == null) quiet else null)
                     Spacer(Modifier.width(4.dp))
                     Txt(item.first, meta, quiet, Modifier.weight(1f, fill = false).widthIn(max = nameRoom))
                     if (item.more > 0) {

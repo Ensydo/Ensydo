@@ -63,6 +63,7 @@ class SearchScreenshotTest {
         tags = listOf("garden", "home", "errands", "work"),
         hiddenTags = 0,
         recent = true,
+        tagColors = mapOf("garden" to "green", "home" to "teal", "errands" to "orange", "work" to "purple"),
     )
 
     private val found = SearchModel(
@@ -78,12 +79,14 @@ class SearchScreenshotTest {
                 0,
             ),
             Hit(task("d", "Bills", done = true), emptyList(), Context(Source.File("water-bill.pdf"), "water-bill.pdf", listOf(Mark(0, 5))), 0),
+            Hit(task("f", "Fill the barrel"), emptyList(), Context(Source.Tag("teal"), "#water", listOf(Mark(1, 6))), 0),
         ),
         hiddenTasks = 0,
         lists = listOf(ListHit("l1", "Garden", "Watering", HitMark(lucideGlyph("sprout"), "green", inbox = false))),
         tags = listOf("water"),
         hiddenTags = 0,
         recent = false,
+        tagColors = mapOf("water" to "teal"),
     )
 
     /** The places opened last here. */

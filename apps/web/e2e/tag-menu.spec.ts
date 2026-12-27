@@ -60,17 +60,17 @@ const option = (menu: Locator, tag: string) =>
 const tint = (classes: string | null) => classes?.match(/tint-h-\d+/)?.[0] ?? null;
 
 /**
- * Every row of the menu has its tag's colour: a tint on its icon, drawn in it (also the highlighted
- * row, whose own icons go grey). (Rows show one grey tag icon: the colours are
- * the menu's and the card's.)
+ * Every row of the menu has its tag's colour, as a dot in its icon's place (also the highlighted
+ * row, whose own icons go grey). (Rows show one grey tag icon: the colours are the menu's and the
+ * card's.)
  */
 async function coloured(menu: Locator, tags: string[]) {
-  const colour = (l: Locator) => l.evaluate((el) => getComputedStyle(el).color);
+  const ground = (l: Locator) => l.evaluate((el) => getComputedStyle(el).backgroundColor);
   for (const tag of tags) {
     const o = option(menu, tag);
-    const icon = o.locator('svg').first();
-    expect(tint(await icon.getAttribute('class')), tag).not.toBeNull();
-    expect(await colour(icon), tag).not.toBe(await colour(o.getByText(tag, { exact: true })));
+    const dot = o.getByTestId('tag-dot');
+    expect(tint(await dot.getAttribute('class')), tag).not.toBeNull();
+    expect(await ground(dot), tag).not.toBe('rgba(0, 0, 0, 0)');
   }
 }
 
@@ -236,6 +236,21 @@ test("phone: the card's tag sheet ticks its tags, in their colours, and stays op
   await expectOn(sheet, 'home', false);
   await expect(sheet.getByTestId('tag-option')).toHaveText(['home', 'errand', 'travel']);
   await expect.poll(() => tagNames(a, 'Fix bike')).toEqual(['travel']);
+  await ctx.close();
+});
+
+// @feature:tags.add
+test("phone: the card's chips are one per tag, each with its colour, and open the tag sheet", async ({
+  browser,
+}) => {
+  const { ctx, a } = await phone(browser, 'pchips');
+  await row(a, 'Buy milk').getByTestId('task-title').tap();
+  const chips = a.getByTestId('task-detail').getByTestId('detail-tags');
+  await expect(chips).toHaveText(['home', 'errand']);
+  for (const i of [0, 1])
+    expect(tint(await chips.nth(i).getByTestId('tag-dot').getAttribute('class'))).not.toBeNull();
+  await chips.nth(1).tap();
+  await expect(a.getByTestId('tag-sheet')).toBeVisible();
   await ctx.close();
 });
 

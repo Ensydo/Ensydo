@@ -1620,6 +1620,7 @@ impl Screens {
                 card.map_or(Screen::Missing, |mut t| {
                     let draft = self.comment_drafts.of(id);
                     t.name_me(self.own_profile(v, cx).as_ref(), cx);
+                    t.color_tags(self.settings_fields());
                     t.assignee
                         .take_if(|a| self.gone_from(&t.row.list_id, &a.id));
                     t.view_only = routine_move::role_in(&self.spaces, &t.row.list_id)
@@ -1809,8 +1810,9 @@ impl Screens {
                 opened,
                 related,
             } => {
-                let found =
+                let mut found =
                     search::build_from(&rows, v, cx, query, opened, Some(&self.calendars), related);
+                found.color_tags(self.settings_fields());
                 let shared = self.shared_spaces();
                 let unnamed = search::unnamed_lists(v, cx, &self.emails, &shared, &found);
                 self.note_lists(key, unnamed);

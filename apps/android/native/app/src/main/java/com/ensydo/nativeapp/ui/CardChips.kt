@@ -42,13 +42,12 @@ import com.ensydo.nativeapp.ui.lucide.MessageSquare
 import com.ensydo.nativeapp.ui.lucide.Pin
 import com.ensydo.nativeapp.ui.lucide.RefreshCw
 import com.ensydo.nativeapp.ui.lucide.Sofa
-import com.ensydo.nativeapp.ui.lucide.Tag
 import com.ensydo.nativeapp.ui.lucide.X
 import com.ensydo.nativeapp.ui.tokens.Radii
 
 /**
  * What's set on the task, over the card's band (`TaskDetailFooter.svelte` `chips`, phone): the
- * When chip, Pinned, the priority, the assignee, the tags and the comments, wrapping 6 apart. Nothing set:
+ * When chip, Pinned, the priority, the assignee, each tag with its colour and the comments, wrapping 6 apart. Nothing set:
  * nothing (no placeholders; unset things are in the band and ⋯).
  */
 // @feature:tasks.open-details
@@ -58,7 +57,7 @@ fun CardChips(
     facts: CardFacts,
     modifier: Modifier = Modifier,
     onWhen: (() -> Unit)? = null,
-    /** The tags chip: the tag sheet. */
+    /** A tag's chip: the tag sheet. */
     onTags: (() -> Unit)? = null,
     /** The assignee chip: the member picker (null where the list doesn't let the user assign). */
     onAssignee: (() -> Unit)? = null,
@@ -74,6 +73,7 @@ fun CardChips(
     // The icons are 14 px of a rem on the web, so they grow with the text size: sp, not dp.
     val icon = with(LocalDensity.current) { ICON.sp.toDp() }
     val face = with(LocalDensity.current) { AVATAR.sp.toDp() }
+    val dot = with(LocalDensity.current) { DotSize.InLine.value.sp.toDp() }
     FlowRow(
         modifier.testTag("detail-chips"),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -117,10 +117,11 @@ fun CardChips(
                 if (a.name.isNotEmpty()) Txt(a.name, Type.body, c.foreground, Modifier.weight(1f, fill = false))
             }
         }
-        if (facts.tags.isNotEmpty()) {
-            Chip(c.fillQuiet, "detail-tags", onTags) {
-                Ico(LucidePaths.Tag, c.mutedForeground, icon)
-                Txt(facts.tags.joinToString(" "), Type.body, c.foreground, Modifier.weight(1f, fill = false))
+        // One each: which tags a task has is seen by their colours.
+        for (tag in facts.tags) {
+            Chip(c.fillQuiet, "detail-tags", onTags, "${stringResource(R.string.tags)}: $tag", stringResource(R.string.page_find_tag)) {
+                Dot(facts.tagColors[tag], size = dot)
+                Txt(tag, Type.body, c.foreground, Modifier.weight(1f, fill = false))
             }
         }
         if (facts.comments > 0) {

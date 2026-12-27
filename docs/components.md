@@ -28,6 +28,7 @@ and `src/routes/kit.css`; where a component comes from: [ui-libraries.md](ui-lib
 | A menu from a button / right click     | `DropdownMenu` / `ContextMenu`                                                          |
 | The same button many times on a page   | `DropdownMenu.Late`: the menu is built as the pointer or focus comes to the button      |
 | A row in a sheet or popover            | `menuRow()` (lib/utils.ts)                                                              |
+| Which tag it is                        | `TagDot` (`components/app`; `row` in a menu): the tag icon means tags in general        |
 | Search with a list                     | `Command`                                                                               |
 | Overlay: centred / from an edge        | `Dialog` / `Sheet`; a question: `AlertDialog`                                           |
 | A small panel by its trigger           | `Popover`; a hint: `Tooltip` (or `tip()`)                                               |

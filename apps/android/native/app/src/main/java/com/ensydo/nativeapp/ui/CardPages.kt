@@ -34,7 +34,6 @@ import com.ensydo.nativeapp.screens.tags.TagSheetModel
 import com.ensydo.nativeapp.ui.dates.WhenPage
 import com.ensydo.nativeapp.ui.lucide.Flag
 import com.ensydo.nativeapp.ui.lucide.Plus
-import com.ensydo.nativeapp.ui.lucide.Tag
 import com.ensydo.nativeapp.ui.lucide.UserRoundX
 
 // A task's sub-menus (wM1LjWFu): one rule for all of them. Each is a page of the ⋯ menu's sheet,
@@ -100,7 +99,7 @@ fun tagsPage(
                     // (On some of the selected tasks: neither on nor off.)
                     state = if (row.on) ToggleableState.On else if (row.trail != null) ToggleableState.Indeterminate else ToggleableState.Off,
                     enabled = add != null,
-                    icon = { Ico(LucidePaths.Tag, c.mutedForeground, 20.dp) },
+                    icon = { Dot(row.color, size = DotSize.Row) },
                 ) { if (add != null) pick(row.tag, add) },
                 joinedShape(i, count),
             )

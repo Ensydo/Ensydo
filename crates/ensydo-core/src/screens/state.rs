@@ -226,6 +226,7 @@ impl Screens {
         draft
             .card
             .name_me(self.own_profile(self.view(), &cx).as_ref(), &cx);
+        draft.card.color_tags(self.settings_fields());
         draft
     }
 
