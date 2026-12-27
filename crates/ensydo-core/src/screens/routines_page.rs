@@ -588,6 +588,10 @@ pub struct RoutinesPage {
     pub hidden_count: usize,
     /// There are routines at all (archived ones aside).
     pub any: bool,
+    /// How many of them the switches leave on the page ("5 of 7 routines").
+    pub shown_count: usize,
+    /// How many there are.
+    pub total_count: usize,
     /// What the switches show and what a tap on one changes (the sidebar, the phone's Layers).
     pub layers: super::routine_layers::RoutineLayers,
     /// The view the cards' history was filled for.
@@ -1449,6 +1453,8 @@ pub fn page(
         kinds: kinds_sw,
         hidden_count,
         any: !habits.is_empty(),
+        shown_count: placed.len(),
+        total_count: habits.len(),
         view: look.view,
         today: today.to_owned(),
         days: match look.view {

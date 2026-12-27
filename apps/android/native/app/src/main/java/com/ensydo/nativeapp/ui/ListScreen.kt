@@ -22,7 +22,6 @@ import com.ensydo.nativeapp.screens.invitations.InvitationBanner
 import com.ensydo.nativeapp.screens.invitations.LocalInvitations
 import com.ensydo.nativeapp.screens.share.JoiningBanners
 import com.ensydo.nativeapp.screens.share.LocalShareRequests
-import com.ensydo.nativeapp.ui.lucide.CircleQuestionMark
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
 import com.ensydo.nativeapp.ui.lucide.Link2
 import com.ensydo.nativeapp.R
@@ -113,7 +112,6 @@ import com.ensydo.nativeapp.ui.lucide.List
 import com.ensydo.nativeapp.ui.lucide.Repeat
 import com.ensydo.nativeapp.ui.lucide.Search
 import com.ensydo.nativeapp.ui.lucide.Settings2
-import com.ensydo.nativeapp.ui.lucide.Layers
 import com.ensydo.nativeapp.ui.tokens.TextSizes
 import com.ensydo.nativeapp.backup.LocalRestoreSyncOffer
 import com.ensydo.nativeapp.backup.RestoreSyncOffer
@@ -126,6 +124,8 @@ data class PageHead(
     val emoji: String? = null,
     /** What a built-in view is, one line under its title (the web's PageHeader `view-subtitle`). */
     val subtitle: String? = null,
+    /** What tapping its [subtitle] opens, which then has a chevron; null: only words. */
+    val onSubtitle: SubtitleTap? = null,
     /** A list with a live read-only link: the link mark after its title, in this colour (the web's PageHeader `list-link-mark`); null: none. */
     val linkMark: Color? = null,
     /** An area's page: its icon is on a square of its colour, as in the list tree. */
@@ -133,6 +133,10 @@ data class PageHead(
     /** Its title in a header of ListHeader.kt's, where all of it must fit; null: the header's own. */
     val titleStyle: TextStyle? = null,
 )
+
+/** A tap on a page's subtitle; [label]: what it opens, for TalkBack. */
+@Immutable
+data class SubtitleTap(val label: String, val onClick: () -> Unit)
 
 /** An area's stored colour, null for one without. */
 @Immutable
@@ -210,10 +214,6 @@ fun Page(
     onView: (() -> Unit)? = null,
     /** A menu the View button opens, anchored to it (a `DropdownMenu` its caller keeps open). */
     viewMenu: (@Composable () -> Unit)? = null,
-    /** The Routines page's Layers button (before View): which routines it shows, in a sheet. */
-    onLayers: (() -> Unit)? = null,
-    /** The Routines page's ? (before Layers): what its marks mean, in a sheet. */
-    onLegend: (() -> Unit)? = null,
     /** Drawn over the rows, under the header pill (Upcoming's drop line). */
     overlay: @Composable BoxScope.() -> Unit = {},
     /**
@@ -346,22 +346,20 @@ fun Page(
                 // The pill has its own: without this these showed over the status bar until they had scrolled out.
                 Row(Modifier.graphicsLayer { alpha = 1f - pillT }) {
                     if (onSearch != null) HeaderButton(LucidePaths.Search, searchLabel, "page-search", onClick = onSearch)
-                    if (onLegend != null) HeaderButton(LucidePaths.CircleQuestionMark, stringResource(R.string.routines_legend), "routines-legend-open", onClick = onLegend)
-                    if (onLayers != null) HeaderButton(LucidePaths.Layers, stringResource(R.string.habits_shown_title), "habits-layers-button", onClick = onLayers)
                     if (onView != null) HeaderButton(LucidePaths.Settings2, stringResource(R.string.view_options), "view-options", if (pill) null else viewMenu, Guide.VIEW.takeIf { !pill }, onView)
                     if (more) HeaderButton(LucidePaths.EllipsisVertical, stringResource(R.string.more), "more") { ui.headerMenu = HeaderMenu.More }
                 }
             }
             if (head.subtitle != null) {
-                Txt(
-                    head.subtitle,
+                Subtitle(
+                    head,
                     Type.xs,
                     c.mutedForeground,
                     Modifier
                         .padding(start = 32.dp, end = 12.dp)
                         .offset(y = (-6).dp)
-                        .graphicsLayer { alpha = 1f - pillT }
-                        .testTag("view-subtitle"),
+                        .graphicsLayer { alpha = 1f - pillT },
+                    lines = 1,
                 )
             }
             Spacer(Modifier.height(8.dp))
@@ -448,7 +446,9 @@ fun Page(
             val through = throughLook(tones)
             // (Their ground starts where the header's ends, or begins to fade.)
             if (stuck != null && first == null) StuckTitles(stuck, above = if (through?.faded == true) BELOW + SUNK_CORNER - TUCK - TIGHT else SUNK_CORNER - TUCK - TIGHT)
-            Box(Modifier.semantics { isTraversalGroup = true; traversalIndex = -1f }.pointerInput(Unit) { detectTapGestures { } }) {
+            Box(Modifier.semantics { isTraversalGroup = true; traversalIndex = -1f }) {
+                // (Down to where its ground ends: what the page is shows right below that, and may open something.)
+                Box(Modifier.matchParentSize().padding(bottom = SUNK_CORNER - TUCK).pointerInput(Unit) { detectTapGestures { } })
                 if (through == null) sunkHeader(tones) else {
                     SunkHeader(flat, head, tones, buttons, ground = Modifier.sunkThrough(tones, through, rememberPane(behind, through.glass.blur, c.background)))
                 }
@@ -533,8 +533,6 @@ fun Page(
                         Spacer(Modifier.weight(1f))
                     }
                     if (onSearch != null) HeaderButton(LucidePaths.Search, searchLabel, "pill-page-search", onClick = onSearch)
-                    if (onLegend != null) HeaderButton(LucidePaths.CircleQuestionMark, stringResource(R.string.routines_legend), "pill-routines-legend-open", onClick = onLegend)
-                    if (onLayers != null) HeaderButton(LucidePaths.Layers, stringResource(R.string.habits_shown_title), "pill-habits-layers-button", onClick = onLayers)
                     if (onView != null) HeaderButton(LucidePaths.Settings2, stringResource(R.string.view_options), "pill-view-options", if (pill) viewMenu else null, Guide.VIEW.takeIf { pill }, onView)
                     if (more) HeaderButton(LucidePaths.EllipsisVertical, stringResource(R.string.more), "pill-more") { ui.headerMenu = HeaderMenu.More }
                 }

@@ -44,7 +44,7 @@ class RoutinesViewOptionsScreenshotTest : NotesComposeTest() {
                         rememberLazyListState(),
                         onView = { open = true },
                         viewMenu = {
-                            RoutinesViewMenu(open, view, onDismiss = { open = false }, RoutinesDays.Auto, {}, RoutinesGroupBy.Category, {}, true, {}) {}
+                            RoutinesViewMenu(open, view, onDismiss = { open = false }, RoutinesDays.Auto, {}, RoutinesGroupBy.Category, {}, true, {}, onLegend = {}) {}
                         },
                     ) {}
                 }

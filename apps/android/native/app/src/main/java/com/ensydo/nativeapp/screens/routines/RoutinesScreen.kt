@@ -5,15 +5,6 @@ import androidx.compose.ui.semantics.collapse
 import androidx.compose.ui.semantics.expand
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.stateDescription
-import com.ensydo.nativeapp.ui.lucide.CircleQuestionMark
-import com.ensydo.nativeapp.ui.lucide.Layers
-import com.ensydo.nativeapp.ui.headerLook
-import com.ensydo.nativeapp.ui.filterChipBorder
-import com.ensydo.nativeapp.ui.LocalFilterGround
-import androidx.compose.material3.AssistChipDefaults
-import androidx.compose.material3.AssistChip
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.horizontalScroll
 import android.content.res.Configuration
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -26,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -66,6 +56,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -87,6 +78,7 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
+import com.ensydo.nativeapp.ui.SubtitleTap
 import com.ensydo.nativeapp.ui.SheetForm
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
@@ -173,7 +165,6 @@ fun RoutinesScreen(vm: RoutinesViewModel, layer: RoutineLayerViewModel, ui: Chro
                 onRestore = remember(layer) { { id: String -> layer.set(id, RoutineSet.Archived(false)) } },
                 onView = remember { { viewMenu = true } },
                 onLayers = if (side) null else remember { { layers = true } },
-                onLegend = remember { { legend = true } },
                 folded = foldedGroups,
                 onToggleFold = vm.groupFolds::toggle,
                 viewMenu = {
@@ -187,6 +178,7 @@ fun RoutinesScreen(vm: RoutinesViewModel, layer: RoutineLayerViewModel, ui: Chro
                         vm::setBy,
                         look?.descriptions ?: false,
                         vm::setDescriptions,
+                        onLegend = { legend = true },
                     ) { v ->
                         viewMenu = false
                         vm.setView(v)
@@ -309,10 +301,8 @@ fun RoutinesContent(
     onView: (() -> Unit)? = null,
     /** The view switch's menu, anchored to the View button ([RoutinesViewMenu]). */
     viewMenu: (@Composable () -> Unit)? = null,
-    /** The header's Layers button: which routines the page shows. */
+    /** The line under the title opens which routines the page shows; null: it only says what the page is. */
     onLayers: (() -> Unit)? = null,
-    /** The header's ?: what the page's marks mean. */
-    onLegend: (() -> Unit)? = null,
     /** The category headings' ⋯, their names typed and Add category; null: none (a preview). */
     categories: CategoryMenus? = null,
     /** A routine dragged onto a category files it there (null: out of its own); null: nothing drags. */
@@ -326,9 +316,12 @@ fun RoutinesContent(
     onOpen: (String) -> Unit,
 ) {
     val c = LocalColors.current
-    // A header of its own look has the page's line in it, and what its buttons open as chips, at the top only.
-    val look = headerLook()
-    val head = PageHead(stringResource(R.string.view_habits), LucidePaths.Repeat, c.mutedForeground, subtitle = if (look != null) stringResource(R.string.habits_subtitle) else null)
+    val choose = stringResource(R.string.habits_shown_title)
+    val head = PageHead(
+        stringResource(R.string.view_habits), LucidePaths.Repeat, c.mutedForeground,
+        subtitle = shownRoutines((state as? ScreenState.Ready)?.model, onLayers),
+        onSubtitle = remember(choose, onLayers) { onLayers?.let { SubtitleTap(choose, it) } },
+    )
     val taps = remember(onDay, onCardDay, onRing, onHold, onOpen, onRestore) { PageTaps(onDay, onCardDay, onRing, onHold, onOpen, onRestore) }
     val fontScale = LocalDensity.current.fontScale
     // The ideas a page without routines offers.
@@ -353,19 +346,9 @@ fun RoutinesContent(
         val pan = rememberDaysPan(model?.daysChoice?.core, table?.let { column * (it.days - it.shown) })
         Page(
             head.takeIf { !none } ?: head.copy(subtitle = null), ui, listState, Modifier.testTag(Route.Routines.tag),
-            onView = onView, viewMenu = viewMenu, onLayers = onLayers, onLegend = onLegend,
-            filters = if (look == null || onLayers == null && onLegend == null) null else ({ PageChips(onLayers, onLegend) }),
+            onView = onView, viewMenu = viewMenu,
             more = false,
         ) {
-            if (!none && look == null) item(key = "subtitle", contentType = "subtitle") {
-                Txt(
-                    stringResource(R.string.habits_subtitle),
-                    Type.xs,
-                    c.mutedForeground,
-                    Modifier.padding(start = 48.dp, end = 16.dp).offset(y = (-14).dp).testTag("routines-subtitle"),
-                    maxLines = atLarge(),
-                )
-            }
             when (state) {
                 ScreenState.Loading, ScreenState.Missing -> Unit
                 // Not a blank page that looks like it's still loading.
@@ -377,28 +360,13 @@ fun RoutinesContent(
     }
 }
 
-/** The page's Layers and ? in a header of its own look. */
+/** The line under the title: which routines show, and the way to choose them ([onLayers]); without that, or until it's known, what the page is. */
+// @feature:habits.sidebar
 @Composable
-private fun PageChips(onLayers: (() -> Unit)?, onLegend: (() -> Unit)?) {
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (onLayers != null) PageChip(LucidePaths.Layers, stringResource(R.string.habits_shown_title), "habits-layers-button", onLayers)
-        if (onLegend != null) PageChip(LucidePaths.CircleQuestionMark, stringResource(R.string.routines_legend), "routines-legend-open", onLegend)
-    }
-}
-
-/** (It opens something: a button to TalkBack, not a filter that's on or off.) */
-@Composable
-private fun PageChip(icon: List<String>, label: String, tag: String, onClick: () -> Unit) {
-    val ink = LocalFilterGround.current?.quiet ?: LocalColors.current.mutedForeground
-    AssistChip(
-        onClick = onClick,
-        label = { Txt(label, Type.body, ink) },
-        leadingIcon = { Ico(icon, ink, 14.dp) },
-        shape = CircleShape,
-        colors = AssistChipDefaults.assistChipColors(containerColor = Color.Transparent),
-        border = filterChipBorder(false),
-        modifier = Modifier.heightIn(min = 32.dp).testTag(tag),
-    )
+private fun shownRoutines(model: RoutinesModel?, onLayers: (() -> Unit)?): String = when {
+    onLayers == null || model == null -> stringResource(R.string.habits_subtitle)
+    model.shown == model.total -> stringResource(R.string.routines_shown_all)
+    else -> pluralStringResource(R.plurals.routines_shown, model.total, model.shown, model.total)
 }
 
 /** How the page's routines are filed: dragged ([drag]) or from TalkBack's Move to category… ([sheet]). */
@@ -796,6 +764,8 @@ internal val sampleRoutines = RoutinesModel(
     allHidden = false,
     archived = listOf(ArchivedRoutine("o", "Floss", null, null)),
     any = true,
+    shown = 4,
+    total = 4,
     // 2026-12-03 is a Thursday (4).
     days = (3..16).map { DayHead("2026-12-%02d".format(it), (it + 1) % 7, it, it == 16) },
 )
