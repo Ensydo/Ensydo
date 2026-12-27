@@ -1,6 +1,7 @@
 package com.ensydo.nativeapp.screens.search
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,7 +13,8 @@ import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.screens.bar.BarChoice
 import com.ensydo.nativeapp.screens.bar.ChoiceKind
 import com.ensydo.nativeapp.ui.EnsydoTheme
-import com.ensydo.nativeapp.ui.FilterHelp
+import com.ensydo.nativeapp.ui.FilterPage
+import com.ensydo.nativeapp.ui.FilterPages
 import com.ensydo.nativeapp.ui.FloatSearchContent
 import com.ensydo.nativeapp.ui.ListGlyph
 import com.ensydo.nativeapp.ui.LocalColors
@@ -172,20 +174,55 @@ class SearchScreenshotTest {
         }
     }
 
-    private fun help(name: String) = captureRoboImage("screenshots/$name.png") {
+    /** Words typed: a list and tasks found, and the filters they could mean. */
+    private val suggesting = found.copy(
+        query = "tr",
+        tasks = listOf(
+            Hit(task("a", "Train tickets"), listOf(Mark(0, 2)), null, 0),
+            Hit(task("b", "Try the new bakery"), listOf(Mark(0, 2)), null, 0),
+        ),
+        lists = listOf(ListHit("l1", "Trip to Lisbon", null, HitMark(lucideGlyph("plane"), "blue", inbox = false))),
+        suggested = listOf(
+            Suggestion(FilterOption(FilterKind.Tag, "#travel", "travel"), listOf("tr")),
+            Suggestion(FilterOption(FilterKind.List, "in:l1", "Trip to Lisbon", mark = HitMark(lucideGlyph("plane"), "blue", inbox = false)), listOf("tr")),
+            Suggestion(FilterOption(FilterKind.Person, "@u2", "Tracy", face = CardAssignee("u2", "Tracy", false, "teal", "T")), listOf("tr")),
+        ),
+    )
+
+    private fun suggested(name: String) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
-            Column(Modifier.background(LocalColors.current.background).padding(12.dp)) { FilterHelp(onKind = {}) }
+            Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
+                FloatSearchContent("tr", suggesting, listOf(FilterOption(FilterKind.Status, "is:open", "open")), pick, onType = {}, onPick = { "" }, onUnpick = {}, onRemember = {}, onClose = {}, animate = false)
+            }
+        }
+    }
+
+    private fun page(name: String) = captureRoboImage("screenshots/$name.png") {
+        EnsydoTheme {
+            Column(Modifier.background(LocalColors.current.background).padding(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                FilterPages(FilterPage(null), null, onTurn = {}, onPick = {}, Modifier.background(LocalColors.current.popover))
+                FilterPages(FilterPage(FilterKind.List), filtering.options, onTurn = {}, onPick = {}, Modifier.background(LocalColors.current.popover))
+            }
         }
     }
 
     // @feature:search.filters
     @Test
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
-    fun filterHelpLight() = help("search-filter-help-light")
+    fun filterPagesLight() = page("search-filter-pages-light")
 
     @Test
     @Config(qualifiers = "de-w412dp-h915dp-night-xxhdpi")
-    fun filterHelpDark() = help("search-filter-help-dark")
+    fun filterPagesDark() = page("search-filter-pages-dark")
+
+    // @feature:search.filters
+    @Test
+    @Config(qualifiers = "w412dp-h915dp-xxhdpi")
+    fun suggestedLight() = suggested("search-suggested-light")
+
+    @Test
+    @Config(qualifiers = "de-w412dp-h915dp-night-xxhdpi", fontScale = 1.5f)
+    fun suggestedDarkLargeText() = suggested("search-suggested-dark-large")
 
     // The bar trial: no Search place, so the lifted field shows the recent ones.
     @Test

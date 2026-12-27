@@ -3,34 +3,29 @@
 <resources>
     <string name="search_placeholder">Search</string>
     <string name="search_none">No tasks found.</string>
-    <string name="nav_recent_tasks">Recent tasks</string>
-    <string name="nav_recent_lists">Recent lists</string>
     <string name="note">Note</string>
     <string name="search_last_open">Last open</string>
     <string name="search_in_description">Description</string>
     <string name="search_in_checklist">Checklist</string>
     <string name="search_in_tag">Tag</string>
     <string name="search_list_section">Section %1$s</string>
-    <string name="tool_tasks">Tasks</string>
     <string name="tags">Tags</string>
-    <string name="nav_lists">Lists</string>
     <string name="search_filter_tag">Tag</string>
     <string name="search_filter_list">List</string>
     <string name="search_filter_person">Person</string>
     <string name="search_filter_status">Status</string>
     <string name="search_filter">Filter</string>
     <string name="search_filter_by">Filter by</string>
-    <string name="search_filter_eg_tag">#work</string>
-    <string name="search_filter_eg_list">in:Groceries</string>
-    <string name="search_filter_eg_person">\@ann</string>
-    <string name="search_filter_eg_status">is:done</string>
-    <string name="search_filter_help_type">Or type a term in the field: it offers what can follow.</string>
-    <string name="search_filter_help_example">#work in:Groceries is:open milk finds open tasks tagged work, in Groceries, with “milk” in them.</string>
-    <string name="search_filter_help_rule">Filters of one kind are alternatives; different kinds all have to match.</string>
     <string name="search_status_open">Open</string>
     <string name="search_done">Done</string>
     <string name="search_remove_filter">Remove %1$s</string>
     <string name="time_just_now">just now</string>
+    <!-- The filters suggested for the words typed: "Only show [travel] [Trip to Lisbon]". -->
+    <string name="search_only_show">Only show</string>
+    <!-- A kind of filter with none left to pick. -->
+    <string name="search_filter_empty">Nothing to pick here</string>
+    <!-- The tag's own page, from a search filtered by it. -->
+    <string name="search_open_tag">Open %1$s</string>
     <!-- The native app's own: the X with nothing typed. -->
     <string name="search_close">Close search</string>
 </resources>

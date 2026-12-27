@@ -44,6 +44,9 @@ class SearchViewModel(
     private val words = MutableStateFlow("")
     private val chips = MutableStateFlow<List<FilterOption>>(emptyList())
     private val text = MutableStateFlow("")
+
+    /** The kind of filter whose every one is asked for ([browse]). */
+    private var browsing: FilterKind? = null
     private val holders = MutableStateFlow(0)
     private val _state = MutableStateFlow<ScreenState<SearchModel>>(ScreenState.Loading)
     val state: StateFlow<ScreenState<SearchModel>> = _state.asStateFlow()
@@ -116,21 +119,49 @@ class SearchViewModel(
 
     /** What's typed besides the chips (the core reads filters from it too: `#tag`, `is:done`). */
     fun type(query: String) {
+        browsing = null
         words.value = query
-        text.value = queryOf(chips.value, query)
+        ask()
     }
 
-    /** A filter picked: it becomes a chip in place of what was being typed. The words left. */
-    fun pick(option: FilterOption): String {
+    private fun ask() {
+        text.value = queryOf(chips.value, words.value, browsing)
+    }
+
+    /** Every filter of [kind] as the model's options, the words left as they are (null: the search again). */
+    fun browse(kind: FilterKind?) {
+        browsing = kind
+        ask()
+    }
+
+    /**
+     * A filter picked: it becomes a chip in place of what was being typed (while [browse]d, only of
+     * a code left unfinished; [suggested]: the words it was suggested for). The words left.
+     */
+    fun pick(option: FilterOption, suggested: Suggestion? = null): String {
+        val left = when {
+            // (By the words, not their number: more may be typed, or gone, since the core saw them.)
+            suggested != null -> without(words.value, suggested.words)
+            browsing != null && !unfinished() -> words.value
+            else -> withoutTyped(words.value)
+        }
         if (chips.value.none { it.token == option.token }) chips.value = chips.value + option
-        type(withoutTyped(words.value))
-        return words.value
+        type(left)
+        return left
+    }
+
+    /** Whether what's typed ends in a filter's code that's none yet (`in:`, `#tr`). */
+    private fun unfinished(): Boolean {
+        fun code(word: String) = FilterKind.entries.any { word.startsWith(it.prefix, ignoreCase = true) }
+        if (!code(words.value.takeLastWhile { !it.isWhitespace() })) return false
+        val read = (_state.value as? ScreenState.Ready)?.model?.filters?.size ?: 0
+        return read < chips.value.size + words.value.split(Regex("\\s+")).count(::code)
     }
 
     /** Takes a chip off. */
     fun unpick(option: FilterOption) {
         chips.value = chips.value.filter { it.token != option.token }
-        type(words.value)
+        ask()
     }
 
     /** Nothing typed and no filters: a new search. */
@@ -249,9 +280,19 @@ class SearchViewModel(
 
         /**
          * The query for [chips] and [words]: each chip's token and a space (a finished word, so the
-         * core doesn't read it as being typed), then the words.
+         * core doesn't read it as being typed), then the words; with a kind [browsing], its prefix
+         * alone after them: the core offers every filter of it.
          */
-        fun queryOf(chips: List<FilterOption>, words: String): String = chips.joinToString("") { it.token + " " } + words
+        fun queryOf(chips: List<FilterOption>, words: String, browsing: FilterKind? = null): String =
+            chips.joinToString("") { it.token + " " } + if (browsing == null) words else words + " " + browsing.prefix
+
+        /** [words] without [some] of them where those stand (the last place), with a space to go on at the end; none there: as it was. */
+        fun without(words: String, some: List<String>): String {
+            val all = words.split(Regex("\\s+")).filter { it.isNotEmpty() }
+            val at = (all.size - some.size downTo 0).firstOrNull { all.subList(it, it + some.size) == some } ?: return words
+            val left = all.subList(0, at) + all.subList(at + some.size, all.size)
+            return left.joinToString(" ") + if (at == left.size && left.isNotEmpty()) " " else ""
+        }
 
         /** [words] without the word being typed at the end (`withoutTyped`), with a space to go on. */
         fun withoutTyped(words: String): String = words.replace(Regex("\\S*$"), "").trimEnd().let { if (it.isEmpty()) it else "$it " }

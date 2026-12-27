@@ -472,7 +472,10 @@ fn a_filter_being_typed_offers_what_can_follow() {
     // `#` alone: every tag; a few letters: the tags with them, a start of a word first.
     let found = search(r.clone(), "#");
     assert_eq!(found.typing, Some(FilterKind::Tag));
-    assert_eq!(tokens(&found.options), ["#home", "#travel", "#work/trip"]);
+    assert_eq!(
+        tokens(&found.options),
+        ["#home", "#travel", "#work", "#work/trip"]
+    );
     let found = search(r.clone(), "#tr");
     assert_eq!(tokens(&found.options), ["#travel", "#work/trip"]);
     // A tag being typed still finds the tags and the tasks with it, as before.
@@ -508,6 +511,136 @@ fn a_filter_being_typed_offers_what_can_follow() {
     );
     let done = search(r, "x ");
     assert_eq!((done.typing, done.options.len()), (None, 0));
+}
+
+/// The filters suggested for a query, with how many words each stands for.
+fn suggested(records: &[Record], query: &str) -> Vec<(String, usize)> {
+    search(records.to_vec(), query)
+        .suggested
+        .into_iter()
+        .map(|s| (s.option.token, s.replaces))
+        .collect()
+}
+
+fn pairs(of: &[(&str, usize)]) -> Vec<(String, usize)> {
+    of.iter().map(|(t, n)| ((*t).to_owned(), *n)).collect()
+}
+
+// @feature:search.filters
+#[test]
+fn the_words_typed_suggest_the_filters_they_could_mean() {
+    let mut r = base();
+    r.extend(bob());
+    for (id, name, order) in [
+        ("trip", "Trip to Lisbon", "a3"),
+        ("next", "Next trip", "a4"),
+        ("zurich", "Zürich", "a5"),
+    ] {
+        let fields = json!({ "name": name, "order": order, "deletedAt": null });
+        r.push(rec(id, id, "list", &fields));
+    }
+    r.push(task(
+        "a",
+        "inbox",
+        "x",
+        &json!({ "tags": ["travel", "work/trip", "extra"] }),
+    ));
+    // The start of any word of a name, each kind in turn, a name's first word before a later one.
+    assert_eq!(
+        suggested(&r, "tr"),
+        pairs(&[
+            ("#travel", 1),
+            ("in:trip", 1),
+            ("#work/trip", 1),
+            ("in:next", 1)
+        ])
+    );
+    // More words of one name stand together, and it comes first.
+    assert_eq!(suggested(&r, "pack trip to li"), pairs(&[("in:trip", 3)]));
+    assert_eq!(
+        suggested(&r, "next trip"),
+        pairs(&[("in:next", 2), ("#work/trip", 1), ("in:trip", 1)])
+    );
+    // A keyboard's space after the word changes nothing; people, and statuses in both languages.
+    assert_eq!(suggested(&r, "milk Buil "), pairs(&[("@u2", 1)]));
+    assert_eq!(suggested(&r, "erl"), pairs(&[("is:done", 1)]));
+    assert_eq!(suggested(&r, "me"), pairs(&[("@u1", 1)]));
+    assert_eq!(suggested(&r, "m"), pairs(&[]));
+    for typed in ["zur", "zür", "zuer"] {
+        assert_eq!(suggested(&r, typed), pairs(&[("in:zurich", 1)]), "{typed}");
+    }
+    // Not what's on, not across a filter, nothing while one is typed or nothing is.
+    assert_eq!(
+        suggested(&r, "in:trip #travel tr"),
+        pairs(&[("#work/trip", 1), ("in:next", 1)])
+    );
+    assert_eq!(suggested(&r, "trip #travel to"), pairs(&[("in:trip", 1)]));
+    assert_eq!(suggested(&r, "#tr"), pairs(&[]));
+    assert_eq!(suggested(&r, "is:open "), pairs(&[]));
+    assert_eq!(suggested(&r, " - "), pairs(&[]));
+    assert_eq!(suggested(&r, ""), pairs(&[]));
+}
+
+// @feature:search.filters
+#[test]
+fn a_tag_only_its_subtags_name_filters_like_any_other() {
+    let mut r = base();
+    r.push(task(
+        "a",
+        "inbox",
+        "x",
+        &json!({ "tags": ["work/trip/2027"] }),
+    ));
+    r.push(task(
+        "b",
+        "inbox",
+        "y #workshop",
+        &json!({ "tags": ["home"] }),
+    ));
+    assert_eq!(search(r.clone(), "").tags[..2], ["home", "work"]);
+    let found = search(r.clone(), "#work ");
+    assert_eq!(found.filters.len(), 1);
+    assert_eq!(
+        found.tasks.iter().map(|t| &t.row.id).collect::<Vec<_>>(),
+        ["a"]
+    );
+    let offered: Vec<String> = search(r.clone(), "#")
+        .options
+        .into_iter()
+        .map(|o| o.token)
+        .collect();
+    let mut all = offered.clone();
+    all.sort();
+    assert_eq!(all, ["#home", "#work", "#work/trip", "#work/trip/2027"]);
+    assert_eq!(suggested(&r, "wor").first(), Some(&("#work".to_owned(), 1)));
+}
+
+// @feature:search.filters
+#[test]
+fn a_tag_is_suggested_for_letters_inside_it_after_the_others() {
+    let mut r = base();
+    r.push(task(
+        "a",
+        "inbox",
+        "x",
+        &json!({ "tags": ["wocheneinkauf", "einkaufen"] }),
+    ));
+    assert_eq!(
+        suggested(&r, "milk einkauf"),
+        pairs(&[("#einkaufen", 1), ("#wocheneinkauf", 1)])
+    );
+    assert_eq!(suggested(&r, "ka"), pairs(&[]));
+}
+
+// @feature:search.filters
+#[test]
+fn a_prefix_alone_offers_every_filter_of_its_kind() {
+    let mut r = base();
+    let tags: Vec<String> = (10..40).map(|i| format!("t{i}")).collect();
+    r.push(task("a", "inbox", "x", &json!({ "tags": tags })));
+    assert_eq!(search(r.clone(), "x #").options.len(), 30);
+    // With letters typed, the first ones.
+    assert_eq!(search(r, "x #t").options.len(), 12);
 }
 
 // @feature:search.search

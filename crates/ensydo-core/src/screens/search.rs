@@ -17,13 +17,16 @@
 //! and, while one is being typed at the end, what can follow it (`options`). The people offered
 //! are the user, those whose profiles they have and the others known to be in their lists; who has
 //! no profile name is named by their address when it's known ([`Cx::emails`]; the lists whose
-//! people would tell it are asked for, [`unnamed_lists`], 0mn7OSZk).
+//! people would tell it are asked for, [`unnamed_lists`], 0mn7OSZk). Words typed without a prefix
+//! suggest the filters they could mean ([`suggested`]).
 
 use std::collections::BTreeSet;
 
 use ensydo_kernel::js::{cmp_utf16, truthy};
-use ensydo_kernel::matching::{Word, count_hits, folded, has_any, query_words, ranges};
-use ensydo_kernel::tags::{TagNode, build_tag_tree, tag_key, visible_tag_rows};
+use ensydo_kernel::matching::{
+    Word, count_hits, fold, fold_umlauts, folded, has_any, query_words, ranges,
+};
+use ensydo_kernel::tags::{TagNode, build_tag_tree, parent_tag, tag_key, visible_tag_rows};
 use ensydo_kernel::tasks::{
     Obj, SearchText, all_tags, count_matches, may_match, recent_tasks, search_lists, search_tags,
     search_tasks_in, search_text,
@@ -193,9 +196,13 @@ pub struct SearchResults {
     pub filters: Vec<FilterOption>,
     /// The kind of filter being typed at the end of the query (`#tr`, `in:`), if one is.
     pub typing: Option<FilterKind>,
-    /// What can follow it (`SearchDialog.svelte` `options`): at most 12, without the filters
-    /// already on.
+    /// What can follow it (`SearchDialog.svelte` `options`), without the filters already on: at
+    /// most 12, all of them while only the prefix is there (`#`, `in:`).
     pub options: Vec<FilterOption>,
+    /// The filters the last words typed could mean, without a prefix (`trip` for the list "Trip
+    /// to Lisbon"): at most [`MOST_SUGGESTED`], without those already on ([`suggested`]).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub suggested: Vec<Suggestion>,
     /// The shown calendars' events the words find (at most 5; none with filters on or nothing
     /// typed): [`super::search_events`].
     #[serde(default)]
@@ -274,6 +281,17 @@ pub struct FilterOption {
     /// A list's icon and colour (lists only).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mark: Option<ListMark>,
+}
+
+/// A filter the last words typed could mean.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Suggestion {
+    /// The filter.
+    #[serde(flatten)]
+    pub option: FilterOption,
+    /// How many of the last words typed it stands for: they go when it's picked.
+    pub replaces: usize,
 }
 
 /// A filter written in the query (`search-query.ts` `Filter`).
@@ -359,6 +377,25 @@ fn after_prefix<'a>(token: &'a str, prefix: &str) -> Option<&'a str> {
         .filter(|r| !r.is_empty())
 }
 
+/// `tags` with the parents only their subtags name (`work` of `work/trip`), each before its first:
+/// the tags shown with nothing typed have them too, and one filters like any other.
+fn with_parents(tags: &[String]) -> Vec<String> {
+    let mut seen: BTreeSet<String> = tags.iter().map(|t| tag_key(t)).collect();
+    let mut all = Vec::with_capacity(tags.len());
+    for tag in tags {
+        let at = all.len();
+        let mut of = parent_tag(tag);
+        while let Some(parent) = of {
+            if seen.insert(tag_key(parent)) {
+                all.insert(at, parent.to_owned());
+            }
+            of = parent_tag(parent);
+        }
+        all.push(tag.clone());
+    }
+    all
+}
+
 /// The user a `@name` means: `me`, a user id, or the name of a profile.
 fn person(view: &ViewData, cx: &Cx, name: &str) -> Option<String> {
     let lower = name.to_lowercase();
@@ -422,8 +459,16 @@ fn read_query(view: &ViewData, cx: &Cx, tags: &[String], query: &str) -> (Vec<Fi
 const STATUS_WORDS: [(bool, [&str; 2]); 2] =
     [(false, ["open", "offen"]), (true, ["done", "erledigt"])];
 
-/// How many options a typed filter offers (`options.slice(0, 12)`).
+/// How many options a filter with letters typed offers (`options.slice(0, 12)`).
 const MOST_OPTIONS: usize = 12;
+
+/// How many filters are suggested for the words typed.
+const MOST_SUGGESTED: usize = 4;
+
+/// How many of the last words typed a suggested filter can stand for.
+const MOST_REPLACED: usize = 5;
+/// A tag is suggested for letters inside one of its words from this many on.
+const LETTERS_INSIDE: usize = 3;
 
 /// What each kind is typed as (`FILTER_PREFIXES`), in the web's order.
 const PREFIXES: [(FilterKind, &str); 4] = [
@@ -557,16 +602,9 @@ fn match_options(options: Vec<FilterOption>, typed: &str) -> Vec<FilterOption> {
     first_ones.into_iter().chain(rest).collect()
 }
 
-/// What can follow the filter being typed (`options`), without the ones already on.
-fn offered(
-    view: &ViewData,
-    cx: &Cx,
-    tags: &[String],
-    kind: FilterKind,
-    typed: &str,
-    on: &[FilterOption],
-) -> Vec<FilterOption> {
-    let all: Vec<FilterOption> = match kind {
+/// Every filter of a kind.
+fn options_of(view: &ViewData, cx: &Cx, tags: &[String], kind: FilterKind) -> Vec<FilterOption> {
+    match kind {
         FilterKind::Tag => tags
             .iter()
             .map(|t| option_of(view, cx, &Filter::Tag(t.clone())))
@@ -596,11 +634,145 @@ fn offered(
                 .collect()
         }
         FilterKind::Status => vec![status_option(false), status_option(true)],
+    }
+}
+
+/// What can follow the filter being typed (`options`), without the ones already on.
+fn offered(
+    view: &ViewData,
+    cx: &Cx,
+    tags: &[String],
+    kind: FilterKind,
+    typed: &str,
+    on: &[FilterOption],
+) -> Vec<FilterOption> {
+    let most = if typed.is_empty() {
+        usize::MAX
+    } else {
+        MOST_OPTIONS
     };
-    match_options(all, typed)
+    match_options(options_of(view, cx, tags, kind), typed)
         .into_iter()
         .filter(|o| !on.iter().any(|f| f.token == o.token))
-        .take(MOST_OPTIONS)
+        .take(most)
+        .collect()
+}
+
+/// A text's words for [`suggested`], split at everything but letters and digits: each without its
+/// accents, and with ä as ae.
+fn name_words(s: &str) -> Vec<[String; 2]> {
+    s.split(|c: char| !c.is_alphanumeric())
+        .filter(|w| !w.is_empty())
+        .map(|w| [fold(w), fold_umlauts(w)])
+        .collect()
+}
+
+/// Whether the typed words follow each other in a name: whole ones, the last as far as it's typed.
+/// Where in the name they start.
+fn run_in(name: &[[String; 2]], typed: &[[String; 2]]) -> Option<usize> {
+    let last = typed.len().checked_sub(1)?;
+    name.windows(typed.len()).position(|run| {
+        run.iter().zip(typed).enumerate().all(|(i, (n, t))| {
+            n.iter().any(|n| {
+                t.iter()
+                    .any(|t| if i == last { n.starts_with(t) } else { n == t })
+            })
+        })
+    })
+}
+
+/// The filters the last words typed could mean, without the ones `on`: a tag, list, person or
+/// status with a word that starts like the last one typed (`tr`: the tag `travel`, the list "Trip to
+/// Lisbon"); more words typed of the same name count together, and such a name comes first. Then
+/// each kind's best, in turn. The user's `me` only as the whole word. A space after the word doesn't
+/// end it: some keyboards write one after every word.
+fn suggested(
+    view: &ViewData,
+    cx: &Cx,
+    tags: &[String],
+    query: &str,
+    on: &[FilterOption],
+) -> Vec<Suggestion> {
+    let is_filter = |w: &str| {
+        PREFIXES.iter().any(|(_, p)| {
+            w.get(..p.len())
+                .is_some_and(|head| head.eq_ignore_ascii_case(p))
+        })
+    };
+    let last: Vec<&str> = query
+        .split_whitespace()
+        .rev()
+        .take_while(|w| !is_filter(w))
+        .take(MOST_REPLACED)
+        .collect();
+    // The last word, the last two, …: the most first.
+    let runs: Vec<(usize, Vec<[String; 2]>)> = (1..=last.len())
+        .rev()
+        .filter_map(|n| {
+            let mut run: Vec<&str> = last.iter().take(n).copied().collect();
+            run.reverse();
+            let words = name_words(&run.join(" "));
+            (!words.is_empty()).then_some((n, words))
+        })
+        .collect();
+    let means = |o: &FilterOption| -> Option<(usize, usize)> {
+        let names: Vec<&str> = if o.kind == FilterKind::Status {
+            // In any of the apps' languages.
+            STATUS_WORDS
+                .iter()
+                .filter(|(_, words)| words.contains(&o.name.as_str()))
+                .flat_map(|(_, words)| words.iter().copied())
+                .collect()
+        } else {
+            vec![o.name.as_str()]
+        };
+        let names: Vec<Vec<[String; 2]>> = names.into_iter().map(name_words).collect();
+        runs.iter()
+            .find_map(|(n, typed)| {
+                let at = names.iter().filter_map(|name| run_in(name, typed)).min()?;
+                Some((*n, at))
+            })
+            // Tags show nowhere else among what's found: also by letters inside a word, after the others.
+            .or_else(|| {
+                let word = runs.last().filter(|(n, _)| *n == 1)?.1.last()?;
+                let inside = o.kind == FilterKind::Tag
+                    && word[0].chars().count() >= LETTERS_INSIDE
+                    && names
+                        .iter()
+                        .flatten()
+                        .any(|name| name.iter().any(|n| word.iter().any(|w| n.contains(w))));
+                inside.then_some((1, usize::MAX))
+            })
+            .or_else(|| {
+                let me = o.you && last.first().is_some_and(|w| w.eq_ignore_ascii_case("me"));
+                me.then_some((1, 0))
+            })
+    };
+    // (By the words it stands for, the most first; then its place in its kind; then the kinds.)
+    let mut found: Vec<(std::cmp::Reverse<usize>, usize, Suggestion)> = Vec::new();
+    for (kind, _) in PREFIXES {
+        let mut of_kind: Vec<((std::cmp::Reverse<usize>, usize), FilterOption)> =
+            options_of(view, cx, tags, kind)
+                .into_iter()
+                .filter(|o| !on.iter().any(|f| f.token == o.token))
+                .filter_map(|o| {
+                    let (n, at) = means(&o)?;
+                    Some(((std::cmp::Reverse(n), at), o))
+                })
+                .collect();
+        of_kind.sort_by_key(|(rank, _)| *rank);
+        found.extend(of_kind.into_iter().take(MOST_SUGGESTED).enumerate().map(
+            |(i, ((n, _), option))| {
+                let replaces = n.0;
+                (n, i, Suggestion { option, replaces })
+            },
+        ));
+    }
+    found.sort_by_key(|(n, i, _)| (*n, *i));
+    found
+        .into_iter()
+        .take(MOST_SUGGESTED)
+        .map(|f| f.2)
         .collect()
 }
 
@@ -1048,20 +1220,26 @@ pub(super) fn build_from(
     let collate = |a: &str, b: &str| cmp_utf16(a, b);
     let counted = all_tags(&slices, &collate);
     let tags: Vec<String> = counted.iter().map(|t| t.0.clone()).collect();
+    let filterable = with_parents(&tags);
     // With its list's look, not its section (the web's search names only the list).
     let row = |t: &Obj| rows.make(t, None, false);
 
-    let (filters, words) = read_query(view, cx, &tags, query);
+    let (filters, words) = read_query(view, cx, &filterable, query);
     let on: Vec<FilterOption> = filters.iter().map(|f| option_of(view, cx, f)).collect();
     let typing = typed_filter(query);
     let options = typing.map_or_else(Vec::new, |(kind, typed)| {
         // Without the filters already chips (the word being typed isn't one yet).
         let head = query.trim_end_matches(|c: char| !c.is_whitespace());
-        let (chips, _) = read_query(view, cx, &tags, head);
+        let (chips, _) = read_query(view, cx, &filterable, head);
         let chips: Vec<FilterOption> = chips.iter().map(|f| option_of(view, cx, f)).collect();
-        offered(view, cx, &tags, kind, typed, &chips)
+        offered(view, cx, &filterable, kind, typed, &chips)
     });
     let typing = typing.map(|t| t.0);
+    let suggested = if typing.is_none() {
+        suggested(view, cx, &filterable, query, &on)
+    } else {
+        Vec::new()
+    };
     let has_text = !words.trim().is_empty();
     if !has_text && filters.is_empty() {
         // Nothing typed: the recent tasks (a few), the tags in reading order (a few).
@@ -1096,6 +1274,7 @@ pub(super) fn build_from(
             filters: on,
             typing,
             options,
+            suggested,
             events: Vec::new(),
             related: Vec::new(),
         };
@@ -1145,6 +1324,7 @@ pub(super) fn build_from(
         filters: on,
         typing,
         options,
+        suggested,
         events,
         related,
     }
