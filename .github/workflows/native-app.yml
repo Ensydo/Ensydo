@@ -172,7 +172,7 @@ jobs:
         continue-on-error: ${{ inputs.warm == true }}
         working-directory: apps/android/native
         env:
-          SAVES: ${{ github.ref == 'refs/heads/main' && (steps.gradle-cache.outputs.cache-hit != 'true' || steps.robolectric-cache.outputs.cache-hit != 'true') }}
+          SAVES: 'true'
         run: |
           export JAVA_HOME="$JAVA_HOME_21_X64"
           # The tests run on the Play build; the F-Droid build has no Google libraries, and runs those of what differs in it.
