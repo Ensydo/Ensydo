@@ -131,7 +131,7 @@ async fn app(admin: &str, endpoint: Option<&Url>, extra: &[(&str, &str)]) -> Rou
         env.insert((*k).to_owned(), (*v).to_owned());
     }
     let config = load_config(&env, &|_| Err(std::io::ErrorKind::NotFound.into())).unwrap();
-    let pool = db::connect(&url).unwrap();
+    let pool = db::connect(&format!("{url}?max=1")).unwrap();
     let state = Arc::new(AppState::new(config, pool, "test".into(), 7).unwrap());
     routes::api(state).unwrap().into_router()
 }

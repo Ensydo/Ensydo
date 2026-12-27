@@ -131,7 +131,9 @@ async fn world(url: &str, extra: &[(&str, &str)]) -> World {
     })
     .unwrap();
     let pool = db::connect(url).unwrap();
-    let mut state = AppState::new(config, pool.clone(), "test".into(), 7).unwrap();
+    // The app's own pool, as small as it goes: a request that asks for a second one hangs.
+    let app_pool = db::connect(&format!("{url}?max=1")).unwrap();
+    let mut state = AppState::new(config, app_pool, "test".into(), 7).unwrap();
     state.health_db_timeout = Duration::from_secs(5);
     let state = Arc::new(state);
     let app = Api::new(Arc::clone(&state))
@@ -629,8 +631,15 @@ with_db!(feedback_inbox_routes_are_in_the_api, async |url: String| {
         Err(std::io::ErrorKind::NotFound.into())
     })
     .unwrap();
-    let state =
-        Arc::new(AppState::new(config, db::connect(&url).unwrap(), "test".into(), 7).unwrap());
+    let state = Arc::new(
+        AppState::new(
+            config,
+            db::connect(&format!("{url}?max=1")).unwrap(),
+            "test".into(),
+            7,
+        )
+        .unwrap(),
+    );
     let refused = routes::api(state)
         .unwrap()
         .route("GET /api/feedback/admin", whoami)
