@@ -305,8 +305,23 @@ fun TaskRow(
         // (Large sizes don't grow evenly: Compose scales the line with its text's size, not on its own.)
         val firstLine = lineOf(Type.rowTitle) + 8.dp
         Row(verticalAlignment = Alignment.Top) {
+            // Once a task is selected, every row has a round box there instead, which picks or lets go
+            // of it, besides a tap on the row and the swipe (the web's `pickBox`, 1FFmtIB2).
+            val selection = LocalRowSelection.current
+            val pick = selection.toggle
             // A note has its mark there, and nothing to tick.
-            if (task.kind == "note") Box(
+            if (pick != null && selection.picked.isNotEmpty()) {
+                val picked = task.id in selection.picked
+                Box(
+                    Modifier
+                        .width(30.dp)
+                        .height(firstLine)
+                        .toggleable(picked, interactionSource = null, indication = FocusRing, role = Role.Checkbox) { pick(task.id) }
+                        .semantics { contentDescription = pickLabel }
+                        .testTag("pick-${task.id}"),
+                    contentAlignment = Alignment.CenterStart,
+                ) { PickBox(picked, Modifier.offset(y = (-0.5).dp)) }
+            } else if (task.kind == "note") Box(
                 Modifier.width(30.dp).height(firstLine).semantics { contentDescription = noteLabel }.testTag("note-${task.id}"),
                 contentAlignment = Alignment.CenterStart,
             ) { NoteMark(task.priority, Modifier.offset(y = (-0.5).dp)) } else Box(
@@ -348,43 +363,25 @@ fun TaskRow(
             if (fold != null && count != null) Box(Modifier.width(30.dp).height(firstLine), contentAlignment = Alignment.CenterEnd) {
                 FoldArrow(count.done, count.total, shows.counts && task.subtasks != null, fold, c.rowDetails)
             }
-            // Once a task is selected, every row has a round box at its end that picks or lets go
-            // of it, besides a tap on the row and the swipe (the web's `pickBox`, 1FFmtIB2).
-            val selection = LocalRowSelection.current
-            val pick = selection.toggle
-            if (pick != null && selection.picked.isNotEmpty()) {
-                val picked = task.id in selection.picked
-                Box(
-                    Modifier
-                        .width(30.dp)
-                        .height(firstLine)
-                        .toggleable(picked, interactionSource = null, indication = FocusRing, role = Role.Checkbox) { pick(task.id) }
-                        .semantics { contentDescription = pickLabel }
-                        .testTag("pick-${task.id}"),
-                    contentAlignment = Alignment.CenterEnd,
-                ) {
-                    PickBox(picked, Modifier.offset(y = (-0.5).dp))
-                }
-            }
         }
     }
 }
 
 /**
  * The pick box (TaskRow.svelte's `pick-box`): round, so it isn't taken for the task's own
- * checkbox; a 1.5 dp ring at 30 % of the text colour, filled with the state colour and a tick
+ * checkbox, whose place it has; a 1.5 dp ring at 30 % of the text colour, filled with the state colour and a tick
  * when picked.
  */
 @Composable
 private fun PickBox(picked: Boolean, modifier: Modifier = Modifier) {
     val c = LocalColors.current
-    Canvas(modifier.size(19.dp)) {
+    Canvas(modifier.size(22.dp)) {
         val r = size.minDimension / 2f
         if (picked) {
             drawCircle(c.state, r)
-            // Lucide's check at 14 dp, stroke 3 of 24.
-            val k = 14.dp.toPx() / 24f
-            val o = (size.minDimension - 14.dp.toPx()) / 2f
+            // Lucide's check at 16 dp, stroke 3 of 24.
+            val k = 16.dp.toPx() / 24f
+            val o = (size.minDimension - 16.dp.toPx()) / 2f
             val tick = Path().apply {
                 moveTo(o + 20 * k, o + 6 * k)
                 lineTo(o + 9 * k, o + 17 * k)

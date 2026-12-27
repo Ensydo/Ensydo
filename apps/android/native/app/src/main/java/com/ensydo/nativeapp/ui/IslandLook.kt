@@ -3,8 +3,12 @@ package com.ensydo.nativeapp.ui
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -13,6 +17,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
 import androidx.compose.ui.unit.dp
@@ -82,6 +87,39 @@ internal fun islandLook(): IslandLook {
 internal fun DrawScope.drawIslandShadow(look: IslandLook, shape: Path, area: Rect, radius: Float, alpha: Float = 1f) {
     if (look.clear <= 0f) drawShadowLayers(look.shadow, area.topLeft, area.size, radius, alpha)
     else clipPath(shape, ClipOp.Difference) { drawShadowLayers(look.shadow, area.topLeft, area.size, radius, alpha) }
+}
+
+/**
+ * A bottom island's surface over [area], its corners [radius]: the shadow, the ground and the fine edge. The nav pill's,
+ * which grows into its cards ([fill], [clear]), and what floats in its place ([islandPill]).
+ */
+internal fun DrawScope.drawIsland(look: IslandLook, c: EnsydoColors, pane: Pane?, path: Path, area: Rect, radius: Float, fill: Color = look.color, clear: Float = look.clear) {
+    path.rewind()
+    path.addRoundRect(RoundRect(area, CornerRadius(radius)))
+    drawIslandShadow(look, path, area, radius)
+    drawGlass(pane, path, area, fill, clear)
+    if (look.edge) drawRoundRect(
+        color = if (c.dark) c.islandEdge else c.ppLine,
+        topLeft = Offset(area.left + 0.5f, area.top + 0.5f),
+        size = Size(area.width - 1f, area.height - 1f),
+        cornerRadius = CornerRadius(radius - 0.5f),
+        style = Stroke(1f),
+    )
+}
+
+/** The nav pill's surface for another bar in its place, [Bar.bottom] above the screen's bottom edge; [behind]: the pages, for a glass one. */
+@Composable
+internal fun Modifier.islandPill(look: IslandLook, behind: GlassSource?): Modifier {
+    val c = LocalColors.current
+    val pane = rememberPane(behind, look.glass.blur, c.background)
+    val below = Bar.bottom()
+    return pane(pane).drawWithCache {
+        val path = Path()
+        onDrawBehind {
+            if (look.veil) drawVeil(c.background, size.height + below.toPx(), size.height / 2f, -VEIL.toPx(), 1f)
+            drawIsland(look, c, pane, path, Rect(Offset.Zero, size), size.height / 2f)
+        }
+    }
 }
 
 /** How far past an island the page's colour behind it goes. */

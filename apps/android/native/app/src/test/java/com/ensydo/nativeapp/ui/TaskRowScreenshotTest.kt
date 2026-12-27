@@ -62,7 +62,7 @@ class TaskRowScreenshotTest {
     @Config(qualifiers = "w412dp-h915dp-xxhdpi", fontScale = 1.5f)
     fun largeText() = capture("rows-large-text-light")
 
-    /** While selecting: each row's pick box at its end, the picked ones filled (and their rows on the highlight). */
+    /** While selecting: each row's pick box in its check box's place, the picked ones filled (and their rows on the highlight). */
     private val selecting = RowSelection(setOf("t1", "t3"), toggle = {})
 
     @Test

@@ -7,10 +7,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import com.ensydo.nativeapp.core.BrowseArea
 import com.ensydo.nativeapp.core.BrowseModel
 import com.ensydo.nativeapp.core.BrowsePlace
@@ -20,7 +24,9 @@ import com.ensydo.nativeapp.screens.selection.SelectionModel
 import com.ensydo.nativeapp.ui.dates.WhenModel
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.annotation.Config
 
 /** The bulk bar's More menu: Pin (Unpin when every one is pinned) and a priority. */
 class BulkBarComposeTest : NotesComposeTest() {
@@ -30,6 +36,7 @@ class BulkBarComposeTest : NotesComposeTest() {
     private var dated = 0
     private var moved = 0
     private var prioritised = 0
+    private var deleted = 0
     private var tagged = 0
     private var assigning = 0
 
@@ -42,7 +49,7 @@ class BulkBarComposeTest : NotesComposeTest() {
                     onDate = { dated++ },
                     onDone = {},
                     onMove = { moved++ },
-                    onDelete = {},
+                    onDelete = { deleted++ },
                     onPin = { pins.add(Unit) },
                     onPriority = { prioritised++ },
                     onConvert = { turned.add(it) },
@@ -54,12 +61,43 @@ class BulkBarComposeTest : NotesComposeTest() {
         }
     }
 
-    /** The count has little room between the buttons: a number, said in full to TalkBack. */
+    /** The count is a number where the words don't fit ([BulkBarScreenshotTest]), and always said in full to TalkBack. */
     // @feature:tasks.selection
     @Test
-    fun the_count_is_a_number_said_in_full() {
+    fun the_count_is_said_in_full() {
         show(pinned = false)
-        rule.onNodeWithTag("bulk-count").assert(hasText("2")).assert(hasContentDescription("2 selected"))
+        rule.onNodeWithTag("bulk-count").assert(hasContentDescription("2 selected"))
+    }
+
+    /** On the narrowest phone with the largest text the words give way, never the buttons (8bD84R6A). */
+    // @feature:tasks.selection
+    @Test
+    @Config(qualifiers = "de-w320dp-h640dp-xxhdpi", fontScale = 2f)
+    fun the_buttons_keep_their_size() {
+        show(pinned = false, dates = WhenModel.parse(JSONObject("""{"row":{},"picker":{"quick":[{"kind":"today","date":"2026-12-17","on":false}]}}""")))
+        val bar = rule.onNodeWithTag("bulk-bar").getBoundsInRoot()
+        assertEquals(60f, bar.height.value, 0.5f)
+        val buttons = listOf("clear", "date", "done", "move", "tags", "more").map { rule.onNodeWithTag("bulk-$it").getBoundsInRoot() }
+        for (b in buttons) {
+            assertEquals(44f, b.width.value, 0.5f)
+            assertEquals(44f, b.height.value, 0.5f)
+        }
+        buttons.zipWithNext { a, b -> assertTrue(b.left >= a.right - 0.5.dp) }
+        assertTrue(buttons.last().right <= bar.right)
+    }
+
+    /** Delete isn't on the bar, where a finger could slip onto it: it's the last of More's (8bD84R6A). */
+    // @feature:tasks.batch-actions
+    @Test
+    fun delete_is_the_last_of_more() {
+        show(pinned = false, toNote = true)
+        assertEquals(0, count("bulk-delete"))
+        rule.onNodeWithTag("bulk-more").performClick()
+        val delete = rule.onNodeWithTag("bulk-delete")
+        assertTrue(delete.getBoundsInRoot().top >= rule.onNodeWithTag("bulk-to-note").getBoundsInRoot().bottom)
+        delete.performClick()
+        assertEquals(1, deleted)
+        assertEquals(0, count("bulk-more-menu"))
     }
 
     /** A right-click on a picked row asks for More (the web's menu for all of them). */

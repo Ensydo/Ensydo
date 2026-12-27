@@ -66,3 +66,8 @@ Built from the tokens (`LocalColors.current`, `Type`, `EnsydoTokens`):
   +'s hold menu grows from it, with the web's gliding highlight, which no stock bar or floating
   toolbar does (`NavigationBar` also fixes its 80 dp height and item layout); its items,
   highlight and spacing follow the web's MobileNav
+- the bar while tasks are selected (`ui/BulkBar.kt`): on the bottom pill's surface, in its place. That surface is
+  `Modifier.islandPill` (`ui/IslandLook.kt`; `drawIsland` where it's drawn by hand): anything floating at the bottom
+  takes it
+- a tag: its colour as a `Dot` (`ui/Dot.kt`), `DotSize.InLine` in a chip or a line, `DotSize.Row` in a row to pick
+  from. The tag icon means tags in general, never one of them

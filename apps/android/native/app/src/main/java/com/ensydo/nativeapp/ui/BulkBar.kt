@@ -2,11 +2,13 @@ package com.ensydo.nativeapp.ui
 
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.BottomAppBar
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -15,14 +17,18 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.screens.selection.SelectionModel
@@ -39,14 +45,15 @@ import com.ensydo.nativeapp.ui.lucide.Tag
 import com.ensydo.nativeapp.ui.lucide.Trash2
 import com.ensydo.nativeapp.ui.lucide.UserRound
 import com.ensydo.nativeapp.ui.lucide.X
+import com.ensydo.nativeapp.ui.tokens.ControlsTouch
+import com.ensydo.nativeapp.ui.tokens.TextSizes
 
 /**
- * The bar at the bottom while tasks are selected (wACw0oRv; the web's `BatchBar` on a phone): a
- * stock Material 3 bottom app bar, styled from the tokens, in place of the nav pill, with a
- * hairline over it. Clear and the count (a number, as the web's; said in full), then Date (the When picker), Done (when some are open), Move (its sheet),
- * Tags (the tag sheet), Delete, and More: Pin (Unpin when every one is pinned), Assign (the member
- * picker, when their list is shared), Priority (its sheet) and Turn into a note or a task, which keep the
- * selection, as on the web.
+ * The bar at the bottom while tasks are selected (wACw0oRv; the web's `BatchBar` on a phone): a pill on the nav pill's
+ * surface ([islandPill]), in its place. Clear and the count, then Date (the When picker), Done (when some are open),
+ * Move (its sheet), Tags (the tag sheet), and More: Pin (Unpin when every one is pinned), Assign (the member picker,
+ * when their list is shared), Priority (its sheet) and Turn into a note or a task, which keep the selection, as on
+ * the web, and Delete.
  */
 // @feature:tasks.selection
 @Composable
@@ -68,8 +75,9 @@ fun BulkBar(
     modifier: Modifier = Modifier,
     /** Counts asks to open More from elsewhere (a right-click on a picked row); each new one opens it. */
     moreAsked: Int = 0,
+    /** The pages, for a glass bar. */
+    behind: GlassSource? = null,
 ) {
-    val c = LocalColors.current
     if (onMove != null) {
         val moveKey = LocalMoveKey.current
         val move by rememberUpdatedState(onMove)
@@ -85,32 +93,34 @@ fun BulkBar(
         }
     }
     val count = stringResource(R.string.batch_count, selection.ids.size)
-    val edge = c.border
-    val line = Modifier.drawWithContent {
-        drawContent()
-        drawRect(edge, size = Size(size.width, 1.dp.toPx()))
-    }
-    BottomAppBar(modifier.then(line).testTag("bulk-bar"), containerColor = MaterialTheme.colorScheme.surfaceContainer) {
-        BarButton(stringResource(R.string.batch_clear), "bulk-clear", onClear) { Ico(LucidePaths.X, c.foreground) }
-        Text(
-            selection.ids.size.toString(),
-            Modifier.weight(1f).padding(start = 4.dp).testTag("bulk-count").semantics { contentDescription = count },
-            style = MaterialTheme.typography.titleMedium,
-            maxLines = 1,
-        )
+    val look = islandLook()
+    Row(
+        modifier
+            .padding(start = Bar.edge(BarShape.Five), end = Bar.edge(BarShape.Five), bottom = Bar.bottom())
+            .fillMaxWidth()
+            .height(Bar.height(BarShape.Five))
+            .islandPill(look, behind)
+            // (A tap beside its buttons isn't one on the row behind it.)
+            .pointerInput(Unit) {}
+            .testTag("bulk-bar")
+            .padding(horizontal = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val on = look.on
+        BarButton(stringResource(R.string.batch_clear), "bulk-clear", onClear) { Ico(LucidePaths.X, on.foreground, ICON) }
+        SelectedCount(count, selection.ids.size, on.foreground, Modifier.weight(1f))
         if (selection.dates != null) {
-            BarButton(stringResource(R.string.batch_date), "bulk-date", onDate) { Ico(LucidePaths.CalendarDays, c.mutedForeground) }
+            BarButton(stringResource(R.string.batch_date), "bulk-date", onDate) { Ico(LucidePaths.CalendarDays, on.mutedForeground, ICON) }
         }
         if (selection.open > 0) {
-            BarButton(stringResource(R.string.batch_done), "bulk-done", onDone) { Ico(LucidePaths.CircleCheck, c.mutedForeground) }
+            BarButton(stringResource(R.string.batch_done), "bulk-done", onDone) { Ico(LucidePaths.CircleCheck, on.mutedForeground, ICON) }
         }
         if (onMove != null) {
-            BarButton(stringResource(R.string.batch_move), "bulk-move", onMove) { Ico(LucidePaths.FolderInput, c.mutedForeground) }
+            BarButton(stringResource(R.string.batch_move), "bulk-move", onMove) { Ico(LucidePaths.FolderInput, on.mutedForeground, ICON) }
         }
-        BarButton(stringResource(R.string.tags), "bulk-tags", onTags) { Ico(LucidePaths.Tag, c.mutedForeground) }
-        BarButton(stringResource(R.string.action_delete), "bulk-delete", onDelete) { Ico(LucidePaths.Trash2, c.destructive) }
+        BarButton(stringResource(R.string.tags), "bulk-tags", onTags) { Ico(LucidePaths.Tag, on.mutedForeground, ICON) }
         Box {
-            BarButton(stringResource(R.string.batch_more), "bulk-more", { more = true }) { Ico(LucidePaths.Ellipsis, c.mutedForeground) }
+            BarButton(stringResource(R.string.batch_more), "bulk-more", { more = true }) { Ico(LucidePaths.Ellipsis, on.mutedForeground, ICON) }
             EnsydoMenu(more, { more = false }, Modifier.testTag("bulk-more-menu")) {
                 EnsydoMenuItem(
                     stringResource(if (selection.pinned) R.string.batch_unpin else R.string.batch_pin),
@@ -123,6 +133,8 @@ fun BulkBar(
                 if (selection.toNote || selection.toTask) MenuLine()
                 if (selection.toNote) EnsydoMenuItem(stringResource(R.string.batch_to_note), "bulk-to-note", icon = LucidePaths.StickyNote) { onConvert(true) }
                 if (selection.toTask) EnsydoMenuItem(stringResource(R.string.batch_to_task), "bulk-to-task", icon = LucidePaths.SquareCheck) { onConvert(false) }
+                MenuLine()
+                EnsydoMenuItem(stringResource(R.string.action_delete), "bulk-delete", icon = LucidePaths.Trash2, destructive = true, onClick = onDelete)
             }
         }
     }
@@ -139,10 +151,46 @@ internal fun priorityName(p: Int): String = stringResource(
     },
 )
 
+/** How large the bar's icons are; its buttons are 44 dp, whatever the text's size. */
+private val ICON = 22.dp
+
+/** How far the number may reach into the buttons beside it, which are empty round their icons. */
+private val INTO_BUTTONS = 6.dp
+
+/**
+ * How many are selected: "3 selected", or the number alone where that doesn't fit, smaller where even that is too wide
+ * (a narrow phone, large text: the buttons keep their size). TalkBack always says [whole].
+ */
+@Composable
+private fun SelectedCount(whole: String, count: Int, ink: Color, modifier: Modifier = Modifier) {
+    val style = Type.rowSemibold.copy(fontSize = TextSizes.textBase, color = ink)
+    Layout(
+        {
+            for (said in listOf(whole, count.toString())) BasicText(said, style = style, softWrap = false, maxLines = 1)
+        },
+        modifier.testTag("bulk-count").clearAndSetSemantics { contentDescription = whole },
+    ) { (all, number), k ->
+        val start = 4.dp.roundToPx()
+        val room = k.maxWidth - start
+        val shown = (if (all.maxIntrinsicWidth(k.maxHeight) <= room) all else number).measure(Constraints())
+        layout(k.maxWidth, shown.height) {
+            if (shown.width <= room) {
+                shown.placeRelative(start, 0)
+            } else {
+                val fits = (k.maxWidth + 2 * INTO_BUTTONS.toPx()) / shown.width
+                shown.placeRelativeWithLayer((k.maxWidth - shown.width) / 2, 0) {
+                    scaleX = fits.coerceAtMost(1f)
+                    scaleY = scaleX
+                }
+            }
+        }
+    }
+}
+
 /** A stock icon button with its label for screen readers and a tag for the smoke run. */
 @Composable
 private fun BarButton(label: String, tag: String, onClick: () -> Unit, icon: @Composable () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.testTag(tag).semantics { contentDescription = label }) { icon() }
+    IconButton(onClick = onClick, modifier = Modifier.size(ControlsTouch.control).testTag(tag).semantics { contentDescription = label }) { icon() }
 }
 
 @Preview(name = "Light", widthDp = 412, showBackground = true)
