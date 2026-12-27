@@ -54,7 +54,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -698,15 +697,7 @@ private fun SignedOut(onSignIn: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Txt(stringResource(R.string.signed_out_tasks), Type.rowSemibold, c.foreground, maxLines = Int.MAX_VALUE, align = TextAlign.Center)
-        PressBox(
-            onClick = onSignIn,
-            modifier = Modifier.padding(top = 8.dp).widthIn(min = 200.dp).height(48.dp).testTag("signin-open"),
-            shape = CircleShape,
-            fill = c.primary,
-            pressed = Ok.mix(Color.Black, c.primary, 0.1f),
-        ) {
-            Txt(stringResource(R.string.action_login), Type.rowSemibold, c.onPrimary)
-        }
+        PrimaryButton(stringResource(R.string.action_login), "signin-open", modifier = Modifier.padding(top = 8.dp).widthIn(min = 200.dp), onClick = onSignIn)
     }
 }
 

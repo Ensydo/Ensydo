@@ -45,11 +45,13 @@ import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.guide.Guide
 import com.ensydo.nativeapp.reminders.NotifyAsk
 import com.ensydo.nativeapp.reminders.rememberTurnOnNotifications
-import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PressBox
+import com.ensydo.nativeapp.ui.PrimaryButton
+import com.ensydo.nativeapp.ui.SecondaryButton
+import com.ensydo.nativeapp.ui.TextAction
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.atLarge
@@ -62,7 +64,6 @@ import com.ensydo.nativeapp.ui.PickRow
 import com.ensydo.nativeapp.ui.rowIcon
 import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 import com.ensydo.nativeapp.ui.tokens.Radii
-import com.ensydo.nativeapp.ui.wrappedAlign
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -427,7 +428,7 @@ fun GetStartedView(m: StartModel, folded: Boolean, expanded: Boolean, actions: S
                         }
                         // Its text in line with the steps' (their mark and the gap, less the button's own room).
                         Box(Modifier.padding(start = 16.dp)) {
-                            StartButton(stringResource(R.string.start_hide), "start-hide", StartButtonKind.Ghost, actions.hide)
+                            StartText(stringResource(R.string.start_hide), "start-hide", actions.hide)
                         }
                     }
                 }
@@ -471,37 +472,24 @@ private fun StepButtons(id: String, w: StepWords, primary: Boolean, actions: Ste
     val second = w.skip && open && (id != "backup" || primary)
     if (w.go == null && !second) return
     FlowRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (w.go != null) StartButton(w.go, "start-go", if (primary) StartButtonKind.Primary else StartButtonKind.Quiet) { actions.go(id) }
+        when {
+            w.go == null -> {}
+            primary -> PrimaryButton(w.go, "start-go", modifier = Modifier) { actions.go(id) }
+            else -> SecondaryButton(w.go, "start-go", modifier = Modifier, lines = 2) { actions.go(id) }
+        }
         if (!second) return@FlowRow
         when {
-            id == "devices" -> StartButton(stringResource(R.string.start_step_devices_only), "start-only-here", StartButtonKind.Ghost, actions.onlyHere)
-            id == "backup" -> StartButton(stringResource(R.string.start_step_backup_later), "start-later", StartButtonKind.Ghost, actions.later)
-            else -> StartButton(stringResource(R.string.start_skip), "start-skip", StartButtonKind.Ghost) { actions.skip(id) }
+            id == "devices" -> StartText(stringResource(R.string.start_step_devices_only), "start-only-here", actions.onlyHere)
+            id == "backup" -> StartText(stringResource(R.string.start_step_backup_later), "start-later", actions.later)
+            else -> StartText(stringResource(R.string.start_skip), "start-skip") { actions.skip(id) }
         }
     }
 }
 
-private enum class StartButtonKind { Primary, Quiet, Ghost }
-
-/** The steps' buttons (the web's Button at phone size: default, its outline one as a quiet fill, ghost). */
+/** The words beside a step's button (Skip, Later), as tall as it. */
 @Composable
-private fun StartButton(text: String, tag: String, kind: StartButtonKind, onClick: () -> Unit) {
-    val c = LocalColors.current
-    val shape = RoundedCornerShape(EnsydoTokens.radius.item)
-    val fill = when (kind) {
-        StartButtonKind.Primary -> c.primary
-        StartButtonKind.Quiet -> c.fillQuiet
-        else -> Color.Transparent
-    }
-    val ink = when (kind) {
-        StartButtonKind.Primary -> c.onPrimary
-        StartButtonKind.Quiet -> c.foreground
-        StartButtonKind.Ghost -> c.mutedForeground
-    }
-    PressBox(onClick, Modifier.heightIn(min = ControlsTouch.control).testTag(tag), shape = shape, fill = fill) {
-        Txt(text, Type.bodyMedium, ink, Modifier.padding(horizontal = 16.dp), maxLines = atLarge(), align = wrappedAlign())
-    }
-}
+private fun StartText(text: String, tag: String, onClick: () -> Unit) =
+    TextAction(text, tag, Modifier.heightIn(min = 48.dp), style = Type.bodyMedium, inset = 16.dp, onClick = onClick)
 
 /** How far Get started is (the web's ProgressRing, coloured): a ring filling clockwise from the top. */
 @Composable

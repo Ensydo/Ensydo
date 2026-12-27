@@ -294,8 +294,8 @@ internal fun dateFormat(locale: Locale, skeleton: String): DateTimeFormatter =
 
 /**
  * Whether a press shows Android's ripple here, from the finger, instead of a fill: on Settings'
- * pages and their sheets ([SettingsFrame]), whose rows are actions of their own. Their buttons are
- * round, too. Everywhere else the app's own look is the web's, without a ripple.
+ * pages and their sheets ([SettingsFrame]), whose rows are actions of their own. Everywhere
+ * else the app's own look is the web's, without a ripple.
  */
 internal val LocalRipples = staticCompositionLocalOf { false }
 
