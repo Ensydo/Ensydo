@@ -279,6 +279,8 @@ class CardGeo(private val scope: CoroutineScope) {
     var veil by mutableFloatStateOf(0f)
     var body by mutableFloatStateOf(1f)
     var alpha by mutableFloatStateOf(1f)
+    /** How much of its row's light the card has taken on, on its ride home: it lands as lit as the row then is, which only fades (7TLYPFDU). */
+    var glow by mutableFloatStateOf(0f)
     /** [CardOrigin.Spot]'s: how far the + has turned into its row (it does before the card grows out of it), and how far the card goes to the + instead of that row. */
     var dropped by mutableFloatStateOf(1f)
     var turned by mutableFloatStateOf(0f)
@@ -839,6 +841,9 @@ fun TaskCardOverlay(
         return true
     }
 
+    // A done task's row doesn't light up (the web's `lit`).
+    val lit = task?.done != true
+
     /** Plays what the back gesture left of the card's ride home; its row ([home]) is followed, as on a tap. */
     suspend fun playOut(rest: LetGo, home: () -> Rect?) {
         if (rest.ms == 0) return
@@ -846,7 +851,10 @@ fun TaskCardOverlay(
         val first = (FRAME_MS / rest.ms).coerceAtMost(1f)
         animate(first, 1f, animationSpec = motion.tween((rest.ms * (1f - first)).roundToInt(), easing = LinearEasing)) { t, _ ->
             geo.pose = rest.at(t)
-            if (rest.way == CardWay.Row) home()?.let { geo.back = it }
+            if (rest.way == CardWay.Row) {
+                home()?.let { geo.back = it }
+                if (lit) geo.glow = rowGlow(t)
+            }
         }
     }
 
@@ -934,7 +942,7 @@ fun TaskCardOverlay(
                 val keeping = if (task == null) launch { kept?.closed(notesSettled[0], added = sent, next = late) } else null
                 playOut(rest) { task?.let { rowRect(it.id) } }
                 keeping?.join()
-                onDone(task?.id?.takeIf { rest.way == CardWay.Row })
+                onDone(task?.id?.takeIf { lit && rest.way == CardWay.Row })
                 then?.invoke()
                 return@launch
             }
@@ -991,8 +999,9 @@ fun TaskCardOverlay(
                         // A row that moves on (the list sorted again after the edit) is followed.
                         rowRect(rideTo)?.let { geo.back = it }
                         geo.body = body0 * (1f - ((k - 0.15f) / 0.4f).coerceIn(0f, 1f))
+                        if (lit) geo.glow = rowGlow(k)
                     }
-                    onDone(rideTo)
+                    onDone(rideTo.takeIf { lit })
                 }
                 req.origin is CardOrigin.Plus && geo.ty < 1f && !leaving -> {
                     val ride0 = geo.ride
@@ -1308,6 +1317,7 @@ fun TaskCardOverlay(
                         if (plus > 0f) drawShadowLayers(c.shadowPlus, Offset.Zero, size, r, alpha = plus)
                         drawRoundRect(ground.copy(alpha = geo.alpha), cornerRadius = CornerRadius(r))
                         if (plus > 0f) drawRoundRect(c.primary.copy(alpha = plus), cornerRadius = CornerRadius(r))
+                        if (geo.glow > 0f) drawRoundRect(c.rowLight(geo.glow * geo.alpha), cornerRadius = CornerRadius(r))
                         if (req.origin is CardOrigin.Plus && !intoRow) {
                             // A copy of the +'s face fades as the window grows out of it.
                             val face = plusFace(geo.ride)
@@ -2036,6 +2046,9 @@ private class CardAsked(val subtaskAdd: SubtaskAdd? = null, val taskId: String =
     var comment by mutableIntStateOf(0)
     var move by mutableIntStateOf(0)
 }
+
+/** How lit the card is [k] (0 to 1) of the way back to its row (FloatTaskCard's `glowIn`: from 30 % on). */
+internal fun rowGlow(k: Float): Float = Ease.InOut.transform(((k - 0.3f) / 0.7f).coerceIn(0f, 1f))
 
 /** How much of the +'s face shows on the window growing out of it. */
 private fun plusFace(ride: Float): Float = (1f - ride * 2.5f).coerceIn(0f, 1f)
