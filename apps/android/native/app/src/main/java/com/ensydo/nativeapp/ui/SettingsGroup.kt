@@ -5,7 +5,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -204,37 +206,55 @@ internal fun WordRow(
 internal val GROUP_BUTTON = Modifier.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 10.dp).fillMaxWidth()
 
 /**
- * Asks before something that can't be taken back, in a sheet: its [title], what happens ([text]),
- * the red [action] across it and Cancel. Back, a pull down and a tap beside it cancel, too.
- * [tag]`-dialog` is all of it, [yes] the button. [ready]: [text] is all there is to say. [more] comes
- * under the text (a choice that goes with it).
+ * The app's one question, in a sheet ([title] null: [text] is all of it): what happens, the main button
+ * [action] across it (red where something is lost) and Cancel under it. Back, a pull down and a tap
+ * beside it are Cancel, too; it rides down before [onCancel] hears of it. [dialog] is all of it, [yes] and
+ * [no] the buttons. [ready]: [text] is all there is to say. [busy]: the answer is on its way, nothing
+ * can be tapped. [other]: a second way, between the two. [more] comes under the text (a choice that goes with it).
  */
 @Composable
 internal fun ConfirmSheet(
     tag: String,
-    title: String,
-    text: String,
-    action: String,
+    title: String?,
+    text: String?,
+    /** Null: nothing to do about it, only [cancel]. */
+    action: String?,
     onConfirm: () -> Unit,
     onCancel: () -> Unit,
     yes: String = "$tag-confirm",
     ready: Boolean = true,
     destructive: Boolean = true,
+    cancel: String = stringResource(R.string.action_cancel),
+    no: String = "$tag-cancel",
+    dialog: String = "$tag-dialog",
+    busy: Boolean = false,
+    other: OtherAnswer? = null,
     more: @Composable ColumnScope.() -> Unit = {},
-) = EnsydoSheet(visible = true, onDismiss = onCancel) {
-    // Large text on a small phone: the words scroll (Tab stops at them then, for Page Down), the buttons stay in sight.
-    val scroll = rememberScrollState()
-    val scrolls by remember { derivedStateOf { scroll.maxValue in 1..<Int.MAX_VALUE } }
-    Column(Modifier.weight(1f, fill = false).fillMaxWidth().semantics { paneTitle = title }.testTag("$tag-dialog")) {
-        Column(Modifier.weight(1f, fill = false).verticalScroll(scroll).focusable(enabled = scrolls)) {
-            SheetTitle(title, maxLines = Int.MAX_VALUE)
-            Txt(text, Type.body, LocalColors.current.mutedForeground, Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 12.dp), maxLines = Int.MAX_VALUE)
-            more()
+) {
+    var up by remember { mutableStateOf(true) }
+    val close = { if (!busy) up = false }
+    EnsydoSheet(visible = up, onDismiss = close, look = SheetLook.Tiles, onGone = onCancel) {
+        // Large text on a small phone: the words scroll (Tab stops at them then, for Page Down), the buttons stay in sight.
+        val scroll = rememberScrollState()
+        val scrolls by remember { derivedStateOf { scroll.maxValue in 1..<Int.MAX_VALUE } }
+        Column(Modifier.weight(1f, fill = false).fillMaxWidth().semantics { (title ?: text)?.let { paneTitle = it } }.testTag(dialog)) {
+            Column(Modifier.weight(1f, fill = false).verticalScroll(scroll).focusable(enabled = scrolls)) {
+                if (title != null) SheetHead(title, lines = Int.MAX_VALUE)
+                if (text != null) Txt(text, Type.body, LocalColors.current.mutedForeground, Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, bottom = 12.dp), maxLines = Int.MAX_VALUE)
+                more()
+            }
+            if (action != null) PrimaryButton(action, yes, enabled = ready && !busy, destructive = destructive) { if (up) onConfirm() }
+            if (other != null) SecondaryButton(other.label, other.tag, enabled = !busy, lines = 2, destructive = other.destructive) { if (up) other.onPick() }
+            TextAction(
+                cancel, no, Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp),
+                enabled = !busy, style = Type.rowMedium, color = LocalColors.current.foreground, onClick = close,
+            )
         }
-        PrimaryButton(action, yes, enabled = ready, destructive = destructive, onClick = onConfirm)
-        TextAction(stringResource(R.string.action_cancel), "$tag-cancel", Modifier.align(Alignment.CenterHorizontally).padding(bottom = 8.dp), onClick = onCancel)
     }
 }
+
+/** A [ConfirmSheet]'s second way. */
+internal class OtherAnswer(val label: String, val tag: String, val destructive: Boolean = false, val onPick: () -> Unit)
 
 /** A row's action: a small quiet button (no outline: nothing in Settings has one). */
 @Composable

@@ -6,10 +6,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SegmentedButton
@@ -118,89 +117,41 @@ fun ListEditBody(
             area -> if (creating) R.string.new_area else R.string.area_edit
             else -> if (creating) R.string.new_list else R.string.list_edit
         }
-        SheetTitle(stringResource(title))
-        Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.Bottom) {
-            val look = stringResource(R.string.icon_and_colour)
-            PressBox(
-                onClick = { picking = true },
-                modifier = Modifier
-                    .padding(bottom = 5.dp)
-                    .size(TILE)
-                    .semantics { contentDescription = look }
-                    .testTag("list-icon-button"),
-                shape = RoundedCornerShape(EnsydoTokens.radius.control),
-                fill = LocalColors.current.fillQuiet,
-            ) { ListMark(inbox = false, color = colour, glyph = storedGlyph(glyph), size = 22.dp) }
-            SheetField(
-                stringResource(R.string.name),
-                text,
-                { text = it },
-                tag = "list-name",
-                ime = ImeAction.Done,
-                capitals = KeyboardCapitalization.Sentences,
-                modifier = Modifier.weight(1f),
-                // The keyboard's Done saves, as Enter in the web's form does.
-                onDone = done,
-            )
-        }
-        if (creating && !area) {
-            Segments(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
-                val labels = listOf(R.string.layout_list, R.string.layout_board, R.string.layout_notebook)
-                LIST_KINDS.zip(labels).forEach { (k, label) ->
-                    SegmentedButton(
-                        selected = kind == k,
-                        onClick = {
-                            // Picking a kind takes its icon, unless another was chosen already (the web's `pickKind`).
-                            val picked = templates.firstOrNull { it.id == template }
-                            if (glyph == startIcon(kind, picked, icon)) glyph = startIcon(k, picked, icon)
-                            kind = k
-                        },
-                        shape = CircleShape,
-                        modifier = Modifier.testTag("list-kind-$k"),
-                        colors = segmentColors(),
-                    ) { Text(stringResource(label)) }
+        SheetHead(stringResource(title))
+        SheetGroups(bottom = 4.dp) {
+            SheetGroup {
+                NameAndLook(text, { text = it }, colour, glyph, onLook = { picking = true }, onDone = done)
+            }
+            if (creating && !area) SheetGroup {
+                KindPick(kind) { k ->
+                    // Picking a kind takes its icon, unless another was chosen already (the web's `pickKind`).
+                    val picked = templates.firstOrNull { it.id == template }
+                    if (glyph == startIcon(kind, picked, icon)) glyph = startIcon(k, picked, icon)
+                    kind = k
                 }
             }
-            // What the kind is for (the web's `list-kind-explain`).
-            Txt(
-                stringResource(
-                    when (kind) {
-                        "board" -> R.string.list_kind_board_explain
-                        "notebook" -> R.string.list_kind_notebook_explain
-                        else -> R.string.list_kind_list_explain
-                    },
-                ) + " " +
-                    stringResource(R.string.list_kind_later),
-                Type.meta,
-                LocalColors.current.mutedForeground,
-                Modifier.padding(horizontal = 20.dp).padding(bottom = 4.dp).testTag("list-kind-explain"),
-                maxLines = 3,
-            )
-        }
-        if (creating && !area && areas.size > 1) {
-            AreaPick(areas, into, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) { into = it }
-        }
-        // @feature:tasks.templates
-        if (creating && !area && templates.isNotEmpty()) {
-            TemplatePick(templates, template, Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) { id ->
-                // Picking one takes its icon and colour, unless others were chosen already (the web's `pickTemplate`).
-                val before = templates.firstOrNull { it.id == template }
-                val next = templates.firstOrNull { it.id == id }
-                if (glyph == startIcon(kind, before, icon)) glyph = startIcon(kind, next, icon)
-                if (colour == (before?.color ?: color)) colour = next?.color ?: color
-                template = id
+            val asksArea = creating && !area && areas.size > 1
+            // @feature:tasks.templates
+            val asksTemplate = creating && !area && templates.isNotEmpty()
+            if (asksArea || asksTemplate) SheetGroup {
+                if (asksArea) AreaPick(areas, into, Modifier.fillMaxWidth()) { into = it }
+                if (asksTemplate) TemplatePick(templates, template, Modifier.fillMaxWidth()) { id ->
+                    // Picking one takes its icon and colour, unless others were chosen already (the web's `pickTemplate`).
+                    val before = templates.firstOrNull { it.id == template }
+                    val next = templates.firstOrNull { it.id == id }
+                    if (glyph == startIcon(kind, before, icon)) glyph = startIcon(kind, next, icon)
+                    if (colour == (before?.color ?: color)) colour = next?.color ?: color
+                    template = id
+                }
             }
-        }
-        // Its tasks show its colour in Today and other mixed views (the web's ListEditor
-        // `list-mark-tasks`); needs a colour.
-        // @feature:lists.color-on-tasks
-        mark?.let { on ->
-            SwitchRow(
-                stringResource(R.string.list_mark_tasks),
-                on,
-                "list-mark-tasks",
-                enabled = colour != null || marked == true,
-            ) { mark = it }
+            // Its tasks show its colour in Today and other mixed views (the web's ListEditor
+            // `list-mark-tasks`); needs a colour.
+            // @feature:lists.color-on-tasks
+            mark?.let { on ->
+                SheetGroup(inside = PaddingValues()) {
+                    SwitchRow(stringResource(R.string.list_mark_tasks), on, "list-mark-tasks", enabled = colour != null || marked == true, inset = 14.dp) { mark = it }
+                }
+            }
         }
         val save = when {
             !creating -> R.string.action_save
@@ -209,6 +160,65 @@ fun ListEditBody(
         }
         PrimaryButton(stringResource(save), "list-save", onClick = done)
     }
+}
+
+/** The name, with the icon in its colour before it: a tap on that opens the second page. */
+@Composable
+private fun NameAndLook(name: String, onName: (String) -> Unit, color: String?, glyph: String?, onLook: () -> Unit, onDone: () -> Unit) {
+    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        val look = stringResource(R.string.icon_and_colour)
+        PressBox(
+            onClick = onLook,
+            modifier = Modifier
+                .padding(bottom = 5.dp)
+                .size(TILE)
+                .semantics { contentDescription = look }
+                .testTag("list-icon-button"),
+            shape = RoundedCornerShape(EnsydoTokens.radius.control),
+            fill = LocalColors.current.fillQuiet,
+        ) { ListMark(inbox = false, color = color, glyph = storedGlyph(glyph), size = 22.dp) }
+        SheetField(
+            stringResource(R.string.name),
+            name,
+            onName,
+            tag = "list-name",
+            ime = ImeAction.Done,
+            capitals = KeyboardCapitalization.Sentences,
+            modifier = Modifier.weight(1f),
+            // The keyboard's Done saves, as Enter in the web's form does.
+            onDone = onDone,
+            inset = 0.dp,
+        )
+    }
+}
+
+/** What a new list shows as, and what that is for (the web's `list-kind-explain`). */
+@Composable
+private fun KindPick(kind: String, onPick: (String) -> Unit) {
+    Segments {
+        val labels = listOf(R.string.layout_list, R.string.layout_board, R.string.layout_notebook)
+        LIST_KINDS.zip(labels).forEach { (k, label) ->
+            SegmentedButton(
+                selected = kind == k,
+                onClick = { onPick(k) },
+                shape = CircleShape,
+                modifier = Modifier.testTag("list-kind-$k"),
+                colors = segmentColors(),
+            ) { Text(stringResource(label)) }
+        }
+    }
+    val explain = when (kind) {
+        "board" -> R.string.list_kind_board_explain
+        "notebook" -> R.string.list_kind_notebook_explain
+        else -> R.string.list_kind_list_explain
+    }
+    Txt(
+        stringResource(explain) + " " + stringResource(R.string.list_kind_later),
+        Type.meta,
+        LocalColors.current.mutedForeground,
+        Modifier.padding(horizontal = 4.dp).testTag("list-kind-explain"),
+        maxLines = 3,
+    )
 }
 
 /** The second page: the colour, then the icon drawn in it; Done goes back to the name. */
@@ -223,13 +233,10 @@ private fun ListLookPage(
 ) {
     val c = LocalColors.current
     Column(Modifier.testTag("list-icon-sheet")) {
-        SheetTitle(stringResource(R.string.icon_and_colour))
-        Column(
-            Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-            if (panel != null) ColorSwatches(panel, onColor)
-            IconChooser(icon, if (color == null) c.foreground else c.tint(color), onIcon)
+        SheetHead(stringResource(R.string.icon_and_colour))
+        SheetGroups(bottom = 4.dp) {
+            if (panel != null) SheetGroup { ColorSwatches(panel, onColor) }
+            SheetGroup { IconChooser(icon, if (color == null) c.foreground else c.tint(color), onIcon) }
         }
         PrimaryButton(stringResource(R.string.picker_done), "list-icon-done", onClick = onDone)
     }

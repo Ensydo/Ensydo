@@ -41,8 +41,8 @@ class RoutineShareScreenshotTest {
                 val r = EnsydoTokens.radius.sheet
                 Column(Modifier.fillMaxWidth().background(c.popover, RoundedCornerShape(topStart = r, topEnd = r)).padding(top = 20.dp)) {
                     val m = RoutineShareModel.parse(sample.getJSONArray("sheets").getJSONObject(1))
-                    RoutineShareTabs(m.name, way, {}, people = { RoutineShare(m, m.picks, true, {}, {}, {}) }) {
-                        RoutineMove(RoutineMoveModel.parse(moves.getJSONArray("sheets").getJSONObject(2)), {}, title = false) {}
+                    RoutineShareTabs(way, {}, people = { RoutineShare(m, m.picks, true, {}, {}, {}) }) {
+                        RoutineMove(RoutineMoveModel.parse(moves.getJSONArray("sheets").getJSONObject(2)), {}) {}
                     }
                 }
             }

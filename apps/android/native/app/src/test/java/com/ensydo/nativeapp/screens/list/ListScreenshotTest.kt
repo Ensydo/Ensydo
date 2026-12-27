@@ -1,12 +1,7 @@
 package com.ensydo.nativeapp.screens.list
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
-import com.ensydo.nativeapp.ui.EnsydoTokens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -25,6 +20,7 @@ import com.ensydo.nativeapp.ui.HeaderMenu
 import com.ensydo.nativeapp.ui.lucide.List
 import com.ensydo.nativeapp.screens.TitleLink
 import com.ensydo.nativeapp.screens.routines.sampleListRoutines
+import com.ensydo.nativeapp.ui.SheetSurface
 import com.github.takahirom.roborazzi.captureRoboImage
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -225,8 +221,7 @@ class ListScreenshotTest {
         EnsydoTheme {
             val c = LocalColors.current
             Box(Modifier.fillMaxSize().background(c.background).background(c.sheetScrim), contentAlignment = Alignment.BottomCenter) {
-                val r = EnsydoTokens.radius.sheet
-                Column(Modifier.fillMaxWidth().background(c.popover, RoundedCornerShape(topStart = r, topEnd = r)).padding(top = 20.dp)) {
+                SheetSurface {
                     SectionMenu("Later", count = 3, first = false, last = false) {}
                 }
             }

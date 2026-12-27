@@ -30,7 +30,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -56,7 +55,6 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PrimaryButton
 import com.ensydo.nativeapp.ui.SecondaryButton
-import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.atLarge
@@ -136,29 +134,18 @@ internal fun rememberShare(id: String, picks: SharePicks, make: (String, List<Sh
 }
 
 /**
- * A routine's Share sheet (`HabitMoveDialog.svelte`): its title, then its two ways as the app's
+ * A routine's Share sheet (`HabitMoveDialog.svelte`) under its head: its two ways as the app's
  * segmented [Choice], With people ([people]) and In a list ([list]); [way] is the one shown (the
  * core's `opens` until one is picked, [onWay]).
  */
 // @feature:habits.share
 @Composable
 fun ColumnScope.RoutineShareTabs(
-    name: String,
     way: ShareWay,
     onWay: (ShareWay) -> Unit,
-    /** Without it the sheet's page has its own head. */
-    title: Boolean = true,
     people: @Composable ColumnScope.() -> Unit,
     list: @Composable ColumnScope.() -> Unit,
 ) {
-    val c = LocalColors.current
-    if (title) Txt(
-        stringResource(R.string.habit_share_title, name.ifEmpty { stringResource(R.string.untitled) }),
-        Type.sheetTitle,
-        c.foreground,
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 8.dp).semantics { heading() },
-        maxLines = atLarge(),
-    )
     val desc = stringResource(R.string.habit_share_desc)
     Box(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 12.dp).semantics { contentDescription = desc }) {
         Choice(

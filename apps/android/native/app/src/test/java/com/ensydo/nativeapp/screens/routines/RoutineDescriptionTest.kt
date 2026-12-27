@@ -17,7 +17,6 @@ import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.notes.await
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.EnsydoTheme
-import com.ensydo.nativeapp.ui.Looked
 import com.ensydo.nativeapp.ui.SheetField
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
@@ -31,13 +30,13 @@ class RoutineDescriptionTest : NotesComposeTest() {
         var describe by mutableStateOf<(() -> Unit)?>(null)
         var all by mutableStateOf<(() -> Unit)?>(null)
         var picked = ""
-        rule.setContent { Looked(null) { RoutineMenu("Read", archived = false, watching = false, onEdit = {}, onMove = {}, onDescribe = describe, onAll = all) {} } }
+        rule.setContent { EnsydoTheme { RoutineMenu(archived = false, watching = false, onEdit = {}, onMove = {}, onDescribe = describe, onAll = all) {} } }
         rule.onNodeWithTag("routine-menu-describe").assertDoesNotExist()
         rule.onNodeWithTag("routine-menu-all").assertDoesNotExist()
         describe = { picked += "d" }
         all = { picked += "a" }
-        // The web's order: Edit, Add description, All routines, Move to a list….
-        val tops = listOf("routine-menu-edit", "routine-menu-describe", "routine-menu-all", "routine-menu-move")
+        // Edit and Move to a list… are the tiles on top, then the web's order: Add description, All routines.
+        val tops = listOf("routine-menu-edit", "routine-menu-move", "routine-menu-describe", "routine-menu-all")
             .map { rule.onNodeWithTag(it).fetchSemanticsNode().boundsInRoot.top }
         assertEquals(tops.sorted(), tops)
         rule.onNodeWithTag("routine-menu-describe").performClick()

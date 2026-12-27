@@ -109,7 +109,6 @@ import com.ensydo.nativeapp.ui.Ease
 import com.ensydo.nativeapp.ui.HeaderCard
 import com.ensydo.nativeapp.ui.HeaderMenu
 import com.ensydo.nativeapp.ui.IslandSection
-import com.ensydo.nativeapp.ui.EnsydoSheet
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Ico
@@ -117,7 +116,6 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Page
 import com.ensydo.nativeapp.ui.PageHead
-import com.ensydo.nativeapp.ui.SheetForm
 import com.ensydo.nativeapp.ui.SwipeRow
 import com.ensydo.nativeapp.ui.rememberRowGlide
 import com.ensydo.nativeapp.ui.TaskRow as TaskRowView
@@ -164,6 +162,7 @@ import com.ensydo.nativeapp.ui.rowGlides
 import com.ensydo.nativeapp.ui.rowLeaves
 import com.ensydo.nativeapp.ui.LayoutKeys
 import com.ensydo.nativeapp.core.StartMarks
+import com.ensydo.nativeapp.ui.HeldSheet
 import kotlin.math.roundToInt
 
 /** A section heading's height; the sticky heading is placed by it. */
@@ -719,13 +718,11 @@ fun ListContent(
     LaunchedEffect(menus?.open != null && open == null) { if (open == null) menus?.open = null }
     // A tablet's board drops its column's ⋯ down from the ⋯ itself (BoardView); else the sheet.
     val dropdown = model?.board == true && !isPhone()
-    EnsydoSheet(visible = open != null && !dropdown, onDismiss = { menus?.open = null }) {
-        SheetForm {
-            // How many: a board's column's own count (as its tablet dropdown shows), else the section's open tasks.
-            val count = (board as? ScreenState.Ready)?.model?.takeIf { model?.board == true }?.columns
-                ?.firstOrNull { (it.head as? PartHead.Section)?.id == open?.id }?.count ?: openPart?.open ?: 0
-            if (open != null && menus != null) SectionMenu(open.name, count, open.first, open.last, sideways = model?.board == true, adds = model?.canAddSection == true) { menus.pick(open, it) }
-        }
+    // How many: a board's column's own count (as its tablet dropdown shows), else the section's open tasks.
+    val count = (board as? ScreenState.Ready)?.model?.takeIf { model?.board == true }?.columns
+        ?.firstOrNull { (it.head as? PartHead.Section)?.id == open?.id }?.count ?: openPart?.open ?: 0
+    HeldSheet(open?.takeIf { !dropdown && menus != null }?.let { it to count }, onDismiss = { menus?.open = null }) { (section, tasks) ->
+        SectionMenu(section.name, tasks, section.first, section.last, sideways = model?.board == true, adds = model?.canAddSection == true) { menus?.pick(section, it) }
     }
 }
 

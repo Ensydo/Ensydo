@@ -2,13 +2,8 @@ package com.ensydo.nativeapp.ui
 
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.annotation.StringRes
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
@@ -18,11 +13,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
-import com.ensydo.nativeapp.ui.lucide.Check
 
 /**
  * One entry of the task card's ⋯ sheet. The card has its own (Done, Pin, Delete); other features
@@ -60,8 +53,7 @@ data class CardMenuEntry(
 )
 
 /**
- * The ⋯ sheet (the web's phone sheet for the task's menu): the stock sheet ([EnsydoSheet]) with
- * stock menu items and our Lucide icons, under the group's heading. [onPick] gets a tapped entry
+ * The ⋯ sheet (the web's phone sheet for the task's menu), as pages ([CardMenuPages]). [onPick] gets a tapped entry
  * that opens no page, and closes the sheet unless it [CardMenuEntry.stays].
  */
 @Composable
@@ -79,37 +71,10 @@ fun CardMoreSheet(
     set: MenuSet? = null,
 ) {
     val look = sheetLook()
-    if (look != null) {
-        val held = rememberHeld(visible, entries)
-        val heldSet = rememberHeld(visible, set)
-        EnsydoSheet(visible = visible, onDismiss = onDismiss, look = look) {
-            CardMenuPages(look, held, onPick, title?.ifEmpty { null } ?: stringResource(heading), headingTag, heldSet, onDismiss)
-        }
-        return
-    }
-    val c = LocalColors.current
-    EnsydoSheet(visible = visible, onDismiss = onDismiss) {
-        Txt(
-            stringResource(heading),
-            Type.label,
-            c.mutedForeground,
-            Modifier.padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 4.dp).testTag(headingTag),
-        )
-        // The entries scroll where they don't all fit (a small phone, large letters).
-        SheetForm {
-            for (e in entries) {
-                val colors = menuItemColors(e.destructive)
-                DropdownMenuItem(
-                    text = { Text(e.label, maxLines = 1) },
-                    leadingIcon = { Ico(e.icon, e.tint ?: colors.leadingIconColor, 20.dp, fillAlpha = if (e.tint != null) 1f else 0f) },
-                    trailingIcon = if (e.checked) ({ Ico(LucidePaths.Check, LocalColors.current.primaryText, 18.dp) }) else null,
-                    onClick = { onPick(e) },
-                    colors = colors,
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp).testTag("menu-" + e.id),
-                )
-            }
-            Spacer(Modifier.height(12.dp))
-        }
+    val held = rememberHeld(visible, entries)
+    val heldSet = rememberHeld(visible, set)
+    EnsydoSheet(visible = visible, onDismiss = onDismiss, look = look) {
+        CardMenuPages(look, held, onPick, title?.ifEmpty { null } ?: stringResource(heading), headingTag, heldSet, onDismiss)
     }
 }
 

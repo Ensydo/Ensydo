@@ -16,8 +16,6 @@ import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.SheetForm
-import com.ensydo.nativeapp.ui.SheetRow
-import com.ensydo.nativeapp.ui.SheetTitle
 import com.ensydo.nativeapp.ui.TextButton
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
@@ -26,6 +24,12 @@ import com.ensydo.nativeapp.ui.lucide.CalendarCheck
 import com.ensydo.nativeapp.ui.lucide.CalendarClock
 import com.ensydo.nativeapp.ui.lucide.CalendarPlus
 import com.ensydo.nativeapp.ui.lucide.Sunrise
+import com.ensydo.nativeapp.ui.PickGroup
+import com.ensydo.nativeapp.ui.PickRow
+import com.ensydo.nativeapp.ui.rememberHeld
+import com.ensydo.nativeapp.ui.rowIcon
+import com.ensydo.nativeapp.ui.SheetHead
+import com.ensydo.nativeapp.ui.SheetLook
 
 /** Overdue's heading's button (`RescheduleButton.svelte`'s trigger): opens [RescheduleSheet]. */
 // @feature:tasks.reschedule
@@ -46,23 +50,29 @@ internal fun RescheduleButton(onClick: () -> Unit) {
 // @feature:tasks.reschedule
 @Composable
 internal fun RescheduleSheet(visible: Boolean, count: Int, onPick: (String) -> Unit, onDismiss: () -> Unit) {
-    val c = LocalColors.current
-    EnsydoSheet(visible = visible, onDismiss = onDismiss) {
+    val held = rememberHeld(visible, count)
+    EnsydoSheet(visible = visible, onDismiss = onDismiss, look = SheetLook.Tiles) {
+        val pick = { to: String ->
+            onDismiss()
+            onPick(to)
+        }
+        SheetHead(stringResource(R.string.reschedule))
+        Txt(
+            pluralStringResource(R.plurals.reschedule_desc, held, held),
+            Type.body,
+            LocalColors.current.mutedForeground,
+            Modifier.padding(horizontal = 20.dp).padding(bottom = 12.dp).testTag("reschedule-desc"),
+            maxLines = Int.MAX_VALUE,
+        )
         SheetForm {
-            val pick = { to: String ->
-                onDismiss()
-                onPick(to)
-            }
-            SheetTitle(stringResource(R.string.reschedule))
-            Txt(
-                pluralStringResource(R.plurals.reschedule_desc, count, count),
-                Type.xs,
-                c.mutedForeground,
-                Modifier.padding(horizontal = 20.dp).padding(bottom = 4.dp).testTag("reschedule-desc"),
+            PickGroup(
+                listOf(
+                    PickRow("reschedule-today", stringResource(R.string.day_today), icon = rowIcon(LucidePaths.CalendarCheck)) { pick("today") },
+                    PickRow("reschedule-tomorrow", stringResource(R.string.day_tomorrow), icon = rowIcon(LucidePaths.Sunrise)) { pick("tomorrow") },
+                    PickRow("reschedule-week", stringResource(R.string.next_week), icon = rowIcon(LucidePaths.CalendarPlus)) { pick("nextWeek") },
+                ),
+                Modifier.padding(horizontal = 12.dp),
             )
-            SheetRow(stringResource(R.string.day_today), "reschedule-today", onClick = { pick("today") }) { Ico(LucidePaths.CalendarCheck, c.mutedForeground, 18.dp) }
-            SheetRow(stringResource(R.string.day_tomorrow), "reschedule-tomorrow", onClick = { pick("tomorrow") }) { Ico(LucidePaths.Sunrise, c.mutedForeground, 18.dp) }
-            SheetRow(stringResource(R.string.next_week), "reschedule-week", onClick = { pick("nextWeek") }) { Ico(LucidePaths.CalendarPlus, c.mutedForeground, 18.dp) }
             // A day of its own: the When sheet's calendar.
             Calendar(null, deadline = false, tag = "reschedule-calendar") { date -> pick(date) }
         }

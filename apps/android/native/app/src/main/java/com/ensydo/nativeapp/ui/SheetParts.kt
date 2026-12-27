@@ -50,6 +50,7 @@ import com.ensydo.nativeapp.ui.tokens.ControlsTouch
 
 @Composable
 internal fun SheetTitle(text: String, maxLines: Int = 3) {
+    if (LocalSheetLook.current?.joined == true) return SheetHead(text, lines = maxLines)
     Txt(
         text,
         Type.sheetTitle,
@@ -207,8 +208,9 @@ internal fun SearchField(query: String, onQuery: (String) -> Unit, placeholder: 
 @Composable
 private fun buttonShape(): Shape = RoundedCornerShape(if (LocalRipples.current) 24.dp else EnsydoTokens.radius.item)
 
-/** A sheet's button, across the sheet with its margins. */
-private val SHEET_BUTTON = Modifier.padding(horizontal = 16.dp, vertical = 8.dp).fillMaxWidth()
+/** A sheet's button, across the sheet with its margins: as wide as the groups over it. */
+@Composable
+private fun sheetButton(): Modifier = Modifier.padding(horizontal = if (LocalSheetLook.current?.joined == true) 12.dp else 16.dp, vertical = 8.dp).fillMaxWidth()
 
 /**
  * The main button. Across the sheet; [modifier] places it elsewhere (beside a field, in a page with its own margins).
@@ -220,7 +222,7 @@ internal fun PrimaryButton(
     tag: String,
     enabled: Boolean = true,
     destructive: Boolean = false,
-    modifier: Modifier = SHEET_BUTTON,
+    modifier: Modifier = sheetButton(),
     shape: Shape = buttonShape(),
     style: TextStyle = Type.rowSemibold,
     onClick: () -> Unit,
@@ -249,7 +251,7 @@ internal fun SecondaryButton(
     text: String,
     tag: String,
     enabled: Boolean = true,
-    modifier: Modifier = SHEET_BUTTON,
+    modifier: Modifier = sheetButton(),
     /** Up to this many lines for long words (a big font, German), centred; else one, cut. */
     lines: Int = 1,
     destructive: Boolean = false,

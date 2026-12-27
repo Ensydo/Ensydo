@@ -5,8 +5,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.FilterChip
@@ -37,34 +35,33 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.screens.routines.Face
 import com.ensydo.nativeapp.screens.routines.PersonAvatar
-import com.ensydo.nativeapp.ui.EnsydoSheet
-import com.ensydo.nativeapp.ui.EnsydoTokens
 import com.ensydo.nativeapp.ui.Ico
 import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LocalFilterGround
 import com.ensydo.nativeapp.ui.LucidePaths
-import com.ensydo.nativeapp.ui.PressBox
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
 import com.ensydo.nativeapp.ui.drawLift
 import com.ensydo.nativeapp.ui.filterChipBorder
 import com.ensydo.nativeapp.ui.filterChipColors
+import com.ensydo.nativeapp.ui.HeldSheet
+import com.ensydo.nativeapp.ui.ItemRow
+import com.ensydo.nativeapp.ui.joinedShape
 import com.ensydo.nativeapp.ui.lucide.ArrowDownToLine
 import com.ensydo.nativeapp.ui.lucide.Check
 import com.ensydo.nativeapp.ui.lucide.ChevronDown
@@ -81,6 +78,11 @@ import com.ensydo.nativeapp.ui.lucide.Shapes
 import com.ensydo.nativeapp.ui.lucide.SquareCheck
 import com.ensydo.nativeapp.ui.lucide.Tag
 import com.ensydo.nativeapp.ui.lucide.UserRound
+import com.ensydo.nativeapp.ui.PICK_GAP
+import com.ensydo.nativeapp.ui.PickRow
+import com.ensydo.nativeapp.ui.PickRowView
+import com.ensydo.nativeapp.ui.SheetGroups
+import com.ensydo.nativeapp.ui.SheetHead
 import kotlinx.coroutines.flow.StateFlow
 
 /** Which chip's sheet is open. */
@@ -180,35 +182,35 @@ internal fun FilterBar(
         }
     }
     val close = { sheet = null }
-    EnsydoSheet(visible = sheet == FilterSheet.Kinds && f.kinds.isNotEmpty(), onDismiss = close) {
-        val kinds = f.kinds.map { it.kind }
+    HeldSheet(f.kinds.takeIf { sheet == FilterSheet.Kinds && it.isNotEmpty() }, onDismiss = close) { offered ->
+        val kinds = offered.map { it.kind }
         SheetBody(stringResource(R.string.filter_types), "kind-filter-sheet") {
-            for (k in f.kinds) {
-                KindRow(k, filter.isOnlyKind(k.kind, kinds), { onFilter { it.focusKind(k.kind, kinds) } }) { onFilter { it.toggleKind(k.kind) } }
+            offered.forEachIndexed { i, k ->
+                KindRow(k, joinedShape(i, offered.size), filter.isOnlyKind(k.kind, kinds), { onFilter { it.focusKind(k.kind, kinds) } }) { onFilter { it.toggleKind(k.kind) } }
             }
         }
     }
-    EnsydoSheet(visible = sheet == FilterSheet.Assignees && f.assignees.isNotEmpty(), onDismiss = close) {
-        SheetBody(stringResource(R.string.filter_assigned), "assignee-filter-sheet") {
-            AllRow(f.assigneesChip == null) { onFilter { it.copy(assignees = emptyMap()) } }
-            for (p in f.assignees) {
-                PickRow(personLabel(p, p.pick), null, p.pick, "assignee-filter-row", icon = { PersonIcon(p, 20) }) {
+    HeldSheet(f.takeIf { sheet == FilterSheet.Assignees && it.assignees.isNotEmpty() }, onDismiss = close) { f ->
+        SheetBody(stringResource(R.string.filter_assigned), "assignee-filter-sheet", hint = true) {
+            val rows = f.assignees.size + 1
+            AllRow(f.assigneesChip == null, joinedShape(0, rows)) { onFilter { it.copy(assignees = emptyMap()) } }
+            f.assignees.forEachIndexed { i, p ->
+                ChoiceRow(personLabel(p, p.pick), null, p.pick, "assignee-filter-row", joinedShape(i + 1, rows), icon = { PersonIcon(p, 20) }) {
                     // From the session's choice, not the model: quick taps still go round.
                     onFilter { it.withAssignee(p.id, FilterPick.cycle(it.assignees[p.id])) }
                 }
             }
-            Hint()
         }
     }
-    EnsydoSheet(visible = sheet == FilterSheet.Tags && f.tags.isNotEmpty(), onDismiss = close) {
-        SheetBody(stringResource(R.string.tags), "tag-filter-sheet") {
-            AllRow(f.tagsChip == null) { onFilter { it.copy(tags = emptyMap()) } }
-            for (t in f.tags) {
-                PickRow(t.tag, t.count, t.pick, "tag-filter-row", if (t.pick == FilterPick.Out) stringResource(R.string.filter_not, t.tag) else null, { Dot(t.color) }) {
+    HeldSheet(f.takeIf { sheet == FilterSheet.Tags && it.tags.isNotEmpty() }, onDismiss = close) { f ->
+        SheetBody(stringResource(R.string.tags), "tag-filter-sheet", hint = true) {
+            val rows = f.tags.size + 1
+            AllRow(f.tagsChip == null, joinedShape(0, rows)) { onFilter { it.copy(tags = emptyMap()) } }
+            f.tags.forEachIndexed { i, t ->
+                ChoiceRow(t.tag, t.count, t.pick, "tag-filter-row", joinedShape(i + 1, rows), if (t.pick == FilterPick.Out) stringResource(R.string.filter_not, t.tag) else null, { Dot(t.color) }) {
                     onFilter { it.withTag(t.tag, FilterPick.cycle(it.tags[t.tag])) }
                 }
             }
-            Hint()
         }
     }
 }
@@ -321,83 +323,50 @@ private fun PersonIcon(p: PersonOption, size: Int) {
     if (p.nobody) Ico(LucidePaths.CircleDashed, c.mutedForeground, size.dp) else Face(p.avatar, c, size.dp)
 }
 
+/** A filter's sheet: its [title] and [rows], one group; [hint]: how to leave something out. */
 @Composable
-private fun SheetBody(title: String, tag: String, rows: @Composable () -> Unit) {
-    val c = LocalColors.current
-    Column(Modifier.verticalScroll(rememberScrollState()).testTag(tag)) {
-        Txt(
-            title,
-            Type.sheetTitle,
-            c.foreground,
-            Modifier.fillMaxWidth().padding(start = 20.dp, end = 20.dp, top = 2.dp, bottom = 8.dp).semantics { heading() },
-            align = TextAlign.Center,
-        )
-        rows()
-        Spacer(Modifier.height(16.dp))
-    }
-}
-
-/** A sheet row: 48 dp, rounded as a control. */
-@Composable
-private fun SheetRow(tag: String, onClick: (() -> Unit)?, on: Boolean = false, state: String? = null, content: @Composable RowScope.() -> Unit) {
-    val m = Modifier.padding(horizontal = 8.dp).fillMaxWidth().heightIn(min = 48.dp).semantics {
-        if (on) selected = true
-        if (state != null) stateDescription = state
-    }.testTag(tag)
-    if (onClick == null) {
-        Box(m, contentAlignment = Alignment.CenterStart) { Row(Modifier.padding(start = 12.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) { content() } }
-    } else {
-        PressBox(onClick = onClick, modifier = m, shape = RoundedCornerShape(EnsydoTokens.radius.control), contentAlignment = Alignment.CenterStart) {
-            Row(Modifier.padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) { content() }
-        }
+private fun ColumnScope.SheetBody(title: String, tag: String, hint: Boolean = false, rows: @Composable () -> Unit) {
+    SheetHead(title)
+    SheetGroups(Modifier.testTag(tag)) {
+        Column(verticalArrangement = Arrangement.spacedBy(PICK_GAP)) { rows() }
+        if (hint) Txt(stringResource(R.string.filter_exclude_hint), Type.meta, LocalColors.current.mutedForeground, Modifier.padding(horizontal = 8.dp), maxLines = Int.MAX_VALUE)
     }
 }
 
 /** All: nothing chosen; a tap lets every choice go. */
 @Composable
-private fun AllRow(on: Boolean, onClick: () -> Unit) {
-    val c = LocalColors.current
-    SheetRow("filter-all", onClick, on) {
-        Txt(stringResource(R.string.filter_all), if (on) Type.rowSemibold else Type.row, c.foreground, Modifier.weight(1f))
-        if (on) Ico(LucidePaths.Check, c.foreground, 18.dp)
-    }
-}
+private fun AllRow(on: Boolean, shape: Shape, onClick: () -> Unit) = PickRowView(PickRow("filter-all", stringResource(R.string.filter_all), checked = on, onClick = onClick), shape)
 
 /** An option: a tap goes off, in (✓), out (−, struck through), off. [said]: its state in words, where [label] doesn't have it. */
 @Composable
-private fun PickRow(label: String, count: Int?, pick: FilterPick?, tag: String, said: String? = null, icon: @Composable () -> Unit, onClick: () -> Unit) {
+private fun ChoiceRow(label: String, count: Int?, pick: FilterPick?, tag: String, shape: Shape, said: String? = null, icon: @Composable () -> Unit, onClick: () -> Unit) {
     val c = LocalColors.current
     val out = pick == FilterPick.Out
-    SheetRow(tag, onClick, pick == FilterPick.In, said) {
-        Box(Modifier.size(20.dp), contentAlignment = Alignment.Center) { icon() }
-        Spacer(Modifier.size(10.dp))
-        val style = (if (pick == FilterPick.In) Type.rowSemibold else Type.row).let { if (out) it.copy(textDecoration = TextDecoration.LineThrough) else it }
-        Txt(label, style, if (out) c.mutedForeground else c.foreground, Modifier.weight(1f))
-        if (count != null) Txt(count.toString(), Type.bar, c.mutedForeground, Modifier.padding(horizontal = 6.dp))
+    val m = Modifier.testTag(tag).semantics {
+        if (pick == FilterPick.In) selected = true
+        if (said != null) stateDescription = said
+    }
+    ItemRow(shape, m, onClick = onClick) {
+        Box(Modifier.size(22.dp), contentAlignment = Alignment.Center) { icon() }
+        Txt(label, struck(out), if (out) c.mutedForeground else c.foreground, Modifier.weight(1f))
+        if (count != null) Txt(count.toString(), Type.body, c.mutedForeground)
         when (pick) {
-            FilterPick.In -> Ico(LucidePaths.Check, c.foreground, 18.dp)
-            FilterPick.Out -> Ico(LucidePaths.Minus, c.mutedForeground, 18.dp)
-            null -> Spacer(Modifier.size(18.dp))
+            FilterPick.In -> Ico(LucidePaths.Check, c.primaryText, 20.dp)
+            FilterPick.Out -> Ico(LucidePaths.Minus, c.mutedForeground, 20.dp)
+            null -> Spacer(Modifier.size(20.dp))
         }
     }
 }
 
-@Composable
-private fun Hint() {
-    Txt(
-        stringResource(R.string.filter_exclude_hint),
-        Type.bar,
-        LocalColors.current.mutedForeground,
-        Modifier.padding(start = 20.dp, end = 20.dp, top = 8.dp),
-    )
-}
+/** A row's words, struck through when they're left [out]. */
+private fun struck(out: Boolean) = if (out) Type.rowTitle.copy(textDecoration = TextDecoration.LineThrough) else Type.rowTitle
 
 /** A kind (`KindFilterChip`'s rows): its icon, name and count; Focus shows only it, the eye hides it. */
 @Composable
-private fun KindRow(k: KindOption, only: Boolean, onFocus: () -> Unit, onEye: () -> Unit) {
+private fun KindRow(k: KindOption, shape: Shape, only: Boolean, onFocus: () -> Unit, onEye: () -> Unit) {
     val c = LocalColors.current
     val name = kindName(k.kind)
-    SheetRow("kind-filter-row", null) {
+    ItemRow(shape, Modifier.testTag("kind-filter-row"), onClick = null) {
         Ico(
             when (k.kind) {
                 "note" -> LucidePaths.NotebookText
@@ -405,12 +374,10 @@ private fun KindRow(k: KindOption, only: Boolean, onFocus: () -> Unit, onEye: ()
                 else -> LucidePaths.SquareCheck
             },
             c.mutedForeground,
-            20.dp,
+            22.dp,
         )
-        Spacer(Modifier.size(10.dp))
-        val style = if (k.hidden) Type.row.copy(textDecoration = TextDecoration.LineThrough) else Type.row
-        Txt(name, style, if (k.hidden) c.mutedForeground else c.foreground, Modifier.weight(1f))
-        Txt(k.count.toString(), Type.bar, c.mutedForeground, Modifier.padding(horizontal = 6.dp))
+        Txt(name, struck(k.hidden), if (k.hidden) c.mutedForeground else c.foreground, Modifier.weight(1f))
+        Txt(k.count.toString(), Type.body, c.mutedForeground)
         val focus = stringResource(R.string.filter_kind_focus, name)
         IconButton(onFocus, Modifier.testTag("kind-filter-focus").semantics { contentDescription = focus }) {
             Ico(LucidePaths.Focus, if (only) c.foreground else c.mutedForeground, 18.dp)
