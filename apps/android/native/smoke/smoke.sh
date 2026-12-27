@@ -126,7 +126,14 @@ tap "task-$id"
 tap when-open
 tap pick-tomorrow
 shot 03b-when-picker
-tap when-done
+# (The pick is saved at its tap; the picker stays, and Back closes it, not the card under it.)
+adb shell input keyevent KEYCODE_BACK
+for _ in $(seq 1 15); do
+  dump > "$OUT/ui.xml"
+  grep -q 'resource-id="new-task-save"' "$OUT/ui.xml" && ! grep -q 'resource-id="when-page"' "$OUT/ui.xml" && break
+  sleep 1
+done
+grep -q 'resource-id="when-page"' "$OUT/ui.xml" && { echo "Back didn't close the When picker" >&2; exit 1; }
 tap new-task-save
 for _ in $(seq 1 30); do
   "${cli[@]}" ls 2>/dev/null | grep -F "Renamed on the phone" | grep -q "start 20" && break
