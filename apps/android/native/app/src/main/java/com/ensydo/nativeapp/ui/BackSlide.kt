@@ -1,5 +1,6 @@
 package com.ensydo.nativeapp.ui
 
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.SeekableTransitionState
 import androidx.compose.animation.core.animate
@@ -64,6 +65,31 @@ internal object BackSlide {
 }
 
 internal val BackStyle.slides: Boolean get() = pick == BackSlide.PICK
+
+/**
+ * The back gesture as Signal has it (7TLYPFDU): both pages move the same short way to the right and stop there, while
+ * the one on top fades out and the previous one fades in. The gesture is that motion under the finger: `v` is how far
+ * into it it is, even in time, and what's drawn follows its curve. Let go, the rest of it plays.
+ */
+internal object BackShift {
+    /** Its option in Settings › Developer. */
+    const val PICK = "Signal"
+
+    /** How long all of it takes, as the Back button has it. */
+    const val MS = 200
+    private val WAY = 48.dp
+
+    val style = BackStyle(PICK, far = 0f, fade = 1f, reach = 1f)
+
+    fun top(v: Float) = FastOutSlowInEasing.transform(v.coerceIn(0f, 1f)).let { BackPose(shift = WAY * it, alpha = 1f - it) }
+
+    fun under(v: Float) = FastOutSlowInEasing.transform(v.coerceIn(0f, 1f)).let { BackPose(shift = -WAY * (1f - it), alpha = it) }
+}
+
+internal val BackStyle.shifts: Boolean get() = pick == BackShift.PICK
+
+/** It goes to the right, whichever edge the finger comes from. */
+internal val BackStyle.rightward: Boolean get() = slides || shifts
 
 /**
  * The rest of the way once the finger lets go at [v], [speed] (of `v`, per ms) fast. The two pages have different
@@ -252,6 +278,7 @@ internal class SlideTuning(val choice: DevSwitch, val sliders: List<DevSwitch>, 
             DevSwitches.BackPages,
             DevSwitches.backPagesSlide,
             listOf(
+                "Slide 15 %" to listOf(15, 15, 100, 50, 0),
                 "Slide and fade" to listOf(40, 30, 100, 60, 0),
                 "Solid slide" to listOf(100, 30, 0, 100, 0),
                 "Side by side" to listOf(100, 100, 0, 100, 0),

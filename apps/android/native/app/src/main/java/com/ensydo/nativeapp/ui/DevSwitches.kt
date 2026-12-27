@@ -225,8 +225,8 @@ object DevSwitches {
         "8Etc6fBo",
     )
 
-    /** A style of [choice] with the sliders it shares with the others: all but Slide, which has its own. */
-    private fun shares(choice: DevSwitch): (DevState) -> Boolean = { d -> d.pick(choice).let { it != null && it != BackSlide.PICK } }
+    /** A style of [choice] with the sliders it shares with the others: all but Slide, which has its own, and Signal, which has none. */
+    private fun shares(choice: DevSwitch): (DevState) -> Boolean = { d -> d.pick(choice).let { it != null && it != BackSlide.PICK && it != BackShift.PICK } }
 
     /** Slide's sliders for [choice] ([SlideTuning]), [usual] in their order. */
     private fun slide(choice: DevSwitch, of: String, usual: List<Int>): List<DevSwitch> {
@@ -251,10 +251,12 @@ object DevSwitches {
         "Pages",
         "A: slides aside and turns transparent while the previous page slides in. B: slides off whole, the previous one follows more slowly from behind. " +
             "C: today's preview, stronger. D: shrinks and fades, the previous one settles into place. E: one fades into the other. F: two cards side by side. " +
-            "Slide: both move to the right from either edge, the previous one solid underneath.",
+            "Slide: both move to the right from either edge, the previous one solid underneath. " +
+            "Signal: as Signal does it, both move 48 dp to the right while one fades into the other; no sliders.",
         TRY_BACK,
-        options = listOf("A", "B", "C", "D", "E", "F", BackSlide.PICK),
+        options = listOf("A", "B", "C", "D", "E", "F", BackSlide.PICK, BackShift.PICK),
         group = BACK,
+        usualPick = BackSlide.PICK,
     )
     val BackPageSide = DevSwitch(
         "back-pages-side",
@@ -269,7 +271,7 @@ object DevSwitches {
     val BackPageFade = DevSwitch("back-pages-fade", "Pages: how transparent", "At the gesture's maximum.", TRY_BACK, range = 0..100, unit = " %", listed = shares(BackPages), group = BACK)
     val BackPageReach = DevSwitch("back-pages-reach", "Pages: maximum reached at", "How much of the gesture it takes. Less: a short swipe shows all of it.", TRY_BACK, range = 10..100, usual = 60, unit = " %", listed = shares(BackPages), group = BACK)
 
-    val backPagesSlide: List<DevSwitch> = slide(BackPages, "Pages", listOf(40, 30, 100, 60, 0))
+    val backPagesSlide: List<DevSwitch> = slide(BackPages, "Pages", listOf(15, 15, 100, 50, 0))
 
     /** Bottom sheets, closing. */
     val BackSheets = DevSwitch(
@@ -279,6 +281,7 @@ object DevSwitches {
         TRY_BACK,
         options = listOf("A", "B", "C", "D", "E"),
         group = BACK,
+        usualPick = "A",
     )
     val BackSheetFar = DevSwitch("back-sheets-far", "Sheets: how far", "At the gesture's maximum, of its height (E: its width). B and D: how much it shrinks.", TRY_BACK, range = 0..100, unit = " %", listed = { it.pick(BackSheets) in BackSheets.options }, group = BACK)
     val BackSheetFade = DevSwitch("back-sheets-fade", "Sheets: how transparent", "At the gesture's maximum.", TRY_BACK, range = 0..100, unit = " %", listed = { it.pick(BackSheets) in BackSheets.options }, group = BACK)
@@ -292,6 +295,7 @@ object DevSwitches {
         TRY_BACK,
         options = listOf("A", "B", "C", BackSlide.PICK),
         group = BACK,
+        usualPick = "A",
     )
     val BackSheetPagesFar = DevSwitch("back-sheet-pages-far", "Inside a sheet: how far", "How much of the way your finger takes it; letting go does the rest.", TRY_BACK, range = 0..100, usual = 100, unit = " %", listed = shares(BackSheetPages), group = BACK)
     val BackSheetPagesReach = DevSwitch("back-sheet-pages-reach", "Inside a sheet: maximum reached at", "How much of the gesture it takes.", TRY_BACK, range = 10..100, usual = 60, unit = " %", listed = shares(BackSheetPages), group = BACK)
@@ -306,6 +310,7 @@ object DevSwitches {
         TRY_BACK,
         options = listOf("A", "B", "C", "D", "E", "F"),
         group = BACK,
+        usualPick = "F",
     )
     val BackCardFar = DevSwitch("back-card-far", "Task card: how far", "At the gesture's maximum, of its height (E: its width). B and D: how much it shrinks. F: how much of the way to its row.", TRY_BACK, range = 0..100, unit = " %", listed = { it.pick(BackCard) in BackCard.options }, group = BACK)
     val BackCardFade = DevSwitch("back-card-fade", "Task card: how transparent", "At the gesture's maximum.", TRY_BACK, range = 0..100, unit = " %", listed = { it.pick(BackCard) in BackCard.options }, group = BACK)

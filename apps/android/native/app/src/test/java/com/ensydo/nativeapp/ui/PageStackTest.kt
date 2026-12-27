@@ -55,7 +55,7 @@ class PageStackTest : NotesComposeTest() {
     private val opened = mutableListOf<String>()
     private val nonces = mutableSetOf<Triple<Route, Long, Pair<String, Long>?>>()
 
-    private fun show(motion: Motion = Motion(), follows: Boolean = true, dev: DevState = DevState().with(DevSwitches.PredictiveBack, follows)) {
+    private fun show(motion: Motion = Motion(), follows: Boolean = true, dev: DevState = DevState().withoutBackStyles().with(DevSwitches.PredictiveBack, follows)) {
         rule.mainClock.autoAdvance = false
         rule.setContent {
             root = LocalView.current
@@ -108,7 +108,7 @@ class PageStackTest : NotesComposeTest() {
     private fun drawn(route: Route) = rule.onNodeWithTag("page-${route.tag}").fetchSemanticsNode().boundsInRoot
 
     /** Today, scrolled, with a list over it (as an area's page opens one). */
-    private fun twoPages(motion: Motion = Motion(), follows: Boolean = true, dev: DevState = DevState().with(DevSwitches.PredictiveBack, follows)) {
+    private fun twoPages(motion: Motion = Motion(), follows: Boolean = true, dev: DevState = DevState().withoutBackStyles().with(DevSwitches.PredictiveBack, follows)) {
         show(motion, follows, dev)
         rule.runOnUiThread { runBlocking { lists.getValue(Route.Today).scrollToItem(20) } }
         step()
@@ -466,5 +466,46 @@ class PageStackTest : NotesComposeTest() {
         rule.onRoot().performTouchInput { click(androidx.compose.ui.geometry.Offset(60f, 400f)) }
         repeat(3) { step(200) }
         assertEquals(1, opened.size)
+    }
+
+    // 7TLYPFDU: as Signal has it, from either edge.
+    // @feature:views.phone-bar
+    @Test
+    fun signalStopsAfter48Dp() {
+        twoPages(dev = trying(BackShift.PICK))
+        for (edge in listOf(BackEventCompat.EDGE_LEFT, BackEventCompat.EDGE_RIGHT)) {
+            gesture(1f, edge)
+            assertEquals(48f, left(garden), 0.5f)
+            // (The page below says nothing to a screen reader.)
+            assertEquals(0f, rule.onNodeWithTag("page-${Route.Today.tag}", useUnmergedTree = true).fetchSemanticsNode().positionInRoot.x, 0.5f)
+            cancel()
+            repeat(4) { step(200) }
+            assertEquals(0f, left(garden), 0.01f)
+            assertEquals(mapOf(garden to false), below.toMap())
+        }
+        gesture(0.3f)
+        val held = left(garden)
+        back()
+        step(48)
+        assertTrue("on from $held: ${left(garden)}", left(garden) in held..48f)
+        repeat(3) { step(200) }
+        assertEquals(listOf<Route>(Route.Today), nav.stack.value)
+        assertEquals(0f, left(Route.Today), 0.01f)
+    }
+
+    @Test
+    fun theBackButtonPlaysSignalsTooInAFifthOfASecond() {
+        twoPages(dev = trying(BackShift.PICK))
+        back()
+        repeat(3) { step() }
+        step(80)
+        assertEquals("still leaving", listOf(Route.Today, garden), nav.stack.value)
+        assertTrue("on its way: ${left(garden)}", left(garden) in 5f..48f)
+        // (It takes no taps meanwhile.)
+        rule.onRoot().performTouchInput { click(androidx.compose.ui.geometry.Offset(60f, 400f)) }
+        step(150)
+        step()
+        assertEquals(listOf<Route>(Route.Today), nav.stack.value)
+        assertEquals(emptyList<String>(), opened)
     }
 }

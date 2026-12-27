@@ -9,8 +9,8 @@ import org.junit.Test
 /** The styles of the back gesture to try (PlCJoX50), walked step by step. */
 class BackStyleTest {
     private val steps = (0..100).map { it / 100f }
-    // (Slide has its own: BackSlideTest.)
-    private fun pages(sameSide: Boolean = false) = DevSwitches.BackPages.options.filter { it != BackSlide.PICK }.map { o ->
+    // (Slide and Signal have their own: BackSlideTest.)
+    private fun pages(sameSide: Boolean = false) = DevSwitches.BackPages.options.filter { it != BackSlide.PICK && it != BackShift.PICK }.map { o ->
         DevState().with(DevSwitches.BackPages, o).with(DevSwitches.BackPageSide, if (sameSide) "Same" else null).backPages()!!
     }
     private val sheets = DevSwitches.BackSheets.options.map { DevState().with(DevSwitches.BackSheets, it).backSheets()!! }
@@ -85,10 +85,22 @@ class BackStyleTest {
         assertEquals("full a fifth of the way", 1f, set.backPages()!!.held(0.2f), 0.001f)
         assertEquals("even", 0.5f, set.backPages()!!.held(0.1f), 0.001f)
         // All off: none.
-        assertNull(DevState().backPages())
-        assertNull(DevState().backSheets())
-        assertNull(DevState().backCard())
-        assertNull(DevState().backSheetPages())
+        val off = DevState().withoutBackStyles()
+        assertNull(off.backPages())
+        assertNull(off.backSheets())
+        assertNull(off.backCard())
+        assertNull(off.backSheetPages())
+    }
+
+    /** What everyone has until something else is picked (7TLYPFDU). */
+    @Test
+    fun theUsualStyles() {
+        val dev = DevState()
+        assertEquals(BackStyle(BackSlide.PICK, 0.15f, 1f, 0.5f, under = 0.15f), dev.backPages())
+        assertEquals(listOf("A", "A", "F"), listOf(dev.backSheets(), dev.backSheetPages(), dev.backCard()).map { it!!.pick })
+        // Another pick stays, and so does Off.
+        assertEquals("B", dev.with(DevSwitches.BackSheets, "B").backSheets()!!.pick)
+        assertEquals(setOf("back-card=off"), dev.with(DevSwitches.BackCard, null).on)
     }
 
     /** With every slider at either end a layer is still somewhere on or off the screen, never nowhere. */
@@ -103,3 +115,7 @@ class BackStyleTest {
         }
     }
 }
+
+/** The back gesture without any of its styles, as each was before one was the usual. */
+internal fun DevState.withoutBackStyles() =
+    listOf(DevSwitches.BackPages, DevSwitches.BackSheets, DevSwitches.BackSheetPages, DevSwitches.BackCard).fold(this) { d, s -> d.with(s, null) }

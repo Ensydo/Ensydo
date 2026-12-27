@@ -70,7 +70,7 @@ class BackPeek internal constructor(private val scope: CoroutineScope, private v
         job?.cancel()
         val s = style
         if (base == 0f) {
-            side = if (s?.slides == true) 1f else when (e.swipeEdge) {
+            side = if (s?.rightward == true) 1f else when (e.swipeEdge) {
                 BackEventCompat.EDGE_LEFT -> 1f
                 BackEventCompat.EDGE_RIGHT -> -1f
                 // (Without an edge a style that goes sideways still has to go somewhere.)
@@ -96,6 +96,8 @@ class BackPeek internal constructor(private val scope: CoroutineScope, private v
             if (style?.slides == true) {
                 val back = Momentum(value, 0f, speed.at(SystemClock.uptimeMillis()), ms.toFloat())
                 animate(0f, 1f, animationSpec = Motion().tween(back.ms, easing = LinearEasing)) { t, _ -> value = back.at(t) }
+            } else if (style?.shifts == true) {
+                animate(value, 0f, animationSpec = Motion().tween((BackShift.MS * value).toInt(), easing = LinearEasing)) { v, _ -> value = v }
             } else {
                 animate(value, 0f, animationSpec = Motion().tween(ms, easing = Ease.Out)) { v, _ -> value = v }
             }
@@ -120,7 +122,7 @@ class BackPeek internal constructor(private val scope: CoroutineScope, private v
         val leaving = job?.isActive == true && gone > 0f
         job?.cancel()
         if (leaving) done()
-        style?.takeIf { it.slides && gone == 0f }?.let { return slideOut(it, done) }
+        style?.takeIf { it.rightward && gone == 0f }?.let { return slideOut(it, done) }
         if (value == 0f || gone > 0f) return done()
         job = scope.launch {
             animate(0f, 1f, animationSpec = Motion().tween(rest(ms), easing = Ease.Out)) { v, _ -> gone = v }
@@ -128,9 +130,9 @@ class BackPeek internal constructor(private val scope: CoroutineScope, private v
         }
     }
 
-    /** [leave] in [BackSlide]: on at the finger's speed, or all of the way for the Back button. */
+    /** [leave] in [BackSlide]: on at the finger's speed, or all of the way for the Back button. In [BackShift] what's left of its motion plays. */
     private fun slideOut(s: BackStyle, done: () -> Unit) {
-        val rest = SlideOut(s, value, speed.at(SystemClock.uptimeMillis()))
+        val rest = if (s.shifts) null else SlideOut(s, value, speed.at(SystemClock.uptimeMillis()))
         val fresh = !out
         side = 1f
         out = true
@@ -139,7 +141,9 @@ class BackPeek internal constructor(private val scope: CoroutineScope, private v
         job = scope.launch {
             // The page below is made in the first frame: it moves from the next, so what that took isn't skipped.
             if (fresh) repeat(2) { withFrameNanos {} }
-            if (rest.ms > 0) {
+            if (rest == null) {
+                animate(value, 1f, animationSpec = Motion().tween((BackShift.MS * (1f - value)).toInt(), easing = LinearEasing)) { v, _ -> value = v }
+            } else if (rest.ms > 0) {
                 animate(0f, rest.ms.toFloat(), animationSpec = Motion().tween(rest.ms, easing = LinearEasing)) { t, _ ->
                     value = rest.v(t)
                     gone = rest.gone(t).coerceAtLeast(Float.MIN_VALUE)
@@ -259,7 +263,7 @@ fun Modifier.peekPage(peek: BackPeek): Modifier {
 /** A page as a style has it, while the gesture is [on]: its own [fill] behind it, moved [way] (1 or -1) by its pose. */
 internal fun Modifier.posed(fill: Color, on: () -> Boolean, way: () -> Float, pose: () -> BackPose?) = graphicsLayer {
     val p = (if (on()) pose() else null) ?: return@graphicsLayer
-    translationX = way() * p.x * size.width
+    translationX = way() * (p.x * size.width + p.shift.toPx())
     scaleX = p.scale
     scaleY = p.scale
     alpha = p.alpha.coerceIn(0f, 1f)
