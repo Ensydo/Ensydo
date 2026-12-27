@@ -2,6 +2,7 @@ package com.ensydo.nativeapp.screens.area
 
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
@@ -12,7 +13,10 @@ import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.screens.list.ListModel
 import com.ensydo.nativeapp.ui.Chrome
+import com.ensydo.nativeapp.ui.DevState
+import com.ensydo.nativeapp.ui.DevSwitches
 import com.ensydo.nativeapp.ui.EnsydoTheme
+import com.ensydo.nativeapp.ui.LocalDev
 import com.ensydo.nativeapp.ui.PILL_GROWN
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
@@ -25,10 +29,11 @@ class AreaIslandComposeTest : NotesComposeTest() {
     private val model = ListModel.parse(JSONObject(areaList()))
 
     private fun page() = rule.setContent {
-        EnsydoTheme {
+        // The pill is the old header's (Off in Settings › Developer).
+        CompositionLocalProvider(LocalDev provides DevState().with(DevSwitches.ListHeader, false)) { EnsydoTheme {
             state = rememberLazyListState()
             AreaListContent(model, remember { Chrome() }, state)
-        }
+        } }
     }
 
     /** Item [index]'s top just above the grown pill's bottom. */

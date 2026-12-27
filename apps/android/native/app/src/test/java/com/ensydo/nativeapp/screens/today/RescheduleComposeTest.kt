@@ -5,10 +5,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.notes.inSight
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
@@ -33,14 +35,14 @@ class RescheduleComposeTest : NotesComposeTest() {
     @Test
     fun overduesRescheduleMovesThemToTheDayPicked() {
         show()
-        rule.onNodeWithTag("reschedule").performClick()
+        rule.onNode(hasTestTag("reschedule") and inSight).performClick()
         rule.waitForIdle()
         rule.onNodeWithText("Move 2 overdue tasks to:").assertExists()
         rule.onNodeWithTag("reschedule-tomorrow").performClick()
         rule.waitForIdle()
         assertEquals(listOf("tomorrow"), picked)
         rule.onNodeWithTag("reschedule-desc").assertDoesNotExist()
-        rule.onNodeWithTag("reschedule").performClick()
+        rule.onNode(hasTestTag("reschedule") and inSight).performClick()
         rule.waitForIdle()
         rule.onNodeWithTag("reschedule-week").performClick()
         rule.waitForIdle()
@@ -53,7 +55,7 @@ class RescheduleComposeTest : NotesComposeTest() {
     fun withNothingToMoveThereIsNoReschedule() {
         show(sampleToday.copy(reschedule = 0))
         rule.waitForIdle()
-        rule.onNodeWithTag("section-overdue").assertExists()
+        rule.onNode(hasTestTag("section-overdue") and inSight).assertExists()
         rule.onNodeWithTag("reschedule").assertDoesNotExist()
     }
 

@@ -20,12 +20,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import com.ensydo.nativeapp.AppViewModel
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.notes.PhoneTouch
+import com.ensydo.nativeapp.notes.inSight
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.DragCopyLayer
@@ -127,7 +129,7 @@ class ListDragComposeTest : NotesComposeTest() {
             moveBy(Offset(0f, 60f))
         }
         rule.waitForIdle()
-        fun top(tag: String) = rule.onNodeWithTag(tag).getUnclippedBoundsInRoot().top.value
+        fun top(tag: String) = rule.onNode(hasTestTag(tag) and inSight).getUnclippedBoundsInRoot().top.value
         rule.mainClock.autoAdvance = false
         // The row itself goes from the finger to its new place and never back to its old one.
         val path = mutableListOf(top("task-n1"))

@@ -5,14 +5,15 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.nav.Route
+import com.ensydo.nativeapp.notes.inSight
 import com.ensydo.nativeapp.screens.list.MemFolds
 import com.ensydo.nativeapp.notes.NotesComposeTest
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import org.json.JSONObject
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.robolectric.annotation.Config
 import java.util.concurrent.CopyOnWriteArraySet
 
 /** Upcoming's Schedule over the core's model: the week's days above the tasks, a tap opens an event's details. */
@@ -39,13 +40,14 @@ class UpcomingScheduleComposeTest : NotesComposeTest() {
     }
 
     // @feature:calendars.events-in-today
+    @Config(qualifiers = "w412dp-h915dp")
     @Test
     fun the_weeks_days_show_and_a_tap_opens_an_events_details() {
         val screens = Fake()
         val vm = UpcomingViewModel(screens)
         rule.setContent { EnsydoTheme { UpcomingScreen(vm, Chrome(), {}, { _, _ -> }) } }
         // The core's first frame: nothing is drawn before it.
-        await { count("section-schedule") == 1 }
+        await { count("section-schedule") > 0 }
         for (date in listOf("2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-21")) {
             assertTrue(date, rule.onAllNodes(hasTestTag("schedule-day-$date")).fetchSemanticsNodes().isNotEmpty())
         }
@@ -64,10 +66,10 @@ class UpcomingScheduleComposeTest : NotesComposeTest() {
         val vm = UpcomingViewModel(Fake(), store = store)
         rule.setContent { EnsydoTheme { UpcomingScreen(vm, Chrome(), {}, { _, _ -> }) } }
         await { count("schedule-day-2026-12-15") == 1 }
-        rule.onNodeWithTag("section-schedule").performClick()
+        rule.onNode(hasTestTag("section-schedule") and inSight).performClick()
         await { count("schedule-day-2026-12-15") == 0 }
         // The heading stays, to unfold it again.
-        assertEquals(1, count("section-schedule"))
+        rule.onNode(hasTestTag("section-schedule") and inSight).assertExists()
         await { "schedule:upcoming" in store.keys }
         // Another time (a new page): it opens folded.
         val again = UpcomingViewModel(Fake(), store = store)

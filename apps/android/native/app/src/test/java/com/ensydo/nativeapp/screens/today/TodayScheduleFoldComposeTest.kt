@@ -1,10 +1,12 @@
 package com.ensydo.nativeapp.screens.today
 
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.nav.Route
 import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.notes.inSight
 import com.ensydo.nativeapp.screens.list.MemFolds
 import com.ensydo.nativeapp.ui.Chrome
 import com.ensydo.nativeapp.ui.EnsydoTheme
@@ -35,9 +37,9 @@ class TodayScheduleFoldComposeTest : NotesComposeTest() {
         val vm = TodayViewModel(Fake(), store)
         rule.setContent { EnsydoTheme { TodayScreen(vm, Chrome(), {}, { _, _ -> }) } }
         await { count("event-home/d") == 1 }
-        rule.onNodeWithTag("section-schedule").performClick()
+        rule.onNode(hasTestTag("section-schedule") and inSight).performClick()
         await { count("event-home/d") == 0 }
-        assertEquals(1, count("section-schedule"))
+        rule.onNode(hasTestTag("section-schedule") and inSight).assertExists()
         await { TodayViewModel.SCHEDULE_FOLD in store.keys }
         // Another time: it opens folded; the routines' fold is its own.
         val again = TodayViewModel(Fake(), store)

@@ -1,6 +1,8 @@
 package com.ensydo.nativeapp.screens.upcoming
 
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.hasTestTag
+import com.ensydo.nativeapp.notes.inSight
 import com.ensydo.nativeapp.ui.DevState
 import com.ensydo.nativeapp.ui.LocalDev
 import androidx.activity.OnBackPressedDispatcher
@@ -52,6 +54,9 @@ class WeekStripComposeTest : NotesComposeTest() {
     /** What a tap on the bar's Upcoming did: how often it went on to the next view. */
     private var went = 0
     private lateinit var again: TapAgain
+
+    /** The header as it was (Off in Settings › Developer): the strip stays over the list instead of scrolling with the page. */
+    private val stays = setOf("list-header=off")
 
     private fun page(strip: Boolean = true, looks: Set<String> = emptySet()) {
         val switch: @Composable () -> Unit = { ViewSwitch(null) {} }
@@ -109,7 +114,7 @@ class WeekStripComposeTest : NotesComposeTest() {
     // @feature:views.upcoming
     @Test
     fun a_tap_scrolls_to_the_day_and_the_strip_stays_and_follows_the_list() {
-        page()
+        page(looks = stays)
         val strip = top("upcoming-week")
         tap("2026-12-18")
         day("2026-12-18").assertIsSelected()
@@ -129,7 +134,7 @@ class WeekStripComposeTest : NotesComposeTest() {
     // @feature:views.upcoming
     @Test
     fun an_empty_day_gets_its_heading_while_its_selected() {
-        page()
+        page(looks = stays)
         assertEquals(0, count("section-day:2026-12-17"))
         tap("2026-12-17")
         day("2026-12-17").assertIsSelected()
@@ -156,7 +161,7 @@ class WeekStripComposeTest : NotesComposeTest() {
     @Test
     fun a_day_with_only_events_goes_to_its_day_in_the_schedule() {
         model = StripFixture.withEvents()
-        page()
+        page(looks = stays)
         tap("2026-12-17")
         assertNull(calendar)
         day("2026-12-17").assertIsSelected()
@@ -168,7 +173,7 @@ class WeekStripComposeTest : NotesComposeTest() {
     @Test
     fun grouped_by_list_a_day_in_the_schedule_is_gone_to_and_another_opens_the_calendar() {
         model = StripFixture.withEvents(sampleUpcomingByList.copy(today = StripFixture.today.toString()))
-        page()
+        page(looks = stays)
         tap("2026-12-17")
         assertNull(calendar)
         day("2026-12-17").assertIsSelected()
@@ -179,7 +184,7 @@ class WeekStripComposeTest : NotesComposeTest() {
     // @feature:views.upcoming
     @Test
     fun a_swipe_sideways_shows_the_next_week_and_another_day_brings_its_own_back() {
-        page()
+        page(looks = stays)
         rule.onNodeWithTag("upcoming-week").performTouchInput { swipeLeft() }
         rule.waitForIdle()
         day("2026-12-23").assertIsDisplayed()
@@ -193,6 +198,22 @@ class WeekStripComposeTest : NotesComposeTest() {
         rule.waitForIdle()
         day("2026-12-16").assertIsDisplayed()
         day("2026-12-16").assertIsSelected()
+    }
+
+    // The usual header has the strip in the page: it scrolls away with it.
+    // @feature:views.upcoming
+    @Test
+    fun on_the_header_a_tap_goes_to_the_day_right_under_it() {
+        page()
+        tap("2026-12-18")
+        assertNull(calendar)
+        val header = rule.onNodeWithTag("list-title").getUnclippedBoundsInRoot()
+        val heading = rule.onNode(hasTestTag("section-day:2026-12-18") and inSight).getUnclippedBoundsInRoot()
+        assertTrue("$heading under $header", (heading.top - header.bottom).value in 0f..48f)
+        // An empty day too.
+        rule.runOnIdle { runBlocking { state.scrollToItem(0) } }
+        tap("2026-12-17")
+        rule.onNode(hasTestTag("section-day:2026-12-17") and inSight).assertIsDisplayed()
     }
 
     // On the header it's as large a part of the page as the rows: a finger there scrolls too.
@@ -270,7 +291,7 @@ class WeekStripComposeTest : NotesComposeTest() {
     // @feature:views.upcoming
     @Test
     fun the_handle_opens_the_month_and_a_day_picked_closes_it_to_its_week() {
-        page()
+        page(looks = stays)
         grip().assertContentDescriptionEquals("Show the month").performClick()
         rule.waitForIdle()
         grip().assertContentDescriptionEquals("Show the week")

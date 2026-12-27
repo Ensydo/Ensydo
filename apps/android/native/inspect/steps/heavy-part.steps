@@ -75,9 +75,7 @@ tap "~task-[9]"
 wait 2500
 back
 wait 1500
-tap nav-search
-wait 1500
-tap search-field
+tap page-search
 wait 1500
 frames start search-{}
 type "inv"

@@ -9,8 +9,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.ui.Chrome
+import com.ensydo.nativeapp.ui.DevState
+import com.ensydo.nativeapp.ui.DevSwitches
 import com.ensydo.nativeapp.ui.EnsydoTheme
 import com.ensydo.nativeapp.ui.LocalColors
+import com.ensydo.nativeapp.ui.LocalDev
 import com.ensydo.nativeapp.ui.LocalMotion
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.Motion
@@ -33,7 +36,7 @@ import org.robolectric.annotation.GraphicsMode
 class IslandSectionScreenshotTest {
     private fun capture(name: String) = captureRoboImage("screenshots/$name.png") {
         EnsydoTheme {
-            CompositionLocalProvider(LocalMotion provides Motion(reduced = true)) {
+            CompositionLocalProvider(LocalMotion provides Motion(reduced = true), LocalDev provides DevState().with(DevSwitches.ListHeader, false)) {
                 Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                     val start = remember { partStarts(sampleList, emptySet()).first { it.second == "sec:s1" }.first }
                     ListContent(
