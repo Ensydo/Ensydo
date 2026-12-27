@@ -340,6 +340,14 @@ fun TaskRow(
                 )
             }
             RowBody(task, showList, lines, description, Modifier.weight(1f), descriptionLines, shows)
+            // Its subtasks' fold at the row's end, level with the title's first line: the same column
+            // on every row that has one; other rows keep their room.
+            // @feature:tasks.subtask-fold
+            val fold = LocalRowFold.current
+            val count = counted(task, shows)
+            if (fold != null && count != null) Box(Modifier.width(30.dp).height(firstLine), contentAlignment = Alignment.CenterEnd) {
+                FoldArrow(count.done, count.total, shows.counts && task.subtasks != null, fold, c.rowDetails)
+            }
             // Once a task is selected, every row has a round box at its end that picks or lets go
             // of it, besides a tap on the row and the swipe (the web's `pickBox`, 1FFmtIB2).
             val selection = LocalRowSelection.current
@@ -475,8 +483,8 @@ private fun RowBody(task: Task, showList: Boolean, lines: Int, description: Stri
 private sealed interface Detail {
     /** A date: its icons, its words, its colour and weight. */
     data class When(val icons: List<List<String>>, val trailing: List<String>?, val text: String, val color: Color, val strong: Boolean) : Detail
-    /** [fold]: its subtasks fold with a tap on it ([FoldCount]); [both]: a checklist counted too. */
-    data class Progress(val done: Int, val total: Int, val fold: RowFold? = null, val both: Boolean = false) : Detail
+    /** [fold]: its subtasks fold with a tap on it too ([FoldCount]; [FoldArrow] at the row's end). */
+    data class Progress(val done: Int, val total: Int, val fold: RowFold? = null) : Detail
     /** Its list: its icon and its name (null: untitled), after its area's where the core says one ([listLabel]). */
     data class InList(val name: String?, val area: RowArea?, val mark: RowMark?) : Detail
     data class InSection(val name: String) : Detail
@@ -510,8 +518,7 @@ private fun rowDetails(task: Task, showList: Boolean, words: RowWords, c: Ensydo
         }
         out += Detail.When(icons, if (w.deadline) LucidePaths.Hourglass else null, text, color, w.tone != "plain")
     }
-    // (Without counts, its subtasks alone: a checklist's items are one.)
-    (if (shows.counts) task.progress else task.subtasks ?: task.progress)?.takeIf { it.total > 0 }?.let { out += Detail.Progress(it.done, it.total, fold, shows.counts && task.subtasks != null) }
+    counted(task, shows)?.let { out += Detail.Progress(it.done, it.total, fold) }
     if (showList && (task.listName != null || task.listMark != null)) out += Detail.InList(task.listName, task.area, task.listMark)
     task.sectionName?.let { out += Detail.InSection(it) }
     task.tags.firstOrNull()?.takeIf { shows.tags }?.let { out += Detail.Tags(it, task.tags.size - 1, task.tagColor) }
@@ -522,6 +529,9 @@ private fun rowDetails(task: Task, showList: Boolean, words: RowWords, c: Ensydo
     if (marks.comments > 0 || marks.unread > 0 || marks.attachments || marks.notes || coming != null) out += marks
     return out
 }
+
+/** The count a row shows. (Without counts, its subtasks alone: a checklist's items are one.) */
+private fun counted(task: Task, shows: RowShows): com.ensydo.nativeapp.Progress? = (if (shows.counts) task.progress else task.subtasks ?: task.progress)?.takeIf { it.total > 0 }
 
 /** A list's name, after its area's where that isn't obvious: "Personal › Groceries" (areas.svelte.ts `areaLabel`). */
 @Composable
@@ -584,10 +594,15 @@ private fun RowDetails(items: List<Detail>) {
                         Txt(item.text, meta.copy(fontWeight = if (item.strong) FontWeight.Medium else meta.fontWeight), item.color, if (item.trailing != null) said(stringResource(R.string.deadline_label, item.text)) else Modifier)
                     }
                 }
-                is Detail.Progress -> if (item.fold != null) FoldCount(item.done, item.total, item.both, item.fold, quiet, meta) else Row(verticalAlignment = Alignment.CenterVertically) {
-                    ProgressRing(item.done, item.total, quiet, 12.dp)
-                    Spacer(Modifier.width(2.dp))
-                    Txt("${item.done}/${item.total}", meta, quiet)
+                is Detail.Progress -> {
+                    val count = @Composable {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            ProgressRing(item.done, item.total, quiet, 12.dp)
+                            Spacer(Modifier.width(2.dp))
+                            Txt("${item.done}/${item.total}", meta, quiet)
+                        }
+                    }
+                    if (item.fold != null) FoldCount(item.fold, count) else count()
                 }
                 is Detail.InList -> Row(Modifier.widthIn(max = nameRoom).testTag("row-list"), verticalAlignment = Alignment.CenterVertically) {
                     item.mark?.let {
