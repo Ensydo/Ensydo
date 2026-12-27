@@ -6,18 +6,23 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
+import com.ensydo.nativeapp.CardAssignee
+import com.ensydo.nativeapp.DateFact
 import com.ensydo.nativeapp.Progress
+import com.ensydo.nativeapp.RowWhen
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.core.ScreenSource
 import com.ensydo.nativeapp.notes.NotesComposeTest
@@ -40,6 +45,13 @@ import org.junit.Test
 import org.robolectric.annotation.Config
 import java.util.concurrent.CopyOnWriteArrayList
 
+private val LONG = TaskRow(
+    "r", "Renovate the bathroom upstairs before the in-laws come to stay over the holidays", false,
+    start = DateFact("2026-12-18", null, 2, "weekday"), progress = Progress(3, 5),
+    `when` = RowWhen(false, DateFact("2026-12-18", null, 2, "weekday"), "date", "plain", repeat = false, calendar = true, bell = false),
+    who = CardAssignee("ana", "Ana", false, "teal", "A"),
+)
+
 /** A list with a parent and its subtasks, [folded] or not, as the core lays it out. */
 internal fun foldList(folded: Boolean) = ListModel(
     id = "l",
@@ -57,6 +69,8 @@ internal fun foldList(folded: Boolean) = ListModel(
                 }
                 add(PartRow(TaskRow("q", "Pack", false, progress = Progress(2, 3), subtasks = Progress(0, 1)), 0, fold = true))
                 add(PartRow(TaskRow("c", "Groceries", false, progress = Progress(1, 4)), 0))
+                // A long title with a date and an assignee: it wraps and stops before the arrow.
+                add(PartRow(LONG, 0, fold = true))
             },
             3,
         ),
@@ -65,51 +79,104 @@ internal fun foldList(folded: Boolean) = ListModel(
 )
 
 /**
- * Folding a task's subtasks (the web's `subtask-count`, `ensydo:folded-subtasks`): the count of a
- * task with subtasks is a button that folds them; it's kept on the device, for every list, and
- * goes in the list's key, where the core leaves the subtasks out.
+ * Folding a task's subtasks (the web's `subtask-count`, `ensydo:folded-subtasks`): a task with
+ * subtasks has an arrow at its row's end that folds them, and its count does too; it's kept on the
+ * device, for every list, and goes in the list's key, where the core leaves the subtasks out.
  */
 @Config(qualifiers = "w412dp-h915dp-xxhdpi")
 class SubtaskFoldTest : NotesComposeTest() {
-    // @feature:tasks.subtask-fold
-    @Test
-    fun aTapOnTheCountFoldsTheSubtasksAndDoesntOpenTheTask() {
-        val toggled = CopyOnWriteArrayList<String>()
-        val opened = CopyOnWriteArrayList<String>()
-        rule.setContent {
-            EnsydoTheme {
-                val c = LocalColors.current
-                CompositionLocalProvider(LocalFoldSubtasks provides { id: String -> toggled.add(id) }) {
-                    Box(Modifier.fillMaxSize().background(c.background)) {
-                        ListContent(
-                            ScreenState.Ready(foldList(folded = false)), emptySet(), Chrome(), PageHead("Home", LucidePaths.List, c.foreground), "route-list",
-                            rememberLazyListState(), { opened.add(it.id) }, { _, _ -> }, {}, {}, {}, {}, {},
-                        )
-                    }
+    private fun show(toggled: MutableList<String>, opened: MutableList<String>) = rule.setContent {
+        EnsydoTheme {
+            val c = LocalColors.current
+            CompositionLocalProvider(LocalFoldSubtasks provides { id: String -> toggled.add(id) }) {
+                Box(Modifier.fillMaxSize().background(c.background)) {
+                    ListContent(
+                        ScreenState.Ready(foldList(folded = false)), emptySet(), Chrome(), PageHead("Home", LucidePaths.List, c.foreground), "route-list",
+                        rememberLazyListState(), { opened.add(it.id) }, { _, _ -> }, {}, {}, {}, {}, {},
+                    )
                 }
             }
         }
-        // Only a task with subtasks: Groceries' count is a checklist's.
-        val counts = rule.onAllNodesWithTagCount("subtask-count")
-        assertEquals(2, counts)
+    }
+
+    private fun tagged(tag: String) = rule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.TestTag, tag))
+
+    // @feature:tasks.subtask-fold
+    @Test
+    fun aTapOnTheArrowFoldsTheSubtasksAndDoesntOpenTheTask() {
+        val toggled = CopyOnWriteArrayList<String>()
+        val opened = CopyOnWriteArrayList<String>()
+        show(toggled, opened)
+        // Only a task with subtasks: Groceries' count is a checklist's, and it has no arrow.
+        assertEquals(3, rule.onAllNodesWithTagCount("subtask-fold"))
         rule.onNode(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Subtasks: 1 of 2 done. Show or hide them")))
-            .assert(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.Collapse))
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsActions.Collapse))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.TestTag, "subtask-fold"))
             .performClick()
         rule.onNode(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("2 of 3 done (subtasks and checklist). Show or hide the subtasks")))
-            .assert(SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.Expand))
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsActions.Expand))
             .performClick()
         rule.waitForIdle()
         assertEquals(listOf("p", "q"), toggled)
-        // A finger's tap just above or below the small count is still the count's (48 dp to the finger).
-        rule.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.TestTag, "subtask-count"))[0].performTouchInput {
+        // A finger's tap just above, below or beside the small arrow is still the arrow's (48 dp to the finger).
+        tagged("subtask-fold")[0].performTouchInput {
+            assertTrue("the arrow is smaller than a finger: ${width}x${height}px", height < 40.dp.toPx() && width < 40.dp.toPx())
+            val off = height / 2 + 8.dp.toPx()
+            click(center + Offset(0f, -off))
+            click(center + Offset(0f, off))
+            click(center + Offset(-(width / 2 + 8.dp.toPx()), 0f))
+        }
+        rule.waitForIdle()
+        assertEquals(listOf("p", "q", "p", "p", "p"), toggled)
+        assertTrue("the arrow's tap isn't the row's: $opened", opened.isEmpty())
+    }
+
+    // The count folds them too, as on the web; TalkBack has the arrow for it.
+    // @feature:tasks.subtask-fold
+    @Test
+    fun aTapOnTheCountFoldsThemToo() {
+        val toggled = CopyOnWriteArrayList<String>()
+        val opened = CopyOnWriteArrayList<String>()
+        show(toggled, opened)
+        assertEquals(3, rule.onAllNodesWithTagCount("subtask-count"))
+        tagged("subtask-count")[0]
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.HideFromAccessibility))
+            .performClick()
+        // A finger's tap just above or below the small count is still the count's.
+        tagged("subtask-count")[1].performTouchInput {
             assertTrue("the count is smaller than a finger: ${height}px", height < 40.dp.toPx())
             val off = height / 2 + 8.dp.toPx()
             click(center + Offset(0f, -off))
             click(center + Offset(0f, off))
         }
         rule.waitForIdle()
-        assertEquals(listOf("p", "q", "p", "p"), toggled)
+        assertEquals(listOf("p", "q", "q"), toggled)
         assertTrue("the count's tap isn't the row's: $opened", opened.isEmpty())
+    }
+
+    // Every arrow at the row's end, in one column; the long title wraps before it, and rows without
+    // one keep their width.
+    // @feature:tasks.subtask-fold
+    @Test
+    fun theArrowsStandInOneColumnAtTheRowsEnd() {
+        show(CopyOnWriteArrayList(), CopyOnWriteArrayList())
+        val arrows = tagged("subtask-fold").fetchSemanticsNodes().map { it.boundsInRoot }
+        assertEquals(3, arrows.size)
+        arrows.forEach { assertEquals(arrows[0].right, it.right, 0.5f) }
+        for (id in listOf("p", "q", "r")) {
+            val row = rule.onNodeWithTag("task-$id").fetchSemanticsNode().boundsInRoot
+            val arrow = arrows.single { it.top >= row.top && it.bottom <= row.bottom }
+            // At the end, less than the row's own room away from it.
+            assertTrue("$id's arrow isn't at its row's end: $arrow in $row", row.right - arrow.right < 24.dp.value * rule.density.density)
+        }
+        // Its details (the assignee last) stop before the arrow.
+        val face = rule.onNodeWithTag("row-assignee", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        assertTrue("the long row's details run under its arrow: $face", face.right <= arrows.minOf { it.left })
+        rule.onNodeWithTag("task-r").fetchSemanticsNode().let { r ->
+            val title = rule.onNodeWithText(LONG.title, substring = true, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+            assertTrue("the long title runs under its arrow: $title", title.right <= arrows.minOf { it.left })
+            assertTrue("the long title doesn't wrap: $title in ${r.boundsInRoot}", title.height > 30.dp.value * rule.density.density)
+        }
     }
 
     private fun androidx.compose.ui.test.junit4.ComposeContentTestRule.onAllNodesWithTagCount(tag: String) =
