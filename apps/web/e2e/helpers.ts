@@ -1565,7 +1565,9 @@ async function signedIn(
   const path = await seeding(req, base, me.id, masterKey, seed ?? (async () => {}), name);
   await page.goto('/');
   await expect(page.getByRole('main').first()).toBeVisible({ timeout: 15_000 });
-  await expect(appShown(page)).toHaveText(/Inbox/);
+  // A big account's records come in random order, so its Inbox can be among the last of the first
+  // sync: as long as that may take, not the 5 s of a change on the screen.
+  await expect(appShown(page)).toHaveText(/Inbox/, { timeout: 15_000 });
   // Its first sync through: until then its status stands in for the view (FirstSync; it was a line
   // above the view, and what a test measured then moved up when it went: fwY8yUyK).
   await expect(page.getByTestId('first-sync')).toHaveCount(0, { timeout: 15_000 });
