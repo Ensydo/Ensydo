@@ -26,6 +26,13 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
+import com.ensydo.nativeapp.ui.BackToTop
+import com.ensydo.nativeapp.ui.LocalTapAgain
+import com.ensydo.nativeapp.ui.PagePin
+import com.ensydo.nativeapp.ui.headerLook
+import com.ensydo.nativeapp.ui.rememberPlaceAgain
+import com.ensydo.nativeapp.screens.upcoming.ViewTabs
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -148,7 +155,11 @@ fun RoutinesScreen(vm: RoutinesViewModel, layer: RoutineLayerViewModel, ui: Chro
     // @feature:habits.sidebar
     // A wide window has Layers beside the page (the web's sidebar); a phone in its sheet.
     val side = LocalConfiguration.current.screenWidthDp.dp >= PHONE
-    Row(Modifier.fillMaxSize()) {
+    // @feature:habits.page
+    // The bar's Routines tapped again: back to the top, then the next view (6zRmgfRH), as Upcoming's.
+    val shown = look?.view ?: RoutinesView.Table
+    val again = rememberPlaceAgain(ui) { vm.setView(RoutinesView.entries[(shown.ordinal + 1) % RoutinesView.entries.size]) }
+    CompositionLocalProvider(LocalTapAgain provides again) { Row(Modifier.fillMaxSize()) {
         if (side) RoutinesPanel(layersModel, folded, vm)
         Box(Modifier.weight(1f).fillMaxHeight()) {
             RoutinesContent(
@@ -165,6 +176,7 @@ fun RoutinesScreen(vm: RoutinesViewModel, layer: RoutineLayerViewModel, ui: Chro
                 onHold = remember(layer) { { id: String -> today?.let { layer.add(id, it) } } },
                 onRestore = remember(layer) { { id: String -> layer.set(id, RoutineSet.Archived(false)) } },
                 onView = remember { { viewMenu = true } },
+                views = { RoutinesViewTabs(shown, vm::setView) },
                 onLayers = if (side) null else remember { { layers = true } },
                 folded = foldedGroups,
                 onToggleFold = vm.groupFolds::toggle,
@@ -188,10 +200,18 @@ fun RoutinesScreen(vm: RoutinesViewModel, layer: RoutineLayerViewModel, ui: Chro
             )
             RoutineLayer(layer, ui, open, { open = it }, local)
         }
-    }
+    } }
     RoutineLayersSheet(layers && !side, layersModel, folded, vm, vm::setTodayOnly) { layers = false }
     RoutinesLegendSheet(legend) { legend = false }
     RoutineFileSheet(filing, layer) { filing = null }
+}
+
+/** Week | Month | Year | Table | Compact under the header, as Upcoming's views ([ViewTabs]): the [shown] one chosen. */
+// @feature:habits.page
+@Composable
+internal fun RoutinesViewTabs(shown: RoutinesView, onPick: (RoutinesView) -> Unit) {
+    val views = RoutinesView.entries
+    ViewTabs(views.map { viewLabel(it) }, views.indexOf(shown), "habits-views", views.map { "habits-view-" + it.core }) { onPick(views[it]) }
 }
 
 /** Where a routine is filed, from its Move to category… (`HabitsPage.svelte`'s drag, for TalkBack): its details' choices. */
@@ -302,6 +322,8 @@ fun RoutinesContent(
     onView: (() -> Unit)? = null,
     /** The view switch's menu, anchored to the View button ([RoutinesViewMenu]). */
     viewMenu: (@Composable () -> Unit)? = null,
+    /** The views under the header ([RoutinesViewTabs]); null: none (a preview). */
+    views: (@Composable () -> Unit)? = null,
     /** The line under the title opens which routines the page shows; null: it only says what the page is. */
     onLayers: (() -> Unit)? = null,
     /** The category headings' ⋯, their names typed and Add category; null: none (a preview). */
@@ -345,10 +367,17 @@ fun RoutinesContent(
         val table = model?.takeIf { it.view == RoutinesView.Table }?.let { tableDays(it.daysChoice, it.days.size, maxWidth - 16.dp) }
         val column = with(LocalDensity.current) { COLUMN.toPx() }
         val pan = rememberDaysPan(model?.daysChoice?.core, table?.let { column * (it.days - it.shown) })
+        val look = headerLook()
+        // The bar's Routines tapped again ([RoutinesScreen]): back to the top first.
+        LocalTapAgain.current?.let { BackToTop(it, listState) }
         Page(
             head.takeIf { !none } ?: head.copy(subtitle = null), ui, listState, Modifier.testTag(Route.Routines.tag),
             onView = onView, viewMenu = viewMenu,
             more = false,
+            flat = look,
+            // The views under the header, as Upcoming's: with it while flat, else pinned under the plain one.
+            filters = views?.takeIf { look != null },
+            pin = views?.takeIf { look == null }?.let { PagePin(it) },
             // @feature:views.jump-menu
             jump = EndsOnly,
         ) {
