@@ -9,6 +9,7 @@ import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 
 /**
@@ -16,7 +17,8 @@ import org.json.JSONObject
  * outlive the app's process (the Capacitor app's `PendingShares`): each in a folder of its own with
  * copies of its files, which can only be read while the share lasts, and [SHARE], its title, text and
  * the files' names, sealed with the Keystore ([Vault]) or not kept at all. [SHARE] is written last,
- * so a folder without one is a copy cut short. A log-out takes them all ([loggedOut], [clear]).
+ * so a folder without one is a copy cut short. A log-out takes them all ([loggedOut], [clear]), but
+ * for those of an account whose tasks were set aside here ([com.ensydo.nativeapp.core.Aside]).
  *
  * Blocking file work (but [begin] and [loggedOut]): call it off the main thread.
  */
@@ -131,10 +133,46 @@ class KeptShares(private val maxBytes: Long = PastedCopies.MAX_BYTES, dirOf: () 
     /** How many log-outs there were in this run: a share from before the last one isn't saved. */
     val outs: Int get() = logOuts.get()
 
-    /** After [loggedOut]: all of them go but the ones that came in since. */
-    fun clear() {
-        synchronized(LOCK) { dir.listFiles().orEmpty().filterNot { wanted(it.name) }.forEach { it.deleteRecursively() } }
+    /** After [loggedOut]: all of them go but the ones that came in since, and those of the accounts that [stay] (null: none does). */
+    fun clear(stay: ((user: String) -> Boolean)? = null) {
+        synchronized(LOCK) { dir.listFiles().orEmpty().filterNot { wanted(it.name) || stay != null && stays(it, stay) }.forEach { it.deleteRecursively() } }
         began.keys.removeAll { !wanted(it) }
+    }
+
+    /** Whether the share in [folder] is of an account that [stay]s; so too when that can't be read for now. */
+    private fun stays(folder: File, stay: (String) -> Boolean): Boolean = try {
+        userOf(folder)?.let(stay) ?: false
+    } catch (e: Exception) {
+        !never(e)
+    }
+
+    /** Whose the share in [folder] is; null: nobody's, or a copy cut short. Throws when it doesn't open. */
+    private fun userOf(folder: File): String? {
+        val share = File(folder, SHARE).takeIf { it.isFile } ?: return null
+        return JSONObject(Vault.open(share.readText())).let { if (it.isNull("user")) null else it.getString("user") }
+    }
+
+    /** It doesn't open, and never will. */
+    private fun never(e: Exception) = e is Vault.Gone || e is JSONException
+
+    /** Whether share [id] is still here: it may have gone with the profile it was shared to ([nobodys]). */
+    fun has(id: String) = File(File(dir, id), SHARE).isFile
+
+    /**
+     * [each] of the folders of an earlier run's shares that name nobody: made in a profile on this device only, they
+     * go with it when it's set aside. Throws when one can't be opened for now.
+     */
+    fun nobodys(each: (File) -> Unit) = synchronized(LOCK) {
+        for (folder in dir.listFiles().orEmpty()) {
+            if (wanted(folder.name) || !File(folder, SHARE).isFile) continue
+            val named = try {
+                userOf(folder) != null
+            } catch (e: Exception) {
+                if (never(e)) continue
+                throw e
+            }
+            if (!named) each(folder)
+        }
     }
 
     companion object {

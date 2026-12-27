@@ -169,6 +169,40 @@ class KeptSharesTest {
         assertEquals(0, sent.size)
     }
 
+    // Those of an account whose tasks were set aside here wait for its next log-in; nobody's and the others' go.
+    @Test
+    fun aLogOutLeavesTheSharesOfWhoStays() {
+        for ((id, user) in listOf("a" to "u1", "b" to "u2", "c" to null)) {
+            kept.begin(id)
+            assertNotNull(kept.keep(id, user, "Of $user", "", 1, emptyList(), first = { false }))
+        }
+        kept.loggedOut()
+        kept.clear { it == "u1" }
+        assertEquals(listOf("a" to "u1"), kept.load().map { it.id to it.user })
+        // Its key is gone: it never opens again, so nobody waits for it.
+        Vault.testKey = SecretKeySpec(ByteArray(32) { 8 }, "AES")
+        kept.clear { it == "u1" }
+        assertEquals(emptyList<String>(), dir.list().orEmpty().toList())
+    }
+
+    // Shared to a profile that is set aside before it could be saved: the next account to sign in doesn't get it.
+    @Test
+    fun aShareSetAsideWithItsProfileIsntSavedForTheNextAccount() {
+        shareAndEnd()
+        kept.loggedOut()
+        val next = Run("u2")
+        next.target.resume()
+        waitFor { next.target.waiting.value == 1 }
+        val away = File(dir.parentFile, "away")
+        kept.nobodys { assertTrue(it.renameTo(away)) }
+        assertTrue(away.isDirectory)
+        next.unlocked.complete(Unit)
+        waitFor { next.target.waiting.value == 0 }
+        assertEquals(emptyList<JSONObject>(), sent)
+        assertEquals(emptyList<Any>(), attached)
+        next.scope.cancel()
+    }
+
     @Test
     fun aCopyCutShortGoesAndAnUnreadableFileKeepsNothing() {
         File(dir, "cut").apply { mkdirs() }.resolve("0").writeText("half")

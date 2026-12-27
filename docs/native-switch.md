@@ -185,7 +185,8 @@ aside and comes back.
   deletion. The app says so after the join.
 - A first move that never finished (`waiting`) goes on waiting for its account; it isn't joined.
 - An account whose copy nothing could open again isn't set aside: the app says that the two can't be put together.
-- What is set aside takes its tasks, files, unwritten taps and the new-task draft along; its quick adds wait where they are. The backup folder, saved places and the search
+- What is set aside takes its tasks, files, unwritten taps and the new-task draft along; its quick adds, and what was
+  shared for an account, wait where they are (what was shared to a profile without one goes with it). The backup folder, saved places and the search
   history go, as at a log-out.
 - A store that comes back leaves its new-task draft behind when another one is being written: there's room for one.
 - A profile without an account that the old app had left beside a signed-in account can come a second time as a
