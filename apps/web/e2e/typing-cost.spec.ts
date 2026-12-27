@@ -82,8 +82,8 @@ test('typing in a description does no more work in an account of many tasks', as
     await ctx.close();
     return calls;
   };
-  const small = await measure('typing-small', 20);
-  const large = await measure('typing-large', 1500);
+  const small = await measure(`typing-small-${Date.now()}`, 20);
+  const large = await measure(`typing-large-${Date.now()}`, 1500);
   console.log(`calls while typing: ${small.total} with 40 tasks, ${large.total} with 1,520`);
   expect(large.total, JSON.stringify(large.most)).toBeLessThan(small.total * 1.5);
 });
