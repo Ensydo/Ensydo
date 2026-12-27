@@ -61,12 +61,13 @@ const t = pick(lang, {
     platforms: {
       android: {
         title: 'Android',
-        lede: 'Offline, with reminders and widgets. Keeps itself up to date.',
+        lede: 'Offline, with reminders and widgets. For Android 8 or newer, 64-bit.',
         action: 'Download APK',
         steps: [
           'Tap Download APK, then open the file when it’s done.',
           'Android asks whether your browser may install apps: allow it.',
           'Google Play Protect may not know the app yet: tap More details → Install anyway.',
+          'When there’s an update, the app’s account menu offers it.',
         ],
         also: [{ label: 'Obtainium', note: `add ${GITHUB} to get every update` }],
       },
@@ -159,12 +160,13 @@ const t = pick(lang, {
     platforms: {
       android: {
         title: 'Android',
-        lede: 'Offline, mit Erinnerungen und Widgets. Hält sich selbst aktuell.',
+        lede: 'Offline, mit Erinnerungen und Widgets. Für Android 8 oder neuer, 64 Bit.',
         action: 'APK herunterladen',
         steps: [
           'Tippe auf „APK herunterladen“ und öffne die Datei, sobald sie da ist.',
           'Android fragt, ob dein Browser Apps installieren darf: Erlaub es.',
           'Google Play Protect kennt die App vielleicht noch nicht: Tippe auf Weitere Details → Trotzdem installieren.',
+          'Gibt es ein Update, bietet das Kontomenü der App es an.',
         ],
         also: [{ label: 'Obtainium', note: `${GITHUB} hinzufügen, um jedes Update zu bekommen` }],
       },
