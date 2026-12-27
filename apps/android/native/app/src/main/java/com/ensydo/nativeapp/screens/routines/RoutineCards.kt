@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
@@ -71,6 +72,8 @@ import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PickedCheck
 import com.ensydo.nativeapp.ui.Txt
 import com.ensydo.nativeapp.ui.Type
+import com.ensydo.nativeapp.ui.lucide.ChevronRight
+import com.ensydo.nativeapp.ui.lucide.CircleQuestionMark
 import com.ensydo.nativeapp.ui.lucide.CalendarDays
 import com.ensydo.nativeapp.ui.lucide.CalendarRange
 import com.ensydo.nativeapp.ui.lucide.Check
@@ -132,6 +135,8 @@ internal fun RoutinesViewMenu(
     onBy: (RoutinesGroupBy) -> Unit = {},
     descriptions: Boolean = false,
     onDescriptions: (Boolean) -> Unit = {},
+    /** What the marks mean, in its sheet; null: not offered. */
+    onLegend: (() -> Unit)? = null,
     onPick: (RoutinesView) -> Unit,
 ) {
     val c = com.ensydo.nativeapp.ui.LocalColors.current
@@ -167,6 +172,17 @@ internal fun RoutinesViewMenu(
                 contentPadding = MenuDefaults.DropdownMenuItemContentPadding,
             )
         }
+        if (onLegend != null) {
+            DropdownMenuItem(
+                text = { Txt(stringResource(R.string.routines_legend), Type.row, c.foreground) },
+                onClick = { onDismiss(); onLegend() },
+                modifier = Modifier.testTag("routines-legend-open"),
+                leadingIcon = { Ico(LucidePaths.CircleQuestionMark, c.mutedForeground, 18.dp) },
+                trailingIcon = { Ico(LucidePaths.ChevronRight, c.mutedForeground, 18.dp) },
+                colors = menuItemColors(),
+                contentPadding = MenuDefaults.DropdownMenuItemContentPadding,
+            )
+        }
     }
 }
 
@@ -176,7 +192,7 @@ internal fun RoutinesViewMenu(
 @Composable
 internal fun RoutinesGroupChoice(on: RoutinesGroupBy, onPick: (RoutinesGroupBy) -> Unit) {
     val c = com.ensydo.nativeapp.ui.LocalColors.current
-    Column(Modifier.width(232.dp).padding(horizontal = 12.dp, vertical = 6.dp)) {
+    Column(Modifier.widthIn(min = 232.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
         Txt(stringResource(R.string.routines_group_by), Type.label, c.mutedForeground, Modifier.padding(bottom = 6.dp))
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().segmentTrack().testTag("routines-view-group")) {
             for (b in RoutinesGroupBy.entries) {

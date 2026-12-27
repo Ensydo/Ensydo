@@ -276,7 +276,7 @@ internal fun SunkHeader(
 
 @Composable
 internal fun SunkSubtitle(head: PageHead, t: HeaderTones, modifier: Modifier) {
-    if (head.subtitle != null) Txt(head.subtitle, Type.body, t.quiet, modifier.testTag("view-subtitle"), maxLines = 2)
+    Subtitle(head, Type.body, t.quiet, modifier)
 }
 
 /** The icon and the name. */

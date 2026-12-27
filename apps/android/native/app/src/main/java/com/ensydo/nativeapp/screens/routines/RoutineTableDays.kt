@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
@@ -254,8 +255,8 @@ private object Sideways : Shape {
 internal fun RoutinesDaysChoice(on: RoutinesDays, onPick: (RoutinesDays) -> Unit) {
     val c = LocalColors.current
     val auto = stringResource(R.string.view_days_auto)
-    // A set width and no measuring by width (as Choice's row does): the menu asks its items' sizes first.
-    Column(Modifier.width(if (LocalDensity.current.fontScale > 1f) 280.dp else 232.dp).padding(horizontal = 12.dp, vertical = 6.dp)) {
+    // A least width of its own (the menu asks its items' sizes first), then as wide as the menu's widest row.
+    Column(Modifier.widthIn(min = if (LocalDensity.current.fontScale > 1f) 280.dp else 232.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp)) {
         Txt(stringResource(R.string.view_days), Type.label, c.mutedForeground, Modifier.padding(bottom = 6.dp))
         SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().segmentTrack().testTag("routines-view-days")) {
             for (d in RoutinesDays.entries) {

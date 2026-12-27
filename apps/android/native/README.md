@@ -59,8 +59,10 @@ app's Kotlin: [the decision](../../../docs/decisions/the-native-android-app-is-a
   kind, How often (presets and Custom), How much, the icon and colour (the icon's tile: the
   palette or a custom hue; any Lucide icon by search or a few hundred in everyday groups, or an emoji, from the assets
   `pnpm icons:android` writes, `tokens/icons.ts`) and the reminders' times (our time picker,
-  `ui/TimePicker.kt`). Not yet: the reminders' notifications on the phone, Move and sharing, the
-  View options and the shown-routines filter.
+  `ui/TimePicker.kt`). The line under the page's title says
+  which routines show ("5 of 7 routines") and opens their switches; what the marks mean is the
+  last row of the View menu. Today has the routines due as small circles in the new navigation: a
+  circle checks in, its name with the chevron opens the details.
 - **Diagrams** (`notes/Diagram*.kt`, `app/src/main/assets/diagram/`, [the decision](../../../docs/decisions/the-native-android-app-draws-mermaid-in-a-hidden-offline-webview.md)):
   a ```mermaid code block (the core's row says `diagram`) is drawn as its diagram with a small Edit
   button that shows its code with the diagram under it, Done to go back. A tap on it shows it full

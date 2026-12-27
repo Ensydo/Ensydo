@@ -2,6 +2,11 @@
 <!-- The Routines page and a routine's details: the web's messages of the same name. -->
 <resources>
     <string name="habits_subtitle">All your routines in one view</string>
+    <string name="routines_shown_all">All routines</string>
+    <plurals name="routines_shown">
+        <item quantity="one">%1$d of %2$d routine</item>
+        <item quantity="other">%1$d of %2$d routines</item>
+    </plurals>
     <string name="habits_empty">No routines yet. Routines are things you want to do regularly: you check them off here or in Today, and see your streaks.</string>
     <string name="habits_all_hidden">All routines are hidden</string>
     <string name="routines_shared_with_me">Shared with me</string>
