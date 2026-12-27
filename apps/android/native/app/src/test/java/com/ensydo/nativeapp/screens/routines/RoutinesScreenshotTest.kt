@@ -41,7 +41,7 @@ class RoutinesScreenshotTest {
         EnsydoTheme {
             Box(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                 // With the category headings' ⋯ and Add category, as the app has them.
-                RoutinesContent(ScreenState.Ready(sampleRoutines), remember { Chrome() }, rememberLazyListState(), onView = {}, onLayers = {}, onLegend = {}, categories = remember { CategoryMenus {} }) {}
+                RoutinesContent(ScreenState.Ready(sampleRoutines), remember { Chrome() }, rememberLazyListState(), onView = {}, onLayers = {}, categories = remember { CategoryMenus {} }) {}
             }
         }
     }
@@ -179,7 +179,7 @@ class RoutinesScreenshotTest {
             Row(Modifier.fillMaxSize().background(LocalColors.current.background)) {
                 RoutinesPanel(sampleLayers, emptySet(), {}, {}, {}, {}, {})
                 Box(Modifier.weight(1f).fillMaxHeight()) {
-                    RoutinesContent(ScreenState.Ready(sampleRoutines), remember { Chrome() }, rememberLazyListState(), onView = {}, onLegend = {}, categories = remember { CategoryMenus {} }) {}
+                    RoutinesContent(ScreenState.Ready(sampleRoutines), remember { Chrome() }, rememberLazyListState(), onView = {}, categories = remember { CategoryMenus {} }) {}
                 }
             }
         }

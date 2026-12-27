@@ -255,6 +255,10 @@ fn pages_are_the_webs() {
                 want["hiddenCount"],
                 "hiddenCount {at}"
             );
+            // "5 of 7 routines": what the groups hold, of all there are.
+            let on_page: usize = p.groups.iter().map(|g| g.routines.len()).sum();
+            assert_eq!(p.shown_count, on_page, "shownCount {at}");
+            assert_eq!(p.total_count, v.habits.len(), "totalCount {at}");
             if look.by == GroupBy::List {
                 let lists: Vec<Value> = p
                     .groups

@@ -368,9 +368,9 @@ class RoutinesPanelComposeTest : NotesComposeTest() {
     @Config(qualifiers = "w412dp-h915dp-xxhdpi")
     fun aPhoneHasLayersInASheet() {
         show(Core())
-        await { count("habits-layers-button") > 0 }
+        await { count("view-subtitle") > 0 }
         assertEquals(0, count("habits-layers-panel"))
-        rule.onNode(hasTestTag("habits-layers-button") and inSight).performClick()
+        rule.onNode(hasTestTag("view-subtitle") and inSight).performClick()
         await { count("habits-layers-sheet") > 0 }
     }
 
@@ -382,7 +382,8 @@ class RoutinesPanelComposeTest : NotesComposeTest() {
         show(core)
         await { count("habits-layers-panel") > 0 }
         await { count("routine-layers-today") > 0 }
-        assertEquals(0, count("habits-layers-button"))
+        // What the page is, not a way to a sheet that would say the same as the panel.
+        assertTrue(SemanticsActions.OnClick !in rule.onNodeWithTag("view-subtitle").fetchSemanticsNode().config)
         // Beside the page, at its start.
         val panel = rule.onNodeWithTag("habits-layers-panel").fetchSemanticsNode().boundsInRoot
         val line = rule.onNode(hasTestTag("routine-line") and inSight).fetchSemanticsNode().boundsInRoot

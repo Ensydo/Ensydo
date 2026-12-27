@@ -26,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Color
@@ -37,12 +38,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.R
 import com.ensydo.nativeapp.guide.Guide
 import com.ensydo.nativeapp.guide.guideAnchor
+import com.ensydo.nativeapp.ui.lucide.ChevronDown
 import com.ensydo.nativeapp.ui.lucide.EllipsisVertical
 import com.ensydo.nativeapp.ui.lucide.Search
 import com.ensydo.nativeapp.ui.lucide.Settings2
@@ -215,9 +218,43 @@ internal fun HeadMark(head: PageHead, size: Dp, on: HeaderTones? = null) {
 private fun Title(head: PageHead, t: HeaderTones, name: Modifier, modifier: Modifier, align: TextAlign = TextAlign.Unspecified) {
     Column(modifier, horizontalAlignment = if (align == TextAlign.Center) Alignment.CenterHorizontally else Alignment.Start) {
         Txt(head.title, head.titleStyle ?: TITLE, t.ink, name.testTag("list-title").semantics { heading() }, maxLines = 2, align = align)
-        if (head.subtitle != null) Txt(head.subtitle, Type.body, t.quiet, Modifier.padding(top = 2.dp).testTag("view-subtitle"), maxLines = 2, align = align)
+        Subtitle(head, Type.body, t.quiet, Modifier.padding(top = 2.dp), align = align)
     }
 }
+
+/**
+ * What the page is, under its title. One that opens something ([PageHead.onSubtitle]) has a chevron
+ * and a finger's room, which reaches over the empty space below its line instead of adding to it.
+ */
+// @feature:habits.sidebar
+@Composable
+internal fun Subtitle(head: PageHead, style: TextStyle, ink: Color, modifier: Modifier, lines: Int = 2, align: TextAlign = TextAlign.Unspecified) {
+    val text = head.subtitle ?: return
+    val open = head.onSubtitle
+    if (open == null) {
+        Txt(text, style, ink, modifier.testTag("view-subtitle"), maxLines = lines, align = align)
+        return
+    }
+    Row(
+        modifier
+            .layout { m, k ->
+                val p = m.measure(k)
+                layout(p.width, (p.height - SUBTITLE_BELOW.roundToPx()).coerceAtLeast(0)) { p.place(0, 0) }
+            }
+            .tap(label = open.label, onClick = open.onClick)
+            .heightIn(min = 48.dp)
+            .padding(bottom = SUBTITLE_BELOW)
+            .testTag("view-subtitle"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Txt(text, style, ink, Modifier.weight(1f, fill = false), maxLines = lines)
+        Spacer(Modifier.width(4.dp))
+        Ico(LucidePaths.ChevronDown, ink, 16.dp)
+    }
+}
+
+/** How far a tappable subtitle's area reaches over what's below it (not above it: a title that stays covers that). */
+private val SUBTITLE_BELOW = 28.dp
 
 internal val TITLE = Type.title.copy(fontSize = TextSizes.text3xl, lineHeight = LineHeights.text3xl)
 

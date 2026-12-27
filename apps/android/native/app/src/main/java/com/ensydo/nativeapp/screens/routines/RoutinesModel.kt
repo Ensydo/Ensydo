@@ -205,6 +205,9 @@ data class RoutinesModel(
     val archived: List<ArchivedRoutine>,
     /** There's a routine at all. */
     val any: Boolean,
+    /** How many of them the filters leave on the page, and how many there are. */
+    val shown: Int = 0,
+    val total: Int = 0,
     /** The day header over the routines' days, oldest first: Table's [Routine.recent], Week's [Routine.week]. */
     val days: List<DayHead>,
     /** The view the core filled the routines' history for. */
@@ -232,6 +235,8 @@ data class RoutinesModel(
                 allHidden = json.optBoolean("allHidden"),
                 archived = archived,
                 any = json.optBoolean("any"),
+                shown = json.optInt("shownCount"),
+                total = json.optInt("totalCount"),
                 days = (json.optJSONArray("days") ?: JSONArray()).objects().map {
                     DayHead(it.getString("date"), it.getInt("weekday"), it.getInt("day"), it.optBoolean("today"))
                 },

@@ -111,8 +111,8 @@ class HeaderPagesScreenshotTest : NotesComposeTest() {
 
     @Composable
     private fun Routines() = RoutinesContent(
-        ScreenState.Ready(sampleRoutines), remember { Chrome() }, rememberLazyListState(),
-        onView = {}, onLayers = {}, onLegend = {}, categories = remember { CategoryMenus {} },
+        ScreenState.Ready(remember { sampleRoutines.copy(total = 6) }), remember { Chrome() }, rememberLazyListState(),
+        onView = {}, onLayers = {}, categories = remember { CategoryMenus {} },
     ) {}
 
     // @feature:calendar.views
