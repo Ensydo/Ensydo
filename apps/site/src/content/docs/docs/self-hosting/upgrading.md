@@ -10,7 +10,7 @@ docker compose -f compose.example.yaml up -d --build
 
 The app migrates its database when it starts. Migrations only go forward: take a dump before you
 upgrade ([Backups](/docs/self-hosting/backups/)). Apps load the new web app on their next start; the Android
-app updates itself.
+app offers its update in the account menu.
 
 **The server in Rust:** from this release the image runs the server written in Rust, on the same
 database and settings. Building it compiles Rust, which takes much more memory and time than
