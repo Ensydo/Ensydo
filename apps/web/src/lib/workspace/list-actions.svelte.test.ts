@@ -16,6 +16,10 @@ vi.mock('@ensydo/kernel', async (original) => ({
   ...(await original<typeof import('@ensydo/kernel')>()),
   newIdNow: () => idNow.id,
   createList: async () => 'made',
+  duplicateList: async () => ({
+    id: 'copy',
+    summary: { copied: 0, done: false, comments: false, files: false, assigned: false },
+  }),
   updateList: async (_: unknown, _id: string, changes: Record<string, unknown>) => {
     listWrites.push(changes);
   },
@@ -42,6 +46,7 @@ function setUp() {
       nav.current = v;
     },
     chooseLook: vi.fn(),
+    pickViewType: vi.fn(),
   };
   const ws = {
     nav,
@@ -96,7 +101,11 @@ describe('ListActions.newList', () => {
     const t = setUp();
     t.ws.data.edit = (<T>(fn: () => Promise<T>) => fn()) as never;
     await t.lists.newList({ ...errands, kind });
-    return { writes: [...listWrites], looks: t.nav.chooseLook.mock.calls };
+    return {
+      writes: [...listWrites],
+      looks: t.nav.chooseLook.mock.calls,
+      picked: t.nav.pickViewType.mock.calls,
+    };
   }
 
   it('makes a board a board on every device: its layout in the record (zmhqYSSn)', async () => {
@@ -105,13 +114,48 @@ describe('ListActions.newList', () => {
     expect(looks).toEqual([]);
   });
 
-  it('makes a notebook this device’s notebook look; a list neither (zmhqYSSn)', async () => {
+  // @feature:views.layout-sync
+  it('makes a notebook the notebook look here and on the user’s other devices; a list neither (zmhqYSSn, 6zRmgfRH)', async () => {
     const notebook = await make('notebook');
     expect(notebook.writes).toEqual([expect.not.objectContaining({ layout: 'board' })]);
     expect(notebook.looks).toEqual([['made', expect.objectContaining({ notebook: true })]]);
+    expect(notebook.picked).toEqual([['made', 'notebook']]);
     const list = await make();
     expect(list.writes).toEqual([expect.not.objectContaining({ layout: 'board' })]);
     expect(list.looks).toEqual([]);
+    expect(list.picked).toEqual([]);
+  });
+});
+
+describe('ListActions.duplicateList', () => {
+  /** A copy of `original` made with these looks shown here: the looks chosen and types picked */
+  async function duplicate(original: { id: string; layout: 'list' | 'board' }, shownLooks = {}) {
+    const t = setUp();
+    Object.assign(t.nav, { shownLooks });
+    t.ws.data.edit = (<T>(fn: () => Promise<T>) => fn()) as never;
+    await t.lists.duplicateList({
+      ...original,
+      inbox: false,
+      parent: null,
+      order: 'a0',
+      name: 'L',
+    } as never);
+    return { looks: t.nav.chooseLook.mock.calls, picked: t.nav.pickViewType.mock.calls };
+  }
+
+  // @feature:views.layout-sync
+  it('gives the copy the view type the original shows, on the user’s other devices too (6zRmgfRH)', async () => {
+    // Shown as its record says: the copy's record says the same, nothing to pick.
+    expect((await duplicate({ id: 'a', layout: 'board' })).picked).toEqual([]);
+    // A board picked over the record's list, and a notebook: picked for the copy.
+    const board = await duplicate({ id: 'a', layout: 'list' }, { a: { layout: 'board' } });
+    expect(board.picked).toEqual([['copy', 'board']]);
+    expect(board.looks).toEqual([['copy', { layout: 'board' }]]);
+    const notebook = await duplicate(
+      { id: 'a', layout: 'list' },
+      { a: { layout: 'list', notebook: true } },
+    );
+    expect(notebook.picked).toEqual([['copy', 'notebook']]);
   });
 });
 

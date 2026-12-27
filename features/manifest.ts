@@ -422,6 +422,7 @@ export const FEATURES: Feature[] = [
   { id: 'views.jump-to-recent', title: 'Recent lists and tasks in Go to', web: 'done', android: 'done' },
   { id: 'views.kind-filter', title: 'Filter a view by type: tasks, notes, routines', web: 'done', android: 'done' },
   { id: 'views.layout-switch', title: 'Switch a list between list, board and notebook layouts (keys L and B)', web: 'done', android: 'done' },
+  { id: 'views.layout-sync', title: 'A list\'s view type (list, board or notebook) follows you to your other devices; each member of a shared list keeps their own', web: 'done', android: 'done' },
   { id: 'views.options', title: 'View options: sort, order, group, widths, title lines, description, completed, overdue placement, reset or use for new lists', web: 'done', android: 'done', ios: 'partial:K5EMCfye' }, // Android: widths, alignment and a board's details placement are the web's desktop ones; a task opens as the card that grows from its row (Android's own), so there's no phone "Tasks open" choice
   { id: 'views.page-filter', title: 'Filter the tasks shown by typing (F)', web: 'done', android: 'done' },
   { id: 'views.phone-arrange', title: 'Arrange lists and areas on a phone and create new ones', web: 'done', android: 'done' },
@@ -502,6 +503,7 @@ export const KERNEL_WRITES: Record<string, KernelWrite> = {
   markRoutineLists: { bookkeeping: 'after a sync: marks the lists that hold a routine' },
   markSeen: { bookkeeping: 'a read mark: the activity the user has seen' },
   moveHabit: { pending: 'cF33YnGC', feature: 'habits.move' },
+  moveListLayouts: { core: ['lists::MoveListLayouts'] },
   moveTree: { pending: 'cF33YnGC', feature: 'tasks.move' },
   noteInvited: { core: ['sharing::InviteByEmail'] },
   purgeExpired: { core: ['history::CleanUp'] },
@@ -518,6 +520,7 @@ export const KERNEL_WRITES: Record<string, KernelWrite> = {
   setCheckin: { pending: 'cF33YnGC', feature: 'habits.check-in' },
   setFollow: { core: ['comments::Follow'] },
   setHabitDay: { pending: 'cF33YnGC', feature: 'habits.past-days' },
+  setListLayout: { core: ['lists::SetListLayout'] },
   setNotifyLevel: { core: ['lists::Notify'] },
   setPlacement: { pending: 'fYlVvK8D', feature: 'import.ticktick' },
   skipItem: { pending: 'cF33YnGC', feature: 'tasks.repeat' },

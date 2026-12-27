@@ -1706,7 +1706,8 @@ test("board: dragging the board's empty space scrolls it sideways, with a hand",
   await expect(board).not.toHaveCSS('cursor', 'grab');
 });
 
-test("a list's layout and view options are per device: a board here stays a list on another device (EhRyMYps)", async ({
+// @feature:views.layout-sync
+test("a list's view type follows the user to another device, its view options stay per device (EhRyMYps, 6zRmgfRH)", async ({
   browser,
 }) => {
   const user = `e2e-looks-${Date.now()}`;
@@ -1726,9 +1727,11 @@ test("a list's layout and view options are per device: a board here stays a list
   await b.getByRole('button', { name: 'Unlock', exact: true }).click();
   await b.getByTestId('list').filter({ hasText: 'Project' }).click();
   await expect(tasks(b)).toHaveCount(2);
-  // The board stayed on the first device.
+  // The board picked on the first device is one here too.
+  await expect(b.getByTestId('board')).toHaveCount(1);
+  // Back to a list here, grouped: the list goes there, the grouping doesn't.
+  await setLayout(b, 'List');
   await expect(b.getByTestId('board')).toHaveCount(0);
-  // Grouping here doesn't group there.
   await viewOptions(b);
   await viewChoice(b, 'Group', 'Priority');
   await b.keyboard.press('Escape');
@@ -1737,7 +1740,8 @@ test("a list's layout and view options are per device: a board here stays a list
 
   await syncNow(a);
   await a.reload();
-  await expect(a.getByTestId('board')).toHaveCount(1);
+  await expect(tasks(a)).toHaveCount(2);
+  await expect(a.getByTestId('board')).toHaveCount(0);
   await viewOptions(a);
   await expect(a.getByRole('combobox', { name: 'Group', exact: true })).toHaveText('Section');
   await a.keyboard.press('Escape');
