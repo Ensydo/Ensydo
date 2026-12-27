@@ -75,19 +75,24 @@ class LookContrastTest {
     /** The owner's header at every setting of its background: its title and the clock, which has its colour, read. */
     @Test
     fun `the darker header reads however it's set`() = each { theme, c, name, tone ->
-        for (darker in listOf(0, 7, 30, 40, 90)) for (tint in listOf(0, 20, 60)) {
+        for (darker in listOf(0, 5, 20, 40, 90)) for (tint in listOf(0, 20, 60)) {
             val surface = sunkSurface(tone, c, darker, tint)
             see("$darker $tint $theme title", name, c.foreground, surface, 4.5f)
             see("$darker $tint $theme line", name, c.mutedForeground.readOn(surface, c.foreground), surface, 4.5f)
         }
     }
 
-    /** On a header as dark as usual the buttons are the page's own colour, as before there was a slider (a black page's header is black too: there they show). */
+    /** On the usual header the buttons are pure white in the light theme (MGk4MvrT), the grey page's too. */
     @Test
-    fun `the header's buttons are the page's colour as usual`() = each { theme, c, _, tone ->
-        for (page in listOf(c, c.greyPage)) {
-            val button = sunkButton(tone, page, if (c.dark) 30 else 7, 0, 100)
-            if (page.background.luminance() > 0.002f) assertEquals(theme, page.background, button)
+    fun `the header's buttons are white in the light theme`() = each { theme, c, _, tone ->
+        if (!c.dark) for (page in listOf(c, c.greyPage)) assertEquals(theme, Color.White, sunkButton(tone, page, DevSwitches.HeaderDarkDay.usual, 0, 100))
+    }
+
+    /** In the dark theme, on a header at 30 %, they are the page's own colour (a black page's header is black too: there they show). */
+    @Test
+    fun `the header's buttons are the page's colour in the dark theme`() = each { theme, c, _, tone ->
+        if (c.dark) for (page in listOf(c, c.greyPage)) {
+            if (page.background.luminance() > 0.002f) assertEquals(theme, page.background, sunkButton(tone, page, 30, 0, 100))
         }
     }
 
@@ -135,7 +140,7 @@ class LookContrastTest {
                 see("$apart $clear $blur $theme quiet", name, look.on.mutedForeground, under, 4.5f)
                 if (look.worst != null) see("$apart $clear $blur $theme section", name, look.ink(tone), under, 4.5f)
             }
-            for (darker in listOf(0, 7, 30)) {
+            for (darker in listOf(0, 5, 20, 30)) {
                 val surface = sunkSurface(tone, c, darker, 20)
                 see("header $darker $clear $blur $theme title", name, c.foreground, worst(surface, c.foreground, clearOn(surface, c.foreground, clear, blur), blur), 4.5f)
             }

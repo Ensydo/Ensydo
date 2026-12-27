@@ -104,9 +104,9 @@ class BarSizeTest : NotesComposeTest() {
 
     @Test
     fun withoutAnySettingItIsTheUsualBar() {
-        show(DevState())
+        show(DevState().with(DevSwitches.BarTrial, false))
         assertEquals(BarShape.Own, shape)
-        rule.runOnIdle { dev = state() }
+        rule.runOnIdle { dev = DevState() }
         rule.waitForIdle()
         assertEquals(BarShape.Five, shape)
         assertEquals("as high as before", 50.dp.px(), bounds("nav-slot-0").height, 1f)

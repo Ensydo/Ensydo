@@ -16,6 +16,7 @@ import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.test.core.app.ApplicationProvider
 import com.ensydo.nativeapp.notes.NotesComposeTest
@@ -139,13 +140,13 @@ class SettingsComposeTest : NotesComposeTest() {
     fun turningAnimationsOffMakesThemInstant() {
         show()
         assertFalse(reduced)
-        rule.onNodeWithTag("settings-animations").performClick()
+        rule.onNodeWithTag("settings-animations").performScrollTo().performClick()
         rule.onNodeWithTag("settings-animations-off").performClick()
         rule.waitForIdle()
         assertEquals(AnimationsChoice.Off, store.state.value?.animations)
         assertTrue(reduced)
         await { stored(AppearanceStore.ANIMATIONS) == "off" }
-        rule.onNodeWithTag("settings-animations").performClick()
+        rule.onNodeWithTag("settings-animations").performScrollTo().performClick()
         rule.onNodeWithTag("settings-animations-system").performClick()
         rule.waitForIdle()
         assertFalse(reduced)

@@ -134,9 +134,10 @@ internal fun rememberSunkTones(head: PageHead): HeaderTones {
 /**
  * The buttons' ground on the header [sunkSurface] makes of the same settings. [strength] is how far
  * it's set off from that, as contrast, so it shows about as much however dark or coloured the header
- * is: at 100 as much as the page's own colour does on the usual header, at 0 there's none. It's
- * lighter than the header; darker only where there's hardly anything lighter (a white header) or the
- * icons wouldn't read on it, and then at every strength.
+ * is: at 0 there's none, at 100 it's white in the light theme (MGk4MvrT), in the dark one as much as
+ * the page's own colour is on a header [WANTED_NIGHT] darker. It's lighter than the header; darker
+ * only where there's hardly anything lighter (a white header) or the icons wouldn't read on it, and
+ * then at every strength.
  */
 internal fun sunkButton(color: Color, c: EnsydoColors, darker: Int, tint: Int, strength: Int): Color {
     if (strength <= 0) return Color.Transparent
@@ -145,15 +146,19 @@ internal fun sunkButton(color: Color, c: EnsydoColors, darker: Int, tint: Int, s
     // How far it can go either way: to white or black, or to where the icons still read.
     val up = (if (c.dark) minOf(ink / READS, 1f + GLARE) else 1f + GLARE) / header
     val down = header / (if (c.dark) GLARE else maxOf(ink * READS, GLARE))
-    val dark = if (c.dark) DevSwitches.HeaderDarkNight else DevSwitches.HeaderDarkDay
-    val wanted = maxOf(contrast(c.background, sunkSurface(c.foreground, c, dark.usual, 0)), SEEN)
+    val wanted = maxOf(contrast(c.background, sunkSurface(c.foreground, c, if (c.dark) WANTED_NIGHT else WANTED_DAY, 0)), SEEN)
     val lighter = up >= wanted.pow(ENOUGH)
+    if (lighter && !c.dark && strength >= 100) return Color.White
     val room = if (lighter) up else down
-    val usual = minOf(wanted, room)
+    val usual = if (lighter && !c.dark) room else minOf(wanted, room)
     val most = minOf(if (c.dark) MOST_NIGHT else MOST_DAY, room).coerceAtLeast(usual)
     val step = if (strength <= 100) usual.pow(FAINTEST + (1f - FAINTEST) * strength / 100f) else usual * (most / usual).pow((strength - 100) / 100f)
     return ownPage(color, c, tint).atLuminance((if (lighter) header * step else header / step) - GLARE)
 }
+
+/** How dark, in %, the header is on which the page's own colour stands out as a button should, in either theme. */
+private const val WANTED_DAY = 7
+private const val WANTED_NIGHT = 30
 
 /** What WCAG's contrast adds to both luminances. */
 private const val GLARE = 0.05f

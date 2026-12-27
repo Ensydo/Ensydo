@@ -97,6 +97,33 @@ class SettingsDeveloperTest : NotesComposeTest() {
         assertFalse(store.state.value!!.isOn(sync))
     }
 
+    // The new look for everyone (MGk4MvrT): header F, the new navigation; another pick made here stays.
+    @Test
+    fun theUsualHeaderAndNavigationAreThereUntilAnotherIsPickedHere() {
+        val header = DevSwitches.ListHeader
+        val new = DevState()
+        assertEquals("F", new.pick(header))
+        assertTrue(new.isOn(DevSwitches.BarTrial))
+        assertNull("no groups", new.pick(DevSwitches.ListGroups))
+        assertEquals(5 to 20, DevSwitches.HeaderDarkDay.usual to DevSwitches.HeaderDarkNight.usual)
+        // Picked before it was the usual one, on another header, or off: kept.
+        assertEquals("F", DevState(on = setOf("list-header=F")).pick(header))
+        assertEquals("D", DevState(on = setOf("list-header=D")).pick(header))
+        val off = new.with(header, null as String?).with(DevSwitches.BarTrial, false)
+        assertNull(off.pick(header))
+        val store = DevStore { prefs }
+        store.load()
+        await { store.state.value != null }
+        store.update { off }
+        await { prefs.getStringSet(DevStore.ON, null) == off.on }
+        val next = DevStore { prefs }
+        next.load()
+        await { next.state.value != null }
+        assertNull("off after a restart", next.state.value!!.pick(header))
+        assertFalse(next.state.value!!.isOn(DevSwitches.BarTrial))
+        assertEquals("back to the usual one", DevState(), off.with(header, "F").with(DevSwitches.BarTrial, true))
+    }
+
     private fun <T> offMain(work: () -> T): T {
         var out: Result<T>? = null
         Thread { out = runCatching(work) }.apply { start() }.join()
@@ -143,17 +170,17 @@ class SettingsDeveloperTest : NotesComposeTest() {
                 LazyColumn { developer(dev, store::update, listOf(DevSwitches.BarHeight, DevSwitches.BarLabels)) }
             }
         }
-        rule.onNodeWithTag("dev-bar-height-value").assertTextEquals("66 dp (usual)")
+        rule.onNodeWithTag("dev-bar-height-value").assertTextEquals("60 dp (usual)")
         rule.onNodeWithTag("dev-bar-height-reset").assertIsNotEnabled()
         rule.onNodeWithTag("dev-bar-height").performSemanticsAction(SemanticsActions.SetProgress) { it(54.2f) }
         rule.onNodeWithTag("dev-bar-height-value").assertTextEquals("54 dp")
         rule.runOnIdle { assertEquals(DevState(on = setOf("bar-height=54")), store.state.value) }
         // The usual height is no setting of its own: it follows the bar's kind.
-        rule.onNodeWithTag("dev-bar-height").performSemanticsAction(SemanticsActions.SetProgress) { it(66f) }
+        rule.onNodeWithTag("dev-bar-height").performSemanticsAction(SemanticsActions.SetProgress) { it(60f) }
         rule.runOnIdle { assertEquals(DevState(), store.state.value) }
         rule.onNodeWithTag("dev-bar-height").performSemanticsAction(SemanticsActions.SetProgress) { it(80f) }
         rule.onNodeWithTag("dev-bar-height-reset").performClick()
-        rule.onNodeWithTag("dev-bar-height-value").assertTextEquals("66 dp (usual)")
+        rule.onNodeWithTag("dev-bar-height-value").assertTextEquals("60 dp (usual)")
         rule.runOnIdle { assertEquals(DevState(), store.state.value) }
     }
 
@@ -167,12 +194,14 @@ class SettingsDeveloperTest : NotesComposeTest() {
                 LazyColumn { developer(dev, store::update, listOf(DevSwitches.ListHeader, DevSwitches.HeaderDarkDay, DevSwitches.HeaderDarkNight, DevSwitches.HeaderTint, DevSwitches.HeaderButtonDay, DevSwitches.HeaderButtonNight, DevSwitches.HeaderTitle)) }
             }
         }
+        rule.onNodeWithTag("dev-list-header-tint").assertExists()
+        rule.onNodeWithTag("dev-list-header-Off").performScrollTo().performClick()
         rule.onNodeWithTag("dev-list-header-tint").assertDoesNotExist()
         rule.onNodeWithTag("dev-list-header-A").performScrollTo().performClick()
         rule.onNodeWithTag("dev-list-header-tint").assertDoesNotExist()
         rule.onNodeWithTag("dev-list-header-D").performScrollTo().performClick()
-        rule.onNodeWithTag("dev-list-header-dark-light-value").assertTextEquals("7 % (usual)")
-        rule.onNodeWithTag("dev-list-header-dark-dark-value").assertTextEquals("30 % (usual)")
+        rule.onNodeWithTag("dev-list-header-dark-light-value").assertTextEquals("5 % (usual)")
+        rule.onNodeWithTag("dev-list-header-dark-dark-value").assertTextEquals("20 % (usual)")
         rule.onNodeWithTag("dev-list-header-tint-value").assertTextEquals("0 % (usual)")
         rule.onNodeWithTag("dev-list-header-tint").performSemanticsAction(SemanticsActions.SetProgress) { it(25f) }
         rule.runOnIdle { assertEquals(DevState(on = setOf("list-header=D", "list-header-tint=25")), store.state.value) }
@@ -215,9 +244,12 @@ class SettingsDeveloperTest : NotesComposeTest() {
     fun aSliderIsListedOnlyWhereItDoesSomething() {
         fun listed(vararg on: String) = DevState(on = on.toSet()).let { d -> DevSwitches.looks.filter(d::lists).map { it.name }.toSet() }
         val always = setOf("list-header", "list-groups", "islands", "islands-solid", "glass-islands", "glass-sheets")
-        assertEquals(always, listed())
-        assertEquals(always + setOf("glass-clear", "glass-blur"), listed("glass-sheets"))
-        assertEquals(always + setOf("group-item-light", "group-item-light-tint", "group-item-dark", "group-item-dark-tint"), listed("list-groups=D"))
+        val header = setOf("list-header-dark-light", "list-header-dark-dark", "list-header-tint", "list-header-button-light", "list-header-button-dark", "list-header-title", "list-header-through")
+        assertEquals("the usual header F", always + header, listed())
+        val off = "list-header=off"
+        assertEquals(always, listed(off))
+        assertEquals(always + setOf("glass-clear", "glass-blur"), listed(off, "glass-sheets"))
+        assertEquals(always + setOf("group-item-light", "group-item-light-tint", "group-item-dark", "group-item-dark-tint"), listed(off, "list-groups=D"))
         assertEquals(setOf("list-header-through", "glass-clear"), setOf("list-header-through", "glass-clear") intersect listed("list-header=F", "list-header-through=B"))
         assertEquals("not with another header", emptySet<String>(), setOf("list-header-through", "glass-clear") intersect listed("list-header=D", "list-header-through=B"))
     }

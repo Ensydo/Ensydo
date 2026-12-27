@@ -86,7 +86,7 @@ shot tablet-routines
 tap nav-slot-1
 wait 1200
 shot tablet-today
-tap nav-search
+tap page-search
 wait 1200
 shot tablet-search
 app stop

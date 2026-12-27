@@ -81,11 +81,9 @@ shot new-task
 app stop
 app start
 wait 6000
-tap nav-search
+tap page-search
 wait 1200
 shot search
-tap search-field
-wait 900
 type "web"
 wait 1200
 shot search-results

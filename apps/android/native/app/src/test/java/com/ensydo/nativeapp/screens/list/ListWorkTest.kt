@@ -24,6 +24,7 @@ import com.ensydo.nativeapp.ui.LocalColors
 import com.ensydo.nativeapp.ui.LucidePaths
 import com.ensydo.nativeapp.ui.PageHead
 import com.ensydo.nativeapp.ui.lucide.List
+import kotlin.math.abs
 import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.After
@@ -138,7 +139,9 @@ class ListWorkTest : NotesComposeTest() {
             measure("open", out) { m = first; size = s }
             measure("scroll", out) { repeat(20) { rule.runOnIdle { s.state.dispatchRawDelta(30f) } } }
             // A row in the middle of the screen.
-            val task = s.state.layoutInfo.visibleItemsInfo.map { it.key.toString().substringAfter("/t", "") }.filter { it.isNotEmpty() }[4].toInt()
+            val task = s.state.layoutInfo.run {
+                visibleItemsInfo.filter { "/t" in it.key.toString() }.minBy { abs(it.offset + it.size / 2 - (viewportStartOffset + viewportEndOffset) / 2) }
+            }.key.toString().substringAfter("/t").toInt()
             measure("same model", out) { m = rows() }
             measure("window moved", out) { m = rows(s.from + 3) }
             measure("ticked", out) { m = rows(s.from + 3, setOf(task)) }

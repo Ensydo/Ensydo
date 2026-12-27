@@ -30,10 +30,8 @@ wait 4000
 shot tapped-while-open
 back
 wait 1500
-tap nav-search
+tap page-search
 wait 1200
-tap search-field
-wait 900
 type "updates"
 wait 1200
 tap "~Go to Updates"

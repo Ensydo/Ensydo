@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onFirst
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.notes.NotesComposeTest
+import com.ensydo.nativeapp.notes.inSight
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.routines.RoutineTaps
 import com.ensydo.nativeapp.screens.routines.sampleTodayRoutines
@@ -103,7 +105,7 @@ class RoutineCirclesTest : NotesComposeTest() {
     fun withTheSwitchOffTheyAreRows() {
         show(circles = false, none = NoneDue.Hint)
         rule.onNodeWithTag("routine-circles").assertDoesNotExist()
-        rule.onNodeWithTag("habits-heading").assertIsDisplayed()
+        rule.onNode(hasTestTag("habits-heading") and inSight).assertIsDisplayed()
         assertEquals(sampleTodayRoutines.size, rule.onAllNodesWithTag("list-habit").fetchSemanticsNodes().size)
     }
 

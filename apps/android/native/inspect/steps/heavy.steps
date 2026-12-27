@@ -40,9 +40,7 @@ app start
 wait 6000
 shot reopened
 # It's the last of hundreds in that list, so by search.
-tap nav-search
-wait 1500
-tap search-field
+tap page-search
 wait 1500
 type "While"
 wait 2500

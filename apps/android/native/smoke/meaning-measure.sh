@@ -81,7 +81,7 @@ top() {
   done
   sleep 1
 }
-# Back to the main screens (Search's button on the bar), from a sheet or Settings.
+# Back to the main screens (Browse's button on the bar), from a sheet or Settings.
 # Back only on a dump that shows the app elsewhere: while the app is busy (a cold start,
 # the reading) uiautomator often gets no dump at all, and Back there would close the app.
 home() {
@@ -96,7 +96,7 @@ home() {
       echo "the app isn't on screen" >&2
       return 1
     fi
-    grep -q 'resource-id="nav-search"' "$OUT/ui.xml" && ! grep -q 'resource-id="open-settings"\|resource-id="settings-' "$OUT/ui.xml" && return 0
+    grep -q 'resource-id="nav-browse"' "$OUT/ui.xml" && ! grep -q 'resource-id="open-settings"\|resource-id="settings-' "$OUT/ui.xml" && return 0
     [ "$backs" -lt 6 ] || break
     back
     backs=$((backs + 1))
@@ -285,8 +285,7 @@ peaks() {
 search() {
   local start found=
   home
-  tap nav-search
-  tap search-field
+  tap page-search
   fill search-input "$1"
   start=$SECONDS
   for _ in $(seq 1 30); do

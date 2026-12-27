@@ -84,6 +84,7 @@ class PlanTest {
         val state = PlanState()
         compose.setContent { PlanDays(planDays(), CalendarRange.ThreeDays, state, onPlace = { id, d, m -> placed += Triple(id, d, m) }) }
         compose.onAllNodesWithTag("calendar-planbar").assertCountEquals(0)
+        compose.onNodeWithTag("calendar-view").performClick()
         compose.onNodeWithTag("calendar-plan").performClick()
         compose.onNodeWithTag("calendar-planbar").assertIsDisplayed()
         compose.onAllNodes(hasText("5 to schedule", substring = true)).assertCountEquals(1)
@@ -109,6 +110,7 @@ class PlanTest {
         val state = PlanState()
         val bar = mutableListOf<Boolean>()
         compose.setContent { PlanDays(planDays(), CalendarRange.ThreeDays, state, onPlanBar = { bar += it }) }
+        compose.onNodeWithTag("calendar-view").performClick()
         compose.onNodeWithTag("calendar-plan").performClick()
         compose.waitForIdle()
         assertEquals(true, bar.last())
