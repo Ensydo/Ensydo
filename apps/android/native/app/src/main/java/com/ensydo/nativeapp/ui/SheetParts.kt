@@ -22,7 +22,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.autofill.ContentType
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
@@ -204,17 +203,13 @@ internal fun SearchField(query: String, onQuery: (String) -> Unit, placeholder: 
     )
 }
 
-/** A main button's corners: round on Settings' pages and their sheets, as Android's are ([LocalRipples]). */
-@Composable
-private fun buttonShape(): Shape = RoundedCornerShape(if (LocalRipples.current) 24.dp else EnsydoTokens.radius.item)
-
 /** A sheet's button, across the sheet with its margins: as wide as the groups over it. */
 @Composable
 private fun sheetButton(): Modifier = Modifier.padding(horizontal = if (LocalSheetLook.current?.joined == true) 12.dp else 16.dp, vertical = 8.dp).fillMaxWidth()
 
 /**
- * The main button. Across the sheet; [modifier] places it elsewhere (beside a field, in a page with its own margins).
- * [shape] and [style]: the screens before the app have the web's AuthButton (its corners, its words a size larger).
+ * The main button, one look on every page and sheet. Across the sheet; [modifier] places it elsewhere (beside a field,
+ * in a page with its own margins).
  */
 @Composable
 internal fun PrimaryButton(
@@ -223,8 +218,6 @@ internal fun PrimaryButton(
     enabled: Boolean = true,
     destructive: Boolean = false,
     modifier: Modifier = sheetButton(),
-    shape: Shape = buttonShape(),
-    style: TextStyle = Type.rowSemibold,
     onClick: () -> Unit,
 ) {
     val c = LocalColors.current
@@ -236,16 +229,16 @@ internal fun PrimaryButton(
             .heightIn(min = 48.dp)
             .testTag(tag)
             .graphicsLayer { alpha = if (enabled) 1f else 0.5f },
-        shape = shape,
+        shape = buttonShape,
         fill = fill,
         pressed = Ok.mix(Color.Black, fill, 0.12f),
         ripples = c.onPrimary,
     ) {
-        Txt(text, style, c.onPrimary, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), maxLines = 2, align = wrappedAlign())
+        Txt(text, Type.rowSemibold, c.onPrimary, Modifier.padding(horizontal = 16.dp, vertical = 6.dp), maxLines = 2, align = wrappedAlign())
     }
 }
 
-/** The button beside or under a [PrimaryButton] (Cancel, the other way): its size and corners, outlined, its words in the foreground. */
+/** The button beside or under a [PrimaryButton] (Cancel, the other way): its size and corners on a quiet grey fill, its words in the foreground. */
 @Composable
 internal fun SecondaryButton(
     text: String,
@@ -258,7 +251,6 @@ internal fun SecondaryButton(
     onClick: () -> Unit,
 ) {
     val c = LocalColors.current
-    val shape = buttonShape()
     PressBox(
         onClick = onClick,
         enabled = enabled,
@@ -266,7 +258,7 @@ internal fun SecondaryButton(
             .heightIn(min = 48.dp)
             .testTag(tag)
             .graphicsLayer { alpha = if (enabled) 1f else 0.5f },
-        shape = shape,
+        shape = buttonShape,
         fill = c.fillQuiet,
     ) {
         Txt(text, Type.rowSemibold, if (destructive) c.destructive else c.foreground, Modifier.padding(horizontal = 16.dp, vertical = if (lines > 1) 8.dp else 0.dp), maxLines = lines, align = TextAlign.Center)
