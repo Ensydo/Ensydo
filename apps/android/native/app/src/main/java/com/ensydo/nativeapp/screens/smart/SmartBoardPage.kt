@@ -12,15 +12,16 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
 import com.ensydo.nativeapp.TaskRow
 import com.ensydo.nativeapp.screens.ScreenState
 import com.ensydo.nativeapp.screens.board.BoardColumns
 import com.ensydo.nativeapp.screens.board.BoardJumpMenu
 import com.ensydo.nativeapp.screens.board.isPhone
 import com.ensydo.nativeapp.screens.board.jumpSpot
+import com.ensydo.nativeapp.screens.board.underHeader
 import com.ensydo.nativeapp.screens.list.DoneMode
 import com.ensydo.nativeapp.screens.list.PageFilter
 import com.ensydo.nativeapp.screens.list.underHead
@@ -90,6 +91,8 @@ fun SmartBoardPage(
             filters = filters.takeIf { look != null },
             onView = onView,
             underHead = pageFilter.underHead(),
+            // Its columns keep the room under them themselves (6zRmgfRH).
+            bottom = 0.dp.takeIf { (state as? ScreenState.Ready)?.model?.board?.let { it.columns.isNotEmpty() || it.routines.isNotEmpty() } == true },
         ) {
             when (state) {
                 // No frame from the core yet: a spinner, as a list's (SGDiVQ6Z).
@@ -111,11 +114,7 @@ fun SmartBoardPage(
                         // @feature:lists.color-on-tasks
                         item(key = "board", contentType = "board") { CompositionLocalProvider(LocalMixedLists provides true) {
                             Column(
-                                Modifier.fillParentMaxHeight().layout { m, k ->
-                                    val h = (k.maxHeight - insetPx).coerceAtLeast(0)
-                                    val p = m.measure(k.copy(minHeight = h, maxHeight = h))
-                                    layout(p.width, h) { p.place(0, 0) }
-                                },
+                                underHeader(insetPx),
                             ) {
                                 BoardSchedule(model, onOpenEvent)
                                 BoardColumns(

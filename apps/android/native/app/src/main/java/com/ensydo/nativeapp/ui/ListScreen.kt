@@ -103,6 +103,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.util.lerp
@@ -250,6 +251,8 @@ fun Page(
     stuck: StuckHead? = null,
     /** The round button left of the bar's + (`views.jump-menu`), on phones, and where it goes; null: none. */
     jump: PageJump? = null,
+    /** The room under the content; null: the list's, for its last row to scroll above the bar. (A board's columns keep their own: 0.) */
+    bottom: Dp? = null,
     content: LazyListScope.() -> Unit,
 ) {
     val motion = LocalMotion.current
@@ -397,7 +400,7 @@ fun Page(
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize().glassSource(behind).onGloballyPositioned { plusRoom.placed(ui, it.boundsInRoot(), plusInset) }.then(plusRoom.taps(ui)).then(plusRoom.parts(ui, listState)).testTag("tasks"),
-            contentPadding = PaddingValues(bottom = 180.dp + barGrown() + nav),
+            contentPadding = PaddingValues(bottom = bottom ?: (180.dp + barGrown() + nav)),
         ) {
             // (Over the item after it: the page's round corners end below this one, and a heading there has a ground of its own.)
             item(key = "header") { Column(if (tones == null) Modifier else Modifier.zIndex(1f)) {
