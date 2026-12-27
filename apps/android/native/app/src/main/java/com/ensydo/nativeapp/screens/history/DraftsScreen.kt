@@ -5,7 +5,6 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyListState
@@ -79,7 +78,7 @@ fun DraftsContent(
         stringResource(R.string.drafts_tab),
         LucidePaths.FilePen,
         c.mutedForeground,
-        subtitle = stringResource(R.string.view_history_subtitle),
+        subtitle = stringResource(R.string.view_drafts_subtitle),
     )
     RevealDraft(ui, model, listState)
     // @feature:views.jump-menu

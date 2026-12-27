@@ -205,7 +205,7 @@ fun CardChecklistSection(
         )
         OpenLines(open, onTap)
         // Add an item: a + and a field that wraps like a line.
-        Row(Modifier.fillMaxWidth().heightIn(min = LINE), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth().tipAnchor(Tips.CHECKLIST).heightIn(min = LINE), verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(width = BOX, height = lineRoom()), contentAlignment = Alignment.CenterStart) {
                 Ico(LucidePaths.Plus, c.primaryText, 19.dp)
             }
@@ -222,7 +222,6 @@ fun CardChecklistSection(
                     .padding(vertical = linePad())
                     .focusRequester(addFocus)
                     .onFocusChanged { if (!it.isFocused) addTyped() }
-                    .tipAnchor(Tips.CHECKLIST)
                     .onEnterKey { addTyped() }
                     .tabLeaves()
                     .testTag("checklist-add")

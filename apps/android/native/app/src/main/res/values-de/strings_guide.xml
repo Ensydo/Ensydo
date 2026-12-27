@@ -25,7 +25,7 @@
     <string name="guide_done">Das sind die Grundlagen. Den Rest findest du unter Erste Schritte.</string>
     <string name="guide_done_away">Das sind die Grundlagen. Den Rest findest du unter Erste Schritte in deinem Eingang.</string>
     <string name="guide_done_go">Öffnen</string>
-    <string name="guide_skipped">Anleitung übersprungen. Einstellungen › Hilfe startet sie wieder.</string>
+    <string name="guide_skipped">Erste Schritte übersprungen. Unter Einstellungen › Hilfe kannst du sie wieder ansehen.</string>
     <string name="guide_typed_undated">Ohne Datum bleibt sie hier im Eingang. Eins hinzufügen?</string>
     <string name="guide_typed_dated">Sie hat ein Datum und erscheint an dem Tag in Heute.</string>
     <string name="guide_typed_repeats">Sie wiederholt sich: Sobald du sie abhakst, erscheint die nächste.</string>
@@ -35,6 +35,6 @@
     <string name="guide_lost">Deine Aufgabe ist in %1$s.</string>
     <string name="guide_show">Zeigen</string>
     <string name="guide_where_tap">Deine Aufgabe ist in der Liste „%1$s“. Tippe hier, um sie zu sehen.</string>
-    <string name="settings_guide">Die Einführung</string>
-    <string name="settings_guide_desc">Die ersten Schritte noch einmal, an einer eigenen Aufgabe.</string>
+    <string name="settings_guide">Erste Schritte</string>
+    <string name="settings_guide_desc">Noch einmal ansehen, an einer eigenen Aufgabe</string>
 </resources>

@@ -192,7 +192,7 @@
     <string name="routine_limit">Limit</string>
     <string name="routine_how_much">How much</string>
     <string name="amount_once">Once</string>
-    <string name="repeat_custom">Custom…</string>
+    <string name="repeat_custom">Custom</string>
     <string name="often_shape_times">Times</string>
     <string name="often_shape_every">Every</string>
     <string name="often_shape_days">On days</string>

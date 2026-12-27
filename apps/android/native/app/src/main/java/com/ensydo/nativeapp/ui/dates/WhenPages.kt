@@ -10,12 +10,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.unit.dp
@@ -221,7 +219,7 @@ private fun ColumnScope.TimePage(time: String?, nav: SheetNav, deadline: Boolean
 @Composable
 private fun ColumnScope.OtherTimePage(time: String?, nav: SheetNav, deadline: Boolean, onEdit: (WhenEdit) -> Unit) {
     val context = LocalContext.current
-    PickPage(stringResource(R.string.page_other_time), "other-time-page", nav) {
+    PickPage(stringResource(if (deadline) R.string.deadline_time else R.string.start_time), "other-time-page", nav) {
         TimeWheel(
             time ?: lastTime(context, deadline),
             is24Hour(),

@@ -25,7 +25,7 @@
     <string name="guide_done">That\'s the basics. Get started has the rest.</string>
     <string name="guide_done_away">That\'s the basics. Get started, in your Inbox, has the rest.</string>
     <string name="guide_done_go">Open</string>
-    <string name="guide_skipped">Guide skipped. Settings › Help starts it again.</string>
+    <string name="guide_skipped">First steps skipped. Settings › Help starts them again.</string>
     <string name="guide_typed_undated">No date, so it stays here in the Inbox. Add one?</string>
     <string name="guide_typed_dated">It has a date, so it shows in Today on that day.</string>
     <string name="guide_typed_repeats">It repeats: once you tick it off, the next one shows.</string>
@@ -35,6 +35,6 @@
     <string name="guide_lost">Your task is in %1$s.</string>
     <string name="guide_show">Show it</string>
     <string name="guide_where_tap">Your task is in %1$s. Tap here to see it.</string>
-    <string name="settings_guide">The guide</string>
-    <string name="settings_guide_desc">The first steps again, on a task of your own.</string>
+    <string name="settings_guide">First steps</string>
+    <string name="settings_guide_desc">See them again, on a task of your own</string>
 </resources>
